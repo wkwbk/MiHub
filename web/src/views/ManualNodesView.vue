@@ -8,8 +8,7 @@ import { useSortingMode } from '@/composables/useSortingMode.js';
 import { useNodeForms } from '@/composables/useNodeForms.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import ManualNodePanel from '@/components/nodes/ManualNodePanel.vue';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
-import { Button } from '@/components/ui/button/index.js';
+import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
@@ -47,9 +46,6 @@ const { showToast } = useToastStore();
 const { t } = useI18n();
 
 const isSortingNodes = useSortingMode();
-const showDeleteNodesModal = ref(false);
-const showBatchDeleteModal = ref(false);
-const batchDeleteIds = ref<string[]>([]);
 const showSubscriptionImportModal = ref(false);
 const showDedupModal = ref(false);
 const dedupPlan = ref<DedupPlan | null>(null);
@@ -150,9 +146,16 @@ const handleDeleteNodeWithCleanup = (nodeId: string) => {
   deleteNode(nodeId);
 };
 
-const handleDeleteAllNodesWithCleanup = () => {
+const handleDeleteAllNodesWithCleanup = async () => {
+  const confirmed = await confirmAction({
+    title: t('manualNodes.deleteAllConfirmTitle'),
+    message: t('manualNodes.deleteAllConfirmBody'),
+    confirmText: t('actions.confirm'),
+    cancelText: t('actions.cancel'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
   deleteAllNodes();
-  showDeleteNodesModal.value = false;
 };
 
 const handleAutoSortNodes = async () => {
@@ -187,17 +190,17 @@ const handleBatchTagConfirm = (payload: { tags: string[]; mode: TagBatchMode }) 
   batchTagIds.value = [];
 };
 
-const handleBatchDeleteRequest = (ids: string[]) => {
-  if (ids && ids.length > 0) {
-    batchDeleteIds.value = ids;
-    showBatchDeleteModal.value = true;
-  }
-};
-
-const confirmBatchDelete = () => {
-  batchDeleteNodes(batchDeleteIds.value);
-  batchDeleteIds.value = [];
-  showBatchDeleteModal.value = false;
+const handleBatchDeleteRequest = async (ids: string[]) => {
+  if (!ids || ids.length === 0) return;
+  const confirmed = await confirmAction({
+    title: t('manualNodes.batchDeleteConfirmTitle'),
+    message: t('manualNodes.batchDeleteConfirmBody', { count: ids.length }),
+    confirmText: t('actions.confirm'),
+    cancelText: t('actions.cancel'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
+  batchDeleteNodes(ids);
 };
 
 const handleOpenTagManagement = () => {
@@ -271,7 +274,7 @@ const lazyModals = useLazyModals({
       @update:search-term="handleSearchTermUpdate"
       @toggle-sort="isSortingNodes = !isSortingNodes"
       @auto-sort="handleAutoSortNodes"
-      @delete-all="showDeleteNodesModal = true"
+      @delete-all="handleDeleteAllNodesWithCleanup"
       @open-agent="router.push('/agents')"
       @set-tag-filters="setTagFilters"
       @toggle-tag-filter="toggleTagFilter"
@@ -332,70 +335,6 @@ const lazyModals = useLazyModals({
       @rename="handleTagRename"
       @reorder="handleTagReorder"
     />
-
-    <Dialog v-model:open="showDeleteNodesModal">
-      <DialogContent :aria-describedby="undefined" size="sm">
-        <DialogHeader>
-          <DialogTitle class="text-lg font-bold text-red-500">
-            {{ t('manualNodes.deleteAllConfirmTitle') }}
-          </DialogTitle>
-        </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-          <p class="text-sm text-fg-subtle">
-            {{ t('manualNodes.deleteAllConfirmBody') }}
-          </p>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" @click="showDeleteNodesModal = false">
-            {{ t('actions.cancel') }}
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            @click="
-              async () => {
-                await handleDeleteAllNodesWithCleanup();
-                showDeleteNodesModal = false;
-              }
-            "
-          >
-            {{ t('actions.confirm') }}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-
-    <Dialog v-model:open="showBatchDeleteModal">
-      <DialogContent :aria-describedby="undefined" size="sm">
-        <DialogHeader>
-          <DialogTitle class="text-lg font-bold text-red-500">
-            {{ t('manualNodes.batchDeleteConfirmTitle') }}
-          </DialogTitle>
-        </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-          <p class="text-sm text-fg-muted">
-            {{ t('manualNodes.batchDeleteConfirmBody', { count: batchDeleteIds.length }) }}
-          </p>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" @click="showBatchDeleteModal = false">
-            {{ t('actions.cancel') }}
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            @click="
-              async () => {
-                await confirmBatchDelete();
-                showBatchDeleteModal = false;
-              }
-            "
-          >
-            {{ t('actions.confirm') }}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
 
     <ImportModal
       v-if="lazyModals.import"

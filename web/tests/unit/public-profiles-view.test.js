@@ -568,8 +568,9 @@ describe('PublicProfilesView hero loading state', () => {
     expect(wrapper.text()).toContain('v2rayN');
     expect(wrapper.text()).toContain('Shadowrocket');
 
-    const settingsIosTab = wrapper.findAll('button').find((btn) => btn.text() === 'iOS');
-    await settingsIosTab.trigger('click');
+    const settingsIosTab = wrapper.findAll('[role="tab"]').find((btn) => btn.text() === 'iOS');
+    await settingsIosTab.trigger('mousedown', { button: 0, ctrlKey: false });
+    await flushPromises();
 
     expect(wrapper.text()).toContain('Shadowrocket');
     expect(wrapper.text()).not.toContain('v2rayN');

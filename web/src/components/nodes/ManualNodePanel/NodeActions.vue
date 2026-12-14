@@ -1,14 +1,9 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { Globe, Loader2, MoreHorizontal, Plus, Search, X, Zap } from '@lucide/vue';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu/index.js';
+import { Globe, Loader2, Plus, Search, X, Zap } from '@lucide/vue';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip/index.js';
+import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
@@ -189,18 +184,8 @@ const {
           <Plus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
           {{ t('actions.add') }}
         </button>
-        <DropdownMenu>
-          <DropdownMenuTrigger as-child>
-            <button
-              :aria-label="t('actions.bulkActions')"
-              :title="t('actions.bulkActions')"
-              class="group inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover hover:border-line-strong transition-colors shrink-0"
-              type="button"
-            >
-              <MoreHorizontal class="h-4 w-4" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent class="w-48">
+        <MoreActionsMenu :aria-label="t('actions.bulkActions')" menu-width-class="w-48">
+          <template #menu>
             <DropdownMenuItem
               :class="isSelectionMode ? 'text-fg font-semibold' : ''"
               @select="emit('toggle-selection-mode')"
@@ -256,8 +241,8 @@ const {
             <DropdownMenuItem variant="destructive" @select="emit('delete-all')">
               {{ t('actions.clearAll') }}
             </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+          </template>
+        </MoreActionsMenu>
       </div>
     </div>
 

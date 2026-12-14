@@ -31,6 +31,7 @@ import ProfileGrid from '@/components/public/ProfileGrid.vue';
 import PublicClientsSection from '@/components/public/PublicClientsSection.vue';
 import PublicCoresSection from '@/components/public/PublicCoresSection.vue';
 import PublicLinksSection from '@/components/public/PublicLinksSection.vue';
+import { Skeleton } from '@/components/ui/skeleton/index.js';
 import { AlertTriangle } from '@lucide/vue';
 import {
   collectPublicReleaseQueries,
@@ -470,17 +471,17 @@ onUnmounted(() => {
   <div class="bg-transparent transition-colors duration-200 relative">
     <template v-if="isInitialLoading">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-14">
-        <div class="space-y-6 animate-pulse">
-          <div class="h-9 w-36 rounded-md bg-active"></div>
+        <div class="space-y-6">
+          <Skeleton class="h-9 w-36" />
           <div class="space-y-3">
-            <div class="h-10 w-full max-w-3xl rounded-md bg-active"></div>
-            <div class="h-10 w-full max-w-2xl rounded-md bg-zinc-200/70 dark:bg-zinc-800/70"></div>
-            <div class="h-4 w-full max-w-4xl rounded-md bg-zinc-200/60 dark:bg-zinc-800/60"></div>
-            <div class="h-4 w-full max-w-3xl rounded-md bg-zinc-200/50 dark:bg-zinc-800/50"></div>
+            <Skeleton class="h-10 w-full max-w-3xl" />
+            <Skeleton class="h-10 w-full max-w-2xl bg-zinc-200/70 dark:bg-zinc-800/70" />
+            <Skeleton class="h-4 w-full max-w-4xl bg-zinc-200/60 dark:bg-zinc-800/60" />
+            <Skeleton class="h-4 w-full max-w-3xl bg-zinc-200/50 dark:bg-zinc-800/50" />
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pt-4">
-            <div v-for="i in 6" :key="i" class="h-65 rounded-md bg-surface card-shadow border border-line"></div>
+            <Skeleton v-for="i in 6" :key="i" class="h-65 bg-surface card-shadow border border-line" />
           </div>
         </div>
       </div>
@@ -577,11 +578,11 @@ onUnmounted(() => {
               }}</span>
             </div>
 
-            <div v-if="isInitialLoading" class="max-w-5xl space-y-4 animate-pulse">
-              <div class="h-10 w-44 rounded-md bg-elevated-card sm:h-14 sm:w-56 lg:h-16 lg:w-72"></div>
-              <div class="h-10 w-56 rounded-md bg-elevated-card sm:h-14 sm:w-72 lg:h-16 lg:w-96"></div>
-              <div class="h-4 w-full max-w-3xl rounded-md bg-elevated-card"></div>
-              <div class="h-4 w-5/6 max-w-2xl rounded-md bg-elevated-card"></div>
+            <div v-if="isInitialLoading" class="max-w-5xl space-y-4">
+              <Skeleton class="h-10 w-44 bg-elevated-card sm:h-14 sm:w-56 lg:h-16 lg:w-72" />
+              <Skeleton class="h-10 w-56 bg-elevated-card sm:h-14 sm:w-72 lg:h-16 lg:w-96" />
+              <Skeleton class="h-4 w-full max-w-3xl bg-elevated-card" />
+              <Skeleton class="h-4 w-5/6 max-w-2xl bg-elevated-card" />
             </div>
 
             <template v-else>
@@ -607,18 +608,14 @@ onUnmounted(() => {
           <AnnouncementCard v-if="announcement && announcement.enabled" :announcement="announcement" class="mb-10" />
 
           <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            <div
-              v-for="i in 6"
-              :key="i"
-              class="h-65 bg-surface card-shadow rounded-md p-6 border border-line animate-pulse"
-            >
+            <div v-for="i in 6" :key="i" class="h-65 bg-surface card-shadow rounded-md p-6 border border-line">
               <div class="flex items-center gap-4 mb-6">
-                <div class="h-10 w-10 bg-elevated-card rounded-md"></div>
-                <div class="h-5 bg-elevated-card rounded-md w-1/2"></div>
+                <Skeleton class="h-10 w-10 bg-elevated-card" />
+                <Skeleton class="h-5 bg-elevated-card w-1/2" />
               </div>
-              <div class="h-4 bg-elevated-card rounded-md w-full mb-3"></div>
-              <div class="h-4 bg-elevated-card rounded-md w-5/6 mb-8"></div>
-              <div class="mt-auto h-10 bg-elevated-card rounded-md"></div>
+              <Skeleton class="h-4 bg-elevated-card w-full mb-3" />
+              <Skeleton class="h-4 bg-elevated-card w-5/6 mb-8" />
+              <Skeleton class="mt-auto h-10 bg-elevated-card" />
             </div>
           </div>
 

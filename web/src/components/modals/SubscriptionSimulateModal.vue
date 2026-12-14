@@ -7,6 +7,7 @@ import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { useI18n } from '@/i18n/index.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 
 const props = defineProps<{
   show: boolean;
@@ -58,6 +59,13 @@ const TARGET_OVERRIDES = [
 const selectedPreset = ref<string>('clash-verge');
 const customUa = ref<string>('clash-verge/v2.2.3');
 const explicitTarget = ref<string>('');
+const explicitTargetSelectValue = computed({
+  get: () => explicitTarget.value || '__auto__',
+  set: (value: string) => {
+    explicitTarget.value = value === '__auto__' ? '' : value;
+    void runSimulation();
+  },
+});
 const loading = ref(false);
 const errorMsg = ref('');
 const result = ref<SubscriptionSimulateResponse | null>(null);
@@ -135,17 +143,20 @@ watch(
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4 text-xs">
         <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
-          <label class="md:col-span-4 space-y-1">
+          <div class="md:col-span-4 space-y-1">
             <span class="block text-fg-muted font-medium">{{ t('simulateModal.presetLabel') }}</span>
-            <select
-              :value="selectedPreset"
-              class="w-full h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg focus:border-line-strong focus:outline-none"
-              data-testid="simulate-ua-preset"
-              @change="handlePresetChange(($event.target as HTMLSelectElement).value)"
+            <Select
+              :model-value="selectedPreset"
+              @update:model-value="handlePresetChange(String($event ?? 'clash-verge'))"
             >
-              <option v-for="p in UA_PRESETS" :key="p.id" :value="p.id">{{ p.label }}</option>
-            </select>
-          </label>
+              <SelectTrigger data-testid="simulate-ua-preset" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="p in UA_PRESETS" :key="p.id" :value="p.id">{{ p.label }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
           <label class="md:col-span-5 space-y-1">
             <span class="block text-fg-muted font-medium">User-Agent</span>
@@ -159,19 +170,19 @@ watch(
             />
           </label>
 
-          <label class="md:col-span-2 space-y-1">
+          <div class="md:col-span-2 space-y-1">
             <span class="block text-fg-muted font-medium">{{ t('simulateModal.targetOverrideLabel') }}</span>
-            <select
-              v-model="explicitTarget"
-              class="w-full h-8 px-2 rounded-md border border-line bg-inset text-xs text-fg focus:border-line-strong focus:outline-none"
-              data-testid="simulate-target-select"
-              @change="runSimulation"
-            >
-              <option v-for="opt in TARGET_OVERRIDES" :key="opt.value" :value="opt.value">
-                {{ opt.labelKey ? t(opt.labelKey) : opt.label }}
-              </option>
-            </select>
-          </label>
+            <Select v-model="explicitTargetSelectValue">
+              <SelectTrigger data-testid="simulate-target-select" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="opt in TARGET_OVERRIDES" :key="opt.value || '__auto__'" :value="opt.value || '__auto__'">
+                  {{ opt.labelKey ? t(opt.labelKey) : opt.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
           <div class="md:col-span-1">
             <Button :disabled="loading" class="w-full h-8" data-testid="simulate-run-btn" type="button" @click="runSimulation">

@@ -6,7 +6,9 @@ import { confirmAction } from '@/composables/useConfirm.js';
 import { deleteAgentDnsProvider, saveAgentDnsProvider, testAgentDnsProvider } from '@/lib/agent-api.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import SecretInput from '@/components/settings/SecretInput.vue';
 import type { DnsProviderInfo } from '../types.js';
 
 const props = defineProps<{
@@ -352,18 +354,22 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
               }}
             </div>
 
-            <label v-if="!editingId" class="block space-y-1.5">
-              <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerTypeLabel') }}</span>
-              <select
-                v-model="typeInput"
-                class="w-full h-8 px-3 rounded-md border border-line bg-surface text-xs text-fg focus:border-line-strong focus:outline-none"
-                data-testid="dns-provider-type-select"
+            <div v-if="!editingId" class="space-y-1.5">
+              <span class="block font-medium text-fg">{{ t('agents.modals.cloudflare.providerTypeLabel') }}</span>
+              <Select
+                :model-value="typeInput"
+                @update:model-value="typeInput = String($event ?? 'cloudflare') as 'cloudflare' | 'aliyun' | 'dnspod'"
               >
-                <option value="cloudflare">{{ t('agents.modals.cloudflare.providerTypeCloudflare') }}</option>
-                <option value="aliyun">{{ t('agents.modals.cloudflare.providerTypeAliyun') }}</option>
-                <option value="dnspod">{{ t('agents.modals.cloudflare.providerTypeDNSPod') }}</option>
-              </select>
-            </label>
+                <SelectTrigger class="bg-surface" data-testid="dns-provider-type-select" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="cloudflare">{{ t('agents.modals.cloudflare.providerTypeCloudflare') }}</SelectItem>
+                  <SelectItem value="aliyun">{{ t('agents.modals.cloudflare.providerTypeAliyun') }}</SelectItem>
+                  <SelectItem value="dnspod">{{ t('agents.modals.cloudflare.providerTypeDNSPod') }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
             <label class="block space-y-1.5">
               <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerNameLabel') }}</span>
@@ -387,46 +393,37 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
                   type="text"
                 />
               </label>
-              <label class="block space-y-1.5">
-                <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerAccessKeySecretLabel') }}</span>
-                <input
-                  v-model="accessKeySecretInput"
-                  :placeholder="
-                    editingId
-                      ? t('agents.modals.cloudflare.providerTokenKeepPlaceholder')
-                      : t('agents.modals.cloudflare.providerAccessKeySecretPlaceholder')
-                  "
-                  autocomplete="new-password"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-surface text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                  data-testid="dns-provider-ak-secret-input"
-                  type="password"
-                />
-              </label>
-            </template>
-
-            <label v-else class="block space-y-1.5">
-              <span class="font-medium text-fg">
-                {{
-                  typeInput === 'dnspod'
-                    ? t('agents.modals.cloudflare.providerDNSPodTokenLabel')
-                    : t('agents.modals.cloudflare.providerTokenLabel')
-                }}
-              </span>
-              <input
-                v-model="tokenInput"
+              <SecretInput
+                v-model="accessKeySecretInput"
+                :label="t('agents.modals.cloudflare.providerAccessKeySecretLabel')"
                 :placeholder="
                   editingId
                     ? t('agents.modals.cloudflare.providerTokenKeepPlaceholder')
-                    : typeInput === 'dnspod'
-                      ? t('agents.modals.cloudflare.providerDNSPodTokenPlaceholder')
-                      : t('agents.modals.cloudflare.providerTokenPlaceholder')
+                    : t('agents.modals.cloudflare.providerAccessKeySecretPlaceholder')
                 "
                 autocomplete="new-password"
-                class="w-full h-8 px-3 rounded-md border border-line bg-surface text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                data-testid="dns-provider-token-input"
-                type="password"
+                input-test-id="dns-provider-ak-secret-input"
               />
-            </label>
+            </template>
+
+            <SecretInput
+              v-else
+              v-model="tokenInput"
+              :label="
+                typeInput === 'dnspod'
+                  ? t('agents.modals.cloudflare.providerDNSPodTokenLabel')
+                  : t('agents.modals.cloudflare.providerTokenLabel')
+              "
+              :placeholder="
+                editingId
+                  ? t('agents.modals.cloudflare.providerTokenKeepPlaceholder')
+                  : typeInput === 'dnspod'
+                    ? t('agents.modals.cloudflare.providerDNSPodTokenPlaceholder')
+                    : t('agents.modals.cloudflare.providerTokenPlaceholder')
+              "
+              autocomplete="new-password"
+              input-test-id="dns-provider-token-input"
+            />
 
             <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
               <Switch v-model="defaultInput" />

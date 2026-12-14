@@ -9,6 +9,7 @@ import {
 } from '@/core/domain/client-import.js';
 import PortalQuickImportCard from '@/components/portal/PortalQuickImportCard.vue';
 import SubscriptionSimulateModal from '@/components/modals/SubscriptionSimulateModal.vue';
+import { Select } from '@/components/ui/select/index.js';
 
 const { requestMock } = vi.hoisted(() => ({
   requestMock: vi.fn(),
@@ -184,7 +185,10 @@ describe('Batch 2 Pillar 3 portal multi-client import & UA simulation modal', ()
     expect(wrapper.get('[data-testid="simulate-preview-code"]').text()).toContain('proxies:');
 
     // Switch preset to Quantumult X
-    await wrapper.get('[data-testid="simulate-ua-preset"]').setValue('quanx');
+    const presetSelect = wrapper
+      .findAllComponents(Select)
+      .find((s) => s.find('[data-testid="simulate-ua-preset"]').exists());
+    await presetSelect.vm.$emit('update:modelValue', 'quanx');
     await flushPromises();
 
     expect(wrapper.get('[data-testid="simulate-compat-summary"]').text()).toContain('1 / 3');

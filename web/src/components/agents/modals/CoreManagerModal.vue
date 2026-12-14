@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import type { ProbeCoreEntry, ProbeCoreRelease, ProbeCoresStatus } from '../types.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 
@@ -221,26 +222,21 @@ watch(includePrerelease, () => {
         class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4 text-xs"
       >
         <!-- Engine Switcher -->
-        <div class="flex items-center gap-2 border-b border-line pb-3">
-          <button
-            v-for="eng in ['sing-box', 'xray'] as const"
-            :key="eng"
-            :class="
-              activeTab === eng
-                ? 'border-line-strong bg-active text-fg'
-                : 'border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg'
-            "
-            class="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
-            type="button"
-            @click="activeTab = eng"
-          >
-            <span class="font-mono">{{ eng }}</span>
-            <span
-              :class="engines[eng]?.detected?.Path ? 'bg-emerald-500' : 'bg-fg-subtle'"
-              class="h-1.5 w-1.5 rounded-full"
-            />
-          </button>
-        </div>
+        <Tabs
+          :model-value="activeTab"
+          class="border-b border-line pb-3"
+          @update:model-value="activeTab = String($event ?? 'sing-box') as 'sing-box' | 'xray'"
+        >
+          <TabsList class="gap-1.5" variant="modal">
+            <TabsTrigger v-for="eng in ['sing-box', 'xray'] as const" :key="eng" :value="eng" variant="modal">
+              <span class="font-mono">{{ eng }}</span>
+              <span
+                :class="engines[eng]?.detected?.Path ? 'bg-emerald-500' : 'bg-fg-subtle'"
+                class="h-1.5 w-1.5 rounded-full"
+              />
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         <!-- Active Engine Summary -->
         <div v-if="currentEntry" class="modal-section-card rounded-md p-3.5 space-y-3">

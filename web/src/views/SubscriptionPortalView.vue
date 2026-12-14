@@ -4,6 +4,7 @@ import { getActivePinia } from 'pinia';
 import { Languages, Lock, Moon, Sun } from '@lucide/vue';
 import { useThemeStore } from '@/stores/useThemeStore.js';
 import { useI18n } from '@/i18n/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import PortalOverviewCard from '@/components/portal/PortalOverviewCard.vue';
 import PortalQuickImportCard from '@/components/portal/PortalQuickImportCard.vue';
 import PortalMultiSocksTable from '@/components/portal/PortalMultiSocksTable.vue';
@@ -165,11 +166,11 @@ const statusLabel = computed(() => {
           </div>
         </div>
         <form class="space-y-3" @submit.prevent="handlePasscodeSubmit">
-          <input
+          <Input
             v-model="passcodeInput"
             :aria-label="t('portal.passcodePlaceholder')"
             :placeholder="t('portal.passcodePlaceholder')"
-            class="w-full rounded-md border border-line bg-inset px-3 py-2 font-mono text-xs text-fg outline-none focus:border-line-strong"
+            class="font-mono text-xs"
             data-testid="portal-passcode-input"
             type="password"
           />

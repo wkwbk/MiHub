@@ -8,10 +8,11 @@ import type {
   SmartPreset,
   TransformMode,
 } from '@/core/types.js';
-import { Braces, Info, RotateCcw, SlidersHorizontal } from '@lucide/vue';
+import { Braces, RotateCcw, SlidersHorizontal } from '@lucide/vue';
 import { getActivePinia, storeToRefs } from 'pinia';
 import TemplateVariablesModal from '@/components/forms/TemplateVariablesModal.vue';
 import TransformSelector from '@/components/forms/TransformSelector.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import VisualTransformCard from '@/components/settings/sections/ServiceSettings/VisualTransformCard.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -514,23 +515,13 @@ const globalSummaryLabel = computed(() => {
             <span class="truncate text-xs font-medium text-fg-muted">{{
               t('settings.transformEnableRelayLabel')
             }}</span>
-            <span class="group inline-flex shrink-0 items-center">
-              <button
-                :aria-label="t('settings.transformEnableRelayDesc')"
-                class="inline-flex shrink-0 items-center justify-center rounded-full p-0.5 text-fg-subtle transition-colors hover:text-fg focus-visible:text-fg focus-visible:outline-hidden"
-                data-testid="relay-info-trigger"
-                type="button"
-              >
-                <Info class="h-3.5 w-3.5" />
-              </button>
-              <div
-                class="popover-surface pointer-events-none invisible absolute bottom-full left-0 right-0 z-30 mb-2 rounded-lg p-3 text-xs leading-relaxed text-fg-muted opacity-0 transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 sm:left-auto sm:right-0 sm:w-64 sm:max-w-[calc(100vw-4rem)]"
-                data-testid="relay-info-tooltip"
-                role="tooltip"
-              >
-                {{ t('settings.transformEnableRelayDesc') }}
-              </div>
-            </span>
+            <SettingHelpTip
+              :content="t('settings.transformEnableRelayDesc')"
+              :label="t('settings.transformEnableRelayDesc')"
+              align="end"
+              content-test-id="relay-info-tooltip"
+              test-id="relay-info-trigger"
+            />
           </div>
           <Switch
             :model-value="Boolean(model?.enableRelay)"
@@ -765,23 +756,13 @@ const globalSummaryLabel = computed(() => {
       <div v-if="showProfileRelayOverride" class="space-y-1.5">
         <div class="relative flex min-h-5 max-w-full items-center gap-1">
           <label class="text-xs font-medium text-fg-muted">{{ t('settings.transformEnableRelayLabel') }}</label>
-          <span class="group inline-flex shrink-0 items-center">
-            <button
-              :aria-label="t('settings.transformEnableRelayDesc')"
-              class="inline-flex shrink-0 items-center justify-center rounded-full p-0.5 text-fg-subtle transition-colors hover:text-fg focus-visible:text-fg focus-visible:outline-hidden"
-              data-testid="relay-info-trigger"
-              type="button"
-            >
-              <Info class="h-3.5 w-3.5" />
-            </button>
-            <div
-              class="popover-surface pointer-events-none invisible absolute bottom-full left-0 right-0 z-30 mb-2 rounded-lg p-3 text-xs leading-relaxed text-fg-muted opacity-0 transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 sm:right-auto sm:left-0 sm:w-64 sm:max-w-[calc(100vw-4rem)]"
-              data-testid="relay-info-tooltip"
-              role="tooltip"
-            >
-              {{ t('settings.transformEnableRelayDesc') }}
-            </div>
-          </span>
+          <SettingHelpTip
+            :content="t('settings.transformEnableRelayDesc')"
+            :label="t('settings.transformEnableRelayDesc')"
+            align="start"
+            content-test-id="relay-info-tooltip"
+            test-id="relay-info-trigger"
+          />
         </div>
         <Select
           :model-value="encodeTriState(model?.enableRelay)"

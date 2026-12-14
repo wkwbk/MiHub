@@ -6,6 +6,8 @@ import { importAgentCloudflareDns } from '@/lib/agent-api.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Textarea } from '@/components/ui/textarea/index.js';
+import { pickLocalFile } from '@/utils/import-file.js';
 import type { CloudflareZone } from '../types.js';
 
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
@@ -29,7 +31,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-const fileInputRef = ref<HTMLInputElement | null>(null);
 const filename = ref('');
 const content = ref('');
 const proxied = ref(false);
@@ -42,23 +43,14 @@ watch(
     filename.value = '';
     content.value = '';
     proxied.value = false;
-    if (fileInputRef.value) {
-      fileInputRef.value.value = '';
-    }
   },
 );
 
-function openFilePicker() {
-  fileInputRef.value?.click();
-}
-
-async function handleFileChange(event: Event) {
-  const input = event.target as HTMLInputElement | null;
-  const file = input?.files?.[0];
+async function openFilePicker() {
+  const [file] = await pickLocalFile({ accept: '.txt,.zone,.bind,text/plain', multiple: false });
   if (!file) return;
   if (file.size > MAX_IMPORT_BYTES) {
     emit('flash', t('agents.modals.cloudflare.importDnsFileTooLarge'), true);
-    if (input) input.value = '';
     return;
   }
   try {
@@ -66,8 +58,6 @@ async function handleFileChange(event: Event) {
     filename.value = file.name;
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : t('agents.modals.cloudflare.importDnsFailed'), true);
-  } finally {
-    if (input) input.value = '';
   }
 }
 
@@ -131,14 +121,6 @@ async function handleSubmit() {
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <input
-            ref="fileInputRef"
-            accept=".txt,.zone,.bind,text/plain"
-            class="hidden"
-            data-testid="dns-import-file-input"
-            type="file"
-            @change="handleFileChange"
-          />
           <button
             class="inline-flex h-8 px-3 items-center justify-center gap-1.5 rounded-md border border-line bg-surface text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors cursor-pointer"
             data-testid="dns-import-file-btn"
@@ -155,10 +137,10 @@ async function handleSubmit() {
 
         <label class="block space-y-1">
           <span class="font-medium text-fg-muted">{{ t('agents.modals.cloudflare.importDnsContentLabel') }}</span>
-          <textarea
+          <Textarea
             v-model="content"
             :placeholder="t('agents.modals.cloudflare.importDnsContentPlaceholder')"
-            class="w-full h-40 p-2.5 rounded-md border border-line bg-inset font-mono text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none resize-y"
+            class="h-40 resize-y text-xs font-mono"
             data-testid="dns-import-textarea"
           />
         </label>

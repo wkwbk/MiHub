@@ -6,6 +6,7 @@ import OnboardHostModal from '@/components/agents/modals/OnboardHostModal.vue';
 import DnsRecordModal from '@/components/agents/modals/DnsRecordModal.vue';
 import InboundEditorModal from '@/components/agents/modals/InboundEditorModal.vue';
 import PanelTlsSettingsCard from '@/components/settings/sections/PanelTlsSettingsCard.vue';
+import { Select } from '@/components/ui/select/index.js';
 
 const { requestMock, showToastMock } = vi.hoisted(() => ({
   requestMock: vi.fn(),
@@ -436,8 +437,10 @@ describe('Batch 2 Pillar 2 host/DNS/cert/panel-TLS pipeline', () => {
     });
     await flushPromises();
 
-    const selectEl = wrapper.get('[data-testid="panel-tls-managed-cert-select"]');
-    await selectEl.setValue('panel.example.com');
+    const selectComp = wrapper
+      .findAllComponents(Select)
+      .find((s) => s.find('[data-testid="panel-tls-managed-cert-select"]').exists());
+    await selectComp.vm.$emit('update:modelValue', 'panel.example.com');
     await flushPromises();
 
     expect(wrapper.get('[data-testid="panel-tls-cert-input"]').element.value).toBe(

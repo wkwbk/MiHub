@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { SUBSCRIPTION_HUB_TABS } from '@/constants/navigation.js';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
 import ManualNodePingModal from '@/components/modals/ManualNodePingModal.vue';
+import { Select } from '@/components/ui/select/index.js';
 import { createI18n } from '@/i18n/index.js';
 
 describe('manual nodes labels', () => {
@@ -20,11 +21,6 @@ describe('manual nodes labels', () => {
       },
       global: {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
-        stubs: {
-          MoreActionsMenu: {
-            template: '<div><slot name="menu" :close="() => {}" /></div>',
-          },
-        },
       },
     });
 
@@ -177,8 +173,12 @@ describe('manual nodes labels', () => {
     expect(wrapper.find('[data-testid="ping-speed-download-url-input"]').exists()).toBe(true);
 
     await wrapper.get('[data-testid="ping-speed-preset-CacheFly 10MB"]').trigger('click');
-    await wrapper.get('[data-testid="ping-speed-concurrency-select"]').setValue('4');
-    await wrapper.get('[data-testid="ping-speed-timeout-select"]').setValue('20');
+    const selects = wrapper.findAllComponents(Select);
+    const concurrencySelect = selects.find((s) => s.find('[data-testid="ping-speed-concurrency-select"]').exists());
+    const timeoutSelect = selects.find((s) => s.find('[data-testid="ping-speed-timeout-select"]').exists());
+    await concurrencySelect.vm.$emit('update:modelValue', '4');
+    await timeoutSelect.vm.$emit('update:modelValue', '20');
+    await flushPromises();
     expect(wrapper.emitted('update:agentProbeSettings')).toEqual([
       [{ downloadUrl: 'https://cachefly.cachefly.net/10mb.test' }],
       [{ speedConcurrency: 4 }],

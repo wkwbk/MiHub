@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
 import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, QrCode, Smartphone } from '@lucide/vue';
+import CopyableInput from '@/components/settings/CopyableInput.vue';
 import { utf8ToBase64 } from '@/core/utils/base64.js';
 import {
   buildClientDeepLink,
@@ -156,27 +157,24 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
           </p>
         </div>
 
-        <div class="flex flex-col sm:flex-row gap-2">
-          <input
-            :aria-label="t('portal.subUrlInputAria')"
-            :value="portalData.subscriptionUrl"
-            class="flex-1 min-w-0 rounded-md border border-line bg-inset px-3 py-2 font-mono text-xs text-fg outline-none focus:border-line-strong"
-            data-testid="portal-sub-url-input"
-            readonly
-            type="text"
-          />
-          <button
-            :disabled="isPortalExpired"
-            class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-accent bg-accent px-3.5 py-2 text-xs font-semibold text-accent-fg hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-45 disabled:pointer-events-none"
-            data-testid="portal-copy-sub-url-btn"
-            type="button"
-            @click="copySubscriptionUrl"
-          >
+        <CopyableInput
+          :aria-label="t('portal.subUrlInputAria')"
+          :button-text="urlCopied ? t('portal.copied') : t('portal.copyLink')"
+          :copied="urlCopied"
+          :disabled="isPortalExpired"
+          :value="portalData.subscriptionUrl"
+          button-class="border-accent bg-accent px-3.5 py-2 text-xs font-semibold text-accent-fg hover:bg-accent hover:text-accent-fg hover:opacity-90 rounded-md border sm:border-l-0 sm:rounded-l-none cursor-pointer"
+          button-test-id="portal-copy-sub-url-btn"
+          container-class="flex-col sm:flex-row gap-2 sm:gap-0"
+          input-class="outline-none focus:border-line-strong rounded-md sm:rounded-r-none"
+          input-test-id="portal-sub-url-input"
+          @copy="copySubscriptionUrl"
+        >
+          <template #icon>
             <Check v-if="urlCopied" class="h-3.5 w-3.5" />
             <Copy v-else class="h-3.5 w-3.5" />
-            <span>{{ urlCopied ? t('portal.copied') : t('portal.copyLink') }}</span>
-          </button>
-        </div>
+          </template>
+        </CopyableInput>
 
         <p
           v-if="isPortalExpired"

@@ -9,6 +9,7 @@ import ProfileSharesModal from '@/components/modals/ProfileSharesModal.vue';
 import DnsProvidersModal from '@/components/agents/modals/DnsProvidersModal.vue';
 import DnsRecordModal from '@/components/agents/modals/DnsRecordModal.vue';
 import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
+import { Select } from '@/components/ui/select/index.js';
 
 const { requestMock, apiGetMock, apiPostMock, apiPatchMock, apiDelMock, showToastMock } = vi.hoisted(() => ({
   requestMock: vi.fn(),
@@ -118,14 +119,16 @@ describe('Stage 4 Shares, Multi-DNS Providers, and Worker DDNS Suite', () => {
     await flushPromises();
 
     expect(wrapper.findAll('[data-testid="log-share-badge"]').length).toBe(1);
-    const select = wrapper.get('[data-testid="logs-share-filter"]');
-    await select.setValue('shr_1');
+    const select = wrapper
+      .findAllComponents(Select)
+      .find((s) => s.find('[data-testid="logs-share-filter"]').exists());
+    await select.vm.$emit('update:modelValue', 'shr_1');
     await flushPromises();
 
     expect(wrapper.findAll('li').length).toBe(1);
     expect(wrapper.text()).toContain('Alice-Phone');
 
-    await select.setValue('__main__');
+    await select.vm.$emit('update:modelValue', '__main__');
     await flushPromises();
     expect(wrapper.findAll('[data-testid="log-share-badge"]').length).toBe(0);
     wrapper.unmount();
@@ -234,8 +237,8 @@ describe('Stage 4 Shares, Multi-DNS Providers, and Worker DDNS Suite', () => {
     await flushPromises();
     expect(apiPostMock).toHaveBeenCalledWith('/api/profiles/prof-1/shares/batch', { action: 'clean_expired' });
 
-    const cb = wrapper.get('input[type="checkbox"]');
-    await cb.setValue(true);
+    const cb = wrapper.get('[role="checkbox"]');
+    await cb.trigger('click');
     await flushPromises();
     await wrapper.get('[data-testid="shares-batch-disable-btn"]').trigger('click');
     await flushPromises();
@@ -282,7 +285,11 @@ describe('Stage 4 Shares, Multi-DNS Providers, and Worker DDNS Suite', () => {
 
     await wrapper.get('[data-testid="dns-provider-add-btn"]').trigger('click');
     await flushPromises();
-    await wrapper.get('[data-testid="dns-provider-type-select"]').setValue('aliyun');
+    const typeSelect = wrapper
+      .findAllComponents(Select)
+      .find((s) => s.find('[data-testid="dns-provider-type-select"]').exists());
+    await typeSelect.vm.$emit('update:modelValue', 'aliyun');
+    await flushPromises();
     await wrapper.get('[data-testid="dns-provider-name-input"]').setValue('AliDNS');
     await wrapper.get('[data-testid="dns-provider-ak-id-input"]').setValue('LTAI5tTest');
     await wrapper.get('[data-testid="dns-provider-ak-secret-input"]').setValue('SecretVal123');

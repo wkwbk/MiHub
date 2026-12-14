@@ -16,6 +16,7 @@ import {
 } from '@/queries/useR2BackupQueries.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
+import SecretInput from '@/components/settings/SecretInput.vue';
 import RemoteBackupSettingsSection from '@/components/settings/sections/RemoteBackupSettingsSection.vue';
 
 const props = defineProps<{
@@ -127,19 +128,17 @@ const validateTest = (): string | null => {
               @update:model-value="updateR2({ accessKeyId: String($event ?? '') })"
             />
           </div>
-          <div>
-            <Label class="mb-1.5">{{ t('settings.r2SecretAccessKey') }}</Label>
-            <Input
-              :model-value="r2Config.secretAccessKey"
-              :placeholder="
-                r2Config.hasSecretAccessKey
-                  ? t('settings.r2SecretSavedPlaceholder')
-                  : t('settings.r2SecretAccessKeyPlaceholder')
-              "
-              type="password"
-              @update:model-value="updateR2({ secretAccessKey: String($event ?? '') })"
-            />
-          </div>
+          <SecretInput
+            :label="t('settings.r2SecretAccessKey')"
+            :model-value="r2Config.secretAccessKey"
+            :placeholder="
+              r2Config.hasSecretAccessKey
+                ? t('settings.r2SecretSavedPlaceholder')
+                : t('settings.r2SecretAccessKeyPlaceholder')
+            "
+            :saved="Boolean(r2Config.hasSecretAccessKey)"
+            @update:model-value="updateR2({ secretAccessKey: String($event ?? '') })"
+          />
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">

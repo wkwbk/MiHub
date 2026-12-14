@@ -3,6 +3,18 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import CustomPageSettings from '@/components/settings/sections/CustomPageSettings.vue';
 
+const { pickLocalFileMock } = vi.hoisted(() => ({
+  pickLocalFileMock: vi.fn(),
+}));
+
+vi.mock('@/utils/import-file.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    pickLocalFile: (...args) => pickLocalFileMock(...args),
+  };
+});
+
 const mountedWrappers = [];
 
 const buildSettings = (settings = {}) => ({
@@ -39,20 +51,25 @@ afterEach(() => {
   while (mountedWrappers.length > 0) {
     mountedWrappers.pop()?.unmount();
   }
+  document.body.innerHTML = '';
+  pickLocalFileMock.mockReset();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
 describe('CustomPageSettings safety messaging & compact configuration', () => {
-  it('collapses security rules into a header tooltip instead of full-width rows', () => {
+  it('collapses security rules into a header tooltip instead of full-width rows', async () => {
     const wrapper = mountSettings();
     const trigger = wrapper.find('[data-testid="custom-page-security-tooltip-trigger"]');
-    const tooltip = wrapper.find('[data-testid="custom-page-security-tooltip"]');
 
     expect(trigger.exists()).toBe(true);
-    expect(tooltip.exists()).toBe(true);
+    await trigger.trigger('click');
+    await flushPromises();
 
-    const tooltipText = tooltip.text();
+    const tooltip = document.body.querySelector('[data-testid="custom-page-security-tooltip"]');
+    expect(tooltip).not.toBeNull();
+
+    const tooltipText = tooltip.textContent || '';
     expect(tooltipText).toContain('External stylesheets are safely disabled');
     expect(tooltipText).toContain('Script execution is safely disabled');
     expect(tooltipText).toContain('Always disabled');
@@ -260,7 +277,6 @@ describe('CustomPageSettings live preview, fullscreen workbench, AI prompt, and 
 
   it('imports an .html file and splits style tags from body markup while stripping scripts', async () => {
     const wrapper = mountSettings();
-    const fileInput = wrapper.find('[data-testid="custom-page-html-file-input"]');
     const htmlSource = `<!DOCTYPE html>
 <html>
   <head>
@@ -279,13 +295,9 @@ describe('CustomPageSettings live preview, fullscreen workbench, AI prompt, and 
       text: vi.fn().mockResolvedValue(htmlSource),
     };
 
-    Object.defineProperty(fileInput.element, 'files', {
-      value: [mockFile],
-      configurable: true,
-    });
-
-    await fileInput.trigger('change');
-    await nextTick();
+    pickLocalFileMock.mockResolvedValueOnce([mockFile]);
+    await wrapper.get('[data-testid="custom-page-import-html-btn"]').trigger('click');
+    await flushPromises();
     await nextTick();
 
     const updated = wrapper.props('settings').customPage;

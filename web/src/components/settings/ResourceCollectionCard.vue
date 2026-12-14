@@ -36,15 +36,17 @@ interface CollectionLabels {
 <script generic="TItem extends CollectionItemBase = CollectionItemBase" lang="ts" setup>
 import { computed, ref } from 'vue';
 import { ChevronDown, ChevronUp, ExternalLink, Loader2, SquarePen, Trash2, Upload } from '@lucide/vue';
+import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import { fetchPublicResource, initPublicResource, savePublicResource } from '@/lib/api.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
-import { readFileAsDataUrl } from '@/utils/import-file.js';
+import { pickLocalFile, readFileAsDataUrl } from '@/utils/import-file.js';
 
 const props = withDefaults(
   defineProps<{
@@ -85,13 +87,9 @@ const hasLoaded = ref(false);
 const loading = ref(false);
 const activeTab = ref('all');
 const showEditModal = ref(false);
-const showResetConfirm = ref(false);
-const showDeleteConfirm = ref(false);
-const itemToDeleteId = ref<string | null>(null);
 const isNew = ref(false);
 const saving = ref(false);
 const ordering = ref(false);
-const iconFileInput = ref<HTMLInputElement | null>(null);
 const uploadingIcon = ref(false);
 const editingItem = ref<TItem>(props.createNewItem('all'));
 
@@ -194,10 +192,11 @@ const handleEnabledToggle = async () => {
   await persistConfig();
 };
 
-const handleIconFileSelect = async (event: Event) => {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = '';
+const triggerIconFileSelect = async () => {
+  const [file] = await pickLocalFile({
+    accept: 'image/svg+xml,image/png,image/jpeg,image/gif,image/webp,image/x-icon',
+    multiple: false,
+  });
   if (!file) return;
 
   const allowedTypes = [
@@ -233,10 +232,6 @@ const handleIconFileSelect = async (event: Event) => {
   } finally {
     uploadingIcon.value = false;
   }
-};
-
-const triggerIconFileSelect = () => {
-  iconFileInput.value?.click();
 };
 
 const clearIcon = () => {
@@ -323,27 +318,36 @@ const handleSave = async () => {
   }
 };
 
-const handleDelete = (id: string) => {
-  itemToDeleteId.value = id;
-  showDeleteConfirm.value = true;
-};
+const handleDelete = async (id: string) => {
+  const confirmed = await confirmAction({
+    title: t('settings.clientDeleteConfirmTitle'),
+    message: `${t('settings.clientDangerWarning')}\n\n${props.labels.deleteConfirmQuestion}`,
+    confirmText: t('settings.clientDeleteConfirmAction'),
+    cancelText: t('actions.cancel'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
 
-const executeDelete = async () => {
-  if (!itemToDeleteId.value) return;
-  const nextItems = ((config.value.items || []) as TItem[]).filter((item) => item.id !== itemToDeleteId.value);
+  const nextItems = ((config.value.items || []) as TItem[]).filter((item) => item.id !== id);
   config.value = {
     ...config.value,
     items: nextItems,
   };
-  showDeleteConfirm.value = false;
-  itemToDeleteId.value = null;
   const saved = await persistConfig();
   if (!saved) return;
   showToast(t('settings.clientDeleted'), 'success');
 };
 
-const executeReset = async () => {
-  showResetConfirm.value = false;
+const handleReset = async () => {
+  const confirmed = await confirmAction({
+    title: t('settings.clientResetConfirmTitle'),
+    message: `${t('settings.clientDangerWarning')}\n\n${props.labels.resetConfirmQuestion}\n${props.labels.resetConfirmDesc}`,
+    confirmText: t('settings.clientResetConfirmAction'),
+    cancelText: t('actions.cancel'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
+
   loading.value = true;
   try {
     const res = await initPublicResource(props.endpoint);
@@ -387,7 +391,7 @@ const executeReset = async () => {
             <button
               class="whitespace-nowrap px-3 py-1.5 text-center text-xs font-medium text-fg-muted bg-transparent hover:bg-hover hover:text-fg rounded-md border border-line"
               type="button"
-              @click="showResetConfirm = true"
+              @click="handleReset"
             >
               {{ labels.resetBtn }}
             </button>
@@ -420,22 +424,13 @@ const executeReset = async () => {
       </div>
 
       <template v-else>
-        <div class="flex flex-wrap items-center gap-2 pb-2 border-b border-line">
-          <button
-            v-for="tab in tabs"
-            :key="tab.value"
-            :class="
-              activeTab === tab.value
-                ? 'bg-accent text-accent-fg border-accent font-semibold'
-                : 'bg-transparent text-fg-muted border-line hover:bg-hover hover:text-fg'
-            "
-            class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors border whitespace-nowrap"
-            type="button"
-            @click="activeTab = tab.value"
-          >
-            {{ tab.label }}
-          </button>
-        </div>
+        <Tabs :model-value="activeTab" class="pb-2 border-b border-line" @update:model-value="activeTab = String($event ?? 'all')">
+          <TabsList class="flex flex-wrap gap-1">
+            <TabsTrigger v-for="tab in tabs" :key="tab.value" :value="tab.value">
+              {{ tab.label }}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         <div
           v-if="filteredItems.length === 0"
@@ -566,13 +561,6 @@ const executeReset = async () => {
                 <div class="w-full space-y-4">
                   <div class="space-y-2">
                     <label class="block text-xs font-medium text-fg-muted">{{ t('settings.clientLocalIcon') }}</label>
-                    <input
-                      ref="iconFileInput"
-                      accept="image/svg+xml,image/png,image/jpeg,image/gif,image/webp,image/x-icon"
-                      class="hidden"
-                      type="file"
-                      @change="handleIconFileSelect"
-                    />
                     <div class="flex gap-2 justify-center">
                       <button
                         :disabled="uploadingIcon"
@@ -630,78 +618,6 @@ const executeReset = async () => {
               {{ saving ? t('settings.saving') : t('actions.save') }}
             </Button>
           </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-
-    <Dialog v-model:open="showResetConfirm">
-      <DialogContent :aria-describedby="undefined" size="sm">
-        <DialogHeader>
-          <DialogTitle>{{ t('settings.clientResetConfirmTitle') }}</DialogTitle>
-        </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-          <div class="space-y-3">
-            <div class="callout-warning font-medium">
-              {{ t('settings.clientDangerWarning') }}
-            </div>
-            <p class="text-xs text-fg-muted">
-              {{ labels.resetConfirmQuestion }}
-              <br />
-              {{ labels.resetConfirmDesc }}
-            </p>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" @click="showResetConfirm = false">
-            {{ t('actions.cancel') }}
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            @click="
-              async () => {
-                await executeReset();
-                showResetConfirm = false;
-              }
-            "
-          >
-            {{ t('settings.clientResetConfirmAction') }}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-
-    <Dialog v-model:open="showDeleteConfirm">
-      <DialogContent :aria-describedby="undefined" size="sm">
-        <DialogHeader>
-          <DialogTitle>{{ t('settings.clientDeleteConfirmTitle') }}</DialogTitle>
-        </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-          <div class="space-y-3">
-            <div class="callout-danger font-medium">
-              {{ t('settings.clientDangerWarning') }}
-            </div>
-            <p class="text-xs text-fg-muted">
-              {{ labels.deleteConfirmQuestion }}
-            </p>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" @click="showDeleteConfirm = false">
-            {{ t('actions.cancel') }}
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            @click="
-              async () => {
-                await executeDelete();
-                showDeleteConfirm = false;
-              }
-            "
-          >
-            {{ t('settings.clientDeleteConfirmAction') }}
-          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

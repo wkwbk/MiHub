@@ -20,6 +20,8 @@ const props = withDefaults(
     clearing?: boolean;
     clearDisabled?: boolean;
     clearTestId?: string;
+    inputTestId?: string;
+    autocomplete?: string;
   }>(),
   {
     modelValue: '',
@@ -35,6 +37,8 @@ const props = withDefaults(
     clearing: false,
     clearDisabled: false,
     clearTestId: undefined,
+    inputTestId: undefined,
+    autocomplete: 'off',
   },
 );
 
@@ -100,10 +104,11 @@ const resolvedStatusText = computed(() => {
       <Input
         :id="inputId"
         :aria-label="ariaLabel || label || undefined"
+        :autocomplete="autocomplete"
+        :data-testid="inputTestId"
         :model-value="modelValue"
         :placeholder="placeholder"
         :type="visible ? 'text' : 'password'"
-        autocomplete="off"
         class="pr-10 font-mono"
         @update:model-value="$emit('update:modelValue', String($event ?? ''))"
       />

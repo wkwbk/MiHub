@@ -87,7 +87,7 @@ export async function readFilesAsText(files: FileList | File[]): Promise<ReadFil
  * 通过瞬态 <input type="file"> 唤起本地文件选择。
  * 用户取消选择时返回空数组。
  */
-function pickLocalFile(options: PickLocalFileOptions = {}): Promise<File[]> {
+export function pickLocalFile(options: PickLocalFileOptions = {}): Promise<File[]> {
   if (typeof document === 'undefined') {
     return Promise.resolve([]);
   }

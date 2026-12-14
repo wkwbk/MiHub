@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 
 export interface PanelTLSCertInfo {
@@ -138,6 +139,13 @@ const activeManagedCertDomain = computed(() => {
     return '';
   }
   return dom;
+});
+
+const activeManagedCertSelectValue = computed({
+  get: () => activeManagedCertDomain.value || '__manual__',
+  set: (value: string) => {
+    handleSelectManagedCert(value === '__manual__' ? '' : value);
+  },
 });
 
 function handleSelectManagedCert(domain: string): void {
@@ -421,18 +429,22 @@ onUnmounted(clearRedirectTimer);
         <Label class="text-xs font-medium text-fg" for="panel-tls-managed-cert-select">
           {{ t('systemSettings.panelTlsManagedCertLabel') }}
         </Label>
-        <select
-          id="panel-tls-managed-cert-select"
-          :value="activeManagedCertDomain"
-          class="w-full h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg focus:border-line-strong focus:outline-none"
-          data-testid="panel-tls-managed-cert-select"
-          @change="handleSelectManagedCert(($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">{{ t('systemSettings.panelTlsManagedCertManualOption') }}</option>
-          <option v-for="mc in managedCerts" :key="mc.domain" :value="mc.domain">
-            {{ t('systemSettings.panelTlsManagedCertOption', { domain: mc.domain, days: mc.daysLeft }) }}
-          </option>
-        </select>
+        <Select v-model="activeManagedCertSelectValue">
+          <SelectTrigger
+            id="panel-tls-managed-cert-select"
+            class="font-mono"
+            data-testid="panel-tls-managed-cert-select"
+            size="sm"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__manual__">{{ t('systemSettings.panelTlsManagedCertManualOption') }}</SelectItem>
+            <SelectItem v-for="mc in managedCerts" :key="mc.domain" :value="mc.domain">
+              {{ t('systemSettings.panelTlsManagedCertOption', { domain: mc.domain, days: mc.daysLeft }) }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
         <p class="text-[11px] text-fg-muted">{{ t('systemSettings.panelTlsManagedCertHint') }}</p>
       </div>
 

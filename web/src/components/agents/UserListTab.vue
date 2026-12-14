@@ -3,11 +3,9 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { useVirtualList } from '@/composables/useVirtualList.js';
 import {
-  Check,
   Copy,
   Layers,
   Link2,
-  Minus,
   Pencil,
   Plus,
   QrCode,
@@ -28,6 +26,7 @@ import {
   toggleAgentUser,
 } from '@/lib/agent-api.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
+import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -470,22 +469,12 @@ async function copyAllLinks(user: UserSpec) {
           <thead :class="isVirtualized ? 'sticky top-0 z-10 bg-inset shadow-[inset_0_-1px_0_var(--line)]' : ''">
             <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
               <th class="w-10 py-2.5 px-3 font-medium whitespace-nowrap">
-                <button
-                  :aria-checked="allSelected ? 'true' : someSelected ? 'mixed' : 'false'"
+                <Checkbox
                   :aria-label="t('agents.users.selectAllAria')"
-                  :class="
-                    allSelected || someSelected
-                      ? 'border-accent bg-accent text-accent-fg'
-                      : 'border-line-strong bg-inset hover:border-fg-muted'
-                  "
-                  class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
-                  role="checkbox"
-                  type="button"
-                  @click="toggleSelectAll"
-                >
-                  <Check v-if="allSelected" class="h-3 w-3 stroke-[2.5]" />
-                  <Minus v-else-if="someSelected" class="h-3 w-3 stroke-[2.5]" />
-                </button>
+                  :model-value="allSelected ? true : someSelected ? 'indeterminate' : false"
+                  class="align-middle"
+                  @update:model-value="toggleSelectAll"
+                />
               </th>
               <th class="py-2.5 px-3 font-medium">{{ t('agents.users.colUser') }}</th>
               <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colInbounds') }}</th>
@@ -507,21 +496,12 @@ async function copyAllLinks(user: UserSpec) {
               class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
             >
               <td class="py-2.5 px-3 whitespace-nowrap">
-                <button
-                  :aria-checked="selectedIdSet.has(u.id) ? 'true' : 'false'"
+                <Checkbox
                   :aria-label="t('agents.users.selectRowAria', { email: u.email })"
-                  :class="
-                    selectedIdSet.has(u.id)
-                      ? 'border-accent bg-accent text-accent-fg'
-                      : 'border-line-strong bg-inset hover:border-fg-muted'
-                  "
-                  class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
-                  role="checkbox"
-                  type="button"
-                  @click="toggleSelectId(u.id)"
-                >
-                  <Check v-if="selectedIdSet.has(u.id)" class="h-3 w-3 stroke-[2.5]" />
-                </button>
+                  :model-value="selectedIdSet.has(u.id)"
+                  class="align-middle"
+                  @update:model-value="toggleSelectId(u.id)"
+                />
               </td>
 
               <td class="py-2.5 px-3 min-w-40">

@@ -327,8 +327,7 @@ describe('Pagination auto-scroll integration', () => {
     const scrollToSpy = vi.fn();
     scrollContainer.scrollTo = scrollToSpy;
 
-    const buttons = wrapper.findAll('button');
-    const nextBtn = buttons.find((btn) => btn.text().trim() === '下一页');
+    const nextBtn = wrapper.get('button[aria-label="下一页"]');
     await nextBtn.trigger('click');
     await nextTick();
 

@@ -19,7 +19,7 @@ import { detectNodeProtocol } from '@/core/protocols/constants.js';
 import { hasExplicitNodeName, reconcileImportedManualNodes } from '@/composables/manual-nodes/node-identity.js';
 import { useI18n } from '@/i18n/index.js';
 import { parseSubscriptionContent } from '@/lib/api.js';
-import { IMPORT_FILE_ACCEPT, readFilesAsText } from '@/utils/import-file.js';
+import { IMPORT_FILE_ACCEPT, pickLocalFile, readFilesAsText } from '@/utils/import-file.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { buildAutoTagName } from '@/utils/auto-tag-name.js';
 import { normalizeTagList } from '@/utils/tags.js';
@@ -83,25 +83,18 @@ const { addNodesFromBulk, batchRenameNodes } = useManualNodes();
 const { handleBulkImport } = useBulkImportLogic({ addSubscriptionsFromBulk, addNodesFromBulk, batchRenameNodes });
 
 // [文件导入] 新增节点时支持选择本地文件，内容直接填入编辑框，复用多行预览与批量导入流程
-const fileInputRef = ref<HTMLInputElement | null>(null);
 const fileAccept = IMPORT_FILE_ACCEPT;
 const fileNameHint = ref('');
 const isReadingFile = ref(false);
 const isImportingBulk = ref(false);
 
-const openFilePicker = () => {
-  fileInputRef.value?.click();
-};
-
-const onFilePicked = async (event: Event) => {
-  const input = event.target as HTMLInputElement;
-  const files = input.files;
-  input.value = '';
-  if (!files || !files.length || !props.editingNode) return;
+const openFilePicker = async () => {
+  const files = await pickLocalFile({ accept: fileAccept, multiple: true });
+  if (!files.length || !props.editingNode) return;
 
   isReadingFile.value = true;
   try {
-    const { text, fileCount } = await readFilesAsText(Array.from(files));
+    const { text, fileCount } = await readFilesAsText(files);
     if (!text.trim()) {
       fileNameHint.value = t('manualNodes.fileImportEmpty');
       return;
@@ -413,15 +406,6 @@ const handleConfirm = async () => {
                 <span>{{ t('manualNodes.fileImportHint') }}</span>
               </div>
               <div class="flex items-center gap-3 shrink-0">
-                <input
-                  ref="fileInputRef"
-                  :accept="fileAccept"
-                  aria-hidden="true"
-                  class="hidden"
-                  multiple
-                  type="file"
-                  @change="onFilePicked"
-                />
                 <button class="text-xs font-semibold text-fg hover:underline" type="button" @click="openFilePicker">
                   {{ t('manualNodes.fileImportPick') }}
                 </button>

@@ -1,7 +1,13 @@
 <script lang="ts" setup>
-import type { HTMLAttributes } from 'vue';
+import { type HTMLAttributes, ref } from 'vue';
 import { useVModel } from '@vueuse/core';
 import { cn } from '@/lib/cn.js';
+
+const inputEl = ref<HTMLInputElement | null>(null);
+
+defineExpose({
+  focus: () => inputEl.value?.focus(),
+});
 
 const props = defineProps<{
   defaultValue?: string | number | null;
@@ -21,6 +27,7 @@ const modelValue = useVModel(props, 'modelValue', emits, {
 
 <template>
   <input
+    ref="inputEl"
     v-model="modelValue"
     :class="
       cn(

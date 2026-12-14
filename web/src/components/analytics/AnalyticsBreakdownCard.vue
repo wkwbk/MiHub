@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { Maximize2, Search, X } from '@lucide/vue';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Input } from '@/components/ui/input/index.js';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import type { AnalyticsDimItem } from '@/queries/useAnalyticsQueries.js';
 import { useI18n } from '@/i18n/index.js';
 import { formatRejectReason } from '@/utils/access-log-format.js';
@@ -132,28 +133,19 @@ function itemPercentage(count: number): string {
           </button>
         </div>
       </div>
-      <div
-        class="flex flex-nowrap items-center gap-0.5 overflow-x-auto no-scrollbar rounded-md border border-line bg-canvas dark:bg-inset p-0.5"
-        role="tablist"
-      >
-        <button
-          v-for="tab in tabs"
-          :key="tab.key"
-          :aria-selected="activeTab?.key === tab.key"
-          :class="
-            activeTab?.key === tab.key
-              ? 'bg-surface dark:bg-active text-fg border-line dark:border-line-strong shadow-xs font-medium'
-              : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover/60'
-          "
-          :data-testid="`breakdown-tab-${tab.key}`"
-          class="inline-flex h-7 items-center shrink-0 px-2.5 rounded-sm text-xs border transition-colors cursor-pointer whitespace-nowrap"
-          role="tab"
-          type="button"
-          @click="selectTab(tab.key)"
-        >
-          {{ tab.label }}
-        </button>
-      </div>
+      <Tabs :model-value="activeTab?.key || ''" @update:model-value="selectTab(String($event ?? ''))">
+        <TabsList class="flex flex-nowrap justify-start gap-0.5 bg-canvas dark:bg-inset p-0.5">
+          <TabsTrigger
+            v-for="tab in tabs"
+            :key="tab.key"
+            :data-testid="`breakdown-tab-${tab.key}`"
+            :value="tab.key"
+            class="min-h-0 h-7 px-2.5 py-0 font-normal data-[state=active]:bg-surface dark:data-[state=active]:bg-active data-[state=active]:border-line dark:data-[state=active]:border-line-strong data-[state=active]:shadow-xs data-[state=active]:font-medium"
+          >
+            {{ tab.label }}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
     </div>
 
     <div
@@ -220,28 +212,19 @@ function itemPercentage(count: number): string {
 
         <div class="p-5 space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div
-              class="flex flex-nowrap items-center gap-0.5 overflow-x-auto no-scrollbar rounded-md border border-line bg-canvas dark:bg-inset p-0.5"
-              role="tablist"
-            >
-              <button
-                v-for="tab in tabs"
-                :key="tab.key"
-                :aria-selected="activeTab?.key === tab.key"
-                :class="
-                  activeTab?.key === tab.key
-                    ? 'bg-surface dark:bg-active text-fg border-line dark:border-line-strong shadow-xs font-medium'
-                    : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover/60'
-                "
-                :data-testid="`breakdown-modal-tab-${tab.key}`"
-                class="inline-flex h-7 items-center shrink-0 px-2.5 rounded-sm text-xs border transition-colors cursor-pointer whitespace-nowrap"
-                role="tab"
-                type="button"
-                @click="selectTab(tab.key)"
-              >
-                {{ tab.label }}
-              </button>
-            </div>
+            <Tabs :model-value="activeTab?.key || ''" @update:model-value="selectTab(String($event ?? ''))">
+              <TabsList class="flex flex-nowrap justify-start gap-0.5 bg-canvas dark:bg-inset p-0.5">
+                <TabsTrigger
+                  v-for="tab in tabs"
+                  :key="tab.key"
+                  :data-testid="`breakdown-modal-tab-${tab.key}`"
+                  :value="tab.key"
+                  class="min-h-0 h-7 px-2.5 py-0 font-normal data-[state=active]:bg-surface dark:data-[state=active]:bg-active data-[state=active]:border-line dark:data-[state=active]:border-line-strong data-[state=active]:shadow-xs data-[state=active]:font-medium"
+                >
+                  {{ tab.label }}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
 
             <div class="relative w-full sm:w-56 shrink-0">
               <Search class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-subtle" />

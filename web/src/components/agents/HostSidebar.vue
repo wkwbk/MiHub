@@ -24,6 +24,7 @@ import {
   X,
 } from '@lucide/vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { formatDuration } from '@/core/utils/format-utils.js';
 import { useI18n } from '@/i18n/index.js';
 import { type ContextMenuItem, openContextMenu } from '@/composables/useContextMenu.js';
@@ -579,30 +580,23 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
       </div>
 
       <!-- Custom Group Switcher Tabs -->
-      <div v-if="groupTabs.length > 0" class="flex items-center overflow-x-auto no-scrollbar pt-0.5">
-        <div
-          class="inline-flex h-8 items-center gap-0.5 rounded-md border border-line bg-inset p-0.5 text-[11px] sm:text-xs"
-          data-testid="host-sidebar-group-tabs"
-          role="tablist"
-        >
-          <button
+      <Tabs
+        v-if="groupTabs.length > 0"
+        :model-value="hostGroupFilter"
+        class="flex items-center overflow-x-auto no-scrollbar pt-0.5"
+        @update:model-value="hostGroupFilter = String($event ?? 'all')"
+      >
+        <TabsList class="h-8 gap-0.5 p-0.5 text-[11px] sm:text-xs" data-testid="host-sidebar-group-tabs">
+          <TabsTrigger
             v-for="tab in groupTabs"
             :key="tab.key"
-            :aria-selected="hostGroupFilter === tab.key"
-            :class="
-              hostGroupFilter === tab.key
-                ? 'bg-active text-fg font-semibold'
-                : 'text-fg-muted hover:text-fg hover:bg-hover/60 font-medium'
-            "
-            class="px-2.5 h-full flex items-center justify-center rounded-sm transition-colors cursor-pointer whitespace-nowrap"
-            role="tab"
-            type="button"
-            @click="hostGroupFilter = tab.key"
+            :value="tab.key"
+            class="min-h-0 h-full px-2.5 py-0 text-[11px] sm:text-xs data-[state=active]:border-transparent data-[state=active]:font-semibold"
           >
             {{ tab.label }} ({{ tab.count }})
-          </button>
-        </div>
-      </div>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
     </div>
 
     <div

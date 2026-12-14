@@ -4,6 +4,7 @@ import type { ManualNodeItem } from '@/core/types.js';
 import { Cpu, Gauge, Globe, Loader2 } from '@lucide/vue';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import {
   type AgentProbeMode,
@@ -363,41 +364,55 @@ function handleConfirm() {
                   <label class="block font-medium text-fg-muted" for="ping-speed-concurrency">
                     {{ t('manualNodes.pingAgentSpeedConcurrencyLabel') }}
                   </label>
-                  <select
-                    id="ping-speed-concurrency"
-                    :value="resolvedSettings.speedConcurrency"
-                    class="w-full h-8 rounded-md border border-line bg-inset/60 px-2 font-mono text-xs text-fg focus:border-line-strong focus:outline-none"
-                    data-testid="ping-speed-concurrency-select"
-                    @change="
+                  <Select
+                    :model-value="String(resolvedSettings.speedConcurrency)"
+                    @update:model-value="
                       emit('update:agentProbeSettings', {
-                        speedConcurrency: Number(($event.target as HTMLSelectElement).value),
+                        speedConcurrency: Number($event),
                       })
                     "
                   >
-                    <option v-for="c in CONCURRENCY_OPTIONS" :key="c" :value="c">
-                      {{ c === 2 ? t('manualNodes.pingAgentConcurrencyRecommended', { count: c }) : c }}
-                    </option>
-                  </select>
+                    <SelectTrigger
+                      id="ping-speed-concurrency"
+                      class="bg-inset/60 font-mono"
+                      data-testid="ping-speed-concurrency-select"
+                      size="sm"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem v-for="c in CONCURRENCY_OPTIONS" :key="c" :value="String(c)">
+                        {{ c === 2 ? t('manualNodes.pingAgentConcurrencyRecommended', { count: c }) : c }}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div class="space-y-1">
                   <label class="block font-medium text-fg-muted" for="ping-speed-timeout">
                     {{ t('manualNodes.pingAgentSpeedTimeoutLabel') }}
                   </label>
-                  <select
-                    id="ping-speed-timeout"
-                    :value="resolvedSettings.speedTimeoutSec"
-                    class="w-full h-8 rounded-md border border-line bg-inset/60 px-2 font-mono text-xs text-fg focus:border-line-strong focus:outline-none"
-                    data-testid="ping-speed-timeout-select"
-                    @change="
+                  <Select
+                    :model-value="String(resolvedSettings.speedTimeoutSec)"
+                    @update:model-value="
                       emit('update:agentProbeSettings', {
-                        speedTimeoutSec: Number(($event.target as HTMLSelectElement).value),
+                        speedTimeoutSec: Number($event),
                       })
                     "
                   >
-                    <option v-for="sec in TIMEOUT_OPTIONS" :key="sec" :value="sec">
-                      {{ t('manualNodes.pingAgentSeconds', { count: sec }) }}
-                    </option>
-                  </select>
+                    <SelectTrigger
+                      id="ping-speed-timeout"
+                      class="bg-inset/60 font-mono"
+                      data-testid="ping-speed-timeout-select"
+                      size="sm"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem v-for="sec in TIMEOUT_OPTIONS" :key="sec" :value="String(sec)">
+                        {{ t('manualNodes.pingAgentSeconds', { count: sec }) }}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 

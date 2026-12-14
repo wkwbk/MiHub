@@ -81,7 +81,7 @@ describe('NodePreviewModal English translations', () => {
           NodeFilters: true,
           NodeList: true,
           NodeCard: true,
-          NodePagination: true,
+          PanelPagination: true,
         },
       },
     });
@@ -129,7 +129,7 @@ describe('NodePreviewModal English translations', () => {
           NodeFilters: true,
           NodeList: true,
           NodeCard: true,
-          NodePagination: true,
+          PanelPagination: true,
         },
       },
     });

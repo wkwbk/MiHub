@@ -9,6 +9,7 @@ import BalancersPanel from '@/components/agents/BalancersPanel.vue';
 import GlobalOutboundsTab from '@/components/agents/GlobalOutboundsTab.vue';
 import VisualTransformCard from '@/components/settings/sections/ServiceSettings/VisualTransformCard.vue';
 import RuleTemplateManager from '@/components/settings/sections/ServiceSettings/RuleTemplateManager.vue';
+import { Select } from '@/components/ui/select/index.js';
 
 const { requestMock, confirmActionMock } = vi.hoisted(() => ({
   requestMock: vi.fn(),
@@ -330,8 +331,10 @@ describe('Stage 2 routing, route tester, visual rules, and rule templates', () =
     await wrapper.get('[data-testid="empty-create-rule-template"]').trigger('click');
     await flushPromises();
 
-    const typeSelect = wrapper.get('[data-testid="rule-template-type-select"]');
-    await typeSelect.setValue('yaml');
+    const typeSelect = wrapper
+      .findAllComponents(Select)
+      .find((s) => s.find('[data-testid="rule-template-type-select"]').exists());
+    await typeSelect.vm.$emit('update:modelValue', 'yaml');
     await flushPromises();
 
     expect(wrapper.find('textarea').element.value).toContain('proxy-groups:');

@@ -120,7 +120,7 @@ describe('AnalyticsBreakdownCard', () => {
     expect(wrapper.text()).toContain('🇨🇳');
     expect(wrapper.text()).toContain('12');
 
-    await wrapper.get('[data-testid="breakdown-tab-timezones"]').trigger('click');
+    await wrapper.get('[data-testid="breakdown-tab-timezones"]').trigger('mousedown', { button: 0, ctrlKey: false });
     await flushPromises();
     expect(wrapper.text()).toContain('Asia/Shanghai');
     expect(wrapper.text()).toContain('8');

@@ -10,8 +10,7 @@ import { useSubscriptionForms } from '@/composables/useSubscriptionForms.js';
 import type { TagBatchMode } from '@/composables/useManualNodes.js';
 import { useSubscriptionBulkImport } from '@/composables/useSubscriptionBulkImport.js';
 import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
-import { Button } from '@/components/ui/button/index.js';
+import { confirmAction } from '@/composables/useConfirm.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { matchesSubscriptionStatus, resolveSubscriptionStatusFilter } from '@/utils/dashboard-deeplink.js';
@@ -36,9 +35,6 @@ const route = useRoute();
 const router = useRouter();
 
 const isSortingSubs = useSortingMode();
-const showDeleteSubsModal = ref(false);
-const showBatchDeleteModal = ref(false);
-const batchDeleteIds = ref<string[]>([]);
 const showBatchTagModal = ref(false);
 const batchTagIds = ref<string[]>([]);
 const showTagManagementModal = ref(false);
@@ -103,9 +99,16 @@ const handleToggleSubscription = ({ id, enabled }: { id: string; enabled: boolea
   void toggleSubscription(id, enabled);
 };
 
-const handleDeleteAllSubscriptionsWithCleanup = () => {
+const handleDeleteAllSubscriptionsWithCleanup = async () => {
+  const confirmed = await confirmAction({
+    title: t('subscriptions.deleteAllConfirmTitle'),
+    message: t('subscriptions.deleteAllConfirmBody'),
+    confirmText: t('actions.confirm'),
+    cancelText: t('actions.cancel'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
   deleteAllSubscriptions();
-  showDeleteSubsModal.value = false;
 };
 
 const handleOpenBatchTagModal = (ids: string[]) => {
@@ -118,17 +121,17 @@ const handleBatchTagConfirm = (payload: { tags: string[]; mode: TagBatchMode }) 
   batchTagIds.value = [];
 };
 
-const handleBatchDeleteRequest = (ids: string[]) => {
-  if (ids && ids.length > 0) {
-    batchDeleteIds.value = ids;
-    showBatchDeleteModal.value = true;
-  }
-};
-
-const confirmBatchDelete = () => {
-  batchDeleteSubscriptions(batchDeleteIds.value);
-  batchDeleteIds.value = [];
-  showBatchDeleteModal.value = false;
+const handleBatchDeleteRequest = async (ids: string[]) => {
+  if (!ids || ids.length === 0) return;
+  const confirmed = await confirmAction({
+    title: t('subscriptions.batchDeleteConfirmTitle'),
+    message: t('subscriptions.batchDeleteConfirmBody', { count: ids.length }),
+    confirmText: t('actions.confirm'),
+    cancelText: t('actions.cancel'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
+  batchDeleteSubscriptions(ids);
 };
 
 const NodePreviewModal = defineAsyncComponent(loadNodePreviewModal);
@@ -294,7 +297,7 @@ const visibleSubscriptions = computed(() =>
       @update-node-count="handleUpdateNodeCount"
       @refresh-all="batchUpdateAllSubscriptions"
       @toggle-sort="isSortingSubs = !isSortingSubs"
-      @delete-all="showDeleteSubsModal = true"
+      @delete-all="handleDeleteAllSubscriptionsWithCleanup"
       @update-search="subscriptionSearchQuery = $event"
       @open-batch-tag-modal="handleOpenBatchTagModal"
       @batch-rename-subscriptions="batchRenameSubscriptions"
@@ -307,38 +310,6 @@ const visibleSubscriptions = computed(() =>
       :tags="subscriptionTags"
       @confirm="handleBatchTagConfirm"
     />
-
-    <Dialog v-model:open="showBatchDeleteModal">
-      <DialogContent :aria-describedby="undefined" size="sm">
-        <DialogHeader>
-          <DialogTitle class="text-lg font-bold text-red-500">
-            {{ t('subscriptions.batchDeleteConfirmTitle') }}
-          </DialogTitle>
-        </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-          <p class="text-sm text-fg-muted">
-            {{ t('subscriptions.batchDeleteConfirmBody', { count: batchDeleteIds.length }) }}
-          </p>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" @click="showBatchDeleteModal = false">
-            {{ t('actions.cancel') }}
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            @click="
-              async () => {
-                await confirmBatchDelete();
-                showBatchDeleteModal = false;
-              }
-            "
-          >
-            {{ t('actions.confirm') }}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
 
     <TagManagementModal
       v-if="lazyModals.tagManagement"
@@ -360,38 +331,6 @@ const visibleSubscriptions = computed(() =>
       @force-save-conflict="forceSaveSubscriptionConflict"
       @reload-conflict="reloadSubscriptionConflict"
     />
-
-    <Dialog v-model:open="showDeleteSubsModal">
-      <DialogContent :aria-describedby="undefined" size="sm">
-        <DialogHeader>
-          <DialogTitle class="text-lg font-bold text-red-500">
-            {{ t('subscriptions.deleteAllConfirmTitle') }}
-          </DialogTitle>
-        </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-          <p class="text-sm text-fg-subtle">
-            {{ t('subscriptions.deleteAllConfirmBody') }}
-          </p>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" @click="showDeleteSubsModal = false">
-            {{ t('actions.cancel') }}
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            @click="
-              async () => {
-                await handleDeleteAllSubscriptionsWithCleanup();
-                showDeleteSubsModal = false;
-              }
-            "
-          >
-            {{ t('actions.confirm') }}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
 
     <ImportModal
       v-if="lazyModals.bulkImport"

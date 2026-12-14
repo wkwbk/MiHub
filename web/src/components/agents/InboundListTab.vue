@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { useVirtualList } from '@/composables/useVirtualList.js';
-import { Check, Copy, Layers, Minus, Pencil, Plus, RotateCcw, Search, Sparkles, Trash2 } from '@lucide/vue';
+import { Copy, Layers, Pencil, Plus, RotateCcw, Search, Sparkles, Trash2 } from '@lucide/vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import {
   batchAgentInbounds,
@@ -10,6 +10,7 @@ import {
   resetAgentInboundTraffic,
   toggleAgentInbound,
 } from '@/lib/agent-api.js';
+import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
@@ -520,22 +521,12 @@ async function deleteInbound(id: string) {
           <thead :class="isVirtualized ? 'sticky top-0 z-10 bg-inset shadow-[inset_0_-1px_0_var(--line)]' : ''">
             <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
               <th class="w-10 py-2.5 px-3 font-medium whitespace-nowrap">
-                <button
-                  :aria-checked="allSelected ? 'true' : someSelected ? 'mixed' : 'false'"
+                <Checkbox
                   :aria-label="t('agents.inbounds.selectAllAria')"
-                  :class="
-                    allSelected || someSelected
-                      ? 'border-accent bg-accent text-accent-fg'
-                      : 'border-line-strong bg-inset hover:border-fg-muted'
-                  "
-                  class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
-                  role="checkbox"
-                  type="button"
-                  @click="toggleSelectAll"
-                >
-                  <Check v-if="allSelected" class="h-3 w-3 stroke-[2.5]" />
-                  <Minus v-else-if="someSelected" class="h-3 w-3 stroke-[2.5]" />
-                </button>
+                  :model-value="allSelected ? true : someSelected ? 'indeterminate' : false"
+                  class="align-middle"
+                  @update:model-value="toggleSelectAll"
+                />
               </th>
               <th class="py-2.5 px-3 font-medium">{{ t('agents.inbounds.colName') }}</th>
               <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colHost') }}</th>
@@ -560,21 +551,12 @@ async function deleteInbound(id: string) {
               class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
             >
               <td class="py-2.5 px-3 whitespace-nowrap">
-                <button
-                  :aria-checked="selectedIdSet.has(ib.id) ? 'true' : 'false'"
+                <Checkbox
                   :aria-label="t('agents.inbounds.selectRowAria', { remark: ib.remark })"
-                  :class="
-                    selectedIdSet.has(ib.id)
-                      ? 'border-accent bg-accent text-accent-fg'
-                      : 'border-line-strong bg-inset hover:border-fg-muted'
-                  "
-                  class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
-                  role="checkbox"
-                  type="button"
-                  @click="toggleSelectId(ib.id)"
-                >
-                  <Check v-if="selectedIdSet.has(ib.id)" class="h-3 w-3 stroke-[2.5]" />
-                </button>
+                  :model-value="selectedIdSet.has(ib.id)"
+                  class="align-middle"
+                  @update:model-value="toggleSelectId(ib.id)"
+                />
               </td>
 
               <td class="py-2.5 px-3 min-w-40">

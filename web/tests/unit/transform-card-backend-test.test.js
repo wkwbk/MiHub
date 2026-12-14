@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { nextTick, reactive } from 'vue';
 import { setLocale } from '@/i18n/index.js';
@@ -77,12 +77,6 @@ function mountAdvancedSection(initialSettings) {
   });
 
   return { wrapper, getSettings: () => state.settings };
-}
-
-async function flushPromises() {
-  await Promise.resolve();
-  await Promise.resolve();
-  await nextTick();
 }
 
 describe('TransformCard orthogonal 3-mode selector, unified flags, backend test & AdvancedBaseConfigSection', () => {
@@ -172,14 +166,14 @@ describe('TransformCard orthogonal 3-mode selector, unified flags, backend test 
     await flushPromises();
 
     const relayInfoTrigger = wrapper.get('[data-testid="relay-info-trigger"]');
-    expect(relayInfoTrigger.attributes('aria-expanded')).toBeUndefined();
-    const relayTooltip = wrapper.get('[data-testid="relay-info-tooltip"]');
-    expect(relayTooltip.classes()).toContain('group-hover:opacity-100');
-    expect(relayTooltip.classes()).toContain('bottom-full');
-    expect(relayTooltip.classes()).toContain('left-0');
-    expect(relayTooltip.classes()).toContain('right-0');
-    expect(relayTooltip.classes()).toContain('sm:left-auto');
-    expect(relayTooltip.text()).toContain('relay entry group');
+    expect(relayInfoTrigger.attributes('aria-expanded')).toBe('false');
+    await relayInfoTrigger.trigger('click');
+    await flushPromises();
+    const relayTooltip = document.body.querySelector('[data-testid="relay-info-tooltip"]');
+    expect(relayTooltip).not.toBeNull();
+    expect(relayTooltip.textContent).toContain('relay entry group');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await flushPromises();
 
     await wrapper.get('button[role="switch"][data-testid="toggle-enable-relay"]').trigger('click');
     await nextTick();

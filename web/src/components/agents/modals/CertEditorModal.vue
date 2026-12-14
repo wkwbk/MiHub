@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import { Textarea } from '@/components/ui/textarea/index.js';
+import { pickLocalFile } from '@/utils/import-file.js';
 import { formatPublicHost } from '../constants.js';
 import type { CertKeyType, DnsProviderInfo, ManagedCertInfo, WorkerInfo } from '../types.js';
 
@@ -55,9 +57,6 @@ const pushMode = ref<'none' | 'all' | 'selected'>('none');
 const selectedWorkerIds = ref<string[]>([]);
 const autoSyncNewWorkers = ref(false);
 const submitting = ref(false);
-
-const certFileInput = ref<HTMLInputElement | null>(null);
-const keyFileInput = ref<HTMLInputElement | null>(null);
 
 const onlineWorkers = computed(() => props.workers.filter((w) => w.online));
 
@@ -147,19 +146,15 @@ function toggleWorkerSelection(workerId: string) {
   }
 }
 
-async function handlePemFileChange(kind: 'cert' | 'key', evt: Event) {
-  const input = evt.target as HTMLInputElement | null;
-  const file = input?.files?.[0];
+async function handlePickPemFile(kind: 'cert' | 'key') {
+  const accept = kind === 'cert' ? '.pem,.crt,.cer,.txt' : '.key,.pem,.txt';
+  const [file] = await pickLocalFile({ accept, multiple: false });
   if (!file) return;
-  try {
-    const content = await file.text();
-    if (kind === 'cert') {
-      certPem.value = content.trim();
-    } else {
-      keyPem.value = content.trim();
-    }
-  } finally {
-    if (input) input.value = '';
+  const content = await file.text();
+  if (kind === 'cert') {
+    certPem.value = content.trim();
+  } else {
+    keyPem.value = content.trim();
   }
 }
 
@@ -447,10 +442,10 @@ const submitDisabled = computed(() => {
 
               <label class="block space-y-1.5">
                 <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.certDomainsLabel') }}</span>
-                <textarea
+                <Textarea
                   v-model="domainsInput"
                   :placeholder="t('agents.modals.cloudflare.certDomainsPlaceholder')"
-                  class="w-full min-h-16 px-3 py-2 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  class="min-h-16 text-xs font-mono"
                   data-testid="cert-dns-domains-input"
                 />
               </label>
@@ -546,25 +541,18 @@ const submitDisabled = computed(() => {
             <div class="space-y-1.5">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.certPemLabel') }}</span>
-                <input
-                  ref="certFileInput"
-                  accept=".pem,.crt,.cer,.txt"
-                  class="hidden"
-                  type="file"
-                  @change="handlePemFileChange('cert', $event)"
-                />
                 <button
                   class="inline-flex h-6 px-2 items-center gap-1 rounded border border-line bg-transparent text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
                   type="button"
-                  @click="certFileInput?.click()"
+                  @click="handlePickPemFile('cert')"
                 >
                   <Upload class="h-3 w-3" />
                   {{ t('agents.modals.cloudflare.importFileBtn') }}
                 </button>
               </div>
-              <textarea
+              <Textarea
                 v-model="certPem"
-                class="w-full min-h-24 px-3 py-2 rounded-md border border-line bg-inset text-[11px] text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                class="min-h-24 text-[11px] font-mono"
                 data-testid="cert-custom-pem-input"
                 placeholder="-----BEGIN CERTIFICATE-----"
               />
@@ -573,25 +561,18 @@ const submitDisabled = computed(() => {
             <div class="space-y-1.5">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.keyPemLabel') }}</span>
-                <input
-                  ref="keyFileInput"
-                  accept=".key,.pem,.txt"
-                  class="hidden"
-                  type="file"
-                  @change="handlePemFileChange('key', $event)"
-                />
                 <button
                   class="inline-flex h-6 px-2 items-center gap-1 rounded border border-line bg-transparent text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
                   type="button"
-                  @click="keyFileInput?.click()"
+                  @click="handlePickPemFile('key')"
                 >
                   <Upload class="h-3 w-3" />
                   {{ t('agents.modals.cloudflare.importFileBtn') }}
                 </button>
               </div>
-              <textarea
+              <Textarea
                 v-model="keyPem"
-                class="w-full min-h-24 px-3 py-2 rounded-md border border-line bg-inset text-[11px] text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                class="min-h-24 text-[11px] font-mono"
                 data-testid="cert-custom-key-input"
                 placeholder="-----BEGIN PRIVATE KEY-----"
               />

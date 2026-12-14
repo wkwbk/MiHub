@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import BasicSettings from '@/components/settings/sections/BasicSettings.vue';
 import AccessLogsPanel from '@/components/log-center/AccessLogsPanel.vue';
 import LogModal from '@/components/modals/LogModal.vue';
+import { Select } from '@/components/ui/select/index.js';
 import { createI18n } from '@/i18n/index.js';
 import { appQueryClient } from '@/lib/query-client.js';
 import { formatRejectReason } from '@/utils/access-log-format.js';
@@ -199,7 +200,8 @@ describe('AccessLogsPanel blocked visualization & pagination', () => {
     expect(reasonsBar.text()).toContain('严格限频拦截 (429)');
 
     // Pagination shown because 58 > pageSize(50)
-    expect(wrapper.text()).toContain('第 1/2 页');
+    expect(wrapper.text()).toContain('共 58 项');
+    expect(wrapper.text()).toContain('/ 2');
 
     // Click blocked summary pill -> only 3 blocked rows remain
     await wrapper.get('[data-testid="access-summary-blocked"]').trigger('click');
@@ -262,13 +264,15 @@ describe('LogModal blocked status support', () => {
 
     expect(wrapper.get('[data-testid="log-modal-reject-badge"]').text()).toBe('分享链接已到期');
 
-    const statusSelect = wrapper.get('[data-testid="logs-status-filter"]');
-    await statusSelect.setValue('blocked');
+    const statusSelect = wrapper
+      .findAllComponents(Select)
+      .find((s) => s.find('[data-testid="logs-status-filter"]').exists());
+    await statusSelect.vm.$emit('update:modelValue', 'blocked');
     await flushPromises();
     expect(wrapper.text()).toContain('2.2.2.2');
     expect(wrapper.text()).not.toContain('1.1.1.1');
 
-    await statusSelect.setValue('allowed');
+    await statusSelect.vm.$emit('update:modelValue', 'allowed');
     await flushPromises();
     expect(wrapper.text()).toContain('1.1.1.1');
     expect(wrapper.text()).not.toContain('2.2.2.2');

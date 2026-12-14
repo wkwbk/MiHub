@@ -13,6 +13,7 @@ import { extractErrorMessage } from '@/utils/error-handler.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import PanelPagination from '@/components/shared/PanelPagination.vue';
 
 interface AccessLogRecord {
   id?: string;
@@ -487,36 +488,16 @@ async function handleClear(): Promise<void> {
         </div>
       </div>
 
-      <div
+      <PanelPagination
         v-if="filteredLogs.length > pageSize"
-        class="px-3 sm:px-4 py-2.5 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs"
-      >
-        <span class="font-mono text-fg-muted">
-          {{
-            t('logsCenter.access.pageSummary', { current: currentPage, total: totalPages, count: filteredLogs.length })
-          }}
-        </span>
-        <div class="flex items-center gap-2">
-          <Button
-            :disabled="currentPage <= 1"
-            size="sm"
-            type="button"
-            variant="secondary"
-            @click="currentPage = Math.max(1, currentPage - 1)"
-          >
-            {{ t('common.previousPage') }}
-          </Button>
-          <Button
-            :disabled="currentPage >= totalPages"
-            size="sm"
-            type="button"
-            variant="secondary"
-            @click="currentPage = Math.min(totalPages, currentPage + 1)"
-          >
-            {{ t('common.nextPage') }}
-          </Button>
-        </div>
-      </div>
+        :current-page="currentPage"
+        :total-items="filteredLogs.length"
+        :total-pages="totalPages"
+        class="mt-0 rounded-none border-0 border-t border-line shadow-none"
+        show-total-items
+        variant="panel"
+        @change-page="currentPage = $event"
+      />
     </div>
   </div>
 </template>

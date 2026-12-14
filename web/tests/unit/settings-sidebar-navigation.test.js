@@ -211,37 +211,43 @@ describe('Settings navigation persistence & responsive sidebar UX', () => {
 
     it('opens the mobile quick-switcher menu, selects a tab, and closes on Escape', async () => {
       const wrapper = mount(SettingsSidebar, {
+        attachTo: document.body,
         props: { activeTab: 'basic' },
         global: {
           plugins: [createI18n({ initialLocale: 'zh-CN' })],
         },
       });
 
-      expect(wrapper.find('[data-testid="settings-mobile-menu"]').exists()).toBe(false);
+      expect(document.body.querySelector('[data-testid="settings-mobile-menu"]')).toBeNull();
 
       const trigger = wrapper.find('[data-testid="settings-mobile-menu-trigger"]');
       await trigger.trigger('click');
+      await flushPromises();
 
-      const menu = wrapper.find('[data-testid="settings-mobile-menu"]');
-      expect(menu.exists()).toBe(true);
-      expect(menu.text()).toContain('站点展示');
-      expect(menu.text()).toContain('分流规则、转换参数与 DNS');
-      expect(menu.text()).toContain('短链、通知、Cloudflare 与定时');
+      const menu = document.body.querySelector('[data-testid="settings-mobile-menu"]');
+      expect(menu).not.toBeNull();
+      expect(menu.textContent).toContain('站点展示');
+      expect(menu.textContent).toContain('分流规则、转换参数与 DNS');
+      expect(menu.textContent).toContain('短链、通知、Cloudflare 与定时');
 
       // Press Escape closes menu
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-      await wrapper.vm.$nextTick();
-      expect(wrapper.find('[data-testid="settings-mobile-menu"]').exists()).toBe(false);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await flushPromises();
+      expect(document.body.querySelector('[data-testid="settings-mobile-menu"]')).toBeNull();
 
       // Re-open and pick a section
       await trigger.trigger('click');
-      const buttons = wrapper.find('[data-testid="settings-mobile-menu"]').findAll('button');
-      const serviceItem = buttons.find((b) => b.text().includes('服务集成'));
-      await serviceItem.trigger('click');
+      await flushPromises();
+      const reopenMenu = document.body.querySelector('[data-testid="settings-mobile-menu"]');
+      const buttons = Array.from(reopenMenu.querySelectorAll('button'));
+      const serviceItem = buttons.find((b) => (b.textContent || '').includes('服务集成'));
+      serviceItem.click();
+      await flushPromises();
 
       expect(wrapper.emitted('update:activeTab')?.[0]).toEqual(['service']);
-      expect(wrapper.find('[data-testid="settings-mobile-menu"]').exists()).toBe(false);
+      expect(document.body.querySelector('[data-testid="settings-mobile-menu"]')).toBeNull();
       wrapper.unmount();
+      document.body.innerHTML = '';
     });
 
     it('supports keyboard ArrowRight / End navigation on horizontal tabs', async () => {

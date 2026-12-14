@@ -16,6 +16,7 @@ import {
 } from '@/queries/useWebdavBackupQueries.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
+import SecretInput from '@/components/settings/SecretInput.vue';
 import RemoteBackupSettingsSection from '@/components/settings/sections/RemoteBackupSettingsSection.vue';
 
 const props = defineProps<{
@@ -102,19 +103,17 @@ const validateTest = (): string | null => {
             @update:model-value="updateWebdav({ username: String($event ?? '') })"
           />
         </div>
-        <div>
-          <Label class="mb-1.5">{{ t('settings.webdavPassword') }}</Label>
-          <Input
-            :model-value="webdavConfig.password"
-            :placeholder="
-              webdavConfig.hasPassword
-                ? t('settings.webdavPasswordSavedPlaceholder')
-                : t('settings.webdavPasswordPlaceholder')
-            "
-            type="password"
-            @update:model-value="updateWebdav({ password: String($event ?? '') })"
-          />
-        </div>
+        <SecretInput
+          :label="t('settings.webdavPassword')"
+          :model-value="webdavConfig.password"
+          :placeholder="
+            webdavConfig.hasPassword
+              ? t('settings.webdavPasswordSavedPlaceholder')
+              : t('settings.webdavPasswordPlaceholder')
+          "
+          :saved="Boolean(webdavConfig.hasPassword)"
+          @update:model-value="updateWebdav({ password: String($event ?? '') })"
+        />
         <div>
           <Label class="mb-1.5">{{ t('settings.webdavFilenameTemplate') }}</Label>
           <Input

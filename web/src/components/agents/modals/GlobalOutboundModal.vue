@@ -5,10 +5,12 @@ import { useI18n } from '@/i18n/index.js';
 import { saveAgentOutbound } from '@/lib/agent-api.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import { Textarea } from '@/components/ui/textarea/index.js';
 import {
   BLURRED_IP_CLASS,
   getPublicHostText,
@@ -331,10 +333,10 @@ async function submitOutbound() {
                 <span class="text-fg-muted sm:text-right pt-1.5">{{
                   t('agents.modals.globalOutbound.shareLink')
                 }}</span>
-                <textarea
+                <Textarea
                   v-model="form.sourceUri"
                   :placeholder="t('agents.modals.globalOutbound.shareLinkPlaceholder')"
-                  class="w-full p-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  class="text-xs font-mono"
                   rows="3"
                 />
               </label>
@@ -406,10 +408,10 @@ async function submitOutbound() {
                       class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
                       type="text"
                     />
-                    <input
+                    <Input
                       v-model="form.socksPass"
                       :placeholder="t('agents.modals.globalOutbound.socksPassPlaceholder')"
-                      class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                      class="h-8 text-xs"
                       type="password"
                     />
                   </div>

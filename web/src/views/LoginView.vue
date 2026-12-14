@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref } from 'vue';
 import { AlertCircle, ArrowLeft, Eye, EyeOff, Globe, KeyRound, Loader2, Lock } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import TurnstileWidget from '@/components/ui/TurnstileWidget.vue';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 
@@ -20,9 +21,9 @@ interface LoginErrorShape {
 const { t } = useI18n();
 
 const password = ref('');
-const passwordInput = ref<HTMLInputElement | null>(null);
+const passwordInput = ref<InstanceType<typeof Input> | null>(null);
 const totpCode = ref('');
-const totpInput = ref<HTMLInputElement | null>(null);
+const totpInput = ref<InstanceType<typeof Input> | null>(null);
 const requires2FA = ref(false);
 const preAuthToken = ref('');
 const isLoading = ref(false);
@@ -183,7 +184,7 @@ const submitLogin = async () => {
               <Lock v-if="!error" class="h-4 w-4" />
               <AlertCircle v-else class="h-4 w-4" />
             </div>
-            <input
+            <Input
               ref="passwordInput"
               v-model="password"
               :aria-invalid="Boolean(error)"
@@ -198,7 +199,7 @@ const submitLogin = async () => {
               :type="showPassword ? 'text' : 'password'"
               autocomplete="current-password"
               autofocus
-              class="w-full bg-inset border rounded-md py-2.5 pl-10 pr-10 text-sm outline-none transition-colors disabled:opacity-50"
+              class="h-auto py-2.5 pl-10 pr-10 text-sm"
               @input="error = ''"
             />
             <button
@@ -221,7 +222,7 @@ const submitLogin = async () => {
                 <KeyRound v-if="!error" class="h-4 w-4" />
                 <AlertCircle v-else class="h-4 w-4" />
               </div>
-              <input
+              <Input
                 ref="totpInput"
                 v-model="totpCode"
                 :aria-invalid="Boolean(error)"
@@ -234,7 +235,7 @@ const submitLogin = async () => {
                 :disabled="isLoading"
                 :placeholder="t('login.totpPlaceholder')"
                 autocomplete="one-time-code"
-                class="w-full bg-inset border rounded-md py-2.5 pl-10 pr-3.5 text-sm font-mono tracking-wider outline-none transition-colors disabled:opacity-50"
+                class="h-auto py-2.5 pl-10 pr-3.5 text-sm font-mono tracking-wider"
                 inputmode="text"
                 type="text"
                 @input="error = ''"

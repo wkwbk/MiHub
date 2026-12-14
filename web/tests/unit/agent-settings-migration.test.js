@@ -244,7 +244,8 @@ describe('Agent Hub settings migration into Settings', () => {
     await wrapper.get('[data-testid="export-panel-backup-btn"]').trigger('click');
     expect(exportBackup).toHaveBeenLastCalledWith({ scope: 'dataOnly' });
 
-    await settingsCheckbox.setValue(true);
+    await settingsCheckbox.trigger('click');
+    await flushPromises();
     await wrapper.get('[data-testid="export-panel-backup-btn"]').trigger('click');
     expect(exportBackup).toHaveBeenLastCalledWith({ scope: 'dataAndSettings' });
 
@@ -265,7 +266,9 @@ describe('Agent Hub settings migration into Settings', () => {
     expect(source).toContain("id: 'domains'");
     expect(source).toContain("t('agents.hub.domainCerts')");
 
-    const dropdownBlocks = Array.from(source.matchAll(/<DropdownMenuContent[\s\S]*?<\/DropdownMenuContent>/g))
+    const dropdownBlocks = Array.from(
+      source.matchAll(/<(?:DropdownMenuContent|MoreActionsMenu)[\s\S]*?<\/(?:DropdownMenuContent|MoreActionsMenu)>/g),
+    )
       .map((m) => m[0])
       .join('\n');
     const zhI18n = createI18n({ initialLocale: 'zh-CN' });

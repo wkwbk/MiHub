@@ -13,8 +13,10 @@ import {
   Wand2,
 } from '@lucide/vue';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import CustomPagePreviewPane from '@/components/settings/sections/CustomPagePreviewPane.vue';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
@@ -48,7 +50,6 @@ const emit = defineEmits<{
 const {
   t,
   rootRef,
-  htmlFileInputRef,
   inlineHtmlTextareaRef,
   fullscreenHtmlTextareaRef,
   activeCodeTab,
@@ -65,7 +66,6 @@ const {
   handleTemplateClick,
   normalizeFullPageSource,
   triggerHtmlImport,
-  handleHtmlFileChange,
   copyAiPrompt,
   handleFullscreenSave,
 } = useCustomPageEditor(
@@ -77,15 +77,6 @@ const {
 
 <template>
   <div ref="rootRef" class="space-y-4">
-    <input
-      ref="htmlFileInputRef"
-      :data-testid="`${config.testIdPrefix}-html-file-input`"
-      accept=".html,.htm,text/html"
-      class="hidden"
-      type="file"
-      @change="handleHtmlFileChange"
-    />
-
     <div :class="pageModel.enabled ? 'mb-5' : ''" class="setting-switch-card">
       <div class="flex items-center gap-1.5 min-w-0">
         <span class="text-xs font-medium text-fg">
@@ -138,70 +129,55 @@ const {
         <div class="flex flex-wrap items-center justify-between gap-2">
           <!-- 左侧：HTML / CSS 切换 + 安全规则 Tooltip -->
           <div class="flex items-center gap-2 flex-wrap">
-            <div class="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-line bg-inset p-0.5">
-              <button
-                :aria-pressed="activeCodeTab === 'html'"
-                :class="
-                  activeCodeTab === 'html'
-                    ? 'border-line-strong bg-active font-semibold text-fg'
-                    : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
-                "
-                :data-testid="`${config.testIdPrefix}-tab-html`"
-                class="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 py-1 rounded border text-xs font-mono font-medium transition-colors"
-                type="button"
-                @click="activeCodeTab = 'html'"
-              >
-                <Code2 class="w-3.5 h-3.5 shrink-0" />
-                <span>{{ t('settings.customPageTabHtml') }}</span>
-                <span
-                  v-if="(pageModel.content || '').trim()"
-                  aria-hidden="true"
-                  class="w-1.5 h-1.5 shrink-0 rounded-full bg-emerald-400"
-                ></span>
-              </button>
-              <button
-                :aria-pressed="activeCodeTab === 'css'"
-                :class="
-                  activeCodeTab === 'css'
-                    ? 'border-line-strong bg-active font-semibold text-fg'
-                    : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
-                "
-                :data-testid="`${config.testIdPrefix}-tab-css`"
-                class="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 py-1 rounded border text-xs font-mono font-medium transition-colors"
-                type="button"
-                @click="activeCodeTab = 'css'"
-              >
-                <span>{{ t('settings.customPageTabCss') }}</span>
-                <span
-                  v-if="(pageModel.css || '').trim()"
-                  aria-hidden="true"
-                  class="w-1.5 h-1.5 shrink-0 rounded-full bg-emerald-400"
-                ></span>
-              </button>
-            </div>
+            <Tabs
+              :model-value="activeCodeTab"
+              @update:model-value="activeCodeTab = String($event ?? 'html') as 'html' | 'css'"
+            >
+              <TabsList class="gap-0.5 p-0.5">
+                <TabsTrigger
+                  :data-testid="`${config.testIdPrefix}-tab-html`"
+                  class="min-h-0 px-2.5 py-1 font-mono"
+                  value="html"
+                >
+                  <Code2 class="w-3.5 h-3.5 shrink-0" />
+                  <span>{{ t('settings.customPageTabHtml') }}</span>
+                  <span
+                    v-if="(pageModel.content || '').trim()"
+                    aria-hidden="true"
+                    class="w-1.5 h-1.5 shrink-0 rounded-full bg-emerald-400"
+                  ></span>
+                </TabsTrigger>
+                <TabsTrigger
+                  :data-testid="`${config.testIdPrefix}-tab-css`"
+                  class="min-h-0 px-2.5 py-1 font-mono"
+                  value="css"
+                >
+                  <span>{{ t('settings.customPageTabCss') }}</span>
+                  <span
+                    v-if="(pageModel.css || '').trim()"
+                    aria-hidden="true"
+                    class="w-1.5 h-1.5 shrink-0 rounded-full bg-emerald-400"
+                  ></span>
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
 
-            <!-- 安全规则 Tooltip -->
-            <div class="relative group" @mouseleave="showSecurityTooltip = false">
-              <button
-                :aria-expanded="showSecurityTooltip"
-                :data-testid="`${config.testIdPrefix}-security-tooltip-trigger`"
-                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-line bg-transparent text-xs text-fg-muted hover:text-fg hover:bg-hover hover:border-line-strong transition-colors"
-                type="button"
-                @click="showSecurityTooltip = !showSecurityTooltip"
-              >
-                <ShieldCheck class="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span>{{ t('settings.customPageSecurityRules') }}</span>
-              </button>
-
-              <div
-                :class="
-                  showSecurityTooltip
-                    ? 'opacity-100 visible pointer-events-auto'
-                    : 'opacity-0 invisible pointer-events-none group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:visible group-focus-within:pointer-events-auto'
-                "
+            <!-- 安全规则 Popover -->
+            <Popover v-model:open="showSecurityTooltip">
+              <PopoverTrigger as-child>
+                <button
+                  :data-testid="`${config.testIdPrefix}-security-tooltip-trigger`"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-line bg-transparent text-xs text-fg-muted hover:text-fg hover:bg-hover hover:border-line-strong transition-colors"
+                  type="button"
+                >
+                  <ShieldCheck class="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span>{{ t('settings.customPageSecurityRules') }}</span>
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
                 :data-testid="`${config.testIdPrefix}-security-tooltip`"
-                class="popover-surface absolute left-0 top-full mt-2 w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-lg p-3.5 text-xs z-30 transition-opacity duration-150 space-y-2.5"
-                role="tooltip"
+                align="start"
+                class="w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-lg p-3.5 text-xs space-y-2.5"
               >
                 <p class="font-semibold text-fg">{{ t('settings.customPageSecurityRulesTitle') }}</p>
                 <div v-for="row in FIXED_DISABLED_ROWS" :key="row.titleKey" class="space-y-1 border-t border-line pt-2">
@@ -213,8 +189,8 @@ const {
                   </div>
                   <p class="text-[11px] text-fg-muted leading-relaxed">{{ t(row.descKey) }}</p>
                 </div>
-              </div>
-            </div>
+              </PopoverContent>
+            </Popover>
           </div>
 
           <!-- 右侧：导入 .html、整理源码、复制 AI 提示词、全屏工作台 -->
@@ -476,26 +452,17 @@ const {
           </div>
 
           <div class="flex items-center gap-1.5 flex-wrap">
-            <div class="relative group" @mouseleave="showFullscreenSecurityTooltip = false">
-              <button
-                :aria-expanded="showFullscreenSecurityTooltip"
-                class="inline-flex h-8 w-8 sm:w-auto sm:px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-                type="button"
-                @click="showFullscreenSecurityTooltip = !showFullscreenSecurityTooltip"
-              >
-                <ShieldCheck class="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span class="hidden sm:inline">{{ t('settings.customPageSecurityRules') }}</span>
-              </button>
-
-              <div
-                :class="
-                  showFullscreenSecurityTooltip
-                    ? 'opacity-100 visible pointer-events-auto'
-                    : 'opacity-0 invisible pointer-events-none group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:visible group-focus-within:pointer-events-auto'
-                "
-                class="popover-surface absolute right-0 top-full mt-2 w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-lg p-3.5 text-xs z-30 transition-opacity duration-150 space-y-2.5"
-                role="tooltip"
-              >
+            <Popover v-model:open="showFullscreenSecurityTooltip">
+              <PopoverTrigger as-child>
+                <button
+                  class="inline-flex h-8 w-8 sm:w-auto sm:px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                  type="button"
+                >
+                  <ShieldCheck class="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span class="hidden sm:inline">{{ t('settings.customPageSecurityRules') }}</span>
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="end" class="w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-lg p-3.5 text-xs space-y-2.5">
                 <p class="font-semibold text-fg">{{ t('settings.customPageSecurityRulesTitle') }}</p>
                 <div v-for="row in FIXED_DISABLED_ROWS" :key="row.titleKey" class="space-y-1 border-t border-line pt-2">
                   <div class="flex items-center justify-between gap-2">
@@ -506,8 +473,8 @@ const {
                   </div>
                   <p class="text-[11px] text-fg-muted leading-relaxed">{{ t(row.descKey) }}</p>
                 </div>
-              </div>
-            </div>
+              </PopoverContent>
+            </Popover>
 
             <button
               class="inline-flex h-8 w-8 sm:w-auto sm:px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"

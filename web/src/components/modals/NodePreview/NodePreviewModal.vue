@@ -19,7 +19,7 @@ import { Switch } from '@/components/ui/switch/index.js';
 import NodeFilters from '@/components/modals/NodePreview/components/NodeFilters.vue';
 import NodeList from '@/components/modals/NodePreview/components/NodeList.vue';
 import NodeCard from '@/components/modals/NodePreview/components/NodeCard.vue';
-import NodePagination from '@/components/modals/NodePreview/components/NodePagination.vue';
+import PanelPagination from '@/components/shared/PanelPagination.vue';
 import NodeDetailModal from '@/components/modals/NodeDetailModal.vue';
 
 interface PreviewNodeItem {
@@ -1026,13 +1026,16 @@ const goToPage = (page: number) => {
           </div>
         </div>
 
-        <NodePagination
+        <PanelPagination
           v-if="!loading && !error"
           :current-page="currentPage"
-          :page-size="pageSize"
+          :items-per-page="pageSize"
           :total-items="filteredTotalCount"
           :total-pages="totalPages"
-          @go-to-page="goToPage"
+          class="mt-4 rounded-none border-0 border-t border-line bg-transparent px-0 pb-0 pt-4 shadow-none shrink-0"
+          show-total-items
+          variant="panel"
+          @change-page="goToPage"
         />
       </div>
 

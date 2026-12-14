@@ -31,6 +31,7 @@ import {
 } from '@lucide/vue';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -1026,12 +1027,11 @@ function describeShareExpiry(item: ProfileShareItem): string {
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <input
+                  <Checkbox
                     :aria-label="t('profileShares.selectShareAria')"
-                    :checked="selectedIds.includes(item.id)"
-                    class="h-3.5 w-3.5 rounded border-line-strong accent-current cursor-pointer"
-                    type="checkbox"
-                    @change="toggleSelectShare(item.id)"
+                    :model-value="selectedIds.includes(item.id)"
+                    class="h-3.5 w-3.5 rounded"
+                    @update:model-value="toggleSelectShare(item.id)"
                   />
                   <span
                     class="inline-flex h-5 items-center gap-1.5 rounded-md border border-line px-2 text-[11px] font-medium text-fg"

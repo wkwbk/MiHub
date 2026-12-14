@@ -11,6 +11,7 @@ const props = withDefaults(
     label?: string;
     align?: 'start' | 'center' | 'end';
     testId?: string;
+    contentTestId?: string;
   }>(),
   {
     content: '',
@@ -18,6 +19,7 @@ const props = withDefaults(
     label: '',
     align: 'start',
     testId: undefined,
+    contentTestId: undefined,
   },
 );
 
@@ -76,6 +78,7 @@ onBeforeUnmount(() => {
           ? 'popover-surface-warning border-status-warning-border text-status-warning'
           : 'text-fg-muted'
       "
+      :data-testid="contentTestId"
       class="w-72 max-w-[calc(100vw-2rem)] p-3 text-xs leading-relaxed duration-100"
     >
       <slot>{{ content }}</slot>

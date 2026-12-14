@@ -14,7 +14,6 @@ import {
   Globe2,
   Layers,
   Loader2,
-  MoreHorizontal,
   Network,
   RefreshCw,
   Route,
@@ -32,6 +31,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip/index.js';
+import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import HostSidebar from '@/components/agents/HostSidebar.vue';
 import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
@@ -1099,19 +1099,13 @@ onUnmounted(() => {
               </Tooltip>
             </div>
 
-            <!-- Secondary Ops Dropdown (shadcn-vue DropdownMenu) -->
-            <DropdownMenu>
-              <DropdownMenuTrigger as-child>
-                <button
-                  :aria-label="t('agents.hub.moreActions')"
-                  :title="t('agents.hub.moreActions')"
-                  class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-surface/80 text-fg-muted hover:text-fg hover:bg-hover hover:border-line-strong transition-colors cursor-pointer"
-                  type="button"
-                >
-                  <MoreHorizontal class="h-4 w-4" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" class="w-40">
+            <!-- Secondary Ops Dropdown -->
+            <MoreActionsMenu
+              :aria-label="t('agents.hub.moreActions')"
+              menu-width-class="w-40"
+              trigger-class="h-7 w-7 border-line bg-surface/80 cursor-pointer"
+            >
+              <template #menu>
                 <DropdownMenuItem @select="diagnosticsModalOpen = true">
                   <Activity />
                   {{ t('agents.hub.diagnostics') }}
@@ -1120,8 +1114,8 @@ onUnmounted(() => {
                   <Cpu />
                   {{ t('agents.hub.coreManager') }}
                 </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+              </template>
+            </MoreActionsMenu>
           </div>
         </template>
       </WorkspaceTopBar>

@@ -4,6 +4,7 @@ import type { CustomPageConfig, PortalCustomPageConfig } from '@/core/types.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { parseCustomPageSource } from '@/utils/custom-page-source.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
+import { pickLocalFile } from '@/utils/import-file.js';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useThemeStore } from '@/stores/useThemeStore.js';
@@ -107,7 +108,6 @@ export function useCustomPageEditor(
   };
 
   const rootRef = ref<HTMLDivElement | null>(null);
-  const htmlFileInputRef = ref<HTMLInputElement | null>(null);
   const inlineHtmlTextareaRef = ref<HTMLTextAreaElement | null>(null);
   const fullscreenHtmlTextareaRef = ref<HTMLTextAreaElement | null>(null);
 
@@ -226,10 +226,6 @@ export function useCustomPageEditor(
     showToast(t('settings.customPageNormalizeApplied'), 'success');
   };
 
-  const triggerHtmlImport = (): void => {
-    htmlFileInputRef.value?.click();
-  };
-
   const readSelectedHtmlFile = async (file: File): Promise<string> => {
     if (typeof file.text === 'function') {
       return file.text();
@@ -242,9 +238,8 @@ export function useCustomPageEditor(
     });
   };
 
-  const handleHtmlFileChange = async (event: Event): Promise<void> => {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+  const triggerHtmlImport = async (): Promise<void> => {
+    const [file] = await pickLocalFile({ accept: '.html,.htm,text/html', multiple: false });
     if (!file) return;
 
     try {
@@ -281,8 +276,6 @@ export function useCustomPageEditor(
       );
     } catch {
       showToast(t('settings.customPageImportHtmlFailed'), 'error');
-    } finally {
-      input.value = '';
     }
   };
 
@@ -350,7 +343,6 @@ export function useCustomPageEditor(
   return {
     t,
     rootRef,
-    htmlFileInputRef,
     inlineHtmlTextareaRef,
     fullscreenHtmlTextareaRef,
     activeCodeTab,
@@ -367,7 +359,6 @@ export function useCustomPageEditor(
     handleTemplateClick,
     normalizeFullPageSource,
     triggerHtmlImport,
-    handleHtmlFileChange,
     copyAiPrompt,
     handleFullscreenSave,
   };

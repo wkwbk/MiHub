@@ -131,7 +131,7 @@ describe('HostSidebar compact list, sorting, and custom group tabs', () => {
 
     // Switch to 中转 tab
     const relayTab = tabs.find((btn) => btn.text().includes('中转'));
-    await relayTab.trigger('click');
+    await relayTab.trigger('mousedown', { button: 0, ctrlKey: false });
     await nextTick();
     let filtered = wrapper.findAll('[data-testid="host-sidebar-item"]');
     expect(filtered).toHaveLength(1);
@@ -142,7 +142,7 @@ describe('HostSidebar compact list, sorting, and custom group tabs', () => {
 
     // Switch to 未分组 tab
     const ungroupedTab = tabs.find((btn) => btn.text().includes('未分组'));
-    await ungroupedTab.trigger('click');
+    await ungroupedTab.trigger('mousedown', { button: 0, ctrlKey: false });
     await nextTick();
     filtered = wrapper.findAll('[data-testid="host-sidebar-item"]');
     expect(filtered).toHaveLength(1);
@@ -150,7 +150,7 @@ describe('HostSidebar compact list, sorting, and custom group tabs', () => {
 
     // Switch back to 全部 tab
     const allTab = tabs.find((btn) => btn.text().includes('全部'));
-    await allTab.trigger('click');
+    await allTab.trigger('mousedown', { button: 0, ctrlKey: false });
     await nextTick();
     expect(wrapper.findAll('[data-testid="host-sidebar-item"]')).toHaveLength(3);
 

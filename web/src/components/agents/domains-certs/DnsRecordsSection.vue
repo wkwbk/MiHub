@@ -1,6 +1,7 @@
 <script lang="ts" setup>
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, Loader2, Minus } from '@lucide/vue';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import {
   DropdownMenu,
@@ -174,24 +175,14 @@ const { t } = useI18n();
           <thead>
             <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
               <th class="py-2 pl-3 pr-1 w-8">
-                <button
-                  :aria-checked="allDnsSelected ? 'true' : someDnsSelected ? 'mixed' : 'false'"
+                <Checkbox
                   :aria-label="t('agents.modals.cloudflare.selectAllDnsAria')"
-                  :class="
-                    allDnsSelected || someDnsSelected
-                      ? 'border-accent bg-accent text-accent-fg'
-                      : 'border-line-strong bg-inset text-transparent hover:border-fg-muted'
-                  "
                   :disabled="selectableDnsIds.length === 0 || batchBusy"
-                  class="flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer disabled:opacity-50"
+                  :model-value="allDnsSelected ? true : someDnsSelected ? 'indeterminate' : false"
+                  class="rounded align-middle"
                   data-testid="dns-select-all-checkbox"
-                  role="checkbox"
-                  type="button"
-                  @click="emit('toggle-select-all')"
-                >
-                  <Minus v-if="someDnsSelected" class="h-3 w-3" />
-                  <Check v-else class="h-3 w-3" />
-                </button>
+                  @update:model-value="emit('toggle-select-all')"
+                />
               </th>
               <th :aria-sort="getDnsAriaSort('name')" class="py-2 px-3 font-medium whitespace-nowrap">
                 <button
@@ -369,23 +360,15 @@ const { t } = useI18n();
               "
             >
               <td class="py-2 pl-3 pr-1 whitespace-nowrap">
-                <button
-                  :aria-checked="isDnsRowSelected(rec)"
+                <Checkbox
                   :aria-label="t('agents.modals.cloudflare.selectDnsRowAria', { name: rec.name })"
-                  :class="
-                    isDnsRowSelected(rec)
-                      ? 'border-accent bg-accent text-accent-fg'
-                      : 'border-line-strong bg-inset text-transparent hover:border-fg-muted'
-                  "
                   :data-testid="rec.id ? `dns-row-checkbox-${rec.id}` : undefined"
                   :disabled="!rec.id || batchBusy"
-                  class="flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer disabled:opacity-50"
-                  role="checkbox"
-                  type="button"
+                  :model-value="isDnsRowSelected(rec)"
+                  class="rounded align-middle"
                   @click.stop="emit('toggle-row-selection', idx, rec, $event.shiftKey)"
-                >
-                  <Check class="h-3 w-3" />
-                </button>
+                  @keydown.space.prevent.stop="emit('toggle-row-selection', idx, rec, false)"
+                />
               </td>
               <td class="py-2 px-3 font-mono text-fg whitespace-nowrap">{{ rec.name }}</td>
               <td class="py-2 px-3 whitespace-nowrap">

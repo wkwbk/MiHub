@@ -5,6 +5,7 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import { useI18n } from '@/i18n/index.js';
 import TemplateVariablesModal from '@/components/forms/TemplateVariablesModal.vue';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 
 interface RuleTemplateItem {
@@ -305,20 +306,23 @@ defineExpose({
               class="block w-full rounded-md border border-line bg-inset px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-hidden"
             />
           </label>
-          <label class="block">
+          <div class="block">
             <span class="mb-1 block text-xs font-semibold uppercase tracking-wide text-fg-muted">{{
               t('settings.ruleTemplateType')
             }}</span>
-            <select
-              :value="selectedTemplate.type === 'yaml' ? 'yaml' : 'ini'"
-              class="block w-full rounded-md border border-line bg-inset px-3 py-2 text-sm text-fg focus:border-line-strong focus:outline-hidden"
-              data-testid="rule-template-type-select"
-              @change="handleTemplateTypeChange(($event.target as HTMLSelectElement).value)"
+            <Select
+              :model-value="selectedTemplate.type === 'yaml' ? 'yaml' : 'ini'"
+              @update:model-value="handleTemplateTypeChange(String($event ?? 'ini'))"
             >
-              <option value="ini">{{ t('settings.ruleTemplateTypeIni') }}</option>
-              <option value="yaml">{{ t('settings.ruleTemplateTypeYaml') }}</option>
-            </select>
-          </label>
+              <SelectTrigger data-testid="rule-template-type-select" size="md">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ini">{{ t('settings.ruleTemplateTypeIni') }}</SelectItem>
+                <SelectItem value="yaml">{{ t('settings.ruleTemplateTypeYaml') }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         <div>

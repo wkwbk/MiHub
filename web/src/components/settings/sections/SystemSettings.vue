@@ -8,6 +8,7 @@ import { request } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
@@ -22,7 +23,7 @@ import { useI18n } from '@/i18n/index.js';
 import type { BackupScope } from '@/composables/useBackupLogic.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
-import { downloadBlobFile, downloadJsonFile } from '@/utils/import-file.js';
+import { downloadBlobFile, downloadJsonFile, pickLocalFile } from '@/utils/import-file.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 import type { PendingImportSummary } from '@/components/agents/types.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
@@ -193,7 +194,6 @@ const handleCopyExternalApiToken = async (): Promise<void> => {
 const exportingAgentState = ref(false);
 const importingAgentState = ref(false);
 const importConfirmModalOpen = ref(false);
-const agentStateFileInputRef = ref<HTMLInputElement | null>(null);
 const pendingImportPayload = ref<Record<string, unknown> | null>(null);
 const pendingImportSummary = ref<PendingImportSummary | null>(null);
 
@@ -214,13 +214,8 @@ async function exportMasterState(): Promise<void> {
   }
 }
 
-function triggerAgentImport(): void {
-  agentStateFileInputRef.value?.click();
-}
-
-async function handleImportAgentStateFile(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement | null;
-  const file = input?.files?.[0];
+async function triggerAgentImport(): Promise<void> {
+  const [file] = await pickLocalFile({ accept: 'application/json,.json', multiple: false });
   if (!file) return;
   try {
     const parsed = JSON.parse(await file.text()) as Record<string, unknown>;
@@ -240,7 +235,6 @@ async function handleImportAgentStateFile(event: Event): Promise<void> {
         (!inboundsMap || typeof inboundsMap !== 'object' || Array.isArray(inboundsMap)))
     ) {
       showToast(t('systemSettings.agentStateInvalidFile'), 'error');
-      if (input) input.value = '';
       return;
     }
     pendingImportPayload.value = parsed;
@@ -256,7 +250,6 @@ async function handleImportAgentStateFile(event: Event): Promise<void> {
       t('systemSettings.agentStateParseFailed', { message: err instanceof Error ? err.message : String(err) }),
       'error',
     );
-    if (input) input.value = '';
   }
 }
 
@@ -272,7 +265,6 @@ async function confirmImportAgentState(): Promise<void> {
       importConfirmModalOpen.value = false;
       pendingImportPayload.value = null;
       pendingImportSummary.value = null;
-      if (agentStateFileInputRef.value) agentStateFileInputRef.value.value = '';
       showToast(
         t('systemSettings.agentStateImportSuccess', {
           workers: res.workersCount ?? 0,
@@ -415,11 +407,10 @@ async function confirmImportAgentState(): Promise<void> {
           </div>
           <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-fg-muted">
             <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
-              <input
+              <Checkbox
                 v-model="exportIncludeSettings"
-                class="h-3.5 w-3.5 rounded border-line accent-fg cursor-pointer"
+                class="h-3.5 w-3.5 rounded"
                 data-testid="local-export-include-settings"
-                type="checkbox"
               />
               <span>{{ t('systemSettings.exportIncludeSettings') }}</span>
             </label>
@@ -490,14 +481,6 @@ async function confirmImportAgentState(): Promise<void> {
           </div>
         </div>
       </div>
-
-      <input
-        ref="agentStateFileInputRef"
-        accept="application/json,.json"
-        class="hidden"
-        type="file"
-        @change="handleImportAgentStateFile"
-      />
     </SettingCard>
 
     <Dialog v-model:open="importConfirmModalOpen">

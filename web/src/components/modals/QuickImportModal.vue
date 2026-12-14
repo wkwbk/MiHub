@@ -16,6 +16,7 @@ import {
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { X } from '@lucide/vue';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { useI18n } from '@/i18n/index.js';
 
 interface ImportClientItem {
@@ -193,10 +194,10 @@ onMounted(() => {
               </button>
             </div>
           </div>
-          <input
+          <Input
             :aria-label="t('quickImport.shadowrocketConfigTitle')"
-            :value="shadowrocketConfigLink"
-            class="w-full rounded-md border border-line bg-inset px-2.5 py-1.5 font-mono text-xs text-fg"
+            :model-value="shadowrocketConfigLink"
+            class="h-auto px-2.5 py-1.5 font-mono text-xs"
             readonly
           />
         </div>

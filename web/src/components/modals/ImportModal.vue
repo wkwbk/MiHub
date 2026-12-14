@@ -5,6 +5,7 @@ import { getActivePinia } from 'pinia';
 import { Layers } from '@lucide/vue';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import TagInput from '@/components/ui/TagInput.vue';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 import FormatDetector from '@/components/modals/ImportModal/FormatDetector.vue';
@@ -466,46 +467,23 @@ const handleModalConfirm = () => {
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div :class="isNodesMode ? 'space-y-4' : 'space-y-5'">
           <!-- 来源 Tab 切换（subscriptions 仅文本批量模式无需切换） -->
-          <div v-if="!isSubscriptionsMode" class="grid grid-cols-2 gap-1 border border-line rounded-md p-1 bg-inset">
-            <button
-              v-if="isNodesMode"
-              :class="
-                activeTab === 'url'
-                  ? 'border-line-strong bg-active font-semibold text-fg'
-                  : 'border-transparent text-fg-muted hover:bg-hover hover:text-fg'
-              "
-              class="px-2 py-1.5 rounded border text-xs font-medium whitespace-nowrap truncate transition-colors"
-              type="button"
-              @click="activeTab = 'url'"
-            >
-              {{ t('importNodes.subscriptionUrl') }}
-            </button>
-            <button
-              v-else
-              :class="
-                activeTab === 'text'
-                  ? 'border-line-strong bg-active font-semibold text-fg'
-                  : 'border-transparent text-fg-muted hover:bg-hover hover:text-fg'
-              "
-              class="px-2 py-1.5 rounded border text-xs font-medium whitespace-nowrap truncate transition-colors"
-              type="button"
-              @click="activeTab = 'text'"
-            >
-              {{ t('importNodes.tabPaste') }}
-            </button>
-            <button
-              :class="
-                activeTab === 'file'
-                  ? 'border-line-strong bg-active font-semibold text-fg'
-                  : 'border-transparent text-fg-muted hover:bg-hover hover:text-fg'
-              "
-              class="px-2 py-1.5 rounded border text-xs font-medium whitespace-nowrap truncate transition-colors"
-              type="button"
-              @click="activeTab = 'file'"
-            >
-              {{ t('importNodes.tabFile') }}
-            </button>
-          </div>
+          <Tabs
+            v-if="!isSubscriptionsMode"
+            :model-value="activeTab"
+            @update:model-value="activeTab = String($event ?? (isNodesMode ? 'url' : 'text'))"
+          >
+            <TabsList class="grid w-full grid-cols-2" variant="modal">
+              <TabsTrigger v-if="isNodesMode" class="truncate" value="url" variant="modal">
+                {{ t('importNodes.subscriptionUrl') }}
+              </TabsTrigger>
+              <TabsTrigger v-else class="truncate" value="text" variant="modal">
+                {{ t('importNodes.tabPaste') }}
+              </TabsTrigger>
+              <TabsTrigger class="truncate" value="file" variant="modal">
+                {{ t('importNodes.tabFile') }}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
           <div class="relative">
             <div class="flex flex-col gap-1.5">

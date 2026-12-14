@@ -6,8 +6,7 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import { useProfiles } from '@/composables/useProfiles.js';
 import { useSortingMode } from '@/composables/useSortingMode.js';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
-import { Button } from '@/components/ui/button/index.js';
+import { confirmAction } from '@/composables/useConfirm.js';
 import { storeToRefs } from 'pinia';
 import { type TagBatchMode, useManualNodes } from '@/composables/useManualNodes.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -41,8 +40,6 @@ const profilesSectionRef = ref<HTMLDivElement | null>(null);
 const showTagManagementModal = ref(false);
 const showBatchTagModal = ref(false);
 const batchTagIds = ref<string[]>([]);
-const showBatchDeleteModal = ref(false);
-const batchDeleteIds = ref<string[]>([]);
 
 function applyFocusFromQuery() {
   if (!resolveProfileFocus(route.query?.focus)) return;
@@ -86,7 +83,6 @@ const {
   isSavingProfile,
   profileConflict,
   showProfileModal,
-  showDeleteProfilesModal,
   handleProfileToggle,
   handleAddProfile,
   handleEditProfile,
@@ -143,17 +139,29 @@ const handleBatchTagConfirm = (payload: { tags: string[]; mode: TagBatchMode }) 
   batchTagIds.value = [];
 };
 
-const handleBatchDeleteRequest = (ids: string[]) => {
-  if (ids && ids.length > 0) {
-    batchDeleteIds.value = ids;
-    showBatchDeleteModal.value = true;
-  }
+const handleBatchDeleteRequest = async (ids: string[]) => {
+  if (!ids || ids.length === 0) return;
+  const confirmed = await confirmAction({
+    title: t('profiles.batchDeleteConfirmTitle'),
+    message: t('profiles.batchDeleteConfirmBody', { count: ids.length }),
+    confirmText: t('actions.confirm'),
+    cancelText: t('actions.cancel'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
+  batchDeleteProfiles(ids);
 };
 
-const confirmBatchDelete = () => {
-  batchDeleteProfiles(batchDeleteIds.value);
-  batchDeleteIds.value = [];
-  showBatchDeleteModal.value = false;
+const handleDeleteAllProfilesRequest = async () => {
+  const confirmed = await confirmAction({
+    title: t('profiles.deleteAllConfirmTitle'),
+    message: t('profiles.deleteAllConfirmBody'),
+    confirmText: t('actions.confirm'),
+    cancelText: t('actions.cancel'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
+  await handleDeleteAllProfiles();
 };
 
 const NodePreviewModal = defineAsyncComponent(loadNodePreviewModal);
@@ -286,7 +294,7 @@ const lazyModals = useLazyModals({
         searchable
         @add="handleAddProfile"
         @delete="handleDeleteProfile"
-        @deleteAll="showDeleteProfilesModal = true"
+        @deleteAll="handleDeleteAllProfilesRequest"
         @edit="handleEditProfile"
         @manageShares="handleManageShares"
         @openCopy="handleOpenCopy"
@@ -314,38 +322,6 @@ const lazyModals = useLazyModals({
       :tags="profileTags"
       @confirm="handleBatchTagConfirm"
     />
-
-    <Dialog v-model:open="showBatchDeleteModal">
-      <DialogContent :aria-describedby="undefined" size="sm">
-        <DialogHeader>
-          <DialogTitle class="text-lg font-bold text-red-500">
-            {{ t('profiles.batchDeleteConfirmTitle') }}
-          </DialogTitle>
-        </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-          <p class="text-sm text-fg-muted">
-            {{ t('profiles.batchDeleteConfirmBody', { count: batchDeleteIds.length }) }}
-          </p>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" @click="showBatchDeleteModal = false">
-            {{ t('actions.cancel') }}
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            @click="
-              async () => {
-                await confirmBatchDelete();
-                showBatchDeleteModal = false;
-              }
-            "
-          >
-            {{ t('actions.confirm') }}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
 
     <TagManagementModal
       v-if="lazyModals.tagManagement"
@@ -377,38 +353,6 @@ const lazyModals = useLazyModals({
       @force-save-conflict="handleForceSaveProfile"
       @reload-conflict="reloadProfileFromConflict"
     />
-
-    <Dialog v-model:open="showDeleteProfilesModal">
-      <DialogContent :aria-describedby="undefined" size="sm">
-        <DialogHeader>
-          <DialogTitle class="text-lg font-bold text-red-500">
-            {{ t('profiles.deleteAllConfirmTitle') }}
-          </DialogTitle>
-        </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-          <p class="text-sm text-fg-subtle">
-            {{ t('profiles.deleteAllConfirmBody') }}
-          </p>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" @click="showDeleteProfilesModal = false">
-            {{ t('actions.cancel') }}
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            @click="
-              async () => {
-                await handleDeleteAllProfiles();
-                showDeleteProfilesModal = false;
-              }
-            "
-          >
-            {{ t('actions.confirm') }}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
 
     <NodePreviewModal
       v-if="lazyModals.nodePreview"

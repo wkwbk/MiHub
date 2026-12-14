@@ -6,6 +6,8 @@ import { BarChart3, ChevronDown, ClipboardList, Loader2 } from '@lucide/vue';
 import { buildPanelPath } from '@/utils/panel-path.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import PanelPagination from '@/components/shared/PanelPagination.vue';
 import type { ToastType } from '@/stores/useToastStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
@@ -78,6 +80,20 @@ const isClearing = ref(false);
 const expandedLogId = ref<string | null>(null);
 const selectedShareFilter = ref('');
 const selectedStatusFilter = ref('');
+
+const statusFilterSelectValue = computed({
+  get: () => selectedStatusFilter.value || '__all__',
+  set: (value: string) => {
+    selectedStatusFilter.value = value === '__all__' ? '' : value;
+  },
+});
+
+const shareFilterSelectValue = computed({
+  get: () => selectedShareFilter.value || '__all__',
+  set: (value: string) => {
+    selectedShareFilter.value = value === '__all__' ? '' : value;
+  },
+});
 
 const currentPage = ref(1);
 const pageSize = 20;
@@ -249,20 +265,6 @@ const scrollLogListToStart = () => {
   });
 };
 
-const nextPage = () => {
-  if (currentPage.value < totalPages.value) {
-    currentPage.value++;
-    scrollLogListToStart();
-  }
-};
-
-const prevPage = () => {
-  if (currentPage.value > 1) {
-    currentPage.value--;
-    scrollLogListToStart();
-  }
-};
-
 watch(
   () => props.show,
   (newVal) => {
@@ -304,31 +306,39 @@ watch(
               <BarChart3 class="h-3.5 w-3.5 text-sky-500" />
               <span class="hidden sm:inline">{{ t('analytics.openDashboard') }}</span>
             </router-link>
-            <select
-              v-if="hasBlockedLogs"
-              v-model="selectedStatusFilter"
-              :aria-label="t('logs.statusFilterAria')"
-              class="h-7 px-2 rounded-md border border-line bg-inset text-xs text-fg focus:border-line-strong focus:outline-none"
-              data-testid="logs-status-filter"
-            >
-              <option value="">{{ t('logs.statusFilterAll') }}</option>
-              <option value="allowed">{{ t('logs.statusFilterAllowed') }}</option>
-              <option value="blocked">{{ t('logs.statusFilterBlocked') }}</option>
-            </select>
-            <select
-              v-if="shareFilterOptions.length > 0"
-              v-model="selectedShareFilter"
-              :aria-label="t('logs.shareFilterAria')"
-              class="h-7 px-2 rounded-md border border-line bg-inset text-xs text-fg focus:border-line-strong focus:outline-none"
-              data-testid="logs-share-filter"
-            >
-              <option value="">{{ t('logs.shareFilterAll') }}</option>
-              <option value="__main__">{{ t('logs.shareFilterMainOnly') }}</option>
-              <option value="__all_shares__">{{ t('logs.shareFilterSharesOnly') }}</option>
-              <option v-for="opt in shareFilterOptions" :key="opt.id" :value="opt.id">
-                {{ opt.label }}
-              </option>
-            </select>
+            <Select v-if="hasBlockedLogs" v-model="statusFilterSelectValue">
+              <SelectTrigger
+                :aria-label="t('logs.statusFilterAria')"
+                class="w-auto min-w-24"
+                data-testid="logs-status-filter"
+                size="xs"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">{{ t('logs.statusFilterAll') }}</SelectItem>
+                <SelectItem value="allowed">{{ t('logs.statusFilterAllowed') }}</SelectItem>
+                <SelectItem value="blocked">{{ t('logs.statusFilterBlocked') }}</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select v-if="shareFilterOptions.length > 0" v-model="shareFilterSelectValue">
+              <SelectTrigger
+                :aria-label="t('logs.shareFilterAria')"
+                class="w-auto min-w-28 max-w-44"
+                data-testid="logs-share-filter"
+                size="xs"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">{{ t('logs.shareFilterAll') }}</SelectItem>
+                <SelectItem value="__main__">{{ t('logs.shareFilterMainOnly') }}</SelectItem>
+                <SelectItem value="__all_shares__">{{ t('logs.shareFilterSharesOnly') }}</SelectItem>
+                <SelectItem v-for="opt in shareFilterOptions" :key="opt.id" :value="opt.id">
+                  {{ opt.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
             <button
               :disabled="isLoading || isClearing"
               class="whitespace-nowrap text-xs px-2.5 py-1 rounded-md border border-line bg-transparent hover:bg-hover transition-colors text-fg-muted hover:text-fg disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
@@ -494,36 +504,21 @@ watch(
             </ul>
           </div>
 
-          <div
+          <PanelPagination
             v-if="!isLoading && filteredLogs.length > 0"
-            class="pt-4 mt-2 border-t border-line flex flex-wrap justify-between items-center gap-2 shrink-0"
-          >
-            <span class="font-mono text-xs text-fg-muted">
-              {{
-                t('logs.pageSummary', {
-                  current: currentPage,
-                  total: totalPages,
-                  count: filteredLogs.length,
-                })
-              }}
-            </span>
-            <div class="flex gap-2">
-              <button
-                :disabled="currentPage === 1"
-                class="whitespace-nowrap px-3 py-1 text-xs border border-line rounded-md bg-transparent text-fg-muted hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed"
-                @click="prevPage"
-              >
-                {{ t('common.previousPage') }}
-              </button>
-              <button
-                :disabled="currentPage === totalPages"
-                class="whitespace-nowrap px-3 py-1 text-xs border border-line rounded-md bg-transparent text-fg-muted hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed"
-                @click="nextPage"
-              >
-                {{ t('common.nextPage') }}
-              </button>
-            </div>
-          </div>
+            :current-page="currentPage"
+            :total-items="filteredLogs.length"
+            :total-pages="totalPages"
+            class="mt-2 rounded-none border-0 border-t border-line bg-transparent px-0 pb-0 pt-3 shadow-none shrink-0"
+            show-total-items
+            variant="panel"
+            @change-page="
+              (page) => {
+                currentPage = page;
+                scrollLogListToStart();
+              }
+            "
+          />
         </div>
       </div>
 
