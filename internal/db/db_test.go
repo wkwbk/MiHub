@@ -70,8 +70,8 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 13 {
-		t.Fatalf("expected 13 migrations, got %d", migCount)
+	if migCount != 1 {
+		t.Fatalf("expected 1 migration, got %d", migCount)
 	}
 
 	// Re-running Migrate must be idempotent.
@@ -179,19 +179,116 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	if err := database.Reader.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&userVer); err != nil {
 		t.Fatalf("query user_version: %v", err)
 	}
-	if userVer != 13 {
-		t.Fatalf("expected user_version=13, got %d", userVer)
+	if userVer != 1 {
+		t.Fatalf("expected user_version=1, got %d", userVer)
 	}
 
 	var migCount int
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 13 {
-		t.Fatalf("expected 13 migrations, got %d", migCount)
+	if migCount != 1 {
+		t.Fatalf("expected 1 migration, got %d", migCount)
+	}
+
+	var migVer int
+	var migName string
+	if err := database.Reader.QueryRowContext(ctx, `SELECT version, name FROM schema_migrations LIMIT 1`).Scan(&migVer, &migName); err != nil {
+		t.Fatalf("query schema_migrations row: %v", err)
+	}
+	if migVer != 1 || migName != "0001_init.sql" {
+		t.Fatalf("expected migration (1, 0001_init.sql), got (%d, %q)", migVer, migName)
+	}
+
+	assertTableExists := func(name string) {
+		t.Helper()
+		var cnt int
+		err := database.Reader.QueryRowContext(
+			ctx,
+			`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`,
+			name,
+		).Scan(&cnt)
+		if err != nil {
+			t.Fatalf("query sqlite_master for table %s: %v", name, err)
+		}
+		if cnt != 1 {
+			t.Fatalf("expected table %s to exist, got count=%d", name, cnt)
+		}
+	}
+
+	coreTables := []string{
+		"subscriptions",
+		"nodes",
+		"profiles",
+		"guestbook",
+		"settings",
+		"cache",
+		"access_logs",
+		"error_reports",
+		"agent_workers",
+		"agent_inbounds",
+		"agent_users",
+		"agent_hosts",
+		"agent_global_outbounds",
+		"agent_routing_profiles",
+		"agent_balancers",
+		"agent_worker_state",
+		"agent_managed_certs",
+		"agent_dns_providers",
+		"agent_kv_config",
+		"agent_traffic_history",
+		"agent_netdiag_history",
+		"audit_logs",
+		"profile_short_links",
+		"profile_shares",
+		"profile_share_ips",
+		"sub_access_events",
+	}
+	for _, tbl := range coreTables {
+		assertTableExists(tbl)
+	}
+
+	getTableColumns := func(table string) map[string]bool {
+		t.Helper()
+		rows, err := database.Reader.QueryContext(ctx, fmt.Sprintf(`PRAGMA table_info(%s);`, table))
+		if err != nil {
+			t.Fatalf("PRAGMA table_info(%s): %v", table, err)
+		}
+		defer rows.Close()
+		cols := make(map[string]bool)
+		for rows.Next() {
+			var cid int
+			var name, colType string
+			var notNull, pk int
+			var dflt sql.NullString
+			if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
+				t.Fatalf("scan table_info(%s): %v", table, err)
+			}
+			cols[name] = true
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("iterate table_info(%s): %v", table, err)
+		}
+		return cols
+	}
+
+	profileCols := getTableColumns("profiles")
+	if !profileCols["link_id"] || profileCols["custom_id"] {
+		t.Fatalf("unexpected profiles columns: link_id=%v custom_id=%v", profileCols["link_id"], profileCols["custom_id"])
+	}
+	settingsCols := getTableColumns("settings")
+	if !settingsCols["config_version"] {
+		t.Fatalf("expected settings.config_version column to exist")
+	}
+	certCols := getTableColumns("agent_managed_certs")
+	for _, col := range []string{"san_domains_json", "auto_renew", "last_error", "dns_provider_id", "auto_sync_new_workers"} {
+		if !certCols[col] {
+			t.Fatalf("expected agent_managed_certs.%s column to exist", col)
+		}
 	}
 
 	assertIndexExists := func(name string, want bool) {
+		t.Helper()
 		var cnt int
 		err := database.Reader.QueryRowContext(
 			ctx,
@@ -211,22 +308,41 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 
 	assertIndexExists("idx_agent_traffic_history_worker_id", false)
 	assertIndexExists("idx_agent_netdiag_history_worker_id", false)
-	assertIndexExists("idx_guestbook_created_at", true)
 	assertIndexExists("idx_profiles_custom_id", false)
 	assertIndexExists("idx_profiles_custom_id_nocase", false)
 	assertIndexExists("idx_profiles_link_id", false)
-	assertIndexExists("idx_profiles_link_id_nocase", true)
-	assertIndexExists("idx_audit_logs_timestamp", true)
-	assertIndexExists("idx_audit_logs_category", true)
-	assertIndexExists("idx_profile_short_links_profile_id", true)
-	assertIndexExists("idx_profile_shares_token_nocase", true)
-	assertIndexExists("idx_profile_shares_profile_id", true)
-	assertIndexExists("idx_profile_share_ips_last_seen", true)
-	assertIndexExists("idx_sub_access_events_ts", true)
-	assertIndexExists("idx_sub_access_events_profile_ts", true)
-	assertIndexExists("idx_sub_access_events_share_ts", true)
-	assertIndexExists("idx_sub_access_events_outcome_ts", true)
-	assertIndexExists("idx_sub_access_events_kind_ts", true)
+
+	expectedIndexes := []string{
+		"idx_subscriptions_updated_at",
+		"idx_nodes_updated_at",
+		"idx_profiles_link_id_nocase",
+		"idx_profiles_updated_at",
+		"idx_guestbook_created_at",
+		"idx_guestbook_updated_at",
+		"idx_settings_updated_at",
+		"idx_cache_expires_at",
+		"idx_cache_updated_at",
+		"idx_access_logs_timestamp",
+		"idx_error_reports_timestamp",
+		"idx_agent_inbounds_worker_id",
+		"idx_agent_workers_last_seen",
+		"idx_audit_logs_timestamp",
+		"idx_audit_logs_category",
+		"idx_audit_logs_action",
+		"idx_audit_logs_status",
+		"idx_profile_short_links_profile_id",
+		"idx_profile_shares_token_nocase",
+		"idx_profile_shares_profile_id",
+		"idx_profile_share_ips_last_seen",
+		"idx_sub_access_events_ts",
+		"idx_sub_access_events_profile_ts",
+		"idx_sub_access_events_share_ts",
+		"idx_sub_access_events_outcome_ts",
+		"idx_sub_access_events_kind_ts",
+	}
+	for _, idx := range expectedIndexes {
+		assertIndexExists(idx, true)
+	}
 }
 
 func TestFreshBaselineSchemaIdempotentAndExplainQueryPlan(t *testing.T) {
@@ -311,6 +427,13 @@ func TestFreshBaselineSchemaIdempotentAndExplainQueryPlan(t *testing.T) {
 			args:        []any{"sh_test123"},
 			mustContain: []string{"idx_profile_shares_token_nocase"},
 			mustNotHave: []string{"SCAN profile_shares"},
+		},
+		{
+			name:        "SubAccessEventsKindTsDesc",
+			query:       `SELECT id FROM sub_access_events WHERE client_kind = ? ORDER BY ts_ms DESC LIMIT 50`,
+			args:        []any{"clash"},
+			mustContain: []string{"idx_sub_access_events_kind_ts"},
+			mustNotHave: []string{"SCAN sub_access_events", "USE TEMP B-TREE FOR ORDER BY"},
 		},
 	}
 
