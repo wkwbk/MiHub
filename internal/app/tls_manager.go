@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/api"
+	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -195,6 +197,24 @@ type CertReloader struct {
 	reloadInterval time.Duration
 	checking       bool
 	logger         *log.Logger
+	logMgr         *logging.Manager
+}
+
+// SetLogManager attaches a structured logging.Manager for TLS reload events.
+func (r *CertReloader) SetLogManager(mgr *logging.Manager) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.logMgr = mgr
+	r.mu.Unlock()
+}
+
+func (r *CertReloader) tlsLog() *slog.Logger {
+	if r != nil && r.logMgr != nil {
+		return r.logMgr.Module("cert")
+	}
+	return logging.Module("cert")
 }
 
 // NewCertReloader creates a CertReloader and eagerly validates/caches the initial certificate pair.
@@ -268,9 +288,7 @@ func (r *CertReloader) GetCertificate(_ *tls.ClientHelloInfo) (*tls.Certificate,
 	}
 	if loadErr != nil {
 		r.lastError = loadErr.Error()
-		if r.logger != nil {
-			r.logger.Printf("[master] TLS certificate auto-reload warning (keeping cached certificate): %v", loadErr)
-		}
+		r.tlsLog().Warn("panel tls auto-reload failed", "op", "tls.auto_reload", "err", loadErr.Error())
 		if r.cachedCert != nil {
 			return r.cachedCert, nil
 		}
@@ -285,9 +303,7 @@ func (r *CertReloader) GetCertificate(_ *tls.ClientHelloInfo) (*tls.Certificate,
 		r.keySize = kStat.Size()
 		r.lastReloadAt = now.UTC()
 		r.lastError = ""
-		if r.logger != nil {
-			r.logger.Printf("[master] reloaded panel TLS certificate (subject=%q, notAfter=%s)", info.Subject, info.NotAfter)
-		}
+		r.tlsLog().Info("panel tls certificate reloaded", "op", "tls.auto_reload", "subject", info.Subject, "not_after", info.NotAfter)
 	}
 	return r.cachedCert, nil
 }
@@ -327,9 +343,7 @@ func (r *CertReloader) ForceReload() (*api.PanelTLSCertInfo, error) {
 	r.keySize = kStat.Size()
 	r.lastReloadAt = now.UTC()
 	r.lastError = ""
-	if r.logger != nil {
-		r.logger.Printf("[master] reloaded panel TLS certificate (subject=%q, notAfter=%s)", info.Subject, info.NotAfter)
-	}
+	r.tlsLog().Info("panel tls certificate force-reloaded", "op", "tls.force_reload", "subject", info.Subject, "not_after", info.NotAfter)
 	return cloneCertInfo(r.certInfo), nil
 }
 
@@ -739,6 +753,7 @@ func (a *MasterApp) ScheduleServerRestart(ctx context.Context) (api.ServerRestar
 	managedByEnv := !disabledByEnv && envCert != "" && envKey != ""
 	reloadInterval := a.opts.TLSReloadInterval
 	runCtx := a.runCtx
+	logMgr := a.logMgr
 	a.mu.Unlock()
 
 	clearRestarting := func() {
@@ -781,6 +796,7 @@ func (a *MasterApp) ScheduleServerRestart(ctx context.Context) (api.ServerRestar
 			clearRestarting()
 			return api.ServerRestartResult{}, err
 		}
+		r.SetLogManager(logMgr)
 		reloader = r
 	}
 
@@ -856,14 +872,17 @@ func (a *MasterApp) swapHTTPServer(
 	a.tlsActive = targetEnabled
 	a.startHTTPGenerationLocked(tlsCfg)
 	a.restarting = false
+	logMgr := a.logMgr
 	a.mu.Unlock()
 
-	if a.opts.Logger != nil {
-		mode := "http"
-		if targetEnabled {
-			mode = "https"
-		}
-		a.opts.Logger.Printf("[master] HTTP listener restarted gracefully (mode=%s)", mode)
+	mode := "http"
+	if targetEnabled {
+		mode = "https"
+	}
+	if logMgr != nil {
+		logMgr.Module("cert").Info("http listener restarted", "op", "tls.listener_restart", "mode", mode)
+	} else {
+		logging.Module("cert").Info("http listener restarted", "op", "tls.listener_restart", "mode", mode)
 	}
 
 	if oldSrv != nil {

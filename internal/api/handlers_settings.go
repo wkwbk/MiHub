@@ -478,7 +478,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 
 	oldSettings, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "settings.save.read", err, "读取系统设置失败")
+		rt.writeInternalFailMessage(w, r, "settings.save.read", err, "读取系统设置失败")
 		return
 	}
 
@@ -904,7 +904,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	if hasExpectedVer && !forceSave {
 		updated, curVer, casErr := rt.settings.CompareAndSwapJSON(r.Context(), repo.SettingsKeyMain, expectedVer, finalSettings)
 		if casErr != nil {
-			rt.writeInternalFailMessage(w, "settings.save.cas", casErr, "保存系统设置失败")
+			rt.writeInternalFailMessage(w, r, "settings.save.cas", casErr, "保存系统设置失败")
 			return
 		}
 		if !updated {
@@ -924,7 +924,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		nextSettingsVer = curVer
 	} else {
 		if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, finalSettings); err != nil {
-			rt.writeInternalFailMessage(w, "settings.save.write", err, "保存系统设置失败")
+			rt.writeInternalFailMessage(w, r, "settings.save.write", err, "保存系统设置失败")
 			return
 		}
 		_, nextSettingsVer, _, _ = rt.settings.GetMapWithVersion(r.Context(), repo.SettingsKeyMain)
@@ -935,7 +935,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		if shouldSyncAgentNotify && rt.master != nil {
 			syncedNotif := telegram.ResolveNotificationSettings(finalSettings)
 			if err := rt.master.SyncNotifyConfig(syncedNotif.ToAgentNotifyConfig()); err != nil {
-				rt.writeInternalFailMessage(w, "settings.save.sync_agent_notify", err, "同步 Agent 告警配置失败")
+				rt.writeInternalFailMessage(w, r, "settings.save.sync_agent_notify", err, "同步 Agent 告警配置失败")
 				return
 			}
 		}
@@ -986,7 +986,7 @@ func (rt *Router) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
 	}
 	oldSettings, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "settings.reset.read", err, "读取系统设置失败")
+		rt.writeInternalFailMessage(w, r, "settings.reset.read", err, "读取系统设置失败")
 		return
 	}
 	twoFactor := auth.ExtractTwoFactorConfig(oldSettings)
@@ -1000,7 +1000,7 @@ func (rt *Router) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := rt.settings.ResetAllWithMain(r.Context(), resetMain); err != nil {
-		rt.writeInternalFailMessage(w, "settings.reset.clear", err, "重置系统设置失败")
+		rt.writeInternalFailMessage(w, r, "settings.reset.clear", err, "重置系统设置失败")
 		return
 	}
 
@@ -1065,7 +1065,7 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 		settingsMain = cloneMap(cur)
 		return true, nil
 	}); err != nil {
-		rt.logInternalError("settings.rotate_token", err)
+		rt.logInternalErrorCtx(ctx, "settings.rotate_token", err)
 		return map[string]any{
 			"success": false,
 			"data":    map[string]any{"rotated": false, "skipped": true, "reason": "save_failed"},

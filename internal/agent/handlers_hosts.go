@@ -3,7 +3,6 @@ package agent
 import (
 	"cmp"
 	"fmt"
-	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func expandHostAddresses(raw string) []string {
@@ -388,7 +388,7 @@ func (s *MasterServer) handleHosts(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Unlock()
 
-		log.Printf("[master] created host override %s (%s, inbounds=%d)", cp.ID, cp.Remark, len(cp.InboundIDs))
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "host override created", "op", "routing.host_create", "host_id", cp.ID, "remark", cp.Remark, "inbound_count", len(cp.InboundIDs))
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"success":          true,
 			"host":             cp,
@@ -516,7 +516,7 @@ func (s *MasterServer) handleHostSubroutes(w http.ResponseWriter, r *http.Reques
 		}
 		s.mu.Unlock()
 
-		log.Printf("[master] deleted host override %s (%s)", hostID, hRemark)
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "host override deleted", "op", "routing.host_delete", "host_id", hostID, "remark", hRemark)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":          true,
 			"deletedId":        hostID,

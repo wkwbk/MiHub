@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"log"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/cron"
 	"github.com/wkwbk/MiHub/internal/httpx"
+	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -97,6 +99,7 @@ type Deps struct {
 	Agent                   AgentOps
 	PublicURL               string
 	Logger                  *log.Logger
+	LogManager              *logging.Manager
 	OutboundPolicy          netutil.OutboundPolicy
 	TestBaseURL             string
 	RotateSubscriptionToken func(ctx context.Context, baseOrigin string, force bool, source string) (map[string]any, int)
@@ -113,6 +116,7 @@ type Service struct {
 	agent                   AgentOps
 	publicURL               string
 	logger                  *log.Logger
+	logMgr                  *logging.Manager
 	outboundPolicy          netutil.OutboundPolicy
 	testTelegramBaseURL     string
 	rotateSubscriptionToken func(ctx context.Context, baseOrigin string, force bool, source string) (map[string]any, int)
@@ -129,10 +133,18 @@ func NewService(deps Deps) *Service {
 		agent:                   deps.Agent,
 		publicURL:               deps.PublicURL,
 		logger:                  deps.Logger,
+		logMgr:                  deps.LogManager,
 		outboundPolicy:          deps.OutboundPolicy,
 		testTelegramBaseURL:     strings.TrimRight(strings.TrimSpace(deps.TestBaseURL), "/"),
 		rotateSubscriptionToken: deps.RotateSubscriptionToken,
 	}
+}
+
+func (s *Service) tgLog(ctx context.Context) *slog.Logger {
+	if s != nil && s.logMgr != nil {
+		return s.logMgr.Module("system")
+	}
+	return logging.L(ctx, "system")
 }
 
 // SetBaseURL overrides the Telegram Bot API base URL for unit tests.
@@ -156,13 +168,13 @@ func (s *Service) getOutboundPolicy() netutil.OutboundPolicy {
 	return policy
 }
 
-func (s *Service) writeInternalError(w http.ResponseWriter, op string, err error, clientMsg string) {
+func (s *Service) writeInternalError(w http.ResponseWriter, r *http.Request, op string, err error, clientMsg string) {
+	ctx := context.Background()
+	if r != nil {
+		ctx = r.Context()
+	}
 	if err != nil {
-		if s.logger != nil {
-			s.logger.Printf("[telegram] %s failed: %v", op, err)
-		} else {
-			log.Printf("[telegram] %s failed: %v", op, err)
-		}
+		s.tgLog(ctx).ErrorContext(ctx, "telegram request failed", "op", op, "err", err.Error())
 	}
 	if strings.TrimSpace(clientMsg) == "" {
 		clientMsg = "服务器内部错误，请稍后重试"
@@ -591,7 +603,7 @@ func (s *Service) HandleTelegramWebhook(w http.ResponseWriter, r *http.Request) 
 
 	settingsMain, _, err := s.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
-		s.writeInternalError(w, "telegram.webhook.settings", err, "读取系统设置失败")
+		s.writeInternalError(w, r, "telegram.webhook.settings", err, "读取系统设置失败")
 		return
 	}
 	tgCfg, _ := settingsMain["telegramPushConfig"].(map[string]any)
@@ -784,9 +796,7 @@ func (s *Service) StartPolling(ctx context.Context) {
 
 		nextOffset, pollErr := s.PollOnce(ctx, offset, 25)
 		if pollErr != nil {
-			if s.logger != nil {
-				s.logger.Printf("[telegram] polling warn: %v", pollErr)
-			}
+			s.tgLog(ctx).WarnContext(ctx, "telegram polling failed", "op", "telegram.polling", "err", pollErr.Error())
 			select {
 			case <-time.After(5 * time.Second):
 			case <-ctx.Done():

@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"fmt"
-	"log"
 	"net"
 	"net/http"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/cloudflare"
 	"github.com/wkwbk/MiHub/internal/agent/dnsprovider"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func extractWorkerIPs(wk *protocol.WorkerInfo) (ipv4, ipv6 string) {
@@ -197,7 +197,7 @@ func (s *MasterServer) maybeTriggerWorkerDDNSLocked(wk *protocol.WorkerInfo, now
 	wid := wk.ID
 	s.launchBackgroundTaskLocked(25*time.Second, func(ctx context.Context) {
 		if _, err := s.syncWorkerDDNS(ctx, wid, false); err != nil {
-			log.Printf("[master-ddns] warn: auto-sync for worker %s failed: %v", wid, err)
+			logging.L(ctx, "dns").WarnContext(ctx, "worker ddns auto-sync failed", "op", "dns.ddns_auto_sync", "worker_id", wid, "err", err.Error())
 		}
 	})
 }

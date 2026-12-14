@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"os/signal"
 	"runtime"
@@ -57,7 +56,7 @@ func main() {
 		os.Exit(runWorkerCLI(os.Args[1], os.Args[2:]))
 	}
 	if err := runWorkerMain(); err != nil {
-		log.Printf("[worker] fatal: %v", err)
+		fmt.Fprintf(os.Stderr, "[worker] fatal: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -256,6 +255,6 @@ func runWorkerMain() error {
 	if runErr != nil {
 		return runErr
 	}
-	log.Printf("[worker] shutting down...")
+	logging.Module("worker").Info("worker shutting down", "op", "worker.shutdown")
 	return nil
 }

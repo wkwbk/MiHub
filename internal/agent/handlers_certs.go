@@ -3,8 +3,8 @@ package agent
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -13,6 +13,7 @@ import (
 
 	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func (s *MasterServer) snapshotManagedCertMetaLocked() (*certstore.Store, map[string]managedCertRecord, map[string]string, func(string, string) (bool, string)) {
@@ -226,10 +227,23 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 		defer cancel()
 
 		info, err := dnsIssuer.IssueSANWithKeyType(ctx, domains, strings.TrimSpace(req.Email), keyType, dnsClient, func(line string) {
-			log.Printf("[master] %s", line)
+			logging.L(ctx, "cert").InfoContext(ctx, line, "op", "cert.issue_dns", "domains", strings.Join(domains, ","))
 		})
 		if err != nil {
-			writeInternalError(w, http.StatusBadGateway, "cloudflare.issue_cert", err, "DNS 验证证书签发失败")
+			status := http.StatusBadGateway
+			clientMsg := "DNS 验证证书签发失败"
+			var clientErr interface {
+				error
+				IsClientError() bool
+				ErrorDetail() string
+			}
+			if errors.As(err, &clientErr) && clientErr.IsClientError() {
+				status = http.StatusBadRequest
+				if detail := strings.TrimSpace(clientErr.ErrorDetail()); detail != "" {
+					clientMsg = fmt.Sprintf("DNS 验证证书签发失败: %s", detail)
+				}
+			}
+			writeInternalError(w, r, status, "cert", "cert.issue_dns", err, clientMsg, "domains", strings.Join(domains, ","), "provider", resolvedName, "key_type", keyType)
 			return
 		}
 
@@ -547,7 +561,7 @@ func (s *MasterServer) handleMasterCertPush(w http.ResponseWriter, r *http.Reque
 	}
 	s.mu.Unlock()
 
-	log.Printf("[master] queued sync_cert (%s) to %d worker(s): %v", domain, len(targets), targets)
+	logging.L(r.Context(), "cert").InfoContext(r.Context(), "cert sync queued", "op", "cert.sync", "domain", domain, "worker_count", len(targets), "workers", targets)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":         true,
 		"domain":          domain,
@@ -623,7 +637,7 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 	defer cancel()
 
 	info, issueErr := dnsIssuer.IssueSANWithKeyType(ctx, domains, strings.TrimSpace(metaCopy.Email), keyType, dnsClient, func(line string) {
-		log.Printf("[master-renew] %s", line)
+		logging.L(ctx, "cert").InfoContext(ctx, line, "op", "cert.renew_dns", "domain", domain)
 	})
 	if issueErr != nil {
 		s.mu.Lock()
@@ -647,7 +661,7 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 		s.markDirtyTablesLocked(tableManagedCerts)
 		_ = s.saveStateLocked()
 		s.mu.Unlock()
-		writeInternalError(w, http.StatusBadGateway, "cloudflare.renew_cert", issueErr, "证书续期失败")
+		writeInternalError(w, r, http.StatusBadGateway, "cert", "cert.renew_dns", issueErr, "证书续期失败", "domain", domain)
 		return
 	}
 
@@ -860,11 +874,11 @@ func (s *MasterServer) handleMasterCertDelete(w http.ResponseWriter, r *http.Req
 		s.mu.Unlock()
 
 		if err := certMgr.DeleteCert(domain); err != nil {
-			log.Printf("[master] warn: delete cert files for %s after DB commit failed: %v", domain, err)
+			logging.L(r.Context(), "cert").WarnContext(r.Context(), "cert file delete failed after db commit", "op", "cert.delete", "domain", domain, "err", err.Error())
 		}
 	} else {
 		if err := certMgr.DeleteCert(domain); err != nil {
-			writeInternalError(w, http.StatusInternalServerError, "cloudflare.delete_cert", err, "删除证书文件失败")
+			writeInternalError(w, r, http.StatusInternalServerError, "cert", "cert.delete", err, "删除证书文件失败", "domain", domain)
 			return
 		}
 	}
@@ -903,7 +917,7 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 				meta.LastError = errMsg
 				s.markDirtyTablesLocked(tableManagedCerts)
 				if saveErr := s.saveStateLocked(); saveErr != nil {
-					log.Printf("[master-renew] warn: failed to persist renew token error for %s: %v", c.Domain, saveErr)
+					logging.L(ctx, "cert").WarnContext(ctx, "cert auto-renew token error persist failed", "op", "cert.auto_renew", "domain", c.Domain, "err", saveErr.Error())
 				}
 			}
 			s.mu.Unlock()
@@ -922,17 +936,17 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 		keyType := resolveRenewalKeyType(c.KeyType)
 		renewCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 		_, err := dnsIssuer.IssueSANWithKeyType(renewCtx, domains, c.Email, keyType, dnsClient, func(line string) {
-			log.Printf("[master-renew] %s", line)
+			logging.L(renewCtx, "cert").InfoContext(renewCtx, line, "op", "cert.auto_renew", "domain", c.Domain)
 		})
 		cancel()
 		if err != nil {
-			log.Printf("[master-renew] warn: failed to renew %s: %v", c.Domain, err)
+			logging.L(ctx, "cert").WarnContext(ctx, "cert auto-renew failed", "op", "cert.auto_renew", "domain", c.Domain, "days_left", c.DaysLeft, "err", err.Error())
 			s.mu.Lock()
 			if meta := s.state.ManagedCerts[c.Domain]; meta != nil {
 				meta.LastError = err.Error()
 				s.markDirtyTablesLocked(tableManagedCerts)
 				if saveErr := s.saveStateLocked(); saveErr != nil {
-					log.Printf("[master-renew] warn: failed to persist renew error for %s: %v", c.Domain, saveErr)
+					logging.L(ctx, "cert").WarnContext(ctx, "cert auto-renew error persist failed", "op", "cert.auto_renew", "domain", c.Domain, "err", saveErr.Error())
 				}
 			}
 			s.mu.Unlock()
@@ -975,7 +989,7 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 			}
 			s.markDirtyTablesLocked(tableManagedCerts)
 			if err := s.saveStateLocked(); err != nil {
-				log.Printf("[master-renew] warn: failed to persist renewed cert %s: %v", c.Domain, err)
+				logging.L(ctx, "cert").WarnContext(ctx, "cert auto-renew persist failed", "op", "cert.auto_renew", "domain", c.Domain, "err", err.Error())
 			}
 		}
 		s.mu.Unlock()

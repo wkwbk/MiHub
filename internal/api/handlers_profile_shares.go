@@ -41,7 +41,7 @@ var (
 func (rt *Router) handleProfileSharesRouter(w http.ResponseWriter, r *http.Request, profileID, sharesSubPath string) {
 	profile, found, err := rt.data.GetProfileByID(r.Context(), profileID)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.get_profile", err, "读取订阅组失败")
+		rt.writeInternalFailMessage(w, r, "shares.get_profile", err, "读取订阅组失败")
 		return
 	}
 	if !found || profile == nil {
@@ -120,7 +120,7 @@ func (rt *Router) handleProfileSharesRouter(w http.ResponseWriter, r *http.Reque
 func (rt *Router) handleProfileSharesList(w http.ResponseWriter, r *http.Request, profileID string) {
 	shares, err := rt.data.ListProfileSharesByProfileID(r.Context(), profileID, time.Now().UnixMilli())
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.list", err, "获取分享链接列表失败")
+		rt.writeInternalFailMessage(w, r, "shares.list", err, "获取分享链接列表失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -159,7 +159,7 @@ func (rt *Router) handleProfileShareCreate(w http.ResponseWriter, r *http.Reques
 	if strings.TrimSpace(share.Token) == "" {
 		tok, genErr := rt.generateUniqueShareToken(r.Context())
 		if genErr != nil {
-			rt.writeInternalFailMessage(w, "shares.generate_token", genErr, "生成分享令牌失败")
+			rt.writeInternalFailMessage(w, r, "shares.generate_token", genErr, "生成分享令牌失败")
 			return
 		}
 		share.Token = tok
@@ -172,7 +172,7 @@ func (rt *Router) handleProfileShareCreate(w http.ResponseWriter, r *http.Reques
 
 	created, err := rt.data.CreateProfileShare(r.Context(), share)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.create", err, "创建分享链接失败")
+		rt.writeInternalFailMessage(w, r, "shares.create", err, "创建分享链接失败")
 		return
 	}
 
@@ -193,7 +193,7 @@ func (rt *Router) handleProfileShareCreate(w http.ResponseWriter, r *http.Reques
 func (rt *Router) handleProfileSharePatch(w http.ResponseWriter, r *http.Request, profileID, shareID string) {
 	existing, found, err := rt.data.GetProfileShareByID(r.Context(), shareID)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.get", err, "读取分享链接失败")
+		rt.writeInternalFailMessage(w, r, "shares.get", err, "读取分享链接失败")
 		return
 	}
 	if !found || existing == nil || existing.ProfileID != profileID {
@@ -224,7 +224,7 @@ func (rt *Router) handleProfileSharePatch(w http.ResponseWriter, r *http.Request
 
 	updated, err := rt.data.UpdateProfileShare(r.Context(), next)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.update", err, "更新分享链接失败")
+		rt.writeInternalFailMessage(w, r, "shares.update", err, "更新分享链接失败")
 		return
 	}
 	rt.invalidateShareCaches(r.Context(), shareID)
@@ -245,7 +245,7 @@ func (rt *Router) handleProfileSharePatch(w http.ResponseWriter, r *http.Request
 func (rt *Router) handleProfileShareRotateToken(w http.ResponseWriter, r *http.Request, profileID, shareID string) {
 	existing, found, err := rt.data.GetProfileShareByID(r.Context(), shareID)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.get", err, "读取分享链接失败")
+		rt.writeInternalFailMessage(w, r, "shares.get", err, "读取分享链接失败")
 		return
 	}
 	if !found || existing == nil || existing.ProfileID != profileID {
@@ -255,13 +255,13 @@ func (rt *Router) handleProfileShareRotateToken(w http.ResponseWriter, r *http.R
 
 	newToken, err := rt.generateUniqueShareToken(r.Context())
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.rotate_token_gen", err, "生成新分享令牌失败")
+		rt.writeInternalFailMessage(w, r, "shares.rotate_token_gen", err, "生成新分享令牌失败")
 		return
 	}
 
 	updated, ok, err := rt.data.RotateProfileShareToken(r.Context(), profileID, shareID, newToken, time.Now().UnixMilli())
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.rotate_token", err, "刷新分享令牌失败")
+		rt.writeInternalFailMessage(w, r, "shares.rotate_token", err, "刷新分享令牌失败")
 		return
 	}
 	if !ok {
@@ -284,7 +284,7 @@ func (rt *Router) handleProfileShareRotateToken(w http.ResponseWriter, r *http.R
 func (rt *Router) handleProfileShareResetUsage(w http.ResponseWriter, r *http.Request, profileID, shareID string) {
 	updated, ok, err := rt.data.ResetProfileShareUsage(r.Context(), profileID, shareID, time.Now().UnixMilli())
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.reset_usage", err, "重置使用次数失败")
+		rt.writeInternalFailMessage(w, r, "shares.reset_usage", err, "重置使用次数失败")
 		return
 	}
 	if !ok {
@@ -307,7 +307,7 @@ func (rt *Router) handleProfileShareResetUsage(w http.ResponseWriter, r *http.Re
 func (rt *Router) handleProfileShareDelete(w http.ResponseWriter, r *http.Request, profileID, shareID string) {
 	deleted, err := rt.data.DeleteProfileShare(r.Context(), profileID, shareID)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.delete", err, "删除分享链接失败")
+		rt.writeInternalFailMessage(w, r, "shares.delete", err, "删除分享链接失败")
 		return
 	}
 	if !deleted {
@@ -330,7 +330,7 @@ func (rt *Router) handleProfileShareDelete(w http.ResponseWriter, r *http.Reques
 func (rt *Router) handleProfileShareIPsList(w http.ResponseWriter, r *http.Request, profileID, shareID string) {
 	share, found, err := rt.data.GetProfileShareByID(r.Context(), shareID)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.ips_list_get", err, "读取分享链接失败")
+		rt.writeInternalFailMessage(w, r, "shares.ips_list_get", err, "读取分享链接失败")
 		return
 	}
 	if !found || share == nil || share.ProfileID != profileID {
@@ -339,7 +339,7 @@ func (rt *Router) handleProfileShareIPsList(w http.ResponseWriter, r *http.Reque
 	}
 	ips, err := rt.data.ListProfileShareIPs(r.Context(), shareID, share.IPWindowHours, time.Now().UnixMilli())
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.ips_list", err, "获取分享 IP 列表失败")
+		rt.writeInternalFailMessage(w, r, "shares.ips_list", err, "获取分享 IP 列表失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -351,7 +351,7 @@ func (rt *Router) handleProfileShareIPsList(w http.ResponseWriter, r *http.Reque
 func (rt *Router) handleProfileShareIPKick(w http.ResponseWriter, r *http.Request, profileID, shareID string) {
 	share, found, err := rt.data.GetProfileShareByID(r.Context(), shareID)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.ip_kick_get", err, "读取分享链接失败")
+		rt.writeInternalFailMessage(w, r, "shares.ip_kick_get", err, "读取分享链接失败")
 		return
 	}
 	if !found || share == nil || share.ProfileID != profileID {
@@ -373,7 +373,7 @@ func (rt *Router) handleProfileShareIPKick(w http.ResponseWriter, r *http.Reques
 	}
 	removed, err := rt.data.DeleteProfileShareIP(r.Context(), shareID, ipKey)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.ip_kick", err, "踢出分享 IP 失败")
+		rt.writeInternalFailMessage(w, r, "shares.ip_kick", err, "踢出分享 IP 失败")
 		return
 	}
 	rt.invalidateShareCaches(r.Context(), shareID)
@@ -417,7 +417,7 @@ func (rt *Router) handleProfileSharesBatch(w http.ResponseWriter, r *http.Reques
 	}
 	count, affectedIDs, err := rt.data.BatchProfileSharesAction(r.Context(), profileID, action, ids, time.Now().UnixMilli())
 	if err != nil {
-		rt.writeInternalFailMessage(w, "shares.batch", err, "批量操作分享链接失败")
+		rt.writeInternalFailMessage(w, r, "shares.batch", err, "批量操作分享链接失败")
 		return
 	}
 	rt.invalidateShareCachesBatch(r.Context(), affectedIDs)

@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash"
-	"log"
 	"net/http"
 	"slices"
 	"strconv"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/notify"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 const (
@@ -408,14 +408,14 @@ func loadJSONEntityTable(ctx context.Context, r *sql.DB, query string, onRow fun
 func (s *MasterServer) loadState() {
 	ctx := context.Background()
 	if err := s.loadStateFromDB(ctx); err != nil {
-		log.Printf("[master] warn: load state from SQLite failed: %v", err)
+		logging.Module("system").Warn("state load failed", "op", "state.load", "err", err.Error())
 		return
 	}
 
 	if s.ensureDefaultDNSProviderLocked() {
 		s.markDirtyTablesLocked(tableDNSProviders | tableKVConfig)
 		if err := s.saveStateLocked(); err != nil {
-			log.Printf("[master] warn: persist default DNS provider failed: %v", err)
+			logging.Module("system").Warn("default dns provider persist failed", "op", "state.save_default_dns", "err", err.Error())
 		}
 	}
 
@@ -474,9 +474,9 @@ func (s *MasterServer) saveStateWithContextLocked(ctx context.Context) (int, int
 	synced, removed, err := s.persistAllStateToDBLocked(context.Background())
 	if err != nil {
 		s.persistMu.Unlock()
-		log.Printf("[master] error: save state to SQLite failed: %v", err)
+		logging.L(ctx, "system").ErrorContext(ctx, "state save failed", "op", "state.save", "err", err.Error())
 		if rbErr := s.loadStateFromDB(context.Background()); rbErr != nil {
-			log.Printf("[master] error: rollback state reload from SQLite failed: %v", rbErr)
+			logging.L(ctx, "system").ErrorContext(ctx, "state rollback reload failed", "op", "state.rollback_reload", "err", rbErr.Error())
 		} else {
 			s.clearDirtyMapsLocked()
 			s.publishPanelEvent(panelTopicAll)

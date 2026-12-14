@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -17,6 +16,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/dnsprovider"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/httpx"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func maskSecretToken(token string) string {
@@ -418,7 +418,7 @@ func (s *MasterServer) handleDNSProviders(w http.ResponseWriter, r *http.Request
 		}
 		s.mu.Unlock()
 
-		log.Printf("[master] %s DNS provider %q (%s) verified and saved (default=%v)", pType, name, id, info.IsDefault)
+		logging.L(r.Context(), "dns").InfoContext(r.Context(), "dns provider saved", "op", "dns.provider_save", "provider_type", pType, "provider", name, "provider_id", id, "is_default", info.IsDefault)
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"success":  true,
 			"provider": info,
@@ -616,7 +616,7 @@ func (s *MasterServer) handleDNSProviderTest(w http.ResponseWriter, r *http.Requ
 	}
 	zones, err := client.ListZones(ctx)
 	if err != nil {
-		writeInternalError(w, http.StatusBadGateway, "dns_providers.test_zones", err, "DNS Zone 查询失败")
+		writeInternalError(w, r, http.StatusBadGateway, "dns", "dns.test_zones", err, "DNS Zone 查询失败", "provider", name)
 		return
 	}
 	zoneNames := make([]string, 0, min(len(zones), 10))

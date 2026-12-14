@@ -111,11 +111,7 @@ func NewManager(cfg Config) (*Manager, error) {
 
 // Module returns a child *slog.Logger pre-tagged with module=<name>.
 func (m *Manager) Module(name string) *slog.Logger {
-	trimmed := strings.TrimSpace(name)
-	if trimmed == "" {
-		trimmed = "master"
-	}
-	return m.slogLogger.With("module", trimmed)
+	return m.slogLogger.With("module", normalizeModule(name))
 }
 
 // StdLogger returns a *log.Logger that bridges legacy log.Printf calls into this Manager.
@@ -379,7 +375,7 @@ func (m *Manager) emit(ts time.Time, level slog.Level, module, msg, reqID string
 		ts = time.Now()
 	}
 	if strings.TrimSpace(module) == "" {
-		module = "master"
+		module = "system"
 	}
 	cleanMsg := ScrubText(msg, false, 2000)
 
@@ -652,25 +648,33 @@ func (w *stdBridgeWriter) Write(p []byte) (int, error) {
 	}
 	w.mu.Lock()
 	var lines []string
+	flushPartial := func(asNew bool) {
+		line := strings.TrimSpace(w.partial.String())
+		w.partial.Reset()
+		if line == "" {
+			return
+		}
+		if asNew || len(lines) == 0 || startsNewStdLogLine(line) {
+			lines = append(lines, line)
+		} else {
+			lines[len(lines)-1] = lines[len(lines)-1] + " " + line
+		}
+	}
+
+	firstLine := true
 	for _, b := range p {
 		if b == '\r' {
 			continue
 		}
 		if b == '\n' {
-			line := w.partial.String()
-			w.partial.Reset()
-			if strings.TrimSpace(line) != "" {
-				lines = append(lines, line)
-			}
+			flushPartial(firstLine)
+			firstLine = false
 			continue
 		}
 		w.partial.WriteByte(b)
 		if w.partial.Len() >= 8192 {
-			line := w.partial.String()
-			w.partial.Reset()
-			if strings.TrimSpace(line) != "" {
-				lines = append(lines, line)
-			}
+			flushPartial(firstLine)
+			firstLine = false
 		}
 	}
 	w.mu.Unlock()
@@ -681,25 +685,47 @@ func (w *stdBridgeWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (w *stdBridgeWriter) emitStdLine(line string) {
-	ts := time.Now()
-	rest := strings.TrimSpace(line)
+func startsNewStdLogLine(line string) bool {
+	if _, _, ok := parseStdTimestampPrefix(line); ok {
+		return true
+	}
+	_, _, ok := parseStdModuleTag(line)
+	return ok
+}
+
+func parseStdTimestampPrefix(rest string) (time.Time, string, bool) {
 	if len(rest) >= 20 && rest[4] == '/' && rest[7] == '/' && rest[10] == ' ' && rest[13] == ':' && rest[16] == ':' {
 		if parsed, err := time.ParseInLocation("2006/01/02 15:04:05", rest[:19], time.Local); err == nil {
-			ts = parsed
-			rest = strings.TrimSpace(rest[19:])
+			return parsed, strings.TrimSpace(rest[19:]), true
 		}
 	}
+	return time.Time{}, rest, false
+}
 
-	module := "std"
+func parseStdModuleTag(rest string) (string, string, bool) {
 	if strings.HasPrefix(rest, "[") {
 		if end := strings.IndexByte(rest, ']'); end > 1 && end < 24 {
 			tag := strings.TrimSpace(rest[1:end])
 			if tag != "" && !strings.ContainsAny(tag, " \t") {
-				module = strings.ToLower(tag)
-				rest = strings.TrimSpace(rest[end+1:])
+				return strings.ToLower(tag), strings.TrimSpace(rest[end+1:]), true
 			}
 		}
+	}
+	return "", rest, false
+}
+
+func (w *stdBridgeWriter) emitStdLine(line string) {
+	ts := time.Now()
+	rest := strings.TrimSpace(line)
+	if parsed, trimmed, ok := parseStdTimestampPrefix(rest); ok {
+		ts = parsed
+		rest = trimmed
+	}
+
+	module := "std"
+	if tag, trimmed, ok := parseStdModuleTag(rest); ok {
+		module = tag
+		rest = trimmed
 	}
 
 	level := inferStdLineLevel(module, rest)
@@ -707,8 +733,18 @@ func (w *stdBridgeWriter) emitStdLine(line string) {
 }
 
 func inferStdLineLevel(module, msg string) slog.Level {
-	lower := strings.ToLower(msg)
-	if module == "panic" || strings.Contains(lower, "panic") || strings.Contains(lower, "failed") || strings.Contains(lower, "error") {
+	lower := strings.ToLower(strings.TrimSpace(msg))
+	if module == "panic" || strings.Contains(lower, "panic") {
+		return slog.LevelError
+	}
+	if strings.HasPrefix(lower, "warn:") || strings.HasPrefix(lower, "warning:") || strings.HasPrefix(lower, "warn ") {
+		return slog.LevelWarn
+	}
+	cleaned := lower
+	for _, benign := range []string{"errors=0", "failed=0", "error=0", "err=<nil>", "err=nil"} {
+		cleaned = strings.ReplaceAll(cleaned, benign, "")
+	}
+	if strings.Contains(cleaned, "failed") || strings.Contains(cleaned, "error") {
 		return slog.LevelError
 	}
 	if strings.Contains(lower, "warn") {

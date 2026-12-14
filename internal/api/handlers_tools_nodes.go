@@ -558,7 +558,7 @@ func (rt *Router) handleFetchExternalURL(w http.ResponseWriter, r *http.Request)
 		Timeout:      time.Duration(timeoutMs) * time.Millisecond,
 	}))
 	if err != nil {
-		rt.writeInternalStandardError(w, http.StatusBadGateway, "tools.fetch_external_url", err, "Failed to fetch external URL", "INTERNAL_ERROR")
+		rt.writeInternalStandardError(w, r, http.StatusBadGateway, "tools.fetch_external_url", err, "Failed to fetch external URL", "INTERNAL_ERROR")
 		return
 	}
 	defer resp.Body.Close()
@@ -574,7 +574,7 @@ func (rt *Router) handleFetchExternalURL(w http.ResponseWriter, r *http.Request)
 	const maxExtBytes = 10 * 1024 * 1024
 	buf, err := io.ReadAll(io.LimitReader(resp.Body, maxExtBytes+1))
 	if err != nil {
-		rt.writeInternalStandardError(w, http.StatusInternalServerError, "tools.fetch_external_url.read", err, "Failed to read external response", "INTERNAL_ERROR")
+		rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "tools.fetch_external_url.read", err, "Failed to read external response", "INTERNAL_ERROR")
 		return
 	}
 	if len(buf) > maxExtBytes {

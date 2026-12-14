@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest, preserveMasterMetadata bool) (int64, error) {
@@ -105,7 +105,7 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 	wkID, wkName, wkPublicHost, wkXrayInstalled, wkDryRun := wk.ID, wk.Name, wk.PublicHost, wk.XrayInstalled, wk.DryRun
 	s.mu.Unlock()
 
-	log.Printf("[master] worker registered: id=%s name=%s host=%s xray=%v dryRun=%v dial=%v", wkID, wkName, wkPublicHost, wkXrayInstalled, wkDryRun, preserveMasterMetadata)
+	logging.Module("worker").Info("worker registered", "op", "worker.register", "worker_id", wkID, "name", wkName, "host", wkPublicHost, "xray", wkXrayInstalled, "dry_run", wkDryRun, "dial", preserveMasterMetadata)
 	return ver, nil
 }
 
@@ -323,8 +323,7 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 		}
 		if wasActive && !protocol.InboundActive(*ib, nowMs) {
 			bumpedWorkers[req.ID] = struct{}{}
-			log.Printf("[master] inbound %s reached quota/expiry on worker %s (used=%d/%d)",
-				ib.ID, req.ID, ib.Up+ib.Down, ib.TotalGB)
+			logging.Module("api").Info("inbound auto-disabled", "op", "inbound.auto_disable", "inbound_id", ib.ID, "worker_id", req.ID, "used_bytes", ib.Up+ib.Down, "total_bytes", ib.TotalGB)
 		}
 	}
 
@@ -388,8 +387,7 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 			if s.dirtyUsers != nil {
 				s.dirtyUsers[u.ID] = true
 			}
-			log.Printf("[master] auto-disabled user %s on worker %s (quotaExceeded=%v expired=%v, used=%d/%d)",
-				u.Email, req.ID, quotaExceeded, expired, u.Up+u.Down, u.TotalGB)
+			logging.Module("api").Info("user auto-disabled", "op", "user.auto_disable", "email", u.Email, "worker_id", req.ID, "quota_exceeded", quotaExceeded, "expired", expired, "used_bytes", u.Up+u.Down, "total_bytes", u.TotalGB)
 		}
 	}
 
@@ -552,7 +550,7 @@ func renderWorkerHeartbeatConfigs(
 	if xrayDrv, ok := cores.Get(cores.CoreXray); ok {
 		cfg, err := xrayDrv.RenderConfig(renderCtx)
 		if err != nil {
-			log.Printf("[agent] workers.heartbeat.render_xray failed: %v", err)
+			logging.Module("worker").Error("worker xray config render failed", "op", "worker.render_xray", "err", err.Error())
 			return "", "", nil, nil, err
 		}
 		renderedConfig = cfg
@@ -560,7 +558,7 @@ func renderWorkerHeartbeatConfigs(
 	if sbDrv, ok := cores.Get(cores.CoreSingbox); ok {
 		sbCfg, err := sbDrv.RenderConfig(renderCtx)
 		if err != nil {
-			log.Printf("[agent] workers.heartbeat.render_singbox failed: %v", err)
+			logging.Module("worker").Error("worker sing-box config render failed", "op", "worker.render_singbox", "err", err.Error())
 			return "", "", nil, nil, err
 		}
 		renderedSingboxConfig = sbCfg

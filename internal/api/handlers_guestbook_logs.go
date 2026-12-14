@@ -55,7 +55,7 @@ func (rt *Router) handlePublicGuestbook(w http.ResponseWriter, r *http.Request) 
 		}
 		msgs, err := rt.guestbook.ListRecent(r.Context(), 500)
 		if err != nil {
-			rt.writeInternalFailMessage(w, "guestbook.public_list", err, "加载留言失败")
+			rt.writeInternalFailMessage(w, r, "guestbook.public_list", err, "加载留言失败")
 			return
 		}
 		visible := make([]map[string]any, 0, len(msgs))
@@ -147,7 +147,7 @@ func (rt *Router) handlePublicGuestbook(w http.ResponseWriter, r *http.Request) 
 			"replyAt":   nil,
 		}
 		if err := rt.guestbook.Upsert(r.Context(), newMsg); err != nil {
-			rt.writeInternalFailMessage(w, "guestbook.public_submit", err, "提交留言失败")
+			rt.writeInternalFailMessage(w, r, "guestbook.public_submit", err, "提交留言失败")
 			return
 		}
 		settingsCopy := cloneMap(settingsMain)
@@ -183,7 +183,7 @@ func (rt *Router) handleGuestbookManage(w http.ResponseWriter, r *http.Request) 
 	case http.MethodGet:
 		msgs, err := rt.guestbook.ListRecent(r.Context(), 500)
 		if err != nil {
-			rt.writeInternalFailMessage(w, "guestbook.manage_list", err, "加载留言失败")
+			rt.writeInternalFailMessage(w, r, "guestbook.manage_list", err, "加载留言失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -201,7 +201,7 @@ func (rt *Router) handleGuestbookManage(w http.ResponseWriter, r *http.Request) 
 		action := trimmedStr(body, "action")
 		msg, found, err := rt.guestbook.GetByID(r.Context(), id)
 		if err != nil {
-			rt.writeInternalFailMessage(w, "guestbook.manage_get", err, "读取留言失败")
+			rt.writeInternalFailMessage(w, r, "guestbook.manage_get", err, "读取留言失败")
 			return
 		}
 		if !found || msg == nil {
@@ -211,7 +211,7 @@ func (rt *Router) handleGuestbookManage(w http.ResponseWriter, r *http.Request) 
 		switch action {
 		case "delete":
 			if err := rt.guestbook.Delete(r.Context(), id); err != nil {
-				rt.writeInternalFailMessage(w, "guestbook.manage_delete", err, "删除留言失败")
+				rt.writeInternalFailMessage(w, r, "guestbook.manage_delete", err, "删除留言失败")
 				return
 			}
 			writeJSON(w, http.StatusOK, map[string]any{
@@ -225,7 +225,7 @@ func (rt *Router) handleGuestbookManage(w http.ResponseWriter, r *http.Request) 
 			msg["status"] = "replied"
 			msg["isVisible"] = true
 			if err := rt.guestbook.Upsert(r.Context(), msg); err != nil {
-				rt.writeInternalFailMessage(w, "guestbook.manage_reply", err, "回复留言失败")
+				rt.writeInternalFailMessage(w, r, "guestbook.manage_reply", err, "回复留言失败")
 				return
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"success": true, "message": "操作成功", "data": msg})
@@ -236,7 +236,7 @@ func (rt *Router) handleGuestbookManage(w http.ResponseWriter, r *http.Request) 
 				msg["status"] = "approved"
 			}
 			if err := rt.guestbook.Upsert(r.Context(), msg); err != nil {
-				rt.writeInternalFailMessage(w, "guestbook.manage_toggle", err, "更新留言状态失败")
+				rt.writeInternalFailMessage(w, r, "guestbook.manage_toggle", err, "更新留言状态失败")
 				return
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"success": true, "message": "操作成功", "data": msg})
@@ -245,7 +245,7 @@ func (rt *Router) handleGuestbookManage(w http.ResponseWriter, r *http.Request) 
 				msg["status"] = st
 			}
 			if err := rt.guestbook.Upsert(r.Context(), msg); err != nil {
-				rt.writeInternalFailMessage(w, "guestbook.manage_status", err, "更新留言状态失败")
+				rt.writeInternalFailMessage(w, r, "guestbook.manage_status", err, "更新留言状态失败")
 				return
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"success": true, "message": "操作成功", "data": msg})
@@ -279,7 +279,7 @@ func (rt *Router) handleLogs(w http.ResponseWriter, r *http.Request) {
 		}
 		logs, err := rt.accessLogs.ListRecent(r.Context(), limit, maxAge)
 		if err != nil {
-			rt.writeInternalStandardError(w, http.StatusInternalServerError, "logs.list", err, "Failed to load access logs", "INTERNAL_ERROR")
+			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "logs.list", err, "Failed to load access logs", "INTERNAL_ERROR")
 			return
 		}
 		filterShareID := strings.TrimSpace(q.Get("shareId"))
@@ -312,11 +312,11 @@ func (rt *Router) handleLogs(w http.ResponseWriter, r *http.Request) {
 		profileID := strings.TrimSpace(q.Get("profileId"))
 		profileName := strings.TrimSpace(q.Get("profileName"))
 		if err := rt.accessLogs.Clear(r.Context(), profileID, profileName); err != nil {
-			rt.writeInternalStandardError(w, http.StatusInternalServerError, "logs.clear", err, "Failed to clear access logs", "INTERNAL_ERROR")
+			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "logs.clear", err, "Failed to clear access logs", "INTERNAL_ERROR")
 			return
 		}
 		if err := rt.data.ResetProfileDownloadCounts(r.Context(), profileID); err != nil {
-			rt.writeInternalStandardError(w, http.StatusInternalServerError, "logs.reset_counts", err, "Failed to reset download counts", "INTERNAL_ERROR")
+			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "logs.reset_counts", err, "Failed to reset download counts", "INTERNAL_ERROR")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"success": true})
@@ -427,7 +427,7 @@ func (rt *Router) handleSystemErrorReport(w http.ResponseWriter, r *http.Request
 		"ip":             clientIPSimple(r),
 	}
 	if err := rt.errorReports.Append(r.Context(), entry); err != nil {
-		rt.writeInternalStandardError(w, http.StatusInternalServerError, "system.error_report", err, "Failed to save error report", "INTERNAL_ERROR")
+		rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "system.error_report", err, "Failed to save error report", "INTERNAL_ERROR")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"success": true})

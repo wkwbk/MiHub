@@ -8,8 +8,8 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/realityscan"
 	"github.com/wkwbk/MiHub/internal/agent/stats"
+	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/netutil"
-	"log"
 	"maps"
 	"slices"
 	"strings"
@@ -50,7 +50,7 @@ func (w *workerRuntime) runStatsLoop(ctx context.Context) {
 				if running && !w.cfg.DryRun {
 					rep, err := stats.QueryXrayStats(ctx, w.cfg.XrayAPI)
 					if err != nil {
-						log.Printf("[worker] statsquery warn: %v", err)
+						logging.L(ctx, "worker").WarnContext(ctx, "xray stats query failed", "op", "worker.stats_xray", "err", err.Error())
 					} else if !stats.IsEmpty(rep) {
 						w.deltaBuf.Add(rep)
 						w.onlineTracker.RecordTrafficUsers(rep, now)
@@ -86,7 +86,7 @@ func (w *workerRuntime) runStatsLoop(ctx context.Context) {
 				if sbRunning && !w.cfg.DryRun {
 					sbRep, activeUsers, userIPs, err := w.sbTracker.PollWithIPs(ctx)
 					if err != nil {
-						log.Printf("[worker] sing-box stats warn: %v", err)
+						logging.L(ctx, "worker").WarnContext(ctx, "sing-box stats query failed", "op", "worker.stats_singbox", "err", err.Error())
 					} else {
 						if !stats.IsEmpty(sbRep) {
 							w.deltaBuf.Add(sbRep)
@@ -243,15 +243,15 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 				if err != nil {
 					res.OK = false
 					res.Message = err.Error()
-					w.logf("[worker] issue_cert failed: %v", err)
+					logging.L(ctx, "cert").WarnContext(ctx, "worker cert issue failed", "op", "cert.issue_http", "domain", c.Domain, "err", err.Error())
 				} else {
 					if err := w.supervisor.Restart(); err != nil {
-						w.logf("[certmgr] issued cert; xray reload skipped/deferred: %v", err)
+						logging.L(ctx, "cert").WarnContext(ctx, "xray reload after cert issue failed", "op", "cert.reload_xray", "domain", info.Domain, "err", err.Error())
 					} else {
-						w.logf("[certmgr] reloaded xray with new cert for %s", info.Domain)
+						logging.L(ctx, "cert").InfoContext(ctx, "xray reloaded with new cert", "op", "cert.reload_xray", "domain", info.Domain)
 					}
 					if err := w.sbSupervisor.Restart(); err != nil {
-						w.logf("[certmgr] issued cert; sing-box reload note: %v", err)
+						logging.L(ctx, "cert").WarnContext(ctx, "sing-box reload after cert issue failed", "op", "cert.reload_singbox", "domain", info.Domain, "err", err.Error())
 					}
 					res.OK = true
 					res.Message = fmt.Sprintf("issued %s (%s)", info.Domain, info.CertFile)

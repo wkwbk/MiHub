@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
-import { Check, ChevronDown, Copy, Download, Loader2, RefreshCw, Search, Trash2, X } from '@lucide/vue';
+import { ArrowDownUp, Check, ChevronDown, Copy, Download, Loader2, RefreshCw, Search, Trash2, X } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useLiveStreamIndicator } from '@/composables/useLiveStreamIndicator.js';
@@ -25,21 +25,8 @@ import { Switch } from '@/components/ui/switch/index.js';
 
 const MAX_DISPLAY_ENTRIES = 2000;
 const INITIAL_VISIBLE_LIMIT = 150;
-const COMMON_MODULES = [
-  'http',
-  'csrf',
-  'cors',
-  'auth',
-  'api',
-  'audit',
-  'master',
-  'cron',
-  'agent',
-  'telegram',
-  'tls',
-  'backup',
-  'logging',
-];
+const COMMON_MODULES = ['http', 'auth', 'api', 'audit', 'cert', 'dns', 'worker', 'cron', 'backup', 'system'];
+const KNOWN_MODULE_SET = new Set(COMMON_MODULES);
 const LEVEL_RANK: Record<string, number> = {
   DEBUG: 0,
   INFO: 1,
@@ -74,6 +61,7 @@ const filterLevel = ref<string>('all');
 const filterModule = ref<string>('all');
 const searchQuery = ref('');
 const activeReqId = ref(props.initialReqId || '');
+const sortOrder = ref<'desc' | 'asc'>('desc');
 
 watch(
   () => props.initialReqId,
@@ -160,13 +148,27 @@ const moduleOptions = computed(() => {
 
 const selectableFiles = computed(() => files.value.filter((f) => Boolean(f.name?.trim())));
 
+function formatModuleLabel(mod?: string): string {
+  const key = (mod || '').trim().toLowerCase();
+  if (!key) return '-';
+  if (KNOWN_MODULE_SET.has(key)) {
+    return t(`logsCenter.system.modules.${key}`);
+  }
+  return mod!.trim();
+}
+
+function formatModuleOption(mod: string): string {
+  const label = formatModuleLabel(mod);
+  return label.toLowerCase() === mod.toLowerCase() ? mod : `${label} (${mod})`;
+}
+
 const filteredEntries = computed(() => {
   const minRank = filterLevel.value !== 'all' ? (LEVEL_RANK[filterLevel.value.toUpperCase()] ?? 0) : -1;
   const mod = filterModule.value.toLowerCase();
   const rid = activeReqId.value.trim().toLowerCase();
   const q = searchQuery.value.trim().toLowerCase();
 
-  return entries.value.filter((item) => {
+  const matched = entries.value.filter((item) => {
     if (minRank >= 0) {
       const rank = LEVEL_RANK[(item.level || '').toUpperCase()] ?? 1;
       if (rank < minRank) return false;
@@ -181,6 +183,7 @@ const filteredEntries = computed(() => {
       const haystack = [
         item.message,
         item.module,
+        formatModuleLabel(item.module),
         item.reqId || '',
         item.level,
         item.attrs ? JSON.stringify(item.attrs) : '',
@@ -191,6 +194,11 @@ const filteredEntries = computed(() => {
     }
     return true;
   });
+
+  if (sortOrder.value === 'asc') {
+    return [...matched].sort((a, b) => a.seq - b.seq);
+  }
+  return [...matched].sort((a, b) => b.seq - a.seq);
 });
 
 const visibleEntries = computed(() => filteredEntries.value.slice(0, visibleLimit.value));
@@ -227,7 +235,26 @@ function formatTime(iso?: string): string {
 
 function summarizeAttrs(attrs?: Record<string, unknown>): Array<[string, string]> {
   if (!attrs) return [];
-  const preferred = ['method', 'path', 'status', 'reason', 'ua', 'duration_ms', 'ip', 'op', 'err', 'origin', 'host'];
+  const preferred = [
+    'op',
+    'err',
+    'reason',
+    'status',
+    'method',
+    'path',
+    'domains',
+    'domain',
+    'provider',
+    'worker_id',
+    'inbound_id',
+    'user_id',
+    'target',
+    'duration_ms',
+    'ip',
+    'origin',
+    'host',
+    'ua',
+  ];
   const keys = Object.keys(attrs);
   keys.sort((a, b) => {
     const ia = preferred.indexOf(a);
@@ -240,8 +267,19 @@ function summarizeAttrs(attrs?: Record<string, unknown>): Array<[string, string]
   return keys.slice(0, 8).map((k) => {
     const raw = attrs[k];
     const str = typeof raw === 'string' ? raw : JSON.stringify(raw);
-    return [k, str.length > 72 ? `${str.slice(0, 72)}...` : str];
+    const maxLen = k === 'err' || k === 'reason' ? 120 : k === 'ua' ? 36 : 72;
+    return [k, str.length > maxLen ? `${str.slice(0, maxLen)}...` : str];
   });
+}
+
+function fullAttrsList(attrs?: Record<string, unknown>): Array<[string, string]> {
+  if (!attrs) return [];
+  return Object.keys(attrs)
+    .sort((a, b) => a.localeCompare(b))
+    .map((k) => {
+      const raw = attrs[k];
+      return [k, typeof raw === 'string' ? raw : JSON.stringify(raw)];
+    });
 }
 
 function attrChipClass(key: string, val: string): string {
@@ -264,6 +302,9 @@ function attrChipClass(key: string, val: string): string {
   }
   if (key === 'reason') {
     return 'border-status-warning-border bg-status-warning-bg/60 text-status-warning';
+  }
+  if (key === 'op') {
+    return 'border-line-strong bg-inset text-status-info';
   }
   return 'border-line-subtle bg-inset/70 text-fg';
 }
@@ -483,6 +524,26 @@ async function copyEntry(entry: SystemLogEntry): Promise<void> {
   }
 }
 
+function reqIdChainEntries(reqId?: string): SystemLogEntry[] {
+  const rid = (reqId || '').trim().toLowerCase();
+  if (!rid) return [];
+  return entries.value.filter((item) => (item.reqId || '').toLowerCase() === rid).sort((a, b) => a.seq - b.seq);
+}
+
+async function copyReqIdChain(reqId?: string): Promise<void> {
+  const chain = reqIdChainEntries(reqId);
+  if (chain.length === 0) return;
+  const text = chain
+    .map((item) => {
+      const attrs = item.attrs ? ` ${JSON.stringify(item.attrs)}` : '';
+      return `${item.time} [${item.level}] [${item.module}] ${item.message}${item.reqId ? ` req_id=${item.reqId}` : ''}${attrs}`;
+    })
+    .join('\n');
+  if (await copyTextToClipboard(text)) {
+    showToast(t('logsCenter.system.copiedChain', { count: chain.length }), 'success');
+  }
+}
+
 watch(liveEnabled, (enabled) => {
   if (!enabled) {
     closeStream();
@@ -656,7 +717,7 @@ onUnmounted(() => {
               <SelectContent>
                 <SelectItem value="all">{{ t('logsCenter.system.moduleAll') }}</SelectItem>
                 <SelectItem v-for="mod in moduleOptions" :key="mod" :value="mod">
-                  {{ mod }}
+                  {{ formatModuleOption(mod) }}
                 </SelectItem>
               </SelectContent>
             </Select>
@@ -715,6 +776,17 @@ onUnmounted(() => {
           </label>
 
           <button
+            :title="t('logsCenter.system.sortToggleTip')"
+            class="inline-flex items-center gap-1 rounded-md border border-line bg-inset px-2 py-0.5 text-xs text-fg-muted hover:text-fg hover:bg-hover cursor-pointer"
+            data-testid="system-logs-sort-toggle"
+            type="button"
+            @click="sortOrder = sortOrder === 'desc' ? 'asc' : 'desc'"
+          >
+            <ArrowDownUp class="h-3 w-3 shrink-0" />
+            <span>{{ sortOrder === 'asc' ? t('logsCenter.system.sortAsc') : t('logsCenter.system.sortDesc') }}</span>
+          </button>
+
+          <button
             v-if="activeReqId"
             :aria-label="t('logsCenter.system.clearReqId')"
             :title="t('logsCenter.system.clearReqId')"
@@ -762,9 +834,11 @@ onUnmounted(() => {
                 {{ item.level }}
               </span>
               <span
+                :title="item.module"
                 class="rounded bg-inset border border-line px-1.5 py-0.5 leading-none text-[11px] text-fg-muted shrink-0"
+                data-testid="system-log-module"
               >
-                {{ item.module }}
+                {{ formatModuleLabel(item.module) }}
               </span>
               <button
                 v-if="item.reqId"
@@ -809,15 +883,48 @@ onUnmounted(() => {
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-fg-subtle break-all">#{{ item.seq }} · {{ item.time }}</span>
-              <Button size="sm" type="button" variant="secondary" @click="copyEntry(item)">
-                <Check v-if="copiedSeq === item.seq" class="h-3 w-3" />
-                <Copy v-else class="h-3 w-3" />
-                <span>{{ t('logsCenter.system.copyEntry') }}</span>
-              </Button>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <Button
+                  v-if="item.reqId && reqIdChainEntries(item.reqId).length > 1"
+                  data-testid="copy-reqid-chain-btn"
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                  @click="copyReqIdChain(item.reqId)"
+                >
+                  <Copy class="h-3 w-3" />
+                  <span>{{ t('logsCenter.system.copyChain') }}</span>
+                </Button>
+                <Button size="sm" type="button" variant="secondary" @click="copyEntry(item)">
+                  <Check v-if="copiedSeq === item.seq" class="h-3 w-3" />
+                  <Copy v-else class="h-3 w-3" />
+                  <span>{{ t('logsCenter.system.copyEntry') }}</span>
+                </Button>
+              </div>
             </div>
-            <pre class="overflow-x-auto whitespace-pre-wrap break-all text-fg-muted">{{
-              JSON.stringify(item, null, 2)
-            }}</pre>
+            <div v-if="item.attrs && Object.keys(item.attrs).length > 0" class="space-y-1">
+              <div class="text-[10px] uppercase tracking-wide text-fg-subtle">
+                {{ t('logsCenter.system.attrsLabel') }}
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <div
+                  v-for="[k, v] in fullAttrsList(item.attrs)"
+                  :key="k"
+                  class="rounded border border-line-subtle bg-surface px-2 py-1 break-all"
+                >
+                  <span class="text-fg-subtle">{{ k }}: </span>
+                  <span class="text-fg">{{ v }}</span>
+                </div>
+              </div>
+            </div>
+            <div class="space-y-1">
+              <div class="text-[10px] uppercase tracking-wide text-fg-subtle">
+                {{ t('logsCenter.system.rawJsonLabel') }}
+              </div>
+              <pre class="overflow-x-auto whitespace-pre-wrap break-all text-fg-muted">{{
+                JSON.stringify(item, null, 2)
+              }}</pre>
+            </div>
           </div>
         </div>
         <div v-if="remainingCount > 0" class="px-3 sm:px-4 py-2.5 text-center bg-surface">

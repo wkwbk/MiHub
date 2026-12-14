@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"flag"
 	"image/color"
-	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -95,7 +94,7 @@ func main() {
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			if err := application.Shutdown(shutdownCtx); err != nil {
-				log.Printf("[desktop] shutdown completed with warning: %v", err)
+				logging.Module("system").Warn("desktop shutdown completed with warning", "op", "desktop.shutdown", "err", err.Error())
 			}
 		})
 	}
@@ -108,7 +107,7 @@ func main() {
 		}
 		return buildBootstrapURL(application.BaseURL(), nonce), nil
 	}
-	log.Printf("[desktop] MiHub Desktop %s serving loopback on %s (dataDir=%s)", desktopVersion, application.BaseURL(), dataDir)
+	logging.Module("system").Info("desktop started", "op", "desktop.start", "version", desktopVersion, "url", application.BaseURL(), "data_dir", dataDir)
 
 	var (
 		mainWin  *mygo.Window
@@ -132,7 +131,7 @@ func main() {
 		if mainWin == nil || mainWin.IsDestroyed() {
 			bootURL, err := issueBootstrapURL()
 			if err != nil {
-				log.Printf("[desktop] issue bootstrap nonce failed: %v", err)
+				logging.Module("system").Warn("desktop bootstrap nonce failed", "op", "desktop.bootstrap", "err", err.Error())
 				return
 			}
 			appBaseURL := application.BaseURL()
@@ -154,7 +153,7 @@ func main() {
 				},
 			})
 			if err := mainWin.SetIcon(appIconPNG); err != nil {
-				log.Printf("[desktop] set window icon failed: %v", err)
+				logging.Module("system").Warn("desktop window icon failed", "op", "desktop.window_icon", "err", err.Error())
 			}
 			win := mainWin
 			win.OnReadyToShow(func() {
@@ -184,7 +183,7 @@ func main() {
 				page.SetWindowOpenHandler(func(req mygo.WindowOpenRequest) *mygo.WindowOptions {
 					if isExternalWebURL(req.URL, appBaseURL) {
 						if err := mygo.Shell.OpenExternal(req.URL); err != nil {
-							log.Printf("[desktop] open external url failed: %v", err)
+							logging.Module("system").Warn("desktop open external url failed", "op", "desktop.open_external", "err", err.Error())
 						}
 					}
 					return nil
@@ -193,7 +192,7 @@ func main() {
 					if e.UserInitiated && isExternalWebURL(e.URL, appBaseURL) {
 						e.PreventDefault()
 						if err := mygo.Shell.OpenExternal(e.URL); err != nil {
-							log.Printf("[desktop] open external url failed: %v", err)
+							logging.Module("system").Warn("desktop open external url failed", "op", "desktop.open_external", "err", err.Error())
 						}
 					}
 				})
@@ -226,7 +225,7 @@ func main() {
 
 	mygo.App.WhenReady(func() {
 		if err := mygo.App.Dock.SetIcon(appIconPNG); err != nil {
-			log.Printf("[desktop] set app icon failed: %v", err)
+			logging.Module("system").Warn("desktop dock icon failed", "op", "desktop.dock_icon", "err", err.Error())
 		}
 		openOrFocusMainWindow()
 
@@ -242,11 +241,11 @@ func main() {
 				Click: func(*mygo.MenuItem, *mygo.Window) {
 					bootURL, err := issueBootstrapURL()
 					if err != nil {
-						log.Printf("[desktop] issue bootstrap nonce failed: %v", err)
+						logging.Module("system").Warn("desktop bootstrap nonce failed", "op", "desktop.bootstrap", "err", err.Error())
 						return
 					}
 					if err := mygo.Shell.OpenExternal(bootURL); err != nil {
-						log.Printf("[desktop] open external browser failed: %v", err)
+						logging.Module("system").Warn("desktop open external browser failed", "op", "desktop.open_browser", "err", err.Error())
 					}
 				},
 			},
@@ -267,7 +266,7 @@ func main() {
 			Menu:    trayMenu,
 		})
 		if err != nil {
-			log.Printf("[desktop] tray unavailable: %v", err)
+			logging.Module("system").Warn("desktop tray unavailable", "op", "desktop.tray", "err", err.Error())
 			return
 		}
 		tray = createdTray

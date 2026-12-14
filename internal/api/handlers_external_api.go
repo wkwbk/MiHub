@@ -21,7 +21,7 @@ import (
 func (rt *Router) handleExternalAPI(w http.ResponseWriter, r *http.Request) {
 	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
 	extCfg, _ := settingsMain["externalApi"].(map[string]any)
@@ -487,7 +487,7 @@ func (rt *Router) extListSubscriptions(w http.ResponseWriter, r *http.Request) {
 	}
 	subs, err := rt.data.ListRemoteSubscriptions(r.Context())
 	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
 	q := r.URL.Query()
@@ -512,7 +512,7 @@ func (rt *Router) extCreateSubscription(w http.ResponseWriter, r *http.Request) 
 	}
 	item, svcErr := rt.createResource(r.Context(), subscriptionCfg, body, extResourceOpts(subscriptionCfg))
 	if svcErr != nil {
-		rt.writeExtServiceError(w, svcErr)
+		rt.writeExtServiceError(w, r, svcErr)
 		return
 	}
 	writeExtSuccess(w, http.StatusCreated, toExtSubscriptionDTO(item), nil)
@@ -521,7 +521,7 @@ func (rt *Router) extCreateSubscription(w http.ResponseWriter, r *http.Request) 
 func (rt *Router) extGetSubscription(w http.ResponseWriter, r *http.Request, id string) {
 	item, _, err := rt.data.GetResourceByID(r.Context(), id)
 	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
 	if item == nil || !repo.IsRemoteSubscriptionRecord(item) {
@@ -538,7 +538,7 @@ func (rt *Router) extPatchSubscription(w http.ResponseWriter, r *http.Request, i
 	}
 	saved, svcErr := rt.patchResource(r.Context(), subscriptionCfg, id, body, extResourceOpts(subscriptionCfg))
 	if svcErr != nil {
-		rt.writeExtServiceError(w, svcErr)
+		rt.writeExtServiceError(w, r, svcErr)
 		return
 	}
 	writeExtSuccess(w, http.StatusOK, toExtSubscriptionDTO(saved), nil)
@@ -547,7 +547,7 @@ func (rt *Router) extPatchSubscription(w http.ResponseWriter, r *http.Request, i
 func (rt *Router) extDeleteSubscription(w http.ResponseWriter, r *http.Request, id string) {
 	updatedProfs, svcErr := rt.deleteResource(r.Context(), subscriptionCfg, id, extResourceOpts(subscriptionCfg))
 	if svcErr != nil {
-		rt.writeExtServiceError(w, svcErr)
+		rt.writeExtServiceError(w, r, svcErr)
 		return
 	}
 	removedIDs := make([]string, 0, len(updatedProfs))
@@ -716,7 +716,7 @@ func (rt *Router) extBatchRefreshSubscriptions(w http.ResponseWriter, r *http.Re
 func (rt *Router) extRefreshOneSubscription(w http.ResponseWriter, r *http.Request, id string, settingsMain map[string]any) {
 	sub, _, err := rt.data.GetResourceByID(r.Context(), id)
 	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
 	if sub == nil || !repo.IsRemoteSubscriptionRecord(sub) {
@@ -739,7 +739,7 @@ func (rt *Router) extListManualNodes(w http.ResponseWriter, r *http.Request) {
 	}
 	nodes, err := rt.data.ListRemoteManualNodes(r.Context())
 	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
 	q := r.URL.Query()
@@ -769,7 +769,7 @@ func (rt *Router) extCreateManualNode(w http.ResponseWriter, r *http.Request) {
 	}
 	item, svcErr := rt.createResource(r.Context(), nodeCfg, body, extResourceOpts(nodeCfg))
 	if svcErr != nil {
-		rt.writeExtServiceError(w, svcErr)
+		rt.writeExtServiceError(w, r, svcErr)
 		return
 	}
 	writeExtSuccess(w, http.StatusCreated, toExtManualNodeDTO(item), nil)
@@ -778,7 +778,7 @@ func (rt *Router) extCreateManualNode(w http.ResponseWriter, r *http.Request) {
 func (rt *Router) extGetManualNode(w http.ResponseWriter, r *http.Request, id string) {
 	item, _, err := rt.data.GetResourceByID(r.Context(), id)
 	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
 	if item == nil || !repo.IsManualNodeRecord(item) {
@@ -795,7 +795,7 @@ func (rt *Router) extPatchManualNode(w http.ResponseWriter, r *http.Request, id 
 	}
 	saved, svcErr := rt.patchResource(r.Context(), nodeCfg, id, body, extResourceOpts(nodeCfg))
 	if svcErr != nil {
-		rt.writeExtServiceError(w, svcErr)
+		rt.writeExtServiceError(w, r, svcErr)
 		return
 	}
 	writeExtSuccess(w, http.StatusOK, toExtManualNodeDTO(saved), nil)
@@ -804,7 +804,7 @@ func (rt *Router) extPatchManualNode(w http.ResponseWriter, r *http.Request, id 
 func (rt *Router) extDeleteManualNode(w http.ResponseWriter, r *http.Request, id string) {
 	updatedProfs, svcErr := rt.deleteResource(r.Context(), nodeCfg, id, extResourceOpts(nodeCfg))
 	if svcErr != nil {
-		rt.writeExtServiceError(w, svcErr)
+		rt.writeExtServiceError(w, r, svcErr)
 		return
 	}
 	removedIDs := make([]string, 0, len(updatedProfs))
@@ -861,7 +861,7 @@ func (rt *Router) extListProfiles(w http.ResponseWriter, r *http.Request) {
 	}
 	profiles, err := rt.data.ListProfiles(r.Context())
 	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
 	q := r.URL.Query()
@@ -886,7 +886,7 @@ func (rt *Router) extCreateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	item, svcErr := rt.createProfile(r.Context(), body, extProfileOpts())
 	if svcErr != nil {
-		rt.writeExtServiceError(w, svcErr)
+		rt.writeExtServiceError(w, r, svcErr)
 		return
 	}
 	writeExtSuccess(w, http.StatusCreated, toExtProfileDTO(item), nil)
@@ -895,7 +895,7 @@ func (rt *Router) extCreateProfile(w http.ResponseWriter, r *http.Request) {
 func (rt *Router) extGetProfile(w http.ResponseWriter, r *http.Request, id string) {
 	p, found, err := rt.data.GetProfileByID(r.Context(), id)
 	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
 	if !found || p == nil {
@@ -912,7 +912,7 @@ func (rt *Router) extPatchProfile(w http.ResponseWriter, r *http.Request, id str
 	}
 	saved, _, svcErr := rt.patchProfile(r.Context(), id, body, extProfileOpts())
 	if svcErr != nil {
-		rt.writeExtServiceError(w, svcErr)
+		rt.writeExtServiceError(w, r, svcErr)
 		return
 	}
 	writeExtSuccess(w, http.StatusOK, toExtProfileDTO(saved), nil)
@@ -921,7 +921,7 @@ func (rt *Router) extPatchProfile(w http.ResponseWriter, r *http.Request, id str
 func (rt *Router) extDeleteProfile(w http.ResponseWriter, r *http.Request, id string) {
 	realID, _, _, svcErr := rt.deleteProfile(r.Context(), id, extProfileOpts())
 	if svcErr != nil {
-		rt.writeExtServiceError(w, svcErr)
+		rt.writeExtServiceError(w, r, svcErr)
 		return
 	}
 	writeExtSuccess(w, http.StatusOK, map[string]any{"deleted": true, "id": realID}, nil)
@@ -930,7 +930,7 @@ func (rt *Router) extDeleteProfile(w http.ResponseWriter, r *http.Request, id st
 func (rt *Router) extPreviewProfile(w http.ResponseWriter, r *http.Request, id string) {
 	p, found, err := rt.data.GetProfileByID(r.Context(), id)
 	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
 	if !found || p == nil {
@@ -989,7 +989,7 @@ func (rt *Router) extPreviewProfile(w http.ResponseWriter, r *http.Request, id s
 func (rt *Router) extRefreshProfile(w http.ResponseWriter, r *http.Request, id string, settingsMain map[string]any) {
 	p, found, err := rt.data.GetProfileByID(r.Context(), id)
 	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
 	if !found || p == nil {
@@ -1051,7 +1051,7 @@ func (rt *Router) extRefreshProfile(w http.ResponseWriter, r *http.Request, id s
 func (rt *Router) extProfileModifyRefs(w http.ResponseWriter, r *http.Request, id, field, bodyKey string, add bool) {
 	p, found, err := rt.data.GetProfileByID(r.Context(), id)
 	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
 	if !found || p == nil {
@@ -1070,7 +1070,7 @@ func (rt *Router) extProfileModifyRefs(w http.ResponseWriter, r *http.Request, i
 		svcErr = rt.validateExtProfileRefs(r.Context(), nil, targetIDs)
 	}
 	if svcErr != nil {
-		rt.writeExtServiceError(w, svcErr)
+		rt.writeExtServiceError(w, r, svcErr)
 		return
 	}
 
@@ -1145,7 +1145,7 @@ func (rt *Router) extProfileModifyRefs(w http.ResponseWriter, r *http.Request, i
 	next["configVersion"] = repo.NormalizeConfigVersion(p["configVersion"]) + 1
 	next["updatedAt"] = nowISO()
 	if err := rt.data.PutProfile(r.Context(), next); err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)

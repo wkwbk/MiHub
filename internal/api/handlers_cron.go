@@ -64,7 +64,7 @@ func (rt *Router) handleCronEndpoint(w http.ResponseWriter, r *http.Request) {
 	case "subscriptions":
 		res, err := rt.cron.RunSubscriptions(r.Context(), force)
 		if err != nil {
-			rt.logInternalError("cron.subscriptions", err)
+			rt.logInternalErrorCtx(r.Context(), "cron.subscriptions", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "Cron task execution failed"})
 			return
 		}
@@ -77,7 +77,7 @@ func (rt *Router) handleCronEndpoint(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
 				return
 			}
-			rt.logInternalError("cron.backup", err)
+			rt.logInternalErrorCtx(r.Context(), "cron.backup", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "Cron task execution failed"})
 			return
 		}
@@ -85,7 +85,7 @@ func (rt *Router) handleCronEndpoint(w http.ResponseWriter, r *http.Request) {
 	case "maintenance":
 		res, err := rt.cron.RunMaintenance(r.Context(), force)
 		if err != nil {
-			rt.logInternalError("cron.maintenance", err)
+			rt.logInternalErrorCtx(r.Context(), "cron.maintenance", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "Cron task execution failed"})
 			return
 		}

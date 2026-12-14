@@ -50,9 +50,121 @@ type Authz struct {
 }
 
 type Challenge struct {
-	Type  string `json:"type"`
-	URL   string `json:"url"`
-	Token string `json:"token"`
+	Type  string          `json:"type"`
+	URL   string          `json:"url"`
+	Token string          `json:"token"`
+	Error *acmeProblemDoc `json:"error,omitempty"`
+}
+
+type acmeProblemSubproblem struct {
+	Type   string `json:"type"`
+	Detail string `json:"detail"`
+}
+
+type acmeProblemDoc struct {
+	Type        string                  `json:"type"`
+	Detail      string                  `json:"detail"`
+	Status      int                     `json:"status"`
+	Subproblems []acmeProblemSubproblem `json:"subproblems,omitempty"`
+}
+
+// ACMEError represents a parsed RFC 7807 / RFC 8555 error response from an ACME server.
+type ACMEError struct {
+	StatusCode int
+	Type       string
+	Detail     string
+	URL        string
+	RawBody    string
+}
+
+func collapseSingleLine(s string, maxRunes int) string {
+	collapsed := strings.Join(strings.Fields(s), " ")
+	if maxRunes > 0 {
+		runes := []rune(collapsed)
+		if len(runes) > maxRunes {
+			return string(runes[:maxRunes]) + "..."
+		}
+	}
+	return collapsed
+}
+
+func shortACMEType(raw string) string {
+	t := strings.TrimSpace(raw)
+	t = strings.TrimPrefix(t, "urn:ietf:params:acme:error:")
+	return collapseSingleLine(t, 80)
+}
+
+func parseACMEError(statusCode int, targetURL string, body []byte) *ACMEError {
+	raw := collapseSingleLine(string(body), 300)
+	ae := &ACMEError{
+		StatusCode: statusCode,
+		URL:        strings.TrimSpace(targetURL),
+		RawBody:    raw,
+	}
+	var doc acmeProblemDoc
+	if len(bytes.TrimSpace(body)) > 0 && json.Unmarshal(body, &doc) == nil && (doc.Type != "" || doc.Detail != "" || len(doc.Subproblems) > 0) {
+		if doc.Status > 0 && ae.StatusCode == 0 {
+			ae.StatusCode = doc.Status
+		}
+		ae.Type = shortACMEType(doc.Type)
+		detail := collapseSingleLine(doc.Detail, 300)
+		if len(doc.Subproblems) > 0 {
+			var subs []string
+			for _, sp := range doc.Subproblems {
+				if d := collapseSingleLine(sp.Detail, 160); d != "" {
+					if st := shortACMEType(sp.Type); st != "" {
+						subs = append(subs, st+": "+d)
+					} else {
+						subs = append(subs, d)
+					}
+				}
+			}
+			if len(subs) > 0 {
+				if detail != "" {
+					detail += " (" + strings.Join(subs, "; ") + ")"
+				} else {
+					detail = strings.Join(subs, "; ")
+				}
+			}
+		}
+		ae.Detail = detail
+	}
+	return ae
+}
+
+// Error returns a concise single-line summary of the ACME error.
+func (e *ACMEError) Error() string {
+	if e == nil {
+		return ""
+	}
+	typePart := ""
+	if e.Type != "" {
+		typePart = " (" + e.Type + ")"
+	}
+	msg := e.Detail
+	if msg == "" {
+		msg = e.RawBody
+	}
+	if msg == "" {
+		return fmt.Sprintf("ACME HTTP %d%s from %s", e.StatusCode, typePart, e.URL)
+	}
+	return fmt.Sprintf("ACME HTTP %d%s: %s", e.StatusCode, typePart, msg)
+}
+
+// IsClientError reports whether the ACME server rejected the request with a 4xx status.
+func (e *ACMEError) IsClientError() bool {
+	return e != nil && e.StatusCode >= 400 && e.StatusCode < 500
+}
+
+// ErrorDetail returns the single-line ACME detail message, falling back to Error().
+func (e *ACMEError) ErrorDetail() string {
+	if e == nil {
+		return ""
+	}
+	if e.Detail != "" {
+		return e.Detail
+	}
+	return e.Error()
 }
 
 // Client implements RFC 8555 ACME v2 JWS requests and badNonce retry handling.
@@ -176,7 +288,7 @@ func (c *Client) PostJWS(ctx context.Context, targetURL string, payload any, use
 			continue
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return resp.Header, resp.StatusCode, fmt.Errorf("ACME HTTP %d from %s: %s", resp.StatusCode, targetURL, strings.TrimSpace(string(body)))
+			return resp.Header, resp.StatusCode, parseACMEError(resp.StatusCode, targetURL, body)
 		}
 		if out != nil && len(bytes.TrimSpace(body)) > 0 {
 			if err := json.Unmarshal(body, out); err != nil {
@@ -238,7 +350,7 @@ func (c *Client) postRawJWS(ctx context.Context, targetURL string) (http.Header,
 			continue
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return resp.Header, resp.StatusCode, nil, fmt.Errorf("HTTP %d downloading certificate: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+			return resp.Header, resp.StatusCode, nil, parseACMEError(resp.StatusCode, targetURL, body)
 		}
 		return resp.Header, resp.StatusCode, body, nil
 	}
@@ -257,7 +369,21 @@ func (c *Client) PollStatus(ctx context.Context, targetURL string, isDone func(s
 			return nil
 		}
 		if az.Status == "invalid" {
-			return fmt.Errorf("ACME %s failed validation (status=invalid)", label)
+			for _, ch := range az.Challenges {
+				if ch.Error != nil && (ch.Error.Detail != "" || ch.Error.Type != "") {
+					statusCode := ch.Error.Status
+					if statusCode == 0 {
+						statusCode = http.StatusBadRequest
+					}
+					return &ACMEError{
+						StatusCode: statusCode,
+						Type:       shortACMEType(ch.Error.Type),
+						Detail:     collapseSingleLine(ch.Error.Detail, 300),
+						URL:        targetURL,
+					}
+				}
+			}
+			return fmt.Errorf("ACME %s validation failed (status=invalid)", label)
 		}
 		timer := time.NewTimer(1200 * time.Millisecond)
 		select {
@@ -392,7 +518,10 @@ func (c *Client) FinalizeAndSaveCert(
 				break
 			}
 			if finOrder.Status == "invalid" {
-				return fmt.Errorf("ACME order invalid: %v", finOrder.Error)
+				if rawErr, mErr := json.Marshal(finOrder.Error); mErr == nil && len(rawErr) > 0 && string(rawErr) != "null" {
+					return parseACMEError(http.StatusBadRequest, orderURL, rawErr)
+				}
+				return fmt.Errorf("ACME order invalid (status=invalid)")
 			}
 			timer := time.NewTimer(1200 * time.Millisecond)
 			select {
@@ -417,7 +546,7 @@ func (c *Client) FinalizeAndSaveCert(
 	}
 	certFile, _ := st.CertPaths(primaryDomain)
 	if logFn != nil {
-		logFn(fmt.Sprintf("[certmgr] issued certificate saved to %s", certFile))
+		logFn(fmt.Sprintf("certificate saved (%s)", certFile))
 	}
 	return nil
 }

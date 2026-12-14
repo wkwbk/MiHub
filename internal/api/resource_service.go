@@ -29,12 +29,12 @@ func internalServiceError(err error) *serviceError {
 	return &serviceError{status: http.StatusInternalServerError, err: err}
 }
 
-func (rt *Router) writeAdminServiceError(w http.ResponseWriter, se *serviceError) {
+func (rt *Router) writeAdminServiceError(w http.ResponseWriter, r *http.Request, se *serviceError) {
 	if se == nil {
 		return
 	}
 	if se.err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", se.err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", se.err, "操作失败，请稍后重试")
 		return
 	}
 	if se.status == http.StatusConflict && se.code == "VERSION_CONFLICT" {
@@ -57,12 +57,12 @@ func (rt *Router) writeAdminServiceError(w http.ResponseWriter, se *serviceError
 	writeFailMessage(w, se.status, se.message)
 }
 
-func (rt *Router) writeExtServiceError(w http.ResponseWriter, se *serviceError) {
+func (rt *Router) writeExtServiceError(w http.ResponseWriter, r *http.Request, se *serviceError) {
 	if se == nil {
 		return
 	}
 	if se.err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", se.err, "Internal server error")
+		rt.writeInternalExtError(w, r, "external_api.internal", se.err, "Internal server error")
 		return
 	}
 	writeExtError(w, se.status, se.code, se.message, se.details)

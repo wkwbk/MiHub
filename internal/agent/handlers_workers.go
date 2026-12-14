@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -387,7 +386,7 @@ func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Req
 	s.mu.Unlock()
 
 	s.syncDialWorker(workerID)
-	log.Printf("[master] created dial worker %s (%s -> %s)", workerID, name, normalizedWS)
+	logging.L(r.Context(), "worker").InfoContext(r.Context(), "dial worker created", "op", "worker.create_dial", "worker_id", workerID, "name", name, "endpoint", normalizedWS)
 	writeJSON(w, http.StatusCreated, map[string]any{"success": true, "worker": cp})
 }
 
@@ -622,7 +621,7 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 		oldSess.closeNow()
 	}
 
-	log.Printf("[master] deleted worker %s (%s) and %d inbound(s) (revoked=%v)", workerID, workerName, len(deletedInboundIDs), revoked)
+	logging.L(r.Context(), "worker").InfoContext(r.Context(), "worker deleted", "op", "worker.delete", "worker_id", workerID, "name", workerName, "deleted_inbounds", len(deletedInboundIDs), "revoked", revoked)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":              true,
 		"workerId":             workerID,
@@ -793,7 +792,7 @@ func (s *MasterServer) handleWorkerCertIssue(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	log.Printf("[master] queued issue_cert (%s, keyType=%s) for worker %s", domain, keyType, workerID)
+	logging.L(r.Context(), "cert").InfoContext(r.Context(), "worker cert issue queued", "op", "cert.issue_http", "worker_id", workerID, "domain", domain, "key_type", keyType)
 	s.enqueueWorkerCommand(w, workerID, protocol.WorkerCommand{
 		ID:        fmt.Sprintf("cmd-%d", time.Now().UnixNano()),
 		Action:    "issue_cert",
@@ -886,7 +885,11 @@ func (s *MasterServer) processWorkerCommandResult(workerID string, res protocol.
 		resCopy := res
 		wk.LastCommandResult = &resCopy
 		s.dirtyWorkers[workerID] = true
-		log.Printf("[master] worker %s command %s (%s): ok=%v msg=%s", workerID, res.Action, res.ID, res.OK, res.Message)
+		if res.OK {
+			logging.Module("worker").Info("worker command completed", "op", "worker.command_result", "worker_id", workerID, "action", res.Action, "cmd_id", res.ID, "ok", res.OK, "message", res.Message)
+		} else {
+			logging.Module("worker").Warn("worker command failed", "op", "worker.command_result", "worker_id", workerID, "action", res.Action, "cmd_id", res.ID, "ok", res.OK, "message", res.Message)
+		}
 	}
 	if s.cmdWaiters != nil && res.ID != "" {
 		waiter = s.cmdWaiters[res.ID]

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/httpx"
+	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
@@ -46,6 +48,7 @@ type Deps struct {
 	PanelNotify    func(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool
 	Probe          func(ctx context.Context) (map[string]any, error)
 	Logger         *log.Logger
+	LogManager     *logging.Manager
 	OutboundPolicy netutil.OutboundPolicy
 }
 
@@ -55,6 +58,13 @@ type Scheduler struct {
 	deps   Deps
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+}
+
+func (s *Scheduler) cronLog(ctx context.Context) *slog.Logger {
+	if s != nil && s.deps.LogManager != nil {
+		return s.deps.LogManager.Module("cron")
+	}
+	return logging.L(ctx, "cron")
 }
 
 // NewScheduler constructs a Scheduler from explicit dependencies (without importing internal/api).
@@ -139,8 +149,8 @@ func (s *Scheduler) Start(ctx context.Context) {
 		var lastKey string
 		runSlot := func(tickTime time.Time) {
 			defer func() {
-				if rec := recover(); rec != nil && s.deps.Logger != nil {
-					s.deps.Logger.Printf("[cron] panic recovered in scheduler tick: %v", rec)
+				if rec := recover(); rec != nil {
+					s.cronLog(runCtx).ErrorContext(runCtx, "cron tick panic recovered", "op", "cron.tick_panic", "panic", fmt.Sprint(rec))
 				}
 			}()
 			subs, bkp, maint := ShouldRunSlot(tickTime)
@@ -166,8 +176,8 @@ func (s *Scheduler) Start(ctx context.Context) {
 				go func() {
 					defer s.wg.Done()
 					defer func() {
-						if rec := recover(); rec != nil && s.deps.Logger != nil {
-							s.deps.Logger.Printf("[cron] panic recovered in scheduler task: %v", rec)
+						if rec := recover(); rec != nil {
+							s.cronLog(runCtx).ErrorContext(runCtx, "cron task panic recovered", "op", "cron.task_panic", "panic", fmt.Sprint(rec))
 						}
 					}()
 					fn()
@@ -181,29 +191,29 @@ func (s *Scheduler) Start(ctx context.Context) {
 
 			if runSubs {
 				dispatch(func() {
-					if _, err := s.RunSubscriptions(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
-						s.deps.Logger.Printf("[cron] subscriptions slot error: %v", err)
+					if _, err := s.RunSubscriptions(runCtx, false); err != nil && runCtx.Err() == nil {
+						s.cronLog(runCtx).ErrorContext(runCtx, "cron subscriptions failed", "op", "cron.subscriptions", "err", err.Error())
 					}
 				})
 			}
 			if runBkp {
 				dispatch(func() {
-					if _, err := s.RunBackup(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
-						s.deps.Logger.Printf("[cron] backup slot error: %v", err)
+					if _, err := s.RunBackup(runCtx, false); err != nil && runCtx.Err() == nil {
+						s.cronLog(runCtx).ErrorContext(runCtx, "cron backup failed", "op", "cron.backup", "err", err.Error())
 					}
 				})
 			}
 			if runMaint {
 				dispatch(func() {
-					if _, err := s.RunMaintenance(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
-						s.deps.Logger.Printf("[cron] maintenance slot error: %v", err)
+					if _, err := s.RunMaintenance(runCtx, false); err != nil && runCtx.Err() == nil {
+						s.cronLog(runCtx).ErrorContext(runCtx, "cron maintenance failed", "op", "cron.maintenance", "err", err.Error())
 					}
 				})
 			}
 			if runProbe {
 				dispatch(func() {
-					if _, err := s.RunProbe(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
-						s.deps.Logger.Printf("[cron] auto probe slot error: %v", err)
+					if _, err := s.RunProbe(runCtx, false); err != nil && runCtx.Err() == nil {
+						s.cronLog(runCtx).ErrorContext(runCtx, "cron probe failed", "op", "cron.probe", "err", err.Error())
 					}
 				})
 			}
@@ -498,8 +508,8 @@ func (s *Scheduler) runSubscriptions(ctx context.Context, force bool, notify boo
 		}
 	}
 
-	if failed > 0 && s.deps.Logger != nil {
-		s.deps.Logger.Printf("[cron] subscriptions refresh finished with failures: total=%d refreshed=%d failed=%d skipped=%d", len(targets), refreshed, failed, skipped)
+	if failed > 0 {
+		s.cronLog(ctx).WarnContext(ctx, "cron subscriptions finished with failures", "op", "cron.subscriptions", "total", len(targets), "refreshed", refreshed, "failed", failed, "skipped", skipped)
 	}
 
 	elapsed := time.Since(syncStart).Round(time.Millisecond)
@@ -670,9 +680,7 @@ func (s *Scheduler) RunBackupForTarget(ctx context.Context, force bool, target s
 			return sp.run(ctx)
 		}()
 		if runErr != nil {
-			if s.deps.Logger != nil {
-				s.deps.Logger.Printf("[cron] %s backup failed: %v", sp.name, runErr)
-			}
+			s.cronLog(ctx).ErrorContext(ctx, "cron remote backup failed", "op", "cron.backup", "target", sp.name, "err", runErr.Error())
 			targets[sp.name] = map[string]any{"success": false, "skipped": false, "error": runErr.Error()}
 			errList = append(errList, runErr)
 			failedDetails = append(failedDetails, fmt.Sprintf("• %s: %s", strings.ToUpper(sp.name), runErr.Error()))

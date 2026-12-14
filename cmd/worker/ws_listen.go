@@ -6,13 +6,14 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
-	"github.com/coder/websocket"
-	"log"
 	"net"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/coder/websocket"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func extractBearerHeader(authHeader string) string {
@@ -124,7 +125,7 @@ func (w *workerRuntime) buildListenHandler(rootCtx context.Context) (http.Handle
 		}
 
 		if err := w.runSession(sessCtx, conn, nil); err != nil && !errors.Is(err, context.Canceled) && rootCtx.Err() == nil {
-			log.Printf("[worker] listen WS session closed: %v", err)
+			logging.L(sessCtx, "worker").WarnContext(sessCtx, "worker listen ws session closed", "op", "worker.ws_listen_close", "err", err.Error())
 		}
 	})
 
@@ -239,9 +240,9 @@ func (w *workerRuntime) runListenOnListener(ctx context.Context, ln net.Listener
 		wsPath = "/" + wsPath
 	}
 	if fp != "" {
-		log.Printf("[worker] listen mode serving WS on %s path=%s tls=%s sha256=%s", ln.Addr().String(), wsPath, tlsMode, fp)
+		logging.L(ctx, "worker").InfoContext(ctx, "worker listen ws started", "op", "worker.ws_listen", "addr", ln.Addr().String(), "path", wsPath, "tls", tlsMode, "sha256", fp)
 	} else {
-		log.Printf("[worker] listen mode serving WS on %s path=%s tls=%s", ln.Addr().String(), wsPath, tlsMode)
+		logging.L(ctx, "worker").InfoContext(ctx, "worker listen ws started", "op", "worker.ws_listen", "addr", ln.Addr().String(), "path", wsPath, "tls", tlsMode)
 	}
 
 	select {

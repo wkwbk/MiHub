@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
 	"net/http"
 	"strings"
 	"sync/atomic"
 
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/httpx"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 const (
@@ -113,8 +113,18 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	httpx.WriteFailMessage(w, status, msg)
 }
 
-func writeInternalError(w http.ResponseWriter, status int, op string, err error, clientMsg string) {
-	log.Printf("[agent] %s failed: %v", op, err)
+func writeInternalError(w http.ResponseWriter, r *http.Request, status int, module, op string, err error, clientMsg string, extraAttrs ...any) {
+	ctx := context.Background()
+	if r != nil {
+		ctx = r.Context()
+	}
+	attrs := make([]any, 0, 4+len(extraAttrs))
+	attrs = append(attrs, "op", op, "status", status)
+	if err != nil {
+		attrs = append(attrs, "err", err.Error())
+	}
+	attrs = append(attrs, extraAttrs...)
+	logging.L(ctx, module).ErrorContext(ctx, "request failed", attrs...)
 	if strings.TrimSpace(clientMsg) == "" {
 		clientMsg = "internal server error"
 	}

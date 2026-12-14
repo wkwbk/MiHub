@@ -77,7 +77,7 @@ func TestSystemLogsAuthAndQueryFiltering(t *testing.T) {
 		m, _ := raw.(map[string]any)
 		mod, _ := m["module"].(string)
 		attrs, _ := m["attrs"].(map[string]any)
-		if mod == "csrf" && attrs != nil && attrs["reason"] == "origin_not_allowed" {
+		if mod == "auth" && attrs != nil && attrs["op"] == "csrf.check" && attrs["reason"] == "origin_not_allowed" {
 			sawCSRF = true
 		}
 		if mod == "http" && attrs != nil && attrs["reason"] == "Origin Not Allowed" {
@@ -85,7 +85,7 @@ func TestSystemLogsAuthAndQueryFiltering(t *testing.T) {
 		}
 	}
 	if !sawCSRF || !sawHTTP {
-		t.Fatalf("expected correlated csrf(origin_not_allowed) and http(Origin Not Allowed) entries, got %+v", entries)
+		t.Fatalf("expected correlated auth(op=csrf.check, reason=origin_not_allowed) and http(Origin Not Allowed) entries, got %+v", entries)
 	}
 
 	// 3. Hot-switch log level to debug and enable logHttpAll, then verify 200 requests get logged.

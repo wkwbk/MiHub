@@ -172,3 +172,26 @@ func TestNormalizeKeyTypeAndDetectCertKeyType(t *testing.T) {
 		t.Fatalf("got %q want %q", got, KeyTypeRSA2048)
 	}
 }
+
+func TestNormalizeCertDomainsWildcardRedundancy(t *testing.T) {
+	for _, redundant := range [][]string{
+		{"no.cusa.ijg.cc", "*.cusa.ijg.cc"},
+		{"*.cusa.ijg.cc", "no.cusa.ijg.cc"},
+		{"a.b.cusa.ijg.cc", "*.b.cusa.ijg.cc"},
+	} {
+		if _, err := NormalizeCertDomains(redundant); err == nil {
+			t.Fatalf("expected redundant wildcard combination %v to fail", redundant)
+		}
+	}
+
+	for _, valid := range [][]string{
+		{"cusa.ijg.cc", "*.cusa.ijg.cc"},
+		{"*.cusa.ijg.cc", "cusa.ijg.cc"},
+		{"a.b.cusa.ijg.cc", "*.cusa.ijg.cc"},
+		{"no.cusa.ijg.cc", "no.cusa.ijg.cc"},
+	} {
+		if _, err := NormalizeCertDomains(valid); err != nil {
+			t.Fatalf("expected valid domain combination %v to pass, got %v", valid, err)
+		}
+	}
+}

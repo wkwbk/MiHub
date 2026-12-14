@@ -2,13 +2,13 @@ package agent
 
 import (
 	"context"
-	"log"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/coder/websocket"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func (s *MasterServer) effectiveWorkerTokenLocked(wk *protocol.WorkerInfo) string {
@@ -211,7 +211,7 @@ func (s *MasterServer) runDialWorkerLoop(ctx context.Context, workerID string, w
 						tr.CloseIdleConnections()
 					}
 					s.setDialWorkerError(workerID, dialErr.Error())
-					log.Printf("[master] dial worker %s (%s) failed: %v", workerID, wsURL, dialErr)
+					logging.L(ctx, "worker").WarnContext(ctx, "worker dial failed", "op", "worker.dial", "worker_id", workerID, "url", wsURL, "err", dialErr.Error())
 				}
 			}
 		}

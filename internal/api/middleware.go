@@ -265,7 +265,7 @@ func recoverMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger, n
 			if rec := recover(); rec != nil {
 				stack := string(debug.Stack())
 				if logMgr != nil {
-					logMgr.Module("panic").ErrorContext(r.Context(), "panic recovered", "method", r.Method, "path", r.URL.Path, "panic", fmt.Sprint(rec), "stack", stack)
+					logMgr.Module("system").ErrorContext(r.Context(), "panic recovered", "op", "http.panic", "method", r.Method, "path", r.URL.Path, "panic", fmt.Sprint(rec), "stack", stack)
 				} else if logger != nil {
 					logger.Printf("[panic] %v\n%s", rec, stack)
 				}
@@ -319,9 +319,10 @@ func CORSMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, nex
 		if r.Method == http.MethodOptions {
 			if origin != "" && !isAllowed {
 				if mgr := logging.ManagerFromContext(r.Context()); mgr != nil {
-					mgr.Module("cors").WarnContext(
+					mgr.Module("auth").WarnContext(
 						r.Context(),
 						"cors preflight rejected",
+						"op", "cors.preflight",
 						"reason", "origin_not_allowed",
 						"method", r.Method,
 						"path", r.URL.Path,
@@ -381,9 +382,10 @@ func CSRFMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, nex
 				return
 			}
 			if mgr := logging.ManagerFromContext(r.Context()); mgr != nil {
-				mgr.Module("csrf").WarnContext(
+				mgr.Module("auth").WarnContext(
 					r.Context(),
 					"csrf check rejected",
+					"op", "csrf.check",
 					"reason", "origin_required",
 					"method", r.Method,
 					"path", p,
@@ -405,9 +407,10 @@ func CSRFMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, nex
 			parsed, err := url.Parse(referer)
 			if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 				if mgr := logging.ManagerFromContext(r.Context()); mgr != nil {
-					mgr.Module("csrf").WarnContext(
+					mgr.Module("auth").WarnContext(
 						r.Context(),
 						"csrf check rejected",
+						"op", "csrf.check",
 						"reason", "invalid_referer",
 						"method", r.Method,
 						"path", p,
@@ -428,9 +431,10 @@ func CSRFMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, nex
 			return
 		}
 		if mgr := logging.ManagerFromContext(r.Context()); mgr != nil {
-			mgr.Module("csrf").WarnContext(
+			mgr.Module("auth").WarnContext(
 				r.Context(),
 				"csrf check rejected",
+				"op", "csrf.check",
 				"reason", "origin_not_allowed",
 				"method", r.Method,
 				"path", p,
@@ -504,6 +508,7 @@ func RequireAdmin(authSvc *auth.Service, next http.HandlerFunc) http.HandlerFunc
 				mgr.Module("auth").WarnContext(
 					r.Context(),
 					"admin authentication required",
+					"op", "auth.require_admin",
 					"reason", "unauthorized",
 					"method", r.Method,
 					"path", r.URL.Path,

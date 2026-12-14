@@ -12,6 +12,7 @@ const redactedMask = "[REDACTED]"
 var (
 	bearerTokenPattern = regexp.MustCompile(`(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+`)
 	querySecretPattern = regexp.MustCompile(`(?i)\b(token|password|passwd|secret|apikey|api_key|access_token|refresh_token|callback_token)=([^&\s"']+)`)
+	urlUserInfoPattern = regexp.MustCompile(`(://)([^/\s:@]+):([^/\s@]+)@`)
 )
 
 var allowedNonSecretKeys = map[string]struct{}{
@@ -67,6 +68,7 @@ func ScrubText(s string, allowNewlines bool, maxRunes int) string {
 	}
 	out := bearerTokenPattern.ReplaceAllString(s, "Bearer "+redactedMask)
 	out = querySecretPattern.ReplaceAllString(out, "$1="+redactedMask)
+	out = urlUserInfoPattern.ReplaceAllString(out, "${1}${2}:"+redactedMask+"@")
 	if !allowNewlines {
 		out = strings.ReplaceAll(out, "\r", " ")
 		out = strings.ReplaceAll(out, "\n", " ")

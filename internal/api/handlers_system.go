@@ -75,7 +75,7 @@ type SystemControl interface {
 	ScheduleServerRestart(ctx context.Context) (ServerRestartResult, error)
 }
 
-func (rt *Router) writeSystemControlErr(w http.ResponseWriter, op string, err error) {
+func (rt *Router) writeSystemControlErr(w http.ResponseWriter, r *http.Request, op string, err error) {
 	var scErr *SystemControlError
 	if errors.As(err, &scErr) {
 		status := scErr.Status
@@ -85,7 +85,11 @@ func (rt *Router) writeSystemControlErr(w http.ResponseWriter, op string, err er
 		writeFailMessage(w, status, scErr.Message)
 		return
 	}
-	rt.logInternalError(op, err)
+	ctx := context.Background()
+	if r != nil {
+		ctx = r.Context()
+	}
+	rt.logInternalErrorCtx(ctx, op, err)
 	writeFailMessage(w, http.StatusInternalServerError, "系统操作失败，请检查服务日志")
 }
 
@@ -176,7 +180,7 @@ func (rt *Router) handleSystemTLS(w http.ResponseWriter, r *http.Request) {
 			keyFile,
 		)
 		if err != nil {
-			rt.writeSystemControlErr(w, "system.tls.save", err)
+			rt.writeSystemControlErr(w, r, "system.tls.save", err)
 			return
 		}
 		rt.recordAudit(r, "system", "tls.update", "panel", "success", map[string]any{
@@ -215,7 +219,7 @@ func (rt *Router) handleSystemTLSTest(w http.ResponseWriter, r *http.Request) {
 	}
 	info, err := rt.system.TestPanelTLS(certFile, keyFile)
 	if err != nil {
-		rt.writeSystemControlErr(w, "system.tls.test", err)
+		rt.writeSystemControlErr(w, r, "system.tls.test", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -235,7 +239,7 @@ func (rt *Router) handleSystemTLSReload(w http.ResponseWriter, r *http.Request) 
 	}
 	status, err := rt.system.ReloadPanelTLS(r.Context())
 	if err != nil {
-		rt.writeSystemControlErr(w, "system.tls.reload", err)
+		rt.writeSystemControlErr(w, r, "system.tls.reload", err)
 		return
 	}
 	rt.recordAudit(r, "system", "tls.reload", "panel", "success", nil)
@@ -256,7 +260,7 @@ func (rt *Router) handleSystemRestart(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := rt.system.ScheduleServerRestart(r.Context())
 	if err != nil {
-		rt.writeSystemControlErr(w, "system.restart", err)
+		rt.writeSystemControlErr(w, r, "system.restart", err)
 		return
 	}
 	rt.recordAudit(r, "system", "system.restart", "master", "success", map[string]any{"nextScheme": res.NextScheme})

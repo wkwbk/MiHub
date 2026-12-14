@@ -3,7 +3,7 @@ package sysmon
 import (
 	"bytes"
 	"fmt"
-	"log"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -119,7 +119,7 @@ func (r *RingLog) AppendLine(msg string) {
 		fn(line)
 		return
 	}
-	log.Printf("%s", line)
+	_, _ = fmt.Fprintln(os.Stderr, line)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.pushLocked(fmt.Sprintf("%s %s", time.Now().Format("2006/01/02 15:04:05"), line))

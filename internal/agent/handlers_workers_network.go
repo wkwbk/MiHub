@@ -3,7 +3,6 @@ package agent
 import (
 	"cmp"
 	"fmt"
-	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func (s *MasterServer) handleWorkerConfigPreview(w http.ResponseWriter, r *http.Request, workerID string) {
@@ -60,7 +60,7 @@ func (s *MasterServer) handleWorkerConfigPreview(w http.ResponseWriter, r *http.
 	for _, drv := range cores.List() {
 		rendered, err := drv.RenderConfig(renderCtx)
 		if err != nil {
-			writeInternalError(w, http.StatusInternalServerError, "workers.render_"+drv.ID(), err, "failed to render "+drv.ID()+" config")
+			writeInternalError(w, r, http.StatusInternalServerError, "worker", "workers.render_"+drv.ID(), err, "failed to render "+drv.ID()+" config", "worker_id", workerID)
 			return
 		}
 		if rendered != "" {
@@ -266,7 +266,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		outboundsSnap := slices.Clone(list)
 		s.mu.Unlock()
 
-		log.Printf("[master] added outbound %s (%s) to worker %s (v%d)", ob.Tag, ob.Protocol, workerID, ver)
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "worker outbound added", "op", "worker.outbound_add", "worker_id", workerID, "tag", ob.Tag, "protocol", ob.Protocol, "version", ver)
 		writeJSON(w, http.StatusCreated, map[string]any{"success": true, "outbound": ob, "outbounds": outboundsSnap, "configVersion": ver})
 
 	case http.MethodPut:
@@ -573,7 +573,7 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		rulesSnap := slices.Clone(rules)
 		s.mu.Unlock()
 
-		log.Printf("[master] added %d routing rule(s) on worker %s (v%d)", len(toAdd), workerID, ver)
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "worker routing rules added", "op", "worker.rule_add", "worker_id", workerID, "count", len(toAdd), "version", ver)
 		writeJSON(w, http.StatusCreated, map[string]any{"success": true, "rules": rulesSnap, "configVersion": ver})
 
 	case http.MethodPut:

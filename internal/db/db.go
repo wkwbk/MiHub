@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"log"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/logging"
 	_ "modernc.org/sqlite"
 )
 
@@ -236,10 +236,10 @@ func (d *DB) Close() error {
 			chkErr := d.Writer.QueryRowContext(chkCtx, `PRAGMA wal_checkpoint(TRUNCATE);`).Scan(&busy, &logFrames, &checkpointed)
 			cancel()
 			if chkErr != nil {
-				log.Printf("[db] warn: wal_checkpoint(TRUNCATE) on close failed: %v", chkErr)
+				logging.Module("system").Warn("wal checkpoint on close failed", "op", "db.wal_checkpoint", "err", chkErr.Error())
 				errs = append(errs, fmt.Sprintf("wal_checkpoint: %v", chkErr))
 			} else if busy != 0 {
-				log.Printf("[db] warn: wal_checkpoint(TRUNCATE) on close incomplete (busy=%d logFrames=%d checkpointed=%d)", busy, logFrames, checkpointed)
+				logging.Module("system").Warn("wal checkpoint on close incomplete", "op", "db.wal_checkpoint", "busy", busy, "log_frames", logFrames, "checkpointed", checkpointed)
 			}
 			if err := d.Writer.Close(); err != nil {
 				errs = append(errs, fmt.Sprintf("close writer: %v", err))

@@ -91,7 +91,7 @@ func (i *Issuer) IssueSANWithKeyType(ctx context.Context, rawDomains []string, e
 	if logFn == nil {
 		logFn = func(string) {}
 	}
-	logFn(fmt.Sprintf("[certmgr] issuing %s via ACME v2 DNS-01 (keyType=%s)", strings.Join(domains, ", "), normKeyType))
+	logFn(fmt.Sprintf("issuing cert via acme dns-01 (%s, key_type=%s)", strings.Join(domains, ", "), normKeyType))
 
 	ac, order, orderURL, thumbprint, err := acmeproto.StartOrder(ctx, i.Store, i.DirectoryURL, i.HTTPClient, domains, strings.TrimSpace(email))
 	if err != nil {
@@ -128,7 +128,7 @@ func (i *Issuer) IssueSANWithKeyType(ctx context.Context, rawDomains []string, e
 		if err != nil {
 			return nil, fmt.Errorf("create DNS-01 TXT record %s: %w", fqdn, err)
 		}
-		logFn(fmt.Sprintf("[certmgr] created DNS-01 TXT %s", fqdn))
+		logFn(fmt.Sprintf("dns-01 txt record created (%s)", fqdn))
 
 		if err := func() error {
 			if cleanup != nil {
@@ -136,9 +136,9 @@ func (i *Issuer) IssueSANWithKeyType(ctx context.Context, rawDomains []string, e
 					cleanCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 					defer cancel()
 					if cErr := cleanup(cleanCtx); cErr != nil {
-						logFn(fmt.Sprintf("[certmgr] warn: failed to clean DNS-01 TXT %s: %v", fqdn, cErr))
+						logFn(fmt.Sprintf("dns-01 txt cleanup failed (%s): %v", fqdn, cErr))
 					} else {
-						logFn(fmt.Sprintf("[certmgr] cleaned DNS-01 TXT %s", fqdn))
+						logFn(fmt.Sprintf("dns-01 txt record cleaned (%s)", fqdn))
 					}
 				}()
 			}
@@ -217,7 +217,7 @@ func (i *Issuer) waitForDNSPropagation(ctx context.Context, fqdn, expectedVal st
 
 	startedAt := time.Now()
 	deadline := startedAt.Add(timeout)
-	logFn(fmt.Sprintf("[certmgr] polling DNS-01 TXT %s (timeout=%s)...", fqdn, timeout))
+	logFn(fmt.Sprintf("waiting for dns-01 txt propagation (%s, timeout=%s)", fqdn, timeout))
 
 	for {
 		if ctx.Err() != nil {
@@ -227,7 +227,7 @@ func (i *Issuer) waitForDNSPropagation(ctx context.Context, fqdn, expectedVal st
 		if err == nil {
 			for _, rec := range recs {
 				if strings.TrimSpace(rec) == expectedVal {
-					logFn(fmt.Sprintf("[certmgr] DNS-01 TXT %s propagated in %s", fqdn, time.Since(startedAt).Round(time.Millisecond)))
+					logFn(fmt.Sprintf("dns-01 txt record propagated (%s, elapsed=%s)", fqdn, time.Since(startedAt).Round(time.Millisecond)))
 					if i.DNSLookupTXT == nil {
 						settleTimer := time.NewTimer(defaultDNSPropagationSettle)
 						select {
@@ -262,6 +262,6 @@ func (i *Issuer) waitForDNSPropagation(ctx context.Context, fqdn, expectedVal st
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	logFn(fmt.Sprintf("[certmgr] warn: DNS-01 TXT %s not observed within %s; proceeding with ACME validation", fqdn, timeout))
+	logFn(fmt.Sprintf("dns-01 txt propagation timed out (%s, timeout=%s), proceeding with validation", fqdn, timeout))
 	return nil
 }

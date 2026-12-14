@@ -2,12 +2,12 @@ package agent
 
 import (
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func (s *MasterServer) removeRelayRuleLocked(workerID, inboundID string) {
@@ -146,8 +146,7 @@ func (s *MasterServer) ensureLandingInboundLocked(targetWk *protocol.WorkerInfo)
 	s.state.Inbounds[landingIB.ID] = landingIB
 	s.activeSnapshot[targetWk.ID] = s.workerActiveSignatureLocked(targetWk.ID, nowMs)
 	s.state.Versions[targetWk.ID]++
-	log.Printf("[master] auto-created internal relay inbound %s (:%d) on landing worker %s (v%d)",
-		landingIB.ID, landingIB.Port, targetWk.ID, s.state.Versions[targetWk.ID])
+	logging.Module("api").Info("internal relay inbound created", "op", "inbound.relay_auto_create", "inbound_id", landingIB.ID, "port", landingIB.Port, "worker_id", targetWk.ID, "version", s.state.Versions[targetWk.ID])
 	return landingIB, landingIB.Clients[0], true, nil
 }
 

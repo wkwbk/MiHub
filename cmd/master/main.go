@@ -4,7 +4,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -69,7 +68,8 @@ func main() {
 		Output:        os.Stderr,
 	})
 	if err != nil {
-		log.Fatalf("[master] init logger failed: %v", err)
+		fmt.Fprintf(os.Stderr, "[master] init logger failed: %v\n", err)
+		os.Exit(1)
 	}
 	defer func() {
 		_ = logMgr.Close()
@@ -115,23 +115,25 @@ func main() {
 	defer cancelPprof()
 	pprofutil.StartOptionalPprofServer(pprofCtx, *pprofListen, "master")
 
+	sysLog := logMgr.Module("system")
 	if err := instance.Start(ctx); err != nil {
-		log.Fatalf("[master] init failed: %v", err)
+		sysLog.Error("master start failed", "op", "system.start", "err", err.Error())
+		os.Exit(1)
 	}
-	log.Printf("[master] MiHub Master %s listening on %s (dataDir=%s)", masterVersion, instance.BaseURL(), *dataDir)
+	sysLog.Info("master started", "op", "system.start", "version", masterVersion, "listen", instance.BaseURL(), "data_dir", *dataDir)
 
 	select {
 	case <-ctx.Done():
-		log.Printf("[master] shutdown signal received, draining...")
+		sysLog.Info("shutdown signal received", "op", "system.shutdown")
 	case err := <-instance.ServeErr():
 		if err != nil {
-			log.Printf("[master] server exited unexpectedly: %v", err)
+			sysLog.Error("http server exited unexpectedly", "op", "system.serve", "err", err.Error())
 		}
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := instance.Shutdown(shutdownCtx); err != nil {
-		log.Printf("[master] shutdown completed with warning: %v", err)
+		sysLog.Warn("master shutdown completed with warning", "op", "system.shutdown", "err", err.Error())
 	}
 }

@@ -283,7 +283,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 
 	if !authSvc.HasDesktopToken() {
 		if hasPw, err := authSvc.HasEffectivePassword(ctx); err == nil && !hasPw {
-			opts.Logger.Printf(`未检测到管理员密码，请先执行 "mihub-master init" 初始化，或设置 ADMIN_PASSWORD 环境变量`)
+			logMgr.Module("system").Warn(`未检测到管理员密码，请先执行 "mihub-master init" 初始化，或设置 ADMIN_PASSWORD 环境变量`, "op", "auth.init_check")
 		}
 	}
 
@@ -319,6 +319,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		if loadErr != nil {
 			return fmt.Errorf("load panel TLS certificate: %w", loadErr)
 		}
+		reloader.SetLogManager(logMgr)
 		initialReloader = reloader
 		initialCert = envCert
 		initialKey = envKey
@@ -339,6 +340,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 			if loadErr != nil {
 				return fmt.Errorf("load persisted panel TLS certificate (recover with MIHUB_DISABLE_TLS=true or `mihub-master disable-tls`): %w", loadErr)
 			}
+			reloader.SetLogManager(logMgr)
 			initialReloader = reloader
 			initialCert = cFile
 			initialKey = kFile
@@ -367,6 +369,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		ErrorReports:   errorReportRepo,
 		Backup:         backupSvc,
 		Logger:         opts.Logger,
+		LogManager:     logMgr,
 		OutboundPolicy: outboundPolicy,
 	})
 

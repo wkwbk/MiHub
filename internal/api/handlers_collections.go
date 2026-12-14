@@ -31,7 +31,7 @@ func (rt *Router) handleRuleTemplates(w http.ResponseWriter, r *http.Request) {
 		var items []map[string]any
 		found, err := rt.settings.GetJSON(r.Context(), repo.SettingsKeyRuleTemplates, &items)
 		if err != nil {
-			rt.writeInternalFailMessage(w, "rule_templates.get", err, "读取规则模板失败")
+			rt.writeInternalFailMessage(w, r, "rule_templates.get", err, "读取规则模板失败")
 			return
 		}
 		if !found || items == nil {
@@ -74,7 +74,7 @@ func (rt *Router) handleRuleTemplates(w http.ResponseWriter, r *http.Request) {
 		normalized := normalizeRuleTemplateItems(rawMaps, nowISO())
 
 		if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyRuleTemplates, normalized); err != nil {
-			rt.writeInternalFailMessage(w, "rule_templates.save", err, "保存规则模板失败")
+			rt.writeInternalFailMessage(w, r, "rule_templates.save", err, "保存规则模板失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -305,7 +305,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 	case http.MethodPost:
 		stored, found, readErr := rt.readCollectionStored(r, spec)
 		if readErr != nil {
-			rt.writeInternalStandardError(w, http.StatusInternalServerError, "collections.read", readErr, "Failed to read collection", "INTERNAL_ERROR")
+			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "collections.read", readErr, "Failed to read collection", "INTERNAL_ERROR")
 			return
 		}
 		current := spec.defaults()
@@ -323,7 +323,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 				"items":   def["items"],
 			})
 			if err := rt.settings.PutJSON(r.Context(), spec.storageKey, reset); err != nil {
-				rt.writeInternalStandardError(w, http.StatusInternalServerError, "collections.init", err, "Failed to initialize collection", "INTERNAL_ERROR")
+				rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "collections.init", err, "Failed to initialize collection", "INTERNAL_ERROR")
 				return
 			}
 			writeJSON(w, http.StatusOK, map[string]any{
@@ -408,7 +408,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 			"items":   nextRawItems,
 		})
 		if err := rt.settings.PutJSON(r.Context(), spec.storageKey, normalized); err != nil {
-			rt.writeInternalStandardError(w, http.StatusInternalServerError, "collections.save", err, "Failed to save collection", "INTERNAL_ERROR")
+			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "collections.save", err, "Failed to save collection", "INTERNAL_ERROR")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -424,7 +424,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 		}
 		stored, found, readErr := rt.readCollectionStored(r, spec)
 		if readErr != nil {
-			rt.writeInternalStandardError(w, http.StatusInternalServerError, "collections.read", readErr, "Failed to read collection", "INTERNAL_ERROR")
+			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "collections.read", readErr, "Failed to read collection", "INTERNAL_ERROR")
 			return
 		}
 		current := spec.defaults()
@@ -450,7 +450,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 			"items":   kept,
 		})
 		if err := rt.settings.PutJSON(r.Context(), spec.storageKey, normalized); err != nil {
-			rt.writeInternalStandardError(w, http.StatusInternalServerError, "collections.delete", err, "Failed to save collection", "INTERNAL_ERROR")
+			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "collections.delete", err, "Failed to save collection", "INTERNAL_ERROR")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"math"
 	"net/http"
 	"net/url"
@@ -18,6 +17,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -666,7 +666,7 @@ func resolveSubscriptionWithCacheInner(
 			errMsg = fmt.Sprintf("node count dropped suspiciously (%d), served protective cache", res.RealNodeCount)
 		}
 		attemptAt := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
-		log.Printf("[subscription] warn: using protective cache for id=%s (%s): %s", id, scrubURLForLog(rawURL), errMsg)
+		logging.L(ctx, "api").WarnContext(ctx, "subscription protective cache used", "op", "subscription.protective_cache", "id", id, "url", scrubURLForLog(rawURL), "err", errMsg)
 		if opts.PersistRuntime && dataRepo != nil && id != "" {
 			_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, map[string]any{
 				"lastError":  errMsg,
@@ -692,7 +692,7 @@ func resolveSubscriptionWithCacheInner(
 
 	if !res.Success {
 		rawURL, _ := sub["url"].(string)
-		log.Printf("[subscription] warn: fetch failed for id=%s (%s) status=%d: %s", id, scrubURLForLog(rawURL), res.HTTPStatus, res.Error)
+		logging.L(ctx, "api").WarnContext(ctx, "subscription fetch failed", "op", "subscription.fetch", "id", id, "url", scrubURLForLog(rawURL), "status", res.HTTPStatus, "err", res.Error)
 	}
 
 	if opts.PersistRuntime && dataRepo != nil && id != "" {

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -18,6 +17,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/realityscan"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func (s *MasterServer) resolveManagedCertForInbound(rawDomain string) (string, []byte, []byte, int, error) {
@@ -322,7 +322,7 @@ func (s *MasterServer) handleInbounds(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			delete(s.state.Inbounds, ib.ID)
 			s.mu.Unlock()
-			writeInternalError(w, http.StatusInternalServerError, "inbounds.create.reconcile_relay", err, "failed to configure inbound relay")
+			writeInternalError(w, r, http.StatusInternalServerError, "api", "inbounds.create.reconcile_relay", err, "failed to configure inbound relay", "inbound_id", ib.ID)
 			return
 		}
 		if managedDom != "" {
@@ -344,8 +344,20 @@ func (s *MasterServer) handleInbounds(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Unlock()
 
-		log.Printf("[master] created inbound %s (%s/%s/%s :%d, clients=%d, relay=%q) on worker %s (v%d)",
-			mat.ID, mat.Protocol, mat.StreamSettings.Network, mat.StreamSettings.Security, mat.Port, len(mat.Clients), mat.RelayTargetWorkerID, wk.ID, ver)
+		logging.L(r.Context(), "api").InfoContext(
+			r.Context(),
+			"inbound created",
+			"op", "inbound.create",
+			"inbound_id", mat.ID,
+			"worker_id", wk.ID,
+			"protocol", mat.Protocol,
+			"network", mat.StreamSettings.Network,
+			"security", mat.StreamSettings.Security,
+			"port", mat.Port,
+			"clients", len(mat.Clients),
+			"relay_worker", mat.RelayTargetWorkerID,
+			"version", ver,
+		)
 		respPayload := map[string]any{
 			"success":       true,
 			"inbound":       mat,
@@ -453,7 +465,7 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 		relayInfo, err := s.reconcileInboundRelayLocked(updated, oldWorkerID, targetRelayID)
 		if err != nil {
 			s.mu.Unlock()
-			writeInternalError(w, http.StatusInternalServerError, "inbounds.update.reconcile_relay", err, "failed to update inbound relay")
+			writeInternalError(w, r, http.StatusInternalServerError, "api", "inbounds.update.reconcile_relay", err, "failed to update inbound relay", "inbound_id", inboundID)
 			return
 		}
 		s.state.Inbounds[inboundID] = updated
@@ -481,7 +493,7 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 		}
 		s.mu.Unlock()
 
-		log.Printf("[master] updated inbound %s on worker %s (v%d, relay=%q)", inboundID, wk.ID, ver, mat.RelayTargetWorkerID)
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "inbound updated", "op", "inbound.update", "inbound_id", inboundID, "worker_id", wk.ID, "version", ver, "relay_worker", mat.RelayTargetWorkerID)
 		respPayload := map[string]any{
 			"success":       true,
 			"inbound":       mat,
@@ -520,7 +532,7 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 		}
 		s.mu.Unlock()
 
-		log.Printf("[master] deleted inbound %s from worker %s (v%d)", inboundID, workerID, ver)
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "inbound deleted", "op", "inbound.delete", "inbound_id", inboundID, "worker_id", workerID, "version", ver)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":        true,
 			"deletedId":      inboundID,
@@ -567,7 +579,7 @@ func (s *MasterServer) handleResetInboundTraffic(w http.ResponseWriter, r *http.
 	mat := s.materializeInboundLocked(ib, now)
 	s.mu.Unlock()
 
-	log.Printf("[master] reset traffic for inbound %s", inboundID)
+	logging.L(r.Context(), "api").InfoContext(r.Context(), "inbound traffic reset", "op", "inbound.reset_traffic", "inbound_id", inboundID)
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "inbound": mat})
 }
 
@@ -578,7 +590,7 @@ func (s *MasterServer) handleRealityKeyPair(w http.ResponseWriter, r *http.Reque
 	}
 	priv, pub, err := xraycfg.GenerateRealityKeyPair()
 	if err != nil {
-		writeInternalError(w, http.StatusInternalServerError, "xray.reality_keypair", err, "failed to generate reality keypair")
+		writeInternalError(w, r, http.StatusInternalServerError, "api", "xray.reality_keypair", err, "failed to generate reality keypair")
 		return
 	}
 	sid, _ := xraycfg.GenerateShortID()
@@ -597,7 +609,7 @@ func (s *MasterServer) handleWireguardKeyPair(w http.ResponseWriter, r *http.Req
 	}
 	priv, pub, err := xraycfg.GenerateWireguardKeyPair()
 	if err != nil {
-		writeInternalError(w, http.StatusInternalServerError, "xray.wireguard_keypair", err, "failed to generate wireguard keypair")
+		writeInternalError(w, r, http.StatusInternalServerError, "api", "xray.wireguard_keypair", err, "failed to generate wireguard keypair")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -619,7 +631,7 @@ func (s *MasterServer) handleVLESSEncryptionKeyPair(w http.ResponseWriter, r *ht
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		writeInternalError(w, http.StatusInternalServerError, "xray.vless_encryption_keypair", err, "failed to generate vless encryption keypair")
+		writeInternalError(w, r, http.StatusInternalServerError, "api", "xray.vless_encryption_keypair", err, "failed to generate vless encryption keypair")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -666,7 +678,7 @@ func (s *MasterServer) handleRealityScan(w http.ResponseWriter, r *http.Request)
 				fallbackReason = cmdRes.Message
 			}
 			if fallbackReason != "" {
-				log.Printf("[master] reality_scan worker %s fallback to master: %s", workerID, fallbackReason)
+				logging.L(r.Context(), "api").WarnContext(r.Context(), "reality scan worker fallback", "op", "inbound.reality_scan", "worker_id", workerID, "reason", fallbackReason)
 			}
 		}
 	}
@@ -726,7 +738,7 @@ func (s *MasterServer) handleUUID(w http.ResponseWriter, r *http.Request) {
 	}
 	uuid, err := xraycfg.GenerateUUIDv4()
 	if err != nil {
-		writeInternalError(w, http.StatusInternalServerError, "xray.uuid", err, "failed to generate uuid")
+		writeInternalError(w, r, http.StatusInternalServerError, "api", "xray.uuid", err, "failed to generate uuid")
 		return
 	}
 	sid, _ := xraycfg.GenerateShortID()
@@ -838,7 +850,7 @@ func (s *MasterServer) handleToggleInbound(w http.ResponseWriter, r *http.Reques
 	cp := s.materializeInboundLocked(ib, now)
 	s.mu.Unlock()
 
-	log.Printf("[master] toggled inbound %s enabled=%v on worker %s (v%d)", inboundID, cp.Enabled, cp.WorkerID, ver)
+	logging.L(r.Context(), "api").InfoContext(r.Context(), "inbound toggled", "op", "inbound.toggle", "inbound_id", inboundID, "enabled", cp.Enabled, "worker_id", cp.WorkerID, "version", ver)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":       true,
 		"inbound":       cp,
@@ -946,8 +958,16 @@ func (s *MasterServer) handleInboundsBatch(w http.ResponseWriter, r *http.Reques
 	}
 	s.mu.Unlock()
 
-	log.Printf("[master] batch inbound action=%s workers=%d updated=%d deleted=%d errors=%d",
-		action, len(affectedWorkers), len(updatedInbounds), len(deletedIDs), len(errs))
+	logging.L(r.Context(), "api").InfoContext(
+		r.Context(),
+		"inbounds batch completed",
+		"op", "inbound.batch",
+		"action", action,
+		"worker_count", len(affectedWorkers),
+		"updated", len(updatedInbounds),
+		"deleted", len(deletedIDs),
+		"err_count", len(errs),
+	)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":         true,
 		"action":          action,

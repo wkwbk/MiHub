@@ -59,7 +59,7 @@ func (s *MasterServer) handleCloudflareZones(w http.ResponseWriter, r *http.Requ
 
 	zones, err := client.ListZones(ctx)
 	if err != nil {
-		writeInternalError(w, http.StatusBadGateway, "cloudflare.list_zones", err, "DNS API 请求失败")
+		writeInternalError(w, r, http.StatusBadGateway, "dns", "dns.list_zones", err, "DNS API 请求失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -287,7 +287,7 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 		}
 		records, err := client.ListDNSRecords(ctx, zoneID)
 		if err != nil {
-			writeInternalError(w, http.StatusBadGateway, "cloudflare.list_dns_records", err, "DNS API 请求失败")
+			writeInternalError(w, r, http.StatusBadGateway, "dns", "dns.list_records", err, "DNS API 请求失败", "zone_id", zoneID)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -307,7 +307,7 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 		}
 		created, err := client.CreateDNSRecord(ctx, zoneID, req)
 		if err != nil {
-			writeInternalError(w, http.StatusBadGateway, "cloudflare.create_dns_record", err, "DNS API 请求失败")
+			writeInternalError(w, r, http.StatusBadGateway, "dns", "dns.create_record", err, "DNS API 请求失败", "zone_id", zoneID)
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{
@@ -326,7 +326,7 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 		}
 		updated, err := client.UpdateDNSRecord(ctx, zoneID, recordID, req)
 		if err != nil {
-			writeInternalError(w, http.StatusBadGateway, "cloudflare.update_dns_record", err, "DNS API 请求失败")
+			writeInternalError(w, r, http.StatusBadGateway, "dns", "dns.update_record", err, "DNS API 请求失败", "zone_id", zoneID, "record_id", recordID)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -340,7 +340,7 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 			return
 		}
 		if err := client.DeleteDNSRecord(ctx, zoneID, recordID); err != nil {
-			writeInternalError(w, http.StatusBadGateway, "cloudflare.delete_dns_record", err, "DNS API 请求失败")
+			writeInternalError(w, r, http.StatusBadGateway, "dns", "dns.delete_record", err, "DNS API 请求失败", "zone_id", zoneID, "record_id", recordID)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -391,7 +391,7 @@ func (s *MasterServer) handleCloudflareDNSUpsert(w http.ResponseWriter, r *http.
 		Comment: req.Comment,
 	})
 	if err != nil {
-		writeInternalError(w, http.StatusBadGateway, "cloudflare.upsert_dns_record", err, "DNS API 请求失败")
+		writeInternalError(w, r, http.StatusBadGateway, "dns", "dns.upsert_record", err, "DNS API 请求失败", "zone_id", zoneID)
 		return
 	}
 

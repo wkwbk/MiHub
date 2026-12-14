@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -13,6 +12,7 @@ import (
 
 	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func (s *MasterServer) buildRedactedExportSnapshotLocked() persistedState {
@@ -362,7 +362,7 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 
 	s.reconcileDialWorkers()
 
-	log.Printf("[master] imported state snapshot (workers=%d, inbounds=%d, users=%d)", workersCount, inboundsCount, usersCount)
+	logging.Module("system").Info("state snapshot imported", "op", "state.import", "workers", workersCount, "inbounds", inboundsCount, "users", usersCount)
 	return map[string]int{
 		"workersCount":  workersCount,
 		"inboundsCount": inboundsCount,
@@ -377,7 +377,7 @@ func (s *MasterServer) handleStateExport(w http.ResponseWriter, r *http.Request)
 	}
 	raw, err := s.exportStateSnapshotBytes()
 	if err != nil {
-		writeInternalError(w, http.StatusInternalServerError, "state.export", err, "failed to export state")
+		writeInternalError(w, r, http.StatusInternalServerError, "system", "state.export", err, "failed to export state")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

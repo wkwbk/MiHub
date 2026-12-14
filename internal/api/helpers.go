@@ -2,12 +2,12 @@ package api
 
 import (
 	"context"
-	"log"
 	"net/http"
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/httpx"
+	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -46,43 +46,50 @@ func writeStandardError(w http.ResponseWriter, status int, msg string, code stri
 	httpx.WriteStandardError(w, status, msg, code)
 }
 
-func (rt *Router) logInternalError(op string, err error) {
-	rt.logInternalErrorCtx(context.Background(), op, err)
-}
-
 func (rt *Router) logInternalErrorCtx(ctx context.Context, op string, err error) {
 	if err == nil {
 		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
 	}
 	if rt != nil && rt.logMgr != nil {
 		rt.logMgr.Module("api").ErrorContext(ctx, "internal error", "op", op, "err", err.Error())
 		return
 	}
-	if rt != nil && rt.logger != nil {
-		rt.logger.Printf("[api] %s failed: %v", op, err)
-		return
-	}
-	log.Printf("[api] %s failed: %v", op, err)
+	logging.L(ctx, "api").ErrorContext(ctx, "internal error", "op", op, "err", err.Error())
 }
 
-func (rt *Router) writeInternalError(w http.ResponseWriter, op string, err error, clientMsg string) {
-	rt.logInternalError(op, err)
+func (rt *Router) writeInternalError(w http.ResponseWriter, r *http.Request, op string, err error, clientMsg string) {
+	ctx := context.Background()
+	if r != nil {
+		ctx = r.Context()
+	}
+	rt.logInternalErrorCtx(ctx, op, err)
 	if strings.TrimSpace(clientMsg) == "" {
 		clientMsg = "服务器内部错误，请稍后重试"
 	}
 	writeError(w, http.StatusInternalServerError, clientMsg)
 }
 
-func (rt *Router) writeInternalFailMessage(w http.ResponseWriter, op string, err error, clientMsg string) {
-	rt.logInternalError(op, err)
+func (rt *Router) writeInternalFailMessage(w http.ResponseWriter, r *http.Request, op string, err error, clientMsg string) {
+	ctx := context.Background()
+	if r != nil {
+		ctx = r.Context()
+	}
+	rt.logInternalErrorCtx(ctx, op, err)
 	if strings.TrimSpace(clientMsg) == "" {
 		clientMsg = "服务器内部错误，请稍后重试"
 	}
 	writeFailMessage(w, http.StatusInternalServerError, clientMsg)
 }
 
-func (rt *Router) writeInternalStandardError(w http.ResponseWriter, status int, op string, err error, clientMsg string, code string) {
-	rt.logInternalError(op, err)
+func (rt *Router) writeInternalStandardError(w http.ResponseWriter, r *http.Request, status int, op string, err error, clientMsg string, code string) {
+	ctx := context.Background()
+	if r != nil {
+		ctx = r.Context()
+	}
+	rt.logInternalErrorCtx(ctx, op, err)
 	if strings.TrimSpace(clientMsg) == "" {
 		clientMsg = "Internal server error"
 	}
@@ -92,8 +99,12 @@ func (rt *Router) writeInternalStandardError(w http.ResponseWriter, status int, 
 	writeStandardError(w, status, clientMsg, code)
 }
 
-func (rt *Router) writeInternalExtError(w http.ResponseWriter, op string, err error, clientMsg string) {
-	rt.logInternalError(op, err)
+func (rt *Router) writeInternalExtError(w http.ResponseWriter, r *http.Request, op string, err error, clientMsg string) {
+	ctx := context.Background()
+	if r != nil {
+		ctx = r.Context()
+	}
+	rt.logInternalErrorCtx(ctx, op, err)
 	if strings.TrimSpace(clientMsg) == "" {
 		clientMsg = "Internal server error"
 	}

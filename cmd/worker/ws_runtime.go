@@ -13,7 +13,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/snimux"
 	"github.com/wkwbk/MiHub/internal/agent/stats"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
-	"log"
+	"github.com/wkwbk/MiHub/internal/logging"
 	"math/rand/v2"
 	"net/http"
 	"runtime"
@@ -165,7 +165,7 @@ func (w *workerRuntime) logf(format string, args ...any) {
 		w.ringLog.AppendLine(msg)
 		return
 	}
-	log.Print(msg)
+	logging.Module("worker").Info(msg)
 }
 
 func (w *workerRuntime) resolveProxy(c protocol.WorkerCommand) string {
@@ -738,7 +738,7 @@ func (w *workerRuntime) runPullLoop(ctx context.Context) error {
 			if tr, ok := hc.Transport.(*http.Transport); ok {
 				tr.CloseIdleConnections()
 			}
-			log.Printf("[worker] WS connect to %s failed (%v), retrying in %s...", wsURL, dialErr, backoff)
+			logging.L(ctx, "worker").WarnContext(ctx, "worker ws connect failed", "op", "worker.ws_connect", "url", wsURL, "retry_in", backoff.String(), "err", dialErr.Error())
 		} else {
 			sessErr := w.runSession(ctx, conn, func() {
 				backoff = time.Second
@@ -750,7 +750,7 @@ func (w *workerRuntime) runPullLoop(ctx context.Context) error {
 				return nil
 			}
 			if sessErr != nil && !errors.Is(sessErr, context.Canceled) {
-				log.Printf("[worker] WS session ended (%v), reconnecting in %s...", sessErr, backoff)
+				logging.L(ctx, "worker").WarnContext(ctx, "worker ws session ended", "op", "worker.ws_session", "retry_in", backoff.String(), "err", sessErr.Error())
 			}
 		}
 

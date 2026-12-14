@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"fmt"
-	"log"
 	"slices"
 	"strings"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func (s *MasterServer) workerActiveSignatureLocked(workerID string, nowMs int64) string {
@@ -116,7 +116,7 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 			if wasQuotaExhausted && ib.WorkerID != "" {
 				bumpedWorkers[ib.WorkerID] = true
 			}
-			log.Printf("[master] auto-reset inbound %s traffic (%s)", ib.ID, ib.TrafficReset)
+			logging.Module("api").Info("inbound traffic auto-reset", "op", "inbound.auto_reset", "inbound_id", ib.ID, "cycle", ib.TrafficReset)
 		}
 		if ib != nil && ib.Enabled && ib.ExpiryTime > 0 && ib.ExpiryTime <= nowMs {
 			ib.Enabled = false
@@ -124,7 +124,7 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 			if ib.WorkerID != "" {
 				bumpedWorkers[ib.WorkerID] = true
 			}
-			log.Printf("[master] auto-disabled expired inbound %s", ib.ID)
+			logging.Module("api").Info("inbound expired and disabled", "op", "inbound.auto_expire", "inbound_id", ib.ID)
 		}
 	}
 
@@ -165,18 +165,18 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 			u.Down = 0
 			u.LastResetAt = nowMs
 			changed = true
-			log.Printf("[master] monthly auto-reset user %s traffic (day=%d)", u.Email, u.ResetDay)
+			logging.Module("api").Info("user traffic auto-reset", "op", "user.auto_reset", "email", u.Email, "reset_day", u.ResetDay)
 			if !u.Enable && u.QuotaDisabled && (u.ExpiryTime == 0 || u.ExpiryTime > nowMs) {
 				u.Enable = true
 				u.QuotaDisabled = false
 				userBumped = true
-				log.Printf("[master] auto-reenabled quota-depleted user %s after monthly reset", u.Email)
+				logging.Module("api").Info("user auto-reenabled after reset", "op", "user.auto_reenable", "email", u.Email)
 			}
 		}
 		if u.Enable && u.ExpiryTime > 0 && u.ExpiryTime <= nowMs {
 			u.Enable = false
 			userBumped = true
-			log.Printf("[master] auto-disabled expired user %s", u.Email)
+			logging.Module("api").Info("user expired and disabled", "op", "user.auto_expire", "email", u.Email)
 		}
 		if userBumped {
 			for _, ibID := range s.userAuthorizedInboundIDsLocked(u) {
@@ -194,14 +194,14 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 			s.state.Versions[workerID]++
 			s.agentNodesSynced = false
 			changed = true
-			log.Printf("[master] client state changed on worker %s -> configVersion=%d", workerID, s.state.Versions[workerID])
+			logging.Module("worker").Info("worker config version bumped", "op", "worker.version_bump", "worker_id", workerID, "version", s.state.Versions[workerID])
 		}
 		s.activeSnapshot[workerID] = sig
 	}
 	if changed {
 		s.markDirtyTablesLocked(tableInbounds | tableUsers | tableWorkerState)
 		if err := s.saveStateLocked(); err != nil {
-			log.Printf("[master] warn: lifecycle save state failed: %v", err)
+			logging.Module("system").Warn("lifecycle state save failed", "op", "lifecycle.save_state", "err", err.Error())
 		}
 	}
 	if len(alerts) > 0 && s.state.Notify != nil && s.state.Notify.Enabled {
@@ -294,7 +294,7 @@ func (s *MasterServer) StartWatchers(ctx context.Context) {
 				return
 			case <-ticker.C:
 				if err := s.flushDirtyWorkers(); err != nil {
-					log.Printf("[master] warn: flush dirty workers failed: %v", err)
+					logging.Module("worker").Warn("flush dirty workers failed", "op", "worker.flush_dirty", "err", err.Error())
 				}
 			}
 		}

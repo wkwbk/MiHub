@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -14,6 +13,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 type workerSession struct {
@@ -530,7 +530,7 @@ func (s *MasterServer) serveWorkerWSConn(
 		}
 		s.mu.Unlock()
 		s.publishPanelEvent(panelTopicWorkers)
-		log.Printf("[master] worker WS disconnected: id=%s dial=%v", workerID, isDial)
+		logging.Module("worker").Info("worker ws disconnected", "op", "worker.ws_disconnect", "worker_id", workerID, "dial", isDial)
 	}()
 
 	if err := sess.send(protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
@@ -598,7 +598,7 @@ func (s *MasterServer) serveWorkerWSConn(
 			break
 		}
 		if err := s.handleWorkerWSEnvelope(workerID, sess, env); err != nil {
-			log.Printf("[master] ws message warn (%s/%s): %v", workerID, env.Type, err)
+			logging.Module("worker").Warn("worker ws message error", "op", "worker.ws_message", "worker_id", workerID, "msg_type", env.Type, "err", err.Error())
 		}
 	}
 
@@ -658,7 +658,7 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 		renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, err := renderWorkerHeartbeatConfigs(&snap, nowMs)
 		if err != nil {
 			sess.lastRenderFailedVer.Store(snap.desiredVer)
-			log.Printf("[master] ws config render failed for %s (v%d): %v", workerID, snap.desiredVer, err)
+			logging.Module("worker").Error("worker ws config render failed", "op", "worker.ws_render_config", "worker_id", workerID, "version", snap.desiredVer, "err", err.Error())
 		} else {
 			err = sess.send(protocol.WSMsgConfigPush, protocol.WorkerConfigPush{
 				ConfigVersion: snap.desiredVer,
@@ -686,7 +686,7 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 		s.mu.Lock()
 		s.markDirtyTablesLocked(tableKVConfig)
 		if err := s.saveStateLocked(); err != nil {
-			log.Printf("[master] warn: failed to persist cleared pending cert syncs for %s: %v", workerID, err)
+			logging.Module("cert").Warn("pending cert sync persist failed", "op", "cert.clear_pending_sync", "worker_id", workerID, "err", err.Error())
 		}
 		s.mu.Unlock()
 	}

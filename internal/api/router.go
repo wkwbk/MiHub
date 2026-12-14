@@ -321,6 +321,7 @@ func NewRouter(opts RouterOptions) *Router {
 		Agent:                   newAgentTelegramOps(opts.Master),
 		PublicURL:               opts.PublicURL,
 		Logger:                  effectiveLogger,
+		LogManager:              logMgr,
 		OutboundPolicy:          opts.OutboundPolicy,
 		RotateSubscriptionToken: rt.RotateSubscriptionToken,
 	})

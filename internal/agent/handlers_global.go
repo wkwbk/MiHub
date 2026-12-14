@@ -3,7 +3,6 @@ package agent
 import (
 	"cmp"
 	"fmt"
-	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func (s *MasterServer) targetWorkersForScopeLocked(applyAll bool, workerIDs []string) map[string]struct{} {
@@ -307,7 +307,7 @@ func (s *MasterServer) handleGlobalOutbounds(w http.ResponseWriter, r *http.Requ
 		}
 		s.mu.Unlock()
 
-		log.Printf("[master] created global outbound %s (%s, all=%v, workers=%d)", cp.Tag, cp.Protocol, cp.ApplyAllWorkers, len(cp.WorkerIDs))
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "global outbound created", "op", "routing.outbound_create", "tag", cp.Tag, "protocol", cp.Protocol, "apply_all", cp.ApplyAllWorkers, "worker_count", len(cp.WorkerIDs))
 		writeJSON(w, http.StatusCreated, map[string]any{"success": true, "outbound": cp})
 
 	default:
@@ -529,7 +529,7 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		}
 		s.mu.Unlock()
 
-		log.Printf("[master] deleted global outbound %s (%s)", outboundID, gobTag)
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "global outbound deleted", "op", "routing.outbound_delete", "outbound_id", outboundID, "tag", gobTag)
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "deletedId": outboundID})
 
 	default:
@@ -735,7 +735,7 @@ func (s *MasterServer) handleRoutingProfiles(w http.ResponseWriter, r *http.Requ
 		}
 		s.mu.Unlock()
 
-		log.Printf("[master] created routing profile %s (%s, rules=%d, all=%v)", cp.ID, cp.Name, len(cp.Rules), cp.ApplyAllWorkers)
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "routing profile created", "op", "routing.profile_create", "profile_id", cp.ID, "name", cp.Name, "rule_count", len(cp.Rules), "apply_all", cp.ApplyAllWorkers)
 		writeJSON(w, http.StatusCreated, map[string]any{"success": true, "profile": cp})
 
 	default:
@@ -854,7 +854,7 @@ func (s *MasterServer) handleRoutingProfileSubroutes(w http.ResponseWriter, r *h
 		}
 		s.mu.Unlock()
 
-		log.Printf("[master] deleted routing profile %s (%s)", profileID, rpName)
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "routing profile deleted", "op", "routing.profile_delete", "profile_id", profileID, "name", rpName)
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "deletedId": profileID})
 
 	default:
@@ -1231,7 +1231,7 @@ func (s *MasterServer) handleDeployInboundTemplate(w http.ResponseWriter, r *htt
 	}
 	s.mu.Unlock()
 
-	log.Printf("[master] deployed inbound templates: created=%d skipped=%d workers=%d", len(created), len(skipped), len(affectedWorkers))
+	logging.L(r.Context(), "api").InfoContext(r.Context(), "inbound templates deployed", "op", "routing.deploy_templates", "created", len(created), "skipped", len(skipped), "worker_count", len(affectedWorkers))
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"success":         true,
 		"createdInbounds": created,

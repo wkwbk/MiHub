@@ -561,4 +561,71 @@ describe('LogsCenterView', () => {
     expect(getClientInfo('v2rayNG/2.4.5').name).toBe('v2rayNG');
     expect(getClientInfo('v2rayN/7.23').name).toBe('v2rayN');
   });
+
+  it('toggles chronological sort order and prioritizes op/err chips over ua with localized module labels', async () => {
+    fetchSystemLogsMock.mockResolvedValueOnce({
+      entries: [
+        {
+          seq: 11,
+          time: '2026-12-14T13:06:03Z',
+          level: 'ERROR',
+          module: 'cert',
+          message: 'cert dns issue failed',
+          reqId: 'e16ade5eac85',
+          attrs: {
+            ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            err: 'ACME HTTP 400 (malformed): Domain name "no.cusa.ijg.cc" is redundant with a wildcard domain',
+            op: 'cert.issue_dns',
+            domains: 'no.cusa.ijg.cc,*.cusa.ijg.cc',
+          },
+        },
+        {
+          seq: 10,
+          time: '2026-12-14T13:06:02Z',
+          level: 'INFO',
+          module: 'cert',
+          message: 'issuing cert via acme dns-01',
+          reqId: 'e16ade5eac85',
+          attrs: { op: 'cert.issue_dns' },
+        },
+      ],
+      total: 2,
+      hasMore: false,
+      level: 'info',
+      format: 'text',
+      logHttpAll: false,
+      bufferSize: 2,
+      bufferCap: 2000,
+      files: [{ name: 'master.log', size: 120, modTime: '2026-12-14T13:06:03Z', current: true }],
+    });
+
+    const { wrapper } = await mountLogsView();
+    const rowsDesc = wrapper.findAll('[data-testid="system-log-row"]');
+    expect(rowsDesc).toHaveLength(2);
+    expect(rowsDesc[0].text()).toContain('cert dns issue failed');
+    expect(rowsDesc[0].get('[data-testid="system-log-module"]').text()).toBe('证书与 TLS');
+
+    // op and err appear before ua, and err retains full diagnostic text (>72 chars)
+    const rowText = rowsDesc[0].text();
+    expect(rowText.indexOf('op=')).toBeLessThan(rowText.indexOf('err='));
+    expect(rowText.indexOf('err=')).toBeLessThan(rowText.indexOf('ua='));
+    expect(rowText).toContain('redundant with a wildcard domain');
+
+    // Toggle to chronological ascending order
+    const sortBtn = wrapper.get('[data-testid="system-logs-sort-toggle"]');
+    expect(sortBtn.text()).toContain('最新在前');
+    await sortBtn.trigger('click');
+    await nextTick();
+    expect(sortBtn.text()).toContain('时间正序');
+    const rowsAsc = wrapper.findAll('[data-testid="system-log-row"]');
+    expect(rowsAsc[0].text()).toContain('issuing cert via acme dns-01');
+    expect(rowsAsc[1].text()).toContain('cert dns issue failed');
+
+    // Expand row to verify structured attributes grid & copy chain button
+    await rowsAsc[1].trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="copy-reqid-chain-btn"]').exists()).toBe(true);
+
+    wrapper.unmount();
+  });
 });

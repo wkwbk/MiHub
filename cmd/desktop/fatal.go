@@ -2,11 +2,12 @@ package main
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 const (
@@ -69,7 +70,11 @@ func formatFatalErrorMessage(stage string, err error, logPath string) string {
 
 // reportFatalError logs a startup error to stderr and disk, then displays a native error dialog.
 func reportFatalError(dataDir, stage string, err error) {
-	log.Printf("[desktop] %s: %v", stage, err)
+	errText := ""
+	if err != nil {
+		errText = err.Error()
+	}
+	logging.Module("system").Error("desktop fatal error", "op", "desktop.fatal", "stage", stage, "err", errText)
 	logPath := writeFatalErrorLog(dataDir, os.TempDir(), stage, err)
 	showNativeErrorDialogFunc("MiHub 启动失败", formatFatalErrorMessage(stage, err, logPath))
 }

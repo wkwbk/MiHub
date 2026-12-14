@@ -5,11 +5,12 @@ package pprofutil
 import (
 	"context"
 	"errors"
-	"log"
 	"net/http"
 	"net/http/pprof"
 	"strings"
 	"time"
+
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 // StartOptionalPprofServer starts a dedicated net/http/pprof listener when addr is non-empty
@@ -43,9 +44,9 @@ func StartOptionalPprofServer(ctx context.Context, addr, tag string) {
 		_ = srv.Shutdown(shutdownCtx)
 	}()
 	go func() {
-		log.Printf("[%s] pprof server listening on http://%s/debug/pprof/", prefix, listenAddr)
+		logging.Module("system").Info("pprof server listening", "op", "pprof.listen", "tag", prefix, "url", "http://"+listenAddr+"/debug/pprof/")
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("[%s] pprof server stopped: %v", prefix, err)
+			logging.Module("system").Warn("pprof server stopped", "op", "pprof.stopped", "tag", prefix, "err", err.Error())
 		}
 	}()
 }

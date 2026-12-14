@@ -117,6 +117,25 @@ func NormalizeCertDomains(domains []string) ([]string, error) {
 	if len(out) == 0 {
 		return nil, fmt.Errorf("at least one valid domain is required")
 	}
+	wildBases := make(map[string]string)
+	for _, d := range out {
+		if strings.HasPrefix(d, "*.") {
+			wildBases[strings.TrimPrefix(d, "*.")] = d
+		}
+	}
+	if len(wildBases) > 0 {
+		for _, d := range out {
+			if strings.HasPrefix(d, "*.") {
+				continue
+			}
+			if dot := strings.IndexByte(d, '.'); dot > 0 {
+				parent := d[dot+1:]
+				if wild, ok := wildBases[parent]; ok {
+					return nil, fmt.Errorf("域名 %q 已被同请求中的通配符 %q 覆盖，请移除其中一个（ACME 不允许同时申请通配符及其一级子域名）", d, wild)
+				}
+			}
+		}
+	}
 	return out, nil
 }
 

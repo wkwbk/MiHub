@@ -225,14 +225,14 @@ func (rt *Router) handleSystemDiagnosticsBundle(w http.ResponseWriter, r *http.R
 
 	if err := writeZipJSON(zw, "summary.json", summary); err != nil {
 		_ = zw.Close()
-		rt.writeInternalStandardError(w, http.StatusInternalServerError, "diagnostics.summary", err, "Failed to build diagnostic bundle", "INTERNAL_ERROR")
+		rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "diagnostics.summary", err, "Failed to build diagnostic bundle", "INTERNAL_ERROR")
 		return
 	}
 
 	if rt.logMgr != nil {
 		if err := writeZipBytes(zw, "logs/master-buffer.log", rt.logMgr.FormatBufferText()); err != nil {
 			_ = zw.Close()
-			rt.writeInternalStandardError(w, http.StatusInternalServerError, "diagnostics.buffer", err, "Failed to build diagnostic bundle", "INTERNAL_ERROR")
+			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "diagnostics.buffer", err, "Failed to build diagnostic bundle", "INTERNAL_ERROR")
 			return
 		}
 		if rt.logMgr.HasFileOutput() {
@@ -268,7 +268,7 @@ func (rt *Router) handleSystemDiagnosticsBundle(w http.ResponseWriter, r *http.R
 	_ = writeZipJSON(zw, "error-reports-recent.json", errorReports)
 
 	if err := zw.Close(); err != nil {
-		rt.writeInternalStandardError(w, http.StatusInternalServerError, "diagnostics.zip_close", err, "Failed to finalize diagnostic bundle", "INTERNAL_ERROR")
+		rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "diagnostics.zip_close", err, "Failed to finalize diagnostic bundle", "INTERNAL_ERROR")
 		return
 	}
 

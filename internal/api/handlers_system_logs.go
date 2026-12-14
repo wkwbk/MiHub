@@ -49,7 +49,7 @@ func (rt *Router) handleSystemLogs(w http.ResponseWriter, r *http.Request) {
 
 	case http.MethodDelete:
 		rt.logMgr.ClearBuffer()
-		rt.logMgr.Module("logging").InfoContext(r.Context(), "in-memory log buffer cleared")
+		rt.logMgr.Module("system").InfoContext(r.Context(), "log buffer cleared", "op", "logging.clear")
 		writeJSON(w, http.StatusOK, map[string]any{"success": true})
 
 	default:
@@ -191,9 +191,10 @@ func (rt *Router) handleSystemLogsLevel(w http.ResponseWriter, r *http.Request) 
 		rt.logMgr.SetLogHTTPAll(*req.LogHTTPAll)
 	}
 
-	rt.logMgr.Module("logging").InfoContext(
+	rt.logMgr.Module("system").InfoContext(
 		r.Context(),
-		"runtime log settings updated",
+		"log settings updated",
+		"op", "logging.update_settings",
 		"level", rt.logMgr.Level(),
 		"log_http_all", rt.logMgr.LogHTTPAll(),
 	)
@@ -231,7 +232,7 @@ func (rt *Router) handleSystemLogsDownload(w http.ResponseWriter, r *http.Reques
 		}
 		f, err := os.Open(fullPath)
 		if err != nil {
-			rt.writeInternalStandardError(w, http.StatusInternalServerError, "logs.download", err, "Failed to read log file", "INTERNAL_ERROR")
+			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "logs.download", err, "Failed to read log file", "INTERNAL_ERROR")
 			return
 		}
 		defer f.Close()
@@ -268,7 +269,7 @@ func (rt *Router) handleSystemErrorReports(w http.ResponseWriter, r *http.Reques
 	case http.MethodGet:
 		reports, err := rt.errorReports.ListRecent(r.Context(), repo.DefaultMaxErrorReports)
 		if err != nil {
-			rt.writeInternalStandardError(w, http.StatusInternalServerError, "error_reports.list", err, "Failed to load error reports", "INTERNAL_ERROR")
+			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "error_reports.list", err, "Failed to load error reports", "INTERNAL_ERROR")
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
@@ -279,7 +280,7 @@ func (rt *Router) handleSystemErrorReports(w http.ResponseWriter, r *http.Reques
 
 	case http.MethodDelete:
 		if err := rt.errorReports.Clear(r.Context()); err != nil {
-			rt.writeInternalStandardError(w, http.StatusInternalServerError, "error_reports.clear", err, "Failed to clear error reports", "INTERNAL_ERROR")
+			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "error_reports.clear", err, "Failed to clear error reports", "INTERNAL_ERROR")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"success": true})
@@ -309,7 +310,7 @@ func (rt *Router) handleSystemAuditLogs(w http.ResponseWriter, r *http.Request) 
 			Offset:   offset,
 		})
 		if err != nil {
-			rt.writeInternalStandardError(w, http.StatusInternalServerError, "audit_logs.list", err, "Failed to load audit logs", "INTERNAL_ERROR")
+			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "audit_logs.list", err, "Failed to load audit logs", "INTERNAL_ERROR")
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
@@ -323,7 +324,7 @@ func (rt *Router) handleSystemAuditLogs(w http.ResponseWriter, r *http.Request) 
 
 	case http.MethodDelete:
 		if err := rt.auditLogs.Clear(r.Context()); err != nil {
-			rt.writeInternalStandardError(w, http.StatusInternalServerError, "audit_logs.clear", err, "Failed to clear audit logs", "INTERNAL_ERROR")
+			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "audit_logs.clear", err, "Failed to clear audit logs", "INTERNAL_ERROR")
 			return
 		}
 		rt.recordAudit(r, "system", "audit.clear", "audit_logs", "success", nil)

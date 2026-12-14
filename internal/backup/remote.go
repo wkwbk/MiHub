@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/url"
 	"os"
 	"path"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/httpx"
+	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -252,7 +252,7 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 		trigger = "manual"
 	}
 	if err := b.prepare(ctx); err != nil {
-		log.Printf("[backup] %s prepare failed: %v", meta.logLabel, err)
+		logging.L(ctx, "backup").ErrorContext(ctx, "remote backup prepare failed", "op", "backup.remote_prepare", "provider", meta.logLabel, "err", err.Error())
 		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), "")
 		return nil, err
 	}
@@ -263,7 +263,7 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 		IncludeAgentState: &incAgent,
 	})
 	if err != nil {
-		log.Printf("[backup] %s export failed: %v", meta.logLabel, err)
+		logging.L(ctx, "backup").ErrorContext(ctx, "remote backup export failed", "op", "backup.remote_export", "provider", meta.logLabel, "err", err.Error())
 		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), "")
 		return nil, err
 	}
@@ -275,7 +275,7 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 
 	remotePath := b.buildPath(formatBackupFilename(meta.filenameTemplate))
 	if err := b.put(ctx, remotePath, bodyBytes, "application/json; charset=utf-8", "上传 "+meta.displayLabel+" 备份"); err != nil {
-		log.Printf("[backup] %s upload failed (%s): %v", meta.logLabel, remotePath, err)
+		logging.L(ctx, "backup").ErrorContext(ctx, "remote backup upload failed", "op", "backup.remote_upload", "provider", meta.logLabel, "remote_path", remotePath, "err", err.Error())
 		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), remotePath)
 		return nil, err
 	}
@@ -285,7 +285,7 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 	if meta.includeSQLiteBackup {
 		sqlitePath, sqliteSize, err = s.uploadRemoteSQLiteSnapshot(ctx, b)
 		if err != nil {
-			log.Printf("[backup] %s sqlite upload failed (%s): %v", meta.logLabel, sqlitePath, err)
+			logging.L(ctx, "backup").ErrorContext(ctx, "remote sqlite upload failed", "op", "backup.remote_sqlite_upload", "provider", meta.logLabel, "remote_path", sqlitePath, "err", err.Error())
 			s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), remotePath)
 			return nil, err
 		}
@@ -320,13 +320,13 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 func (s *Service) runRemoteSQLiteBackup(ctx context.Context, b remoteBackend) (map[string]any, error) {
 	meta := b.meta()
 	if err := b.prepare(ctx); err != nil {
-		log.Printf("[backup] %s prepare failed: %v", meta.logLabel, err)
+		logging.L(ctx, "backup").ErrorContext(ctx, "remote sqlite prepare failed", "op", "backup.remote_sqlite_prepare", "provider", meta.logLabel, "err", err.Error())
 		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), "")
 		return nil, err
 	}
 	remotePath, size, err := s.uploadRemoteSQLiteSnapshot(ctx, b)
 	if err != nil {
-		log.Printf("[backup] %s sqlite backup failed (%s): %v", meta.logLabel, remotePath, err)
+		logging.L(ctx, "backup").ErrorContext(ctx, "remote sqlite backup failed", "op", "backup.remote_sqlite", "provider", meta.logLabel, "remote_path", remotePath, "err", err.Error())
 		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), remotePath)
 		return nil, err
 	}

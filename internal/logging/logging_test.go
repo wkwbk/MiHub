@@ -290,3 +290,75 @@ func TestCircularRingBufferClearAndDisableRingBuffer(t *testing.T) {
 		t.Fatalf("expected empty ring when DisableRingBuffer=true, got %+v", q)
 	}
 }
+
+func TestStdBridgeWriterMultilineCollapseAndLevelInference(t *testing.T) {
+	var buf bytes.Buffer
+	mgr, err := NewManager(Config{
+		Level:       "debug",
+		DisableFile: true,
+		Output:      &buf,
+	})
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	defer mgr.Close()
+
+	stdLog := mgr.StdLogger()
+	stdLog.Printf("[agent] ACME HTTP 400 failed: {\n  \"status\": 400,\n  \"detail\": \"redundant\"\n}")
+	stdLog.Printf("[cron] batch finished total=3 failed=0 errors=0")
+	stdLog.Printf("[backup] warn: sync failed once, will retry")
+
+	res := mgr.Query(QueryOptions{Limit: 10})
+	if len(res.Entries) != 3 {
+		t.Fatalf("expected 3 collapsed entries (no multiline split), got %d: %+v", len(res.Entries), res.Entries)
+	}
+	if res.Entries[0].Level != "WARN" || res.Entries[0].Module != "backup" {
+		t.Fatalf("expected warn prefix to stay WARN even when containing failed, got %+v", res.Entries[0])
+	}
+	if res.Entries[1].Level != "INFO" || res.Entries[1].Module != "cron" {
+		t.Fatalf("expected failed=0 errors=0 to stay INFO, got %+v", res.Entries[1])
+	}
+	if res.Entries[2].Level != "ERROR" || res.Entries[2].Module != "agent" {
+		t.Fatalf("expected single ERROR entry for multiline ACME error, got %+v", res.Entries[2])
+	}
+	if !strings.Contains(res.Entries[2].Message, `"status": 400`) {
+		t.Fatalf("expected multiline JSON body collapsed into single entry, got %q", res.Entries[2].Message)
+	}
+}
+
+func TestContextHelperLAndModule(t *testing.T) {
+	var buf bytes.Buffer
+	mgr, err := NewManager(Config{
+		Level:       "info",
+		DisableFile: true,
+		Output:      &buf,
+	})
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	defer mgr.Close()
+
+	ctx := WithManager(WithReqID(context.Background(), "req-cert-42"), mgr)
+	L(ctx, " CERT ").ErrorContext(ctx, "cert issue failed", "op", "cert.issue_dns")
+
+	res := mgr.Query(QueryOptions{ReqID: "req-cert-42"})
+	if len(res.Entries) != 1 {
+		t.Fatalf("expected 1 entry for req-cert-42, got %d", len(res.Entries))
+	}
+	e := res.Entries[0]
+	if e.Module != "cert" || e.ReqID != "req-cert-42" || e.Message != "cert issue failed" {
+		t.Fatalf("unexpected entry from L(ctx): %+v", e)
+	}
+}
+
+func TestScrubTextRedactsURLUserInfo(t *testing.T) {
+	raw := "connect https://alice:super-secret-pass@dav.example.com:8443/backup and wss://admin:s3cr3t@node.example.com/ws failed"
+	got := ScrubText(raw, false, 1000)
+	if strings.Contains(got, "super-secret-pass") || strings.Contains(got, "s3cr3t") {
+		t.Fatalf("expected URL userinfo passwords redacted, got %q", got)
+	}
+	if !strings.Contains(got, "https://alice:"+redactedMask+"@dav.example.com:8443/backup") ||
+		!strings.Contains(got, "wss://admin:"+redactedMask+"@node.example.com/ws") {
+		t.Fatalf("expected host/path/username preserved after URL redaction, got %q", got)
+	}
+}

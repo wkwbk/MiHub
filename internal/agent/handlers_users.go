@@ -3,7 +3,6 @@ package agent
 import (
 	"cmp"
 	"fmt"
-	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func normalizeUserSpec(
@@ -302,7 +302,7 @@ func (s *MasterServer) handleUsers(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Unlock()
 
-		log.Printf("[master] created user %s (%s, scope=%s, effectiveInbounds=%d)", hydrated.ID, hydrated.Email, hydrated.InboundScope, len(effectiveIDs))
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "user created", "op", "user.create", "user_id", hydrated.ID, "email", hydrated.Email, "scope", hydrated.InboundScope, "inbound_count", len(effectiveIDs))
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"success":          true,
 			"user":             hydrated,
@@ -386,7 +386,7 @@ func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Reques
 		}
 		s.mu.Unlock()
 
-		log.Printf("[master] updated user %s (%s, scope=%s, effectiveInbounds=%d)", hydrated.ID, hydrated.Email, hydrated.InboundScope, len(newInbounds))
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "user updated", "op", "user.update", "user_id", hydrated.ID, "email", hydrated.Email, "scope", hydrated.InboundScope, "inbound_count", len(newInbounds))
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":          true,
 			"user":             hydrated,
@@ -415,7 +415,7 @@ func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Reques
 		}
 		s.mu.Unlock()
 
-		log.Printf("[master] deleted user %s (%s)", userID, email)
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "user deleted", "op", "user.delete", "user_id", userID, "email", email)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":          true,
 			"deletedId":        userID,
@@ -465,7 +465,7 @@ func (s *MasterServer) handleToggleUser(w http.ResponseWriter, r *http.Request, 
 	}
 	s.mu.Unlock()
 
-	log.Printf("[master] toggled user %s (%s) enabled=%v", hydrated.ID, hydrated.Email, hydrated.Enable)
+	logging.L(r.Context(), "api").InfoContext(r.Context(), "user toggled", "op", "user.toggle", "user_id", hydrated.ID, "email", hydrated.Email, "enabled", hydrated.Enable)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":          true,
 		"user":             hydrated,
@@ -518,7 +518,7 @@ func (s *MasterServer) handleResetUserTraffic(w http.ResponseWriter, r *http.Req
 	}
 	s.mu.Unlock()
 
-	log.Printf("[master] reset traffic for user %s (%s, reEnabled=%v)", hydrated.ID, hydrated.Email, reEnabled)
+	logging.L(r.Context(), "api").InfoContext(r.Context(), "user traffic reset", "op", "user.reset_traffic", "user_id", hydrated.ID, "email", hydrated.Email, "re_enabled", reEnabled)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":          true,
 		"user":             hydrated,
@@ -609,7 +609,7 @@ func (s *MasterServer) handleKickUser(w http.ResponseWriter, r *http.Request, us
 	} else {
 		s.publishPanelEvent(panelTopicWorkers)
 	}
-	log.Printf("[master] kicked user %s (%s, kickedWorkers=%d, disabled=%v)", hydrated.ID, email, kickedWorkers, body.Disable)
+	logging.L(r.Context(), "api").InfoContext(r.Context(), "user kicked", "op", "user.kick", "user_id", hydrated.ID, "email", email, "kicked_workers", kickedWorkers, "disabled", body.Disable)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":          true,
 		"user":             hydrated,
@@ -738,8 +738,15 @@ func (s *MasterServer) handleUsersBatch(w http.ResponseWriter, r *http.Request) 
 	affectedInbounds := s.materializedInboundsListLocked(now, affectedInboundIDs)
 	s.mu.Unlock()
 
-	log.Printf("[master] batch user action=%s workers=%d updated=%d deleted=%d",
-		action, len(affectedWorkers), len(updatedUsers), len(deletedIDs))
+	logging.L(r.Context(), "api").InfoContext(
+		r.Context(),
+		"users batch completed",
+		"op", "user.batch",
+		"action", action,
+		"worker_count", len(affectedWorkers),
+		"updated", len(updatedUsers),
+		"deleted", len(deletedIDs),
+	)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":          true,
 		"action":           action,

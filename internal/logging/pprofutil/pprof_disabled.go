@@ -4,8 +4,9 @@ package pprofutil
 
 import (
 	"context"
-	"log"
 	"strings"
+
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 // StartOptionalPprofServer logs a notice when pprof is requested on a binary built without -tags pprof.
@@ -17,5 +18,5 @@ func StartOptionalPprofServer(_ context.Context, addr, tag string) {
 	if prefix == "" {
 		prefix = "mihub"
 	}
-	log.Printf("[%s] pprof listener ignored: binary built without -tags pprof", prefix)
+	logging.Module("system").Warn("pprof listener ignored", "op", "pprof.disabled", "tag", prefix)
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 )
@@ -64,4 +65,27 @@ func NewReqID() string {
 		return hex.EncodeToString(b[:])
 	}
 	return fmt.Sprintf("%012x", time.Now().UnixNano()&0xffffffffffff)
+}
+
+func normalizeModule(raw string) string {
+	trimmed := strings.ToLower(strings.TrimSpace(raw))
+	if trimmed == "" {
+		return "system"
+	}
+	return trimmed
+}
+
+// L returns a structured slog.Logger tagged with module, preferring the Manager attached to ctx
+// and falling back to slog.Default() when ctx does not carry one.
+func L(ctx context.Context, module string) *slog.Logger {
+	mod := normalizeModule(module)
+	if mgr := ManagerFromContext(ctx); mgr != nil {
+		return mgr.Module(mod)
+	}
+	return slog.Default().With("module", mod)
+}
+
+// Module returns a structured slog.Logger tagged with module using slog.Default().
+func Module(module string) *slog.Logger {
+	return L(context.Background(), module)
 }

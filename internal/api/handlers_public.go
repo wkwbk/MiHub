@@ -105,17 +105,17 @@ func (rt *Router) handleData(w http.ResponseWriter, r *http.Request) {
 
 	resources, err := rt.data.ListResources(r.Context())
 	if err != nil {
-		rt.writeInternalError(w, "public.data.resources", err, "读取资源数据失败")
+		rt.writeInternalError(w, r, "public.data.resources", err, "读取资源数据失败")
 		return
 	}
 	profiles, err := rt.data.ListProfiles(r.Context())
 	if err != nil {
-		rt.writeInternalError(w, "public.data.profiles", err, "读取订阅组失败")
+		rt.writeInternalError(w, r, "public.data.profiles", err, "读取订阅组失败")
 		return
 	}
 	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
-		rt.writeInternalError(w, "public.data.settings", err, "读取系统设置失败")
+		rt.writeInternalError(w, r, "public.data.settings", err, "读取系统设置失败")
 		return
 	}
 
@@ -188,7 +188,7 @@ func (rt *Router) handlePublicProfiles(w http.ResponseWriter, r *http.Request) {
 
 	profiles, err := rt.data.ListProfiles(r.Context())
 	if err != nil {
-		rt.writeInternalFailMessage(w, "public.profiles.list", err, "读取公开订阅组失败")
+		rt.writeInternalFailMessage(w, r, "public.profiles.list", err, "读取公开订阅组失败")
 		return
 	}
 

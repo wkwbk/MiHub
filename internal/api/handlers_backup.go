@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/backup"
+	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/telegram"
 )
@@ -24,8 +25,8 @@ func (rt *Router) SyncAgentNotifyFromSettings(ctx context.Context, settingsMain 
 		return
 	}
 	syncedNotif := telegram.ResolveNotificationSettings(settingsMain)
-	if err := rt.master.SyncNotifyConfig(syncedNotif.ToAgentNotifyConfig()); err != nil && rt.logger != nil {
-		rt.logger.Printf("[backup] warn: failed to sync agent notify config after restore: %v", err)
+	if err := rt.master.SyncNotifyConfig(syncedNotif.ToAgentNotifyConfig()); err != nil {
+		logging.L(ctx, "backup").WarnContext(ctx, "sync agent notify config failed", "op", "backup.sync_agent_notify", "err", err.Error())
 	}
 }
 
@@ -52,7 +53,7 @@ func (rt *Router) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 		IncludeAgentState: &incAgent,
 	})
 	if err != nil {
-		rt.writeInternalFailMessage(w, "backup.export", err, "导出备份失败")
+		rt.writeInternalFailMessage(w, r, "backup.export", err, "导出备份失败")
 		return
 	}
 	rt.recordAudit(r, "backup", "backup.export", trimmedStr(body, "scope"), "success", map[string]any{"includeAgentState": incAgent})
@@ -151,7 +152,7 @@ func (rt *Router) serveRemoteBackupRun(
 		IncludeSQLiteBackup: optionalBoolFlag(body, "includeSqliteBackup"),
 	})
 	if err != nil {
-		rt.writeInternalFailMessage(w, logKey, err, failMsg)
+		rt.writeInternalFailMessage(w, r, logKey, err, failMsg)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -169,7 +170,7 @@ func (rt *Router) serveRemoteBackupSQLiteRun(
 	}
 	res, err := runFn()
 	if err != nil {
-		rt.writeInternalFailMessage(w, logKey, err, failMsg)
+		rt.writeInternalFailMessage(w, r, logKey, err, failMsg)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -324,9 +325,7 @@ func (rt *Router) handleBackupSQLite(w http.ResponseWriter, r *http.Request) {
 	}
 	f, cleanup, err := rt.backup.CreateHotBackupFile(r.Context())
 	if err != nil {
-		if rt.logger != nil {
-			rt.logger.Printf("[backup] sqlite hot backup failed: %v", err)
-		}
+		logging.L(r.Context(), "backup").ErrorContext(r.Context(), "sqlite hot backup failed", "op", "backup.sqlite_hot", "err", err.Error())
 		writeFailMessage(w, http.StatusInternalServerError, "SQLite 热备份生成失败")
 		return
 	}
@@ -339,9 +338,7 @@ func (rt *Router) handleBackupSQLite(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 	w.Header().Set("Cache-Control", "no-store")
 	if err := backup.WriteGzipStream(f, w); err != nil {
-		if rt.logger != nil {
-			rt.logger.Printf("[backup] sqlite hot backup stream failed: %v", err)
-		}
+		logging.L(r.Context(), "backup").ErrorContext(r.Context(), "sqlite hot backup stream failed", "op", "backup.sqlite_stream", "err", err.Error())
 	}
 }
 

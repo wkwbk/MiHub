@@ -176,7 +176,7 @@ func (rt *Router) handleResourceCreate(w http.ResponseWriter, r *http.Request, c
 	}
 	item, svcErr := rt.createResource(r.Context(), cfg, body, adminResourceOpts(cfg))
 	if svcErr != nil {
-		rt.writeAdminServiceError(w, svcErr)
+		rt.writeAdminServiceError(w, r, svcErr)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
@@ -193,7 +193,7 @@ func (rt *Router) handleResourcePatch(w http.ResponseWriter, r *http.Request, cf
 	}
 	saved, svcErr := rt.patchResource(r.Context(), cfg, id, body, adminResourceOpts(cfg))
 	if svcErr != nil {
-		rt.writeAdminServiceError(w, svcErr)
+		rt.writeAdminServiceError(w, r, svcErr)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -205,7 +205,7 @@ func (rt *Router) handleResourcePatch(w http.ResponseWriter, r *http.Request, cf
 func (rt *Router) handleResourceDelete(w http.ResponseWriter, r *http.Request, cfg resourceConfig, id string) {
 	updatedProfiles, svcErr := rt.deleteResource(r.Context(), cfg, id, adminResourceOpts(cfg))
 	if svcErr != nil {
-		rt.writeAdminServiceError(w, svcErr)
+		rt.writeAdminServiceError(w, r, svcErr)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -230,7 +230,7 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 		}
 		peers, err := rt.listPeersByKind(r.Context(), cfg)
 		if err != nil {
-			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+			rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 			return
 		}
 		baseSort := 0
@@ -248,13 +248,13 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 			}
 			item, svcErr := buildNewResourceItemWithOpts(cfg, rawMap, baseSort+i, now, opts)
 			if svcErr != nil {
-				rt.writeAdminServiceError(w, svcErr)
+				rt.writeAdminServiceError(w, r, svcErr)
 				return
 			}
 			created = append(created, item)
 		}
 		if err := rt.data.PutManyResources(r.Context(), created); err != nil {
-			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+			rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 			return
 		}
 		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
@@ -277,7 +277,7 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 		}
 		peers, err := rt.listPeersByKind(r.Context(), cfg)
 		if err != nil {
-			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+			rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 			return
 		}
 		skippedManaged := 0
@@ -326,7 +326,7 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 			}
 		}
 		if err := rt.data.PutManyResources(r.Context(), changed); err != nil {
-			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+			rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 			return
 		}
 		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
@@ -361,7 +361,7 @@ func (rt *Router) handleResourceBatchDelete(w http.ResponseWriter, r *http.Reque
 	}
 	peers, err := rt.listPeersByKind(r.Context(), cfg)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	targetAll, _ := body["all"].(bool)
@@ -397,7 +397,7 @@ func (rt *Router) handleResourceBatchDelete(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if err := rt.data.DeleteResourcesByIDs(r.Context(), deletedIDs); err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	var updatedProfiles []map[string]any
@@ -407,7 +407,7 @@ func (rt *Router) handleResourceBatchDelete(w http.ResponseWriter, r *http.Reque
 		updatedProfiles, err = rt.data.PruneManualNodeRefsFromProfiles(r.Context(), deletedIDs)
 	}
 	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
@@ -436,7 +436,7 @@ func (rt *Router) handleResourceBatchTags(w http.ResponseWriter, r *http.Request
 	}
 	peers, err := rt.listPeersByKind(r.Context(), cfg)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	byID := indexByID(peers)
@@ -468,7 +468,7 @@ func (rt *Router) handleResourceBatchTags(w http.ResponseWriter, r *http.Request
 	}
 	updated := applyBatchTagUpdates(peers, filteredUpdates, nowISO())
 	if err := rt.data.PutManyResources(r.Context(), updated); err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
@@ -497,7 +497,7 @@ func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Reque
 	}
 	peers, err := rt.listPeersByKind(r.Context(), cfg)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	byID := indexByID(peers)
@@ -551,7 +551,7 @@ func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if err := rt.data.PutManyResources(r.Context(), updated); err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
@@ -580,12 +580,12 @@ func (rt *Router) handleResourceReorder(w http.ResponseWriter, r *http.Request, 
 	}
 	peers, err := rt.listPeersByKind(r.Context(), cfg)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	reordered, changed := applyReorder(peers, orderedIDs, nowISO())
 	if err := rt.data.PutManyResources(r.Context(), changed); err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
@@ -849,7 +849,7 @@ func (rt *Router) handleProfileCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	next, svcErr := rt.createProfile(r.Context(), body, adminProfileOpts())
 	if svcErr != nil {
-		rt.writeAdminServiceError(w, svcErr)
+		rt.writeAdminServiceError(w, r, svcErr)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
@@ -881,7 +881,7 @@ func (rt *Router) handleProfileFromAgentUser(w http.ResponseWriter, r *http.Requ
 
 	profiles, err := rt.data.ListProfiles(r.Context())
 	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "读取订阅组失败")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "读取订阅组失败")
 		return
 	}
 	for _, p := range profiles {
@@ -912,7 +912,7 @@ func (rt *Router) handleProfileFromAgentUser(w http.ResponseWriter, r *http.Requ
 	}
 	next, svcErr := rt.createProfile(r.Context(), createBody, adminProfileOpts())
 	if svcErr != nil {
-		rt.writeAdminServiceError(w, svcErr)
+		rt.writeAdminServiceError(w, r, svcErr)
 		return
 	}
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
@@ -931,7 +931,7 @@ func (rt *Router) handleProfilePatch(w http.ResponseWriter, r *http.Request, id 
 	}
 	saved, syncSummary, svcErr := rt.patchProfile(r.Context(), id, body, adminProfileOpts())
 	if svcErr != nil {
-		rt.writeAdminServiceError(w, svcErr)
+		rt.writeAdminServiceError(w, r, svcErr)
 		return
 	}
 	resp := map[string]any{
@@ -947,7 +947,7 @@ func (rt *Router) handleProfilePatch(w http.ResponseWriter, r *http.Request, id 
 func (rt *Router) handleProfileDelete(w http.ResponseWriter, r *http.Request, id string) {
 	realID, updatedProfiles, syncSummary, svcErr := rt.deleteProfile(r.Context(), id, adminProfileOpts())
 	if svcErr != nil {
-		rt.writeAdminServiceError(w, svcErr)
+		rt.writeAdminServiceError(w, r, svcErr)
 		return
 	}
 	resp := map[string]any{
@@ -981,12 +981,12 @@ func (rt *Router) handleProfileBatch(w http.ResponseWriter, r *http.Request) {
 		}
 		all, err := rt.data.ListProfiles(r.Context())
 		if err != nil {
-			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+			rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 			return
 		}
 		changed := toggleEnabledItems(all, targetAll, idSet, enableVal, nowISO())
 		if err := rt.data.PutManyProfiles(r.Context(), changed); err != nil {
-			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+			rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 			return
 		}
 		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
@@ -1012,7 +1012,7 @@ func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Reques
 	}
 	all, err := rt.data.ListProfiles(r.Context())
 	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	targetAll, _ := body["all"].(bool)
@@ -1038,12 +1038,12 @@ func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Reques
 	}
 	trackedLinks, _ := rt.data.ListProfileShortLinksByProfileIDs(r.Context(), deletedIDs)
 	if err := rt.data.DeleteProfilesByIDs(r.Context(), toDelete); err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	updatedProfiles, err := rt.data.PruneSubProfileRefsFromProfiles(r.Context(), pruneTokens)
 	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
@@ -1073,12 +1073,12 @@ func (rt *Router) handleProfileBatchTags(w http.ResponseWriter, r *http.Request,
 	}
 	all, err := rt.data.ListProfiles(r.Context())
 	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	updated := applyBatchTagUpdates(all, updatesRaw, nowISO())
 	if err := rt.data.PutManyProfiles(r.Context(), updated); err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -1100,7 +1100,7 @@ func (rt *Router) handleProfileBatchRename(w http.ResponseWriter, r *http.Reques
 	}
 	all, err := rt.data.ListProfiles(r.Context())
 	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	byID := indexByID(all)
@@ -1126,7 +1126,7 @@ func (rt *Router) handleProfileBatchRename(w http.ResponseWriter, r *http.Reques
 		updated = append(updated, p)
 	}
 	if err := rt.data.PutManyProfiles(r.Context(), updated); err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -1147,12 +1147,12 @@ func (rt *Router) handleProfileReorder(w http.ResponseWriter, r *http.Request, p
 	}
 	all, err := rt.data.ListProfiles(r.Context())
 	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	reordered, changed := applyReorder(all, orderedIDs, nowISO())
 	if err := rt.data.PutManyProfiles(r.Context(), changed); err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

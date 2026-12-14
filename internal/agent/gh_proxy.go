@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
@@ -167,7 +167,7 @@ func (s *MasterServer) handleWorkerGitHubProxy(w http.ResponseWriter, r *http.Re
 		cacheFile := filepath.Join(s.ghCacheDir, cacheKey)
 		if f, fi, ok := s.openCachedGHAsset(cacheFile, isMutableAsset); ok {
 			defer f.Close()
-			log.Printf("[master] gh-proxy cache hit: %s (%d bytes)", filepath.Base(u.Path), fi.Size())
+			logging.L(r.Context(), "system").DebugContext(r.Context(), "gh-proxy cache hit", "op", "gh_proxy.cache_hit", "file", filepath.Base(u.Path), "size_bytes", fi.Size())
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.Header().Set("X-MiHub-Cache", "HIT")
 			http.ServeContent(w, r, filepath.Base(u.Path), fi.ModTime(), f)

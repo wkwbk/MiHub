@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/httpx"
+	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -526,7 +526,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		return nil
 	})
 	if err != nil {
-		log.Printf("[backup] restore transaction failed: %v", err)
+		logging.L(ctx, "backup").ErrorContext(ctx, "backup restore transaction failed", "op", "backup.restore_tx", "err", err.Error())
 		return nil, err
 	}
 

@@ -106,17 +106,17 @@ func (i *Issuer) IssueWithKeyType(ctx context.Context, domain, email, keyType st
 	forceKeyChange := readErr == nil && existingInfo != nil && existingInfo.KeyType != "" && existingInfo.KeyType != normKeyType
 
 	if acmeBin := i.findAcmeSh(); acmeBin != "" {
-		logFn(fmt.Sprintf("[certmgr] issuing %s via acme.sh (%s, keyType=%s)", d, acmeBin, normKeyType))
+		logFn(fmt.Sprintf("issuing cert via acme.sh (%s, key_type=%s)", d, normKeyType))
 		if err := i.issueWithAcmeSh(ctx, acmeBin, d, strings.TrimSpace(email), normKeyType, forceKeyChange, certFile, keyFile, logFn); err == nil {
 			i.Store.ClearMasterManagedMarker(d)
 			i.Store.InvalidateCache()
 			return i.Store.ReadCertInfo(d)
 		} else {
-			logFn(fmt.Sprintf("[certmgr] acme.sh failed (%v); falling back to built-in ACME HTTP-01 client", err))
+			logFn(fmt.Sprintf("acme.sh failed (%v), falling back to built-in http-01", err))
 		}
 	}
 
-	logFn(fmt.Sprintf("[certmgr] issuing %s via built-in ACME v2 HTTP-01 (%s, keyType=%s)", d, i.DirectoryURL, normKeyType))
+	logFn(fmt.Sprintf("issuing cert via acme http-01 (%s, key_type=%s)", d, normKeyType))
 	if err := i.issueBuiltinHTTP01(ctx, d, strings.TrimSpace(email), normKeyType, logFn); err != nil {
 		return nil, err
 	}
@@ -211,7 +211,7 @@ func (i *Issuer) issueBuiltinHTTP01(ctx context.Context, domain, email, keyType 
 	defer func() {
 		_ = challengeSrv.Close()
 	}()
-	logFn(fmt.Sprintf("[certmgr] HTTP-01 challenge server listening on %s", ln.Addr().String()))
+	logFn(fmt.Sprintf("acme http-01 server listening (%s)", ln.Addr().String()))
 
 	for _, authzURL := range order.Authorizations {
 		var az acmeproto.Authz
@@ -265,7 +265,7 @@ func (i *Issuer) RenewDueCerts(ctx context.Context, thresholdDays int, logFn fun
 		}
 		if i.Store.IsMasterManaged(c.Domain) {
 			if logFn != nil {
-				logFn(fmt.Sprintf("[certmgr] skipping master-managed/wildcard cert %s during worker HTTP-01 auto-renew", c.Domain))
+				logFn(fmt.Sprintf("skipping master-managed cert auto-renew (%s)", c.Domain))
 			}
 			continue
 		}

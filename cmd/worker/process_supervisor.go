@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
@@ -65,7 +65,7 @@ func logWorkerLine(logs *sysmon.RingLog, line string) {
 		logs.AppendLine(line)
 		return
 	}
-	log.Printf("%s", line)
+	logging.Module("worker").Info(line)
 }
 
 func logOutputWriter(std io.Writer, logs *sysmon.RingLog) io.Writer {

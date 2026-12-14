@@ -3,7 +3,6 @@ package agent
 import (
 	"cmp"
 	"fmt"
-	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func balancerMatchesWorker(b *protocol.BalancerSpec, workerID string) bool {
@@ -191,7 +191,7 @@ func (s *MasterServer) handleBalancers(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Unlock()
 
-		log.Printf("[master] created balancer %s (%s, strategy=%s)", cp.Tag, cp.ID, cp.Strategy)
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "balancer created", "op", "routing.balancer_create", "tag", cp.Tag, "balancer_id", cp.ID, "strategy", cp.Strategy)
 		writeJSON(w, http.StatusCreated, map[string]any{"success": true, "balancer": cp})
 
 	default:
@@ -303,7 +303,7 @@ func (s *MasterServer) handleBalancerSubroutes(w http.ResponseWriter, r *http.Re
 			return
 		}
 		s.mu.Unlock()
-		log.Printf("[master] deleted balancer %s (%s)", balancerID, bTag)
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "balancer deleted", "op", "routing.balancer_delete", "balancer_id", balancerID, "tag", bTag)
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "deletedId": balancerID})
 
 	default:
