@@ -36,6 +36,24 @@ vi.mock('@/stores/useToastStore.js', () => ({
 vi.mock('@/composables/useConfirm.js', () => ({
   confirmAction: (...args) => mockConfirmAction(...args),
 }));
+vi.mock('@/components/agents/InboundListTab.vue', () => ({
+  default: { name: 'InboundListTab', template: '<div />' },
+}));
+vi.mock('@/components/agents/UserListTab.vue', () => ({
+  default: { name: 'UserListTab', template: '<div />' },
+}));
+vi.mock('@/components/agents/HostOverridesTab.vue', () => ({
+  default: { name: 'HostOverridesTab', template: '<div />' },
+}));
+vi.mock('@/components/agents/GlobalOutboundsTab.vue', () => ({
+  default: { name: 'GlobalOutboundsTab', template: '<div />' },
+}));
+vi.mock('@/components/agents/RoutingProfilesTab.vue', () => ({
+  default: { name: 'RoutingProfilesTab', template: '<div />' },
+}));
+vi.mock('@/components/agents/modals/InboundEditorModal.vue', () => ({
+  default: { name: 'InboundEditorModal', template: '<div />' },
+}));
 
 class FakeEventSource {
   constructor() {

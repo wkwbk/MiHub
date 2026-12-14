@@ -118,6 +118,31 @@ vi.mock('@/components/agents/DomainsCertsTab.vue', () => ({
   __isTeleport: false,
   default: { name: 'DomainsCertsTab', template: '<div data-testid="stub-domains-certs" />' },
 }));
+vi.mock('@/components/agents/InboundListTab.vue', () => ({
+  __esModule: true,
+  __isTeleport: false,
+  default: { name: 'InboundListTab', template: '<div />' },
+}));
+vi.mock('@/components/agents/UserListTab.vue', () => ({
+  __esModule: true,
+  __isTeleport: false,
+  default: { name: 'UserListTab', template: '<div />' },
+}));
+vi.mock('@/components/agents/HostOverridesTab.vue', () => ({
+  __esModule: true,
+  __isTeleport: false,
+  default: { name: 'HostOverridesTab', template: '<div />' },
+}));
+vi.mock('@/components/agents/GlobalOutboundsTab.vue', () => ({
+  __esModule: true,
+  __isTeleport: false,
+  default: { name: 'GlobalOutboundsTab', template: '<div />' },
+}));
+vi.mock('@/components/agents/RoutingProfilesTab.vue', () => ({
+  __esModule: true,
+  __isTeleport: false,
+  default: { name: 'RoutingProfilesTab', template: '<div />' },
+}));
 vi.mock('@/components/agents/modals/InboundEditorModal.vue', () => ({
   __esModule: true,
   __isTeleport: false,

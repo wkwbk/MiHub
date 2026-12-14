@@ -16,6 +16,24 @@ vi.mock('@/lib/http.js', () => ({
 vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast: showToastMock }),
 }));
+vi.mock('@/components/agents/InboundListTab.vue', () => ({
+  default: { name: 'InboundListTab', template: '<div />' },
+}));
+vi.mock('@/components/agents/UserListTab.vue', () => ({
+  default: { name: 'UserListTab', template: '<div />' },
+}));
+vi.mock('@/components/agents/HostOverridesTab.vue', () => ({
+  default: { name: 'HostOverridesTab', template: '<div />' },
+}));
+vi.mock('@/components/agents/GlobalOutboundsTab.vue', () => ({
+  default: { name: 'GlobalOutboundsTab', template: '<div />' },
+}));
+vi.mock('@/components/agents/RoutingProfilesTab.vue', () => ({
+  default: { name: 'RoutingProfilesTab', template: '<div />' },
+}));
+vi.mock('@/components/agents/DomainsCertsTab.vue', () => ({
+  default: { name: 'DomainsCertsTab', template: '<div />' },
+}));
 
 class FakeEventSource {
   static instances = [];
