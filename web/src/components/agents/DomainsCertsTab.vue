@@ -61,11 +61,13 @@ const props = withDefaults(
   defineProps<{
     workers: WorkerInfo[];
     hideIp?: boolean;
+    liveConnected?: boolean;
     subTab?: DomainsSubTab;
     pendingQuickBindRequest?: { workerId: string; seq: number } | null;
   }>(),
   {
     hideIp: false,
+    liveConnected: false,
     subTab: 'certs',
     pendingQuickBindRequest: null,
   },
@@ -291,6 +293,10 @@ function workerNameById(id: string): string {
 function scheduleDelayedWorkerRefresh() {
   if (delayedWorkerRefreshTimer) {
     clearTimeout(delayedWorkerRefreshTimer);
+    delayedWorkerRefreshTimer = null;
+  }
+  if (props.liveConnected) {
+    return;
   }
   delayedWorkerRefreshTimer = setTimeout(() => {
     delayedWorkerRefreshTimer = null;

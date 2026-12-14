@@ -268,7 +268,12 @@ const domainsTabRef = ref<{ refresh: () => Promise<void>; openQuickBindForWorker
 const pendingQuickBindRequest = ref<{ workerId: string; seq: number } | null>(null);
 let quickBindSeq = 0;
 const netdiagModalOpen = ref(false);
-const netdiagTargetWorker = ref<WorkerInfo | null>(null);
+const netdiagTargetWorkerSnapshot = ref<WorkerInfo | null>(null);
+const netdiagTargetWorker = computed<WorkerInfo | null>(() => {
+  const snap = netdiagTargetWorkerSnapshot.value;
+  if (!snap) return null;
+  return workers.value.find((w) => w.id === snap.id) || snap;
+});
 
 function openDomainsTab(subTab: 'dns' | 'certs' = 'dns') {
   activeDomainsSubTab.value = subTab;
@@ -354,6 +359,7 @@ const selectedWorkerIndex = computed(() =>
 const isHostDetailMode = computed(
   () => activeMainTab.value === 'hosts' && hostDetailOpen.value && Boolean(selectedWorker.value),
 );
+const isAgentStreamConnected = computed(() => liveEnabled.value && sseStatus.value === 'connected');
 
 function handleMainTabClick(tabId: (typeof mainTabs.value)[number]['id']) {
   if (tabId === 'hosts' && activeMainTab.value === 'hosts' && hostDetailOpen.value) {
@@ -638,6 +644,25 @@ async function openUserSubscription(user: UserSpec) {
   }
 }
 
+const pendingWorkerCommands = new Map<string, { id: string; workerName: string; actionLabel: string }>();
+
+watch(workers, (list) => {
+  if (pendingWorkerCommands.size === 0) return;
+  for (const wk of list) {
+    const pending = pendingWorkerCommands.get(wk.id);
+    if (!pending || wk.lastCommandResult?.id !== pending.id) continue;
+    pendingWorkerCommands.delete(wk.id);
+    if (!wk.lastCommandResult.ok) {
+      setFlash(
+        wk.lastCommandResult.message ||
+          `${pending.workerName}: ${pending.actionLabel} - ${t('agents.hub.commandFailed')}`,
+        true,
+      );
+    }
+    void refreshHealthOnly();
+  }
+});
+
 async function sendWorkerCommand(
   wk: WorkerInfo,
   action: WorkerCommandAction,
@@ -646,7 +671,7 @@ async function sendWorkerCommand(
 ) {
   commandBusyWorker.value = wk.id;
   try {
-    const res = await sendAgentWorkerCommand<{ success: boolean; error?: string }>(wk.id, {
+    const res = await sendAgentWorkerCommand<{ success: boolean; error?: string; command?: { id?: string } }>(wk.id, {
       action,
       proxyPrefix: useMasterProxy ? undefined : proxyPrefix.trim() || undefined,
       useMasterProxy: useMasterProxy || undefined,
@@ -665,6 +690,9 @@ async function sendWorkerCommand(
       run_netdiag: t('agents.hub.cmdRunNetdiag'),
     };
     const label = labelMap[action];
+    if (res.command?.id) {
+      pendingWorkerCommands.set(wk.id, { id: res.command.id, workerName: wk.name, actionLabel: label });
+    }
     setFlash(t('agents.hub.commandDispatched', { name: wk.name, action: label }));
     if (
       action === 'upgrade_xray' ||
@@ -674,7 +702,9 @@ async function sendWorkerCommand(
     ) {
       upgradeModalOpen.value = false;
     }
-    scheduleDelayedRefresh(2500);
+    if (!isAgentStreamConnected.value) {
+      scheduleDelayedRefresh(2500);
+    }
   } catch (err) {
     setFlash(err instanceof Error ? err.message : String(err), true);
   } finally {
@@ -709,7 +739,9 @@ async function handleReconnectWorker(wk: WorkerInfo) {
       return;
     }
     setFlash(t('agents.hub.reconnectDispatched', { name: wk.name }));
-    scheduleDelayedRefresh(1200);
+    if (!isAgentStreamConnected.value) {
+      scheduleDelayedRefresh(1200);
+    }
   } catch (err) {
     setFlash(err instanceof Error ? err.message : String(err), true);
   } finally {
@@ -835,6 +867,7 @@ onUnmounted(() => {
   cancelModalPrefetch();
   bootAbortController?.abort();
   bootAbortController = null;
+  pendingWorkerCommands.clear();
   cleanupPendingDataTasks();
   unregisterStreamListener?.();
   unregisterStreamListener = null;
@@ -1193,7 +1226,7 @@ onUnmounted(() => {
           "
           @netdiag="
             (wk) => {
-              netdiagTargetWorker = wk;
+              netdiagTargetWorkerSnapshot = wk;
               netdiagModalOpen = true;
             }
           "
@@ -1252,7 +1285,7 @@ onUnmounted(() => {
                 logsModalOpen = true;
               "
               @netdiag="
-                netdiagTargetWorker = selectedWorker;
+                netdiagTargetWorkerSnapshot = selectedWorker;
                 netdiagModalOpen = true;
               "
               @preview="
@@ -1389,6 +1422,7 @@ onUnmounted(() => {
           ref="domainsTabRef"
           v-model:sub-tab="activeDomainsSubTab"
           :hide-ip="hidePublicIp"
+          :live-connected="isAgentStreamConnected"
           :pending-quick-bind-request="pendingQuickBindRequest"
           :workers="workers"
           @flash="setFlash"
@@ -1545,6 +1579,7 @@ onUnmounted(() => {
     <NetDiagModal
       v-if="lazyModals.netdiag"
       v-model:show="netdiagModalOpen"
+      :live-connected="isAgentStreamConnected"
       :worker="netdiagTargetWorker"
       @flash="setFlash"
     />

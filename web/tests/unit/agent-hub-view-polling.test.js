@@ -93,7 +93,7 @@ const TabsTriggerStub = {
 
 const HostSidebarStub = {
   props: ['workers', 'selectedWorkerId', 'hideIp', 'loading', 'commandBusyWorker'],
-  emits: ['select', 'onboard', 'toggle-hide-ip', 'update:ordered-ids'],
+  emits: ['select', 'onboard', 'toggle-hide-ip', 'update:ordered-ids', 'restart', 'reconnect'],
   template: '<div data-testid="host-sidebar-stub" />',
 };
 
@@ -504,5 +504,96 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     expect(useAgentStore().resourcesDirty).toBe(false);
 
     wrapper3.unmount();
+  });
+
+  it('WS 已连接时下发命令/重连不触发延迟轮询，收到失败命令回执即时告警；WS 暂停时保留延迟兜底刷新', async () => {
+    requestMock.mockImplementation((url, options) => {
+      if (url === '/api/agent/workers/w-1/command') {
+        return Promise.resolve({
+          success: true,
+          command: { id: 'cmd-restart-1', action: 'restart_xray' },
+        });
+      }
+      if (url === '/api/agent/workers/w-1/reconnect') {
+        return Promise.resolve({ success: true });
+      }
+      return defaultRequestRouter(url, options);
+    });
+
+    const wrapper = mountAgentHub();
+    await flushPromises();
+
+    const ws = FakeWebSocket.instances[0];
+    ws.emit('ready', {
+      seq: 1,
+      workersOnline: 1,
+      workersTotal: 1,
+      workers: [{ id: 'w-1', name: 'Node-1', publicHost: '1.1.1.1', online: true, wsConnected: true }],
+    });
+    await flushPromises();
+
+    // 1. WS 在线时下发 restart 命令与重连：不触发 1.2s / 2.5s 盲等 /api/agent/workers 轮询
+    requestMock.mockClear();
+    showToastMock.mockClear();
+
+    await wrapper
+      .findComponent(HostSidebarStub)
+      .vm.$emit('restart', { id: 'w-1', name: 'Node-1', publicHost: '1.1.1.1', online: true }, 'restart_xray');
+    await flushPromises();
+    await wrapper
+      .findComponent(HostSidebarStub)
+      .vm.$emit('reconnect', { id: 'w-1', name: 'Node-1', publicHost: '1.1.1.1', online: true });
+    await flushPromises();
+
+    await vi.advanceTimersByTimeAsync(3000);
+    await flushPromises();
+    expect(requestMock.mock.calls.map(([url]) => url)).not.toContain('/api/agent/workers');
+    expect(requestMock.mock.calls.map(([url]) => url)).not.toContain('/api/agent/health');
+
+    // 2. WS 推送匹配 command.id 的失败回执：立即弹出错误提示并刷新 health
+    ws.emit('update', {
+      seq: 2,
+      workersOnline: 1,
+      workersTotal: 1,
+      resourcesChanged: false,
+      workers: [
+        {
+          id: 'w-1',
+          name: 'Node-1',
+          publicHost: '1.1.1.1',
+          online: true,
+          wsConnected: true,
+          lastCommandResult: {
+            id: 'cmd-restart-1',
+            action: 'restart_xray',
+            ok: false,
+            message: 'xray config invalid',
+            finishedAt: '2026-12-14T10:00:00Z',
+          },
+        },
+      ],
+    });
+    await flushPromises();
+    expect(showToastMock).toHaveBeenCalledWith('xray config invalid', 'error');
+    expect(requestMock.mock.calls.map(([url]) => url)).toContain('/api/agent/health');
+
+    // 3. 暂停 WS 后下发命令：应保留 2.5s 延迟兜底刷新
+    await wrapper.find('[data-testid="agent-hub-live-toggle"]').trigger('click');
+    await nextTick();
+    requestMock.mockClear();
+
+    await wrapper
+      .findComponent(HostSidebarStub)
+      .vm.$emit('restart', { id: 'w-1', name: 'Node-1', publicHost: '1.1.1.1', online: true }, 'restart_xray');
+    await flushPromises();
+    expect(requestMock.mock.calls.map(([url]) => url)).not.toContain('/api/agent/workers');
+
+    await vi.advanceTimersByTimeAsync(2500);
+    await flushPromises();
+    expect(requestMock.mock.calls.map(([url]) => url)).toEqual(
+      expect.arrayContaining(['/api/agent/workers', '/api/agent/health']),
+    );
+
+    wrapper.unmount();
   });
 });

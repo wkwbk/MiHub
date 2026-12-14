@@ -8,10 +8,16 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Button } from '@/components/ui/button/index.js';
 import type { NetDiagHistoryPoint, NetDiagReport, TrafficBucket, WorkerInfo } from '../types.js';
 
-const props = defineProps<{
-  show: boolean;
-  worker: WorkerInfo | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    show: boolean;
+    worker: WorkerInfo | null;
+    liveConnected?: boolean;
+  }>(),
+  {
+    liveConnected: false,
+  },
+);
 
 const emit = defineEmits<{
   'update:show': [value: boolean];
@@ -26,6 +32,8 @@ const latest = ref<NetDiagReport | null>(null);
 const history = ref<NetDiagHistoryPoint[]>([]);
 const trafficHistory = ref<TrafficBucket[]>([]);
 const expandedCarrier = ref<Record<string, boolean>>({});
+const pendingCommandId = ref('');
+const baselineTestedAt = ref('');
 let fetchSeq = 0;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -74,19 +82,26 @@ async function triggerNetDiag() {
   if (!props.worker || runningTest.value) return;
   runningTest.value = true;
   try {
-    const res = await sendAgentWorkerCommand<{ success: boolean; error?: string }>(props.worker.id, {
-      action: 'run_netdiag',
-    });
+    const res = await sendAgentWorkerCommand<{ success: boolean; error?: string; command?: { id?: string } }>(
+      props.worker.id,
+      {
+        action: 'run_netdiag',
+      },
+    );
     if (!res.success) {
       emit('flash', res.error || t('agents.modals.netdiag.triggerFailed'), true);
       return;
     }
+    baselineTestedAt.value = latest.value?.testedAt || props.worker?.netDiag?.testedAt || '';
+    pendingCommandId.value = res.command?.id || '';
     emit('flash', t('agents.modals.netdiag.triggerSent', { name: props.worker.name }));
     clearRefreshTimer();
-    refreshTimer = setTimeout(() => {
-      refreshTimer = null;
-      if (props.show) void fetchNetDiag();
-    }, 6500);
+    if (!props.liveConnected) {
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        if (props.show) void fetchNetDiag();
+      }, 6500);
+    }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
   } finally {
@@ -95,8 +110,41 @@ async function triggerNetDiag() {
 }
 
 watch(
+  () => [
+    props.worker?.id,
+    props.worker?.netDiag?.testedAt,
+    props.worker?.lastCommandResult?.id,
+    props.worker?.lastCommandResult?.finishedAt,
+  ] as const,
+  ([workerId, testedAt, cmdId]) => {
+    if (!props.show || !workerId) return;
+    if (testedAt && props.worker?.netDiag && testedAt !== latest.value?.testedAt) {
+      const isNewerThanBaseline = !baselineTestedAt.value || testedAt !== baselineTestedAt.value;
+      if (isNewerThanBaseline) {
+        latest.value = props.worker.netDiag;
+        baselineTestedAt.value = testedAt;
+        pendingCommandId.value = '';
+        clearRefreshTimer();
+        void fetchNetDiag();
+        return;
+      }
+    }
+    if (pendingCommandId.value && cmdId === pendingCommandId.value && props.worker?.lastCommandResult) {
+      const cmdRes = props.worker.lastCommandResult;
+      pendingCommandId.value = '';
+      clearRefreshTimer();
+      if (!cmdRes.ok) {
+        emit('flash', cmdRes.message || t('agents.modals.netdiag.triggerFailed'), true);
+      }
+    }
+  },
+);
+
+watch(
   () => [props.show, props.worker?.id] as const,
   ([open, workerId]) => {
+    pendingCommandId.value = '';
+    baselineTestedAt.value = '';
     if (open && workerId) {
       expandedCarrier.value = {};
       latest.value = null;
