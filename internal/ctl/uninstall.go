@@ -7,21 +7,12 @@ import (
 	"github.com/wkwbk/MiHub/internal/workerinstall"
 )
 
-// ValidateSafePurgePath verifies that rawPath is an absolute non-system path safe for recursive deletion.
-func ValidateSafePurgePath(rawPath, label string) (string, error) {
-	return workerinstall.ValidateSafePurgePath(rawPath, label)
-}
-
-func removeGlob(pattern string) {
-	workerinstall.RemoveGlob(pattern)
-}
-
 func (a *App) removeServiceUnit(name, binPath string) {
 	_, _ = a.Runner.CombinedOutput("systemctl", "stop", name+".service")
 	_, _ = a.Runner.CombinedOutput("systemctl", "disable", "--quiet", name+".service")
 	_ = os.Remove(filepath.Join(a.Cfg.SystemdDir, name+".service"))
 	_ = os.Remove(binPath)
-	removeGlob(binPath + ".new.*")
+	workerinstall.RemoveGlob(binPath + ".new.*")
 }
 
 func (a *App) cmdUninstall(args []string) error {
@@ -41,9 +32,9 @@ func (a *App) cmdUninstall(args []string) error {
 
 	if opts.Target == "worker" || opts.Target == "all" {
 		a.removeServiceUnit("mihub-worker", a.Cfg.WorkerBin)
-		removeGlob(filepath.Join(a.Cfg.WorkerEtcDir, "worker.env.tmp.*"))
+		workerinstall.RemoveGlob(filepath.Join(a.Cfg.WorkerEtcDir, "worker.env.tmp.*"))
 		if opts.Purge {
-			canonicalWorkerDir, pErr := ValidateSafePurgePath(a.Cfg.WorkerEtcDir, "Worker 配置目录")
+			canonicalWorkerDir, pErr := workerinstall.ValidateSafePurgePath(a.Cfg.WorkerEtcDir, "Worker 配置目录")
 			if pErr != nil {
 				return pErr
 			}
@@ -60,7 +51,7 @@ func (a *App) cmdUninstall(args []string) error {
 			a.logWarn("摘除 Caddy 配置时发生异常，已保留原配置，请手动检查 %s: %v", a.Cfg.Caddyfile, cErr)
 		}
 		if opts.Purge {
-			canonicalDataDir, pErr := ValidateSafePurgePath(dataDir, "Master 数据目录")
+			canonicalDataDir, pErr := workerinstall.ValidateSafePurgePath(dataDir, "Master 数据目录")
 			if pErr != nil {
 				return pErr
 			}
@@ -80,7 +71,7 @@ func (a *App) cmdUninstall(args []string) error {
 
 	if !a.IsMasterInstalled() && !a.IsWorkerInstalled() {
 		if opts.Purge {
-			canonicalCLIDir, pErr := ValidateSafePurgePath(a.Cfg.CLIDir, "CLI 配置目录")
+			canonicalCLIDir, pErr := workerinstall.ValidateSafePurgePath(a.Cfg.CLIDir, "CLI 配置目录")
 			if pErr != nil {
 				return pErr
 			}
@@ -89,8 +80,8 @@ func (a *App) cmdUninstall(args []string) error {
 			}
 			a.logOK("已清理配置目录 %s。", a.Cfg.CLIDir)
 		}
-		removeGlob(a.Cfg.CLIBin + ".new.*")
-		removeGlob(a.Cfg.MasterBin + ".new.*")
+		workerinstall.RemoveGlob(a.Cfg.CLIBin + ".new.*")
+		workerinstall.RemoveGlob(a.Cfg.MasterBin + ".new.*")
 		_ = os.Remove(a.Cfg.MasterBin)
 		_ = os.Remove(a.Cfg.CLIBin)
 		a.logOK("卸载流程完成。")

@@ -443,6 +443,7 @@ func (s *MasterServer) handleCloudflareDNSUpsert(w http.ResponseWriter, r *http.
 					s.dirtyWorkers[wid] = true
 				}
 				workerUpdated = true
+				s.markDirtyTablesLocked(tableWorkers)
 				if !s.persistOrAbortLocked(w, r) {
 					return
 				}

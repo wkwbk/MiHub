@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/wkwbk/MiHub/internal/workerinstall"
 )
 
 func TestConfigPersistenceAndEnvPrecedence(t *testing.T) {
@@ -83,7 +85,7 @@ func TestSystemdUnitRenderingAndReadback(t *testing.T) {
 		t.Fatalf("ResolveMasterDataDir() = %q, want /srv/mihub-data", got)
 	}
 
-	workerUnit := RenderWorkerServiceUnit(cfg.WorkerEtcDir, cfg.WorkerBin)
+	workerUnit := workerinstall.RenderWorkerServiceUnit(cfg.WorkerEtcDir, cfg.WorkerBin, false)
 	if !strings.Contains(workerUnit, "EnvironmentFile="+cfg.WorkerEtcDir+"/worker.env") {
 		t.Fatalf("worker unit missing EnvironmentFile:\n%s", workerUnit)
 	}
@@ -98,19 +100,19 @@ func TestSystemdUnitRenderingAndReadback(t *testing.T) {
 		GitHubProxy: "",
 		DryRun:      true,
 	})
-	if err := WriteWorkerEnvAtomic(cfg.WorkerEtcDir, workerEnv); err != nil {
+	if err := workerinstall.WriteWorkerEnvAtomic(cfg.WorkerEtcDir, workerEnv); err != nil {
 		t.Fatalf("WriteWorkerEnvAtomic failed: %v", err)
 	}
-	if got := ReadEnvValue(cfg.WorkerEnvPath(), "MIHUB_WORKER_ID"); got != "worker-jp-01-abcdef" {
+	if got := workerinstall.ReadEnvValue(cfg.WorkerEnvPath(), "MIHUB_WORKER_ID"); got != "worker-jp-01-abcdef" {
 		t.Fatalf("ReadEnvValue(MIHUB_WORKER_ID) = %q", got)
 	}
-	if got := ReadEnvValue(cfg.WorkerEnvPath(), "MIHUB_WORKER_DRY_RUN"); got != "true" {
+	if got := workerinstall.ReadEnvValue(cfg.WorkerEnvPath(), "MIHUB_WORKER_DRY_RUN"); got != "true" {
 		t.Fatalf("ReadEnvValue(MIHUB_WORKER_DRY_RUN) = %q", got)
 	}
 
-	id1 := buildDefaultWorkerIDWithMachineID("Tokyo Node 01!", "host1", "1.2.3.4", "mach-1")
-	id2 := buildDefaultWorkerIDWithMachineID("Tokyo Node 01!", "host1", "1.2.3.4", "mach-1")
-	id3 := buildDefaultWorkerIDWithMachineID("Tokyo Node 01!", "host1", "1.2.3.4", "mach-2")
+	id1 := workerinstall.BuildDefaultWorkerIDWithMachineID("Tokyo Node 01!", "host1", "1.2.3.4", "mach-1")
+	id2 := workerinstall.BuildDefaultWorkerIDWithMachineID("Tokyo Node 01!", "host1", "1.2.3.4", "mach-1")
+	id3 := workerinstall.BuildDefaultWorkerIDWithMachineID("Tokyo Node 01!", "host1", "1.2.3.4", "mach-2")
 	if id1 != id2 {
 		t.Fatalf("expected deterministic worker ID, got %q != %q", id1, id2)
 	}

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
@@ -47,13 +47,13 @@ func testWorkerHeartbeatSnapshot(t *testing.T, srv *MasterServer, req protocol.W
 	snap := srv.buildWorkerHeartbeatSnapshotNoCertIOLocked(req.ID, req.AppliedVersion, now)
 	var cmds []protocol.WorkerCommand
 	var pendingCertDomains []string
-	var certMgr *certmgr.Manager
+	var certStore *certstore.Store
 	if !snap.needsUpdate {
-		cmds, pendingCertDomains, certMgr, _ = srv.takeWorkerCommandsAndPendingCertsLocked(req.ID)
+		cmds, pendingCertDomains, certStore, _ = srv.takeWorkerCommandsAndPendingCertsLocked(req.ID)
 	}
 	wantLogs := srv.workerLogsWantedUntil != nil && now.Before(srv.workerLogsWantedUntil[req.ID])
 	srv.mu.Unlock()
-	cmds = hydratePendingCertCommands(req.ID, certMgr, cmds, pendingCertDomains)
+	cmds = hydratePendingCertCommands(req.ID, certStore, cmds, pendingCertDomains)
 
 	var renderedConfig, renderedSingboxConfig string
 	var portHoppingRules []protocol.PortHopRule

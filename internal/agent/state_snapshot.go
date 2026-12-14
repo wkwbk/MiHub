@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
@@ -287,15 +287,9 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	}
 	s.refreshAllSnapshotsLocked(time.Now().UnixMilli())
 	var staleDialCancels []context.CancelFunc
-	var staleSessions []*workerSession
 	for wid := range s.activeSnapshot {
 		if _, exists := s.state.Workers[wid]; !exists {
 			delete(s.activeSnapshot, wid)
-		}
-	}
-	for wid := range s.workerEverWS {
-		if _, exists := s.state.Workers[wid]; !exists {
-			delete(s.workerEverWS, wid)
 		}
 	}
 	for wid := range s.workerLogs {
@@ -348,22 +342,11 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 			delete(s.metricsHistory, wid)
 		}
 	}
-	for wid, cancel := range s.dialCancels {
-		if _, exists := s.state.Workers[wid]; !exists {
-			if cancel != nil {
-				staleDialCancels = append(staleDialCancels, cancel)
-			}
-			delete(s.dialCancels, wid)
-			delete(s.dialWake, wid)
-		}
-	}
-	for wid := range s.sessions {
-		if _, exists := s.state.Workers[wid]; !exists {
-			if sess := s.closeWorkerSessionLocked(wid); sess != nil {
-				staleSessions = append(staleSessions, sess)
-			}
-		}
-	}
+	hubCancels, staleSessions := s.hub.pruneMissing(func(wid string) bool {
+		_, exists := s.state.Workers[wid]
+		return exists
+	})
+	staleDialCancels = append(staleDialCancels, hubCancels...)
 	for k := range s.outboundTests {
 		if rest, ok := strings.CutPrefix(k, "worker:"); ok {
 			wid, _, hasColon := strings.Cut(rest, ":")
@@ -379,6 +362,7 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 			delete(s.ipLimitStrikes, uid)
 		}
 	}
+	s.markDirtyTablesLocked(tableAll)
 	if err := s.saveStateLocked(); err != nil {
 		s.mu.Unlock()
 		return nil, err
@@ -459,6 +443,7 @@ func (s *MasterServer) addPendingCertSyncDomainLocked(workerID, domain string) {
 	next := append(existing, dom)
 	slices.Sort(next)
 	s.pendingCertSyncDomains[workerID] = next
+	s.markDirtyTablesLocked(tableKVConfig)
 }
 
 // WorkerSummarySnapshot is a lightweight status summary of an Agent Worker for Telegram/API diagnostics.
@@ -652,7 +637,7 @@ func (s *MasterServer) ExecuteWorkerCommandSync(ctx context.Context, workerID st
 
 	s.mu.Lock()
 	wk := s.state.Workers[workerID]
-	sess := s.sessions[workerID]
+	sess := s.hub.getSession(workerID)
 	if wk == nil || sess == nil {
 		s.mu.Unlock()
 		return protocol.CommandResult{}, fmt.Errorf("worker %s is not connected via WebSocket", workerID)
@@ -726,11 +711,14 @@ func (s *MasterServer) enqueuePendingCommandLocked(workerID string, cmd protocol
 	return len(queue)
 }
 
-func (s *MasterServer) takeWorkerCommandsAndPendingCertsLocked(workerID string) ([]protocol.WorkerCommand, []string, *certmgr.Manager, bool) {
+func (s *MasterServer) takeWorkerCommandsAndPendingCertsLocked(workerID string) ([]protocol.WorkerCommand, []string, *certstore.Store, bool) {
 	cmds := append([]protocol.WorkerCommand(nil), s.pendingCommands[workerID]...)
 	delete(s.pendingCommands, workerID)
 	persistedDomains := append([]string(nil), s.pendingCertSyncDomains[workerID]...)
 	delete(s.pendingCertSyncDomains, workerID)
+	if len(persistedDomains) > 0 {
+		s.markDirtyTablesLocked(tableKVConfig)
+	}
 
 	hadSyncCert := len(persistedDomains) > 0
 	for _, c := range cmds {
@@ -739,11 +727,11 @@ func (s *MasterServer) takeWorkerCommandsAndPendingCertsLocked(workerID string) 
 			break
 		}
 	}
-	return cmds, persistedDomains, s.certMgr, hadSyncCert
+	return cmds, persistedDomains, s.certStore, hadSyncCert
 }
 
-func hydratePendingCertCommands(workerID string, certMgr *certmgr.Manager, cmds []protocol.WorkerCommand, persistedDomains []string) []protocol.WorkerCommand {
-	if certMgr == nil || len(persistedDomains) == 0 {
+func hydratePendingCertCommands(workerID string, certStore *certstore.Store, cmds []protocol.WorkerCommand, persistedDomains []string) []protocol.WorkerCommand {
+	if certStore == nil || len(persistedDomains) == 0 {
 		return cmds
 	}
 	seenSync := make(map[string]struct{}, len(cmds))
@@ -762,7 +750,7 @@ func hydratePendingCertCommands(workerID string, certMgr *certmgr.Manager, cmds 
 		if _, ok := seenSync[dom]; ok {
 			continue
 		}
-		certPEM, keyPEM, err := certMgr.ReadCertPEM(dom)
+		certPEM, keyPEM, err := certStore.ReadCertPEM(dom)
 		if err != nil {
 			continue
 		}

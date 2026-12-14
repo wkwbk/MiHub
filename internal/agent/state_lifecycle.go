@@ -199,6 +199,7 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 		s.activeSnapshot[workerID] = sig
 	}
 	if changed {
+		s.markDirtyTablesLocked(tableInbounds | tableUsers | tableWorkerState)
 		if err := s.saveStateLocked(); err != nil {
 			log.Printf("[master] warn: lifecycle save state failed: %v", err)
 		}
@@ -215,16 +216,13 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 	return changed
 }
 
-// launchBackgroundTaskLocked tracks a detached task under s.bgWG bound to s.sessionCtx.
+// launchBackgroundTaskLocked tracks a detached task under s.bgWG bound to s.hub.context().
 // Callers MUST hold s.mu.Lock() or s.mu.RLock() so s.closed and s.bgWG.Add(1) synchronize with Close().
 func (s *MasterServer) launchBackgroundTaskLocked(timeout time.Duration, fn func(ctx context.Context)) bool {
 	if s.closed || fn == nil {
 		return false
 	}
-	parent := s.sessionCtx
-	if parent == nil {
-		parent = context.Background()
-	}
+	parent := s.hub.context()
 	s.bgWG.Add(1)
 	go func() {
 		defer s.bgWG.Done()
@@ -312,32 +310,11 @@ func (s *MasterServer) Close() error {
 		s.StopPanelEvents()
 		s.mu.Lock()
 		s.closed = true
-		sessCancel := s.sessionCancel
-		s.sessionCancel = nil
 		watcherCancel := s.watcherCancel
 		s.watcherCancel = nil
-		activeSessions := make([]*workerSession, 0, len(s.sessions))
-		for _, sess := range s.sessions {
-			if sess != nil {
-				activeSessions = append(activeSessions, sess)
-			}
-		}
-		for id, dc := range s.dialCancels {
-			if dc != nil {
-				dc()
-			}
-			delete(s.dialCancels, id)
-		}
-		clear(s.dialWake)
 		s.mu.Unlock()
 
-		if sessCancel != nil {
-			sessCancel()
-		}
-		for _, sess := range activeSessions {
-			sess.closeNow()
-		}
-		s.sessionWG.Wait()
+		s.hub.closeAll()
 
 		if watcherCancel != nil {
 			watcherCancel()

@@ -148,6 +148,7 @@ func (s *MasterServer) syncWorkerDDNS(ctx context.Context, workerID string, forc
 		if s.dirtyWorkers != nil {
 			s.dirtyWorkers[workerID] = true
 		}
+		s.markDirtyTablesLocked(tableWorkers)
 		_ = s.saveStateLocked()
 	}
 	s.mu.Unlock()
@@ -166,6 +167,7 @@ func (s *MasterServer) recordWorkerDDNSError(workerID, errMsg string) {
 		if s.dirtyWorkers != nil {
 			s.dirtyWorkers[workerID] = true
 		}
+		s.markDirtyTablesLocked(tableWorkers)
 		_ = s.saveStateLocked()
 	}
 	s.mu.Unlock()
@@ -256,6 +258,7 @@ func (s *MasterServer) handleWorkerDDNS(w http.ResponseWriter, r *http.Request, 
 		if s.dirtyWorkers != nil {
 			s.dirtyWorkers[workerID] = true
 		}
+		s.markDirtyTablesLocked(tableWorkers)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}

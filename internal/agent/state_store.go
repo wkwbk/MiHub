@@ -19,6 +19,23 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
+const (
+	tableWorkers uint32 = 1 << iota
+	tableInbounds
+	tableUsers
+	tableHosts
+	tableGlobalOutbounds
+	tableRoutingProfiles
+	tableBalancers
+	tableWorkerState
+	tableDNSProviders
+	tableManagedCerts
+	tableKVConfig
+	tableTrafficHistory
+	tableNetDiagHistory
+	tableAll uint32 = (1 << 13) - 1
+)
+
 func boolToInt(v bool) int {
 	if v {
 		return 1
@@ -31,6 +48,28 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		return nil
 	}
 	r := s.store.Reader
+
+	defNotify := notify.DefaultConfig()
+	nextState := persistedState{
+		Workers:               make(map[string]*protocol.WorkerInfo),
+		Inbounds:              make(map[string]*protocol.InboundSpec),
+		Users:                 make(map[string]*protocol.UserSpec),
+		Hosts:                 make(map[string]*protocol.HostOverrideSpec),
+		GlobalOutbounds:       make(map[string]*protocol.GlobalOutboundSpec),
+		RoutingProfiles:       make(map[string]*protocol.RoutingProfileSpec),
+		Balancers:             make(map[string]*protocol.BalancerSpec),
+		WorkerDefaultOutbound: make(map[string]string),
+		Versions:              make(map[string]int64),
+		Outbounds:             make(map[string][]protocol.OutboundSpec),
+		Rules:                 make(map[string][]protocol.RoutingRuleSpec),
+		DNSProviders:          make(map[string]*dnsProviderRecord),
+		ManagedCerts:          make(map[string]*managedCertRecord),
+		Notify:                &defNotify,
+		RevokedWorkers:        make(map[string]int64),
+		TrafficHistory:        make(map[string][]protocol.TrafficBucket),
+		NetDiagHistory:        make(map[string][]protocol.NetDiagHistoryPoint),
+	}
+	nextPendingCerts := make(map[string][]string)
 
 	digests := make(map[string]map[string]string, 13)
 	setDigest := func(table, key, d string) {
@@ -47,8 +86,8 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
-		item.WSConnected = false
-		s.state.Workers[id] = &item
+		item.WSConnected = s.hub != nil && s.hub.hasSession(id)
+		nextState.Workers[id] = &item
 		setDigest("agent_workers", id, digestWorkerRow(item.Name, item.Region, item.PublicHost, boolToInt(item.Online), workerLastSeenStr(item.LastSeen), string(raw)))
 		return nil
 	}); err != nil {
@@ -60,7 +99,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
-		s.state.Inbounds[id] = &item
+		nextState.Inbounds[id] = &item
 		setDigest("agent_inbounds", id, digestInboundRow(item.WorkerID, item.Protocol, item.Port, boolToInt(item.Enabled), string(raw)))
 		return nil
 	}); err != nil {
@@ -72,7 +111,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
-		s.state.Users[id] = &item
+		nextState.Users[id] = &item
 		setDigest("agent_users", id, digestFlagJSONRow(boolToInt(item.Enable), string(raw)))
 		return nil
 	}); err != nil {
@@ -84,7 +123,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
-		s.state.Hosts[id] = &item
+		nextState.Hosts[id] = &item
 		setDigest("agent_hosts", id, digestFlagJSONRow(boolToInt(item.Enabled), string(raw)))
 		return nil
 	}); err != nil {
@@ -96,7 +135,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
-		s.state.GlobalOutbounds[id] = &item
+		nextState.GlobalOutbounds[id] = &item
 		setDigest("agent_global_outbounds", id, digestFlagJSONRow(boolToInt(item.Enabled), string(raw)))
 		return nil
 	}); err != nil {
@@ -108,7 +147,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
-		s.state.RoutingProfiles[id] = &item
+		nextState.RoutingProfiles[id] = &item
 		setDigest("agent_routing_profiles", id, digestFlagJSONRow(boolToInt(item.Enabled), string(raw)))
 		return nil
 	}); err != nil {
@@ -120,7 +159,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
-		s.state.Balancers[id] = &item
+		nextState.Balancers[id] = &item
 		setDigest("agent_balancers", id, digestFlagJSONRow(boolToInt(item.Enabled), string(raw)))
 		return nil
 	}); err != nil {
@@ -140,18 +179,18 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 			return err
 		}
 		if ver > 0 {
-			s.state.Versions[wid] = ver
+			nextState.Versions[wid] = ver
 		}
 		if defOut != "" {
-			s.state.WorkerDefaultOutbound[wid] = defOut
+			nextState.WorkerDefaultOutbound[wid] = defOut
 		}
 		var outbounds []protocol.OutboundSpec
 		if err := json.Unmarshal([]byte(outJSON), &outbounds); err == nil && len(outbounds) > 0 {
-			s.state.Outbounds[wid] = outbounds
+			nextState.Outbounds[wid] = outbounds
 		}
 		var rules []protocol.RoutingRuleSpec
 		if err := json.Unmarshal([]byte(rulesJSON), &rules); err == nil && len(rules) > 0 {
-			s.state.Rules[wid] = rules
+			nextState.Rules[wid] = rules
 		}
 		setDigest("agent_worker_state", wid, digestWorkerStateRow(ver, defOut, outJSON, rulesJSON))
 	}
@@ -178,7 +217,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		if pType == "" {
 			pType = dnsProviderTypeCloudflare
 		}
-		s.state.DNSProviders[id] = &dnsProviderRecord{
+		nextState.DNSProviders[id] = &dnsProviderRecord{
 			ID:        id,
 			Name:      name,
 			Type:      pType,
@@ -212,7 +251,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		var domains []string
 		_ = json.Unmarshal([]byte(sanJSON), &domains)
 		autoRenewVal := autoRenewInt != 0
-		s.state.ManagedCerts[domain] = &managedCertRecord{
+		nextState.ManagedCerts[domain] = &managedCertRecord{
 			Domain:             domain,
 			Domains:            domains,
 			Email:              email,
@@ -247,31 +286,31 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		case "observatory":
 			var obs protocol.ObservatoryConfig
 			if err := json.Unmarshal([]byte(v), &obs); err == nil {
-				s.state.Observatory = &obs
+				nextState.Observatory = &obs
 				setDigest("agent_kv_config", k, digestString(v))
 			}
 		case "notify":
 			var nf notify.Config
 			if err := json.Unmarshal([]byte(v), &nf); err == nil {
-				s.state.Notify = &nf
+				nextState.Notify = &nf
 				setDigest("agent_kv_config", k, digestString(v))
 			}
 		case "revoked_workers":
 			var revoked map[string]int64
 			if err := json.Unmarshal([]byte(v), &revoked); err == nil && revoked != nil {
-				s.state.RevokedWorkers = revoked
+				nextState.RevokedWorkers = revoked
 				setDigest("agent_kv_config", k, digestString(v))
 			}
 		case "pending_cert_syncs":
 			var pending map[string][]string
 			if err := json.Unmarshal([]byte(v), &pending); err == nil && pending != nil {
-				s.pendingCertSyncDomains = pending
+				nextPendingCerts = pending
 				setDigest("agent_kv_config", k, digestString(v))
 			}
 		case "worker_groups":
 			var groups []string
 			if err := json.Unmarshal([]byte(v), &groups); err == nil {
-				s.state.WorkerGroups = normalizeWorkerGroups(groups)
+				nextState.WorkerGroups = normalizeWorkerGroups(groups)
 				setDigest("agent_kv_config", k, digestString(v))
 			}
 		}
@@ -294,7 +333,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 			thRows.Close()
 			return err
 		}
-		s.state.TrafficHistory[wid] = append(s.state.TrafficHistory[wid], protocol.TrafficBucket{
+		nextState.TrafficHistory[wid] = append(nextState.TrafficHistory[wid], protocol.TrafficBucket{
 			Hour: hour,
 			Up:   up,
 			Down: down,
@@ -305,8 +344,8 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		return err
 	}
 	thRows.Close()
-	trafficBuckets := make(map[string]map[string]protocol.TrafficCounter, len(s.state.TrafficHistory))
-	for wid, buckets := range s.state.TrafficHistory {
+	trafficBuckets := make(map[string]map[string]protocol.TrafficCounter, len(nextState.TrafficHistory))
+	for wid, buckets := range nextState.TrafficHistory {
 		setDigest("agent_traffic_history", wid, digestTrafficHistory(buckets))
 		bm := make(map[string]protocol.TrafficCounter, len(buckets))
 		for _, b := range buckets {
@@ -328,7 +367,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		}
 		var pt protocol.NetDiagHistoryPoint
 		if err := json.Unmarshal([]byte(dataJSON), &pt); err == nil {
-			s.state.NetDiagHistory[wid] = append(s.state.NetDiagHistory[wid], pt)
+			nextState.NetDiagHistory[wid] = append(nextState.NetDiagHistory[wid], pt)
 		}
 	}
 	if err := nhRows.Err(); err != nil {
@@ -336,9 +375,12 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		return err
 	}
 	nhRows.Close()
-	for wid, pts := range s.state.NetDiagHistory {
+	for wid, pts := range nextState.NetDiagHistory {
 		setDigest("agent_netdiag_history", wid, digestNetDiagPoints(pts))
 	}
+
+	s.state = nextState
+	s.pendingCertSyncDomains = nextPendingCerts
 
 	s.persistMu.Lock()
 	s.persistedDigests = digests
@@ -374,6 +416,7 @@ func (s *MasterServer) loadState() {
 	}
 
 	if s.ensureDefaultDNSProviderLocked() {
+		s.markDirtyTablesLocked(tableDNSProviders | tableKVConfig)
 		if err := s.saveStateLocked(); err != nil {
 			log.Printf("[master] warn: persist default DNS provider failed: %v", err)
 		}
@@ -386,7 +429,7 @@ func (s *MasterServer) loadState() {
 	}
 }
 
-func (s *MasterServer) clearDirtyMapsLocked() {
+func (s *MasterServer) clearIncrementalDirtyMapsLocked() {
 	if s.dirtyWorkers != nil {
 		clear(s.dirtyWorkers)
 	}
@@ -404,12 +447,43 @@ func (s *MasterServer) clearDirtyMapsLocked() {
 	}
 }
 
+func (s *MasterServer) clearDirtyMapsLocked() {
+	s.clearIncrementalDirtyMapsLocked()
+	s.dirtyTables = 0
+}
+
+func (s *MasterServer) dirtyMapsTableMaskLocked() uint32 {
+	var mask uint32
+	if len(s.dirtyWorkers) > 0 {
+		mask |= tableWorkers
+	}
+	if len(s.dirtyInbounds) > 0 {
+		mask |= tableInbounds
+	}
+	if len(s.dirtyUsers) > 0 {
+		mask |= tableUsers
+	}
+	if len(s.dirtyTrafficWorkers) > 0 {
+		mask |= tableTrafficHistory
+	}
+	if len(s.dirtyNetDiagWorkers) > 0 {
+		mask |= tableNetDiagHistory
+	}
+	return mask
+}
+
 func (s *MasterServer) saveStateWithContextLocked(ctx context.Context) (int, int, error) {
 	s.persistMu.Lock()
 	synced, removed, err := s.persistAllStateToDBLocked(context.Background())
 	if err != nil {
 		s.persistMu.Unlock()
 		log.Printf("[master] error: save state to SQLite failed: %v", err)
+		if rbErr := s.loadStateFromDB(context.Background()); rbErr != nil {
+			log.Printf("[master] error: rollback state reload from SQLite failed: %v", rbErr)
+		} else {
+			s.clearDirtyMapsLocked()
+			s.publishPanelEvent(panelTopicAll)
+		}
 		return 0, 0, err
 	}
 	s.clearDirtyMapsLocked()

@@ -747,7 +747,7 @@ func TestCloudflareConfigIsolationAndCertPush(t *testing.T) {
 	keyDER, _ := x509.MarshalECPrivateKey(key)
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
-	if _, err := srv.certMgr.InstallCertPEM("*.example.com", certPEM, keyPEM); err != nil {
+	if _, err := srv.certStore.InstallCertPEM("*.example.com", certPEM, keyPEM); err != nil {
 		t.Fatalf("InstallCertPEM: %v", err)
 	}
 
@@ -1721,7 +1721,7 @@ func TestMasterCertUploadRenewDeleteAndAutoRenewBehavior(t *testing.T) {
 	}
 
 	// 4. Failed manual renew on DNS-verified cert records LastError
-	if _, err := srv.certMgr.InstallCertPEM("sub.example.com", certPEM, keyPEM); err != nil {
+	if _, err := srv.certStore.InstallCertPEM("sub.example.com", certPEM, keyPEM); err != nil {
 		t.Fatalf("InstallCertPEM sub: %v", err)
 	}
 	srv.mu.Lock()
@@ -2011,9 +2011,9 @@ func TestDNSProvidersMultiCloudflareCRUDMigrationAndCertBinding(t *testing.T) {
 	}
 
 	// 4. Issue cert bound to provider B, reload DB, verify export redaction & renew uses tokenB
-	srv2.certMgr.DirectoryURL = acmeSrv.URL + "/directory"
-	srv2.certMgr.HTTPClient = acmeSrv.Client()
-	srv2.certMgr.DNSPropagationWait = -1
+	srv2.dnsIssuer.DirectoryURL = acmeSrv.URL + "/directory"
+	srv2.dnsIssuer.HTTPClient = acmeSrv.Client()
+	srv2.dnsIssuer.DNSPropagationWait = -1
 
 	issueRec := httptest.NewRecorder()
 	srv2.handleMasterCerts(issueRec, httptest.NewRequest(http.MethodPost, "/api/v1/certs", strings.NewReader(`{"domains":["app.team.example.org"],"dnsProviderId":"`+idB+`"}`)))
@@ -2032,9 +2032,9 @@ func TestDNSProvidersMultiCloudflareCRUDMigrationAndCertBinding(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv3.Close() })
 	srv3.cfBaseURL = cfSrv.URL
-	srv3.certMgr.DirectoryURL = acmeSrv.URL + "/directory"
-	srv3.certMgr.HTTPClient = acmeSrv.Client()
-	srv3.certMgr.DNSPropagationWait = -1
+	srv3.dnsIssuer.DirectoryURL = acmeSrv.URL + "/directory"
+	srv3.dnsIssuer.HTTPClient = acmeSrv.Client()
+	srv3.dnsIssuer.DNSPropagationWait = -1
 
 	expRec := httptest.NewRecorder()
 	srv3.handleStateExport(expRec, httptest.NewRequest(http.MethodGet, "/api/v1/state/export", nil))
@@ -2437,7 +2437,7 @@ func TestDurableCertSyncPushAllWorkerDeletePruneAndSANMatch(t *testing.T) {
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
 
-	if _, err := srv.certMgr.InstallCertPEM("san.example.com", certPEM, keyPEM); err != nil {
+	if _, err := srv.certStore.InstallCertPEM("san.example.com", certPEM, keyPEM); err != nil {
 		t.Fatalf("InstallCertPEM: %v", err)
 	}
 

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/wkwbk/MiHub/internal/workerinstall"
 )
 
 func TestValidateSafePurgePath(t *testing.T) {
@@ -25,7 +27,7 @@ func TestValidateSafePurgePath(t *testing.T) {
 		"/tmp",
 	}
 	for _, p := range rejected {
-		if got, err := ValidateSafePurgePath(p, "测试路径"); err == nil {
+		if got, err := workerinstall.ValidateSafePurgePath(p, "测试路径"); err == nil {
 			t.Fatalf("ValidateSafePurgePath(%q) succeeded with %q, expected rejection", p, got)
 		}
 	}
@@ -36,7 +38,7 @@ func TestValidateSafePurgePath(t *testing.T) {
 		filepath.Join(t.TempDir(), "mihub-data"),
 	}
 	for _, p := range accepted {
-		if _, err := ValidateSafePurgePath(p, "测试路径"); err != nil {
+		if _, err := workerinstall.ValidateSafePurgePath(p, "测试路径"); err != nil {
 			t.Fatalf("ValidateSafePurgePath(%q) unexpected error: %v", p, err)
 		}
 	}
@@ -81,7 +83,7 @@ func TestUninstallSandboxedWithPurgeAndPartialKeep(t *testing.T) {
 		_ = os.WriteFile(cfg.MasterBin+".new.999", []byte("tmp"), 0o755)
 		_ = os.WriteFile(cfg.WorkerBin, []byte("worker"), 0o755)
 		_ = os.WriteFile(cfg.MasterServicePath(), []byte(RenderMasterServiceUnit("127.0.0.1:18080", cfg.MasterDataDir, cfg.CLIDir, cfg.MasterBin)), 0o644)
-		_ = os.WriteFile(cfg.WorkerServicePath(), []byte(RenderWorkerServiceUnit(cfg.WorkerEtcDir, cfg.WorkerBin)), 0o644)
+		_ = os.WriteFile(cfg.WorkerServicePath(), []byte(workerinstall.RenderWorkerServiceUnit(cfg.WorkerEtcDir, cfg.WorkerBin, false)), 0o644)
 		_ = os.WriteFile(filepath.Join(cfg.MasterDataDir, "mihub.db"), []byte("db"), 0o600)
 		_ = os.WriteFile(filepath.Join(cfg.WorkerEtcDir, "worker.env"), []byte("env"), 0o600)
 		_ = os.WriteFile(filepath.Join(cfg.CLIDir, "cli.env"), []byte("MIHUB_REPO=wkwbk/MiHub\n"), 0o644)

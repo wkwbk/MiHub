@@ -78,11 +78,6 @@ func ValidateHTTPSPort(portStr string) (int, error) {
 	return port, nil
 }
 
-// DetectPublicIPv4 probes external echo endpoints over IPv4 to discover the server's public IPv4.
-func (a *App) DetectPublicIPv4(ctx context.Context) (string, error) {
-	return netutil.DetectPublicIPv4(ctx)
-}
-
 func isLocalPortAvailable(port int) bool {
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 	if err != nil {
@@ -214,7 +209,7 @@ func (a *App) PrintAccessHints(listenAddr, loginPath string) {
 		loginPath = "/panel"
 	}
 	vpsIP := "<VPS_IP>"
-	if detected, err := a.DetectPublicIPv4(context.Background()); err == nil && detected != "" {
+	if detected, err := netutil.DetectPublicIPv4(context.Background()); err == nil && detected != "" {
 		vpsIP = detected
 	}
 

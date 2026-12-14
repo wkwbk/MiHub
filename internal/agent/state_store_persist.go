@@ -83,100 +83,150 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		return prevDigests[table][key]
 	}
 
-	var upsertedWorkers []workerFlushItem
-	for _, id := range slices.Sorted(maps.Keys(s.state.Workers)) {
-		wk := s.state.Workers[id]
-		if wk == nil {
-			continue
-		}
-		raw, err := json.Marshal(wk)
-		if err != nil {
-			return 0, 0, err
-		}
-		lastSeenStr := workerLastSeenStr(wk.LastSeen)
-		var lastSeen any
-		if lastSeenStr != "" {
-			lastSeen = lastSeenStr
-		}
-		onlineInt := boolToInt(wk.Online)
-		d := dh.digestStrings(wk.Name, wk.Region, wk.PublicHost, strconv.Itoa(onlineInt), lastSeenStr, string(raw))
-		nextDigests["agent_workers"][id] = d
-		if prevDigest("agent_workers", id) != d {
-			upsertedWorkers = append(upsertedWorkers, workerFlushItem{
-				id: id, name: wk.Name, region: wk.Region, host: wk.PublicHost,
-				online: onlineInt, lastSeen: lastSeen, lastSeenStr: lastSeenStr, data: string(raw),
-			})
-		}
+	scanMask := s.dirtyTables | s.dirtyMapsTableMaskLocked()
+	if s.dirtyTables == 0 || len(prevDigests) == 0 {
+		scanMask = tableAll
 	}
-	deletedWorkers := sortedRemovedKeys(prevDigests["agent_workers"], nextDigests["agent_workers"])
+	canSkip := func(bit uint32, table string) bool {
+		return scanMask&bit == 0 && prevDigests != nil && prevDigests[table] != nil
+	}
+
+	var upsertedWorkers []workerFlushItem
+	var deletedWorkers []string
+	if canSkip(tableWorkers, "agent_workers") {
+		nextDigests["agent_workers"] = prevDigests["agent_workers"]
+	} else {
+		for _, id := range slices.Sorted(maps.Keys(s.state.Workers)) {
+			wk := s.state.Workers[id]
+			if wk == nil {
+				continue
+			}
+			raw, err := json.Marshal(wk)
+			if err != nil {
+				return 0, 0, err
+			}
+			lastSeenStr := workerLastSeenStr(wk.LastSeen)
+			var lastSeen any
+			if lastSeenStr != "" {
+				lastSeen = lastSeenStr
+			}
+			onlineInt := boolToInt(wk.Online)
+			d := dh.digestStrings(wk.Name, wk.Region, wk.PublicHost, strconv.Itoa(onlineInt), lastSeenStr, string(raw))
+			nextDigests["agent_workers"][id] = d
+			if prevDigest("agent_workers", id) != d {
+				upsertedWorkers = append(upsertedWorkers, workerFlushItem{
+					id: id, name: wk.Name, region: wk.Region, host: wk.PublicHost,
+					online: onlineInt, lastSeen: lastSeen, lastSeenStr: lastSeenStr, data: string(raw),
+				})
+			}
+		}
+		deletedWorkers = sortedRemovedKeys(prevDigests["agent_workers"], nextDigests["agent_workers"])
+	}
 
 	var upsertedInbounds []inboundFlushItem
-	for _, id := range slices.Sorted(maps.Keys(s.state.Inbounds)) {
-		ib := s.state.Inbounds[id]
-		if ib == nil {
-			continue
+	var deletedInbounds []string
+	if canSkip(tableInbounds, "agent_inbounds") {
+		nextDigests["agent_inbounds"] = prevDigests["agent_inbounds"]
+	} else {
+		for _, id := range slices.Sorted(maps.Keys(s.state.Inbounds)) {
+			ib := s.state.Inbounds[id]
+			if ib == nil {
+				continue
+			}
+			raw, err := json.Marshal(ib)
+			if err != nil {
+				return 0, 0, err
+			}
+			enabledInt := boolToInt(ib.Enabled)
+			d := dh.digestStrings(ib.WorkerID, ib.Protocol, strconv.Itoa(ib.Port), strconv.Itoa(enabledInt), string(raw))
+			nextDigests["agent_inbounds"][id] = d
+			if prevDigest("agent_inbounds", id) != d {
+				upsertedInbounds = append(upsertedInbounds, inboundFlushItem{
+					id: id, workerID: ib.WorkerID, protocol: ib.Protocol,
+					port: ib.Port, enabled: enabledInt, data: string(raw),
+				})
+			}
 		}
-		raw, err := json.Marshal(ib)
-		if err != nil {
-			return 0, 0, err
-		}
-		enabledInt := boolToInt(ib.Enabled)
-		d := dh.digestStrings(ib.WorkerID, ib.Protocol, strconv.Itoa(ib.Port), strconv.Itoa(enabledInt), string(raw))
-		nextDigests["agent_inbounds"][id] = d
-		if prevDigest("agent_inbounds", id) != d {
-			upsertedInbounds = append(upsertedInbounds, inboundFlushItem{
-				id: id, workerID: ib.WorkerID, protocol: ib.Protocol,
-				port: ib.Port, enabled: enabledInt, data: string(raw),
-			})
-		}
+		deletedInbounds = sortedRemovedKeys(prevDigests["agent_inbounds"], nextDigests["agent_inbounds"])
 	}
-	deletedInbounds := sortedRemovedKeys(prevDigests["agent_inbounds"], nextDigests["agent_inbounds"])
 
 	var upsertedUsers []userFlushItem
-	for _, id := range slices.Sorted(maps.Keys(s.state.Users)) {
-		u := s.state.Users[id]
-		if u == nil {
-			continue
+	var deletedUsers []string
+	if canSkip(tableUsers, "agent_users") {
+		nextDigests["agent_users"] = prevDigests["agent_users"]
+	} else {
+		for _, id := range slices.Sorted(maps.Keys(s.state.Users)) {
+			u := s.state.Users[id]
+			if u == nil {
+				continue
+			}
+			raw, err := json.Marshal(u)
+			if err != nil {
+				return 0, 0, err
+			}
+			enabledInt := boolToInt(u.Enable)
+			d := dh.digestStrings(strconv.Itoa(enabledInt), string(raw))
+			nextDigests["agent_users"][id] = d
+			if prevDigest("agent_users", id) != d {
+				upsertedUsers = append(upsertedUsers, userFlushItem{id: id, enabled: enabledInt, data: string(raw)})
+			}
 		}
-		raw, err := json.Marshal(u)
+		deletedUsers = sortedRemovedKeys(prevDigests["agent_users"], nextDigests["agent_users"])
+	}
+
+	var (
+		upsertedHosts           []flagJSONRow
+		deletedHosts            []string
+		upsertedGlobalOutbounds []flagJSONRow
+		deletedGlobalOutbounds  []string
+		upsertedRoutingProfiles []flagJSONRow
+		deletedRoutingProfiles  []string
+		upsertedBalancers       []flagJSONRow
+		deletedBalancers        []string
+	)
+	var err error
+	if canSkip(tableHosts, "agent_hosts") {
+		nextDigests["agent_hosts"] = prevDigests["agent_hosts"]
+	} else {
+		upsertedHosts, deletedHosts, err = collectFlagJSON("agent_hosts", s.state.Hosts, dh, prevDigests, nextDigests, func(v *protocol.HostOverrideSpec) bool {
+			return v.Enabled
+		})
 		if err != nil {
 			return 0, 0, err
 		}
-		enabledInt := boolToInt(u.Enable)
-		d := dh.digestStrings(strconv.Itoa(enabledInt), string(raw))
-		nextDigests["agent_users"][id] = d
-		if prevDigest("agent_users", id) != d {
-			upsertedUsers = append(upsertedUsers, userFlushItem{id: id, enabled: enabledInt, data: string(raw)})
+	}
+
+	if canSkip(tableGlobalOutbounds, "agent_global_outbounds") {
+		nextDigests["agent_global_outbounds"] = prevDigests["agent_global_outbounds"]
+	} else {
+		upsertedGlobalOutbounds, deletedGlobalOutbounds, err = collectFlagJSON("agent_global_outbounds", s.state.GlobalOutbounds, dh, prevDigests, nextDigests, func(v *protocol.GlobalOutboundSpec) bool {
+			return v.Enabled
+		})
+		if err != nil {
+			return 0, 0, err
 		}
 	}
-	deletedUsers := sortedRemovedKeys(prevDigests["agent_users"], nextDigests["agent_users"])
 
-	upsertedHosts, deletedHosts, err := collectFlagJSON("agent_hosts", s.state.Hosts, dh, prevDigests, nextDigests, func(v *protocol.HostOverrideSpec) bool {
-		return v.Enabled
-	})
-	if err != nil {
-		return 0, 0, err
+	if canSkip(tableRoutingProfiles, "agent_routing_profiles") {
+		nextDigests["agent_routing_profiles"] = prevDigests["agent_routing_profiles"]
+	} else {
+		upsertedRoutingProfiles, deletedRoutingProfiles, err = collectFlagJSON("agent_routing_profiles", s.state.RoutingProfiles, dh, prevDigests, nextDigests, func(v *protocol.RoutingProfileSpec) bool {
+			return v.Enabled
+		})
+		if err != nil {
+			return 0, 0, err
+		}
 	}
 
-	upsertedGlobalOutbounds, deletedGlobalOutbounds, err := collectFlagJSON("agent_global_outbounds", s.state.GlobalOutbounds, dh, prevDigests, nextDigests, func(v *protocol.GlobalOutboundSpec) bool {
-		return v.Enabled
-	})
-	if err != nil {
-		return 0, 0, err
-	}
-
-	upsertedRoutingProfiles, deletedRoutingProfiles, err := collectFlagJSON("agent_routing_profiles", s.state.RoutingProfiles, dh, prevDigests, nextDigests, func(v *protocol.RoutingProfileSpec) bool {
-		return v.Enabled
-	})
-	if err != nil {
-		return 0, 0, err
-	}
-
-	upsertedBalancers, deletedBalancers, err := collectFlagJSON("agent_balancers", s.state.Balancers, dh, prevDigests, nextDigests, func(v *protocol.BalancerSpec) bool {
-		return v.Enabled
-	})
-	if err != nil {
-		return 0, 0, err
+	if canSkip(tableBalancers, "agent_balancers") {
+		nextDigests["agent_balancers"] = prevDigests["agent_balancers"]
+	} else {
+		upsertedBalancers, deletedBalancers, err = collectFlagJSON("agent_balancers", s.state.Balancers, dh, prevDigests, nextDigests, func(v *protocol.BalancerSpec) bool {
+			return v.Enabled
+		})
+		if err != nil {
+			return 0, 0, err
+		}
 	}
 
 	type workerStateRow struct {
@@ -186,48 +236,53 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		outJSON   string
 		rulesJSON string
 	}
-	workerStateIDsSet := make(map[string]struct{})
-	for wid := range s.state.Versions {
-		workerStateIDsSet[wid] = struct{}{}
-	}
-	for wid := range s.state.WorkerDefaultOutbound {
-		workerStateIDsSet[wid] = struct{}{}
-	}
-	for wid := range s.state.Outbounds {
-		workerStateIDsSet[wid] = struct{}{}
-	}
-	for wid := range s.state.Rules {
-		workerStateIDsSet[wid] = struct{}{}
-	}
 	var upsertedWorkerStates []workerStateRow
-	for _, wid := range slices.Sorted(maps.Keys(workerStateIDsSet)) {
-		outbounds := s.state.Outbounds[wid]
-		if outbounds == nil {
-			outbounds = []protocol.OutboundSpec{}
+	var deletedWorkerStates []string
+	if canSkip(tableWorkerState, "agent_worker_state") {
+		nextDigests["agent_worker_state"] = prevDigests["agent_worker_state"]
+	} else {
+		workerStateIDsSet := make(map[string]struct{})
+		for wid := range s.state.Versions {
+			workerStateIDsSet[wid] = struct{}{}
 		}
-		rules := s.state.Rules[wid]
-		if rules == nil {
-			rules = []protocol.RoutingRuleSpec{}
+		for wid := range s.state.WorkerDefaultOutbound {
+			workerStateIDsSet[wid] = struct{}{}
 		}
-		outJSON, err := json.Marshal(outbounds)
-		if err != nil {
-			return 0, 0, err
+		for wid := range s.state.Outbounds {
+			workerStateIDsSet[wid] = struct{}{}
 		}
-		rulesJSON, err := json.Marshal(rules)
-		if err != nil {
-			return 0, 0, err
+		for wid := range s.state.Rules {
+			workerStateIDsSet[wid] = struct{}{}
 		}
-		ver := s.state.Versions[wid]
-		defOut := s.state.WorkerDefaultOutbound[wid]
-		d := dh.digestStrings(strconv.FormatInt(ver, 10), defOut, string(outJSON), string(rulesJSON))
-		nextDigests["agent_worker_state"][wid] = d
-		if prevDigest("agent_worker_state", wid) != d {
-			upsertedWorkerStates = append(upsertedWorkerStates, workerStateRow{
-				workerID: wid, ver: ver, defOut: defOut, outJSON: string(outJSON), rulesJSON: string(rulesJSON),
-			})
+		for _, wid := range slices.Sorted(maps.Keys(workerStateIDsSet)) {
+			outbounds := s.state.Outbounds[wid]
+			if outbounds == nil {
+				outbounds = []protocol.OutboundSpec{}
+			}
+			rules := s.state.Rules[wid]
+			if rules == nil {
+				rules = []protocol.RoutingRuleSpec{}
+			}
+			outJSON, err := json.Marshal(outbounds)
+			if err != nil {
+				return 0, 0, err
+			}
+			rulesJSON, err := json.Marshal(rules)
+			if err != nil {
+				return 0, 0, err
+			}
+			ver := s.state.Versions[wid]
+			defOut := s.state.WorkerDefaultOutbound[wid]
+			d := dh.digestStrings(strconv.FormatInt(ver, 10), defOut, string(outJSON), string(rulesJSON))
+			nextDigests["agent_worker_state"][wid] = d
+			if prevDigest("agent_worker_state", wid) != d {
+				upsertedWorkerStates = append(upsertedWorkerStates, workerStateRow{
+					workerID: wid, ver: ver, defOut: defOut, outJSON: string(outJSON), rulesJSON: string(rulesJSON),
+				})
+			}
 		}
+		deletedWorkerStates = sortedRemovedKeys(prevDigests["agent_worker_state"], nextDigests["agent_worker_state"])
 	}
-	deletedWorkerStates := sortedRemovedKeys(prevDigests["agent_worker_state"], nextDigests["agent_worker_state"])
 
 	type dnsProviderRow struct {
 		id           string
@@ -239,30 +294,35 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		updatedAt    string
 	}
 	var upsertedDNSProviders []dnsProviderRow
-	for _, id := range slices.Sorted(maps.Keys(s.state.DNSProviders)) {
-		rec := s.state.DNSProviders[id]
-		if rec == nil {
-			continue
+	var deletedDNSProviders []string
+	if canSkip(tableDNSProviders, "agent_dns_providers") {
+		nextDigests["agent_dns_providers"] = prevDigests["agent_dns_providers"]
+	} else {
+		for _, id := range slices.Sorted(maps.Keys(s.state.DNSProviders)) {
+			rec := s.state.DNSProviders[id]
+			if rec == nil {
+				continue
+			}
+			pType := rec.Type
+			if pType == "" {
+				pType = dnsProviderTypeCloudflare
+			}
+			cfgRaw, err := json.Marshal(rec.Config)
+			if err != nil {
+				return 0, 0, err
+			}
+			isDefaultInt := boolToInt(rec.IsDefault)
+			d := dh.digestStrings(rec.Name, pType, string(cfgRaw), strconv.Itoa(isDefaultInt), rec.CreatedAt, rec.UpdatedAt)
+			nextDigests["agent_dns_providers"][id] = d
+			if prevDigest("agent_dns_providers", id) != d {
+				upsertedDNSProviders = append(upsertedDNSProviders, dnsProviderRow{
+					id: id, name: rec.Name, providerType: pType, configJSON: string(cfgRaw),
+					isDefault: isDefaultInt, createdAt: rec.CreatedAt, updatedAt: rec.UpdatedAt,
+				})
+			}
 		}
-		pType := rec.Type
-		if pType == "" {
-			pType = dnsProviderTypeCloudflare
-		}
-		cfgRaw, err := json.Marshal(rec.Config)
-		if err != nil {
-			return 0, 0, err
-		}
-		isDefaultInt := boolToInt(rec.IsDefault)
-		d := dh.digestStrings(rec.Name, pType, string(cfgRaw), strconv.Itoa(isDefaultInt), rec.CreatedAt, rec.UpdatedAt)
-		nextDigests["agent_dns_providers"][id] = d
-		if prevDigest("agent_dns_providers", id) != d {
-			upsertedDNSProviders = append(upsertedDNSProviders, dnsProviderRow{
-				id: id, name: rec.Name, providerType: pType, configJSON: string(cfgRaw),
-				isDefault: isDefaultInt, createdAt: rec.CreatedAt, updatedAt: rec.UpdatedAt,
-			})
-		}
+		deletedDNSProviders = sortedRemovedKeys(prevDigests["agent_dns_providers"], nextDigests["agent_dns_providers"])
 	}
-	deletedDNSProviders := sortedRemovedKeys(prevDigests["agent_dns_providers"], nextDigests["agent_dns_providers"])
 
 	type managedCertRow struct {
 		domain        string
@@ -277,123 +337,143 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		dnsProviderID string
 	}
 	var upsertedCerts []managedCertRow
-	for _, domain := range slices.Sorted(maps.Keys(s.state.ManagedCerts)) {
-		rec := s.state.ManagedCerts[domain]
-		if rec == nil {
-			continue
+	var deletedCerts []string
+	if canSkip(tableManagedCerts, "agent_managed_certs") {
+		nextDigests["agent_managed_certs"] = prevDigests["agent_managed_certs"]
+	} else {
+		for _, domain := range slices.Sorted(maps.Keys(s.state.ManagedCerts)) {
+			rec := s.state.ManagedCerts[domain]
+			if rec == nil {
+				continue
+			}
+			targets := rec.TargetWorkerIDs
+			if targets == nil {
+				targets = []string{}
+			}
+			targetsJSON, err := json.Marshal(targets)
+			if err != nil {
+				return 0, 0, err
+			}
+			domains := rec.Domains
+			if domains == nil {
+				domains = []string{}
+			}
+			sanJSON, err := json.Marshal(domains)
+			if err != nil {
+				return 0, 0, err
+			}
+			autoRenewInt := 0
+			if rec.autoRenewEnabled() {
+				autoRenewInt = 1
+			}
+			autoSyncInt := boolToInt(rec.AutoSyncNewWorkers)
+			d := dh.digestStrings(rec.Email, rec.Method, string(targetsJSON), rec.UpdatedAt, string(sanJSON), strconv.Itoa(autoRenewInt), rec.LastError, rec.DNSProviderID, strconv.Itoa(autoSyncInt))
+			nextDigests["agent_managed_certs"][domain] = d
+			if prevDigest("agent_managed_certs", domain) != d {
+				upsertedCerts = append(upsertedCerts, managedCertRow{
+					domain: domain, email: rec.Email, method: rec.Method, targetsJSON: string(targetsJSON), updatedAt: rec.UpdatedAt,
+					sanJSON: string(sanJSON), autoRenew: autoRenewInt, autoSync: autoSyncInt, lastError: rec.LastError, dnsProviderID: rec.DNSProviderID,
+				})
+			}
 		}
-		targets := rec.TargetWorkerIDs
-		if targets == nil {
-			targets = []string{}
-		}
-		targetsJSON, err := json.Marshal(targets)
-		if err != nil {
-			return 0, 0, err
-		}
-		domains := rec.Domains
-		if domains == nil {
-			domains = []string{}
-		}
-		sanJSON, err := json.Marshal(domains)
-		if err != nil {
-			return 0, 0, err
-		}
-		autoRenewInt := 0
-		if rec.autoRenewEnabled() {
-			autoRenewInt = 1
-		}
-		autoSyncInt := boolToInt(rec.AutoSyncNewWorkers)
-		d := dh.digestStrings(rec.Email, rec.Method, string(targetsJSON), rec.UpdatedAt, string(sanJSON), strconv.Itoa(autoRenewInt), rec.LastError, rec.DNSProviderID, strconv.Itoa(autoSyncInt))
-		nextDigests["agent_managed_certs"][domain] = d
-		if prevDigest("agent_managed_certs", domain) != d {
-			upsertedCerts = append(upsertedCerts, managedCertRow{
-				domain: domain, email: rec.Email, method: rec.Method, targetsJSON: string(targetsJSON), updatedAt: rec.UpdatedAt,
-				sanJSON: string(sanJSON), autoRenew: autoRenewInt, autoSync: autoSyncInt, lastError: rec.LastError, dnsProviderID: rec.DNSProviderID,
-			})
-		}
+		deletedCerts = sortedRemovedKeys(prevDigests["agent_managed_certs"], nextDigests["agent_managed_certs"])
 	}
-	deletedCerts := sortedRemovedKeys(prevDigests["agent_managed_certs"], nextDigests["agent_managed_certs"])
 
 	type kvRow struct {
 		key string
 		val string
 	}
 	var upsertedKV []kvRow
-	addKV := func(key string, obj any) error {
-		raw, err := json.Marshal(obj)
-		if err != nil {
-			return err
+	var deletedKV []string
+	if canSkip(tableKVConfig, "agent_kv_config") {
+		nextDigests["agent_kv_config"] = prevDigests["agent_kv_config"]
+	} else {
+		addKV := func(key string, obj any) error {
+			raw, err := json.Marshal(obj)
+			if err != nil {
+				return err
+			}
+			valStr := string(raw)
+			d := dh.digestStrings(valStr)
+			nextDigests["agent_kv_config"][key] = d
+			if prevDigest("agent_kv_config", key) != d {
+				upsertedKV = append(upsertedKV, kvRow{key: key, val: valStr})
+			}
+			return nil
 		}
-		valStr := string(raw)
-		d := dh.digestStrings(valStr)
-		nextDigests["agent_kv_config"][key] = d
-		if prevDigest("agent_kv_config", key) != d {
-			upsertedKV = append(upsertedKV, kvRow{key: key, val: valStr})
+		if s.state.Observatory != nil {
+			if err := addKV("observatory", s.state.Observatory); err != nil {
+				return 0, 0, err
+			}
 		}
-		return nil
+		if s.state.Notify != nil {
+			if err := addKV("notify", s.state.Notify); err != nil {
+				return 0, 0, err
+			}
+		}
+		if len(s.state.RevokedWorkers) > 0 {
+			if err := addKV("revoked_workers", s.state.RevokedWorkers); err != nil {
+				return 0, 0, err
+			}
+		}
+		if pendingSyncMap := s.buildPendingCertSyncSnapshotLocked(); len(pendingSyncMap) > 0 {
+			if err := addKV("pending_cert_syncs", pendingSyncMap); err != nil {
+				return 0, 0, err
+			}
+		}
+		if len(s.state.WorkerGroups) > 0 {
+			if err := addKV("worker_groups", normalizeWorkerGroups(s.state.WorkerGroups)); err != nil {
+				return 0, 0, err
+			}
+		}
+		deletedKV = sortedRemovedKeys(prevDigests["agent_kv_config"], nextDigests["agent_kv_config"])
 	}
-	if s.state.Observatory != nil {
-		if err := addKV("observatory", s.state.Observatory); err != nil {
-			return 0, 0, err
-		}
-	}
-	if s.state.Notify != nil {
-		if err := addKV("notify", s.state.Notify); err != nil {
-			return 0, 0, err
-		}
-	}
-	if len(s.state.RevokedWorkers) > 0 {
-		if err := addKV("revoked_workers", s.state.RevokedWorkers); err != nil {
-			return 0, 0, err
-		}
-	}
-	if pendingSyncMap := s.buildPendingCertSyncSnapshotLocked(); len(pendingSyncMap) > 0 {
-		if err := addKV("pending_cert_syncs", pendingSyncMap); err != nil {
-			return 0, 0, err
-		}
-	}
-	if len(s.state.WorkerGroups) > 0 {
-		if err := addKV("worker_groups", normalizeWorkerGroups(s.state.WorkerGroups)); err != nil {
-			return 0, 0, err
-		}
-	}
-	deletedKV := sortedRemovedKeys(prevDigests["agent_kv_config"], nextDigests["agent_kv_config"])
 
 	var upsertedTraffic []trafficHistoryFlushItem
-	for _, wid := range slices.Sorted(maps.Keys(s.state.TrafficHistory)) {
-		buckets := s.state.TrafficHistory[wid]
-		if len(buckets) == 0 {
-			continue
+	var deletedTraffic []string
+	if canSkip(tableTrafficHistory, "agent_traffic_history") {
+		nextDigests["agent_traffic_history"] = prevDigests["agent_traffic_history"]
+	} else {
+		for _, wid := range slices.Sorted(maps.Keys(s.state.TrafficHistory)) {
+			buckets := s.state.TrafficHistory[wid]
+			if len(buckets) == 0 {
+				continue
+			}
+			d := digestTrafficHistory(buckets)
+			nextDigests["agent_traffic_history"][wid] = d
+			if prevDigest("agent_traffic_history", wid) != d {
+				upsertedTraffic = append(upsertedTraffic, trafficHistoryFlushItem{workerID: wid, buckets: buckets})
+			}
 		}
-		d := digestTrafficHistory(buckets)
-		nextDigests["agent_traffic_history"][wid] = d
-		if prevDigest("agent_traffic_history", wid) != d {
-			upsertedTraffic = append(upsertedTraffic, trafficHistoryFlushItem{workerID: wid, buckets: buckets})
-		}
+		deletedTraffic = sortedRemovedKeys(prevDigests["agent_traffic_history"], nextDigests["agent_traffic_history"])
 	}
-	deletedTraffic := sortedRemovedKeys(prevDigests["agent_traffic_history"], nextDigests["agent_traffic_history"])
 
 	var upsertedDiag []netDiagHistoryFlushItem
-	for _, wid := range slices.Sorted(maps.Keys(s.state.NetDiagHistory)) {
-		pts := s.state.NetDiagHistory[wid]
-		if len(pts) == 0 {
-			continue
-		}
-		d := digestNetDiagPoints(pts)
-		nextDigests["agent_netdiag_history"][wid] = d
-		if prevDigest("agent_netdiag_history", wid) != d {
-			encoded := make([]netDiagFlushPoint, 0, len(pts))
-			for _, pt := range pts {
-				raw, err := json.Marshal(pt)
-				if err != nil {
-					return 0, 0, err
-				}
-				encoded = append(encoded, netDiagFlushPoint{testedAt: pt.TestedAt, data: string(raw)})
+	var deletedDiag []string
+	if canSkip(tableNetDiagHistory, "agent_netdiag_history") {
+		nextDigests["agent_netdiag_history"] = prevDigests["agent_netdiag_history"]
+	} else {
+		for _, wid := range slices.Sorted(maps.Keys(s.state.NetDiagHistory)) {
+			pts := s.state.NetDiagHistory[wid]
+			if len(pts) == 0 {
+				continue
 			}
-			upsertedDiag = append(upsertedDiag, netDiagHistoryFlushItem{workerID: wid, points: encoded, digest: d})
+			d := digestNetDiagPoints(pts)
+			nextDigests["agent_netdiag_history"][wid] = d
+			if prevDigest("agent_netdiag_history", wid) != d {
+				encoded := make([]netDiagFlushPoint, 0, len(pts))
+				for _, pt := range pts {
+					raw, err := json.Marshal(pt)
+					if err != nil {
+						return 0, 0, err
+					}
+					encoded = append(encoded, netDiagFlushPoint{testedAt: pt.TestedAt, data: string(raw)})
+				}
+				upsertedDiag = append(upsertedDiag, netDiagHistoryFlushItem{workerID: wid, points: encoded, digest: d})
+			}
 		}
+		deletedDiag = sortedRemovedKeys(prevDigests["agent_netdiag_history"], nextDigests["agent_netdiag_history"])
 	}
-	deletedDiag := sortedRemovedKeys(prevDigests["agent_netdiag_history"], nextDigests["agent_netdiag_history"])
 
 	topologyChanged := len(upsertedWorkers) > 0 || len(deletedWorkers) > 0 ||
 		len(upsertedInbounds) > 0 || len(deletedInbounds) > 0 ||

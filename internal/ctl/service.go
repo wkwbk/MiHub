@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 	"github.com/wkwbk/MiHub/internal/workerinstall"
 )
@@ -78,11 +79,6 @@ WantedBy=multi-user.target
 `, dataDir, listenAddr, dataDir, cliDir, masterBin, dataDir)
 }
 
-// RenderWorkerServiceUnit renders the systemd unit file for mihub-worker.
-func RenderWorkerServiceUnit(workerEtcDir, workerBin string) string {
-	return workerinstall.RenderWorkerServiceUnit(workerEtcDir, workerBin, false)
-}
-
 // RenderWorkerEnv renders /etc/mihub-worker/worker.env contents.
 func RenderWorkerEnv(cfg WorkerEnvConfig) string {
 	mode := strings.TrimSpace(cfg.Mode)
@@ -115,25 +111,6 @@ func RenderWorkerEnv(cfg WorkerEnvConfig) string {
 			SingboxBin:   cfg.SingboxBin,
 		},
 	})
-}
-
-// WriteWorkerEnvAtomic creates worker config directories (0700) and atomically writes worker.env (0600).
-func WriteWorkerEnvAtomic(workerEtcDir, content string) error {
-	return workerinstall.WriteWorkerEnvAtomic(workerEtcDir, content)
-}
-
-// SanitizeIDSlug normalizes raw into a lowercase hyphenated slug up to 24 bytes.
-func SanitizeIDSlug(raw string) string {
-	return workerinstall.SanitizeIDSlug(raw)
-}
-
-// BuildDefaultWorkerID generates a stable worker-<slug>-<hash6> identifier.
-func BuildDefaultWorkerID(workerName, hostName, publicHost string) string {
-	return workerinstall.BuildDefaultWorkerID(workerName, hostName, publicHost)
-}
-
-func buildDefaultWorkerIDWithMachineID(workerName, hostName, publicHost, machineID string) string {
-	return workerinstall.BuildDefaultWorkerIDWithMachineID(workerName, hostName, publicHost, machineID)
 }
 
 func (a *App) hasMihubUser() bool {
@@ -298,7 +275,7 @@ func (a *App) cmdMaster(args []string) error {
 	a.Cfg.MasterDataDir = dataDir
 
 	masterWasActive := a.isServiceActive("mihub-master")
-	arch, err := a.detectArch()
+	arch, err := workerinstall.DetectLinuxArch(a.GOARCH)
 	if err != nil {
 		return err
 	}
@@ -321,7 +298,7 @@ func (a *App) cmdMaster(args []string) error {
 		return err
 	}
 
-	if VersionsMatch(a.installedBinaryVersion(a.Cfg.MasterBin), tag) {
+	if releaseutil.VersionsMatch(a.installedBinaryVersion(a.Cfg.MasterBin), tag) {
 		a.logInfo("检测到 %s 已为目标版本 (%s)，跳过重复下载。", a.Cfg.MasterBin, tag)
 	} else {
 		if err := a.DownloadAndVerify(ctx, tag, "mihub-master-linux-"+arch, a.Cfg.MasterBin); err != nil {
@@ -434,7 +411,7 @@ func (a *App) cmdWorker(args []string) error {
 	publicHost := strings.TrimSpace(opts.PublicHost)
 	if publicHost == "" {
 		a.logInfo("正在自动探测公网 IPv4...")
-		detected, dErr := a.DetectPublicIPv4(ctx)
+		detected, dErr := netutil.DetectPublicIPv4(ctx)
 		if dErr != nil {
 			return fmt.Errorf("自动探测公网 IPv4 失败，请通过 --public-host <ip-or-domain> 显式指定")
 		}
@@ -444,15 +421,15 @@ func (a *App) cmdWorker(args []string) error {
 
 	workerID := strings.TrimSpace(opts.WorkerID)
 	if workerID == "" {
-		existingID := strings.TrimSpace(ReadEnvValue(a.Cfg.WorkerEnvPath(), "MIHUB_WORKER_ID"))
+		existingID := strings.TrimSpace(workerinstall.ReadEnvValue(a.Cfg.WorkerEnvPath(), "MIHUB_WORKER_ID"))
 		if existingID != "" {
 			workerID = existingID
 		} else {
-			workerID = BuildDefaultWorkerID(opts.Name, hostName, publicHost)
+			workerID = workerinstall.BuildDefaultWorkerID(opts.Name, hostName, publicHost)
 		}
 	}
 
-	arch, err := a.detectArch()
+	arch, err := workerinstall.DetectLinuxArch(a.GOARCH)
 	if err != nil {
 		return err
 	}
@@ -492,13 +469,13 @@ func (a *App) cmdWorker(args []string) error {
 		SingboxBin:   a.Cfg.SingboxBin,
 	})
 	envContent = workerinstall.MergePreservedWorkerEnv(a.Cfg.WorkerEnvPath(), envContent)
-	if err := WriteWorkerEnvAtomic(a.Cfg.WorkerEtcDir, envContent); err != nil {
+	if err := workerinstall.WriteWorkerEnvAtomic(a.Cfg.WorkerEtcDir, envContent); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(a.Cfg.SystemdDir, 0o755); err != nil {
 		return err
 	}
-	unit := RenderWorkerServiceUnit(a.Cfg.WorkerEtcDir, a.Cfg.WorkerBin)
+	unit := workerinstall.RenderWorkerServiceUnit(a.Cfg.WorkerEtcDir, a.Cfg.WorkerBin, false)
 	if err := releaseutil.AtomicWriteFile(a.Cfg.WorkerServicePath(), []byte(unit), 0o644); err != nil {
 		return err
 	}
@@ -561,7 +538,7 @@ func (a *App) cmdUpgrade(args []string) error {
 		return fmt.Errorf("未找到可升级组件")
 	}
 
-	arch, err := a.detectArch()
+	arch, err := workerinstall.DetectLinuxArch(a.GOARCH)
 	if err != nil {
 		return err
 	}

@@ -36,6 +36,7 @@ func (s *MasterServer) SyncNotifyConfig(cfg notify.Config) error {
 	}
 	next := cfg
 	s.state.Notify = &next
+	s.markDirtyTablesLocked(tableKVConfig)
 	err := s.saveStateLocked()
 	if err != nil {
 		if hadPrev {

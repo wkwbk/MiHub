@@ -8,7 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmedns"
+	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
@@ -346,7 +347,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		})
 	}
 
-	s.clearDirtyMapsLocked()
+	s.clearIncrementalDirtyMapsLocked()
 	// Acquire persistMu before releasing s.mu to maintain strict lock order (mu -> persistMu)
 	// and prevent incremental flushes from interleaving behind a newer full saveStateLocked.
 	s.persistMu.Lock()
@@ -517,7 +518,9 @@ func (s *MasterServer) SetCertsDir(dir string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.certMgr = certmgr.NewManager(dir, "")
+	cs := certstore.New(dir)
+	s.certStore = cs
+	s.dnsIssuer = acmedns.NewIssuer(cs)
 }
 
 // SetRepoSlug updates the allowed GitHub repository slug for worker proxy relay.

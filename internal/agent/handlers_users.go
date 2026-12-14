@@ -232,6 +232,9 @@ func (s *MasterServer) bumpWorkersLocked(workerIDs map[string]struct{}, nowMs in
 		s.state.Versions[wkID]++
 		s.activeSnapshot[wkID] = s.workerActiveSignatureLocked(wkID, nowMs)
 	}
+	if len(workerIDs) > 0 {
+		s.markDirtyTablesLocked(tableWorkerState)
+	}
 }
 
 func (s *MasterServer) materializedInboundsListLocked(now time.Time, lists ...[]string) []protocol.InboundSpec {
@@ -293,6 +296,7 @@ func (s *MasterServer) handleUsers(w http.ResponseWriter, r *http.Request) {
 		s.bumpWorkersLocked(affectedWorkers, now.UnixMilli())
 		hydrated := s.hydrateUserLocked(u, now)
 		affectedInbounds := s.materializedInboundsListLocked(now, effectiveIDs)
+		s.markDirtyTablesLocked(tableUsers)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -376,6 +380,7 @@ func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Reques
 		s.bumpWorkersLocked(affectedWorkers, now.UnixMilli())
 		hydrated := s.hydrateUserLocked(updated, now)
 		affectedInbounds := s.materializedInboundsListLocked(now, oldInbounds, newInbounds)
+		s.markDirtyTablesLocked(tableUsers)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -404,6 +409,7 @@ func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Reques
 		affectedWorkers := s.affectedWorkersForInboundsLocked(oldInbounds)
 		s.bumpWorkersLocked(affectedWorkers, now.UnixMilli())
 		affectedInbounds := s.materializedInboundsListLocked(now, oldInbounds)
+		s.markDirtyTablesLocked(tableUsers)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -453,6 +459,7 @@ func (s *MasterServer) handleToggleUser(w http.ResponseWriter, r *http.Request, 
 	s.bumpWorkersLocked(affectedWorkers, now.UnixMilli())
 	hydrated := s.hydrateUserLocked(u, now)
 	affectedInbounds := s.materializedInboundsListLocked(now, effectiveIDs)
+	s.markDirtyTablesLocked(tableUsers)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
@@ -505,6 +512,7 @@ func (s *MasterServer) handleResetUserTraffic(w http.ResponseWriter, r *http.Req
 	if reEnabled {
 		affectedInbounds = s.materializedInboundsListLocked(now, effectiveIDs)
 	}
+	s.markDirtyTablesLocked(tableUsers)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
@@ -587,6 +595,7 @@ func (s *MasterServer) handleKickUser(w http.ResponseWriter, r *http.Request, us
 			affectedInbounds = s.materializedInboundsListLocked(now, effectiveIDs)
 		}
 		u.UpdatedAt = now.UTC().Format(time.RFC3339)
+		s.markDirtyTablesLocked(tableUsers)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -716,6 +725,7 @@ func (s *MasterServer) handleUsersBatch(w http.ResponseWriter, r *http.Request) 
 		s.bumpWorkersLocked(affectedWorkers, nowMs)
 	}
 	if dirty {
+		s.markDirtyTablesLocked(tableUsers)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}

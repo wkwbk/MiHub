@@ -11,10 +11,10 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmedns"
+	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
 	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/notify"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
@@ -124,6 +124,7 @@ type MasterServer struct {
 	dirtyUsers              map[string]bool
 	dirtyTrafficWorkers     map[string]bool
 	dirtyNetDiagWorkers     map[string]bool
+	dirtyTables             uint32                        // protected by s.mu; bitmask of dirty DB tables
 	persistedDigests        map[string]map[string]string // protected by persistMu
 	persistedTrafficBuckets map[string]map[string]protocol.TrafficCounter
 	agentNodesSynced        bool // protected by persistMu
@@ -134,17 +135,12 @@ type MasterServer struct {
 	closeOnce               sync.Once
 	inProcessOnce           sync.Once
 	inProcessMux            *http.ServeMux
-	certMgr                 *certmgr.Manager
+	certStore               *certstore.Store
+	dnsIssuer               *acmedns.Issuer
 	notifier                *notify.Notifier
 	outboundPolicy          netutil.OutboundPolicy
 	state                   persistedState
-	sessionCtx              context.Context
-	sessionCancel           context.CancelFunc
-	sessionWG               sync.WaitGroup
-	sessions                map[string]*workerSession           // workerID -> active WS session
-	workerEverWS            map[string]bool                     // workerID -> ever connected via WS
-	dialCancels             map[string]context.CancelFunc       // workerID -> active Dial loop cancel
-	dialWake                map[string]chan struct{}            // workerID -> Dial immediate reconnect trigger
+	hub                     *wsHub
 	activeSnapshot          map[string]string                   // workerID -> active client signature for expiry detection
 	workerLogs              map[string][]string                 // workerID -> latest up to 500 log lines
 	workerLogsUpdatedAt     map[string]time.Time                // workerID -> timestamp of last log upload
@@ -160,14 +156,7 @@ type MasterServer struct {
 	ipLimitStrikes          map[string]int
 	outboundTests           map[string]protocol.OutboundTestResult // "global:<id>" or "worker:<wid>:<tag>"
 	onNodesSynced           func(ctx context.Context)
-	panelEventsMu           sync.Mutex
-	panelEventSeq           atomic.Uint64
-	panelSubs               map[*panelEventSub]struct{}
-	panelCacheSeq           uint64
-	panelCachePayload       [2][]byte
-	panelTelemetryInterval  time.Duration
-	panelStopOnce           sync.Once
-	panelStopCh             chan struct{}
+	panel                   *panelBroker
 	probeCoresMu            sync.Mutex
 	probeCoresCache         map[string]probe.CoreInfo
 	probeCoresExpiry        time.Time
@@ -204,7 +193,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		return nil, err
 	}
 	defNotify := notify.DefaultConfig()
-	sessCtx, sessCancel := context.WithCancel(context.Background())
+	initCertStore := certstore.New(filepath.Join(dataDir, "certs"))
 	s := &MasterServer{
 		startedAt:               time.Now(),
 		workerToken:             workerToken,
@@ -222,14 +211,10 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		dirtyNetDiagWorkers:     make(map[string]bool),
 		persistedDigests:        make(map[string]map[string]string),
 		persistedTrafficBuckets: make(map[string]map[string]protocol.TrafficCounter),
-		certMgr:                 certmgr.NewManager(filepath.Join(dataDir, "certs"), ""),
+		certStore:               initCertStore,
+		dnsIssuer:               acmedns.NewIssuer(initCertStore),
 		notifier:                notify.NewNotifier(),
-		sessionCtx:              sessCtx,
-		sessionCancel:           sessCancel,
-		sessions:                make(map[string]*workerSession),
-		workerEverWS:            make(map[string]bool),
-		dialCancels:             make(map[string]context.CancelFunc),
-		dialWake:                make(map[string]chan struct{}),
+		hub:                     newWSHub(context.Background()),
 		activeSnapshot:          make(map[string]string),
 		workerLogs:              make(map[string][]string),
 		workerLogsUpdatedAt:     make(map[string]time.Time),
@@ -243,7 +228,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		workerWasOnline:         make(map[string]bool),
 		ipLimitStrikes:          make(map[string]int),
 		outboundTests:           make(map[string]protocol.OutboundTestResult),
-		panelStopCh:             make(chan struct{}),
+		panel:                   newPanelBroker(),
 		state: persistedState{
 			Workers:               make(map[string]*protocol.WorkerInfo),
 			Inbounds:              make(map[string]*protocol.InboundSpec),
@@ -356,11 +341,11 @@ func (s *MasterServer) ResolveManagedCertPaths(domain string) (certFile, keyFile
 		return "", "", false
 	}
 	dom := strings.ToLower(strings.TrimSpace(domain))
-	if err := certmgr.ValidateCertDomain(dom); err != nil {
+	if err := certstore.ValidateCertDomain(dom); err != nil {
 		return "", "", false
 	}
 	s.mu.RLock()
-	cm := s.certMgr
+	cm := s.certStore
 	s.mu.RUnlock()
 	if cm == nil {
 		return "", "", false
@@ -391,7 +376,7 @@ func (s *MasterServer) ListManagedCertsForPanelTLS() []ManagedCertPanelTLSEntry 
 	}
 	certs := s.listManagedCerts()
 	s.mu.RLock()
-	cm := s.certMgr
+	cm := s.certStore
 	s.mu.RUnlock()
 	if cm == nil {
 		return []ManagedCertPanelTLSEntry{}
@@ -658,14 +643,18 @@ func (s *MasterServer) materializeInboundLocked(ib *protocol.InboundSpec, now ti
 	return cp
 }
 
+func (s *MasterServer) markDirtyTablesLocked(mask uint32) {
+	s.dirtyTables |= mask
+}
+
 func (s *MasterServer) isWorkerOnlineLocked(workerID string, wk *protocol.WorkerInfo, now time.Time) bool {
-	if s.sessions != nil && s.sessions[workerID] != nil {
+	if s.hub != nil && s.hub.hasSession(workerID) {
 		return true
 	}
 	if wk != nil && strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial") {
 		return false
 	}
-	if s.workerEverWS != nil && s.workerEverWS[workerID] {
+	if s.hub != nil && s.hub.hasEverConnected(workerID) {
 		return false
 	}
 	return wk != nil && !wk.LastSeen.IsZero() && now.Sub(wk.LastSeen) <= 30*time.Second

@@ -8,6 +8,9 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/wkwbk/MiHub/internal/netutil"
+	"github.com/wkwbk/MiHub/internal/workerinstall"
 )
 
 func (a *App) menuReader() (*bufio.Reader, func()) {
@@ -125,7 +128,7 @@ func (a *App) wizardConfigureHTTPS(listenAddr, loginPath string) error {
 
 	case "2":
 		a.logInfo("说明：仅真实公网 IPv4 / IPv6 可向 Let's Encrypt 申请证书，NAT / 内网 IP 不适用。")
-		detectedIP, _ := a.DetectPublicIPv4(context.Background())
+		detectedIP, _ := netutil.DetectPublicIPv4(context.Background())
 		if detectedIP != "" {
 			if _, err := ValidatePublicIP(detectedIP); err != nil {
 				detectedIP = ""
@@ -167,7 +170,7 @@ func (a *App) wizardConfigureHTTPS(listenAddr, loginPath string) error {
 		return a.ConfigureCaddyIPHTTPS(ip, portStr, listenAddr, loginPath)
 
 	case "3":
-		detectedHost, _ := a.DetectPublicIPv4(context.Background())
+		detectedHost, _ := netutil.DetectPublicIPv4(context.Background())
 		customHost := strings.TrimSpace(a.promptWithDefaultReader(r, "请输入证书绑定的域名或公网 IP（输入 q 取消）", detectedHost))
 		if customHost == "" || strings.EqualFold(customHost, "q") {
 			a.logInfo("已取消自定义证书配置。")
@@ -210,12 +213,12 @@ func (a *App) wizardInstallOrUpgradeWorker(r *bufio.Reader) error {
 	}
 
 	envPath := a.Cfg.WorkerEnvPath()
-	defMaster := strings.TrimSpace(ReadEnvValue(envPath, "MIHUB_MASTER_URL"))
-	defToken := strings.TrimSpace(ReadEnvValue(envPath, "MIHUB_WORKER_TOKEN"))
-	defID := strings.TrimSpace(ReadEnvValue(envPath, "MIHUB_WORKER_ID"))
-	defName := strings.TrimSpace(ReadEnvValue(envPath, "MIHUB_WORKER_NAME"))
-	defRegion := strings.TrimSpace(ReadEnvValue(envPath, "MIHUB_WORKER_REGION"))
-	defHost := strings.TrimSpace(ReadEnvValue(envPath, "MIHUB_PUBLIC_HOST"))
+	defMaster := strings.TrimSpace(workerinstall.ReadEnvValue(envPath, "MIHUB_MASTER_URL"))
+	defToken := strings.TrimSpace(workerinstall.ReadEnvValue(envPath, "MIHUB_WORKER_TOKEN"))
+	defID := strings.TrimSpace(workerinstall.ReadEnvValue(envPath, "MIHUB_WORKER_ID"))
+	defName := strings.TrimSpace(workerinstall.ReadEnvValue(envPath, "MIHUB_WORKER_NAME"))
+	defRegion := strings.TrimSpace(workerinstall.ReadEnvValue(envPath, "MIHUB_WORKER_REGION"))
+	defHost := strings.TrimSpace(workerinstall.ReadEnvValue(envPath, "MIHUB_PUBLIC_HOST"))
 
 	hostName, _ := os.Hostname()
 	if defName == "" {

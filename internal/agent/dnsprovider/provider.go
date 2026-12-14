@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmedns"
 	"github.com/wkwbk/MiHub/internal/agent/cloudflare"
 )
 
@@ -17,7 +17,7 @@ const (
 
 // Client unifies DNS zone/record management and ACME DNS-01 across multiple DNS providers.
 type Client interface {
-	certmgr.DNS01Provider
+	acmedns.DNS01Provider
 	ProviderType() string
 	Verify(ctx context.Context) (string, error)
 	ListZones(ctx context.Context) ([]cloudflare.Zone, error)

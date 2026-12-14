@@ -6,7 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/coder/websocket"
-	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmehttp"
+	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
 	"github.com/wkwbk/MiHub/internal/agent/netutil"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/snimux"
@@ -52,7 +53,8 @@ type workerRuntime struct {
 	cfg           workerRuntimeConfig
 	supervisor    *XraySupervisor
 	sbSupervisor  *SingboxSupervisor
-	certMgr       *certmgr.Manager
+	certStore     *certstore.Store
+	certIssuer    *acmehttp.Issuer
 	sampler       *sysmon.Sampler
 	deltaBuf      *stats.DeltaBuffer
 	sbTracker     *stats.SingboxTracker
@@ -98,7 +100,8 @@ func newWorkerRuntime(
 	cfg workerRuntimeConfig,
 	supervisor *XraySupervisor,
 	sbSupervisor *SingboxSupervisor,
-	certMgr *certmgr.Manager,
+	certStore *certstore.Store,
+	certIssuer *acmehttp.Issuer,
 	sampler *sysmon.Sampler,
 	deltaBuf *stats.DeltaBuffer,
 	sbTracker *stats.SingboxTracker,
@@ -117,7 +120,8 @@ func newWorkerRuntime(
 		cfg:              cfg,
 		supervisor:       supervisor,
 		sbSupervisor:     sbSupervisor,
-		certMgr:          certMgr,
+		certStore:        certStore,
+		certIssuer:       certIssuer,
 		sampler:          sampler,
 		deltaBuf:         deltaBuf,
 		sbTracker:        sbTracker,
@@ -303,8 +307,8 @@ func (w *workerRuntime) buildTelemetryPayload() (
 	w.verMu.Unlock()
 
 	var certs []protocol.CertInfo
-	if w.certMgr != nil {
-		certs = w.certMgr.ListCerts()
+	if w.certStore != nil {
+		certs = w.certStore.ListCerts()
 	}
 
 	w.publicIPMu.Lock()

@@ -185,6 +185,7 @@ func (s *MasterServer) handleBalancers(w http.ResponseWriter, r *http.Request) {
 			s.bumpWorkersLocked(affected, time.Now().UnixMilli())
 		}
 		cp := cloneBalancerSpec(b)
+		s.markDirtyTablesLocked(tableBalancers)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -233,6 +234,7 @@ func (s *MasterServer) handleBalancerSubroutes(w http.ResponseWriter, r *http.Re
 		affected := s.targetWorkersForScopeLocked(b.ApplyAllWorkers, b.WorkerIDs)
 		s.bumpWorkersLocked(affected, time.Now().UnixMilli())
 		cp := cloneBalancerSpec(b)
+		s.markDirtyTablesLocked(tableBalancers)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -277,6 +279,7 @@ func (s *MasterServer) handleBalancerSubroutes(w http.ResponseWriter, r *http.Re
 		newAffected := s.targetWorkersForScopeLocked(updated.ApplyAllWorkers, updated.WorkerIDs)
 		s.bumpWorkersLocked(mergeWorkerSets(oldAffected, newAffected), time.Now().UnixMilli())
 		cp := cloneBalancerSpec(updated)
+		s.markDirtyTablesLocked(tableBalancers)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -295,6 +298,7 @@ func (s *MasterServer) handleBalancerSubroutes(w http.ResponseWriter, r *http.Re
 		affected := s.targetWorkersForScopeLocked(b.ApplyAllWorkers, b.WorkerIDs)
 		delete(s.state.Balancers, balancerID)
 		s.bumpWorkersLocked(affected, time.Now().UnixMilli())
+		s.markDirtyTablesLocked(tableBalancers)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -358,6 +362,7 @@ func (s *MasterServer) handleObservatory(w http.ResponseWriter, r *http.Request)
 			allWorkers[id] = struct{}{}
 		}
 		s.bumpWorkersLocked(allWorkers, time.Now().UnixMilli())
+		s.markDirtyTablesLocked(tableKVConfig)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}

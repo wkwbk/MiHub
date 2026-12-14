@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
 	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
@@ -25,11 +25,11 @@ func (s *MasterServer) resolveManagedCertForInbound(rawDomain string) (string, [
 	if dom == "" {
 		return "", nil, nil, 0, nil
 	}
-	if err := certmgr.ValidateCertDomain(dom); err != nil {
+	if err := certstore.ValidateCertDomain(dom); err != nil {
 		return "", nil, nil, http.StatusBadRequest, err
 	}
 	s.mu.RLock()
-	certMgr := s.certMgr
+	certMgr := s.certStore
 	s.mu.RUnlock()
 	if certMgr == nil {
 		return "", nil, nil, http.StatusInternalServerError, fmt.Errorf("certificate manager unavailable")
@@ -60,7 +60,7 @@ func applyManagedCertToInboundSpec(ib *protocol.InboundSpec, wk *protocol.Worker
 			}
 		}
 	}
-	safeDir := certmgr.SafeDomainDir(dom)
+	safeDir := certstore.SafeDomainDir(dom)
 	ib.StreamSettings.TLSSettings.CertFile = filepath.Join(baseCertDir, safeDir, "fullchain.pem")
 	ib.StreamSettings.TLSSettings.KeyFile = filepath.Join(baseCertDir, safeDir, "privkey.pem")
 	ib.StreamSettings.TLSSettings.CertPEM = ""
@@ -339,6 +339,7 @@ func (s *MasterServer) handleInbounds(w http.ResponseWriter, r *http.Request) {
 		ver := s.state.Versions[wk.ID]
 		s.activeSnapshot[wk.ID] = s.workerActiveSignatureLocked(wk.ID, now.UnixMilli())
 		mat := s.materializeInboundLocked(ib, now)
+		s.markDirtyTablesLocked(tableInbounds | tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -475,6 +476,7 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 			s.activeSnapshot[oldWorkerID] = s.workerActiveSignatureLocked(oldWorkerID, nowMs)
 		}
 		mat := s.materializeInboundLocked(updated, now)
+		s.markDirtyTablesLocked(tableInbounds | tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -513,6 +515,7 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
 		s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, time.Now().UnixMilli())
+		s.markDirtyTablesLocked(tableInbounds | tableUsers | tableHosts | tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -558,6 +561,7 @@ func (s *MasterServer) handleResetInboundTraffic(w http.ResponseWriter, r *http.
 		}
 	}
 	ib.UpdatedAt = now.UTC().Format(time.RFC3339)
+	s.markDirtyTablesLocked(tableInbounds)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
@@ -828,6 +832,7 @@ func (s *MasterServer) handleToggleInbound(w http.ResponseWriter, r *http.Reques
 	s.state.Versions[ib.WorkerID]++
 	ver := s.state.Versions[ib.WorkerID]
 	s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, now.UnixMilli())
+	s.markDirtyTablesLocked(tableInbounds | tableWorkerState)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
@@ -935,6 +940,7 @@ func (s *MasterServer) handleInboundsBatch(w http.ResponseWriter, r *http.Reques
 		s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, nowMs)
 	}
 	if len(affectedWorkers) > 0 {
+		s.markDirtyTablesLocked(tableInbounds | tableUsers | tableHosts | tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}

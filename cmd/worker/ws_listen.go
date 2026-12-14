@@ -163,20 +163,20 @@ func (w *workerRuntime) resolveListenTLS(ctx context.Context) (tlsCfg *tls.Confi
 	}
 
 	if domain := strings.TrimSpace(w.cfg.TLSDomain); domain != "" {
-		if w.certMgr == nil {
+		if w.certStore == nil || w.certIssuer == nil {
 			return nil, "", "", fmt.Errorf("--tls-domain requires certificate manager")
 		}
-		info, readErr := w.certMgr.ReadCertInfo(domain)
+		info, readErr := w.certStore.ReadCertInfo(domain)
 		if readErr != nil || info == nil || info.DaysLeft <= 30 {
 			w.logf("[worker] issuing/renewing ACME TLS certificate for %s...", domain)
 			issueCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-			_, issueErr := w.certMgr.Issue(issueCtx, domain, "", w.ringLog.AppendLine)
+			_, issueErr := w.certIssuer.Issue(issueCtx, domain, "", w.ringLog.AppendLine)
 			cancel()
 			if issueErr != nil {
 				return nil, "", "", fmt.Errorf("auto-issue TLS cert for %s: %w", domain, issueErr)
 			}
 		}
-		cPath, kPath := w.certMgr.CertPaths(domain)
+		cPath, kPath := w.certStore.CertPaths(domain)
 		cfg, fp, loadErr := newReloadingTLSConfig(cPath, kPath)
 		if loadErr != nil {
 			return nil, "", "", fmt.Errorf("load ACME cert for %s: %w", domain, loadErr)

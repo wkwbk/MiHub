@@ -131,17 +131,18 @@ download_and_verify_worker() {
 }
 
 _args=("$@"); _i=0
+FORWARD_ARGS=()
 while [[ $_i -lt ${#_args[@]} ]]; do
   case "${_args[$_i]}" in
-    --repo)           REPO="${_args[$((_i + 1))]:-$REPO}"; _i=$((_i + 2)) ;;
-    --repo=*)         REPO="${_args[$_i]#--repo=}"; _i=$((_i + 1)) ;;
+    --repo)           REPO="${_args[$((_i + 1))]:-$REPO}"; FORWARD_ARGS+=("${_args[$_i]}" "${_args[$((_i + 1))]:-}"); _i=$((_i + 2)) ;;
+    --repo=*)         REPO="${_args[$_i]#--repo=}"; FORWARD_ARGS+=("${_args[$_i]}"); _i=$((_i + 1)) ;;
     --version)        VERSION="${_args[$((_i + 1))]:-$VERSION}"; _i=$((_i + 2)) ;;
     --version=*)      VERSION="${_args[$_i]#--version=}"; _i=$((_i + 1)) ;;
-    --github-proxy)   GITHUB_PROXY="${_args[$((_i + 1))]:-}"; _i=$((_i + 2)) ;;
-    --github-proxy=*) GITHUB_PROXY="${_args[$_i]#--github-proxy=}"; _i=$((_i + 1)) ;;
+    --github-proxy)   GITHUB_PROXY="${_args[$((_i + 1))]:-}"; FORWARD_ARGS+=("${_args[$_i]}" "${_args[$((_i + 1))]:-}"); _i=$((_i + 2)) ;;
+    --github-proxy=*) GITHUB_PROXY="${_args[$_i]#--github-proxy=}"; FORWARD_ARGS+=("${_args[$_i]}"); _i=$((_i + 1)) ;;
     --local-bin)      LOCAL_BIN="true"; _i=$((_i + 1)) ;;
-    -h|--help)        SHOW_HELP="true"; _i=$((_i + 1)) ;;
-    *)                _i=$((_i + 1)) ;;
+    -h|--help)        SHOW_HELP="true"; FORWARD_ARGS+=("${_args[$_i]}"); _i=$((_i + 1)) ;;
+    *)                FORWARD_ARGS+=("${_args[$_i]}"); _i=$((_i + 1)) ;;
   esac
 done
 
@@ -164,4 +165,4 @@ else
   download_and_verify_worker "$ARCH"
 fi
 
-exec "$WORKER_BIN" install "$@"
+exec "$WORKER_BIN" install "${FORWARD_ARGS[@]}"

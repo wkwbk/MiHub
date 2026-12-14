@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
 	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
@@ -202,6 +202,7 @@ func (s *MasterServer) appendWorkerGroupIfMissingLocked(group string) {
 		}
 	}
 	s.state.WorkerGroups = append(s.state.WorkerGroups, g)
+	s.markDirtyTablesLocked(tableKVConfig)
 }
 
 func (s *MasterServer) handleWorkers(w http.ResponseWriter, r *http.Request) {
@@ -283,6 +284,7 @@ func (s *MasterServer) handleWorkerGroups(w http.ResponseWriter, r *http.Request
 				s.dirtyWorkers[wid] = true
 			}
 		}
+		s.markDirtyTablesLocked(tableKVConfig | tableWorkers)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -376,6 +378,7 @@ func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Req
 	}
 	ver := s.state.Versions[workerID]
 	s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, time.Now().UnixMilli())
+	s.markDirtyTablesLocked(tableWorkers | tableWorkerState)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
@@ -485,6 +488,7 @@ func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request
 	if s.dirtyWorkers != nil {
 		s.dirtyWorkers[workerID] = true
 	}
+	s.markDirtyTablesLocked(tableWorkers)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
@@ -496,7 +500,7 @@ func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request
 	}
 	now := time.Now()
 	online := s.isWorkerOnlineLocked(workerID, wk, now)
-	wsConn := s.sessions != nil && s.sessions[workerID] != nil
+	wsConn := s.hub != nil && s.hub.hasSession(workerID)
 	isDial := strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial")
 	cp := sanitizeWorkerResponse(wk, s.state.Versions[workerID], inboundsCount, online, wsConn, s.workerOnlineUsers[workerID])
 	var oldSess *workerSession
@@ -586,7 +590,7 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	delete(s.workerOnlineUsers, workerID)
 	delete(s.workerOnlineUserIPs, workerID)
 	delete(s.workerWasOnline, workerID)
-	delete(s.workerEverWS, workerID)
+	s.hub.clearEverConnected(workerID)
 	delete(s.state.TrafficHistory, workerID)
 	delete(s.state.NetDiagHistory, workerID)
 	delete(s.metricsHistory, workerID)
@@ -596,10 +600,7 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 			delete(s.outboundTests, k)
 		}
 	}
-	dialCancel := s.dialCancels[workerID]
-	delete(s.dialCancels, workerID)
-	delete(s.dialWake, workerID)
-	oldSess := s.closeWorkerSessionLocked(workerID)
+	dialCancel, oldSess := s.hub.stopDial(workerID)
 	if revoked {
 		if s.state.RevokedWorkers == nil {
 			s.state.RevokedWorkers = make(map[string]int64)
@@ -608,6 +609,7 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	}
 
 	workerName := wk.Name
+	s.markDirtyTablesLocked(tableAll)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
@@ -640,6 +642,7 @@ func (s *MasterServer) handleWorkerRevoke(w http.ResponseWriter, r *http.Request
 	if s.state.RevokedWorkers != nil {
 		delete(s.state.RevokedWorkers, workerID)
 	}
+	s.markDirtyTablesLocked(tableKVConfig)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
@@ -780,11 +783,11 @@ func (s *MasterServer) handleWorkerCertIssue(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	domain := strings.ToLower(strings.TrimSpace(req.Domain))
-	if err := certmgr.ValidateDomain(domain); err != nil {
+	if err := certstore.ValidateDomain(domain); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	keyType, err := certmgr.NormalizeKeyType(req.KeyType)
+	keyType, err := certstore.NormalizeKeyType(req.KeyType)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -949,7 +952,7 @@ func (s *MasterServer) handleWorkerLogs(w http.ResponseWriter, r *http.Request, 
 		}
 		waitCh = make(chan struct{})
 		s.workerLogsWaiters[workerID] = append(s.workerLogsWaiters[workerID], waitCh)
-		if sess := s.sessions[workerID]; sess != nil {
+		if sess := s.hub.getSession(workerID); sess != nil {
 			sess.requestLogs(maxWorkerLogLines)
 		}
 	}

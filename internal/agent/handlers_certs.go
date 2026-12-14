@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
-func (s *MasterServer) snapshotManagedCertMetaLocked() (*certmgr.Manager, map[string]managedCertRecord, map[string]string, func(string, string) (bool, string)) {
+func (s *MasterServer) snapshotManagedCertMetaLocked() (*certstore.Store, map[string]managedCertRecord, map[string]string, func(string, string) (bool, string)) {
 	metaSnap := make(map[string]managedCertRecord, len(s.state.ManagedCerts))
 	for domain, meta := range s.state.ManagedCerts {
 		if meta == nil {
@@ -26,14 +26,14 @@ func (s *MasterServer) snapshotManagedCertMetaLocked() (*certmgr.Manager, map[st
 		cp.TargetWorkerIDs = append([]string(nil), meta.TargetWorkerIDs...)
 		metaSnap[domain] = cp
 	}
-	return s.certMgr, metaSnap, s.snapshotDNSProviderNamesLocked(), s.panelTLSUsageChecker
+	return s.certStore, metaSnap, s.snapshotDNSProviderNamesLocked(), s.panelTLSUsageChecker
 }
 
-func buildManagedCertInfos(certMgr *certmgr.Manager, metaSnap map[string]managedCertRecord, providerNames map[string]string, usageChecker func(string, string) (bool, string)) []protocol.ManagedCertInfo {
-	if certMgr == nil {
+func buildManagedCertInfos(certStore *certstore.Store, metaSnap map[string]managedCertRecord, providerNames map[string]string, usageChecker func(string, string) (bool, string)) []protocol.ManagedCertInfo {
+	if certStore == nil {
 		return []protocol.ManagedCertInfo{}
 	}
-	diskCerts := certMgr.ListCerts()
+	diskCerts := certStore.ListCerts()
 	out := make([]protocol.ManagedCertInfo, 0, len(diskCerts))
 	for _, c := range diskCerts {
 		item := protocol.ManagedCertInfo{
@@ -74,7 +74,7 @@ func buildManagedCertInfos(certMgr *certmgr.Manager, metaSnap map[string]managed
 			item.TargetWorkerIDs = append([]string(nil), meta.TargetWorkerIDs...)
 		}
 		if usageChecker != nil {
-			certFile, keyFile := certMgr.CertPaths(c.Domain)
+			certFile, keyFile := certStore.CertPaths(c.Domain)
 			if used, _ := usageChecker(certFile, keyFile); used {
 				item.UsedByPanelTLS = true
 			}
@@ -163,6 +163,7 @@ func (s *MasterServer) queueCertSyncLocked(domain string, certPEM, keyPEM []byte
 		meta.TargetWorkerIDs = append(meta.TargetWorkerIDs, id)
 	}
 	slices.Sort(meta.TargetWorkerIDs)
+	s.markDirtyTablesLocked(tableManagedCerts)
 	return targets, http.StatusOK, nil
 }
 
@@ -190,7 +191,7 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 		if !decodeJSON(w, r, &req) {
 			return
 		}
-		keyType, err := certmgr.NormalizeKeyType(req.KeyType)
+		keyType, err := certstore.NormalizeKeyType(req.KeyType)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -200,7 +201,7 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 			rawDomains = append(rawDomains, req.Domain)
 		}
 		rawDomains = append(rawDomains, req.Domains...)
-		domains, err := certmgr.NormalizeCertDomains(rawDomains)
+		domains, err := certstore.NormalizeCertDomains(rawDomains)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -209,13 +210,14 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 
 		s.mu.RLock()
 		resolvedID, resolvedName, _, dnsClient, statusCode, tokErr := s.resolveDNSProviderClientLocked(strings.TrimSpace(req.DNSProviderID), false)
-		certMgr := s.certMgr
+		certStore := s.certStore
+		dnsIssuer := s.dnsIssuer
 		s.mu.RUnlock()
 		if tokErr != nil {
 			writeError(w, statusCode, tokErr.Error())
 			return
 		}
-		if certMgr == nil {
+		if certStore == nil || dnsIssuer == nil {
 			writeError(w, http.StatusInternalServerError, "certificate manager unavailable")
 			return
 		}
@@ -223,7 +225,7 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 		ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 		defer cancel()
 
-		info, err := certMgr.IssueCertDNS01SANWithKeyType(ctx, domains, strings.TrimSpace(req.Email), keyType, dnsClient, func(line string) {
+		info, err := dnsIssuer.IssueSANWithKeyType(ctx, domains, strings.TrimSpace(req.Email), keyType, dnsClient, func(line string) {
 			log.Printf("[master] %s", line)
 		})
 		if err != nil {
@@ -239,7 +241,7 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 		}
 		var certPEM, keyPEM []byte
 		if req.PushAll || len(req.TargetWorkerIDs) > 0 {
-			certPEM, keyPEM, _ = certMgr.ReadCertPEM(primaryDomain)
+			certPEM, keyPEM, _ = certStore.ReadCertPEM(primaryDomain)
 		}
 
 		s.mu.Lock()
@@ -264,6 +266,7 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 			UpdatedAt:          nowStr,
 			TargetWorkerIDs:    targets,
 		}
+		s.markDirtyTablesLocked(tableManagedCerts)
 		var pushedTargets []string
 		var pushErr string
 		if (req.PushAll || len(req.TargetWorkerIDs) > 0) && len(certPEM) > 0 && len(keyPEM) > 0 {
@@ -338,7 +341,7 @@ func (s *MasterServer) handleMasterCertSubroutes(w http.ResponseWriter, r *http.
 		return
 	}
 	domain := strings.ToLower(strings.TrimSpace(decodedDomain))
-	if err := certmgr.ValidateCertDomain(domain); err != nil {
+	if err := certstore.ValidateCertDomain(domain); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -392,19 +395,19 @@ func (s *MasterServer) handleMasterCertUpload(w http.ResponseWriter, r *http.Req
 
 	domain := strings.ToLower(strings.TrimSpace(req.Domain))
 	if domain == "" {
-		parsedPrimary, _, err := certmgr.ParsePrimaryDomainFromPEM(certBytes)
+		parsedPrimary, _, err := certstore.ParsePrimaryDomainFromPEM(certBytes)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, fmt.Sprintf("无法从证书中自动识别域名，请手动填写主域名 (%v)", err))
 			return
 		}
 		domain = parsedPrimary
-	} else if err := certmgr.ValidateCertDomain(domain); err != nil {
+	} else if err := certstore.ValidateCertDomain(domain); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	s.mu.RLock()
-	certMgr := s.certMgr
+	certMgr := s.certStore
 	s.mu.RUnlock()
 	if certMgr == nil {
 		writeError(w, http.StatusInternalServerError, "certificate manager unavailable")
@@ -452,6 +455,7 @@ func (s *MasterServer) handleMasterCertUpload(w http.ResponseWriter, r *http.Req
 		UpdatedAt:          nowStr,
 		TargetWorkerIDs:    targets,
 	}
+	s.markDirtyTablesLocked(tableManagedCerts)
 	var pushedTargets []string
 	var pushErr string
 	if req.PushAll || len(req.TargetWorkerIDs) > 0 {
@@ -519,7 +523,7 @@ func (s *MasterServer) handleMasterCertPush(w http.ResponseWriter, r *http.Reque
 	}
 
 	s.mu.RLock()
-	certMgr := s.certMgr
+	certMgr := s.certStore
 	s.mu.RUnlock()
 	if certMgr == nil {
 		writeError(w, http.StatusInternalServerError, "certificate manager unavailable")
@@ -557,11 +561,11 @@ func resolveRenewalKeyType(candidates ...string) string {
 		if strings.TrimSpace(raw) == "" {
 			continue
 		}
-		if norm, err := certmgr.NormalizeKeyType(raw); err == nil {
+		if norm, err := certstore.NormalizeKeyType(raw); err == nil {
 			return norm
 		}
 	}
-	return certmgr.KeyTypeECDSAP256
+	return certstore.KeyTypeECDSAP256
 }
 
 func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Request, domain string) {
@@ -571,7 +575,8 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 	}
 
 	s.mu.RLock()
-	certMgr := s.certMgr
+	certMgr := s.certStore
+	dnsIssuer := s.dnsIssuer
 	var metaCopy managedCertRecord
 	hasMeta := false
 	if s.state.ManagedCerts != nil && s.state.ManagedCerts[domain] != nil {
@@ -583,7 +588,7 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 	resolvedID, resolvedName, _, dnsClient, statusCode, tokErr := s.resolveDNSProviderClientLocked(metaCopy.DNSProviderID, true)
 	s.mu.RUnlock()
 
-	if certMgr == nil {
+	if certMgr == nil || dnsIssuer == nil {
 		writeError(w, http.StatusInternalServerError, "certificate manager unavailable")
 		return
 	}
@@ -617,7 +622,7 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 	defer cancel()
 
-	info, issueErr := certMgr.IssueCertDNS01SANWithKeyType(ctx, domains, strings.TrimSpace(metaCopy.Email), keyType, dnsClient, func(line string) {
+	info, issueErr := dnsIssuer.IssueSANWithKeyType(ctx, domains, strings.TrimSpace(metaCopy.Email), keyType, dnsClient, func(line string) {
 		log.Printf("[master-renew] %s", line)
 	})
 	if issueErr != nil {
@@ -639,6 +644,7 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 			s.state.ManagedCerts[domain] = meta
 		}
 		meta.LastError = issueErr.Error()
+		s.markDirtyTablesLocked(tableManagedCerts)
 		_ = s.saveStateLocked()
 		s.mu.Unlock()
 		writeInternalError(w, http.StatusBadGateway, "cloudflare.renew_cert", issueErr, "证书续期失败")
@@ -696,6 +702,7 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 	if finalProviderName == "" {
 		finalProviderName = resolvedName
 	}
+	s.markDirtyTablesLocked(tableManagedCerts)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
@@ -745,7 +752,7 @@ func (s *MasterServer) handleMasterCertPatch(w http.ResponseWriter, r *http.Requ
 	}
 
 	s.mu.RLock()
-	certMgr := s.certMgr
+	certMgr := s.certStore
 	_, hasMeta := s.state.ManagedCerts[domain]
 	s.mu.RUnlock()
 	if certMgr == nil {
@@ -782,6 +789,7 @@ func (s *MasterServer) handleMasterCertPatch(w http.ResponseWriter, r *http.Requ
 	if req.AutoSyncNewWorkers != nil {
 		meta.AutoSyncNewWorkers = *req.AutoSyncNewWorkers
 	}
+	s.markDirtyTablesLocked(tableManagedCerts)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
@@ -803,7 +811,7 @@ func (s *MasterServer) handleMasterCertPatch(w http.ResponseWriter, r *http.Requ
 
 func (s *MasterServer) handleMasterCertDelete(w http.ResponseWriter, r *http.Request, domain string) {
 	s.mu.RLock()
-	certMgr := s.certMgr
+	certMgr := s.certStore
 	_, hasMeta := s.state.ManagedCerts[domain]
 	usageChecker := s.panelTLSUsageChecker
 	s.mu.RUnlock()
@@ -835,6 +843,7 @@ func (s *MasterServer) handleMasterCertDelete(w http.ResponseWriter, r *http.Req
 			if existing := s.state.ManagedCerts[domain]; existing != nil {
 				prevMeta = existing
 				delete(s.state.ManagedCerts, domain)
+				s.markDirtyTablesLocked(tableManagedCerts)
 			}
 		}
 		if !s.persistOrAbortLocked(w, r) {
@@ -869,9 +878,10 @@ func (s *MasterServer) handleMasterCertDelete(w http.ResponseWriter, r *http.Req
 func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 	s.mu.RLock()
 	hasAnyProvider := s.hasAnyDNSProviderLocked()
+	dnsIssuer := s.dnsIssuer
 	certMgr, metaSnap, providerNames, usageChecker := s.snapshotManagedCertMetaLocked()
 	s.mu.RUnlock()
-	if !hasAnyProvider || certMgr == nil {
+	if !hasAnyProvider || certMgr == nil || dnsIssuer == nil {
 		return
 	}
 	certs := buildManagedCertInfos(certMgr, metaSnap, providerNames, usageChecker)
@@ -891,6 +901,7 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 			s.mu.Lock()
 			if meta := s.state.ManagedCerts[c.Domain]; meta != nil {
 				meta.LastError = errMsg
+				s.markDirtyTablesLocked(tableManagedCerts)
 				if saveErr := s.saveStateLocked(); saveErr != nil {
 					log.Printf("[master-renew] warn: failed to persist renew token error for %s: %v", c.Domain, saveErr)
 				}
@@ -910,7 +921,7 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 		}
 		keyType := resolveRenewalKeyType(c.KeyType)
 		renewCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
-		_, err := certMgr.IssueCertDNS01SANWithKeyType(renewCtx, domains, c.Email, keyType, dnsClient, func(line string) {
+		_, err := dnsIssuer.IssueSANWithKeyType(renewCtx, domains, c.Email, keyType, dnsClient, func(line string) {
 			log.Printf("[master-renew] %s", line)
 		})
 		cancel()
@@ -919,6 +930,7 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 			s.mu.Lock()
 			if meta := s.state.ManagedCerts[c.Domain]; meta != nil {
 				meta.LastError = err.Error()
+				s.markDirtyTablesLocked(tableManagedCerts)
 				if saveErr := s.saveStateLocked(); saveErr != nil {
 					log.Printf("[master-renew] warn: failed to persist renew error for %s: %v", c.Domain, saveErr)
 				}
@@ -961,6 +973,7 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 				})
 				s.signalWorkerSessionLocked(wid)
 			}
+			s.markDirtyTablesLocked(tableManagedCerts)
 			if err := s.saveStateLocked(); err != nil {
 				log.Printf("[master-renew] warn: failed to persist renewed cert %s: %v", c.Domain, err)
 			}

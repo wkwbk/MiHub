@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 func TestWorkerBinaryAssetName(t *testing.T) {
@@ -20,7 +22,7 @@ func TestWorkerBinaryAssetName(t *testing.T) {
 		{"darwin", "amd64", "", true},
 	}
 	for _, tc := range cases {
-		got, err := workerBinaryAssetName(tc.goos, tc.goarch)
+		got, err := releaseutil.WorkerBinaryAssetName(tc.goos, tc.goarch)
 		if tc.wantErr {
 			if err == nil {
 				t.Fatalf("expected error for %s/%s", tc.goos, tc.goarch)
@@ -52,10 +54,10 @@ func TestParseChecksumAndVerifySHA256(t *testing.T) {
 	if err := os.WriteFile(tmp, content, 0o600); err != nil {
 		t.Fatalf("write temp: %v", err)
 	}
-	if err := verifyFileSHA256(tmp, hexSum); err != nil {
-		t.Fatalf("verifyFileSHA256 valid failed: %v", err)
+	if err := releaseutil.VerifyFileSHA256(tmp, hexSum); err != nil {
+		t.Fatalf("VerifyFileSHA256 valid failed: %v", err)
 	}
-	if err := verifyFileSHA256(tmp, "0000000000000000000000000000000000000000000000000000000000000000"); err == nil {
+	if err := releaseutil.VerifyFileSHA256(tmp, "0000000000000000000000000000000000000000000000000000000000000000"); err == nil {
 		t.Fatal("expected error on SHA256 mismatch")
 	}
 }
@@ -100,7 +102,7 @@ func TestReplaceExecutableFileWindowsRollbackOnMissingTmp(t *testing.T) {
 		t.Fatalf("write exe: %v", err)
 	}
 	missingTmp := filepath.Join(dir, "does-not-exist.new")
-	if err := replaceExecutableFile(missingTmp, exePath, "windows"); err == nil {
+	if err := releaseutil.ReplaceExecutableFile(missingTmp, exePath, "windows"); err == nil {
 		t.Fatal("expected error when staged tmp file is missing")
 	}
 	got, err := os.ReadFile(exePath)

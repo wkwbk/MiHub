@@ -412,6 +412,7 @@ func (s *MasterServer) handleDNSProviders(w http.ResponseWriter, r *http.Request
 		s.state.DNSProviders[id] = rec
 		s.ensureDefaultDNSProviderLocked()
 		info := dnsProviderToInfo(rec)
+		s.markDirtyTablesLocked(tableDNSProviders)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -584,6 +585,7 @@ func (s *MasterServer) handleDNSProviderDelete(w http.ResponseWriter, r *http.Re
 		}
 	}
 	s.ensureDefaultDNSProviderLocked()
+	s.markDirtyTablesLocked(tableDNSProviders | tableManagedCerts)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -26,11 +27,150 @@ const (
 	panelSSETelemetryFlushInterval = 3 * time.Second
 )
 
-func (s *MasterServer) panelSSETelemetryInterval() time.Duration {
-	if s != nil && s.panelTelemetryInterval > 0 {
-		return s.panelTelemetryInterval
+type panelBroker struct {
+	mu                sync.Mutex
+	seq               atomic.Uint64
+	subs              map[*panelEventSub]struct{}
+	cacheSeq          uint64
+	cachePayload      [2][]byte
+	telemetryInterval time.Duration
+	stopOnce          sync.Once
+	stopCh            chan struct{}
+}
+
+func newPanelBroker() *panelBroker {
+	return &panelBroker{
+		subs:   make(map[*panelEventSub]struct{}),
+		stopCh: make(chan struct{}),
+	}
+}
+
+func (b *panelBroker) setTelemetryInterval(d time.Duration) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.telemetryInterval = d
+	b.mu.Unlock()
+}
+
+func (b *panelBroker) sseTelemetryInterval() time.Duration {
+	if b != nil {
+		b.mu.Lock()
+		d := b.telemetryInterval
+		b.mu.Unlock()
+		if d > 0 {
+			return d
+		}
 	}
 	return panelSSETelemetryFlushInterval
+}
+
+func (b *panelBroker) stop() {
+	if b == nil {
+		return
+	}
+	b.stopOnce.Do(func() {
+		if b.stopCh != nil {
+			close(b.stopCh)
+		}
+	})
+}
+
+func (b *panelBroker) stopChan() <-chan struct{} {
+	if b == nil {
+		return nil
+	}
+	return b.stopCh
+}
+
+func (b *panelBroker) subscribe() (*panelEventSub, func()) {
+	sub := &panelEventSub{
+		notify: make(chan struct{}, 1),
+	}
+	b.mu.Lock()
+	if b.subs == nil {
+		b.subs = make(map[*panelEventSub]struct{})
+	}
+	b.subs[sub] = struct{}{}
+	b.mu.Unlock()
+
+	var unsubOnce atomic.Bool
+	return sub, func() {
+		if !unsubOnce.CompareAndSwap(false, true) {
+			return
+		}
+		b.mu.Lock()
+		delete(b.subs, sub)
+		b.mu.Unlock()
+	}
+}
+
+func (b *panelBroker) publish(mask uint32) {
+	if b == nil || mask == 0 {
+		return
+	}
+	b.mu.Lock()
+	gen := b.seq.Add(1)
+	b.cacheSeq = gen
+	b.cachePayload = [2][]byte{}
+	for sub := range b.subs {
+		sub.dirty.Or(mask)
+		if mask&panelTopicImmediate != 0 {
+			select {
+			case sub.notify <- struct{}{}:
+			default:
+			}
+		}
+	}
+	b.mu.Unlock()
+}
+
+func (b *panelBroker) buildPayloadCached(
+	resourcesChanged bool,
+	snapshotFn func() (workers []protocol.WorkerInfo, groups []string, onlineCount, totalCount int),
+) ([]byte, error) {
+	slot := 0
+	if resourcesChanged {
+		slot = 1
+	}
+	gen := b.seq.Load()
+	b.mu.Lock()
+	if b.cacheSeq == gen && b.cachePayload[slot] != nil {
+		cached := b.cachePayload[slot]
+		b.mu.Unlock()
+		return cached, nil
+	}
+	b.mu.Unlock()
+
+	workersList, workerGroups, onlineCount, totalCount := snapshotFn()
+	seq := gen
+	if seq == 0 {
+		seq = 1
+	}
+	raw, err := json.Marshal(panelEventPayload{
+		Seq:              seq,
+		Workers:          workersList,
+		WorkerGroups:     workerGroups,
+		WorkersOnline:    onlineCount,
+		WorkersTotal:     totalCount,
+		ResourcesChanged: resourcesChanged,
+		Timestamp:        time.Now().UTC().Format(time.RFC3339),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	b.mu.Lock()
+	if b.seq.Load() == gen {
+		if b.cacheSeq != gen {
+			b.cacheSeq = gen
+			b.cachePayload = [2][]byte{}
+		}
+		b.cachePayload[slot] = raw
+	}
+	b.mu.Unlock()
+	return raw, nil
 }
 
 // StopPanelEvents closes all active panel SSE stream loops so HTTP shutdown can drain cleanly.
@@ -38,11 +178,7 @@ func (s *MasterServer) StopPanelEvents() {
 	if s == nil {
 		return
 	}
-	s.panelStopOnce.Do(func() {
-		if s.panelStopCh != nil {
-			close(s.panelStopCh)
-		}
-	})
+	s.panel.stop()
 }
 
 type panelEventSub struct {
@@ -61,47 +197,16 @@ type panelEventPayload struct {
 }
 
 func (s *MasterServer) subscribePanelEvents() (*panelEventSub, func()) {
-	sub := &panelEventSub{
-		notify: make(chan struct{}, 1),
-	}
-	s.panelEventsMu.Lock()
-	if s.panelSubs == nil {
-		s.panelSubs = make(map[*panelEventSub]struct{})
-	}
-	s.panelSubs[sub] = struct{}{}
-	s.panelEventsMu.Unlock()
-
-	var unsubOnce atomic.Bool
-	return sub, func() {
-		if !unsubOnce.CompareAndSwap(false, true) {
-			return
-		}
-		s.panelEventsMu.Lock()
-		delete(s.panelSubs, sub)
-		s.panelEventsMu.Unlock()
-	}
+	return s.panel.subscribe()
 }
 
 // publishPanelEvent broadcasts a coalesced state-change notification to all active panel SSE clients.
 // Safe to invoke whether or not s.mu is held; it never acquires s.mu.
 func (s *MasterServer) publishPanelEvent(mask uint32) {
-	if s == nil || mask == 0 {
+	if s == nil || s.panel == nil {
 		return
 	}
-	s.panelEventsMu.Lock()
-	gen := s.panelEventSeq.Add(1)
-	s.panelCacheSeq = gen
-	s.panelCachePayload = [2][]byte{}
-	for sub := range s.panelSubs {
-		sub.dirty.Or(mask)
-		if mask&panelTopicImmediate != 0 {
-			select {
-			case sub.notify <- struct{}{}:
-			default:
-			}
-		}
-	}
-	s.panelEventsMu.Unlock()
+	s.panel.publish(mask)
 }
 
 func (s *MasterServer) buildWorkersSnapshot() (list []protocol.WorkerInfo, onlineCount int, totalCount int) {
@@ -117,7 +222,7 @@ func (s *MasterServer) buildWorkersSnapshot() (list []protocol.WorkerInfo, onlin
 		if online {
 			onlineCount++
 		}
-		wsConn := s.sessions != nil && s.sessions[wk.ID] != nil
+		wsConn := s.hub != nil && s.hub.hasSession(wk.ID)
 		cp := sanitizeWorkerResponse(wk, s.state.Versions[wk.ID], counts[wk.ID], online, wsConn, s.workerOnlineUsers[wk.ID])
 		list = append(list, cp)
 	}
@@ -128,48 +233,11 @@ func (s *MasterServer) buildWorkersSnapshot() (list []protocol.WorkerInfo, onlin
 }
 
 func (s *MasterServer) buildPanelEventPayloadCached(resourcesChanged bool) ([]byte, error) {
-	slot := 0
-	if resourcesChanged {
-		slot = 1
-	}
-	gen := s.panelEventSeq.Load()
-	s.panelEventsMu.Lock()
-	if s.panelCacheSeq == gen && s.panelCachePayload[slot] != nil {
-		cached := s.panelCachePayload[slot]
-		s.panelEventsMu.Unlock()
-		return cached, nil
-	}
-	s.panelEventsMu.Unlock()
-
-	workersList, onlineCount, totalCount := s.buildWorkersSnapshot()
-	workerGroups := s.snapshotWorkerGroups()
-	seq := gen
-	if seq == 0 {
-		seq = 1
-	}
-	raw, err := json.Marshal(panelEventPayload{
-		Seq:              seq,
-		Workers:          workersList,
-		WorkerGroups:     workerGroups,
-		WorkersOnline:    onlineCount,
-		WorkersTotal:     totalCount,
-		ResourcesChanged: resourcesChanged,
-		Timestamp:        time.Now().UTC().Format(time.RFC3339),
+	return s.panel.buildPayloadCached(resourcesChanged, func() ([]protocol.WorkerInfo, []string, int, int) {
+		workersList, onlineCount, totalCount := s.buildWorkersSnapshot()
+		workerGroups := s.snapshotWorkerGroups()
+		return workersList, workerGroups, onlineCount, totalCount
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	s.panelEventsMu.Lock()
-	if s.panelEventSeq.Load() == gen {
-		if s.panelCacheSeq != gen {
-			s.panelCacheSeq = gen
-			s.panelCachePayload = [2][]byte{}
-		}
-		s.panelCachePayload[slot] = raw
-	}
-	s.panelEventsMu.Unlock()
-	return raw, nil
 }
 
 func (s *MasterServer) handleEvents(w http.ResponseWriter, r *http.Request) {
@@ -215,13 +283,13 @@ func (s *MasterServer) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var serverDone <-chan struct{}
-	if s.sessionCtx != nil {
-		serverDone = s.sessionCtx.Done()
+	if s.hub != nil {
+		serverDone = s.hub.done()
 	}
 
 	keepalive := time.NewTicker(panelSSEKeepaliveInterval)
 	defer keepalive.Stop()
-	telemetryTicker := time.NewTicker(s.panelSSETelemetryInterval())
+	telemetryTicker := time.NewTicker(s.panel.sseTelemetryInterval())
 	defer telemetryTicker.Stop()
 
 	var (
@@ -250,7 +318,7 @@ func (s *MasterServer) handleEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-serverDone:
 			return
-		case <-s.panelStopCh:
+		case <-s.panel.stopChan():
 			return
 		case <-sub.notify:
 			since := time.Since(lastEmit)

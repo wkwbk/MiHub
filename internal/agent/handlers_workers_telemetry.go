@@ -85,7 +85,7 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 	wk.Online = true
 	wk.DialLastError = ""
 	wk.LastSeen = time.Now()
-	if s.sessions != nil && s.sessions[reqID] != nil {
+	if s.hub != nil && s.hub.hasSession(reqID) {
 		wk.WSConnected = true
 	}
 	if s.state.Versions[reqID] == 0 {
@@ -96,6 +96,7 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 	if s.dirtyWorkers != nil {
 		s.dirtyWorkers[reqID] = true
 	}
+	s.markDirtyTablesLocked(tableWorkers | tableWorkerState)
 	if err := s.saveStateLocked(); err != nil {
 		s.mu.Unlock()
 		return 0, fmt.Errorf("failed to persist state: %w", err)
@@ -598,7 +599,7 @@ func (s *MasterServer) processWorkerTelemetry(req *protocol.WorkerHeartbeatReque
 	prevWSConnected := wk.WSConnected
 	immediateChanged := s.mergeWorkerHeartbeatStatusLocked(wk, req, now, &pendingAlerts)
 	s.recordWorkerMetricsSampleLocked(req.ID, now, req.Metrics)
-	if s.sessions != nil && s.sessions[req.ID] != nil {
+	if s.hub != nil && s.hub.hasSession(req.ID) {
 		wk.WSConnected = true
 	}
 	s.recordWorkerNetDiagLocked(wk, req)
@@ -614,6 +615,7 @@ func (s *MasterServer) processWorkerTelemetry(req *protocol.WorkerHeartbeatReque
 
 	if len(bumpedWorkers) > 0 {
 		s.bumpWorkersLocked(bumpedWorkers, nowMs)
+		s.markDirtyTablesLocked(tableWorkers | tableInbounds | tableUsers | tableTrafficHistory | tableNetDiagHistory)
 		if err := s.saveStateLocked(); err != nil {
 			s.mu.Unlock()
 			return fmt.Errorf("failed to persist state: %w", err)
@@ -659,6 +661,7 @@ func (s *MasterServer) setWorkerTokenCtx(ctx context.Context, workerID, token st
 	}
 	prev := wk.Token
 	wk.Token = cleanTok
+	s.markDirtyTablesLocked(tableWorkers)
 	if _, _, err := s.saveStateWithContextLocked(ctx); err != nil {
 		wk.Token = prev
 		s.mu.Unlock()
@@ -745,7 +748,7 @@ type preparedAutoSyncCert struct {
 
 func (s *MasterServer) prepareAutoSyncCerts(reportedCerts []protocol.CertInfo) []preparedAutoSyncCert {
 	s.mu.RLock()
-	mgr := s.certMgr
+	mgr := s.certStore
 	if mgr == nil || len(s.state.ManagedCerts) == 0 {
 		s.mu.RUnlock()
 		return nil
@@ -832,6 +835,7 @@ func (s *MasterServer) applyPreparedAutoSyncCertsLocked(workerID string, reporte
 		if !exists {
 			meta.TargetWorkerIDs = append(meta.TargetWorkerIDs, workerID)
 			slices.Sort(meta.TargetWorkerIDs)
+			s.markDirtyTablesLocked(tableManagedCerts)
 		}
 		s.enqueuePendingCommandLocked(workerID, protocol.WorkerCommand{
 			ID:        fmt.Sprintf("cmd-%d-%s-autosync", time.Now().UnixNano(), workerID),

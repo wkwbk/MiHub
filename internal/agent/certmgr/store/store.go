@@ -1,16 +1,16 @@
-package certmgr
+package store
 
 import (
 	"cmp"
-	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
 	"net"
-	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,14 +18,12 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
-	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 const (
-	DefaultLetsEncryptDirectory = "https://acme-v02.api.letsencrypt.org/directory"
-	certListCacheTTL            = 60 * time.Second
-	masterManagedMarkerFile     = ".managed-by-master"
+	masterManagedMarkerFile = ".master-managed"
+	certListCacheTTL        = 60 * time.Second
 )
 
 type cachedCertEntry struct {
@@ -33,44 +31,26 @@ type cachedCertEntry struct {
 	notAfter time.Time
 }
 
-// Manager manages TLS certificates on a Worker node or Master Agent under CertsDir/{safeDomain}/(fullchain.pem|privkey.pem).
-type Manager struct {
-	CertsDir               string
-	ACMEBin                string
-	DirectoryURL           string
-	HTTPAddr               string
-	DNSPropagationWait     time.Duration
-	DNSPropagationInterval time.Duration
-	DNSLookupTXT           func(ctx context.Context, name string) ([]string, error)
-	HTTPClient             *http.Client
+// Store manages certificate directories, PEM validation, caching, and atomic persistence.
+type Store struct {
+	CertsDir string
 
-	ioMu        sync.RWMutex
+	ioMu sync.RWMutex
+
 	cacheMu     sync.Mutex
 	cacheValid  bool
 	cacheExpiry time.Time
 	cachedCerts []cachedCertEntry
 }
 
-// NewManager creates a Manager with normalized paths and defaults.
-func NewManager(certsDir, httpAddr string) *Manager {
+// New creates a Store rooted at certsDir.
+func New(certsDir string) *Store {
 	dir := strings.TrimSpace(certsDir)
 	if dir == "" {
 		dir = "./certs"
 	}
-	if abs, err := filepath.Abs(dir); err == nil {
-		dir = abs
-	} else {
-		dir = filepath.Clean(dir)
-	}
-	addr := strings.TrimSpace(httpAddr)
-	if addr == "" {
-		addr = ":80"
-	}
-	return &Manager{
-		CertsDir:     dir,
-		DirectoryURL: DefaultLetsEncryptDirectory,
-		HTTPAddr:     addr,
-		HTTPClient:   netutil.NewPooledHTTPClient(30 * time.Second),
+	return &Store{
+		CertsDir: dir,
 	}
 }
 
@@ -116,6 +96,30 @@ func ValidateCertDomain(domain string) error {
 	return ValidateDomain(d)
 }
 
+// NormalizeCertDomains trims, validates, and deduplicates a list of certificate domains.
+func NormalizeCertDomains(domains []string) ([]string, error) {
+	seen := make(map[string]struct{}, len(domains))
+	out := make([]string, 0, len(domains))
+	for _, raw := range domains {
+		d := strings.ToLower(strings.TrimSpace(raw))
+		if d == "" {
+			continue
+		}
+		if err := ValidateCertDomain(d); err != nil {
+			return nil, err
+		}
+		if _, ok := seen[d]; ok {
+			continue
+		}
+		seen[d] = struct{}{}
+		out = append(out, d)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("at least one valid domain is required")
+	}
+	return out, nil
+}
+
 // SafeDomainDir converts a domain (including wildcard *.example.com) into a filesystem-safe directory name.
 func SafeDomainDir(domain string) string {
 	d := strings.ToLower(strings.TrimSpace(domain))
@@ -135,18 +139,18 @@ func DomainFromDirName(dirName string) string {
 }
 
 // CertDir returns the storage directory for a normalized domain certificate.
-func (m *Manager) CertDir(domain string) string {
-	return filepath.Join(m.CertsDir, SafeDomainDir(domain))
+func (s *Store) CertDir(domain string) string {
+	return filepath.Join(s.CertsDir, SafeDomainDir(domain))
 }
 
 // CertPaths returns the standard fullchain.pem and privkey.pem paths for a normalized domain.
-func (m *Manager) CertPaths(domain string) (certFile, keyFile string) {
-	domainDir := m.CertDir(domain)
+func (s *Store) CertPaths(domain string) (certFile, keyFile string) {
+	domainDir := s.CertDir(domain)
 	return filepath.Join(domainDir, "fullchain.pem"), filepath.Join(domainDir, "privkey.pem")
 }
 
 // IsMasterManaged reports whether a certificate on disk is wildcard or tagged as synced by Master.
-func (m *Manager) IsMasterManaged(domain string) bool {
+func (s *Store) IsMasterManaged(domain string) bool {
 	d := strings.ToLower(strings.TrimSpace(domain))
 	if err := ValidateCertDomain(d); err != nil {
 		return false
@@ -154,43 +158,49 @@ func (m *Manager) IsMasterManaged(domain string) bool {
 	if strings.HasPrefix(d, "*.") {
 		return true
 	}
-	_, err := os.Stat(filepath.Join(m.CertDir(d), masterManagedMarkerFile))
+	_, err := os.Stat(filepath.Join(s.CertDir(d), masterManagedMarkerFile))
 	return err == nil
 }
 
+// ClearMasterManagedMarker removes the master-managed marker file if present.
+func (s *Store) ClearMasterManagedMarker(domain string) {
+	d := strings.ToLower(strings.TrimSpace(domain))
+	_ = os.Remove(filepath.Join(s.CertDir(d), masterManagedMarkerFile))
+}
+
 // InvalidateCache clears the cached ListCerts metadata so the next ListCerts call rescans CertsDir.
-func (m *Manager) InvalidateCache() {
-	m.cacheMu.Lock()
-	m.cacheValid = false
-	m.cacheExpiry = time.Time{}
-	m.cachedCerts = nil
-	m.cacheMu.Unlock()
+func (s *Store) InvalidateCache() {
+	s.cacheMu.Lock()
+	s.cacheValid = false
+	s.cacheExpiry = time.Time{}
+	s.cachedCerts = nil
+	s.cacheMu.Unlock()
 }
 
 // ListCerts scans CertsDir and parses X.509 metadata for all managed domain certificates.
 // Results are cached briefly (60s) and invalidated on certificate mutations.
-func (m *Manager) ListCerts() []protocol.CertInfo {
+func (s *Store) ListCerts() []protocol.CertInfo {
 	now := time.Now()
-	m.cacheMu.Lock()
-	if m.cacheValid && now.Before(m.cacheExpiry) {
-		out := make([]protocol.CertInfo, len(m.cachedCerts))
-		for i, entry := range m.cachedCerts {
+	s.cacheMu.Lock()
+	if s.cacheValid && now.Before(s.cacheExpiry) {
+		out := make([]protocol.CertInfo, len(s.cachedCerts))
+		for i, entry := range s.cachedCerts {
 			info := entry.info
 			info.DaysLeft = int(entry.notAfter.Sub(now).Hours() / 24)
 			out[i] = info
 		}
-		m.cacheMu.Unlock()
+		s.cacheMu.Unlock()
 		return out
 	}
-	m.cacheMu.Unlock()
+	s.cacheMu.Unlock()
 
-	entries, err := os.ReadDir(m.CertsDir)
+	entries, err := os.ReadDir(s.CertsDir)
 	if err != nil {
-		m.cacheMu.Lock()
-		m.cacheValid = true
-		m.cacheExpiry = time.Now().Add(certListCacheTTL)
-		m.cachedCerts = nil
-		m.cacheMu.Unlock()
+		s.cacheMu.Lock()
+		s.cacheValid = true
+		s.cacheExpiry = time.Now().Add(certListCacheTTL)
+		s.cachedCerts = nil
+		s.cacheMu.Unlock()
 		return nil
 	}
 	cached := make([]cachedCertEntry, 0, len(entries))
@@ -202,7 +212,7 @@ func (m *Manager) ListCerts() []protocol.CertInfo {
 		if err := ValidateCertDomain(domain); err != nil {
 			continue
 		}
-		info, notAfter, err := m.readCertInfoWithExpiry(domain)
+		info, notAfter, err := s.readCertInfoWithExpiry(domain)
 		if err != nil {
 			continue
 		}
@@ -215,30 +225,30 @@ func (m *Manager) ListCerts() []protocol.CertInfo {
 		return cmp.Compare(a.info.Domain, b.info.Domain)
 	})
 
-	m.cacheMu.Lock()
-	m.cacheValid = true
-	m.cacheExpiry = time.Now().Add(certListCacheTTL)
-	m.cachedCerts = cached
+	s.cacheMu.Lock()
+	s.cacheValid = true
+	s.cacheExpiry = time.Now().Add(certListCacheTTL)
+	s.cachedCerts = cached
 	out := make([]protocol.CertInfo, len(cached))
 	for i, entry := range cached {
 		out[i] = entry.info
 	}
-	m.cacheMu.Unlock()
+	s.cacheMu.Unlock()
 	return out
 }
 
 // ReadCertInfo reads and parses X.509 certificate metadata for domain.
-func (m *Manager) ReadCertInfo(domain string) (*protocol.CertInfo, error) {
-	info, _, err := m.readCertInfoWithExpiry(domain)
+func (s *Store) ReadCertInfo(domain string) (*protocol.CertInfo, error) {
+	info, _, err := s.readCertInfoWithExpiry(domain)
 	return info, err
 }
 
-func (m *Manager) readCertInfoWithExpiry(domain string) (*protocol.CertInfo, time.Time, error) {
+func (s *Store) readCertInfoWithExpiry(domain string) (*protocol.CertInfo, time.Time, error) {
 	d := strings.ToLower(strings.TrimSpace(domain))
 	if err := ValidateCertDomain(d); err != nil {
 		return nil, time.Time{}, err
 	}
-	certFile, keyFile := m.CertPaths(d)
+	certFile, keyFile := s.CertPaths(d)
 	st, err := os.Stat(keyFile)
 	if err != nil || st.Size() == 0 {
 		return nil, time.Time{}, fmt.Errorf("private key missing for %s", d)
@@ -350,7 +360,7 @@ func ParsePrimaryDomainFromPEM(certPEM []byte) (string, []string, error) {
 }
 
 // InstallCertPEM validates and atomically writes PEM certificate & private key files for domain.
-func (m *Manager) InstallCertPEM(domain string, certPEM, keyPEM []byte) (*protocol.CertInfo, error) {
+func (s *Store) InstallCertPEM(domain string, certPEM, keyPEM []byte) (*protocol.CertInfo, error) {
 	d := strings.ToLower(strings.TrimSpace(domain))
 	if err := ValidateCertDomain(d); err != nil {
 		return nil, err
@@ -380,18 +390,34 @@ func (m *Manager) InstallCertPEM(domain string, certPEM, keyPEM []byte) (*protoc
 		return nil, fmt.Errorf("certificate and private key do not match: %w", err)
 	}
 
-	certFile, keyFile := m.CertPaths(d)
-	m.ioMu.Lock()
-	err := m.installCertPairAtomicLocked(certFile, keyFile, certPEM, keyPEM)
-	m.ioMu.Unlock()
+	certFile, keyFile := s.CertPaths(d)
+	s.ioMu.Lock()
+	err := s.installCertPairAtomicLocked(certFile, keyFile, certPEM, keyPEM)
+	s.ioMu.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	m.InvalidateCache()
-	return m.ReadCertInfo(d)
+	s.InvalidateCache()
+	return s.ReadCertInfo(d)
 }
 
-func (m *Manager) installCertPairAtomicLocked(certFile, keyFile string, certPEM, keyPEM []byte) error {
+// InstallCertPairAtomic atomically installs certPEM and keyPEM for primaryDomain under ioMu and invalidates cache.
+func (s *Store) InstallCertPairAtomic(primaryDomain string, certPEM, keyPEM []byte) error {
+	certFile, keyFile := s.CertPaths(primaryDomain)
+	s.ioMu.Lock()
+	err := s.installCertPairAtomicLocked(certFile, keyFile, certPEM, keyPEM)
+	s.ioMu.Unlock()
+	if err != nil {
+		return err
+	}
+	s.InvalidateCache()
+	return nil
+}
+
+func (s *Store) installCertPairAtomicLocked(certFile, keyFile string, certPEM, keyPEM []byte) error {
+	if err := os.MkdirAll(filepath.Dir(certFile), 0o755); err != nil {
+		return err
+	}
 	prevKey, prevKeyErr := os.ReadFile(keyFile)
 	if err := releaseutil.AtomicWriteFile(keyFile, keyPEM, 0o600); err != nil {
 		return err
@@ -408,12 +434,12 @@ func (m *Manager) installCertPairAtomicLocked(certFile, keyFile string, certPEM,
 }
 
 // InstallMasterManagedCertPEM installs a certificate pushed from Master and marks it so Worker HTTP-01 auto-renew skips it.
-func (m *Manager) InstallMasterManagedCertPEM(domain string, certPEM, keyPEM []byte) (*protocol.CertInfo, error) {
-	info, err := m.InstallCertPEM(domain, certPEM, keyPEM)
+func (s *Store) InstallMasterManagedCertPEM(domain string, certPEM, keyPEM []byte) (*protocol.CertInfo, error) {
+	info, err := s.InstallCertPEM(domain, certPEM, keyPEM)
 	if err != nil {
 		return nil, err
 	}
-	markerPath := filepath.Join(m.CertDir(info.Domain), masterManagedMarkerFile)
+	markerPath := filepath.Join(s.CertDir(info.Domain), masterManagedMarkerFile)
 	if err := releaseutil.AtomicWriteFile(markerPath, []byte("master\n"), 0o644); err != nil {
 		return nil, err
 	}
@@ -421,36 +447,36 @@ func (m *Manager) InstallMasterManagedCertPEM(domain string, certPEM, keyPEM []b
 }
 
 // DeleteCert removes the stored certificate files for domain and invalidates cached metadata.
-func (m *Manager) DeleteCert(domain string) error {
+func (s *Store) DeleteCert(domain string) error {
 	d := strings.ToLower(strings.TrimSpace(domain))
 	if err := ValidateCertDomain(d); err != nil {
 		return err
 	}
-	cleanBase := filepath.Clean(m.CertsDir)
+	cleanBase := filepath.Clean(s.CertsDir)
 	domainDir := filepath.Clean(filepath.Join(cleanBase, SafeDomainDir(d)))
 	rel, err := filepath.Rel(cleanBase, domainDir)
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("invalid certificate directory path for %s", domain)
 	}
-	m.ioMu.Lock()
+	s.ioMu.Lock()
 	rmErr := os.RemoveAll(domainDir)
-	m.ioMu.Unlock()
+	s.ioMu.Unlock()
 	if rmErr != nil {
 		return rmErr
 	}
-	m.InvalidateCache()
+	s.InvalidateCache()
 	return nil
 }
 
 // ReadCertPEM reads fullchain.pem and privkey.pem bytes for domain.
-func (m *Manager) ReadCertPEM(domain string) (certPEM, keyPEM []byte, err error) {
+func (s *Store) ReadCertPEM(domain string) (certPEM, keyPEM []byte, err error) {
 	d := strings.ToLower(strings.TrimSpace(domain))
 	if err := ValidateCertDomain(d); err != nil {
 		return nil, nil, err
 	}
-	certFile, keyFile := m.CertPaths(d)
-	m.ioMu.RLock()
-	defer m.ioMu.RUnlock()
+	certFile, keyFile := s.CertPaths(d)
+	s.ioMu.RLock()
+	defer s.ioMu.RUnlock()
 	certPEM, err = os.ReadFile(certFile)
 	if err != nil {
 		return nil, nil, err
@@ -462,167 +488,32 @@ func (m *Manager) ReadCertPEM(domain string) (certPEM, keyPEM []byte, err error)
 	return certPEM, keyPEM, nil
 }
 
-func (m *Manager) findAcmeSh() string {
-	if strings.TrimSpace(m.ACMEBin) != "" {
-		if p, err := exec.LookPath(m.ACMEBin); err == nil {
-			return p
-		}
-	}
-	if p, err := exec.LookPath("acme.sh"); err == nil {
-		return p
-	}
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		candidate := filepath.Join(home, ".acme.sh", "acme.sh")
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate
-		}
-	}
-	return ""
-}
-
-func acmeShKeyLength(keyType string) string {
-	switch keyType {
-	case KeyTypeECDSAP384:
-		return "ec-384"
-	case KeyTypeRSA2048:
-		return "2048"
-	default:
-		return "ec-256"
-	}
-}
-
-func isECDSAKeyType(keyType string) bool {
-	return keyType == KeyTypeECDSAP256 || keyType == KeyTypeECDSAP384
-}
-
-// Issue issues or renews a TLS certificate for domain using the default ECDSA P-256 key type.
-func (m *Manager) Issue(ctx context.Context, domain, email string, logFn func(string)) (*protocol.CertInfo, error) {
-	return m.IssueWithKeyType(ctx, domain, email, KeyTypeECDSAP256, logFn)
-}
-
-// IssueWithKeyType issues or renews a TLS certificate for domain using acme.sh if present,
-// or falls back to the built-in pure-Go RFC 8555 ACME HTTP-01 standalone client.
-func (m *Manager) IssueWithKeyType(ctx context.Context, domain, email, keyType string, logFn func(string)) (*protocol.CertInfo, error) {
-	d := strings.ToLower(strings.TrimSpace(domain))
-	if err := ValidateDomain(d); err != nil {
+// LoadOrCreateAccountKey loads or generates the shared P-256 ACME account key under CertsDir.
+func (s *Store) LoadOrCreateAccountKey() (*ecdsa.PrivateKey, error) {
+	if err := os.MkdirAll(s.CertsDir, 0o755); err != nil {
 		return nil, err
 	}
-	normKeyType, err := NormalizeKeyType(keyType)
+	acctPath := filepath.Join(s.CertsDir, "_acme_account.pem")
+	s.ioMu.Lock()
+	defer s.ioMu.Unlock()
+	if raw, err := os.ReadFile(acctPath); err == nil {
+		if block, _ := pem.Decode(raw); block != nil {
+			if key, err := x509.ParseECPrivateKey(block.Bytes); err == nil {
+				return key, nil
+			}
+		}
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
 	}
-	if logFn == nil {
-		logFn = func(string) {}
-	}
-	certFile, keyFile := m.CertPaths(d)
-	if err := os.MkdirAll(filepath.Dir(certFile), 0o755); err != nil {
-		return nil, err
-	}
-
-	existingInfo, readErr := m.ReadCertInfo(d)
-	forceKeyChange := readErr == nil && existingInfo != nil && existingInfo.KeyType != "" && existingInfo.KeyType != normKeyType
-
-	if acmeBin := m.findAcmeSh(); acmeBin != "" {
-		logFn(fmt.Sprintf("[certmgr] issuing %s via acme.sh (%s, keyType=%s)", d, acmeBin, normKeyType))
-		if err := m.issueWithAcmeSh(ctx, acmeBin, d, strings.TrimSpace(email), normKeyType, forceKeyChange, certFile, keyFile, logFn); err == nil {
-			_ = os.Remove(filepath.Join(m.CertDir(d), masterManagedMarkerFile))
-			m.InvalidateCache()
-			return m.ReadCertInfo(d)
-		} else {
-			logFn(fmt.Sprintf("[certmgr] acme.sh failed (%v); falling back to built-in ACME HTTP-01 client", err))
-		}
-	}
-
-	logFn(fmt.Sprintf("[certmgr] issuing %s via built-in ACME v2 HTTP-01 (%s, keyType=%s)", d, m.DirectoryURL, normKeyType))
-	if err := m.issueBuiltinACME(ctx, d, strings.TrimSpace(email), normKeyType, logFn); err != nil {
-		return nil, err
-	}
-	_ = os.Remove(filepath.Join(m.CertDir(d), masterManagedMarkerFile))
-	m.InvalidateCache()
-	return m.ReadCertInfo(d)
-}
-
-func (m *Manager) issueWithAcmeSh(ctx context.Context, acmeBin, domain, email, keyType string, forceKeyChange bool, certFile, keyFile string, logFn func(string)) error {
-	issueCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
-
-	args := []string{"--issue", "-d", domain, "--standalone", "--server", "letsencrypt", "--keylength", acmeShKeyLength(keyType)}
-	if forceKeyChange {
-		args = append(args, "--force")
-	}
-	if email != "" {
-		args = append(args, "--accountemail", email)
-	}
-	cmd := exec.CommandContext(issueCtx, acmeBin, args...)
-	out, err := cmd.CombinedOutput()
-	if len(out) > 0 {
-		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-			if t := strings.TrimSpace(line); t != "" {
-				logFn("[acme.sh] " + t)
-			}
-		}
-	}
-	// Exit code 2 means cert is already valid and skipped; still install/sync files
+	der, err := x509.MarshalECPrivateKey(key)
 	if err != nil {
-		if exitErr, ok := err.(*exec.ExitError); !ok || exitErr.ExitCode() != 2 {
-			return fmt.Errorf("acme.sh --issue: %w", err)
-		}
+		return nil, err
 	}
-
-	installArgs := []string{"--install-cert", "-d", domain}
-	if isECDSAKeyType(keyType) {
-		installArgs = append(installArgs, "--ecc")
+	pemData := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der})
+	if err := releaseutil.AtomicWriteFile(acctPath, pemData, 0o600); err != nil {
+		return nil, err
 	}
-	installArgs = append(installArgs,
-		"--fullchain-file", certFile,
-		"--key-file", keyFile,
-	)
-	installCmd := exec.CommandContext(issueCtx, acmeBin, installArgs...)
-	iOut, iErr := installCmd.CombinedOutput()
-	if len(iOut) > 0 {
-		for _, line := range strings.Split(strings.TrimSpace(string(iOut)), "\n") {
-			if t := strings.TrimSpace(line); t != "" {
-				logFn("[acme.sh] " + t)
-			}
-		}
-	}
-	if iErr != nil {
-		return fmt.Errorf("acme.sh --install-cert: %w", iErr)
-	}
-	return nil
-}
-
-// RenewDueCerts checks all managed certificates and renews any with DaysLeft <= thresholdDays.
-func (m *Manager) RenewDueCerts(ctx context.Context, thresholdDays int, logFn func(string)) (int, []error) {
-	if thresholdDays <= 0 {
-		thresholdDays = 30
-	}
-	m.InvalidateCache()
-	certs := m.ListCerts()
-	renewed := 0
-	var errs []error
-	for _, c := range certs {
-		if c.DaysLeft > thresholdDays {
-			continue
-		}
-		if m.IsMasterManaged(c.Domain) {
-			if logFn != nil {
-				logFn(fmt.Sprintf("[certmgr] skipping master-managed/wildcard cert %s during worker HTTP-01 auto-renew", c.Domain))
-			}
-			continue
-		}
-		keyType, normErr := NormalizeKeyType(c.KeyType)
-		if normErr != nil {
-			keyType = KeyTypeECDSAP256
-		}
-		if _, err := m.IssueWithKeyType(ctx, c.Domain, "", keyType, logFn); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", c.Domain, err))
-			continue
-		}
-		renewed++
-	}
-	if renewed > 0 {
-		m.InvalidateCache()
-	}
-	return renewed, errs
+	return key, nil
 }

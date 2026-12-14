@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
@@ -605,7 +606,7 @@ func (a *App) applyHTTPSOptions(opts HTTPSOptions, loginPath string) error {
 		}
 		if customHost == "" {
 			if a.IsTTY() {
-				detected, _ := a.DetectPublicIPv4(context.Background())
+				detected, _ := netutil.DetectPublicIPv4(context.Background())
 				customHost = a.promptWithDefault("请输入证书绑定的域名或 IP", detected)
 			} else {
 				return fmt.Errorf("使用 --tls-cert / --tls-key 时请配合 --domain <domain> 或 --public-ip <ip> 指定访问主机")
@@ -626,7 +627,7 @@ func (a *App) applyHTTPSOptions(opts HTTPSOptions, loginPath string) error {
 		pubIP := strings.TrimSpace(opts.PublicIP)
 		if pubIP == "" {
 			a.logInfo("正在自动探测公网 IPv4...")
-			detected, err := a.DetectPublicIPv4(context.Background())
+			detected, err := netutil.DetectPublicIPv4(context.Background())
 			if err != nil || detected == "" {
 				return fmt.Errorf("自动探测公网 IP 失败，请通过 --public-ip <ip> 显式指定")
 			}

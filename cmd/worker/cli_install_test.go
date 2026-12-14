@@ -16,6 +16,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/wkwbk/MiHub/internal/releaseutil"
+	"github.com/wkwbk/MiHub/internal/workerinstall"
 )
 
 type workerRoundTripFunc func(*http.Request) (*http.Response, error)
@@ -95,9 +98,7 @@ func TestParseWorkerInstallOptionsAndNonLinux(t *testing.T) {
 		"--with-singbox",
 		"--skip-xray",
 		"--dry-run",
-		"--local-bin",
 		"--repo", "wkwbk/MiHub",
-		"--version", "v1.2.3",
 		"--github-proxy", "https://ghproxy.example/",
 	}, lookup, "fallback-host")
 	if err != nil {
@@ -105,8 +106,8 @@ func TestParseWorkerInstallOptionsAndNonLinux(t *testing.T) {
 	}
 	if opts.MasterURL != "https://panel.example.com" || opts.Token != "cli-tok" ||
 		opts.Name != "JP-01" || opts.Region != "JP" || opts.PublicHost != "1.2.3.4" ||
-		!opts.WithSingbox || !opts.SkipXray || !opts.DryRun || !opts.LocalBin ||
-		opts.Repo != "wkwbk/MiHub" || opts.Version != "v1.2.3" ||
+		!opts.WithSingbox || !opts.SkipXray || !opts.DryRun ||
+		opts.Repo != "wkwbk/MiHub" ||
 		opts.GitHubProxy != "https://ghproxy.example/" {
 		t.Fatalf("unexpected parsed options: %+v", opts)
 	}
@@ -252,9 +253,9 @@ func TestInstallWorkerSingboxProxyFallbackAndTarGz(t *testing.T) {
 			return http.DefaultTransport.RoundTrip(req)
 		}),
 	}
-	apiURL, err := cli.resolveSingboxDownloadURL(context.Background(), "amd64", apiSrv.URL)
+	apiURL, err := releaseutil.ResolveLatestSingboxLinuxTarURL(context.Background(), cli.HTTPClient, "amd64", apiSrv.URL, "mihub-worker-installer")
 	if err != nil {
-		t.Fatalf("resolveSingboxDownloadURL API proxy fallback failed: %v", err)
+		t.Fatalf("ResolveLatestSingboxLinuxTarURL API proxy fallback failed: %v", err)
 	}
 	wantURL := "https://github.com/SagerNet/sing-box/releases/download/v1.11.0/sing-box-1.11.0-linux-amd64.tar.gz"
 	if apiURL != wantURL {
@@ -262,19 +263,19 @@ func TestInstallWorkerSingboxProxyFallbackAndTarGz(t *testing.T) {
 	}
 
 	// Test direct tar.gz extraction via 302 redirect fallback server.
-	dlURL, err := cli.resolveSingboxDownloadURL(context.Background(), "amd64", srv.URL)
+	dlURL, err := releaseutil.ResolveLatestSingboxLinuxTarURL(context.Background(), cli.HTTPClient, "amd64", srv.URL, "mihub-worker-installer")
 	if err != nil {
-		t.Fatalf("resolveSingboxDownloadURL redirect fallback failed: %v", err)
+		t.Fatalf("ResolveLatestSingboxLinuxTarURL redirect fallback failed: %v", err)
 	}
 	if dlURL != wantURL {
-		t.Fatalf("resolveSingboxDownloadURL = %q, want %q", dlURL, wantURL)
+		t.Fatalf("ResolveLatestSingboxLinuxTarURL = %q, want %q", dlURL, wantURL)
 	}
 	tarPath := filepath.Join(t.TempDir(), "sb.tar.gz")
 	if err := os.WriteFile(tarPath, tarBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := extractSingboxTarGzAtomic(tarPath, cli.Paths.SingboxBin); err != nil {
-		t.Fatalf("extractSingboxTarGzAtomic failed: %v", err)
+	if err := releaseutil.ExtractFileFromTarGzAtomic(tarPath, "sing-box", cli.Paths.SingboxBin, 0o755, 0); err != nil {
+		t.Fatalf("ExtractFileFromTarGzAtomic failed: %v", err)
 	}
 	if b, err := os.ReadFile(cli.Paths.SingboxBin); err != nil || string(b) != "sing-box-binary" {
 		t.Fatalf("sing-box binary mismatch: %q, %v", string(b), err)
@@ -308,10 +309,10 @@ func TestWorkerInstallConfigRenderAndIDReuse(t *testing.T) {
 	}
 
 	envPath := filepath.Join(cli.Paths.WorkerEtcDir, "worker.env")
-	if gotID := readWorkerEnvValue(envPath, "MIHUB_WORKER_ID"); gotID != "worker-existing-123456" {
+	if gotID := workerinstall.ReadEnvValueTrimmed(envPath, "MIHUB_WORKER_ID"); gotID != "worker-existing-123456" {
 		t.Fatalf("expected existing MIHUB_WORKER_ID reused, got %q", gotID)
 	}
-	if gotMaster := readWorkerEnvValue(envPath, "MIHUB_MASTER_URL"); gotMaster != "https://panel.example.com" {
+	if gotMaster := workerinstall.ReadEnvValueTrimmed(envPath, "MIHUB_MASTER_URL"); gotMaster != "https://panel.example.com" {
 		t.Fatalf("MIHUB_MASTER_URL = %q", gotMaster)
 	}
 	if runtime.GOOS == "linux" {
@@ -338,8 +339,8 @@ func TestWorkerInstallConfigRenderAndIDReuse(t *testing.T) {
 		}
 	}
 
-	id1 := buildDefaultWorkerID("Node 01!", "host", "1.1.1.1", "m1")
-	id2 := buildDefaultWorkerID("Node 01!", "host", "1.1.1.1", "m2")
+	id1 := workerinstall.BuildDefaultWorkerIDWithMachineID("Node 01!", "host", "1.1.1.1", "m1")
+	id2 := workerinstall.BuildDefaultWorkerIDWithMachineID("Node 01!", "host", "1.1.1.1", "m2")
 	if id1 == id2 || !strings.HasPrefix(id1, "worker-node-01-") {
 		t.Fatalf("unexpected generated worker IDs: %q vs %q", id1, id2)
 	}
@@ -366,20 +367,20 @@ func TestWorkerInstallListenModeWithoutMaster(t *testing.T) {
 	}
 
 	envPath := filepath.Join(cli.Paths.WorkerEtcDir, "worker.env")
-	if got := readWorkerEnvValue(envPath, "MIHUB_WORKER_MODE"); got != "listen" {
+	if got := workerinstall.ReadEnvValueTrimmed(envPath, "MIHUB_WORKER_MODE"); got != "listen" {
 		t.Fatalf("expected MIHUB_WORKER_MODE=listen, got %q", got)
 	}
-	if got := readWorkerEnvValue(envPath, "MIHUB_WORKER_LISTEN"); got != "127.0.0.1:18443" {
+	if got := workerinstall.ReadEnvValueTrimmed(envPath, "MIHUB_WORKER_LISTEN"); got != "127.0.0.1:18443" {
 		t.Fatalf("expected MIHUB_WORKER_LISTEN=127.0.0.1:18443, got %q", got)
 	}
-	if got := readWorkerEnvValue(envPath, "MIHUB_WORKER_WS_PATH"); got != "/ws/secret-edge" {
+	if got := workerinstall.ReadEnvValueTrimmed(envPath, "MIHUB_WORKER_WS_PATH"); got != "/ws/secret-edge" {
 		t.Fatalf("expected MIHUB_WORKER_WS_PATH=/ws/secret-edge, got %q", got)
 	}
 }
 
 func TestWorkerUninstallAndPurgeGuard(t *testing.T) {
 	for _, bad := range []string{"", "relative", "/", "/etc", "/var", "/usr", "/usr/local/bin"} {
-		if _, err := validateWorkerSafePurgePath(bad, "test"); err == nil {
+		if _, err := workerinstall.ValidateSafePurgePath(bad, "test"); err == nil {
 			t.Fatalf("expected %q to be rejected by purge guard", bad)
 		}
 	}
@@ -463,21 +464,21 @@ func TestWorkerInstallTLSOptionsAndProtectHome(t *testing.T) {
 		t.Fatalf("missing TLS env vars in worker.env:\n%s", env)
 	}
 
-	if !pathUnderHomeDir("/root/cert/example/fullchain.pem") {
+	if !workerinstall.PathUnderHomeDir("/root/cert/example/fullchain.pem") {
 		t.Fatal("expected /root/cert/... to be detected under home dir")
 	}
-	if !pathUnderHomeDir("/home/ubuntu/certs/key.pem") {
+	if !workerinstall.PathUnderHomeDir("/home/ubuntu/certs/key.pem") {
 		t.Fatal("expected /home/... to be detected under home dir")
 	}
-	if pathUnderHomeDir("/etc/mihub-worker/certs/fullchain.pem") {
+	if workerinstall.PathUnderHomeDir("/etc/mihub-worker/certs/fullchain.pem") {
 		t.Fatal("expected /etc/mihub-worker/certs/... NOT to be under home dir")
 	}
 
-	strictUnit := renderWorkerUnitFile("/etc/mihub-worker", "/usr/local/bin/mihub-worker", false)
+	strictUnit := workerinstall.RenderWorkerServiceUnit("/etc/mihub-worker", "/usr/local/bin/mihub-worker", false)
 	if !strings.Contains(strictUnit, "ProtectHome=true") {
 		t.Fatalf("expected ProtectHome=true by default:\n%s", strictUnit)
 	}
-	roUnit := renderWorkerUnitFile("/etc/mihub-worker", "/usr/local/bin/mihub-worker", true)
+	roUnit := workerinstall.RenderWorkerServiceUnit("/etc/mihub-worker", "/usr/local/bin/mihub-worker", true)
 	if !strings.Contains(roUnit, "ProtectHome=read-only") {
 		t.Fatalf("expected ProtectHome=read-only when cert is under /root or /home:\n%s", roUnit)
 	}

@@ -219,10 +219,6 @@ func (a *App) requireSystemd() error {
 	return nil
 }
 
-func (a *App) detectArch() (string, error) {
-	return workerinstall.DetectLinuxArch(a.GOARCH)
-}
-
 // Run dispatches `mihub-master ctl ...` subcommands and returns an exit code.
 func (a *App) Run(args []string) int {
 	if len(args) == 0 {
@@ -417,14 +413,6 @@ type UninstallOptions struct {
 	Purge  bool
 }
 
-func splitFlagArg(arg string) (flagName string, inlineVal string, hasInline bool) {
-	return workerinstall.SplitFlagArg(arg)
-}
-
-func consumeFlagValue(args []string, idx int, inlineVal string, hasInline bool) (string, int, error) {
-	return workerinstall.ConsumeFlagValue(args, idx, inlineVal, hasInline)
-}
-
 func validateHTTPSFlags(h *HTTPSOptions) error {
 	if (h.TLSCert != "" && h.TLSKey == "") || (h.TLSCert == "" && h.TLSKey != "") {
 		return fmt.Errorf("--tls-cert 与 --tls-key 必须同时提供")
@@ -448,12 +436,12 @@ func validateHTTPSFlags(h *HTTPSOptions) error {
 func ParseHTTPSOptions(args []string) (HTTPSOptions, error) {
 	var opts HTTPSOptions
 	for i := 0; i < len(args); i++ {
-		name, inlineVal, hasInline := splitFlagArg(args[i])
+		name, inlineVal, hasInline := workerinstall.SplitFlagArg(args[i])
 		switch name {
 		case "-h", "--help":
 			return opts, errHelpRequested
 		case "--domain":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
@@ -463,35 +451,35 @@ func ParseHTTPSOptions(args []string) (HTTPSOptions, error) {
 			opts.IPHTTPS = true
 			opts.IPHTTPSExplicit = true
 		case "--public-ip":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.PublicIP = v
 			i = next
 		case "--https-port":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.HTTPSPort = v
 			i = next
 		case "--tls-cert":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.TLSCert = v
 			i = next
 		case "--tls-key":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.TLSKey = v
 			i = next
 		case "--listen":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
@@ -511,26 +499,26 @@ func ParseHTTPSOptions(args []string) (HTTPSOptions, error) {
 func ParseMasterOptions(args []string, defaultData string) (MasterOptions, error) {
 	opts := MasterOptions{DataDir: defaultData}
 	for i := 0; i < len(args); i++ {
-		name, inlineVal, hasInline := splitFlagArg(args[i])
+		name, inlineVal, hasInline := workerinstall.SplitFlagArg(args[i])
 		switch name {
 		case "-h", "--help":
 			return opts, errHelpRequested
 		case "--listen":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.HTTPS.ListenAddr = v
 			i = next
 		case "--data-dir":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.DataDir = v
 			i = next
 		case "--domain":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
@@ -540,28 +528,28 @@ func ParseMasterOptions(args []string, defaultData string) (MasterOptions, error
 			opts.HTTPS.IPHTTPS = true
 			opts.HTTPS.IPHTTPSExplicit = true
 		case "--public-ip":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.HTTPS.PublicIP = v
 			i = next
 		case "--https-port":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.HTTPS.HTTPSPort = v
 			i = next
 		case "--tls-cert":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.HTTPS.TLSCert = v
 			i = next
 		case "--tls-key":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
@@ -570,21 +558,21 @@ func ParseMasterOptions(args []string, defaultData string) (MasterOptions, error
 		case "--skip-caddy":
 			opts.SkipCaddy = true
 		case "--repo":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.Repo = v
 			i = next
 		case "--version":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.Version = v
 			i = next
 		case "--github-proxy":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
@@ -608,47 +596,47 @@ func ParseWorkerOptions(args []string, defaultName string) (WorkerOptions, error
 		Region: "AUTO",
 	}
 	for i := 0; i < len(args); i++ {
-		name, inlineVal, hasInline := splitFlagArg(args[i])
+		name, inlineVal, hasInline := workerinstall.SplitFlagArg(args[i])
 		switch name {
 		case "-h", "--help":
 			return opts, errHelpRequested
 		case "--master":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.MasterURL = v
 			i = next
 		case "--token":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.Token = v
 			i = next
 		case "--id":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.WorkerID = v
 			i = next
 		case "--name":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.Name = v
 			i = next
 		case "--region":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.Region = v
 			i = next
 		case "--public-host":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
@@ -661,21 +649,21 @@ func ParseWorkerOptions(args []string, defaultName string) (WorkerOptions, error
 		case "--dry-run":
 			opts.DryRun = true
 		case "--repo":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.Repo = v
 			i = next
 		case "--version":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.Version = v
 			i = next
 		case "--github-proxy":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
@@ -693,28 +681,28 @@ func ParseWorkerOptions(args []string, defaultName string) (WorkerOptions, error
 func ParseUpgradeOptions(args []string) (UpgradeOptions, error) {
 	opts := UpgradeOptions{Target: "all"}
 	for i := 0; i < len(args); i++ {
-		name, inlineVal, hasInline := splitFlagArg(args[i])
+		name, inlineVal, hasInline := workerinstall.SplitFlagArg(args[i])
 		switch name {
 		case "-h", "--help":
 			return opts, errHelpRequested
 		case "worker", "master", "all":
 			opts.Target = name
 		case "--repo":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.Repo = v
 			i = next
 		case "--version":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.Version = v
 			i = next
 		case "--github-proxy":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}
@@ -732,14 +720,14 @@ func ParseUpgradeOptions(args []string) (UpgradeOptions, error) {
 func ParseLogsOptions(args []string) (LogsOptions, error) {
 	opts := LogsOptions{Lines: 80}
 	for i := 0; i < len(args); i++ {
-		name, inlineVal, hasInline := splitFlagArg(args[i])
+		name, inlineVal, hasInline := workerinstall.SplitFlagArg(args[i])
 		switch name {
 		case "-h", "--help":
 			return opts, errHelpRequested
 		case "worker", "master":
 			opts.Target = name
 		case "-n", "--lines":
-			v, next, err := consumeFlagValue(args, i, inlineVal, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inlineVal, hasInline)
 			if err != nil {
 				return opts, err
 			}

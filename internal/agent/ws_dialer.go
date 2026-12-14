@@ -27,38 +27,24 @@ func (s *MasterServer) syncDialWorker(workerID string) {
 	}
 
 	s.mu.Lock()
-	if prevCancel := s.dialCancels[cleanID]; prevCancel != nil {
-		prevCancel()
-		delete(s.dialCancels, cleanID)
-	}
-	delete(s.dialWake, cleanID)
-	oldSess := s.closeWorkerSessionLocked(cleanID)
-
 	wk := s.state.Workers[cleanID]
 	shouldDial := !s.closed &&
 		wk != nil &&
 		strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial") &&
 		strings.TrimSpace(wk.DialEndpoint) != ""
-
-	var dialCtx context.Context
-	var wakeCh chan struct{}
-	if shouldDial && s.sessionCtx != nil {
-		var cancel context.CancelFunc
-		dialCtx, cancel = context.WithCancel(s.sessionCtx)
-		wakeCh = make(chan struct{}, 1)
-		s.dialCancels[cleanID] = cancel
-		s.dialWake[cleanID] = wakeCh
-		s.sessionWG.Add(1)
-	}
+	dialCtx, wakeCh, prevCancel, oldSess := s.hub.resetDial(cleanID, shouldDial)
 	s.mu.Unlock()
 
+	if prevCancel != nil {
+		prevCancel()
+	}
 	if oldSess != nil {
 		oldSess.closeNow()
 	}
 
 	if shouldDial && dialCtx != nil {
 		go func() {
-			defer s.sessionWG.Done()
+			defer s.hub.endConn()
 			s.runDialWorkerLoop(dialCtx, cleanID, wakeCh)
 		}()
 	}
@@ -69,53 +55,51 @@ func (s *MasterServer) stopDialWorker(workerID string) {
 	if cleanID == "" {
 		return
 	}
-	s.mu.Lock()
-	if prevCancel := s.dialCancels[cleanID]; prevCancel != nil {
+	prevCancel, oldSess := s.hub.stopDial(cleanID)
+	if prevCancel != nil {
 		prevCancel()
-		delete(s.dialCancels, cleanID)
 	}
-	delete(s.dialWake, cleanID)
-	oldSess := s.closeWorkerSessionLocked(cleanID)
-	s.mu.Unlock()
-
 	if oldSess != nil {
 		oldSess.closeNow()
 	}
 }
 
 func (s *MasterServer) reconcileDialWorkers() {
-	s.mu.Lock()
+	s.mu.RLock()
 	if s.closed {
-		s.mu.Unlock()
+		s.mu.RUnlock()
 		return
 	}
 	desired := make([]string, 0)
-	toStop := make([]string, 0)
-	var orphanSessions []*workerSession
+	workerExists := make(map[string]bool, len(s.state.Workers))
+	dialDesired := make(map[string]bool)
 	for id, wk := range s.state.Workers {
+		workerExists[id] = wk != nil
 		if wk != nil && strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial") && strings.TrimSpace(wk.DialEndpoint) != "" {
 			desired = append(desired, id)
-		} else if _, running := s.dialCancels[id]; running {
+			dialDesired[id] = true
+		}
+	}
+	s.mu.RUnlock()
+
+	runningIDs, sessionIDs := s.hub.dialRunningSnapshot()
+	toStop := make([]string, 0)
+	for _, id := range runningIDs {
+		if !dialDesired[id] {
 			toStop = append(toStop, id)
 		}
 	}
-	for id := range s.dialCancels {
-		if wk := s.state.Workers[id]; wk == nil {
-			toStop = append(toStop, id)
+	var orphanSessions []*workerSession
+	for _, id := range sessionIDs {
+		if !workerExists[id] {
+			if sess := s.hub.takeSession(id); sess != nil {
+				orphanSessions = append(orphanSessions, sess)
+			}
 		}
 	}
-	for id, sess := range s.sessions {
-		if s.state.Workers[id] == nil {
-			orphanSessions = append(orphanSessions, sess)
-			delete(s.sessions, id)
-		}
-	}
-	s.mu.Unlock()
 
 	for _, sess := range orphanSessions {
-		if sess != nil {
-			sess.closeNow()
-		}
+		sess.closeNow()
 	}
 	for _, id := range toStop {
 		s.stopDialWorker(id)
@@ -133,9 +117,7 @@ func (s *MasterServer) triggerDialReconnect(workerID string) bool {
 		s.mu.Unlock()
 		return false
 	}
-	_, running := s.dialCancels[cleanID]
-	wakeCh := s.dialWake[cleanID]
-	oldSess := s.closeWorkerSessionLocked(cleanID)
+	running, wakeCh, oldSess := s.hub.wakeDial(cleanID)
 	s.mu.Unlock()
 
 	if oldSess != nil {

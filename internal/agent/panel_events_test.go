@@ -364,7 +364,7 @@ func TestPanelEventsSSEBatchesSteadyStateTelemetry(t *testing.T) {
 			t.Fatalf("NewMasterServer: %v", err)
 		}
 		defer srv.Close()
-		srv.panelTelemetryInterval = 600 * time.Millisecond
+		srv.panel.setTelemetryInterval(600 * time.Millisecond)
 
 		mux := http.NewServeMux()
 		srv.registerPanelHandlers(mux, nil)
@@ -492,7 +492,7 @@ func TestPanelEventsSSEBatchesSteadyStateTelemetry(t *testing.T) {
 			t.Fatalf("NewMasterServer: %v", err)
 		}
 		defer srv.Close()
-		srv.panelTelemetryInterval = 5 * time.Second
+		srv.panel.setTelemetryInterval(5 * time.Second)
 
 		mux := http.NewServeMux()
 		srv.registerPanelHandlers(mux, nil)

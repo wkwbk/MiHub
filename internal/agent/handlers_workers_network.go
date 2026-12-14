@@ -259,6 +259,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		s.state.Outbounds[workerID] = list
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
+		s.markDirtyTablesLocked(tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -320,6 +321,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 				s.state.Outbounds[workerID] = list
 				s.state.Versions[workerID]++
 				ver := s.state.Versions[workerID]
+				s.markDirtyTablesLocked(tableWorkerState)
 				if !s.persistOrAbortLocked(w, r) {
 					return
 				}
@@ -380,6 +382,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		s.state.Outbounds[workerID] = list
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
+		s.markDirtyTablesLocked(tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -431,6 +434,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		s.state.Outbounds[workerID] = list
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
+		s.markDirtyTablesLocked(tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -562,6 +566,7 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		s.state.Rules[workerID] = rules
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
+		s.markDirtyTablesLocked(tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -605,6 +610,7 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		s.state.Rules[workerID] = rules
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
+		s.markDirtyTablesLocked(tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -641,6 +647,7 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		s.state.Rules[workerID] = rules
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
+		s.markDirtyTablesLocked(tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}

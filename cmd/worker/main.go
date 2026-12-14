@@ -14,7 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmehttp"
+	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
 	"github.com/wkwbk/MiHub/internal/agent/netutil"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/snimux"
@@ -152,7 +153,8 @@ func runWorkerMain() error {
 		})
 	}
 
-	certMgr := certmgr.NewManager(*certsDir, *acmeHTTPAddr)
+	certStore := certstore.New(*certsDir)
+	certIssuer := acmehttp.NewIssuer(certStore, *acmeHTTPAddr)
 	supervisor := &XraySupervisor{
 		xrayBin:     *xrayBin,
 		configPath:  *configPath,
@@ -219,7 +221,8 @@ func runWorkerMain() error {
 		},
 		supervisor,
 		sbSupervisor,
-		certMgr,
+		certStore,
+		certIssuer,
 		sampler,
 		deltaBuf,
 		sbTracker,

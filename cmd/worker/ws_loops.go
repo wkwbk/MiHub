@@ -234,7 +234,12 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 				res.Message = strings.Join(parts, " | ")
 				w.logf("[netdiag] completed: %s", res.Message)
 			case "issue_cert":
-				info, err := w.certMgr.IssueWithKeyType(ctx, c.Domain, c.Email, c.KeyType, w.ringLog.AppendLine)
+				if w.certIssuer == nil {
+					res.OK = false
+					res.Message = "certificate issuer unavailable"
+					break
+				}
+				info, err := w.certIssuer.IssueWithKeyType(ctx, c.Domain, c.Email, c.KeyType, w.ringLog.AppendLine)
 				if err != nil {
 					res.OK = false
 					res.Message = err.Error()
@@ -258,7 +263,11 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 				func() {
 					w.applyMu.Lock()
 					defer w.applyMu.Unlock()
-					info, err = w.certMgr.InstallMasterManagedCertPEM(c.Domain, []byte(c.CertPEM), []byte(c.KeyPEM))
+					if w.certStore == nil {
+						err = fmt.Errorf("certificate store unavailable")
+					} else {
+						info, err = w.certStore.InstallMasterManagedCertPEM(c.Domain, []byte(c.CertPEM), []byte(c.KeyPEM))
+					}
 					if err != nil {
 						res.OK = false
 						res.Message = err.Error()
@@ -381,7 +390,7 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 }
 
 func (w *workerRuntime) runCertRenewLoop(ctx context.Context) {
-	if w.certMgr == nil {
+	if w.certIssuer == nil {
 		return
 	}
 	renewTicker := time.NewTicker(12 * time.Hour)
@@ -391,7 +400,7 @@ func (w *workerRuntime) runCertRenewLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-renewTicker.C:
-			renewed, errs := w.certMgr.RenewDueCerts(ctx, 30, w.ringLog.AppendLine)
+			renewed, errs := w.certIssuer.RenewDueCerts(ctx, 30, w.ringLog.AppendLine)
 			for _, e := range errs {
 				w.logf("[certmgr] auto-renew error: %v", e)
 			}

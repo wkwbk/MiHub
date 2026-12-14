@@ -51,10 +51,6 @@ func (r *workerExecRunner) LookPath(file string) (string, error) {
 
 type workerInstallPaths = workerinstall.Paths
 
-func loadWorkerInstallPaths(lookupEnv func(string) (string, bool)) workerInstallPaths {
-	return workerinstall.LoadPaths(lookupEnv)
-}
-
 type workerInstallOptions struct {
 	MasterURL     string
 	Token         string
@@ -75,9 +71,7 @@ type workerInstallOptions struct {
 	SkipXray      bool
 	DryRun        bool
 	GitHubProxy   string
-	LocalBin      bool
 	Repo          string
-	Version       string
 }
 
 type workerCLI struct {
@@ -106,7 +100,7 @@ func newDefaultWorkerCLI() *workerCLI {
 		GOOS:       runtime.GOOS,
 		GOARCH:     runtime.GOARCH,
 		LookupEnv:  os.LookupEnv,
-		Paths:      loadWorkerInstallPaths(os.LookupEnv),
+		Paths:      workerinstall.LoadPaths(os.LookupEnv),
 	}
 }
 
@@ -173,9 +167,7 @@ Options:
   --with-singbox           Install sing-box alongside xray-core
   --skip-xray              Skip xray-core auto installation
   --dry-run                Write configs only without starting proxy cores
-  --local-bin              Bootstrap compatibility flag (uses current binary)
-  --repo <owner/repo>      GitHub repository (pass-through compatibility)
-  --version <latest|tag>   Release tag (pass-through compatibility)
+  --repo <owner/repo>      GitHub repository
   --github-proxy <prefix>  Optional GitHub proxy URL prefix`)
 }
 
@@ -194,14 +186,6 @@ func (c *workerCLI) requireLinuxRootAndSystemd() error {
 
 func (c *workerCLI) detectArch() (string, error) {
 	return workerinstall.DetectLinuxArch(c.GOARCH)
-}
-
-func splitWorkerFlag(arg string) (name, val string, hasInline bool) {
-	return workerinstall.SplitFlagArg(arg)
-}
-
-func consumeWorkerFlagVal(args []string, idx int, inline string, hasInline bool) (string, int, error) {
-	return workerinstall.ConsumeFlagValue(args, idx, inline, hasInline)
 }
 
 func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bool), defaultName string) (workerInstallOptions, error) {
@@ -234,65 +218,64 @@ func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bo
 		DryRun:        envGet("MIHUB_WORKER_DRY_RUN", "") == "true",
 		GitHubProxy:   envGet("MIHUB_GITHUB_PROXY", ""),
 		Repo:          envGet("MIHUB_REPO", releaseutil.RepoMiHub),
-		Version:       envGet("MIHUB_VERSION", "latest"),
 	}
 
 	for i := 0; i < len(args); i++ {
-		name, inline, hasInline := splitWorkerFlag(args[i])
+		name, inline, hasInline := workerinstall.SplitFlagArg(args[i])
 		switch name {
 		case "-h", "--help":
 			return opts, errWorkerHelpRequested
 		case "--master":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.MasterURL = v
 			i = next
 		case "--token":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.Token = v
 			i = next
 		case "--mode":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.Mode = v
 			i = next
 		case "--listen":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.ListenAddr = v
 			i = next
 		case "--ws-path":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.WSPath = v
 			i = next
 		case "--tls-cert":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.TLSCert = v
 			i = next
 		case "--tls-key":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.TLSKey = v
 			i = next
 		case "--tls-domain":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
@@ -301,7 +284,7 @@ func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bo
 		case "--tls-self-signed":
 			opts.TLSSelfSigned = true
 		case "--proxy":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
@@ -310,28 +293,28 @@ func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bo
 		case "--tls-insecure":
 			opts.TLSInsecure = true
 		case "--id":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.WorkerID = v
 			i = next
 		case "--name":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.Name = v
 			i = next
 		case "--region":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.Region = v
 			i = next
 		case "--public-host":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
@@ -343,24 +326,15 @@ func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bo
 			opts.SkipXray = true
 		case "--dry-run":
 			opts.DryRun = true
-		case "--local-bin":
-			opts.LocalBin = true
 		case "--repo":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
 			opts.Repo = v
 			i = next
-		case "--version":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.Version = v
-			i = next
 		case "--github-proxy":
-			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
 			if err != nil {
 				return opts, err
 			}
@@ -371,14 +345,6 @@ func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bo
 		}
 	}
 	return opts, nil
-}
-
-func readWorkerEnvValue(filePath, key string) string {
-	return workerinstall.ReadEnvValueTrimmed(filePath, key)
-}
-
-func buildDefaultWorkerID(workerName, hostName, publicHost, machineID string) string {
-	return workerinstall.BuildDefaultWorkerIDWithMachineID(workerName, hostName, publicHost, machineID)
 }
 
 func (c *workerCLI) detectPublicIPv4(ctx context.Context) (string, error) {
@@ -479,14 +445,6 @@ func (c *workerCLI) runInstallPreflightHints(ctx context.Context, opts workerIns
 	}
 }
 
-func (c *workerCLI) httpGetBytes(ctx context.Context, rawURL string, headers map[string]string, retries int) ([]byte, error) {
-	return releaseutil.GetBytes(ctx, c.HTTPClient, rawURL, headers, retries, releaseutil.DefaultMaxGetBytes)
-}
-
-func (c *workerCLI) httpDownloadFile(ctx context.Context, rawURL, destPath string, retries int) error {
-	return releaseutil.DownloadFile(ctx, c.HTTPClient, rawURL, destPath, map[string]string{"User-Agent": "mihub-worker-installer"}, retries, 0)
-}
-
 func (c *workerCLI) hasExecutable(cmdName, fallbackPath string) bool {
 	if _, err := c.Runner.LookPath(cmdName); err == nil {
 		return true
@@ -528,12 +486,13 @@ func (c *workerCLI) installWorkerXray(ctx context.Context, arch, proxyPrefix str
 
 	c.logInfo("正在下载并安装 xray-core (%s)...", asset)
 	zipPath := filepath.Join(tmpDir, asset)
-	if err := c.httpDownloadFile(ctx, zipURL, zipPath, 3); err != nil {
+	dlHeaders := map[string]string{"User-Agent": "mihub-worker-installer"}
+	if err := releaseutil.DownloadFile(ctx, c.HTTPClient, zipURL, zipPath, dlHeaders, 3, 0); err != nil {
 		return fmt.Errorf("下载 %s 失败: %w", asset, err)
 	}
 
 	c.logInfo("正在下载 %s.dgst 并校验 SHA2-256...", asset)
-	dgstBytes, err := c.httpGetBytes(ctx, dgstURL, map[string]string{"User-Agent": "mihub-worker-installer"}, 3)
+	dgstBytes, err := releaseutil.GetBytes(ctx, c.HTTPClient, dgstURL, dlHeaders, 3, releaseutil.DefaultMaxGetBytes)
 	if err != nil {
 		return fmt.Errorf("下载 %s.dgst 失败: %w", asset, err)
 	}
@@ -556,21 +515,13 @@ func (c *workerCLI) installWorkerXray(ctx context.Context, arch, proxyPrefix str
 	return nil
 }
 
-func extractSingboxTarGzAtomic(tarGzPath, binDest string) error {
-	return releaseutil.ExtractFileFromTarGzAtomic(tarGzPath, "sing-box", binDest, 0o755, 0)
-}
-
-func (c *workerCLI) resolveSingboxDownloadURL(ctx context.Context, arch, proxyPrefix string) (string, error) {
-	return releaseutil.ResolveLatestSingboxLinuxTarURL(ctx, c.HTTPClient, arch, proxyPrefix, "mihub-worker-installer")
-}
-
 func (c *workerCLI) installWorkerSingbox(ctx context.Context, arch, proxyPrefix string) error {
 	if c.hasExecutable("sing-box", c.Paths.SingboxBin) {
 		c.logInfo("sing-box 内核已存在，跳过安装。")
 		return nil
 	}
 
-	dlURL, err := c.resolveSingboxDownloadURL(ctx, arch, proxyPrefix)
+	dlURL, err := releaseutil.ResolveLatestSingboxLinuxTarURL(ctx, c.HTTPClient, arch, proxyPrefix, "mihub-worker-installer")
 	if err != nil {
 		return err
 	}
@@ -583,10 +534,11 @@ func (c *workerCLI) installWorkerSingbox(ctx context.Context, arch, proxyPrefix 
 
 	c.logInfo("正在下载并安装 sing-box (%s)...", arch)
 	tarPath := filepath.Join(tmpDir, "sing-box.tar.gz")
-	if err := c.httpDownloadFile(ctx, releaseutil.ApplyGitHubProxyPrefix(dlURL, proxyPrefix), tarPath, 3); err != nil {
+	dlHeaders := map[string]string{"User-Agent": "mihub-worker-installer"}
+	if err := releaseutil.DownloadFile(ctx, c.HTTPClient, releaseutil.ApplyGitHubProxyPrefix(dlURL, proxyPrefix), tarPath, dlHeaders, 3, 0); err != nil {
 		return fmt.Errorf("下载 sing-box 失败: %w", err)
 	}
-	if err := extractSingboxTarGzAtomic(tarPath, c.Paths.SingboxBin); err != nil {
+	if err := releaseutil.ExtractFileFromTarGzAtomic(tarPath, "sing-box", c.Paths.SingboxBin, 0o755, 0); err != nil {
 		return err
 	}
 	c.logInfo("已安装 %s。", c.Paths.SingboxBin)
@@ -615,18 +567,6 @@ func renderWorkerEnvFile(opts workerInstallOptions, workerID, publicHost string,
 		DryRun:        opts.DryRun,
 		Paths:         p,
 	})
-}
-
-func writeWorkerEnvFileAtomic(workerEtcDir, content string) error {
-	return workerinstall.WriteWorkerEnvAtomic(workerEtcDir, content)
-}
-
-func pathUnderHomeDir(p string) bool {
-	return workerinstall.PathUnderHomeDir(p)
-}
-
-func renderWorkerUnitFile(workerEtcDir, workerBin string, readOnlyHome bool) string {
-	return workerinstall.RenderWorkerServiceUnit(workerEtcDir, workerBin, readOnlyHome)
 }
 
 func (c *workerCLI) cmdInstall(args []string) error {
@@ -698,10 +638,10 @@ func (c *workerCLI) cmdInstall(args []string) error {
 
 	workerID := strings.TrimSpace(opts.WorkerID)
 	if workerID == "" {
-		if existingID := readWorkerEnvValue(filepath.Join(c.Paths.WorkerEtcDir, "worker.env"), "MIHUB_WORKER_ID"); existingID != "" {
+		if existingID := workerinstall.ReadEnvValueTrimmed(filepath.Join(c.Paths.WorkerEtcDir, "worker.env"), "MIHUB_WORKER_ID"); existingID != "" {
 			workerID = existingID
 		} else {
-			workerID = buildDefaultWorkerID(opts.Name, hostName, publicHost, workerinstall.ReadMachineID())
+			workerID = workerinstall.BuildDefaultWorkerIDWithMachineID(opts.Name, hostName, publicHost, workerinstall.ReadMachineID())
 		}
 	}
 
@@ -718,14 +658,14 @@ func (c *workerCLI) cmdInstall(args []string) error {
 
 	envContent := renderWorkerEnvFile(opts, workerID, publicHost, c.Paths)
 	envContent = workerinstall.MergePreservedWorkerEnv(filepath.Join(c.Paths.WorkerEtcDir, "worker.env"), envContent)
-	if err := writeWorkerEnvFileAtomic(c.Paths.WorkerEtcDir, envContent); err != nil {
+	if err := workerinstall.WriteWorkerEnvAtomic(c.Paths.WorkerEtcDir, envContent); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(c.Paths.SystemdDir, 0o755); err != nil {
 		return err
 	}
-	readOnlyHome := pathUnderHomeDir(opts.TLSCert) || pathUnderHomeDir(opts.TLSKey)
-	unit := renderWorkerUnitFile(c.Paths.WorkerEtcDir, c.Paths.WorkerBin, readOnlyHome)
+	readOnlyHome := workerinstall.PathUnderHomeDir(opts.TLSCert) || workerinstall.PathUnderHomeDir(opts.TLSKey)
+	unit := workerinstall.RenderWorkerServiceUnit(c.Paths.WorkerEtcDir, c.Paths.WorkerBin, readOnlyHome)
 	if err := releaseutil.AtomicWriteFile(filepath.Join(c.Paths.SystemdDir, "mihub-worker.service"), []byte(unit), 0o644); err != nil {
 		return err
 	}
@@ -747,10 +687,6 @@ func (c *workerCLI) cmdInstall(args []string) error {
 	c.logInfo("  公网地址   : %s", publicHost)
 	c.logInfo("  卸载命令   : %s uninstall [--purge]", c.Paths.WorkerBin)
 	return nil
-}
-
-func validateWorkerSafePurgePath(rawPath, label string) (string, error) {
-	return workerinstall.ValidateSafePurgePath(rawPath, label)
 }
 
 func (c *workerCLI) cmdUninstall(args []string) error {
@@ -781,7 +717,7 @@ func (c *workerCLI) cmdUninstall(args []string) error {
 	_ = c.Runner.Run("systemctl", "reset-failed", "mihub-worker.service")
 
 	if purge {
-		canonicalEtc, err := validateWorkerSafePurgePath(c.Paths.WorkerEtcDir, "Worker 配置目录")
+		canonicalEtc, err := workerinstall.ValidateSafePurgePath(c.Paths.WorkerEtcDir, "Worker 配置目录")
 		if err != nil {
 			return err
 		}

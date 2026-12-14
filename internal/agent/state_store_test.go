@@ -676,3 +676,140 @@ func TestNaturalInboundExpiryDisablesAndPrunesSyncedNodes(t *testing.T) {
 		t.Fatalf("expected agent:ib-exp:u1 pruned from profile, got err=%v found=%v prof=%+v", err, found, prof)
 	}
 }
+
+func TestSelectiveTableDirtyPersistenceSkipsCleanTables(t *testing.T) {
+	dir := t.TempDir()
+	srv, err := NewMasterServer("wk", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	defer srv.Close()
+
+	srv.mu.Lock()
+	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{ID: "wk-1", Name: "Node-1", PublicHost: "edge.example.com", Online: true}
+	srv.state.Inbounds["ib-1"] = &protocol.InboundSpec{ID: "ib-1", WorkerID: "wk-1", Core: "xray", Protocol: "vless", Tag: "vless-1", Port: 24443, Enabled: true}
+	srv.state.Users["u-1"] = &protocol.UserSpec{ID: "u-1", Email: "before@example.com", UUID: "11111111-1111-1111-1111-111111111111", Enable: true, InboundScope: "all"}
+	srv.state.Hosts["h-1"] = &protocol.HostOverrideSpec{ID: "h-1", Remark: "H1", InboundIDs: []string{"ib-1"}, Address: "cdn.example.com", Enabled: true}
+	srv.markDirtyTablesLocked(tableAll)
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("initial saveStateLocked: %v", err)
+	}
+
+	srv.persistMu.Lock()
+	inboundsDigestPtrBefore := fmt.Sprintf("%p", srv.persistedDigests["agent_inbounds"])
+	workersDigestPtrBefore := fmt.Sprintf("%p", srv.persistedDigests["agent_workers"])
+	hostsDigestPtrBefore := fmt.Sprintf("%p", srv.persistedDigests["agent_hosts"])
+	usersDigestPtrBefore := fmt.Sprintf("%p", srv.persistedDigests["agent_users"])
+	srv.persistMu.Unlock()
+
+	srv.state.Users["u-1"].Email = "after@example.com"
+	srv.markDirtyTablesLocked(tableUsers)
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("selective saveStateLocked: %v", err)
+	}
+	if srv.dirtyTables != 0 {
+		srv.mu.Unlock()
+		t.Fatalf("expected dirtyTables reset to 0 after commit, got %d", srv.dirtyTables)
+	}
+
+	srv.persistMu.Lock()
+	inboundsDigestPtrAfter := fmt.Sprintf("%p", srv.persistedDigests["agent_inbounds"])
+	workersDigestPtrAfter := fmt.Sprintf("%p", srv.persistedDigests["agent_workers"])
+	hostsDigestPtrAfter := fmt.Sprintf("%p", srv.persistedDigests["agent_hosts"])
+	usersDigestPtrAfter := fmt.Sprintf("%p", srv.persistedDigests["agent_users"])
+	srv.persistMu.Unlock()
+	srv.mu.Unlock()
+
+	if inboundsDigestPtrAfter != inboundsDigestPtrBefore || workersDigestPtrAfter != workersDigestPtrBefore || hostsDigestPtrAfter != hostsDigestPtrBefore {
+		t.Fatalf("expected clean tables to reuse persistedDigests map without rescan")
+	}
+	if usersDigestPtrAfter == usersDigestPtrBefore {
+		t.Fatalf("expected dirty table agent_users digest map to be rebuilt")
+	}
+	_ = srv.Close()
+
+	reloaded, err := NewMasterServer("wk", "", dir)
+	if err != nil {
+		t.Fatalf("reload MasterServer: %v", err)
+	}
+	defer reloaded.Close()
+
+	reloaded.mu.RLock()
+	defer reloaded.mu.RUnlock()
+	if reloaded.state.Users["u-1"] == nil || reloaded.state.Users["u-1"].Email != "after@example.com" {
+		t.Fatalf("expected updated user persisted, got %+v", reloaded.state.Users["u-1"])
+	}
+	if reloaded.state.Inbounds["ib-1"] == nil || reloaded.state.Hosts["h-1"] == nil || reloaded.state.Workers["wk-1"] == nil {
+		t.Fatalf("expected untouched tables preserved in DB")
+	}
+}
+
+func TestSaveStateSQLiteFailureRollback(t *testing.T) {
+	dir := t.TempDir()
+	srv, err := NewMasterServer("wk", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	defer srv.Close()
+
+	srv.mu.Lock()
+	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{ID: "wk-1", Name: "Node-1", PublicHost: "edge.example.com", Online: true}
+	srv.state.Users["u-1"] = &protocol.UserSpec{ID: "u-1", Email: "committed@example.com", UUID: "11111111-1111-1111-1111-111111111111", Enable: true}
+	srv.markDirtyTablesLocked(tableWorkers | tableUsers)
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("initial saveStateLocked: %v", err)
+	}
+	srv.mu.Unlock()
+
+	if _, err := srv.store.Writer.Exec(`
+		CREATE TRIGGER block_agent_users_update
+		BEFORE UPDATE ON agent_users
+		BEGIN
+			SELECT RAISE(ABORT, 'injected sqlite failure');
+		END;
+	`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+
+	srv.mu.Lock()
+	srv.state.Users["u-1"].Email = "dirty-should-rollback@example.com"
+	srv.state.Users["u-2"] = &protocol.UserSpec{ID: "u-2", Email: "phantom@example.com", UUID: "22222222-2222-2222-2222-222222222222", Enable: true}
+	srv.markDirtyTablesLocked(tableUsers)
+	saveErr := srv.saveStateLocked()
+	rolledEmail := ""
+	if u := srv.state.Users["u-1"]; u != nil {
+		rolledEmail = u.Email
+	}
+	phantomExists := srv.state.Users["u-2"] != nil
+	dirtyAfterErr := srv.dirtyTables
+	srv.mu.Unlock()
+
+	if saveErr == nil {
+		t.Fatalf("expected saveStateLocked to fail when SQLite trigger aborts")
+	}
+	if rolledEmail != "committed@example.com" {
+		t.Fatalf("expected in-memory u-1 email rolled back to committed@example.com, got %q", rolledEmail)
+	}
+	if phantomExists {
+		t.Fatalf("expected uncommitted u-2 removed during rollback")
+	}
+	if dirtyAfterErr != 0 {
+		t.Fatalf("expected dirtyTables cleared after rollback, got %d", dirtyAfterErr)
+	}
+
+	if _, err := srv.store.Writer.Exec(`DROP TRIGGER block_agent_users_update;`); err != nil {
+		t.Fatalf("drop trigger: %v", err)
+	}
+
+	srv.mu.Lock()
+	srv.state.Users["u-1"].Email = "recovered@example.com"
+	srv.markDirtyTablesLocked(tableUsers)
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("saveStateLocked after dropping trigger failed: %v", err)
+	}
+	srv.mu.Unlock()
+}

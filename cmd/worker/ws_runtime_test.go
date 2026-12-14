@@ -22,7 +22,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmehttp"
+	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/snimux"
 	"github.com/wkwbk/MiHub/internal/agent/stats"
@@ -66,12 +67,14 @@ func newTestWorkerRuntime(t *testing.T, cfg workerRuntimeConfig) *workerRuntime 
 		dryRun:      true,
 		logs:        ringLog,
 	}
-	certMgr := certmgr.NewManager(filepath.Join(tmp, "certs"), ":0")
+	certStore := certstore.New(filepath.Join(tmp, "certs"))
+	certIssuer := acmehttp.NewIssuer(certStore, ":0")
 	return newWorkerRuntime(
 		cfg,
 		sup,
 		sbSup,
-		certMgr,
+		certStore,
+		certIssuer,
 		sysmon.NewSampler(),
 		stats.NewDeltaBuffer(),
 		stats.NewSingboxTracker("127.0.0.1:10086"),

@@ -75,10 +75,6 @@ func logOutputWriter(std io.Writer, logs *sysmon.RingLog) io.Writer {
 	return io.MultiWriter(std, logs)
 }
 
-func copyFileAtomic(src, dst string, perm os.FileMode) error {
-	return releaseutil.AtomicInstallFile(src, dst, perm)
-}
-
 func trimCmdOutput(out []byte) string {
 	trimmed := strings.TrimSpace(string(out))
 	if trimmed == "" {
@@ -95,12 +91,8 @@ func trimCmdOutput(out []byte) string {
 	return joined
 }
 
-func applyGitHubProxyPrefix(rawURL, proxyPrefix string) string {
-	return releaseutil.ApplyGitHubProxyPrefix(rawURL, proxyPrefix)
-}
-
 func newDownloadRequest(ctx context.Context, rawURL, proxyPrefix, masterBase, workerToken string) (*http.Request, error) {
-	finalURL := applyGitHubProxyPrefix(rawURL, proxyPrefix)
+	finalURL := releaseutil.ApplyGitHubProxyPrefix(rawURL, proxyPrefix)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, finalURL, nil)
 	if err != nil {
 		return nil, err
@@ -447,7 +439,7 @@ func (r *processRuntime) applyValidatedConfig(b processBinding, configContent st
 
 	hadPrev := false
 	if _, err := os.Stat(b.configPath); err == nil {
-		if copyErr := copyFileAtomic(b.configPath, r.lastGoodPath(b), 0o600); copyErr == nil {
+		if copyErr := releaseutil.AtomicInstallFile(b.configPath, r.lastGoodPath(b), 0o600); copyErr == nil {
 			hadPrev = true
 		}
 	}
@@ -464,7 +456,7 @@ func (r *processRuntime) applyValidatedConfig(b processBinding, configContent st
 	if startErr != nil {
 		if hadPrev {
 			appendLogLine(b.logs, fmt.Sprintf("[worker] %s startup failed; rolling back to last-known-good config", b.coreName))
-			if restoreErr := copyFileAtomic(r.lastGoodPath(b), b.configPath, 0o600); restoreErr != nil {
+			if restoreErr := releaseutil.AtomicInstallFile(r.lastGoodPath(b), b.configPath, 0o600); restoreErr != nil {
 				r.lastError = fmt.Sprintf("%s config failed startup (%v); rollback restore failed (%v)", b.coreName, startErr, restoreErr)
 				appendLogLine(b.logs, "[worker] "+r.lastError)
 				return startErr
@@ -479,7 +471,7 @@ func (r *processRuntime) applyValidatedConfig(b processBinding, configContent st
 		return startErr
 	}
 
-	_ = copyFileAtomic(b.configPath, r.lastGoodPath(b), 0o600)
+	_ = releaseutil.AtomicInstallFile(b.configPath, r.lastGoodPath(b), 0o600)
 	return nil
 }
 

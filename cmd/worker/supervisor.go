@@ -104,7 +104,7 @@ func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 							s.mu.Unlock()
 							return wErr
 						}
-						_ = copyFileAtomic(s.configPath, s.lastGoodPath(), 0o600)
+						_ = releaseutil.AtomicInstallFile(s.configPath, s.lastGoodPath(), 0o600)
 						s.mu.Lock()
 						s.lastError = ""
 						s.mu.Unlock()
@@ -117,7 +117,7 @@ func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 							s.mu.Unlock()
 							return wErr
 						}
-						_ = copyFileAtomic(s.configPath, s.lastGoodPath(), 0o600)
+						_ = releaseutil.AtomicInstallFile(s.configPath, s.lastGoodPath(), 0o600)
 						s.mu.Lock()
 						s.lastError = ""
 						s.mu.Unlock()
@@ -185,14 +185,10 @@ func (s *XraySupervisor) UptimeSec() uint64 {
 	return 0
 }
 
-func xrayZipAssetName(goos, goarch string) (string, error) {
-	return releaseutil.XrayZipAssetName(goos, goarch)
-}
-
 var workerDownloadHTTPClient = netutil.NewPooledHTTPClient(90 * time.Second)
 
 func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (string, error) {
-	assetName, err := xrayZipAssetName(runtime.GOOS, runtime.GOARCH)
+	assetName, err := releaseutil.XrayZipAssetName(runtime.GOOS, runtime.GOARCH)
 	if err != nil {
 		return "", err
 	}
@@ -404,7 +400,7 @@ func (s *XraySupervisor) UpdateGeodata(ctx context.Context, proxyPrefix string) 
 		dst := filepath.Join(assetDir, name)
 		bak := dst + ".bak"
 		if _, err := os.Stat(dst); err == nil {
-			if err := copyFileAtomic(dst, bak, 0o644); err == nil {
+			if err := releaseutil.AtomicInstallFile(dst, bak, 0o644); err == nil {
 				backups[name] = true
 			}
 		}
@@ -412,7 +408,7 @@ func (s *XraySupervisor) UpdateGeodata(ctx context.Context, proxyPrefix string) 
 			_ = os.Remove(staged[name])
 			for prevName, hadBak := range backups {
 				if hadBak {
-					_ = copyFileAtomic(filepath.Join(assetDir, prevName+".bak"), filepath.Join(assetDir, prevName), 0o644)
+					_ = releaseutil.AtomicInstallFile(filepath.Join(assetDir, prevName+".bak"), filepath.Join(assetDir, prevName), 0o644)
 				}
 			}
 			return "", fmt.Errorf("install %s failed: %w", name, err)
@@ -428,7 +424,7 @@ func (s *XraySupervisor) UpdateGeodata(ctx context.Context, proxyPrefix string) 
 				appendLogLine(s.logs, "[worker] xray restart failed after geodata update; rolling back geodata")
 				for name, hadBak := range backups {
 					if hadBak {
-						_ = copyFileAtomic(filepath.Join(assetDir, name+".bak"), filepath.Join(assetDir, name), 0o644)
+						_ = releaseutil.AtomicInstallFile(filepath.Join(assetDir, name+".bak"), filepath.Join(assetDir, name), 0o644)
 					}
 				}
 				_ = s.startLocked(b, true)

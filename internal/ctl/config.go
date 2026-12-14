@@ -81,9 +81,9 @@ func LoadConfig(lookupEnv func(string) (string, bool)) *Config {
 	envNonEmpty("MIHUB_CADDY_SNIPPET_DIR", &cfg.CaddySnippetDir)
 
 	cliEnv := cfg.CLIEnvPath()
-	savedRepo := strings.TrimSpace(ReadEnvValue(cliEnv, "MIHUB_REPO"))
-	savedProxy := strings.TrimSpace(ReadEnvValue(cliEnv, "MIHUB_GITHUB_PROXY"))
-	savedDataDir := strings.TrimSpace(ReadEnvValue(cliEnv, "MIHUB_DATA_DIR"))
+	savedRepo := strings.TrimSpace(workerinstall.ReadEnvValue(cliEnv, "MIHUB_REPO"))
+	savedProxy := strings.TrimSpace(workerinstall.ReadEnvValue(cliEnv, "MIHUB_GITHUB_PROXY"))
+	savedDataDir := strings.TrimSpace(workerinstall.ReadEnvValue(cliEnv, "MIHUB_DATA_DIR"))
 
 	if savedRepo != "" {
 		cfg.Repo = savedRepo
@@ -152,14 +152,9 @@ func (c *Config) SaveCLIEnv(isRoot bool) error {
 	return releaseutil.AtomicWriteFile(c.CLIEnvPath(), []byte(content), 0o644)
 }
 
-// ReadEnvValue reads the first value matching key=value in filePath.
-func ReadEnvValue(filePath, key string) string {
-	return workerinstall.ReadEnvValue(filePath, key)
-}
-
 // ReadUnitEnvValue reads Environment=KEY=VAL from a systemd unit file.
 func ReadUnitEnvValue(unitPath, key string) string {
-	return strings.TrimSpace(ReadEnvValue(unitPath, "Environment="+key))
+	return strings.TrimSpace(workerinstall.ReadEnvValue(unitPath, "Environment="+key))
 }
 
 // LoadSavedWorkerProxyIfEmpty fills GitHubProxy from worker.env if currently unset.
@@ -167,7 +162,7 @@ func (c *Config) LoadSavedWorkerProxyIfEmpty() {
 	if strings.TrimSpace(c.GitHubProxy) != "" {
 		return
 	}
-	if wp := strings.TrimSpace(ReadEnvValue(c.WorkerEnvPath(), "MIHUB_GITHUB_PROXY")); wp != "" {
+	if wp := strings.TrimSpace(workerinstall.ReadEnvValue(c.WorkerEnvPath(), "MIHUB_GITHUB_PROXY")); wp != "" {
 		c.GitHubProxy = wp
 	}
 }

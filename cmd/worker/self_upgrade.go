@@ -14,20 +14,12 @@ import (
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
-func workerBinaryAssetName(goos, goarch string) (string, error) {
-	return releaseutil.WorkerBinaryAssetName(goos, goarch)
-}
-
 func parseChecksumForAsset(checksumsText, assetName string) string {
 	h, err := releaseutil.ParseChecksumsTxt(checksumsText, assetName)
 	if err != nil {
 		return ""
 	}
 	return h
-}
-
-func verifyFileSHA256(path, expectedHex string) error {
-	return releaseutil.VerifyFileSHA256(path, expectedHex)
 }
 
 type ghReleaseAsset struct {
@@ -62,14 +54,6 @@ func selectWorkerRelease(releases []ghReleaseEntry, assetName string) (tagName, 
 	return "", "", "", false
 }
 
-func normalizeReleaseVer(v string) string {
-	return releaseutil.NormalizeVersion(v)
-}
-
-func replaceExecutableFile(tmpPath, exePath, goos string) error {
-	return releaseutil.ReplaceExecutableFile(tmpPath, exePath, goos)
-}
-
 // UpgradeWorker downloads the latest stable v* release binary matching the host OS/arch,
 // strictly verifies its SHA256 against checksums.txt, and atomically replaces the running binary.
 func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerToken string, logs *sysmon.RingLog) (string, bool, error) {
@@ -77,7 +61,7 @@ func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerTok
 	if cleanRepo == "" {
 		cleanRepo = releaseutil.RepoMiHub
 	}
-	assetName, err := workerBinaryAssetName(runtime.GOOS, runtime.GOARCH)
+	assetName, err := releaseutil.WorkerBinaryAssetName(runtime.GOOS, runtime.GOARCH)
 	if err != nil {
 		return "", false, err
 	}
@@ -109,7 +93,7 @@ func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerTok
 		return "", false, fmt.Errorf("no stable v* release containing %s and checksums.txt in %s", assetName, cleanRepo)
 	}
 
-	if normalizeReleaseVer(tagName) != "" && normalizeReleaseVer(tagName) == normalizeReleaseVer(workerVersion) {
+	if releaseutil.NormalizeVersion(tagName) != "" && releaseutil.NormalizeVersion(tagName) == releaseutil.NormalizeVersion(workerVersion) {
 		if logs != nil {
 			logs.AppendLine(fmt.Sprintf("[worker] already running latest version %s", tagName))
 		}
@@ -178,12 +162,12 @@ func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerTok
 		return "", false, fmt.Errorf("write staged binary failed: %v / %v / %v", copyErr, syncErr, closeErr)
 	}
 
-	if err := verifyFileSHA256(tmpPath, expectedHash); err != nil {
+	if err := releaseutil.VerifyFileSHA256(tmpPath, expectedHash); err != nil {
 		_ = os.Remove(tmpPath)
 		return "", false, err
 	}
 
-	if err := replaceExecutableFile(tmpPath, exePath, runtime.GOOS); err != nil {
+	if err := releaseutil.ReplaceExecutableFile(tmpPath, exePath, runtime.GOOS); err != nil {
 		return "", false, err
 	}
 

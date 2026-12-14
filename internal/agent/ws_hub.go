@@ -72,11 +72,295 @@ func (sess *workerSession) closeNow() {
 	})
 }
 
-func (s *MasterServer) notifyAllPendingConfigPushesLocked() {
-	for wid, sess := range s.sessions {
-		if sess == nil {
-			continue
+type wsHub struct {
+	mu          sync.RWMutex
+	closed      bool
+	ctx         context.Context
+	cancel      context.CancelFunc
+	wg          sync.WaitGroup
+	sessions    map[string]*workerSession
+	everWS      map[string]bool
+	dialCancels map[string]context.CancelFunc
+	dialWake    map[string]chan struct{}
+}
+
+func newWSHub(parent context.Context) *wsHub {
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
+	return &wsHub{
+		ctx:         ctx,
+		cancel:      cancel,
+		sessions:    make(map[string]*workerSession),
+		everWS:      make(map[string]bool),
+		dialCancels: make(map[string]context.CancelFunc),
+		dialWake:    make(map[string]chan struct{}),
+	}
+}
+
+func (h *wsHub) context() context.Context {
+	if h == nil || h.ctx == nil {
+		return context.Background()
+	}
+	return h.ctx
+}
+
+func (h *wsHub) done() <-chan struct{} {
+	if h == nil || h.ctx == nil {
+		return nil
+	}
+	return h.ctx.Done()
+}
+
+func (h *wsHub) beginConn() (context.Context, bool) {
+	if h == nil {
+		return nil, false
+	}
+	h.mu.RLock()
+	if h.closed || h.ctx == nil {
+		h.mu.RUnlock()
+		return nil, false
+	}
+	h.wg.Add(1)
+	ctx := h.ctx
+	h.mu.RUnlock()
+	return ctx, true
+}
+
+func (h *wsHub) endConn() {
+	if h != nil {
+		h.wg.Done()
+	}
+}
+
+func (h *wsHub) hasSession(workerID string) bool {
+	if h == nil {
+		return false
+	}
+	h.mu.RLock()
+	ok := h.sessions[workerID] != nil
+	h.mu.RUnlock()
+	return ok
+}
+
+func (h *wsHub) hasEverConnected(workerID string) bool {
+	if h == nil {
+		return false
+	}
+	h.mu.RLock()
+	ok := h.everWS[workerID]
+	h.mu.RUnlock()
+	return ok
+}
+
+func (h *wsHub) getSession(workerID string) *workerSession {
+	if h == nil {
+		return nil
+	}
+	h.mu.RLock()
+	sess := h.sessions[workerID]
+	h.mu.RUnlock()
+	return sess
+}
+
+func (h *wsHub) snapshotSessions() map[string]*workerSession {
+	if h == nil {
+		return nil
+	}
+	h.mu.RLock()
+	out := make(map[string]*workerSession, len(h.sessions))
+	for wid, sess := range h.sessions {
+		if sess != nil {
+			out[wid] = sess
 		}
+	}
+	h.mu.RUnlock()
+	return out
+}
+
+func (h *wsHub) registerSession(workerID string, sess *workerSession) (oldSess *workerSession, ok bool) {
+	if h == nil {
+		return nil, false
+	}
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return nil, false
+	}
+	oldSess = h.sessions[workerID]
+	h.sessions[workerID] = sess
+	h.everWS[workerID] = true
+	h.mu.Unlock()
+	return oldSess, true
+}
+
+func (h *wsHub) unregisterSessionIfMatch(workerID string, sess *workerSession) bool {
+	if h == nil {
+		return false
+	}
+	h.mu.Lock()
+	matched := h.sessions[workerID] == sess
+	if matched {
+		delete(h.sessions, workerID)
+	}
+	h.mu.Unlock()
+	return matched
+}
+
+func (h *wsHub) takeSession(workerID string) *workerSession {
+	if h == nil {
+		return nil
+	}
+	h.mu.Lock()
+	sess := h.sessions[workerID]
+	if sess != nil {
+		delete(h.sessions, workerID)
+	}
+	h.mu.Unlock()
+	return sess
+}
+
+func (h *wsHub) clearEverConnected(workerID string) {
+	if h == nil {
+		return
+	}
+	h.mu.Lock()
+	delete(h.everWS, workerID)
+	h.mu.Unlock()
+}
+
+func (h *wsHub) resetDial(workerID string, shouldDial bool) (dialCtx context.Context, wakeCh chan struct{}, prevCancel context.CancelFunc, oldSess *workerSession) {
+	if h == nil {
+		return nil, nil, nil, nil
+	}
+	h.mu.Lock()
+	prevCancel = h.dialCancels[workerID]
+	delete(h.dialCancels, workerID)
+	delete(h.dialWake, workerID)
+	oldSess = h.sessions[workerID]
+	if oldSess != nil {
+		delete(h.sessions, workerID)
+	}
+	if shouldDial && !h.closed && h.ctx != nil {
+		var cancel context.CancelFunc
+		dialCtx, cancel = context.WithCancel(h.ctx)
+		wakeCh = make(chan struct{}, 1)
+		h.dialCancels[workerID] = cancel
+		h.dialWake[workerID] = wakeCh
+		h.wg.Add(1)
+	}
+	h.mu.Unlock()
+	return dialCtx, wakeCh, prevCancel, oldSess
+}
+
+func (h *wsHub) stopDial(workerID string) (prevCancel context.CancelFunc, oldSess *workerSession) {
+	return func() (context.CancelFunc, *workerSession) {
+		_, _, c, s := h.resetDial(workerID, false)
+		return c, s
+	}()
+}
+
+func (h *wsHub) wakeDial(workerID string) (running bool, wakeCh chan struct{}, oldSess *workerSession) {
+	if h == nil {
+		return false, nil, nil
+	}
+	h.mu.Lock()
+	_, running = h.dialCancels[workerID]
+	wakeCh = h.dialWake[workerID]
+	oldSess = h.sessions[workerID]
+	if oldSess != nil {
+		delete(h.sessions, workerID)
+	}
+	h.mu.Unlock()
+	return running, wakeCh, oldSess
+}
+
+func (h *wsHub) dialRunningSnapshot() (runningIDs []string, orphanSessIDs []string) {
+	if h == nil {
+		return nil, nil
+	}
+	h.mu.RLock()
+	for id := range h.dialCancels {
+		runningIDs = append(runningIDs, id)
+	}
+	for id := range h.sessions {
+		orphanSessIDs = append(orphanSessIDs, id)
+	}
+	h.mu.RUnlock()
+	return runningIDs, orphanSessIDs
+}
+
+func (h *wsHub) pruneMissing(exists func(id string) bool) (staleCancels []context.CancelFunc, staleSessions []*workerSession) {
+	if h == nil {
+		return nil, nil
+	}
+	h.mu.Lock()
+	for wid := range h.everWS {
+		if !exists(wid) {
+			delete(h.everWS, wid)
+		}
+	}
+	for wid, cancel := range h.dialCancels {
+		if !exists(wid) {
+			if cancel != nil {
+				staleCancels = append(staleCancels, cancel)
+			}
+			delete(h.dialCancels, wid)
+			delete(h.dialWake, wid)
+		}
+	}
+	for wid, sess := range h.sessions {
+		if !exists(wid) {
+			if sess != nil {
+				staleSessions = append(staleSessions, sess)
+			}
+			delete(h.sessions, wid)
+		}
+	}
+	h.mu.Unlock()
+	return staleCancels, staleSessions
+}
+
+func (h *wsHub) closeAll() {
+	if h == nil {
+		return
+	}
+	h.mu.Lock()
+	h.closed = true
+	cancel := h.cancel
+	h.cancel = nil
+	activeSessions := make([]*workerSession, 0, len(h.sessions))
+	for id, sess := range h.sessions {
+		if sess != nil {
+			activeSessions = append(activeSessions, sess)
+		}
+		delete(h.sessions, id)
+	}
+	cancels := make([]context.CancelFunc, 0, len(h.dialCancels))
+	for id, dc := range h.dialCancels {
+		if dc != nil {
+			cancels = append(cancels, dc)
+		}
+		delete(h.dialCancels, id)
+	}
+	clear(h.dialWake)
+	h.mu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+	for _, dc := range cancels {
+		dc()
+	}
+	for _, sess := range activeSessions {
+		sess.closeNow()
+	}
+	h.wg.Wait()
+}
+
+func (s *MasterServer) notifyAllPendingConfigPushesLocked() {
+	for wid, sess := range s.hub.snapshotSessions() {
 		if s.state.Versions[wid] > sess.lastSentVersion.Load() || len(s.pendingCommands[wid]) > 0 || len(s.pendingCertSyncDomains[wid]) > 0 {
 			sess.signalPush()
 		}
@@ -84,17 +368,13 @@ func (s *MasterServer) notifyAllPendingConfigPushesLocked() {
 }
 
 func (s *MasterServer) signalWorkerSessionLocked(workerID string) {
-	if sess := s.sessions[workerID]; sess != nil {
+	if sess := s.hub.getSession(workerID); sess != nil {
 		sess.signalPush()
 	}
 }
 
 func (s *MasterServer) closeWorkerSessionLocked(workerID string) *workerSession {
-	sess := s.sessions[workerID]
-	if sess != nil {
-		delete(s.sessions, workerID)
-	}
-	return sess
+	return s.hub.takeSession(workerID)
 }
 
 func (s *MasterServer) isWorkerRevoked(workerID string) bool {
@@ -144,14 +424,12 @@ func (s *MasterServer) handleWorkerWS(w http.ResponseWriter, r *http.Request) {
 	}
 	conn.SetReadLimit(protocol.WSReadLimit)
 
-	s.mu.RLock()
-	baseCtx := s.sessionCtx
-	closed := s.closed
-	s.mu.RUnlock()
-	if closed || baseCtx == nil {
+	baseCtx, ok := s.hub.beginConn()
+	if !ok {
 		_ = conn.CloseNow()
 		return
 	}
+	defer s.hub.endConn()
 	s.serveWorkerWSConn(baseCtx, conn, headerWorkerID, token, false)
 }
 
@@ -165,14 +443,12 @@ func (s *MasterServer) serveWorkerWSConn(
 		_ = conn.CloseNow()
 	}()
 
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
+	s.mu.RLock()
+	closed := s.closed
+	s.mu.RUnlock()
+	if closed {
 		return
 	}
-	s.sessionWG.Add(1)
-	s.mu.Unlock()
-	defer s.sessionWG.Done()
 
 	// 1. Expect initial "register" frame within 15s.
 	regCtx, regCancel := context.WithTimeout(parentCtx, 15*time.Second)
@@ -247,9 +523,13 @@ func (s *MasterServer) serveWorkerWSConn(
 		sess.closeNow()
 		return
 	}
-	oldSess = s.sessions[workerID]
-	s.sessions[workerID] = sess
-	s.workerEverWS[workerID] = true
+	var regOK bool
+	oldSess, regOK = s.hub.registerSession(workerID, sess)
+	if !regOK {
+		s.mu.Unlock()
+		sess.closeNow()
+		return
+	}
 	if wk := s.state.Workers[workerID]; wk != nil {
 		wk.WSConnected = true
 		wk.Online = true
@@ -266,8 +546,7 @@ func (s *MasterServer) serveWorkerWSConn(
 	defer func() {
 		sess.closeNow()
 		s.mu.Lock()
-		if s.sessions[workerID] == sess {
-			delete(s.sessions, workerID)
+		if s.hub.unregisterSessionIfMatch(workerID, sess) {
 			delete(s.workerOnlineUsers, workerID)
 			delete(s.workerOnlineUserIPs, workerID)
 			if wk := s.state.Workers[workerID]; wk != nil {
@@ -432,6 +711,7 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 	}
 	if hadSyncCert {
 		s.mu.Lock()
+		s.markDirtyTablesLocked(tableKVConfig)
 		if err := s.saveStateLocked(); err != nil {
 			log.Printf("[master] warn: failed to persist cleared pending cert syncs for %s: %v", workerID, err)
 		}

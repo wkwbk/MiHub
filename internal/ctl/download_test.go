@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 func shaHex(data []byte) string {
@@ -28,14 +30,14 @@ func TestParseChecksumAndVerifySHA256(t *testing.T) {
 	checksums := fmt.Sprintf("%s  dist/mihub-master-linux-amd64\n%s *mihub-worker-linux-amd64\n",
 		strings.ToUpper(sum), strings.Repeat("a", 64))
 
-	got, err := ParseChecksum(checksums, "mihub-master-linux-amd64")
+	got, err := releaseutil.ParseChecksumsTxt(checksums, "mihub-master-linux-amd64")
 	if err != nil {
-		t.Fatalf("ParseChecksum failed: %v", err)
+		t.Fatalf("ParseChecksumsTxt failed: %v", err)
 	}
 	if got != sum {
-		t.Fatalf("ParseChecksum = %q, want %q", got, sum)
+		t.Fatalf("ParseChecksumsTxt = %q, want %q", got, sum)
 	}
-	if _, err := ParseChecksum(checksums, "missing-asset"); err == nil {
+	if _, err := releaseutil.ParseChecksumsTxt(checksums, "missing-asset"); err == nil {
 		t.Fatal("expected error for missing asset")
 	}
 
@@ -43,14 +45,14 @@ func TestParseChecksumAndVerifySHA256(t *testing.T) {
 	if err := os.WriteFile(tmp, payload, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyFileSHA256(tmp, sum); err != nil {
+	if err := releaseutil.VerifyFileSHA256(tmp, sum); err != nil {
 		t.Fatalf("VerifyFileSHA256 failed: %v", err)
 	}
 
 	if err := os.WriteFile(tmp, []byte("tampered"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyFileSHA256(tmp, sum); err == nil {
+	if err := releaseutil.VerifyFileSHA256(tmp, sum); err == nil {
 		t.Fatal("expected VerifyFileSHA256 to reject tampered file")
 	}
 }
@@ -115,11 +117,11 @@ func TestDownloadAndVerifyWithHTTPTestServer(t *testing.T) {
 
 func TestParseDgstAndExtractArchives(t *testing.T) {
 	dgst := "MD5= 1234\nSHA2-256= " + strings.Repeat("b", 64) + "\n"
-	sha, err := ParseDgstSHA256(dgst)
+	sha, err := releaseutil.ParseDgstSHA256(dgst)
 	if err != nil || sha != strings.Repeat("b", 64) {
 		t.Fatalf("ParseDgstSHA256 = %q, %v", sha, err)
 	}
-	if _, err := ParseDgstSHA256("SHA1= deadbeef"); err == nil {
+	if _, err := releaseutil.ParseDgstSHA256("SHA1= deadbeef"); err == nil {
 		t.Fatal("expected error when SHA2-256 missing")
 	}
 
@@ -147,7 +149,7 @@ func TestParseDgstAndExtractArchives(t *testing.T) {
 
 	xrayBin := filepath.Join(tmp, "out", "xray")
 	assetDir := filepath.Join(tmp, "share", "xray")
-	if err := ExtractXrayZip(zipPath, xrayBin, assetDir, true); err != nil {
+	if err := releaseutil.ExtractXrayZip(zipPath, xrayBin, assetDir, true); err != nil {
 		t.Fatalf("ExtractXrayZip failed: %v", err)
 	}
 	if b, err := os.ReadFile(xrayBin); err != nil || string(b) != "xray-bin" {
@@ -184,8 +186,8 @@ func TestParseDgstAndExtractArchives(t *testing.T) {
 	}
 
 	sbBin := filepath.Join(tmp, "out", "sing-box")
-	if err := ExtractSingboxTarGz(tarGzPath, sbBin); err != nil {
-		t.Fatalf("ExtractSingboxTarGz failed: %v", err)
+	if err := releaseutil.ExtractFileFromTarGzAtomic(tarGzPath, "sing-box", sbBin, 0o755, 0); err != nil {
+		t.Fatalf("ExtractFileFromTarGzAtomic failed: %v", err)
 	}
 	if b, err := os.ReadFile(sbBin); err != nil || string(b) != "sing-box-bin" {
 		t.Fatalf("sing-box binary mismatch: %q, %v", string(b), err)
@@ -193,10 +195,10 @@ func TestParseDgstAndExtractArchives(t *testing.T) {
 }
 
 func TestVersionsMatchAndEnsureCLIWrapper(t *testing.T) {
-	if !VersionsMatch("v1.2.3", "1.2.3") || !VersionsMatch("1.2.3", "v1.2.3") {
+	if !releaseutil.VersionsMatch("v1.2.3", "1.2.3") || !releaseutil.VersionsMatch("1.2.3", "v1.2.3") {
 		t.Fatal("expected matching versions to return true")
 	}
-	if VersionsMatch("1.1.0-dev", "v1.1.0-dev") || VersionsMatch("", "v1.2.3") {
+	if releaseutil.VersionsMatch("1.1.0-dev", "v1.1.0-dev") || releaseutil.VersionsMatch("", "v1.2.3") {
 		t.Fatal("expected dev or empty versions to return false")
 	}
 
