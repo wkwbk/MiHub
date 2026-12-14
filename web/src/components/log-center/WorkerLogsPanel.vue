@@ -33,6 +33,27 @@ function formatUpdatedAt(iso?: string): string {
 
 const selectedWorker = computed(() => workers.value.find((w) => w.id === selectedWorkerId.value) || null);
 
+const coreBadges = computed(() => {
+  const items: Array<{ key: string; name: string; version: string; running: boolean }> = [];
+  if (meta.value.xrayVersion) {
+    items.push({
+      key: 'xray',
+      name: 'Xray',
+      version: meta.value.xrayVersion,
+      running: Boolean(meta.value.xrayRunning),
+    });
+  }
+  if (meta.value.singboxVersion) {
+    items.push({
+      key: 'sing-box',
+      name: 'sing-box',
+      version: meta.value.singboxVersion,
+      running: Boolean(meta.value.singboxRunning),
+    });
+  }
+  return items;
+});
+
 const filteredLines = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
   if (!q) return lines.value;
@@ -121,50 +142,23 @@ onMounted(async () => {
 <template>
   <div class="space-y-4">
     <div class="rounded-md border border-line bg-surface card-shadow p-3 sm:p-3.5 space-y-2.5">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex flex-1 min-w-0 items-center gap-2">
-          <div class="flex-1 min-w-0 sm:w-60 sm:flex-none">
-            <Select v-model="selectedWorkerId" :disabled="workers.length === 0">
-              <SelectTrigger data-testid="worker-logs-select" size="sm">
-                <SelectValue :placeholder="t('logsCenter.workers.selectWorker')" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="wk in workers" :key="wk.id" :value="wk.id">
-                  {{ wk.name || wk.id }} ({{
-                    wk.online ? t('logsCenter.workers.online') : t('logsCenter.workers.offline')
-                  }})
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div v-if="selectedWorker" class="hidden md:flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
-            <span
-              :class="
-                selectedWorker.online
-                  ? 'bg-status-success-bg text-status-success border-status-success-border'
-                  : 'bg-inset text-fg-subtle border-line'
-              "
-              class="rounded border px-2 py-0.5 leading-none"
-            >
-              {{ selectedWorker.online ? t('logsCenter.workers.online') : t('logsCenter.workers.offline') }}
-            </span>
-            <span
-              v-if="meta.xrayVersion"
-              class="rounded border border-line bg-inset px-2 py-0.5 leading-none text-fg-muted"
-            >
-              Xray {{ meta.xrayVersion }} · {{ meta.xrayRunning ? 'UP' : 'DOWN' }}
-            </span>
-            <span
-              v-if="meta.singboxVersion"
-              class="rounded border border-line bg-inset px-2 py-0.5 leading-none text-fg-muted"
-            >
-              sing-box {{ meta.singboxVersion }} · {{ meta.singboxRunning ? 'UP' : 'DOWN' }}
-            </span>
-          </div>
+      <div class="flex flex-wrap items-center justify-between md:justify-start gap-2">
+        <div class="order-1 flex-1 min-w-0 sm:w-60 sm:flex-none">
+          <Select v-model="selectedWorkerId" :disabled="workers.length === 0">
+            <SelectTrigger data-testid="worker-logs-select" size="sm">
+              <SelectValue :placeholder="t('logsCenter.workers.selectWorker')" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="wk in workers" :key="wk.id" :value="wk.id">
+                {{ wk.name || wk.id }} ({{
+                  wk.online ? t('logsCenter.workers.online') : t('logsCenter.workers.offline')
+                }})
+              </SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="order-2 md:order-3 md:ml-auto flex items-center gap-1.5 shrink-0">
           <Button
             :aria-label="t('logsCenter.workers.copyAll')"
             :disabled="filteredLines.length === 0"
@@ -193,31 +187,49 @@ onMounted(async () => {
             <span class="hidden sm:inline">{{ t('logsCenter.workers.refresh') }}</span>
           </Button>
         </div>
-      </div>
 
-      <div v-if="selectedWorker" class="flex md:hidden flex-wrap items-center gap-1.5 text-[11px] font-mono">
-        <span
-          :class="
-            selectedWorker.online
-              ? 'bg-status-success-bg text-status-success border-status-success-border'
-              : 'bg-inset text-fg-subtle border-line'
-          "
-          class="rounded border px-2 py-0.5 leading-none"
+        <div
+          v-if="selectedWorker"
+          class="order-3 basis-full md:order-2 md:basis-auto flex flex-wrap items-center gap-2"
+          data-testid="worker-logs-status-badges"
         >
-          {{ selectedWorker.online ? t('logsCenter.workers.online') : t('logsCenter.workers.offline') }}
-        </span>
-        <span
-          v-if="meta.xrayVersion"
-          class="rounded border border-line bg-inset px-2 py-0.5 leading-none text-fg-muted"
-        >
-          Xray {{ meta.xrayVersion }} · {{ meta.xrayRunning ? 'UP' : 'DOWN' }}
-        </span>
-        <span
-          v-if="meta.singboxVersion"
-          class="rounded border border-line bg-inset px-2 py-0.5 leading-none text-fg-muted"
-        >
-          sing-box {{ meta.singboxVersion }} · {{ meta.singboxRunning ? 'UP' : 'DOWN' }}
-        </span>
+          <span
+            :class="
+              selectedWorker.online
+                ? 'border-status-success-border bg-status-success-bg text-status-success'
+                : 'border-line bg-canvas/80 dark:bg-inset text-fg-muted'
+            "
+            class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap"
+            data-testid="worker-logs-status-badge"
+          >
+            <span
+              :class="selectedWorker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
+              class="h-1.5 w-1.5 rounded-full shrink-0"
+            />
+            <span>{{ selectedWorker.online ? t('logsCenter.workers.online') : t('logsCenter.workers.offline') }}</span>
+          </span>
+
+          <span
+            v-for="core in coreBadges"
+            :key="core.key"
+            :data-testid="`worker-logs-core-${core.key}`"
+            class="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-canvas/80 dark:bg-inset px-2.5 text-xs whitespace-nowrap"
+          >
+            <span
+              :class="core.running ? 'bg-emerald-500' : 'bg-fg-subtle'"
+              class="h-1.5 w-1.5 rounded-full shrink-0"
+            />
+            <span class="font-medium text-fg">{{ core.name }}</span>
+            <span class="font-mono text-[11px] text-fg-muted tabular-nums">{{ core.version }}</span>
+            <span aria-hidden="true" class="h-3 w-px bg-line" />
+            <span
+              :class="core.running ? 'text-status-success' : 'text-fg-subtle'"
+              class="font-mono text-[11px] font-semibold"
+            >
+              {{ core.running ? 'UP' : 'DOWN' }}
+            </span>
+          </span>
+        </div>
       </div>
 
       <div class="relative">
