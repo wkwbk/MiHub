@@ -152,7 +152,7 @@ if [[ "${1:-}" == "uninstall" ]]; then
     usage; exit 0
   fi
   [[ "$(id -u)" -eq 0 ]] || { log_err "请使用 root 权限运行（例如使用 sudo）。"; exit 1; }
-  ARCH="$(detect_arch)"
+  detect_arch >/dev/null
   [[ -x "$WORKER_BIN" ]] && exec "$WORKER_BIN" "$@"
   log_err "未找到已安装的 ${WORKER_BIN}，无法执行卸载。"; exit 1
 fi

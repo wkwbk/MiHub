@@ -267,7 +267,11 @@ func TestWorkerTelemetryRetainsDeltaOnSendFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dial failed: %v", err)
 	}
-	_ = rt.runSession(context.Background(), conn, nil)
+	_ = rt.runSession(context.Background(), conn, func() {
+		// Close client-side conn deterministically before telemetry goroutine writes,
+		// avoiding Linux loopback TCP send-buffer races where writing after peer FIN returns nil.
+		_ = conn.CloseNow()
+	})
 
 	// Delta must still be preserved in deltaBuf after failed write.
 	rem := rt.deltaBuf.Take()

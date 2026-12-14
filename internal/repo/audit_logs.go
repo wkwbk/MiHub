@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/db"
@@ -18,6 +19,8 @@ const (
 	defaultAuditListLimit = 100
 	maxAuditListLimit     = 500
 )
+
+var auditLogSeq atomic.Uint64
 
 // AuditLogEntry describes a persistent security/operation audit record stored in SQLite.
 type AuditLogEntry struct {
@@ -60,7 +63,7 @@ func (r *AuditLogRepo) Append(ctx context.Context, entry AuditLogEntry) error {
 	}
 	id := strings.TrimSpace(entry.ID)
 	if id == "" {
-		id = fmt.Sprintf("audit_%d", time.Now().UnixNano())
+		id = fmt.Sprintf("audit_%d_%d", time.Now().UnixNano(), auditLogSeq.Add(1))
 	}
 	tsMs := entry.Timestamp
 	if tsMs <= 0 {
