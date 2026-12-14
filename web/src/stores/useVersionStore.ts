@@ -28,11 +28,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.8)
-  const localChangelog = `✨ **MiHub v1.5.8：主机遥测 SSE 统一节拍合批推送与工作区切换体验优化**
-- **主机实时遥测双轨合批推送**：优化 Master 侧 \`/api/v1/events\` SSE 事件通道，将各主机的常态性能指标与周期性流量增量按统一 \`3s\` 节拍合批下发，解决不同主机错峰上报导致的列表轮流跳动与顶部集群总速率高频抖动，同时降低多机场景下的推送开销；主机上下线、内核状态/错误变化、指令结果及配置资源变更仍保持 \`120ms\` 即时推送。
-- **消除订阅管理与异步工作区切换白屏**：为订阅管理与各工作区异步加载子面板补充统一的加载占位与错误回退机制，消除切换子 Tab 时的瞬时空白闪烁。
-- **修复顶栏通知角标位移**：修复导航栏右上角操作按钮激活时导致更新提醒角标位置偏移的样式问题。`;
+  // 当前版本本地更新日志 (v1.5.9)
+  const localChangelog = `✨ **MiHub v1.5.9：全仓架构深度优化、Worker 瘦身隔离与前端交互体验升级**
+- **Master/Worker 核心架构解耦与持久化升级**：拆分 \`MasterServer\` 的 WebSocket 会话中心（\`wsHub\`）与面板 SSE 事件代理（\`panelBroker\`），落盘升级为 13 表脏位图增量扫描并增加 SQLite 写入失败自动回滚；将 \`certmgr\` 拆分为 \`store\` / \`acmehttp\` / \`acmedns\`，彻底把 DNS-01 ACME 栈移出 Worker 依赖树；清理冗余转发包装与历史无效安装参数。
+- **网络、并发与运维健壮性加固**：修复 \`SafeFetch\` HTTP/2、\`MaxRedirects: 0\` 语义与全链路超时控制，为 GeoIP 查询接入并发去重（Singleflight）；补齐 Linux \`Pdeathsig\` 线程绑定、\`snimux\` 端口绑定失败回滚、下载文件原子替换与日志列表无锁扫描；全仓统一升级至 Go \`slices\`/\`cmp\` 标准库。
+- **前端组件统一、类型收紧与性能优化**：整合原生控件与自定义 UI 组件（含 \`DatePicker\`、\`Tabs\`、核心卡片溢出与日志/内核徽标细节修复）；实现 \`AgentHub\` 子面板与 \`vuedraggable\` 异步按需加载、\`shallowRef\` 不可变局部更新、未保存表单草稿守卫、定时器/SSE 作用域清理、\`@vueuse/core\` 依赖去重以及更严格的 TypeScript 检查。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
