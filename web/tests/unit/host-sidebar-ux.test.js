@@ -291,4 +291,94 @@ describe('HostSidebar compact list, sorting, and custom group tabs', () => {
     expect(gridClasses).not.toContain('gap-3');
     expect(gridClasses).not.toContain('sm:gap-4');
   });
+
+  it('renders shape icon, dashed muted styling, and hides stale live rates for offline hosts in both card and list views', async () => {
+    const workers = [
+      {
+        id: 'w-online',
+        name: 'Online-Host',
+        region: 'US',
+        publicHost: '1.1.1.1',
+        online: true,
+        inboundsCount: 1,
+        appliedVersion: 1,
+        configVersion: 1,
+        metrics: {
+          cpuPercent: 10,
+          memUsedBytes: 100,
+          memTotalBytes: 1000,
+          diskUsedBytes: 100,
+          diskTotalBytes: 1000,
+          txBytesPerSec: 2048,
+          rxBytesPerSec: 4096,
+          txTotalBytes: 1024,
+          rxTotalBytes: 2048,
+          uptimeSec: 3600,
+        },
+      },
+      {
+        id: 'w-offline',
+        name: 'Offline-Host',
+        region: 'ID',
+        publicHost: '2.2.2.2',
+        online: false,
+        inboundsCount: 0,
+        appliedVersion: 1,
+        configVersion: 1,
+        metrics: {
+          cpuPercent: 15,
+          memUsedBytes: 200,
+          memTotalBytes: 1000,
+          diskUsedBytes: 200,
+          diskTotalBytes: 1000,
+          txBytesPerSec: 512,
+          rxBytesPerSec: 1024,
+          txTotalBytes: 4096,
+          rxTotalBytes: 8192,
+          uptimeSec: 7200,
+        },
+      },
+    ];
+
+    wrapper = mountSidebar({
+      workers,
+      selectedWorkerId: 'w-online',
+      hideIp: false,
+    });
+    await flushPromises();
+    await nextTick();
+
+    const assertCardOrListRendering = () => {
+      const offlineItem = wrapper.find('[data-testid="host-sidebar-item"][data-online="false"]');
+      const onlineItem = wrapper.find('[data-testid="host-sidebar-item"][data-online="true"]');
+
+      expect(offlineItem.exists()).toBe(true);
+      expect(onlineItem.exists()).toBe(true);
+
+      expect(offlineItem.classes()).toContain('border-dashed');
+      expect(offlineItem.find('[data-testid="host-status-offline-icon"]').exists()).toBe(true);
+      expect(offlineItem.find('[data-testid="host-status-online-dot"]').exists()).toBe(false);
+      expect(offlineItem.find('[data-testid="host-status-offline-badge"]').exists()).toBe(false);
+      expect(offlineItem.html()).toContain('grayscale');
+      expect(offlineItem.text()).not.toContain('0.50K/s');
+      expect(offlineItem.text()).not.toContain('1.00K/s');
+
+      expect(onlineItem.classes()).not.toContain('border-dashed');
+      expect(onlineItem.find('[data-testid="host-status-online-dot"]').exists()).toBe(true);
+      expect(onlineItem.find('[data-testid="host-status-offline-icon"]').exists()).toBe(false);
+      expect(onlineItem.find('[data-testid="host-status-offline-badge"]').exists()).toBe(false);
+      expect(onlineItem.text()).toContain('2.00K/s');
+      expect(onlineItem.text()).toContain('4.00K/s');
+    };
+
+    // Card view assertions
+    expect(wrapper.find('[data-testid="host-sidebar-cards-grid"]').exists()).toBe(true);
+    assertCardOrListRendering();
+
+    // Switch to list view and assert parity
+    await wrapper.find('[data-testid="host-sidebar-view-list"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="host-sidebar-list-rows"]').exists()).toBe(true);
+    assertCardOrListRendering();
+  });
 });

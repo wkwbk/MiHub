@@ -21,6 +21,7 @@ import {
   Search,
   Terminal,
   Trash2,
+  WifiOff,
   X,
 } from '@lucide/vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -632,7 +633,9 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
         <button
           v-for="wk in filteredWorkers"
           :key="wk.id"
-          class="group w-full text-left rounded-md border border-line bg-surface card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-3 transition-all duration-200 cursor-pointer flex flex-col @[520px]:flex-row @[520px]:items-stretch gap-3 overflow-hidden"
+          :class="wk.online ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-surface/65'"
+          :data-online="wk.online ? 'true' : 'false'"
+          class="group w-full text-left rounded-md border card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-3 transition-all duration-200 cursor-pointer flex flex-col @[520px]:flex-row @[520px]:items-stretch gap-3 overflow-hidden"
           data-testid="host-sidebar-item"
           type="button"
           @click="emit('select', wk.id)"
@@ -641,9 +644,23 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           <!-- Left Identity Block -->
           <div class="@[520px]:w-41 shrink-0 min-w-0 flex flex-col justify-center space-y-1">
             <div class="flex items-center gap-1.5 min-w-0">
-              <span :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'" class="h-2 w-2 rounded-full shrink-0" />
+              <span
+                v-if="wk.online"
+                :title="t('agents.telemetry.online')"
+                class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"
+                data-testid="host-status-online-dot"
+              />
+              <WifiOff
+                v-else
+                :title="t('agents.telemetry.offline')"
+                aria-hidden="true"
+                class="h-3.5 w-3.5 text-fg-muted shrink-0"
+                data-testid="host-status-offline-icon"
+              />
               <CountryFlag :code="wk.region" />
-              <span class="text-xs font-semibold text-fg truncate">{{ wk.name }}</span>
+              <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="text-xs font-semibold truncate">{{
+                wk.name
+              }}</span>
               <span
                 v-if="hostGroupFilter === 'all' && wk.group?.trim()"
                 class="text-[10px] px-1.5 py-px rounded border border-line bg-inset text-fg-muted truncate max-w-20 shrink-0"
@@ -675,6 +692,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
 
           <!-- Right Telemetry Grid + Cumulative Traffic Pill -->
           <div
+            :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
             class="flex-1 min-w-0 space-y-2 border-t border-line/70 pt-2.5 @[520px]:border-t-0 @[520px]:pt-0 @[520px]:border-l @[520px]:border-line/70 @[520px]:pl-3.5"
           >
             <div v-if="wk.metrics" class="grid grid-cols-5 gap-2 font-mono tabular-nums">
@@ -734,7 +752,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               <div class="min-w-0 space-y-1">
                 <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colUpSpeed') }}</div>
                 <div class="text-xs font-medium text-fg truncate">
-                  {{ formatRate(wk.metrics.txBytesPerSec) }}
+                  {{ wk.online ? formatRate(wk.metrics.txBytesPerSec) : '-' }}
                 </div>
               </div>
 
@@ -742,7 +760,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               <div class="min-w-0 space-y-1">
                 <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDownSpeed') }}</div>
                 <div class="text-xs font-medium text-fg truncate">
-                  {{ formatRate(wk.metrics.rxBytesPerSec) }}
+                  {{ wk.online ? formatRate(wk.metrics.rxBytesPerSec) : '-' }}
                 </div>
               </div>
             </div>
@@ -778,7 +796,9 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
         <button
           v-for="wk in filteredWorkers"
           :key="wk.id"
-          class="group w-full text-left rounded-md border border-line bg-surface card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-2.5 transition-all duration-200 cursor-pointer grid grid-cols-1 @[700px]:grid-cols-[minmax(140px,1.35fr)_minmax(72px,0.75fr)_repeat(3,minmax(58px,0.72fr))_repeat(2,minmax(68px,0.8fr))_16px] @[960px]:grid-cols-[minmax(160px,1.4fr)_minmax(56px,0.55fr)_minmax(74px,0.75fr)_repeat(3,minmax(62px,0.72fr))_repeat(4,minmax(70px,0.82fr))_16px] items-center gap-x-2.5 @[960px]:gap-x-3 gap-y-2 overflow-hidden"
+          :class="wk.online ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-surface/65'"
+          :data-online="wk.online ? 'true' : 'false'"
+          class="group w-full text-left rounded-md border card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-2.5 transition-all duration-200 cursor-pointer grid grid-cols-1 @[700px]:grid-cols-[minmax(140px,1.35fr)_minmax(72px,0.75fr)_repeat(3,minmax(58px,0.72fr))_repeat(2,minmax(68px,0.8fr))_16px] @[960px]:grid-cols-[minmax(160px,1.4fr)_minmax(56px,0.55fr)_minmax(74px,0.75fr)_repeat(3,minmax(62px,0.72fr))_repeat(4,minmax(70px,0.82fr))_16px] items-center gap-x-2.5 @[960px]:gap-x-3 gap-y-2 overflow-hidden"
           data-testid="host-sidebar-item"
           type="button"
           @click="emit('select', wk.id)"
@@ -787,9 +807,23 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           <!-- Identity -->
           <div class="min-w-0 space-y-0.5">
             <div class="flex items-center gap-1.5 min-w-0">
-              <span :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'" class="h-2 w-2 rounded-full shrink-0" />
+              <span
+                v-if="wk.online"
+                :title="t('agents.telemetry.online')"
+                class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"
+                data-testid="host-status-online-dot"
+              />
+              <WifiOff
+                v-else
+                :title="t('agents.telemetry.offline')"
+                aria-hidden="true"
+                class="h-3.5 w-3.5 text-fg-muted shrink-0"
+                data-testid="host-status-offline-icon"
+              />
               <CountryFlag :code="wk.region" />
-              <span class="text-xs font-semibold text-fg truncate">{{ wk.name }}</span>
+              <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="text-xs font-semibold truncate">{{
+                wk.name
+              }}</span>
               <span
                 v-if="hostGroupFilter === 'all' && wk.group?.trim()"
                 class="text-[10px] px-1.5 py-px rounded border border-line bg-inset text-fg-muted truncate max-w-20 shrink-0"
@@ -813,13 +847,13 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           </div>
 
           <!-- System (shown at >= 960px container width) -->
-          <div class="hidden @[960px]:block min-w-0">
+          <div :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'" class="hidden @[960px]:block min-w-0">
             <div class="text-[11px] text-fg-muted truncate">{{ t('agents.sidebar.colSystem') }}</div>
             <div class="text-xs font-mono text-fg truncate">{{ formatOSLabel(wk) }}</div>
           </div>
 
           <!-- Uptime (shown at >= 700px container width) -->
-          <div class="hidden @[700px]:block min-w-0">
+          <div :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'" class="hidden @[700px]:block min-w-0">
             <div class="text-[11px] text-fg-muted truncate">{{ t('agents.sidebar.colUptime') }}</div>
             <div
               :title="wk.metrics?.uptimeSec ? formatDuration(wk.metrics.uptimeSec) : ''"
@@ -832,7 +866,10 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           <!-- Metrics Columns -->
           <template v-if="wk.metrics">
             <!-- CPU -->
-            <div class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums">
+            <div
+              :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
+              class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums"
+            >
               <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colCpu') }}</div>
               <div
                 :class="wk.metrics.cpuPercent >= 85 ? 'text-rose-500' : 'text-fg'"
@@ -850,7 +887,10 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             </div>
 
             <!-- Mem -->
-            <div class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums">
+            <div
+              :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
+              class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums"
+            >
               <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colMem') }}</div>
               <div
                 :class="getMemPercent(wk.metrics) >= 85 ? 'text-rose-500' : 'text-fg'"
@@ -868,7 +908,10 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             </div>
 
             <!-- Disk -->
-            <div class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums">
+            <div
+              :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
+              class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums"
+            >
               <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDisk') }}</div>
               <div class="text-xs font-semibold text-fg truncate">
                 {{ wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics).toFixed(2)}%` : '-' }}
@@ -884,19 +927,32 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             </div>
 
             <!-- Up Speed -->
-            <div class="hidden @[700px]:block min-w-0 font-mono tabular-nums">
+            <div
+              :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
+              class="hidden @[700px]:block min-w-0 font-mono tabular-nums"
+            >
               <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colUpSpeed') }}</div>
-              <div class="text-xs font-medium text-fg truncate">{{ formatRate(wk.metrics.txBytesPerSec) }}</div>
+              <div class="text-xs font-medium text-fg truncate">
+                {{ wk.online ? formatRate(wk.metrics.txBytesPerSec) : '-' }}
+              </div>
             </div>
 
             <!-- Down Speed -->
-            <div class="hidden @[700px]:block min-w-0 font-mono tabular-nums">
+            <div
+              :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
+              class="hidden @[700px]:block min-w-0 font-mono tabular-nums"
+            >
               <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDownSpeed') }}</div>
-              <div class="text-xs font-medium text-fg truncate">{{ formatRate(wk.metrics.rxBytesPerSec) }}</div>
+              <div class="text-xs font-medium text-fg truncate">
+                {{ wk.online ? formatRate(wk.metrics.rxBytesPerSec) : '-' }}
+              </div>
             </div>
 
             <!-- Total Up (shown at >= 960px container width) -->
-            <div class="hidden @[960px]:block min-w-0 font-mono tabular-nums">
+            <div
+              :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
+              class="hidden @[960px]:block min-w-0 font-mono tabular-nums"
+            >
               <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colTotalUp') }}</div>
               <div class="text-xs font-medium text-fg truncate">
                 {{ wk.metrics.txTotalBytes ? formatFixedBytes(wk.metrics.txTotalBytes, 2) : '-' }}
@@ -904,7 +960,10 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             </div>
 
             <!-- Total Down (shown at >= 960px container width) -->
-            <div class="hidden @[960px]:block min-w-0 font-mono tabular-nums">
+            <div
+              :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
+              class="hidden @[960px]:block min-w-0 font-mono tabular-nums"
+            >
               <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colTotalDown') }}</div>
               <div class="text-xs font-medium text-fg truncate">
                 {{ wk.metrics.rxTotalBytes ? formatFixedBytes(wk.metrics.rxTotalBytes, 2) : '-' }}
@@ -913,6 +972,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
 
             <!-- Compact Narrow-Container Metrics Strip (< 700px container width) -->
             <div
+              :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
               class="grid grid-cols-5 gap-2 @[700px]:hidden font-mono tabular-nums text-[11px] pt-1.5 border-t border-line/50"
             >
               <div class="min-w-0 space-y-1">
@@ -957,13 +1017,17 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 <span class="block text-[11px] font-sans text-fg-muted truncate">{{
                   t('agents.sidebar.colUpSpeed')
                 }}</span>
-                <span class="text-fg truncate block">{{ formatRate(wk.metrics.txBytesPerSec) }}</span>
+                <span class="text-fg truncate block">{{
+                  wk.online ? formatRate(wk.metrics.txBytesPerSec) : '-'
+                }}</span>
               </div>
               <div class="min-w-0 space-y-1">
                 <span class="block text-[11px] font-sans text-fg-muted truncate">{{
                   t('agents.sidebar.colDownSpeed')
                 }}</span>
-                <span class="text-fg truncate block">{{ formatRate(wk.metrics.rxBytesPerSec) }}</span>
+                <span class="text-fg truncate block">{{
+                  wk.online ? formatRate(wk.metrics.rxBytesPerSec) : '-'
+                }}</span>
               </div>
             </div>
           </template>

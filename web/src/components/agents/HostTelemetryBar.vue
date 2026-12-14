@@ -18,6 +18,7 @@ import {
   Server,
   Terminal,
   Trash2,
+  WifiOff,
 } from '@lucide/vue';
 import { formatBytes, formatDuration } from '@/core/utils/format-utils.js';
 import { useI18n } from '@/i18n/index.js';
@@ -324,12 +325,18 @@ function singboxStatusText(worker: WorkerInfo): string {
         <!-- Host identity & key badges -->
         <div class="flex flex-wrap items-center gap-2 min-w-0">
           <span
-            :class="worker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
-            :title="worker.online ? t('agents.telemetry.online') : t('agents.telemetry.offline')"
-            class="h-2 w-2 rounded-full shrink-0"
+            v-if="worker.online"
+            :title="t('agents.telemetry.online')"
+            class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"
+          />
+          <WifiOff
+            v-else
+            :title="t('agents.telemetry.offline')"
+            aria-hidden="true"
+            class="h-3.5 w-3.5 text-fg-muted shrink-0"
           />
           <CountryFlag :code="worker.region" />
-          <h2 class="text-base font-semibold text-fg leading-tight">
+          <h2 :class="worker.online ? 'text-fg' : 'text-fg-muted'" class="text-base font-semibold leading-tight">
             {{ worker.name }}
           </h2>
           <span

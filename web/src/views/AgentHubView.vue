@@ -19,6 +19,7 @@ import {
   Route,
   Server,
   Users,
+  WifiOff,
 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { reconnectAgentWorker, sendAgentWorkerCommand } from '@/lib/agent-api.js';
@@ -858,10 +859,19 @@ onUnmounted(() => {
                   type="button"
                 >
                   <span
-                    :class="selectedWorker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
-                    class="h-2 w-2 rounded-full shrink-0"
+                    v-if="selectedWorker.online"
+                    :title="t('agents.telemetry.online')"
+                    class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"
                   />
-                  <span class="truncate max-w-35 sm:max-w-60">{{ selectedWorker.name }}</span>
+                  <WifiOff
+                    v-else
+                    :title="t('agents.telemetry.offline')"
+                    aria-hidden="true"
+                    class="h-3 w-3 text-fg-muted shrink-0"
+                  />
+                  <span :class="selectedWorker.online ? '' : 'text-fg-muted'" class="truncate max-w-35 sm:max-w-60">{{
+                    selectedWorker.name
+                  }}</span>
                   <ChevronDown class="h-3.5 w-3.5 shrink-0 text-fg-muted" />
                 </button>
               </DropdownMenuTrigger>
@@ -874,10 +884,17 @@ onUnmounted(() => {
                 >
                   <span class="flex min-w-0 items-center gap-2">
                     <span
-                      :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
-                      class="h-1.5 w-1.5 rounded-full shrink-0"
+                      v-if="wk.online"
+                      :title="t('agents.telemetry.online')"
+                      class="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"
                     />
-                    <span class="truncate">{{ wk.name }}</span>
+                    <WifiOff
+                      v-else
+                      :title="t('agents.telemetry.offline')"
+                      aria-hidden="true"
+                      class="h-3 w-3 text-fg-muted shrink-0"
+                    />
+                    <span :class="wk.online ? '' : 'text-fg-muted'" class="truncate">{{ wk.name }}</span>
                     <span
                       v-if="wk.region"
                       class="shrink-0 rounded bg-hover px-1 py-0.5 text-[10px] font-mono text-fg-muted uppercase"
@@ -894,10 +911,19 @@ onUnmounted(() => {
               class="inline-flex min-w-0 items-center gap-1.5 px-1.5 sm:px-2 py-1 text-xs sm:text-sm font-semibold text-fg"
             >
               <span
-                :class="selectedWorker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
-                class="h-2 w-2 rounded-full shrink-0"
+                v-if="selectedWorker.online"
+                :title="t('agents.telemetry.online')"
+                class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"
               />
-              <span class="truncate max-w-40 sm:max-w-65">{{ selectedWorker.name }}</span>
+              <WifiOff
+                v-else
+                :title="t('agents.telemetry.offline')"
+                aria-hidden="true"
+                class="h-3 w-3 text-fg-muted shrink-0"
+              />
+              <span :class="selectedWorker.online ? '' : 'text-fg-muted'" class="truncate max-w-40 sm:max-w-65">{{
+                selectedWorker.name
+              }}</span>
             </div>
           </div>
 
