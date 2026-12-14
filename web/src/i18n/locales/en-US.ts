@@ -893,6 +893,11 @@ export default {
   dashboard: {
     title: 'Dashboard',
     subtitle: 'Overview of health, nodes and links',
+    navLabel: 'Dashboard sections',
+    tabs: {
+      overview: 'Overview',
+      analytics: 'Analytics',
+    },
     lastUpdate: 'Last update',
     never: 'Never',
     readiness: {

@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { BarChart3, Compass, LogOut, MessageSquare, ScrollText } from '@lucide/vue';
+import { Compass, LogOut, MessageSquare, ScrollText } from '@lucide/vue';
 import ThemeToggle from '@/components/layout/ThemeToggle.vue';
 import LoginEntryButton from '@/components/layout/LoginEntryButton.vue';
 import ExternalRepoButton from '@/components/layout/ExternalRepoButton.vue';
@@ -48,19 +48,7 @@ const showPublicFeedback = computed(
 const canShowExplore = computed(() => props.showExplore);
 const isExploreActive = computed(() => route.path === '/');
 const logsPath = computed(() => buildPanelPath('/logs'));
-const analyticsPath = computed(() => buildPanelPath('/analytics'));
 const isLogsActive = computed(() => route.path === logsPath.value || route.path.startsWith(`${logsPath.value}/`));
-const isAnalyticsActive = computed(
-  () => route.path === analyticsPath.value || route.path.startsWith(`${analyticsPath.value}/`),
-);
-const analyticsBtnClass = computed(() => {
-  if (isAnalyticsActive.value) {
-    const base = ['nav-action-btn', props.roundedClass, 'nav-action-btn-active'];
-    if (props.withFocusRing) base.push('nav-action-focus');
-    return base;
-  }
-  return buildBtnClass('neutral');
-});
 const exploreBtnClass = computed(() => {
   if (isExploreActive.value) {
     const base = ['nav-action-btn', props.roundedClass, 'nav-action-btn-active'];
@@ -120,17 +108,6 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
     >
       <MessageSquare class="h-4 w-4" />
     </button>
-
-    <router-link
-      v-if="isLoggedIn"
-      :aria-label="t('nav.analytics')"
-      :class="analyticsBtnClass"
-      :title="t('nav.analytics')"
-      :to="analyticsPath"
-      data-testid="nav-analytics-btn"
-    >
-      <BarChart3 class="h-4 w-4" />
-    </router-link>
 
     <router-link
       v-if="isLoggedIn"

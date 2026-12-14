@@ -189,7 +189,8 @@ export default defineConfig({
                   !normalized.includes('/src/utils/dashboard-health') &&
                   !normalized.includes('/src/utils/dashboard-deeplink') &&
                   !normalized.includes('/src/utils/node-detail') &&
-                  !normalized.includes('/src/utils/qrcode')
+                  !normalized.includes('/src/utils/qrcode') &&
+                  !normalized.includes('/src/utils/world-map')
                 ) {
                   return true;
                 }

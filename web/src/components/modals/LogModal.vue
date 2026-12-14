@@ -294,8 +294,8 @@ watch(
             <router-link
               :to="
                 filterProfileId
-                  ? { path: buildPanelPath('/analytics'), query: { profileId: filterProfileId } }
-                  : buildPanelPath('/analytics')
+                  ? { path: buildPanelPath('/dashboard'), query: { tab: 'analytics', profileId: filterProfileId } }
+                  : { path: buildPanelPath('/dashboard'), query: { tab: 'analytics' } }
               "
               class="whitespace-nowrap inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md border border-line bg-transparent hover:bg-hover transition-colors text-fg-muted hover:text-fg"
               data-testid="open-analytics-from-modal-btn"

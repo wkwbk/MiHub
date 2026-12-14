@@ -45,7 +45,6 @@ const SubscriptionGroupsView = () => import('@/views/SubscriptionGroupsView.vue'
 const ManualNodesView = () => import('@/views/ManualNodesView.vue');
 const MySubscriptionsView = () => import('@/views/MySubscriptionsView.vue');
 const AgentHubView = () => import('@/views/AgentHubView.vue');
-const AnalyticsView = () => import('@/views/AnalyticsView.vue');
 const LogsCenterView = () => import('@/views/LogsCenterView.vue');
 const SettingsView = () => import('@/views/SettingsView.vue');
 const HomeView = () => import('@/views/HomeView.vue');
@@ -57,7 +56,7 @@ const ROUTE_PREFETCH_SUB_LOADERS: Record<string, PrefetchLoader> = {
   '/nodes': ManualNodesView,
   '/profiles': MySubscriptionsView,
   '/hosts': AgentHubView,
-  '/analytics': AnalyticsView,
+  '/analytics': DashboardView,
   '/logs': LogsCenterView,
   '/settings': SettingsView,
 };
@@ -97,7 +96,7 @@ export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
       path: `${cleanBase}/dashboard`,
       name: 'Dashboard',
       component: DashboardView,
-      meta: { titleKey: 'pageTitles.dashboard', requiresAuth: true },
+      meta: { titleKey: 'pageTitles.dashboard', requiresAuth: true, hasWorkspaceSubnav: true },
     },
     {
       path: `${cleanBase}/subscriptions`,
@@ -126,7 +125,10 @@ export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
     {
       path: `${cleanBase}/analytics`,
       name: 'Analytics',
-      component: AnalyticsView,
+      redirect: (to) => ({
+        path: `${cleanBase}/dashboard`,
+        query: { ...to.query, tab: 'analytics' },
+      }),
       meta: { titleKey: 'pageTitles.analytics', requiresAuth: true },
     },
     {

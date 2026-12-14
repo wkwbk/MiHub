@@ -395,7 +395,7 @@ async function handleClear(): Promise<void> {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <p class="text-[11px] text-fg-subtle">{{ t('logsCenter.access.enableHint') }}</p>
         <router-link
-          :to="buildPanelPath('/analytics')"
+          :to="{ path: buildPanelPath('/dashboard'), query: { tab: 'analytics' } }"
           class="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors shrink-0"
           data-testid="open-analytics-from-logs-btn"
         >
@@ -492,7 +492,9 @@ async function handleClear(): Promise<void> {
         class="px-3 sm:px-4 py-2.5 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs"
       >
         <span class="font-mono text-fg-muted">
-          {{ t('logsCenter.access.pageSummary', { current: currentPage, total: totalPages, count: filteredLogs.length }) }}
+          {{
+            t('logsCenter.access.pageSummary', { current: currentPage, total: totalPages, count: filteredLogs.length })
+          }}
         </span>
         <div class="flex items-center gap-2">
           <Button

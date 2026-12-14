@@ -12,6 +12,9 @@ import { useToastStore } from '@/stores/useToastStore.js';
 
 // VTU 为匹配 stub 名称会触发 defineAsyncComponent 的 loader，stub 并不能阻止真实模块被动态加载；
 // 在 CI 这类更快的机器上，这些在途 import 会在 runner 关闭后 reject。这里直接 mock 视图实际用到的懒加载弹窗。
+vi.mock('@/components/analytics/DashboardAnalyticsPanel.vue', () => ({
+  default: { name: 'DashboardAnalyticsPanel', template: '<div />' },
+}));
 vi.mock('@/components/modals/ImportModal.vue', () => ({
   default: { name: 'ImportModal', template: '<div />' },
 }));
@@ -43,6 +46,7 @@ vi.mock('vue-router', async () => {
   const actual = await vi.importActual('vue-router');
   return {
     ...actual,
+    useRoute: () => ({ query: {} }),
     useRouter: () => ({ push: pushMock }),
   };
 });

@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import AnalyticsBreakdownCard from '@/components/analytics/AnalyticsBreakdownCard.vue';
-import AnalyticsView from '@/views/AnalyticsView.vue';
+import DashboardAnalyticsPanel from '@/components/analytics/DashboardAnalyticsPanel.vue';
+import NavActionGroup from '@/components/layout/NavActionGroup.vue';
 import { createI18n } from '@/i18n/index.js';
 import { appQueryClient } from '@/lib/query-client.js';
+import { buildPanelRoutes } from '@/router/index.js';
 import { buildWorldGeoJson, countryCodeToFlag, getCountryDisplayName } from '@/utils/world-map.js';
+import DashboardView from '@/views/DashboardView.vue';
 
 const { apiGet, apiDel, confirmActionMock, showToastMock } = vi.hoisted(() => ({
   apiGet: vi.fn(),
@@ -29,14 +33,18 @@ vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast: showToastMock }),
 }));
 
-vi.mock('vue-router', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    useRoute: () => ({ query: {} }),
-    useRouter: () => ({ replace: vi.fn().mockResolvedValue(undefined) }),
-  };
-});
+vi.mock('@/components/modals/ImportModal.vue', () => ({
+  default: { name: 'ImportModal', template: '<div />' },
+}));
+vi.mock('@/components/modals/ProfileModal.vue', () => ({
+  default: { name: 'ProfileModal', template: '<div />' },
+}));
+vi.mock('@/components/modals/LogModal.vue', () => ({
+  default: { name: 'LogModal', template: '<div />' },
+}));
+vi.mock('@/components/modals/QRCodeModal.vue', () => ({
+  default: { name: 'QRCodeModal', template: '<div />' },
+}));
 
 vi.mock('echarts/core', () => ({
   use: vi.fn(),
@@ -69,8 +77,7 @@ describe('world-map helpers', () => {
     expect(names.has('FJ')).toBe(true);
     expect(names.has('AQ')).toBe(false);
     for (const feat of geo.features) {
-      const polys =
-        feat.geometry?.type === 'Polygon' ? [feat.geometry.coordinates] : feat.geometry?.coordinates || [];
+      const polys = feat.geometry?.type === 'Polygon' ? [feat.geometry.coordinates] : feat.geometry?.coordinates || [];
       for (const poly of polys) {
         for (const ring of poly) {
           for (let i = 1; i < ring.length; i++) {
@@ -150,9 +157,12 @@ describe('AnalyticsBreakdownCard', () => {
   });
 });
 
-describe('AnalyticsView', () => {
+describe('DashboardAnalyticsPanel', () => {
+  let pinia;
+
   beforeEach(() => {
-    setActivePinia(createPinia());
+    pinia = createPinia();
+    setActivePinia(pinia);
     appQueryClient.clear();
     apiGet.mockReset();
     apiDel.mockReset();
@@ -208,7 +218,17 @@ describe('AnalyticsView', () => {
           success: true,
           data: {
             countries: [{ code: 'CN', name: 'China', visits: 30, visitors: 10, blocked: 2 }],
-            cities: [{ city: 'Shanghai', countryCode: 'CN', country: 'China', lat: 31.23, lon: 121.47, visits: 18, visitors: 7 }],
+            cities: [
+              {
+                city: 'Shanghai',
+                countryCode: 'CN',
+                country: 'China',
+                lat: 31.23,
+                lon: 121.47,
+                visits: 18,
+                visitors: 7,
+              },
+            ],
           },
         };
       }
@@ -249,13 +269,21 @@ describe('AnalyticsView', () => {
     });
   });
 
+  async function createTestRouter(initialPath = '/panel/dashboard?tab=analytics') {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: buildPanelRoutes('/panel'),
+    });
+    await router.push(initialPath);
+    await router.isReady();
+    return router;
+  }
+
   it('renders KPIs, breakdowns, recent visits, and updates range filters', async () => {
-    const wrapper = mount(AnalyticsView, {
+    const router = await createTestRouter('/panel/dashboard?tab=analytics');
+    const wrapper = mount(DashboardAnalyticsPanel, {
       global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-        stubs: {
-          RouterLink: { template: '<a><slot /></a>' },
-        },
+        plugins: [pinia, router, createI18n({ initialLocale: 'zh-CN' })],
       },
     });
     mountedWrappers.push(wrapper);
@@ -275,5 +303,97 @@ describe('AnalyticsView', () => {
     await wrapper.get('[data-testid="analytics-range-7d"]').trigger('click');
     await flushPromises();
     expect(apiGet.mock.calls.some(([url]) => String(url).includes('range=7d'))).toBe(true);
+  });
+
+  it('renders overview tab on DashboardView by default without fetching analytics, and lazy-loads analytics on tab switch', async () => {
+    const router = await createTestRouter('/panel/dashboard');
+    const wrapper = mount(DashboardView, {
+      global: {
+        plugins: [pinia, router, createI18n({ initialLocale: 'zh-CN' })],
+        stubs: {
+          DashboardSkeleton: true,
+          StatCards: true,
+          RightPanel: true,
+          ImportModal: true,
+          ProfileModal: true,
+          LogModal: true,
+          QRCodeModal: true,
+        },
+      },
+    });
+    mountedWrappers.push(wrapper);
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="dashboard-tab-overview"]').attributes('data-state')).toBe('active');
+    expect(wrapper.find('[data-testid="kpi-realtime"]').exists()).toBe(false);
+    expect(apiGet.mock.calls.some(([url]) => String(url).startsWith('/api/analytics/'))).toBe(false);
+
+    await wrapper.get('[data-testid="dashboard-tab-analytics"]').trigger('mousedown', { button: 0 });
+    await vi.waitFor(() => {
+      expect(apiGet.mock.calls.some(([url]) => String(url).startsWith('/api/analytics/summary'))).toBe(true);
+    });
+    await flushPromises();
+
+    expect(router.currentRoute.value.query.tab).toBe('analytics');
+    expect(wrapper.get('[data-testid="kpi-realtime"]').text()).toBe('4');
+
+    await wrapper.get('[data-testid="dashboard-tab-overview"]').trigger('mousedown', { button: 0 });
+    await flushPromises();
+    expect(router.currentRoute.value.query.tab).toBeUndefined();
+    expect(wrapper.find('[data-testid="kpi-realtime"]').exists()).toBe(false);
+  });
+
+  it('opens analytics tab with profileId when visiting /panel/dashboard?tab=analytics&profileId=prof-1', async () => {
+    const router = await createTestRouter('/panel/dashboard?tab=analytics&profileId=prof-1');
+    const wrapper = mount(DashboardView, {
+      global: {
+        plugins: [pinia, router, createI18n({ initialLocale: 'zh-CN' })],
+        stubs: {
+          DashboardSkeleton: true,
+          StatCards: true,
+          RightPanel: true,
+          ImportModal: true,
+          ProfileModal: true,
+          LogModal: true,
+          QRCodeModal: true,
+        },
+      },
+    });
+    mountedWrappers.push(wrapper);
+    await vi.waitFor(() => {
+      expect(
+        apiGet.mock.calls.some(
+          ([url]) => String(url).startsWith('/api/analytics/summary') && String(url).includes('profileId=prof-1'),
+        ),
+      ).toBe(true);
+    });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="dashboard-tab-analytics"]').attributes('data-state')).toBe('active');
+  });
+
+  it('redirects legacy /panel/analytics route to /panel/dashboard?tab=analytics while preserving query params and sets hasWorkspaceSubnav on Dashboard', async () => {
+    const panelRoutes = buildPanelRoutes('/panel');
+    const dashboardRoute = panelRoutes.find((r) => r.name === 'Dashboard');
+    expect(dashboardRoute?.meta?.hasWorkspaceSubnav).toBe(true);
+
+    const router = await createTestRouter('/panel/analytics?profileId=prof-1');
+    expect(router.currentRoute.value.path).toBe('/panel/dashboard');
+    expect(router.currentRoute.value.query).toEqual({
+      profileId: 'prof-1',
+      tab: 'analytics',
+    });
+  });
+
+  it('does not render standalone analytics button in NavActionGroup even when logged in', async () => {
+    const router = await createTestRouter('/panel/dashboard');
+    const wrapper = mount(NavActionGroup, {
+      props: { isLoggedIn: true },
+      global: {
+        plugins: [pinia, router, createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    mountedWrappers.push(wrapper);
+    expect(wrapper.find('[data-testid="nav-analytics-btn"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="nav-logs-btn"]').exists()).toBe(true);
   });
 });

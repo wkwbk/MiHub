@@ -886,6 +886,11 @@ export default {
   dashboard: {
     title: '仪表盘',
     subtitle: '概览订阅健康、节点容量与生成链接',
+    navLabel: '仪表盘视图切换',
+    tabs: {
+      overview: '运行概览',
+      analytics: '数据大屏',
+    },
     lastUpdate: '上次更新',
     never: '从未',
     readiness: {
