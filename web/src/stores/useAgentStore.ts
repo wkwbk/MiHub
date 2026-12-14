@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref, shallowRef, watch } from 'vue';
-import { useAgentEventStream, type AgentSseStatus } from '@/composables/useAgentEventStream.js';
+import { useAgentEventStream, type AgentStreamStatus } from '@/composables/useAgentEventStream.js';
 import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import { fetchAgentConfig, fetchProbeCores } from '@/lib/agent-api.js';
 import { useSessionClearVersion } from '@/utils/data-stale-bus.js';
@@ -38,7 +38,7 @@ export interface AgentStreamViewListener {
   onVisibilityResumed?: () => boolean | void;
 }
 
-export type { AgentSseStatus };
+export type { AgentStreamStatus };
 
 function createDefaultObservatory(): ObservatoryConfig {
   return {
@@ -83,7 +83,6 @@ export const useAgentStore = defineStore('agent', () => {
   const hasLoadedProbeCores = ref(false);
   const isLoadingProbeCores = ref(false);
   const resourcesDirty = ref(false);
-  const lastStreamEventAt = ref(0);
 
   let configInFlight: Promise<void> | null = null;
   let probeCoresInFlight: Promise<string[] | null> | null = null;
@@ -106,7 +105,6 @@ export const useAgentStore = defineStore('agent', () => {
     if (!Array.isArray(payload.workers)) {
       return;
     }
-    lastStreamEventAt.value = Date.now();
     workers.value = payload.workers;
     if (Array.isArray(payload.workerGroups)) {
       workerGroups.value = payload.workerGroups;
@@ -145,7 +143,7 @@ export const useAgentStore = defineStore('agent', () => {
     }
   }
 
-  const { sseStatus, isPageVisible, connectEventStream, closeEventStream, stopEventStream } = useAgentEventStream({
+  const { streamStatus, isPageVisible, stopEventStream } = useAgentEventStream({
     initialLoaded: hasLoaded,
     liveEnabled,
     endpoint,
@@ -258,7 +256,6 @@ export const useAgentStore = defineStore('agent', () => {
     hasLoadedProbeCores.value = false;
     isLoadingProbeCores.value = false;
     resourcesDirty.value = false;
-    lastStreamEventAt.value = 0;
 
     configInFlight = null;
     probeCoresInFlight = null;
@@ -301,20 +298,16 @@ export const useAgentStore = defineStore('agent', () => {
     availableProbeCores,
     hasLoadedProbeCores,
     isLoadingProbeCores,
-    sseStatus,
+    streamStatus,
     isPageVisible,
     resourcesDirty,
-    lastStreamEventAt,
     syncSelectedWorker,
-    applyStreamWorkers,
     setWorkerOutbounds,
     loadConfig,
     refreshProbeCores,
     invalidateProbeCores,
     registerStreamListener,
     markResourcesFresh,
-    connectEventStream,
-    closeEventStream,
     stopEventStream,
     clearCachedData,
   };

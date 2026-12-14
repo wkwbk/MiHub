@@ -111,7 +111,7 @@ describe('HostTelemetryBar metrics-history watcher & abort behavior', () => {
     expect(firstSignal).toBeDefined();
     expect(firstSignal.aborted).toBe(false);
 
-    // Simulate SSE push from another worker replacing workers.value with cloned worker objects
+    // Simulate WebSocket push from another worker replacing workers.value with cloned worker objects
     await wrapper.setProps({ worker: makeWorker() });
     await nextTick();
 
@@ -127,13 +127,13 @@ describe('HostTelemetryBar metrics-history watcher & abort behavior', () => {
 
     expect(wrapper.find('.spark-chart-stub').attributes('data-count')).toBe('2');
 
-    // Another SSE clone with identical id & lastSeen still triggers zero HTTP requests
+    // Another WebSocket clone with identical id & lastSeen still triggers zero HTTP requests
     await wrapper.setProps({ worker: makeWorker() });
     await nextTick();
     expect(requestMock).toHaveBeenCalledTimes(1);
   });
 
-  it('appends live SSE samples incrementally without re-fetching metrics-history', async () => {
+  it('appends live WebSocket samples incrementally without re-fetching metrics-history', async () => {
     const baseTs = Date.parse('2026-12-08T10:00:00.000Z');
     requestMock.mockResolvedValueOnce({
       success: true,

@@ -146,7 +146,7 @@ async function loadMetricsHistory() {
       historySamples.value = Array.isArray(res.samples) ? res.samples : [];
     }
   } catch {
-    // Ignore transient aborts / offline errors; live SSE samples will still render.
+    // Ignore transient aborts / offline errors; live WebSocket samples will still render.
   }
 }
 

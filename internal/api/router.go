@@ -210,7 +210,7 @@ func (rt *Router) Shutdown(ctx context.Context) {
 	rt.stopAnalyticsCollector(ctx)
 }
 
-// StopStreams closes active SSE stream loops so graceful HTTP server shutdown can drain immediately.
+// StopStreams closes active WebSocket stream loops so graceful HTTP server shutdown can drain immediately.
 func (rt *Router) StopStreams() {
 	if rt == nil {
 		return

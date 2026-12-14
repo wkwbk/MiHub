@@ -117,7 +117,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     const es = FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
     expect(es).toBeDefined();
     es.emit('ready', { seq: 1, workers: [{ id: 'w-1', name: 'Node-1', online: true }] });
-    expect(agentStore.sseStatus).toBe('connected');
+    expect(agentStore.streamStatus).toBe('connected');
 
     // Populate secondary queries outside appData/settings/ruleTemplates
     queryClient.setQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }), [{ id: 'log-1' }]);
@@ -165,7 +165,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(agentStore.activeMainTab).toBe('hosts');
     expect(agentStore.availableProbeCores).toBeNull();
     expect(agentStore.hasLoadedProbeCores).toBe(false);
-    expect(agentStore.sseStatus).toBe('paused');
+    expect(agentStore.streamStatus).toBe('paused');
     expect(agentStore.resourcesDirty).toBe(false);
     expect(FakeWebSocket.instances[0].closed).toBe(true);
     expect(settingsStore.config).toEqual(DEFAULT_SETTINGS);
@@ -197,7 +197,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(agentStore.workers).toEqual([]);
     expect(agentStore.availableProbeCores).toBeNull();
     expect(agentStore.hasLoadedProbeCores).toBe(false);
-    expect(agentStore.sseStatus).toBe('paused');
+    expect(agentStore.streamStatus).toBe('paused');
     expect(agentStore.resourcesDirty).toBe(false);
     expect(FakeWebSocket.instances[0].closed).toBe(true);
     expect(settingsStore.config).toEqual(DEFAULT_SETTINGS);

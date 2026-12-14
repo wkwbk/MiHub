@@ -85,7 +85,7 @@ describe('Batch 2 Pillar 2 host/DNS/cert/panel-TLS pipeline', () => {
     wrapper.unmount();
   });
 
-  it('OnboardHostModal shows SSE wait-online banner when a new worker connects and supports Pull worker editing', async () => {
+  it('OnboardHostModal shows WebSocket wait-online banner when a new worker connects and supports Pull worker editing', async () => {
     const workersRef = [
       { id: 'wk-existing', name: 'Existing', publicHost: '1.1.1.1', online: true, connectionMode: 'pull' },
     ];
@@ -95,7 +95,7 @@ describe('Batch 2 Pillar 2 host/DNS/cert/panel-TLS pipeline', () => {
         endpoint: 'https://panel.example.com',
         hasToken: true,
         workers: workersRef,
-        sseStatus: 'connected',
+        streamStatus: 'connected',
       },
       global: {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
@@ -117,10 +117,10 @@ describe('Batch 2 Pillar 2 host/DNS/cert/panel-TLS pipeline', () => {
     await flushPromises();
 
     const waitBar = wrapper.get('[data-testid="onboard-wait-online-bar"]');
-    expect(waitBar.text()).toContain('SSE 实时监听中');
+    expect(waitBar.text()).toContain('WebSocket 实时监听中');
     expect(wrapper.find('[data-testid="onboard-view-online-host-btn"]').exists()).toBe(false);
 
-    // Simulate SSE reporting a new worker online
+    // Simulate WebSocket reporting a new worker online
     await wrapper.setProps({
       workers: [
         ...workersRef,

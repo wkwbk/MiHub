@@ -11,7 +11,7 @@ import {
   fetchAgentWorkerOutbounds,
   fetchAgentWorkers,
 } from '@/lib/agent-api.js';
-import type { AgentMainTab, AgentPanelStreamEvent } from '@/stores/useAgentStore.js';
+import type { AgentMainTab } from '@/stores/useAgentStore.js';
 import type {
   BalancerSpec,
   GlobalOutboundSpec,
@@ -42,7 +42,6 @@ export interface UseAgentHubDataOptions {
     loadConfig: (force?: boolean) => Promise<void>;
     setWorkerOutbounds: (workerId: string, outbounds: OutboundSpec[]) => void;
     syncSelectedWorker: (workers: WorkerInfo[]) => void;
-    applyStreamWorkers: (payload: AgentPanelStreamEvent) => void;
     markResourcesFresh?: () => void;
   };
   endpoint: Ref<string>;
@@ -383,10 +382,6 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
     }
   }
 
-  function applyStreamWorkers(payload: AgentPanelStreamEvent) {
-    options.agentStore.applyStreamWorkers(payload);
-  }
-
   async function silentRefreshResources(force = false) {
     if (
       !options.endpoint.value ||
@@ -523,7 +518,6 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
     loadSecondaryResources,
     refreshDomains,
     refreshAll,
-    applyStreamWorkers,
     silentRefreshResources,
     revalidateOnReturn,
   };

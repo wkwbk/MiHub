@@ -25,7 +25,7 @@ const (
 )
 
 // Manager coordinates structured slog logging, stdlib log bridging, rotating file output,
-// an in-memory ring buffer, and live SSE subscribers.
+// an in-memory ring buffer, and live stream subscribers.
 type Manager struct {
 	levelVar   *slog.LevelVar
 	format     string

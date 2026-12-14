@@ -329,7 +329,7 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     firstUsersDeferred.resolve({ success: true, users: [{ id: 'stale-u', email: 'stale@example.com' }] });
     await flushPromises();
 
-    // 卸载时应关闭 SSE 并中止任何在途资源请求
+    // 卸载时应保留全局 WebSocket 并中止任何在途资源请求
     const unmountDeferred = createDeferred();
     capturedSignals = [];
     requestMock.mockImplementation((url, options) => {
@@ -412,7 +412,7 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     expect(sidebar.attributes('style') ?? '').not.toContain('display: none');
     expect(wrapper.find('host-telemetry-bar-stub').exists()).toBe(false);
 
-    // 即使收到 SSE 推送，列表页也不会挂载 HostTelemetryBar
+    // 即使收到 WebSocket 推送，列表页也不会挂载 HostTelemetryBar
     es.emit('update', {
       seq: 2,
       workersOnline: 1,

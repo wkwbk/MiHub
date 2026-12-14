@@ -3,7 +3,7 @@ import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import type { AgentPanelStreamEvent } from '@/stores/useAgentStore.js';
 import { notifyAppDataStale } from '@/utils/data-stale-bus.js';
 
-export type AgentSseStatus = 'connected' | 'reconnecting' | 'paused';
+export type AgentStreamStatus = 'connected' | 'reconnecting' | 'paused';
 
 export interface UseAgentEventStreamOptions {
   initialLoaded: Ref<boolean>;
@@ -29,7 +29,7 @@ function resolvePanelEventWSUrl(): string {
 }
 
 export function useAgentEventStream(options: UseAgentEventStreamOptions) {
-  const sseStatus = ref<AgentSseStatus>('paused');
+  const streamStatus = ref<AgentStreamStatus>('paused');
   const isPageVisible = ref(typeof document === 'undefined' ? true : document.visibilityState === 'visible');
   const wantStream = computed(
     () => options.initialLoaded.value && options.liveEnabled.value && Boolean(options.endpoint.value),
@@ -74,7 +74,7 @@ export function useAgentEventStream(options: UseAgentEventStreamOptions) {
     }
     closeSocketGracefully();
     if (!shouldStream.value || disposed) {
-      sseStatus.value = 'paused';
+      streamStatus.value = 'paused';
     }
   }
 
@@ -87,7 +87,7 @@ export function useAgentEventStream(options: UseAgentEventStreamOptions) {
     closeSocketGracefully();
     hasEverConnected = false;
     reconnectDelayMs = 2000;
-    sseStatus.value = 'paused';
+    streamStatus.value = 'paused';
   }
 
   function handleSocketDisconnect(ws: WebSocket) {
@@ -99,10 +99,10 @@ export function useAgentEventStream(options: UseAgentEventStreamOptions) {
       // ignore close errors on already-closed socket
     }
     if (!shouldStream.value || disposed) {
-      sseStatus.value = 'paused';
+      streamStatus.value = 'paused';
       return;
     }
-    sseStatus.value = 'reconnecting';
+    streamStatus.value = 'reconnecting';
     const delay = reconnectDelayMs;
     reconnectDelayMs = Math.min(reconnectDelayMs * 2, 15000);
     reconnectTimer = setTimeout(() => {
@@ -116,29 +116,29 @@ export function useAgentEventStream(options: UseAgentEventStreamOptions) {
   function connectEventStream() {
     closeEventStream();
     if (!shouldStream.value || disposed || typeof WebSocket === 'undefined') {
-      sseStatus.value = 'paused';
+      streamStatus.value = 'paused';
       return;
     }
 
-    sseStatus.value = 'reconnecting';
+    streamStatus.value = 'reconnecting';
     const ws = new WebSocket(resolvePanelEventWSUrl());
     socket = ws;
 
     ws.onmessage = (evt: MessageEvent) => {
       if (socket !== ws || disposed) return;
       try {
-        const raw = JSON.parse(String(evt.data)) as PanelWSEnvelope | AgentPanelStreamEvent;
-        const envelope = raw && typeof raw === 'object' ? (raw as PanelWSEnvelope) : {};
-        const eventName = typeof envelope.event === 'string' ? envelope.event : '';
-        const payload = (
-          envelope.data && typeof envelope.data === 'object' ? envelope.data : raw
-        ) as AgentPanelStreamEvent;
+        const parsed = JSON.parse(String(evt.data)) as PanelWSEnvelope;
+        if (!parsed || typeof parsed !== 'object' || !parsed.data || typeof parsed.data !== 'object') {
+          return;
+        }
+        const eventName = parsed.event;
+        const payload = parsed.data;
 
         if (eventName === 'ready') {
           const wasReconnecting = hasEverConnected;
           hasEverConnected = true;
           reconnectDelayMs = 2000;
-          sseStatus.value = 'connected';
+          streamStatus.value = 'connected';
           options.onWorkersPayload(payload);
           if (wasReconnecting && isPageVisible.value) {
             options.onReconnected();
@@ -146,8 +146,8 @@ export function useAgentEventStream(options: UseAgentEventStreamOptions) {
           return;
         }
 
-        if (eventName === 'update' || (!eventName && Array.isArray(payload.workers))) {
-          sseStatus.value = 'connected';
+        if (eventName === 'update') {
+          streamStatus.value = 'connected';
           options.onWorkersPayload(payload);
           if (payload.resourcesChanged) {
             notifyAppDataStale();
@@ -204,11 +204,8 @@ export function useAgentEventStream(options: UseAgentEventStreamOptions) {
   });
 
   return {
-    sseStatus,
+    streamStatus,
     isPageVisible,
-    connectEventStream,
-    closeEventStream,
     stopEventStream,
-    handleVisibilityChange,
   };
 }

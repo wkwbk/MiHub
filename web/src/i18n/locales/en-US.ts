@@ -2209,7 +2209,7 @@ export default {
     logsCenterDesc:
       'Inspect Master runtime logs, HTTP/CSRF rejection reasons, Worker logs, subscription access logs, and frontend errors.',
     logsCenterHint:
-      'Supports live SSE streaming, level/module/Request ID filtering, runtime DEBUG level switching, and log file downloads.',
+      'Supports live WebSocket streaming, level/module/Request ID filtering, runtime DEBUG level switching, and log file downloads.',
     logsCenterOpenBtn: 'Open Log Center',
     agentStateBackupLabel: 'Agent Hub hosts & inbounds state',
     agentStateBackupDesc:
@@ -3030,7 +3030,7 @@ export default {
       liveConnected: 'Live',
       liveReconnecting: 'Reconnecting...',
       livePaused: 'Paused',
-      liveConnectedTip: 'SSE real-time stream active for host status and telemetry (click to pause)',
+      liveConnectedTip: 'WebSocket real-time stream active for host status and telemetry (click to pause)',
       liveReconnectingTip: 'Live stream disconnected, reconnecting automatically (click to pause)',
       liveBgPausedTip: 'Live stream suspended while tab is in background',
       livePausedTip: 'Live updates paused (click to resume)',
@@ -3907,7 +3907,7 @@ export default {
         pullSaveFailed: 'Failed to save worker metadata',
         hostGroup: 'Host Group',
         hostGroupPlaceholder: 'Optional, e.g. Production / HK',
-        waitingOnlineConnected: 'SSE live stream active — waiting for the host to come online…',
+        waitingOnlineConnected: 'WebSocket live stream active — waiting for the host to come online…',
         waitingOnlineReconnecting: 'Live stream reconnecting — will notify once the host connects…',
         waitingOnlinePaused: 'Live stream paused — refresh after running the install command',
         hostOnlineDetected: 'Host "{name}" is now online ({host})',

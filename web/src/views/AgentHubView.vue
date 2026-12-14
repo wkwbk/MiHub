@@ -147,7 +147,7 @@ const {
   observatory,
   outboundsByWorker,
   liveEnabled,
-  sseStatus,
+  streamStatus,
   isPageVisible,
   resourcesDirty,
 } = storeToRefs(agentStore);
@@ -359,7 +359,7 @@ const selectedWorkerIndex = computed(() =>
 const isHostDetailMode = computed(
   () => activeMainTab.value === 'hosts' && hostDetailOpen.value && Boolean(selectedWorker.value),
 );
-const isAgentStreamConnected = computed(() => liveEnabled.value && sseStatus.value === 'connected');
+const isAgentStreamConnected = computed(() => liveEnabled.value && streamStatus.value === 'connected');
 
 function handleMainTabClick(tabId: (typeof mainTabs.value)[number]['id']) {
   if (tabId === 'hosts' && activeMainTab.value === 'hosts' && hostDetailOpen.value) {
@@ -816,7 +816,7 @@ onMounted(async () => {
   if (initialLoaded.value) {
     loadingData.value = false;
     updateTabsScrollHints();
-    const streamHealthy = liveEnabled.value && sseStatus.value === 'connected';
+    const streamHealthy = liveEnabled.value && streamStatus.value === 'connected';
     if (!streamHealthy || resourcesDirty.value || !secondaryLoaded.value || hostDetailOpen.value) {
       void revalidateOnReturn();
     }
@@ -1048,7 +1048,7 @@ onUnmounted(() => {
           />
         </div>
 
-        <!-- Right Zone: Compact Master Status Popover + Live SSE Push + More Actions -->
+        <!-- Right Zone: Compact Master Status Popover + Live WebSocket Push + More Actions -->
         <template #actions>
           <!-- Master Status Pill -->
           <span
@@ -1120,13 +1120,13 @@ onUnmounted(() => {
             </PopoverContent>
           </Popover>
 
-          <!-- Combined Live SSE Push + Refresh Pill & Secondary Ops -->
+          <!-- Combined Live WebSocket Push + Refresh Pill & Secondary Ops -->
           <div class="flex items-center gap-2 shrink-0">
             <div class="inline-flex h-7 items-center rounded-md border border-line bg-surface/80 p-0.5 gap-0.5">
               <Tooltip>
                 <TooltipTrigger as-child>
                   <button
-                    :class="sseStatus === 'connected' ? 'text-fg' : 'text-fg-muted'"
+                    :class="streamStatus === 'connected' ? 'text-fg' : 'text-fg-muted'"
                     class="inline-flex h-full items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors hover:bg-hover cursor-pointer"
                     data-testid="agent-hub-live-toggle"
                     type="button"
@@ -1134,9 +1134,9 @@ onUnmounted(() => {
                   >
                     <span
                       :class="
-                        sseStatus === 'connected'
+                        streamStatus === 'connected'
                           ? 'bg-emerald-500 animate-pulse'
-                          : sseStatus === 'reconnecting'
+                          : streamStatus === 'reconnecting'
                             ? 'bg-amber-500 animate-pulse'
                             : 'bg-fg-subtle'
                       "
@@ -1146,9 +1146,9 @@ onUnmounted(() => {
                       {{
                         !liveEnabled
                           ? t('agents.hub.livePaused')
-                          : sseStatus === 'connected'
+                          : streamStatus === 'connected'
                             ? t('agents.hub.liveConnected')
-                            : sseStatus === 'reconnecting'
+                            : streamStatus === 'reconnecting'
                               ? t('agents.hub.liveReconnecting')
                               : t('agents.hub.livePaused')
                       }}
@@ -1161,7 +1161,7 @@ onUnmounted(() => {
                       ? t('agents.hub.livePausedTip')
                       : !isPageVisible
                         ? t('agents.hub.liveBgPausedTip')
-                        : sseStatus === 'reconnecting'
+                        : streamStatus === 'reconnecting'
                           ? t('agents.hub.liveReconnectingTip')
                           : t('agents.hub.liveConnectedTip')
                   }}
@@ -1540,7 +1540,7 @@ onUnmounted(() => {
       :github-proxy="githubProxy"
       :groups="workerGroups"
       :has-token="hasToken"
-      :sse-status="sseStatus"
+      :stream-status="streamStatus"
       :temp-token="workerToken"
       :workers="workers"
       @flash="setFlash"

@@ -19,7 +19,7 @@ const props = defineProps<{
   githubProxy?: string;
   editingWorker?: WorkerInfo | null;
   workers?: WorkerInfo[];
-  sseStatus?: 'connected' | 'reconnecting' | 'paused';
+  streamStatus?: 'connected' | 'reconnecting' | 'paused';
   groups?: string[];
 }>();
 
@@ -655,7 +655,7 @@ async function saveDialWorker() {
                 </label>
               </div>
 
-              <!-- Real-time SSE Wait-for-Online Status Bar -->
+              <!-- Real-time WebSocket Wait-for-Online Status Bar -->
               <div
                 :class="
                   newlyOnlineWorker
@@ -669,7 +669,7 @@ async function saveDialWorker() {
                   <CheckCircle2 v-if="newlyOnlineWorker" class="h-4 w-4 text-emerald-500 shrink-0" />
                   <Radio
                     v-else
-                    :class="sseStatus === 'connected' ? 'text-emerald-500 animate-pulse' : 'text-amber-500'"
+                    :class="streamStatus === 'connected' ? 'text-emerald-500 animate-pulse' : 'text-amber-500'"
                     class="h-3.5 w-3.5 shrink-0"
                   />
                   <span class="truncate">
@@ -679,9 +679,9 @@ async function saveDialWorker() {
                             name: newlyOnlineWorker.name || newlyOnlineWorker.id,
                             host: newlyOnlineWorker.publicHost || newlyOnlineWorker.id,
                           })
-                        : sseStatus === 'reconnecting'
+                        : streamStatus === 'reconnecting'
                           ? t('agents.modals.onboard.waitingOnlineReconnecting')
-                          : sseStatus === 'paused'
+                          : streamStatus === 'paused'
                             ? t('agents.modals.onboard.waitingOnlinePaused')
                             : t('agents.modals.onboard.waitingOnlineConnected')
                     }}

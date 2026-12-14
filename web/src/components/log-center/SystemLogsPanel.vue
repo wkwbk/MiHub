@@ -91,7 +91,7 @@ const expandedSeq = ref<number | null>(null);
 const copiedSeq = ref<number | null>(null);
 
 const liveEnabled = ref(true);
-const sseStatus = ref<'connected' | 'reconnecting' | 'paused'>('paused');
+const streamStatus = ref<'connected' | 'reconnecting' | 'paused'>('paused');
 let socket: WebSocket | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let flushFrameId: number | null = null;
@@ -319,7 +319,7 @@ function closeStream(): void {
     }
   }
   if (!liveEnabled.value) {
-    sseStatus.value = 'paused';
+    streamStatus.value = 'paused';
   }
 }
 
@@ -332,10 +332,10 @@ function handleSocketDisconnect(ws: WebSocket): void {
     // ignore close errors on already-closed socket
   }
   if (!liveEnabled.value || unmounted) {
-    sseStatus.value = 'paused';
+    streamStatus.value = 'paused';
     return;
   }
-  sseStatus.value = 'reconnecting';
+  streamStatus.value = 'reconnecting';
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
     if (liveEnabled.value && !unmounted) {
@@ -347,11 +347,11 @@ function handleSocketDisconnect(ws: WebSocket): void {
 function connectStream(): void {
   closeStream();
   if (!liveEnabled.value || unmounted || typeof WebSocket === 'undefined') {
-    sseStatus.value = 'paused';
+    streamStatus.value = 'paused';
     return;
   }
 
-  sseStatus.value = 'reconnecting';
+  streamStatus.value = 'reconnecting';
   const ws = new WebSocket(resolveSystemLogsWSUrl());
   socket = ws;
 
@@ -361,11 +361,11 @@ function connectStream(): void {
       const envelope = JSON.parse(String(evt.data)) as { event?: string; data?: unknown };
       if (!envelope || typeof envelope !== 'object') return;
       if (envelope.event === 'ready') {
-        sseStatus.value = 'connected';
+        streamStatus.value = 'connected';
         return;
       }
       if (envelope.event === 'log') {
-        sseStatus.value = 'connected';
+        streamStatus.value = 'connected';
         const parsed = envelope.data as SystemLogEntry | undefined;
         if (!parsed || typeof parsed.seq !== 'number') return;
         if (seenSeqs.has(parsed.seq)) return;
@@ -503,7 +503,7 @@ onUnmounted(() => {
               :title="
                 !liveEnabled
                   ? t('logsCenter.system.livePausedTip')
-                  : sseStatus === 'reconnecting'
+                  : streamStatus === 'reconnecting'
                     ? t('logsCenter.system.liveReconnectingTip')
                     : t('logsCenter.system.liveConnectedTip')
               "
@@ -516,21 +516,21 @@ onUnmounted(() => {
                 :class="
                   !liveEnabled
                     ? 'bg-fg-subtle'
-                    : sseStatus === 'connected'
+                    : streamStatus === 'connected'
                       ? 'bg-emerald-500 animate-pulse'
-                      : sseStatus === 'reconnecting'
+                      : streamStatus === 'reconnecting'
                         ? 'bg-amber-500 animate-pulse'
                         : 'bg-fg-subtle'
                 "
                 class="h-1.5 w-1.5 rounded-full shrink-0"
               />
-              <span data-testid="system-logs-sse-status">
+              <span data-testid="system-logs-stream-status">
                 {{
                   !liveEnabled
                     ? t('logsCenter.system.livePaused')
-                    : sseStatus === 'connected'
+                    : streamStatus === 'connected'
                       ? t('logsCenter.system.liveConnected')
-                      : sseStatus === 'reconnecting'
+                      : streamStatus === 'reconnecting'
                         ? t('logsCenter.system.liveReconnecting')
                         : t('logsCenter.system.livePaused')
                 }}

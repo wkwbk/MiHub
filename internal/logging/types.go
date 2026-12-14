@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Entry represents a single structured log record stored in the ring buffer and emitted via SSE.
+// Entry represents a single structured log record stored in the ring buffer and emitted via WebSocket.
 type Entry struct {
 	Seq     uint64         `json:"seq"`
 	Time    string         `json:"time"`

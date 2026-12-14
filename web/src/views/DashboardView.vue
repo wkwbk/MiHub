@@ -51,7 +51,7 @@ const { settings, profiles, activeProfiles, isLoading, isRefreshing, lastUpdated
 const agentManagedCerts = ref<ManagedCertInfo[]>([]);
 
 async function loadAgentHealthSnapshot(force = false) {
-  const shouldFetchWorkers = force || !agentStore.hasLoaded || agentStore.sseStatus !== 'connected';
+  const shouldFetchWorkers = force || !agentStore.hasLoaded || agentStore.streamStatus !== 'connected';
   try {
     const [wkRes, certRes] = await Promise.all([
       shouldFetchWorkers

@@ -126,7 +126,7 @@ describe('batch 2 audit regressions', () => {
     await expect(createProfileShare('profile-1', {})).rejects.toThrow('Empty profile share response');
   });
 
-  it('slices SystemLogsPanel rows to 150 initially, coalesces SSE bursts in RAF, and cancels RAF on unmount', async () => {
+  it('slices SystemLogsPanel rows to 150 initially, coalesces WS bursts in RAF, and cancels RAF on unmount', async () => {
     const initialEntries = Array.from({ length: 220 }, (_, idx) => {
       const seq = 220 - idx;
       return {

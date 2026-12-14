@@ -274,7 +274,7 @@ describe('LogsCenterView', () => {
     expect(es.url).toMatch(/\/api\/system\/logs\/ws$/);
     es.emit('ready', { level: 'info' });
     await flushPromises();
-    expect(wrapper.get('[data-testid="system-logs-sse-status"]').text()).toContain('实时连接中');
+    expect(wrapper.get('[data-testid="system-logs-stream-status"]').text()).toContain('实时连接中');
 
     es.emit('log', {
       seq: 3,
@@ -311,7 +311,7 @@ describe('LogsCenterView', () => {
     await flushPromises();
     expect(updateSystemLogSettingsMock).toHaveBeenCalledWith({ logHttpAll: true });
 
-    // Unmount closes EventSource.
+    // Unmount closes WebSocket.
     wrapper.unmount();
     expect(es.closed).toBe(true);
   });
@@ -392,11 +392,11 @@ describe('LogsCenterView', () => {
     const es = MockWebSocket.instances[0];
     es.emit('ready', { level: 'info' });
     await flushPromises();
-    expect(wrapper.get('[data-testid="system-logs-sse-status"]').text()).toContain('实时连接中');
+    expect(wrapper.get('[data-testid="system-logs-stream-status"]').text()).toContain('实时连接中');
 
     await wrapper.get('[data-testid="system-logs-live-toggle"]').trigger('click');
     await flushPromises();
-    expect(wrapper.get('[data-testid="system-logs-sse-status"]').text()).toContain('已暂停');
+    expect(wrapper.get('[data-testid="system-logs-stream-status"]').text()).toContain('已暂停');
 
     await wrapper.get('[data-testid="system-logs-refresh-btn"]').trigger('click');
     await flushPromises();

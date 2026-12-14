@@ -251,94 +251,6 @@ const (
 	panelWSReadLimit    = 4096
 )
 
-func (s *MasterServer) runPanelEventLoop(
-	ctx context.Context,
-	writeEvent func(eventName string, resourcesChanged bool) bool,
-	onKeepalive func() bool,
-) (serverStopped bool) {
-	sub, unsub := s.subscribePanelEvents()
-	defer unsub()
-
-	if !writeEvent("ready", false) {
-		return false
-	}
-
-	var serverDone <-chan struct{}
-	if s.hub != nil {
-		serverDone = s.hub.done()
-	}
-
-	keepalive := time.NewTicker(panelWSKeepaliveInterval)
-	defer keepalive.Stop()
-	telemetryTicker := time.NewTicker(s.panel.telemetryFlushInterval())
-	defer telemetryTicker.Stop()
-
-	var (
-		lastEmit   time.Time
-		flushTimer *time.Timer
-		flushC     <-chan time.Time
-	)
-	defer func() {
-		if flushTimer != nil {
-			flushTimer.Stop()
-		}
-	}()
-
-	emitPending := func() bool {
-		mask := sub.dirty.Swap(0)
-		if mask == 0 {
-			return true
-		}
-		lastEmit = time.Now()
-		return writeEvent("update", mask&panelTopicResourcesMask != 0)
-	}
-
-	for {
-		select {
-		case <-ctx.Done():
-			return false
-		case <-serverDone:
-			return true
-		case <-s.panel.stopChan():
-			return true
-		case <-sub.notify:
-			since := time.Since(lastEmit)
-			if lastEmit.IsZero() || since >= panelWSCoalesceInterval {
-				if flushTimer != nil {
-					flushTimer.Stop()
-					flushTimer = nil
-					flushC = nil
-				}
-				if !emitPending() {
-					return false
-				}
-			} else if flushTimer == nil {
-				flushTimer = time.NewTimer(panelWSCoalesceInterval - since)
-				flushC = flushTimer.C
-			}
-		case <-flushC:
-			flushTimer = nil
-			flushC = nil
-			if !emitPending() {
-				return false
-			}
-		case <-telemetryTicker.C:
-			if flushTimer != nil {
-				flushTimer.Stop()
-				flushTimer = nil
-				flushC = nil
-			}
-			if !emitPending() {
-				return false
-			}
-		case <-keepalive.C:
-			if !onKeepalive() {
-				return false
-			}
-		}
-	}
-}
-
 func (s *MasterServer) handleEventsWS(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -386,14 +298,90 @@ func (s *MasterServer) handleEventsWS(w http.ResponseWriter, r *http.Request) {
 		return writeErr == nil
 	}
 
-	onKeepalive := func() bool {
-		pingCtx, cancelPing := context.WithTimeout(connCtx, panelWSWriteTimeout)
-		pingErr := conn.Ping(pingCtx)
-		cancelPing()
-		return pingErr == nil
+	sub, unsub := s.subscribePanelEvents()
+	defer unsub()
+
+	if !writeEvent("ready", false) {
+		return
 	}
 
-	if s.runPanelEventLoop(connCtx, writeEvent, onKeepalive) {
-		_ = conn.Close(websocket.StatusGoingAway, "server shutting down")
+	var serverDone <-chan struct{}
+	if s.hub != nil {
+		serverDone = s.hub.done()
+	}
+
+	keepalive := time.NewTicker(panelWSKeepaliveInterval)
+	defer keepalive.Stop()
+	telemetryTicker := time.NewTicker(s.panel.telemetryFlushInterval())
+	defer telemetryTicker.Stop()
+
+	var (
+		lastEmit   time.Time
+		flushTimer *time.Timer
+		flushC     <-chan time.Time
+	)
+	defer func() {
+		if flushTimer != nil {
+			flushTimer.Stop()
+		}
+	}()
+
+	emitPending := func() bool {
+		mask := sub.dirty.Swap(0)
+		if mask == 0 {
+			return true
+		}
+		lastEmit = time.Now()
+		return writeEvent("update", mask&panelTopicResourcesMask != 0)
+	}
+
+	for {
+		select {
+		case <-connCtx.Done():
+			return
+		case <-serverDone:
+			_ = conn.Close(websocket.StatusGoingAway, "server shutting down")
+			return
+		case <-s.panel.stopChan():
+			_ = conn.Close(websocket.StatusGoingAway, "server shutting down")
+			return
+		case <-sub.notify:
+			since := time.Since(lastEmit)
+			if lastEmit.IsZero() || since >= panelWSCoalesceInterval {
+				if flushTimer != nil {
+					flushTimer.Stop()
+					flushTimer = nil
+					flushC = nil
+				}
+				if !emitPending() {
+					return
+				}
+			} else if flushTimer == nil {
+				flushTimer = time.NewTimer(panelWSCoalesceInterval - since)
+				flushC = flushTimer.C
+			}
+		case <-flushC:
+			flushTimer = nil
+			flushC = nil
+			if !emitPending() {
+				return
+			}
+		case <-telemetryTicker.C:
+			if flushTimer != nil {
+				flushTimer.Stop()
+				flushTimer = nil
+				flushC = nil
+			}
+			if !emitPending() {
+				return
+			}
+		case <-keepalive.C:
+			pingCtx, cancelPing := context.WithTimeout(connCtx, panelWSWriteTimeout)
+			pingErr := conn.Ping(pingCtx)
+			cancelPing()
+			if pingErr != nil {
+				return
+			}
+		}
 	}
 }

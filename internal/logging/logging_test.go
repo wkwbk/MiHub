@@ -153,10 +153,10 @@ func TestRingBufferQueryAndSSESubscription(t *testing.T) {
 	select {
 	case got := <-ch:
 		if got.Module != "csrf" {
-			t.Fatalf("expected first SSE entry from csrf, got %+v", got)
+			t.Fatalf("expected first subscriber entry from csrf, got %+v", got)
 		}
 	case <-time.After(time.Second):
-		t.Fatalf("timed out waiting for SSE subscriber entry")
+		t.Fatalf("timed out waiting for subscriber entry")
 	}
 }
 

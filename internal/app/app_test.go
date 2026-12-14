@@ -363,7 +363,6 @@ func TestMasterAppShutdownDrainsInFlightHTTPRequestWithoutCancellingBaseCtx(t *t
 
 	reqCtx := instance.Router()
 	_ = reqCtx
-	// Hold an SSE connection open on /api/agent/events (authenticated via DesktopToken/cookie or test /api/health slow check):
 	// First verify /api/health completes cleanly across a Shutdown trigger.
 	resp, err := http.Get(instance.BaseURL() + "/api/health")
 	if err != nil {
