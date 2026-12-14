@@ -28,11 +28,10 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.10)
-  const localChangelog = `✨ **MiHub v1.5.10：全仓去兼容化清理、架构深度解耦与 CI 稳定性修复**
-- **全仓去兼容化与薄壳内联**：清理历史 \`nodeTransform\` 迁移任务、旧备份 \`cloudflare\` 归一化、HTTP 心跳在线回退及各类废弃字段/路由别名；内联 \`cmd/worker\`、\`internal/ctl\`、\`internal/agent\` 及前端模块中的冗余转发包装与历史兼容重导出。
-- **Master/Worker 核心架构解耦与持久化升级**：拆分 \`MasterServer\` 的 \`wsHub\` 与 \`panelBroker\`，升级 SQLite 13 表脏位图增量落盘并支持写入失败自动回滚；将 \`certmgr\` 拆分为 \`store\` / \`acmehttp\` / \`acmedns\`，彻底移除 Worker DNS-01 ACME 依赖；加固 \`SafeFetch\`、GeoIP Singleflight、Linux \`Pdeathsig\` 与前端 \`AgentHub\` 异步加载及 \`shallowRef\` 局部更新。
-- **测试稳定性修复**：修复 \`TestWorkerTelemetryRetainsDeltaOnSendFailure\` 在 Linux loopback TCP 下的发送缓冲竞态，消除发版 CI 偶发失败。`;
+  // 当前版本本地更新日志 (v1.5.11)
+  const localChangelog = `✨ **MiHub v1.5.11：主机在线/离线状态显示与可读性优化**
+- **离线状态图标区分**：将主机列表（卡片视图与列表视图）、主机详情页顶栏及面包屑切换器中的离线指示点替换为 \`WifiOff\` 断连图标，在线与离线状态一眼可辨。
+- **离线主机卡片与指标降噪**：为离线主机应用虚线边框、浅灰主机名与灰度低透明度指标区（悬停恢复清晰），并将离线节点的实时上传/下载速率显示为 \`-\`，避免缓存旧速率造成误判。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
