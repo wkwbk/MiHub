@@ -168,6 +168,7 @@ type MasterServer struct {
 	panelSubs               map[*panelEventSub]struct{}
 	panelCacheSeq           uint64
 	panelCachePayload       [2][]byte
+	panelTelemetryInterval  time.Duration
 	probeCoresMu            sync.Mutex
 	probeCoresCache         map[string]probe.CoreInfo
 	probeCoresExpiry        time.Time

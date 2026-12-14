@@ -272,3 +272,284 @@ func TestPanelEventPayloadCacheHitAndInvalidation(t *testing.T) {
 		t.Fatalf("unexpected decoded workers after invalidation: %+v", decoded)
 	}
 }
+
+func TestPanelEventsSSEBatchesSteadyStateTelemetry(t *testing.T) {
+	connectBaselineWorker := func(
+		t *testing.T,
+		srv *MasterServer,
+		wsURL string,
+		token string,
+		workerID string,
+		name string,
+	) *websocket.Conn {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		conn, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+			HTTPHeader: http.Header{
+				"Authorization":     {"Bearer " + token},
+				"X-MiHub-Worker-ID": {workerID},
+			},
+		})
+		if err != nil {
+			t.Fatalf("dial worker %s: %v", workerID, err)
+		}
+		if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
+			ID:             workerID,
+			Name:           name,
+			PublicHost:     "198.51.100.10",
+			Version:        "1.3.0-rc.1",
+			AppliedVersion: 1,
+		}); err != nil {
+			_ = conn.CloseNow()
+			t.Fatalf("register %s: %v", workerID, err)
+		}
+		ackEnv, err := protocol.ReadWSMessage(ctx, conn)
+		if err != nil || ackEnv.Type != protocol.WSMsgRegisterAck {
+			_ = conn.CloseNow()
+			t.Fatalf("register_ack %s: env=%+v err=%v", workerID, ackEnv, err)
+		}
+		if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
+			ID:             workerID,
+			AppliedVersion: 1,
+			XrayInstalled:  true,
+			XrayRunning:    true,
+			Metrics: &protocol.HostMetrics{
+				CPUPercent:    1.0,
+				MemUsedBytes:  256 << 20,
+				MemTotalBytes: 1024 << 20,
+			},
+		}); err != nil {
+			_ = conn.CloseNow()
+			t.Fatalf("baseline telemetry %s: %v", workerID, err)
+		}
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			srv.mu.RLock()
+			wk := srv.state.Workers[workerID]
+			ready := wk != nil && wk.Metrics != nil
+			srv.mu.RUnlock()
+			if ready {
+				return conn
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		_ = conn.CloseNow()
+		t.Fatalf("timed out waiting for baseline telemetry on %s", workerID)
+		return nil
+	}
+
+	assertNoUpdateFor := func(t *testing.T, ch <-chan parsedSSEEvent, wait time.Duration, desc string) {
+		t.Helper()
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
+		for {
+			select {
+			case ev, ok := <-ch:
+				if !ok {
+					t.Fatalf("SSE closed unexpectedly while asserting no update (%s)", desc)
+				}
+				if ev.Event == "update" {
+					t.Fatalf("expected no immediate SSE update (%s), got: %s", desc, ev.Data)
+				}
+			case <-timer.C:
+				return
+			}
+		}
+	}
+
+	t.Run("batches multi-worker metrics and traffic onto telemetry tick", func(t *testing.T) {
+		srv, err := NewMasterServer("batch-master-token", "", t.TempDir())
+		if err != nil {
+			t.Fatalf("NewMasterServer: %v", err)
+		}
+		defer srv.Close()
+		srv.panelTelemetryInterval = 600 * time.Millisecond
+
+		mux := http.NewServeMux()
+		srv.registerPanelHandlers(mux, nil)
+		srv.RegisterWorkerRoutes(mux)
+		ts := httptest.NewServer(mux)
+		defer ts.Close()
+
+		wsURL, err := protocol.HTTPToWSURL(ts.URL, "/api/v1/worker/ws", true)
+		if err != nil {
+			t.Fatalf("HTTPToWSURL: %v", err)
+		}
+
+		c1 := connectBaselineWorker(t, srv, wsURL, "batch-master-token", "wk-batch-1", "Batch-1")
+		defer c1.CloseNow()
+		c2 := connectBaselineWorker(t, srv, wsURL, "batch-master-token", "wk-batch-2", "Batch-2")
+		defer c2.CloseNow()
+
+		sseCtx, sseCancel := context.WithCancel(context.Background())
+		defer sseCancel()
+		req, _ := http.NewRequestWithContext(sseCtx, http.MethodGet, ts.URL+"/api/v1/events", nil)
+		resp, err := ts.Client().Do(req)
+		if err != nil {
+			t.Fatalf("GET /api/v1/events: %v", err)
+		}
+		defer resp.Body.Close()
+
+		eventsCh := startSSEReader(resp)
+		readyEv := readNextSSEEvent(t, eventsCh, 3*time.Second)
+		if readyEv.Event != "ready" {
+			t.Fatalf("expected ready event, got %+v", readyEv)
+		}
+
+		sendCtx, sendCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer sendCancel()
+
+		// 1. Steady-state telemetry from worker 1 should not push within 180ms (> 120ms coalesce interval).
+		if err := protocol.WriteWSMessage(sendCtx, c1, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
+			ID:             "wk-batch-1",
+			AppliedVersion: 1,
+			XrayInstalled:  true,
+			XrayRunning:    true,
+			Metrics: &protocol.HostMetrics{
+				CPUPercent:    11.5,
+				MemUsedBytes:  300 << 20,
+				MemTotalBytes: 1024 << 20,
+			},
+		}); err != nil {
+			t.Fatalf("write wk-batch-1 telemetry: %v", err)
+		}
+		assertNoUpdateFor(t, eventsCh, 180*time.Millisecond, "steady-state worker 1 metrics")
+
+		// 2. Steady-state telemetry from worker 2 arrives before tick -> both flushed in one update frame.
+		if err := protocol.WriteWSMessage(sendCtx, c2, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
+			ID:             "wk-batch-2",
+			AppliedVersion: 1,
+			XrayInstalled:  true,
+			XrayRunning:    true,
+			Metrics: &protocol.HostMetrics{
+				CPUPercent:    22.5,
+				MemUsedBytes:  400 << 20,
+				MemTotalBytes: 1024 << 20,
+			},
+		}); err != nil {
+			t.Fatalf("write wk-batch-2 telemetry: %v", err)
+		}
+
+		ev := readNextSSEEvent(t, eventsCh, 3*time.Second)
+		if ev.Event != "update" {
+			t.Fatalf("expected batched update event, got %+v", ev)
+		}
+		var batched panelEventPayload
+		if err := json.Unmarshal([]byte(ev.Data), &batched); err != nil {
+			t.Fatalf("unmarshal batched update: %v", err)
+		}
+		if batched.ResourcesChanged {
+			t.Fatalf("expected ResourcesChanged=false for pure metrics update")
+		}
+		gotCPU := make(map[string]float64, len(batched.Workers))
+		for _, wk := range batched.Workers {
+			if wk.Metrics != nil {
+				gotCPU[wk.ID] = wk.Metrics.CPUPercent
+			}
+		}
+		if gotCPU["wk-batch-1"] != 11.5 || gotCPU["wk-batch-2"] != 22.5 {
+			t.Fatalf("expected both workers updated in single batched frame, got %+v", gotCPU)
+		}
+
+		// 3. Routine traffic delta also batches onto telemetry tick, preserving ResourcesChanged=true.
+		if err := protocol.WriteWSMessage(sendCtx, c1, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
+			ID:             "wk-batch-1",
+			AppliedVersion: 1,
+			XrayInstalled:  true,
+			XrayRunning:    true,
+			Traffic: &protocol.TrafficReport{
+				Inbounds: map[string]protocol.TrafficCounter{
+					"vless-1": {Up: 1024, Down: 2048},
+				},
+			},
+			Metrics: &protocol.HostMetrics{
+				CPUPercent:    15.0,
+				MemUsedBytes:  320 << 20,
+				MemTotalBytes: 1024 << 20,
+			},
+		}); err != nil {
+			t.Fatalf("write wk-batch-1 traffic telemetry: %v", err)
+		}
+		assertNoUpdateFor(t, eventsCh, 180*time.Millisecond, "steady-state traffic delta")
+
+		trafficEv := readNextSSEEvent(t, eventsCh, 3*time.Second)
+		if trafficEv.Event != "update" {
+			t.Fatalf("expected batched traffic update event, got %+v", trafficEv)
+		}
+		var trafficPayload panelEventPayload
+		if err := json.Unmarshal([]byte(trafficEv.Data), &trafficPayload); err != nil {
+			t.Fatalf("unmarshal traffic update: %v", err)
+		}
+		if !trafficPayload.ResourcesChanged {
+			t.Fatalf("expected ResourcesChanged=true when periodic traffic delta was included")
+		}
+	})
+
+	t.Run("critical status transition bypasses telemetry tick", func(t *testing.T) {
+		srv, err := NewMasterServer("imm-master-token", "", t.TempDir())
+		if err != nil {
+			t.Fatalf("NewMasterServer: %v", err)
+		}
+		defer srv.Close()
+		srv.panelTelemetryInterval = 5 * time.Second
+
+		mux := http.NewServeMux()
+		srv.registerPanelHandlers(mux, nil)
+		srv.RegisterWorkerRoutes(mux)
+		ts := httptest.NewServer(mux)
+		defer ts.Close()
+
+		wsURL, err := protocol.HTTPToWSURL(ts.URL, "/api/v1/worker/ws", true)
+		if err != nil {
+			t.Fatalf("HTTPToWSURL: %v", err)
+		}
+
+		c1 := connectBaselineWorker(t, srv, wsURL, "imm-master-token", "wk-imm-1", "Immediate-1")
+		defer c1.CloseNow()
+
+		sseCtx, sseCancel := context.WithCancel(context.Background())
+		defer sseCancel()
+		req, _ := http.NewRequestWithContext(sseCtx, http.MethodGet, ts.URL+"/api/v1/events", nil)
+		resp, err := ts.Client().Do(req)
+		if err != nil {
+			t.Fatalf("GET /api/v1/events: %v", err)
+		}
+		defer resp.Body.Close()
+
+		eventsCh := startSSEReader(resp)
+		readyEv := readNextSSEEvent(t, eventsCh, 3*time.Second)
+		if readyEv.Event != "ready" {
+			t.Fatalf("expected ready event, got %+v", readyEv)
+		}
+
+		sendCtx, sendCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer sendCancel()
+		if err := protocol.WriteWSMessage(sendCtx, c1, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
+			ID:             "wk-imm-1",
+			AppliedVersion: 1,
+			XrayInstalled:  true,
+			XrayRunning:    false,
+			LastError:      "core crashed",
+			Metrics: &protocol.HostMetrics{
+				CPUPercent:    2.0,
+				MemUsedBytes:  256 << 20,
+				MemTotalBytes: 1024 << 20,
+			},
+		}); err != nil {
+			t.Fatalf("write status-change telemetry: %v", err)
+		}
+
+		ev := readNextSSEEvent(t, eventsCh, 1*time.Second)
+		if ev.Event != "update" {
+			t.Fatalf("expected immediate update event, got %+v", ev)
+		}
+		var payload panelEventPayload
+		if err := json.Unmarshal([]byte(ev.Data), &payload); err != nil {
+			t.Fatalf("unmarshal immediate update: %v", err)
+		}
+		if len(payload.Workers) != 1 || payload.Workers[0].XrayRunning || payload.Workers[0].LastError != "core crashed" {
+			t.Fatalf("unexpected worker state in immediate update: %+v", payload.Workers)
+		}
+	})
+}

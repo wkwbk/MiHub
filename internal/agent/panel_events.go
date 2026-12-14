@@ -12,13 +12,25 @@ import (
 )
 
 const (
-	panelTopicWorkers   uint32 = 1 << 0
-	panelTopicResources uint32 = 1 << 1
-	panelTopicAll       uint32 = panelTopicWorkers | panelTopicResources
+	panelTopicWorkers       uint32 = 1 << 0
+	panelTopicResources     uint32 = 1 << 1
+	panelTopicTelemetry     uint32 = 1 << 2
+	panelTopicTraffic       uint32 = 1 << 3
+	panelTopicImmediate     uint32 = panelTopicWorkers | panelTopicResources
+	panelTopicResourcesMask uint32 = panelTopicResources | panelTopicTraffic
+	panelTopicAll           uint32 = panelTopicWorkers | panelTopicResources
 
-	panelSSEKeepaliveInterval = 20 * time.Second
-	panelSSECoalesceInterval  = 120 * time.Millisecond
+	panelSSEKeepaliveInterval      = 20 * time.Second
+	panelSSECoalesceInterval       = 120 * time.Millisecond
+	panelSSETelemetryFlushInterval = 3 * time.Second
 )
+
+func (s *MasterServer) panelSSETelemetryInterval() time.Duration {
+	if s != nil && s.panelTelemetryInterval > 0 {
+		return s.panelTelemetryInterval
+	}
+	return panelSSETelemetryFlushInterval
+}
 
 type panelEventSub struct {
 	dirty  atomic.Uint32
@@ -69,9 +81,11 @@ func (s *MasterServer) publishPanelEvent(mask uint32) {
 	s.panelCachePayload = [2][]byte{}
 	for sub := range s.panelSubs {
 		sub.dirty.Or(mask)
-		select {
-		case sub.notify <- struct{}{}:
-		default:
+		if mask&panelTopicImmediate != 0 {
+			select {
+			case sub.notify <- struct{}{}:
+			default:
+			}
 		}
 	}
 	s.panelEventsMu.Unlock()
@@ -194,6 +208,8 @@ func (s *MasterServer) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 	keepalive := time.NewTicker(panelSSEKeepaliveInterval)
 	defer keepalive.Stop()
+	telemetryTicker := time.NewTicker(s.panelSSETelemetryInterval())
+	defer telemetryTicker.Stop()
 
 	var (
 		lastEmit   time.Time
@@ -212,7 +228,7 @@ func (s *MasterServer) handleEvents(w http.ResponseWriter, r *http.Request) {
 			return true
 		}
 		lastEmit = time.Now()
-		return writeEvent("update", mask&panelTopicResources != 0)
+		return writeEvent("update", mask&panelTopicResourcesMask != 0)
 	}
 
 	for {
@@ -239,6 +255,15 @@ func (s *MasterServer) handleEvents(w http.ResponseWriter, r *http.Request) {
 		case <-flushC:
 			flushTimer = nil
 			flushC = nil
+			if !emitPending() {
+				return
+			}
+		case <-telemetryTicker.C:
+			if flushTimer != nil {
+				flushTimer.Stop()
+				flushTimer = nil
+				flushC = nil
+			}
 			if !emitPending() {
 				return
 			}

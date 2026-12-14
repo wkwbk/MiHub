@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -122,13 +123,41 @@ type workerHeartbeatConfigSnapshot struct {
 	observatory *protocol.ObservatoryConfig
 }
 
+func workerCertsEqual(a, b []protocol.CertInfo) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Domain != b[i].Domain ||
+			a[i].CertFile != b[i].CertFile ||
+			a[i].KeyFile != b[i].KeyFile ||
+			a[i].KeyType != b[i].KeyType ||
+			a[i].Issuer != b[i].Issuer ||
+			a[i].NotAfter != b[i].NotAfter ||
+			a[i].UpdatedAt != b[i].UpdatedAt ||
+			!slices.Equal(a[i].DNSNames, b[i].DNSNames) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 	wk *protocol.WorkerInfo,
 	req *protocol.WorkerHeartbeatRequest,
 	now time.Time,
 	pendingAlerts *[]heartbeatPendingAlert,
-) {
+) bool {
+	wasOnline := wk.Online
+	prevMetricsNil := wk.Metrics == nil
+	prevApplied := wk.AppliedVersion
+	prevXrayInstalled, prevXrayRunning, prevXrayVersion := wk.XrayInstalled, wk.XrayRunning, wk.XrayVersion
+	prevSingboxInstalled, prevSingboxRunning, prevSingboxVersion := wk.SingboxInstalled, wk.SingboxRunning, wk.SingboxVersion
+	prevDryRun := wk.DryRun
 	prevLastError := wk.LastError
+	prevIPv4, prevIPv6 := wk.ReportedPublicIPv4, wk.ReportedPublicIPv6
+	prevCerts := wk.Certs
+
 	wk.LastSeen = now
 	wk.Online = true
 	s.workerWasOnline[req.ID] = true
@@ -210,6 +239,22 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 	if s.dirtyWorkers != nil {
 		s.dirtyWorkers[req.ID] = true
 	}
+
+	return !wasOnline ||
+		(prevMetricsNil && wk.Metrics != nil) ||
+		wk.AppliedVersion != prevApplied ||
+		wk.XrayInstalled != prevXrayInstalled ||
+		wk.XrayRunning != prevXrayRunning ||
+		wk.XrayVersion != prevXrayVersion ||
+		wk.SingboxInstalled != prevSingboxInstalled ||
+		wk.SingboxRunning != prevSingboxRunning ||
+		wk.SingboxVersion != prevSingboxVersion ||
+		wk.DryRun != prevDryRun ||
+		wk.LastError != prevLastError ||
+		wk.ReportedPublicIPv4 != prevIPv4 ||
+		wk.ReportedPublicIPv6 != prevIPv6 ||
+		len(req.CommandResults) > 0 ||
+		(req.Certs != nil && !workerCertsEqual(prevCerts, wk.Certs))
 }
 
 func (s *MasterServer) recordWorkerNetDiagLocked(wk *protocol.WorkerInfo, req *protocol.WorkerHeartbeatRequest) {
@@ -556,7 +601,8 @@ func (s *MasterServer) processWorkerTelemetry(req *protocol.WorkerHeartbeatReque
 	now := time.Now()
 	nowMs := now.UnixMilli()
 	var pendingAlerts []heartbeatPendingAlert
-	s.mergeWorkerHeartbeatStatusLocked(wk, req, now, &pendingAlerts)
+	prevWSConnected := wk.WSConnected
+	immediateChanged := s.mergeWorkerHeartbeatStatusLocked(wk, req, now, &pendingAlerts)
 	s.recordWorkerMetricsSampleLocked(req.ID, now, req.Metrics)
 	if s.sessions != nil && s.sessions[req.ID] != nil {
 		wk.WSConnected = true
@@ -568,6 +614,9 @@ func (s *MasterServer) processWorkerTelemetry(req *protocol.WorkerHeartbeatReque
 	// Evaluate per-user concurrent online IP limit across all online workers (2 consecutive over-limit strikes -> alert/auto-disable)
 	s.evaluateWorkerOnlineIPLimitsLocked(req, now, bumpedWorkers, &pendingAlerts)
 	s.maybeTriggerWorkerDDNSLocked(wk, now)
+	if (!prevWSConnected && wk.WSConnected) || req.NetDiag != nil || len(bumpedWorkers) > 0 {
+		immediateChanged = true
+	}
 
 	if len(bumpedWorkers) > 0 {
 		s.bumpWorkersLocked(bumpedWorkers, nowMs)
@@ -578,9 +627,12 @@ func (s *MasterServer) processWorkerTelemetry(req *protocol.WorkerHeartbeatReque
 	}
 	s.mu.Unlock()
 
-	eventMask := panelTopicWorkers
+	eventMask := panelTopicTelemetry
+	if immediateChanged {
+		eventMask = panelTopicWorkers
+	}
 	if req.Traffic != nil && (len(req.Traffic.Inbounds) > 0 || len(req.Traffic.Users) > 0) {
-		eventMask = panelTopicAll
+		eventMask |= panelTopicTraffic
 	}
 	s.publishPanelEvent(eventMask)
 
