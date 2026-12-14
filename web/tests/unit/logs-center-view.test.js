@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
@@ -80,6 +81,15 @@ class MockWebSocket {
     }
   }
 
+  triggerError() {
+    if (typeof this.onerror === 'function') {
+      this.onerror(new Event('error'));
+    }
+    if (typeof this.onclose === 'function') {
+      this.onclose(new Event('close'));
+    }
+  }
+
   close() {
     this.closed = true;
   }
@@ -144,7 +154,7 @@ const SAMPLE_ENTRIES = [
   },
 ];
 
-async function mountLogsView(initialRoute = '/panel/logs') {
+async function mountLogsView(initialRoute = '/panel/logs', { skipFlush = false } = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/panel/logs', name: 'LogsCenter', component: LogsCenterView }],
@@ -172,7 +182,9 @@ async function mountLogsView(initialRoute = '/panel/logs') {
       },
     },
   });
-  await flushPromises();
+  if (!skipFlush) {
+    await flushPromises();
+  }
   return { wrapper, router };
 }
 
@@ -274,7 +286,7 @@ describe('LogsCenterView', () => {
     expect(es.url).toMatch(/\/api\/system\/logs\/ws$/);
     es.emit('ready', { level: 'info' });
     await flushPromises();
-    expect(wrapper.get('[data-testid="system-logs-stream-status"]').text()).toContain('实时连接中');
+    expect(wrapper.get('[data-testid="system-logs-stream-status"]').text()).toBe('实时');
 
     es.emit('log', {
       seq: 3,
@@ -392,7 +404,7 @@ describe('LogsCenterView', () => {
     const es = MockWebSocket.instances[0];
     es.emit('ready', { level: 'info' });
     await flushPromises();
-    expect(wrapper.get('[data-testid="system-logs-stream-status"]').text()).toContain('实时连接中');
+    expect(wrapper.get('[data-testid="system-logs-stream-status"]').text()).toBe('实时');
 
     await wrapper.get('[data-testid="system-logs-live-toggle"]').trigger('click');
     await flushPromises();
@@ -433,6 +445,115 @@ describe('LogsCenterView', () => {
     }
 
     wrapper.unmount();
+  });
+
+  it('keeps stable 2-state live toggle label with 500ms grace dot and manual-only refresh spinner', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveInitialFetch;
+      fetchSystemLogsMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveInitialFetch = resolve;
+          }),
+      );
+
+      const { wrapper } = await mountLogsView('/panel/logs', { skipFlush: true });
+      await nextTick();
+
+      const statusEl = () => wrapper.get('[data-testid="system-logs-stream-status"]');
+      const dotEl = () => wrapper.get('[data-testid="system-logs-stream-dot"]');
+      const refreshIcon = () => wrapper.get('[data-testid="system-logs-refresh-btn"] svg');
+
+      // Initial load: label stays "实时", dot is green within 500ms grace, refresh icon does NOT spin
+      expect(statusEl().text()).toBe('实时');
+      expect(dotEl().classes()).toContain('bg-emerald-500');
+      expect(refreshIcon().classes()).not.toContain('animate-spin');
+      expect(MockWebSocket.instances).toHaveLength(0);
+
+      resolveInitialFetch({
+        entries: SAMPLE_ENTRIES,
+        total: 2,
+        hasMore: false,
+        level: 'info',
+        format: 'text',
+        logHttpAll: false,
+        bufferSize: 2,
+        bufferCap: 2000,
+        files: [{ name: 'master.log', size: 120, modTime: '2026-12-04T08:00:01Z', current: true }],
+      });
+      await flushPromises();
+
+      // Within 500ms before WS ready: label stays "实时", dot still optimistically green
+      expect(MockWebSocket.instances).toHaveLength(1);
+      expect(statusEl().text()).toBe('实时');
+      expect(dotEl().classes()).toContain('bg-emerald-500');
+
+      // Exceeding 500ms without ready turns dot amber while keeping label stable
+      await vi.advanceTimersByTimeAsync(500);
+      await nextTick();
+      expect(statusEl().text()).toBe('实时');
+      expect(dotEl().classes()).toContain('bg-amber-500');
+
+      const es1 = MockWebSocket.instances[0];
+      es1.emit('ready', { level: 'info' });
+      await flushPromises();
+      expect(statusEl().text()).toBe('实时');
+      expect(dotEl().classes()).toContain('bg-emerald-500');
+
+      // Unexpected disconnect keeps label "实时" and immediately turns dot amber + reconnecting tooltip
+      es1.triggerError();
+      await nextTick();
+      expect(statusEl().text()).toBe('实时');
+      expect(dotEl().classes()).toContain('bg-amber-500');
+      expect(wrapper.get('[data-testid="system-logs-live-toggle"]').attributes('title')).toContain('自动重连');
+
+      // Manual pause -> "已暂停" + gray dot; manual resume -> "实时" + green dot during grace window
+      await wrapper.get('[data-testid="system-logs-live-toggle"]').trigger('click');
+      await nextTick();
+      expect(statusEl().text()).toBe('已暂停');
+      expect(dotEl().classes()).toContain('bg-fg-subtle');
+
+      await wrapper.get('[data-testid="system-logs-live-toggle"]').trigger('click');
+      await nextTick();
+      expect(MockWebSocket.instances).toHaveLength(2);
+      expect(statusEl().text()).toBe('实时');
+      expect(dotEl().classes()).toContain('bg-emerald-500');
+
+      MockWebSocket.instances[1].emit('ready', { level: 'info' });
+      await flushPromises();
+      expect(dotEl().classes()).toContain('bg-emerald-500');
+
+      // Manual refresh spins icon only while in-flight
+      let resolveManualRefresh;
+      fetchSystemLogsMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveManualRefresh = resolve;
+          }),
+      );
+      await wrapper.get('[data-testid="system-logs-refresh-btn"]').trigger('click');
+      await nextTick();
+      expect(refreshIcon().classes()).toContain('animate-spin');
+
+      resolveManualRefresh({
+        entries: SAMPLE_ENTRIES,
+        total: 2,
+        hasMore: false,
+        level: 'info',
+        format: 'text',
+        logHttpAll: false,
+        bufferSize: 2,
+        bufferCap: 2000,
+        files: [{ name: 'master.log', size: 120, modTime: '2026-12-04T08:00:01Z', current: true }],
+      });
+      await flushPromises();
+      expect(refreshIcon().classes()).not.toContain('animate-spin');
+
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('detects Exclave and prioritizes v2rayNG over v2rayN in getClientInfo', () => {

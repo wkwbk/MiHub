@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import type { AgentStreamStatus } from '@/composables/useAgentEventStream.js';
 import type { WorkerInfo } from '../types.js';
 
 const props = defineProps<{
@@ -19,7 +20,7 @@ const props = defineProps<{
   githubProxy?: string;
   editingWorker?: WorkerInfo | null;
   workers?: WorkerInfo[];
-  streamStatus?: 'connected' | 'reconnecting' | 'paused';
+  streamStatus?: AgentStreamStatus;
   groups?: string[];
 }>();
 
@@ -679,11 +680,13 @@ async function saveDialWorker() {
                             name: newlyOnlineWorker.name || newlyOnlineWorker.id,
                             host: newlyOnlineWorker.publicHost || newlyOnlineWorker.id,
                           })
-                        : streamStatus === 'reconnecting'
-                          ? t('agents.modals.onboard.waitingOnlineReconnecting')
-                          : streamStatus === 'paused'
-                            ? t('agents.modals.onboard.waitingOnlinePaused')
-                            : t('agents.modals.onboard.waitingOnlineConnected')
+                        : streamStatus === 'connecting'
+                          ? t('agents.modals.onboard.waitingOnlineConnecting')
+                          : streamStatus === 'reconnecting'
+                            ? t('agents.modals.onboard.waitingOnlineReconnecting')
+                            : streamStatus === 'paused'
+                              ? t('agents.modals.onboard.waitingOnlinePaused')
+                              : t('agents.modals.onboard.waitingOnlineConnected')
                     }}
                   </span>
                 </div>

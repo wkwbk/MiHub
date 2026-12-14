@@ -185,6 +185,7 @@ export const useAgentStore = defineStore('agent', () => {
 
   const { streamStatus, isPageVisible, stopEventStream } = useAgentEventStream({
     initialLoaded: hasLoaded,
+    initialLoading: loadingData,
     liveEnabled,
     endpoint,
     onWorkersPayload: applyStreamWorkers,

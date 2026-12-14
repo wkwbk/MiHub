@@ -226,11 +226,17 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
 
   it('挂载后建立 WebSocket 连接并实时更新主机状态，不再执行 5s 定时轮询', async () => {
     const wrapper = mountAgentHub();
+    await nextTick();
+    expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toBe('实时');
+    expect(wrapper.find('[data-testid="agent-hub-stream-dot"]').classes()).toContain('bg-emerald-500');
+
     await flushPromises();
 
     expect(FakeWebSocket.instances).toHaveLength(1);
     const es = FakeWebSocket.instances[0];
     expect(es.url).toMatch(/\/api\/agent\/events\/ws$/);
+    expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toBe('实时');
+    expect(wrapper.find('[data-testid="agent-hub-stream-dot"]').classes()).toContain('bg-emerald-500');
 
     requestMock.mockClear();
 
@@ -242,7 +248,7 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
       workers: [{ id: 'w-1', name: 'Node-1', publicHost: '1.1.1.1', online: true, wsConnected: true }],
     });
     await nextTick();
-    expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toContain('实时推送');
+    expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toBe('实时');
 
     // 等待 15s 确认完全没有 5s 轮询请求
     await vi.advanceTimersByTimeAsync(15000);
@@ -362,11 +368,12 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     es1.emit('ready', { seq: 1, workersOnline: 1, workersTotal: 1, workers: [] });
     await nextTick();
 
-    // 1. 断线（onerror + onclose 双触发）-> 显示「重连中...」，2 秒后仅自动重建 1 个 WebSocket
+    // 1. 断线（onerror + onclose 双触发）-> 文字保持「实时推送」不变，圆点切为琥珀色告警，2 秒后仅自动重建 1 个 WebSocket
     es1.triggerError();
     await nextTick();
     expect(es1.closed).toBe(true);
-    expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toContain('重连中...');
+    expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toBe('实时');
+    expect(wrapper.find('[data-testid="agent-hub-stream-dot"]').classes()).toContain('bg-amber-500');
 
     await vi.advanceTimersByTimeAsync(2000);
     await nextTick();
@@ -374,21 +381,34 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     const es2 = FakeWebSocket.instances[1];
     es2.emit('ready', { seq: 2, workersOnline: 1, workersTotal: 1, workers: [] });
     await nextTick();
-    expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toContain('实时推送');
+    expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toBe('实时');
+    expect(wrapper.find('[data-testid="agent-hub-stream-dot"]').classes()).toContain('bg-emerald-500');
 
-    // 2. 点击暂停 -> 关闭 WS 且不再自动重连
+    // 2. 点击暂停 -> 关闭 WS，文字切为「已暂停」+ 灰点，且不再自动重连
     await wrapper.find('[data-testid="agent-hub-live-toggle"]').trigger('click');
     await nextTick();
     expect(es2.closed).toBe(true);
     expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toContain('已暂停');
+    expect(wrapper.find('[data-testid="agent-hub-stream-dot"]').classes()).toContain('bg-fg-subtle');
 
     await vi.advanceTimersByTimeAsync(15000);
     expect(FakeWebSocket.instances).toHaveLength(2);
 
-    // 3. 再次点击恢复 -> 重新建立 WS 连接
+    // 3. 再次点击恢复 -> 立即显示「实时推送」且 500ms 宽限期内为绿点，超时未 ready 变琥珀点，收到 ready 后恢复绿点
     await wrapper.find('[data-testid="agent-hub-live-toggle"]').trigger('click');
     await nextTick();
     expect(FakeWebSocket.instances).toHaveLength(3);
+    expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toBe('实时');
+    expect(wrapper.find('[data-testid="agent-hub-stream-dot"]').classes()).toContain('bg-emerald-500');
+
+    await vi.advanceTimersByTimeAsync(500);
+    await nextTick();
+    expect(wrapper.find('[data-testid="agent-hub-stream-dot"]').classes()).toContain('bg-amber-500');
+
+    FakeWebSocket.instances[2].emit('ready', { seq: 3, workersOnline: 1, workersTotal: 1, workers: [] });
+    await nextTick();
+    expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toBe('实时');
+    expect(wrapper.find('[data-testid="agent-hub-stream-dot"]').classes()).toContain('bg-emerald-500');
 
     wrapper.unmount();
   });
@@ -478,7 +498,7 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     await nextTick();
     expect(FakeWebSocket.instances).toHaveLength(1);
     expect(es.closed).toBe(false);
-    expect(wrapper2.find('[data-testid="agent-hub-live-toggle"]').text()).toContain('实时推送');
+    expect(wrapper2.find('[data-testid="agent-hub-live-toggle"]').text()).toBe('实时');
     await flushPromises();
     expect(requestMock).not.toHaveBeenCalled();
 

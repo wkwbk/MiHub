@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { Check, ChevronDown, Copy, Download, Loader2, RefreshCw, Search, Trash2, X } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { confirmAction } from '@/composables/useConfirm.js';
+import { useLiveStreamIndicator } from '@/composables/useLiveStreamIndicator.js';
 import { useI18n } from '@/i18n/index.js';
 import {
   clearSystemLogs,
@@ -91,7 +92,9 @@ const expandedSeq = ref<number | null>(null);
 const copiedSeq = ref<number | null>(null);
 
 const liveEnabled = ref(true);
-const streamStatus = ref<'connected' | 'reconnecting' | 'paused'>('paused');
+const streamStatus = ref<'connecting' | 'connected' | 'reconnecting' | 'paused'>('connecting');
+const { indicator: streamIndicator } = useLiveStreamIndicator(liveEnabled, streamStatus);
+const manualRefreshing = ref(false);
 let socket: WebSocket | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let flushFrameId: number | null = null;
@@ -295,6 +298,16 @@ async function loadLogs(): Promise<void> {
   }
 }
 
+async function handleManualRefresh(): Promise<void> {
+  if (manualRefreshing.value) return;
+  manualRefreshing.value = true;
+  try {
+    await loadLogs();
+  } finally {
+    manualRefreshing.value = false;
+  }
+}
+
 function resolveSystemLogsWSUrl(): string {
   if (typeof window !== 'undefined' && window.location?.host) {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -339,19 +352,19 @@ function handleSocketDisconnect(ws: WebSocket): void {
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
     if (liveEnabled.value && !unmounted) {
-      connectStream();
+      connectStream(true);
     }
   }, 3000);
 }
 
-function connectStream(): void {
+function connectStream(isRetry = false): void {
   closeStream();
   if (!liveEnabled.value || unmounted || typeof WebSocket === 'undefined') {
     streamStatus.value = 'paused';
     return;
   }
 
-  streamStatus.value = 'reconnecting';
+  streamStatus.value = isRetry ? 'reconnecting' : 'connecting';
   const ws = new WebSocket(resolveSystemLogsWSUrl());
   socket = ws;
 
@@ -479,7 +492,7 @@ watch(liveEnabled, (enabled) => {
 onMounted(async () => {
   unmounted = false;
   await loadLogs();
-  if (liveEnabled.value) {
+  if (liveEnabled.value && !unmounted) {
     connectStream();
   }
 });
@@ -505,7 +518,9 @@ onUnmounted(() => {
                   ? t('logsCenter.system.livePausedTip')
                   : streamStatus === 'reconnecting'
                     ? t('logsCenter.system.liveReconnectingTip')
-                    : t('logsCenter.system.liveConnectedTip')
+                    : streamIndicator === 'degraded'
+                      ? t('logsCenter.system.liveConnectingTip')
+                      : t('logsCenter.system.liveConnectedTip')
               "
               class="inline-flex h-full items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors hover:bg-hover cursor-pointer"
               data-testid="system-logs-live-toggle"
@@ -514,39 +529,30 @@ onUnmounted(() => {
             >
               <span
                 :class="
-                  !liveEnabled
-                    ? 'bg-fg-subtle'
-                    : streamStatus === 'connected'
-                      ? 'bg-emerald-500 animate-pulse'
-                      : streamStatus === 'reconnecting'
-                        ? 'bg-amber-500 animate-pulse'
-                        : 'bg-fg-subtle'
+                  streamIndicator === 'healthy'
+                    ? 'bg-emerald-500 animate-pulse'
+                    : streamIndicator === 'degraded'
+                      ? 'bg-amber-500 animate-pulse'
+                      : 'bg-fg-subtle'
                 "
                 class="h-1.5 w-1.5 rounded-full shrink-0"
+                data-testid="system-logs-stream-dot"
               />
               <span data-testid="system-logs-stream-status">
-                {{
-                  !liveEnabled
-                    ? t('logsCenter.system.livePaused')
-                    : streamStatus === 'connected'
-                      ? t('logsCenter.system.liveConnected')
-                      : streamStatus === 'reconnecting'
-                        ? t('logsCenter.system.liveReconnecting')
-                        : t('logsCenter.system.livePaused')
-                }}
+                {{ liveEnabled ? t('logsCenter.system.liveConnected') : t('logsCenter.system.livePaused') }}
               </span>
             </button>
             <span aria-hidden="true" class="h-3.5 w-px bg-line/70" />
             <button
               :aria-label="t('logsCenter.system.refresh')"
-              :disabled="loading"
+              :disabled="loading || manualRefreshing"
               :title="t('logsCenter.system.refresh')"
               class="inline-flex h-full items-center justify-center rounded-sm px-1.5 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
               data-testid="system-logs-refresh-btn"
               type="button"
-              @click="loadLogs"
+              @click="handleManualRefresh"
             >
-              <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5" />
+              <RefreshCw :class="{ 'animate-spin': manualRefreshing }" class="h-3.5 w-3.5" />
             </button>
           </div>
 

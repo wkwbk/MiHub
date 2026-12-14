@@ -40,6 +40,7 @@ import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
 import HostOverviewCard from '@/components/agents/HostOverviewCard.vue';
 import { HIDE_IP_STORAGE_KEY } from '@/components/agents/constants.js';
 import { useAgentHubData, type AgentRefreshDomain } from '@/composables/useAgentHubData.js';
+import { useLiveStreamIndicator } from '@/composables/useLiveStreamIndicator.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { bindElementRef } from '@/utils/template-ref.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
@@ -151,6 +152,9 @@ const {
   isPageVisible,
   resourcesDirty,
 } = storeToRefs(agentStore);
+
+const { indicator: streamIndicator } = useLiveStreamIndicator(liveEnabled, streamStatus, { isPageVisible });
+const manualRefreshing = ref(false);
 
 const route = useRoute();
 const router = useRouter();
@@ -754,6 +758,16 @@ function openDeleteWorkerModal(wk: WorkerInfo) {
   deleteWorkerModalOpen.value = true;
 }
 
+async function handleManualRefresh() {
+  if (manualRefreshing.value) return;
+  manualRefreshing.value = true;
+  try {
+    await refreshAll();
+  } finally {
+    manualRefreshing.value = false;
+  }
+}
+
 async function handleWorkerDeleted(workerId: string) {
   deleteTargetWorker.value = null;
   if (selectedWorkerId.value === workerId) {
@@ -1126,7 +1140,7 @@ onUnmounted(() => {
               <Tooltip>
                 <TooltipTrigger as-child>
                   <button
-                    :class="streamStatus === 'connected' ? 'text-fg' : 'text-fg-muted'"
+                    :class="liveEnabled ? 'text-fg' : 'text-fg-muted'"
                     class="inline-flex h-full items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors hover:bg-hover cursor-pointer"
                     data-testid="agent-hub-live-toggle"
                     type="button"
@@ -1134,24 +1148,17 @@ onUnmounted(() => {
                   >
                     <span
                       :class="
-                        streamStatus === 'connected'
+                        streamIndicator === 'healthy'
                           ? 'bg-emerald-500 animate-pulse'
-                          : streamStatus === 'reconnecting'
+                          : streamIndicator === 'degraded'
                             ? 'bg-amber-500 animate-pulse'
                             : 'bg-fg-subtle'
                       "
                       class="h-1.5 w-1.5 rounded-full shrink-0"
+                      data-testid="agent-hub-stream-dot"
                     />
                     <span>
-                      {{
-                        !liveEnabled
-                          ? t('agents.hub.livePaused')
-                          : streamStatus === 'connected'
-                            ? t('agents.hub.liveConnected')
-                            : streamStatus === 'reconnecting'
-                              ? t('agents.hub.liveReconnecting')
-                              : t('agents.hub.livePaused')
-                      }}
+                      {{ liveEnabled ? t('agents.hub.liveConnected') : t('agents.hub.livePaused') }}
                     </span>
                   </button>
                 </TooltipTrigger>
@@ -1163,7 +1170,9 @@ onUnmounted(() => {
                         ? t('agents.hub.liveBgPausedTip')
                         : streamStatus === 'reconnecting'
                           ? t('agents.hub.liveReconnectingTip')
-                          : t('agents.hub.liveConnectedTip')
+                          : streamIndicator === 'degraded'
+                            ? t('agents.hub.liveConnectingTip')
+                            : t('agents.hub.liveConnectedTip')
                   }}
                 </TooltipContent>
               </Tooltip>
@@ -1171,12 +1180,12 @@ onUnmounted(() => {
                 <TooltipTrigger as-child>
                   <button
                     :aria-label="t('agents.hub.refreshNow')"
-                    :disabled="loadingData"
+                    :disabled="loadingData || manualRefreshing"
                     class="inline-flex h-full items-center justify-center rounded-sm px-1.5 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
                     type="button"
-                    @click="refreshAll"
+                    @click="handleManualRefresh"
                   >
-                    <RefreshCw :class="loadingData || isRevalidating ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
+                    <RefreshCw :class="manualRefreshing ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
                   </button>
                 </TooltipTrigger>
                 <TooltipContent>{{ t('agents.hub.refreshNow') }}</TooltipContent>

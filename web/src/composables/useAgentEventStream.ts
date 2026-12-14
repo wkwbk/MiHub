@@ -1,12 +1,14 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
+import type { LiveStreamStatus } from '@/composables/useLiveStreamIndicator.js';
 import type { AgentPanelStreamEvent } from '@/stores/useAgentStore.js';
 import { notifyAppDataStale } from '@/utils/data-stale-bus.js';
 
-export type AgentStreamStatus = 'connected' | 'reconnecting' | 'paused';
+export type AgentStreamStatus = LiveStreamStatus;
 
 export interface UseAgentEventStreamOptions {
   initialLoaded: Ref<boolean>;
+  initialLoading?: Ref<boolean>;
   liveEnabled: Ref<boolean>;
   endpoint: Ref<string>;
   onWorkersPayload: (payload: AgentPanelStreamEvent) => void;
@@ -29,7 +31,6 @@ function resolvePanelEventWSUrl(): string {
 }
 
 export function useAgentEventStream(options: UseAgentEventStreamOptions) {
-  const streamStatus = ref<AgentStreamStatus>('paused');
   const isPageVisible = ref(typeof document === 'undefined' ? true : document.visibilityState === 'visible');
   const wantStream = computed(
     () => options.initialLoaded.value && options.liveEnabled.value && Boolean(options.endpoint.value),
@@ -42,6 +43,18 @@ export function useAgentEventStream(options: UseAgentEventStreamOptions) {
   let hasEverConnected = false;
   let visibilityListening = false;
   let disposed = false;
+
+  function inactiveStatus(): AgentStreamStatus {
+    if (disposed || !options.liveEnabled.value || !isPageVisible.value) {
+      return 'paused';
+    }
+    if (options.initialLoading?.value && !options.initialLoaded.value) {
+      return 'connecting';
+    }
+    return 'paused';
+  }
+
+  const streamStatus = ref<AgentStreamStatus>(inactiveStatus());
 
   function attachVisibilityListener() {
     if (visibilityListening || typeof document === 'undefined') return;
@@ -74,7 +87,7 @@ export function useAgentEventStream(options: UseAgentEventStreamOptions) {
     }
     closeSocketGracefully();
     if (!shouldStream.value || disposed) {
-      streamStatus.value = 'paused';
+      streamStatus.value = inactiveStatus();
     }
   }
 
@@ -99,7 +112,7 @@ export function useAgentEventStream(options: UseAgentEventStreamOptions) {
       // ignore close errors on already-closed socket
     }
     if (!shouldStream.value || disposed) {
-      streamStatus.value = 'paused';
+      streamStatus.value = inactiveStatus();
       return;
     }
     streamStatus.value = 'reconnecting';
@@ -108,19 +121,19 @@ export function useAgentEventStream(options: UseAgentEventStreamOptions) {
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
       if (shouldStream.value && !disposed) {
-        connectEventStream();
+        connectEventStream(true);
       }
     }, delay);
   }
 
-  function connectEventStream() {
+  function connectEventStream(isRetry = false) {
     closeEventStream();
     if (!shouldStream.value || disposed || typeof WebSocket === 'undefined') {
-      streamStatus.value = 'paused';
+      streamStatus.value = inactiveStatus();
       return;
     }
 
-    streamStatus.value = 'reconnecting';
+    streamStatus.value = isRetry ? 'reconnecting' : 'connecting';
     const ws = new WebSocket(resolvePanelEventWSUrl());
     socket = ws;
 
@@ -177,10 +190,13 @@ export function useAgentEventStream(options: UseAgentEventStreamOptions) {
   );
 
   watch(
-    shouldStream,
-    (active) => {
+    [shouldStream, () => Boolean(options.initialLoading?.value)],
+    ([active], prev) => {
+      const wasActive = prev?.[0];
       if (active) {
-        connectEventStream();
+        if (!wasActive) {
+          connectEventStream();
+        }
       } else {
         closeEventStream();
       }
