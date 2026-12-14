@@ -28,10 +28,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.12)
-  const localChangelog = `✨ **MiHub v1.5.12：主机状态图标统一与 Linux 发行版识别展示**
-- **在线/离线图标统一对齐**：将主机列表（卡片与列表视图）、主机详情页顶栏及面包屑切换器中的在线状态指示统一为同尺寸的 \`Wifi\` 图标，与离线 \`WifiOff\` 图标保持风格与对齐一致。
-- **Linux 发行版采集与展示**：Worker 注册时自动解析 \`/etc/os-release\` 上报发行版名称与版本（如 \`Debian 12\`、\`Ubuntu 24.04\`、\`Alpine 3.20\`、\`Rocky 9.4\` 等），前端主机列表“系统”列与详情页同步展示（旧版 Worker 未升级时平滑回退显示 \`Linux\`）。`;
+  // 当前版本本地更新日志 (v1.5.13)
+  const localChangelog = `✨ **MiHub v1.5.13：全站实时推送升级为纯 WebSocket，主机页切页零重连**
+- **主机列表全局 WebSocket 长连接保活**：将主机实时推送迁移至 \`/api/agent/events/ws\` 并提升至全局 \`useAgentStore\` 管理，在仪表盘、订阅、日志、设置与主机页间切换时不再断开重连或闪烁；仪表盘同步复用实时主机快照，切后台与登出自动暂停清理。
+- **系统日志实时流切换为 WebSocket**：将日志中心实时流由 SSE 切换至 \`/api/system/logs/ws\`，统一全站实时通信协议并补齐 WebSocket 同源 CSWSH 校验与 CSP \`ws:/wss:\` 策略。
+- **指令与三网诊断即时推送响应**：移除三网诊断（6.5s）、远程命令（2.5s）、重连（1.2s）及证书推送（3s）在 WS 在线时的盲等 \`setTimeout\` 轮询，直接响应 WebSocket 推送的诊断结果与命令回执（WS 暂停时保留延迟兜底）。
+- **清理旧 SSE 兼容与冗余代码**：移除废弃的 SSE 路由、历史兼容命名与未使用导出，精简前后端流式传输实现。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
