@@ -50,10 +50,13 @@ const agentStore = useAgentStore();
 const { settings, profiles, activeProfiles, isLoading, isRefreshing, lastUpdated } = storeToRefs(dataStore);
 const agentManagedCerts = ref<ManagedCertInfo[]>([]);
 
-async function loadAgentHealthSnapshot() {
+async function loadAgentHealthSnapshot(force = false) {
+  const shouldFetchWorkers = force || !agentStore.hasLoaded || agentStore.sseStatus !== 'connected';
   try {
     const [wkRes, certRes] = await Promise.all([
-      Promise.resolve(fetchAgentWorkers<{ success?: boolean; workers?: WorkerInfo[] }>()).catch(() => null),
+      shouldFetchWorkers
+        ? Promise.resolve(fetchAgentWorkers<{ success?: boolean; workers?: WorkerInfo[] }>()).catch(() => null)
+        : Promise.resolve(null),
       Promise.resolve(fetchAgentCerts<{ success?: boolean; certs?: ManagedCertInfo[] }>()).catch(() => null),
     ]);
     if (wkRes && Array.isArray(wkRes.workers)) {
@@ -73,7 +76,7 @@ onMounted(() => {
 
 const handleManualRefresh = async () => {
   const ok = await dataStore.fetchData(true);
-  void loadAgentHealthSnapshot();
+  void loadAgentHealthSnapshot(true);
   if (ok) {
     showToast(t('store.dataRefreshed'), 'success');
   }

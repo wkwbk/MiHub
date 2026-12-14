@@ -116,7 +116,7 @@ export const API_ENDPOINTS = {
 
   // Agent 控制面
   AGENT_CONFIG: '/api/agent/config',
-  AGENT_EVENTS: '/api/agent/events',
+  AGENT_EVENTS_WS: '/api/agent/events/ws',
   AGENT_HEALTH: '/api/agent/health',
   AGENT_WORKERS: '/api/agent/workers',
   AGENT_WORKER_GROUPS: '/api/agent/worker-groups',

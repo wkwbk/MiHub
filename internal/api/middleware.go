@@ -198,7 +198,7 @@ func requestLogMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger
 		}
 		dur := time.Since(start)
 		isLongLived := r.URL.Path == "/api/system/logs/stream" ||
-			r.URL.Path == "/api/agent/events" ||
+			r.URL.Path == "/api/agent/events/ws" ||
 			r.URL.Path == "/api/v1/worker/ws" ||
 			strings.EqualFold(strings.TrimSpace(r.Header.Get("Upgrade")), "websocket")
 
@@ -290,7 +290,7 @@ func SecurityHeadersMiddleware(next http.Handler) http.Handler {
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		h.Set(
 			"Content-Security-Policy",
-			"default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https: http:; img-src 'self' data: blob: https: http:; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https: http:; worker-src 'self' blob:;",
+			"default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https: http:; img-src 'self' data: blob: https: http:; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https: http: wss: ws:; worker-src 'self' blob:;",
 		)
 		next.ServeHTTP(w, r)
 	})
@@ -346,14 +346,18 @@ func CORSMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, nex
 	})
 }
 
-// CSRFMiddlewareWithDev enforces same-origin checks on state-mutating requests using Cookie auth.
+// CSRFMiddlewareWithDev enforces same-origin checks on state-mutating requests and browser WebSocket upgrades using Cookie auth.
 func CSRFMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		isWSUpgrade := r.Method == http.MethodGet &&
+			strings.EqualFold(strings.TrimSpace(r.Header.Get("Upgrade")), "websocket")
 		switch r.Method {
 		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 		default:
-			next.ServeHTTP(w, r)
-			return
+			if !isWSUpgrade {
+				next.ServeHTTP(w, r)
+				return
+			}
 		}
 
 		// Token-authenticated APIs and webhooks bypass browser CSRF origin checks.

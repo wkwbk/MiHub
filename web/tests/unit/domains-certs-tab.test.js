@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
-import { createPinia, setActivePinia } from 'pinia';
+import { createPinia, getActivePinia, setActivePinia } from 'pinia';
 import { createI18n } from '@/i18n/index.js';
 import DomainsCertsTab from '@/components/agents/DomainsCertsTab.vue';
 import AgentHubView from '@/views/AgentHubView.vue';
@@ -55,13 +55,12 @@ vi.mock('@/components/agents/modals/InboundEditorModal.vue', () => ({
   default: { name: 'InboundEditorModal', template: '<div />' },
 }));
 
-class FakeEventSource {
+class FakeWebSocket {
   constructor() {
-    this.listeners = new Map();
+    this.onmessage = null;
     this.onerror = null;
+    this.onclose = null;
   }
-  addEventListener() {}
-  removeEventListener() {}
   close() {}
 }
 
@@ -337,12 +336,12 @@ function createDefaultRouter({ hasCfToken = true, providers, certs = SAMPLE_CERT
 }
 
 describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () => {
-  const originalEventSource = globalThis.EventSource;
+  const originalWebSocket = globalThis.WebSocket;
 
   beforeEach(() => {
     sessionStorage.clear();
     setActivePinia(createPinia());
-    globalThis.EventSource = FakeEventSource;
+    globalThis.WebSocket = FakeWebSocket;
     mockRequest.mockReset();
     mockRequest.mockImplementation(createDefaultRouter());
     mockPush.mockReset();
@@ -356,10 +355,13 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     while (mountedWrappers.length > 0) {
       mountedWrappers.pop()?.unmount();
     }
+    if (getActivePinia()) {
+      useAgentStore().stopEventStream();
+    }
     resetOverlayStack();
     sessionStorage.clear();
     document.body.innerHTML = '';
-    globalThis.EventSource = originalEventSource;
+    globalThis.WebSocket = originalWebSocket;
     vi.restoreAllMocks();
     vi.clearAllMocks();
   });

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref, shallowRef, watch } from 'vue';
+import { useAgentEventStream, type AgentSseStatus } from '@/composables/useAgentEventStream.js';
 import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import { fetchAgentConfig, fetchProbeCores } from '@/lib/agent-api.js';
 import { useSessionClearVersion } from '@/utils/data-stale-bus.js';
@@ -30,6 +31,14 @@ export interface AgentPanelStreamEvent {
   workersTotal?: number;
   resourcesChanged?: boolean;
 }
+
+export interface AgentStreamViewListener {
+  onResourcesChanged?: () => boolean | void;
+  onReconnected?: () => boolean | void;
+  onVisibilityResumed?: () => boolean | void;
+}
+
+export type { AgentSseStatus };
 
 function createDefaultObservatory(): ObservatoryConfig {
   return {
@@ -73,9 +82,12 @@ export const useAgentStore = defineStore('agent', () => {
   const availableProbeCores = ref<string[] | null>(null);
   const hasLoadedProbeCores = ref(false);
   const isLoadingProbeCores = ref(false);
+  const resourcesDirty = ref(false);
+  const lastStreamEventAt = ref(0);
 
   let configInFlight: Promise<void> | null = null;
   let probeCoresInFlight: Promise<string[] | null> | null = null;
+  const streamListeners = new Set<AgentStreamViewListener>();
 
   function syncSelectedWorker(list: WorkerInfo[] = workers.value): void {
     if (!selectedWorkerId.value && list.length > 0) {
@@ -94,6 +106,7 @@ export const useAgentStore = defineStore('agent', () => {
     if (!Array.isArray(payload.workers)) {
       return;
     }
+    lastStreamEventAt.value = Date.now();
     workers.value = payload.workers;
     if (Array.isArray(payload.workerGroups)) {
       workerGroups.value = payload.workerGroups;
@@ -108,6 +121,39 @@ export const useAgentStore = defineStore('agent', () => {
     }
     syncSelectedWorker(workers.value);
   }
+
+  function registerStreamListener(listener: AgentStreamViewListener): () => void {
+    streamListeners.add(listener);
+    return () => {
+      streamListeners.delete(listener);
+    };
+  }
+
+  function markResourcesFresh(): void {
+    resourcesDirty.value = false;
+  }
+
+  function dispatchStreamCallback(kind: keyof AgentStreamViewListener): void {
+    let handled = false;
+    for (const listener of streamListeners) {
+      if (listener[kind]?.() === true) {
+        handled = true;
+      }
+    }
+    if (streamListeners.size === 0 || !handled) {
+      resourcesDirty.value = true;
+    }
+  }
+
+  const { sseStatus, isPageVisible, connectEventStream, closeEventStream, stopEventStream } = useAgentEventStream({
+    initialLoaded: hasLoaded,
+    liveEnabled,
+    endpoint,
+    onWorkersPayload: applyStreamWorkers,
+    onResourcesChanged: () => dispatchStreamCallback('onResourcesChanged'),
+    onReconnected: () => dispatchStreamCallback('onReconnected'),
+    onVisibilityResumed: () => dispatchStreamCallback('onVisibilityResumed'),
+  });
 
   function setWorkerOutbounds(workerId: string, list: OutboundSpec[]): void {
     if (!workerId) return;
@@ -177,6 +223,8 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   function clearCachedData(): void {
+    stopEventStream();
+
     endpoint.value = 'http://127.0.0.1:18080';
     workerToken.value = '';
     hasToken.value = false;
@@ -209,6 +257,8 @@ export const useAgentStore = defineStore('agent', () => {
     availableProbeCores.value = null;
     hasLoadedProbeCores.value = false;
     isLoadingProbeCores.value = false;
+    resourcesDirty.value = false;
+    lastStreamEventAt.value = 0;
 
     configInFlight = null;
     probeCoresInFlight = null;
@@ -251,12 +301,21 @@ export const useAgentStore = defineStore('agent', () => {
     availableProbeCores,
     hasLoadedProbeCores,
     isLoadingProbeCores,
+    sseStatus,
+    isPageVisible,
+    resourcesDirty,
+    lastStreamEventAt,
     syncSelectedWorker,
     applyStreamWorkers,
     setWorkerOutbounds,
     loadConfig,
     refreshProbeCores,
     invalidateProbeCores,
+    registerStreamListener,
+    markResourcesFresh,
+    connectEventStream,
+    closeEventStream,
+    stopEventStream,
     clearCachedData,
   };
 });

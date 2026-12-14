@@ -1,11 +1,10 @@
 package api_test
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"net/http"
-	"strings"
+	"net/http/cookiejar"
 	"testing"
 	"time"
 
@@ -13,98 +12,127 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
-func TestAgentEventsSSEStreamAuthAndLivePush(t *testing.T) {
+func TestAgentEventsWSStreamAuthOriginAndLivePush(t *testing.T) {
 	inst := startTestMaster(t)
 	baseURL := inst.BaseURL()
 
-	// 1. Unauthenticated access must return 401.
-	unauthResp, err := http.Get(baseURL + "/api/agent/events")
+	panelWSURL, err := protocol.HTTPToWSURL(baseURL, "/api/agent/events/ws", true)
 	if err != nil {
-		t.Fatalf("GET /api/agent/events: %v", err)
-	}
-	_ = unauthResp.Body.Close()
-	if unauthResp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("expected 401 for unauthenticated /api/agent/events, got %d", unauthResp.StatusCode)
+		t.Fatalf("HTTPToWSURL panel: %v", err)
 	}
 
-	// 2. Authenticated admin SSE connection receives initial ready event.
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/api/agent/events", nil)
-	req.Header.Set("Authorization", "Bearer test-desktop-token")
-	resp, err := http.DefaultClient.Do(req)
+	// 1. Unauthenticated WS dial must be rejected with 401.
+	unauthConn, unauthResp, unauthErr := websocket.Dial(ctx, panelWSURL, nil)
+	if unauthErr == nil {
+		unauthConn.CloseNow()
+		t.Fatalf("expected unauthenticated /api/agent/events/ws to fail")
+	}
+	if unauthResp == nil || unauthResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated /api/agent/events/ws, got resp=%v err=%v", unauthResp, unauthErr)
+	}
+	_ = unauthResp.Body.Close()
+
+	// 2. Cookie-authenticated WS dial with cross-site Origin must be rejected with 403 (CSWSH guard).
+	jar, err := cookiejar.New(nil)
 	if err != nil {
-		t.Fatalf("GET /api/agent/events (auth): %v", err)
+		t.Fatalf("cookiejar.New: %v", err)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 SSE stream, got %d", resp.StatusCode)
-	}
-	if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "text/event-stream") {
-		t.Fatalf("unexpected Content-Type: %q", ct)
-	}
-
-	reader := bufio.NewReader(resp.Body)
-	sawReady := false
-	for !sawReady {
-		line, err := reader.ReadString('\n')
-		if err != nil {
-			t.Fatalf("read SSE ready: %v", err)
-		}
-		if strings.HasPrefix(line, "event: ready") {
-			sawReady = true
-		}
+	cookieClient := &http.Client{Jar: jar}
+	loginResp, _ := postJSONWithClient(t, cookieClient, baseURL, "/api/login", map[string]string{
+		"password": "test-admin-password",
+	})
+	if loginResp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /api/login expected 200, got %d", loginResp.StatusCode)
 	}
 
-	// 3. Connect a Worker over WS -> SSE stream receives update with worker online.
+	evilConn, evilResp, evilErr := websocket.Dial(ctx, panelWSURL, &websocket.DialOptions{
+		HTTPClient: cookieClient,
+		HTTPHeader: http.Header{"Origin": {"https://evil.example"}},
+	})
+	if evilErr == nil {
+		evilConn.CloseNow()
+		t.Fatalf("expected cross-origin cookie WS dial to fail")
+	}
+	if evilResp == nil || evilResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for cross-origin /api/agent/events/ws, got resp=%v err=%v", evilResp, evilErr)
+	}
+	_ = evilResp.Body.Close()
+
+	// 3. Same-origin Cookie-authenticated WS dial succeeds and receives ready + live worker update.
+	panelConn, panelResp, err := websocket.Dial(ctx, panelWSURL, &websocket.DialOptions{
+		HTTPClient: cookieClient,
+		HTTPHeader: http.Header{"Origin": {baseURL}},
+	})
+	if err != nil {
+		t.Fatalf("same-origin WS dial failed: %v (resp=%v)", err, panelResp)
+	}
+	defer panelConn.CloseNow()
+
+	readFrame := func() (string, struct {
+		WorkersOnline int                   `json:"workersOnline"`
+		Workers       []protocol.WorkerInfo `json:"workers"`
+	}) {
+		t.Helper()
+		_, raw, readErr := panelConn.Read(ctx)
+		if readErr != nil {
+			t.Fatalf("read panel WS frame: %v", readErr)
+		}
+		var env struct {
+			Event string `json:"event"`
+			Data  struct {
+				WorkersOnline int                   `json:"workersOnline"`
+				Workers       []protocol.WorkerInfo `json:"workers"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(raw, &env); err != nil {
+			t.Fatalf("unmarshal panel WS frame: %v", err)
+		}
+		return env.Event, env.Data
+	}
+
+	ev, _ := readFrame()
+	if ev != "ready" {
+		t.Fatalf("expected initial ready frame, got %q", ev)
+	}
+
+	// 4. Connect a Worker over /api/v1/worker/ws -> panel WS stream receives live update.
 	wsURL, err := protocol.HTTPToWSURL(baseURL, "/api/v1/worker/ws", true)
 	if err != nil {
-		t.Fatalf("HTTPToWSURL: %v", err)
+		t.Fatalf("HTTPToWSURL worker: %v", err)
 	}
 	wsHC, err := protocol.BuildWSHTTPClient("", true)
 	if err != nil {
 		t.Fatalf("BuildWSHTTPClient: %v", err)
 	}
-	wsConn, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+	workerConn, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
 		HTTPClient: wsHC,
 		HTTPHeader: http.Header{"Authorization": {"Bearer test-worker-token"}},
 	})
 	if err != nil {
 		t.Fatalf("dial worker WS: %v", err)
 	}
-	defer wsConn.CloseNow()
+	defer workerConn.CloseNow()
 
-	if err := protocol.WriteWSMessage(ctx, wsConn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
-		ID:         "wk-api-sse",
-		Name:       "API-SSE-Node",
-		PublicHost: "198.51.100.88",
+	if err := protocol.WriteWSMessage(ctx, workerConn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
+		ID:         "wk-api-ws",
+		Name:       "API-WS-Node",
+		PublicHost: "198.51.100.90",
 		Version:    "1.3.0-rc.1",
 	}); err != nil {
 		t.Fatalf("write worker register: %v", err)
 	}
-	ackEnv, err := protocol.ReadWSMessage(ctx, wsConn)
+	ackEnv, err := protocol.ReadWSMessage(ctx, workerConn)
 	if err != nil || ackEnv.Type != protocol.WSMsgRegisterAck {
 		t.Fatalf("expected register_ack, got %+v err=%v", ackEnv, err)
 	}
 
-	sawWorkerUpdate := false
-	for !sawWorkerUpdate {
-		line, err := reader.ReadString('\n')
-		if err != nil {
-			t.Fatalf("read SSE update: %v", err)
-		}
-		if strings.HasPrefix(line, "data: ") && strings.Contains(line, `"wk-api-sse"`) {
-			var payload struct {
-				WorkersOnline int                   `json:"workersOnline"`
-				Workers       []protocol.WorkerInfo `json:"workers"`
-			}
-			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &payload); err != nil {
-				t.Fatalf("decode SSE data: %v", err)
-			}
-			if payload.WorkersOnline == 1 && len(payload.Workers) == 1 && payload.Workers[0].WSConnected {
-				sawWorkerUpdate = true
-			}
+	for {
+		evName, payload := readFrame()
+		if evName == "update" && payload.WorkersOnline == 1 && len(payload.Workers) == 1 && payload.Workers[0].ID == "wk-api-ws" && payload.Workers[0].WSConnected {
+			break
 		}
 	}
 }

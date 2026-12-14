@@ -1,13 +1,11 @@
 package agent
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -15,61 +13,56 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
-type parsedSSEEvent struct {
+type parsedPanelWSEvent struct {
 	Event string
-	Data  string
+	Data  panelEventPayload
 }
 
-func readNextSSEEvent(t *testing.T, ch <-chan parsedSSEEvent, timeout time.Duration) parsedSSEEvent {
-	t.Helper()
-	select {
-	case ev, ok := <-ch:
-		if !ok {
-			t.Fatalf("SSE stream closed before expected event")
-		}
-		return ev
-	case <-time.After(timeout):
-		t.Fatalf("timed out after %s waiting for SSE event", timeout)
-		return parsedSSEEvent{}
-	}
-}
-
-func startSSEReader(resp *http.Response) <-chan parsedSSEEvent {
-	ch := make(chan parsedSSEEvent, 32)
+func startPanelWSReader(ctx context.Context, conn *websocket.Conn) <-chan parsedPanelWSEvent {
+	ch := make(chan parsedPanelWSEvent, 32)
 	go func() {
 		defer close(ch)
-		sc := bufio.NewScanner(resp.Body)
-		sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-		var eventName string
-		var dataLines []string
-		for sc.Scan() {
-			line := sc.Text()
-			if line == "" {
-				if len(dataLines) > 0 || eventName != "" {
-					ch <- parsedSSEEvent{
-						Event: eventName,
-						Data:  strings.Join(dataLines, "\n"),
-					}
-					eventName = ""
-					dataLines = nil
-				}
+		for {
+			msgType, raw, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			if msgType != websocket.MessageText {
 				continue
 			}
-			if strings.HasPrefix(line, ":") {
+			var env panelWSEnvelope
+			if err := json.Unmarshal(raw, &env); err != nil {
 				continue
 			}
-			if strings.HasPrefix(line, "event:") {
-				eventName = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
-			} else if strings.HasPrefix(line, "data:") {
-				dataLines = append(dataLines, strings.TrimSpace(strings.TrimPrefix(line, "data:")))
+			var payload panelEventPayload
+			if err := json.Unmarshal(env.Data, &payload); err != nil {
+				continue
+			}
+			ch <- parsedPanelWSEvent{
+				Event: env.Event,
+				Data:  payload,
 			}
 		}
 	}()
 	return ch
 }
 
-func TestPanelEventsSSEStreamRealtimeUpdates(t *testing.T) {
-	srv, err := NewMasterServer("sse-master-token", "", t.TempDir())
+func readNextPanelWSEvent(t *testing.T, ch <-chan parsedPanelWSEvent, timeout time.Duration) parsedPanelWSEvent {
+	t.Helper()
+	select {
+	case ev, ok := <-ch:
+		if !ok {
+			t.Fatalf("panel WS stream closed before expected event")
+		}
+		return ev
+	case <-time.After(timeout):
+		t.Fatalf("timed out after %s waiting for panel WS event", timeout)
+		return parsedPanelWSEvent{}
+	}
+}
+
+func TestPanelEventsWSStreamRealtimeUpdates(t *testing.T) {
+	srv, err := NewMasterServer("ws-panel-master-token", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
@@ -81,77 +74,65 @@ func TestPanelEventsSSEStreamRealtimeUpdates(t *testing.T) {
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 
-	// 1. Method check: POST /api/v1/events must return 405.
-	postResp, err := http.Post(ts.URL+"/api/v1/events", "application/json", nil)
+	// 1. Method check: POST /api/v1/events/ws must return 405.
+	postResp, err := http.Post(ts.URL+"/api/v1/events/ws", "application/json", nil)
 	if err != nil {
-		t.Fatalf("POST /api/v1/events: %v", err)
+		t.Fatalf("POST /api/v1/events/ws: %v", err)
 	}
 	_ = postResp.Body.Close()
 	if postResp.StatusCode != http.StatusMethodNotAllowed {
-		t.Fatalf("expected 405 for POST /api/v1/events, got %d", postResp.StatusCode)
+		t.Fatalf("expected 405 for POST /api/v1/events/ws, got %d", postResp.StatusCode)
 	}
 
-	// 2. Connect SSE client and verify initial `ready` frame.
-	sseCtx, sseCancel := context.WithCancel(context.Background())
-	defer sseCancel()
-	req, _ := http.NewRequestWithContext(sseCtx, http.MethodGet, ts.URL+"/api/v1/events", nil)
-	resp, err := ts.Client().Do(req)
+	// 2. Connect WS client and verify initial `ready` frame.
+	wsCtx, wsCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer wsCancel()
+
+	panelWSURL, err := protocol.HTTPToWSURL(ts.URL, "/api/v1/events/ws", true)
 	if err != nil {
-		t.Fatalf("GET /api/v1/events: %v", err)
+		t.Fatalf("HTTPToWSURL panel: %v", err)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 for GET /api/v1/events, got %d", resp.StatusCode)
+	panelConn, _, err := websocket.Dial(wsCtx, panelWSURL, nil)
+	if err != nil {
+		t.Fatalf("dial panel ws: %v", err)
 	}
-	if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "text/event-stream") {
-		t.Fatalf("unexpected Content-Type: %q", ct)
-	}
-	if resp.Header.Get("X-Accel-Buffering") != "no" {
-		t.Fatalf("expected X-Accel-Buffering: no, got %q", resp.Header.Get("X-Accel-Buffering"))
-	}
+	defer panelConn.CloseNow()
 
-	eventsCh := startSSEReader(resp)
-	readyEv := readNextSSEEvent(t, eventsCh, 3*time.Second)
+	eventsCh := startPanelWSReader(wsCtx, panelConn)
+	readyEv := readNextPanelWSEvent(t, eventsCh, 3*time.Second)
 	if readyEv.Event != "ready" {
 		t.Fatalf("expected ready event, got %+v", readyEv)
 	}
-	var readyPayload panelEventPayload
-	if err := json.Unmarshal([]byte(readyEv.Data), &readyPayload); err != nil {
-		t.Fatalf("unmarshal ready payload: %v", err)
-	}
-	if readyPayload.WorkersTotal != 0 || readyPayload.WorkersOnline != 0 {
-		t.Fatalf("expected empty workers in initial ready payload, got %+v", readyPayload)
+	if readyEv.Data.WorkersTotal != 0 || readyEv.Data.WorkersOnline != 0 {
+		t.Fatalf("expected empty workers in initial ready payload, got %+v", readyEv.Data)
 	}
 
-	// 3. Connect a Worker over WS -> SSE client receives immediate `update` with worker online & WSConnected.
-	wsURL, err := protocol.HTTPToWSURL(ts.URL, "/api/v1/worker/ws", true)
+	// 3. Connect a Worker over WS -> panel WS client receives immediate `update` with worker online & WSConnected.
+	workerWSURL, err := protocol.HTTPToWSURL(ts.URL, "/api/v1/worker/ws", true)
 	if err != nil {
-		t.Fatalf("HTTPToWSURL: %v", err)
+		t.Fatalf("HTTPToWSURL worker: %v", err)
 	}
-	wsCtx, wsCancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer wsCancel()
-	conn, _, err := websocket.Dial(wsCtx, wsURL, &websocket.DialOptions{
+	workerConn, _, err := websocket.Dial(wsCtx, workerWSURL, &websocket.DialOptions{
 		HTTPHeader: http.Header{
-			"Authorization":     {"Bearer sse-master-token"},
-			"X-MiHub-Worker-ID": {"wk-sse-1"},
+			"Authorization":     {"Bearer ws-panel-master-token"},
+			"X-MiHub-Worker-ID": {"wk-panel-ws-1"},
 		},
 	})
 	if err != nil {
 		t.Fatalf("dial worker ws: %v", err)
 	}
-	defer conn.CloseNow()
+	defer workerConn.CloseNow()
 
-	if err := protocol.WriteWSMessage(wsCtx, conn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
-		ID:             "wk-sse-1",
-		Name:           "SSE-Node",
-		PublicHost:     "198.51.100.77",
+	if err := protocol.WriteWSMessage(wsCtx, workerConn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
+		ID:             "wk-panel-ws-1",
+		Name:           "WS-Node",
+		PublicHost:     "198.51.100.89",
 		Version:        "1.3.0-rc.1",
 		AppliedVersion: 0,
 	}); err != nil {
 		t.Fatalf("write register: %v", err)
 	}
-	ackEnv, err := protocol.ReadWSMessage(wsCtx, conn)
-	if err != nil || ackEnv.Type != protocol.WSMsgRegisterAck {
+	if ackEnv, err := protocol.ReadWSMessage(wsCtx, workerConn); err != nil || ackEnv.Type != protocol.WSMsgRegisterAck {
 		t.Fatalf("expected register_ack, got %+v err=%v", ackEnv, err)
 	}
 
@@ -162,34 +143,30 @@ func TestPanelEventsSSEStreamRealtimeUpdates(t *testing.T) {
 			select {
 			case ev, ok := <-eventsCh:
 				if !ok {
-					t.Fatalf("SSE closed while waiting for %s", desc)
+					t.Fatalf("panel WS closed while waiting for %s", desc)
 				}
 				if ev.Event != "update" {
 					continue
 				}
-				var p panelEventPayload
-				if err := json.Unmarshal([]byte(ev.Data), &p); err != nil {
-					t.Fatalf("unmarshal update payload: %v", err)
-				}
-				if pred(p) {
-					return p
+				if pred(ev.Data) {
+					return ev.Data
 				}
 			case <-deadline:
-				t.Fatalf("timed out waiting for SSE update: %s", desc)
+				t.Fatalf("timed out waiting for panel WS update: %s", desc)
 			}
 		}
 	}
 
 	pOnline := waitForUpdate(func(p panelEventPayload) bool {
-		return p.WorkersOnline == 1 && len(p.Workers) == 1 && p.Workers[0].ID == "wk-sse-1" && p.Workers[0].WSConnected
+		return p.WorkersOnline == 1 && len(p.Workers) == 1 && p.Workers[0].ID == "wk-panel-ws-1" && p.Workers[0].WSConnected
 	}, "worker online via WS")
 	if pOnline.Workers[0].Token != "" {
-		t.Fatalf("worker token must be redacted in SSE payload")
+		t.Fatalf("worker token must be redacted in panel WS payload")
 	}
 
-	// 4. Worker sends telemetry -> SSE pushes updated CPU/MEM without resourcesChanged.
-	if err := protocol.WriteWSMessage(wsCtx, conn, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
-		ID:             "wk-sse-1",
+	// 4. Worker sends telemetry -> panel WS pushes updated CPU/MEM without resourcesChanged.
+	if err := protocol.WriteWSMessage(wsCtx, workerConn, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
+		ID:             "wk-panel-ws-1",
 		AppliedVersion: 1,
 		XrayInstalled:  true,
 		XrayRunning:    true,
@@ -205,12 +182,12 @@ func TestPanelEventsSSEStreamRealtimeUpdates(t *testing.T) {
 		return len(p.Workers) == 1 && p.Workers[0].Metrics != nil && p.Workers[0].Metrics.CPUPercent == 37.5
 	}, "worker telemetry metrics")
 
-	// 5. Panel creates an inbound -> SSE pushes update with resourcesChanged=true and inboundsCount=1.
+	// 5. Panel creates an inbound -> panel WS pushes update with resourcesChanged=true and inboundsCount=1.
 	ibBody, _ := json.Marshal(protocol.UpsertInboundRequest{
-		WorkerID: "wk-sse-1",
-		Remark:   "SSE-VLESS",
+		WorkerID: "wk-panel-ws-1",
+		Remark:   "WS-VLESS",
 		Protocol: "vless",
-		Port:     18443,
+		Port:     24443,
 	})
 	ibResp, err := http.Post(ts.URL+"/api/v1/inbounds", "application/json", bytes.NewReader(ibBody))
 	if err != nil {
@@ -224,13 +201,24 @@ func TestPanelEventsSSEStreamRealtimeUpdates(t *testing.T) {
 		return p.ResourcesChanged && len(p.Workers) == 1 && p.Workers[0].InboundsCount == 1
 	}, "inbound created with resourcesChanged=true")
 
-	// 6. Worker disconnects -> SSE pushes worker offline immediately.
-	_ = conn.Close(websocket.StatusNormalClosure, "bye")
+	// 6. Worker disconnects -> panel WS pushes worker offline immediately.
+	_ = workerConn.Close(websocket.StatusNormalClosure, "bye")
 	waitForUpdate(func(p panelEventPayload) bool {
 		return p.WorkersOnline == 0 && len(p.Workers) == 1 && !p.Workers[0].Online && !p.Workers[0].WSConnected
 	}, "worker offline on disconnect")
 
-	sseCancel()
+	// 7. StopPanelEvents() cleanly closes the panel WS connection.
+	srv.StopPanelEvents()
+	select {
+	case _, ok := <-eventsCh:
+		if ok {
+			// drain remaining buffered update before closed
+			for range eventsCh {
+			}
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatalf("expected panel WS reader to close after StopPanelEvents")
+	}
 }
 
 func TestPanelEventPayloadCacheHitAndInvalidation(t *testing.T) {
@@ -273,7 +261,7 @@ func TestPanelEventPayloadCacheHitAndInvalidation(t *testing.T) {
 	}
 }
 
-func TestPanelEventsSSEBatchesSteadyStateTelemetry(t *testing.T) {
+func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 	connectBaselineWorker := func(
 		t *testing.T,
 		srv *MasterServer,
@@ -339,7 +327,7 @@ func TestPanelEventsSSEBatchesSteadyStateTelemetry(t *testing.T) {
 		return nil
 	}
 
-	assertNoUpdateFor := func(t *testing.T, ch <-chan parsedSSEEvent, wait time.Duration, desc string) {
+	assertNoUpdateFor := func(t *testing.T, ch <-chan parsedPanelWSEvent, wait time.Duration, desc string) {
 		t.Helper()
 		timer := time.NewTimer(wait)
 		defer timer.Stop()
@@ -347,10 +335,10 @@ func TestPanelEventsSSEBatchesSteadyStateTelemetry(t *testing.T) {
 			select {
 			case ev, ok := <-ch:
 				if !ok {
-					t.Fatalf("SSE closed unexpectedly while asserting no update (%s)", desc)
+					t.Fatalf("panel WS closed unexpectedly while asserting no update (%s)", desc)
 				}
 				if ev.Event == "update" {
-					t.Fatalf("expected no immediate SSE update (%s), got: %s", desc, ev.Data)
+					t.Fatalf("expected no immediate panel WS update (%s), got: %+v", desc, ev.Data)
 				}
 			case <-timer.C:
 				return
@@ -382,17 +370,20 @@ func TestPanelEventsSSEBatchesSteadyStateTelemetry(t *testing.T) {
 		c2 := connectBaselineWorker(t, srv, wsURL, "batch-master-token", "wk-batch-2", "Batch-2")
 		defer c2.CloseNow()
 
-		sseCtx, sseCancel := context.WithCancel(context.Background())
-		defer sseCancel()
-		req, _ := http.NewRequestWithContext(sseCtx, http.MethodGet, ts.URL+"/api/v1/events", nil)
-		resp, err := ts.Client().Do(req)
+		panelCtx, panelCancel := context.WithCancel(context.Background())
+		defer panelCancel()
+		panelWSURL, err := protocol.HTTPToWSURL(ts.URL, "/api/v1/events/ws", true)
 		if err != nil {
-			t.Fatalf("GET /api/v1/events: %v", err)
+			t.Fatalf("HTTPToWSURL panel: %v", err)
 		}
-		defer resp.Body.Close()
+		panelConn, _, err := websocket.Dial(panelCtx, panelWSURL, nil)
+		if err != nil {
+			t.Fatalf("dial /api/v1/events/ws: %v", err)
+		}
+		defer panelConn.CloseNow()
 
-		eventsCh := startSSEReader(resp)
-		readyEv := readNextSSEEvent(t, eventsCh, 3*time.Second)
+		eventsCh := startPanelWSReader(panelCtx, panelConn)
+		readyEv := readNextPanelWSEvent(t, eventsCh, 3*time.Second)
 		if readyEv.Event != "ready" {
 			t.Fatalf("expected ready event, got %+v", readyEv)
 		}
@@ -431,19 +422,15 @@ func TestPanelEventsSSEBatchesSteadyStateTelemetry(t *testing.T) {
 			t.Fatalf("write wk-batch-2 telemetry: %v", err)
 		}
 
-		ev := readNextSSEEvent(t, eventsCh, 3*time.Second)
+		ev := readNextPanelWSEvent(t, eventsCh, 3*time.Second)
 		if ev.Event != "update" {
 			t.Fatalf("expected batched update event, got %+v", ev)
 		}
-		var batched panelEventPayload
-		if err := json.Unmarshal([]byte(ev.Data), &batched); err != nil {
-			t.Fatalf("unmarshal batched update: %v", err)
-		}
-		if batched.ResourcesChanged {
+		if ev.Data.ResourcesChanged {
 			t.Fatalf("expected ResourcesChanged=false for pure metrics update")
 		}
-		gotCPU := make(map[string]float64, len(batched.Workers))
-		for _, wk := range batched.Workers {
+		gotCPU := make(map[string]float64, len(ev.Data.Workers))
+		for _, wk := range ev.Data.Workers {
 			if wk.Metrics != nil {
 				gotCPU[wk.ID] = wk.Metrics.CPUPercent
 			}
@@ -473,15 +460,11 @@ func TestPanelEventsSSEBatchesSteadyStateTelemetry(t *testing.T) {
 		}
 		assertNoUpdateFor(t, eventsCh, 180*time.Millisecond, "steady-state traffic delta")
 
-		trafficEv := readNextSSEEvent(t, eventsCh, 3*time.Second)
+		trafficEv := readNextPanelWSEvent(t, eventsCh, 3*time.Second)
 		if trafficEv.Event != "update" {
 			t.Fatalf("expected batched traffic update event, got %+v", trafficEv)
 		}
-		var trafficPayload panelEventPayload
-		if err := json.Unmarshal([]byte(trafficEv.Data), &trafficPayload); err != nil {
-			t.Fatalf("unmarshal traffic update: %v", err)
-		}
-		if !trafficPayload.ResourcesChanged {
+		if !trafficEv.Data.ResourcesChanged {
 			t.Fatalf("expected ResourcesChanged=true when periodic traffic delta was included")
 		}
 	})
@@ -508,17 +491,20 @@ func TestPanelEventsSSEBatchesSteadyStateTelemetry(t *testing.T) {
 		c1 := connectBaselineWorker(t, srv, wsURL, "imm-master-token", "wk-imm-1", "Immediate-1")
 		defer c1.CloseNow()
 
-		sseCtx, sseCancel := context.WithCancel(context.Background())
-		defer sseCancel()
-		req, _ := http.NewRequestWithContext(sseCtx, http.MethodGet, ts.URL+"/api/v1/events", nil)
-		resp, err := ts.Client().Do(req)
+		panelCtx, panelCancel := context.WithCancel(context.Background())
+		defer panelCancel()
+		panelWSURL, err := protocol.HTTPToWSURL(ts.URL, "/api/v1/events/ws", true)
 		if err != nil {
-			t.Fatalf("GET /api/v1/events: %v", err)
+			t.Fatalf("HTTPToWSURL panel: %v", err)
 		}
-		defer resp.Body.Close()
+		panelConn, _, err := websocket.Dial(panelCtx, panelWSURL, nil)
+		if err != nil {
+			t.Fatalf("dial /api/v1/events/ws: %v", err)
+		}
+		defer panelConn.CloseNow()
 
-		eventsCh := startSSEReader(resp)
-		readyEv := readNextSSEEvent(t, eventsCh, 3*time.Second)
+		eventsCh := startPanelWSReader(panelCtx, panelConn)
+		readyEv := readNextPanelWSEvent(t, eventsCh, 3*time.Second)
 		if readyEv.Event != "ready" {
 			t.Fatalf("expected ready event, got %+v", readyEv)
 		}
@@ -540,16 +526,12 @@ func TestPanelEventsSSEBatchesSteadyStateTelemetry(t *testing.T) {
 			t.Fatalf("write status-change telemetry: %v", err)
 		}
 
-		ev := readNextSSEEvent(t, eventsCh, 1*time.Second)
+		ev := readNextPanelWSEvent(t, eventsCh, 1*time.Second)
 		if ev.Event != "update" {
 			t.Fatalf("expected immediate update event, got %+v", ev)
 		}
-		var payload panelEventPayload
-		if err := json.Unmarshal([]byte(ev.Data), &payload); err != nil {
-			t.Fatalf("unmarshal immediate update: %v", err)
-		}
-		if len(payload.Workers) != 1 || payload.Workers[0].XrayRunning || payload.Workers[0].LastError != "core crashed" {
-			t.Fatalf("unexpected worker state in immediate update: %+v", payload.Workers)
+		if len(ev.Data.Workers) != 1 || ev.Data.Workers[0].XrayRunning || ev.Data.Workers[0].LastError != "core crashed" {
+			t.Fatalf("unexpected worker state in immediate update: %+v", ev.Data.Workers)
 		}
 	})
 }

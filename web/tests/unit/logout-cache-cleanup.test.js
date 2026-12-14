@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { QUERY_KEYS, resolvePiniaQueryClient } from '@/lib/query-client.js';
@@ -27,14 +28,44 @@ vi.mock('@/utils/error-handler.js', () => ({
   handleError: vi.fn(),
 }));
 
+class FakeWebSocket {
+  static instances = [];
+
+  constructor(url) {
+    this.url = url;
+    this.closed = false;
+    this.onmessage = null;
+    this.onerror = null;
+    this.onclose = null;
+    FakeWebSocket.instances.push(this);
+  }
+
+  emit(event, data) {
+    if (typeof this.onmessage === 'function') {
+      this.onmessage({ data: JSON.stringify({ event, data }) });
+    }
+  }
+
+  close() {
+    this.closed = true;
+  }
+}
+
 describe('logout and 401 full memory and query cache cleanup', () => {
+  const originalWebSocket = globalThis.WebSocket;
+
   beforeEach(() => {
     setActivePinia(createPinia());
     sessionStorage.clear();
+    FakeWebSocket.instances = [];
+    globalThis.WebSocket = FakeWebSocket;
     vi.clearAllMocks();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    const { useAgentStore } = await import('@/stores/useAgentStore.js');
+    useAgentStore().stopEventStream();
+    globalThis.WebSocket = originalWebSocket;
     sessionStorage.clear();
     setPanelBasePath(DEFAULT_PANEL_BASE_PATH);
   });
@@ -80,6 +111,13 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     agentStore.workers = [{ id: 'w-1', name: 'Node-1', online: true }];
     agentStore.availableProbeCores = ['sing-box'];
     agentStore.hasLoadedProbeCores = true;
+    agentStore.resourcesDirty = true;
+    await nextTick();
+
+    const es = FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
+    expect(es).toBeDefined();
+    es.emit('ready', { seq: 1, workers: [{ id: 'w-1', name: 'Node-1', online: true }] });
+    expect(agentStore.sseStatus).toBe('connected');
 
     // Populate secondary queries outside appData/settings/ruleTemplates
     queryClient.setQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }), [{ id: 'log-1' }]);
@@ -127,6 +165,9 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(agentStore.activeMainTab).toBe('hosts');
     expect(agentStore.availableProbeCores).toBeNull();
     expect(agentStore.hasLoadedProbeCores).toBe(false);
+    expect(agentStore.sseStatus).toBe('paused');
+    expect(agentStore.resourcesDirty).toBe(false);
+    expect(FakeWebSocket.instances[0].closed).toBe(true);
     expect(settingsStore.config).toEqual(DEFAULT_SETTINGS);
     expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
     expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeUndefined();
@@ -156,6 +197,9 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(agentStore.workers).toEqual([]);
     expect(agentStore.availableProbeCores).toBeNull();
     expect(agentStore.hasLoadedProbeCores).toBe(false);
+    expect(agentStore.sseStatus).toBe('paused');
+    expect(agentStore.resourcesDirty).toBe(false);
+    expect(FakeWebSocket.instances[0].closed).toBe(true);
     expect(settingsStore.config).toEqual(DEFAULT_SETTINGS);
     expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
     expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeUndefined();

@@ -85,33 +85,21 @@ vi.mock('@/components/agents/DomainsCertsTab.vue', () => ({
   default: { name: 'DomainsCertsTab', template: '<div />' },
 }));
 
-class FakeEventSource {
+class FakeWebSocket {
   static instances = [];
 
-  constructor(url, init) {
+  constructor(url) {
     this.url = url;
-    this.init = init;
     this.closed = false;
-    this.listeners = new Map();
+    this.onmessage = null;
     this.onerror = null;
-    FakeEventSource.instances.push(this);
+    this.onclose = null;
+    FakeWebSocket.instances.push(this);
   }
 
-  addEventListener(type, fn) {
-    if (!this.listeners.has(type)) {
-      this.listeners.set(type, new Set());
-    }
-    this.listeners.get(type).add(fn);
-  }
-
-  removeEventListener(type, fn) {
-    this.listeners.get(type)?.delete(fn);
-  }
-
-  emit(type, payload) {
-    const evt = { data: typeof payload === 'string' ? payload : JSON.stringify(payload) };
-    for (const fn of this.listeners.get(type) ?? []) {
-      fn(evt);
+  emit(event, data) {
+    if (typeof this.onmessage === 'function') {
+      this.onmessage({ data: JSON.stringify({ event, data }) });
     }
   }
 
@@ -257,7 +245,7 @@ function mountAgentHub() {
 }
 
 describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
-  const originalEventSource = globalThis.EventSource;
+  const originalWebSocket = globalThis.WebSocket;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -265,8 +253,8 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
     setActivePinia(createPinia());
     localStorage.clear();
     sessionStorage.clear();
-    FakeEventSource.instances = [];
-    globalThis.EventSource = FakeEventSource;
+    FakeWebSocket.instances = [];
+    globalThis.WebSocket = FakeWebSocket;
     requestMock.mockReset();
     requestMock.mockImplementation(defaultAgentRouter);
     apiGetMock.mockReset();
@@ -279,7 +267,8 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
   });
 
   afterEach(() => {
-    globalThis.EventSource = originalEventSource;
+    useAgentStore().stopEventStream();
+    globalThis.WebSocket = originalWebSocket;
     vi.useRealTimers();
     vi.clearAllMocks();
   });
@@ -312,11 +301,12 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
     const wrapper2 = mountAgentHub();
     await nextTick();
 
-    // 立即可见缓存数据与 SSE 连接，无全局 loading 骨架屏，保留上次 Tab
+    // 立即可见缓存数据并复用已有 WS 连接，无全局 loading 骨架屏，保留上次 Tab
     expect(wrapper2.find('[data-testid="agent-hub-header-loading"]').exists()).toBe(false);
     expect(wrapper2.find('[data-testid="agent-hub-loading"]').exists()).toBe(false);
     expect(useAgentStore().activeMainTab).toBe('users');
-    expect(FakeEventSource.instances.length).toBe(2);
+    expect(FakeWebSocket.instances.length).toBe(1);
+    expect(FakeWebSocket.instances[0].closed).toBe(false);
 
     usersDeferred.resolve({ success: true, users: [{ id: 'u-1', email: 'u1@example.com' }] });
     await flushPromises();

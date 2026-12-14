@@ -43,6 +43,7 @@ export interface UseAgentHubDataOptions {
     setWorkerOutbounds: (workerId: string, outbounds: OutboundSpec[]) => void;
     syncSelectedWorker: (workers: WorkerInfo[]) => void;
     applyStreamWorkers: (payload: AgentPanelStreamEvent) => void;
+    markResourcesFresh?: () => void;
   };
   endpoint: Ref<string>;
   liveEnabled: Ref<boolean>;
@@ -377,6 +378,9 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
     if (options.activeMainTab.value === 'domains') {
       await options.refreshDomainsTab();
     }
+    if (!options.isUnmounted()) {
+      options.agentStore.markResourcesFresh?.();
+    }
   }
 
   function applyStreamWorkers(payload: AgentPanelStreamEvent) {
@@ -478,6 +482,7 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
       if (Array.isArray(balRes.balancers)) {
         options.balancers.value = balRes.balancers;
       }
+      options.agentStore.markResourcesFresh?.();
     } catch {
       // Silent background refresh avoids overwriting active flash banners
     } finally {

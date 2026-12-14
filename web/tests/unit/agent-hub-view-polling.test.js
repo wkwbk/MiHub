@@ -4,6 +4,8 @@ import { nextTick } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from '@/i18n/index.js';
+import { useAgentStore } from '@/stores/useAgentStore.js';
+import { notifySessionCleared } from '@/utils/data-stale-bus.js';
 import AgentHubView from '@/views/AgentHubView.vue';
 
 const requestMock = vi.hoisted(() => vi.fn());
@@ -35,39 +37,37 @@ vi.mock('@/components/agents/DomainsCertsTab.vue', () => ({
   default: { name: 'DomainsCertsTab', template: '<div />' },
 }));
 
-class FakeEventSource {
+class FakeWebSocket {
   static instances = [];
 
-  constructor(url, init) {
+  constructor(url) {
     this.url = url;
-    this.init = init;
     this.closed = false;
-    this.listeners = new Map();
+    this.onmessage = null;
     this.onerror = null;
-    FakeEventSource.instances.push(this);
+    this.onclose = null;
+    FakeWebSocket.instances.push(this);
   }
 
-  addEventListener(type, fn) {
-    if (!this.listeners.has(type)) {
-      this.listeners.set(type, new Set());
-    }
-    this.listeners.get(type).add(fn);
-  }
-
-  removeEventListener(type, fn) {
-    this.listeners.get(type)?.delete(fn);
-  }
-
-  emit(type, payload) {
-    const evt = { data: typeof payload === 'string' ? payload : JSON.stringify(payload) };
-    for (const fn of this.listeners.get(type) ?? []) {
-      fn(evt);
+  emit(event, data) {
+    if (typeof this.onmessage === 'function') {
+      this.onmessage({ data: JSON.stringify({ event, data }) });
     }
   }
 
   triggerError() {
     if (typeof this.onerror === 'function') {
       this.onerror(new Event('error'));
+    }
+    if (typeof this.onclose === 'function') {
+      this.onclose(new Event('close'));
+    }
+  }
+
+  triggerClose() {
+    this.closed = true;
+    if (typeof this.onclose === 'function') {
+      this.onclose(new Event('close'));
     }
   }
 
@@ -202,35 +202,35 @@ function mountAgentHub() {
   });
 }
 
-describe('AgentHubView SSE 实时推送与按需刷新逻辑', () => {
-  const originalEventSource = globalThis.EventSource;
+describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
+  const originalWebSocket = globalThis.WebSocket;
 
   beforeEach(() => {
     vi.useFakeTimers();
     setActivePinia(createPinia());
     localStorage.clear();
     sessionStorage.clear();
-    FakeEventSource.instances = [];
-    globalThis.EventSource = FakeEventSource;
+    FakeWebSocket.instances = [];
+    globalThis.WebSocket = FakeWebSocket;
     requestMock.mockReset();
     requestMock.mockImplementation(defaultRequestRouter);
     showToastMock.mockReset();
   });
 
   afterEach(() => {
-    globalThis.EventSource = originalEventSource;
+    useAgentStore().stopEventStream();
+    globalThis.WebSocket = originalWebSocket;
     vi.useRealTimers();
     vi.clearAllMocks();
   });
 
-  it('挂载后建立 SSE 连接并实时更新主机状态，不再执行 5s 定时轮询', async () => {
+  it('挂载后建立 WebSocket 连接并实时更新主机状态，不再执行 5s 定时轮询', async () => {
     const wrapper = mountAgentHub();
     await flushPromises();
 
-    expect(FakeEventSource.instances).toHaveLength(1);
-    const es = FakeEventSource.instances[0];
-    expect(es.url).toBe('/api/agent/events');
-    expect(es.init).toEqual({ withCredentials: true });
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    const es = FakeWebSocket.instances[0];
+    expect(es.url).toMatch(/\/api\/agent\/events\/ws$/);
 
     requestMock.mockClear();
 
@@ -279,14 +279,17 @@ describe('AgentHubView SSE 实时推送与按需刷新逻辑', () => {
     expect(requestMock.mock.calls.map(([url]) => url)).toEqual(['/api/agent/inbounds']);
 
     wrapper.unmount();
+    expect(es.closed).toBe(false);
+
+    notifySessionCleared();
     expect(es.closed).toBe(true);
   });
 
-  it('切换 Tab 时仅按需刷新当前 Tab 资源并中止过期请求，卸载时清理 SSE 与在途请求', async () => {
+  it('切换 Tab 时仅按需刷新当前 Tab 资源并中止过期请求，卸载时保留全局 WS 仅清理在途请求', async () => {
     const wrapper = mountAgentHub();
     await flushPromises();
 
-    const es = FakeEventSource.instances[0];
+    const es = FakeWebSocket.instances[0];
     es.emit('ready', {
       seq: 1,
       workersOnline: 1,
@@ -345,18 +348,21 @@ describe('AgentHubView SSE 实时推送与按需刷新逻辑', () => {
 
     wrapper.unmount();
     expect(activeBeforeUnmount.aborted).toBe(true);
+    expect(es.closed).toBe(false);
+
+    notifySessionCleared();
     expect(es.closed).toBe(true);
   });
 
-  it('支持手动暂停/恢复 SSE 推送，以及断线后自动退避重连', async () => {
+  it('支持手动暂停/恢复 WS 推送，以及断线后自动退避重连', async () => {
     const wrapper = mountAgentHub();
     await flushPromises();
 
-    const es1 = FakeEventSource.instances[0];
+    const es1 = FakeWebSocket.instances[0];
     es1.emit('ready', { seq: 1, workersOnline: 1, workersTotal: 1, workers: [] });
     await nextTick();
 
-    // 1. 断线 -> 显示「重连中...」，2 秒后自动重建 EventSource
+    // 1. 断线（onerror + onclose 双触发）-> 显示「重连中...」，2 秒后仅自动重建 1 个 WebSocket
     es1.triggerError();
     await nextTick();
     expect(es1.closed).toBe(true);
@@ -364,25 +370,25 @@ describe('AgentHubView SSE 实时推送与按需刷新逻辑', () => {
 
     await vi.advanceTimersByTimeAsync(2000);
     await nextTick();
-    expect(FakeEventSource.instances).toHaveLength(2);
-    const es2 = FakeEventSource.instances[1];
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    const es2 = FakeWebSocket.instances[1];
     es2.emit('ready', { seq: 2, workersOnline: 1, workersTotal: 1, workers: [] });
     await nextTick();
     expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toContain('实时推送');
 
-    // 2. 点击暂停 -> 关闭 SSE 且不再自动重连
+    // 2. 点击暂停 -> 关闭 WS 且不再自动重连
     await wrapper.find('[data-testid="agent-hub-live-toggle"]').trigger('click');
     await nextTick();
     expect(es2.closed).toBe(true);
     expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toContain('已暂停');
 
     await vi.advanceTimersByTimeAsync(15000);
-    expect(FakeEventSource.instances).toHaveLength(2);
+    expect(FakeWebSocket.instances).toHaveLength(2);
 
-    // 3. 再次点击恢复 -> 重新建立 SSE 连接
+    // 3. 再次点击恢复 -> 重新建立 WS 连接
     await wrapper.find('[data-testid="agent-hub-live-toggle"]').trigger('click');
     await nextTick();
-    expect(FakeEventSource.instances).toHaveLength(3);
+    expect(FakeWebSocket.instances).toHaveLength(3);
 
     wrapper.unmount();
   });
@@ -391,7 +397,7 @@ describe('AgentHubView SSE 实时推送与按需刷新逻辑', () => {
     const wrapper = mountAgentHub();
     await flushPromises();
 
-    const es = FakeEventSource.instances[0];
+    const es = FakeWebSocket.instances[0];
     es.emit('ready', {
       seq: 1,
       workersOnline: 1,
@@ -432,5 +438,71 @@ describe('AgentHubView SSE 实时推送与按需刷新逻辑', () => {
     expect(sidebar.attributes('style') ?? '').not.toContain('display: none');
 
     wrapper.unmount();
+  });
+
+  it('切出主机页后保持全局 WS 连接不断开并持续更新状态，切回时不重连且按需刷新脏资源', async () => {
+    const wrapper1 = mountAgentHub();
+    await flushPromises();
+
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    const es = FakeWebSocket.instances[0];
+    es.emit('ready', {
+      seq: 1,
+      workersOnline: 1,
+      workersTotal: 1,
+      workers: [{ id: 'w-1', name: 'Node-1', publicHost: '1.1.1.1', online: true, wsConnected: true }],
+    });
+    await flushPromises();
+
+    // 1. 离开 AgentHubView（模拟路由切页）：不关闭全局 WS
+    requestMock.mockClear();
+    wrapper1.unmount();
+    expect(es.closed).toBe(false);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+
+    // 2. 离开期间后台继续收到主机遥测推送（resourcesChanged=false）：store 实时更新，零 HTTP 请求
+    es.emit('update', {
+      seq: 2,
+      workersOnline: 1,
+      workersTotal: 1,
+      resourcesChanged: false,
+      workers: [{ id: 'w-1', name: 'Node-1-Live', publicHost: '1.1.1.1', online: true, wsConnected: true }],
+    });
+    await flushPromises();
+    expect(useAgentStore().workers[0]?.name).toBe('Node-1-Live');
+    expect(useAgentStore().resourcesDirty).toBe(false);
+    expect(requestMock).not.toHaveBeenCalled();
+
+    // 3. 切回 AgentHubView：复用原 WS（无重连）、首帧即显示「实时推送」，且无多余 HTTP 刷新
+    const wrapper2 = mountAgentHub();
+    await nextTick();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(es.closed).toBe(false);
+    expect(wrapper2.find('[data-testid="agent-hub-live-toggle"]').text()).toContain('实时推送');
+    await flushPromises();
+    expect(requestMock).not.toHaveBeenCalled();
+
+    // 4. 再次离开期间收到 resourcesChanged=true：标记脏状态，切回时触发一次静默补齐刷新
+    wrapper2.unmount();
+    es.emit('update', {
+      seq: 3,
+      workersOnline: 1,
+      workersTotal: 1,
+      resourcesChanged: true,
+      workers: [{ id: 'w-1', name: 'Node-1-Live', publicHost: '1.1.1.1', online: true, wsConnected: true }],
+    });
+    await flushPromises();
+    expect(useAgentStore().resourcesDirty).toBe(true);
+    expect(requestMock).not.toHaveBeenCalled();
+
+    const wrapper3 = mountAgentHub();
+    await flushPromises();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(requestMock.mock.calls.map(([url]) => url)).toEqual(
+      expect.arrayContaining(['/api/agent/inbounds', '/api/agent/health']),
+    );
+    expect(useAgentStore().resourcesDirty).toBe(false);
+
+    wrapper3.unmount();
   });
 });

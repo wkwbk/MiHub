@@ -228,6 +228,7 @@ export default defineConfig({
       '/api': {
         target: masterTarget,
         changeOrigin: true,
+        ws: true,
       },
       '/cron': {
         target: masterTarget,

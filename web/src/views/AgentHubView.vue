@@ -39,7 +39,6 @@ import HostSidebar from '@/components/agents/HostSidebar.vue';
 import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
 import HostOverviewCard from '@/components/agents/HostOverviewCard.vue';
 import { HIDE_IP_STORAGE_KEY } from '@/components/agents/constants.js';
-import { useAgentEventStream } from '@/composables/useAgentEventStream.js';
 import { useAgentHubData, type AgentRefreshDomain } from '@/composables/useAgentHubData.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { bindElementRef } from '@/utils/template-ref.js';
@@ -148,6 +147,9 @@ const {
   observatory,
   outboundsByWorker,
   liveEnabled,
+  sseStatus,
+  isPageVisible,
+  resourcesDirty,
 } = storeToRefs(agentStore);
 
 const route = useRoute();
@@ -419,7 +421,6 @@ const {
   loadWorkerNetworkConfig,
   refreshDomains,
   refreshAll,
-  applyStreamWorkers,
   silentRefreshResources,
   revalidateOnReturn,
 } = useAgentHubData({
@@ -449,14 +450,20 @@ const {
   observatory,
 });
 
-const { sseStatus, isPageVisible, closeEventStream, handleVisibilityChange } = useAgentEventStream({
-  initialLoaded,
-  liveEnabled,
-  endpoint,
-  anyModalOpen,
-  isUnmounted: () => unmounted,
-  onWorkersPayload: applyStreamWorkers,
-  onSilentRefresh: () => silentRefreshResources(),
+function triggerSilentRefreshIfIdle(): boolean {
+  if (unmounted || anyModalOpen.value || !isPageVisible.value) {
+    return false;
+  }
+  void silentRefreshResources();
+  return true;
+}
+
+let unregisterStreamListener: (() => void) | null = null;
+
+watch(anyModalOpen, (open) => {
+  if (!open && resourcesDirty.value && initialLoaded.value && endpoint.value && isPageVisible.value) {
+    void silentRefreshResources();
+  }
 });
 
 async function selectWorker(workerId: string, openDetail = true) {
@@ -760,7 +767,12 @@ function handleCoreManagerChanged() {
 
 onMounted(async () => {
   unmounted = false;
-  document.addEventListener('visibilitychange', handleVisibilityChange);
+  unregisterStreamListener?.();
+  unregisterStreamListener = agentStore.registerStreamListener({
+    onResourcesChanged: triggerSilentRefreshIfIdle,
+    onReconnected: triggerSilentRefreshIfIdle,
+    onVisibilityResumed: triggerSilentRefreshIfIdle,
+  });
 
   if (initialQueryTab) {
     writeSessionPreference(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, initialQueryTab);
@@ -772,7 +784,10 @@ onMounted(async () => {
   if (initialLoaded.value) {
     loadingData.value = false;
     updateTabsScrollHints();
-    void revalidateOnReturn();
+    const streamHealthy = liveEnabled.value && sseStatus.value === 'connected';
+    if (!streamHealthy || resourcesDirty.value || !secondaryLoaded.value || hostDetailOpen.value) {
+      void revalidateOnReturn();
+    }
     scheduleModalPrefetchIfMounted();
     return;
   }
@@ -821,10 +836,8 @@ onUnmounted(() => {
   bootAbortController?.abort();
   bootAbortController = null;
   cleanupPendingDataTasks();
-  closeEventStream();
-  if (typeof document !== 'undefined') {
-    document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }
+  unregisterStreamListener?.();
+  unregisterStreamListener = null;
 });
 </script>
 
