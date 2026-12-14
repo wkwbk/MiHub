@@ -47,7 +47,8 @@ import { useAgentEventStream } from '@/composables/useAgentEventStream.js';
 import { useAgentHubData, type AgentRefreshDomain } from '@/composables/useAgentHubData.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
-import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
+import { defineAsyncPanel } from '@/utils/async-panel.js';
+import { prefetchLoader, scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
 import { AGENT_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
@@ -112,7 +113,7 @@ const OnboardHostModal = defineAsyncComponent(loadOnboardHostModal);
 const HostGroupsModal = defineAsyncComponent(loadHostGroupsModal);
 const WorkerLogsModal = defineAsyncComponent(loadWorkerLogsModal);
 const MasterOpsModals = defineAsyncComponent(loadMasterOpsModals);
-const DomainsCertsTab = defineAsyncComponent(loadDomainsCertsTab);
+const DomainsCertsTab = defineAsyncPanel(loadDomainsCertsTab);
 const NetDiagModal = defineAsyncComponent(loadNetDiagModal);
 const {
   endpoint,
@@ -932,6 +933,8 @@ onUnmounted(() => {
                 class="group shrink-0"
                 variant="underline"
                 @click="handleMainTabClick(tab.id)"
+                @focus="tab.id === 'domains' && prefetchLoader(loadDomainsCertsTab)"
+                @mouseenter="tab.id === 'domains' && prefetchLoader(loadDomainsCertsTab)"
               >
                 <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
                 <span class="truncate">{{ tab.label }}</span>

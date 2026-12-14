@@ -1,10 +1,11 @@
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, h, watchEffect } from 'vue';
+import { computed, h, watchEffect } from 'vue';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import { storeToRefs } from 'pinia';
 import { useRoute } from 'vue-router';
+import { defineAsyncPanel } from '@/utils/async-panel.js';
 
-const PublicProfilesView = defineAsyncComponent(() => import('@/views/PublicProfilesView.vue'));
+const PublicProfilesView = defineAsyncPanel(() => import('@/views/PublicProfilesView.vue'));
 
 // 等待会话与公开配置加载完成时的占位组件（必须使用 render 函数而非运行时模板字符串，避免严格 CSP 报错）。
 // 见 tests/unit/runtime-compiler-csp.test.js

@@ -12,8 +12,6 @@ import { useSubscriptionBulkImport } from '@/composables/useSubscriptionBulkImpo
 import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
-import SubscriptionEditModal from '@/components/modals/SubscriptionEditModal.vue';
-import BatchTagModal from '@/components/modals/BatchTagModal.vue';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { matchesSubscriptionStatus, resolveSubscriptionStatusFilter } from '@/utils/dashboard-deeplink.js';
@@ -24,8 +22,12 @@ const loadTagManagementModal = () => import('@/components/modals/TagManagementMo
 const loadNodePreviewModal = () => import('@/components/modals/NodePreview/NodePreviewModal.vue');
 const loadImportModal = () => import('@/components/modals/ImportModal.vue');
 const loadQRCodeModal = () => import('@/components/modals/QRCodeModal.vue');
+const loadSubscriptionEditModal = () => import('@/components/modals/SubscriptionEditModal.vue');
+const loadBatchTagModal = () => import('@/components/modals/BatchTagModal.vue');
 
 const TagManagementModal = defineAsyncComponent(loadTagManagementModal);
+const SubscriptionEditModal = defineAsyncComponent(loadSubscriptionEditModal);
+const BatchTagModal = defineAsyncComponent(loadBatchTagModal);
 
 const dataStore = useDataStore();
 const { showToast } = useToastStore();
@@ -198,6 +200,8 @@ const lazyModals = useLazyModals({
   bulkImport: showBulkImportModal,
   nodePreview: showNodePreviewModal,
   qr: showQRCodeModal,
+  subEdit: showSubModal,
+  batchTag: showBatchTagModal,
 });
 
 const activeStatusFilter = ref('');
@@ -241,6 +245,8 @@ onMounted(() => {
     loadQRCodeModal,
     loadTagManagementModal,
     loadNodePreviewModal,
+    loadSubscriptionEditModal,
+    loadBatchTagModal,
   ]);
 });
 
@@ -295,7 +301,12 @@ const visibleSubscriptions = computed(() =>
       @batch-delete-subscriptions="handleBatchDeleteRequest"
     />
 
-    <BatchTagModal v-model:show="showBatchTagModal" :tags="subscriptionTags" @confirm="handleBatchTagConfirm" />
+    <BatchTagModal
+      v-if="lazyModals.batchTag"
+      v-model:show="showBatchTagModal"
+      :tags="subscriptionTags"
+      @confirm="handleBatchTagConfirm"
+    />
 
     <Dialog v-model:open="showBatchDeleteModal">
       <DialogContent :aria-describedby="undefined" size="sm">
@@ -339,6 +350,7 @@ const visibleSubscriptions = computed(() =>
     />
 
     <SubscriptionEditModal
+      v-if="lazyModals.subEdit"
       v-model:editing-subscription="editingSubscription"
       v-model:show="showSubModal"
       :conflict="subscriptionConflict"

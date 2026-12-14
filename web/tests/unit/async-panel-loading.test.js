@@ -1,0 +1,225 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, h } from 'vue';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import { createI18n } from '@/i18n/index.js';
+import { buildPanelRoutes } from '@/router/index.js';
+import { defineAsyncPanel } from '@/utils/async-panel.js';
+import { SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
+
+function createDeferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+const subscriptionGroupsDeferred = createDeferred();
+const analyticsDeferred = createDeferred();
+
+vi.mock('@/views/ManualNodesView.vue', () => ({
+  __esModule: true,
+  __isTeleport: false,
+  default: { name: 'ManualNodesView', template: '<div data-testid="sync-manual-nodes">Manual Nodes</div>' },
+}));
+
+vi.mock('@/views/SubscriptionGroupsView.vue', async () => {
+  await subscriptionGroupsDeferred.promise;
+  return {
+    __esModule: true,
+    __isTeleport: false,
+    default: { name: 'SubscriptionGroupsView', template: '<div data-testid="async-sub-groups">Sub Groups</div>' },
+  };
+});
+
+vi.mock('@/views/MySubscriptionsView.vue', () => ({
+  __esModule: true,
+  __isTeleport: false,
+  default: { name: 'MySubscriptionsView', template: '<div data-testid="async-my-subs">My Subs</div>' },
+}));
+
+vi.mock('@/components/analytics/DashboardAnalyticsPanel.vue', async () => {
+  await analyticsDeferred.promise;
+  return {
+    __esModule: true,
+    __isTeleport: false,
+    default: { name: 'DashboardAnalyticsPanel', template: '<div data-testid="async-analytics">Analytics</div>' },
+  };
+});
+
+vi.mock('@/lib/agent-api.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    fetchAgentWorkers: vi.fn().mockResolvedValue({ success: true, workers: [] }),
+    fetchAgentCerts: vi.fn().mockResolvedValue({ success: true, certs: [] }),
+  };
+});
+
+import SubscriptionHubView from '@/views/SubscriptionHubView.vue';
+import DashboardView from '@/views/DashboardView.vue';
+
+describe('defineAsyncPanel & async workspace tab loading states', () => {
+  let pinia;
+  const mountedWrappers = [];
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    pinia = createPinia();
+    setActivePinia(pinia);
+  });
+
+  afterEach(() => {
+    while (mountedWrappers.length > 0) {
+      mountedWrappers.pop()?.unmount();
+    }
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
+  function mountWithPlugins(Component, { router, stubs = {} } = {}) {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const plugins = [pinia, createI18n({ initialLocale: 'zh-CN' }), [VueQueryPlugin, { queryClient }]];
+    if (router) {
+      plugins.splice(1, 0, router);
+    }
+    const wrapper = mount(Component, {
+      global: {
+        plugins,
+        stubs,
+      },
+    });
+    mountedWrappers.push(wrapper);
+    return wrapper;
+  }
+
+  async function createTestRouter(initialPath) {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { render: () => h('div') } }, ...buildPanelRoutes('/panel')],
+    });
+    await router.push(initialPath);
+    await router.isReady();
+    return router;
+  }
+
+  it('renders loading fallback immediately (delay: 0) while async panel chunk is pending and swaps on resolve', async () => {
+    const deferred = createDeferred();
+    const AsyncComp = defineAsyncPanel(() => deferred.promise);
+    const Host = defineComponent({
+      render: () => h(AsyncComp),
+    });
+
+    const wrapper = mountWithPlugins(Host);
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="resolved-panel"]').exists()).toBe(false);
+
+    deferred.resolve(
+      defineComponent({
+        render: () => h('div', { 'data-testid': 'resolved-panel' }, 'Ready'),
+      }),
+    );
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="resolved-panel"]').exists()).toBe(true);
+  });
+
+  it('renders error fallback when a non-chunk error occurs', async () => {
+    const AsyncComp = defineAsyncPanel(() => Promise.reject(new Error('network failure')));
+    const Host = defineComponent({
+      render: () => h(AsyncComp),
+    });
+
+    const wrapper = mountWithPlugins(Host);
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="async-panel-error"]').exists()).toBe(true);
+  });
+
+  it('SubscriptionHubView renders default nodes tab synchronously and shows loading fallback for pending sources tab', async () => {
+    const router = await createTestRouter('/panel/subscriptions');
+    const wrapper = mountWithPlugins(SubscriptionHubView, { router });
+    await flushPromises();
+
+    // Default nodes tab renders synchronously without loading card
+    expect(wrapper.find('[data-testid="sync-manual-nodes"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
+
+    // Switch to sources while SubscriptionGroupsView chunk is still pending
+    await wrapper.get('[data-testid="subscription-hub-tab-sources"]').trigger('mousedown', { button: 0 });
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="async-sub-groups"]').exists()).toBe(false);
+
+    subscriptionGroupsDeferred.resolve();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="async-sub-groups"]').exists()).toBe(true);
+  });
+
+  it('DashboardView shows loading fallback while DashboardAnalyticsPanel chunk is pending and swaps on resolve', async () => {
+    const router = await createTestRouter('/panel/dashboard');
+    const wrapper = mountWithPlugins(DashboardView, {
+      router,
+      stubs: {
+        DashboardSkeleton: true,
+        StatCards: true,
+        RightPanel: true,
+      },
+    });
+    await flushPromises();
+
+    await wrapper.get('[data-testid="dashboard-tab-analytics"]').trigger('mousedown', { button: 0 });
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="async-analytics"]').exists()).toBe(false);
+
+    analyticsDeferred.resolve();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="async-analytics"]').exists()).toBe(true);
+  });
+
+  it('prefetchRoute prefetches the remembered subscription tab chunk from sessionStorage', async () => {
+    vi.resetModules();
+    const sourcesLoaderSpy = vi.fn(() => ({
+      __esModule: true,
+      default: { name: 'SubscriptionGroupsView', template: '<div />' },
+    }));
+    const hubLoaderSpy = vi.fn(() => ({
+      __esModule: true,
+      default: { name: 'SubscriptionHubView', template: '<div />' },
+    }));
+
+    vi.doMock('@/views/SubscriptionHubView.vue', hubLoaderSpy);
+    vi.doMock('@/views/SubscriptionGroupsView.vue', sourcesLoaderSpy);
+
+    sessionStorage.setItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY, 'sources');
+    const { prefetchRoute } = await import('@/router/index.js');
+    prefetchRoute('/panel/subscriptions');
+    await flushPromises();
+
+    expect(hubLoaderSpy).toHaveBeenCalledTimes(1);
+    expect(sourcesLoaderSpy).toHaveBeenCalledTimes(1);
+
+    vi.doUnmock('@/views/SubscriptionHubView.vue');
+    vi.doUnmock('@/views/SubscriptionGroupsView.vue');
+    vi.resetModules();
+  });
+});

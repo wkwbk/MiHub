@@ -27,6 +27,7 @@ import {
 import { getDashboardHealthItems, resolveHealthItemCopy, shouldShowFullGuide } from '@/utils/dashboard-health.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
+import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { prefetchLoader } from '@/utils/prefetch.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
@@ -34,7 +35,7 @@ import { readSessionPreference, writeSessionPreference } from '@/utils/session-p
 import { DASHBOARD_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
 const loadAnalyticsPanel = () => import('@/components/analytics/DashboardAnalyticsPanel.vue');
-const DashboardAnalyticsPanel = defineAsyncComponent(loadAnalyticsPanel);
+const DashboardAnalyticsPanel = defineAsyncPanel(loadAnalyticsPanel);
 const loadImportModal = () => import('@/components/modals/ImportModal.vue');
 const loadProfileModal = () => import('@/components/modals/ProfileModal.vue');
 const loadLogModal = () => import('@/components/modals/LogModal.vue');

@@ -4,6 +4,13 @@ import { isChunkLoadError, shouldReloadForChunkError } from '@/utils/chunk-reloa
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import type { PrefetchLoader } from '@/utils/prefetch.js';
 import { prefetchLoader } from '@/utils/prefetch.js';
+import { readSessionPreference } from '@/utils/session-preference.js';
+import {
+  AGENT_HUB_ACTIVE_TAB_STORAGE_KEY,
+  DASHBOARD_ACTIVE_TAB_STORAGE_KEY,
+  LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY,
+  SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY,
+} from '@/utils/workspace-tab-memory.js';
 import {
   extractPanelSubPath,
   getPanelBasePath,
@@ -56,6 +63,48 @@ const ROUTE_PREFETCH_SUB_LOADERS: Record<string, PrefetchLoader> = {
   '/settings': SettingsView,
 };
 
+const SUBSCRIPTION_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
+  sources: () => import('@/views/SubscriptionGroupsView.vue'),
+  profiles: () => import('@/views/MySubscriptionsView.vue'),
+};
+
+const DASHBOARD_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
+  analytics: () => import('@/components/analytics/DashboardAnalyticsPanel.vue'),
+};
+
+const AGENT_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
+  domains: () => import('@/components/agents/DomainsCertsTab.vue'),
+};
+
+const LOGS_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
+  workers: () => import('@/components/log-center/WorkerLogsPanel.vue'),
+  access: () => import('@/components/log-center/AccessLogsPanel.vue'),
+  audit: () => import('@/components/log-center/AuditLogsPanel.vue'),
+  errors: () => import('@/components/log-center/ErrorReportsPanel.vue'),
+};
+
+const ROUTE_REMEMBERED_TAB_PREFETCHERS: Record<
+  string,
+  { storageKey: string; loaders: Record<string, PrefetchLoader> }
+> = {
+  '/subscriptions': {
+    storageKey: SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY,
+    loaders: SUBSCRIPTION_TAB_PREFETCH_LOADERS,
+  },
+  '/dashboard': {
+    storageKey: DASHBOARD_ACTIVE_TAB_STORAGE_KEY,
+    loaders: DASHBOARD_TAB_PREFETCH_LOADERS,
+  },
+  '/hosts': {
+    storageKey: AGENT_HUB_ACTIVE_TAB_STORAGE_KEY,
+    loaders: AGENT_TAB_PREFETCH_LOADERS,
+  },
+  '/logs': {
+    storageKey: LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY,
+    loaders: LOGS_TAB_PREFETCH_LOADERS,
+  },
+};
+
 export function prefetchRoute(path: string): void {
   if (path === '/') {
     prefetchLoader(HomeView);
@@ -65,6 +114,14 @@ export function prefetchRoute(path: string): void {
   const loader = ROUTE_PREFETCH_SUB_LOADERS[subPath];
   if (loader) {
     prefetchLoader(loader);
+  }
+  const rememberedEntry = ROUTE_REMEMBERED_TAB_PREFETCHERS[subPath];
+  if (rememberedEntry) {
+    const rememberedTab = readSessionPreference(rememberedEntry.storageKey)?.trim().toLowerCase();
+    const tabLoader = rememberedTab ? rememberedEntry.loaders[rememberedTab] : undefined;
+    if (tabLoader) {
+      prefetchLoader(tabLoader);
+    }
   }
 }
 

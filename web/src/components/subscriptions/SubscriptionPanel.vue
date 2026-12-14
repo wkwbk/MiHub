@@ -1,17 +1,17 @@
 <script lang="ts" setup>
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { Loader2, Plus, Search, Upload, X } from '@lucide/vue';
 import draggable from 'vuedraggable';
 import Card from '@/components/subscriptions/Card.vue';
 import BulkOperations from '@/components/nodes/ManualNodePanel/BulkOperations.vue';
-import ResourceBatchRenameModal from '@/components/modals/ResourceBatchRenameModal.vue';
-import ResourceExportModal from '@/components/modals/ResourceExportModal.vue';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import SortingBanner from '@/components/shared/SortingBanner.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
+import { useLazyModals } from '@/composables/useLazyModal.js';
+import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { DEFAULT_LIST_PAGE_SIZE, normalizeListPageSize } from '@/constants/pagination.js';
 import { useI18n } from '@/i18n/index.js';
 import { type ResourceRenameUpdate, useDataStore } from '@/stores/useDataStore.js';
@@ -21,6 +21,12 @@ import { type DragEndEvent } from '@/composables/useSortingMode.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
 import { filterSubscriptions } from '@/utils/subscription-filter.js';
 import { collectTags, normalizeActiveTagFilters, toggleTagFilterValue } from '@/utils/tags.js';
+
+const loadResourceBatchRenameModal = () => import('@/components/modals/ResourceBatchRenameModal.vue');
+const loadResourceExportModal = () => import('@/components/modals/ResourceExportModal.vue');
+
+const ResourceBatchRenameModal = defineAsyncComponent(loadResourceBatchRenameModal);
+const ResourceExportModal = defineAsyncComponent(loadResourceExportModal);
 
 type PanelSubscription = StoreResourceItem;
 
@@ -129,6 +135,18 @@ const showBatchRenameModal = ref(false);
 const batchRenameInitialScope = ref<ResourceScope>('selected');
 const showExportModal = ref(false);
 const exportInitialScope = ref<ResourceScope>('selected');
+const lazyModals = useLazyModals({
+  batchRename: showBatchRenameModal,
+  export: showExportModal,
+});
+
+let cancelModalPrefetch: () => void = () => {};
+onMounted(() => {
+  cancelModalPrefetch = scheduleIdlePrefetch([loadResourceBatchRenameModal, loadResourceExportModal]);
+});
+onUnmounted(() => {
+  cancelModalPrefetch();
+});
 
 const hasActiveFilters = computed(
   () => Boolean(String(props.searchQuery || '').trim()) || currentTagFilters.value.length > 0,
@@ -651,6 +669,7 @@ watch(totalPages, (nextTotal) => {
     </div>
 
     <ResourceBatchRenameModal
+      v-if="lazyModals.batchRename"
       v-model:show="showBatchRenameModal"
       :filtered-items="matchedSubscriptions"
       :has-active-filters="hasActiveFilters"
@@ -662,6 +681,7 @@ watch(totalPages, (nextTotal) => {
     />
 
     <ResourceExportModal
+      v-if="lazyModals.export"
       v-model:show="showExportModal"
       :filtered-subscriptions="matchedSubscriptions"
       :has-active-filters="hasActiveFilters"

@@ -1,15 +1,12 @@
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, nextTick, ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import type { ManualNodeItem } from '@/core/types.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import BulkOperations from '@/components/nodes/ManualNodePanel/BulkOperations.vue';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
 import NodeTable from '@/components/nodes/ManualNodePanel/NodeTable.vue';
-import NodeDetailModal from '@/components/modals/NodeDetailModal.vue';
-import ManualNodeExportModal from '@/components/modals/ManualNodeExportModal.vue';
-import ManualNodeBatchRenameModal from '@/components/modals/ManualNodeBatchRenameModal.vue';
-import ManualNodePingModal from '@/components/modals/ManualNodePingModal.vue';
-import { useEverOpened } from '@/composables/useLazyModal.js';
+import { useLazyModals } from '@/composables/useLazyModal.js';
+import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
 import { useManualNodeSearchPagination } from '@/composables/manual-nodes/useManualNodeSearchPagination.js';
 import { collectNodeAttributeOptions, type NodeInspectMap } from '@/composables/manual-nodes/filters.js';
@@ -17,7 +14,17 @@ import type { NodeExportScope } from '@/composables/manual-nodes/export.js';
 import type { AgentProbeMode, AgentProbeSettings, PingResult } from '@/composables/useManualNodes.js';
 import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
 
-const CoreManagerModal = defineAsyncComponent(() => import('@/components/agents/modals/CoreManagerModal.vue'));
+const loadNodeDetailModal = () => import('@/components/modals/NodeDetailModal.vue');
+const loadManualNodeExportModal = () => import('@/components/modals/ManualNodeExportModal.vue');
+const loadManualNodeBatchRenameModal = () => import('@/components/modals/ManualNodeBatchRenameModal.vue');
+const loadManualNodePingModal = () => import('@/components/modals/ManualNodePingModal.vue');
+const loadCoreManagerModal = () => import('@/components/agents/modals/CoreManagerModal.vue');
+
+const NodeDetailModal = defineAsyncComponent(loadNodeDetailModal);
+const ManualNodeExportModal = defineAsyncComponent(loadManualNodeExportModal);
+const ManualNodeBatchRenameModal = defineAsyncComponent(loadManualNodeBatchRenameModal);
+const ManualNodePingModal = defineAsyncComponent(loadManualNodePingModal);
+const CoreManagerModal = defineAsyncComponent(loadCoreManagerModal);
 
 interface NodeAttrFilters {
   protocol: string;
@@ -218,8 +225,25 @@ const showBatchRenameModal = ref(false);
 const renameInitialScope = ref<NodeExportScope>('all');
 const showPingModal = ref(false);
 const showCoreManagerModal = ref(false);
-const mountCoreManagerModal = useEverOpened(showCoreManagerModal);
+const lazyModals = useLazyModals({
+  detail: showDetailModal,
+  ping: showPingModal,
+  coreManager: showCoreManagerModal,
+});
 const reopenPingModalAfterCoreManager = ref(false);
+
+let cancelModalPrefetch: () => void = () => {};
+onMounted(() => {
+  cancelModalPrefetch = scheduleIdlePrefetch([
+    loadNodeDetailModal,
+    loadManualNodePingModal,
+    loadManualNodeExportModal,
+    loadManualNodeBatchRenameModal,
+  ]);
+});
+onUnmounted(() => {
+  cancelModalPrefetch();
+});
 
 const handleOpenCoreManager = () => {
   reopenPingModalAfterCoreManager.value = true;
@@ -367,6 +391,7 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
     />
 
     <NodeDetailModal
+      v-if="lazyModals.detail"
       v-model:show="showDetailModal"
       :inspect-info="detailNode ? nodeInspectMap[detailNode.id] : undefined"
       :node="detailNode!"
@@ -395,6 +420,7 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
     />
 
     <ManualNodePingModal
+      v-if="lazyModals.ping"
       v-model:show="showPingModal"
       :agent-probe-mode="agentProbeMode"
       :agent-probe-settings="agentProbeSettings"
@@ -415,7 +441,7 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
     />
 
     <CoreManagerModal
-      v-if="mountCoreManagerModal"
+      v-if="lazyModals.coreManager"
       :show="showCoreManagerModal"
       @changed="emit('refresh-probe-cores')"
       @flash="handleCoreManagerFlash"

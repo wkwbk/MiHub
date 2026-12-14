@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import type { Component } from 'vue';
-import { defineAsyncComponent, markRaw, onMounted, onUnmounted, ref, watch } from 'vue';
+import { markRaw, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Activity, AlertTriangle, ClipboardList, Download, Loader2, Server, ShieldCheck } from '@lucide/vue';
 import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
@@ -10,10 +10,11 @@ import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { useI18n } from '@/i18n/index.js';
 import { downloadDiagnosticsBundle } from '@/lib/system-logs-api.js';
 import { useToastStore } from '@/stores/useToastStore.js';
+import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile } from '@/utils/import-file.js';
-import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
+import { prefetchLoader, scheduleIdlePrefetch, type PrefetchLoader } from '@/utils/prefetch.js';
 import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
 import { LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
@@ -22,12 +23,19 @@ const loadAccessLogsPanel = () => import('@/components/log-center/AccessLogsPane
 const loadAuditLogsPanel = () => import('@/components/log-center/AuditLogsPanel.vue');
 const loadErrorReportsPanel = () => import('@/components/log-center/ErrorReportsPanel.vue');
 
-const WorkerLogsPanel = defineAsyncComponent(loadWorkerLogsPanel);
-const AccessLogsPanel = defineAsyncComponent(loadAccessLogsPanel);
-const AuditLogsPanel = defineAsyncComponent(loadAuditLogsPanel);
-const ErrorReportsPanel = defineAsyncComponent(loadErrorReportsPanel);
+const WorkerLogsPanel = defineAsyncPanel(loadWorkerLogsPanel);
+const AccessLogsPanel = defineAsyncPanel(loadAccessLogsPanel);
+const AuditLogsPanel = defineAsyncPanel(loadAuditLogsPanel);
+const ErrorReportsPanel = defineAsyncPanel(loadErrorReportsPanel);
 
 type LogsTab = 'system' | 'workers' | 'access' | 'audit' | 'errors';
+
+const TAB_LOADERS: Partial<Record<LogsTab, PrefetchLoader>> = {
+  workers: loadWorkerLogsPanel,
+  access: loadAccessLogsPanel,
+  audit: loadAuditLogsPanel,
+  errors: loadErrorReportsPanel,
+};
 
 interface LogTabItem {
   id: LogsTab;
@@ -220,6 +228,8 @@ onUnmounted(() => {
               :value="tab.id"
               class="group shrink-0 px-2 sm:px-2.5"
               variant="underline"
+              @focus="prefetchLoader(TAB_LOADERS[tab.id])"
+              @mouseenter="prefetchLoader(TAB_LOADERS[tab.id])"
             >
               <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
               <span class="sm:hidden truncate">{{ t(tab.shortLabelKey) }}</span>

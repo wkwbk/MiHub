@@ -1,17 +1,17 @@
 <script lang="ts" setup>
-import { computed, nextTick, ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
 import { Loader2, Plus, Search, X } from '@lucide/vue';
 import draggable from 'vuedraggable';
 import ProfileCard from '@/components/profiles/ProfileCard.vue';
 import BulkOperations from '@/components/nodes/ManualNodePanel/BulkOperations.vue';
-import ResourceBatchRenameModal from '@/components/modals/ResourceBatchRenameModal.vue';
-import ResourceExportModal from '@/components/modals/ResourceExportModal.vue';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import SortingBanner from '@/components/shared/SortingBanner.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
+import { useLazyModals } from '@/composables/useLazyModal.js';
+import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
 import { useI18n } from '@/i18n/index.js';
 import { type ResourceRenameUpdate, useDataStore } from '@/stores/useDataStore.js';
@@ -19,6 +19,12 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import type { ResourceScope } from '@/composables/common/resource-batch-rename.js';
 import { collectTags, normalizeActiveTagFilters, toggleTagFilterValue } from '@/utils/tags.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
+
+const loadResourceBatchRenameModal = () => import('@/components/modals/ResourceBatchRenameModal.vue');
+const loadResourceExportModal = () => import('@/components/modals/ResourceExportModal.vue');
+
+const ResourceBatchRenameModal = defineAsyncComponent(loadResourceBatchRenameModal);
+const ResourceExportModal = defineAsyncComponent(loadResourceExportModal);
 
 const { t } = useI18n();
 const dataStore = useDataStore();
@@ -120,6 +126,18 @@ const showBatchRenameModal = ref(false);
 const batchRenameInitialScope = ref<ResourceScope>('selected');
 const showExportModal = ref(false);
 const exportInitialScope = ref<ResourceScope>('selected');
+const lazyModals = useLazyModals({
+  batchRename: showBatchRenameModal,
+  export: showExportModal,
+});
+
+let cancelModalPrefetch: () => void = () => {};
+onMounted(() => {
+  cancelModalPrefetch = scheduleIdlePrefetch([loadResourceBatchRenameModal, loadResourceExportModal]);
+});
+onUnmounted(() => {
+  cancelModalPrefetch();
+});
 
 const hasActiveFilters = computed(
   () => Boolean(String(props.searchQuery || '').trim()) || currentTagFilters.value.length > 0,
@@ -506,6 +524,7 @@ const draggableProfiles = computed({
     </div>
 
     <ResourceBatchRenameModal
+      v-if="lazyModals.batchRename"
       v-model:show="showBatchRenameModal"
       :filtered-items="effectiveFilteredProfiles"
       :has-active-filters="hasActiveFilters"
@@ -517,6 +536,7 @@ const draggableProfiles = computed({
     />
 
     <ResourceExportModal
+      v-if="lazyModals.export"
       v-model:show="showExportModal"
       :filtered-profiles="effectiveFilteredProfiles"
       :has-active-filters="hasActiveFilters"

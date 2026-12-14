@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import type { Component } from 'vue';
-import { defineAsyncComponent, markRaw, onMounted, ref, watch } from 'vue';
+import { markRaw, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Boxes, CloudDownload, Server } from '@lucide/vue';
 import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
@@ -8,18 +8,18 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { SUBSCRIPTION_HUB_TABS, type SubscriptionHubTab } from '@/constants/navigation.js';
 import { useI18n } from '@/i18n/index.js';
+import ManualNodesView from '@/views/ManualNodesView.vue';
+import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
-import { prefetchLoader, type PrefetchLoader } from '@/utils/prefetch.js';
+import { prefetchLoader, scheduleIdlePrefetch, type PrefetchLoader } from '@/utils/prefetch.js';
 import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
 import { SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
-const loadManualNodesView = () => import('@/views/ManualNodesView.vue');
 const loadSubscriptionGroupsView = () => import('@/views/SubscriptionGroupsView.vue');
 const loadMySubscriptionsView = () => import('@/views/MySubscriptionsView.vue');
 
-const ManualNodesView = defineAsyncComponent(loadManualNodesView);
-const SubscriptionGroupsView = defineAsyncComponent(loadSubscriptionGroupsView);
-const MySubscriptionsView = defineAsyncComponent(loadMySubscriptionsView);
+const SubscriptionGroupsView = defineAsyncPanel(loadSubscriptionGroupsView);
+const MySubscriptionsView = defineAsyncPanel(loadMySubscriptionsView);
 
 const VALID_TABS: readonly SubscriptionHubTab[] = ['nodes', 'sources', 'profiles'];
 
@@ -29,8 +29,7 @@ const TAB_ICONS: Record<SubscriptionHubTab, Component> = {
   profiles: markRaw(CloudDownload),
 };
 
-const TAB_LOADERS: Record<SubscriptionHubTab, PrefetchLoader> = {
-  nodes: loadManualNodesView,
+const TAB_LOADERS: Partial<Record<SubscriptionHubTab, PrefetchLoader>> = {
   sources: loadSubscriptionGroupsView,
   profiles: loadMySubscriptionsView,
 };
@@ -87,6 +86,8 @@ function syncTabToRoute(tab: SubscriptionHubTab, { clearSubQuery = false } = {})
   Promise.resolve(router.replace({ query: nextQuery })).catch(() => {});
 }
 
+let cancelTabsPrefetch: () => void = () => {};
+
 onMounted(() => {
   const queryTab = resolveSubscriptionHubTab(route?.query?.tab);
   if (queryTab) {
@@ -95,6 +96,11 @@ onMounted(() => {
   } else if (activeTab.value !== 'nodes') {
     syncTabToRoute(activeTab.value);
   }
+  cancelTabsPrefetch = scheduleIdlePrefetch([loadSubscriptionGroupsView, loadMySubscriptionsView]);
+});
+
+onUnmounted(() => {
+  cancelTabsPrefetch();
 });
 
 watch(

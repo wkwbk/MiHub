@@ -8,7 +8,6 @@ import { useSortingMode } from '@/composables/useSortingMode.js';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
-import BatchTagModal from '@/components/modals/BatchTagModal.vue';
 import { storeToRefs } from 'pinia';
 import { type TagBatchMode, useManualNodes } from '@/composables/useManualNodes.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -26,8 +25,10 @@ const loadCopyLinkModal = () => import('@/components/modals/CopyLinkModal.vue');
 const loadProfileSharesModal = () => import('@/components/modals/ProfileSharesModal.vue');
 const loadQRCodeModal = () => import('@/components/modals/QRCodeModal.vue');
 const loadSubscriptionSimulateModal = () => import('@/components/modals/SubscriptionSimulateModal.vue');
+const loadBatchTagModal = () => import('@/components/modals/BatchTagModal.vue');
 
 const TagManagementModal = defineAsyncComponent(loadTagManagementModal);
+const BatchTagModal = defineAsyncComponent(loadBatchTagModal);
 
 const { t } = useI18n();
 const route = useRoute();
@@ -63,6 +64,7 @@ onMounted(() => {
     loadLogModal,
     loadTagManagementModal,
     loadNodePreviewModal,
+    loadBatchTagModal,
   ]);
 });
 
@@ -259,6 +261,7 @@ const lazyModals = useLazyModals({
   profile: showProfileModal,
   nodePreview: showNodePreviewModal,
   qr: showQRCodeModal,
+  batchTag: showBatchTagModal,
   copyLink: () => showCopyModal.value && Boolean(showCopyModalProfile.value),
   profileShares: () => showSharesModal.value && Boolean(sharesModalProfile.value),
   simulate: () => showSimulateModal.value && Boolean(simulateModalProfile.value),
@@ -305,7 +308,12 @@ const lazyModals = useLazyModals({
       />
     </div>
 
-    <BatchTagModal v-model:show="showBatchTagModal" :tags="profileTags" @confirm="handleBatchTagConfirm" />
+    <BatchTagModal
+      v-if="lazyModals.batchTag"
+      v-model:show="showBatchTagModal"
+      :tags="profileTags"
+      @confirm="handleBatchTagConfirm"
+    />
 
     <Dialog v-model:open="showBatchDeleteModal">
       <DialogContent :aria-describedby="undefined" size="sm">
