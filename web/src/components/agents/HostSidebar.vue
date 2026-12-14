@@ -21,6 +21,7 @@ import {
   Search,
   Terminal,
   Trash2,
+  Wifi,
   WifiOff,
   X,
 } from '@lucide/vue';
@@ -120,6 +121,8 @@ function normalizeRegion(region?: string): string {
 }
 
 function formatOSLabel(wk: WorkerInfo): string {
+  const distro = (wk.osDistro || '').trim();
+  if (distro) return distro;
   const os = (wk.os || '').trim();
   if (!os) return '-';
   return os.charAt(0).toUpperCase() + os.slice(1);
@@ -644,11 +647,12 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           <!-- Left Identity Block -->
           <div class="@[520px]:w-41 shrink-0 min-w-0 flex flex-col justify-center space-y-1">
             <div class="flex items-center gap-1.5 min-w-0">
-              <span
+              <Wifi
                 v-if="wk.online"
                 :title="t('agents.telemetry.online')"
-                class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"
-                data-testid="host-status-online-dot"
+                aria-hidden="true"
+                class="h-3.5 w-3.5 text-emerald-500 shrink-0"
+                data-testid="host-status-online-icon"
               />
               <WifiOff
                 v-else
@@ -798,7 +802,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           :key="wk.id"
           :class="wk.online ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-surface/65'"
           :data-online="wk.online ? 'true' : 'false'"
-          class="group w-full text-left rounded-md border card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-2.5 transition-all duration-200 cursor-pointer grid grid-cols-1 @[700px]:grid-cols-[minmax(140px,1.35fr)_minmax(72px,0.75fr)_repeat(3,minmax(58px,0.72fr))_repeat(2,minmax(68px,0.8fr))_16px] @[960px]:grid-cols-[minmax(160px,1.4fr)_minmax(56px,0.55fr)_minmax(74px,0.75fr)_repeat(3,minmax(62px,0.72fr))_repeat(4,minmax(70px,0.82fr))_16px] items-center gap-x-2.5 @[960px]:gap-x-3 gap-y-2 overflow-hidden"
+          class="group w-full text-left rounded-md border card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-2.5 transition-all duration-200 cursor-pointer grid grid-cols-1 @[700px]:grid-cols-[minmax(140px,1.35fr)_minmax(72px,0.75fr)_repeat(3,minmax(58px,0.72fr))_repeat(2,minmax(68px,0.8fr))_16px] @[960px]:grid-cols-[minmax(160px,1.4fr)_minmax(78px,0.75fr)_minmax(74px,0.75fr)_repeat(3,minmax(62px,0.72fr))_repeat(4,minmax(70px,0.82fr))_16px] items-center gap-x-2.5 @[960px]:gap-x-3 gap-y-2 overflow-hidden"
           data-testid="host-sidebar-item"
           type="button"
           @click="emit('select', wk.id)"
@@ -807,11 +811,12 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           <!-- Identity -->
           <div class="min-w-0 space-y-0.5">
             <div class="flex items-center gap-1.5 min-w-0">
-              <span
+              <Wifi
                 v-if="wk.online"
                 :title="t('agents.telemetry.online')"
-                class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"
-                data-testid="host-status-online-dot"
+                aria-hidden="true"
+                class="h-3.5 w-3.5 text-emerald-500 shrink-0"
+                data-testid="host-status-online-icon"
               />
               <WifiOff
                 v-else
@@ -849,7 +854,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           <!-- System (shown at >= 960px container width) -->
           <div :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'" class="hidden @[960px]:block min-w-0">
             <div class="text-[11px] text-fg-muted truncate">{{ t('agents.sidebar.colSystem') }}</div>
-            <div class="text-xs font-mono text-fg truncate">{{ formatOSLabel(wk) }}</div>
+            <div :title="formatOSLabel(wk)" class="text-xs font-mono text-fg truncate">{{ formatOSLabel(wk) }}</div>
           </div>
 
           <!-- Uptime (shown at >= 700px container width) -->

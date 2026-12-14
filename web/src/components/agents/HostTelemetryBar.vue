@@ -18,6 +18,7 @@ import {
   Server,
   Terminal,
   Trash2,
+  Wifi,
   WifiOff,
 } from '@lucide/vue';
 import { formatBytes, formatDuration } from '@/core/utils/format-utils.js';
@@ -324,10 +325,11 @@ function singboxStatusText(worker: WorkerInfo): string {
       <div class="flex flex-wrap items-center justify-between gap-3">
         <!-- Host identity & key badges -->
         <div class="flex flex-wrap items-center gap-2 min-w-0">
-          <span
+          <Wifi
             v-if="worker.online"
             :title="t('agents.telemetry.online')"
-            class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"
+            aria-hidden="true"
+            class="h-3.5 w-3.5 text-emerald-500 shrink-0"
           />
           <WifiOff
             v-else
@@ -568,7 +570,7 @@ function singboxStatusText(worker: WorkerInfo): string {
           </span>
           <span class="hidden sm:inline text-fg-subtle">·</span>
           <span class="rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0">
-            {{ worker.os }}/{{ worker.arch }}
+            {{ worker.osDistro || worker.os }}/{{ worker.arch }}
           </span>
           <template v-if="worker.version">
             <span class="hidden sm:inline text-fg-subtle">·</span>

@@ -276,6 +276,7 @@ export interface WorkerInfo {
   publicHostOverride?: boolean;
   ddns?: WorkerDDNSConfig;
   os: string;
+  osDistro?: string;
   arch: string;
   version: string;
   xrayInstalled: boolean;

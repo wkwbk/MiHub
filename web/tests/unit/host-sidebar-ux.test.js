@@ -298,6 +298,8 @@ describe('HostSidebar compact list, sorting, and custom group tabs', () => {
         id: 'w-online',
         name: 'Online-Host',
         region: 'US',
+        os: 'linux',
+        osDistro: 'Debian 12',
         publicHost: '1.1.1.1',
         online: true,
         inboundsCount: 1,
@@ -320,6 +322,7 @@ describe('HostSidebar compact list, sorting, and custom group tabs', () => {
         id: 'w-offline',
         name: 'Offline-Host',
         region: 'ID',
+        os: 'linux',
         publicHost: '2.2.2.2',
         online: false,
         inboundsCount: 0,
@@ -357,14 +360,14 @@ describe('HostSidebar compact list, sorting, and custom group tabs', () => {
 
       expect(offlineItem.classes()).toContain('border-dashed');
       expect(offlineItem.find('[data-testid="host-status-offline-icon"]').exists()).toBe(true);
-      expect(offlineItem.find('[data-testid="host-status-online-dot"]').exists()).toBe(false);
+      expect(offlineItem.find('[data-testid="host-status-online-icon"]').exists()).toBe(false);
       expect(offlineItem.find('[data-testid="host-status-offline-badge"]').exists()).toBe(false);
       expect(offlineItem.html()).toContain('grayscale');
       expect(offlineItem.text()).not.toContain('0.50K/s');
       expect(offlineItem.text()).not.toContain('1.00K/s');
 
       expect(onlineItem.classes()).not.toContain('border-dashed');
-      expect(onlineItem.find('[data-testid="host-status-online-dot"]').exists()).toBe(true);
+      expect(onlineItem.find('[data-testid="host-status-online-icon"]').exists()).toBe(true);
       expect(onlineItem.find('[data-testid="host-status-offline-icon"]').exists()).toBe(false);
       expect(onlineItem.find('[data-testid="host-status-offline-badge"]').exists()).toBe(false);
       expect(onlineItem.text()).toContain('2.00K/s');
@@ -375,10 +378,12 @@ describe('HostSidebar compact list, sorting, and custom group tabs', () => {
     expect(wrapper.find('[data-testid="host-sidebar-cards-grid"]').exists()).toBe(true);
     assertCardOrListRendering();
 
-    // Switch to list view and assert parity
+    // Switch to list view and assert parity + OS distro display
     await wrapper.find('[data-testid="host-sidebar-view-list"]').trigger('click');
     await nextTick();
     expect(wrapper.find('[data-testid="host-sidebar-list-rows"]').exists()).toBe(true);
     assertCardOrListRendering();
+    expect(wrapper.find('[data-testid="host-sidebar-item"][data-online="true"]').text()).toContain('Debian 12');
+    expect(wrapper.find('[data-testid="host-sidebar-item"][data-online="false"]').text()).toContain('Linux');
   });
 });

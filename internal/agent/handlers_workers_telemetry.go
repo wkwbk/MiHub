@@ -72,6 +72,7 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 	}
 	s.applyPreparedAutoSyncCertsLocked(reqID, wk.Certs, preparedCerts)
 	wk.OS = req.OS
+	wk.OSDistro = strings.TrimSpace(req.OSDistro)
 	wk.Arch = req.Arch
 	wk.Version = req.Version
 	if req.AppliedVersion > 0 {

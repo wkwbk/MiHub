@@ -34,6 +34,7 @@ type WorkerDiagnosticSnapshot struct {
 	Name              string                  `json:"name"`
 	Region            string                  `json:"region,omitempty"`
 	OS                string                  `json:"os"`
+	OSDistro          string                  `json:"osDistro,omitempty"`
 	Arch              string                  `json:"arch"`
 	Version           string                  `json:"version"`
 	Online            bool                    `json:"online"`
@@ -1055,6 +1056,7 @@ func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
 			Name:              wk.Name,
 			Region:            wk.Region,
 			OS:                wk.OS,
+			OSDistro:          wk.OSDistro,
 			Arch:              wk.Arch,
 			Version:           wk.Version,
 			Online:            s.isWorkerOnlineLocked(wk.ID, wk, now),

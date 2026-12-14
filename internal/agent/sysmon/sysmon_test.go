@@ -211,3 +211,63 @@ func TestRingLogCapacityAndConcurrency(t *testing.T) {
 		t.Fatalf("expected 50 lines after concurrent appends, got %d", got)
 	}
 }
+
+func TestParseOSRelease(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{
+			name: "debian 12",
+			raw:  "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nNAME=\"Debian GNU/Linux\"\nVERSION_ID=\"12\"\nID=debian\n",
+			want: "Debian 12",
+		},
+		{
+			name: "ubuntu 24.04",
+			raw:  "NAME=\"Ubuntu\"\nVERSION_ID=\"24.04\"\nID=ubuntu\n",
+			want: "Ubuntu 24.04",
+		},
+		{
+			name: "alpine 3.20.3",
+			raw:  "NAME=\"Alpine Linux\"\nID=alpine\nVERSION_ID=3.20.3\n",
+			want: "Alpine 3.20",
+		},
+		{
+			name: "rocky 9.4",
+			raw:  "NAME=\"Rocky Linux\"\nVERSION_ID=\"9.4\"\nID=\"rocky\"\n",
+			want: "Rocky 9.4",
+		},
+		{
+			name: "centos stream 9",
+			raw:  "NAME=\"CentOS Stream\"\nVERSION_ID=\"9\"\nID=\"centos\"\n",
+			want: "CentOS 9",
+		},
+		{
+			name: "arch rolling",
+			raw:  "NAME=\"Arch Linux\"\nID=arch\nBUILD_ID=rolling\nVERSION_ID=20241201.0.1\n",
+			want: "Arch",
+		},
+		{
+			name: "opensuse tumbleweed",
+			raw:  "NAME=\"openSUSE Tumbleweed\"\nID=\"opensuse-tumbleweed\"\nVERSION_ID=\"20241210\"\n",
+			want: "openSUSE",
+		},
+		{
+			name: "unknown custom distro",
+			raw:  "# comment\nNAME='CustomDistro Linux'\nID=customdistro\nVERSION_ID='1.2.3'\n",
+			want: "CustomDistro 1.2",
+		},
+		{
+			name: "empty input",
+			raw:  "\n# only comments\n",
+			want: "",
+		},
+	}
+
+	for _, tc := range cases {
+		if got := ParseOSRelease(tc.raw); got != tc.want {
+			t.Fatalf("%s: ParseOSRelease() = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

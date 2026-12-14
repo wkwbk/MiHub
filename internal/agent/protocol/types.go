@@ -36,6 +36,7 @@ type WorkerInfo struct {
 	PublicHostOverride bool                         `json:"publicHostOverride,omitempty"`
 	DDNS               *WorkerDDNSConfig            `json:"ddns,omitempty"`
 	OS                string                       `json:"os"`
+	OSDistro          string                       `json:"osDistro,omitempty"`
 	Arch              string                       `json:"arch"`
 	Version           string                       `json:"version"`
 	XrayInstalled     bool                         `json:"xrayInstalled"`
@@ -896,6 +897,7 @@ type WorkerRegisterRequest struct {
 	Region           string `json:"region,omitempty"`
 	PublicHost       string `json:"publicHost"`
 	OS               string `json:"os"`
+	OSDistro         string `json:"osDistro,omitempty"`
 	Arch             string `json:"arch"`
 	Version          string `json:"version"`
 	AppliedVersion   int64  `json:"appliedVersion,omitempty"`

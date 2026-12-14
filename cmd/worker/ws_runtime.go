@@ -260,6 +260,7 @@ func (w *workerRuntime) buildRegisterPayload() protocol.WorkerRegisterRequest {
 		Region:           w.cfg.Region,
 		PublicHost:       w.cfg.PublicHost,
 		OS:               runtime.GOOS,
+		OSDistro:         sysmon.DetectOSDistro(),
 		Arch:             runtime.GOARCH,
 		Version:          workerVersion,
 		AppliedVersion:   applied,

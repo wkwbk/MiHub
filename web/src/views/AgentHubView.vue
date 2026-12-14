@@ -19,6 +19,7 @@ import {
   Route,
   Server,
   Users,
+  Wifi,
   WifiOff,
 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
@@ -858,10 +859,11 @@ onUnmounted(() => {
                   class="inline-flex min-w-0 items-center gap-1.5 rounded-md px-1.5 sm:px-2 py-1 text-xs sm:text-sm font-semibold text-fg hover:bg-active data-[state=open]:bg-active transition-colors cursor-pointer"
                   type="button"
                 >
-                  <span
+                  <Wifi
                     v-if="selectedWorker.online"
                     :title="t('agents.telemetry.online')"
-                    class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"
+                    aria-hidden="true"
+                    class="h-3 w-3 text-emerald-500 shrink-0"
                   />
                   <WifiOff
                     v-else
@@ -883,10 +885,11 @@ onUnmounted(() => {
                   @select="selectWorker(wk.id, true)"
                 >
                   <span class="flex min-w-0 items-center gap-2">
-                    <span
+                    <Wifi
                       v-if="wk.online"
                       :title="t('agents.telemetry.online')"
-                      class="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"
+                      aria-hidden="true"
+                      class="h-3 w-3 text-emerald-500 shrink-0"
                     />
                     <WifiOff
                       v-else
@@ -910,10 +913,11 @@ onUnmounted(() => {
               v-else
               class="inline-flex min-w-0 items-center gap-1.5 px-1.5 sm:px-2 py-1 text-xs sm:text-sm font-semibold text-fg"
             >
-              <span
+              <Wifi
                 v-if="selectedWorker.online"
                 :title="t('agents.telemetry.online')"
-                class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"
+                aria-hidden="true"
+                class="h-3 w-3 text-emerald-500 shrink-0"
               />
               <WifiOff
                 v-else
