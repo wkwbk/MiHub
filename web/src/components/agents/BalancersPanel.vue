@@ -53,7 +53,9 @@ function openObsModal() {
 watch(
   () => props.observatory,
   (val) => {
-    syncObsForm(val);
+    if (!obsModalOpen.value) {
+      syncObsForm(val);
+    }
   },
   { immediate: true, deep: true },
 );

@@ -236,10 +236,7 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 			simSubURL = origin + "/" + subPathSeg + "/" + share.Token
 		} else if profile != nil {
 			subPathSeg := normalizeSubPathSegment(settingsMain["profileToken"], "sub")
-			linkID := trimmedStr(profile, "customId")
-			if linkID == "" {
-				linkID = trimmedStr(profile, "linkId")
-			}
+			linkID := trimmedStr(profile, "linkId")
 			if linkID == "" {
 				linkID = trimmedStr(profile, "id")
 			}

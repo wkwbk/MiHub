@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -10,7 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,9 +20,55 @@ import (
 )
 
 const (
-	maxGHCacheBytes int64 = 512 * 1024 * 1024
-	maxGHAssetBytes int64 = 256 * 1024 * 1024
+	maxGHCacheBytes   int64 = 512 * 1024 * 1024
+	maxGHAssetBytes   int64 = 256 * 1024 * 1024
+	mutableGHCacheTTL       = 1 * time.Hour
 )
+
+type ghProxyCacheFill struct {
+	cacheFile   string
+	statusCode  int
+	contentType string
+	errBody     []byte
+}
+
+func (s *MasterServer) effectiveMaxGHAssetBytes() int64 {
+	if s != nil && s.ghCacheMaxAssetBytes > 0 {
+		return s.ghCacheMaxAssetBytes
+	}
+	return maxGHAssetBytes
+}
+
+func (s *MasterServer) effectiveMutableGHTTL() time.Duration {
+	if s != nil && s.ghMutableTTL > 0 {
+		return s.ghMutableTTL
+	}
+	return mutableGHCacheTTL
+}
+
+func isMutableGitHubAssetURL(u *url.URL) bool {
+	if u == nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(u.Path), "/releases/latest/")
+}
+
+func (s *MasterServer) openCachedGHAsset(cacheFile string, mutable bool) (*os.File, os.FileInfo, bool) {
+	f, err := os.Open(cacheFile)
+	if err != nil {
+		return nil, nil, false
+	}
+	fi, stErr := f.Stat()
+	if stErr != nil || fi.Size() <= 0 {
+		_ = f.Close()
+		return nil, nil, false
+	}
+	if mutable && time.Since(fi.ModTime()) >= s.effectiveMutableGHTTL() {
+		_ = f.Close()
+		return nil, nil, false
+	}
+	return f, fi, true
+}
 
 func hasPathTraversal(u *url.URL) bool {
 	if u == nil {
@@ -111,35 +158,41 @@ func (s *MasterServer) handleWorkerGitHubProxy(w http.ResponseWriter, r *http.Re
 
 	u, _ := url.Parse(target)
 	isMetadataAPI := strings.EqualFold(u.Hostname(), "api.github.com")
-	if !isMetadataAPI && r.Method == http.MethodGet {
-		cacheFile := filepath.Join(s.ghCacheDir, sha256Hex(target))
-		if f, err := os.Open(cacheFile); err == nil {
+	isMutableAsset := isMutableGitHubAssetURL(u)
+	maxAsset := s.effectiveMaxGHAssetBytes()
+	cacheKey := sha256Hex(target)
+	cacheable := !isMetadataAPI && r.Method == http.MethodGet && s.ghCacheDir != ""
+
+	if cacheable {
+		cacheFile := filepath.Join(s.ghCacheDir, cacheKey)
+		if f, fi, ok := s.openCachedGHAsset(cacheFile, isMutableAsset); ok {
 			defer f.Close()
-			if fi, stErr := f.Stat(); stErr == nil && fi.Size() > 0 {
-				log.Printf("[master] gh-proxy cache hit: %s (%d bytes)", filepath.Base(u.Path), fi.Size())
-				w.Header().Set("Content-Type", "application/octet-stream")
-				w.Header().Set("X-MiHub-Cache", "HIT")
-				http.ServeContent(w, r, filepath.Base(u.Path), fi.ModTime(), f)
-				return
-			}
+			log.Printf("[master] gh-proxy cache hit: %s (%d bytes)", filepath.Base(u.Path), fi.Size())
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Header().Set("X-MiHub-Cache", "HIT")
+			http.ServeContent(w, r, filepath.Base(u.Path), fi.ModTime(), f)
+			return
 		}
 	}
 
-	upReq, err := http.NewRequestWithContext(r.Context(), r.Method, target, nil)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid proxy target URL")
-		return
-	}
-	upReq.Header.Set("User-Agent", "mihub-master-agent")
-	if accept := r.Header.Get("Accept"); accept != "" {
-		upReq.Header.Set("Accept", accept)
-	}
-	if isMetadataAPI {
-		if tok := s.resolveGitHubToken(); tok != "" {
-			upReq.Header.Set("Authorization", "Bearer "+tok)
+	buildUpstreamReq := func(reqCtx context.Context) (*http.Request, error) {
+		upReq, reqErr := http.NewRequestWithContext(reqCtx, r.Method, target, nil)
+		if reqErr != nil {
+			return nil, reqErr
 		}
+		upReq.Header.Set("User-Agent", "mihub-master-agent")
+		if accept := r.Header.Get("Accept"); accept != "" {
+			upReq.Header.Set("Accept", accept)
+		}
+		if isMetadataAPI {
+			if tok := s.resolveGitHubToken(); tok != "" {
+				upReq.Header.Set("Authorization", "Bearer "+tok)
+			}
+		}
+		return upReq, nil
 	}
-	upResp, err := netutil.SafeFetch(r.Context(), upReq, netutil.FetchOptions{
+
+	fetchOpts := s.getOutboundPolicy().ApplyToFetch(netutil.FetchOptions{
 		Timeout: 90 * time.Second,
 		Validator: func(raw string) (*url.URL, error) {
 			if !IsAllowedGitHubProxyURL(raw, repoSlug) {
@@ -148,52 +201,151 @@ func (s *MasterServer) handleWorkerGitHubProxy(w http.ResponseWriter, r *http.Re
 			return netutil.ValidatePublicNetworkURL(raw)
 		},
 	})
+
+	if cacheable {
+		cacheFile := filepath.Join(s.ghCacheDir, cacheKey)
+		fillRes, shared, err := s.ghProxyFlights.Do(r.Context(), cacheKey, 95*time.Second, func(flightCtx context.Context) (ghProxyCacheFill, error) {
+			if f, _, ok := s.openCachedGHAsset(cacheFile, isMutableAsset); ok {
+				_ = f.Close()
+				return ghProxyCacheFill{
+					cacheFile:   cacheFile,
+					statusCode:  http.StatusOK,
+					contentType: "application/octet-stream",
+				}, nil
+			}
+			upReq, reqErr := buildUpstreamReq(flightCtx)
+			if reqErr != nil {
+				return ghProxyCacheFill{statusCode: http.StatusBadRequest}, reqErr
+			}
+			upResp, fetchErr := netutil.SafeFetch(flightCtx, upReq, fetchOpts)
+			if fetchErr != nil {
+				return ghProxyCacheFill{statusCode: http.StatusBadGateway}, fetchErr
+			}
+			defer upResp.Body.Close()
+
+			ct := upResp.Header.Get("Content-Type")
+			if upResp.StatusCode < 200 || upResp.StatusCode >= 300 {
+				errBody, _ := io.ReadAll(io.LimitReader(upResp.Body, 1<<20))
+				return ghProxyCacheFill{
+					statusCode:  upResp.StatusCode,
+					contentType: ct,
+					errBody:     errBody,
+				}, nil
+			}
+			if upResp.ContentLength > maxAsset {
+				return ghProxyCacheFill{statusCode: http.StatusBadGateway}, fmt.Errorf("upstream github asset exceeds max size (%d > %d)", upResp.ContentLength, maxAsset)
+			}
+			if mkErr := os.MkdirAll(s.ghCacheDir, 0o755); mkErr != nil {
+				return ghProxyCacheFill{statusCode: http.StatusBadGateway}, mkErr
+			}
+			fOut, tmpErr := os.CreateTemp(s.ghCacheDir, cacheKey+"-*.tmp")
+			if tmpErr != nil {
+				return ghProxyCacheFill{statusCode: http.StatusBadGateway}, tmpErr
+			}
+			tmpFile := fOut.Name()
+
+			written, copyErr := io.Copy(fOut, io.LimitReader(upResp.Body, maxAsset+1))
+			if copyErr != nil || written <= 0 || written > maxAsset {
+				_ = fOut.Close()
+				_ = os.Remove(tmpFile)
+				if written > maxAsset {
+					return ghProxyCacheFill{statusCode: http.StatusBadGateway}, fmt.Errorf("upstream github asset exceeds max size (%d)", maxAsset)
+				}
+				if copyErr == nil {
+					copyErr = fmt.Errorf("upstream github asset empty")
+				}
+				return ghProxyCacheFill{statusCode: http.StatusBadGateway}, copyErr
+			}
+			if syncErr := fOut.Sync(); syncErr != nil {
+				_ = fOut.Close()
+				_ = os.Remove(tmpFile)
+				return ghProxyCacheFill{statusCode: http.StatusBadGateway}, syncErr
+			}
+			if closeErr := fOut.Close(); closeErr != nil {
+				_ = os.Remove(tmpFile)
+				return ghProxyCacheFill{statusCode: http.StatusBadGateway}, closeErr
+			}
+			_ = os.Chmod(tmpFile, 0o644)
+			if renameErr := os.Rename(tmpFile, cacheFile); renameErr != nil {
+				_ = os.Remove(tmpFile)
+				return ghProxyCacheFill{statusCode: http.StatusBadGateway}, renameErr
+			}
+			pruneDirBudget(s.ghCacheDir, maxGHCacheBytes)
+			return ghProxyCacheFill{
+				cacheFile:   cacheFile,
+				statusCode:  upResp.StatusCode,
+				contentType: ct,
+			}, nil
+		})
+		if err != nil {
+			status := fillRes.statusCode
+			if status == 0 {
+				status = http.StatusBadGateway
+			}
+			msg := "upstream github fetch failed"
+			if status == http.StatusBadRequest {
+				msg = "invalid proxy target URL"
+			}
+			writeError(w, status, msg)
+			return
+		}
+		if fillRes.cacheFile == "" {
+			if fillRes.contentType != "" {
+				w.Header().Set("Content-Type", fillRes.contentType)
+			}
+			w.Header().Set("X-MiHub-Cache", "BYPASS")
+			w.WriteHeader(fillRes.statusCode)
+			_, _ = w.Write(fillRes.errBody)
+			return
+		}
+		f, openErr := os.Open(fillRes.cacheFile)
+		if openErr != nil {
+			writeError(w, http.StatusBadGateway, "failed to open cached github asset")
+			return
+		}
+		defer f.Close()
+		fi, stErr := f.Stat()
+		if stErr != nil || fi.Size() <= 0 {
+			writeError(w, http.StatusBadGateway, "cached github asset unavailable")
+			return
+		}
+		if fillRes.contentType != "" {
+			w.Header().Set("Content-Type", fillRes.contentType)
+		} else {
+			w.Header().Set("Content-Type", "application/octet-stream")
+		}
+		if shared {
+			w.Header().Set("X-MiHub-Cache", "HIT")
+		} else {
+			w.Header().Set("X-MiHub-Cache", "MISS")
+		}
+		http.ServeContent(w, r, filepath.Base(u.Path), fi.ModTime(), f)
+		return
+	}
+
+	upReq, err := buildUpstreamReq(r.Context())
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid proxy target URL")
+		return
+	}
+	upResp, err := netutil.SafeFetch(r.Context(), upReq, fetchOpts)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "upstream github fetch failed")
 		return
 	}
 	defer upResp.Body.Close()
 
-	limitedBody := io.LimitReader(upResp.Body, maxGHAssetBytes)
+	if upResp.ContentLength > maxAsset {
+		writeError(w, http.StatusBadGateway, "upstream github asset exceeds max size")
+		return
+	}
+	limitedBody := io.LimitReader(upResp.Body, maxAsset+1)
 	if ct := upResp.Header.Get("Content-Type"); ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
-	if upResp.StatusCode < 200 || upResp.StatusCode >= 300 || isMetadataAPI || r.Method != http.MethodGet || s.ghCacheDir == "" {
-		w.Header().Set("X-MiHub-Cache", "BYPASS")
-		w.WriteHeader(upResp.StatusCode)
-		_, _ = io.Copy(w, limitedBody)
-		return
-	}
-
-	if err := os.MkdirAll(s.ghCacheDir, 0o755); err != nil {
-		w.WriteHeader(upResp.StatusCode)
-		_, _ = io.Copy(w, limitedBody)
-		return
-	}
-
-	cacheFile := filepath.Join(s.ghCacheDir, sha256Hex(target))
-	fOut, err := os.CreateTemp(s.ghCacheDir, sha256Hex(target)+"-*.tmp")
-	if err != nil {
-		w.WriteHeader(upResp.StatusCode)
-		_, _ = io.Copy(w, limitedBody)
-		return
-	}
-	tmpFile := fOut.Name()
-
-	w.Header().Set("X-MiHub-Cache", "MISS")
+	w.Header().Set("X-MiHub-Cache", "BYPASS")
 	w.WriteHeader(upResp.StatusCode)
-	written, copyErr := io.Copy(io.MultiWriter(w, fOut), limitedBody)
-	closeErr := fOut.Close()
-	if copyErr == nil && closeErr == nil && written > 0 {
-		_ = os.Chmod(tmpFile, 0o644)
-		if renameErr := os.Rename(tmpFile, cacheFile); renameErr != nil {
-			_ = os.Remove(tmpFile)
-		} else {
-			pruneDirBudget(s.ghCacheDir, maxGHCacheBytes)
-		}
-	} else {
-		_ = os.Remove(tmpFile)
-	}
+	_, _ = io.Copy(w, limitedBody)
 }
 
 func sha256Hex(s string) string {
@@ -231,7 +383,7 @@ func pruneDirBudget(dir string, maxBytes int64) {
 	if total <= maxBytes {
 		return
 	}
-	sort.Slice(files, func(i, j int) bool { return files[i].mod.Before(files[j].mod) })
+	slices.SortFunc(files, func(a, b fileEntry) int { return a.mod.Compare(b.mod) })
 	for _, f := range files {
 		if total <= maxBytes {
 			break

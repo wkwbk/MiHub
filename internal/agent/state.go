@@ -119,6 +119,9 @@ type MasterServer struct {
 	ddnsLastAttempt         map[string]time.Time
 	repoSlug                string
 	ghCacheDir              string
+	ghCacheMaxAssetBytes    int64
+	ghMutableTTL            time.Duration
+	ghProxyFlights          netutil.Singleflight[ghProxyCacheFill]
 	store                   *db.DB
 	dataRepo                *repo.DataRepo
 	ownsDB                  bool
@@ -169,6 +172,8 @@ type MasterServer struct {
 	panelCacheSeq           uint64
 	panelCachePayload       [2][]byte
 	panelTelemetryInterval  time.Duration
+	panelStopOnce           sync.Once
+	panelStopCh             chan struct{}
 	probeCoresMu            sync.Mutex
 	probeCoresCache         map[string]probe.CoreInfo
 	probeCoresExpiry        time.Time
@@ -244,6 +249,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		workerWasOnline:         make(map[string]bool),
 		ipLimitStrikes:          make(map[string]int),
 		outboundTests:           make(map[string]protocol.OutboundTestResult),
+		panelStopCh:             make(chan struct{}),
 		state: persistedState{
 			Workers:               make(map[string]*protocol.WorkerInfo),
 			Inbounds:              make(map[string]*protocol.InboundSpec),

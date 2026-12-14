@@ -63,7 +63,10 @@ func injectAppBootstrapHTML(htmlBytes []byte, cfg AppBootstrapConfig) []byte {
 	return []byte(injection + "\n" + htmlStr)
 }
 
-const maxGzipCacheEntries = 128
+const (
+	maxGzipCacheEntries       = 128
+	maxStaticReadBytes  int64 = 32 << 20
+)
 
 var gzipWriterPool = sync.Pool{
 	New: func() any {
@@ -377,16 +380,18 @@ func servePrecompressedGzip(w http.ResponseWriter, r *http.Request, staticFS fs.
 	}
 	defer gzFile.Close()
 
-	w.Header().Set("Content-Encoding", "gzip")
-	w.Header().Del("Content-Length")
 	if rs, ok := gzFile.(io.ReadSeeker); ok {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Del("Content-Length")
 		http.ServeContent(w, r, path.Base(relPath), gzInfo.ModTime(), rs)
 		return true
 	}
-	data, readErr := io.ReadAll(gzFile)
-	if readErr != nil {
+	data, readErr := io.ReadAll(io.LimitReader(gzFile, maxStaticReadBytes+1))
+	if readErr != nil || int64(len(data)) > maxStaticReadBytes {
 		return false
 	}
+	w.Header().Set("Content-Encoding", "gzip")
+	w.Header().Del("Content-Length")
 	http.ServeContent(w, r, path.Base(relPath), gzInfo.ModTime(), bytes.NewReader(data))
 	return true
 }

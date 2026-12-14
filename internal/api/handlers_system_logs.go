@@ -101,6 +101,8 @@ func (rt *Router) handleSystemLogsStream(w http.ResponseWriter, r *http.Request)
 		select {
 		case <-r.Context().Done():
 			return
+		case <-rt.streamStopCh:
+			return
 		case entry, open := <-ch:
 			if !open {
 				return
@@ -145,7 +147,7 @@ func (rt *Router) handleSystemLogsLevel(w http.ResponseWriter, r *http.Request) 
 
 	if req.Level != nil {
 		if _, err := rt.logMgr.SetLevel(*req.Level); err != nil {
-			writeSystemFail(w, http.StatusBadRequest, err.Error())
+			writeFailMessage(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
@@ -188,7 +190,7 @@ func (rt *Router) handleSystemLogsDownload(w http.ResponseWriter, r *http.Reques
 	if rt.logMgr.HasFileOutput() {
 		fullPath, ok := rt.logMgr.ResolveDownloadFile(requested)
 		if !ok {
-			writeSystemFail(w, http.StatusBadRequest, "Invalid log file name")
+			writeFailMessage(w, http.StatusBadRequest, "Invalid log file name")
 			return
 		}
 		f, err := os.Open(fullPath)
@@ -215,7 +217,7 @@ func (rt *Router) handleSystemLogsDownload(w http.ResponseWriter, r *http.Reques
 	}
 
 	if requested != "" {
-		writeSystemFail(w, http.StatusBadRequest, "Log file not found")
+		writeFailMessage(w, http.StatusBadRequest, "Log file not found")
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")

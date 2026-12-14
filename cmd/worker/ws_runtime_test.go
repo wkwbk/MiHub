@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -649,4 +650,60 @@ func TestWorkerSyncCertClearsFailedConfigAndRetries(t *testing.T) {
 
 	cancel()
 	rt.waitBackground()
+}
+
+func TestWorkerTelemetryAndKickUserOnlineIPsRaceSafe(t *testing.T) {
+	rt := newTestWorkerRuntime(t, workerRuntimeConfig{
+		Mode:       "pull",
+		WorkerID:   "wk-cow-race",
+		WorkerName: "COWRaceNode",
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 200; i++ {
+			rt.onlineIPsMu.Lock()
+			rt.latestOnlineIPs = map[string][]string{
+				"alice@example.com": {"1.1.1.1"},
+				"bob@example.com":   {"2.2.2.2"},
+			}
+			rt.onlineIPsMu.Unlock()
+
+			// Mirror kick_user COW deletion under onlineIPsMu.
+			rt.onlineIPsMu.Lock()
+			if rt.latestOnlineIPs != nil {
+				if _, exists := rt.latestOnlineIPs["alice@example.com"]; exists {
+					next := make(map[string][]string, len(rt.latestOnlineIPs)-1)
+					for k, v := range rt.latestOnlineIPs {
+						if k != "alice@example.com" {
+							next[k] = v
+						}
+					}
+					rt.latestOnlineIPs = next
+				}
+			}
+			rt.onlineIPsMu.Unlock()
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 200; i++ {
+			select {
+			case <-ctx.Done():
+				return
+			default:
+			}
+			req, _ := rt.buildTelemetryPayload()
+			if _, err := json.Marshal(req); err != nil {
+				t.Errorf("json.Marshal telemetry failed: %v", err)
+				return
+			}
+		}
+	}()
+	wg.Wait()
 }

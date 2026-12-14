@@ -4,9 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
@@ -236,22 +236,12 @@ func writeExtError(w http.ResponseWriter, status int, code, msg string, details 
 }
 
 func readExtJSONBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
-	reader := http.MaxBytesReader(w, r.Body, maxNormalBodyBytes)
-	defer reader.Close()
-	raw, err := io.ReadAll(reader)
+	out, err := httpx.ReadJSONWithLimit(w, r, maxNormalBodyBytes)
 	if err != nil {
-		if strings.Contains(err.Error(), "too large") {
+		if errors.Is(err, httpx.ErrBodyTooLarge) {
 			writeExtError(w, http.StatusRequestEntityTooLarge, "REQUEST_BODY_TOO_LARGE", fmt.Sprintf("Request JSON body too large (max %d bytes)", maxNormalBodyBytes), nil)
 			return nil, false
 		}
-		writeExtError(w, http.StatusBadRequest, "invalid_json", err.Error(), nil)
-		return nil, false
-	}
-	if len(strings.TrimSpace(string(raw))) == 0 {
-		return map[string]any{}, true
-	}
-	var out map[string]any
-	if err := json.Unmarshal(raw, &out); err != nil || out == nil {
 		writeExtError(w, http.StatusBadRequest, "invalid_json", "Invalid JSON body", nil)
 		return nil, false
 	}

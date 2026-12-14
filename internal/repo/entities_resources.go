@@ -332,7 +332,7 @@ func (r *DataRepo) BatchUpdateNodeRuntime(ctx context.Context, updates []NodeRun
 					stmtBoth, err = tx.PrepareContext(
 						txCtx,
 						`UPDATE nodes
-						 SET data = json_set(json_remove(data, '$.latency', '$.status', '$.latencyMode', '$.lastTestedAt'), '$.probe', json(?), '$.network', json(?)),
+						 SET data = json_set(data, '$.probe', json(?), '$.network', json(?)),
 						     updated_at = CURRENT_TIMESTAMP
 						 WHERE id = ? AND json_valid(data)`,
 					)
@@ -352,7 +352,7 @@ func (r *DataRepo) BatchUpdateNodeRuntime(ctx context.Context, updates []NodeRun
 					stmtProbeOnly, err = tx.PrepareContext(
 						txCtx,
 						`UPDATE nodes
-						 SET data = json_set(json_remove(data, '$.latency', '$.status', '$.latencyMode', '$.lastTestedAt'), '$.probe', json(?)),
+						 SET data = json_set(data, '$.probe', json(?)),
 						     updated_at = CURRENT_TIMESTAMP
 						 WHERE id = ? AND json_valid(data)`,
 					)
@@ -372,7 +372,7 @@ func (r *DataRepo) BatchUpdateNodeRuntime(ctx context.Context, updates []NodeRun
 					stmtNetworkOnly, err = tx.PrepareContext(
 						txCtx,
 						`UPDATE nodes
-						 SET data = json_set(json_remove(data, '$.latency', '$.status', '$.latencyMode', '$.lastTestedAt'), '$.network', json(?)),
+						 SET data = json_set(data, '$.network', json(?)),
 						     updated_at = CURRENT_TIMESTAMP
 						 WHERE id = ? AND json_valid(data)`,
 					)

@@ -67,7 +67,7 @@ func ParseDgstSHA256(content string) (string, error) {
 // VerifyFileSHA256 verifies that the SHA-256 digest of filePath matches expectedHex.
 func VerifyFileSHA256(filePath, expectedHex string) error {
 	want := strings.ToLower(strings.TrimSpace(expectedHex))
-	if !sha256HexRe.MatchString(want) {
+	if !IsValidSHA256Hex(want) {
 		return fmt.Errorf("无效的 SHA-256 摘要格式: %q", expectedHex)
 	}
 	f, err := os.Open(filePath)

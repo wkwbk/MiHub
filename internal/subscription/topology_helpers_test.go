@@ -1,6 +1,7 @@
 package subscription
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/wkwbk/MiHub/internal/core"
@@ -69,5 +70,30 @@ func TestCompileSafeTemplateRegexAndFilters(t *testing.T) {
 	}
 	if len(model.Groups[1].Members) != 0 {
 		t.Fatalf("expected RejectedGroup to have 0 members, got %v", model.Groups[1].Members)
+	}
+}
+
+func TestSortShadowrocketNodeListWithInvalidPrefixLines(t *testing.T) {
+	hkURL := "vless://33333333-3333-3333-3333-333333333333@hk.example.com:443#HK Node"
+	raw := strings.Join([]string{
+		"not-a-valid-node-uri",
+		"vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443#LocalNode",
+		"vless://22222222-2222-2222-2222-222222222222@us.example.com:443#US Node",
+		hkURL,
+	}, "\n")
+	preferred := ManualProxyKeys([]ManualProxySourceItem{{URL: hkURL, Name: "HK Node"}})
+	sorted := SortShadowrocketNodeList(raw, preferred, true)
+	lines := strings.Split(strings.TrimSpace(sorted), "\n")
+	if len(lines) != 4 {
+		t.Fatalf("expected 4 lines, got %d: %q", len(lines), sorted)
+	}
+	if !strings.Contains(lines[0], "hk.example.com") {
+		t.Fatalf("expected preferred HK node first even with invalid/local prefix lines, got:\n%s", sorted)
+	}
+	if !strings.Contains(lines[1], "us.example.com") {
+		t.Fatalf("expected US node second, got:\n%s", sorted)
+	}
+	if lines[2] != "not-a-valid-node-uri" || !strings.Contains(lines[3], "#LocalNode") {
+		t.Fatalf("expected invalid/local lines preserved intact at tail, got:\n%s", sorted)
 	}
 }

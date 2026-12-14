@@ -1293,9 +1293,5 @@ export const useDataStore = defineStore('data', () => {
     updateSubscription,
     addProfile,
     overwriteProfiles,
-    removeProfile,
-    removeProfileFromProfiles,
-    removeManualNodeFromProfiles,
-    removeSubscriptionFromProfiles,
   };
 });

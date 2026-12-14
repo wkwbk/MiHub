@@ -942,20 +942,6 @@ type WorkerHeartbeatRequest struct {
 	ReportedPublicIPv6 string              `json:"reportedPublicIpv6,omitempty"`
 }
 
-// WorkerHeartbeatResponse tells the Worker Agent whether a new Xray config must be applied.
-type WorkerHeartbeatResponse struct {
-	OK            bool            `json:"ok"`
-	ConfigVersion int64           `json:"configVersion"`
-	NeedsUpdate   bool            `json:"needsUpdate"`
-	XrayConfig    string          `json:"xrayConfig,omitempty"`
-	SingboxConfig string          `json:"singboxConfig,omitempty"`
-	PortHopping   []PortHopRule   `json:"portHopping,omitempty"`
-	SniMux        []SniMuxConfig  `json:"sniMux,omitempty"`
-	Commands      []WorkerCommand `json:"commands,omitempty"`
-	WantLogs      bool            `json:"wantLogs,omitempty"`
-	LogsLimit     int             `json:"logsLimit,omitempty"`
-}
-
 // WorkerLogsUploadRequest pushes buffered logs from Worker to Master on demand.
 type WorkerLogsUploadRequest struct {
 	ID            string   `json:"id"`

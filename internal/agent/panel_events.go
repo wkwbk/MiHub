@@ -32,6 +32,18 @@ func (s *MasterServer) panelSSETelemetryInterval() time.Duration {
 	return panelSSETelemetryFlushInterval
 }
 
+// StopPanelEvents closes all active panel SSE stream loops so HTTP shutdown can drain cleanly.
+func (s *MasterServer) StopPanelEvents() {
+	if s == nil {
+		return
+	}
+	s.panelStopOnce.Do(func() {
+		if s.panelStopCh != nil {
+			close(s.panelStopCh)
+		}
+	})
+}
+
 type panelEventSub struct {
 	dirty  atomic.Uint32
 	notify chan struct{}
@@ -236,6 +248,8 @@ func (s *MasterServer) handleEvents(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-serverDone:
+			return
+		case <-s.panelStopCh:
 			return
 		case <-sub.notify:
 			since := time.Since(lastEmit)

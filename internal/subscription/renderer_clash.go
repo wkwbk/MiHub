@@ -483,7 +483,7 @@ func RenderClashYamlProfileTemplate(templateText, nodeList string, opts BuiltinG
 	if len(listeners) > 0 {
 		om.Set("listeners", listeners)
 	}
-	y, _ := MarshalYAML(om, YAMLMarshalOpts{DoubleQuote: true})
+	y, _ := MarshalYAML(om, YAMLMarshalOpts{})
 	return y
 }
 

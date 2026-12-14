@@ -163,8 +163,6 @@ function stableStringify(value: unknown): string {
 
 function buildSettingsSnapshot(currentSettings: AppSettingsConfig, currentDisguise: DisguiseConfig): string {
   const {
-    prefixConfig: _omitPrefixConfig,
-    prependSubName: _omitPrependSubName,
     publicLinks: _omitPublicLinks,
     publicCores: _omitPublicCores,
     disguise: _omitDisguise,
@@ -274,7 +272,9 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
       if (result.success) {
         const incoming =
           result.data && typeof result.data === 'object' ? (result.data as Partial<AppSettingsConfig>) : {};
-        applyLoadedSettings(incoming);
+        if (!hasWarmCache || !hasChanges.value) {
+          applyLoadedSettings(incoming);
+        }
       } else {
         showToast(
           t('settings.loadFailedWithMessage', { message: result.error || result.message || t('settings.loadFailed') }),
@@ -316,8 +316,6 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
       settings.value.externalApi = normalizedExtApi;
 
       const {
-        prefixConfig: _omitPrefixConfig,
-        prependSubName: _omitPrependSubName,
         publicLinks: _omitPublicLinks,
         publicCores: _omitPublicCores,
         ...restSettings

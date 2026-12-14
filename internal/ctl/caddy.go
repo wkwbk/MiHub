@@ -3,6 +3,7 @@ package ctl
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -524,7 +525,10 @@ func (a *App) ConfigureCaddyCustomCert(rawHost, portStr, certFile, keyFile, list
 	if !fileNonEmpty(keyFile) {
 		return fmt.Errorf("私钥文件不存在或为空: %s", keyFile)
 	}
-	if !strings.Contains(cleanHost, ":") && !ipv4LiteralRe.MatchString(cleanHost) && !domainRe.MatchString(cleanHost) {
+	if strings.ContainsAny(cleanHost, " \t\r\n{}\"") {
+		return fmt.Errorf("无效的域名或 IP 格式: %s", rawHost)
+	}
+	if _, ipErr := netip.ParseAddr(cleanHost); ipErr != nil && !ipv4LiteralRe.MatchString(cleanHost) && !domainRe.MatchString(cleanHost) {
 		return fmt.Errorf("无效的域名或 IP 格式: %s", rawHost)
 	}
 

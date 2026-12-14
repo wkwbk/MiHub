@@ -131,10 +131,7 @@ describe('manual node dynamic attribute filtering', () => {
     expect(filterManualNodes(extendedNodes, '139.190.108.69', [], {}, relayProbedMap).map((n) => n.id)).toEqual(['n5']);
   });
 
-  it('derives nodeInspectMap & pingResults from dataStore, drops legacy localStorage caches, and patches agent probes', async () => {
-    localStorage.setItem('mihub_node_inspect_cache_v1', JSON.stringify({ legacy: true }));
-    localStorage.setItem('mihub_node_inspect_cache_v2', JSON.stringify({ legacyV2: true }));
-
+  it('derives nodeInspectMap & pingResults from dataStore and patches agent probes', async () => {
     const dataStore = useDataStore();
     dataStore.overwriteSubscriptions(
       nodes.map((n) => ({
@@ -166,8 +163,6 @@ describe('manual node dynamic attribute filtering', () => {
       pingNodeId,
     } = useManualNodes();
 
-    expect(localStorage.getItem('mihub_node_inspect_cache_v1')).toBeNull();
-    expect(localStorage.getItem('mihub_node_inspect_cache_v2')).toBeNull();
     expect(nodeInspectMap.value.n1?.ip).toBe('23.27.142.180');
     expect(nodeInspectMap.value.n2?.networkType).toBe('cdn');
     expect(pingResults.value.n1).toEqual({

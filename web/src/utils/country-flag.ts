@@ -39,3 +39,29 @@ export function countryCodeToFlagEmoji(code?: string | null, fallback = ''): str
   const offset = REGIONAL_INDICATOR_START - 65;
   return String.fromCodePoint(normalized.charCodeAt(0) + offset, normalized.charCodeAt(1) + offset);
 }
+
+export function countryCodeToFlag(code?: string): string {
+  const norm = (code || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(norm)) return '';
+  return String.fromCodePoint(0x1f1e6 + (norm.charCodeAt(0) - 65), 0x1f1e6 + (norm.charCodeAt(1) - 65));
+}
+
+const displayNamesCache = new Map<string, Intl.DisplayNames>();
+
+export function getCountryDisplayName(code?: string, fallbackName?: string, locale = 'zh-CN'): string {
+  const norm = (code || '').trim().toUpperCase();
+  if (/^[A-Z]{2}$/.test(norm) && typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+    try {
+      let formatter = displayNamesCache.get(locale);
+      if (!formatter) {
+        formatter = new Intl.DisplayNames([locale], { type: 'region' });
+        displayNamesCache.set(locale, formatter);
+      }
+      const localized = formatter.of(norm);
+      if (localized) return localized;
+    } catch {
+      // Fallback below
+    }
+  }
+  return fallbackName || norm || 'Unknown';
+}

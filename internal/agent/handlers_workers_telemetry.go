@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/certmgr"
 	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
@@ -510,7 +509,7 @@ func (s *MasterServer) buildWorkerHeartbeatSnapshotNoCertIOLocked(
 	workerID string,
 	appliedVersion int64,
 	now time.Time,
-) (workerHeartbeatConfigSnapshot, []protocol.WorkerCommand, []string, *certmgr.Manager) {
+) workerHeartbeatConfigSnapshot {
 	desiredVer := s.state.Versions[workerID]
 	needsUpdate := appliedVersion < desiredVer
 	snap := workerHeartbeatConfigSnapshot{
@@ -518,8 +517,7 @@ func (s *MasterServer) buildWorkerHeartbeatSnapshotNoCertIOLocked(
 		needsUpdate: needsUpdate,
 	}
 	if !needsUpdate {
-		cmds, pendingDomains, certMgr, _ := s.takeWorkerCommandsAndPendingCertsLocked(workerID)
-		return snap, cmds, pendingDomains, certMgr
+		return snap
 	}
 	snap.inbounds = make([]protocol.InboundSpec, 0)
 	for _, ib := range s.state.Inbounds {
@@ -535,7 +533,7 @@ func (s *MasterServer) buildWorkerHeartbeatSnapshotNoCertIOLocked(
 		c.SubjectSelector = append([]string(nil), s.state.Observatory.SubjectSelector...)
 		snap.observatory = &c
 	}
-	return snap, nil, nil, nil
+	return snap
 }
 
 func renderWorkerHeartbeatConfigs(

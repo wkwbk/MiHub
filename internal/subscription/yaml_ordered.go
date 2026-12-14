@@ -278,7 +278,6 @@ func MarshalJSONOrdered(v any) (string, error) {
 // YAMLMarshalOpts configures ordered YAML rendering matching js-yaml formatting.
 type YAMLMarshalOpts struct {
 	ForceQuotes bool
-	DoubleQuote bool
 }
 
 var (

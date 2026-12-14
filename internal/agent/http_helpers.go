@@ -110,7 +110,7 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
-	httpx.WriteFailError(w, status, msg)
+	httpx.WriteFailMessage(w, status, msg)
 }
 
 func writeInternalError(w http.ResponseWriter, status int, op string, err error, clientMsg string) {

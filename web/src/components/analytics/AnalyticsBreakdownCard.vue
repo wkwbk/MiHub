@@ -7,7 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import type { AnalyticsDimItem } from '@/queries/useAnalyticsQueries.js';
 import { useI18n } from '@/i18n/index.js';
 import { formatRejectReason } from '@/utils/access-log-format.js';
-import { countryCodeToFlag, getCountryDisplayName } from '@/utils/world-map.js';
+import { countryCodeToFlag, getCountryDisplayName } from '@/utils/country-flag.js';
 
 export interface BreakdownTab {
   key: string;

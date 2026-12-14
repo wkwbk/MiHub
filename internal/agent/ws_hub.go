@@ -369,7 +369,7 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 
 	var snap workerHeartbeatConfigSnapshot
 	if needConfig {
-		snap, _, _, _ = s.buildWorkerHeartbeatSnapshotNoCertIOLocked(workerID, lastSent, now)
+		snap = s.buildWorkerHeartbeatSnapshotNoCertIOLocked(workerID, lastSent, now)
 	}
 	cmds, pendingCertDomains, certMgr, hadSyncCert := s.takeWorkerCommandsAndPendingCertsLocked(workerID)
 	if s.workerLogsWantedUntil != nil && now.Before(s.workerLogsWantedUntil[workerID]) && sess.wantLogsLimit.Load() == 0 {

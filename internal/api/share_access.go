@@ -117,13 +117,17 @@ func (rt *Router) bumpSharePasscodeFail(ctx context.Context, shareID, clientIP s
 		return
 	}
 	key := sharePasscodeFailCacheKey(shareID, clientIP)
-	var state struct {
-		Count int `json:"count"`
-	}
-	_, _ = rt.cache.GetJSON(ctx, key, &state)
-	state.Count++
-	expMs := time.Now().Add(10 * time.Minute).UnixMilli()
-	_ = rt.cache.PutJSON(ctx, key, state, &expMs)
+	_ = rt.cache.UpdateJSONAtomic(ctx, key, func(raw []byte, found bool) (any, *int64, bool, error) {
+		var state struct {
+			Count int `json:"count"`
+		}
+		if found && len(raw) > 0 {
+			_ = json.Unmarshal(raw, &state)
+		}
+		state.Count++
+		expMs := time.Now().Add(10 * time.Minute).UnixMilli()
+		return state, &expMs, true, nil
+	})
 }
 
 func (rt *Router) clearSharePasscodeFail(ctx context.Context, shareID, clientIP string) {

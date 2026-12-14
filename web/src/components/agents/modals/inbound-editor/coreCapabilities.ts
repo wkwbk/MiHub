@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { shallowRef } from 'vue';
 import { fetchAgentCoreCapabilities } from '@/lib/agent-api.js';
 import generatedCatalog from './core-catalog.generated.json';
 import type {
@@ -19,7 +19,7 @@ export const BUILTIN_CORE_CATALOG = generatedCatalog as unknown as {
   transports: Record<string, TransportDescriptor>;
 };
 
-export const coreCatalog = ref<{
+export const coreCatalog = shallowRef<{
   cores: CoreDescriptor[];
   presets: InboundPresetDescriptor[];
   transports: Record<string, TransportDescriptor>;
@@ -31,7 +31,7 @@ export function ensureCoreCapabilitiesLoaded(force = false): Promise<void> {
   if (loadPromise && !force) {
     return loadPromise;
   }
-  loadPromise = fetchAgentCoreCapabilities<CoreCatalogResponse>()
+  const currentPromise = fetchAgentCoreCapabilities<CoreCatalogResponse>()
     .then((res) => {
       if (res && res.success && Array.isArray(res.cores) && res.cores.length > 0) {
         coreCatalog.value = {
@@ -43,9 +43,13 @@ export function ensureCoreCapabilitiesLoaded(force = false): Promise<void> {
       }
     })
     .catch(() => {
-      // Keep built-in fallback catalog on network/test error.
+      // Reset cached promise on failure so subsequent opens/retries can recover.
+      if (loadPromise === currentPromise) {
+        loadPromise = null;
+      }
     });
-  return loadPromise;
+  loadPromise = currentPromise;
+  return currentPromise;
 }
 
 export function getTransportDescriptor(network: string): TransportDescriptor | null {

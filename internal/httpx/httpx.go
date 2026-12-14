@@ -42,11 +42,6 @@ func WriteFailMessage(w http.ResponseWriter, status int, msg string) {
 	})
 }
 
-// WriteFailError writes a unified {"success": false, "error": msg, "message": msg} JSON response.
-func WriteFailError(w http.ResponseWriter, status int, msg string) {
-	WriteFailMessage(w, status, msg)
-}
-
 // WriteStandardError writes a standard {"success": false, "error": msg, "message": msg, "code": code, "details": nil} response.
 func WriteStandardError(w http.ResponseWriter, status int, msg, code string) {
 	if code == "" {

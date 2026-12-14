@@ -20,7 +20,6 @@ import { extractErrorMessage } from '@/utils/error-handler.js';
 import {
   readPreference,
   readRawPreference,
-  removePreference,
   writePreference,
   writeRawPreference,
 } from '@/utils/local-preference.js';
@@ -152,13 +151,6 @@ export function useManualNodes() {
   const PING_MODE_PREF_KEY = 'mihub_manual_nodes_ping_mode';
   const AGENT_PROBE_MODE_PREF_KEY = 'mihub_manual_nodes_agent_probe_mode';
   const AGENT_PROBE_SETTINGS_PREF_KEY = 'mihub_manual_nodes_agent_probe_settings';
-
-  if (readRawPreference('mihub_node_inspect_cache_v1') !== null) {
-    removePreference('mihub_node_inspect_cache_v1');
-  }
-  if (readRawPreference('mihub_node_inspect_cache_v2') !== null) {
-    removePreference('mihub_node_inspect_cache_v2');
-  }
 
   const nodeInspectMap = computed<NodeInspectMap>(() => {
     const map: NodeInspectMap = {};

@@ -10,41 +10,23 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 )
 
-func TestParseStatsOutputJSON(t *testing.T) {
-	jsonRaw := []byte(`{
-		"stat": [
-			{"name": "user>>>alice>>>traffic>>>uplink", "value": "1024"},
-			{"name": "user>>>alice>>>traffic>>>downlink", "value": 4096},
-			{"name": "inbound>>>vless-443>>>traffic>>>uplink", "value": 1024},
-			{"name": "inbound>>>vless-443>>>traffic>>>downlink", "value": "4096"},
-			{"name": "outbound>>>direct>>>traffic>>>uplink", "value": 9999}
-		]
-	}`)
-
-	rep, err := ParseStatsOutput(jsonRaw)
-	if err != nil {
-		t.Fatalf("ParseStatsOutput JSON failed: %v", err)
-	}
-	if rep.Users["alice"].Up != 1024 || rep.Users["alice"].Down != 4096 {
-		t.Fatalf("unexpected user alice traffic: %+v", rep.Users["alice"])
-	}
-	if rep.Inbounds["vless-443"].Up != 1024 || rep.Inbounds["vless-443"].Down != 4096 {
-		t.Fatalf("unexpected inbound traffic: %+v", rep.Inbounds["vless-443"])
-	}
-
-	if _, err := ParseStatsOutput([]byte(`stat: < name: "user>>>bob>>>traffic>>>uplink" value: 500 >`)); err == nil {
-		t.Fatalf("expected non-JSON legacy output to be rejected")
-	}
-}
-
 func TestDeltaBufferMergeBackOnFailure(t *testing.T) {
 	buf := NewDeltaBuffer()
-	rep1, _ := ParseStatsOutput([]byte(`{"stat":[{"name":"user>>>u1>>>traffic>>>uplink","value":100}]}`))
-	rep2, _ := ParseStatsOutput([]byte(`{"stat":[{"name":"user>>>u1>>>traffic>>>uplink","value":250},{"name":"user>>>u1>>>traffic>>>downlink","value":500}]}`))
+	rep1 := &protocol.TrafficReport{
+		Users: map[string]protocol.TrafficCounter{
+			"u1": {Up: 100},
+		},
+	}
+	rep2 := &protocol.TrafficReport{
+		Users: map[string]protocol.TrafficCounter{
+			"u1": {Up: 250, Down: 500},
+		},
+	}
 
 	buf.Add(rep1)
 	taken := buf.Take()

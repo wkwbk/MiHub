@@ -3,7 +3,9 @@ package webui
 import (
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -377,5 +379,69 @@ func TestWebUIMissingIndexPlaceholderAndDotfileBlocked(t *testing.T) {
 	cc := recRoot.Header().Get("Cache-Control")
 	if !strings.Contains(cc, "no-store") {
 		t.Fatalf("GET / Cache-Control = %q, want no-store", cc)
+	}
+}
+
+type failingGzOpenFS struct {
+	fstest.MapFS
+	failName string
+}
+
+type failingReadFile struct {
+	info fs.FileInfo
+}
+
+func (f failingReadFile) Stat() (fs.FileInfo, error) { return f.info, nil }
+func (f failingReadFile) Read([]byte) (int, error)   { return 0, errors.New("read failed") }
+func (f failingReadFile) Close() error               { return nil }
+
+func (f failingGzOpenFS) Open(name string) (fs.File, error) {
+	if name == f.failName {
+		info, err := fs.Stat(f.MapFS, name)
+		if err != nil {
+			return nil, err
+		}
+		return failingReadFile{info: info}, nil
+	}
+	return f.MapFS.Open(name)
+}
+
+func TestWebUIPrecompressedGzipReadFailureDoesNotLeakHeader(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	plainJS := "console.log('fallback-plain');\n"
+	sfs := failingGzOpenFS{
+		MapFS: fstest.MapFS{
+			"index.html":            {Data: []byte("<html><body>ok</body></html>"), ModTime: now},
+			"assets/js/app-123.js":  {Data: []byte(plainJS), ModTime: now},
+			"assets/js/app-123.js.gz": {Data: []byte("corrupt"), ModTime: now},
+		},
+		failName: "assets/js/app-123.js.gz",
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/assets/js/app-123.js", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	if served := servePrecompressedGzip(rec, req, sfs, "assets/js/app-123.js"); served {
+		t.Fatalf("expected servePrecompressedGzip to return false on read failure")
+	}
+	if ce := rec.Header().Get("Content-Encoding"); ce != "" {
+		t.Fatalf("expected empty Content-Encoding on precompressed read failure, got %q", ce)
+	}
+
+	// Full handler still falls back cleanly and serves compressed plainJS.
+	handler := NewHandler(sfs, "")
+	recFull := httptest.NewRecorder()
+	handler.ServeHTTP(recFull, req)
+	if recFull.Code != http.StatusOK {
+		t.Fatalf("expected 200 fallback, got %d", recFull.Code)
+	}
+	gr, err := gzip.NewReader(bytes.NewReader(recFull.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("expected valid gzip fallback body: %v", err)
+	}
+	got, err := io.ReadAll(gr)
+	_ = gr.Close()
+	if err != nil || string(got) != plainJS {
+		t.Fatalf("expected plain JS body %q, got %q (err=%v)", plainJS, string(got), err)
 	}
 }

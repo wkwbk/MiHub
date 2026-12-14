@@ -90,6 +90,7 @@ type MasterApp struct {
 	customLogger bool
 
 	mu             sync.Mutex
+	starting       bool
 	started        bool
 	shuttingDown   bool
 	restarting     bool
@@ -115,6 +116,8 @@ type MasterApp struct {
 	serveErrOnce   sync.Once
 	runCtx         context.Context
 	cancel         context.CancelFunc
+	httpBaseCtx    context.Context
+	httpBaseCancel context.CancelFunc
 	restartWG      sync.WaitGroup
 	bgWG           sync.WaitGroup
 }
@@ -144,42 +147,77 @@ func New(opts Options) *MasterApp {
 // Start opens SQLite, runs migrations, initializes services, binds ListenAddr, and begins serving.
 func (a *MasterApp) Start(ctx context.Context) error {
 	a.mu.Lock()
-	if a.started {
+	if a.started || a.starting {
 		a.mu.Unlock()
 		return fmt.Errorf("app already started")
 	}
+	a.starting = true
+	opts := a.opts
+	customLogger := a.customLogger
+	a.mu.Unlock()
 
-	isDesktop := strings.TrimSpace(a.opts.DesktopToken) != ""
-	envCert := strings.TrimSpace(a.opts.TLSCertFile)
-	envKey := strings.TrimSpace(a.opts.TLSKeyFile)
-	if !isDesktop && !a.opts.DisableTLS && (envCert == "") != (envKey == "") {
+	isDesktop := strings.TrimSpace(opts.DesktopToken) != ""
+	envCert := strings.TrimSpace(opts.TLSCertFile)
+	envKey := strings.TrimSpace(opts.TLSKeyFile)
+	if !isDesktop && !opts.DisableTLS && (envCert == "") != (envKey == "") {
+		a.mu.Lock()
+		a.starting = false
 		a.mu.Unlock()
 		return fmt.Errorf("both --tls-cert (MIHUB_TLS_CERT) and --tls-key (MIHUB_TLS_KEY) must be set together")
 	}
 
 	var (
-		logMgr          = a.opts.LogManager
-		ownedLogMgr     bool
-		effectiveLogger = a.opts.Logger
+		startSucceeded bool
+		logMgr         = opts.LogManager
+		ownedLogMgr    bool
+		database       *db.DB
+		master         *agent.MasterServer
+		baseLn         net.Listener
 	)
+	defer func() {
+		if startSucceeded {
+			return
+		}
+		if baseLn != nil {
+			_ = baseLn.Close()
+		}
+		if master != nil {
+			_ = master.Close()
+		}
+		if database != nil {
+			_ = database.Close()
+		}
+		if ownedLogMgr && logMgr != nil {
+			_ = logMgr.Close()
+		}
+		a.mu.Lock()
+		a.starting = false
+		if ownedLogMgr && a.logMgr == logMgr {
+			a.logMgr = nil
+			a.ownedLogMgr = false
+		}
+		a.mu.Unlock()
+	}()
+
+	effectiveLogger := opts.Logger
 	if logMgr == nil {
 		logCfg := logging.Config{
-			Level:         a.opts.LogLevel,
-			Format:        a.opts.LogFormat,
-			LogHTTPAll:    a.opts.LogHTTPAll,
-			MaxFileSizeMB: a.opts.LogMaxSizeMB,
-			MaxBackups:    a.opts.LogMaxBackups,
-			MaxAgeDays:    a.opts.LogMaxAgeDays,
+			Level:         opts.LogLevel,
+			Format:        opts.LogFormat,
+			LogHTTPAll:    opts.LogHTTPAll,
+			MaxFileSizeMB: opts.LogMaxSizeMB,
+			MaxBackups:    opts.LogMaxBackups,
+			MaxAgeDays:    opts.LogMaxAgeDays,
 		}
-		if a.customLogger && a.opts.Logger != nil {
-			logCfg.Output = a.opts.Logger.Writer()
+		if customLogger && opts.Logger != nil {
+			logCfg.Output = opts.Logger.Writer()
 			logCfg.DisableFile = true
 			logCfg.Format = "text"
 		} else {
 			logCfg.Output = os.Stderr
-			resolvedLogDir := strings.TrimSpace(a.opts.LogDir)
+			resolvedLogDir := strings.TrimSpace(opts.LogDir)
 			if resolvedLogDir == "" {
-				resolvedLogDir = filepath.Join(a.opts.DataDir, "logs")
+				resolvedLogDir = filepath.Join(opts.DataDir, "logs")
 			}
 			logCfg.Dir = resolvedLogDir
 			if isDesktop {
@@ -190,7 +228,6 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		}
 		createdMgr, logErr := logging.NewManager(logCfg)
 		if logErr != nil {
-			a.mu.Unlock()
 			return fmt.Errorf("init log manager: %w", logErr)
 		}
 		logMgr = createdMgr
@@ -199,26 +236,12 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	} else if effectiveLogger == nil {
 		effectiveLogger = logMgr.StdLogger()
 	}
-	a.logMgr = logMgr
-	a.ownedLogMgr = ownedLogMgr
-	a.opts.Logger = effectiveLogger
-	cleanupOwnedLog := true
-	defer func() {
-		if cleanupOwnedLog && ownedLogMgr && logMgr != nil {
-			_ = logMgr.Close()
-			a.mu.Lock()
-			if a.logMgr == logMgr {
-				a.logMgr = nil
-				a.ownedLogMgr = false
-			}
-			a.mu.Unlock()
-		}
-	}()
+	opts.Logger = effectiveLogger
 
-	dbPath := db.ResolvePath(a.opts.DataDir)
-	database, err := db.Open(ctx, dbPath)
+	dbPath := db.ResolvePath(opts.DataDir)
+	var err error
+	database, err = db.Open(ctx, dbPath)
 	if err != nil {
-		a.mu.Unlock()
 		return err
 	}
 
@@ -226,8 +249,6 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	cacheRepo := repo.NewCacheRepo(database)
 	dataRepo := repo.NewDataRepo(database)
 	if err := repo.MigrateLegacyNodeTransform(ctx, dataRepo, settingsRepo); err != nil {
-		_ = database.Close()
-		a.mu.Unlock()
 		return fmt.Errorf("migrate legacy nodeTransform: %w", err)
 	}
 	guestbookRepo := repo.NewGuestbookRepo(database)
@@ -239,29 +260,25 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	authSvc := auth.NewService(auth.ServiceOptions{
 		SettingsRepo:     settingsRepo,
 		CacheRepo:        cacheRepo,
-		EnvAdminPassword: a.opts.AdminPassword,
-		EnvCookieSecret:  a.opts.CookieSecret,
-		AuthMode:         string(a.opts.AuthMode),
-		DesktopToken:     a.opts.DesktopToken,
+		EnvAdminPassword: opts.AdminPassword,
+		EnvCookieSecret:  opts.CookieSecret,
+		AuthMode:         string(opts.AuthMode),
+		DesktopToken:     opts.DesktopToken,
 		TurnstileEnv: auth.TurnstileEnv{
-			SiteKey:               a.opts.TurnstileSiteKey,
-			SecretKey:             a.opts.TurnstileSecretKey,
-			DisableLoginTurnstile: a.opts.DisableLoginTurnstile,
+			SiteKey:               opts.TurnstileSiteKey,
+			SecretKey:             opts.TurnstileSecretKey,
+			DisableLoginTurnstile: opts.DisableLoginTurnstile,
 		},
-		DisableLogin2FA: a.opts.DisableLogin2FA,
+		DisableLogin2FA: opts.DisableLogin2FA,
 	})
 	if _, err := authSvc.EnsureCookieSecret(ctx); err != nil {
-		_ = database.Close()
-		a.mu.Unlock()
 		return fmt.Errorf("ensure cookie secret: %w", err)
 	}
 
-	effectiveWorkerToken := strings.TrimSpace(a.opts.WorkerToken)
+	effectiveWorkerToken := strings.TrimSpace(opts.WorkerToken)
 	if effectiveWorkerToken == "" {
 		wt, err := authSvc.EnsureWorkerToken(ctx)
 		if err != nil {
-			_ = database.Close()
-			a.mu.Unlock()
 			return fmt.Errorf("ensure worker token: %w", err)
 		}
 		effectiveWorkerToken = wt
@@ -269,29 +286,27 @@ func (a *MasterApp) Start(ctx context.Context) error {
 
 	if !authSvc.HasDesktopToken() {
 		if hasPw, err := authSvc.HasEffectivePassword(ctx); err == nil && !hasPw {
-			a.opts.Logger.Printf(`未检测到管理员密码，请先执行 "mihub-master init" 初始化，或设置 ADMIN_PASSWORD 环境变量`)
+			opts.Logger.Printf(`未检测到管理员密码，请先执行 "mihub-master init" 初始化，或设置 ADMIN_PASSWORD 环境变量`)
 		}
 	}
 
-	master, err := agent.NewMasterServerWithDB(
+	master, err = agent.NewMasterServerWithDB(
 		database,
 		effectiveWorkerToken,
-		a.opts.ProbeCoreBin,
-		a.opts.DataDir,
+		opts.ProbeCoreBin,
+		opts.DataDir,
 	)
 	if err != nil {
-		_ = database.Close()
-		a.mu.Unlock()
 		return fmt.Errorf("init master server: %w", err)
 	}
-	if strings.TrimSpace(a.opts.ProbeXrayBin) != "" {
-		master.SetProbeXrayBin(a.opts.ProbeXrayBin)
+	if strings.TrimSpace(opts.ProbeXrayBin) != "" {
+		master.SetProbeXrayBin(opts.ProbeXrayBin)
 	}
-	if strings.TrimSpace(a.opts.Repo) != "" {
-		master.SetRepoSlug(a.opts.Repo)
+	if strings.TrimSpace(opts.Repo) != "" {
+		master.SetRepoSlug(opts.Repo)
 	}
-	if strings.TrimSpace(a.opts.CertsDir) != "" {
-		master.SetCertsDir(a.opts.CertsDir)
+	if strings.TrimSpace(opts.CertsDir) != "" {
+		master.SetCertsDir(opts.CertsDir)
 	}
 
 	var (
@@ -301,13 +316,10 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		tlsEnabled      bool
 	)
 	switch {
-	case isDesktop || a.opts.DisableTLS:
+	case isDesktop || opts.DisableTLS:
 	case envCert != "" && envKey != "":
-		reloader, loadErr := NewCertReloader(envCert, envKey, a.opts.TLSReloadInterval, a.opts.Logger)
+		reloader, loadErr := NewCertReloader(envCert, envKey, opts.TLSReloadInterval, opts.Logger)
 		if loadErr != nil {
-			_ = master.Close()
-			_ = database.Close()
-			a.mu.Unlock()
 			return fmt.Errorf("load panel TLS certificate: %w", loadErr)
 		}
 		initialReloader = reloader
@@ -318,25 +330,16 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		var stored PanelTLSConfig
 		found, getErr := settingsRepo.GetJSON(ctx, repo.SettingsKeyPanelTLS, &stored)
 		if getErr != nil {
-			_ = master.Close()
-			_ = database.Close()
-			a.mu.Unlock()
 			return fmt.Errorf("read panel TLS settings: %w", getErr)
 		}
 		if found && stored.Enabled {
 			cFile := strings.TrimSpace(stored.CertFile)
 			kFile := strings.TrimSpace(stored.KeyFile)
 			if cFile == "" || kFile == "" {
-				_ = master.Close()
-				_ = database.Close()
-				a.mu.Unlock()
 				return fmt.Errorf("panel TLS is enabled in database but certificate/key paths are empty (recover with MIHUB_DISABLE_TLS=true or `mihub-master disable-tls`)")
 			}
-			reloader, loadErr := NewCertReloader(cFile, kFile, a.opts.TLSReloadInterval, a.opts.Logger)
+			reloader, loadErr := NewCertReloader(cFile, kFile, opts.TLSReloadInterval, opts.Logger)
 			if loadErr != nil {
-				_ = master.Close()
-				_ = database.Close()
-				a.mu.Unlock()
 				return fmt.Errorf("load persisted panel TLS certificate (recover with MIHUB_DISABLE_TLS=true or `mihub-master disable-tls`): %w", loadErr)
 			}
 			initialReloader = reloader
@@ -347,7 +350,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	}
 
 	outboundPolicy := netutil.OutboundPolicy{
-		AllowPrivate: a.opts.AllowPrivateFetch,
+		AllowPrivate: opts.AllowPrivateFetch,
 	}
 	master.SetOutboundPolicy(outboundPolicy)
 	master.SetOnNodesSynced(func(ctx context.Context) {
@@ -366,11 +369,11 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		AuditLogs:      auditLogRepo,
 		ErrorReports:   errorReportRepo,
 		Backup:         backupSvc,
-		Logger:         a.opts.Logger,
+		Logger:         opts.Logger,
 		OutboundPolicy: outboundPolicy,
 	})
 
-	webHandler := webui.NewHandler(a.opts.StaticFS, a.opts.DevProxyURL)
+	webHandler := webui.NewHandler(opts.StaticFS, opts.DevProxyURL)
 	router := api.NewRouter(api.RouterOptions{
 		Auth:           authSvc,
 		Settings:       settingsRepo,
@@ -386,35 +389,37 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		Master:         master,
 		System:         a,
 		WebUI:          webHandler,
-		StaticFS:       a.opts.StaticFS,
-		CORSOrigins:    a.opts.CORSOrigins,
-		DevProxyURL:    a.opts.DevProxyURL,
-		PublicURL:      a.opts.PublicURL,
-		CronSecret:     a.opts.CronSecret,
-		GitHubToken:    a.opts.GitHubToken,
-		Logger:         a.opts.Logger,
-		LogManager:     a.logMgr,
+		StaticFS:       opts.StaticFS,
+		CORSOrigins:    opts.CORSOrigins,
+		DevProxyURL:    opts.DevProxyURL,
+		PublicURL:      opts.PublicURL,
+		CronSecret:     opts.CronSecret,
+		GitHubToken:    opts.GitHubToken,
+		Logger:         opts.Logger,
+		LogManager:     logMgr,
 		OutboundPolicy: outboundPolicy,
 	})
 	cronScheduler.ConfigureHooks(
 		func(ctx context.Context, force bool, source string) (map[string]any, int) {
-			return router.RotateSubscriptionToken(ctx, a.opts.PublicURL, force, source)
+			return router.RotateSubscriptionToken(ctx, opts.PublicURL, force, source)
 		},
 		router.DispatchPanelNotification,
 	)
 	cronScheduler.ConfigureProbeHook(router.RunScheduledNodeProbe)
 
-	baseLn, err := net.Listen("tcp", a.opts.ListenAddr)
+	baseLn, err = net.Listen("tcp", opts.ListenAddr)
 	if err != nil {
-		_ = master.Close()
-		_ = database.Close()
-		a.mu.Unlock()
-		return fmt.Errorf("listen %s: %w", a.opts.ListenAddr, err)
+		return fmt.Errorf("listen %s: %w", opts.ListenAddr, err)
 	}
 
 	runCtx, cancel := context.WithCancel(context.Background())
+	httpBaseCtx, httpBaseCancel := context.WithCancel(context.Background())
 	pump := newAcceptPump(baseLn)
 
+	a.mu.Lock()
+	a.opts.Logger = effectiveLogger
+	a.logMgr = logMgr
+	a.ownedLogMgr = ownedLogMgr
 	a.database = database
 	a.settingsRepo = settingsRepo
 	a.master = master
@@ -426,6 +431,9 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	a.pump = pump
 	a.runCtx = runCtx
 	a.cancel = cancel
+	a.httpBaseCtx = httpBaseCtx
+	a.httpBaseCancel = httpBaseCancel
+	a.starting = false
 	a.started = true
 	a.shuttingDown = false
 	a.restarting = false
@@ -447,7 +455,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		defer a.bgWG.Done()
 		router.StartTelegramPolling(runCtx)
 	}()
-	cleanupOwnedLog = false
+	startSucceeded = true
 	a.mu.Unlock()
 
 	return nil
@@ -461,11 +469,14 @@ func (a *MasterApp) emitServeErr(err error) {
 
 func (a *MasterApp) startHTTPGenerationLocked(tlsCfg *tls.Config) {
 	gen := a.serverGen
-	runCtx := a.runCtx
+	baseCtx := a.httpBaseCtx
+	if baseCtx == nil {
+		baseCtx = a.runCtx
+	}
 	chanLn := a.pump.newListener(tlsCfg)
 	srv := &http.Server{
 		Handler:           a.router,
-		BaseContext:       func(net.Listener) context.Context { return runCtx },
+		BaseContext:       func(net.Listener) context.Context { return baseCtx },
 		ReadHeaderTimeout: 15 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		IdleTimeout:       120 * time.Second,
@@ -563,6 +574,7 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 	a.shuttingDown = true
 	a.started = false
 	cancel := a.cancel
+	httpBaseCancel := a.httpBaseCancel
 	pump := a.pump
 	srv := a.server
 	cronSched := a.cron
@@ -576,6 +588,26 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 		cancel()
 	}
 	a.restartWG.Wait()
+	if router != nil {
+		router.StopStreams()
+	}
+	if master != nil {
+		master.StopPanelEvents()
+	}
+	if srv != nil {
+		srv.SetKeepAlivesEnabled(false)
+		if err := srv.Shutdown(ctx); err != nil {
+			errs = append(errs, fmt.Sprintf("http shutdown: %v", err))
+			_ = srv.Close()
+		}
+	}
+	if httpBaseCancel != nil {
+		httpBaseCancel()
+	}
+	if pump != nil {
+		pump.Stop()
+	}
+	a.emitServeErr(nil)
 	if cronSched != nil {
 		cronDone := make(chan struct{})
 		go func() {
@@ -588,17 +620,6 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 			errs = append(errs, fmt.Sprintf("cron stop: %v", ctx.Err()))
 		}
 	}
-	if srv != nil {
-		srv.SetKeepAlivesEnabled(false)
-		if err := srv.Shutdown(ctx); err != nil {
-			errs = append(errs, fmt.Sprintf("http shutdown: %v", err))
-			_ = srv.Close()
-		}
-	}
-	if pump != nil {
-		pump.Stop()
-	}
-	a.emitServeErr(nil)
 	if router != nil {
 		router.Shutdown(ctx)
 	}

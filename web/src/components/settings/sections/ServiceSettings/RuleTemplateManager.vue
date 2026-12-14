@@ -76,6 +76,7 @@ const blankTemplate = (type: 'ini' | 'yaml' = 'ini'): RuleTemplateItem => ({
 });
 
 const localTemplates = ref<RuleTemplateItem[]>([]);
+const savedTemplatesSnapshot = ref('[]');
 const selectedId = ref('');
 const selectedIndex = ref(-1);
 const isSaving = ref(false);
@@ -129,8 +130,13 @@ function selectTemplateAt(index: number) {
   }
 }
 
-function syncFromStore() {
+function syncFromStore(force = false) {
+  const isDirty = JSON.stringify(localTemplates.value) !== savedTemplatesSnapshot.value;
+  if (!force && isDirty) {
+    return;
+  }
   localTemplates.value = cloneTemplates(dataStore.ruleTemplates);
+  savedTemplatesSnapshot.value = JSON.stringify(localTemplates.value);
   if (!localTemplates.value.length) {
     selectTemplateAt(-1);
     return;
@@ -139,7 +145,13 @@ function syncFromStore() {
   selectTemplateAt(matchedIdx >= 0 ? matchedIdx : 0);
 }
 
-watch(() => dataStore.ruleTemplates, syncFromStore, { immediate: true, deep: true });
+watch(
+  () => dataStore.ruleTemplates,
+  () => {
+    syncFromStore(false);
+  },
+  { immediate: true, deep: true },
+);
 
 function createTemplate() {
   const now = Date.now().toString(36);
@@ -180,7 +192,7 @@ async function refreshTemplates() {
   isLoading.value = true;
   try {
     await dataStore.fetchRuleTemplates({ force: true });
-    syncFromStore();
+    syncFromStore(true);
   } finally {
     isLoading.value = false;
   }
@@ -191,6 +203,7 @@ async function saveTemplates() {
   try {
     const saved = await dataStore.saveRuleTemplates(localTemplates.value);
     localTemplates.value = cloneTemplates(saved);
+    savedTemplatesSnapshot.value = JSON.stringify(localTemplates.value);
     const matchedIdx = localTemplates.value.findIndex((item) => item.id === selectedId.value);
     selectTemplateAt(matchedIdx >= 0 ? matchedIdx : localTemplates.value.length ? 0 : -1);
     const active = selectedTemplate.value && selectedTemplate.value.enabled !== false ? selectedTemplate.value : null;

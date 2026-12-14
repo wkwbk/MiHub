@@ -740,9 +740,6 @@ func SortShadowrocketNodeList(nodeList string, preferredKeys []string, compactNa
 	if len(nonEmpty) == 0 {
 		return ""
 	}
-	f := false
-	parsedIRs := core.ParseURLsToNodeIRs(nonEmpty, core.BatchParseOptions{AddFlagEmoji: &f})
-
 	ranks := make(map[string]int, len(preferredKeys))
 	for i, k := range preferredKeys {
 		ranks[k] = i
@@ -755,10 +752,8 @@ func SortShadowrocketNodeList(nodeList string, preferredKeys []string, compactNa
 	}
 	entries := make([]entry, len(nonEmpty))
 	for i, l := range nonEmpty {
-		var ir *core.NodeIR
-		if i < len(parsedIRs) && parsedIRs[i] != nil {
-			ir = parsedIRs[i]
-		} else {
+		ir := core.ParseURLToNodeIR(l, core.ParseNodeIROptions{ExtractMetadata: true})
+		if ir == nil || (!core.IsVirtualInfoNode(ir) && core.IsLocalProxyEndpoint(ir)) {
 			ir = &core.NodeIR{Name: "", Protocol: "unknown"}
 		}
 		r, reg := shadowrocketRankAndRegion(ir, ranks, len(preferredKeys))

@@ -163,7 +163,7 @@ func extractAndStripInboundClients(doc map[string]any) ([]inboundMeta, map[strin
 	return metas, clientsByTag, true
 }
 
-func (s *XraySupervisor) applyHotDiffLocked(binPath string, ops []XrayClientDiffOp) error {
+func (s *XraySupervisor) applyHotDiff(binPath string, ops []XrayClientDiffOp) error {
 	if s.hotDiffFn != nil {
 		return s.hotDiffFn(binPath, s.xrayAPI, ops)
 	}

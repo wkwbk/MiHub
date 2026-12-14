@@ -542,43 +542,43 @@ func (s *Service) checkTelegramRateLimit(ctx context.Context, userID string, tgC
 	}
 
 	nowMs := time.Now().UnixMilli()
-	readCounter := func(key string) (int, int64) {
-		entry, found, err := s.cache.GetEntry(ctx, key)
-		if err != nil || !found || entry == nil {
-			return 0, 0
-		}
-		var m map[string]any
-		if jsonErr := json.Unmarshal([]byte(entry.RawValue), &m); jsonErr != nil {
-			return 0, 0
-		}
-		exp, _ := repo.ToInt64(m["expiresAt"])
-		if exp <= nowMs {
-			return 0, 0
-		}
-		cnt, _ := repo.ToInt64(m["count"])
-		return int(cnt), exp
-	}
-
 	minKey := "tg_push_rate:" + userID + ":min"
 	dayKey := "tg_push_rate:" + userID + ":day"
-	minCnt, minExp := readCounter(minKey)
-	dayCnt, dayExp := readCounter(dayKey)
 
-	if minCnt >= maxPerMin {
+	bumpAtomic := func(key string, limit int, windowMs int64) (bool, error) {
+		allowed := true
+		err := s.cache.UpdateJSONAtomic(ctx, key, func(raw []byte, found bool) (any, *int64, bool, error) {
+			var cnt int
+			var exp int64
+			if found && len(raw) > 0 {
+				var m map[string]any
+				if jsonErr := json.Unmarshal(raw, &m); jsonErr == nil && m != nil {
+					if e, ok := repo.ToInt64(m["expiresAt"]); ok && e > nowMs {
+						exp = e
+						if c, ok := repo.ToInt64(m["count"]); ok && c > 0 {
+							cnt = int(c)
+						}
+					}
+				}
+			}
+			if cnt >= limit {
+				allowed = false
+				return nil, nil, false, nil
+			}
+			if exp <= nowMs {
+				exp = nowMs + windowMs
+			}
+			return map[string]any{"count": cnt + 1, "expiresAt": exp}, &exp, true, nil
+		})
+		return allowed, err
+	}
+
+	if ok, _ := bumpAtomic(minKey, maxPerMin, 60_000); !ok {
 		return false, fmt.Sprintf("操作过快，请1分钟后再试（%d/分钟）", maxPerMin)
 	}
-	if dayCnt >= maxPerDay {
+	if ok, _ := bumpAtomic(dayKey, maxPerDay, 86_400_000); !ok {
 		return false, fmt.Sprintf("今日配额已用完（%d/天）", maxPerDay)
 	}
-
-	if minExp <= nowMs {
-		minExp = nowMs + 60_000
-	}
-	if dayExp <= nowMs {
-		dayExp = nowMs + 86_400_000
-	}
-	_ = s.cache.PutJSON(ctx, minKey, map[string]any{"count": minCnt + 1, "expiresAt": minExp}, &minExp)
-	_ = s.cache.PutJSON(ctx, dayKey, map[string]any{"count": dayCnt + 1, "expiresAt": dayExp}, &dayExp)
 	return true, ""
 }
 

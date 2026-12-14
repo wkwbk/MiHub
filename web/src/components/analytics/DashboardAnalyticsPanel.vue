@@ -33,7 +33,7 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { formatRejectReason } from '@/utils/access-log-format.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
-import { countryCodeToFlag, getCountryDisplayName } from '@/utils/world-map.js';
+import { countryCodeToFlag, getCountryDisplayName } from '@/utils/country-flag.js';
 
 const { t, locale } = useI18n();
 const route = useRoute();

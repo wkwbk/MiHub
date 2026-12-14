@@ -10,6 +10,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/stats"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"log"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -354,7 +355,11 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 				if targetEmail != "" {
 					w.onlineIPsMu.Lock()
 					if w.latestOnlineIPs != nil {
-						delete(w.latestOnlineIPs, targetEmail)
+						if _, exists := w.latestOnlineIPs[targetEmail]; exists {
+							next := maps.Clone(w.latestOnlineIPs)
+							delete(next, targetEmail)
+							w.latestOnlineIPs = next
+						}
 					}
 					w.onlineIPsMu.Unlock()
 				}

@@ -39,7 +39,6 @@ import {
   type PublicReleasesMap,
 } from '@/core/domain/public-release.js';
 import { getProfileLinkId } from '@/core/domain/profile-link.js';
-import { parseCustomPageSource } from '@/utils/custom-page-source.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { renderQrCodeToCanvas, sanitizeQrFilename } from '@/utils/qrcode.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
@@ -120,9 +119,6 @@ const heroConfig = computed<Partial<HeroConfig>>(
 );
 const guestbookConfig = computed<Partial<GuestbookConfig>>(() => config.value.guestbook || {});
 const customPageConfig = computed<Partial<CustomPageConfig>>(() => config.value.customPage || {});
-const parsedCustomPageSource = computed(() =>
-  parseCustomPageSource(customPageConfig.value.content || '', customPageConfig.value.css || ''),
-);
 const isInitialLoading = computed(
   () =>
     loading.value && !error.value && publicProfiles.value.length === 0 && Object.keys(config.value || {}).length === 0,
@@ -145,15 +141,26 @@ const ensureDescriptionMeta = () => {
   return el;
 };
 
-const applyCustomPageDocumentMeta = () => {
-  if (typeof document === 'undefined') return;
-  if (customPageConfig.value.enabled !== true) return;
+let customPageMetaSyncSeq = 0;
 
-  const parsed = parsedCustomPageSource.value;
+const syncCustomPageDocumentMeta = async () => {
+  const seq = ++customPageMetaSyncSeq;
+  if (typeof document === 'undefined') return;
+  if (customPageConfig.value.enabled !== true) {
+    restoreCustomPageDocumentMeta();
+    return;
+  }
+
+  const content = customPageConfig.value.content || '';
+  const css = customPageConfig.value.css || '';
+  const { parseCustomPageSource } = await import('@/utils/custom-page-source.js');
+  if (seq !== customPageMetaSyncSeq || customPageConfig.value.enabled !== true) {
+    return;
+  }
+  const parsed = parseCustomPageSource(content, css);
   if (parsed.title) {
     document.title = parsed.title;
   }
-
   if (parsed.description) {
     const meta = ensureDescriptionMeta();
     meta?.setAttribute('content', parsed.description);
@@ -446,13 +453,9 @@ onMounted(() => {
 });
 
 watch(
-  () => [customPageConfig.value.enabled, parsedCustomPageSource.value.title, parsedCustomPageSource.value.description],
+  () => [customPageConfig.value.enabled, customPageConfig.value.content, customPageConfig.value.css],
   () => {
-    if (customPageConfig.value.enabled === true) {
-      applyCustomPageDocumentMeta();
-    } else {
-      restoreCustomPageDocumentMeta();
-    }
+    void syncCustomPageDocumentMeta();
   },
   { immediate: true },
 );

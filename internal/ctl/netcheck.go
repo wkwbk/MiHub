@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
@@ -81,7 +80,7 @@ func ValidateHTTPSPort(portStr string) (int, error) {
 
 // DetectPublicIPv4 probes external echo endpoints over IPv4 to discover the server's public IPv4.
 func (a *App) DetectPublicIPv4(ctx context.Context) (string, error) {
-	return geoip.DetectPublicIPv4(ctx)
+	return netutil.DetectPublicIPv4(ctx)
 }
 
 func isLocalPortAvailable(port int) bool {

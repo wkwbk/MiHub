@@ -71,7 +71,7 @@ func TestReadAndWriteJSONHelpers(t *testing.T) {
 		t.Fatalf("unexpected WriteStandardError payload: %+v", payload)
 	}
 
-	// WriteFailMessage and WriteFailError emit both error and message consistently.
+	// WriteFailMessage emits both error and message consistently.
 	rec = httptest.NewRecorder()
 	WriteFailMessage(rec, http.StatusConflict, "conflict")
 	var failPayload map[string]any

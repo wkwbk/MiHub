@@ -95,33 +95,38 @@ func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 			if ops, canHot := ComputeXrayClientDiff(string(oldBytes), configJSON); canHot {
 				s.mu.Lock()
 				binPath, binErr := s.resolveBinaryLocked(b)
+				s.mu.Unlock()
 				if binErr == nil {
 					if len(ops) == 0 {
-						if wErr := releaseutil.AtomicWriteFile(s.configPath, []byte(configJSON), 0o600); wErr == nil {
-							_ = copyFileAtomic(s.configPath, s.lastGoodPath(), 0o600)
-						}
-						s.lastError = ""
-						s.mu.Unlock()
-						return nil
-					}
-					if diffErr := s.applyHotDiffLocked(binPath, ops); diffErr == nil {
 						if wErr := releaseutil.AtomicWriteFile(s.configPath, []byte(configJSON), 0o600); wErr != nil {
+							s.mu.Lock()
 							s.lastError = wErr.Error()
 							s.mu.Unlock()
 							return wErr
 						}
 						_ = copyFileAtomic(s.configPath, s.lastGoodPath(), 0o600)
+						s.mu.Lock()
+						s.lastError = ""
+						s.mu.Unlock()
+						return nil
+					}
+					if diffErr := s.applyHotDiff(binPath, ops); diffErr == nil {
+						if wErr := releaseutil.AtomicWriteFile(s.configPath, []byte(configJSON), 0o600); wErr != nil {
+							s.mu.Lock()
+							s.lastError = wErr.Error()
+							s.mu.Unlock()
+							return wErr
+						}
+						_ = copyFileAtomic(s.configPath, s.lastGoodPath(), 0o600)
+						s.mu.Lock()
 						s.lastError = ""
 						s.mu.Unlock()
 						msg := fmt.Sprintf("hot-updated %d client change(s) without restarting xray-core", len(ops))
 						logWorkerLine(s.logs, "[worker] "+msg)
 						return nil
 					} else {
-						s.mu.Unlock()
 						appendLogLine(s.logs, fmt.Sprintf("[worker] xray hot-diff fallback to full reload: %v", diffErr))
 					}
-				} else {
-					s.mu.Unlock()
 				}
 			}
 		}

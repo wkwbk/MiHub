@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/wkwbk/MiHub/internal/agent/certmgr"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
@@ -20,7 +21,20 @@ func testRegisterWorker(t *testing.T, srv *MasterServer, req protocol.WorkerRegi
 	return ver
 }
 
-func testWorkerHeartbeatSnapshot(t *testing.T, srv *MasterServer, req protocol.WorkerHeartbeatRequest) protocol.WorkerHeartbeatResponse {
+type testHeartbeatSnapshot struct {
+	OK            bool
+	ConfigVersion int64
+	NeedsUpdate   bool
+	XrayConfig    string
+	SingboxConfig string
+	PortHopping   []protocol.PortHopRule
+	SniMux        []protocol.SniMuxConfig
+	Commands      []protocol.WorkerCommand
+	WantLogs      bool
+	LogsLimit     int
+}
+
+func testWorkerHeartbeatSnapshot(t *testing.T, srv *MasterServer, req protocol.WorkerHeartbeatRequest) testHeartbeatSnapshot {
 	t.Helper()
 	if err := srv.processWorkerTelemetry(&req); err != nil {
 		t.Fatalf("processWorkerTelemetry(%s) failed: %v", req.ID, err)
@@ -30,7 +44,13 @@ func testWorkerHeartbeatSnapshot(t *testing.T, srv *MasterServer, req protocol.W
 	nowMs := now.UnixMilli()
 
 	srv.mu.Lock()
-	snap, cmds, pendingCertDomains, certMgr := srv.buildWorkerHeartbeatSnapshotNoCertIOLocked(req.ID, req.AppliedVersion, now)
+	snap := srv.buildWorkerHeartbeatSnapshotNoCertIOLocked(req.ID, req.AppliedVersion, now)
+	var cmds []protocol.WorkerCommand
+	var pendingCertDomains []string
+	var certMgr *certmgr.Manager
+	if !snap.needsUpdate {
+		cmds, pendingCertDomains, certMgr, _ = srv.takeWorkerCommandsAndPendingCertsLocked(req.ID)
+	}
 	wantLogs := srv.workerLogsWantedUntil != nil && now.Before(srv.workerLogsWantedUntil[req.ID])
 	srv.mu.Unlock()
 	cmds = hydratePendingCertCommands(req.ID, certMgr, cmds, pendingCertDomains)
@@ -54,7 +74,7 @@ func testWorkerHeartbeatSnapshot(t *testing.T, srv *MasterServer, req protocol.W
 		logsLimit = maxWorkerLogLines
 	}
 
-	return protocol.WorkerHeartbeatResponse{
+	return testHeartbeatSnapshot{
 		OK:            true,
 		ConfigVersion: snap.desiredVer,
 		NeedsUpdate:   snap.needsUpdate,

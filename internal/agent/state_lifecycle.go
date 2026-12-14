@@ -309,6 +309,7 @@ func (s *MasterServer) StartWatchers(ctx context.Context) {
 func (s *MasterServer) Close() error {
 	var closeErr error
 	s.closeOnce.Do(func() {
+		s.StopPanelEvents()
 		s.mu.Lock()
 		s.closed = true
 		sessCancel := s.sessionCancel

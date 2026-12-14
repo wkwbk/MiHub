@@ -278,3 +278,20 @@ func TestCaddyVersionSupportsShortlived(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigureCaddyCustomCertRejectsInjectionHostWithColon(t *testing.T) {
+	tmp := t.TempDir()
+	certFile := filepath.Join(tmp, "cert.pem")
+	keyFile := filepath.Join(tmp, "key.pem")
+	if err := os.WriteFile(certFile, []byte("CERT"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyFile, []byte("KEY"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app := &App{}
+	err := app.ConfigureCaddyCustomCert("evil:host\n{\n  respond 200\n}", "443", certFile, keyFile, "127.0.0.1:18080", "/panel")
+	if err == nil {
+		t.Fatal("expected Caddyfile injection host containing ':' and newline to be rejected")
+	}
+}

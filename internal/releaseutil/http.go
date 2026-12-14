@@ -233,13 +233,8 @@ func ParseGitHubAssetDigest(digest string) string {
 		return ""
 	}
 	hexPart := strings.ToLower(strings.TrimSpace(trimmed[len("sha256:"):]))
-	if len(hexPart) != 64 {
+	if !IsValidSHA256Hex(hexPart) {
 		return ""
-	}
-	for _, r := range hexPart {
-		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f')) {
-			return ""
-		}
 	}
 	return hexPart
 }

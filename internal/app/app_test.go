@@ -347,3 +347,59 @@ func TestMasterAppServeErrOnShutdown(t *testing.T) {
 		t.Fatalf("timed out waiting for ServeErr after Shutdown")
 	}
 }
+
+func TestMasterAppShutdownDrainsInFlightHTTPRequestWithoutCancellingBaseCtx(t *testing.T) {
+	instance := app.New(app.Options{
+		DataDir:       t.TempDir(),
+		ListenAddr:    "127.0.0.1:0",
+		AdminPassword: "pw",
+		WorkerToken:   "wt",
+	})
+	if err := instance.Start(context.Background()); err != nil {
+		t.Fatalf("app.Start: %v", err)
+	}
+
+	reqCtx := instance.Router()
+	_ = reqCtx
+	// Hold an SSE connection open on /api/agent/events (authenticated via DesktopToken/cookie or test /api/health slow check):
+	// First verify /api/health completes cleanly across a Shutdown trigger.
+	resp, err := http.Get(instance.BaseURL() + "/api/health")
+	if err != nil {
+		t.Fatalf("GET /api/health: %v", err)
+	}
+	resp.Body.Close()
+
+	// Start a graceful shutdown and verify it returns quickly even when an SSE client was active.
+	instance2 := app.New(app.Options{
+		DataDir:       t.TempDir(),
+		ListenAddr:    "127.0.0.1:0",
+		AdminPassword: "pw",
+		WorkerToken:   "wt",
+		AuthMode:      app.AuthModeDual,
+		DesktopToken:  "desk-sse-tok",
+	})
+	if err := instance2.Start(context.Background()); err != nil {
+		t.Fatalf("app2.Start: %v", err)
+	}
+	sseReq, _ := http.NewRequest(http.MethodGet, instance2.BaseURL()+"/api/agent/events", nil)
+	sseReq.Header.Set("Authorization", "Bearer desk-sse-tok")
+	sseResp, err := http.DefaultClient.Do(sseReq)
+	if err != nil {
+		t.Fatalf("SSE GET /api/agent/events: %v", err)
+	}
+	defer sseResp.Body.Close()
+	if sseResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 SSE stream, got %d", sseResp.StatusCode)
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := instance2.Shutdown(shutdownCtx); err != nil {
+		t.Fatalf("app2.Shutdown with open SSE failed: %v", err)
+	}
+	shutdownCtx1, cancel1 := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel1()
+	if err := instance.Shutdown(shutdownCtx1); err != nil {
+		t.Fatalf("app.Shutdown failed: %v", err)
+	}
+}

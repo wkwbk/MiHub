@@ -79,58 +79,115 @@ func buildVisitorHash(tsMs int64, clientIP, ua string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-func (rt *Router) startAnalyticsCollector() {
-	rt.analyticsOnce.Do(func() {
-		rt.analyticsEventsCh = make(chan repo.AnalyticsEvent, 512)
-		rt.analyticsFlushCh = make(chan chan struct{}, 8)
-		go func() {
-			ticker := time.NewTicker(250 * time.Millisecond)
-			defer ticker.Stop()
-			batch := make([]repo.AnalyticsEvent, 0, 32)
-			flush := func() {
-				if len(batch) == 0 || rt.analytics == nil {
-					batch = batch[:0]
-					return
-				}
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				_ = rt.analytics.InsertBatch(ctx, batch)
-				cancel()
+func (rt *Router) ensureAnalyticsCollectorLocked() bool {
+	if rt.analyticsStopped {
+		return false
+	}
+	if rt.analyticsStarted {
+		return true
+	}
+	rt.analyticsStarted = true
+	eventsCh := make(chan repo.AnalyticsEvent, 512)
+	flushCh := make(chan chan struct{}, 8)
+	stopCh := make(chan struct{})
+	doneCh := make(chan struct{})
+	rt.analyticsEventsCh = eventsCh
+	rt.analyticsFlushCh = flushCh
+	rt.analyticsStopCh = stopCh
+	rt.analyticsDoneCh = doneCh
+
+	go func() {
+		defer close(doneCh)
+		ticker := time.NewTicker(250 * time.Millisecond)
+		defer ticker.Stop()
+		batch := make([]repo.AnalyticsEvent, 0, 32)
+		flush := func() {
+			if len(batch) == 0 || rt.analytics == nil {
 				batch = batch[:0]
+				return
 			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			_ = rt.analytics.InsertBatch(ctx, batch)
+			cancel()
+			batch = batch[:0]
+		}
+		drainAndFlush := func() {
 			for {
 				select {
-				case ev := <-rt.analyticsEventsCh:
+				case ev := <-eventsCh:
 					batch = append(batch, ev)
-					if len(batch) >= 32 {
-						flush()
-					}
-				case <-ticker.C:
+				default:
 					flush()
-				case done := <-rt.analyticsFlushCh:
-					for {
-						select {
-						case ev := <-rt.analyticsEventsCh:
-							batch = append(batch, ev)
-						default:
-							goto flushed
-						}
-					}
-				flushed:
-					flush()
-					close(done)
+					return
 				}
 			}
-		}()
-	})
+		}
+		for {
+			select {
+			case ev := <-eventsCh:
+				batch = append(batch, ev)
+				if len(batch) >= 32 {
+					flush()
+				}
+			case <-ticker.C:
+				flush()
+			case done := <-flushCh:
+				drainAndFlush()
+				close(done)
+			case <-stopCh:
+				drainAndFlush()
+				return
+			}
+		}
+	}()
+	return true
+}
+
+func (rt *Router) stopAnalyticsCollector(ctx context.Context) {
+	if rt == nil {
+		return
+	}
+	rt.analyticsMu.Lock()
+	if rt.analyticsStopped {
+		doneCh := rt.analyticsDoneCh
+		rt.analyticsMu.Unlock()
+		if doneCh != nil {
+			select {
+			case <-doneCh:
+			case <-ctx.Done():
+			}
+		}
+		return
+	}
+	rt.analyticsStopped = true
+	started := rt.analyticsStarted
+	stopCh := rt.analyticsStopCh
+	doneCh := rt.analyticsDoneCh
+	rt.analyticsMu.Unlock()
+
+	if !started || stopCh == nil || doneCh == nil {
+		return
+	}
+	close(stopCh)
+	select {
+	case <-doneCh:
+	case <-ctx.Done():
+	}
 }
 
 func (rt *Router) submitAnalyticsEvent(ev repo.AnalyticsEvent) {
 	if rt == nil || rt.analytics == nil {
 		return
 	}
-	rt.startAnalyticsCollector()
+	rt.analyticsMu.Lock()
+	ok := rt.ensureAnalyticsCollectorLocked()
+	eventsCh := rt.analyticsEventsCh
+	rt.analyticsMu.Unlock()
+	if !ok || eventsCh == nil {
+		return
+	}
 	select {
-	case rt.analyticsEventsCh <- ev:
+	case eventsCh <- ev:
 	default:
 	}
 }
@@ -140,15 +197,28 @@ func (rt *Router) FlushAnalytics(ctx context.Context) {
 	if rt == nil || rt.analytics == nil {
 		return
 	}
-	rt.startAnalyticsCollector()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	rt.analyticsMu.Lock()
+	started := rt.analyticsStarted && !rt.analyticsStopped
+	flushCh := rt.analyticsFlushCh
+	doneCh := rt.analyticsDoneCh
+	rt.analyticsMu.Unlock()
+	if !started || flushCh == nil {
+		return
+	}
 	done := make(chan struct{})
 	select {
-	case rt.analyticsFlushCh <- done:
+	case flushCh <- done:
+	case <-doneCh:
+		return
 	case <-ctx.Done():
 		return
 	}
 	select {
 	case <-done:
+	case <-doneCh:
 	case <-ctx.Done():
 	}
 }

@@ -400,6 +400,6 @@ func RenderEgernFromTemplateModel(model *UnifiedTemplateModel, opts BuiltinGener
 			OrderedKV{"interval", iv},
 		))
 	}
-	y, _ := MarshalYAML(cfg, YAMLMarshalOpts{ForceQuotes: true, DoubleQuote: true})
+	y, _ := MarshalYAML(cfg, YAMLMarshalOpts{ForceQuotes: true})
 	return y
 }

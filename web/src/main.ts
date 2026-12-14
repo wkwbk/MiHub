@@ -1,8 +1,6 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import { VueQueryPlugin } from '@tanstack/vue-query';
-import { polyfillCountryFlagEmojis } from 'country-flag-emoji-polyfill';
-import twemojiCountryFlagsFontUrl from 'country-flag-emoji-polyfill/dist/TwemojiCountryFlags.woff2';
 import '@/assets/main.css';
 import App from '@/App.vue';
 import router from '@/router';
@@ -19,7 +17,12 @@ import { readSessionPreference, writeSessionPreference } from '@/utils/session-p
 
 // 全局错误处理
 if (typeof window !== 'undefined') {
-  polyfillCountryFlagEmojis('Twemoji Country Flags', twemojiCountryFlagsFontUrl);
+  void Promise.all([
+    import('country-flag-emoji-polyfill'),
+    import('country-flag-emoji-polyfill/dist/TwemojiCountryFlags.woff2'),
+  ]).then(([{ polyfillCountryFlagEmojis }, { default: twemojiCountryFlagsFontUrl }]) => {
+    polyfillCountryFlagEmojis('Twemoji Country Flags', twemojiCountryFlagsFontUrl);
+  });
   // 处理未捕获的Promise拒绝
   window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
     const reason = event.reason as { message?: unknown } | null | undefined;

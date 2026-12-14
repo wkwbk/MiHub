@@ -105,9 +105,15 @@ type Router struct {
 	asyncCancel       context.CancelFunc
 	asyncWG           sync.WaitGroup
 	asyncTasks        chan func(context.Context)
-	analyticsOnce     sync.Once
+	analyticsMu       sync.Mutex
+	analyticsStarted  bool
+	analyticsStopped  bool
+	analyticsStopCh   chan struct{}
+	analyticsDoneCh   chan struct{}
 	analyticsEventsCh chan repo.AnalyticsEvent
 	analyticsFlushCh  chan chan struct{}
+	streamStopOnce    sync.Once
+	streamStopCh      chan struct{}
 	handler           http.Handler
 }
 
@@ -201,6 +207,19 @@ func (rt *Router) Shutdown(ctx context.Context) {
 		}
 		<-done
 	}
+	rt.stopAnalyticsCollector(ctx)
+}
+
+// StopStreams closes active SSE stream loops so graceful HTTP server shutdown can drain immediately.
+func (rt *Router) StopStreams() {
+	if rt == nil {
+		return
+	}
+	rt.streamStopOnce.Do(func() {
+		if rt.streamStopCh != nil {
+			close(rt.streamStopCh)
+		}
+	})
 }
 
 func (rt *Router) getOutboundPolicy() netutil.OutboundPolicy {
@@ -290,7 +309,8 @@ func NewRouter(opts RouterOptions) *Router {
 		accessLogLimiter:  newAccessLogLightLimiter(),
 		blockedLogLimiter: newBlockedAccessLogLimiter(),
 		probe:             newProbeService(opts.Cache, opts.OutboundPolicy),
-		outboundPolicy:   opts.OutboundPolicy,
+		outboundPolicy:    opts.OutboundPolicy,
+		streamStopCh:      make(chan struct{}),
 	}
 	rt.telegram = telegram.NewService(telegram.Deps{
 		Settings:                opts.Settings,

@@ -75,14 +75,6 @@ type SystemControl interface {
 	ScheduleServerRestart(ctx context.Context) (ServerRestartResult, error)
 }
 
-func writeSystemFail(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]any{
-		"success": false,
-		"message": msg,
-		"error":   msg,
-	})
-}
-
 func (rt *Router) writeSystemControlErr(w http.ResponseWriter, op string, err error) {
 	var scErr *SystemControlError
 	if errors.As(err, &scErr) {
@@ -90,11 +82,11 @@ func (rt *Router) writeSystemControlErr(w http.ResponseWriter, op string, err er
 		if status < 400 || status > 599 {
 			status = http.StatusBadRequest
 		}
-		writeSystemFail(w, status, scErr.Message)
+		writeFailMessage(w, status, scErr.Message)
 		return
 	}
 	rt.logInternalError(op, err)
-	writeSystemFail(w, http.StatusInternalServerError, "系统操作失败，请检查服务日志")
+	writeFailMessage(w, http.StatusInternalServerError, "系统操作失败，请检查服务日志")
 }
 
 func decodeSystemJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
@@ -103,10 +95,10 @@ func decodeSystemJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	if err := json.NewDecoder(reader).Decode(dst); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
-			writeSystemFail(w, http.StatusRequestEntityTooLarge, "Request body too large")
+			writeFailMessage(w, http.StatusRequestEntityTooLarge, "Request body too large")
 			return false
 		}
-		writeSystemFail(w, http.StatusBadRequest, "请求数据格式错误")
+		writeFailMessage(w, http.StatusBadRequest, "请求数据格式错误")
 		return false
 	}
 	return true
@@ -114,7 +106,7 @@ func decodeSystemJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 func (rt *Router) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		writeSystemFail(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -149,7 +141,7 @@ func (rt *Router) resolvePanelTLSPaths(req panelTLSRequest) (string, string, int
 
 func (rt *Router) handleSystemTLS(w http.ResponseWriter, r *http.Request) {
 	if rt.system == nil {
-		writeSystemFail(w, http.StatusServiceUnavailable, "System control is unavailable")
+		writeFailMessage(w, http.StatusServiceUnavailable, "System control is unavailable")
 		return
 	}
 	switch r.Method {
@@ -174,7 +166,7 @@ func (rt *Router) handleSystemTLS(w http.ResponseWriter, r *http.Request) {
 		}
 		certFile, keyFile, code, errMsg := rt.resolvePanelTLSPaths(req)
 		if errMsg != "" {
-			writeSystemFail(w, code, errMsg)
+			writeFailMessage(w, code, errMsg)
 			return
 		}
 		res, err := rt.system.SavePanelTLS(
@@ -199,17 +191,17 @@ func (rt *Router) handleSystemTLS(w http.ResponseWriter, r *http.Request) {
 			"tls":                res.Status,
 		})
 	default:
-		writeSystemFail(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	}
 }
 
 func (rt *Router) handleSystemTLSTest(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeSystemFail(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return
 	}
 	if rt.system == nil {
-		writeSystemFail(w, http.StatusServiceUnavailable, "System control is unavailable")
+		writeFailMessage(w, http.StatusServiceUnavailable, "System control is unavailable")
 		return
 	}
 	var req panelTLSRequest
@@ -218,7 +210,7 @@ func (rt *Router) handleSystemTLSTest(w http.ResponseWriter, r *http.Request) {
 	}
 	certFile, keyFile, code, errMsg := rt.resolvePanelTLSPaths(req)
 	if errMsg != "" {
-		writeSystemFail(w, code, errMsg)
+		writeFailMessage(w, code, errMsg)
 		return
 	}
 	info, err := rt.system.TestPanelTLS(certFile, keyFile)
@@ -234,11 +226,11 @@ func (rt *Router) handleSystemTLSTest(w http.ResponseWriter, r *http.Request) {
 
 func (rt *Router) handleSystemTLSReload(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeSystemFail(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return
 	}
 	if rt.system == nil {
-		writeSystemFail(w, http.StatusServiceUnavailable, "System control is unavailable")
+		writeFailMessage(w, http.StatusServiceUnavailable, "System control is unavailable")
 		return
 	}
 	status, err := rt.system.ReloadPanelTLS(r.Context())
@@ -255,11 +247,11 @@ func (rt *Router) handleSystemTLSReload(w http.ResponseWriter, r *http.Request) 
 
 func (rt *Router) handleSystemRestart(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeSystemFail(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return
 	}
 	if rt.system == nil {
-		writeSystemFail(w, http.StatusServiceUnavailable, "System control is unavailable")
+		writeFailMessage(w, http.StatusServiceUnavailable, "System control is unavailable")
 		return
 	}
 	res, err := rt.system.ScheduleServerRestart(r.Context())

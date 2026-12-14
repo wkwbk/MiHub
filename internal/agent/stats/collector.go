@@ -4,14 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -436,61 +434,6 @@ func skipProtobufField(data []byte, wireType uint64) ([]byte, error) {
 		return data[4:], nil
 	default:
 		return nil, fmt.Errorf("xray grpc unsupported wire type %d", wireType)
-	}
-}
-
-type jsonStatEntry struct {
-	Name  string `json:"name"`
-	Value any    `json:"value"`
-}
-
-type jsonStatsPayload struct {
-	Stat []jsonStatEntry `json:"stat"`
-}
-
-// ParseStatsOutput parses Xray's JSON stats output.
-func ParseStatsOutput(raw []byte) (*protocol.TrafficReport, error) {
-	report := &protocol.TrafficReport{
-		Users:    make(map[string]protocol.TrafficCounter),
-		Inbounds: make(map[string]protocol.TrafficCounter),
-	}
-
-	trimmedBytes := bytes.TrimSpace(raw)
-	if len(trimmedBytes) == 0 || bytes.Equal(trimmedBytes, []byte("{}")) {
-		return report, nil
-	}
-
-	if trimmedBytes[0] != '{' {
-		return nil, fmt.Errorf("unexpected non-json xray stats output")
-	}
-	var payload jsonStatsPayload
-	if err := json.Unmarshal(trimmedBytes, &payload); err != nil {
-		return nil, err
-	}
-	for _, item := range payload.Stat {
-		val, ok := parseInt64Any(item.Value)
-		if !ok || val <= 0 {
-			continue
-		}
-		applyStatEntry(report, item.Name, val)
-	}
-	return report, nil
-}
-
-func parseInt64Any(v any) (int64, bool) {
-	switch val := v.(type) {
-	case float64:
-		return int64(val), true
-	case int64:
-		return val, true
-	case json.Number:
-		n, err := val.Int64()
-		return n, err == nil
-	case string:
-		n, err := strconv.ParseInt(strings.TrimSpace(val), 10, 64)
-		return n, err == nil
-	default:
-		return 0, false
 	}
 }
 

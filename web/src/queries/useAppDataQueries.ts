@@ -99,8 +99,6 @@ export type AppSettingsConfig = Omit<
     advancedBaseConfig?: AdvancedBaseConfig;
     externalBackend?: ExternalBackendConfig;
     panelBasePath?: string;
-    prefixConfig?: unknown;
-    prependSubName?: unknown;
     publicLinks?: unknown;
     publicCores?: unknown;
     notifications?: NotificationsConfig;
