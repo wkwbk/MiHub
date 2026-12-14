@@ -28,10 +28,10 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.11)
-  const localChangelog = `✨ **MiHub v1.5.11：主机在线/离线状态显示与可读性优化**
-- **离线状态图标区分**：将主机列表（卡片视图与列表视图）、主机详情页顶栏及面包屑切换器中的离线指示点替换为 \`WifiOff\` 断连图标，在线与离线状态一眼可辨。
-- **离线主机卡片与指标降噪**：为离线主机应用虚线边框、浅灰主机名与灰度低透明度指标区（悬停恢复清晰），并将离线节点的实时上传/下载速率显示为 \`-\`，避免缓存旧速率造成误判。`;
+  // 当前版本本地更新日志 (v1.5.12)
+  const localChangelog = `✨ **MiHub v1.5.12：主机状态图标统一与 Linux 发行版识别展示**
+- **在线/离线图标统一对齐**：将主机列表（卡片与列表视图）、主机详情页顶栏及面包屑切换器中的在线状态指示统一为同尺寸的 \`Wifi\` 图标，与离线 \`WifiOff\` 图标保持风格与对齐一致。
+- **Linux 发行版采集与展示**：Worker 注册时自动解析 \`/etc/os-release\` 上报发行版名称与版本（如 \`Debian 12\`、\`Ubuntu 24.04\`、\`Alpine 3.20\`、\`Rocky 9.4\` 等），前端主机列表“系统”列与详情页同步展示（旧版 Worker 未升级时平滑回退显示 \`Linux\`）。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
