@@ -431,7 +431,7 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/system/tls/reload", RequireAdmin(opts.Auth, rt.handleSystemTLSReload))
 	mux.HandleFunc("/api/system/restart", RequireAdmin(opts.Auth, rt.handleSystemRestart))
 	mux.HandleFunc("/api/system/logs", RequireAdmin(opts.Auth, rt.handleSystemLogs))
-	mux.HandleFunc("/api/system/logs/stream", RequireAdmin(opts.Auth, rt.handleSystemLogsStream))
+	mux.HandleFunc("/api/system/logs/ws", RequireAdmin(opts.Auth, rt.handleSystemLogsWS))
 	mux.HandleFunc("/api/system/logs/level", RequireAdmin(opts.Auth, rt.handleSystemLogsLevel))
 	mux.HandleFunc("/api/system/logs/download", RequireAdmin(opts.Auth, rt.handleSystemLogsDownload))
 	mux.HandleFunc("/api/system/audit-logs", RequireAdmin(opts.Auth, rt.handleSystemAuditLogs))

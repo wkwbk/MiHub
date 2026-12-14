@@ -37,26 +37,21 @@ vi.mock('@/utils/import-file.js', () => ({
   downloadBlobFile: vi.fn(),
 }));
 
-class MockEventSource {
+class MockWebSocket {
   static instances = [];
 
   constructor(url) {
     this.url = url;
-    this.listeners = new Map();
     this.closed = false;
+    this.onmessage = null;
     this.onerror = null;
-    MockEventSource.instances.push(this);
+    this.onclose = null;
+    MockWebSocket.instances.push(this);
   }
 
-  addEventListener(type, fn) {
-    if (!this.listeners.has(type)) this.listeners.set(type, []);
-    this.listeners.get(type).push(fn);
-  }
-
-  emit(type, data) {
-    const fns = this.listeners.get(type) || [];
-    for (const fn of fns) {
-      fn({ data: typeof data === 'string' ? data : JSON.stringify(data) });
+  emit(event, data) {
+    if (typeof this.onmessage === 'function') {
+      this.onmessage({ data: JSON.stringify({ event, data }) });
     }
   }
 
@@ -82,7 +77,7 @@ describe('batch 2 audit regressions', () => {
     setActivePinia(createPinia());
     localStorage.clear();
     document.documentElement.className = '';
-    MockEventSource.instances = [];
+    MockWebSocket.instances = [];
   });
 
   afterEach(() => {
@@ -168,7 +163,7 @@ describe('batch 2 audit regressions', () => {
       if (idx !== -1) rafQueue.splice(idx, 1);
     });
 
-    vi.stubGlobal('EventSource', MockEventSource);
+    vi.stubGlobal('WebSocket', MockWebSocket);
     vi.stubGlobal('requestAnimationFrame', rafMock);
     vi.stubGlobal('cancelAnimationFrame', cancelRafMock);
 
@@ -198,9 +193,9 @@ describe('batch 2 audit regressions', () => {
     expect(wrapper.findAll('[data-testid="system-log-row"]').length).toBe(220);
     expect(wrapper.find('[data-testid="system-logs-show-more"]').exists()).toBe(false);
 
-    // Burst SSE frames: leading edge applies immediately, duplicates dropped, trailing frames coalesced into 1 RAF.
-    expect(MockEventSource.instances.length).toBe(1);
-    const es = MockEventSource.instances[0];
+    // Burst WS frames: leading edge applies immediately, duplicates dropped, trailing frames coalesced into 1 RAF.
+    expect(MockWebSocket.instances.length).toBe(1);
+    const es = MockWebSocket.instances[0];
     es.emit('ready', { level: 'info' });
     for (const seq of [221, 222, 222, 223]) {
       es.emit('log', {

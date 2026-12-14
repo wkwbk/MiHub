@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -55,18 +57,24 @@ func (rt *Router) handleSystemLogs(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (rt *Router) handleSystemLogsStream(w http.ResponseWriter, r *http.Request) {
+type systemLogsWSEnvelope struct {
+	Event string `json:"event"`
+	Data  any    `json:"data"`
+}
+
+const (
+	systemLogsWSKeepaliveInterval = 20 * time.Second
+	systemLogsWSWriteTimeout      = 10 * time.Second
+	systemLogsWSReadLimit         = 4096
+)
+
+func (rt *Router) handleSystemLogsWS(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
 		return
 	}
 	if rt.logMgr == nil {
 		writeStandardError(w, http.StatusServiceUnavailable, "Log manager unavailable", "INTERNAL_ERROR")
-		return
-	}
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		writeStandardError(w, http.StatusInternalServerError, "Streaming unsupported", "INTERNAL_ERROR")
 		return
 	}
 
@@ -76,32 +84,63 @@ func (rt *Router) handleSystemLogsStream(w http.ResponseWriter, r *http.Request)
 	filterSearch := q.Get("q")
 	filterReqID := q.Get("reqId")
 
-	h := w.Header()
-	h.Set("Content-Type", "text/event-stream; charset=utf-8")
-	h.Set("Cache-Control", "no-cache, no-store, must-revalidate")
-	h.Set("Connection", "keep-alive")
-	h.Set("X-Accel-Buffering", "no")
-	w.WriteHeader(http.StatusOK)
+	// Browser Origin validation (CSWSH) is enforced by CSRFMiddlewareWithDev.
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+		InsecureSkipVerify: true,
+	})
+	if err != nil {
+		return
+	}
+	defer conn.CloseNow()
+	conn.SetReadLimit(systemLogsWSReadLimit)
+
+	connCtx, cancelConn := context.WithCancel(r.Context())
+	defer cancelConn()
+
+	// Drain incoming frames / pong responses and surface client disconnects immediately.
+	go func() {
+		defer cancelConn()
+		for {
+			if _, _, readErr := conn.Read(connCtx); readErr != nil {
+				return
+			}
+		}
+	}()
 
 	_, ch, unsub := rt.logMgr.Subscribe()
 	defer unsub()
 
-	readyPayload, _ := json.Marshal(map[string]any{
+	writeFrame := func(event string, data any) bool {
+		raw, marshalErr := json.Marshal(systemLogsWSEnvelope{
+			Event: event,
+			Data:  data,
+		})
+		if marshalErr != nil {
+			return true
+		}
+		writeCtx, cancelWrite := context.WithTimeout(connCtx, systemLogsWSWriteTimeout)
+		writeErr := conn.Write(writeCtx, websocket.MessageText, raw)
+		cancelWrite()
+		return writeErr == nil
+	}
+
+	if !writeFrame("ready", map[string]any{
 		"level":      rt.logMgr.Level(),
 		"format":     rt.logMgr.Format(),
 		"logHttpAll": rt.logMgr.LogHTTPAll(),
-	})
-	_, _ = fmt.Fprintf(w, "event: ready\ndata: %s\n\n", readyPayload)
-	flusher.Flush()
+	}) {
+		return
+	}
 
-	keepalive := time.NewTicker(20 * time.Second)
+	keepalive := time.NewTicker(systemLogsWSKeepaliveInterval)
 	defer keepalive.Stop()
 
 	for {
 		select {
-		case <-r.Context().Done():
+		case <-connCtx.Done():
 			return
 		case <-rt.streamStopCh:
+			_ = conn.Close(websocket.StatusGoingAway, "server shutting down")
 			return
 		case entry, open := <-ch:
 			if !open {
@@ -110,19 +149,16 @@ func (rt *Router) handleSystemLogsStream(w http.ResponseWriter, r *http.Request)
 			if !logging.MatchesFilter(entry, filterLevel, filterModule, filterReqID, filterSearch) {
 				continue
 			}
-			payload, err := json.Marshal(entry)
-			if err != nil {
-				continue
-			}
-			if _, err := fmt.Fprintf(w, "event: log\ndata: %s\n\n", payload); err != nil {
+			if !writeFrame("log", entry) {
 				return
 			}
-			flusher.Flush()
 		case <-keepalive.C:
-			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
+			pingCtx, cancelPing := context.WithTimeout(connCtx, systemLogsWSWriteTimeout)
+			pingErr := conn.Ping(pingCtx)
+			cancelPing()
+			if pingErr != nil {
 				return
 			}
-			flusher.Flush()
 		}
 	}
 }

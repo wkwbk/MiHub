@@ -92,7 +92,7 @@ const copiedSeq = ref<number | null>(null);
 
 const liveEnabled = ref(true);
 const sseStatus = ref<'connected' | 'reconnecting' | 'paused'>('paused');
-let eventSource: EventSource | null = null;
+let socket: WebSocket | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let flushFrameId: number | null = null;
 let pendingFrames: SystemLogEntry[] = [];
@@ -295,69 +295,95 @@ async function loadLogs(): Promise<void> {
   }
 }
 
+function resolveSystemLogsWSUrl(): string {
+  if (typeof window !== 'undefined' && window.location?.host) {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${protocol}//${window.location.host}${API_ENDPOINTS.SYSTEM_LOGS_WS}`;
+  }
+  return API_ENDPOINTS.SYSTEM_LOGS_WS;
+}
+
 function closeStream(): void {
   cancelScheduledFlush();
   if (reconnectTimer !== null) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
-  if (eventSource) {
-    eventSource.close();
-    eventSource = null;
+  const prev = socket;
+  socket = null;
+  if (prev) {
+    try {
+      prev.close();
+    } catch {
+      // ignore close errors
+    }
   }
   if (!liveEnabled.value) {
     sseStatus.value = 'paused';
   }
 }
 
+function handleSocketDisconnect(ws: WebSocket): void {
+  if (socket !== ws) return;
+  socket = null;
+  try {
+    ws.close();
+  } catch {
+    // ignore close errors on already-closed socket
+  }
+  if (!liveEnabled.value || unmounted) {
+    sseStatus.value = 'paused';
+    return;
+  }
+  sseStatus.value = 'reconnecting';
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    if (liveEnabled.value && !unmounted) {
+      connectStream();
+    }
+  }, 3000);
+}
+
 function connectStream(): void {
   closeStream();
-  if (!liveEnabled.value || unmounted || typeof EventSource === 'undefined') {
+  if (!liveEnabled.value || unmounted || typeof WebSocket === 'undefined') {
     sseStatus.value = 'paused';
     return;
   }
 
   sseStatus.value = 'reconnecting';
-  const es = new EventSource(API_ENDPOINTS.SYSTEM_LOGS_STREAM, { withCredentials: true });
-  eventSource = es;
+  const ws = new WebSocket(resolveSystemLogsWSUrl());
+  socket = ws;
 
-  es.addEventListener('ready', () => {
-    sseStatus.value = 'connected';
-  });
-
-  es.addEventListener('log', (evt: MessageEvent<string>) => {
+  ws.onmessage = (evt: MessageEvent) => {
+    if (socket !== ws || unmounted) return;
     try {
-      const parsed = JSON.parse(evt.data) as SystemLogEntry;
-      if (!parsed || typeof parsed.seq !== 'number') return;
-      if (seenSeqs.has(parsed.seq)) return;
-      seenSeqs.add(parsed.seq);
-      if (flushFrameId === null) {
-        prependEntries([parsed]);
-        flushFrameId = scheduleFrame(flushPendingFrames);
-      } else {
-        pendingFrames.push(parsed);
+      const envelope = JSON.parse(String(evt.data)) as { event?: string; data?: unknown };
+      if (!envelope || typeof envelope !== 'object') return;
+      if (envelope.event === 'ready') {
+        sseStatus.value = 'connected';
+        return;
+      }
+      if (envelope.event === 'log') {
+        sseStatus.value = 'connected';
+        const parsed = envelope.data as SystemLogEntry | undefined;
+        if (!parsed || typeof parsed.seq !== 'number') return;
+        if (seenSeqs.has(parsed.seq)) return;
+        seenSeqs.add(parsed.seq);
+        if (flushFrameId === null) {
+          prependEntries([parsed]);
+          flushFrameId = scheduleFrame(flushPendingFrames);
+        } else {
+          pendingFrames.push(parsed);
+        }
       }
     } catch {
       // ignore malformed frame
     }
-  });
-
-  es.onerror = () => {
-    es.close();
-    if (eventSource === es) {
-      eventSource = null;
-    }
-    if (!liveEnabled.value || unmounted) {
-      sseStatus.value = 'paused';
-      return;
-    }
-    sseStatus.value = 'reconnecting';
-    reconnectTimer = setTimeout(() => {
-      if (liveEnabled.value && !unmounted) {
-        connectStream();
-      }
-    }, 3000);
   };
+
+  ws.onerror = () => handleSocketDisconnect(ws);
+  ws.onclose = () => handleSocketDisconnect(ws);
 }
 
 function toggleLive(): void {

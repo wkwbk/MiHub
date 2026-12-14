@@ -2,15 +2,18 @@ package api_test
 
 import (
 	"archive/zip"
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
 func TestSystemLogsAuthAndQueryFiltering(t *testing.T) {
@@ -24,7 +27,7 @@ func TestSystemLogsAuthAndQueryFiltering(t *testing.T) {
 	}{
 		{http.MethodGet, "/api/system/logs"},
 		{http.MethodDelete, "/api/system/logs"},
-		{http.MethodGet, "/api/system/logs/stream"},
+		{http.MethodGet, "/api/system/logs/ws"},
 		{http.MethodPut, "/api/system/logs/level"},
 		{http.MethodGet, "/api/system/logs/download"},
 		{http.MethodGet, "/api/system/error-reports"},
@@ -149,37 +152,68 @@ func TestSystemLogsAuthAndQueryFiltering(t *testing.T) {
 	}
 }
 
-func TestSystemLogsSSEStream(t *testing.T) {
+func TestSystemLogsWSStream(t *testing.T) {
 	inst := startTestMaster(t)
 	baseURL := inst.BaseURL()
+
+	wsURL, err := protocol.HTTPToWSURL(baseURL, "/api/system/logs/ws", true)
+	if err != nil {
+		t.Fatalf("HTTPToWSURL: %v", err)
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/api/system/logs/stream", nil)
-	req.Header.Set("Authorization", "Bearer test-desktop-token")
-	resp, err := http.DefaultClient.Do(req)
+	// 1. Cross-origin Cookie WS dial must be rejected with 403 (CSWSH guard).
+	jar, err := cookiejar.New(nil)
 	if err != nil {
-		t.Fatalf("GET /api/system/logs/stream: %v", err)
+		t.Fatalf("cookiejar.New: %v", err)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 SSE stream, got %d", resp.StatusCode)
+	cookieClient := &http.Client{Jar: jar}
+	loginResp, _ := postJSONWithClient(t, cookieClient, baseURL, "/api/login", map[string]string{
+		"password": "test-admin-password",
+	})
+	if loginResp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /api/login expected 200, got %d", loginResp.StatusCode)
+	}
+	evilConn, evilResp, evilErr := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+		HTTPClient: cookieClient,
+		HTTPHeader: http.Header{"Origin": {"https://evil.example"}},
+	})
+	if evilErr == nil {
+		evilConn.CloseNow()
+		t.Fatalf("expected cross-origin cookie WS dial to fail")
+	}
+	if evilResp == nil || evilResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for cross-origin /api/system/logs/ws, got resp=%v err=%v", evilResp, evilErr)
+	}
+	_ = evilResp.Body.Close()
+
+	// 2. Authenticated admin WS dial receives initial `ready` frame.
+	conn, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+		HTTPHeader: http.Header{"Authorization": {"Bearer test-desktop-token"}},
+	})
+	if err != nil {
+		t.Fatalf("WS dial /api/system/logs/ws: %v (resp=%v)", err, resp)
+	}
+	defer conn.CloseNow()
+
+	_, readyRaw, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatalf("read WS ready: %v", err)
+	}
+	var readyEnv struct {
+		Event string         `json:"event"`
+		Data  map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(readyRaw, &readyEnv); err != nil {
+		t.Fatalf("unmarshal WS ready: %v", err)
+	}
+	if readyEnv.Event != "ready" {
+		t.Fatalf("expected ready event, got %+v", readyEnv)
 	}
 
-	reader := bufio.NewReader(resp.Body)
-	sawReady := false
-	for !sawReady {
-		line, err := reader.ReadString('\n')
-		if err != nil {
-			t.Fatalf("read SSE ready: %v", err)
-		}
-		if strings.HasPrefix(line, "event: ready") {
-			sawReady = true
-		}
-	}
-
-	// Trigger a live warning log via 401 unauthorized request.
+	// 3. Trigger a live warning log via 401 unauthorized request.
 	unauthResp, err := http.Get(baseURL + "/api/logs")
 	if err != nil {
 		t.Fatalf("GET /api/logs: %v", err)
@@ -187,25 +221,25 @@ func TestSystemLogsSSEStream(t *testing.T) {
 	unauthResp.Body.Close()
 
 	sawLogEvent := false
-	sawAuthData := false
 	for i := 0; i < 30; i++ {
-		line, err := reader.ReadString('\n')
-		if err != nil {
-			t.Fatalf("read SSE log line: %v", err)
+		_, raw, readErr := conn.Read(ctx)
+		if readErr != nil {
+			t.Fatalf("read WS log frame: %v", readErr)
 		}
-		if strings.HasPrefix(line, "event: log") {
+		var env struct {
+			Event string         `json:"event"`
+			Data  map[string]any `json:"data"`
+		}
+		if err := json.Unmarshal(raw, &env); err != nil {
+			continue
+		}
+		if env.Event == "log" && env.Data["module"] == "auth" {
 			sawLogEvent = true
-		}
-		if strings.HasPrefix(line, "data: ") && strings.Contains(line, `"module":"auth"`) {
-			var entry map[string]any
-			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &entry); err == nil {
-				sawAuthData = true
-				break
-			}
+			break
 		}
 	}
-	if !sawLogEvent || !sawAuthData {
-		t.Fatalf("expected live SSE log event for auth rejection (sawLogEvent=%v sawAuthData=%v)", sawLogEvent, sawAuthData)
+	if !sawLogEvent {
+		t.Fatalf("expected live WS log event for auth rejection")
 	}
 }
 

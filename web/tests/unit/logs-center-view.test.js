@@ -62,26 +62,21 @@ vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast: showToastMock }),
 }));
 
-class MockEventSource {
+class MockWebSocket {
   static instances = [];
 
   constructor(url) {
     this.url = url;
-    this.listeners = new Map();
     this.closed = false;
+    this.onmessage = null;
     this.onerror = null;
-    MockEventSource.instances.push(this);
+    this.onclose = null;
+    MockWebSocket.instances.push(this);
   }
 
-  addEventListener(type, fn) {
-    if (!this.listeners.has(type)) this.listeners.set(type, []);
-    this.listeners.get(type).push(fn);
-  }
-
-  emit(type, data) {
-    const fns = this.listeners.get(type) || [];
-    for (const fn of fns) {
-      fn({ data: typeof data === 'string' ? data : JSON.stringify(data) });
+  emit(event, data) {
+    if (typeof this.onmessage === 'function') {
+      this.onmessage({ data: JSON.stringify({ event, data }) });
     }
   }
 
@@ -184,8 +179,8 @@ async function mountLogsView(initialRoute = '/panel/logs') {
 beforeEach(() => {
   sessionStorage.clear();
   setActivePinia(createPinia());
-  MockEventSource.instances = [];
-  vi.stubGlobal('EventSource', MockEventSource);
+  MockWebSocket.instances = [];
+  vi.stubGlobal('WebSocket', MockWebSocket);
   fetchSystemLogsMock.mockResolvedValue({
     entries: SAMPLE_ENTRIES,
     total: 2,
@@ -267,15 +262,16 @@ afterEach(() => {
 });
 
 describe('LogsCenterView', () => {
-  it('loads system logs, filters by reqId & search, receives SSE frames, and closes EventSource on unmount', async () => {
+  it('loads system logs, filters by reqId & search, receives WS frames, and closes WebSocket on unmount', async () => {
     const { wrapper } = await mountLogsView();
 
     expect(fetchSystemLogsMock).toHaveBeenCalledTimes(1);
     expect(wrapper.findAll('[data-testid="system-log-row"]').length).toBe(2);
 
-    // Live EventSource connected and appends incoming frame.
-    expect(MockEventSource.instances.length).toBe(1);
-    const es = MockEventSource.instances[0];
+    // Live WebSocket connected and appends incoming frame.
+    expect(MockWebSocket.instances.length).toBe(1);
+    const es = MockWebSocket.instances[0];
+    expect(es.url).toMatch(/\/api\/system\/logs\/ws$/);
     es.emit('ready', { level: 'info' });
     await flushPromises();
     expect(wrapper.get('[data-testid="system-logs-sse-status"]').text()).toContain('实时连接中');
@@ -393,7 +389,7 @@ describe('LogsCenterView', () => {
     expect(selectGrid.find('[data-testid="system-logs-level-filter"]').exists()).toBe(true);
     expect(selectGrid.find('[data-testid="system-logs-module-filter"]').exists()).toBe(true);
 
-    const es = MockEventSource.instances[0];
+    const es = MockWebSocket.instances[0];
     es.emit('ready', { level: 'info' });
     await flushPromises();
     expect(wrapper.get('[data-testid="system-logs-sse-status"]').text()).toContain('实时连接中');

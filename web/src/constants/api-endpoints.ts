@@ -93,7 +93,7 @@ export const API_ENDPOINTS = {
   SYSTEM_TLS_RELOAD: '/api/system/tls/reload',
   SYSTEM_RESTART: '/api/system/restart',
   SYSTEM_LOGS: '/api/system/logs',
-  SYSTEM_LOGS_STREAM: '/api/system/logs/stream',
+  SYSTEM_LOGS_WS: '/api/system/logs/ws',
   SYSTEM_LOGS_LEVEL: '/api/system/logs/level',
   SYSTEM_LOGS_DOWNLOAD: '/api/system/logs/download',
   SYSTEM_AUDIT_LOGS: '/api/system/audit-logs',
