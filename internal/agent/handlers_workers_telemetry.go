@@ -628,6 +628,9 @@ func (s *MasterServer) processWorkerTelemetry(req *protocol.WorkerHeartbeatReque
 	if immediateChanged {
 		eventMask = panelTopicWorkers
 	}
+	if len(bumpedWorkers) > 0 {
+		eventMask |= panelTopicResources
+	}
 	if req.Traffic != nil && (len(req.Traffic.Inbounds) > 0 || len(req.Traffic.Users) > 0) {
 		eventMask |= panelTopicTraffic
 	}

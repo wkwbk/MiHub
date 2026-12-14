@@ -15,13 +15,12 @@ import (
 )
 
 const (
-	panelTopicWorkers       uint32 = 1 << 0
-	panelTopicResources     uint32 = 1 << 1
-	panelTopicTelemetry     uint32 = 1 << 2
-	panelTopicTraffic       uint32 = 1 << 3
-	panelTopicImmediate     uint32 = panelTopicWorkers | panelTopicResources
-	panelTopicResourcesMask uint32 = panelTopicResources | panelTopicTraffic
-	panelTopicAll           uint32 = panelTopicWorkers | panelTopicResources
+	panelTopicWorkers     uint32 = 1 << 0
+	panelTopicResources   uint32 = 1 << 1
+	panelTopicTelemetry   uint32 = 1 << 2
+	panelTopicTraffic     uint32 = 1 << 3
+	panelTopicImmediate   uint32 = panelTopicWorkers | panelTopicResources
+	panelTopicAll         uint32 = panelTopicWorkers | panelTopicResources
 
 	panelWSKeepaliveInterval      = 20 * time.Second
 	panelWSCoalesceInterval       = 120 * time.Millisecond
@@ -33,7 +32,7 @@ type panelBroker struct {
 	seq               atomic.Uint64
 	subs              map[*panelEventSub]struct{}
 	cacheSeq          uint64
-	cachePayload      [2][]byte
+	cachePayload      [4][]byte
 	telemetryInterval time.Duration
 	stopOnce          sync.Once
 	stopCh            chan struct{}
@@ -114,7 +113,7 @@ func (b *panelBroker) publish(mask uint32) {
 	b.mu.Lock()
 	gen := b.seq.Add(1)
 	b.cacheSeq = gen
-	b.cachePayload = [2][]byte{}
+	b.cachePayload = [4][]byte{}
 	for sub := range b.subs {
 		sub.dirty.Or(mask)
 		if mask&panelTopicImmediate != 0 {
@@ -129,11 +128,16 @@ func (b *panelBroker) publish(mask uint32) {
 
 func (b *panelBroker) buildPayloadCached(
 	resourcesChanged bool,
+	includeTraffic bool,
 	snapshotFn func() (workers []protocol.WorkerInfo, groups []string, onlineCount, totalCount int),
+	trafficFn func() (map[string]panelTrafficCounter, map[string]panelTrafficCounter),
 ) ([]byte, error) {
 	slot := 0
 	if resourcesChanged {
-		slot = 1
+		slot |= 1
+	}
+	if includeTraffic {
+		slot |= 2
 	}
 	gen := b.seq.Load()
 	b.mu.Lock()
@@ -145,6 +149,10 @@ func (b *panelBroker) buildPayloadCached(
 	b.mu.Unlock()
 
 	workersList, workerGroups, onlineCount, totalCount := snapshotFn()
+	var inboundTraffic, userTraffic map[string]panelTrafficCounter
+	if includeTraffic && trafficFn != nil {
+		inboundTraffic, userTraffic = trafficFn()
+	}
 	seq := gen
 	if seq == 0 {
 		seq = 1
@@ -155,6 +163,8 @@ func (b *panelBroker) buildPayloadCached(
 		WorkerGroups:     workerGroups,
 		WorkersOnline:    onlineCount,
 		WorkersTotal:     totalCount,
+		InboundTraffic:   inboundTraffic,
+		UserTraffic:      userTraffic,
 		ResourcesChanged: resourcesChanged,
 		Timestamp:        time.Now().UTC().Format(time.RFC3339),
 	})
@@ -166,7 +176,7 @@ func (b *panelBroker) buildPayloadCached(
 	if b.seq.Load() == gen {
 		if b.cacheSeq != gen {
 			b.cacheSeq = gen
-			b.cachePayload = [2][]byte{}
+			b.cachePayload = [4][]byte{}
 		}
 		b.cachePayload[slot] = raw
 	}
@@ -187,14 +197,21 @@ type panelEventSub struct {
 	notify chan struct{}
 }
 
+type panelTrafficCounter struct {
+	Up   int64 `json:"up"`
+	Down int64 `json:"down"`
+}
+
 type panelEventPayload struct {
-	Seq              uint64                `json:"seq"`
-	Workers          []protocol.WorkerInfo `json:"workers"`
-	WorkerGroups     []string              `json:"workerGroups,omitempty"`
-	WorkersOnline    int                   `json:"workersOnline"`
-	WorkersTotal     int                   `json:"workersTotal"`
-	ResourcesChanged bool                  `json:"resourcesChanged,omitempty"`
-	Timestamp        string                `json:"timestamp"`
+	Seq              uint64                         `json:"seq"`
+	Workers          []protocol.WorkerInfo          `json:"workers"`
+	WorkerGroups     []string                       `json:"workerGroups,omitempty"`
+	WorkersOnline    int                            `json:"workersOnline"`
+	WorkersTotal     int                            `json:"workersTotal"`
+	InboundTraffic   map[string]panelTrafficCounter `json:"inboundTraffic,omitempty"`
+	UserTraffic      map[string]panelTrafficCounter `json:"userTraffic,omitempty"`
+	ResourcesChanged bool                           `json:"resourcesChanged,omitempty"`
+	Timestamp        string                         `json:"timestamp"`
 }
 
 func (s *MasterServer) subscribePanelEvents() (*panelEventSub, func()) {
@@ -233,12 +250,41 @@ func (s *MasterServer) buildWorkersSnapshot() (list []protocol.WorkerInfo, onlin
 	return list, onlineCount, len(list)
 }
 
-func (s *MasterServer) buildPanelEventPayloadCached(resourcesChanged bool) ([]byte, error) {
-	return s.panel.buildPayloadCached(resourcesChanged, func() ([]protocol.WorkerInfo, []string, int, int) {
+func (s *MasterServer) buildTrafficSnapshot() (map[string]panelTrafficCounter, map[string]panelTrafficCounter) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var inboundTraffic map[string]panelTrafficCounter
+	for _, ib := range s.state.Inbounds {
+		if ib == nil || (ib.Up == 0 && ib.Down == 0) {
+			continue
+		}
+		if inboundTraffic == nil {
+			inboundTraffic = make(map[string]panelTrafficCounter)
+		}
+		inboundTraffic[ib.ID] = panelTrafficCounter{Up: ib.Up, Down: ib.Down}
+	}
+
+	var userTraffic map[string]panelTrafficCounter
+	for _, u := range s.state.Users {
+		if u == nil || (u.Up == 0 && u.Down == 0) {
+			continue
+		}
+		if userTraffic == nil {
+			userTraffic = make(map[string]panelTrafficCounter)
+		}
+		userTraffic[u.ID] = panelTrafficCounter{Up: u.Up, Down: u.Down}
+	}
+
+	return inboundTraffic, userTraffic
+}
+
+func (s *MasterServer) buildPanelEventPayloadCached(resourcesChanged bool, includeTraffic bool) ([]byte, error) {
+	return s.panel.buildPayloadCached(resourcesChanged, includeTraffic, func() ([]protocol.WorkerInfo, []string, int, int) {
 		workersList, onlineCount, totalCount := s.buildWorkersSnapshot()
 		workerGroups := s.snapshotWorkerGroups()
 		return workersList, workerGroups, onlineCount, totalCount
-	})
+	}, s.buildTrafficSnapshot)
 }
 
 type panelWSEnvelope struct {
@@ -280,8 +326,8 @@ func (s *MasterServer) handleEventsWS(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	writeEvent := func(eventName string, resourcesChanged bool) bool {
-		raw, payloadErr := s.buildPanelEventPayloadCached(resourcesChanged)
+	writeEvent := func(eventName string, resourcesChanged bool, includeTraffic bool) bool {
+		raw, payloadErr := s.buildPanelEventPayloadCached(resourcesChanged, includeTraffic)
 		if payloadErr != nil {
 			return true
 		}
@@ -301,7 +347,7 @@ func (s *MasterServer) handleEventsWS(w http.ResponseWriter, r *http.Request) {
 	sub, unsub := s.subscribePanelEvents()
 	defer unsub()
 
-	if !writeEvent("ready", false) {
+	if !writeEvent("ready", false, false) {
 		return
 	}
 
@@ -332,7 +378,7 @@ func (s *MasterServer) handleEventsWS(w http.ResponseWriter, r *http.Request) {
 			return true
 		}
 		lastEmit = time.Now()
-		return writeEvent("update", mask&panelTopicResourcesMask != 0)
+		return writeEvent("update", mask&panelTopicResources != 0, mask&panelTopicTraffic != 0)
 	}
 
 	for {

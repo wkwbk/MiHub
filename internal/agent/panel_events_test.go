@@ -228,11 +228,11 @@ func TestPanelEventPayloadCacheHitAndInvalidation(t *testing.T) {
 	}
 	defer srv.Close()
 
-	b1, err := srv.buildPanelEventPayloadCached(false)
+	b1, err := srv.buildPanelEventPayloadCached(false, false)
 	if err != nil {
 		t.Fatalf("first buildPanelEventPayloadCached: %v", err)
 	}
-	b2, err := srv.buildPanelEventPayloadCached(false)
+	b2, err := srv.buildPanelEventPayloadCached(false, false)
 	if err != nil {
 		t.Fatalf("second buildPanelEventPayloadCached: %v", err)
 	}
@@ -245,7 +245,7 @@ func TestPanelEventPayloadCacheHitAndInvalidation(t *testing.T) {
 	srv.mu.Unlock()
 	srv.publishPanelEvent(panelTopicWorkers)
 
-	b3, err := srv.buildPanelEventPayloadCached(false)
+	b3, err := srv.buildPanelEventPayloadCached(false, false)
 	if err != nil {
 		t.Fatalf("post-publish buildPanelEventPayloadCached: %v", err)
 	}
@@ -439,7 +439,16 @@ func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 			t.Fatalf("expected both workers updated in single batched frame, got %+v", gotCPU)
 		}
 
-		// 3. Routine traffic delta also batches onto telemetry tick, preserving ResourcesChanged=true.
+		// 3. Routine traffic delta batches onto telemetry tick, emits traffic counters with ResourcesChanged=false.
+		srv.mu.Lock()
+		srv.state.Inbounds["ib-batch-1"] = &protocol.InboundSpec{
+			ID:       "ib-batch-1",
+			WorkerID: "wk-batch-1",
+			Tag:      "vless-1",
+			Enabled:  true,
+		}
+		srv.mu.Unlock()
+
 		if err := protocol.WriteWSMessage(sendCtx, c1, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 			ID:             "wk-batch-1",
 			AppliedVersion: 1,
@@ -464,8 +473,12 @@ func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 		if trafficEv.Event != "update" {
 			t.Fatalf("expected batched traffic update event, got %+v", trafficEv)
 		}
-		if !trafficEv.Data.ResourcesChanged {
-			t.Fatalf("expected ResourcesChanged=true when periodic traffic delta was included")
+		if trafficEv.Data.ResourcesChanged {
+			t.Fatalf("expected ResourcesChanged=false when only routine traffic delta was included")
+		}
+		gotTraffic, ok := trafficEv.Data.InboundTraffic["ib-batch-1"]
+		if !ok || gotTraffic != (panelTrafficCounter{Up: 1024, Down: 2048}) {
+			t.Fatalf("expected InboundTraffic[ib-batch-1]={1024, 2048}, got %+v", trafficEv.Data.InboundTraffic)
 		}
 	})
 

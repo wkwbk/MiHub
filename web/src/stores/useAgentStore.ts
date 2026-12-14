@@ -22,6 +22,11 @@ import type {
 export type AgentMainTab = 'hosts' | 'inbounds' | 'users' | 'endpoints' | 'outbounds' | 'routing' | 'domains';
 export type AgentDomainsSubTab = 'dns' | 'certs';
 
+export interface AgentPanelTrafficCounter {
+  up: number;
+  down: number;
+}
+
 export interface AgentPanelStreamEvent {
   seq?: number;
   timestamp?: string;
@@ -29,6 +34,8 @@ export interface AgentPanelStreamEvent {
   workerGroups?: string[];
   workersOnline?: number;
   workersTotal?: number;
+  inboundTraffic?: Record<string, AgentPanelTrafficCounter>;
+  userTraffic?: Record<string, AgentPanelTrafficCounter>;
   resourcesChanged?: boolean;
 }
 
@@ -39,6 +46,31 @@ export interface AgentStreamViewListener {
 }
 
 export type { AgentStreamStatus };
+
+function applyTrafficPatch<T extends { id: string; up?: number; down?: number }>(
+  list: T[],
+  patch?: Record<string, AgentPanelTrafficCounter>,
+): T[] | null {
+  if (!patch || list.length === 0) {
+    return null;
+  }
+  let changed = false;
+  const nextList = list.map((item) => {
+    if (!Object.prototype.hasOwnProperty.call(patch, item.id)) {
+      return item;
+    }
+    const counter = patch[item.id];
+    if (!counter || typeof counter.up !== 'number' || typeof counter.down !== 'number') {
+      return item;
+    }
+    if (item.up === counter.up && item.down === counter.down) {
+      return item;
+    }
+    changed = true;
+    return { ...item, up: counter.up, down: counter.down };
+  });
+  return changed ? nextList : null;
+}
 
 function createDefaultObservatory(): ObservatoryConfig {
   return {
@@ -102,6 +134,14 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   function applyStreamWorkers(payload: AgentPanelStreamEvent): void {
+    const nextInbounds = applyTrafficPatch(inbounds.value, payload.inboundTraffic);
+    if (nextInbounds) {
+      inbounds.value = nextInbounds;
+    }
+    const nextUsers = applyTrafficPatch(users.value, payload.userTraffic);
+    if (nextUsers) {
+      users.value = nextUsers;
+    }
     if (!Array.isArray(payload.workers)) {
       return;
     }
