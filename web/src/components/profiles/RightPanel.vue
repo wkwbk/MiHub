@@ -219,10 +219,7 @@ const handleGenerateShortLink = async () => {
       if (result.profile) {
         dataStore.syncProfileFromServer(result.profile);
       } else {
-        const target = (dataStore.profiles as ProfileConfig[]).find((p) => p.id === activeProfile.id);
-        if (target) {
-          target.shortLink = result.shortUrl;
-        }
+        dataStore.updateProfile(activeProfile.id, { shortLink: result.shortUrl });
       }
       showToast(t('dashboard.linkCard.shortLinkCreatedAndSaved'), 'success');
     } else {

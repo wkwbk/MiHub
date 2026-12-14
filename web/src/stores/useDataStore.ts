@@ -1204,6 +1204,13 @@ export const useDataStore = defineStore('data', () => {
   const overwriteProfiles = (items: StoreProfileConfig[]): void => {
     profiles.value = items;
   };
+  const updateProfile = (id: string, updates: Partial<StoreProfileConfig>): void => {
+    const index = profiles.value.findIndex((p) => p.id === id);
+    if (index === -1) return;
+    const next = [...profiles.value];
+    next[index] = { ...next[index], ...updates };
+    profiles.value = next;
+  };
   const removeProfile = (id: string): void => {
     const index = profiles.value.findIndex((p) => p.id === id);
     if (index === -1) return;
@@ -1324,5 +1331,6 @@ export const useDataStore = defineStore('data', () => {
     updateSubscription,
     addProfile,
     overwriteProfiles,
+    updateProfile,
   };
 });

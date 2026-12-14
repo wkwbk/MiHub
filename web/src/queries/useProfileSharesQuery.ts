@@ -22,10 +22,7 @@ function syncProfileShareCountLocal(profileId: string, count: number): void {
   if (!profileId || !getActivePinia()) return;
   try {
     const dataStore = useDataStore();
-    const target = (dataStore.profiles || []).find((p) => p.id === profileId);
-    if (target) {
-      target.shareCount = count;
-    }
+    dataStore.updateProfile(profileId, { shareCount: count });
   } catch {
     // store might not be mounted in isolated tests
   }
