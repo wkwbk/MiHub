@@ -31,7 +31,7 @@ export function ensureCoreCapabilitiesLoaded(force = false): Promise<void> {
   if (loadPromise && !force) {
     return loadPromise;
   }
-  const currentPromise = fetchAgentCoreCapabilities<CoreCatalogResponse>()
+  const currentPromise = Promise.resolve(fetchAgentCoreCapabilities<CoreCatalogResponse>())
     .then((res) => {
       if (res && res.success && Array.isArray(res.cores) && res.cores.length > 0) {
         coreCatalog.value = {

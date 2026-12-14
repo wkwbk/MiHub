@@ -36,6 +36,7 @@ import type {
 } from '../../types.js';
 import {
   coreCatalog,
+  ensureCoreCapabilitiesLoaded,
   getCoreDescriptor,
   getProtocolCapability,
   getTransportDescriptor,
@@ -781,6 +782,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       const prevOpen = prev?.[0] ?? false;
       if (open && !prevOpen) {
         masterCertsLoaded = false;
+        void ensureCoreCapabilitiesLoaded();
         initForm();
       }
       if (open && tab === 'network' && !masterCertsLoaded) {

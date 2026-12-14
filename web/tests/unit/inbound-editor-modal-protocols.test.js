@@ -143,7 +143,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
 
     await clickSave(wrapper);
 
-    expect(requestMock).not.toHaveBeenCalled();
+    expect(requestMock.mock.calls.filter(([u]) => u !== '/api/agent/cores/capabilities')).toHaveLength(0);
     expect(wrapper.emitted('flash')?.[0]).toEqual(['请先选择一台主机（Worker Agent）', true]);
   });
 

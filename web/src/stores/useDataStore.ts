@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia';
-import { computed, ref, type Ref } from 'vue';
+import { computed, ref, shallowRef, type Ref } from 'vue';
 import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
 import type { NodeNetworkRuntime, NodeProbeRuntime } from '@/core/types.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
+import { useSessionStore } from '@/stores/useSessionStore.js';
 import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { TIMING } from '@/constants/timing.js';
@@ -247,16 +248,14 @@ function unwrapApiData<T>(response: unknown): T {
   return response as T;
 }
 
-function upsertItemInList<T extends { id: string }>(list: T[], item: T, prepend = false): T {
+function upsertItemInList<T extends { id: string }>(list: T[], item: T, prepend = false): T[] {
   const index = list.findIndex((entry) => entry.id === item.id);
   if (index !== -1) {
-    list[index] = item;
-  } else if (prepend) {
-    list.unshift(item);
-  } else {
-    list.push(item);
+    const next = [...list];
+    next[index] = item;
+    return next;
   }
-  return item;
+  return prepend ? [item, ...list] : [...list, item];
 }
 
 function restoreOrderFromBaseline<T extends { id: string }>(currentList: T[], baselineIds: string[]): T[] {
@@ -282,9 +281,10 @@ interface CollectionAdapter<T extends { id: string; tags?: string[] }> {
 export const useDataStore = defineStore('data', () => {
   const { showToast } = useToastStore();
   const settingsStore = useSettingsStore();
+  const sessionStore = useSessionStore();
 
-  const subscriptions = ref<StoreResourceItem[]>([]);
-  const profiles = ref<StoreProfileConfig[]>([]);
+  const subscriptions = shallowRef<StoreResourceItem[]>([]);
+  const profiles = shallowRef<StoreProfileConfig[]>([]);
   const ruleTemplates = ref<RuleTemplateItem[]>([]);
   const settings = computed(() => settingsStore.config);
 
@@ -490,13 +490,13 @@ export const useDataStore = defineStore('data', () => {
 
   function syncSubscriptionFromServer(item: StoreResourceItem | null | undefined): void {
     if (!item?.id) return;
-    upsertItemInList(subscriptions.value, normalizeResourceItem(item));
+    subscriptions.value = upsertItemInList(subscriptions.value, normalizeResourceItem(item));
     syncCache();
   }
 
   function syncProfileFromServer(profile: StoreProfileConfig | null | undefined): void {
     if (!profile?.id) return;
-    upsertItemInList(profiles.value, normalizeProfileItem(profile));
+    profiles.value = upsertItemInList(profiles.value, normalizeProfileItem(profile));
     syncCache();
   }
 
@@ -528,7 +528,9 @@ export const useDataStore = defineStore('data', () => {
   function applySubscriptionRuntimeUpdate(id: string, runtimePatch: SubscriptionRuntimePatch): void {
     const index = subscriptions.value.findIndex((s) => s.id === id);
     if (index === -1) return;
-    subscriptions.value[index] = mergeSubscriptionRuntimeItem(subscriptions.value[index], runtimePatch);
+    const next = [...subscriptions.value];
+    next[index] = mergeSubscriptionRuntimeItem(next[index], runtimePatch);
+    subscriptions.value = next;
     syncCache();
   }
 
@@ -586,7 +588,9 @@ export const useDataStore = defineStore('data', () => {
     if (!baseline) return;
     const idx = listRef.value.findIndex((entry) => entry.id === id);
     if (idx !== -1) {
-      listRef.value[idx] = { ...listRef.value[idx], ...baseline };
+      const next = [...listRef.value];
+      next[idx] = { ...next[idx], ...baseline };
+      listRef.value = next;
     }
   }
 
@@ -665,7 +669,9 @@ export const useDataStore = defineStore('data', () => {
     return await runMutation(async () => {
       const response = await api.post(adapter.endpoints.base, adapter.serialize(item));
       const created = unwrapApiData<T>(response);
-      return upsertItemInList(adapter.listRef.value, adapter.normalize(created), true);
+      const normalized = adapter.normalize(created);
+      adapter.listRef.value = upsertItemInList(adapter.listRef.value, normalized, true);
+      return normalized;
     }, options);
   }
 
@@ -705,7 +711,9 @@ export const useDataStore = defineStore('data', () => {
       if (currentIdx !== -1) {
         const current = adapter.listRef.value[currentIdx];
         recordFieldBaseline(key, current as Record<string, unknown>, cleanPatch);
-        adapter.listRef.value[currentIdx] = { ...current, ...cleanPatch } as T;
+        const next = [...adapter.listRef.value];
+        next[currentIdx] = { ...current, ...cleanPatch } as T;
+        adapter.listRef.value = next;
       }
     }
 
@@ -729,7 +737,8 @@ export const useDataStore = defineStore('data', () => {
           if (options.optimistic) {
             baselineFieldsByKey.delete(key);
           }
-          return upsertItemInList(adapter.listRef.value, normalized);
+          adapter.listRef.value = upsertItemInList(adapter.listRef.value, normalized);
+          return normalized;
         },
         {
           silent: options.silent,
@@ -775,7 +784,9 @@ export const useDataStore = defineStore('data', () => {
           onRollback: () => {
             if (removedItem && !adapter.listRef.value.some((entry) => entry.id === removedItem.id)) {
               const insertAt = Math.max(0, Math.min(removedIndex, adapter.listRef.value.length));
-              adapter.listRef.value.splice(insertAt, 0, removedItem);
+              const next = [...adapter.listRef.value];
+              next.splice(insertAt, 0, removedItem);
+              adapter.listRef.value = next;
             }
             restoreAffectedProfileRefs(profileRefsSnapshot);
           },
@@ -1059,6 +1070,14 @@ export const useDataStore = defineStore('data', () => {
 
   // --- Settings & Rule Templates ---
 
+  function applySettingsPatchToStores(patch: Partial<AppSettingsConfig>): void {
+    settingsStore.updateConfig(patch);
+    sessionStore.subscriptionConfig = {
+      ...sessionStore.subscriptionConfig,
+      ...patch,
+    };
+  }
+
   async function saveSettings(
     newSettings: Partial<AppSettingsConfig>,
     options: { silent?: boolean; preferencesOnly?: boolean; force?: boolean } = {},
@@ -1075,14 +1094,14 @@ export const useDataStore = defineStore('data', () => {
         ...(isPlainRecord(res.data) ? (res.data as Partial<AppSettingsConfig>) : {}),
         ...(typeof res.configVersion === 'number' ? { configVersion: res.configVersion } : {}),
       };
-      settingsStore.updateConfig(updatedPatch);
+      applySettingsPatchToStores(updatedPatch);
       if (!silent) showToast(t('store.settingsUpdated'), 'success');
       return true;
     } catch (error: unknown) {
       const errRec = isPlainRecord(error) ? error : null;
       const errData = errRec && isPlainRecord(errRec.data) ? errRec.data : null;
       if ((errRec?.status === 409 || errData?.code === 'VERSION_CONFLICT') && errData && isPlainRecord(errData.data)) {
-        settingsStore.updateConfig(errData.data as Partial<AppSettingsConfig>);
+        applySettingsPatchToStores(errData.data as Partial<AppSettingsConfig>);
       }
       console.error('Failed to save settings:', error);
       if (!silent) {
@@ -1166,18 +1185,30 @@ export const useDataStore = defineStore('data', () => {
 
   // --- Local Helpers (kept for synchronous cache seeding and internal optimistic updates) ---
 
-  const addSubscription = (subscription: StoreResourceItem): void => void subscriptions.value.unshift(subscription);
-  const overwriteSubscriptions = (items: StoreResourceItem[]): void => void (subscriptions.value = items);
+  const addSubscription = (subscription: StoreResourceItem): void => {
+    subscriptions.value = [subscription, ...subscriptions.value];
+  };
+  const overwriteSubscriptions = (items: StoreResourceItem[]): void => {
+    subscriptions.value = items;
+  };
   const updateSubscription = (id: string, updates: Partial<StoreResourceItem>): void => {
     const index = subscriptions.value.findIndex((s) => s.id === id);
-    if (index !== -1) subscriptions.value[index] = { ...subscriptions.value[index], ...updates };
+    if (index === -1) return;
+    const next = [...subscriptions.value];
+    next[index] = { ...next[index], ...updates };
+    subscriptions.value = next;
   };
-  const addProfile = (profile: StoreProfileConfig): void => void profiles.value.unshift(profile);
-  const overwriteProfiles = (items: StoreProfileConfig[]): void => void (profiles.value = items);
+  const addProfile = (profile: StoreProfileConfig): void => {
+    profiles.value = [profile, ...profiles.value];
+  };
+  const overwriteProfiles = (items: StoreProfileConfig[]): void => {
+    profiles.value = items;
+  };
   const removeProfile = (id: string): void => {
     const index = profiles.value.findIndex((p) => p.id === id);
     if (index === -1) return;
-    const removed = profiles.value.splice(index, 1)[0];
+    const removed = profiles.value[index];
+    profiles.value = profiles.value.filter((_, idx) => idx !== index);
     if (removed?.id) {
       removeProfileFromProfiles([removed.id]);
     }

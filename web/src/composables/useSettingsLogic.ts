@@ -360,6 +360,22 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
         },
       };
 
+      const syncStoreSnapshots = (patch: Partial<AppSettingsConfig>) => {
+        const queryClient = getActiveQueryClient();
+        if (getActivePinia()) {
+          const settingsStore = useSettingsStore();
+          const sessionStore = useSessionStore();
+          settingsStore.updateConfig(patch);
+          sessionStore.subscriptionConfig = {
+            ...sessionStore.subscriptionConfig,
+            ...patch,
+          };
+          syncSettingsSnapshotToCache(queryClient, patch);
+          return sessionStore;
+        }
+        return null;
+      };
+
       const prevBasePath = getPanelBasePath();
       const result = (await saveSettings(settingsToSave)) as SaveSettingsResponse & ApiFailureShape;
       if (result.success) {
@@ -368,35 +384,25 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
         ) as Partial<AppSettingsConfig>;
         applyLoadedSettings(savedData);
 
-        const queryClient = getActiveQueryClient();
-        if (getActivePinia()) {
-          const settingsStore = useSettingsStore();
-          const sessionStore = useSessionStore();
-          settingsStore.updateConfig(savedData);
-          sessionStore.subscriptionConfig = {
-            ...sessionStore.subscriptionConfig,
-            ...savedData,
-          };
-          syncSettingsSnapshotToCache(queryClient, savedData);
-          if (savedData.panelBasePath !== undefined) {
-            const nextBasePath = sessionStore.applyPanelBasePath
-              ? sessionStore.applyPanelBasePath(savedData.panelBasePath)
-              : normalizePanelBasePath(savedData.panelBasePath);
-            if (
-              nextBasePath !== prevBasePath &&
-              typeof router?.replace === 'function' &&
-              router.currentRoute?.value?.path &&
-              isWithinPanelBasePath(router.currentRoute.value.path, prevBasePath)
-            ) {
-              const subPath = extractPanelSubPath(router.currentRoute.value.path, prevBasePath);
-              await router
-                .replace({
-                  path: buildPanelPath(subPath, nextBasePath),
-                  query: router.currentRoute.value.query,
-                  hash: router.currentRoute.value.hash,
-                })
-                .catch(() => {});
-            }
+        const sessionStore = syncStoreSnapshots(savedData);
+        if (sessionStore && savedData.panelBasePath !== undefined) {
+          const nextBasePath = sessionStore.applyPanelBasePath
+            ? sessionStore.applyPanelBasePath(savedData.panelBasePath)
+            : normalizePanelBasePath(savedData.panelBasePath);
+          if (
+            nextBasePath !== prevBasePath &&
+            typeof router?.replace === 'function' &&
+            router.currentRoute?.value?.path &&
+            isWithinPanelBasePath(router.currentRoute.value.path, prevBasePath)
+          ) {
+            const subPath = extractPanelSubPath(router.currentRoute.value.path, prevBasePath);
+            await router
+              .replace({
+                path: buildPanelPath(subPath, nextBasePath),
+                query: router.currentRoute.value.query,
+                hash: router.currentRoute.value.hash,
+              })
+              .catch(() => {});
           }
         }
 
@@ -412,20 +418,11 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
             conflictBody && conflictBody.data && typeof conflictBody.data === 'object'
               ? (conflictBody.data as Partial<AppSettingsConfig>)
               : (conflictBody as Partial<AppSettingsConfig> | null);
-          const queryClient = getActiveQueryClient();
           if (latestServerData) {
             applyLoadedSettings(latestServerData);
-            if (getActivePinia()) {
-              const settingsStore = useSettingsStore();
-              const sessionStore = useSessionStore();
-              settingsStore.updateConfig(latestServerData);
-              sessionStore.subscriptionConfig = {
-                ...sessionStore.subscriptionConfig,
-                ...latestServerData,
-              };
-              syncSettingsSnapshotToCache(queryClient, latestServerData);
-            }
+            syncStoreSnapshots(latestServerData);
           }
+          const queryClient = getActiveQueryClient();
           if (queryClient) {
             void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.settings });
           }

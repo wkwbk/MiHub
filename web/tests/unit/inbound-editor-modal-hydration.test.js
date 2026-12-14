@@ -104,8 +104,9 @@ describe('InboundEditorModal edit hydration guard', () => {
     await saveBtn.trigger('click');
     await flushPromises();
 
-    expect(requestMock).toHaveBeenCalledTimes(1);
-    const [url, options] = requestMock.mock.calls[0];
+    const saveCalls = requestMock.mock.calls.filter(([u]) => u === '/api/agent/inbounds/ib-hy2');
+    expect(saveCalls).toHaveLength(1);
+    const [url, options] = saveCalls[0];
     expect(url).toBe('/api/agent/inbounds/ib-hy2');
     const submitted = JSON.parse(options.body);
     expect(submitted.protocol).toBe('hysteria2');
@@ -152,8 +153,9 @@ describe('InboundEditorModal edit hydration guard', () => {
     await saveBtn.trigger('click');
     await flushPromises();
 
-    expect(requestMock).toHaveBeenCalledTimes(1);
-    const submitted = JSON.parse(requestMock.mock.calls[0][1].body);
+    const saveCalls = requestMock.mock.calls.filter(([u]) => String(u).startsWith('/api/agent/inbounds'));
+    expect(saveCalls).toHaveLength(1);
+    const submitted = JSON.parse(saveCalls[0][1].body);
     expect(submitted.protocol).toBe('anytls');
     expect(submitted.streamSettings.tlsSettings.alpn).toEqual(['http/1.1']);
     expect(submitted.streamSettings.tlsSettings.allowInsecure).toBe(false);

@@ -36,12 +36,6 @@ import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import HostSidebar from '@/components/agents/HostSidebar.vue';
 import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
 import HostOverviewCard from '@/components/agents/HostOverviewCard.vue';
-import InboundListTab from '@/components/agents/InboundListTab.vue';
-import UserListTab from '@/components/agents/UserListTab.vue';
-import HostOverridesTab from '@/components/agents/HostOverridesTab.vue';
-import GlobalOutboundsTab from '@/components/agents/GlobalOutboundsTab.vue';
-import RoutingProfilesTab from '@/components/agents/RoutingProfilesTab.vue';
-import DeleteWorkerModal from '@/components/agents/modals/DeleteWorkerModal.vue';
 import { HIDE_IP_STORAGE_KEY } from '@/components/agents/constants.js';
 import { useAgentEventStream } from '@/composables/useAgentEventStream.js';
 import { useAgentHubData, type AgentRefreshDomain } from '@/composables/useAgentHubData.js';
@@ -72,8 +66,6 @@ import type {
   WorkerInfo,
 } from '@/components/agents/types.js';
 
-import { ensureCoreCapabilitiesLoaded } from '@/components/agents/modals/inbound-editor/coreCapabilities.js';
-
 const toastStore = useToastStore();
 const agentStore = useAgentStore();
 const dataStore = useDataStore();
@@ -96,6 +88,12 @@ const loadHostGroupsModal = () => import('@/components/agents/modals/HostGroupsM
 const loadWorkerLogsModal = () => import('@/components/agents/modals/WorkerLogsModal.vue');
 const loadMasterOpsModals = () => import('@/components/agents/modals/MasterOpsModals.vue');
 const loadDomainsCertsTab = () => import('@/components/agents/DomainsCertsTab.vue');
+const loadInboundListTab = () => import('@/components/agents/InboundListTab.vue');
+const loadUserListTab = () => import('@/components/agents/UserListTab.vue');
+const loadHostOverridesTab = () => import('@/components/agents/HostOverridesTab.vue');
+const loadGlobalOutboundsTab = () => import('@/components/agents/GlobalOutboundsTab.vue');
+const loadRoutingProfilesTab = () => import('@/components/agents/RoutingProfilesTab.vue');
+const loadDeleteWorkerModal = () => import('@/components/agents/modals/DeleteWorkerModal.vue');
 const loadNetDiagModal = () => import('@/components/agents/modals/NetDiagModal.vue');
 
 const QRCodeModal = defineAsyncComponent(loadQRCodeModal);
@@ -113,6 +111,12 @@ const OnboardHostModal = defineAsyncComponent(loadOnboardHostModal);
 const HostGroupsModal = defineAsyncComponent(loadHostGroupsModal);
 const WorkerLogsModal = defineAsyncComponent(loadWorkerLogsModal);
 const MasterOpsModals = defineAsyncComponent(loadMasterOpsModals);
+const DeleteWorkerModal = defineAsyncComponent(loadDeleteWorkerModal);
+const InboundListTab = defineAsyncPanel(loadInboundListTab);
+const UserListTab = defineAsyncPanel(loadUserListTab);
+const HostOverridesTab = defineAsyncPanel(loadHostOverridesTab);
+const GlobalOutboundsTab = defineAsyncPanel(loadGlobalOutboundsTab);
+const RoutingProfilesTab = defineAsyncPanel(loadRoutingProfilesTab);
 const DomainsCertsTab = defineAsyncPanel(loadDomainsCertsTab);
 const NetDiagModal = defineAsyncComponent(loadNetDiagModal);
 const {
@@ -734,6 +738,12 @@ function scheduleModalPrefetchIfMounted() {
     loadCoreManagerModal,
     loadDiagnosticsModal,
     loadMasterOpsModals,
+    loadDeleteWorkerModal,
+    loadInboundListTab,
+    loadUserListTab,
+    loadHostOverridesTab,
+    loadGlobalOutboundsTab,
+    loadRoutingProfilesTab,
     loadDomainsCertsTab,
     loadNetDiagModal,
   ]);
@@ -757,9 +767,6 @@ onMounted(async () => {
 
   if (initialLoaded.value) {
     loadingData.value = false;
-    if (endpoint.value) {
-      void ensureCoreCapabilitiesLoaded();
-    }
     updateTabsScrollHints();
     void revalidateOnReturn();
     scheduleModalPrefetchIfMounted();
@@ -775,7 +782,6 @@ onMounted(async () => {
       return;
     }
     if (endpoint.value) {
-      void ensureCoreCapabilitiesLoaded();
       bootAbortController = new AbortController();
 
       const tab = activeMainTab.value;
