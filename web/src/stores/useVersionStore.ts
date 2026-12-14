@@ -28,12 +28,10 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.13)
-  const localChangelog = `✨ **MiHub v1.5.13：全站实时推送升级为纯 WebSocket，主机页切页零重连**
-- **主机列表全局 WebSocket 长连接保活**：将主机实时推送迁移至 \`/api/agent/events/ws\` 并提升至全局 \`useAgentStore\` 管理，在仪表盘、订阅、日志、设置与主机页间切换时不再断开重连或闪烁；仪表盘同步复用实时主机快照，切后台与登出自动暂停清理。
-- **系统日志实时流切换为 WebSocket**：将日志中心实时流由 SSE 切换至 \`/api/system/logs/ws\`，统一全站实时通信协议并补齐 WebSocket 同源 CSWSH 校验与 CSP \`ws:/wss:\` 策略。
-- **指令与三网诊断即时推送响应**：移除三网诊断（6.5s）、远程命令（2.5s）、重连（1.2s）及证书推送（3s）在 WS 在线时的盲等 \`setTimeout\` 轮询，直接响应 WebSocket 推送的诊断结果与命令回执（WS 暂停时保留延迟兜底）。
-- **清理旧 SSE 兼容与冗余代码**：移除废弃的 SSE 路由、历史兼容命名与未使用导出，精简前后端流式传输实现。`;
+  // 当前版本本地更新日志 (v1.5.14)
+  const localChangelog = `✨ **MiHub v1.5.14：流量计数 WebSocket 增量推送与实时状态指示精简**
+- **常规流量计数走 WebSocket 增量推送**：拆分控制面资源变更（\`resourcesChanged\`）与常规流量心跳，将入站与用户流量计数（\`inboundTraffic\` / \`userTraffic\`）随 3s 稳态遥测帧直接推送至前端 \`useAgentStore\` 内存更新，消除周期性 \`GET /api/agent/inbounds\` 全量轮询（配额超限/到期/限 IP 自动禁用仍触发完整资源同步）。
+- **实时流状态按钮精简与文案统一**：将系统日志与主机面板的实时推送开关统一为「实时 / 已暂停」两态按钮，引入 500ms 乐观建连宽限期由圆点颜色表达链路健康度（消除首开闪屏与宽度抖动），并调整刷新图标仅在手动刷新时旋转。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
