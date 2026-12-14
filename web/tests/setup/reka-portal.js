@@ -39,3 +39,20 @@ vi.mock('reka-ui', async (importOriginal) => {
     AlertDialogPortal: createDirectPortal('AlertDialogPortal'),
   };
 });
+
+// When unit tests mount Dialog/Modal components without attachTo: document.body,
+// reka-ui's useHideOthers invokes aria-hidden on detached DOM nodes. aria-hidden then
+// logs console.error('aria-hidden', target, 'in not contained inside', parent) which
+// serializes happy-dom's entire Window/document tree (~23 MB / 500k+ lines of stderr)
+// before returning null. Filter only this detached-mount diagnostic so real errors stay visible.
+const rawConsoleError = console.error;
+if (!rawConsoleError.__mihubAriaHiddenFiltered) {
+  const filteredConsoleError = (...args) => {
+    if (args[0] === 'aria-hidden' && typeof args[2] === 'string' && args[2].includes('not contained inside')) {
+      return;
+    }
+    return rawConsoleError.apply(console, args);
+  };
+  filteredConsoleError.__mihubAriaHiddenFiltered = true;
+  console.error = filteredConsoleError;
+}
