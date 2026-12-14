@@ -129,8 +129,8 @@ func TestDNSUpsertAndWorkerPublicHostOverridePersistence(t *testing.T) {
 	srv.cfBaseURL = cfSrv.URL
 
 	cfgRec := httptest.NewRecorder()
-	srv.handleCloudflareConfig(cfgRec, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/config", strings.NewReader(`{"token":"`+cfToken+`"}`)))
-	if cfgRec.Code != http.StatusOK {
+	srv.handleDNSProviders(cfgRec, httptest.NewRequest(http.MethodPost, "/api/v1/dns-providers", strings.NewReader(`{"name":"Cloudflare","type":"cloudflare","apiToken":"`+cfToken+`","isDefault":true}`)))
+	if cfgRec.Code != http.StatusCreated {
 		t.Fatalf("save CF config failed: %d %s", cfgRec.Code, cfgRec.Body.String())
 	}
 
@@ -143,7 +143,7 @@ func TestDNSUpsertAndWorkerPublicHostOverridePersistence(t *testing.T) {
 	// 1. First upsert creates record and updates wk.PublicHost + PublicHostOverride.
 	upsertBody1 := `{"type":"A","name":"us1.example.com","content":"198.51.100.10","ttl":1,"proxied":false,"workerId":"wk-us1","syncWorkerPublicHost":true}`
 	rec1 := httptest.NewRecorder()
-	srv.handleCloudflareZoneSubroutes(rec1, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z1/dns/upsert", strings.NewReader(upsertBody1)))
+	srv.handleCloudflareZoneSubroutes(rec1, httptest.NewRequest(http.MethodPost, "/api/v1/dns/zones/z1/dns/upsert", strings.NewReader(upsertBody1)))
 	if rec1.Code != http.StatusOK {
 		t.Fatalf("first upsert failed: %d %s", rec1.Code, rec1.Body.String())
 	}
@@ -176,7 +176,7 @@ func TestDNSUpsertAndWorkerPublicHostOverridePersistence(t *testing.T) {
 	// 3. Second upsert with new IP updates existing record instead of failing duplicate.
 	upsertBody2 := `{"type":"A","name":"us1.example.com","content":"198.51.100.22","ttl":1,"proxied":false,"workerId":"wk-us1","syncWorkerPublicHost":true}`
 	rec2 := httptest.NewRecorder()
-	srv.handleCloudflareZoneSubroutes(rec2, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z1/dns/upsert", strings.NewReader(upsertBody2)))
+	srv.handleCloudflareZoneSubroutes(rec2, httptest.NewRequest(http.MethodPost, "/api/v1/dns/zones/z1/dns/upsert", strings.NewReader(upsertBody2)))
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("second upsert failed: %d %s", rec2.Code, rec2.Body.String())
 	}

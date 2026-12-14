@@ -155,39 +155,6 @@ func (s *MasterServer) ensureDefaultDNSProviderLocked() bool {
 	return changed
 }
 
-// migrateLegacyCloudflareProviderLocked runs only on legacy DB load / old JSON snapshot import
-// to fold any deprecated s.state.Cloudflare field into s.state.DNSProviders and clear it.
-func (s *MasterServer) migrateLegacyCloudflareProviderLocked() bool {
-	if s.state.DNSProviders == nil {
-		s.state.DNSProviders = make(map[string]*dnsProviderRecord)
-	}
-	changed := false
-	if len(s.state.DNSProviders) == 0 && s.state.Cloudflare != nil {
-		legacyTok := strings.TrimSpace(s.state.Cloudflare.APIToken)
-		if legacyTok != "" {
-			nowStr := time.Now().UTC().Format(time.RFC3339)
-			s.state.DNSProviders[legacyCloudflareProviderID] = &dnsProviderRecord{
-				ID:        legacyCloudflareProviderID,
-				Name:      "Cloudflare",
-				Type:      dnsProviderTypeCloudflare,
-				Config:    dnsProviderConfig{APIToken: legacyTok},
-				IsDefault: true,
-				CreatedAt: nowStr,
-				UpdatedAt: nowStr,
-			}
-			changed = true
-		}
-	}
-	if s.state.Cloudflare != nil {
-		s.state.Cloudflare = nil
-		changed = true
-	}
-	if s.ensureDefaultDNSProviderLocked() {
-		changed = true
-	}
-	return changed
-}
-
 func (s *MasterServer) listDNSProvidersLocked() []protocol.DNSProviderInfo {
 	if len(s.state.DNSProviders) > 0 {
 		out := make([]protocol.DNSProviderInfo, 0, len(s.state.DNSProviders))
@@ -601,7 +568,7 @@ func (s *MasterServer) handleDNSProviderDelete(w http.ResponseWriter, r *http.Re
 	s.mu.Lock()
 	if s.state.DNSProviders[id] == nil {
 		s.mu.Unlock()
-		writeError(w, http.StatusNotFound, "指定的 Cloudflare 凭据不存在")
+		writeError(w, http.StatusNotFound, "指定的 DNS 凭据不存在")
 		return
 	}
 	delete(s.state.DNSProviders, id)

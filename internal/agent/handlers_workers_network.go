@@ -20,10 +20,10 @@ func (s *MasterServer) handleWorkerConfigPreview(w http.ResponseWriter, r *http.
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	s.mu.Lock()
+	s.mu.RLock()
 	wk, exists := s.state.Workers[workerID]
 	if !exists {
-		s.mu.Unlock()
+		s.mu.RUnlock()
 		writeError(w, http.StatusNotFound, "worker not found")
 		return
 	}
@@ -45,7 +45,7 @@ func (s *MasterServer) handleWorkerConfigPreview(w http.ResponseWriter, r *http.
 	}
 	ver := s.state.Versions[workerID]
 	workerName := wk.Name
-	s.mu.Unlock()
+	s.mu.RUnlock()
 
 	effectiveInbounds, _ := planWorkerSniMux(inbounds)
 	renderCtx := cores.RenderContext{
@@ -82,13 +82,12 @@ func (s *MasterServer) handleWorkerConfigPreview(w http.ResponseWriter, r *http.
 func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Request, workerID, outboundID string) {
 	switch r.Method {
 	case http.MethodGet:
-		s.mu.Lock()
+		s.mu.RLock()
 		if _, exists := s.state.Workers[workerID]; !exists {
-			s.mu.Unlock()
+			s.mu.RUnlock()
 			writeError(w, http.StatusNotFound, "worker not found")
 			return
 		}
-		_ = s.ensureDefaultOutboundsLocked(workerID)
 		compiled := s.compileWorkerOutboundsLocked(workerID)
 		for i := range compiled {
 			if cached, ok := s.outboundTests["worker:"+workerID+":"+compiled[i].Tag]; ok {
@@ -101,7 +100,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 				}
 			}
 		}
-		s.mu.Unlock()
+		s.mu.RUnlock()
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "outbounds": compiled})
 
 	case http.MethodPost:
@@ -448,16 +447,16 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Request, workerID, ruleID string) {
 	switch r.Method {
 	case http.MethodGet:
-		s.mu.Lock()
+		s.mu.RLock()
 		if _, exists := s.state.Workers[workerID]; !exists {
-			s.mu.Unlock()
+			s.mu.RUnlock()
 			writeError(w, http.StatusNotFound, "worker not found")
 			return
 		}
 		compiledOutbounds := s.compileWorkerOutboundsLocked(workerID)
 		compiledBalancers := s.compileWorkerBalancersLocked(workerID, compiledOutbounds)
 		compiled := s.compileWorkerRoutingRulesLocked(workerID, compiledOutbounds, compiledBalancers)
-		s.mu.Unlock()
+		s.mu.RUnlock()
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "rules": compiled})
 
 	case http.MethodPost:

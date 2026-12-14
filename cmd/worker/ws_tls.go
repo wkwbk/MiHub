@@ -1,17 +1,7 @@
 package main
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/sha256"
 	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/hex"
-	"encoding/pem"
-	"fmt"
-	"math/big"
 	"net"
 	"os"
 	"path/filepath"
@@ -19,57 +9,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/releaseutil"
+	"github.com/wkwbk/MiHub/internal/agent/selfsigned"
 )
-
-func certFileSHA256(cert *tls.Certificate) string {
-	if cert == nil || len(cert.Certificate) == 0 {
-		return ""
-	}
-	sum := sha256.Sum256(cert.Certificate[0])
-	return hex.EncodeToString(sum[:])
-}
-
-func isReusableSelfSignedCert(certFile, keyFile string, now time.Time) (string, bool) {
-	pair, err := tls.LoadX509KeyPair(certFile, keyFile)
-	if err != nil || len(pair.Certificate) == 0 {
-		return "", false
-	}
-	leaf, err := x509.ParseCertificate(pair.Certificate[0])
-	if err != nil {
-		return "", false
-	}
-	if now.Before(leaf.NotBefore) || leaf.NotAfter.Sub(now) < 30*24*time.Hour {
-		return "", false
-	}
-	return certFileSHA256(&pair), true
-}
 
 func ensureSelfSignedWSCert(certsDir, publicHost string) (certFile, keyFile, sha256Hex string, err error) {
 	baseDir := strings.TrimSpace(certsDir)
 	if baseDir == "" {
 		baseDir = "./certs"
-	}
-	dir := filepath.Join(baseDir, "ws-selfsigned")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", "", "", fmt.Errorf("create self-signed cert dir: %w", err)
-	}
-	certFile = filepath.Join(dir, "fullchain.pem")
-	keyFile = filepath.Join(dir, "privkey.pem")
-
-	now := time.Now()
-	if fp, ok := isReusableSelfSignedCert(certFile, keyFile, now); ok {
-		return certFile, keyFile, fp, nil
-	}
-
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return "", "", "", fmt.Errorf("generate ECDSA key: %w", err)
-	}
-	serialLimit := new(big.Int).Lsh(big.NewInt(1), 128)
-	serial, err := rand.Int(rand.Reader, serialLimit)
-	if err != nil {
-		return "", "", "", fmt.Errorf("generate cert serial: %w", err)
 	}
 
 	dnsNames := []string{"localhost"}
@@ -85,48 +31,20 @@ func ensureSelfSignedWSCert(certsDir, publicHost string) (certFile, keyFile, sha
 		}
 	}
 
-	tmpl := &x509.Certificate{
-		SerialNumber: serial,
-		Subject: pkix.Name{
-			CommonName:   cn,
-			Organization: []string{"MiHub Worker"},
-		},
-		NotBefore:             now.Add(-1 * time.Hour),
-		NotAfter:              now.Add(10 * 365 * 24 * time.Hour),
-		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
-		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		BasicConstraintsValid: true,
+	return selfsigned.EnsureSelfSignedPair(selfsigned.SelfSignedPairSpec{
+		Dir:                   filepath.Join(baseDir, "ws-selfsigned"),
+		DirPerm:               0o700,
+		CertFilename:          "fullchain.pem",
+		KeyFilename:           "privkey.pem",
+		CommonName:            cn,
+		Organization:          []string{"MiHub Worker"},
 		DNSNames:              dnsNames,
 		IPAddresses:           ipAddrs,
-	}
-
-	derBytes, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &priv.PublicKey, priv)
-	if err != nil {
-		return "", "", "", fmt.Errorf("create self-signed certificate: %w", err)
-	}
-	keyDER, err := x509.MarshalECPrivateKey(priv)
-	if err != nil {
-		return "", "", "", fmt.Errorf("marshal EC private key: %w", err)
-	}
-
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: derBytes})
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
-
-	prevKey, prevKeyErr := os.ReadFile(keyFile)
-	if err := releaseutil.AtomicWriteFile(keyFile, keyPEM, 0o600); err != nil {
-		return "", "", "", fmt.Errorf("install self-signed key: %w", err)
-	}
-	if err := releaseutil.AtomicWriteFile(certFile, certPEM, 0o644); err != nil {
-		if prevKeyErr == nil {
-			_ = releaseutil.AtomicWriteFile(keyFile, prevKey, 0o600)
-		} else {
-			_ = os.Remove(keyFile)
-		}
-		return "", "", "", fmt.Errorf("install self-signed cert: %w", err)
-	}
-
-	sum := sha256.Sum256(derBytes)
-	return certFile, keyFile, hex.EncodeToString(sum[:]), nil
+		ValidFor:              10 * 365 * 24 * time.Hour,
+		MinValidity:           30 * 24 * time.Hour,
+		CheckNotBefore:        true,
+		BasicConstraintsValid: true,
+	})
 }
 
 type reloadingCertProvider struct {
@@ -162,7 +80,7 @@ func newReloadingTLSConfig(certFile, keyFile string) (*tls.Config, string, error
 	return &tls.Config{
 		MinVersion:     tls.VersionTLS12,
 		GetCertificate: p.getCertificate,
-	}, certFileSHA256(&initial), nil
+	}, selfsigned.CertSHA256Hex(&initial), nil
 }
 
 func (p *reloadingCertProvider) getCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {

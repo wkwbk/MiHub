@@ -874,6 +874,30 @@ func (s *MasterServer) removeWorkerLogWaiter(workerID string, target chan struct
 	}
 }
 
+func (s *MasterServer) processWorkerCommandResult(workerID string, res protocol.CommandResult) {
+	var waiter chan protocol.CommandResult
+	s.mu.Lock()
+	if wk := s.state.Workers[workerID]; wk != nil {
+		wk.LastSeen = time.Now()
+		resCopy := res
+		wk.LastCommandResult = &resCopy
+		s.dirtyWorkers[workerID] = true
+		log.Printf("[master] worker %s command %s (%s): ok=%v msg=%s", workerID, res.Action, res.ID, res.OK, res.Message)
+	}
+	if s.cmdWaiters != nil && res.ID != "" {
+		waiter = s.cmdWaiters[res.ID]
+		delete(s.cmdWaiters, res.ID)
+	}
+	s.mu.Unlock()
+	if waiter != nil {
+		select {
+		case waiter <- res:
+		default:
+		}
+	}
+	s.publishPanelEvent(panelTopicWorkers)
+}
+
 func (s *MasterServer) processWorkerLogsUpload(req *protocol.WorkerLogsUploadRequest) error {
 	if req == nil {
 		return fmt.Errorf("request is required")

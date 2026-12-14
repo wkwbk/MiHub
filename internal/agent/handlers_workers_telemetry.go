@@ -188,16 +188,6 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 		mc := *req.Metrics
 		wk.Metrics = &mc
 	}
-	if len(req.RecentLogs) > 0 {
-		s.storeWorkerLogsLocked(req.ID, req.RecentLogs, now.UTC())
-	}
-	if len(req.CommandResults) > 0 {
-		last := req.CommandResults[len(req.CommandResults)-1]
-		wk.LastCommandResult = &last
-		for _, res := range req.CommandResults {
-			log.Printf("[master] worker %s command %s (%s): ok=%v msg=%s", req.ID, res.Action, res.ID, res.OK, res.Message)
-		}
-	}
 	if req.Certs != nil {
 		wk.Certs = append([]protocol.CertInfo(nil), req.Certs...)
 	}
@@ -252,7 +242,6 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 		wk.LastError != prevLastError ||
 		wk.ReportedPublicIPv4 != prevIPv4 ||
 		wk.ReportedPublicIPv6 != prevIPv6 ||
-		len(req.CommandResults) > 0 ||
 		(req.Certs != nil && !workerCertsEqual(prevCerts, wk.Certs))
 }
 
@@ -298,13 +287,14 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 		return
 	}
 	hasInboundMap := len(req.Traffic.Inbounds) > 0
+	hasUserTraffic := len(req.Traffic.Users) > 0
 	var workerDeltaUp, workerDeltaDown int64
-	workerInboundIDs := make(map[string]bool)
+	workerInbounds := make([]*protocol.InboundSpec, 0, len(s.state.Inbounds))
 	for _, ib := range s.state.Inbounds {
-		if ib.WorkerID != req.ID {
+		if ib == nil || ib.WorkerID != req.ID {
 			continue
 		}
-		workerInboundIDs[ib.ID] = true
+		workerInbounds = append(workerInbounds, ib)
 		wasActive := protocol.InboundActive(*ib, nowMs)
 		if hasInboundMap {
 			if ibDelta, ok := req.Traffic.Inbounds[ib.Tag]; ok && (ibDelta.Up > 0 || ibDelta.Down > 0) {
@@ -316,7 +306,7 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 					s.dirtyInbounds[ib.ID] = true
 				}
 			}
-		} else {
+		} else if hasUserTraffic {
 			for _, u := range s.state.Users {
 				if !userMatchesInbound(u, ib) {
 					continue
@@ -341,10 +331,9 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 		if u == nil {
 			continue
 		}
-		effectiveIDs := s.userAuthorizedInboundIDsLocked(u)
 		hasOnWorker := false
-		for _, ibID := range effectiveIDs {
-			if workerInboundIDs[ibID] {
+		for _, ib := range workerInbounds {
+			if userMatchesInbound(u, ib) {
 				hasOnWorker = true
 				break
 			}
@@ -352,15 +341,17 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 		if !hasOnWorker {
 			continue
 		}
-		if uDelta, ok := req.Traffic.Users[u.Email]; ok && (uDelta.Up > 0 || uDelta.Down > 0) {
-			u.Up += uDelta.Up
-			u.Down += uDelta.Down
-			if !hasInboundMap {
-				workerDeltaUp += uDelta.Up
-				workerDeltaDown += uDelta.Down
-			}
-			if s.dirtyUsers != nil {
-				s.dirtyUsers[u.ID] = true
+		if hasUserTraffic {
+			if uDelta, ok := req.Traffic.Users[u.Email]; ok && (uDelta.Up > 0 || uDelta.Down > 0) {
+				u.Up += uDelta.Up
+				u.Down += uDelta.Down
+				if !hasInboundMap {
+					workerDeltaUp += uDelta.Up
+					workerDeltaDown += uDelta.Down
+				}
+				if s.dirtyUsers != nil {
+					s.dirtyUsers[u.ID] = true
+				}
 			}
 		}
 		if u.TotalGB > 0 && u.Enable {
@@ -387,7 +378,7 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 					body:      fmt.Sprintf("用户 %s 已触发全局配额上限并自动停用，所有授权入站同步下线。", u.Email),
 				})
 			}
-			for _, ibID := range effectiveIDs {
+			for _, ibID := range s.userAuthorizedInboundIDsLocked(u) {
 				if ib := s.state.Inbounds[ibID]; ib != nil && ib.WorkerID != "" {
 					bumpedWorkers[ib.WorkerID] = struct{}{}
 				}
@@ -436,18 +427,24 @@ func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
 	if len(req.OnlineUserIPs) == 0 {
 		return
 	}
+	var limitUsers []*protocol.UserSpec
 	for _, u := range s.state.Users {
-		if u == nil || !u.Enable || u.MaxOnlineIPs <= 0 {
-			continue
+		if u != nil && u.Enable && u.MaxOnlineIPs > 0 && s.userHasActiveInboundOnWorkerLocked(u, req.ID) {
+			limitUsers = append(limitUsers, u)
 		}
-		if !s.userHasActiveInboundOnWorkerLocked(u, req.ID) {
-			continue
+	}
+	if len(limitUsers) == 0 {
+		return
+	}
+	onlineWorkers := make([]string, 0, len(s.state.Workers))
+	for wkID, targetWk := range s.state.Workers {
+		if len(s.workerOnlineUserIPs[wkID]) > 0 && s.isWorkerOnlineLocked(wkID, targetWk, now) {
+			onlineWorkers = append(onlineWorkers, wkID)
 		}
+	}
+	for _, u := range limitUsers {
 		ipSet := make(map[string]struct{})
-		for wkID, targetWk := range s.state.Workers {
-			if !s.isWorkerOnlineLocked(wkID, targetWk, now) {
-				continue
-			}
+		for _, wkID := range onlineWorkers {
 			for _, ip := range s.workerOnlineUserIPs[wkID][u.Email] {
 				cleanIP := strings.TrimSpace(ip)
 				if cleanIP != "" {

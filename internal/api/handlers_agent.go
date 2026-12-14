@@ -137,9 +137,6 @@ func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request
 	raw := capW.body.Bytes()
 	if capW.status >= 200 && capW.status < 300 {
 		synced, removed := syncRes.Synced, syncRes.Removed
-		if synced > 0 || removed > 0 {
-			invalidateNodeCaches(r.Context(), rt.cache, rt.data)
-		}
 		rt.recordAgentMutationAudit(r, subPath, map[string]any{"synced": synced, "removed": removed})
 		var payload map[string]any
 		if json.Unmarshal(raw, &payload) == nil && payload != nil {

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"regexp"
 	"sort"
@@ -144,9 +145,16 @@ func (s *Service) webdavDo(ctx context.Context, method, targetURL string, cfg We
 	if body != nil {
 		r = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, targetURL, r)
+	return s.webdavDoStream(ctx, method, targetURL, cfg, r, int64(len(body)), extraHeaders)
+}
+
+func (s *Service) webdavDoStream(ctx context.Context, method, targetURL string, cfg WebdavConfig, body io.Reader, contentLength int64, extraHeaders map[string]string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, targetURL, body)
 	if err != nil {
 		return nil, err
+	}
+	if body != nil && contentLength >= 0 {
+		req.ContentLength = contentLength
 	}
 	req.Header.Set("Authorization", basicAuthHeader(cfg.Username, cfg.Password))
 	req.Header.Set("User-Agent", "MiHub-WebDAV/1.0")
@@ -369,6 +377,15 @@ func (b webdavBackend) listRefs(ctx context.Context) ([]remoteFileRef, error) {
 	return refs, nil
 }
 
+func consumeWebdavPutResp(resp *http.Response, opLabel string) error {
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	_ = resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("%s失败: HTTP %d", opLabel, resp.StatusCode)
+	}
+	return nil
+}
+
 func (b webdavBackend) put(ctx context.Context, remotePath string, body []byte, contentType, opLabel string) error {
 	resp, err := b.s.webdavDo(ctx, http.MethodPut, joinWebdavURL(b.cfg.Endpoint, remotePath), b.cfg, body, map[string]string{
 		"Content-Type": contentType,
@@ -376,12 +393,27 @@ func (b webdavBackend) put(ctx context.Context, remotePath string, body []byte, 
 	if err != nil {
 		return err
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-	_ = resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("%s失败: HTTP %d", opLabel, resp.StatusCode)
+	return consumeWebdavPutResp(resp, opLabel)
+}
+
+func (b webdavBackend) putFile(ctx context.Context, remotePath, localPath, contentType, opLabel string) error {
+	f, err := os.Open(localPath)
+	if err != nil {
+		return err
 	}
-	return nil
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	resp, err := b.s.webdavDoStream(ctx, http.MethodPut, joinWebdavURL(b.cfg.Endpoint, remotePath), b.cfg, f, info.Size(), map[string]string{
+		"Content-Type": contentType,
+	})
+	if err != nil {
+		return err
+	}
+	return consumeWebdavPutResp(resp, opLabel)
 }
 
 func (b webdavBackend) get(ctx context.Context, remotePath string, maxBytes int64) ([]byte, error) {

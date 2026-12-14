@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -231,10 +232,15 @@ func (d *DB) Close() error {
 		}
 		if d.Writer != nil {
 			chkCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			if _, err := d.Writer.ExecContext(chkCtx, `PRAGMA wal_checkpoint(TRUNCATE);`); err != nil {
-				errs = append(errs, fmt.Sprintf("wal_checkpoint: %v", err))
-			}
+			var busy, logFrames, checkpointed int
+			chkErr := d.Writer.QueryRowContext(chkCtx, `PRAGMA wal_checkpoint(TRUNCATE);`).Scan(&busy, &logFrames, &checkpointed)
 			cancel()
+			if chkErr != nil {
+				log.Printf("[db] warn: wal_checkpoint(TRUNCATE) on close failed: %v", chkErr)
+				errs = append(errs, fmt.Sprintf("wal_checkpoint: %v", chkErr))
+			} else if busy != 0 {
+				log.Printf("[db] warn: wal_checkpoint(TRUNCATE) on close incomplete (busy=%d logFrames=%d checkpointed=%d)", busy, logFrames, checkpointed)
+			}
 			if err := d.Writer.Close(); err != nil {
 				errs = append(errs, fmt.Sprintf("close writer: %v", err))
 			}

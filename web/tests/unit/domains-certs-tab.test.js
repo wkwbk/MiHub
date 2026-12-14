@@ -217,16 +217,13 @@ function createDefaultRouter({ hasCfToken = true, providers, certs = SAMPLE_CERT
         return Promise.resolve({ success: true, id, detachedCerts: 0 });
       }
     }
-    if (url === '/api/agent/cloudflare/config') {
-      return Promise.resolve({ success: true, hasToken: providerList.length > 0 });
-    }
-    if (url.startsWith('/api/agent/cloudflare/zones/') && url.includes('/dns/export')) {
+    if (url.startsWith('/api/agent/dns/zones/') && url.includes('/dns/export')) {
       return Promise.resolve({
         success: true,
         content: 'example.com.\t1\tIN\tA\t1.2.3.4\n',
       });
     }
-    if (url.startsWith('/api/agent/cloudflare/zones/') && url.includes('/dns/import')) {
+    if (url.startsWith('/api/agent/dns/zones/') && url.includes('/dns/import')) {
       if (init?.method === 'POST') {
         const body = JSON.parse(init.body || '{}');
         if (dnsRecordList) {
@@ -246,7 +243,7 @@ function createDefaultRouter({ hasCfToken = true, providers, certs = SAMPLE_CERT
         });
       }
     }
-    if (url.startsWith('/api/agent/cloudflare/zones/') && url.includes('/dns/batch')) {
+    if (url.startsWith('/api/agent/dns/zones/') && url.includes('/dns/batch')) {
       if (init?.method === 'POST') {
         const body = JSON.parse(init.body || '{}');
         const ids = Array.isArray(body.ids) ? body.ids : [];
@@ -269,7 +266,7 @@ function createDefaultRouter({ hasCfToken = true, providers, certs = SAMPLE_CERT
         return Promise.resolve({ success: true, action: body.action, processed: ids.length });
       }
     }
-    if (url.startsWith('/api/agent/cloudflare/zones/') && url.includes('/dns')) {
+    if (url.startsWith('/api/agent/dns/zones/') && url.includes('/dns')) {
       if (!init?.method || init.method === 'GET') {
         if (dnsRecordList) {
           return Promise.resolve({ success: true, records: dnsRecordList.map((r) => ({ ...r })) });
@@ -281,7 +278,7 @@ function createDefaultRouter({ hasCfToken = true, providers, certs = SAMPLE_CERT
       }
       if (init.method === 'PUT') {
         const body = JSON.parse(init.body || '{}');
-        const idPart = url.split('/dns/')[1]?.split('?')[0] || '';
+        const idPart = url.split('/dns/').pop()?.split('?')[0] || '';
         const target = dnsRecordList?.find((r) => r.id === idPart);
         if (target) {
           Object.assign(target, body);
@@ -296,7 +293,7 @@ function createDefaultRouter({ hasCfToken = true, providers, certs = SAMPLE_CERT
       }
       return Promise.resolve({ success: true });
     }
-    if (url.startsWith('/api/agent/cloudflare/zones')) {
+    if (url.startsWith('/api/agent/dns/zones')) {
       const zones = url.includes('providerId=cf-2')
         ? [{ id: 'zone-2', name: 'team.example.org', status: 'active' }]
         : [{ id: 'zone-1', name: 'example.com', status: 'active' }];
@@ -525,7 +522,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await document.body.querySelector('[data-testid="dns-modal-submit"]').click();
     await flushPromises();
 
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/upsert?providerId=cf-1', {
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns/zones/zone-1/dns/upsert?providerId=cf-1', {
       method: 'POST',
       body: JSON.stringify({
         type: 'A',
@@ -644,7 +641,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await flushPromises();
     await nextTick();
 
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones?providerId=cf-2');
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns/zones?providerId=cf-2');
     expect(wrapper.text()).toContain('team.example.org');
 
     // 删除 cf-2 后回退到 cf-1
@@ -862,7 +859,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await flushPromises();
     await nextTick();
 
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/batch?providerId=cf-1', {
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns/zones/zone-1/dns/batch?providerId=cf-1', {
       method: 'POST',
       body: JSON.stringify({
         action: 'proxy_on',
@@ -919,7 +916,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await wrapper.get('[data-testid="dns-row-checkbox-rec-3"]').trigger('click');
     await selectBatchTtlOption(300);
 
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/batch?providerId=cf-1', {
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns/zones/zone-1/dns/batch?providerId=cf-1', {
       method: 'POST',
       body: JSON.stringify({
         action: 'set_ttl',
@@ -940,7 +937,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         variant: 'danger',
       }),
     );
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/batch?providerId=cf-1', {
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns/zones/zone-1/dns/batch?providerId=cf-1', {
       method: 'POST',
       body: JSON.stringify({
         action: 'delete',
@@ -1032,7 +1029,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     try {
       await wrapper.get('[data-testid="dns-export-btn"]').trigger('click');
       await flushPromises();
-      expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/export?providerId=cf-1');
+      expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns/zones/zone-1/dns/export?providerId=cf-1');
       expect(mockCreateObjectURL).toHaveBeenCalledTimes(1);
       expect(anchorClickSpy).toHaveBeenCalledTimes(1);
       expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:dns-export');
@@ -1060,7 +1057,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await flushPromises();
     await nextTick();
 
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/import?providerId=cf-1', {
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns/zones/zone-1/dns/import?providerId=cf-1', {
       method: 'POST',
       body: JSON.stringify({
         content: 'www 300 IN A 9.9.9.9\n',
@@ -1173,7 +1170,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     // 5. 切换单行代理开关时保留注释字段不丢失
     await wrapper.get('[data-testid="dns-record-row-rec-1"] [role="switch"]').trigger('click');
     await flushPromises();
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/rec-1?providerId=cf-1', {
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns/zones/zone-1/dns/rec-1?providerId=cf-1', {
       method: 'PUT',
       body: JSON.stringify({
         type: 'A',
@@ -1201,7 +1198,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await flushPromises();
     await nextTick();
 
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/rec-1?providerId=cf-1', {
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns/zones/zone-1/dns/rec-1?providerId=cf-1', {
       method: 'PUT',
       body: JSON.stringify({
         type: 'A',

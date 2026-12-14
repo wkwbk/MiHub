@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -198,15 +199,40 @@ func (r *AccessLogRepo) Prune(ctx context.Context, maxRows int, maxAge time.Dura
 	return totalDeleted, err
 }
 
+func pruneByTimestampCutoffTx(txCtx context.Context, tx *sql.Tx, table string, maxRows int) (int64, error) {
+	if maxRows <= 0 {
+		return 0, nil
+	}
+	var cutoffTs int64
+	var cutoffID string
+	qErr := tx.QueryRowContext(
+		txCtx,
+		fmt.Sprintf(`SELECT timestamp, id FROM %s ORDER BY timestamp DESC, id DESC LIMIT 1 OFFSET ?`, table),
+		maxRows-1,
+	).Scan(&cutoffTs, &cutoffID)
+	if errors.Is(qErr, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if qErr != nil {
+		return 0, qErr
+	}
+	res, err := tx.ExecContext(
+		txCtx,
+		fmt.Sprintf(`DELETE FROM %s WHERE timestamp < ? OR (timestamp = ? AND id < ?)`, table),
+		cutoffTs, cutoffTs, cutoffID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
+}
+
 func pruneAccessLogsTx(txCtx context.Context, tx *sql.Tx, maxRows int, cutoffMs int64) error {
 	if _, err := tx.ExecContext(txCtx, `DELETE FROM access_logs WHERE timestamp < ?`, cutoffMs); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(
-		txCtx,
-		`DELETE FROM access_logs WHERE id NOT IN (SELECT id FROM access_logs ORDER BY timestamp DESC LIMIT ?)`,
-		maxRows,
-	)
+	_, err := pruneByTimestampCutoffTx(txCtx, tx, "access_logs", maxRows)
 	return err
 }
 
@@ -245,11 +271,7 @@ func (r *ErrorReportRepo) Append(ctx context.Context, report map[string]any) err
 		); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(
-			txCtx,
-			`DELETE FROM error_reports WHERE id NOT IN (SELECT id FROM error_reports ORDER BY timestamp DESC LIMIT ?)`,
-			DefaultMaxErrorReports,
-		)
+		_, err = pruneByTimestampCutoffTx(txCtx, tx, "error_reports", DefaultMaxErrorReports)
 		return err
 	})
 }
@@ -298,15 +320,11 @@ func (r *ErrorReportRepo) Prune(ctx context.Context, maxRows int) (int64, error)
 	}
 	var deleted int64
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		res, err := tx.ExecContext(
-			txCtx,
-			`DELETE FROM error_reports WHERE id NOT IN (SELECT id FROM error_reports ORDER BY timestamp DESC LIMIT ?)`,
-			maxRows,
-		)
+		n, err := pruneByTimestampCutoffTx(txCtx, tx, "error_reports", maxRows)
 		if err != nil {
 			return err
 		}
-		deleted, _ = res.RowsAffected()
+		deleted = n
 		return nil
 	})
 	return deleted, err

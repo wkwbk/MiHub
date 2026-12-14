@@ -349,7 +349,7 @@ describe('Stage 4 Shares, Multi-DNS Providers, and Worker DDNS Suite', () => {
     await flushPromises();
 
     expect(requestMock).toHaveBeenCalledWith(
-      '/api/agent/cloudflare/zones/z1/dns/upsert',
+      '/api/agent/dns/zones/z1/dns/upsert',
       expect.objectContaining({ method: 'POST' }),
     );
     const upsertBody = JSON.parse(requestMock.mock.calls[0][1].body);

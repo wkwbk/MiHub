@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/core"
@@ -37,18 +38,13 @@ func resolveLegacyPresetNodeTransform(profile map[string]any, presets map[string
 
 // MigrateLegacyNodeTransform idempotently converts any persisted legacy `nodeTransform`
 // and `nodeTransformPresetId` configs on subscriptions, profiles, and settings into
-// `operators`, then removes the deprecated legacy keys.
-const legacyNodeTransformMarkerKey = "migration_legacy_node_transform_v1"
-
-// MigrateLegacyNodeTransform idempotently converts any persisted legacy `nodeTransform`
-// and `nodeTransformPresetId` configs on subscriptions, profiles, and settings into
 // unified `operators` rules, gated by a one-time settings completion marker.
 func MigrateLegacyNodeTransform(ctx context.Context, data *DataRepo, settings *SettingsRepo) error {
 	if data == nil || settings == nil {
 		return nil
 	}
 	var done bool
-	if ok, err := settings.GetJSON(ctx, legacyNodeTransformMarkerKey, &done); err == nil && ok && done {
+	if ok, err := settings.GetJSON(ctx, SettingsKeyLegacyNodeTransformDone, &done); err == nil && ok && done {
 		return nil
 	}
 
@@ -96,11 +92,6 @@ func MigrateLegacyNodeTransform(ctx context.Context, data *DataRepo, settings *S
 		sub["configVersion"] = NormalizeConfigVersion(sub["configVersion"]) + 1
 		updatedSubs = append(updatedSubs, sub)
 	}
-	if len(updatedSubs) > 0 {
-		if err := data.PutManyResources(ctx, updatedSubs); err != nil {
-			return err
-		}
-	}
 
 	profiles, err := data.ListProfiles(ctx)
 	if err != nil {
@@ -125,26 +116,34 @@ func MigrateLegacyNodeTransform(ctx context.Context, data *DataRepo, settings *S
 		p["configVersion"] = NormalizeConfigVersion(p["configVersion"]) + 1
 		updatedProfiles = append(updatedProfiles, p)
 	}
-	if len(updatedProfiles) > 0 {
-		if err := data.PutManyProfiles(ctx, updatedProfiles); err != nil {
-			return err
-		}
-	}
 
+	needSettingsSave := false
 	if settingsFound {
 		_, hasPresetsKey := settingsMain["nodeTransformPresets"]
 		_, hasLegacyNTKey := settingsMain["nodeTransform"]
 		if hasPresetsKey || hasLegacyNTKey {
 			delete(settingsMain, "nodeTransformPresets")
 			delete(settingsMain, "nodeTransform")
-			if err := settings.PutJSON(ctx, SettingsKeyMain, settingsMain); err != nil {
-				return err
-			}
+			needSettingsSave = true
 		}
 	}
 
-	if err := settings.PutJSON(ctx, legacyNodeTransformMarkerKey, true); err != nil {
-		return err
-	}
-	return nil
+	return settings.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		if len(updatedSubs) > 0 {
+			if err := data.PutManyResourcesInTx(txCtx, tx, updatedSubs); err != nil {
+				return err
+			}
+		}
+		if len(updatedProfiles) > 0 {
+			if err := data.PutManyProfilesInTx(txCtx, tx, updatedProfiles); err != nil {
+				return err
+			}
+		}
+		if needSettingsSave {
+			if err := settings.PutJSONInTx(txCtx, tx, SettingsKeyMain, settingsMain); err != nil {
+				return err
+			}
+		}
+		return settings.PutJSONInTx(txCtx, tx, SettingsKeyLegacyNodeTransformDone, true)
+	})
 }

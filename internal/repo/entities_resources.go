@@ -48,10 +48,18 @@ func (r *DataRepo) ListRemoteManualNodes(ctx context.Context) ([]map[string]any,
 	return out, nil
 }
 
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 // GetResourceByID finds an item by id across `nodes` and `subscriptions` (checking `nodes` first to match merge precedence).
 func (r *DataRepo) GetResourceByID(ctx context.Context, id string) (map[string]any, string, error) {
+	return getResourceByIDWithQuerier(ctx, r.db.Reader, id)
+}
+
+func getResourceByIDWithQuerier(ctx context.Context, q rowQuerier, id string) (map[string]any, string, error) {
 	for _, tbl := range []string{"nodes", "subscriptions"} {
-		item, found, err := r.getByIDInTable(ctx, tbl, id)
+		item, found, err := getByIDInTableWithQuerier(ctx, q, tbl, id)
 		if err != nil {
 			return nil, "", err
 		}
@@ -62,11 +70,11 @@ func (r *DataRepo) GetResourceByID(ctx context.Context, id string) (map[string]a
 	return nil, "", nil
 }
 
-func (r *DataRepo) getByIDInTable(ctx context.Context, table, id string) (map[string]any, bool, error) {
+func getByIDInTableWithQuerier(ctx context.Context, querier rowQuerier, table, id string) (map[string]any, bool, error) {
 	var raw string
 	var cfgVer sql.NullInt64
 	q := fmt.Sprintf(`SELECT data, config_version FROM %s WHERE id = ?`, table)
-	err := r.db.Reader.QueryRowContext(ctx, q, id).Scan(&raw, &cfgVer)
+	err := querier.QueryRowContext(ctx, q, id).Scan(&raw, &cfgVer)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -149,6 +157,7 @@ func (r *DataRepo) CompareAndSwapResource(ctx context.Context, id string, expect
 	}
 
 	var updated bool
+	var latest map[string]any
 	err = r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		q := fmt.Sprintf(
 			`UPDATE %s
@@ -166,36 +175,34 @@ func (r *DataRepo) CompareAndSwapResource(ctx context.Context, id string, expect
 			if _, err := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, other), id); err != nil {
 				return err
 			}
-			return nil
-		}
-		// Check if row currently exists in the opposite table (migration case)
-		qMove := fmt.Sprintf(`SELECT config_version FROM %s WHERE id = ?`, other)
-		var otherVer sql.NullInt64
-		scanErr := tx.QueryRowContext(txCtx, qMove, id).Scan(&otherVer)
-		if scanErr == nil {
-			currVer := NormalizeConfigVersion(otherVer.Int64)
-			if currVer == expectedVersion {
-				qInsert := fmt.Sprintf(
-					`INSERT INTO %s (id, data, config_version, created_at, updated_at)
-					 VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-					 ON CONFLICT(id) DO UPDATE SET data = excluded.data, config_version = excluded.config_version, updated_at = CURRENT_TIMESTAMP`,
-					target,
-				)
-				if _, err := tx.ExecContext(txCtx, qInsert, id, raw, expectedVersion+1); err != nil {
-					return err
+		} else {
+			// Check if row currently exists in the opposite table (migration case)
+			qMove := fmt.Sprintf(`SELECT config_version FROM %s WHERE id = ?`, other)
+			var otherVer sql.NullInt64
+			scanErr := tx.QueryRowContext(txCtx, qMove, id).Scan(&otherVer)
+			if scanErr == nil {
+				currVer := NormalizeConfigVersion(otherVer.Int64)
+				if currVer == expectedVersion {
+					qInsert := fmt.Sprintf(
+						`INSERT INTO %s (id, data, config_version, created_at, updated_at)
+						 VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+						 ON CONFLICT(id) DO UPDATE SET data = excluded.data, config_version = excluded.config_version, updated_at = CURRENT_TIMESTAMP`,
+						target,
+					)
+					if _, err := tx.ExecContext(txCtx, qInsert, id, raw, expectedVersion+1); err != nil {
+						return err
+					}
+					if _, err := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, other), id); err != nil {
+						return err
+					}
+					updated = true
 				}
-				if _, err := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, other), id); err != nil {
-					return err
-				}
-				updated = true
 			}
 		}
-		return nil
+		var readErr error
+		latest, _, readErr = getResourceByIDWithQuerier(txCtx, tx, id)
+		return readErr
 	})
-	if err != nil {
-		return false, nil, err
-	}
-	latest, _, err := r.GetResourceByID(ctx, id)
 	if err != nil {
 		return updated, nil, err
 	}

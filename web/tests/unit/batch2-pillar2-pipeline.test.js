@@ -241,7 +241,7 @@ describe('Batch 2 Pillar 2 host/DNS/cert/panel-TLS pipeline', () => {
 
     expect(requestMock).toHaveBeenCalledTimes(1);
     const [url, opts] = requestMock.mock.calls[0];
-    expect(url).toBe('/api/agent/cloudflare/zones/zone-1/dns/upsert');
+    expect(url).toBe('/api/agent/dns/zones/zone-1/dns/upsert');
     expect(opts.method).toBe('POST');
     const body = JSON.parse(opts.body);
     expect(body).toEqual({

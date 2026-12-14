@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"fmt"
-	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -12,14 +11,6 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/dnsprovider"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
-
-func (s *MasterServer) getCloudflareTokenLocked() string {
-	_, _, token, _, err := s.resolveCloudflareTokenLocked("", true)
-	if err != nil {
-		return ""
-	}
-	return token
-}
 
 func (s *MasterServer) newCloudflareClient(token string) *cloudflare.Client {
 	c := cloudflare.NewClient(token)
@@ -53,133 +44,6 @@ func (s *MasterServer) requireCloudflareClient(w http.ResponseWriter, r *http.Re
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	return s.newCloudflareClient(token), ctx, cancel, true
-}
-
-func (s *MasterServer) handleCloudflareConfig(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		s.mu.RLock()
-		hasToken := s.getCloudflareTokenLocked() != ""
-		s.mu.RUnlock()
-		writeJSON(w, http.StatusOK, map[string]any{
-			"success":  true,
-			"hasToken": hasToken,
-		})
-
-	case http.MethodPost:
-		var req struct {
-			Token string `json:"token"`
-			Clear bool   `json:"clear"`
-		}
-		if !decodeJSON(w, r, &req) {
-			return
-		}
-		if req.Clear {
-			s.mu.Lock()
-			s.ensureDefaultDNSProviderLocked()
-			var clearID string
-			for _, rec := range sortedDNSProviderRecords(s.state.DNSProviders) {
-				if rec != nil && rec.IsDefault && (rec.Type == "" || rec.Type == dnsProviderTypeCloudflare) {
-					clearID = rec.ID
-					break
-				}
-			}
-			if clearID == "" {
-				for _, rec := range sortedDNSProviderRecords(s.state.DNSProviders) {
-					if rec != nil && (rec.Type == "" || rec.Type == dnsProviderTypeCloudflare) {
-						clearID = rec.ID
-						break
-					}
-				}
-			}
-			if clearID != "" {
-				delete(s.state.DNSProviders, clearID)
-			}
-			s.ensureDefaultDNSProviderLocked()
-			remainingToken := s.getCloudflareTokenLocked() != ""
-			if !s.persistOrAbortLocked(w, r) {
-				return
-			}
-			s.mu.Unlock()
-			writeJSON(w, http.StatusOK, map[string]any{
-				"success":  true,
-				"hasToken": remainingToken,
-				"verified": false,
-			})
-			return
-		}
-
-		token := strings.TrimSpace(req.Token)
-		if token == "" {
-			s.mu.RLock()
-			token = s.getCloudflareTokenLocked()
-			s.mu.RUnlock()
-		}
-		if token == "" {
-			writeError(w, http.StatusBadRequest, "Cloudflare API Token 不能为空")
-			return
-		}
-
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-		defer cancel()
-		verifyRes, err := s.newCloudflareClient(token).VerifyToken(ctx)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("Cloudflare Token 校验失败: %v", err))
-			return
-		}
-
-		nowStr := time.Now().UTC().Format(time.RFC3339)
-		s.mu.Lock()
-		s.ensureDefaultDNSProviderLocked()
-		var cfRec *dnsProviderRecord
-		recs := sortedDNSProviderRecords(s.state.DNSProviders)
-		for _, rec := range recs {
-			if rec != nil && rec.IsDefault && (rec.Type == "" || rec.Type == dnsProviderTypeCloudflare) {
-				cfRec = rec
-				break
-			}
-		}
-		if cfRec == nil {
-			for _, rec := range recs {
-				if rec != nil && (rec.Type == "" || rec.Type == dnsProviderTypeCloudflare) {
-					cfRec = rec
-					break
-				}
-			}
-		}
-		if cfRec != nil {
-			cfRec.Type = dnsProviderTypeCloudflare
-			cfRec.Config.APIToken = token
-			cfRec.UpdatedAt = nowStr
-		} else {
-			isDefault := len(s.state.DNSProviders) == 0
-			s.state.DNSProviders[legacyCloudflareProviderID] = &dnsProviderRecord{
-				ID:        legacyCloudflareProviderID,
-				Name:      "Cloudflare",
-				Type:      dnsProviderTypeCloudflare,
-				Config:    dnsProviderConfig{APIToken: token},
-				IsDefault: isDefault,
-				CreatedAt: nowStr,
-				UpdatedAt: nowStr,
-			}
-		}
-		s.ensureDefaultDNSProviderLocked()
-		if !s.persistOrAbortLocked(w, r) {
-			return
-		}
-		s.mu.Unlock()
-
-		log.Printf("[master] Cloudflare API Token verified and saved locally (status=%s)", verifyRes.Status)
-		writeJSON(w, http.StatusOK, map[string]any{
-			"success":  true,
-			"hasToken": true,
-			"verified": true,
-			"status":   verifyRes.Status,
-		})
-
-	default:
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-	}
 }
 
 func (s *MasterServer) handleCloudflareZones(w http.ResponseWriter, r *http.Request) {
@@ -377,12 +241,7 @@ func (s *MasterServer) handleCloudflareDNSImport(w http.ResponseWriter, r *http.
 }
 
 func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *http.Request) {
-	rel := r.URL.Path
-	if strings.HasPrefix(rel, "/api/v1/dns/zones/") {
-		rel = strings.TrimPrefix(rel, "/api/v1/dns/zones/")
-	} else {
-		rel = strings.TrimPrefix(rel, "/api/v1/cloudflare/zones/")
-	}
+	rel := strings.TrimPrefix(r.URL.Path, "/api/v1/dns/zones/")
 	parts := strings.Split(strings.Trim(rel, "/"), "/")
 	if len(parts) < 2 || parts[0] == "" || parts[1] != "dns" {
 		writeError(w, http.StatusNotFound, "unknown cloudflare zone resource")

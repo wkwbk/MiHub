@@ -313,7 +313,7 @@ export function testAgentDnsProvider<T = unknown>(id: string): Promise<T> {
 }
 
 export function fetchAgentCloudflareZones<T = unknown>(providerId?: string): Promise<T> {
-  return request<T>(withProviderQuery(API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES, providerId));
+  return request<T>(withProviderQuery(API_ENDPOINTS.AGENT_DNS_ZONES, providerId));
 }
 
 export function fetchAgentCloudflareDns<T = unknown>(zoneId: string, providerId?: string): Promise<T> {

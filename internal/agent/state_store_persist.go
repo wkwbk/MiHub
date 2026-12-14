@@ -5,7 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +15,43 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
+
+type flagJSONRow struct {
+	id      string
+	enabled int
+	data    string
+}
+
+func collectFlagJSON[T any](
+	table string,
+	items map[string]*T,
+	dh *digestHasher,
+	prevDigests, nextDigests map[string]map[string]string,
+	enabledFn func(*T) bool,
+) ([]flagJSONRow, []string, error) {
+	var prevTable map[string]string
+	if prevDigests != nil {
+		prevTable = prevDigests[table]
+	}
+	var upserts []flagJSONRow
+	for _, id := range slices.Sorted(maps.Keys(items)) {
+		item := items[id]
+		if item == nil {
+			continue
+		}
+		raw, err := json.Marshal(item)
+		if err != nil {
+			return nil, nil, err
+		}
+		en := boolToInt(enabledFn(item))
+		d := dh.digestStrings(strconv.Itoa(en), string(raw))
+		nextDigests[table][id] = d
+		if prevTable[id] != d {
+			upserts = append(upserts, flagJSONRow{id: id, enabled: en, data: string(raw)})
+		}
+	}
+	return upserts, sortedRemovedKeys(prevTable, nextDigests[table]), nil
+}
 
 func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int, error) {
 	if s.store == nil {
@@ -46,15 +84,11 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 	}
 
 	var upsertedWorkers []workerFlushItem
-	workerIDs := make([]string, 0, len(s.state.Workers))
-	for id, wk := range s.state.Workers {
-		if wk != nil {
-			workerIDs = append(workerIDs, id)
-		}
-	}
-	sort.Strings(workerIDs)
-	for _, id := range workerIDs {
+	for _, id := range slices.Sorted(maps.Keys(s.state.Workers)) {
 		wk := s.state.Workers[id]
+		if wk == nil {
+			continue
+		}
 		raw, err := json.Marshal(wk)
 		if err != nil {
 			return 0, 0, err
@@ -77,15 +111,11 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 	deletedWorkers := sortedRemovedKeys(prevDigests["agent_workers"], nextDigests["agent_workers"])
 
 	var upsertedInbounds []inboundFlushItem
-	inboundIDs := make([]string, 0, len(s.state.Inbounds))
-	for id, ib := range s.state.Inbounds {
-		if ib != nil {
-			inboundIDs = append(inboundIDs, id)
-		}
-	}
-	sort.Strings(inboundIDs)
-	for _, id := range inboundIDs {
+	for _, id := range slices.Sorted(maps.Keys(s.state.Inbounds)) {
 		ib := s.state.Inbounds[id]
+		if ib == nil {
+			continue
+		}
 		raw, err := json.Marshal(ib)
 		if err != nil {
 			return 0, 0, err
@@ -103,15 +133,11 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 	deletedInbounds := sortedRemovedKeys(prevDigests["agent_inbounds"], nextDigests["agent_inbounds"])
 
 	var upsertedUsers []userFlushItem
-	userIDs := make([]string, 0, len(s.state.Users))
-	for id, u := range s.state.Users {
-		if u != nil {
-			userIDs = append(userIDs, id)
-		}
-	}
-	sort.Strings(userIDs)
-	for _, id := range userIDs {
+	for _, id := range slices.Sorted(maps.Keys(s.state.Users)) {
 		u := s.state.Users[id]
+		if u == nil {
+			continue
+		}
 		raw, err := json.Marshal(u)
 		if err != nil {
 			return 0, 0, err
@@ -125,80 +151,29 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 	}
 	deletedUsers := sortedRemovedKeys(prevDigests["agent_users"], nextDigests["agent_users"])
 
-	type flagJSONRow struct {
-		id      string
-		enabled int
-		data    string
-	}
-	collectFlagJSON := func(table string, items map[string]any, enabledFn func(any) int) ([]flagJSONRow, []string, error) {
-		ids := make([]string, 0, len(items))
-		for id := range items {
-			ids = append(ids, id)
-		}
-		sort.Strings(ids)
-		var upserts []flagJSONRow
-		for _, id := range ids {
-			raw, err := json.Marshal(items[id])
-			if err != nil {
-				return nil, nil, err
-			}
-			en := enabledFn(items[id])
-			d := dh.digestStrings(strconv.Itoa(en), string(raw))
-			nextDigests[table][id] = d
-			if prevDigest(table, id) != d {
-				upserts = append(upserts, flagJSONRow{id: id, enabled: en, data: string(raw)})
-			}
-		}
-		return upserts, sortedRemovedKeys(prevDigests[table], nextDigests[table]), nil
-	}
-
-	hostMap := make(map[string]any, len(s.state.Hosts))
-	for id, h := range s.state.Hosts {
-		if h != nil {
-			hostMap[id] = h
-		}
-	}
-	upsertedHosts, deletedHosts, err := collectFlagJSON("agent_hosts", hostMap, func(v any) int {
-		return boolToInt(v.(*protocol.HostOverrideSpec).Enabled)
+	upsertedHosts, deletedHosts, err := collectFlagJSON("agent_hosts", s.state.Hosts, dh, prevDigests, nextDigests, func(v *protocol.HostOverrideSpec) bool {
+		return v.Enabled
 	})
 	if err != nil {
 		return 0, 0, err
 	}
 
-	goMap := make(map[string]any, len(s.state.GlobalOutbounds))
-	for id, g := range s.state.GlobalOutbounds {
-		if g != nil {
-			goMap[id] = g
-		}
-	}
-	upsertedGlobalOutbounds, deletedGlobalOutbounds, err := collectFlagJSON("agent_global_outbounds", goMap, func(v any) int {
-		return boolToInt(v.(*protocol.GlobalOutboundSpec).Enabled)
+	upsertedGlobalOutbounds, deletedGlobalOutbounds, err := collectFlagJSON("agent_global_outbounds", s.state.GlobalOutbounds, dh, prevDigests, nextDigests, func(v *protocol.GlobalOutboundSpec) bool {
+		return v.Enabled
 	})
 	if err != nil {
 		return 0, 0, err
 	}
 
-	rpMap := make(map[string]any, len(s.state.RoutingProfiles))
-	for id, rp := range s.state.RoutingProfiles {
-		if rp != nil {
-			rpMap[id] = rp
-		}
-	}
-	upsertedRoutingProfiles, deletedRoutingProfiles, err := collectFlagJSON("agent_routing_profiles", rpMap, func(v any) int {
-		return boolToInt(v.(*protocol.RoutingProfileSpec).Enabled)
+	upsertedRoutingProfiles, deletedRoutingProfiles, err := collectFlagJSON("agent_routing_profiles", s.state.RoutingProfiles, dh, prevDigests, nextDigests, func(v *protocol.RoutingProfileSpec) bool {
+		return v.Enabled
 	})
 	if err != nil {
 		return 0, 0, err
 	}
 
-	balMap := make(map[string]any, len(s.state.Balancers))
-	for id, b := range s.state.Balancers {
-		if b != nil {
-			balMap[id] = b
-		}
-	}
-	upsertedBalancers, deletedBalancers, err := collectFlagJSON("agent_balancers", balMap, func(v any) int {
-		return boolToInt(v.(*protocol.BalancerSpec).Enabled)
+	upsertedBalancers, deletedBalancers, err := collectFlagJSON("agent_balancers", s.state.Balancers, dh, prevDigests, nextDigests, func(v *protocol.BalancerSpec) bool {
+		return v.Enabled
 	})
 	if err != nil {
 		return 0, 0, err
@@ -224,13 +199,8 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 	for wid := range s.state.Rules {
 		workerStateIDsSet[wid] = struct{}{}
 	}
-	workerStateIDs := make([]string, 0, len(workerStateIDsSet))
-	for wid := range workerStateIDsSet {
-		workerStateIDs = append(workerStateIDs, wid)
-	}
-	sort.Strings(workerStateIDs)
 	var upsertedWorkerStates []workerStateRow
-	for _, wid := range workerStateIDs {
+	for _, wid := range slices.Sorted(maps.Keys(workerStateIDsSet)) {
 		outbounds := s.state.Outbounds[wid]
 		if outbounds == nil {
 			outbounds = []protocol.OutboundSpec{}
@@ -268,16 +238,12 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		createdAt    string
 		updatedAt    string
 	}
-	providerIDs := make([]string, 0, len(s.state.DNSProviders))
-	for id, rec := range s.state.DNSProviders {
-		if rec != nil {
-			providerIDs = append(providerIDs, id)
-		}
-	}
-	sort.Strings(providerIDs)
 	var upsertedDNSProviders []dnsProviderRow
-	for _, id := range providerIDs {
+	for _, id := range slices.Sorted(maps.Keys(s.state.DNSProviders)) {
 		rec := s.state.DNSProviders[id]
+		if rec == nil {
+			continue
+		}
 		pType := rec.Type
 		if pType == "" {
 			pType = dnsProviderTypeCloudflare
@@ -310,16 +276,12 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		lastError     string
 		dnsProviderID string
 	}
-	certDomains := make([]string, 0, len(s.state.ManagedCerts))
-	for domain, rec := range s.state.ManagedCerts {
-		if rec != nil {
-			certDomains = append(certDomains, domain)
-		}
-	}
-	sort.Strings(certDomains)
 	var upsertedCerts []managedCertRow
-	for _, domain := range certDomains {
+	for _, domain := range slices.Sorted(maps.Keys(s.state.ManagedCerts)) {
 		rec := s.state.ManagedCerts[domain]
+		if rec == nil {
+			continue
+		}
 		targets := rec.TargetWorkerIDs
 		if targets == nil {
 			targets = []string{}
@@ -398,15 +360,11 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 	deletedKV := sortedRemovedKeys(prevDigests["agent_kv_config"], nextDigests["agent_kv_config"])
 
 	var upsertedTraffic []trafficHistoryFlushItem
-	trafficWIDs := make([]string, 0, len(s.state.TrafficHistory))
-	for wid, buckets := range s.state.TrafficHistory {
-		if len(buckets) > 0 {
-			trafficWIDs = append(trafficWIDs, wid)
-		}
-	}
-	sort.Strings(trafficWIDs)
-	for _, wid := range trafficWIDs {
+	for _, wid := range slices.Sorted(maps.Keys(s.state.TrafficHistory)) {
 		buckets := s.state.TrafficHistory[wid]
+		if len(buckets) == 0 {
+			continue
+		}
 		d := digestTrafficHistory(buckets)
 		nextDigests["agent_traffic_history"][wid] = d
 		if prevDigest("agent_traffic_history", wid) != d {
@@ -416,15 +374,11 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 	deletedTraffic := sortedRemovedKeys(prevDigests["agent_traffic_history"], nextDigests["agent_traffic_history"])
 
 	var upsertedDiag []netDiagHistoryFlushItem
-	diagWIDs := make([]string, 0, len(s.state.NetDiagHistory))
-	for wid, pts := range s.state.NetDiagHistory {
-		if len(pts) > 0 {
-			diagWIDs = append(diagWIDs, wid)
-		}
-	}
-	sort.Strings(diagWIDs)
-	for _, wid := range diagWIDs {
+	for _, wid := range slices.Sorted(maps.Keys(s.state.NetDiagHistory)) {
 		pts := s.state.NetDiagHistory[wid]
+		if len(pts) == 0 {
+			continue
+		}
 		d := digestNetDiagPoints(pts)
 		nextDigests["agent_netdiag_history"][wid] = d
 		if prevDigest("agent_netdiag_history", wid) != d {
@@ -678,9 +632,6 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		if needNodeSync {
 			s.agentNodesSynced = true
 		}
-		if (syncedCount > 0 || removedCount > 0) && s.onNodesSynced != nil {
-			s.onNodesSynced(ctx)
-		}
 	}
 	return syncedCount, removedCount, err
 }
@@ -721,13 +672,7 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 	}
 	desired := make(map[string]desiredAgentNode)
 
-	inboundIDs := make([]string, 0, len(s.state.Inbounds))
-	for id := range s.state.Inbounds {
-		inboundIDs = append(inboundIDs, id)
-	}
-	sort.Strings(inboundIDs)
-
-	for _, ibID := range inboundIDs {
+	for _, ibID := range slices.Sorted(maps.Keys(s.state.Inbounds)) {
 		ib := s.state.Inbounds[ibID]
 		if ib == nil || isInternalRelayInbound(ib) || !protocol.InboundActive(*ib, nowMs) {
 			continue
@@ -859,13 +804,7 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 	}
 
 	synced := 0
-	desiredIDs := make([]string, 0, len(desired))
-	for id := range desired {
-		desiredIDs = append(desiredIDs, id)
-	}
-	sort.Strings(desiredIDs)
-
-	for _, id := range desiredIDs {
+	for _, id := range slices.Sorted(maps.Keys(desired)) {
 		d := desired[id]
 		prev := existing[id]
 		nodeMap := map[string]any{

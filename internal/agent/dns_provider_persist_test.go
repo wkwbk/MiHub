@@ -111,42 +111,51 @@ func TestCloudflareConfigDoesNotLeakOrCorruptNonCloudflareDefaultProvider(t *tes
 	}
 	srv.mu.Unlock()
 
-	// 2. Clearing Cloudflare config must NOT delete the default DNSPod provider.
-	clearReq := httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/config", bytes.NewBufferString(`{"clear":true}`))
-	clearRec := httptest.NewRecorder()
-	srv.handleCloudflareConfig(clearRec, clearReq)
-	if clearRec.Code != http.StatusOK {
-		t.Fatalf("clear cloudflare status=%d body=%s", clearRec.Code, clearRec.Body.String())
-	}
-
-	srv.mu.RLock()
-	dp := srv.state.DNSProviders["dp-default"]
-	srv.mu.RUnlock()
-	if dp == nil || dp.Config.APIToken != "999,dnspod-secret" {
-		t.Fatalf("expected default DNSPod provider to remain intact after cloudflare clear, got %+v", dp)
-	}
-
-	// 3. Saving a Cloudflare token must create a Cloudflare provider without overwriting DNSPod.
-	saveReq := httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/config", bytes.NewBufferString(`{"token":"cf-real-token"}`))
+	// 2. Saving a Cloudflare provider via /api/v1/dns-providers must create a separate record without overwriting DNSPod.
+	saveReq := httptest.NewRequest(http.MethodPost, "/api/v1/dns-providers", bytes.NewBufferString(`{"name":"Cloudflare","type":"cloudflare","apiToken":"cf-real-token"}`))
 	saveRec := httptest.NewRecorder()
-	srv.handleCloudflareConfig(saveRec, saveReq)
-	if saveRec.Code != http.StatusOK {
+	srv.handleDNSProviders(saveRec, saveReq)
+	if saveRec.Code != http.StatusCreated {
 		t.Fatalf("save cloudflare status=%d body=%s", saveRec.Code, saveRec.Body.String())
 	}
-	var resp map[string]any
+	var resp struct {
+		Provider struct {
+			ID       string `json:"id"`
+			HasToken bool   `json:"hasToken"`
+		} `json:"provider"`
+	}
 	_ = json.Unmarshal(saveRec.Body.Bytes(), &resp)
-	if resp["hasToken"] != true {
-		t.Fatalf("expected hasToken=true, got %+v", resp)
+	if !resp.Provider.HasToken || resp.Provider.ID == "" {
+		t.Fatalf("expected provider id and hasToken=true, got %+v (%s)", resp, saveRec.Body.String())
 	}
 
 	srv.mu.RLock()
 	dpAfter := srv.state.DNSProviders["dp-default"]
-	cfAfter := srv.state.DNSProviders[legacyCloudflareProviderID]
+	cfAfter := srv.state.DNSProviders[resp.Provider.ID]
 	srv.mu.RUnlock()
 	if dpAfter == nil || dpAfter.Type != dnsProviderTypeDNSPod || dpAfter.Config.APIToken != "999,dnspod-secret" {
 		t.Fatalf("DNSPod provider was corrupted by cloudflare save: %+v", dpAfter)
 	}
 	if cfAfter == nil || cfAfter.Type != dnsProviderTypeCloudflare || cfAfter.Config.APIToken != "cf-real-token" {
 		t.Fatalf("expected separate Cloudflare provider record, got %+v", cfAfter)
+	}
+
+	// 3. Deleting the Cloudflare provider must NOT affect the default DNSPod provider.
+	delReq := httptest.NewRequest(http.MethodDelete, "/api/v1/dns-providers/"+resp.Provider.ID, nil)
+	delRec := httptest.NewRecorder()
+	srv.handleDNSProviderSubroutes(delRec, delReq)
+	if delRec.Code != http.StatusOK {
+		t.Fatalf("delete cloudflare status=%d body=%s", delRec.Code, delRec.Body.String())
+	}
+
+	srv.mu.RLock()
+	dpFinal := srv.state.DNSProviders["dp-default"]
+	cfDeleted := srv.state.DNSProviders[resp.Provider.ID]
+	srv.mu.RUnlock()
+	if dpFinal == nil || dpFinal.Config.APIToken != "999,dnspod-secret" {
+		t.Fatalf("expected default DNSPod provider to remain intact after cloudflare delete, got %+v", dpFinal)
+	}
+	if cfDeleted != nil {
+		t.Fatalf("expected Cloudflare provider to be deleted, still present: %+v", cfDeleted)
 	}
 }

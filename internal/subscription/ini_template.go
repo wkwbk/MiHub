@@ -544,24 +544,25 @@ func dedupeGroupsByName(model *UnifiedTemplateModel) {
 
 func expandMagicPlaceholders(model *UnifiedTemplateModel) {
 	vars := BuildTemplateVariableValues(model.Proxies, model.Groups, model.Meta.Name, model.Meta.Target)
-	model.Meta.Name = ExpandScalarTemplateVars(model.Meta.Name, vars)
+	expand := NewScalarTemplateExpander(vars)
+	model.Meta.Name = expand(model.Meta.Name)
 
 	for i := range model.Groups {
-		model.Groups[i].Name = ExpandScalarTemplateVars(model.Groups[i].Name, vars)
+		model.Groups[i].Name = expand(model.Groups[i].Name)
 		var next []string
 		for _, m := range model.Groups[i].Members {
 			if expanded, ok := ExpandMemberListTemplateVar(m, vars); ok {
 				next = append(next, expanded...)
 			} else {
-				next = append(next, ExpandScalarTemplateVars(m, vars))
+				next = append(next, expand(m))
 			}
 		}
 		model.Groups[i].Members = next
 	}
 	for i := range model.Rules {
-		model.Rules[i].Policy = ExpandScalarTemplateVars(model.Rules[i].Policy, vars)
-		model.Rules[i].Value = ExpandScalarTemplateVars(model.Rules[i].Value, vars)
-		model.Rules[i].Raw = ExpandScalarTemplateVars(model.Rules[i].Raw, vars)
+		model.Rules[i].Policy = expand(model.Rules[i].Policy)
+		model.Rules[i].Value = expand(model.Rules[i].Value)
+		model.Rules[i].Raw = expand(model.Rules[i].Raw)
 	}
 }
 

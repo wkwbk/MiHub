@@ -250,12 +250,6 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 				s.state.Observatory = &obs
 				setDigest("agent_kv_config", k, digestString(v))
 			}
-		case "cloudflare":
-			var cf cloudflareState
-			if err := json.Unmarshal([]byte(v), &cf); err == nil {
-				s.state.Cloudflare = &cf
-				setDigest("agent_kv_config", k, digestString(v))
-			}
 		case "notify":
 			var nf notify.Config
 			if err := json.Unmarshal([]byte(v), &nf); err == nil {
@@ -379,9 +373,9 @@ func (s *MasterServer) loadState() {
 		return
 	}
 
-	if s.migrateLegacyCloudflareProviderLocked() {
+	if s.ensureDefaultDNSProviderLocked() {
 		if err := s.saveStateLocked(); err != nil {
-			log.Printf("[master] warn: persist migrated Cloudflare DNS provider failed: %v", err)
+			log.Printf("[master] warn: persist default DNS provider failed: %v", err)
 		}
 	}
 
@@ -412,15 +406,20 @@ func (s *MasterServer) clearDirtyMapsLocked() {
 
 func (s *MasterServer) saveStateWithContextLocked(ctx context.Context) (int, int, error) {
 	s.persistMu.Lock()
-	defer s.persistMu.Unlock()
 	synced, removed, err := s.persistAllStateToDBLocked(context.Background())
 	if err != nil {
+		s.persistMu.Unlock()
 		log.Printf("[master] error: save state to SQLite failed: %v", err)
 		return 0, 0, err
 	}
 	s.clearDirtyMapsLocked()
 	s.notifyAllPendingConfigPushesLocked()
 	s.publishPanelEvent(panelTopicAll)
+	onNodesSynced := s.onNodesSynced
+	s.persistMu.Unlock()
+	if (synced > 0 || removed > 0) && onNodesSynced != nil {
+		onNodesSynced(context.Background())
+	}
 	if ctx != nil {
 		if res, ok := ctx.Value(nodeSyncResultCtxKey{}).(*NodeSyncResult); ok && res != nil {
 			res.Synced += synced

@@ -11,13 +11,17 @@ import (
 
 // GetProfileByID looks up a profile by internal id or link_id.
 func (r *DataRepo) GetProfileByID(ctx context.Context, id string) (map[string]any, bool, error) {
+	return getProfileByIDWithQuerier(ctx, r.db.Reader, id)
+}
+
+func getProfileByIDWithQuerier(ctx context.Context, q rowQuerier, id string) (map[string]any, bool, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return nil, false, nil
 	}
 	var pk, raw string
 	var cfgVer sql.NullInt64
-	err := r.db.Reader.QueryRowContext(
+	err := q.QueryRowContext(
 		ctx,
 		`SELECT id, data, config_version FROM profiles WHERE id = ? OR link_id = ? COLLATE NOCASE LIMIT 1`,
 		id, id,
@@ -125,6 +129,7 @@ func (r *DataRepo) CompareAndSwapProfile(ctx context.Context, id string, expecte
 		return false, nil, err
 	}
 	var updated bool
+	var latest map[string]any
 	err = r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(
 			txCtx,
@@ -141,12 +146,10 @@ func (r *DataRepo) CompareAndSwapProfile(ctx context.Context, id string, expecte
 		}
 		n, _ := res.RowsAffected()
 		updated = n > 0
-		return nil
+		var readErr error
+		latest, _, readErr = getProfileByIDWithQuerier(txCtx, tx, id)
+		return readErr
 	})
-	if err != nil {
-		return false, nil, err
-	}
-	latest, _, err := r.GetProfileByID(ctx, id)
 	if err != nil {
 		return updated, nil, err
 	}

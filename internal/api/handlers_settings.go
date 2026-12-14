@@ -992,11 +992,6 @@ func (rt *Router) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
 	}
 	twoFactor := auth.ExtractTwoFactorConfig(oldSettings)
 
-	if err := rt.settings.ResetAll(r.Context()); err != nil {
-		rt.writeInternalFailMessage(w, "settings.reset.clear", err, "重置系统设置失败")
-		return
-	}
-
 	resetMain := DefaultSettings()
 	if twoFactor.Enabled || twoFactor.Secret != "" || twoFactor.PendingSecret != "" || len(twoFactor.RecoveryCodeHashes) > 0 {
 		if rawTF, ok := oldSettings["twoFactor"].(map[string]any); ok && rawTF != nil {
@@ -1004,10 +999,10 @@ func (rt *Router) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
 		} else {
 			resetMain["twoFactor"] = twoFactor
 		}
-		if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, resetMain); err != nil {
-			rt.writeInternalFailMessage(w, "settings.reset.preserve_2fa", err, "保存两步验证配置失败")
-			return
-		}
+	}
+	if err := rt.settings.ResetAllWithMain(r.Context(), resetMain); err != nil {
+		rt.writeInternalFailMessage(w, "settings.reset.clear", err, "重置系统设置失败")
+		return
 	}
 
 	if rt.master != nil {

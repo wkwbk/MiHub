@@ -420,9 +420,7 @@ func (rt *Router) handleProfileSharesBatch(w http.ResponseWriter, r *http.Reques
 		rt.writeInternalFailMessage(w, "shares.batch", err, "批量操作分享链接失败")
 		return
 	}
-	for _, id := range affectedIDs {
-		rt.invalidateShareCaches(r.Context(), id)
-	}
+	rt.invalidateShareCachesBatch(r.Context(), affectedIDs)
 	rt.recordAudit(r, "profile_shares", "batch_"+action, profileID, "success", map[string]any{
 		"profileId":   profileID,
 		"count":       count,
@@ -437,13 +435,28 @@ func (rt *Router) handleProfileSharesBatch(w http.ResponseWriter, r *http.Reques
 }
 
 func (rt *Router) invalidateShareCaches(ctx context.Context, shareID string) {
-	if rt.cache == nil || strings.TrimSpace(shareID) == "" {
+	rt.invalidateShareCachesBatch(ctx, []string{shareID})
+}
+
+func (rt *Router) invalidateShareCachesBatch(ctx context.Context, shareIDs []string) {
+	if rt.cache == nil || len(shareIDs) == 0 {
 		return
 	}
-	id := strings.TrimSpace(shareID)
-	_, _ = rt.cache.DeleteByPrefix(ctx, shareGracePrefix(id))
-	_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixSubResp+"share:"+id+":")
-	_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixSubFetchGuard+"share:"+id+":")
+	prefixes := make([]string, 0, len(shareIDs)*3)
+	for _, rawID := range shareIDs {
+		id := strings.TrimSpace(rawID)
+		if id == "" {
+			continue
+		}
+		prefixes = append(prefixes,
+			shareGracePrefix(id),
+			repo.CachePrefixSubResp+"share:"+id+":",
+			repo.CachePrefixSubFetchGuard+"share:"+id+":",
+		)
+	}
+	if len(prefixes) > 0 {
+		_, _ = rt.cache.DeleteByPrefixes(ctx, prefixes)
+	}
 }
 
 func (rt *Router) generateUniqueShareToken(ctx context.Context) (string, error) {

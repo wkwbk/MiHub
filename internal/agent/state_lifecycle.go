@@ -419,13 +419,24 @@ func (s *MasterServer) hydrateShareLinksLocked(ib *protocol.InboundSpec) {
 	ib.ShareLink = firstLink
 }
 
+func defaultWorkerOutbounds() []protocol.OutboundSpec {
+	return []protocol.OutboundSpec{
+		{ID: "ob-direct", Tag: "direct", Remark: "直连 (Freedom)", Protocol: "freedom", IsDefault: true},
+		{ID: "ob-blocked", Tag: "blocked", Remark: "黑洞拦截 (Blackhole)", Protocol: "blackhole"},
+	}
+}
+
+func (s *MasterServer) workerBaseOutboundsLocked(workerID string) []protocol.OutboundSpec {
+	if list := s.state.Outbounds[workerID]; len(list) > 0 {
+		return list
+	}
+	return defaultWorkerOutbounds()
+}
+
 func (s *MasterServer) ensureDefaultOutboundsLocked(workerID string) []protocol.OutboundSpec {
 	list := s.state.Outbounds[workerID]
 	if len(list) == 0 {
-		list = []protocol.OutboundSpec{
-			{ID: "ob-direct", Tag: "direct", Remark: "直连 (Freedom)", Protocol: "freedom", IsDefault: true},
-			{ID: "ob-blocked", Tag: "blocked", Remark: "黑洞拦截 (Blackhole)", Protocol: "blackhole"},
-		}
+		list = defaultWorkerOutbounds()
 		s.state.Outbounds[workerID] = list
 	}
 	return list

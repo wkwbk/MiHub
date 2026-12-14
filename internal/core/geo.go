@@ -539,26 +539,68 @@ func isShortASCIIWord(s string) bool {
 	return true
 }
 
+type compiledRegionKeyword struct {
+	lower      string
+	shortASCII bool
+}
+
+type compiledRegionEntry struct {
+	Region   string
+	Keywords []compiledRegionKeyword
+}
+
+var compiledRegionKeywords []compiledRegionEntry
+
+func init() {
+	compiledRegionKeywords = make([]compiledRegionEntry, len(regionKeywords))
+	for i, entry := range regionKeywords {
+		kws := make([]compiledRegionKeyword, len(entry.Keywords))
+		for j, kw := range entry.Keywords {
+			lowerKW := strings.ToLower(kw)
+			kws[j] = compiledRegionKeyword{
+				lower:      lowerKW,
+				shortASCII: isShortASCIIWord(lowerKW),
+			}
+		}
+		compiledRegionKeywords[i] = compiledRegionEntry{
+			Region:   entry.Region,
+			Keywords: kws,
+		}
+	}
+}
+
+func matchShortASCIIWord(normalized, lowerKW string) bool {
+	offset := 0
+	for offset <= len(normalized)-len(lowerKW) {
+		idx := strings.Index(normalized[offset:], lowerKW)
+		if idx == -1 {
+			return false
+		}
+		pos := offset + idx
+		letterBefore := pos > 0 && isASCIIAlpha(normalized[pos-1])
+		afterPos := pos + len(lowerKW)
+		letterAfter := afterPos < len(normalized) && isASCIIAlpha(normalized[afterPos])
+		if !letterBefore && !letterAfter {
+			return true
+		}
+		offset = pos + 1
+	}
+	return false
+}
+
 // ExtractNodeRegion identifies the canonical region name from a node name.
 func ExtractNodeRegion(nodeName string) string {
 	if nodeName == "" {
 		return "其他"
 	}
 	normalized := strings.ToLower(nodeName)
-	for _, entry := range regionKeywords {
+	for _, entry := range compiledRegionKeywords {
 		for _, kw := range entry.Keywords {
-			lowerKW := strings.ToLower(kw)
-			if isShortASCIIWord(lowerKW) {
-				idx := strings.Index(normalized, lowerKW)
-				if idx != -1 {
-					letterBefore := idx > 0 && isASCIIAlpha(normalized[idx-1])
-					afterPos := idx + len(lowerKW)
-					letterAfter := afterPos < len(normalized) && isASCIIAlpha(normalized[afterPos])
-					if !letterBefore && !letterAfter {
-						return entry.Region
-					}
+			if kw.shortASCII {
+				if matchShortASCIIWord(normalized, kw.lower) {
+					return entry.Region
 				}
-			} else if strings.Contains(normalized, lowerKW) {
+			} else if strings.Contains(normalized, kw.lower) {
 				return entry.Region
 			}
 		}

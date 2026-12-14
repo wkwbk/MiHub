@@ -325,14 +325,30 @@ func deleteByPrefixInTx(txCtx context.Context, tx *sql.Tx, prefix string) (int64
 
 // DeleteByPrefix removes all cache entries whose key starts with prefix using a primary-key range scan.
 func (r *CacheRepo) DeleteByPrefix(ctx context.Context, prefix string) (int64, error) {
-	if prefix == "" {
+	return r.DeleteByPrefixes(ctx, []string{prefix})
+}
+
+// DeleteByPrefixes removes all cache entries matching any prefix in prefixes within a single transaction.
+func (r *CacheRepo) DeleteByPrefixes(ctx context.Context, prefixes []string) (int64, error) {
+	var clean []string
+	for _, p := range prefixes {
+		if p != "" {
+			clean = append(clean, p)
+		}
+	}
+	if len(clean) == 0 {
 		return 0, nil
 	}
 	var affected int64
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		n, err := deleteByPrefixInTx(txCtx, tx, prefix)
-		affected = n
-		return err
+		for _, prefix := range clean {
+			n, err := deleteByPrefixInTx(txCtx, tx, prefix)
+			if err != nil {
+				return err
+			}
+			affected += n
+		}
+		return nil
 	})
 	return affected, err
 }

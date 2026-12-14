@@ -16,8 +16,9 @@ const (
 	SettingsKeyPanelTLS      = "panel_tls"
 	SettingsKeyRuleTemplates = "rule_templates"
 	SettingsKeyClients       = "clients"
-	SettingsKeyPublicCores   = "public_cores"
-	SettingsKeyPublicLinks   = "public_links"
+	SettingsKeyPublicCores              = "public_cores"
+	SettingsKeyPublicLinks              = "public_links"
+	SettingsKeyLegacyNodeTransformDone  = "migration_legacy_node_transform_v1"
 )
 
 // SettingsRepo manages JSON blobs stored in the settings table.
@@ -212,15 +213,30 @@ func (r *SettingsRepo) UpdateMapAtomic(ctx context.Context, key string, fn func(
 	})
 }
 
-// ResetAll deletes all non-auth, non-panel-TLS rows in the settings table while preserving persisted credentials and HTTPS bindings.
+// ResetAll deletes all non-auth, non-panel-TLS, non-migration-marker rows in the settings table while preserving persisted credentials and HTTPS bindings.
 func (r *SettingsRepo) ResetAll(ctx context.Context) error {
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		_, err := tx.ExecContext(
-			txCtx,
-			`DELETE FROM settings WHERE key NOT IN (?, ?)`,
-			SettingsKeyAuth,
-			SettingsKeyPanelTLS,
-		)
-		return err
+		return r.resetAllInTx(txCtx, tx)
 	})
+}
+
+// ResetAllWithMain atomically clears resettable settings rows and seeds the default main settings object in one transaction.
+func (r *SettingsRepo) ResetAllWithMain(ctx context.Context, defaultMain map[string]any) error {
+	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		if err := r.resetAllInTx(txCtx, tx); err != nil {
+			return err
+		}
+		return r.PutJSONInTx(txCtx, tx, SettingsKeyMain, defaultMain)
+	})
+}
+
+func (r *SettingsRepo) resetAllInTx(txCtx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(
+		txCtx,
+		`DELETE FROM settings WHERE key NOT IN (?, ?, ?)`,
+		SettingsKeyAuth,
+		SettingsKeyPanelTLS,
+		SettingsKeyLegacyNodeTransformDone,
+	)
+	return err
 }

@@ -132,8 +132,7 @@ export const API_ENDPOINTS = {
   AGENT_ROUTING_TEST: '/api/agent/routing/test',
   AGENT_BALANCERS: '/api/agent/balancers',
   AGENT_OBSERVATORY: '/api/agent/observatory',
-  AGENT_CLOUDFLARE_CONFIG: '/api/agent/cloudflare/config',
-  AGENT_CLOUDFLARE_ZONES: '/api/agent/cloudflare/zones',
+  AGENT_DNS_ZONES: '/api/agent/dns/zones',
   AGENT_DNS_PROVIDERS: '/api/agent/dns-providers',
   AGENT_CERTS: '/api/agent/certs',
   AGENT_CERTS_UPLOAD: '/api/agent/certs/upload',
@@ -188,17 +187,17 @@ export const AGENT_PATHS = {
   certPush: (domain: string) => `${API_ENDPOINTS.AGENT_CERTS}/${encodeURIComponent(domain)}/push`,
   certRenew: (domain: string) => `${API_ENDPOINTS.AGENT_CERTS}/${encodeURIComponent(domain)}/renew`,
 
-  cloudflareZoneDns: (zoneId: string) => `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns`,
+  cloudflareZoneDns: (zoneId: string) => `${API_ENDPOINTS.AGENT_DNS_ZONES}/${encodeURIComponent(zoneId)}/dns`,
   cloudflareZoneDnsRecord: (zoneId: string, recordId: string) =>
-    `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/${encodeURIComponent(recordId)}`,
+    `${API_ENDPOINTS.AGENT_DNS_ZONES}/${encodeURIComponent(zoneId)}/dns/${encodeURIComponent(recordId)}`,
   cloudflareZoneDnsBatch: (zoneId: string) =>
-    `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/batch`,
+    `${API_ENDPOINTS.AGENT_DNS_ZONES}/${encodeURIComponent(zoneId)}/dns/batch`,
   cloudflareZoneDnsUpsert: (zoneId: string) =>
-    `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/upsert`,
+    `${API_ENDPOINTS.AGENT_DNS_ZONES}/${encodeURIComponent(zoneId)}/dns/upsert`,
   cloudflareZoneDnsExport: (zoneId: string) =>
-    `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/export`,
+    `${API_ENDPOINTS.AGENT_DNS_ZONES}/${encodeURIComponent(zoneId)}/dns/export`,
   cloudflareZoneDnsImport: (zoneId: string) =>
-    `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/import`,
+    `${API_ENDPOINTS.AGENT_DNS_ZONES}/${encodeURIComponent(zoneId)}/dns/import`,
   dnsProvider: (id: string) => `${API_ENDPOINTS.AGENT_DNS_PROVIDERS}/${encodeURIComponent(id)}`,
   dnsProviderTest: (id: string) => `${API_ENDPOINTS.AGENT_DNS_PROVIDERS}/${encodeURIComponent(id)}/test`,
 } as const;

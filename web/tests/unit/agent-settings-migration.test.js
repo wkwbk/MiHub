@@ -155,12 +155,14 @@ describe('Agent Hub settings migration into Settings', () => {
 
   it('loads, saves, and clears Cloudflare API token via AgentCloudflareCard', async () => {
     mockRequest.mockImplementation(async (url, init) => {
-      if (url === '/api/agent/cloudflare/config' && !init) {
-        return { success: true, hasToken: false };
+      if (url === '/api/agent/dns-providers' && !init) {
+        return { success: true, providers: [] };
       }
-      if (url === '/api/agent/cloudflare/config' && init?.method === 'POST') {
-        const body = JSON.parse(init.body);
-        return { success: true, hasToken: !body.clear };
+      if (url === '/api/agent/dns-providers' && init?.method === 'POST') {
+        return { success: true, provider: { id: 'cf-1', type: 'cloudflare', hasToken: true, isDefault: true } };
+      }
+      if (url === '/api/agent/dns-providers/cf-1' && init?.method === 'DELETE') {
+        return { success: true };
       }
       return { success: true };
     });
@@ -170,7 +172,7 @@ describe('Agent Hub settings migration into Settings', () => {
     });
     await flushPromises();
 
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/config');
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns-providers');
     expect(wrapper.find('#setting-agent-cloudflare').classes()).toContain('ring-1');
 
     const input = wrapper.get('input[type="password"]');
@@ -178,18 +180,17 @@ describe('Agent Hub settings migration into Settings', () => {
     await wrapper.get('[data-testid="agent-cloudflare-save-btn"]').trigger('click');
     await flushPromises();
 
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/config', {
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns-providers', {
       method: 'POST',
-      body: JSON.stringify({ token: 'cf-token-xyz' }),
+      body: JSON.stringify({ name: 'Cloudflare', type: 'cloudflare', apiToken: 'cf-token-xyz', isDefault: true }),
     });
     expect(mockShowToast).toHaveBeenCalledWith('Cloudflare API Token 校验成功并已安全保存至 Master Agent', 'success');
 
     await wrapper.get('[data-testid="agent-cloudflare-clear-btn"]').trigger('click');
     await flushPromises();
 
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/config', {
-      method: 'POST',
-      body: JSON.stringify({ clear: true }),
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns-providers/cf-1', {
+      method: 'DELETE',
     });
     expect(mockShowToast).toHaveBeenCalledWith('已清除 Master Agent 本地保存的 Cloudflare Token', 'success');
   });

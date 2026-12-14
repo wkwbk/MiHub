@@ -1,13 +1,19 @@
 <script lang="ts" setup>
 import { onMounted, ref } from 'vue';
 import { Cloud, Loader2 } from '@lucide/vue';
-import { request } from '@/lib/http.js';
-import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
+import { deleteAgentDnsProvider, fetchAgentDnsProviders, saveAgentDnsProvider } from '@/lib/agent-api.js';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import SecretInput from '@/components/settings/SecretInput.vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import { Button } from '@/components/ui/button/index.js';
+
+interface DnsProviderRecord {
+  id: string;
+  type: string;
+  hasToken?: boolean;
+  isDefault?: boolean;
+}
 
 withDefaults(
   defineProps<{
@@ -22,6 +28,7 @@ const { t } = useI18n();
 const { showToast } = useToastStore();
 
 const loadingStatus = ref(true);
+const activeCfProviderId = ref('');
 const hasCfToken = ref(false);
 const cfTokenInput = ref('');
 const savingToken = ref(false);
@@ -29,8 +36,11 @@ const savingToken = ref(false);
 async function loadCloudflareStatus() {
   loadingStatus.value = true;
   try {
-    const res = await request<{ success: boolean; hasToken: boolean }>(API_ENDPOINTS.AGENT_CLOUDFLARE_CONFIG);
-    hasCfToken.value = Boolean(res.hasToken);
+    const res = await fetchAgentDnsProviders<{ success: boolean; providers?: DnsProviderRecord[] }>();
+    const cfProviders = (res.providers || []).filter((p) => p.type === 'cloudflare');
+    const target = cfProviders.find((p) => p.isDefault) || cfProviders[0];
+    activeCfProviderId.value = target?.id || '';
+    hasCfToken.value = Boolean(target?.hasToken);
   } catch {
     // Non-fatal on initial settings load
   } finally {
@@ -48,18 +58,22 @@ async function saveCloudflareToken() {
 
   savingToken.value = true;
   try {
-    const res = await request<{ success: boolean; hasToken: boolean; error?: string }>(
-      API_ENDPOINTS.AGENT_CLOUDFLARE_CONFIG,
-      {
-        method: 'POST',
-        body: JSON.stringify({ token }),
-      },
+    const editId = activeCfProviderId.value || null;
+    const payload = editId
+      ? { apiToken: token, isDefault: true }
+      : { name: 'Cloudflare', type: 'cloudflare', apiToken: token, isDefault: true };
+    const res = await saveAgentDnsProvider<{ success: boolean; provider?: DnsProviderRecord; error?: string }>(
+      editId,
+      payload,
     );
     if (!res.success) {
       showToast(res.error || t('settings.agentCloudflareVerifyFailed'), 'error');
       return;
     }
-    hasCfToken.value = Boolean(res.hasToken);
+    if (res.provider?.id) {
+      activeCfProviderId.value = res.provider.id;
+    }
+    hasCfToken.value = Boolean(res.provider?.hasToken ?? true);
     cfTokenInput.value = '';
     showToast(t('settings.agentCloudflareSaveSuccess'), 'success');
   } catch (err) {
@@ -73,10 +87,10 @@ async function clearCloudflareToken() {
   if (savingToken.value) return;
   savingToken.value = true;
   try {
-    await request(API_ENDPOINTS.AGENT_CLOUDFLARE_CONFIG, {
-      method: 'POST',
-      body: JSON.stringify({ clear: true }),
-    });
+    if (activeCfProviderId.value) {
+      await deleteAgentDnsProvider(activeCfProviderId.value);
+    }
+    activeCfProviderId.value = '';
     hasCfToken.value = false;
     cfTokenInput.value = '';
     showToast(t('settings.agentCloudflareClearSuccess'), 'success');

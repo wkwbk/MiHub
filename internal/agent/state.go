@@ -27,15 +27,10 @@ import (
 )
 
 const (
-	dnsProviderTypeCloudflare  = "cloudflare"
-	dnsProviderTypeAliyun      = "aliyun"
-	dnsProviderTypeDNSPod      = "dnspod"
-	legacyCloudflareProviderID = "cf-default"
+	dnsProviderTypeCloudflare = "cloudflare"
+	dnsProviderTypeAliyun     = "aliyun"
+	dnsProviderTypeDNSPod     = "dnspod"
 )
-
-type cloudflareState struct {
-	APIToken string `json:"apiToken,omitempty"`
-}
 
 type dnsProviderConfig struct {
 	APIToken        string `json:"apiToken,omitempty"`
@@ -90,7 +85,6 @@ type persistedState struct {
 	Versions              map[string]int64                          `json:"versions"`
 	Outbounds             map[string][]protocol.OutboundSpec        `json:"outbounds,omitempty"`
 	Rules                 map[string][]protocol.RoutingRuleSpec     `json:"rules,omitempty"`
-	Cloudflare            *cloudflareState                          `json:"cloudflare,omitempty"`
 	DNSProviders          map[string]*dnsProviderRecord             `json:"dnsProviders,omitempty"`
 	ManagedCerts          map[string]*managedCertRecord             `json:"managedCerts,omitempty"`
 	Notify                *notify.Config                            `json:"notify,omitempty"`
@@ -819,7 +813,7 @@ func routingProfileMatchesWorker(rp *protocol.RoutingProfileSpec, workerID strin
 }
 
 func (s *MasterServer) compileWorkerOutboundsLocked(workerID string) []protocol.OutboundSpec {
-	base := s.ensureDefaultOutboundsLocked(workerID)
+	base := s.workerBaseOutboundsLocked(workerID)
 	out := make([]protocol.OutboundSpec, 0, len(base)+len(s.state.GlobalOutbounds))
 	seenTags := make(map[string]bool, len(base))
 	for _, ob := range base {

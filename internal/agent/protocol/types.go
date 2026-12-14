@@ -934,9 +934,7 @@ type WorkerHeartbeatRequest struct {
 	OnlineUsers      map[string]int      `json:"onlineUsers,omitempty"`
 	OnlineUserIPs    map[string][]string `json:"onlineUserIps,omitempty"`
 	Metrics          *HostMetrics        `json:"metrics,omitempty"`
-	RecentLogs       []string            `json:"recentLogs,omitempty"`
-	CommandResults   []CommandResult     `json:"commandResults,omitempty"`
-	Certs              []CertInfo          `json:"certs,omitempty"`
+	Certs            []CertInfo          `json:"certs,omitempty"`
 	NetDiag            *NetDiagReport      `json:"netDiag,omitempty"`
 	ReportedPublicIPv4 string              `json:"reportedPublicIpv4,omitempty"`
 	ReportedPublicIPv6 string              `json:"reportedPublicIpv6,omitempty"`

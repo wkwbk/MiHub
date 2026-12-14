@@ -3,10 +3,13 @@ package backup
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"regexp"
 	"sort"
@@ -198,23 +201,40 @@ func (s *Service) r2Do(
 	body []byte,
 	extraHeaders map[string]string,
 ) (*http.Response, error) {
-	targetURL, err := buildR2ObjectURL(cfg.Endpoint, cfg.Bucket, objectKey, query)
-	if err != nil {
-		return nil, err
-	}
 	var reader io.Reader
 	if body != nil {
 		reader = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, targetURL, reader)
+	return s.r2DoStream(ctx, method, objectKey, query, cfg, reader, int64(len(body)), sha256Hex(body), extraHeaders)
+}
+
+func (s *Service) r2DoStream(
+	ctx context.Context,
+	method string,
+	objectKey string,
+	query url.Values,
+	cfg R2Config,
+	body io.Reader,
+	contentLength int64,
+	payloadHash string,
+	extraHeaders map[string]string,
+) (*http.Response, error) {
+	targetURL, err := buildR2ObjectURL(cfg.Endpoint, cfg.Bucket, objectKey, query)
 	if err != nil {
 		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, method, targetURL, body)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil && contentLength >= 0 {
+		req.ContentLength = contentLength
 	}
 	req.Header.Set("User-Agent", "MiHub-R2/1.0")
 	for k, v := range extraHeaders {
 		req.Header.Set(k, v)
 	}
-	signS3Request(req, cfg.AccessKeyID, cfg.SecretAccessKey, cfg.Region, "s3", body, time.Now().UTC())
+	signS3RequestWithHash(req, cfg.AccessKeyID, cfg.SecretAccessKey, cfg.Region, "s3", payloadHash, time.Now().UTC())
 
 	policy := s.getOutboundPolicy()
 	return netutil.SafeFetch(ctx, req, policy.ApplyToFetch(netutil.FetchOptions{
@@ -420,6 +440,15 @@ func (b r2Backend) listRefs(ctx context.Context) ([]remoteFileRef, error) {
 	return refs, nil
 }
 
+func consumeR2PutResp(resp *http.Response, opLabel string) error {
+	errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	_ = resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return formatS3Error(opLabel, resp.StatusCode, errBody)
+	}
+	return nil
+}
+
 func (b r2Backend) put(ctx context.Context, remotePath string, body []byte, contentType, opLabel string) error {
 	resp, err := b.s.r2Do(ctx, http.MethodPut, remotePath, nil, b.cfg, body, map[string]string{
 		"Content-Type": contentType,
@@ -427,12 +456,40 @@ func (b r2Backend) put(ctx context.Context, remotePath string, body []byte, cont
 	if err != nil {
 		return err
 	}
-	errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
-	_ = resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return formatS3Error(opLabel, resp.StatusCode, errBody)
+	return consumeR2PutResp(resp, opLabel)
+}
+
+func (b r2Backend) putFile(ctx context.Context, remotePath, localPath, contentType, opLabel string) error {
+	f, err := os.Open(localPath)
+	if err != nil {
+		return err
 	}
-	return nil
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	size := info.Size()
+	payloadHash := emptySHA256Hex
+	if size > 0 {
+		h := sha256.New()
+		if _, err := io.Copy(h, f); err != nil {
+			return err
+		}
+		payloadHash = hex.EncodeToString(h.Sum(nil))
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+	}
+
+	resp, err := b.s.r2DoStream(ctx, http.MethodPut, remotePath, nil, b.cfg, f, size, payloadHash, map[string]string{
+		"Content-Type": contentType,
+	})
+	if err != nil {
+		return err
+	}
+	return consumeR2PutResp(resp, opLabel)
 }
 
 func (b r2Backend) get(ctx context.Context, remotePath string, maxBytes int64) ([]byte, error) {

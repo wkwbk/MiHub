@@ -116,13 +116,19 @@ func canonicalHostHeader(u *url.URL) string {
 
 // signS3Request signs an HTTP request using AWS Signature Version 4 (AWS4-HMAC-SHA256).
 func signS3Request(req *http.Request, accessKey, secretKey, region, service string, payload []byte, now time.Time) {
+	signS3RequestWithHash(req, accessKey, secretKey, region, service, sha256Hex(payload), now)
+}
+
+func signS3RequestWithHash(req *http.Request, accessKey, secretKey, region, service, payloadHash string, now time.Time) {
 	if req == nil || req.URL == nil {
 		return
+	}
+	if payloadHash == "" {
+		payloadHash = emptySHA256Hex
 	}
 	utc := now.UTC()
 	amzDate := utc.Format("20060102T150405Z")
 	dateStamp := utc.Format("20060102")
-	payloadHash := sha256Hex(payload)
 
 	hostHeader := canonicalHostHeader(req.URL)
 	req.Host = hostHeader

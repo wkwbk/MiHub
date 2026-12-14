@@ -512,13 +512,14 @@ func expandClashYamlTemplatePlaceholders(parsed map[string]any, irs []*core.Node
 	vars := BuildTemplateVariableValues(irs, tplGroups, fileName, "clash")
 
 	// First pass: expand group names and proxies.
+	expand := NewScalarTemplateExpander(vars)
 	for _, el := range rawGroups {
 		gm, ok := el.(map[string]any)
 		if !ok || gm == nil {
 			continue
 		}
 		if name, ok := gm["name"].(string); ok {
-			gm["name"] = ExpandScalarTemplateVars(name, vars)
+			gm["name"] = expand(name)
 		}
 		if ps, ok := gm["proxies"].([]any); ok {
 			var next []any
@@ -533,7 +534,7 @@ func expandClashYamlTemplatePlaceholders(parsed map[string]any, irs []*core.Node
 						}
 					}
 				} else {
-					val := ExpandScalarTemplateVars(s, vars)
+					val := expand(s)
 					if val != "" && !seen[val] {
 						seen[val] = true
 						next = append(next, val)
@@ -553,7 +554,7 @@ func expandClashYamlTemplatePlaceholders(parsed map[string]any, irs []*core.Node
 					nextRules = append(nextRules, dr)
 				}
 			} else {
-				nextRules = append(nextRules, ExpandScalarTemplateVars(s, vars))
+				nextRules = append(nextRules, expand(s))
 			}
 		}
 		parsed["rules"] = nextRules

@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
-	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,49 +23,80 @@ type OrderedKV struct {
 // OrderedMap preserves exact YAML/JSON key insertion order (matching JS Object property order).
 type OrderedMap struct {
 	Entries []OrderedKV
+	index   map[string]int
+}
+
+func (m *OrderedMap) rebuildIndex() {
+	if m == nil {
+		return
+	}
+	idx := make(map[string]int, len(m.Entries))
+	for i, e := range m.Entries {
+		idx[e.Key] = i
+	}
+	m.index = idx
+}
+
+func (m *OrderedMap) lookupIndex(key string) (int, bool) {
+	if m == nil || len(m.Entries) == 0 {
+		return -1, false
+	}
+	if m.index == nil {
+		m.rebuildIndex()
+	}
+	if i, ok := m.index[key]; ok && i >= 0 && i < len(m.Entries) && m.Entries[i].Key == key {
+		return i, true
+	}
+	// Fallback rebuild in case callers mutated Entries directly
+	m.rebuildIndex()
+	if i, ok := m.index[key]; ok && i >= 0 && i < len(m.Entries) && m.Entries[i].Key == key {
+		return i, true
+	}
+	return -1, false
 }
 
 // NewOrderedMap creates an OrderedMap initialized with optional key-value entries.
 func NewOrderedMap(entries ...OrderedKV) *OrderedMap {
 	cp := make([]OrderedKV, len(entries))
 	copy(cp, entries)
-	return &OrderedMap{Entries: cp}
+	m := &OrderedMap{Entries: cp}
+	if len(cp) > 0 {
+		m.rebuildIndex()
+	}
+	return m
 }
 
 // Set appends a key or updates its value in place.
 func (m *OrderedMap) Set(key string, val any) {
-	for i := range m.Entries {
-		if m.Entries[i].Key == key {
-			m.Entries[i].Value = val
-			return
-		}
+	if i, ok := m.lookupIndex(key); ok {
+		m.Entries[i].Value = val
+		return
 	}
+	if m.index == nil {
+		m.index = make(map[string]int, len(m.Entries)+1)
+	}
+	m.index[key] = len(m.Entries)
 	m.Entries = append(m.Entries, OrderedKV{Key: key, Value: val})
 }
 
 // Get retrieves the value for a key.
 func (m *OrderedMap) Get(key string) (any, bool) {
-	if m == nil {
-		return nil, false
-	}
-	for _, e := range m.Entries {
-		if e.Key == key {
-			return e.Value, true
-		}
+	if i, ok := m.lookupIndex(key); ok {
+		return m.Entries[i].Value, true
 	}
 	return nil, false
 }
 
 // Delete removes a key from the OrderedMap.
 func (m *OrderedMap) Delete(key string) {
-	if m == nil {
+	i, ok := m.lookupIndex(key)
+	if !ok {
 		return
 	}
-	for i := range m.Entries {
-		if m.Entries[i].Key == key {
-			m.Entries = append(m.Entries[:i], m.Entries[i+1:]...)
-			return
-		}
+	m.Entries = append(m.Entries[:i], m.Entries[i+1:]...)
+	delete(m.index, key)
+	for j := i; j < len(m.Entries); j++ {
+		m.index[m.Entries[j].Key] = j
 	}
 }
 
@@ -75,7 +107,13 @@ func (m *OrderedMap) Clone() *OrderedMap {
 	}
 	cp := make([]OrderedKV, len(m.Entries))
 	copy(cp, m.Entries)
-	return &OrderedMap{Entries: cp}
+	out := &OrderedMap{Entries: cp}
+	if m.index != nil {
+		out.index = maps.Clone(m.index)
+	} else if len(cp) > 0 {
+		out.rebuildIndex()
+	}
+	return out
 }
 
 // MarshalJSON serializes OrderedMap preserving exact insertion order with HTML escaping disabled.
@@ -359,21 +397,55 @@ func isYAMLCollection(v any) (isMap bool, isSlice bool, length int) {
 		return true, false, len(x)
 	case map[string]string:
 		return true, false, len(x)
+	case map[string]int:
+		return true, false, len(x)
 	case []string:
 		return false, true, len(x)
+	case []int:
+		return false, true, len(x)
+	case []int64:
+		return false, true, len(x)
+	case []float64:
+		return false, true, len(x)
+	case []bool:
+		return false, true, len(x)
 	case []*OrderedMap:
+		return false, true, len(x)
+	case []OrderedMap:
+		return false, true, len(x)
+	case []map[string]any:
 		return false, true, len(x)
 	case []any:
 		return false, true, len(x)
 	}
-	rv := reflect.ValueOf(v)
-	if rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array {
-		return false, true, rv.Len()
-	}
-	if rv.Kind() == reflect.Map {
-		return true, false, rv.Len()
-	}
 	return false, false, 0
+}
+
+func writeYAMLStringKeyMap[V any](buf *bytes.Buffer, m map[string]V, indent int, fromSeq bool, opts YAMLMarshalOpts) {
+	if len(m) == 0 {
+		buf.WriteString("{}")
+		return
+	}
+	keys := slices.Sorted(maps.Keys(m))
+	entries := make([]OrderedKV, len(keys))
+	for i, k := range keys {
+		entries[i] = OrderedKV{Key: k, Value: m[k]}
+	}
+	writeYAMLMapping(buf, entries, indent, fromSeq, opts)
+}
+
+func writeYAMLSequenceSlice[T any](buf *bytes.Buffer, items []T, indent int, opts YAMLMarshalOpts) {
+	if len(items) == 0 {
+		buf.WriteString("[]")
+		return
+	}
+	for i, elem := range items {
+		if i > 0 {
+			buf.WriteByte('\n')
+			writeSpaces(buf, indent)
+		}
+		writeYAMLSequenceElem(buf, elem, indent, opts)
+	}
 }
 
 func writeYAMLValue(buf *bytes.Buffer, v any, indent int, fromSeq bool, opts YAMLMarshalOpts) {
@@ -397,36 +469,13 @@ func writeYAMLValue(buf *bytes.Buffer, v any, indent int, fromSeq bool, opts YAM
 		writeYAMLMapping(buf, x.Entries, indent, fromSeq, opts)
 		return
 	case map[string]any:
-		if len(x) == 0 {
-			buf.WriteString("{}")
-			return
-		}
-		keys := make([]string, 0, len(x))
-		for k := range x {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		entries := make([]OrderedKV, len(keys))
-		for i, k := range keys {
-			entries[i] = OrderedKV{Key: k, Value: x[k]}
-		}
-		writeYAMLMapping(buf, entries, indent, fromSeq, opts)
+		writeYAMLStringKeyMap(buf, x, indent, fromSeq, opts)
 		return
 	case map[string]string:
-		if len(x) == 0 {
-			buf.WriteString("{}")
-			return
-		}
-		keys := make([]string, 0, len(x))
-		for k := range x {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		entries := make([]OrderedKV, len(keys))
-		for i, k := range keys {
-			entries[i] = OrderedKV{Key: k, Value: x[k]}
-		}
-		writeYAMLMapping(buf, entries, indent, fromSeq, opts)
+		writeYAMLStringKeyMap(buf, x, indent, fromSeq, opts)
+		return
+	case map[string]int:
+		writeYAMLStringKeyMap(buf, x, indent, fromSeq, opts)
 		return
 	case string:
 		buf.WriteString(formatYAMLScalarString(x, false, opts))
@@ -489,34 +538,26 @@ func writeYAMLValue(buf *bytes.Buffer, v any, indent int, fromSeq bool, opts YAM
 			}
 		}
 		return
-	case []any:
-		if len(x) == 0 {
-			buf.WriteString("[]")
-			return
-		}
-		for i, elem := range x {
-			if i > 0 {
-				buf.WriteByte('\n')
-				writeSpaces(buf, indent)
-			}
-			writeYAMLSequenceElem(buf, elem, indent, opts)
-		}
+	case []int:
+		writeYAMLSequenceSlice(buf, x, indent, opts)
 		return
-	}
-
-	rv := reflect.ValueOf(v)
-	if rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array {
-		if rv.Len() == 0 {
-			buf.WriteString("[]")
-			return
-		}
-		for i := 0; i < rv.Len(); i++ {
-			if i > 0 {
-				buf.WriteByte('\n')
-				writeSpaces(buf, indent)
-			}
-			writeYAMLSequenceElem(buf, rv.Index(i).Interface(), indent, opts)
-		}
+	case []int64:
+		writeYAMLSequenceSlice(buf, x, indent, opts)
+		return
+	case []float64:
+		writeYAMLSequenceSlice(buf, x, indent, opts)
+		return
+	case []bool:
+		writeYAMLSequenceSlice(buf, x, indent, opts)
+		return
+	case []OrderedMap:
+		writeYAMLSequenceSlice(buf, x, indent, opts)
+		return
+	case []map[string]any:
+		writeYAMLSequenceSlice(buf, x, indent, opts)
+		return
+	case []any:
+		writeYAMLSequenceSlice(buf, x, indent, opts)
 		return
 	}
 

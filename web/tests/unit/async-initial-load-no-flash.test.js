@@ -135,8 +135,8 @@ describe('Async initial load no-flash guards', () => {
     mockRequest.mockImplementation((url) => {
       if (url === '/api/agent/dns-providers') return configDeferred.promise;
       if (url === '/api/agent/certs') return certsDeferred.promise;
-      if (url.startsWith('/api/agent/cloudflare/zones/') && url.includes('/dns')) return dnsDeferred.promise;
-      if (url.startsWith('/api/agent/cloudflare/zones')) return zonesDeferred.promise;
+      if (url.startsWith('/api/agent/dns/zones/') && url.includes('/dns')) return dnsDeferred.promise;
+      if (url.startsWith('/api/agent/dns/zones')) return zonesDeferred.promise;
       return Promise.resolve({ success: true });
     });
 
@@ -181,8 +181,8 @@ describe('Async initial load no-flash guards', () => {
     mockRequest.mockImplementation((url) => {
       if (url === '/api/agent/dns-providers') return config2.promise;
       if (url === '/api/agent/certs') return certs2.promise;
-      if (url.startsWith('/api/agent/cloudflare/zones/') && url.includes('/dns')) return dnsDeferred.promise;
-      if (url.startsWith('/api/agent/cloudflare/zones')) return zonesDeferred.promise;
+      if (url.startsWith('/api/agent/dns/zones/') && url.includes('/dns')) return dnsDeferred.promise;
+      if (url.startsWith('/api/agent/dns/zones')) return zonesDeferred.promise;
       return Promise.resolve({ success: true });
     });
 
@@ -220,7 +220,7 @@ describe('Async initial load no-flash guards', () => {
     const twoFactorDeferred = createDeferred();
 
     mockRequest.mockImplementation((url) => {
-      if (url === '/api/agent/cloudflare/config') return cfDeferred.promise;
+      if (url === '/api/agent/dns-providers') return cfDeferred.promise;
       if (url === '/api/auth/2fa/status') return twoFactorDeferred.promise;
       return Promise.resolve({ success: true });
     });
@@ -230,7 +230,10 @@ describe('Async initial load no-flash guards', () => {
     expect(cfWrapper.text()).not.toContain('未配置');
     expect(cfWrapper.text()).not.toContain('测试并保存');
 
-    cfDeferred.resolve({ success: true, hasToken: true });
+    cfDeferred.resolve({
+      success: true,
+      providers: [{ id: 'cf-1', type: 'cloudflare', hasToken: true, isDefault: true }],
+    });
     await flushPromises();
     expect(cfWrapper.find('[data-testid="agent-cloudflare-loading"]').exists()).toBe(false);
     expect(cfWrapper.text()).toContain('已保存');

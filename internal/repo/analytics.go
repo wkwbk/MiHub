@@ -3,8 +3,10 @@ package repo
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/db"
@@ -255,15 +257,28 @@ func (r *AnalyticsRepo) Prune(ctx context.Context, maxRows int, maxAge time.Dura
 			return err
 		}
 		n1, _ := res1.RowsAffected()
-		res2, err := tx.ExecContext(
+		var cutoffTs int64
+		var cutoffID string
+		var n2 int64
+		qErr := tx.QueryRowContext(
 			txCtx,
-			`DELETE FROM sub_access_events WHERE id NOT IN (SELECT id FROM sub_access_events ORDER BY ts_ms DESC LIMIT ?)`,
-			maxRows,
-		)
-		if err != nil {
-			return err
+			`SELECT ts_ms, id FROM sub_access_events ORDER BY ts_ms DESC, id DESC LIMIT 1 OFFSET ?`,
+			maxRows-1,
+		).Scan(&cutoffTs, &cutoffID)
+		if qErr != nil && !errors.Is(qErr, sql.ErrNoRows) {
+			return qErr
 		}
-		n2, _ := res2.RowsAffected()
+		if qErr == nil {
+			res2, err := tx.ExecContext(
+				txCtx,
+				`DELETE FROM sub_access_events WHERE ts_ms < ? OR (ts_ms = ? AND id < ?)`,
+				cutoffTs, cutoffTs, cutoffID,
+			)
+			if err != nil {
+				return err
+			}
+			n2, _ = res2.RowsAffected()
+		}
 		deleted = n1 + n2
 		return nil
 	})
@@ -400,10 +415,15 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 	}
 
 	// Realtime 5m & 1h counters (independent of range, still scoped to profile/share/outcome/clientKind)
-	rtWhere1h, rtArgs1h := buildAnalyticsWhere(q, toMs-int64(time.Hour/time.Millisecond), toMs, true)
-	_ = r.db.Reader.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM sub_access_events %s`, rtWhere1h), rtArgs1h...).Scan(&out.Overview.RealtimeVisits1h)
-	rtWhere5m, rtArgs5m := buildAnalyticsWhere(q, toMs-int64(5*time.Minute/time.Millisecond), toMs, true)
-	_ = r.db.Reader.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM sub_access_events %s`, rtWhere5m), rtArgs5m...).Scan(&out.Overview.RealtimeVisits5m)
+	oneHourMs := int64(time.Hour / time.Millisecond)
+	fiveMinMs := int64(5 * time.Minute / time.Millisecond)
+	rtWhere1h, rtArgs1h := buildAnalyticsWhere(q, toMs-oneHourMs, toMs, true)
+	rtArgs := append([]any{toMs - fiveMinMs}, rtArgs1h...)
+	_ = r.db.Reader.QueryRowContext(
+		ctx,
+		fmt.Sprintf(`SELECT COUNT(*), COALESCE(SUM(CASE WHEN ts_ms >= ? THEN 1 ELSE 0 END), 0) FROM sub_access_events %s`, rtWhere1h),
+		rtArgs...,
+	).Scan(&out.Overview.RealtimeVisits1h, &out.Overview.RealtimeVisits5m)
 
 	// 2. Timeseries buckets (zero-filled)
 	startBucket := (fromMs / bucketMs) * bucketMs
@@ -448,8 +468,8 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		}
 	}
 
-	// 3. Dimension breakdowns
-	queryDim := func(keyExpr, labelExpr, extraExpr, extraClause string, limit int) ([]AnalyticsDimItem, error) {
+	// 3. Dimension breakdowns (bounded 4-worker pool over concurrent Reader pool)
+	queryDim := func(qCtx context.Context, keyExpr, labelExpr, extraExpr, extraClause string, limit int) ([]AnalyticsDimItem, error) {
 		wSQL := whereSQL
 		if extraClause != "" {
 			wSQL += " AND " + extraClause
@@ -468,7 +488,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 			LIMIT ?
 		`, keyExpr, labelExpr, extraExpr, wSQL)
 		args := append(append([]any(nil), whereArgs...), limit)
-		rows, qErr := r.db.Reader.QueryContext(ctx, sqlStr, args...)
+		rows, qErr := r.db.Reader.QueryContext(qCtx, sqlStr, args...)
 		if qErr != nil {
 			return nil, qErr
 		}
@@ -484,14 +504,68 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		return items, rows.Err()
 	}
 
-	if out.Breakdowns.Countries, err = queryDim(
-		"COALESCE(NULLIF(country_code, ''), 'Unknown')",
-		"COALESCE(NULLIF(country, ''), NULLIF(country_code, ''), 'Unknown')",
-		"''",
-		"", 50,
-	); err != nil {
-		return nil, err
+	type dimSpec struct {
+		keyExpr     string
+		labelExpr   string
+		extraExpr   string
+		extraClause string
+		limit       int
+		dest        *[]AnalyticsDimItem
 	}
+	dims := []dimSpec{
+		{"COALESCE(NULLIF(country_code, ''), 'Unknown')", "COALESCE(NULLIF(country, ''), NULLIF(country_code, ''), 'Unknown')", "''", "", 50, &out.Breakdowns.Countries},
+		{"COALESCE(NULLIF(city, ''), 'Unknown')", "COALESCE(NULLIF(city, ''), 'Unknown')", "country_code", "city != ''", 50, &out.Breakdowns.Cities},
+		{"COALESCE(NULLIF(client_name, ''), 'Unknown')", "COALESCE(NULLIF(client_name, ''), 'Unknown')", "client_kind", "client_kind = 'proxy'", 50, &out.Breakdowns.Clients},
+		{"COALESCE(NULLIF(browser, ''), 'None')", "COALESCE(NULLIF(browser, ''), 'None')", "browser_type", "browser != '' AND client_kind = 'browser'", 50, &out.Breakdowns.Browsers},
+		{"COALESCE(NULLIF(browser_type, ''), 'Unknown')", "COALESCE(NULLIF(browser_type, ''), 'Unknown')", "''", "", 50, &out.Breakdowns.BrowserTypes},
+		{"COALESCE(NULLIF(os, ''), 'Unknown')", "COALESCE(NULLIF(os, ''), 'Unknown')", "''", "", 50, &out.Breakdowns.OSes},
+		{"COALESCE(NULLIF(device, ''), 'Unknown')", "COALESCE(NULLIF(device, ''), 'Unknown')", "device_type", "", 50, &out.Breakdowns.Devices},
+		{"COALESCE(NULLIF(device_type, ''), 'Unknown')", "COALESCE(NULLIF(device_type, ''), 'Unknown')", "''", "", 50, &out.Breakdowns.DeviceTypes},
+		{"COALESCE(NULLIF(referer_host, ''), 'Direct')", "COALESCE(NULLIF(referer_host, ''), 'Direct')", "''", "", 50, &out.Breakdowns.Referers},
+		{"COALESCE(NULLIF(language, ''), 'Unknown')", "COALESCE(NULLIF(language, ''), 'Unknown')", "''", "", 50, &out.Breakdowns.Languages},
+		{"COALESCE(NULLIF(timezone, ''), 'Unknown')", "COALESCE(NULLIF(timezone, ''), 'Unknown')", "''", "", 50, &out.Breakdowns.Timezones},
+		{"COALESCE(NULLIF(reject_reason, ''), 'blocked')", "COALESCE(NULLIF(reject_reason, ''), 'blocked')", "''", "outcome = 'blocked'", 50, &out.Breakdowns.RejectReasons},
+		{"COALESCE(NULLIF(profile_id, ''), '__global__')", "COALESCE(NULLIF(profile_name, ''), NULLIF(profile_id, ''), 'Global / Unknown')", "''", "", 50, &out.Breakdowns.Profiles},
+	}
+
+	dimCtx, dimCancel := context.WithCancel(ctx)
+	defer dimCancel()
+	jobs := make(chan dimSpec, len(dims))
+	for _, d := range dims {
+		jobs <- d
+	}
+	close(jobs)
+
+	var (
+		wg       sync.WaitGroup
+		firstErr error
+		errOnce  sync.Once
+	)
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for d := range jobs {
+				if dimCtx.Err() != nil {
+					return
+				}
+				items, dErr := queryDim(dimCtx, d.keyExpr, d.labelExpr, d.extraExpr, d.extraClause, d.limit)
+				if dErr != nil {
+					errOnce.Do(func() {
+						firstErr = dErr
+						dimCancel()
+					})
+					return
+				}
+				*d.dest = items
+			}
+		}()
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
+	}
+
 	for _, c := range out.Breakdowns.Countries {
 		if c.Key != "" && c.Key != "Unknown" {
 			out.Overview.TopCountryCode = c.Key
@@ -499,103 +573,6 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 			out.Overview.TopCountryVisits = c.Count
 			break
 		}
-	}
-
-	if out.Breakdowns.Cities, err = queryDim(
-		"COALESCE(NULLIF(city, ''), 'Unknown')",
-		"COALESCE(NULLIF(city, ''), 'Unknown')",
-		"country_code",
-		"city != ''", 50,
-	); err != nil {
-		return nil, err
-	}
-	if out.Breakdowns.Clients, err = queryDim(
-		"COALESCE(NULLIF(client_name, ''), 'Unknown')",
-		"COALESCE(NULLIF(client_name, ''), 'Unknown')",
-		"client_kind",
-		"client_kind = 'proxy'", 50,
-	); err != nil {
-		return nil, err
-	}
-	if out.Breakdowns.Browsers, err = queryDim(
-		"COALESCE(NULLIF(browser, ''), 'None')",
-		"COALESCE(NULLIF(browser, ''), 'None')",
-		"browser_type",
-		"browser != '' AND client_kind = 'browser'", 50,
-	); err != nil {
-		return nil, err
-	}
-	if out.Breakdowns.BrowserTypes, err = queryDim(
-		"COALESCE(NULLIF(browser_type, ''), 'Unknown')",
-		"COALESCE(NULLIF(browser_type, ''), 'Unknown')",
-		"''",
-		"", 50,
-	); err != nil {
-		return nil, err
-	}
-	if out.Breakdowns.OSes, err = queryDim(
-		"COALESCE(NULLIF(os, ''), 'Unknown')",
-		"COALESCE(NULLIF(os, ''), 'Unknown')",
-		"''",
-		"", 50,
-	); err != nil {
-		return nil, err
-	}
-	if out.Breakdowns.Devices, err = queryDim(
-		"COALESCE(NULLIF(device, ''), 'Unknown')",
-		"COALESCE(NULLIF(device, ''), 'Unknown')",
-		"device_type",
-		"", 50,
-	); err != nil {
-		return nil, err
-	}
-	if out.Breakdowns.DeviceTypes, err = queryDim(
-		"COALESCE(NULLIF(device_type, ''), 'Unknown')",
-		"COALESCE(NULLIF(device_type, ''), 'Unknown')",
-		"''",
-		"", 50,
-	); err != nil {
-		return nil, err
-	}
-	if out.Breakdowns.Referers, err = queryDim(
-		"COALESCE(NULLIF(referer_host, ''), 'Direct')",
-		"COALESCE(NULLIF(referer_host, ''), 'Direct')",
-		"''",
-		"", 50,
-	); err != nil {
-		return nil, err
-	}
-	if out.Breakdowns.Languages, err = queryDim(
-		"COALESCE(NULLIF(language, ''), 'Unknown')",
-		"COALESCE(NULLIF(language, ''), 'Unknown')",
-		"''",
-		"", 50,
-	); err != nil {
-		return nil, err
-	}
-	if out.Breakdowns.Timezones, err = queryDim(
-		"COALESCE(NULLIF(timezone, ''), 'Unknown')",
-		"COALESCE(NULLIF(timezone, ''), 'Unknown')",
-		"''",
-		"", 50,
-	); err != nil {
-		return nil, err
-	}
-	if out.Breakdowns.RejectReasons, err = queryDim(
-		"COALESCE(NULLIF(reject_reason, ''), 'blocked')",
-		"COALESCE(NULLIF(reject_reason, ''), 'blocked')",
-		"''",
-		"outcome = 'blocked'", 50,
-	); err != nil {
-		return nil, err
-	}
-	if out.Breakdowns.Profiles, err = queryDim(
-		"COALESCE(NULLIF(profile_id, ''), '__global__')",
-		"COALESCE(NULLIF(profile_name, ''), NULLIF(profile_id, ''), 'Global / Unknown')",
-		"''",
-		"", 50,
-	); err != nil {
-		return nil, err
 	}
 
 	return out, nil

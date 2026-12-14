@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/wkwbk/MiHub/internal/core"
 )
@@ -145,12 +146,9 @@ func ExpandMemberListTemplateVar(token string, vars TemplateVariableValues) ([]s
 	}
 }
 
-// ExpandScalarTemplateVars replaces all 15 template placeholders (snake_case & camelCase) inside a string.
-func ExpandScalarTemplateVars(text string, vars TemplateVariableValues) string {
-	if !strings.Contains(text, "<%") {
-		return text
-	}
-	replacements := []string{
+// NewScalarTemplateReplacer builds a reusable replacer for all 15 template placeholders.
+func NewScalarTemplateReplacer(vars TemplateVariableValues) *strings.Replacer {
+	return strings.NewReplacer(
 		"<%proxies%>", strings.Join(vars.ProxyNames, ", "),
 		"<%rules%>", strings.Join(vars.DefaultRules, "\n"),
 		"<%file_name%>", vars.FileName,
@@ -179,6 +177,26 @@ func ExpandScalarTemplateVars(text string, vars TemplateVariableValues) string {
 		"<%protocolGroupCounts%>", strings.Join(vars.ProtocolGroupCounts, ", "),
 		"<%protocol_group_list%>", strings.Join(vars.ProtocolGroupList, " | "),
 		"<%protocolGroupList%>", strings.Join(vars.ProtocolGroupList, " | "),
+	)
+}
+
+// NewScalarTemplateExpander returns a lazy cached expansion function reusing a single *strings.Replacer across calls.
+func NewScalarTemplateExpander(vars TemplateVariableValues) func(string) string {
+	getReplacer := sync.OnceValue(func() *strings.Replacer {
+		return NewScalarTemplateReplacer(vars)
+	})
+	return func(text string) string {
+		if !strings.Contains(text, "<%") {
+			return text
+		}
+		return getReplacer().Replace(text)
 	}
-	return strings.NewReplacer(replacements...).Replace(text)
+}
+
+// ExpandScalarTemplateVars replaces all 15 template placeholders (snake_case & camelCase) inside a string.
+func ExpandScalarTemplateVars(text string, vars TemplateVariableValues) string {
+	if !strings.Contains(text, "<%") {
+		return text
+	}
+	return NewScalarTemplateReplacer(vars).Replace(text)
 }

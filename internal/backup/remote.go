@@ -1,13 +1,14 @@
 package backup
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -46,6 +47,7 @@ type remoteBackend interface {
 	validatePath(rawPath string, allowSQLite bool) (safePath, kind string, err error)
 	listRefs(ctx context.Context) ([]remoteFileRef, error)
 	put(ctx context.Context, remotePath string, body []byte, contentType, opLabel string) error
+	putFile(ctx context.Context, remotePath, localPath, contentType, opLabel string) error
 	get(ctx context.Context, remotePath string, maxBytes int64) ([]byte, error)
 	delete(ctx context.Context, remotePath string) error
 }
@@ -210,19 +212,38 @@ func (s *Service) pruneRemoteBackupsByKind(ctx context.Context, b remoteBackend,
 
 func (s *Service) uploadRemoteSQLiteSnapshot(ctx context.Context, b remoteBackend) (string, int, error) {
 	meta := b.meta()
-	var buf bytes.Buffer
-	if err := s.HotBackupGzip(ctx, &buf); err != nil {
+	tmpDir, err := os.MkdirTemp("", "mihub-hotbackup-gz-*")
+	if err != nil {
 		return "", 0, err
 	}
-	if buf.Len() > maxRemoteSQLiteUploadBytes {
+	defer os.RemoveAll(tmpDir)
+
+	gzPath := filepath.Join(tmpDir, "snapshot.db.gz")
+	gzFile, err := os.OpenFile(gzPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return "", 0, err
+	}
+	if err := s.HotBackupGzip(ctx, gzFile); err != nil {
+		_ = gzFile.Close()
+		return "", 0, err
+	}
+	info, err := gzFile.Stat()
+	if closeErr := gzFile.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return "", 0, err
+	}
+	size := info.Size()
+	if size > maxRemoteSQLiteUploadBytes {
 		return "", 0, fmt.Errorf("SQLite 热备份压缩体积超过 %d MB 上限", maxRemoteSQLiteUploadBytes/(1024*1024))
 	}
 	remotePath := b.buildPath(formatSQLiteBackupFilename(meta.filenameTemplate))
-	if err := b.put(ctx, remotePath, buf.Bytes(), "application/gzip", "上传 "+meta.displayLabel+" SQLite 热备份"); err != nil {
+	if err := b.putFile(ctx, remotePath, gzPath, "application/gzip", "上传 "+meta.displayLabel+" SQLite 热备份"); err != nil {
 		return remotePath, 0, err
 	}
 	s.pruneRemoteBackupsByKind(ctx, b, "sqlite")
-	return remotePath, buf.Len(), nil
+	return remotePath, int(size), nil
 }
 
 func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger string) (map[string]any, error) {
@@ -259,8 +280,6 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 		return nil, err
 	}
 
-	s.pruneRemoteBackupsByKind(ctx, b, "json")
-
 	var sqlitePath string
 	var sqliteSize int
 	if meta.includeSQLiteBackup {
@@ -271,6 +290,8 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 			return nil, err
 		}
 	}
+
+	s.pruneRemoteBackupsByKind(ctx, b, "json")
 
 	msg := fmt.Sprintf("备份已上传到 %s%s", meta.targetPrefix, remotePath)
 	if sqlitePath != "" {
@@ -322,13 +343,17 @@ func (s *Service) runRemoteSQLiteBackup(ctx context.Context, b remoteBackend) (m
 }
 
 func (s *Service) downloadRemoteBackup(ctx context.Context, b remoteBackend, filePath string) (any, error) {
+	meta := b.meta()
 	safePath, _, err := b.validatePath(filePath, false)
 	if err != nil {
 		return nil, err
 	}
-	rawBytes, err := b.get(ctx, safePath, maxRemoteJSONDownloadBytes)
+	rawBytes, err := b.get(ctx, safePath, maxRemoteJSONDownloadBytes+1)
 	if err != nil {
 		return nil, err
+	}
+	if len(rawBytes) > maxRemoteJSONDownloadBytes {
+		return nil, fmt.Errorf("%s 备份文件超过 %d MB 恢复上限", meta.displayLabel, maxRemoteJSONDownloadBytes/(1024*1024))
 	}
 	var out any
 	if err := json.Unmarshal(rawBytes, &out); err != nil {
