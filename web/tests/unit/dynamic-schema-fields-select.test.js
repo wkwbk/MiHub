@@ -222,6 +222,14 @@ describe('Real reka-ui Select regression for DynamicSchemaFields and InboundBasi
     await flushPromises();
     await nextTick();
 
+    const coreSelector = wrapper.get('[data-testid="core-selector"]');
+    expect(coreSelector.classes()).toContain('min-w-0');
+    const coreButtons = coreSelector.findAll('button[data-core]');
+    expect(coreButtons.length).toBeGreaterThan(0);
+    for (const btn of coreButtons) {
+      expect(btn.classes()).toEqual(expect.arrayContaining(['w-full', 'min-w-0', 'overflow-hidden']));
+    }
+
     const protocolSelector = wrapper.get('[data-testid="protocol-selector"]');
     const protocolTrigger = protocolSelector.get('button[role="combobox"]');
     expect(protocolTrigger.text()).toContain('Hysteria2');

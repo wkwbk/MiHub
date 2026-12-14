@@ -131,7 +131,7 @@ const {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-4 text-xs">
           <Tabs
             :model-value="activeModalTab"

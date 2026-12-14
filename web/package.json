@@ -18,6 +18,7 @@
     "format:check": "prettier --check \"src/**/*.{ts,vue}\" \"tests/**/*.{js,mjs}\" \"scripts/**/*.{js,mjs}\""
   },
   "dependencies": {
+    "@internationalized/date": "^3.12.4",
     "@lucide/vue": "^1.73.0",
     "@tanstack/vue-query": "^5.108.4",
     "@vueuse/core": "^15.1.0",

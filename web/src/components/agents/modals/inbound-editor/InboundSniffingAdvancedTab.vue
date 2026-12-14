@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
+import DatePicker from '@/components/ui/DatePicker.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
@@ -30,6 +31,13 @@ const { t } = useI18n();
 const hasProtocolAdvanced = computed(
   () => props.form.protocol === 'vless' || (props.form.protocol === 'trojan' && props.cap.supportsFallbacks),
 );
+
+const expiryPresets = computed(() => [
+  { label: t('profileModal.expiresPreset7d'), days: 7 },
+  { label: t('profileModal.expiresPreset30d'), days: 30 },
+  { label: t('profileModal.expiresPreset90d'), days: 90 },
+  { label: t('profileModal.expiresPreset1y'), years: 1 },
+]);
 </script>
 
 <template>
@@ -65,14 +73,16 @@ const hasProtocolAdvanced = computed(
         </div>
       </div>
 
-      <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.expiryLabel') }}</span>
-        <input
+        <DatePicker
           v-model="form.expiryLocal"
-          class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg focus:border-line-strong focus:outline-none"
-          type="datetime-local"
+          :aria-label="t('agents.modals.inboundEditor.expiryLabel')"
+          :presets="expiryPresets"
+          show-time
+          size="sm"
         />
-      </label>
+      </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.shareOverrideLabel') }}</span>

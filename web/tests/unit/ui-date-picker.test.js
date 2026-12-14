@@ -11,6 +11,13 @@ const openDatePicker = async (trigger) => {
   await new Promise((resolve) => setTimeout(resolve, 10));
 };
 
+const pressSegmentKey = async (segmentEl, key) => {
+  segmentEl.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  segmentEl.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  await flushPromises();
+  await nextTick();
+};
+
 describe('DatePicker UI component', () => {
   let wrapper = null;
 
@@ -44,7 +51,7 @@ describe('DatePicker UI component', () => {
     expect(trigger.attributes('aria-expanded')).toBe('true');
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
-    expect(dialog.textContent).toContain('2026年 11月');
+    expect(dialog.textContent).toContain('2026年11月');
 
     const dayBtn = document.body.querySelector('[data-date="2026-11-28"]');
     expect(dayBtn).not.toBeNull();
@@ -57,7 +64,7 @@ describe('DatePicker UI component', () => {
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('supports month and year view navigation', async () => {
+  it('supports month and year navigation via prev/next controls', async () => {
     wrapper = mount(DatePicker, {
       attachTo: document.body,
       props: {
@@ -68,38 +75,27 @@ describe('DatePicker UI component', () => {
     await openDatePicker(wrapper.find('[role="button"]'));
 
     const dialog = document.body.querySelector('[role="dialog"]');
-    const titleBtn = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.includes('2026年 11月'));
-    expect(titleBtn).toBeTruthy();
-
-    // Switch to months view
-    titleBtn.click();
+    const nextYearBtn = dialog.querySelector('button[aria-label="下一年"]');
+    expect(nextYearBtn).not.toBeNull();
+    nextYearBtn.click();
+    await flushPromises();
     await nextTick();
-    expect(dialog.textContent).toContain('1月');
-    expect(dialog.textContent).toContain('12月');
+    expect(dialog.textContent).toContain('2027年11月');
 
-    // Switch to years view
-    const yearTitleBtn = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.trim() === '2026年');
-    expect(yearTitleBtn).toBeTruthy();
-    yearTitleBtn.click();
+    const prevMonthBtn = dialog.querySelector('button[aria-label="上个月"]');
+    expect(prevMonthBtn).not.toBeNull();
+    prevMonthBtn.click();
+    await flushPromises();
     await nextTick();
+    expect(dialog.textContent).toContain('2027年10月');
 
-    const year2027Btn = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.trim() === '2027');
-    expect(year2027Btn).toBeTruthy();
-    year2027Btn.click();
-    await nextTick();
-
-    const marchBtn = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.trim() === '3月');
-    expect(marchBtn).toBeTruthy();
-    marchBtn.click();
-    await nextTick();
-
-    expect(dialog.textContent).toContain('2027年 3月');
-    const targetDay = document.body.querySelector('[data-date="2027-03-15"]');
+    const targetDay = document.body.querySelector('[data-date="2027-10-15"]');
     expect(targetDay).not.toBeNull();
     targetDay.click();
+    await flushPromises();
     await nextTick();
 
-    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['2027-03-15']);
+    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['2027-10-15']);
   });
 
   it('supports presets, inline clear button, and Escape / outside click dismissal', async () => {
@@ -145,5 +141,103 @@ describe('DatePicker UI component', () => {
     await flushPromises();
     await nextTick();
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('supports showTime mode with 24h TimeField segments, live v-model typing, Arrow stepping, Confirm, and Now', async () => {
+    wrapper = mount(DatePicker, {
+      attachTo: document.body,
+      props: {
+        modelValue: '2026-12-14T09:05',
+        showTime: true,
+        'onUpdate:modelValue': (val) => {
+          wrapper.setProps({ modelValue: val });
+        },
+      },
+    });
+
+    const trigger = wrapper.find('[role="button"]');
+    expect(trigger.text()).toContain('2026-12-14 09:05');
+
+    await openDatePicker(trigger);
+    const dialog = document.body.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toContain('时间');
+    expect(dialog.textContent).toContain('此刻');
+    expect(dialog.textContent).toContain('确定');
+
+    // Selecting a date keeps current time and keeps dialog open
+    const dayBtn = document.body.querySelector('[data-date="2026-12-20"]');
+    expect(dayBtn).not.toBeNull();
+    dayBtn.click();
+    await flushPromises();
+    await nextTick();
+
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['2026-12-20T09:05']);
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+
+    const hourSeg = dialog.querySelector('[data-testid="datepicker-hour-segment"]');
+    const minuteSeg = dialog.querySelector('[data-testid="datepicker-minute-segment"]');
+    expect(hourSeg).not.toBeNull();
+    expect(minuteSeg).not.toBeNull();
+
+    // Type two-digit hour '18' via keydown without getting locked at '01'
+    await pressSegmentKey(hourSeg, '1');
+    await pressSegmentKey(hourSeg, '8');
+    expect(hourSeg.textContent?.trim()).toBe('18');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['2026-12-20T18:05']);
+
+    // Type two-digit minute '45'
+    await pressSegmentKey(minuteSeg, '4');
+    await pressSegmentKey(minuteSeg, '5');
+    expect(minuteSeg.textContent?.trim()).toBe('45');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['2026-12-20T18:45']);
+
+    // ArrowUp / ArrowDown stepping
+    await pressSegmentKey(hourSeg, 'ArrowUp');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['2026-12-20T19:45']);
+    await pressSegmentKey(minuteSeg, 'ArrowDown');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['2026-12-20T19:44']);
+
+    // Click confirm button closes popover
+    const confirmBtn = dialog.querySelector('[data-testid="datepicker-confirm-btn"]');
+    expect(confirmBtn).not.toBeNull();
+    confirmBtn.click();
+    await flushPromises();
+    await nextTick();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+
+    // Reopen and click Now ("此刻")
+    await openDatePicker(trigger);
+    const reopened = document.body.querySelector('[role="dialog"]');
+    const nowBtn = Array.from(reopened.querySelectorAll('button')).find((b) => b.textContent?.trim() === '此刻');
+    expect(nowBtn).toBeTruthy();
+    nowBtn.click();
+    await flushPromises();
+    await nextTick();
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('switches DatePicker calendar heading and showTime labels cleanly when locale changes to en-US', async () => {
+    setLocale('en-US');
+    wrapper = mount(DatePicker, {
+      attachTo: document.body,
+      props: {
+        modelValue: '',
+        showTime: true,
+      },
+    });
+
+    const trigger = wrapper.find('[role="button"]');
+    expect(trigger.text()).toContain('Select date & time');
+
+    await openDatePicker(trigger);
+    const dialog = document.body.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toMatch(/[A-Z][a-z]+ \d{4}/);
+    expect(dialog.textContent).toContain('Time');
+    expect(dialog.textContent).toContain('Now');
+    expect(dialog.textContent).toContain('OK');
+    expect(dialog.textContent).toContain('Clear');
   });
 });

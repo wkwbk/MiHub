@@ -129,7 +129,7 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
       <!-- Core Engine Selector (dynamically rendered from CoreCatalog) -->
       <div class="grid grid-cols-1 sm:grid-cols-[110px_1fr] items-start gap-x-3 gap-y-1.5">
         <span class="text-fg-muted sm:text-right sm:pt-2">{{ t('agents.modals.inboundEditor.coreLabel') }}</span>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" data-testid="core-selector">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0" data-testid="core-selector">
           <button
             v-for="core in availableCores"
             :key="core.id"
@@ -139,18 +139,28 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
                 : 'border-line bg-inset hover:border-line-strong text-fg-muted hover:text-fg'
             "
             :data-core="core.id"
-            class="flex flex-col gap-1 rounded-md border px-3 py-2 text-left transition-colors"
+            class="flex w-full min-w-0 flex-col items-stretch gap-1 overflow-hidden rounded-md border px-3 py-2 text-left transition-colors"
             type="button"
             @click="emit('select-core', core.id)"
           >
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-semibold text-xs text-fg">{{ core.name }}</span>
-              <span :class="coreStatusBadge(core).textClass" class="inline-flex items-center gap-1 text-[10px]">
+            <div class="flex w-full min-w-0 items-center justify-between gap-2">
+              <span class="truncate font-semibold text-xs text-fg">{{ core.name }}</span>
+              <span
+                :class="coreStatusBadge(core).textClass"
+                class="inline-flex shrink-0 whitespace-nowrap items-center gap-1 text-[10px]"
+              >
                 <span :class="coreStatusBadge(core).dotClass" class="h-1.5 w-1.5 rounded-full" />
                 {{ coreStatusBadge(core).label }}
               </span>
             </div>
-            <span class="text-[11px] text-fg-muted truncate">
+            <span
+              :title="
+                core.description
+                  ? `${t('agents.modals.inboundEditor.coreProtocolCount', { count: core.protocols.length })} · ${core.description}`
+                  : t('agents.modals.inboundEditor.coreProtocolCount', { count: core.protocols.length })
+              "
+              class="block w-full min-w-0 truncate text-[11px] text-fg-muted"
+            >
               {{ t('agents.modals.inboundEditor.coreProtocolCount', { count: core.protocols.length }) }}
               <template v-if="core.description"> · {{ core.description }}</template>
             </span>

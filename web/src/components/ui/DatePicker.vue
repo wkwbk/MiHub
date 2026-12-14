@@ -1,6 +1,33 @@
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
-import { Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, X } from '@lucide/vue';
+import { computed, ref, shallowRef, watch } from 'vue';
+import { CalendarDate, Time, getLocalTimeZone, today } from '@internationalized/date';
+import {
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Clock,
+  X,
+} from '@lucide/vue';
+import {
+  CalendarCell,
+  CalendarCellTrigger,
+  CalendarGrid,
+  CalendarGridBody,
+  CalendarGridHead,
+  CalendarGridRow,
+  CalendarHeadCell,
+  CalendarHeader,
+  CalendarHeading,
+  CalendarNext,
+  CalendarPrev,
+  CalendarRoot,
+  type DateValue,
+  TimeFieldInput,
+  TimeFieldRoot,
+  type TimeValue,
+} from 'reka-ui';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { cn } from '@/lib/cn.js';
@@ -15,16 +42,7 @@ interface DatePreset {
   years?: number;
 }
 
-interface DayCell {
-  day: number;
-  value: string;
-  inCurrentMonth: boolean;
-  isToday: boolean;
-  isSelected: boolean;
-  disabled: boolean;
-}
-
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const props = withDefaults(
   defineProps<{
@@ -40,6 +58,7 @@ const props = withDefaults(
     popoverClass?: string;
     id?: string;
     ariaLabel?: string;
+    showTime?: boolean;
   }>(),
   {
     modelValue: '',
@@ -54,6 +73,7 @@ const props = withDefaults(
     popoverClass: '',
     id: undefined,
     ariaLabel: undefined,
+    showTime: false,
   },
 );
 
@@ -63,7 +83,6 @@ const emit = defineEmits<{
 }>();
 
 const isOpen = ref(false);
-const viewMode = ref<'days' | 'months' | 'years'>('days');
 
 const sizeClasses: Record<DatePickerSize, string> = {
   xs: 'h-7 px-2 text-xs rounded-md gap-1.5',
@@ -74,142 +93,82 @@ const sizeClasses: Record<DatePickerSize, string> = {
 
 const currentSizeClass = computed(() => sizeClasses[props.size] || sizeClasses.md);
 
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?$/;
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
-const formatDateStr = (year: number, month: number, day: number) => `${year}-${pad2(month)}-${pad2(day)}`;
+const getTodayDate = () => today(getLocalTimeZone());
+const getNowTime = () => {
+  const now = new Date();
+  return new Time(now.getHours(), now.getMinutes());
+};
 
-const parseDateStr = (value: string | null | undefined) => {
+const parseModelValue = (value: string | null | undefined) => {
   if (!value || typeof value !== 'string') return null;
   const match = DATE_RE.exec(value.trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  const date = new Date(year, month - 1, day);
-  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+  const check = new Date(year, month - 1, day);
+  if (check.getFullYear() !== year || check.getMonth() !== month - 1 || check.getDate() !== day) {
     return null;
   }
-  return { year, month, day };
-};
-
-const getTodayParts = () => {
-  const now = new Date();
+  const hasTime = match[4] !== undefined && match[5] !== undefined;
+  const hour = hasTime ? Number(match[4]) : 0;
+  const minute = hasTime ? Number(match[5]) : 0;
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
   return {
-    year: now.getFullYear(),
-    month: now.getMonth() + 1,
-    day: now.getDate(),
+    date: new CalendarDate(year, month, day),
+    time: new Time(hour, minute),
+    hasTime,
   };
 };
 
-const todayStr = computed(() => {
-  const { year, month, day } = getTodayParts();
-  return formatDateStr(year, month, day);
-});
+const parseMinMax = (value?: string): CalendarDate | undefined => {
+  if (!value) return undefined;
+  return parseModelValue(value.slice(0, 10))?.date;
+};
 
-const parsedValue = computed(() => parseDateStr(props.modelValue));
-const initialParts = parsedValue.value || getTodayParts();
-const viewYear = ref(initialParts.year);
-const viewMonth = ref(initialParts.month); // 1 - 12
+const parsedValue = computed(() => parseModelValue(props.modelValue));
+const selectedDate = computed<DateValue | undefined>(() => parsedValue.value?.date);
+const minDate = computed(() => parseMinMax(props.min));
+const maxDate = computed(() => parseMinMax(props.max));
 
-const weekdayLabels = computed(() => t('datePicker.weekdaysShort').split(','));
-const monthLabels = computed(() => t('datePicker.monthsShort').split(','));
+const calendarPlaceholder = shallowRef<DateValue>(parsedValue.value?.date ?? getTodayDate());
+const timeValue = shallowRef<Time>(parsedValue.value?.hasTime ? parsedValue.value.time : getNowTime());
 
-const yearGridStart = computed(() => Math.floor(viewYear.value / 12) * 12);
-
-const yearGrid = computed(() => {
-  const start = yearGridStart.value;
-  return Array.from({ length: 12 }, (_, idx) => start + idx);
-});
-
-const headerTitle = computed(() => {
-  if (viewMode.value === 'years') {
-    const start = yearGridStart.value;
-    return `${start} - ${start + 11}`;
+watch(parsedValue, (next) => {
+  if (next?.date) {
+    calendarPlaceholder.value = next.date;
   }
-  if (viewMode.value === 'months') {
-    return t('datePicker.yearTitle', { year: viewYear.value });
+  if (next?.hasTime && (next.time.hour !== timeValue.value.hour || next.time.minute !== timeValue.value.minute)) {
+    timeValue.value = next.time;
   }
-  return t('datePicker.yearMonthTitle', {
-    year: viewYear.value,
-    month: monthLabels.value[viewMonth.value - 1],
-  });
 });
 
-const isDateDisabled = (dateStr: string) => {
-  if (props.min && dateStr < props.min) return true;
-  if (props.max && dateStr > props.max) return true;
+const displayPlaceholder = computed(
+  () => props.placeholder || (props.showTime ? t('datePicker.placeholderDateTime') : t('datePicker.placeholder')),
+);
+const hasValue = computed(() => Boolean(parsedValue.value));
+const displayValue = computed(() => {
+  if (!parsedValue.value) return '';
+  const dateStr = parsedValue.value.date.toString();
+  if (props.showTime) {
+    return `${dateStr} ${pad2(parsedValue.value.time.hour)}:${pad2(parsedValue.value.time.minute)}`;
+  }
+  return dateStr;
+});
+
+const isDateOutOfBounds = (date: DateValue) => {
+  if (minDate.value && date.compare(minDate.value) < 0) return true;
+  if (maxDate.value && date.compare(maxDate.value) > 0) return true;
   return false;
 };
 
-const calendarDays = computed<DayCell[]>(() => {
-  const year = viewYear.value;
-  const month = viewMonth.value;
-  const firstDayOfMonth = new Date(year, month - 1, 1);
-  // Monday = 0 ... Sunday = 6
-  const startOffset = (firstDayOfMonth.getDay() + 6) % 7;
-  const daysInMonth = new Date(year, month, 0).getDate();
-  const prevMonthDate = new Date(year, month - 1, 0);
-  const daysInPrevMonth = prevMonthDate.getDate();
-  const prevYear = prevMonthDate.getFullYear();
-  const prevMonth = prevMonthDate.getMonth() + 1;
-
-  const nextMonthDate = new Date(year, month, 1);
-  const nextYear = nextMonthDate.getFullYear();
-  const nextMonth = nextMonthDate.getMonth() + 1;
-
-  const cells: DayCell[] = [];
-
-  for (let i = startOffset - 1; i >= 0; i--) {
-    const day = daysInPrevMonth - i;
-    const value = formatDateStr(prevYear, prevMonth, day);
-    cells.push({
-      day,
-      value,
-      inCurrentMonth: false,
-      isToday: value === todayStr.value,
-      isSelected: value === props.modelValue,
-      disabled: isDateDisabled(value),
-    });
-  }
-
-  for (let day = 1; day <= daysInMonth; day++) {
-    const value = formatDateStr(year, month, day);
-    cells.push({
-      day,
-      value,
-      inCurrentMonth: true,
-      isToday: value === todayStr.value,
-      isSelected: value === props.modelValue,
-      disabled: isDateDisabled(value),
-    });
-  }
-
-  const remaining = 42 - cells.length;
-  for (let day = 1; day <= remaining; day++) {
-    const value = formatDateStr(nextYear, nextMonth, day);
-    cells.push({
-      day,
-      value,
-      inCurrentMonth: false,
-      isToday: value === todayStr.value,
-      isSelected: value === props.modelValue,
-      disabled: isDateDisabled(value),
-    });
-  }
-
-  return cells;
-});
-
-const displayPlaceholder = computed(() => props.placeholder || t('datePicker.placeholder'));
-const hasValue = computed(() => Boolean(parsedValue.value));
-
-const syncViewToValue = () => {
-  const target = parsedValue.value || getTodayParts();
-  viewYear.value = target.year;
-  viewMonth.value = target.month;
-  viewMode.value = 'days';
+const formatOutput = (date: DateValue, time: TimeValue = timeValue.value) => {
+  const dateStr = date.toString();
+  if (!props.showTime) return dateStr;
+  return `${dateStr}T${pad2(time.hour)}:${pad2(time.minute)}`;
 };
 
 const handleOpenChange = (nextOpen: boolean) => {
@@ -218,11 +177,11 @@ const handleOpenChange = (nextOpen: boolean) => {
     return;
   }
   if (nextOpen) {
-    syncViewToValue();
+    calendarPlaceholder.value = parsedValue.value?.date ?? getTodayDate();
+    timeValue.value = parsedValue.value?.hasTime ? parsedValue.value.time : getNowTime();
     isOpen.value = true;
   } else {
     isOpen.value = false;
-    viewMode.value = 'days';
   }
 };
 
@@ -234,14 +193,40 @@ const emitValue = (value: string, shouldClose = true) => {
   }
 };
 
-const selectDay = (cell: DayCell) => {
-  if (!cell || cell.disabled) return;
-  emitValue(cell.value, true);
+const handleDateSelect = (next: DateValue | DateValue[] | undefined) => {
+  if (!next || Array.isArray(next) || isDateOutOfBounds(next)) return;
+  emitValue(formatOutput(next, timeValue.value), !props.showTime);
+};
+
+const handleTimeUpdate = (next: TimeValue | undefined) => {
+  if (!next) return;
+  const nextTime = new Time(next.hour, next.minute);
+  timeValue.value = nextTime;
+  const baseDate = selectedDate.value ?? getTodayDate();
+  if (!isDateOutOfBounds(baseDate)) {
+    emitValue(formatOutput(baseDate, nextTime), false);
+  }
 };
 
 const selectToday = () => {
-  if (isDateDisabled(todayStr.value)) return;
-  emitValue(todayStr.value, true);
+  const todayDate = getTodayDate();
+  if (isDateOutOfBounds(todayDate)) return;
+  if (props.showTime) {
+    const nowTime = getNowTime();
+    timeValue.value = nowTime;
+    emitValue(formatOutput(todayDate, nowTime), true);
+    return;
+  }
+  emitValue(todayDate.toString(), true);
+};
+
+const confirmAndClose = () => {
+  const todayDate = getTodayDate();
+  if (props.showTime && !selectedDate.value && !isDateOutOfBounds(todayDate)) {
+    emitValue(formatOutput(todayDate, timeValue.value), true);
+    return;
+  }
+  handleOpenChange(false);
 };
 
 const clearValue = () => {
@@ -251,62 +236,25 @@ const clearValue = () => {
   handleOpenChange(false);
 };
 
-const resolvePresetValue = (preset: DatePreset) => {
-  if (!preset) return '';
-  if (typeof preset.value === 'function') return preset.value();
-  if (typeof preset.value === 'string') return preset.value;
-  const now = new Date();
-  if (typeof preset.days === 'number') {
-    now.setDate(now.getDate() + preset.days);
-  } else if (typeof preset.months === 'number') {
-    now.setMonth(now.getMonth() + preset.months);
-  } else if (typeof preset.years === 'number') {
-    now.setFullYear(now.getFullYear() + preset.years);
-  }
-  return formatDateStr(now.getFullYear(), now.getMonth() + 1, now.getDate());
-};
-
 const selectPreset = (preset: DatePreset) => {
-  const value = resolvePresetValue(preset);
-  if (!value || isDateDisabled(value)) return;
-  emitValue(value, true);
-};
+  if (!preset) return;
+  const resolved = typeof preset.value === 'function' ? preset.value() : preset.value;
+  if (typeof resolved === 'string' && resolved) {
+    const parsed = parseModelValue(resolved);
+    if (!parsed || isDateOutOfBounds(parsed.date)) return;
+    const output = props.showTime
+      ? formatOutput(parsed.date, parsed.hasTime ? parsed.time : timeValue.value)
+      : parsed.date.toString();
+    emitValue(output, true);
+    return;
+  }
 
-const shiftMonth = (delta: number) => {
-  const next = new Date(viewYear.value, viewMonth.value - 1 + delta, 1);
-  viewYear.value = next.getFullYear();
-  viewMonth.value = next.getMonth() + 1;
-};
-
-const shiftYear = (delta: number) => {
-  viewYear.value += delta;
-};
-
-const handlePrevPrimary = () => {
-  if (viewMode.value === 'days') shiftMonth(-1);
-  else if (viewMode.value === 'months') shiftYear(-1);
-  else shiftYear(-12);
-};
-
-const handleNextPrimary = () => {
-  if (viewMode.value === 'days') shiftMonth(1);
-  else if (viewMode.value === 'months') shiftYear(1);
-  else shiftYear(12);
-};
-
-const handleHeaderTitleClick = () => {
-  if (viewMode.value === 'days') viewMode.value = 'months';
-  else if (viewMode.value === 'months') viewMode.value = 'years';
-};
-
-const selectMonth = (monthIndex: number) => {
-  viewMonth.value = monthIndex + 1;
-  viewMode.value = 'days';
-};
-
-const selectYear = (year: number) => {
-  viewYear.value = year;
-  viewMode.value = 'months';
+  let targetDate = getTodayDate();
+  if (typeof preset.days === 'number') targetDate = targetDate.add({ days: preset.days });
+  else if (typeof preset.months === 'number') targetDate = targetDate.add({ months: preset.months });
+  else if (typeof preset.years === 'number') targetDate = targetDate.add({ years: preset.years });
+  if (isDateOutOfBounds(targetDate)) return;
+  emitValue(formatOutput(targetDate, timeValue.value), true);
 };
 
 const handleTriggerKeydown = (event: KeyboardEvent) => {
@@ -317,22 +265,6 @@ const handleTriggerKeydown = (event: KeyboardEvent) => {
   } else if (event.key === 'Tab' && isOpen.value) {
     handleOpenChange(false);
   }
-};
-
-const getDayCellClasses = (cell: DayCell) => {
-  if (cell.disabled) {
-    return 'cursor-not-allowed opacity-30 text-fg-subtle';
-  }
-  if (cell.isSelected) {
-    return 'bg-accent text-accent-fg font-semibold shadow-xs';
-  }
-  if (cell.isToday) {
-    return 'ring-1 ring-inset ring-line-strong text-fg font-semibold hover:bg-hover';
-  }
-  if (!cell.inCurrentMonth) {
-    return 'text-fg-subtle/45 hover:bg-hover/60 hover:text-fg-muted';
-  }
-  return 'text-fg hover:bg-hover';
 };
 </script>
 
@@ -359,7 +291,7 @@ const getDayCellClasses = (cell: DayCell) => {
           @keydown="handleTriggerKeydown"
         >
           <span :class="hasValue ? 'font-mono text-fg tabular-nums' : 'text-fg-subtle'" class="min-w-0 flex-1 truncate">
-            {{ hasValue ? (modelValue ?? '') : displayPlaceholder }}
+            {{ hasValue ? displayValue : displayPlaceholder }}
           </span>
 
           <span class="flex items-center gap-1 shrink-0">
@@ -390,129 +322,134 @@ const getDayCellClasses = (cell: DayCell) => {
         align="start"
         role="dialog"
       >
-        <!-- Header -->
-        <div class="mb-2.5 flex items-center justify-between gap-1">
-          <div class="flex items-center gap-0.5">
-            <button
-              v-if="viewMode === 'days'"
-              :aria-label="t('datePicker.prevYear')"
-              class="flex h-7 w-7 items-center justify-center rounded-md text-fg-muted hover:bg-hover hover:text-fg transition-colors"
-              type="button"
-              @click="shiftYear(-1)"
-            >
-              <ChevronsLeft class="h-3.5 w-3.5" />
-            </button>
-            <button
-              :aria-label="viewMode === 'days' ? t('datePicker.prevMonth') : t('datePicker.prevYear')"
-              class="flex h-7 w-7 items-center justify-center rounded-md text-fg-muted hover:bg-hover hover:text-fg transition-colors"
-              type="button"
-              @click="handlePrevPrimary"
-            >
-              <ChevronLeft class="h-3.5 w-3.5" />
-            </button>
-          </div>
+        <CalendarRoot
+          v-slot="{ grid, weekDays }"
+          v-model:placeholder="calendarPlaceholder"
+          :disabled="disabled"
+          :locale="locale"
+          :max-value="maxDate"
+          :min-value="minDate"
+          :model-value="selectedDate"
+          :week-starts-on="1"
+          fixed-weeks
+          prevent-deselect
+          weekday-format="short"
+          @update:model-value="handleDateSelect"
+        >
+          <CalendarHeader class="mb-2.5 flex items-center justify-between gap-1">
+            <div class="flex items-center gap-0.5">
+              <CalendarPrev
+                :aria-label="t('datePicker.prevYear')"
+                :prev-page="(d) => d.subtract({ years: 1 })"
+                class="flex h-7 w-7 items-center justify-center rounded-md text-fg-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-30 transition-colors"
+              >
+                <ChevronsLeft class="h-3.5 w-3.5" />
+              </CalendarPrev>
+              <CalendarPrev
+                :aria-label="t('datePicker.prevMonth')"
+                class="flex h-7 w-7 items-center justify-center rounded-md text-fg-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-30 transition-colors"
+              >
+                <ChevronLeft class="h-3.5 w-3.5" />
+              </CalendarPrev>
+            </div>
 
-          <button
-            :class="viewMode === 'years' ? 'cursor-default' : 'hover:bg-hover cursor-pointer'"
-            class="rounded-md px-2 py-1 text-xs font-semibold text-fg transition-colors tabular-nums"
-            type="button"
-            @click="handleHeaderTitleClick"
+            <CalendarHeading class="px-2 py-1 text-xs font-semibold text-fg tabular-nums" />
+
+            <div class="flex items-center gap-0.5">
+              <CalendarNext
+                :aria-label="t('datePicker.nextMonth')"
+                class="flex h-7 w-7 items-center justify-center rounded-md text-fg-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-30 transition-colors"
+              >
+                <ChevronRight class="h-3.5 w-3.5" />
+              </CalendarNext>
+              <CalendarNext
+                :aria-label="t('datePicker.nextYear')"
+                :next-page="(d) => d.add({ years: 1 })"
+                class="flex h-7 w-7 items-center justify-center rounded-md text-fg-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-30 transition-colors"
+              >
+                <ChevronsRight class="h-3.5 w-3.5" />
+              </CalendarNext>
+            </div>
+          </CalendarHeader>
+
+          <CalendarGrid v-for="month in grid" :key="month.value.toString()" class="w-full border-collapse">
+            <CalendarGridHead>
+              <CalendarGridRow class="mb-1 grid grid-cols-7 text-center">
+                <CalendarHeadCell
+                  v-for="dayName in weekDays"
+                  :key="dayName"
+                  class="py-1 text-[11px] font-medium text-fg-subtle"
+                >
+                  {{ dayName }}
+                </CalendarHeadCell>
+              </CalendarGridRow>
+            </CalendarGridHead>
+
+            <CalendarGridBody class="grid gap-0.5">
+              <CalendarGridRow
+                v-for="(weekDates, rowIdx) in month.rows"
+                :key="`row-${rowIdx}`"
+                class="grid grid-cols-7 gap-0.5"
+              >
+                <CalendarCell v-for="weekDate in weekDates" :key="weekDate.toString()" :date="weekDate">
+                  <CalendarCellTrigger
+                    :data-date="weekDate.toString()"
+                    :day="weekDate"
+                    :month="month.value"
+                    as="button"
+                    class="flex h-8 w-full cursor-pointer items-center justify-center rounded-md text-xs text-fg tabular-nums transition-colors duration-100 hover:bg-hover data-[outside-view]:text-fg-subtle/45 data-[outside-view]:hover:bg-hover/60 data-[outside-view]:hover:text-fg-muted data-[today]:ring-1 data-[today]:ring-inset data-[today]:ring-line-strong data-[today]:font-semibold data-[selected]:bg-accent data-[selected]:text-accent-fg data-[selected]:font-semibold data-[selected]:shadow-xs data-[selected]:hover:bg-accent data-[disabled]:cursor-not-allowed data-[disabled]:opacity-30 data-[disabled]:hover:bg-transparent"
+                    type="button"
+                  />
+                </CalendarCell>
+              </CalendarGridRow>
+            </CalendarGridBody>
+          </CalendarGrid>
+        </CalendarRoot>
+
+        <!-- Optional 24h Time Selector powered by reka-ui TimeField -->
+        <div
+          v-if="showTime"
+          class="mt-2.5 flex items-center justify-between gap-2 border-t border-line-subtle pt-2.5"
+        >
+          <span class="inline-flex items-center gap-1.5 text-xs font-medium text-fg-muted shrink-0">
+            <Clock class="h-3.5 w-3.5 text-fg-subtle" />
+            {{ t('datePicker.timeLabel') }}
+          </span>
+
+          <TimeFieldRoot
+            v-slot="{ segments }"
+            :aria-label="t('datePicker.timeLabel')"
+            :disabled="disabled"
+            :hour-cycle="24"
+            :locale="locale"
+            :model-value="timeValue"
+            class="inline-flex h-7 items-center rounded-md border border-line bg-inset px-2 font-mono text-xs text-fg tabular-nums focus-within:border-line-strong select-text"
+            data-testid="datepicker-time-field"
+            granularity="minute"
+            @update:model-value="handleTimeUpdate"
           >
-            {{ headerTitle }}
-          </button>
-
-          <div class="flex items-center gap-0.5">
-            <button
-              :aria-label="viewMode === 'days' ? t('datePicker.nextMonth') : t('datePicker.nextYear')"
-              class="flex h-7 w-7 items-center justify-center rounded-md text-fg-muted hover:bg-hover hover:text-fg transition-colors"
-              type="button"
-              @click="handleNextPrimary"
-            >
-              <ChevronRight class="h-3.5 w-3.5" />
-            </button>
-            <button
-              v-if="viewMode === 'days'"
-              :aria-label="t('datePicker.nextYear')"
-              class="flex h-7 w-7 items-center justify-center rounded-md text-fg-muted hover:bg-hover hover:text-fg transition-colors"
-              type="button"
-              @click="shiftYear(1)"
-            >
-              <ChevronsRight class="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-
-        <!-- Days View -->
-        <template v-if="viewMode === 'days'">
-          <div class="mb-1 grid grid-cols-7 text-center">
-            <span v-for="dayName in weekdayLabels" :key="dayName" class="py-1 text-[11px] font-medium text-fg-subtle">
-              {{ dayName }}
-            </span>
-          </div>
-
-          <div class="grid grid-cols-7 gap-0.5">
-            <button
-              v-for="cell in calendarDays"
-              :key="cell.value"
-              :aria-current="cell.isToday ? 'date' : undefined"
-              :aria-pressed="cell.isSelected"
-              :class="getDayCellClasses(cell)"
-              :data-date="cell.value"
-              :disabled="cell.disabled"
-              class="flex h-8 w-full items-center justify-center rounded-md text-xs tabular-nums transition-colors duration-100"
-              type="button"
-              @click="selectDay(cell)"
-            >
-              {{ cell.day }}
-            </button>
-          </div>
-        </template>
-
-        <!-- Months View -->
-        <div v-else-if="viewMode === 'months'" class="grid grid-cols-3 gap-1.5 py-1">
-          <button
-            v-for="(label, idx) in monthLabels"
-            :key="idx"
-            :class="[
-              parsedValue && parsedValue.year === viewYear && parsedValue.month === idx + 1
-                ? 'bg-accent text-accent-fg font-semibold'
-                : viewMonth === idx + 1
-                  ? 'ring-1 ring-inset ring-line-strong text-fg font-medium hover:bg-hover'
-                  : 'text-fg-muted hover:bg-hover hover:text-fg',
-            ]"
-            class="flex h-9 items-center justify-center rounded-md text-xs transition-colors"
-            type="button"
-            @click="selectMonth(idx)"
-          >
-            {{ label }}
-          </button>
-        </div>
-
-        <!-- Years View -->
-        <div v-else class="grid grid-cols-3 gap-1.5 py-1">
-          <button
-            v-for="year in yearGrid"
-            :key="year"
-            :class="[
-              parsedValue && parsedValue.year === year
-                ? 'bg-accent text-accent-fg font-semibold'
-                : viewYear === year
-                  ? 'ring-1 ring-inset ring-line-strong text-fg font-medium hover:bg-hover'
-                  : 'text-fg-muted hover:bg-hover hover:text-fg',
-            ]"
-            class="flex h-9 items-center justify-center rounded-md text-xs tabular-nums transition-colors"
-            type="button"
-            @click="selectYear(year)"
-          >
-            {{ year }}
-          </button>
+            <template v-for="(item, idx) in segments" :key="`${item.part}-${idx}`">
+              <TimeFieldInput
+                v-if="item.part === 'literal'"
+                :part="item.part"
+                class="px-0.5 text-fg-subtle select-none"
+              >
+                {{ item.value }}
+              </TimeFieldInput>
+              <TimeFieldInput
+                v-else
+                :data-testid="`datepicker-${item.part}-segment`"
+                :part="item.part"
+                class="min-w-[1.5rem] rounded px-1 py-0.5 text-center text-fg outline-none focus:bg-accent focus:text-accent-fg data-[placeholder]:text-fg-subtle"
+              >
+                {{ item.value }}
+              </TimeFieldInput>
+            </template>
+          </TimeFieldRoot>
         </div>
 
         <!-- Optional Quick Presets -->
-        <div
-          v-if="presets.length > 0 && viewMode === 'days'"
-          class="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line-subtle pt-2.5"
-        >
+        <div v-if="presets.length > 0" class="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line-subtle pt-2.5">
           <button
             v-for="(preset, idx) in presets"
             :key="idx"
@@ -537,14 +474,25 @@ const getDayCellClasses = (cell: DayCell) => {
           </button>
           <span v-else />
 
-          <button
-            :disabled="isDateDisabled(todayStr)"
-            class="rounded-md px-2 py-1 text-xs font-medium text-fg hover:bg-hover disabled:cursor-not-allowed disabled:opacity-35 transition-colors"
-            type="button"
-            @click="selectToday"
-          >
-            {{ t('datePicker.today') }}
-          </button>
+          <div class="flex items-center gap-1.5">
+            <button
+              :disabled="isDateOutOfBounds(getTodayDate())"
+              class="rounded-md px-2 py-1 text-xs font-medium text-fg hover:bg-hover disabled:cursor-not-allowed disabled:opacity-35 transition-colors"
+              type="button"
+              @click="selectToday"
+            >
+              {{ showTime ? t('datePicker.now') : t('datePicker.today') }}
+            </button>
+            <button
+              v-if="showTime"
+              class="rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-accent-fg hover:opacity-90 transition-opacity"
+              data-testid="datepicker-confirm-btn"
+              type="button"
+              @click="confirmAndClose"
+            >
+              {{ t('datePicker.confirm') }}
+            </button>
+          </div>
         </div>
       </PopoverContent>
     </Popover>

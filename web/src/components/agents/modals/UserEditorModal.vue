@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
+import DatePicker from '@/components/ui/DatePicker.vue';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import {
   BLURRED_IP_CLASS,
@@ -39,6 +40,13 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const NO_FLOW_VALUE = '__none__';
+
+const expiryPresets = computed(() => [
+  { label: t('profileModal.expiresPreset7d'), days: 7 },
+  { label: t('profileModal.expiresPreset30d'), days: 30 },
+  { label: t('profileModal.expiresPreset90d'), days: 90 },
+  { label: t('profileModal.expiresPreset1y'), years: 1 },
+]);
 
 const activeTab = ref<'basic' | 'inbounds'>('basic');
 const savingUser = ref(false);
@@ -452,14 +460,16 @@ async function submitUser() {
                 </Select>
               </div>
 
-              <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
                 <span class="text-fg-muted sm:text-right">{{ t('agents.modals.userEditor.expiryLabel') }}</span>
-                <input
+                <DatePicker
                   v-model="form.expiryLocal"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                  type="datetime-local"
+                  :aria-label="t('agents.modals.userEditor.expiryLabel')"
+                  :presets="expiryPresets"
+                  show-time
+                  size="sm"
                 />
-              </label>
+              </div>
             </div>
 
             <div class="border-t border-line pt-3 space-y-3">
