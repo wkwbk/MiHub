@@ -46,10 +46,10 @@ describe('router authentication guard', () => {
       panelBasePath: '/admin-gate',
     }));
 
-    await router.push('/admin-gate/nodes');
+    await router.push('/admin-gate/subscriptions');
 
     expect(router.currentRoute.value.path).toBe('/admin-gate');
-    expect(router.currentRoute.value.query.redirect).toBe('/admin-gate/nodes');
+    expect(router.currentRoute.value.query.redirect).toBe('/admin-gate/subscriptions');
   });
 
   it('redirects authenticated users from login entry to dashboard', async () => {

@@ -77,7 +77,12 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       data-testid="stat-card-traffic"
       style="--delay: 0ms"
       type="button"
-      @click="navigate(buildPanelPath('/subscriptions'), hasTrafficWarning ? { status: 'low-traffic' } : {})"
+      @click="
+        navigate(
+          buildPanelPath('/subscriptions'),
+          hasTrafficWarning ? { tab: 'sources', status: 'low-traffic' } : { tab: 'sources' },
+        )
+      "
     >
       <div class="flex w-full items-center justify-between mb-3">
         <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
@@ -135,7 +140,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       data-testid="stat-card-nodes"
       style="--delay: 100ms"
       type="button"
-      @click="navigate(buildPanelPath('/nodes'))"
+      @click="navigate(buildPanelPath('/subscriptions'), { tab: 'nodes' })"
     >
       <div class="flex w-full items-center justify-between mb-3">
         <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
@@ -192,10 +197,10 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
         navigate(
           buildPanelPath('/subscriptions'),
           hasSubscriptionWarning
-            ? { status: subscriptionsCount === 0 ? 'missing' : 'disabled' }
+            ? { tab: 'sources', status: subscriptionsCount === 0 ? 'missing' : 'disabled' }
             : hasNodeWarning
-              ? { status: 'zero-nodes' }
-              : {},
+              ? { tab: 'sources', status: 'zero-nodes' }
+              : { tab: 'sources' },
         )
       "
     >
@@ -245,7 +250,12 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       data-testid="stat-card-profiles"
       style="--delay: 300ms"
       type="button"
-      @click="navigate(buildPanelPath('/profiles'), hasProfileWarning ? { focus: 'profiles' } : {})"
+      @click="
+        navigate(
+          buildPanelPath('/subscriptions'),
+          hasProfileWarning ? { tab: 'profiles', focus: 'profiles' } : { tab: 'profiles' },
+        )
+      "
     >
       <div class="flex w-full items-center justify-between mb-3">
         <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">

@@ -100,7 +100,7 @@ describe('panel-path helpers & router contract', () => {
     expect(getPanelBasePath()).toBe('/panel');
     expect(router.resolve('/panel').name).toBe('PanelLogin');
     expect(router.resolve('/panel/dashboard').name).toBe('Dashboard');
-    expect(router.resolve('/panel/nodes').name).toBe('ManualNodes');
+    expect(router.resolve('/panel/subscriptions').name).toBe('SubscriptionHub');
     expect(router.resolve('/panel/login').name).toBe('Entrance');
 
     setPanelBasePath('/m-secret');

@@ -20,8 +20,9 @@ export default {
     home: '首页',
     publicPage: '公开页',
     dashboard: '仪表盘',
-    groups: '订阅管理',
-    nodes: '节点管理',
+    subscriptionsHub: '订阅管理',
+    groups: '订阅源',
+    nodes: '节点库',
     subscriptions: '订阅组',
     agents: '主机管理',
     analytics: '数据大屏',
@@ -30,8 +31,9 @@ export default {
   },
   nav: {
     dashboard: '仪表盘',
-    groups: '订阅管理',
-    nodes: '节点管理',
+    subscriptionHub: '订阅管理',
+    groups: '订阅源',
+    nodes: '节点库',
     subscriptions: '订阅组',
     agents: '主机管理',
     analytics: '数据大屏',
@@ -115,8 +117,16 @@ export default {
     copied: '已复制到剪贴板',
     copyFailed: '复制失败',
   },
+  subscriptionHub: {
+    navLabel: '订阅视图切换',
+    tabs: {
+      nodes: '节点库',
+      sources: '订阅源',
+      profiles: '订阅组',
+    },
+  },
   profiles: {
-    title: '我的订阅组',
+    title: '订阅组',
     subtitle: '组合订阅与节点，生成专属链接。',
     empty: '没有订阅组',
     emptyDesc: '创建一个订阅组来组合你的节点吧！',
@@ -166,7 +176,7 @@ export default {
     globalDefault: '默认(全局)',
     optionEnabled: '启用',
     optionDisabled: '禁用',
-    searchPlaceholder: '搜索我的订阅名称、备注、标签或自定义 ID...',
+    searchPlaceholder: '搜索订阅组名称、备注、标签或自定义 ID...',
     listSearchPlaceholder: '搜索名称、备注、标签或 ID',
     noSearchResults: '没有找到匹配的订阅组',
     tagsLabel: '标签 (可选)',
@@ -300,7 +310,7 @@ export default {
     invalidHttpUrl: '请输入有效的 http:// 或 https:// 网址',
   },
   manualNodes: {
-    title: '节点管理',
+    title: '节点库',
     subtitle: '管理自建与导入节点，支持多标签筛选与测速。',
     unnamed: '未命名节点',
     searchLabel: '搜索',
@@ -638,7 +648,7 @@ export default {
     proxyPlaceholder: '例如: https://my-proxy.vercel.app/api?url=',
     excludePlaceholder:
       '[排除模式(默认)]\nproto:vless,trojan\n(过期|官网)\n---\n[包含模式(只保留匹配项)]\nkeep:(香港|HK)\nkeep:proto:ss',
-    title: '订阅管理',
+    title: '订阅源',
     detectedNameHint: '该名称由机场订阅响应头或官网标题自动识别，仅供参考，不会覆盖你的命名',
     applyDetectedName: '用识别到的名称替换当前名称',
     applyDetectedNameShort: '应用',
@@ -903,7 +913,7 @@ export default {
     actions: {
       viewLog: '订阅日志',
       bulkImport: '批量导入',
-      addProfile: '新增我的订阅',
+      addProfile: '新增订阅组',
     },
     health: {
       title: '待处理事项',
@@ -938,7 +948,7 @@ export default {
       noActiveProfiles: {
         title: '订阅组均未启用',
         description: '公开页和分享链接可能没有可用订阅组。',
-        action: '检查我的订阅',
+        action: '检查订阅组',
       },
       missingToken: {
         title: '默认订阅 Token 未配置',

@@ -182,6 +182,7 @@ async function mountLogsView(initialRoute = '/panel/logs') {
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
   setActivePinia(createPinia());
   MockEventSource.instances = [];
   vi.stubGlobal('EventSource', MockEventSource);

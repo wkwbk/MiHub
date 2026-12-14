@@ -41,9 +41,7 @@ export function translateRouteTitle(
 }
 
 const DashboardView = () => import('@/views/DashboardView.vue');
-const SubscriptionGroupsView = () => import('@/views/SubscriptionGroupsView.vue');
-const ManualNodesView = () => import('@/views/ManualNodesView.vue');
-const MySubscriptionsView = () => import('@/views/MySubscriptionsView.vue');
+const SubscriptionHubView = () => import('@/views/SubscriptionHubView.vue');
 const AgentHubView = () => import('@/views/AgentHubView.vue');
 const LogsCenterView = () => import('@/views/LogsCenterView.vue');
 const SettingsView = () => import('@/views/SettingsView.vue');
@@ -52,11 +50,8 @@ const EntranceView = () => import('@/views/Entrance.vue');
 
 const ROUTE_PREFETCH_SUB_LOADERS: Record<string, PrefetchLoader> = {
   '/dashboard': DashboardView,
-  '/subscriptions': SubscriptionGroupsView,
-  '/nodes': ManualNodesView,
-  '/profiles': MySubscriptionsView,
+  '/subscriptions': SubscriptionHubView,
   '/hosts': AgentHubView,
-  '/analytics': DashboardView,
   '/logs': LogsCenterView,
   '/settings': SettingsView,
 };
@@ -100,36 +95,19 @@ export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
     },
     {
       path: `${cleanBase}/subscriptions`,
-      name: 'SubscriptionGroups',
-      component: SubscriptionGroupsView,
-      meta: { titleKey: 'pageTitles.groups', requiresAuth: true },
-    },
-    {
-      path: `${cleanBase}/nodes`,
-      name: 'ManualNodes',
-      component: ManualNodesView,
-      meta: { titleKey: 'pageTitles.nodes', requiresAuth: true },
-    },
-    {
-      path: `${cleanBase}/profiles`,
-      name: 'MySubscriptions',
-      component: MySubscriptionsView,
-      meta: { titleKey: 'pageTitles.subscriptions', requiresAuth: true },
+      name: 'SubscriptionHub',
+      component: SubscriptionHubView,
+      meta: {
+        titleKey: 'pageTitles.subscriptionsHub',
+        requiresAuth: true,
+        hasWorkspaceSubnav: true,
+      },
     },
     {
       path: `${cleanBase}/hosts`,
       name: 'AgentHub',
       component: AgentHubView,
       meta: { titleKey: 'pageTitles.agents', requiresAuth: true, hasWorkspaceSubnav: true },
-    },
-    {
-      path: `${cleanBase}/analytics`,
-      name: 'Analytics',
-      redirect: (to) => ({
-        path: `${cleanBase}/dashboard`,
-        query: { ...to.query, tab: 'analytics' },
-      }),
-      meta: { titleKey: 'pageTitles.analytics', requiresAuth: true },
     },
     {
       path: `${cleanBase}/logs`,
@@ -155,11 +133,8 @@ const ENTRANCE_ROUTE: RouteRecordRaw = {
 
 const MANAGED_PANEL_ROUTE_NAMES = [
   'Dashboard',
-  'SubscriptionGroups',
-  'ManualNodes',
-  'MySubscriptions',
+  'SubscriptionHub',
   'AgentHub',
-  'Analytics',
   'LogsCenter',
   'Settings',
   'PanelLogin',

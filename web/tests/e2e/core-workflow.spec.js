@@ -99,12 +99,12 @@ test.describe('MiHub Core E2E Workflows', () => {
 
     await submitBulkImportAndWaitSave(page, `${E2E_SUB_URL}\n${E2E_MANUAL_NODE}`);
 
-    // Verify imported subscription in /panel/subscriptions
-    await page.goto('/panel/subscriptions');
+    // Verify imported subscription in /panel/subscriptions?tab=sources
+    await page.goto('/panel/subscriptions?tab=sources');
     await expect(page.locator('body')).toContainText(E2E_SUB_URL);
 
-    // Verify imported manual node in /panel/nodes and after full page reload
-    await page.goto('/panel/nodes');
+    // Verify imported manual node in /panel/subscriptions?tab=nodes and after full page reload
+    await page.goto('/panel/subscriptions?tab=nodes');
     await expect(page.locator('body')).toContainText('Manual-HK-Edge');
 
     await page.reload();
@@ -118,7 +118,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     await submitBulkImportAndWaitSave(page, E2E_SUB_URL);
 
     // Edit subscription to exclude keyword '官网'
-    await page.goto('/panel/subscriptions');
+    await page.goto('/panel/subscriptions?tab=sources');
     await page.getByRole('button', { name: '编辑' }).first().click();
     const editModal = page.getByRole('dialog');
     await expect(editModal).toBeVisible();
@@ -158,7 +158,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     await submitBulkImportAndWaitSave(page, `${E2E_SUB_URL}\n${E2E_MANUAL_NODE}`);
 
     // Configure exclude rule '官网' on imported subscription
-    await page.goto('/panel/subscriptions');
+    await page.goto('/panel/subscriptions?tab=sources');
     await page.getByRole('button', { name: '编辑' }).first().click();
     const editModal = page.getByRole('dialog');
     await editModal.getByRole('button', { name: /包含\/排除节点/ }).click();
@@ -170,8 +170,8 @@ test.describe('MiHub Core E2E Workflows', () => {
     expect(patchRes.status()).toBe(200);
     await expect(editModal).toBeHidden();
 
-    // Create a new Profile on /panel/profiles
-    await page.goto('/panel/profiles');
+    // Create a new Profile on /panel/subscriptions?tab=profiles
+    await page.goto('/panel/subscriptions?tab=profiles');
     await page.getByRole('button', { name: '新增' }).click();
 
     const profileModal = page.getByRole('dialog', { name: /新增订阅组/ });

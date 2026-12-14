@@ -14,6 +14,8 @@ import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile } from '@/utils/import-file.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
+import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
+import { LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
 const loadWorkerLogsPanel = () => import('@/components/log-center/WorkerLogsPanel.vue');
 const loadAccessLogsPanel = () => import('@/components/log-center/AccessLogsPanel.vue');
@@ -69,14 +71,18 @@ const logTabs: readonly LogTabItem[] = [
   },
 ];
 
-function normalizeTab(raw: unknown): LogsTab {
+function resolveLogsTab(raw: unknown): LogsTab | null {
   if (typeof raw === 'string') {
     const lower = raw.trim().toLowerCase() as LogsTab;
     if ((VALID_TABS as readonly string[]).includes(lower)) {
       return lower;
     }
   }
-  return 'system';
+  return null;
+}
+
+function normalizeTab(raw: unknown): LogsTab {
+  return resolveLogsTab(raw) ?? 'system';
 }
 
 const { t } = useI18n();
@@ -84,7 +90,17 @@ const { showToast } = useToastStore();
 const route = useRoute();
 const router = useRouter();
 
-const activeTab = ref<LogsTab>(normalizeTab(route?.query?.tab));
+function resolveInitialTab(): LogsTab {
+  const queryTab = resolveLogsTab(route?.query?.tab);
+  if (queryTab) return queryTab;
+
+  const rememberedTab = resolveLogsTab(readSessionPreference(LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY));
+  if (rememberedTab) return rememberedTab;
+
+  return 'system';
+}
+
+const activeTab = ref<LogsTab>(resolveInitialTab());
 const {
   wrapperRef: tabsWrapperRef,
   canScrollLeft: tabsCanScrollLeft,
@@ -93,12 +109,35 @@ const {
 const traceReqId = ref('');
 const exportingBundle = ref(false);
 
+function syncTabToRoute(tab: LogsTab): void {
+  if (!router || typeof router.replace !== 'function' || !route) return;
+  const currentQueryTab = resolveLogsTab(route.query?.tab) || 'system';
+  if (currentQueryTab === tab) return;
+
+  const nextQuery = { ...route.query };
+  if (tab === 'system') {
+    delete nextQuery.tab;
+  } else {
+    nextQuery.tab = tab;
+  }
+  Promise.resolve(router.replace({ query: nextQuery })).catch(() => {});
+}
+
 watch(
   () => route?.query?.tab,
-  (next) => {
-    const normalized = normalizeTab(next);
-    if (normalized !== activeTab.value) {
-      activeTab.value = normalized;
+  (newRawTab, oldRawTab) => {
+    const nextTab = resolveLogsTab(newRawTab);
+    if (nextTab) {
+      if (nextTab !== activeTab.value) {
+        activeTab.value = nextTab;
+      }
+      writeSessionPreference(LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY, nextTab);
+      return;
+    }
+
+    if (oldRawTab !== undefined && newRawTab === undefined) {
+      activeTab.value = 'system';
+      writeSessionPreference(LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY, 'system');
     }
   },
 );
@@ -106,15 +145,8 @@ watch(
 function handleTabChange(next: string | number): void {
   const resolved = normalizeTab(String(next));
   activeTab.value = resolved;
-  if (router && route) {
-    const nextQuery = { ...route.query };
-    if (resolved === 'system') {
-      delete nextQuery.tab;
-    } else {
-      nextQuery.tab = resolved;
-    }
-    void router.replace({ query: nextQuery }).catch(() => {});
-  }
+  writeSessionPreference(LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY, resolved);
+  syncTabToRoute(resolved);
 
   const desktopContainer =
     typeof document !== 'undefined' ? document.querySelector<HTMLElement>('[data-desktop-scroll-container]') : null;
@@ -147,6 +179,14 @@ async function handleExportDiagnostics(): Promise<void> {
 let cancelPanelsPrefetch: () => void = () => {};
 
 onMounted(() => {
+  const queryTab = resolveLogsTab(route?.query?.tab);
+  if (queryTab) {
+    activeTab.value = queryTab;
+    writeSessionPreference(LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY, queryTab);
+  } else if (activeTab.value !== 'system') {
+    syncTabToRoute(activeTab.value);
+  }
+
   cancelPanelsPrefetch = scheduleIdlePrefetch([
     loadWorkerLogsPanel,
     loadAccessLogsPanel,

@@ -9,6 +9,7 @@ import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { TIMING } from '@/constants/timing.js';
 import { resolvePiniaQueryClient } from '@/lib/query-client.js';
 import { getAppDataStaleVersion, notifySessionCleared } from '@/utils/data-stale-bus.js';
+import { clearRememberedWorkspaceTabs } from '@/utils/workspace-tab-memory.js';
 import {
   type AppDataSnapshot,
   type AppSettingsConfig,
@@ -1159,6 +1160,7 @@ export const useDataStore = defineStore('data', () => {
     inFlightDeletes.clear();
     inFlightDeletePromises.clear();
     clearAppDataQueryCache(resolvePiniaQueryClient());
+    clearRememberedWorkspaceTabs();
     notifySessionCleared();
   }
 

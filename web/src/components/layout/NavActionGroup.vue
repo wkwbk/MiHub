@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { Compass, LogOut, MessageSquare, ScrollText } from '@lucide/vue';
+import { Compass, LogOut, MessageSquare } from '@lucide/vue';
 import ThemeToggle from '@/components/layout/ThemeToggle.vue';
 import LoginEntryButton from '@/components/layout/LoginEntryButton.vue';
 import ExternalRepoButton from '@/components/layout/ExternalRepoButton.vue';
@@ -10,7 +10,6 @@ import VersionUpdateNotice from '@/components/layout/VersionUpdateNotice.vue';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { isDesktopApp } from '@/utils/desktop.js';
-import { buildPanelPath } from '@/utils/panel-path.js';
 
 const props = withDefaults(
   defineProps<{
@@ -47,18 +46,8 @@ const showPublicFeedback = computed(
 );
 const canShowExplore = computed(() => props.showExplore);
 const isExploreActive = computed(() => route.path === '/');
-const logsPath = computed(() => buildPanelPath('/logs'));
-const isLogsActive = computed(() => route.path === logsPath.value || route.path.startsWith(`${logsPath.value}/`));
 const exploreBtnClass = computed(() => {
   if (isExploreActive.value) {
-    const base = ['nav-action-btn', props.roundedClass, 'nav-action-btn-active'];
-    if (props.withFocusRing) base.push('nav-action-focus');
-    return base;
-  }
-  return buildBtnClass('neutral');
-});
-const logsBtnClass = computed(() => {
-  if (isLogsActive.value) {
     const base = ['nav-action-btn', props.roundedClass, 'nav-action-btn-active'];
     if (props.withFocusRing) base.push('nav-action-focus');
     return base;
@@ -108,17 +97,6 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
     >
       <MessageSquare class="h-4 w-4" />
     </button>
-
-    <router-link
-      v-if="isLoggedIn"
-      :aria-label="t('nav.logs')"
-      :class="logsBtnClass"
-      :title="t('nav.logs')"
-      :to="logsPath"
-      data-testid="nav-logs-btn"
-    >
-      <ScrollText class="h-4 w-4" />
-    </router-link>
 
     <VersionUpdateNotice v-if="isLoggedIn" :rounded-class="roundedClass" :with-focus-ring="withFocusRing" />
 

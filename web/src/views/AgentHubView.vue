@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
 import { storeToRefs } from 'pinia';
+import { useRoute, useRouter } from 'vue-router';
 import {
   Activity,
   ArrowLeft,
@@ -48,6 +49,8 @@ import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
+import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
+import { AGENT_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 import { notifyAppDataStale } from '@/utils/data-stale-bus.js';
 import { ensureAgentUserProfile } from '@/lib/api.js';
 import { useAgentStore, type AgentMainTab } from '@/stores/useAgentStore.js';
@@ -138,6 +141,48 @@ const {
   outboundsByWorker,
   liveEnabled,
 } = storeToRefs(agentStore);
+
+const route = useRoute();
+const router = useRouter();
+
+const VALID_AGENT_MAIN_TABS: readonly AgentMainTab[] = [
+  'hosts',
+  'inbounds',
+  'users',
+  'endpoints',
+  'outbounds',
+  'routing',
+  'domains',
+];
+
+function resolveAgentMainTab(raw: unknown): AgentMainTab | null {
+  if (typeof raw !== 'string') return null;
+  const normalized = raw.trim().toLowerCase() as AgentMainTab;
+  return (VALID_AGENT_MAIN_TABS as readonly string[]).includes(normalized) ? normalized : null;
+}
+
+function syncMainTabToRoute(tab: AgentMainTab): void {
+  if (!router || typeof router.replace !== 'function' || !route) return;
+  const currentQueryTab = resolveAgentMainTab(route.query?.tab) || 'hosts';
+  if (currentQueryTab === tab) return;
+
+  const nextQuery = { ...route.query };
+  if (tab === 'hosts') {
+    delete nextQuery.tab;
+  } else {
+    nextQuery.tab = tab;
+  }
+  Promise.resolve(router.replace({ query: nextQuery })).catch(() => {});
+}
+
+const initialQueryTab = resolveAgentMainTab(route?.query?.tab);
+const initialRememberedTab = resolveAgentMainTab(readSessionPreference(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY));
+const initialStoreTab = resolveAgentMainTab(activeMainTab.value);
+const resolvedInitialTab: AgentMainTab = initialQueryTab ?? initialRememberedTab ?? initialStoreTab ?? 'hosts';
+if (activeMainTab.value !== resolvedInitialTab) {
+  activeMainTab.value = resolvedInitialTab;
+}
+
 const orderedWorkerIds = ref<string[]>([]);
 const {
   wrapperRef: mainTabsWrapperRef,
@@ -306,6 +351,9 @@ function handleMainTabClick(tabId: (typeof mainTabs.value)[number]['id']) {
 }
 
 watch(activeMainTab, (tab) => {
+  writeSessionPreference(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, tab);
+  syncMainTabToRoute(tab);
+
   if (tab !== 'hosts') {
     hostDetailOpen.value = false;
   }
@@ -319,6 +367,25 @@ watch(activeMainTab, (tab) => {
     void silentRefreshResources(true);
   }
 });
+
+watch(
+  () => route?.query?.tab,
+  (newRawTab, oldRawTab) => {
+    const nextTab = resolveAgentMainTab(newRawTab);
+    if (nextTab) {
+      if (nextTab !== activeMainTab.value) {
+        activeMainTab.value = nextTab;
+      }
+      writeSessionPreference(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, nextTab);
+      return;
+    }
+
+    if (oldRawTab !== undefined && newRawTab === undefined) {
+      activeMainTab.value = 'hosts';
+      writeSessionPreference(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, 'hosts');
+    }
+  },
+);
 const probeCoreSummary = computed(() => {
   const map = health.value?.probeCores;
   if (map) {
@@ -679,6 +746,13 @@ function handleCoreManagerChanged() {
 onMounted(async () => {
   unmounted = false;
   document.addEventListener('visibilitychange', handleVisibilityChange);
+
+  if (initialQueryTab) {
+    writeSessionPreference(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, initialQueryTab);
+  } else if (activeMainTab.value !== 'hosts') {
+    writeSessionPreference(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, activeMainTab.value);
+    syncMainTabToRoute(activeMainTab.value);
+  }
 
   if (initialLoaded.value) {
     loadingData.value = false;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
-import { MAIN_NAV_ITEMS } from '@/constants/navigation.js';
+import { SUBSCRIPTION_HUB_TABS } from '@/constants/navigation.js';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
 import ManualNodePingModal from '@/components/modals/ManualNodePingModal.vue';
 import { createI18n } from '@/i18n/index.js';
@@ -28,12 +28,12 @@ describe('manual nodes labels', () => {
       },
     });
 
-  it('keeps the top navigation label in sync with the panel title', () => {
-    const navItem = MAIN_NAV_ITEMS.find((item) => item.path === '/panel/nodes');
+  it('keeps the subscription hub tab label in sync with the panel title', () => {
+    const tabItem = SUBSCRIPTION_HUB_TABS.find((item) => item.id === 'nodes');
     const wrapper = mountNodeActions();
 
     const panelTitle = wrapper.find('h2').text();
-    expect(navItem?.name).toBe(panelTitle);
+    expect(tabItem?.name).toBe(panelTitle);
   });
 
   it('keeps the mobile toolbar inside the viewport and renders the full-width search bar', () => {

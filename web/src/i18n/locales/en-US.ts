@@ -20,8 +20,9 @@ export default {
     home: 'Home',
     publicPage: 'Public page',
     dashboard: 'Dashboard',
-    groups: 'Subscription groups',
-    nodes: 'Manual nodes',
+    subscriptionsHub: 'Subscriptions',
+    groups: 'Sources',
+    nodes: 'Nodes',
     subscriptions: 'Profiles',
     agents: 'Hosts',
     analytics: 'Analytics',
@@ -30,6 +31,7 @@ export default {
   },
   nav: {
     dashboard: 'Dashboard',
+    subscriptionHub: 'Subscriptions',
     groups: 'Sources',
     nodes: 'Nodes',
     subscriptions: 'Profiles',
@@ -115,8 +117,16 @@ export default {
     copied: 'Copied to clipboard',
     copyFailed: 'Copy failed',
   },
+  subscriptionHub: {
+    navLabel: 'Subscription sections',
+    tabs: {
+      nodes: 'Nodes',
+      sources: 'Sources',
+      profiles: 'Profiles',
+    },
+  },
   profiles: {
-    title: 'My Subs',
+    title: 'Profiles',
     subtitle: 'Combine subscriptions and nodes into custom profiles with shareable links.',
     empty: 'No profiles',
     emptyDesc: 'Create a profile to combine nodes.',

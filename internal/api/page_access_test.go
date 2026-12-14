@@ -209,7 +209,7 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 			t.Fatalf("expected 200 for auth /m-secret%s, got %d", sub, resp.StatusCode)
 		}
 	}
-	for _, oldPanel := range []string{"/panel", "/panel/nodes"} {
+	for _, oldPanel := range []string{"/panel", "/panel/subscriptions"} {
 		resp, _ := doGETRaw(t, authClient, base+oldPanel)
 		if resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("expected 404 for default %s when custom base active, got %d", oldPanel, resp.StatusCode)

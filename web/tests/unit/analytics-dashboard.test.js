@@ -64,6 +64,7 @@ afterEach(() => {
     mountedWrappers.pop()?.unmount();
   }
   document.body.innerHTML = '';
+  sessionStorage.clear();
 });
 
 describe('world-map helpers', () => {
@@ -161,6 +162,7 @@ describe('DashboardAnalyticsPanel', () => {
   let pinia;
 
   beforeEach(() => {
+    sessionStorage.clear();
     pinia = createPinia();
     setActivePinia(pinia);
     appQueryClient.clear();
@@ -371,20 +373,13 @@ describe('DashboardAnalyticsPanel', () => {
     expect(wrapper.get('[data-testid="dashboard-tab-analytics"]').attributes('data-state')).toBe('active');
   });
 
-  it('redirects legacy /panel/analytics route to /panel/dashboard?tab=analytics while preserving query params and sets hasWorkspaceSubnav on Dashboard', async () => {
+  it('sets hasWorkspaceSubnav on the Dashboard route', () => {
     const panelRoutes = buildPanelRoutes('/panel');
     const dashboardRoute = panelRoutes.find((r) => r.name === 'Dashboard');
     expect(dashboardRoute?.meta?.hasWorkspaceSubnav).toBe(true);
-
-    const router = await createTestRouter('/panel/analytics?profileId=prof-1');
-    expect(router.currentRoute.value.path).toBe('/panel/dashboard');
-    expect(router.currentRoute.value.query).toEqual({
-      profileId: 'prof-1',
-      tab: 'analytics',
-    });
   });
 
-  it('does not render standalone analytics button in NavActionGroup even when logged in', async () => {
+  it('does not render standalone analytics or logs buttons in NavActionGroup even when logged in', async () => {
     const router = await createTestRouter('/panel/dashboard');
     const wrapper = mount(NavActionGroup, {
       props: { isLoggedIn: true },
@@ -394,6 +389,6 @@ describe('DashboardAnalyticsPanel', () => {
     });
     mountedWrappers.push(wrapper);
     expect(wrapper.find('[data-testid="nav-analytics-btn"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="nav-logs-btn"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="nav-logs-btn"]').exists()).toBe(false);
   });
 });

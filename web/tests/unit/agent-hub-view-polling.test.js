@@ -191,6 +191,7 @@ describe('AgentHubView SSE 实时推送与按需刷新逻辑', () => {
     vi.useFakeTimers();
     setActivePinia(createPinia());
     localStorage.clear();
+    sessionStorage.clear();
     FakeEventSource.instances = [];
     globalThis.EventSource = FakeEventSource;
     requestMock.mockReset();

@@ -3,6 +3,14 @@ import { createPinia, setActivePinia } from 'pinia';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { QUERY_KEYS, resolvePiniaQueryClient } from '@/lib/query-client.js';
 import { DEFAULT_PANEL_BASE_PATH, setPanelBasePath } from '@/utils/panel-path.js';
+import {
+  AGENT_HUB_ACTIVE_TAB_STORAGE_KEY,
+  ALL_WORKSPACE_TAB_STORAGE_KEYS,
+  DASHBOARD_ACTIVE_TAB_STORAGE_KEY,
+  LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY,
+  SETTINGS_ACTIVE_TAB_STORAGE_KEY,
+  SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY,
+} from '@/utils/workspace-tab-memory.js';
 
 const apiMocks = vi.hoisted(() => ({
   fetchInitialData: vi.fn(),
@@ -78,6 +86,12 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     queryClient.setQueryData(QUERY_KEYS.webdavRemoteFiles, [{ name: 'backup.json', path: '/MiHub/backup.json' }]);
     queryClient.setQueryData(QUERY_KEYS.r2RemoteFiles, [{ name: 'r2-backup.json', path: 'MiHub/r2-backup.json' }]);
 
+    sessionStorage.setItem(DASHBOARD_ACTIVE_TAB_STORAGE_KEY, 'analytics');
+    sessionStorage.setItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY, 'profiles');
+    sessionStorage.setItem(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, 'domains');
+    sessionStorage.setItem(LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY, 'audit');
+    sessionStorage.setItem(SETTINGS_ACTIVE_TAB_STORAGE_KEY, 'system');
+
     expect(dataStore.subscriptions).toHaveLength(1);
     expect(dataStore.profiles).toHaveLength(1);
     expect(dataStore.ruleTemplates).toHaveLength(1);
@@ -119,6 +133,9 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeUndefined();
     expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeUndefined();
     expect(queryClient.getQueryData(QUERY_KEYS.r2RemoteFiles)).toBeUndefined();
+    for (const key of ALL_WORKSPACE_TAB_STORAGE_KEYS) {
+      expect(sessionStorage.getItem(key)).toBeNull();
+    }
   });
 
   it('wipes all stores and TanStack Query caches on handleUnauthorized()', async () => {
@@ -144,5 +161,8 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeUndefined();
     expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeUndefined();
     expect(queryClient.getQueryData(QUERY_KEYS.r2RemoteFiles)).toBeUndefined();
+    for (const key of ALL_WORKSPACE_TAB_STORAGE_KEYS) {
+      expect(sessionStorage.getItem(key)).toBeNull();
+    }
   });
 });

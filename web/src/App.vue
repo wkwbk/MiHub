@@ -125,7 +125,7 @@ const loginComponent = computed(() => {
   return sessionStore.publicConfig?.hasCustomPanelPath ? NotFound : Login;
 });
 
-const APP_DATA_ROUTE_NAMES = new Set(['Dashboard', 'SubscriptionGroups', 'ManualNodes', 'MySubscriptions']);
+const APP_DATA_ROUTE_NAMES = new Set(['Dashboard', 'SubscriptionHub']);
 
 const refreshAppDataIfNeeded = () => {
   if (!isLoggedIn.value) return;

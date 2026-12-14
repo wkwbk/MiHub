@@ -1,8 +1,35 @@
-import { computed, markRaw } from 'vue';
-import { Boxes, CloudDownload, Cpu, LayoutDashboard, Server, Settings } from '@lucide/vue';
+import { computed, markRaw, type Component } from 'vue';
+import { Cpu, Layers, LayoutDashboard, ScrollText, Settings } from '@lucide/vue';
 import { buildPanelPath, DEFAULT_PANEL_BASE_PATH, panelBasePathRef } from '@/utils/panel-path.js';
 
-export const MAIN_NAV_DEFINITIONS = [
+export type SubscriptionHubTab = 'nodes' | 'sources' | 'profiles';
+
+export const SUBSCRIPTION_HUB_TABS = [
+  {
+    id: 'nodes' as SubscriptionHubTab,
+    labelKey: 'subscriptionHub.tabs.nodes',
+    name: '节点库',
+  },
+  {
+    id: 'sources' as SubscriptionHubTab,
+    labelKey: 'subscriptionHub.tabs.sources',
+    name: '订阅源',
+  },
+  {
+    id: 'profiles' as SubscriptionHubTab,
+    labelKey: 'subscriptionHub.tabs.profiles',
+    name: '订阅组',
+  },
+] as const;
+
+export interface MainNavDefinition {
+  key: string;
+  name: string;
+  subPath: string;
+  icon: Component;
+}
+
+export const MAIN_NAV_DEFINITIONS: readonly MainNavDefinition[] = [
   {
     key: 'nav.dashboard',
     name: '仪表盘',
@@ -10,28 +37,22 @@ export const MAIN_NAV_DEFINITIONS = [
     icon: markRaw(LayoutDashboard),
   },
   {
-    key: 'nav.nodes',
-    name: '节点管理',
-    subPath: '/nodes',
-    icon: markRaw(Server),
-  },
-  {
-    key: 'nav.groups',
+    key: 'nav.subscriptionHub',
     name: '订阅管理',
     subPath: '/subscriptions',
-    icon: markRaw(Boxes),
-  },
-  {
-    key: 'nav.subscriptions',
-    name: '订阅组',
-    subPath: '/profiles',
-    icon: markRaw(CloudDownload),
+    icon: markRaw(Layers),
   },
   {
     key: 'nav.agents',
     name: '主机管理',
     subPath: '/hosts',
     icon: markRaw(Cpu),
+  },
+  {
+    key: 'nav.logs',
+    name: '日志中心',
+    subPath: '/logs',
+    icon: markRaw(ScrollText),
   },
   {
     key: 'nav.settings',

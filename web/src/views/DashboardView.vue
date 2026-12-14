@@ -30,6 +30,8 @@ import { useI18n } from '@/i18n/index.js';
 import { prefetchLoader } from '@/utils/prefetch.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
+import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
+import { DASHBOARD_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
 const loadAnalyticsPanel = () => import('@/components/analytics/DashboardAnalyticsPanel.vue');
 const DashboardAnalyticsPanel = defineAsyncComponent(loadAnalyticsPanel);
@@ -89,26 +91,85 @@ const router = useRouter();
 
 type DashboardTab = 'overview' | 'analytics';
 
-function normalizeTab(raw: unknown): DashboardTab {
-  if (typeof raw === 'string' && raw.trim().toLowerCase() === 'analytics') {
-    return 'analytics';
+function resolveDashboardTab(raw: unknown): DashboardTab | null {
+  if (typeof raw !== 'string') return null;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'overview' || normalized === 'analytics') {
+    return normalized;
   }
+  return null;
+}
+
+function normalizeTab(raw: unknown): DashboardTab {
+  return resolveDashboardTab(raw) ?? 'overview';
+}
+
+function resolveInitialTab(): DashboardTab {
+  const queryTab = resolveDashboardTab(route?.query?.tab);
+  if (queryTab) return queryTab;
+
+  const rememberedTab = resolveDashboardTab(readSessionPreference(DASHBOARD_ACTIVE_TAB_STORAGE_KEY));
+  if (rememberedTab) return rememberedTab;
+
   return 'overview';
 }
 
-const activeTab = ref<DashboardTab>(normalizeTab(route?.query?.tab));
+const activeTab = ref<DashboardTab>(resolveInitialTab());
 const {
   wrapperRef: tabsWrapperRef,
   canScrollLeft: tabsCanScrollLeft,
   canScrollRight: tabsCanScrollRight,
 } = useScrollableTabs(activeTab);
 
+function syncTabToRoute(tab: DashboardTab): void {
+  if (!router || typeof router.replace !== 'function' || !route) return;
+  const currentQueryTab = resolveDashboardTab(route.query?.tab) || 'overview';
+  if (currentQueryTab === tab && (tab !== 'overview' || !route.query?.profileId)) {
+    return;
+  }
+
+  const nextQuery = { ...route.query };
+  if (tab === 'overview') {
+    delete nextQuery.tab;
+    delete nextQuery.profileId;
+  } else {
+    nextQuery.tab = 'analytics';
+  }
+  Promise.resolve(router.replace({ query: nextQuery })).catch(() => {});
+}
+
+function syncTabOnEnter(): void {
+  const queryTab = resolveDashboardTab(route?.query?.tab);
+  if (queryTab) {
+    activeTab.value = queryTab;
+    writeSessionPreference(DASHBOARD_ACTIVE_TAB_STORAGE_KEY, queryTab);
+    return;
+  }
+
+  if (activeTab.value !== 'overview') {
+    syncTabToRoute(activeTab.value);
+  }
+}
+
+onMounted(() => {
+  syncTabOnEnter();
+});
+
 watch(
   () => route?.query?.tab,
-  (next) => {
-    const normalized = normalizeTab(next);
-    if (normalized !== activeTab.value) {
-      activeTab.value = normalized;
+  (newRawTab, oldRawTab) => {
+    const nextTab = resolveDashboardTab(newRawTab);
+    if (nextTab) {
+      if (nextTab !== activeTab.value) {
+        activeTab.value = nextTab;
+      }
+      writeSessionPreference(DASHBOARD_ACTIVE_TAB_STORAGE_KEY, nextTab);
+      return;
+    }
+
+    if (oldRawTab !== undefined && newRawTab === undefined) {
+      activeTab.value = 'overview';
+      writeSessionPreference(DASHBOARD_ACTIVE_TAB_STORAGE_KEY, 'overview');
     }
   },
 );
@@ -116,16 +177,8 @@ watch(
 function handleTabChange(next: string | number): void {
   const resolved = normalizeTab(String(next));
   activeTab.value = resolved;
-  if (router && typeof router.replace === 'function' && route) {
-    const nextQuery = { ...route.query };
-    if (resolved === 'overview') {
-      delete nextQuery.tab;
-      delete nextQuery.profileId;
-    } else {
-      nextQuery.tab = 'analytics';
-    }
-    void router.replace({ query: nextQuery }).catch(() => {});
-  }
+  writeSessionPreference(DASHBOARD_ACTIVE_TAB_STORAGE_KEY, resolved);
+  syncTabToRoute(resolved);
 
   const desktopContainer =
     typeof document !== 'undefined' ? document.querySelector<HTMLElement>('[data-desktop-scroll-container]') : null;

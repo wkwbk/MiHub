@@ -21,7 +21,7 @@ function makeRouter() {
       { path: '/', component: { render: () => null } },
       { path: '/panel', component: { render: () => null } },
       { path: '/panel/dashboard', component: { render: () => null } },
-      { path: '/panel/nodes', component: { render: () => null } },
+      { path: '/panel/subscriptions', component: { render: () => null } },
     ],
   });
 }
@@ -30,7 +30,7 @@ async function mountWithPlugins(component, options = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const router = makeRouter();
-  await router.push('/panel/nodes');
+  await router.push('/panel/subscriptions');
   await router.isReady();
   const wrapper = mount(component, {
     global: {

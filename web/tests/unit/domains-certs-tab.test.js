@@ -325,6 +325,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
   const originalEventSource = globalThis.EventSource;
 
   beforeEach(() => {
+    sessionStorage.clear();
     setActivePinia(createPinia());
     globalThis.EventSource = FakeEventSource;
     mockRequest.mockReset();
@@ -341,6 +342,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
       mountedWrappers.pop()?.unmount();
     }
     resetOverlayStack();
+    sessionStorage.clear();
     document.body.innerHTML = '';
     globalThis.EventSource = originalEventSource;
     vi.restoreAllMocks();

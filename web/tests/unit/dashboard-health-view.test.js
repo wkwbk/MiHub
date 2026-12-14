@@ -109,6 +109,7 @@ describe('DashboardView 待处理事项', () => {
     setActivePinia(pinia);
     // 忽略列表已改为存在设置里，不再需要清 localStorage；保持用例环境隔离即可。
     localStorage.clear();
+    sessionStorage.clear();
     patchMock.mockReset();
     patchMock.mockResolvedValue({ success: true });
     const dataStore = useDataStore();
@@ -297,7 +298,7 @@ describe('DashboardView 待处理事项', () => {
 
     expect(pushMock).toHaveBeenCalledWith({
       path: '/panel/subscriptions',
-      query: { status: 'error' },
+      query: { tab: 'sources', status: 'error' },
     });
   });
 
@@ -319,7 +320,7 @@ describe('DashboardView 待处理事项', () => {
 
     expect(pushMock).toHaveBeenCalledWith({
       path: '/panel/subscriptions',
-      query: { status: 'error' },
+      query: { tab: 'sources', status: 'error' },
     });
     expect(wrapper.vm.showLogModal).toBe(false);
   });

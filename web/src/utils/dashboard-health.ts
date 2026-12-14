@@ -99,7 +99,7 @@ export function getDashboardHealthItems({
       descriptionKey: 'dashboard.healthItems.missingSubscriptions.description',
       actionLabelKey: 'dashboard.healthItems.missingSubscriptions.action',
       actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { status: 'missing' },
+      actionQuery: { tab: 'sources', status: 'missing' },
     });
   } else if (enabledSubscriptions.length === 0) {
     items.push({
@@ -109,7 +109,7 @@ export function getDashboardHealthItems({
       descriptionKey: 'dashboard.healthItems.noEnabledSubscriptions.description',
       actionLabelKey: 'dashboard.healthItems.noEnabledSubscriptions.action',
       actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { status: 'disabled' },
+      actionQuery: { tab: 'sources', status: 'disabled' },
     });
   }
 
@@ -120,8 +120,8 @@ export function getDashboardHealthItems({
       titleKey: 'dashboard.healthItems.missingProfiles.title',
       descriptionKey: 'dashboard.healthItems.missingProfiles.description',
       actionLabelKey: 'dashboard.healthItems.missingProfiles.action',
-      actionRoute: buildPanelPath('/profiles'),
-      actionQuery: { focus: 'profiles' },
+      actionRoute: buildPanelPath('/subscriptions'),
+      actionQuery: { tab: 'profiles', focus: 'profiles' },
     });
   } else if (activeProfiles.length === 0) {
     items.push({
@@ -130,8 +130,8 @@ export function getDashboardHealthItems({
       titleKey: 'dashboard.healthItems.noActiveProfiles.title',
       descriptionKey: 'dashboard.healthItems.noActiveProfiles.description',
       actionLabelKey: 'dashboard.healthItems.noActiveProfiles.action',
-      actionRoute: buildPanelPath('/profiles'),
-      actionQuery: { status: 'profiles-disabled' },
+      actionRoute: buildPanelPath('/subscriptions'),
+      actionQuery: { tab: 'profiles', status: 'profiles-disabled' },
     });
   }
 
@@ -155,7 +155,7 @@ export function getDashboardHealthItems({
       descriptionKey: 'dashboard.healthItems.zeroNodes.description',
       actionLabelKey: 'dashboard.healthItems.zeroNodes.action',
       actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { status: 'zero-nodes' },
+      actionQuery: { tab: 'sources', status: 'zero-nodes' },
     });
   }
 
@@ -168,7 +168,7 @@ export function getDashboardHealthItems({
       descriptionKey: 'dashboard.healthItems.subscriptionErrors.description',
       actionLabelKey: 'dashboard.healthItems.subscriptionErrors.action',
       actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { status: 'error' },
+      actionQuery: { tab: 'sources', status: 'error' },
       secondaryActionLabelKey: 'dashboard.healthItems.subscriptionErrors.secondaryAction',
       action: 'openLog',
       count: errorSubscriptions.length,
@@ -184,7 +184,7 @@ export function getDashboardHealthItems({
       descriptionKey: 'dashboard.healthItems.expiredSubscriptions.description',
       actionLabelKey: 'dashboard.healthItems.expiredSubscriptions.action',
       actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { status: 'expired' },
+      actionQuery: { tab: 'sources', status: 'expired' },
       count: expiredSubscriptions.length,
     });
   }
@@ -198,7 +198,7 @@ export function getDashboardHealthItems({
       descriptionKey: 'dashboard.healthItems.lowTraffic.description',
       actionLabelKey: 'dashboard.healthItems.lowTraffic.action',
       actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { status: 'low-traffic' },
+      actionQuery: { tab: 'sources', status: 'low-traffic' },
       count: lowTrafficSubscriptions.length,
     });
   }
@@ -212,7 +212,7 @@ export function getDashboardHealthItems({
       descriptionKey: 'dashboard.healthItems.disabledSubscriptions.description',
       actionLabelKey: 'dashboard.healthItems.disabledSubscriptions.action',
       actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { status: 'disabled' },
+      actionQuery: { tab: 'sources', status: 'disabled' },
       count: disabledSubscriptions.length,
     });
   }
@@ -253,7 +253,13 @@ export function getDashboardHealthItems({
   }
   for (const w of workers || []) {
     for (const cert of w?.certs || []) {
-      if (cert && typeof cert.daysLeft === 'number' && cert.daysLeft >= 0 && cert.daysLeft <= 7 && cert.domain?.trim()) {
+      if (
+        cert &&
+        typeof cert.daysLeft === 'number' &&
+        cert.daysLeft >= 0 &&
+        cert.daysLeft <= 7 &&
+        cert.domain?.trim()
+      ) {
         expiringCertDomains.add(cert.domain.trim().toLowerCase());
       }
     }
