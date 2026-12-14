@@ -1,13 +1,14 @@
 package agent
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
 	"log"
 	"net/http"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -174,7 +175,7 @@ func (s *MasterServer) effectiveWorkerGroupsLocked() []string {
 		extra = append(extra, g)
 	}
 	if len(extra) > 0 {
-		sort.Strings(extra)
+		slices.Sort(extra)
 		out = append(out, extra...)
 	}
 	if out == nil {
@@ -563,7 +564,7 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 			s.state.Versions[ib.WorkerID]++
 		}
 	}
-	sort.Strings(deletedInboundIDs)
+	slices.Sort(deletedInboundIDs)
 	s.pruneInboundsFromUsersLocked(deletedInboundIDs)
 	s.pruneInboundsFromHostsLocked(deletedInboundIDs)
 	s.pruneWorkerFromGlobalResourcesLocked(workerID)
@@ -1072,8 +1073,8 @@ func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
 			Logs:              logsCopy,
 		})
 	}
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].ID < out[j].ID
+	slices.SortFunc(out, func(a, b WorkerDiagnosticSnapshot) int {
+		return cmp.Compare(a.ID, b.ID)
 	})
 	return out
 }

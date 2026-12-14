@@ -2,6 +2,7 @@ package backup
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -12,7 +13,7 @@ import (
 	"os"
 	"path"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -306,8 +307,8 @@ func (s *Service) listWebdavWithConfig(ctx context.Context, cfg WebdavConfig) ([
 			Kind: kind,
 		})
 	}
-	sort.Slice(files, func(i, j int) bool {
-		return files[i].Name > files[j].Name
+	slices.SortFunc(files, func(a, b WebdavFileEntry) int {
+		return cmp.Compare(b.Name, a.Name)
 	})
 	return files, nil
 }

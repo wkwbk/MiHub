@@ -1,6 +1,7 @@
 package db
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -8,7 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -60,8 +61,8 @@ func loadEmbeddedMigrations() ([]migrationFile, error) {
 		})
 	}
 
-	sort.Slice(list, func(i, j int) bool {
-		return list[i].version < list[j].version
+	slices.SortFunc(list, func(a, b migrationFile) int {
+		return cmp.Compare(a.version, b.version)
 	})
 	return list, nil
 }

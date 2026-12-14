@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr"
@@ -224,7 +224,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 	for id := range s.dirtyWorkers {
 		workerIDs = append(workerIDs, id)
 	}
-	sort.Strings(workerIDs)
+	slices.Sort(workerIDs)
 	workers := make([]workerFlushItem, 0, len(workerIDs))
 	for _, id := range workerIDs {
 		wk := s.state.Workers[id]
@@ -257,7 +257,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 	for id := range s.dirtyInbounds {
 		inboundIDs = append(inboundIDs, id)
 	}
-	sort.Strings(inboundIDs)
+	slices.Sort(inboundIDs)
 	inbounds := make([]inboundFlushItem, 0, len(inboundIDs))
 	for _, id := range inboundIDs {
 		ib := s.state.Inbounds[id]
@@ -282,7 +282,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 	for id := range s.dirtyUsers {
 		userIDs = append(userIDs, id)
 	}
-	sort.Strings(userIDs)
+	slices.Sort(userIDs)
 	users := make([]userFlushItem, 0, len(userIDs))
 	for _, id := range userIDs {
 		u := s.state.Users[id]
@@ -304,7 +304,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 	for id := range s.dirtyTrafficWorkers {
 		trafficWorkerIDs = append(trafficWorkerIDs, id)
 	}
-	sort.Strings(trafficWorkerIDs)
+	slices.Sort(trafficWorkerIDs)
 	trafficItems := make([]trafficHistoryFlushItem, 0, len(trafficWorkerIDs))
 	for _, wid := range trafficWorkerIDs {
 		if _, exists := s.state.Workers[wid]; !exists {
@@ -321,7 +321,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 	for id := range s.dirtyNetDiagWorkers {
 		diagWorkerIDs = append(diagWorkerIDs, id)
 	}
-	sort.Strings(diagWorkerIDs)
+	slices.Sort(diagWorkerIDs)
 	diagItems := make([]netDiagHistoryFlushItem, 0, len(diagWorkerIDs))
 	for _, wid := range diagWorkerIDs {
 		if _, exists := s.state.Workers[wid]; !exists {

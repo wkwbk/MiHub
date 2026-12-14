@@ -1,12 +1,13 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -456,7 +457,7 @@ func (s *MasterServer) addPendingCertSyncDomainLocked(workerID, domain string) {
 		}
 	}
 	next := append(existing, dom)
-	sort.Strings(next)
+	slices.Sort(next)
 	s.pendingCertSyncDomains[workerID] = next
 }
 
@@ -509,11 +510,14 @@ func (s *MasterServer) ListWorkerSummaries() []WorkerSummarySnapshot {
 			LastError:        strings.TrimSpace(wk.LastError),
 		})
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Online != out[j].Online {
-			return out[i].Online
+	slices.SortFunc(out, func(a, b WorkerSummarySnapshot) int {
+		if a.Online != b.Online {
+			if a.Online {
+				return -1
+			}
+			return 1
 		}
-		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	return out
 }
@@ -554,11 +558,11 @@ func (s *MasterServer) ListCertSummaries() []CertSummarySnapshot {
 			Method:   mc.Method,
 		})
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].DaysLeft != out[j].DaysLeft {
-			return out[i].DaysLeft < out[j].DaysLeft
+	slices.SortFunc(out, func(a, b CertSummarySnapshot) int {
+		if c := cmp.Compare(a.DaysLeft, b.DaysLeft); c != 0 {
+			return c
 		}
-		return strings.ToLower(out[i].Domain) < strings.ToLower(out[j].Domain)
+		return cmp.Compare(strings.ToLower(a.Domain), strings.ToLower(b.Domain))
 	})
 	return out
 }
@@ -810,7 +814,7 @@ func (s *MasterServer) buildPendingCertSyncSnapshotLocked() map[string][]string 
 		}
 	}
 	for wid := range out {
-		sort.Strings(out[wid])
+		slices.Sort(out[wid])
 	}
 	return out
 }

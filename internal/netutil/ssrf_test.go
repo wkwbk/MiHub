@@ -468,3 +468,85 @@ func TestSafeFetchMultiHopRedirectHeaderStripping(t *testing.T) {
 		}
 	}
 }
+
+func TestSafeFetchDisableRedirectsSchemeValidationAndTotalTimeout(t *testing.T) {
+	// 1. DisableRedirects / MaxRedirects: NoRedirects rejects even 1 redirect, whereas omitted defaults to 3.
+	redirSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/start" {
+			http.Redirect(w, r, "/final", http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte("final-ok"))
+	}))
+	defer redirSrv.Close()
+
+	for _, opts := range []FetchOptions{
+		{AllowPrivate: true, DisableRedirects: true},
+		{AllowPrivate: true, MaxRedirects: NoRedirects},
+	} {
+		req, _ := http.NewRequest(http.MethodGet, redirSrv.URL+"/start", nil)
+		resp, err := SafeFetch(context.Background(), req, opts)
+		if err == nil {
+			resp.Body.Close()
+			t.Fatal("expected redirect to fail when redirects are disabled")
+		}
+		if !strings.Contains(err.Error(), "too many redirects (max 0)") {
+			t.Fatalf("unexpected error when redirects disabled: %v", err)
+		}
+	}
+
+	reqDefault, _ := http.NewRequest(http.MethodGet, redirSrv.URL+"/start", nil)
+	respDefault, err := SafeFetch(context.Background(), reqDefault, FetchOptions{AllowPrivate: true})
+	if err != nil {
+		t.Fatalf("expected omitted MaxRedirects to follow default 3 hops, got %v", err)
+	}
+	respDefault.Body.Close()
+
+	// 2. AllowPrivate: true still validates scheme and allowlist (when ValidatePublicFetchURL is specified).
+	reqBadScheme, _ := http.NewRequest(http.MethodGet, "file:///etc/passwd", nil)
+	if resp, err := SafeFetch(context.Background(), reqBadScheme, FetchOptions{AllowPrivate: true}); err == nil {
+		resp.Body.Close()
+		t.Fatal("expected non-HTTP scheme rejected even with AllowPrivate")
+	}
+
+	badRedirTr := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusFound,
+			Header:     http.Header{"Location": []string{"ftp://example.com/file"}},
+			Body:       io.NopCloser(strings.NewReader("")),
+			Request:    r,
+		}, nil
+	})
+	reqHopBadScheme, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1/start", nil)
+	if resp, err := SafeFetch(context.Background(), reqHopBadScheme, FetchOptions{AllowPrivate: true, Transport: badRedirTr}); err == nil {
+		resp.Body.Close()
+		t.Fatal("expected non-HTTP redirect scheme rejected even with AllowPrivate")
+	}
+
+	reqNonAllowlist, _ := http.NewRequest(http.MethodGet, "https://evil.example.com/file", nil)
+	if resp, err := SafeFetch(context.Background(), reqNonAllowlist, FetchOptions{AllowPrivate: true, Validator: ValidatePublicFetchURL}); err == nil {
+		resp.Body.Close()
+		t.Fatal("expected non-allowlist host rejected by ValidatePublicFetchURL even with AllowPrivate")
+	}
+
+	// 3. Single overall timeout covers the entire multi-hop redirect chain.
+	slowTr := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		time.Sleep(45 * time.Millisecond)
+		return &http.Response{
+			StatusCode: http.StatusFound,
+			Header:     http.Header{"Location": []string{r.URL.String() + "/next"}},
+			Body:       io.NopCloser(strings.NewReader("")),
+			Request:    r,
+		}, nil
+	})
+	reqSlow, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1/hop", nil)
+	if resp, err := SafeFetch(context.Background(), reqSlow, FetchOptions{
+		AllowPrivate: true,
+		MaxRedirects: 5,
+		Timeout:      100 * time.Millisecond,
+		Transport:    slowTr,
+	}); err == nil {
+		resp.Body.Close()
+		t.Fatal("expected total timeout across multi-hop redirects")
+	}
+}

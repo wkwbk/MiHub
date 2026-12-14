@@ -146,6 +146,7 @@ func (m *Manager) Apply(configs []protocol.SniMuxConfig) error {
 		}
 	}
 
+	addedKeys := make([]string, 0, len(desired))
 	for key, cfg := range desired {
 		routes := make(map[string]string, len(cfg.Routes))
 		for _, r := range cfg.Routes {
@@ -164,6 +165,12 @@ func (m *Manager) Apply(configs []protocol.SniMuxConfig) error {
 
 		ln, err := net.Listen("tcp", key)
 		if err != nil {
+			for _, k := range addedKeys {
+				if added := m.listeners[k]; added != nil {
+					added.close()
+					delete(m.listeners, k)
+				}
+			}
 			m.logf("[snimux] listen %s failed: %v", key, err)
 			return fmt.Errorf("snimux listen %s: %w", key, err)
 		}
@@ -176,6 +183,7 @@ func (m *Manager) Apply(configs []protocol.SniMuxConfig) error {
 			closed: make(chan struct{}),
 		}
 		m.listeners[key] = ml
+		addedKeys = append(addedKeys, key)
 		m.logf("[snimux] listening on %s (%d SNI route(s))", key, len(routes))
 		go m.serve(ml)
 	}

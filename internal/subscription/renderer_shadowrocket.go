@@ -1,11 +1,12 @@
 package subscription
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"net/url"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -291,8 +292,8 @@ func RenderShadowrocketConfigFromClash(source ShadowrocketClashSource, opts Buil
 		validGroupSet[n] = true
 	}
 	orderedGroups := append([]RegionPolicyGroup(nil), source.ProxyGroups...)
-	sort.SliceStable(orderedGroups, func(i, j int) bool {
-		return groupRank(orderedGroups[i].Name) < groupRank(orderedGroups[j].Name)
+	slices.SortStableFunc(orderedGroups, func(a, b RegionPolicyGroup) int {
+		return cmp.Compare(groupRank(a.Name), groupRank(b.Name))
 	})
 
 	for _, group := range orderedGroups {
@@ -332,8 +333,8 @@ func RenderShadowrocketConfigFromClash(source ShadowrocketClashSource, opts Buil
 			}
 			return 10000
 		}
-		sort.SliceStable(members, func(i, j int) bool {
-			return rankOfMember(members[i]) < rankOfMember(members[j])
+		slices.SortStableFunc(members, func(a, b string) int {
+			return cmp.Compare(rankOfMember(a), rankOfMember(b))
 		})
 		if len(members) == 0 {
 			if isProtectedSRPolicy(group.Name) {

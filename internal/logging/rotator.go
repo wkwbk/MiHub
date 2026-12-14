@@ -1,12 +1,13 @@
 package logging
 
 import (
+	"cmp"
 	"compress/gzip"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -257,8 +258,8 @@ func (w *RotatingFileWriter) pruneBackups() {
 		})
 	}
 	if w.maxBackups > 0 && len(backups) > w.maxBackups {
-		sort.Slice(backups, func(i, j int) bool {
-			return backups[i].modTime.After(backups[j].modTime)
+		slices.SortFunc(backups, func(a, b backupItem) int {
+			return b.modTime.Compare(a.modTime)
 		})
 		for _, old := range backups[w.maxBackups:] {
 			_ = os.Remove(old.path)
@@ -273,9 +274,6 @@ func (w *RotatingFileWriter) ActivePath() string {
 
 // ListFiles returns the active log file and rotated backups sorted newest-first.
 func (w *RotatingFileWriter) ListFiles() []LogFileInfo {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-
 	entries, err := os.ReadDir(w.dir)
 	if err != nil {
 		return nil
@@ -301,11 +299,14 @@ func (w *RotatingFileWriter) ListFiles() []LogFileInfo {
 			Current: isCurrent,
 		})
 	}
-	sort.Slice(files, func(i, j int) bool {
-		if files[i].Current != files[j].Current {
-			return files[i].Current
+	slices.SortFunc(files, func(a, b LogFileInfo) int {
+		if a.Current != b.Current {
+			if a.Current {
+				return -1
+			}
+			return 1
 		}
-		return files[i].ModTime > files[j].ModTime
+		return cmp.Compare(b.ModTime, a.ModTime)
 	})
 	return files
 }

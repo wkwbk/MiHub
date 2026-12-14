@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -960,7 +960,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	for k := range incoming {
 		changedKeys = append(changedKeys, k)
 	}
-	sort.Strings(changedKeys)
+	slices.Sort(changedKeys)
 	rt.recordAudit(r, "settings", "settings.update", "main", "success", map[string]any{
 		"keys":            changedKeys,
 		"preferencesOnly": preferencesOnly,

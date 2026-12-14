@@ -12,7 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -346,7 +346,7 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 			for p := range files {
 				names = append(names, p)
 			}
-			sort.Strings(names)
+			slices.Sort(names)
 			var sb strings.Builder
 			sb.WriteString(`<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">`)
 			sb.WriteString(`<d:response><d:href>/MiHub/</d:href></d:response>`)
@@ -645,7 +645,7 @@ func TestWebdavSecretsAndSQLiteSnapshotLifecycle(t *testing.T) {
 			for p := range files {
 				names = append(names, p)
 			}
-			sort.Strings(names)
+			slices.Sort(names)
 			var sb strings.Builder
 			sb.WriteString(`<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">`)
 			for _, p := range names {

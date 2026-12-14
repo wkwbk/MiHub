@@ -9,7 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -243,7 +243,7 @@ func QueryXrayOnlineIPsGRPC(ctx context.Context, apiServer string, emails []stri
 			for ip := range ipSet {
 				list = append(list, ip)
 			}
-			sort.Strings(list)
+			slices.Sort(list)
 			out[email] = list
 		}
 	}
@@ -305,7 +305,7 @@ func decodeGetStatsOnlineIPListResponse(data []byte) ([]string, error) {
 	for ip := range ipSet {
 		out = append(out, ip)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out, nil
 }
 

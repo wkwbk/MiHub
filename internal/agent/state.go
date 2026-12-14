@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -8,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -487,11 +487,11 @@ func (s *MasterServer) ListUserSnapshots() []protocol.UserSpec {
 		}
 	}
 	s.mu.RUnlock()
-	sort.Slice(list, func(i, j int) bool {
-		if list[i].CreatedAt != list[j].CreatedAt {
-			return list[i].CreatedAt > list[j].CreatedAt
+	slices.SortFunc(list, func(a, b protocol.UserSpec) int {
+		if c := cmp.Compare(b.CreatedAt, a.CreatedAt); c != 0 {
+			return c
 		}
-		return strings.ToLower(list[i].Email) < strings.ToLower(list[j].Email)
+		return cmp.Compare(strings.ToLower(a.Email), strings.ToLower(b.Email))
 	})
 	return list
 }
@@ -622,7 +622,7 @@ func (s *MasterServer) userAuthorizedInboundIDsLocked(u *protocol.UserSpec) []st
 			out = append(out, ib.ID)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -641,12 +641,11 @@ func (s *MasterServer) materializeInboundLocked(ib *protocol.InboundSpec, now ti
 				matched = append(matched, u)
 			}
 		}
-		sort.Slice(matched, func(i, j int) bool {
-			li, lj := strings.ToLower(matched[i].Email), strings.ToLower(matched[j].Email)
-			if li != lj {
-				return li < lj
+		slices.SortFunc(matched, func(a, b *protocol.UserSpec) int {
+			if c := cmp.Compare(strings.ToLower(a.Email), strings.ToLower(b.Email)); c != 0 {
+				return c
 			}
-			return matched[i].ID < matched[j].ID
+			return cmp.Compare(a.ID, b.ID)
 		})
 		clients := make([]protocol.ClientSpec, 0, len(matched))
 		for _, u := range matched {
@@ -715,7 +714,7 @@ func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) pr
 				}
 			}
 		}
-		sort.Strings(onlineWorkers)
+		slices.Sort(onlineWorkers)
 		if len(onlineWorkers) > 0 {
 			cp.OnlineWorkers = onlineWorkers
 		}
@@ -724,7 +723,7 @@ func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) pr
 			for ip := range ipSet {
 				onlineIPs = append(onlineIPs, ip)
 			}
-			sort.Strings(onlineIPs)
+			slices.Sort(onlineIPs)
 			cp.OnlineIPs = onlineIPs
 		}
 	}
@@ -785,14 +784,14 @@ func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) pr
 			}
 		}
 	}
-	sort.Slice(links, func(i, j int) bool {
-		if links[i].WorkerName != links[j].WorkerName {
-			return links[i].WorkerName < links[j].WorkerName
+	slices.SortFunc(links, func(a, b protocol.UserInboundLink) int {
+		if c := cmp.Compare(a.WorkerName, b.WorkerName); c != 0 {
+			return c
 		}
-		if links[i].Port != links[j].Port {
-			return links[i].Port < links[j].Port
+		if c := cmp.Compare(a.Port, b.Port); c != 0 {
+			return c
 		}
-		return links[i].InboundID < links[j].InboundID
+		return cmp.Compare(a.InboundID, b.InboundID)
 	})
 	cp.Links = links
 	return cp
@@ -827,11 +826,11 @@ func (s *MasterServer) compileWorkerOutboundsLocked(workerID string) []protocol.
 			globals = append(globals, gob)
 		}
 	}
-	sort.Slice(globals, func(i, j int) bool {
-		if globals[i].Tag != globals[j].Tag {
-			return globals[i].Tag < globals[j].Tag
+	slices.SortFunc(globals, func(a, b *protocol.GlobalOutboundSpec) int {
+		if c := cmp.Compare(a.Tag, b.Tag); c != 0 {
+			return c
 		}
-		return globals[i].ID < globals[j].ID
+		return cmp.Compare(a.ID, b.ID)
 	})
 
 	for _, gob := range globals {
@@ -925,14 +924,14 @@ func (s *MasterServer) compileWorkerRoutingRulesWithSourceLocked(
 			profiles = append(profiles, rp)
 		}
 	}
-	sort.Slice(profiles, func(i, j int) bool {
-		if profiles[i].Priority != profiles[j].Priority {
-			return profiles[i].Priority < profiles[j].Priority
+	slices.SortFunc(profiles, func(a, b *protocol.RoutingProfileSpec) int {
+		if c := cmp.Compare(a.Priority, b.Priority); c != 0 {
+			return c
 		}
-		if profiles[i].Name != profiles[j].Name {
-			return profiles[i].Name < profiles[j].Name
+		if c := cmp.Compare(a.Name, b.Name); c != 0 {
+			return c
 		}
-		return profiles[i].ID < profiles[j].ID
+		return cmp.Compare(a.ID, b.ID)
 	})
 
 	for _, rp := range profiles {

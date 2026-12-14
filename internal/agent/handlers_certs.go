@@ -1,12 +1,13 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
 	"net/http"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -80,7 +81,9 @@ func buildManagedCertInfos(certMgr *certmgr.Manager, metaSnap map[string]managed
 		}
 		out = append(out, item)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Domain < out[j].Domain })
+	slices.SortFunc(out, func(a, b protocol.ManagedCertInfo) int {
+		return cmp.Compare(a.Domain, b.Domain)
+	})
 	return out
 }
 
@@ -118,7 +121,7 @@ func (s *MasterServer) queueCertSyncLocked(domain string, certPEM, keyPEM []byte
 	for id := range targetSet {
 		targets = append(targets, id)
 	}
-	sort.Strings(targets)
+	slices.Sort(targets)
 
 	for _, id := range targets {
 		s.enqueuePendingCommandLocked(id, protocol.WorkerCommand{
@@ -159,7 +162,7 @@ func (s *MasterServer) queueCertSyncLocked(domain string, certPEM, keyPEM []byte
 	for id := range mergedTargets {
 		meta.TargetWorkerIDs = append(meta.TargetWorkerIDs, id)
 	}
-	sort.Strings(meta.TargetWorkerIDs)
+	slices.Sort(meta.TargetWorkerIDs)
 	return targets, http.StatusOK, nil
 }
 

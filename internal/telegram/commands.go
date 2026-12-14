@@ -1,13 +1,14 @@
 package telegram
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"html"
 	"io"
 	"net/http"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -422,29 +423,32 @@ func (s *Service) tgHandleSortCmd(ctx context.Context, botToken, chatID string, 
 	}
 	switch sortKey {
 	case "name":
-		sort.SliceStable(nodes, func(i, j int) bool {
-			return strings.ToLower(httpx.TrimmedStr(nodes[i], "name")) < strings.ToLower(httpx.TrimmedStr(nodes[j], "name"))
+		slices.SortStableFunc(nodes, func(a, b map[string]any) int {
+			return cmp.Compare(strings.ToLower(httpx.TrimmedStr(a, "name")), strings.ToLower(httpx.TrimmedStr(b, "name")))
 		})
 	case "protocol":
-		sort.SliceStable(nodes, func(i, j int) bool {
-			pi := core.ParseNodeInfo(httpx.TrimmedStr(nodes[i], "url")).Protocol
-			pj := core.ParseNodeInfo(httpx.TrimmedStr(nodes[j], "url")).Protocol
-			if pi == pj {
-				return strings.ToLower(httpx.TrimmedStr(nodes[i], "name")) < strings.ToLower(httpx.TrimmedStr(nodes[j], "name"))
+		slices.SortStableFunc(nodes, func(a, b map[string]any) int {
+			pi := core.ParseNodeInfo(httpx.TrimmedStr(a, "url")).Protocol
+			pj := core.ParseNodeInfo(httpx.TrimmedStr(b, "url")).Protocol
+			if c := cmp.Compare(pi, pj); c != 0 {
+				return c
 			}
-			return pi < pj
+			return cmp.Compare(strings.ToLower(httpx.TrimmedStr(a, "name")), strings.ToLower(httpx.TrimmedStr(b, "name")))
 		})
 	case "time":
-		sort.SliceStable(nodes, func(i, j int) bool {
-			return httpx.TrimmedStr(nodes[i], "createdAt") > httpx.TrimmedStr(nodes[j], "createdAt")
+		slices.SortStableFunc(nodes, func(a, b map[string]any) int {
+			return cmp.Compare(httpx.TrimmedStr(b, "createdAt"), httpx.TrimmedStr(a, "createdAt"))
 		})
 	case "status":
-		sort.SliceStable(nodes, func(i, j int) bool {
-			ei, ej := tgItemEnabled(nodes[i]), tgItemEnabled(nodes[j])
+		slices.SortStableFunc(nodes, func(a, b map[string]any) int {
+			ei, ej := tgItemEnabled(a), tgItemEnabled(b)
 			if ei != ej {
-				return ei
+				if ei {
+					return -1
+				}
+				return 1
 			}
-			return strings.ToLower(httpx.TrimmedStr(nodes[i], "name")) < strings.ToLower(httpx.TrimmedStr(nodes[j], "name"))
+			return cmp.Compare(strings.ToLower(httpx.TrimmedStr(a, "name")), strings.ToLower(httpx.TrimmedStr(b, "name")))
 		})
 	default:
 		reply("⚠️ 未知排序维度，可选：<code>name</code>、<code>protocol</code>、<code>time</code>、<code>status</code>")

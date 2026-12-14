@@ -318,3 +318,35 @@ func TestManagerEmptyEOFDoesNotDialFallbackAndHalfCloseTimesOut(t *testing.T) {
 	}
 	t.Fatalf("expected half-closed mux goroutines to exit after timeout, base=%d now=%d", baseGoroutines, runtime.NumGoroutine())
 }
+
+func TestManagerApplyRollsBackNewlyBoundListenersOnError(t *testing.T) {
+	p1 := pickFreePort(t)
+	busyLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen busy: %v", err)
+	}
+	defer busyLn.Close()
+	_, busyPortStr, _ := net.SplitHostPort(busyLn.Addr().String())
+	busyPort, _ := strconv.Atoi(busyPortStr)
+
+	mgr := NewManager(nil)
+	defer mgr.Stop()
+
+	// Note: Apply iterates map `desired`; whichever order it picks, if p1 binds before busyPort fails,
+	// rollback must close p1 so p1 can be re-bound immediately after Apply returns an error.
+	err = mgr.Apply([]protocol.SniMuxConfig{
+		{ListenAddr: "127.0.0.1", ListenPort: p1, FallbackAddr: "127.0.0.1:443"},
+		{ListenAddr: "127.0.0.1", ListenPort: busyPort, FallbackAddr: "127.0.0.1:443"},
+	})
+	if err == nil {
+		t.Fatal("expected Apply to fail when one port is already in use")
+	}
+	if addr := mgr.AddrForPort("127.0.0.1", p1); addr != "" {
+		t.Fatalf("expected rolled back listener on port %d, still found %q", p1, addr)
+	}
+	rebindLn, rebindErr := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(p1)))
+	if rebindErr != nil {
+		t.Fatalf("expected port %d to be released after Apply rollback: %v", p1, rebindErr)
+	}
+	_ = rebindLn.Close()
+}

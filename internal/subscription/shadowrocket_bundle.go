@@ -191,8 +191,8 @@ func LoadShadowrocketRuleBundle(
 		}
 		req.Header.Set("Accept", "text/plain")
 		resp, err := netutil.SafeFetch(fetchCtx, req, policy.ApplyToFetch(netutil.FetchOptions{
-			Timeout:      4 * time.Second,
-			MaxRedirects: 0,
+			Timeout:          4 * time.Second,
+			DisableRedirects: true,
 		}))
 		if err != nil {
 			continue

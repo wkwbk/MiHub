@@ -11,7 +11,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"log"
 	"maps"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 )
@@ -110,7 +110,7 @@ func (w *workerRuntime) runStatsLoop(ctx context.Context) {
 					for ip := range set {
 						list = append(list, ip)
 					}
-					sort.Strings(list)
+					slices.Sort(list)
 					finalIPs[email] = list
 				}
 				if len(finalIPs) == 0 {

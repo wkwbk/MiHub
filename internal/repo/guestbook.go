@@ -1,12 +1,13 @@
 package repo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/db"
@@ -59,10 +60,10 @@ func (r *GuestbookRepo) listWithQuery(ctx context.Context, query string, args ..
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	sort.SliceStable(items, func(i, j int) bool {
-		ci, _ := items[i]["createdAt"].(string)
-		cj, _ := items[j]["createdAt"].(string)
-		return ci > cj
+	slices.SortStableFunc(items, func(a, b map[string]any) int {
+		ci, _ := a["createdAt"].(string)
+		cj, _ := b["createdAt"].(string)
+		return cmp.Compare(cj, ci)
 	})
 	return items, nil
 }

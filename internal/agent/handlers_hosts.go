@@ -1,11 +1,11 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"log"
 	"net/http"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -201,14 +201,14 @@ func (s *MasterServer) matchingHostsForInboundLocked(inboundID string) []protoco
 			out = append(out, *h)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].SortOrder != out[j].SortOrder {
-			return out[i].SortOrder < out[j].SortOrder
+	slices.SortFunc(out, func(a, b protocol.HostOverrideSpec) int {
+		if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
+			return c
 		}
-		if out[i].CreatedAt != out[j].CreatedAt {
-			return out[i].CreatedAt < out[j].CreatedAt
+		if c := cmp.Compare(a.CreatedAt, b.CreatedAt); c != 0 {
+			return c
 		}
-		return out[i].ID < out[j].ID
+		return cmp.Compare(a.ID, b.ID)
 	})
 	return out
 }
@@ -352,14 +352,14 @@ func (s *MasterServer) handleHosts(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.mu.RUnlock()
-		sort.Slice(list, func(i, j int) bool {
-			if list[i].SortOrder != list[j].SortOrder {
-				return list[i].SortOrder < list[j].SortOrder
+		slices.SortFunc(list, func(a, b protocol.HostOverrideSpec) int {
+			if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
+				return c
 			}
-			if list[i].CreatedAt != list[j].CreatedAt {
-				return list[i].CreatedAt > list[j].CreatedAt
+			if c := cmp.Compare(b.CreatedAt, a.CreatedAt); c != 0 {
+				return c
 			}
-			return list[i].ID < list[j].ID
+			return cmp.Compare(a.ID, b.ID)
 		})
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "hosts": list})
 

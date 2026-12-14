@@ -1,6 +1,7 @@
 package telegram
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"github.com/wkwbk/MiHub/internal/auth"
@@ -8,7 +9,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 	"html"
 	"net/http"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -157,11 +158,11 @@ func (s *Service) tgRenderTagManage(ctx context.Context, botToken, chatID string
 	for name, count := range tagCounts {
 		pairs = append(pairs, tagPair{name, count})
 	}
-	sort.Slice(pairs, func(i, j int) bool {
-		if pairs[i].count != pairs[j].count {
-			return pairs[i].count > pairs[j].count
+	slices.SortFunc(pairs, func(a, b tagPair) int {
+		if c := cmp.Compare(b.count, a.count); c != 0 {
+			return c
 		}
-		return pairs[i].name < pairs[j].name
+		return cmp.Compare(a.name, b.name)
 	})
 
 	var rows [][]tgInlineButton

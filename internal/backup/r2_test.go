@@ -12,7 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -260,7 +260,7 @@ func TestR2LifecycleMockServerAndSecretIsolation(t *testing.T) {
 						keys = append(keys, k)
 					}
 				}
-				sort.Strings(keys)
+				slices.Sort(keys)
 				res := s3ListBucketResult{}
 				for _, k := range keys {
 					res.Contents = append(res.Contents, s3ListObject{
@@ -441,7 +441,7 @@ func TestR2SecretsAndSQLiteSnapshotLifecycle(t *testing.T) {
 				for k := range objects {
 					keys = append(keys, k)
 				}
-				sort.Strings(keys)
+				slices.Sort(keys)
 				res := s3ListBucketResult{}
 				for _, k := range keys {
 					res.Contents = append(res.Contents, s3ListObject{

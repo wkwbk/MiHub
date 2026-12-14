@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -8,7 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 )
@@ -86,11 +87,11 @@ func canonicalQueryString(q url.Values) string {
 			pairs = append(pairs, kv{k: ek, v: awsPercentEncode(v, true)})
 		}
 	}
-	sort.Slice(pairs, func(i, j int) bool {
-		if pairs[i].k == pairs[j].k {
-			return pairs[i].v < pairs[j].v
+	slices.SortFunc(pairs, func(a, b kv) int {
+		if c := cmp.Compare(a.k, b.k); c != 0 {
+			return c
 		}
-		return pairs[i].k < pairs[j].k
+		return cmp.Compare(a.v, b.v)
 	})
 	parts := make([]string, len(pairs))
 	for i, p := range pairs {
@@ -148,7 +149,7 @@ func signS3RequestWithHash(req *http.Request, accessKey, secretKey, region, serv
 	for k := range headerMap {
 		signedNames = append(signedNames, k)
 	}
-	sort.Strings(signedNames)
+	slices.Sort(signedNames)
 
 	var canonHeaders strings.Builder
 	for _, k := range signedNames {

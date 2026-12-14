@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -51,7 +51,7 @@ func TestR2BackupHTTPSettingsAndCronEndpoints(t *testing.T) {
 				for k := range r2Files {
 					keys = append(keys, k)
 				}
-				sort.Strings(keys)
+				slices.Sort(keys)
 				for _, k := range keys {
 					list.Contents = append(list.Contents, objXML{
 						Key:          k,

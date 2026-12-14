@@ -1,6 +1,7 @@
 package realityscan
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -10,7 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -674,24 +675,30 @@ func ScanRealityCandidatesWithStats(ctx context.Context, inputs []string, allowP
 		results = append(results, item)
 	}
 
-	sort.SliceStable(results, func(i, j int) bool {
-		if results[i].Feasible != results[j].Feasible {
-			return results[i].Feasible
+	slices.SortStableFunc(results, func(a, b protocol.RealityScanResult) int {
+		if a.Feasible != b.Feasible {
+			if a.Feasible {
+				return -1
+			}
+			return 1
 		}
-		if results[i].CertValid != results[j].CertValid {
-			return results[i].CertValid
+		if a.CertValid != b.CertValid {
+			if a.CertValid {
+				return -1
+			}
+			return 1
 		}
-		li, lj := results[i].LatencyMs, results[j].LatencyMs
+		li, lj := a.LatencyMs, b.LatencyMs
 		if li <= 0 {
 			li = 999999
 		}
 		if lj <= 0 {
 			lj = 999999
 		}
-		if li != lj {
-			return li < lj
+		if c := cmp.Compare(li, lj); c != 0 {
+			return c
 		}
-		return results[i].Target < results[j].Target
+		return cmp.Compare(a.Target, b.Target)
 	})
 	return results, filteredCloudflare
 }

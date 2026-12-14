@@ -1,8 +1,9 @@
 package cores
 
 import (
+	"cmp"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -189,11 +190,11 @@ func List() []CoreDriver {
 		out = append(out, d)
 	}
 	registryMu.RUnlock()
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Order() != out[j].Order() {
-			return out[i].Order() < out[j].Order()
+	slices.SortFunc(out, func(a, b CoreDriver) int {
+		if c := cmp.Compare(a.Order(), b.Order()); c != 0 {
+			return c
 		}
-		return out[i].ID() < out[j].ID()
+		return cmp.Compare(a.ID(), b.ID())
 	})
 	return out
 }

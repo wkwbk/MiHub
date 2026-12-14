@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -35,7 +35,7 @@ func TestWebdavBackupSecretsSQLiteAndDeleteEndpoints(t *testing.T) {
 			for k := range davFiles {
 				keys = append(keys, k)
 			}
-			sort.Strings(keys)
+			slices.Sort(keys)
 			var sb strings.Builder
 			sb.WriteString(`<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">`)
 			for _, k := range keys {

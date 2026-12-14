@@ -10,7 +10,7 @@ import (
 	"hash"
 	"log"
 	"net/http"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -564,7 +564,7 @@ func digestNetDiagPoints(points []protocol.NetDiagHistoryPoint) string {
 		for k := range pt.Latencies {
 			keys = append(keys, k)
 		}
-		sort.Strings(keys)
+		slices.Sort(keys)
 		writePart(string(strconv.AppendInt(buf[:0], int64(len(keys)), 10)))
 		for _, k := range keys {
 			writePart(k)
@@ -582,7 +582,7 @@ func sortedRemovedKeys(prev, next map[string]string) []string {
 			removed = append(removed, k)
 		}
 	}
-	sort.Strings(removed)
+	slices.Sort(removed)
 	return removed
 }
 

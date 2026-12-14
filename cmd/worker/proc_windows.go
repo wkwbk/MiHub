@@ -17,6 +17,10 @@ func prepareChildCmd(cmd *exec.Cmd) {
 	cmd.SysProcAttr.HideWindow = true
 }
 
+func startChildCmd(cmd *exec.Cmd) error {
+	return cmd.Start()
+}
+
 func terminateChildProcess(cmd *exec.Cmd, waitDone <-chan struct{}) {
 	if cmd == nil || cmd.Process == nil {
 		return

@@ -9,7 +9,7 @@ import (
 	"log"
 	"log/slog"
 	"os"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -472,7 +472,7 @@ func formatEntryTextLineWithLocalTime(ts time.Time, entry Entry) string {
 		for k := range entry.Attrs {
 			keys = append(keys, k)
 		}
-		sort.Strings(keys)
+		slices.Sort(keys)
 		for _, k := range keys {
 			b.WriteByte(' ')
 			b.WriteString(k)

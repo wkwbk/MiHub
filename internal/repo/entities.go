@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"cmp"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -9,7 +10,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/core"
 	"net/url"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -305,7 +306,7 @@ func SanitizeCustomHeaders(raw any) map[string]string {
 	for k := range src {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 
 	seenLower := make(map[string]string)
 	order := make([]string, 0, len(keys))
@@ -503,10 +504,10 @@ func ToInt64(v any) (int64, bool) {
 }
 
 func SortItemsBySortIndex(items []map[string]any) {
-	sort.SliceStable(items, func(i, j int) bool {
-		si, _ := ToFloat64(items[i]["sortIndex"])
-		sj, _ := ToFloat64(items[j]["sortIndex"])
-		return si < sj
+	slices.SortStableFunc(items, func(a, b map[string]any) int {
+		si, _ := ToFloat64(a["sortIndex"])
+		sj, _ := ToFloat64(b["sortIndex"])
+		return cmp.Compare(si, sj)
 	})
 }
 

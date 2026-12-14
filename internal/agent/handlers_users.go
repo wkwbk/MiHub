@@ -1,10 +1,11 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"log"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -262,11 +263,11 @@ func (s *MasterServer) handleUsers(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.mu.RUnlock()
-		sort.Slice(list, func(i, j int) bool {
-			if list[i].CreatedAt != list[j].CreatedAt {
-				return list[i].CreatedAt > list[j].CreatedAt
+		slices.SortFunc(list, func(a, b protocol.UserSpec) int {
+			if c := cmp.Compare(b.CreatedAt, a.CreatedAt); c != 0 {
+				return c
 			}
-			return strings.ToLower(list[i].Email) < strings.ToLower(list[j].Email)
+			return cmp.Compare(strings.ToLower(a.Email), strings.ToLower(b.Email))
 		})
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "users": list})
 

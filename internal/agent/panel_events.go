@@ -1,10 +1,11 @@
 package agent
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"sort"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -122,7 +123,7 @@ func (s *MasterServer) buildWorkersSnapshot() (list []protocol.WorkerInfo, onlin
 	}
 	s.mu.RUnlock()
 
-	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+	slices.SortFunc(list, func(a, b protocol.WorkerInfo) int { return cmp.Compare(a.Name, b.Name) })
 	return list, onlineCount, len(list)
 }
 

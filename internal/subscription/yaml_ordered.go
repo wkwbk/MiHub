@@ -8,7 +8,6 @@ import (
 	"math"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -635,7 +634,7 @@ func projectMapByKeyOrder(src map[string]any, preferredOrder []string) *OrderedM
 			extras = append(extras, k)
 		}
 	}
-	sort.Strings(extras)
+	slices.Sort(extras)
 	for _, k := range extras {
 		om.Set(k, src[k])
 	}

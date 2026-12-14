@@ -1,11 +1,11 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"log"
 	"net/http"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -38,11 +38,11 @@ func (s *MasterServer) compileWorkerBalancersLocked(workerID string, compiledOut
 			list = append(list, b)
 		}
 	}
-	sort.Slice(list, func(i, j int) bool {
-		if list[i].Tag != list[j].Tag {
-			return list[i].Tag < list[j].Tag
+	slices.SortFunc(list, func(a, b *protocol.BalancerSpec) int {
+		if c := cmp.Compare(a.Tag, b.Tag); c != 0 {
+			return c
 		}
-		return list[i].ID < list[j].ID
+		return cmp.Compare(a.ID, b.ID)
 	})
 
 	out := make([]protocol.BalancerSpec, 0, len(list))
@@ -156,11 +156,11 @@ func (s *MasterServer) handleBalancers(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.mu.RUnlock()
-		sort.Slice(list, func(i, j int) bool {
-			if list[i].CreatedAt != list[j].CreatedAt {
-				return list[i].CreatedAt > list[j].CreatedAt
+		slices.SortFunc(list, func(a, b protocol.BalancerSpec) int {
+			if c := cmp.Compare(b.CreatedAt, a.CreatedAt); c != 0 {
+				return c
 			}
-			return list[i].Tag < list[j].Tag
+			return cmp.Compare(a.Tag, b.Tag)
 		})
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "balancers": list})
 

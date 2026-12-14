@@ -1,6 +1,7 @@
 package certmgr
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -11,7 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -210,8 +211,8 @@ func (m *Manager) ListCerts() []protocol.CertInfo {
 			notAfter: notAfter,
 		})
 	}
-	sort.Slice(cached, func(i, j int) bool {
-		return cached[i].info.Domain < cached[j].info.Domain
+	slices.SortFunc(cached, func(a, b cachedCertEntry) int {
+		return cmp.Compare(a.info.Domain, b.info.Domain)
 	})
 
 	m.cacheMu.Lock()

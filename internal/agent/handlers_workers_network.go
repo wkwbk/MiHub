@@ -1,11 +1,11 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"log"
 	"net/http"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -34,7 +34,7 @@ func (s *MasterServer) handleWorkerConfigPreview(w http.ResponseWriter, r *http.
 			inbounds = append(inbounds, s.materializeInboundLocked(ib, now))
 		}
 	}
-	sort.Slice(inbounds, func(i, j int) bool { return inbounds[i].Port < inbounds[j].Port })
+	slices.SortFunc(inbounds, func(a, b protocol.InboundSpec) int { return cmp.Compare(a.Port, b.Port) })
 	outbounds := s.compileWorkerOutboundsLocked(workerID)
 	balancers := s.compileWorkerBalancersLocked(workerID, outbounds)
 	rules := s.compileWorkerRoutingRulesLocked(workerID, outbounds, balancers)

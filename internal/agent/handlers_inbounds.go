@@ -1,13 +1,14 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -138,7 +139,7 @@ func (s *MasterServer) findRelayDependentsLocked(ib *protocol.InboundSpec) []str
 			deps = append(deps, label)
 		}
 	}
-	sort.Strings(deps)
+	slices.Sort(deps)
 	return deps
 }
 
@@ -267,7 +268,7 @@ func (s *MasterServer) handleInbounds(w http.ResponseWriter, r *http.Request) {
 			list = append(list, s.materializeInboundLocked(ib, now))
 		}
 		s.mu.RUnlock()
-		sort.Slice(list, func(i, j int) bool { return list[i].CreatedAt > list[j].CreatedAt })
+		slices.SortFunc(list, func(a, b protocol.InboundSpec) int { return cmp.Compare(b.CreatedAt, a.CreatedAt) })
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "inbounds": list})
 
 	case http.MethodPost:

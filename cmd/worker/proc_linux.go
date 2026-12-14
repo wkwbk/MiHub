@@ -4,6 +4,8 @@ package main
 
 import (
 	"os/exec"
+	"runtime"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -19,6 +21,37 @@ func prepareChildCmd(cmd *exec.Cmd) {
 	}
 	cmd.SysProcAttr.Setpgid = true
 	cmd.SysProcAttr.Pdeathsig = syscall.SIGTERM
+}
+
+type childStartReq struct {
+	cmd  *exec.Cmd
+	done chan error
+}
+
+var (
+	childStarterOnce sync.Once
+	childStartCh     chan childStartReq
+)
+
+func initChildStarter() {
+	childStarterOnce.Do(func() {
+		ch := make(chan childStartReq)
+		childStartCh = ch
+		go func() {
+			// Pin a single long-lived OS thread for all child forks so Go M teardown never fires Pdeathsig.
+			runtime.LockOSThread()
+			for req := range ch {
+				req.done <- req.cmd.Start()
+			}
+		}()
+	})
+}
+
+func startChildCmd(cmd *exec.Cmd) error {
+	initChildStarter()
+	done := make(chan error, 1)
+	childStartCh <- childStartReq{cmd: cmd, done: done}
+	return <-done
 }
 
 func terminateChildProcess(cmd *exec.Cmd, waitDone <-chan struct{}) {

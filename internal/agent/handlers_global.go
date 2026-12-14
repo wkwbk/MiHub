@@ -1,10 +1,11 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"log"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -270,11 +271,11 @@ func (s *MasterServer) handleGlobalOutbounds(w http.ResponseWriter, r *http.Requ
 			}
 		}
 		s.mu.RUnlock()
-		sort.Slice(list, func(i, j int) bool {
-			if list[i].CreatedAt != list[j].CreatedAt {
-				return list[i].CreatedAt > list[j].CreatedAt
+		slices.SortFunc(list, func(a, b protocol.GlobalOutboundSpec) int {
+			if c := cmp.Compare(b.CreatedAt, a.CreatedAt); c != 0 {
+				return c
 			}
-			return list[i].Tag < list[j].Tag
+			return cmp.Compare(a.Tag, b.Tag)
 		})
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "outbounds": list})
 
@@ -362,7 +363,7 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		}
 		s.mu.RUnlock()
 
-		sort.Slice(specs, func(i, j int) bool { return specs[i].Tag < specs[j].Tag })
+		slices.SortFunc(specs, func(a, b protocol.OutboundSpec) int { return cmp.Compare(a.Tag, b.Tag) })
 		xrayBin := s.getProbeXrayBin()
 		cores := probe.DetectAllCores(probe.DetectOptions{
 			ExplicitBin:     s.probeCoreBin,
@@ -690,14 +691,14 @@ func (s *MasterServer) handleRoutingProfiles(w http.ResponseWriter, r *http.Requ
 			}
 		}
 		s.mu.RUnlock()
-		sort.Slice(list, func(i, j int) bool {
-			if list[i].Priority != list[j].Priority {
-				return list[i].Priority < list[j].Priority
+		slices.SortFunc(list, func(a, b protocol.RoutingProfileSpec) int {
+			if c := cmp.Compare(a.Priority, b.Priority); c != 0 {
+				return c
 			}
-			if list[i].Name != list[j].Name {
-				return list[i].Name < list[j].Name
+			if c := cmp.Compare(a.Name, b.Name); c != 0 {
+				return c
 			}
-			return list[i].ID < list[j].ID
+			return cmp.Compare(a.ID, b.ID)
 		})
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "profiles": list})
 

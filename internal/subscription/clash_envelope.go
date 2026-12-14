@@ -1,9 +1,10 @@
 package subscription
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -648,16 +649,16 @@ func ManualProxyKeys(sources []ManualProxySourceItem) []string {
 		}
 		manual = append(manual, src)
 	}
-	sort.SliceStable(manual, func(i, j int) bool {
+	slices.SortStableFunc(manual, func(a, b ManualProxySourceItem) int {
 		li := 0
-		if srLosAngelesRe.MatchString(manual[i].Name) {
+		if srLosAngelesRe.MatchString(a.Name) {
 			li = 1
 		}
 		lj := 0
-		if srLosAngelesRe.MatchString(manual[j].Name) {
+		if srLosAngelesRe.MatchString(b.Name) {
 			lj = 1
 		}
-		return lj < li
+		return cmp.Compare(lj, li)
 	})
 	f := false
 	var keys []string
@@ -712,14 +713,14 @@ func SortShadowrocketProxies(proxies []*core.NodeIR, preferredKeys []string) []*
 		items[i] = sortItem{ir: ir, rank: r, region: reg}
 	}
 	zhCollator := collate.New(language.MustParse("zh-CN"))
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].rank != items[j].rank {
-			return items[i].rank < items[j].rank
+	slices.SortStableFunc(items, func(a, b sortItem) int {
+		if c := cmp.Compare(a.rank, b.rank); c != 0 {
+			return c
 		}
-		if items[i].rank == 100 {
-			return zhCollator.CompareString(items[i].region, items[j].region) < 0
+		if a.rank == 100 {
+			return zhCollator.CompareString(a.region, b.region)
 		}
-		return false
+		return 0
 	})
 	out := make([]*core.NodeIR, len(items))
 	for i, it := range items {
@@ -761,14 +762,14 @@ func SortShadowrocketNodeList(nodeList string, preferredKeys []string, compactNa
 	}
 
 	zhCollator := collate.New(language.MustParse("zh-CN"))
-	sort.SliceStable(entries, func(i, j int) bool {
-		if entries[i].rank != entries[j].rank {
-			return entries[i].rank < entries[j].rank
+	slices.SortStableFunc(entries, func(a, b entry) int {
+		if c := cmp.Compare(a.rank, b.rank); c != 0 {
+			return c
 		}
-		if entries[i].rank == 100 {
-			return zhCollator.CompareString(entries[i].region, entries[j].region) < 0
+		if a.rank == 100 {
+			return zhCollator.CompareString(a.region, b.region)
 		}
-		return false
+		return 0
 	})
 
 	var names []string

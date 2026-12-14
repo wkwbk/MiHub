@@ -15,7 +15,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1619,7 +1619,7 @@ func TestWorkerActiveSignatureParityWithMaterialization(t *testing.T) {
 			expectedParts = append(expectedParts, ib.ID+":"+c.ID)
 		}
 	}
-	sort.Strings(expectedParts)
+	slices.Sort(expectedParts)
 	want := strings.Join(expectedParts, ",")
 	srv.mu.Unlock()
 

@@ -8,7 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -587,7 +587,7 @@ func TestBatch4CronEndpointsAuthAndExecution(t *testing.T) {
 			for p := range davFiles {
 				names = append(names, p)
 			}
-			sort.Strings(names)
+			slices.Sort(names)
 			var sb strings.Builder
 			sb.WriteString(`<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">`)
 			for _, p := range names {

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -8,7 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -105,11 +106,11 @@ func sortedDNSProviderRecords(providers map[string]*dnsProviderRecord) []*dnsPro
 			list = append(list, rec)
 		}
 	}
-	sort.Slice(list, func(i, j int) bool {
-		if list[i].CreatedAt != list[j].CreatedAt {
-			return list[i].CreatedAt < list[j].CreatedAt
+	slices.SortFunc(list, func(a, b *dnsProviderRecord) int {
+		if c := cmp.Compare(a.CreatedAt, b.CreatedAt); c != 0 {
+			return c
 		}
-		return list[i].ID < list[j].ID
+		return cmp.Compare(a.ID, b.ID)
 	})
 	return list
 }
@@ -164,14 +165,17 @@ func (s *MasterServer) listDNSProvidersLocked() []protocol.DNSProviderInfo {
 			}
 			out = append(out, dnsProviderToInfo(rec))
 		}
-		sort.Slice(out, func(i, j int) bool {
-			if out[i].IsDefault != out[j].IsDefault {
-				return out[i].IsDefault
+		slices.SortFunc(out, func(a, b protocol.DNSProviderInfo) int {
+			if a.IsDefault != b.IsDefault {
+				if a.IsDefault {
+					return -1
+				}
+				return 1
 			}
-			if out[i].CreatedAt != out[j].CreatedAt {
-				return out[i].CreatedAt < out[j].CreatedAt
+			if c := cmp.Compare(a.CreatedAt, b.CreatedAt); c != 0 {
+				return c
 			}
-			return out[i].Name < out[j].Name
+			return cmp.Compare(a.Name, b.Name)
 		})
 		return out
 	}

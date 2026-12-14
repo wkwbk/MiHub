@@ -9,7 +9,6 @@ import (
 	"log"
 	"net/http"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -457,7 +456,7 @@ func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
 			for ip := range ipSet {
 				uniqueIPs = append(uniqueIPs, ip)
 			}
-			sort.Strings(uniqueIPs)
+			slices.Sort(uniqueIPs)
 			s.ipLimitStrikes[u.ID]++
 			if s.ipLimitStrikes[u.ID] >= 2 {
 				body := fmt.Sprintf("用户 %s 当前全网活跃 IP 数 %d（上限 %d）：%s", u.Email, len(uniqueIPs), u.MaxOnlineIPs, strings.Join(uniqueIPs, ", "))
@@ -776,7 +775,7 @@ func (s *MasterServer) prepareAutoSyncCerts(reportedCerts []protocol.CertInfo) [
 	if len(domains) == 0 {
 		return nil
 	}
-	sort.Strings(domains)
+	slices.Sort(domains)
 	out := make([]preparedAutoSyncCert, 0, len(domains))
 	for _, dom := range domains {
 		certPEM, keyPEM, err := mgr.ReadCertPEM(dom)
@@ -832,7 +831,7 @@ func (s *MasterServer) applyPreparedAutoSyncCertsLocked(workerID string, reporte
 		}
 		if !exists {
 			meta.TargetWorkerIDs = append(meta.TargetWorkerIDs, workerID)
-			sort.Strings(meta.TargetWorkerIDs)
+			slices.Sort(meta.TargetWorkerIDs)
 		}
 		s.enqueuePendingCommandLocked(workerID, protocol.WorkerCommand{
 			ID:        fmt.Sprintf("cmd-%d-%s-autosync", time.Now().UnixNano(), workerID),

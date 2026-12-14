@@ -35,6 +35,8 @@ type Client struct {
 	singleFallbacks []SingleProvider
 	cnProviders     []CNLocationProvider
 	cacheTTL        time.Duration
+	baseFlight      netutil.Singleflight[Info]
+	cnFlight        netutil.Singleflight[Location]
 }
 
 // NewClient constructs a GeoIP Client using the provided options or defaults.
@@ -151,29 +153,46 @@ func (c *Client) LookupClient(ctx context.Context, clientIP, cfCountry string) (
 
 	var geo Info
 	var hasGeo bool
-
-	baseCtx, baseCancel := context.WithTimeout(ctx, 3*time.Second)
-	geoMap := c.LookupBatch(baseCtx, map[string]struct{}{ip: {}}, false)
-	baseCancel()
-	if g, found := geoMap[ip]; found && g.HasData() {
-		geo = g
-		hasGeo = true
+	if c.cache != nil {
+		var cached Info
+		if found, _ := c.cache.GetJSON(ctx, batchCachePrefix+ip, &cached); found && cached.HasData() {
+			geo = cached
+			hasGeo = true
+		}
 	}
 
-	if !hasGeo && len(c.singleFallbacks) > 0 {
-		for _, provider := range c.singleFallbacks {
-			if provider == nil {
-				continue
+	if !hasGeo {
+		resolved, _, _ := c.baseFlight.Do(ctx, ip, 10*time.Second, func(flightCtx context.Context) (Info, error) {
+			var res Info
+			var resolvedOK bool
+			baseCtx, baseCancel := context.WithTimeout(flightCtx, 3*time.Second)
+			geoMap := c.LookupBatch(baseCtx, map[string]struct{}{ip: {}}, false)
+			baseCancel()
+			if g, found := geoMap[ip]; found && g.HasData() {
+				res = g
+				resolvedOK = true
 			}
-			if g, found := provider.LookupIP(ctx, ip); found && g.HasData() {
-				geo = g
-				hasGeo = true
-				if c.cache != nil && (g.CountryCode != "" || g.ASN != "") {
-					expMs := time.Now().Add(c.cacheTTL).UnixMilli()
-					_ = c.cache.PutJSON(ctx, batchCachePrefix+ip, g, &expMs)
+			if !resolvedOK && len(c.singleFallbacks) > 0 {
+				for _, provider := range c.singleFallbacks {
+					if provider == nil {
+						continue
+					}
+					if g, found := provider.LookupIP(flightCtx, ip); found && g.HasData() {
+						res = g
+						resolvedOK = true
+						if c.cache != nil && (g.CountryCode != "" || g.ASN != "") {
+							expMs := time.Now().Add(c.cacheTTL).UnixMilli()
+							_ = c.cache.PutJSON(flightCtx, batchCachePrefix+ip, g, &expMs)
+						}
+						break
+					}
 				}
-				break
 			}
+			return res, nil
+		})
+		if resolved.HasData() {
+			geo = resolved
+			hasGeo = true
 		}
 	}
 
@@ -203,23 +222,28 @@ func (c *Client) lookupCNLocation(ctx context.Context, ipv4 string) (Location, b
 		}
 	}
 
-	var loc Location
-	var ok bool
-	for _, provider := range c.cnProviders {
-		if provider == nil {
-			continue
+	loc, _, err := c.cnFlight.Do(ctx, ipv4, 10*time.Second, func(flightCtx context.Context) (Location, error) {
+		var resolved Location
+		var found bool
+		for _, provider := range c.cnProviders {
+			if provider == nil {
+				continue
+			}
+			if resolved, found = provider.LookupCNLocation(flightCtx, ipv4); found && (resolved.Region != "" || resolved.City != "") {
+				break
+			}
 		}
-		if loc, ok = provider.LookupCNLocation(ctx, ipv4); ok && (loc.Region != "" || loc.City != "") {
-			break
+		if !found || (resolved.Region == "" && resolved.City == "") {
+			return Location{}, nil
 		}
-	}
-	if !ok || (loc.Region == "" && loc.City == "") {
+		if c.cache != nil {
+			expMs := time.Now().Add(c.cacheTTL).UnixMilli()
+			_ = c.cache.PutJSON(flightCtx, cacheKey, resolved, &expMs)
+		}
+		return resolved, nil
+	})
+	if err != nil || (loc.Region == "" && loc.City == "") {
 		return Location{}, false
-	}
-
-	if c.cache != nil {
-		expMs := time.Now().Add(c.cacheTTL).UnixMilli()
-		_ = c.cache.PutJSON(ctx, cacheKey, loc, &expMs)
 	}
 	return loc, true
 }

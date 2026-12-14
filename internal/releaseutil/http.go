@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -127,27 +128,54 @@ func DownloadFile(ctx context.Context, client *http.Client, rawURL, destPath str
 			continue
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			_, _ = io.Copy(io.Discard, resp.Body)
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 			_ = resp.Body.Close()
 			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
 			continue
 		}
-		f, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+		destDir := filepath.Dir(destPath)
+		tmpFile, err := os.CreateTemp(destDir, ".download-*.tmp")
 		if err != nil {
 			_ = resp.Body.Close()
 			return err
 		}
-		_, copyErr := copyWithLimit(f, resp.Body, maxBytes)
-		closeErr := f.Close()
+		tmpPath := tmpFile.Name()
+		cleanupTmp := func() {
+			_ = os.Remove(tmpPath)
+		}
+		_, copyErr := copyWithLimit(tmpFile, resp.Body, maxBytes)
 		_ = resp.Body.Close()
+		var syncErr, closeErr, chmodErr error
+		if copyErr == nil {
+			syncErr = tmpFile.Sync()
+		}
+		closeErr = tmpFile.Close()
+		if copyErr == nil && syncErr == nil && closeErr == nil {
+			chmodErr = os.Chmod(tmpPath, 0o600)
+		}
 		if copyErr != nil {
-			_ = os.Remove(destPath)
+			cleanupTmp()
 			lastErr = copyErr
 			continue
 		}
+		if syncErr != nil {
+			cleanupTmp()
+			lastErr = syncErr
+			continue
+		}
 		if closeErr != nil {
-			_ = os.Remove(destPath)
+			cleanupTmp()
 			lastErr = closeErr
+			continue
+		}
+		if chmodErr != nil {
+			cleanupTmp()
+			lastErr = chmodErr
+			continue
+		}
+		if err := os.Rename(tmpPath, destPath); err != nil {
+			cleanupTmp()
+			lastErr = err
 			continue
 		}
 		return nil

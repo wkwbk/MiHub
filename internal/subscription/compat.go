@@ -2,7 +2,7 @@ package subscription
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/core"
@@ -167,7 +167,7 @@ func EvaluateTargetCompatibility(nodeLines []string, targetFormat, ua string, pa
 		for p, cnt := range droppedByProto {
 			protos = append(protos, fmt.Sprintf("%s×%d", p, cnt))
 		}
-		sort.Strings(protos)
+		slices.Sort(protos)
 		report.Warnings = append(
 			report.Warnings,
 			fmt.Sprintf("目标格式 %s 过滤了 %d 个不兼容节点 (%s)", norm, report.DroppedNodes, strings.Join(protos, ", ")),
@@ -178,7 +178,7 @@ func EvaluateTargetCompatibility(nodeLines []string, targetFormat, ua string, pa
 		for p, cnt := range legacyMetaProtos {
 			protos = append(protos, fmt.Sprintf("%s×%d", p, cnt))
 		}
-		sort.Strings(protos)
+		slices.Sort(protos)
 		report.Warnings = append(
 			report.Warnings,
 			fmt.Sprintf("当前 UA 识别为非 Mihomo/Meta 内核，节点中的现代协议 (%s) 需配合 Clash.Meta / Mihomo 使用", strings.Join(protos, ", ")),

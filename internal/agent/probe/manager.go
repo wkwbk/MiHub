@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,7 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -257,8 +258,8 @@ func (m *CoreManager) listInstalledVersionsLocked(engine string) []string {
 			versions = append(versions, entry.Name())
 		}
 	}
-	sort.Slice(versions, func(i, j int) bool {
-		return versions[i] > versions[j]
+	slices.SortFunc(versions, func(a, b string) int {
+		return cmp.Compare(b, a)
 	})
 	return versions
 }

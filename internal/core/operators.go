@@ -3,7 +3,7 @@ package core
 import (
 	"math"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -292,9 +292,7 @@ func RunOperatorChain(nodeURLs []string, operators []OperatorRule, ctx *Operator
 					nameIgnoreEmoji = b
 				}
 				cmp := MakeComparator(sortKeys, nameIgnoreEmoji)
-				sort.SliceStable(records, func(i, j int) bool {
-					return cmp(records[i], records[j]) < 0
-				})
+				slices.SortStableFunc(records, cmp)
 			}
 		case "dedup":
 			mode := "serverPort"

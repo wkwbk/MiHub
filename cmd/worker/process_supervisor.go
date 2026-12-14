@@ -281,7 +281,7 @@ func (r *processRuntime) startLocked(b processBinding, waitStartup bool) error {
 	prepareChildCmd(cmd)
 	cmd.Stdout = logOutputWriter(os.Stdout, b.logs)
 	cmd.Stderr = logOutputWriter(os.Stderr, b.logs)
-	if err := cmd.Start(); err != nil {
+	if err := startChildCmd(cmd); err != nil {
 		r.lastError = err.Error()
 		appendLogLine(b.logs, fmt.Sprintf("[worker] failed to start %s: %s", b.processLabel, err.Error()))
 		return err

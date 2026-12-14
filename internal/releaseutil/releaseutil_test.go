@@ -310,10 +310,30 @@ func TestHTTPHelpersAndSingboxResolution(t *testing.T) {
 		t.Fatal("expected canceled error")
 	}
 
-	// Download size cap enforcement.
-	dlDst := filepath.Join(t.TempDir(), "dl.bin")
+	// Download size cap enforcement and atomic overwrite with no leftover temp files.
+	dlDir := t.TempDir()
+	dlDst := filepath.Join(dlDir, "dl.bin")
+	if err := os.WriteFile(dlDst, []byte("original-content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := DownloadFile(context.Background(), srv.Client(), srv.URL+"/big", dlDst, nil, 1, 5); err == nil {
 		t.Fatal("expected download maxBytes error")
+	}
+	if got, err := os.ReadFile(dlDst); err != nil || string(got) != "original-content" {
+		t.Fatalf("failed DownloadFile should preserve existing file, got %q (%v)", string(got), err)
+	}
+	if err := DownloadFile(context.Background(), srv.Client(), srv.URL+"/big", dlDst, nil, 1, 1024); err != nil {
+		t.Fatalf("DownloadFile overwrite failed: %v", err)
+	}
+	if got, err := os.ReadFile(dlDst); err != nil || string(got) != "0123456789abcdef" {
+		t.Fatalf("DownloadFile overwrite mismatch: %q (%v)", string(got), err)
+	}
+	entries, err := os.ReadDir(dlDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "dl.bin" {
+		t.Fatalf("expected only dl.bin without leftover temp files, got %v", entries)
 	}
 
 	// API proxy miss falls back to 302 redirect tag resolution.

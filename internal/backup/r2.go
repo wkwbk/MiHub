@@ -2,6 +2,7 @@ package backup
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,7 +13,7 @@ import (
 	"os"
 	"path"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -386,11 +387,11 @@ func (s *Service) listR2WithConfig(ctx context.Context, cfg R2Config) ([]R2FileE
 		continuation = strings.TrimSpace(parsed.NextContinuationToken)
 	}
 
-	sort.Slice(files, func(i, j int) bool {
-		if files[i].LastModified != files[j].LastModified {
-			return files[i].LastModified > files[j].LastModified
+	slices.SortFunc(files, func(a, b R2FileEntry) int {
+		if c := cmp.Compare(b.LastModified, a.LastModified); c != 0 {
+			return c
 		}
-		return files[i].Name > files[j].Name
+		return cmp.Compare(b.Name, a.Name)
 	})
 	return files, nil
 }

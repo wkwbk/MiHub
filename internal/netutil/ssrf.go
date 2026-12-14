@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -140,6 +141,7 @@ func initSharedTransports() {
 		return &http.Transport{
 			Proxy:               nil,
 			DialContext:         dialFn,
+			ForceAttemptHTTP2:   true,
 			MaxIdleConns:        100,
 			MaxIdleConnsPerHost: 10,
 			IdleConnTimeout:     90 * time.Second,
@@ -214,15 +216,19 @@ var (
 // URLValidator validates a destination URL before connecting.
 type URLValidator func(rawURL string) (*url.URL, error)
 
+// NoRedirects can be passed as FetchOptions.MaxRedirects to explicitly disallow all HTTP redirects.
+const NoRedirects = -1
+
 // FetchOptions configures SafeFetch behavior.
 type FetchOptions struct {
 	Validator          URLValidator
 	Timeout            time.Duration
 	MaxRedirects       int
+	DisableRedirects   bool
 	InsecureSkipVerify bool
 	// AllowPrivate disables SSRF private/loopback IP blocking strictly inside local unit tests.
 	AllowPrivate bool
-	Transport           http.RoundTripper
+	Transport    http.RoundTripper
 }
 
 // OutboundPolicy configures outbound HTTP/network policy (private-network allowance and optional custom transport).
@@ -320,8 +326,8 @@ func IsPrivateOrReservedIP(ip net.IP) bool {
 	return false
 }
 
-// ValidatePublicNetworkURL ensures rawURL is http(s) and does not point to localhost or private/reserved IP literals.
-func ValidatePublicNetworkURL(rawURL string) (*url.URL, error) {
+// ValidateHTTPURL parses rawURL and enforces non-empty http/https scheme and hostname.
+func ValidateHTTPURL(rawURL string) (*url.URL, error) {
 	trimmed := strings.TrimSpace(rawURL)
 	if trimmed == "" {
 		return nil, fmt.Errorf("URL cannot be empty")
@@ -335,6 +341,19 @@ func ValidatePublicNetworkURL(rawURL string) (*url.URL, error) {
 		return nil, fmt.Errorf("unsupported URL scheme %q (only http/https allowed)", u.Scheme)
 	}
 	host := strings.Trim(strings.TrimSpace(u.Hostname()), "[]")
+	if host == "" {
+		return nil, fmt.Errorf("URL host cannot be empty")
+	}
+	return u, nil
+}
+
+// ValidatePublicNetworkURL ensures rawURL is http(s) and does not point to localhost or private/reserved IP literals.
+func ValidatePublicNetworkURL(rawURL string) (*url.URL, error) {
+	u, err := ValidateHTTPURL(rawURL)
+	if err != nil {
+		return nil, err
+	}
+	host := strings.Trim(strings.TrimSpace(u.Hostname()), "[]")
 	if IsUnsafeHostname(host) {
 		return nil, fmt.Errorf("blocked internal or localhost destination: %s", host)
 	}
@@ -344,25 +363,32 @@ func ValidatePublicNetworkURL(rawURL string) (*url.URL, error) {
 	return u, nil
 }
 
+func validateFetchAllowlistHost(u *url.URL) error {
+	host := strings.ToLower(strings.TrimSuffix(strings.Trim(strings.TrimSpace(u.Hostname()), "[]"), "."))
+	if ip := net.ParseIP(host); ip != nil {
+		return nil
+	}
+	if _, exact := githubFetchExactHosts[host]; exact {
+		return nil
+	}
+	for _, sfx := range githubFetchSuffixes {
+		if strings.HasSuffix(host, sfx) {
+			return nil
+		}
+	}
+	return fmt.Errorf("host %q is not in the external fetch allowlist", host)
+}
+
 // ValidatePublicFetchURL restricts external fetches to public IP literals or GitHub allowlisted hosts.
 func ValidatePublicFetchURL(rawURL string) (*url.URL, error) {
 	u, err := ValidatePublicNetworkURL(rawURL)
 	if err != nil {
 		return nil, err
 	}
-	host := strings.ToLower(strings.TrimSuffix(strings.Trim(strings.TrimSpace(u.Hostname()), "[]"), "."))
-	if ip := net.ParseIP(host); ip != nil {
-		return u, nil
+	if err := validateFetchAllowlistHost(u); err != nil {
+		return nil, err
 	}
-	if _, exact := githubFetchExactHosts[host]; exact {
-		return u, nil
-	}
-	for _, sfx := range githubFetchSuffixes {
-		if strings.HasSuffix(host, sfx) {
-			return u, nil
-		}
-	}
-	return nil, fmt.Errorf("host %q is not in the external fetch allowlist", host)
+	return u, nil
 }
 
 // SafeFetch executes an HTTP request while checking SSRF rules on initial URL, DNS-resolved IPs, and redirect hops (default max 3).
@@ -374,18 +400,39 @@ func SafeFetch(ctx context.Context, req *http.Request, opts FetchOptions) (*http
 	if validator == nil {
 		validator = ValidatePublicNetworkURL
 	}
-	if !opts.AllowPrivate {
-		if _, err := validator(req.URL.String()); err != nil {
-			return nil, err
+	isFetchAllowlist := opts.Validator != nil && reflect.ValueOf(opts.Validator).Pointer() == reflect.ValueOf(ValidatePublicFetchURL).Pointer()
+	validateURL := func(rawURL string) error {
+		u, err := ValidateHTTPURL(rawURL)
+		if err != nil {
+			return err
 		}
+		if !opts.AllowPrivate {
+			_, err = validator(rawURL)
+			return err
+		}
+		if isFetchAllowlist {
+			return validateFetchAllowlistHost(u)
+		}
+		return nil
 	}
+	if err := validateURL(req.URL.String()); err != nil {
+		return nil, err
+	}
+
 	maxRedirects := opts.MaxRedirects
-	if maxRedirects <= 0 {
+	switch {
+	case opts.DisableRedirects || maxRedirects < 0:
+		maxRedirects = 0
+	case maxRedirects == 0:
 		maxRedirects = 3
 	}
 	timeout := opts.Timeout
 	if timeout <= 0 {
 		timeout = 15 * time.Second
+	}
+	deadline := time.Now().Add(timeout)
+	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
+		deadline = ctxDeadline
 	}
 
 	transport := opts.Transport
@@ -403,6 +450,11 @@ func SafeFetch(ctx context.Context, req *http.Request, opts FetchOptions) (*http
 
 	currReq := req.Clone(ctx)
 	for hop := 0; ; hop++ {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return nil, context.DeadlineExceeded
+		}
+		client.Timeout = remaining
 		resp, err := client.Do(currReq)
 		if err != nil {
 			return nil, err
@@ -424,10 +476,8 @@ func SafeFetch(ctx context.Context, req *http.Request, opts FetchOptions) (*http
 		if err != nil {
 			return nil, fmt.Errorf("invalid redirect Location %q: %w", loc, err)
 		}
-		if !opts.AllowPrivate {
-			if _, err := validator(targetURL.String()); err != nil {
-				return nil, fmt.Errorf("redirect target rejected: %w", err)
-			}
+		if err := validateURL(targetURL.String()); err != nil {
+			return nil, fmt.Errorf("redirect target rejected: %w", err)
 		}
 
 		nextMethod := currReq.Method

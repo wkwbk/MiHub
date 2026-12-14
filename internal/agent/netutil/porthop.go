@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 	"runtime"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,7 +50,7 @@ func RenderNftPortHopScript(rules []protocol.PortHopRule) string {
 	for port := range byPort {
 		ports = append(ports, port)
 	}
-	sort.Ints(ports)
+	slices.Sort(ports)
 
 	entries := make([]cleaned, 0, len(ports))
 	for _, port := range ports {
@@ -62,7 +62,7 @@ func RenderNftPortHopScript(rules []protocol.PortHopRule) string {
 				uniq = append(uniq, r)
 			}
 		}
-		sort.Strings(uniq)
+		slices.Sort(uniq)
 		if len(uniq) > 0 {
 			entries = append(entries, cleaned{port: port, ranges: uniq})
 		}

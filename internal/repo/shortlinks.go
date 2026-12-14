@@ -1,9 +1,10 @@
 package repo
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -81,8 +82,8 @@ func (r *DataRepo) ListProfileShortLinksByProfileIDs(ctx context.Context, profil
 		}
 		out = append(out, chunkRows...)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].ID < out[j].ID
+	slices.SortFunc(out, func(a, b ProfileShortLinkRecord) int {
+		return cmp.Compare(a.ID, b.ID)
 	})
 	return out, nil
 }

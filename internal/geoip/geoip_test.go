@@ -617,3 +617,47 @@ func TestLookupCachedClientDoesNotCallProviders(t *testing.T) {
 		t.Fatalf("expected 0 provider HTTP calls on cache hit, got %d", calls.Load())
 	}
 }
+
+func TestLookupClientSingleflightCoalescesConcurrentQueries(t *testing.T) {
+	var hits atomic.Int32
+	gate := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		<-gate
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"status":"success","query":"8.8.8.8","countryCode":"US","country":"United States","as":"AS15169 Google LLC","isp":"Google LLC","org":"Google LLC"}]`))
+	}))
+	defer srv.Close()
+
+	client := NewClient(ClientOptions{
+		Cache:           newMemCache(),
+		BatchProvider:   &IPAPIBatchProvider{Endpoint: srv.URL, Fetch: FetchConfig{AllowPrivate: true}},
+		SingleFallbacks: []SingleProvider{},
+		CNProviders:     []CNLocationProvider{},
+	})
+
+	const workers = 8
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	results := make([]Info, workers)
+	oks := make([]bool, workers)
+	for i := 0; i < workers; i++ {
+		go func(idx int) {
+			defer wg.Done()
+			results[idx], oks[idx] = client.LookupClient(context.Background(), "8.8.8.8", "")
+		}(i)
+	}
+
+	time.Sleep(40 * time.Millisecond)
+	close(gate)
+	wg.Wait()
+
+	if hits.Load() != 1 {
+		t.Fatalf("expected concurrent LookupClient calls for same IP to coalesce into 1 upstream call, got %d", hits.Load())
+	}
+	for i := 0; i < workers; i++ {
+		if !oks[i] || results[i].CountryCode != "US" || results[i].ASN != "AS15169" {
+			t.Fatalf("worker %d unexpected result: ok=%v %+v", i, oks[i], results[i])
+		}
+	}
+}

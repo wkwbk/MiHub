@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/core"
@@ -312,7 +312,7 @@ func RenderClashFromTemplateModel(model *UnifiedTemplateModel, opts BuiltinGener
 					restOpt = append(restOpt, k)
 				}
 			}
-			sort.Strings(restOpt)
+			slices.Sort(restOpt)
 			optKeys = append(optKeys, restOpt...)
 			for _, k := range optKeys {
 				om.Set(k, g.Options[k])

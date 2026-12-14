@@ -1,13 +1,14 @@
 package telegram
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"html"
 	"net/url"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -401,11 +402,11 @@ func (s *Service) tgRenderStats(ctx context.Context, botToken, chatID string, me
 		for k, v := range protoCounts {
 			pairs = append(pairs, kv{k, v})
 		}
-		sort.Slice(pairs, func(i, j int) bool {
-			if pairs[i].v != pairs[j].v {
-				return pairs[i].v > pairs[j].v
+		slices.SortFunc(pairs, func(a, b kv) int {
+			if c := cmp.Compare(b.v, a.v); c != 0 {
+				return c
 			}
-			return pairs[i].k < pairs[j].k
+			return cmp.Compare(a.k, b.k)
 		})
 		b.WriteString("\n<b>节点协议分布：</b>\n")
 		for _, p := range pairs {
@@ -457,11 +458,11 @@ func (s *Service) tgRenderTagSelect(ctx context.Context, botToken, chatID string
 	for name, count := range tagCounts {
 		pairs = append(pairs, tagPair{name, count})
 	}
-	sort.Slice(pairs, func(i, j int) bool {
-		if pairs[i].count != pairs[j].count {
-			return pairs[i].count > pairs[j].count
+	slices.SortFunc(pairs, func(a, b tagPair) int {
+		if c := cmp.Compare(b.count, a.count); c != 0 {
+			return c
 		}
-		return pairs[i].name < pairs[j].name
+		return cmp.Compare(a.name, b.name)
 	})
 
 	var rows [][]tgInlineButton

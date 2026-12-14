@@ -3,7 +3,7 @@ package agent
 import (
 	"fmt"
 	"net"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -38,7 +38,7 @@ func extractInboundSNIs(ib protocol.InboundSpec) []string {
 			add(ib.StreamSettings.TLSSettings.ServerName)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -69,7 +69,7 @@ func planWorkerSniMux(inbounds []protocol.InboundSpec) ([]protocol.InboundSpec, 
 	for p := range byPort {
 		ports = append(ports, p)
 	}
-	sort.Ints(ports)
+	slices.Sort(ports)
 
 	nextLoopbackPort := 41000
 	allocPort := func() int {
