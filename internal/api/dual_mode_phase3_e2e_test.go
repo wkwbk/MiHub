@@ -491,3 +491,76 @@ func TestPhase3StartupMigrationCreatesBackupAndPrunesLegacyAgentNodes(t *testing
 		t.Fatalf("expected legacy linkId to keep serving usr-legacy UUID after migration, got status=%d body:\n%s", subResp.StatusCode, subBody)
 	}
 }
+
+func TestProfileEnrichedPayloadAndMemberKickDisablePreservesFields(t *testing.T) {
+	inst := startTestMaster(t)
+	base := inst.BaseURL()
+
+	_ = connectRecordingWorker(t, base, "wk-enrich-1", "Tokyo-Enrich", "JP", "enrich.example.com")
+	code, ibRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/inbounds", map[string]any{
+		"workerId": "wk-enrich-1", "core": "xray", "protocol": "vless",
+		"remark": "Enrich VLESS", "port": 26443, "enabled": true,
+		"streamSettings": map[string]any{"network": "tcp", "security": "none"},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create inbound failed: %d %+v", code, ibRes)
+	}
+
+	// POST /api/profiles must return enriched shareCount, memberCount, selfHostedNodeCount immediately.
+	code, profCreate := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
+		"name":             "Enriched Plan",
+		"enabled":          true,
+		"selfHostedSource": map[string]any{"enabled": true, "mode": "all"},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("POST /api/profiles failed: %d %+v", code, profCreate)
+	}
+	createdData := profCreate["data"].(map[string]any)
+	profileID := createdData["id"].(string)
+	if createdData["shareCount"] != float64(0) || createdData["memberCount"] != float64(0) || createdData["selfHostedNodeCount"] != float64(1) {
+		t.Fatalf("expected enriched counts on POST /api/profiles, got %+v", createdData)
+	}
+
+	// Add member with full metadata + quota fields.
+	expMs := time.Now().Add(72 * time.Hour).Truncate(time.Second).UnixMilli()
+	totalBytes := int64(20 << 30)
+	code, memCreate := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profileID+"/members", map[string]any{
+		"email":        "keep-fields@example.com",
+		"note":         "DoNotWipe",
+		"flow":         "xtls-rprx-vision",
+		"expiryTime":   expMs,
+		"totalGB":      totalBytes,
+		"resetDay":     12,
+		"maxOnlineIps": 4,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("add member failed: %d %+v", code, memCreate)
+	}
+	memberID := memCreate["data"].(map[string]any)["memberId"].(string)
+
+	// PATCH /api/profiles/{id} must also preserve enriched shareCount=1, memberCount=1, selfHostedNodeCount=1.
+	code, profPatch := doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profileID, map[string]any{
+		"name": "Enriched Plan Updated",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("PATCH /api/profiles failed: %d %+v", code, profPatch)
+	}
+	patchedData := profPatch["data"].(map[string]any)
+	if patchedData["shareCount"] != float64(1) || patchedData["memberCount"] != float64(1) || patchedData["selfHostedNodeCount"] != float64(1) {
+		t.Fatalf("expected shareCount=1, memberCount=1, selfHostedNodeCount=1 on PATCH /api/profiles, got %+v", patchedData)
+	}
+
+	// POST /api/members/{id}/kick with disable:true must disable without wiping note/flow/quota/expiry/maxOnlineIps.
+	code, kickRes := doAdminJSON(t, base, http.MethodPost, "/api/members/"+memberID+"/kick", map[string]any{"disable": true})
+	if code != http.StatusOK || kickRes["disabled"] != true {
+		t.Fatalf("kick disable=true failed: %d %+v", code, kickRes)
+	}
+	snap, found := inst.Master().GetUserSnapshot(memberID)
+	if !found || snap.Enable {
+		t.Fatalf("expected disabled user snapshot, got found=%v snap=%+v", found, snap)
+	}
+	if snap.Note != "DoNotWipe" || snap.Flow != "xtls-rprx-vision" || snap.ExpiryTime != expMs ||
+		snap.TotalGB != totalBytes || snap.ResetDay != 12 || snap.MaxOnlineIPs != 4 {
+		t.Fatalf("kick with disable=true wiped member fields: %+v", snap)
+	}
+}

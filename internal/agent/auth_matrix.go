@@ -511,6 +511,56 @@ func (s *MasterServer) UpdateMemberUser(ctx context.Context, memberID string, re
 	return hydrated, true, nil
 }
 
+// SetMemberEnabled atomically updates only a member's enabled flag while preserving all quota, expiry, note, and scope fields.
+func (s *MasterServer) SetMemberEnabled(ctx context.Context, memberID string, enabled bool) (protocol.UserSpec, bool, error) {
+	s.mu.Lock()
+	existing, ok := s.state.Users[memberID]
+	if !ok || existing == nil {
+		s.mu.Unlock()
+		return protocol.UserSpec{}, false, nil
+	}
+	now := time.Now()
+	nowMs := now.UnixMilli()
+	affected := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(existing))
+
+	wasEnabled := existing.Enable
+	updated := *existing
+	updated.Enable = enabled
+	updated.UpdatedAt = now.UTC().Format(time.RFC3339)
+	s.state.Users[memberID] = &updated
+
+	if len(affected) > 0 {
+		s.bumpWorkersLocked(affected, nowMs)
+	}
+	if wasEnabled && !updated.Enable {
+		targetKey := updated.EffectiveTelemetryKey()
+		for wid := range affected {
+			s.clearOnlineUserKeysLocked(wid, &updated)
+			if wk := s.state.Workers[wid]; s.isWorkerOnlineLocked(wid, wk, now) {
+				s.enqueuePendingCommandLocked(wid, protocol.WorkerCommand{
+					ID:        "kick-disable-" + strings.ReplaceAll(now.UTC().Format("20060102150405.000000"), ".", "") + "-" + wid,
+					Action:    "kick_user",
+					Email:     targetKey,
+					Payload:   targetKey,
+					CreatedAt: now.UTC(),
+				})
+				s.signalWorkerSessionLocked(wid)
+			}
+		}
+	}
+	hydrated := s.hydrateUserLocked(&updated, now)
+	s.markDirtyTablesLocked(tableUsers)
+	if saveErr := s.saveStateWithContextLocked(ctx); saveErr != nil {
+		s.mu.Unlock()
+		return protocol.UserSpec{}, true, saveErr
+	}
+	for wid := range affected {
+		s.signalWorkerSessionLocked(wid)
+	}
+	s.mu.Unlock()
+	return hydrated, true, nil
+}
+
 // DeleteMemberUser deletes a user, bumps all affected workers, kicks active sessions, and persists state.
 func (s *MasterServer) DeleteMemberUser(ctx context.Context, memberID string) (found bool, err error) {
 	s.mu.Lock()

@@ -287,7 +287,7 @@ func (s *MasterServer) resolveCloudflareTokenLocked(providerID string, fallbackT
 		if s.state.DNSProviders != nil {
 			if rec := s.state.DNSProviders[pid]; rec != nil {
 				if rec.Type != "" && rec.Type != dnsProviderTypeCloudflare {
-					return "", "", "", http.StatusBadRequest, fmt.Errorf("不支持的 DNS 凭据类型: %s", rec.Type)
+					return "", "", "", http.StatusBadRequest, fmt.Errorf("BIND 导入/导出仅支持 Cloudflare DNS 凭据")
 				}
 				tok := strings.TrimSpace(rec.Config.APIToken)
 				if tok == "" {
@@ -304,7 +304,10 @@ func (s *MasterServer) resolveCloudflareTokenLocked(providerID string, fallbackT
 	if len(s.state.DNSProviders) > 0 {
 		recs := sortedDNSProviderRecords(s.state.DNSProviders)
 		for _, rec := range recs {
-			if rec.IsDefault && (rec.Type == "" || rec.Type == dnsProviderTypeCloudflare) {
+			if rec.IsDefault && dnsProviderHasCredentials(rec) {
+				if rec.Type != "" && rec.Type != dnsProviderTypeCloudflare {
+					return "", "", "", http.StatusBadRequest, fmt.Errorf("当前默认 DNS 凭据不支持 BIND 导入/导出，请切换至 Cloudflare 凭据")
+				}
 				if tok := strings.TrimSpace(rec.Config.APIToken); tok != "" {
 					return rec.ID, rec.Name, tok, http.StatusOK, nil
 				}
@@ -558,6 +561,7 @@ func (s *MasterServer) handleDNSProviderUpdate(w http.ResponseWriter, r *http.Re
 	rec.UpdatedAt = nowStr
 	s.ensureDefaultDNSProviderLocked()
 	info := dnsProviderToInfo(rec)
+	s.markDirtyTablesLocked(tableDNSProviders)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
@@ -584,17 +588,39 @@ func (s *MasterServer) handleDNSProviderDelete(w http.ResponseWriter, r *http.Re
 			detachedCerts++
 		}
 	}
+	detachedDdnsWorkers := 0
+	for wid, wk := range s.state.Workers {
+		if wk != nil && wk.DDNS != nil && wk.DDNS.ProviderID == id {
+			wk.DDNS.Enabled = false
+			wk.DDNS.ProviderID = ""
+			wk.DDNS.ZoneID = ""
+			wk.DDNS.LastError = "绑定的 DNS 凭据已删除，请重新配置 DDNS"
+			detachedDdnsWorkers++
+			if s.dirtyWorkers != nil {
+				s.dirtyWorkers[wid] = true
+			}
+		}
+	}
 	s.ensureDefaultDNSProviderLocked()
-	s.markDirtyTablesLocked(tableDNSProviders | tableManagedCerts)
+	dirtyMask := tableDNSProviders | tableManagedCerts
+	if detachedDdnsWorkers > 0 {
+		dirtyMask |= tableWorkers
+	}
+	s.markDirtyTablesLocked(dirtyMask)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
 	s.mu.Unlock()
 
+	if detachedDdnsWorkers > 0 {
+		s.publishPanelEvent(panelTopicWorkers)
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"success":       true,
-		"id":            id,
-		"detachedCerts": detachedCerts,
+		"success":             true,
+		"id":                  id,
+		"detachedCerts":       detachedCerts,
+		"detachedDdnsWorkers": detachedDdnsWorkers,
 	})
 }
 

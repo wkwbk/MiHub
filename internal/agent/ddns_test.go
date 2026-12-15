@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -104,5 +105,88 @@ func TestWorkerDDNSAutoSyncAndManualEndpoints(t *testing.T) {
 	}
 	if err := context.Background().Err(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestUpsertDNSRejectsCNAMEDDNSAndSupportsDisableAndEffectiveTTL(t *testing.T) {
+	upstreamCalled := false
+	dpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalled = true
+		_ = r.ParseForm()
+		switch r.URL.Path {
+		case "/Record.List":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": map[string]any{"code": "10", "message": "No records"},
+			})
+		case "/Record.Create":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": map[string]any{"code": "1", "message": "ok"},
+				"record": map[string]any{"id": "dp-rec-1"},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer dpSrv.Close()
+
+	srv, err := NewMasterServer("wk-tk", "", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+	srv.dnspodBaseURL = dpSrv.URL
+
+	srv.mu.Lock()
+	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{
+		ID:         "wk-1",
+		Name:       "Edge1",
+		PublicHost: "198.51.100.10",
+	}
+	srv.state.DNSProviders["dp-1"] = &dnsProviderRecord{
+		ID:        "dp-1",
+		Name:      "DNSPod",
+		Type:      dnsProviderTypeDNSPod,
+		Config:    dnsProviderConfig{APIToken: "123,tok"},
+		IsDefault: true,
+	}
+	srv.mu.Unlock()
+
+	// 1. CNAME + enableDdns=true must be rejected before calling DNS provider.
+	cnameRec := httptest.NewRecorder()
+	cnameReq := httptest.NewRequest(http.MethodPost, "/api/v1/dns/zones/example.org/dns/upsert?providerId=dp-1",
+		strings.NewReader(`{"type":"CNAME","name":"alias.example.org","content":"edge.example.net","ttl":1,"workerId":"wk-1","enableDdns":true}`))
+	srv.handleCloudflareZoneSubroutes(cnameRec, cnameReq)
+	if cnameRec.Code != http.StatusBadRequest || upstreamCalled {
+		t.Fatalf("expected 400 without upstream call for CNAME+DDNS, got code=%d upstreamCalled=%v body=%s", cnameRec.Code, upstreamCalled, cnameRec.Body.String())
+	}
+
+	// 2. A + enableDdns=true on DNSPod stores effective rec.TTL (600) instead of req.TTL (1).
+	upRec := httptest.NewRecorder()
+	upReq := httptest.NewRequest(http.MethodPost, "/api/v1/dns/zones/example.org/dns/upsert?providerId=dp-1",
+		strings.NewReader(`{"type":"A","name":"edge.example.org","content":"198.51.100.10","ttl":1,"workerId":"wk-1","syncWorkerPublicHost":true,"enableDdns":true}`))
+	srv.handleCloudflareZoneSubroutes(upRec, upReq)
+	if upRec.Code != http.StatusOK {
+		t.Fatalf("upsert A+DDNS failed: %d %s", upRec.Code, upRec.Body.String())
+	}
+	srv.mu.RLock()
+	ddnsAfterEnable := *srv.state.Workers["wk-1"].DDNS
+	srv.mu.RUnlock()
+	if !ddnsAfterEnable.Enabled || ddnsAfterEnable.TTL != 600 || ddnsAfterEnable.LastSyncedIP != "198.51.100.10" {
+		t.Fatalf("expected DDNS enabled with clamped TTL=600, got %+v", ddnsAfterEnable)
+	}
+
+	// 3. A + enableDdns=false disables existing DDNS.
+	disRec := httptest.NewRecorder()
+	disReq := httptest.NewRequest(http.MethodPost, "/api/v1/dns/zones/example.org/dns/upsert?providerId=dp-1",
+		strings.NewReader(`{"type":"A","name":"edge.example.org","content":"198.51.100.10","ttl":600,"workerId":"wk-1","enableDdns":false}`))
+	srv.handleCloudflareZoneSubroutes(disRec, disReq)
+	if disRec.Code != http.StatusOK {
+		t.Fatalf("upsert enableDdns=false failed: %d %s", disRec.Code, disRec.Body.String())
+	}
+	srv.mu.RLock()
+	ddnsAfterDisable := *srv.state.Workers["wk-1"].DDNS
+	srv.mu.RUnlock()
+	if ddnsAfterDisable.Enabled {
+		t.Fatalf("expected DDNS to be disabled when enableDdns=false, got %+v", ddnsAfterDisable)
 	}
 }

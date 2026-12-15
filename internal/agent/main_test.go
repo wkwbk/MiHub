@@ -2061,6 +2061,13 @@ func TestDNSProvidersMultiCloudflareCRUDMigrationAndCertBinding(t *testing.T) {
 	}
 
 	// 5. Deleting provider B detaches cert cleanly and promotes cf-default; manual renew falls back to tokenA
+	// Also verify PATCH autoRenew/autoSyncNewWorkers is preserved in renew response.
+	patchRec := httptest.NewRecorder()
+	srv3.handleMasterCertSubroutes(patchRec, httptest.NewRequest(http.MethodPatch, "/api/v1/certs/app.team.example.org", strings.NewReader(`{"autoRenew":false,"autoSyncNewWorkers":true}`)))
+	if patchRec.Code != http.StatusOK {
+		t.Fatalf("patch cert policy failed (%d): %s", patchRec.Code, patchRec.Body.String())
+	}
+
 	delBRec := httptest.NewRecorder()
 	srv3.handleDNSProviderSubroutes(delBRec, httptest.NewRequest(http.MethodDelete, "/api/v1/dns-providers/"+idB, nil))
 	if delBRec.Code != http.StatusOK || !strings.Contains(delBRec.Body.String(), `"detachedCerts":1`) {
@@ -2072,6 +2079,13 @@ func TestDNSProvidersMultiCloudflareCRUDMigrationAndCertBinding(t *testing.T) {
 	srv3.handleMasterCertSubroutes(renewFallbackRec, httptest.NewRequest(http.MethodPost, "/api/v1/certs/app.team.example.org/renew", nil))
 	if renewFallbackRec.Code != http.StatusOK {
 		t.Fatalf("manual renew fallback failed (%d): %s", renewFallbackRec.Code, renewFallbackRec.Body.String())
+	}
+	var renewRes struct {
+		Cert protocol.ManagedCertInfo `json:"cert"`
+	}
+	_ = json.Unmarshal(renewFallbackRec.Body.Bytes(), &renewRes)
+	if renewRes.Cert.AutoRenew || !renewRes.Cert.AutoSyncNewWorkers {
+		t.Fatalf("expected renew response to preserve autoRenew=false and autoSyncNewWorkers=true, got %+v", renewRes.Cert)
 	}
 	txtToks = snapshotTxtTokens()
 	if len(txtToks) == 0 || txtToks[0] != tokenA {

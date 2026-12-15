@@ -295,4 +295,43 @@ func TestTelegramInteractiveMenuAndCallbacks(t *testing.T) {
 	if !strings.Contains(infoSubMsg, "测试机场") || !strings.Contains(infoSubMsg, "禁用") {
 		t.Fatalf("expected /info sub 1 to show disabled subscription detail, got %s", infoSubMsg)
 	}
+
+	// 9. POST /api/telegram/setup respects explicit pollingMode=false over saved pollingMode=true and returns mode.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/settings", adminH, map[string]any{
+		"telegramPushConfig": map[string]any{
+			"enabled":        true,
+			"useSharedBot":   true,
+			"pollingMode":    true,
+			"webhookSecret":  "interactive-secret",
+			"allowedUserIds": []string{"10001"},
+		},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("save pollingMode=true failed: %d %s", resp.StatusCode, string(body))
+	}
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/telegram/setup", adminH, map[string]any{
+		"useSharedBot":  true,
+		"webhookSecret": "interactive-secret",
+		"pollingMode":   false,
+	})
+	var setupWebhookRes map[string]any
+	_ = json.Unmarshal(body, &setupWebhookRes)
+	if resp.StatusCode != http.StatusOK || setupWebhookRes["mode"] != "webhook" {
+		t.Fatalf("expected mode=webhook when pollingMode=false overrides saved true, got status=%d body=%s", resp.StatusCode, string(body))
+	}
+	whObj, _ := setupWebhookRes["webhook"].(map[string]any)
+	if errMsg, _ := whObj["error"].(string); strings.Contains(errMsg, "Long Polling") {
+		t.Fatalf("expected non-polling webhook result, got %+v", whObj)
+	}
+
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/telegram/setup", adminH, map[string]any{
+		"useSharedBot":  true,
+		"webhookSecret": "interactive-secret",
+		"pollingMode":   true,
+	})
+	var setupPollRes map[string]any
+	_ = json.Unmarshal(body, &setupPollRes)
+	if resp.StatusCode != http.StatusOK || setupPollRes["mode"] != "polling" {
+		t.Fatalf("expected mode=polling when pollingMode=true, got status=%d body=%s", resp.StatusCode, string(body))
+	}
 }

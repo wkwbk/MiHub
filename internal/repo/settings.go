@@ -184,14 +184,20 @@ func (r *SettingsRepo) CompareAndSwapJSON(ctx context.Context, key string, expec
 	return updated, currentVer, err
 }
 
-// UpdateMapAtomic atomically reads, transforms, and writes a JSON map settings key inside a single transaction.
-func (r *SettingsRepo) UpdateMapAtomic(ctx context.Context, key string, fn func(cur map[string]any) (save bool, err error)) error {
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+// UpdateMapAtomicWithVersion atomically reads, transforms, and writes a JSON map settings key
+// inside a single transaction, returning the resulting config_version.
+func (r *SettingsRepo) UpdateMapAtomicWithVersion(ctx context.Context, key string, fn func(cur map[string]any) (save bool, err error)) (int64, error) {
+	var resultVer int64
+	if err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		var raw string
-		err := tx.QueryRowContext(txCtx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&raw)
+		var curVer int64 = 1
+		err := tx.QueryRowContext(txCtx, `SELECT value, COALESCE(config_version, 1) FROM settings WHERE key = ?`, key).Scan(&raw, &curVer)
 		cur := make(map[string]any)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("settings atomic read %q: %w", key, err)
+		}
+		if curVer < 1 {
+			curVer = 1
 		}
 		if err == nil && raw != "" {
 			if unmErr := json.Unmarshal([]byte(raw), &cur); unmErr != nil {
@@ -206,10 +212,43 @@ func (r *SettingsRepo) UpdateMapAtomic(ctx context.Context, key string, fn func(
 			return fnErr
 		}
 		if !save {
+			resultVer = curVer
 			return nil
 		}
-		return r.PutJSONInTx(txCtx, tx, key, cur)
-	})
+		encoded, marshalErr := json.Marshal(cur)
+		if marshalErr != nil {
+			return fmt.Errorf("settings marshal %q: %w", key, marshalErr)
+		}
+		var newVer int64
+		if scanErr := tx.QueryRowContext(
+			txCtx,
+			`INSERT INTO settings (key, value, config_version, created_at, updated_at)
+			 VALUES (?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			 ON CONFLICT(key) DO UPDATE SET
+			   value = excluded.value,
+			   config_version = COALESCE(settings.config_version, 1) + 1,
+			   updated_at = CURRENT_TIMESTAMP
+			 RETURNING config_version`,
+			key,
+			string(encoded),
+		).Scan(&newVer); scanErr != nil {
+			return scanErr
+		}
+		if newVer < 1 {
+			newVer = 1
+		}
+		resultVer = newVer
+		return nil
+	}); err != nil {
+		return 0, err
+	}
+	return resultVer, nil
+}
+
+// UpdateMapAtomic atomically reads, transforms, and writes a JSON map settings key inside a single transaction.
+func (r *SettingsRepo) UpdateMapAtomic(ctx context.Context, key string, fn func(cur map[string]any) (save bool, err error)) error {
+	_, err := r.UpdateMapAtomicWithVersion(ctx, key, fn)
+	return err
 }
 
 // ResetAll deletes all non-auth and non-panel-TLS rows in the settings table while preserving persisted credentials and HTTPS bindings.

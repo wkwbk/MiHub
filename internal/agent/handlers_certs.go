@@ -30,6 +30,59 @@ func (s *MasterServer) snapshotManagedCertMetaLocked() (*certstore.Store, map[st
 	return s.certStore, metaSnap, s.snapshotDNSProviderNamesLocked(), s.panelTLSUsageChecker
 }
 
+func buildManagedCertInfo(
+	c protocol.CertInfo,
+	meta *managedCertRecord,
+	providerNames map[string]string,
+	usageChecker func(string, string) (bool, string),
+	certStore *certstore.Store,
+) protocol.ManagedCertInfo {
+	item := protocol.ManagedCertInfo{
+		Domain:    c.Domain,
+		Domains:   append([]string(nil), c.DNSNames...),
+		KeyType:   c.KeyType,
+		Issuer:    c.Issuer,
+		NotAfter:  c.NotAfter,
+		DaysLeft:  c.DaysLeft,
+		UpdatedAt: c.UpdatedAt,
+		Method:    "dns-01",
+		AutoRenew: true,
+	}
+	if len(item.Domains) == 0 {
+		item.Domains = []string{c.Domain}
+	}
+	if meta != nil {
+		item.Email = meta.Email
+		if item.KeyType == "" && meta.KeyType != "" {
+			item.KeyType = meta.KeyType
+		}
+		if len(meta.Domains) > 0 {
+			item.Domains = append([]string(nil), meta.Domains...)
+		}
+		if meta.Method != "" {
+			item.Method = meta.Method
+		}
+		item.DNSProviderID = meta.DNSProviderID
+		if meta.DNSProviderID != "" && providerNames != nil {
+			item.DNSProviderName = providerNames[meta.DNSProviderID]
+		}
+		item.AutoRenew = meta.autoRenewEnabled()
+		item.AutoSyncNewWorkers = meta.AutoSyncNewWorkers
+		item.LastError = meta.LastError
+		if meta.UpdatedAt != "" {
+			item.UpdatedAt = meta.UpdatedAt
+		}
+		item.TargetWorkerIDs = append([]string(nil), meta.TargetWorkerIDs...)
+	}
+	if usageChecker != nil && certStore != nil {
+		certFile, keyFile := certStore.CertPaths(c.Domain)
+		if used, _ := usageChecker(certFile, keyFile); used {
+			item.UsedByPanelTLS = true
+		}
+	}
+	return item
+}
+
 func buildManagedCertInfos(certStore *certstore.Store, metaSnap map[string]managedCertRecord, providerNames map[string]string, usageChecker func(string, string) (bool, string)) []protocol.ManagedCertInfo {
 	if certStore == nil {
 		return []protocol.ManagedCertInfo{}
@@ -37,50 +90,12 @@ func buildManagedCertInfos(certStore *certstore.Store, metaSnap map[string]manag
 	diskCerts := certStore.ListCerts()
 	out := make([]protocol.ManagedCertInfo, 0, len(diskCerts))
 	for _, c := range diskCerts {
-		item := protocol.ManagedCertInfo{
-			Domain:    c.Domain,
-			Domains:   append([]string(nil), c.DNSNames...),
-			KeyType:   c.KeyType,
-			Issuer:    c.Issuer,
-			NotAfter:  c.NotAfter,
-			DaysLeft:  c.DaysLeft,
-			UpdatedAt: c.UpdatedAt,
-			Method:    "dns-01",
-			AutoRenew: true,
-		}
-		if len(item.Domains) == 0 {
-			item.Domains = []string{c.Domain}
-		}
+		var metaPtr *managedCertRecord
 		if meta, ok := metaSnap[c.Domain]; ok {
-			item.Email = meta.Email
-			if item.KeyType == "" && meta.KeyType != "" {
-				item.KeyType = meta.KeyType
-			}
-			if len(meta.Domains) > 0 {
-				item.Domains = append([]string(nil), meta.Domains...)
-			}
-			if meta.Method != "" {
-				item.Method = meta.Method
-			}
-			item.DNSProviderID = meta.DNSProviderID
-			if meta.DNSProviderID != "" && providerNames != nil {
-				item.DNSProviderName = providerNames[meta.DNSProviderID]
-			}
-			item.AutoRenew = meta.autoRenewEnabled()
-			item.AutoSyncNewWorkers = meta.AutoSyncNewWorkers
-			item.LastError = meta.LastError
-			if meta.UpdatedAt != "" {
-				item.UpdatedAt = meta.UpdatedAt
-			}
-			item.TargetWorkerIDs = append([]string(nil), meta.TargetWorkerIDs...)
+			cp := meta
+			metaPtr = &cp
 		}
-		if usageChecker != nil {
-			certFile, keyFile := certStore.CertPaths(c.Domain)
-			if used, _ := usageChecker(certFile, keyFile); used {
-				item.UsedByPanelTLS = true
-			}
-		}
-		out = append(out, item)
+		out = append(out, buildManagedCertInfo(c, metaPtr, providerNames, usageChecker, certStore))
 	}
 	slices.SortFunc(out, func(a, b protocol.ManagedCertInfo) int {
 		return cmp.Compare(a.Domain, b.Domain)
@@ -295,30 +310,20 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
+		savedMeta := *s.state.ManagedCerts[primaryDomain]
+		savedMeta.Domains = append([]string(nil), savedMeta.Domains...)
+		savedMeta.TargetWorkerIDs = append([]string(nil), savedMeta.TargetWorkerIDs...)
+		providerNames := s.snapshotDNSProviderNamesLocked()
+		usageChecker := s.panelTLSUsageChecker
 		s.mu.Unlock()
 
-		respKeyType := info.KeyType
-		if respKeyType == "" {
-			respKeyType = keyType
+		certInfo := buildManagedCertInfo(*info, &savedMeta, providerNames, usageChecker, certStore)
+		if certInfo.DNSProviderName == "" && resolvedName != "" {
+			certInfo.DNSProviderName = resolvedName
 		}
 		resp := map[string]any{
-			"success": true,
-			"cert": protocol.ManagedCertInfo{
-				Domain:             info.Domain,
-				Domains:            append([]string(nil), domains...),
-				Email:              email,
-				KeyType:            respKeyType,
-				Issuer:             info.Issuer,
-				NotAfter:           info.NotAfter,
-				DaysLeft:           info.DaysLeft,
-				UpdatedAt:          nowStr,
-				Method:             "dns-01",
-				DNSProviderID:      resolvedID,
-				DNSProviderName:    resolvedName,
-				AutoRenew:          autoRenewVal,
-				AutoSyncNewWorkers: req.AutoSyncNewWorkers,
-				TargetWorkerIDs:    targets,
-			},
+			"success":         true,
+			"cert":            certInfo,
 			"pushedWorkerIds": pushedTargets,
 			"queuedCount":     len(pushedTargets),
 		}
@@ -709,40 +714,23 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 			pushErr = syncErr.Error()
 		}
 	}
-	finalTargets := append([]string(nil), meta.TargetWorkerIDs...)
-	finalEmail := meta.Email
-	finalProviderID := meta.DNSProviderID
-	finalProviderName := s.snapshotDNSProviderNamesLocked()[finalProviderID]
-	if finalProviderName == "" {
-		finalProviderName = resolvedName
-	}
-	s.markDirtyTablesLocked(tableManagedCerts)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
+	savedMeta := *meta
+	savedMeta.Domains = append([]string(nil), meta.Domains...)
+	savedMeta.TargetWorkerIDs = append([]string(nil), meta.TargetWorkerIDs...)
+	providerNames := s.snapshotDNSProviderNamesLocked()
+	usageChecker := s.panelTLSUsageChecker
 	s.mu.Unlock()
 
-	respKeyType := info.KeyType
-	if respKeyType == "" {
-		respKeyType = keyType
+	certInfo := buildManagedCertInfo(*info, &savedMeta, providerNames, usageChecker, certMgr)
+	if certInfo.DNSProviderName == "" && resolvedName != "" {
+		certInfo.DNSProviderName = resolvedName
 	}
 	resp := map[string]any{
-		"success": true,
-		"cert": protocol.ManagedCertInfo{
-			Domain:          info.Domain,
-			Domains:         domains,
-			Email:           finalEmail,
-			KeyType:         respKeyType,
-			Issuer:          info.Issuer,
-			NotAfter:        info.NotAfter,
-			DaysLeft:        info.DaysLeft,
-			UpdatedAt:       nowStr,
-			Method:          "dns-01",
-			DNSProviderID:   finalProviderID,
-			DNSProviderName: finalProviderName,
-			AutoRenew:       true,
-			TargetWorkerIDs: finalTargets,
-		},
+		"success":         true,
+		"cert":            certInfo,
 		"pushedWorkerIds": pushedTargets,
 		"queuedCount":     len(pushedTargets),
 	}

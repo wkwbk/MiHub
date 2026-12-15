@@ -212,9 +212,13 @@ func (c *AliyunClient) ListDNSRecords(ctx context.Context, zoneID string) ([]clo
 			return nil, err
 		}
 		for _, item := range res.DomainRecords.Record {
+			recType := strings.ToUpper(strings.TrimSpace(item.Type))
+			if !IsManagedRecordType(recType) {
+				continue
+			}
 			out = append(out, cloudflare.DNSRecord{
 				ID:      item.RecordId,
-				Type:    strings.ToUpper(strings.TrimSpace(item.Type)),
+				Type:    recType,
 				Name:    joinFQDN(item.RR, domainName),
 				Content: item.Value,
 				TTL:     item.TTL,

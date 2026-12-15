@@ -110,37 +110,47 @@ func (c *DNSPodClient) Verify(ctx context.Context) (string, error) {
 }
 
 func (c *DNSPodClient) ListZones(ctx context.Context) ([]cloudflare.Zone, error) {
-	raw, st, err := c.postForm(ctx, "/Domain.List", map[string]string{"offset": "0", "length": "100"}, "9")
-	if err != nil {
-		return nil, err
-	}
-	if st.Code == "9" {
-		return []cloudflare.Zone{}, nil
-	}
-	var payload struct {
-		Domains []struct {
-			Name   string `json:"name"`
-			Status string `json:"status"`
-		} `json:"domains"`
-	}
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		return nil, err
-	}
-	out := make([]cloudflare.Zone, 0, len(payload.Domains))
-	for _, d := range payload.Domains {
-		name := strings.TrimSpace(d.Name)
-		if name == "" {
-			continue
+	const pageSize = 100
+	out := make([]cloudflare.Zone, 0)
+	for page := 0; page < 50; page++ {
+		offset := page * pageSize
+		raw, st, err := c.postForm(ctx, "/Domain.List", map[string]string{
+			"offset": strconv.Itoa(offset),
+			"length": strconv.Itoa(pageSize),
+		}, "9")
+		if err != nil {
+			return nil, err
 		}
-		status := strings.TrimSpace(d.Status)
-		if status == "" {
-			status = "enable"
+		if st.Code == "9" {
+			break
 		}
-		out = append(out, cloudflare.Zone{
-			ID:     name,
-			Name:   name,
-			Status: status,
-		})
+		var payload struct {
+			Domains []struct {
+				Name   string `json:"name"`
+				Status string `json:"status"`
+			} `json:"domains"`
+		}
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			return nil, err
+		}
+		for _, d := range payload.Domains {
+			name := strings.TrimSpace(d.Name)
+			if name == "" {
+				continue
+			}
+			status := strings.TrimSpace(d.Status)
+			if status == "" || strings.EqualFold(status, "enable") {
+				status = "active"
+			}
+			out = append(out, cloudflare.Zone{
+				ID:     name,
+				Name:   name,
+				Status: status,
+			})
+		}
+		if len(payload.Domains) < pageSize {
+			break
+		}
 	}
 	return out, nil
 }
@@ -150,35 +160,50 @@ func (c *DNSPodClient) ListDNSRecords(ctx context.Context, zoneID string) ([]clo
 	if domain == "" {
 		return nil, fmt.Errorf("zoneID (domain) is required")
 	}
-	raw, st, err := c.postForm(ctx, "/Record.List", map[string]string{"domain": domain, "length": "500"}, "10")
-	if err != nil {
-		return nil, err
-	}
-	if st.Code == "10" {
-		return []cloudflare.DNSRecord{}, nil
-	}
-	var payload struct {
-		Records []struct {
-			ID    string `json:"id"`
-			Name  string `json:"name"`
-			Type  string `json:"type"`
-			Value string `json:"value"`
-			TTL   string `json:"ttl"`
-		} `json:"records"`
-	}
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		return nil, err
-	}
-	out := make([]cloudflare.DNSRecord, 0, len(payload.Records))
-	for _, r := range payload.Records {
-		ttl, _ := strconv.Atoi(strings.TrimSpace(r.TTL))
-		out = append(out, cloudflare.DNSRecord{
-			ID:      strings.TrimSpace(r.ID),
-			Type:    strings.ToUpper(strings.TrimSpace(r.Type)),
-			Name:    joinFQDN(r.Name, domain),
-			Content: r.Value,
-			TTL:     ttl,
-		})
+	const pageSize = 500
+	out := make([]cloudflare.DNSRecord, 0)
+	for page := 0; page < 50; page++ {
+		offset := page * pageSize
+		raw, st, err := c.postForm(ctx, "/Record.List", map[string]string{
+			"domain": domain,
+			"offset": strconv.Itoa(offset),
+			"length": strconv.Itoa(pageSize),
+		}, "10")
+		if err != nil {
+			return nil, err
+		}
+		if st.Code == "10" {
+			break
+		}
+		var payload struct {
+			Records []struct {
+				ID    string `json:"id"`
+				Name  string `json:"name"`
+				Type  string `json:"type"`
+				Value string `json:"value"`
+				TTL   string `json:"ttl"`
+			} `json:"records"`
+		}
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			return nil, err
+		}
+		for _, r := range payload.Records {
+			recType := strings.ToUpper(strings.TrimSpace(r.Type))
+			if !IsManagedRecordType(recType) {
+				continue
+			}
+			ttl, _ := strconv.Atoi(strings.TrimSpace(r.TTL))
+			out = append(out, cloudflare.DNSRecord{
+				ID:      strings.TrimSpace(r.ID),
+				Type:    recType,
+				Name:    joinFQDN(r.Name, domain),
+				Content: r.Value,
+				TTL:     ttl,
+			})
+		}
+		if len(payload.Records) < pageSize {
+			break
+		}
 	}
 	return out, nil
 }
@@ -217,6 +242,28 @@ func (c *DNSPodClient) CreateDNSRecord(ctx context.Context, zoneID string, rec c
 	}, nil
 }
 
+func (c *DNSPodClient) resolveRecordLine(ctx context.Context, domain, recordID string) string {
+	raw, _, err := c.postForm(ctx, "/Record.Info", map[string]string{
+		"domain":    domain,
+		"record_id": recordID,
+	})
+	if err != nil {
+		return "默认"
+	}
+	var payload struct {
+		Record struct {
+			RecordLine string `json:"record_line"`
+		} `json:"record"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return "默认"
+	}
+	if line := strings.TrimSpace(payload.Record.RecordLine); line != "" {
+		return line
+	}
+	return "默认"
+}
+
 func (c *DNSPodClient) UpdateDNSRecord(ctx context.Context, zoneID, recordID string, rec cloudflare.DNSRecord) (*cloudflare.DNSRecord, error) {
 	domain := strings.TrimSuffix(strings.TrimSpace(zoneID), ".")
 	rid := strings.TrimSpace(recordID)
@@ -229,12 +276,13 @@ func (c *DNSPodClient) UpdateDNSRecord(ctx context.Context, zoneID, recordID str
 	if ttl < 600 {
 		ttl = 600
 	}
+	recordLine := c.resolveRecordLine(ctx, domain, rid)
 	if _, _, err := c.postForm(ctx, "/Record.Modify", map[string]string{
 		"domain":      domain,
 		"record_id":   rid,
 		"sub_domain":  sub,
 		"record_type": recType,
-		"record_line": "默认",
+		"record_line": recordLine,
 		"value":       strings.TrimSpace(rec.Content),
 		"ttl":         strconv.Itoa(ttl),
 	}); err != nil {

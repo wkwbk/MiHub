@@ -244,11 +244,11 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 	rel := strings.TrimPrefix(r.URL.Path, "/api/v1/dns/zones/")
 	parts := strings.Split(strings.Trim(rel, "/"), "/")
 	if len(parts) < 2 || parts[0] == "" || parts[1] != "dns" {
-		writeError(w, http.StatusNotFound, "unknown cloudflare zone resource")
+		writeError(w, http.StatusNotFound, "unknown dns zone resource")
 		return
 	}
 	if len(parts) > 3 {
-		writeError(w, http.StatusNotFound, "unknown cloudflare zone resource")
+		writeError(w, http.StatusNotFound, "unknown dns zone resource")
 		return
 	}
 	zoneID := parts[0]
@@ -371,9 +371,13 @@ func (s *MasterServer) handleCloudflareDNSUpsert(w http.ResponseWriter, r *http.
 		Comment              *string `json:"comment,omitempty"`
 		WorkerID             string  `json:"workerId,omitempty"`
 		SyncWorkerPublicHost bool    `json:"syncWorkerPublicHost,omitempty"`
-		EnableDDNS           bool    `json:"enableDdns,omitempty"`
+		EnableDDNS           *bool   `json:"enableDdns,omitempty"`
 	}
 	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.EnableDDNS != nil && *req.EnableDDNS && strings.EqualFold(strings.TrimSpace(req.Type), "CNAME") {
+		writeError(w, http.StatusBadRequest, "DDNS 仅支持公网 IP（A / AAAA）记录，不支持 CNAME 域名记录")
 		return
 	}
 	client, ctx, cancel, ok := s.requireDNSProviderClient(w, r)
@@ -398,57 +402,75 @@ func (s *MasterServer) handleCloudflareDNSUpsert(w http.ResponseWriter, r *http.
 	providerID := strings.TrimSpace(r.URL.Query().Get("providerId"))
 	workerUpdated := false
 	updatedHost := ""
-	if (req.SyncWorkerPublicHost || req.EnableDDNS) && strings.TrimSpace(req.WorkerID) != "" && rec != nil {
+	if (req.SyncWorkerPublicHost || req.EnableDDNS != nil) && strings.TrimSpace(req.WorkerID) != "" && rec != nil {
 		cleanDomain := strings.TrimSuffix(strings.TrimSpace(rec.Name), ".")
 		if cleanDomain != "" {
 			wid := strings.TrimSpace(req.WorkerID)
 			s.mu.Lock()
 			if wk, exists := s.state.Workers[wid]; exists && wk != nil {
+				mutated := false
 				if req.SyncWorkerPublicHost {
 					wk.PublicHost = cleanDomain
 					wk.PublicHostOverride = true
 					updatedHost = cleanDomain
+					mutated = true
 				}
-				if req.EnableDDNS {
-					if providerID == "" {
-						providerID, _, _, _, _, _ = s.resolveDNSProviderClientLocked("", true)
-					}
-					proxiedVal := false
-					if rec.Proxied != nil {
-						proxiedVal = *rec.Proxied
-					}
-					cfg := &protocol.WorkerDDNSConfig{
-						Enabled:      true,
-						ProviderID:   providerID,
-						ZoneID:       zoneID,
-						RecordName:   cleanDomain,
-						Proxied:      proxiedVal,
-						TTL:          req.TTL,
-						LastSyncedAt: time.Now().UTC().Format(time.RFC3339),
-					}
-					if strings.EqualFold(req.Type, "AAAA") {
-						cfg.LastSyncedIPv6 = strings.TrimSpace(rec.Content)
-						if wk.DDNS != nil {
-							cfg.LastSyncedIP = wk.DDNS.LastSyncedIP
+				if req.EnableDDNS != nil {
+					if *req.EnableDDNS {
+						if providerID == "" {
+							providerID, _, _, _, _, _ = s.resolveDNSProviderClientLocked("", true)
 						}
-					} else {
-						cfg.LastSyncedIP = strings.TrimSpace(rec.Content)
-						if wk.DDNS != nil {
-							cfg.LastSyncedIPv6 = wk.DDNS.LastSyncedIPv6
+						proxiedVal := false
+						if rec.Proxied != nil {
+							proxiedVal = *rec.Proxied
 						}
+						effectiveTTL := req.TTL
+						if rec.TTL > 0 {
+							effectiveTTL = rec.TTL
+						}
+						cfg := &protocol.WorkerDDNSConfig{
+							Enabled:      true,
+							ProviderID:   providerID,
+							ZoneID:       zoneID,
+							RecordName:   cleanDomain,
+							Proxied:      proxiedVal,
+							TTL:          effectiveTTL,
+							LastSyncedAt: time.Now().UTC().Format(time.RFC3339),
+						}
+						if strings.EqualFold(req.Type, "AAAA") {
+							cfg.LastSyncedIPv6 = strings.TrimSpace(rec.Content)
+							if wk.DDNS != nil {
+								cfg.LastSyncedIP = wk.DDNS.LastSyncedIP
+							}
+						} else {
+							cfg.LastSyncedIP = strings.TrimSpace(rec.Content)
+							if wk.DDNS != nil {
+								cfg.LastSyncedIPv6 = wk.DDNS.LastSyncedIPv6
+							}
+						}
+						wk.DDNS = cfg
+						mutated = true
+					} else if wk.DDNS != nil {
+						wk.DDNS.Enabled = false
+						wk.DDNS.LastError = ""
+						mutated = true
 					}
-					wk.DDNS = cfg
 				}
-				if s.dirtyWorkers != nil {
-					s.dirtyWorkers[wid] = true
-				}
-				workerUpdated = true
-				s.markDirtyTablesLocked(tableWorkers)
-				if !s.persistOrAbortLocked(w, r) {
-					return
+				if mutated {
+					if s.dirtyWorkers != nil {
+						s.dirtyWorkers[wid] = true
+					}
+					workerUpdated = true
+					s.markDirtyTablesLocked(tableWorkers)
+					if !s.persistOrAbortLocked(w, r) {
+						return
+					}
 				}
 			}
 			s.mu.Unlock()
+			if workerUpdated {
+				s.publishPanelEvent(panelTopicWorkers)
+			}
 		}
 	}
 

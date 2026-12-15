@@ -68,10 +68,11 @@ type PreviewMatchedInbound struct {
 	Core              string   `json:"core"`
 	Port              int      `json:"port"`
 	Tags              []string `json:"tags,omitempty"`
-	Clientless        bool     `json:"clientless,omitempty"`
-	HostOverrideCount int      `json:"hostOverrideCount"`
-	VariantCount      int      `json:"variantCount"`
-	SkippedByOffline  bool     `json:"skippedByOffline,omitempty"`
+	Clientless         bool     `json:"clientless,omitempty"`
+	HostOverrideCount  int      `json:"hostOverrideCount"`
+	VariantCount       int      `json:"variantCount"`
+	EstimatedNodeCount int      `json:"estimatedNodeCount"`
+	SkippedByOffline   bool     `json:"skippedByOffline,omitempty"`
 }
 
 // SelfHostedPreviewSummary aggregates counts for the Profile editor's live source previewer.
@@ -537,20 +538,26 @@ func (s *MasterServer) PreviewSelfHostedSource(rawSrc protocol.ProfileSelfHosted
 		}
 		mw.InboundCount++
 
+		est := 0
+		if !skipped {
+			est = estimateInboundNodeCount(src.HostOverrideMode, variantCnt, isClientless)
+		}
+
 		out.MatchedInbounds = append(out.MatchedInbounds, PreviewMatchedInbound{
-			ID:                snap.inbound.ID,
-			WorkerID:          snap.worker.ID,
-			WorkerName:        snap.worker.Name,
-			WorkerOnline:      snap.online,
-			Remark:            snap.inbound.Remark,
-			Protocol:          snap.inbound.Protocol,
-			Core:              cores.EffectiveCore(snap.inbound),
-			Port:              snap.inbound.Port,
-			Tags:              append([]string(nil), snap.inbound.Tags...),
-			Clientless:        isClientless,
-			HostOverrideCount: overrideCnt,
-			VariantCount:      variantCnt,
-			SkippedByOffline:  skipped,
+			ID:                 snap.inbound.ID,
+			WorkerID:           snap.worker.ID,
+			WorkerName:         snap.worker.Name,
+			WorkerOnline:       snap.online,
+			Remark:             snap.inbound.Remark,
+			Protocol:           snap.inbound.Protocol,
+			Core:               cores.EffectiveCore(snap.inbound),
+			Port:               snap.inbound.Port,
+			Tags:               append([]string(nil), snap.inbound.Tags...),
+			Clientless:         isClientless,
+			HostOverrideCount:  overrideCnt,
+			VariantCount:       variantCnt,
+			EstimatedNodeCount: est,
+			SkippedByOffline:   skipped,
 		})
 
 		out.Summary.TotalInbounds++
@@ -559,7 +566,7 @@ func (s *MasterServer) PreviewSelfHostedSource(rawSrc protocol.ProfileSelfHosted
 			out.Summary.SkippedOfflineInbounds++
 		} else {
 			out.Summary.ActiveInbounds++
-			out.Summary.EstimatedNodeCount += estimateInboundNodeCount(src.HostOverrideMode, variantCnt, isClientless)
+			out.Summary.EstimatedNodeCount += est
 		}
 	}
 

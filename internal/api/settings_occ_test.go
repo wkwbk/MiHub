@@ -3,6 +3,9 @@ package api_test
 import (
 	"net/http"
 	"testing"
+	"time"
+
+	"github.com/wkwbk/MiHub/internal/auth"
 )
 
 func TestSettingsOCCVersionConflictAndForceOverride(t *testing.T) {
@@ -60,5 +63,59 @@ func TestSettingsOCCVersionConflictAndForceOverride(t *testing.T) {
 	v3, _ := forced["configVersion"].(float64)
 	if v3 != v2+1 {
 		t.Fatalf("expected configVersion=%v after forced save, got %#v", v2+1, forced["configVersion"])
+	}
+
+	// 5. Token rotation, 2FA setup/enable/disable all return bumped configVersion usable in subsequent settings save.
+	code, rotRes := doAdminJSON(t, base, http.MethodPost, "/api/settings/rotate-token", map[string]any{})
+	if code != http.StatusOK {
+		t.Fatalf("rotate-token failed: %d %+v", code, rotRes)
+	}
+	rotData, _ := rotRes["data"].(map[string]any)
+	vRot, _ := rotData["configVersion"].(float64)
+	if vRot != v3+1 {
+		t.Fatalf("expected configVersion=%v after rotate-token, got %#v", v3+1, rotData["configVersion"])
+	}
+
+	code, setup2FA := doAdminJSON(t, base, http.MethodPost, "/api/auth/2fa/setup", map[string]any{})
+	if code != http.StatusOK {
+		t.Fatalf("2fa/setup failed: %d %+v", code, setup2FA)
+	}
+	vSetup, _ := setup2FA["configVersion"].(float64)
+	if vSetup != vRot+1 {
+		t.Fatalf("expected configVersion=%v after 2fa/setup, got %#v", vRot+1, setup2FA["configVersion"])
+	}
+	secret, _ := setup2FA["secret"].(string)
+	totpCode, err := auth.GenerateTotpCodeAt(secret, time.Now().UnixMilli(), auth.DefaultTotpStepSec, auth.DefaultTotpDigits)
+	if err != nil {
+		t.Fatalf("GenerateTotpCodeAt: %v", err)
+	}
+	code, en2FA := doAdminJSON(t, base, http.MethodPost, "/api/auth/2fa/enable", map[string]any{"code": totpCode})
+	if code != http.StatusOK {
+		t.Fatalf("2fa/enable failed: %d %+v", code, en2FA)
+	}
+	vEn, _ := en2FA["configVersion"].(float64)
+	if vEn != vSetup+1 {
+		t.Fatalf("expected configVersion=%v after 2fa/enable, got %#v", vSetup+1, en2FA["configVersion"])
+	}
+
+	freshCode, _ := auth.GenerateTotpCodeAt(secret, time.Now().UnixMilli(), auth.DefaultTotpStepSec, auth.DefaultTotpDigits)
+	code, dis2FA := doAdminJSON(t, base, http.MethodPost, "/api/auth/2fa/disable", map[string]any{
+		"password": "test-admin-password",
+		"code":     freshCode,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("2fa/disable failed: %d %+v", code, dis2FA)
+	}
+	vDis, _ := dis2FA["configVersion"].(float64)
+	if vDis != vEn+1 {
+		t.Fatalf("expected configVersion=%v after 2fa/disable, got %#v", vEn+1, dis2FA["configVersion"])
+	}
+
+	code, savedAfter := doAdminJSON(t, base, http.MethodPost, "/api/settings", map[string]any{
+		"fileName":      "MiHub-After-2FA",
+		"configVersion": int(vDis),
+	})
+	if code != http.StatusOK {
+		t.Fatalf("expected settings save with configVersion=%v after 2fa/disable to succeed, got %d (%+v)", vDis, code, savedAfter)
 	}
 }

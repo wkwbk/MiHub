@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/db"
 )
 
@@ -153,5 +155,107 @@ func TestCloudflareConfigDoesNotLeakOrCorruptNonCloudflareDefaultProvider(t *tes
 	}
 	if cfDeleted != nil {
 		t.Fatalf("expected Cloudflare provider to be deleted, still present: %+v", cfDeleted)
+	}
+}
+
+func TestDNSProviderUpdatePersistsWhenOtherTableDirtyAndDeleteDetachesDDNS(t *testing.T) {
+	dpMock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":{"code":"1","message":"ok"},"domains":[]}`))
+	}))
+	defer dpMock.Close()
+
+	dir := t.TempDir()
+	database, err := db.Open(context.Background(), db.ResolvePath(dir))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer database.Close()
+
+	srv, err := NewMasterServerWithDB(database, "test-token", "", dir)
+	if err != nil {
+		t.Fatalf("new master: %v", err)
+	}
+	defer srv.Close()
+	srv.dnspodBaseURL = dpMock.URL
+
+	srv.mu.Lock()
+	srv.state.DNSProviders["dp-1"] = &dnsProviderRecord{
+		ID:        "dp-1",
+		Name:      "Initial DP",
+		Type:      dnsProviderTypeDNSPod,
+		Config:    dnsProviderConfig{APIToken: "100,init-secret"},
+		IsDefault: true,
+	}
+	srv.state.DNSProviders["cf-2"] = &dnsProviderRecord{
+		ID:        "cf-2",
+		Name:      "Secondary CF",
+		Type:      dnsProviderTypeCloudflare,
+		Config:    dnsProviderConfig{APIToken: "cf-secondary"},
+		IsDefault: false,
+	}
+	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{
+		ID:         "wk-1",
+		Name:       "Node1",
+		PublicHost: "1.2.3.4",
+		DDNS: &protocol.WorkerDDNSConfig{
+			Enabled:    true,
+			ProviderID: "dp-1",
+			ZoneID:     "example.org",
+			RecordName: "n1.example.org",
+			TTL:        600,
+		},
+	}
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("initial saveStateLocked: %v", err)
+	}
+	// Mark an unrelated table dirty to verify PUT marks tableDNSProviders explicitly.
+	srv.markDirtyTablesLocked(tableManagedCerts)
+	// Also verify resolveCloudflareTokenLocked rejects when default provider is non-Cloudflare.
+	if _, _, tok, status, rErr := srv.resolveCloudflareTokenLocked("", true); rErr == nil || status != http.StatusBadRequest || tok != "" {
+		srv.mu.Unlock()
+		t.Fatalf("expected 400 when default provider is DNSPod even with secondary CF, got status=%d tok=%q err=%v", status, tok, rErr)
+	}
+	srv.mu.Unlock()
+
+	updReq := httptest.NewRequest(http.MethodPut, "/api/v1/dns-providers/dp-1", strings.NewReader(`{"name":"Updated DP","apiToken":"100,updated-secret"}`))
+	updRec := httptest.NewRecorder()
+	srv.handleDNSProviderSubroutes(updRec, updReq)
+	if updRec.Code != http.StatusOK {
+		t.Fatalf("PUT dns provider failed: %d %s", updRec.Code, updRec.Body.String())
+	}
+
+	reloaded1, err := NewMasterServerWithDB(database, "test-token", "", dir)
+	if err != nil {
+		t.Fatalf("reload after PUT: %v", err)
+	}
+	reloaded1.mu.RLock()
+	dpReloaded := reloaded1.state.DNSProviders["dp-1"]
+	reloaded1.mu.RUnlock()
+	if dpReloaded == nil || dpReloaded.Name != "Updated DP" || dpReloaded.Config.APIToken != "100,updated-secret" {
+		_ = reloaded1.Close()
+		t.Fatalf("expected PUT update to persist to SQLite despite other dirty table, got %+v", dpReloaded)
+	}
+
+	delReq := httptest.NewRequest(http.MethodDelete, "/api/v1/dns-providers/dp-1", nil)
+	delRec := httptest.NewRecorder()
+	reloaded1.handleDNSProviderSubroutes(delRec, delReq)
+	if delRec.Code != http.StatusOK || !strings.Contains(delRec.Body.String(), `"detachedDdnsWorkers":1`) {
+		_ = reloaded1.Close()
+		t.Fatalf("expected detachedDdnsWorkers=1 on delete, got %d %s", delRec.Code, delRec.Body.String())
+	}
+	_ = reloaded1.Close()
+
+	reloaded2, err := NewMasterServerWithDB(database, "test-token", "", dir)
+	if err != nil {
+		t.Fatalf("reload after DELETE: %v", err)
+	}
+	defer reloaded2.Close()
+	reloaded2.mu.RLock()
+	wkAfter := reloaded2.state.Workers["wk-1"]
+	reloaded2.mu.RUnlock()
+	if wkAfter == nil || wkAfter.DDNS == nil || wkAfter.DDNS.Enabled || wkAfter.DDNS.ProviderID != "" || wkAfter.DDNS.ZoneID != "" || wkAfter.DDNS.LastError == "" {
+		t.Fatalf("expected DDNS to be disabled and detached after provider deletion, got %+v", wkAfter)
 	}
 }

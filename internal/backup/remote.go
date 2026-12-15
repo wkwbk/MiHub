@@ -160,9 +160,9 @@ func applyRemoteRunOptions(scope *string, incAgent, incSQLite *bool, opts Remote
 	}
 }
 
-func (s *Service) updateRemoteBackupStatus(ctx context.Context, settingsKey, cacheKey, status, msg, remoteFile string) string {
+func (s *Service) updateRemoteBackupStatus(ctx context.Context, settingsKey, cacheKey, status, msg, remoteFile string) (string, int64) {
 	now := httpx.NowISO()
-	_ = s.settings.UpdateMapAtomic(ctx, repo.SettingsKeyMain, func(freshMain map[string]any) (bool, error) {
+	cfgVer, _ := s.settings.UpdateMapAtomicWithVersion(ctx, repo.SettingsKeyMain, func(freshMain map[string]any) (bool, error) {
 		cur, _ := freshMain[settingsKey].(map[string]any)
 		if cur == nil {
 			cur = map[string]any{}
@@ -184,7 +184,7 @@ func (s *Service) updateRemoteBackupStatus(ctx context.Context, settingsKey, cac
 	if s.cache != nil && cacheKey != "" {
 		_ = s.cache.PutJSON(ctx, cacheKey, now, nil)
 	}
-	return now
+	return now, cfgVer
 }
 
 func (s *Service) pruneRemoteBackupsByKind(ctx context.Context, b remoteBackend, kind string) {
@@ -297,7 +297,7 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 	if sqlitePath != "" {
 		msg = fmt.Sprintf("备份已上传到 %s%s（含 SQLite 热备份 %s）", meta.targetPrefix, remotePath, path.Base(sqlitePath))
 	}
-	s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "success", msg, remotePath)
+	_, cfgVer := s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "success", msg, remotePath)
 
 	out := map[string]any{
 		"success":   true,
@@ -306,6 +306,9 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 		"size":      len(bodyBytes),
 		"scope":     meta.backupScope,
 		"timestamp": payload.ExportedAt,
+	}
+	if cfgVer > 0 {
+		out["configVersion"] = cfgVer
 	}
 	if payload.AgentBackupStatus != "" {
 		out["agentBackupStatus"] = payload.AgentBackupStatus
@@ -331,15 +334,19 @@ func (s *Service) runRemoteSQLiteBackup(ctx context.Context, b remoteBackend) (m
 		return nil, err
 	}
 	msg := fmt.Sprintf("SQLite 热备份已上传到 %s%s", meta.targetPrefix, remotePath)
-	now := s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "success", msg, remotePath)
-	return map[string]any{
+	now, cfgVer := s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "success", msg, remotePath)
+	out := map[string]any{
 		"success":   true,
 		"message":   msg,
 		"file":      remotePath,
 		"size":      size,
 		"kind":      "sqlite",
 		"timestamp": now,
-	}, nil
+	}
+	if cfgVer > 0 {
+		out["configVersion"] = cfgVer
+	}
+	return out, nil
 }
 
 func (s *Service) downloadRemoteBackup(ctx context.Context, b remoteBackend, filePath string) (any, error) {

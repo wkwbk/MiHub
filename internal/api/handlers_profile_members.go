@@ -1140,10 +1140,7 @@ func (rt *Router) handleGlobalMemberKick(w http.ResponseWriter, r *http.Request,
 	}
 	kicked := rt.master.KickMemberOnOnlineWorkers(memberID, nil)
 	if disable {
-		f := false
-		_, _, err := rt.master.UpdateMemberUser(r.Context(), memberID, protocol.UpsertUserRequest{
-			Enable: &f,
-		})
+		_, _, err := rt.master.SetMemberEnabled(r.Context(), memberID, false)
 		if err != nil {
 			writeFailMessage(w, http.StatusBadRequest, err.Error())
 			return

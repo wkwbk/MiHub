@@ -688,3 +688,40 @@ func TestPutJSONBatchGuestbookListRecentAndProfileShareCounts(t *testing.T) {
 		t.Fatalf("unexpected mixed active IP counts (1h sh-1=1, 24h sh-2=1): %+v", gotMixed)
 	}
 }
+
+func TestSettingsUpdateMapAtomicWithVersion(t *testing.T) {
+	ctx := context.Background()
+	database := openTestDB(t)
+	sr := repo.NewSettingsRepo(database)
+
+	v1, err := sr.UpdateMapAtomicWithVersion(ctx, repo.SettingsKeyMain, func(cur map[string]any) (bool, error) {
+		cur["fileName"] = "First"
+		return true, nil
+	})
+	if err != nil || v1 != 1 {
+		t.Fatalf("expected initial insert config_version=1, got v1=%d err=%v", v1, err)
+	}
+
+	v2, err := sr.UpdateMapAtomicWithVersion(ctx, repo.SettingsKeyMain, func(cur map[string]any) (bool, error) {
+		cur["fileName"] = "Second"
+		return true, nil
+	})
+	if err != nil || v2 != 2 {
+		t.Fatalf("expected second update config_version=2, got v2=%d err=%v", v2, err)
+	}
+
+	vNoop, err := sr.UpdateMapAtomicWithVersion(ctx, repo.SettingsKeyMain, func(cur map[string]any) (bool, error) {
+		return false, nil
+	})
+	if err != nil || vNoop != 2 {
+		t.Fatalf("expected no-op UpdateMapAtomicWithVersion to preserve version=2, got vNoop=%d err=%v", vNoop, err)
+	}
+
+	v3, err := sr.UpdateMapAtomicWithVersion(ctx, repo.SettingsKeyMain, func(cur map[string]any) (bool, error) {
+		cur["fileName"] = "Third"
+		return true, nil
+	})
+	if err != nil || v3 != 3 {
+		t.Fatalf("expected third update config_version=3, got v3=%d err=%v", v3, err)
+	}
+}

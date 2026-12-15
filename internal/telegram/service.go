@@ -462,7 +462,10 @@ func (s *Service) HandleTelegramSetup(w http.ResponseWriter, r *http.Request) {
 		"commands": telegramBotCommands,
 	})
 
-	pollingEnabled := isTelegramPollingEnabled(settingsMain, tgCfg) || httpx.ToBoolFlag(body["pollingMode"])
+	pollingEnabled := isTelegramPollingEnabled(settingsMain, tgCfg)
+	if rawPolling, hasPolling := body["pollingMode"]; hasPolling && rawPolling != nil {
+		pollingEnabled = httpx.ToBoolFlag(rawPolling)
+	}
 	origin := auth.ResolvePublicOrRequestOrigin(r, s.publicURL)
 	isHTTPS := strings.HasPrefix(strings.ToLower(origin), "https://")
 	validSecret := tgWebhookSecretRe.MatchString(webhookSecret)
@@ -504,8 +507,13 @@ func (s *Service) HandleTelegramSetup(w http.ResponseWriter, r *http.Request) {
 		errs = append(errs, "setWebhook: "+whRes.Error)
 	}
 
+	mode := "webhook"
+	if pollingEnabled {
+		mode = "polling"
+	}
 	respBody := map[string]any{
 		"success":  success,
+		"mode":     mode,
 		"commands": cmdRes,
 		"webhook":  whRes,
 	}

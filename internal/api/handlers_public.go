@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -127,28 +128,52 @@ func (rt *Router) handleData(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	configOut := rt.redactSettings(r.Context(), settingsMain, "data")
-	shareCounts, _ := rt.data.CountProfileSharesByProfile(r.Context())
-	memberCounts, _ := rt.data.CountProfileMembersByProfile(r.Context())
-
-	enrichedProfiles := make([]map[string]any, 0, len(profiles))
-	for _, p := range profiles {
-		cp := cloneMap(p)
-		pid := trimmedStr(p, "id")
-		cp["shareCount"] = shareCounts[pid]
-		cp["memberCount"] = memberCounts[pid]
-		if shSrc, hasSH := profileUsesSelfHostedSource(cp); hasSH && rt.master != nil {
-			if prev, pErr := rt.master.PreviewSelfHostedSource(shSrc); pErr == nil {
-				cp["selfHostedNodeCount"] = prev.Summary.EstimatedNodeCount
-			}
-		}
-		enrichedProfiles = append(enrichedProfiles, cp)
-	}
+	enrichedProfiles := rt.enrichProfilesPayload(r.Context(), profiles)
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"resources": enrichedResources,
 		"profiles":  enrichedProfiles,
 		"config":    configOut,
 	})
+}
+
+func (rt *Router) enrichProfilesPayload(ctx context.Context, profiles []map[string]any) []map[string]any {
+	if len(profiles) == 0 {
+		return []map[string]any{}
+	}
+	var shareCounts, memberCounts map[string]int
+	if rt != nil && rt.data != nil {
+		shareCounts, _ = rt.data.CountProfileSharesByProfile(ctx)
+		memberCounts, _ = rt.data.CountProfileMembersByProfile(ctx)
+	}
+	enriched := make([]map[string]any, 0, len(profiles))
+	for _, p := range profiles {
+		if p == nil {
+			continue
+		}
+		cp := cloneMap(p)
+		pid := trimmedStr(p, "id")
+		cp["shareCount"] = shareCounts[pid]
+		cp["memberCount"] = memberCounts[pid]
+		if shSrc, hasSH := profileUsesSelfHostedSource(cp); hasSH && rt != nil && rt.master != nil {
+			if prev, pErr := rt.master.PreviewSelfHostedSource(shSrc); pErr == nil {
+				cp["selfHostedNodeCount"] = prev.Summary.EstimatedNodeCount
+			}
+		}
+		enriched = append(enriched, cp)
+	}
+	return enriched
+}
+
+func (rt *Router) enrichProfilePayload(ctx context.Context, profile map[string]any) map[string]any {
+	if profile == nil {
+		return nil
+	}
+	list := rt.enrichProfilesPayload(ctx, []map[string]any{profile})
+	if len(list) == 0 {
+		return nil
+	}
+	return list[0]
 }
 
 func (rt *Router) handlePublicProfiles(w http.ResponseWriter, r *http.Request) {

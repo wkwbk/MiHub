@@ -219,6 +219,25 @@ func TestResolveProfileNodesForMemberHostOverrideModesAndPreview(t *testing.T) {
 		prev.Summary.SkippedOfflineInbounds != 1 || prev.Summary.TotalVariants != 2 || prev.Summary.EstimatedNodeCount != 3 {
 		t.Fatalf("unexpected preview summary: %+v", prev.Summary)
 	}
+	for _, ib := range prev.MatchedInbounds {
+		if ib.ID == "ib-jp" && ib.EstimatedNodeCount != 3 {
+			t.Fatalf("expected ib-jp estimatedNodeCount=3 in both mode, got %+v", ib)
+		}
+		if ib.ID == "ib-us" && ib.EstimatedNodeCount != 0 {
+			t.Fatalf("expected offline skipped ib-us estimatedNodeCount=0, got %+v", ib)
+		}
+	}
+	prevDirect, _ := srv.PreviewSelfHostedSource(protocol.ProfileSelfHostedSource{
+		Enabled:            true,
+		Mode:               protocol.SelfHostedModeAll,
+		SkipOfflineWorkers: true,
+		HostOverrideMode:   protocol.HostOverrideModeDirectOnly,
+	})
+	for _, ib := range prevDirect.MatchedInbounds {
+		if ib.ID == "ib-jp" && ib.EstimatedNodeCount != 1 {
+			t.Fatalf("expected ib-jp estimatedNodeCount=1 in direct_only mode, got %+v", ib)
+		}
+	}
 
 	// 5. Anonymous bare-link resolution (memberID == "") skips auth-requiring inbounds and counts SkippedAuthRequired.
 	srv.mu.Lock()
@@ -314,6 +333,38 @@ func TestUserManagementAllowsFullLifecycleOnDemotedAndNormalUsers(t *testing.T) 
 	gotOwner, ok := srv.GetUserSnapshot("usr_owner")
 	if !ok || gotOwner.Enable {
 		t.Fatalf("expected demoted legacy user to be disabled normally, got ok=%v user=%+v", ok, gotOwner)
+	}
+}
+
+func TestSetMemberEnabledPreservesFields(t *testing.T) {
+	srv, err := NewMasterServer("test-token", "", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	defer srv.Close()
+
+	expMs := time.Now().Add(72 * time.Hour).UnixMilli()
+	created, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email:        "preserve@example.com",
+		Note:         "VIP-Note",
+		Flow:         "xtls-rprx-vision",
+		Enable:       boolPtr(true),
+		ExpiryTime:   expMs,
+		TotalGB:      50 << 30,
+		ResetDay:     15,
+		MaxOnlineIPs: 3,
+	})
+	if err != nil {
+		t.Fatalf("CreateMemberUser: %v", err)
+	}
+
+	updated, found, err := srv.SetMemberEnabled(context.Background(), created.ID, false)
+	if err != nil || !found {
+		t.Fatalf("SetMemberEnabled failed: found=%v err=%v", found, err)
+	}
+	if updated.Enable || updated.Note != "VIP-Note" || updated.Flow != "xtls-rprx-vision" ||
+		updated.ExpiryTime != expMs || updated.TotalGB != (50<<30) || updated.ResetDay != 15 || updated.MaxOnlineIPs != 3 {
+		t.Fatalf("SetMemberEnabled mutated unrelated fields: %+v", updated)
 	}
 }
 

@@ -15,6 +15,16 @@ const (
 	TypeDNSPod     = "dnspod"
 )
 
+// IsManagedRecordType reports whether raw is one of the managed DNS record types (A, AAAA, CNAME, TXT).
+func IsManagedRecordType(raw string) bool {
+	switch strings.ToUpper(strings.TrimSpace(raw)) {
+	case "A", "AAAA", "CNAME", "TXT":
+		return true
+	default:
+		return false
+	}
+}
+
 // Client unifies DNS zone/record management and ACME DNS-01 across multiple DNS providers.
 type Client interface {
 	acmedns.DNS01Provider

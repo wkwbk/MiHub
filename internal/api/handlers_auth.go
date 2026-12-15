@@ -439,12 +439,13 @@ func (rt *Router) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 		rt.writeInternalError(w, r, "auth.2fa_setup.secret", err, "生成两步验证密钥失败")
 		return
 	}
-	if err := rt.settings.UpdateMapAtomic(r.Context(), repo.SettingsKeyMain, func(settingsMain map[string]any) (bool, error) {
+	cfgVer, err := rt.settings.UpdateMapAtomicWithVersion(r.Context(), repo.SettingsKeyMain, func(settingsMain map[string]any) (bool, error) {
 		current := auth.ExtractTwoFactorConfig(settingsMain)
 		current.PendingSecret = pendingSecret
 		settingsMain["twoFactor"] = current
 		return true, nil
-	}); err != nil {
+	})
+	if err != nil {
 		rt.writeInternalError(w, r, "auth.2fa_setup.save", err, "保存两步验证配置失败")
 		return
 	}
@@ -452,11 +453,12 @@ func (rt *Router) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 	const issuer = "MiHub"
 	const account = "admin"
 	writeJSON(w, http.StatusOK, map[string]any{
-		"success":    true,
-		"secret":     pendingSecret,
-		"otpauthUri": auth.BuildOtpAuthURI(pendingSecret, issuer, account),
-		"issuer":     issuer,
-		"account":    account,
+		"success":       true,
+		"secret":        pendingSecret,
+		"otpauthUri":    auth.BuildOtpAuthURI(pendingSecret, issuer, account),
+		"issuer":        issuer,
+		"account":       account,
+		"configVersion": cfgVer,
 	})
 }
 
@@ -493,7 +495,7 @@ func (rt *Router) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) 
 	enabledAt := time.Now().UTC().Format(time.RFC3339Nano)
 
 	var badReqMsg string
-	if err := rt.settings.UpdateMapAtomic(r.Context(), repo.SettingsKeyMain, func(settingsMain map[string]any) (bool, error) {
+	cfgVer, err := rt.settings.UpdateMapAtomicWithVersion(r.Context(), repo.SettingsKeyMain, func(settingsMain map[string]any) (bool, error) {
 		current := auth.ExtractTwoFactorConfig(settingsMain)
 		if current.PendingSecret == "" {
 			badReqMsg = "请先点击开启两步验证生成密钥后再验证"
@@ -511,7 +513,8 @@ func (rt *Router) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) 
 			EnabledAt:          &enabledAt,
 		}
 		return true, nil
-	}); err != nil {
+	})
+	if err != nil {
 		rt.writeInternalError(w, r, "auth.2fa_enable.save", err, "保存两步验证配置失败")
 		return
 	}
@@ -527,6 +530,7 @@ func (rt *Router) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) 
 		"enabledAt":              enabledAt,
 		"recoveryCodes":          recoveryCodes,
 		"recoveryCodesRemaining": len(recoveryCodes),
+		"configVersion":          cfgVer,
 	})
 }
 
@@ -583,7 +587,7 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+	settingsMain, currentVer, _, err := rt.settings.GetMapWithVersion(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
 		rt.writeInternalError(w, r, "auth.2fa_disable.settings", err, "读取系统设置失败")
 		return
@@ -595,6 +599,7 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 			"enabled":                false,
 			"enabledAt":              nil,
 			"recoveryCodesRemaining": 0,
+			"configVersion":          currentVer,
 		})
 		return
 	}
@@ -631,7 +636,7 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 	}
 	rt.auth.ClearLoginRateLimit(r.Context(), r)
 
-	if err := rt.settings.UpdateMapAtomic(r.Context(), repo.SettingsKeyMain, func(latest map[string]any) (bool, error) {
+	cfgVer, err := rt.settings.UpdateMapAtomicWithVersion(r.Context(), repo.SettingsKeyMain, func(latest map[string]any) (bool, error) {
 		latest["twoFactor"] = auth.TwoFactorStoredConfig{
 			Enabled:            false,
 			Secret:             "",
@@ -640,7 +645,8 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 			EnabledAt:          nil,
 		}
 		return true, nil
-	}); err != nil {
+	})
+	if err != nil {
 		rt.writeInternalError(w, r, "auth.2fa_disable.save", err, "保存两步验证配置失败")
 		return
 	}
@@ -651,5 +657,6 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 		"enabled":                false,
 		"enabledAt":              nil,
 		"recoveryCodesRemaining": 0,
+		"configVersion":          cfgVer,
 	})
 }

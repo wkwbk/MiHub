@@ -292,7 +292,7 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,
-			"data":    changed,
+			"data":    rt.enrichProfilesPayload(r.Context(), changed),
 		})
 	case "delete":
 		rt.handleResourceBatchDelete(w, r, cfg, body)
@@ -481,7 +481,7 @@ func (rt *Router) handleResourceReorder(w http.ResponseWriter, r *http.Request, 
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
-		"data":    reordered,
+		"data":    rt.enrichProfilesPayload(r.Context(), reordered),
 	})
 }
 
@@ -752,7 +752,7 @@ func (rt *Router) handleProfileCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"success": true,
-		"data":    next,
+		"data":    rt.enrichProfilePayload(r.Context(), next),
 	})
 }
 
@@ -769,7 +769,7 @@ func (rt *Router) handleProfilePatch(w http.ResponseWriter, r *http.Request, id 
 	}
 	resp := map[string]any{
 		"success": true,
-		"data":    saved,
+		"data":    rt.enrichProfilePayload(r.Context(), saved),
 	}
 	if syncSummary != nil {
 		resp["shortLinkSync"] = syncSummary
@@ -787,7 +787,7 @@ func (rt *Router) handleProfileDelete(w http.ResponseWriter, r *http.Request, id
 		"success": true,
 		"data": map[string]any{
 			"id":              realID,
-			"updatedProfiles": updatedProfiles,
+			"updatedProfiles": rt.enrichProfilesPayload(r.Context(), updatedProfiles),
 		},
 	}
 	if syncSummary != nil {
@@ -826,7 +826,7 @@ func (rt *Router) handleProfileBatch(w http.ResponseWriter, r *http.Request) {
 		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,
-			"data":    changed,
+			"data":    rt.enrichProfilesPayload(r.Context(), changed),
 		})
 	case "delete":
 		rt.handleProfileBatchDelete(w, r, body)
@@ -887,7 +887,7 @@ func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Reques
 		"success": true,
 		"data": map[string]any{
 			"deletedIds":      deletedIDs,
-			"updatedProfiles": updatedProfiles,
+			"updatedProfiles": rt.enrichProfilesPayload(r.Context(), updatedProfiles),
 		},
 	}
 	if syncSummary != nil {
@@ -918,7 +918,7 @@ func (rt *Router) handleProfileBatchTags(w http.ResponseWriter, r *http.Request,
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
-		"data":    updated,
+		"data":    rt.enrichProfilesPayload(r.Context(), updated),
 	})
 }
 
@@ -966,7 +966,7 @@ func (rt *Router) handleProfileBatchRename(w http.ResponseWriter, r *http.Reques
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
-		"data":    updated,
+		"data":    rt.enrichProfilesPayload(r.Context(), updated),
 	})
 }
 
@@ -992,7 +992,7 @@ func (rt *Router) handleProfileReorder(w http.ResponseWriter, r *http.Request, p
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
-		"data":    reordered,
+		"data":    rt.enrichProfilesPayload(r.Context(), reordered),
 	})
 }
 

@@ -308,7 +308,7 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 		"savedToProfile": savedToProfile,
 	}
 	if updatedProfile != nil {
-		out["profile"] = updatedProfile
+		out["profile"] = rt.enrichProfilePayload(r.Context(), updatedProfile)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

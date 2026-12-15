@@ -1029,12 +1029,13 @@ func (rt *Router) handleSettingsRotateToken(w http.ResponseWriter, r *http.Reque
 // RotateSubscriptionToken generates a fresh random myToken, updates settings, and collects stats.
 func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string, force bool, source string) (map[string]any, int) {
 	var (
-		settingsMain map[string]any
-		newToken     string
-		rotatedAt    string
-		disabled     bool
+		settingsMain  map[string]any
+		newToken      string
+		rotatedAt     string
+		disabled      bool
+		configVersion int64
 	)
-	if err := rt.settings.UpdateMapAtomic(ctx, repo.SettingsKeyMain, func(cur map[string]any) (bool, error) {
+	configVersion, err := rt.settings.UpdateMapAtomicWithVersion(ctx, repo.SettingsKeyMain, func(cur map[string]any) (bool, error) {
 		oldToken := trimmedStr(cur, "myToken")
 		if !force {
 			autoCfg, _ := cur["tokenAutoRotate"].(map[string]any)
@@ -1064,7 +1065,8 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 		rotatedAt = now
 		settingsMain = cloneMap(cur)
 		return true, nil
-	}); err != nil {
+	})
+	if err != nil {
 		rt.logInternalErrorCtx(ctx, "settings.rotate_token", err)
 		return map[string]any{
 			"success": false,
@@ -1133,13 +1135,14 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 	return map[string]any{
 		"success": true,
 		"data": map[string]any{
-			"rotated":   true,
-			"myToken":   newToken,
-			"subUrl":    subURL,
-			"baseUrl":   base,
-			"rotatedAt": rotatedAt,
-			"notified":  notified,
-			"source":    source,
+			"rotated":       true,
+			"myToken":       newToken,
+			"subUrl":        subURL,
+			"baseUrl":       base,
+			"rotatedAt":     rotatedAt,
+			"notified":      notified,
+			"source":        source,
+			"configVersion": configVersion,
 			"stats": map[string]any{
 				"remoteSubscriptions": remoteSubs,
 				"remoteNodes":         remoteNodes,
