@@ -529,7 +529,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     // 切换至 DNS 解析子 Tab 并验证统一紧凑表格列表与快捷绑定弹窗（无冗余 CF 状态徽标）
     await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
 
-    expect(wrapper.text()).not.toContain('CF 凭据已就绪');
+    expect(wrapper.text()).not.toContain('DNS 凭据已就绪');
     expect(wrapper.find('[data-testid="dns-records-table"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="dns-records-table"]').text()).toContain('node1.example.com');
     await wrapper.get('[data-testid="dns-quick-bind-btn"]').trigger('click');
@@ -731,8 +731,8 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await flushPromises();
     await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
 
-    expect(wrapper.findAll('button').some((b) => b.text().includes('前往设置配置 CF 凭据'))).toBe(false);
-    const addProvBtn = wrapper.findAll('button').find((b) => b.text().includes('添加 Cloudflare 凭据'));
+    expect(wrapper.findAll('button').some((b) => b.text().includes('前往设置配置 DNS 凭据'))).toBe(false);
+    const addProvBtn = wrapper.findAll('button').find((b) => b.text().includes('添加 DNS 凭据'));
     expect(addProvBtn).toBeDefined();
     await addProvBtn.trigger('click');
     await flushPromises();

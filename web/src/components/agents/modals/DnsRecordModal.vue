@@ -18,6 +18,7 @@ const props = withDefaults(
     providerId?: string;
     workers: WorkerInfo[];
     hideIp?: boolean;
+    isCloudflareProvider?: boolean;
     editingRecord?: CloudflareDnsRecord | null;
     initialWorkerId?: string;
   }>(),
@@ -25,6 +26,7 @@ const props = withDefaults(
     mode: 'record',
     providerId: '',
     hideIp: false,
+    isCloudflareProvider: true,
     editingRecord: null,
     initialWorkerId: '',
   },
@@ -163,7 +165,7 @@ async function submitQuickBind() {
         name: fullName,
         content: targetHost,
         ttl: 1,
-        proxied: bindProxied.value,
+        ...(props.isCloudflareProvider ? { proxied: bindProxied.value } : {}),
         workerId: wk.id,
         syncWorkerPublicHost: bindSyncWorkerHost.value,
         ...(bindEnableDdns.value ? { enableDdns: true } : {}),
@@ -211,8 +213,14 @@ async function submitRecord() {
       name: recordForm.name.trim(),
       content: recordForm.content.trim(),
       ttl: Number(recordForm.ttl) || 1,
-      ...(recordForm.type !== 'TXT' ? { proxied: recordForm.proxied } : {}),
-      ...(isEdit ? { comment: cleanComment } : cleanComment ? { comment: cleanComment } : {}),
+      ...(props.isCloudflareProvider && recordForm.type !== 'TXT' ? { proxied: recordForm.proxied } : {}),
+      ...(props.isCloudflareProvider
+        ? isEdit
+          ? { comment: cleanComment }
+          : cleanComment
+            ? { comment: cleanComment }
+            : {}
+        : {}),
     };
     const res = await saveAgentCloudflareDns<{ success: boolean; error?: string }>(
       zone.id,
@@ -304,7 +312,7 @@ function handleSubmit() {
           </div>
 
           <div class="space-y-2">
-            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+            <label v-if="isCloudflareProvider" class="inline-flex items-center gap-2.5 cursor-pointer select-none">
               <Switch v-model="bindProxied" />
               <span class="text-xs font-medium text-fg-muted">{{
                 t('agents.modals.cloudflare.enableProxiedLabel')
@@ -383,7 +391,7 @@ function handleSubmit() {
             />
           </label>
 
-          <label class="block space-y-1.5">
+          <label v-if="isCloudflareProvider" class="block space-y-1.5">
             <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.recordCommentLabel') }}</span>
             <input
               v-model="recordForm.comment"
@@ -395,13 +403,16 @@ function handleSubmit() {
             />
           </label>
 
-          <label v-if="recordForm.type !== 'TXT'" class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+          <label
+            v-if="isCloudflareProvider && recordForm.type !== 'TXT'"
+            class="inline-flex items-center gap-2.5 cursor-pointer select-none"
+          >
             <Switch v-model="recordForm.proxied" />
             <span class="text-xs font-medium text-fg-muted">{{
               t('agents.modals.cloudflare.enableProxiedLabel')
             }}</span>
           </label>
-          <p v-else class="text-fg-muted">{{ t('agents.modals.cloudflare.txtNoProxyHint') }}</p>
+          <p v-else-if="isCloudflareProvider" class="text-fg-muted">{{ t('agents.modals.cloudflare.txtNoProxyHint') }}</p>
         </div>
       </div>
 

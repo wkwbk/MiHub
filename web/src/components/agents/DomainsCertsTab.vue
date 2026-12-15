@@ -1400,6 +1400,7 @@ function handleTopRefresh() {
       :editing-record="editingDnsRecord"
       :hide-ip="hideIp"
       :initial-worker-id="quickBindWorkerId"
+      :is-cloudflare-provider="isCloudflareProvider"
       :mode="dnsModalMode"
       :provider-id="activeProviderId"
       :workers="workers"

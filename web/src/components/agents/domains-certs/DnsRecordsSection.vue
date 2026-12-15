@@ -120,7 +120,7 @@ const { t } = useI18n();
             {{ t('agents.modals.cloudflare.batchProxyOff') }}
           </button>
 
-          <DropdownMenu>
+          <DropdownMenu v-if="isCloudflareProvider">
             <DropdownMenuTrigger as-child>
               <button
                 :disabled="batchBusy"

@@ -8,6 +8,7 @@ import LogModal from '@/components/modals/LogModal.vue';
 import ProfileSharesModal from '@/components/modals/ProfileSharesModal.vue';
 import DnsProvidersModal from '@/components/agents/modals/DnsProvidersModal.vue';
 import DnsRecordModal from '@/components/agents/modals/DnsRecordModal.vue';
+import DnsRecordsSection from '@/components/agents/domains-certs/DnsRecordsSection.vue';
 import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
 import { Select } from '@/components/ui/select/index.js';
 
@@ -406,5 +407,136 @@ describe('Stage 4 Shares, Multi-DNS Providers, and Worker DDNS Suite', () => {
     );
     expect(barWrapper.emitted('ddns-synced')).toBeTruthy();
     barWrapper.unmount();
+  });
+
+  it('DnsRecordModal hides Cloudflare proxy and comment controls for non-Cloudflare providers and omits proxied', async () => {
+    requestMock.mockResolvedValue({ success: true, action: 'created', workerUpdated: false });
+
+    const quickBindWrapper = mount(DnsRecordModal, {
+      attachTo: document.body,
+      props: {
+        show: true,
+        mode: 'quick-bind',
+        isCloudflareProvider: false,
+        providerId: 'ali-1',
+        zone: { id: 'example.com', name: 'example.com', status: 'active' },
+        workers: [{ id: 'wk-1', name: 'Home', publicHost: '198.51.100.9', online: true }],
+        initialWorkerId: 'wk-1',
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        stubs: {
+          Dialog: PassThroughStub,
+          DialogContent: PassThroughStub,
+          DialogHeader: PassThroughStub,
+          DialogTitle: PassThroughStub,
+          DialogFooter: PassThroughStub,
+          Switch: SwitchStub,
+          Teleport: true,
+        },
+      },
+    });
+    await flushPromises();
+
+    expect(quickBindWrapper.text()).not.toContain('小黄云');
+    await quickBindWrapper.get('input[type="text"]').setValue('ali');
+    await quickBindWrapper.get('[data-testid="dns-modal-submit"]').trigger('click');
+    await flushPromises();
+
+    const upsertCall = requestMock.mock.calls.find(([url]) => url.includes('/dns/upsert'));
+    expect(upsertCall).toBeTruthy();
+    const upsertPayload = JSON.parse(upsertCall[1].body);
+    expect(upsertPayload).not.toHaveProperty('proxied');
+    quickBindWrapper.unmount();
+
+    requestMock.mockReset();
+    requestMock.mockResolvedValue({ success: true });
+
+    const recordWrapper = mount(DnsRecordModal, {
+      attachTo: document.body,
+      props: {
+        show: true,
+        mode: 'record',
+        isCloudflareProvider: false,
+        providerId: 'ali-1',
+        zone: { id: 'example.com', name: 'example.com', status: 'active' },
+        workers: [],
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        stubs: {
+          Dialog: PassThroughStub,
+          DialogContent: PassThroughStub,
+          DialogHeader: PassThroughStub,
+          DialogTitle: PassThroughStub,
+          DialogFooter: PassThroughStub,
+          Switch: SwitchStub,
+          Teleport: true,
+        },
+      },
+    });
+    await flushPromises();
+
+    expect(recordWrapper.find('[data-testid="dns-record-comment-input"]').exists()).toBe(false);
+    expect(recordWrapper.text()).not.toContain('小黄云');
+
+    const textInputs = recordWrapper.findAll('input[type="text"]');
+    await textInputs[0].setValue('ali.example.com');
+    await textInputs[1].setValue('198.51.100.10');
+    await recordWrapper.get('[data-testid="dns-modal-submit"]').trigger('click');
+    await flushPromises();
+
+    const saveCall = requestMock.mock.calls.find(([url]) => url === '/api/agent/dns/zones/example.com/dns?providerId=ali-1');
+    expect(saveCall).toBeTruthy();
+    const savePayload = JSON.parse(saveCall[1].body);
+    expect(savePayload).not.toHaveProperty('proxied');
+    expect(savePayload).not.toHaveProperty('comment');
+    recordWrapper.unmount();
+  });
+
+  it('DnsRecordsSection hides batch proxy and batch TTL controls for non-Cloudflare providers while keeping batch delete', async () => {
+    const sampleRecord = {
+      id: 'rec-ali-1',
+      type: 'A',
+      name: 'ali.example.com',
+      content: '198.51.100.9',
+      ttl: 600,
+    };
+
+    const sectionWrapper = mount(DnsRecordsSection, {
+      props: {
+        hasCfToken: true,
+        loadingZones: false,
+        loadingRecords: false,
+        records: [sampleRecord],
+        filteredDnsRecords: [sampleRecord],
+        selectedDnsIds: ['rec-ali-1'],
+        selectableDnsIds: ['rec-ali-1'],
+        allDnsSelected: true,
+        someDnsSelected: false,
+        isCloudflareProvider: false,
+        batchBusy: false,
+        busyRecordId: '',
+        hideIp: false,
+        ttlPresets: [{ value: 600, label: '10 分钟 (600s)' }],
+        dnsSortKey: null,
+        dnsSortDir: 'asc',
+        dnsVisibleColumns: { tags: false, comment: false, createdOn: false, modifiedOn: false },
+        getDnsAriaSort: () => 'none',
+        isDnsRowSelected: () => true,
+        formatDnsTimestamp: () => '-',
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    await flushPromises();
+
+    expect(sectionWrapper.find('[data-testid="dns-batch-bar"]').exists()).toBe(true);
+    expect(sectionWrapper.find('[data-testid="dns-batch-proxy-on"]').exists()).toBe(false);
+    expect(sectionWrapper.find('[data-testid="dns-batch-proxy-off"]').exists()).toBe(false);
+    expect(sectionWrapper.find('[data-testid="dns-batch-ttl-trigger"]').exists()).toBe(false);
+    expect(sectionWrapper.find('[data-testid="dns-batch-delete"]').exists()).toBe(true);
+    sectionWrapper.unmount();
   });
 });

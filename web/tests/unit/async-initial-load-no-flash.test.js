@@ -150,9 +150,9 @@ describe('Async initial load no-flash guards', () => {
     // Pending initial load: must NOT flash empty cert UI, unconfigured prompt, status pill, or count "(0)"
     expect(wrapper.find('[data-testid="domains-certs-loading"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="manage-dns-providers-btn"]').exists()).toBe(false);
-    expect(wrapper.text()).not.toContain('CF 凭据已就绪');
-    expect(wrapper.text()).not.toContain('CF 凭据未配置');
-    expect(wrapper.text()).not.toContain('尚未配置 Cloudflare API 凭据');
+    expect(wrapper.text()).not.toContain('DNS 凭据已就绪');
+    expect(wrapper.text()).not.toContain('DNS 凭据未配置');
+    expect(wrapper.text()).not.toContain('尚未配置 DNS API 凭据');
     expect(wrapper.text()).not.toContain('暂无 TLS 证书');
     expect(wrapper.text()).not.toContain('TLS 证书 (0)');
 
@@ -162,7 +162,7 @@ describe('Async initial load no-flash guards', () => {
     await flushPromises();
 
     expect(wrapper.find('[data-testid="domains-certs-loading"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="manage-dns-providers-btn"]').text()).toContain('CF 凭据');
+    expect(wrapper.find('[data-testid="manage-dns-providers-btn"]').text()).toContain('DNS 凭据');
     expect(wrapper.text()).toContain('TLS 证书 (0)');
     expect(wrapper.text()).toContain('暂无 TLS 证书');
 
@@ -171,9 +171,9 @@ describe('Async initial load no-flash guards', () => {
     await dnsTab.trigger('mousedown', { button: 0, ctrlKey: false });
     await dnsTab.trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('尚未配置 Cloudflare API 凭据');
-    expect(wrapper.text()).toContain('添加 Cloudflare 凭据');
-    expect(wrapper.text()).not.toContain('前往设置配置 CF 凭据');
+    expect(wrapper.text()).toContain('尚未配置 DNS API 凭据');
+    expect(wrapper.text()).toContain('添加 DNS 凭据');
+    expect(wrapper.text()).not.toContain('前往设置配置 DNS 凭据');
 
     // Refresh with configured token while zones fetch is still pending
     const config2 = createDeferred();
@@ -200,14 +200,14 @@ describe('Async initial load no-flash guards', () => {
     await flushPromises();
 
     // Zones still pending: table must show loading instead of "当前域名下暂无" and no CF status badge
-    expect(wrapper.find('[data-testid="manage-dns-providers-btn"]').text()).toContain('CF 凭据 (1)');
-    expect(wrapper.text()).not.toContain('CF 凭据已就绪');
-    expect(wrapper.text()).toContain('正在拉取 Cloudflare DNS 记录');
+    expect(wrapper.find('[data-testid="manage-dns-providers-btn"]').text()).toContain('DNS 凭据 (1)');
+    expect(wrapper.text()).not.toContain('DNS 凭据已就绪');
+    expect(wrapper.text()).toContain('正在拉取 DNS 记录');
     expect(wrapper.text()).not.toContain('当前域名下暂无 A / AAAA / CNAME / TXT 记录');
 
     zonesDeferred.resolve({ success: true, zones: [{ id: 'z1', name: 'example.com', status: 'active' }] });
     await flushPromises();
-    expect(wrapper.text()).toContain('正在拉取 Cloudflare DNS 记录');
+    expect(wrapper.text()).toContain('正在拉取 DNS 记录');
     expect(wrapper.text()).not.toContain('当前域名下暂无');
 
     dnsDeferred.resolve({ success: true, records: [] });
