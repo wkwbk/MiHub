@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from '@/i18n/index.js';
 import { getDashboardHealthItems } from '@/utils/dashboard-health.js';
-import DiagnosticsModal from '@/components/agents/modals/DiagnosticsModal.vue';
 import RealityScannerModal from '@/components/agents/modals/RealityScannerModal.vue';
 import TelegramBotCard from '@/components/settings/sections/ServiceSettings/TelegramBotCard.vue';
 
@@ -62,89 +61,6 @@ describe('Stage 3 Ops Monitoring & User Control Suite', () => {
     expect(ids).toContain('agent-core-errors');
     expect(ids).toContain('agent-expiring-certs');
     expect(ids).toContain('backup-errors');
-  });
-
-  it('DiagnosticsModal maps loaded agent node shareLinks to real agent node IDs when probing', async () => {
-    requestMock.mockResolvedValue({
-      success: true,
-      probeCore: 'sing-box',
-      results: [{ id: 'agent:ib-1:c-1', url: 'vless://uuid@1.2.3.4:443#n1', ok: true, latencyMs: 42 }],
-    });
-
-    const i18n = createI18n({ initialLocale: 'zh-CN' });
-    const wrapper = mount(DiagnosticsModal, {
-      attachTo: document.body,
-      props: {
-        show: true,
-        inbounds: [
-          {
-            id: 'ib-1',
-            workerId: 'wk-1',
-            tag: 'vless-443',
-            protocol: 'vless',
-            port: 443,
-            listen: '0.0.0.0',
-            enable: true,
-            clients: [
-              {
-                id: 'c-1',
-                email: 'alice',
-                enable: true,
-                expiryTime: 0,
-                totalGB: 0,
-                up: 0,
-                down: 0,
-                shareLink: 'vless://uuid@1.2.3.4:443#n1',
-              },
-            ],
-            streamSettings: { network: 'tcp', security: 'none' },
-          },
-          {
-            id: 'ib-wg',
-            workerId: 'wk-1',
-            tag: 'wg-51820',
-            protocol: 'wireguard',
-            port: 51820,
-            listen: '0.0.0.0',
-            enabled: true,
-            clients: [],
-            shareLink: 'wireguard://priv@1.2.3.4:51820#wg1',
-            streamSettings: { network: 'udp', security: 'none' },
-          },
-        ],
-      },
-      global: {
-        plugins: [i18n],
-        stubs: {
-          Dialog: PassThroughStub,
-          DialogContent: PassThroughStub,
-          DialogHeader: PassThroughStub,
-          DialogTitle: PassThroughStub,
-          DialogFooter: PassThroughStub,
-          Teleport: true,
-        },
-      },
-    });
-    await flushPromises();
-
-    const loadBtn = wrapper.findAll('button').find((b) => b.text().includes('载入'));
-    expect(loadBtn).toBeTruthy();
-    await loadBtn.trigger('click');
-    await flushPromises();
-
-    const probeBtn = wrapper.findAll('button').find((b) => b.text().includes('开始探测'));
-    expect(probeBtn).toBeTruthy();
-    await probeBtn.trigger('click');
-    await flushPromises();
-
-    expect(requestMock).toHaveBeenCalledTimes(1);
-    const [, opts] = requestMock.mock.calls[0];
-    const body = JSON.parse(opts.body);
-    expect(body.targets).toEqual([
-      { id: 'probe:ib-1:c-1', url: 'vless://uuid@1.2.3.4:443#n1' },
-      { id: 'probe:ib-wg', url: 'wireguard://priv@1.2.3.4:51820#wg1' },
-    ]);
-    wrapper.unmount();
   });
 
   it('RealityScannerModal forwards workerId and displays execution source badge', async () => {

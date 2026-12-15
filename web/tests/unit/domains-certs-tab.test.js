@@ -775,7 +775,6 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
           RoutingProfileEditorModal: true,
           BalancerEditorModal: true,
           CoreManagerModal: true,
-          DiagnosticsModal: true,
           OnboardHostModal: true,
           WorkerLogsModal: true,
           MasterOpsModals: true,

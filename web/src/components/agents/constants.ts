@@ -16,12 +16,6 @@ const SS_METHODS = [
 const FINGERPRINTS = ['chrome', 'firefox', 'safari', 'ios', 'android', 'edge', 'random'];
 const XHTTP_MODES = ['auto', 'packet-up', 'stream-up', 'stream-one'] as const;
 
-export const PROBE_MODE_OPTIONS = [
-  { value: 'latency', label: '仅真实延迟 (URLTest)' },
-  { value: 'geo', label: '延迟 + 落地 IP / 国家' },
-  { value: 'speed', label: '延迟 + 落地 + 下载测速' },
-];
-
 export const OUTBOUND_PROTOCOL_OPTIONS = [
   { value: 'socks', label: 'SOCKS5 代理出站' },
   { value: 'wireguard', label: 'WireGuard / WARP' },

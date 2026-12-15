@@ -277,7 +277,6 @@ describe('Async initial load no-flash guards', () => {
         GlobalOutboundModal: true,
         RoutingProfileEditorModal: true,
         BalancerEditorModal: true,
-        DiagnosticsModal: true,
         OnboardHostModal: true,
         WorkerLogsModal: true,
         MasterOpsModals: true,

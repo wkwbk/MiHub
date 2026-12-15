@@ -228,7 +228,6 @@ function mountAgentHub() {
         RoutingProfileEditorModal: true,
         BalancerEditorModal: true,
         CoreManagerModal: true,
-        DiagnosticsModal: true,
         OnboardHostModal: true,
         WorkerLogsModal: true,
         MasterOpsModals: true,

@@ -257,27 +257,26 @@ describe('Agent Hub settings migration into Settings', () => {
     expect(mockShowToast).toHaveBeenCalledWith('已开始下载 SQLite 全库热备份', 'success');
   });
 
-  it('keeps AgentHubView top bar compact with domain/certs as a standalone tab & diagnostics tucked into dropdown', async () => {
+  it('keeps AgentHubView top bar compact with domain/certs as a standalone tab & core manager inside Master popover', async () => {
     const { readFile } = await import('node:fs/promises');
     const source = await readFile('src/views/AgentHubView.vue', 'utf8');
 
     expect(source).not.toContain('NotifySettingsModal');
     expect(source).not.toContain('exportMasterState');
     expect(source).not.toContain('告警通知设置');
+    expect(source).not.toContain('DiagnosticsModal');
+    expect(source).not.toContain("t('agents.hub.diagnostics')");
+    expect(source).not.toContain('MoreActionsMenu');
     expect(source).toContain("id: 'domains'");
     expect(source).toContain("t('agents.hub.domainCerts')");
+    expect(source).toContain('<TooltipContent side="bottom"');
+    expect(source).toContain('<TooltipContent align="end" side="bottom"');
 
-    const dropdownBlocks = Array.from(
-      source.matchAll(/<(?:DropdownMenuContent|MoreActionsMenu)[\s\S]*?<\/(?:DropdownMenuContent|MoreActionsMenu)>/g),
-    )
-      .map((m) => m[0])
-      .join('\n');
+    const popoverBlock = source.match(/<PopoverContent[\s\S]*?<\/PopoverContent>/)?.[0] || '';
     const zhI18n = createI18n({ initialLocale: 'zh-CN' });
-    expect(dropdownBlocks).not.toContain("t('agents.hub.domainCerts')");
-    expect(dropdownBlocks).toContain("t('agents.hub.diagnostics')");
-    expect(dropdownBlocks).toContain("t('agents.hub.coreManager')");
+    expect(popoverBlock).toContain('data-testid="agent-hub-core-manager-btn"');
+    expect(popoverBlock).toContain("t('agents.hub.coreManager')");
     expect(zhI18n.t('agents.hub.domainCerts')).toBe('域名与证书');
-    expect(zhI18n.t('agents.hub.diagnostics')).toBe('高级诊断');
     expect(zhI18n.t('agents.hub.coreManager')).toBe('探测内核管理');
   });
 });

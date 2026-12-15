@@ -126,7 +126,6 @@ describe('mobile responsive layout regressions', () => {
       agentHubView,
       tabs,
       tabsList,
-      diagnosticsModal,
       routingModal,
       customPage,
       portalCustomPage,
@@ -137,7 +136,6 @@ describe('mobile responsive layout regressions', () => {
       readFile('src/views/AgentHubView.vue', 'utf8'),
       readFile('src/components/ui/tabs/Tabs.vue', 'utf8'),
       readFile('src/components/ui/tabs/TabsList.vue', 'utf8'),
-      readFile('src/components/agents/modals/DiagnosticsModal.vue', 'utf8'),
       readFile('src/components/agents/modals/RoutingProfileEditorModal.vue', 'utf8'),
       readFile('src/components/settings/sections/CustomPageSettings.vue', 'utf8'),
       readFile('src/components/settings/sections/PortalCustomPageSettings.vue', 'utf8'),
@@ -150,7 +148,6 @@ describe('mobile responsive layout regressions', () => {
     expect(agentHubView).toContain('flex flex-nowrap justify-start');
     expect(tabs).toContain('min-w-0 max-w-full');
     expect(tabsList).toContain('max-w-full overflow-x-auto no-scrollbar');
-    expect(diagnosticsModal).toContain('w-full sm:w-48');
     expect(routingModal).toContain('max-h-64 overflow-auto');
     expect(customPage).toContain('CustomPageEditorSection');
     expect(portalCustomPage).toContain('CustomPageEditorSection');

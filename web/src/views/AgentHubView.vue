@@ -3,7 +3,6 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch, typ
 import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 import {
-  Activity,
   ArrowLeft,
   Check,
   ChevronDown,
@@ -32,7 +31,6 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip/index.js';
-import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import HostSidebar from '@/components/agents/HostSidebar.vue';
@@ -75,7 +73,6 @@ const loadGlobalOutboundModal = () => import('@/components/agents/modals/GlobalO
 const loadRoutingProfileEditorModal = () => import('@/components/agents/modals/RoutingProfileEditorModal.vue');
 const loadBalancerEditorModal = () => import('@/components/agents/modals/BalancerEditorModal.vue');
 const loadCoreManagerModal = () => import('@/components/agents/modals/CoreManagerModal.vue');
-const loadDiagnosticsModal = () => import('@/components/agents/modals/DiagnosticsModal.vue');
 const loadOnboardHostModal = () => import('@/components/agents/modals/OnboardHostModal.vue');
 const loadHostTagsModal = () => import('@/components/agents/modals/HostTagsModal.vue');
 const loadWorkerLogsModal = () => import('@/components/agents/modals/WorkerLogsModal.vue');
@@ -96,7 +93,6 @@ const GlobalOutboundModal = defineAsyncComponent(loadGlobalOutboundModal);
 const RoutingProfileEditorModal = defineAsyncComponent(loadRoutingProfileEditorModal);
 const BalancerEditorModal = defineAsyncComponent(loadBalancerEditorModal);
 const CoreManagerModal = defineAsyncComponent(loadCoreManagerModal);
-const DiagnosticsModal = defineAsyncComponent(loadDiagnosticsModal);
 const OnboardHostModal = defineAsyncComponent(loadOnboardHostModal);
 const HostTagsModal = defineAsyncComponent(loadHostTagsModal);
 const WorkerLogsModal = defineAsyncComponent(loadWorkerLogsModal);
@@ -202,8 +198,8 @@ const mainTabs = computed<Array<{ id: AgentMainTab; label: string; icon: Compone
 ]);
 
 // Modals & control state
+const masterPopoverOpen = ref(false);
 const coreManagerModalOpen = ref(false);
-const diagnosticsModalOpen = ref(false);
 const onboardModalOpen = ref(false);
 const editingDialWorker = ref<WorkerInfo | null>(null);
 const hostTagsModalOpen = ref(false);
@@ -269,7 +265,6 @@ const lazyModals = useLazyModals({
   routingProfile: routingProfileModalOpen,
   balancer: balancerModalOpen,
   coreManager: coreManagerModalOpen,
-  diagnostics: diagnosticsModalOpen,
   onboard: onboardModalOpen,
   hostTags: hostTagsModalOpen,
   workerLogs: () => logsModalOpen.value || upgradeModalOpen.value,
@@ -289,7 +284,6 @@ let bootAbortController: AbortController | null = null;
 const anyModalOpen = computed(
   () =>
     coreManagerModalOpen.value ||
-    diagnosticsModalOpen.value ||
     onboardModalOpen.value ||
     hostTagsModalOpen.value ||
     inboundModalOpen.value ||
@@ -717,7 +711,6 @@ function scheduleModalPrefetchIfMounted() {
     loadRoutingProfileEditorModal,
     loadBalancerEditorModal,
     loadCoreManagerModal,
-    loadDiagnosticsModal,
     loadMasterOpsModals,
     loadDeleteWorkerModal,
     loadInboundListTab,
@@ -727,6 +720,11 @@ function scheduleModalPrefetchIfMounted() {
     loadDomainsCertsTab,
     loadNetDiagModal,
   ]);
+}
+
+function openCoreManagerFromMasterPopover() {
+  masterPopoverOpen.value = false;
+  coreManagerModalOpen.value = true;
 }
 
 function handleCoreManagerChanged() {
@@ -985,7 +983,7 @@ onUnmounted(() => {
           />
         </div>
 
-        <!-- Right Zone: Compact Master Status Popover + Live WebSocket Push + More Actions -->
+        <!-- Right Zone: Compact Master Status Popover + Live WebSocket Push + Refresh -->
         <template #actions>
           <!-- Master Status Pill -->
           <span
@@ -996,7 +994,7 @@ onUnmounted(() => {
             <Loader2 class="h-3 w-3 animate-spin shrink-0" />
             {{ t('agents.hub.connectingMaster') }}
           </span>
-          <Popover v-else>
+          <Popover v-else v-model:open="masterPopoverOpen">
             <PopoverTrigger as-child>
               <button
                 :class="
@@ -1054,84 +1052,76 @@ onUnmounted(() => {
                   </span>
                 </div>
               </div>
+              <div class="border-t border-line pt-2">
+                <button
+                  class="inline-flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-line bg-inset/60 px-2.5 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                  data-testid="agent-hub-core-manager-btn"
+                  type="button"
+                  @click="openCoreManagerFromMasterPopover"
+                >
+                  <Cpu class="h-3.5 w-3.5 shrink-0" />
+                  <span>{{ t('agents.hub.coreManager') }}</span>
+                </button>
+              </div>
             </PopoverContent>
           </Popover>
 
-          <!-- Combined Live WebSocket Push + Refresh Pill & Secondary Ops -->
-          <div class="flex items-center gap-2 shrink-0">
-            <div class="inline-flex h-7 items-center rounded-md border border-line bg-surface/80 p-0.5 gap-0.5">
-              <Tooltip>
-                <TooltipTrigger as-child>
-                  <button
-                    :class="liveEnabled ? 'text-fg' : 'text-fg-muted'"
-                    class="inline-flex h-full items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors hover:bg-hover cursor-pointer"
-                    data-testid="agent-hub-live-toggle"
-                    type="button"
-                    @click="liveEnabled = !liveEnabled"
-                  >
-                    <span
-                      :class="
-                        streamIndicator === 'healthy'
-                          ? 'bg-emerald-500 animate-pulse'
-                          : streamIndicator === 'degraded'
-                            ? 'bg-amber-500 animate-pulse'
-                            : 'bg-fg-subtle'
-                      "
-                      class="h-1.5 w-1.5 rounded-full shrink-0"
-                      data-testid="agent-hub-stream-dot"
-                    />
-                    <span>
-                      {{ liveEnabled ? t('agents.hub.liveConnected') : t('agents.hub.livePaused') }}
-                    </span>
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {{
-                    !liveEnabled
-                      ? t('agents.hub.livePausedTip')
-                      : !isPageVisible
-                        ? t('agents.hub.liveBgPausedTip')
-                        : streamStatus === 'reconnecting'
-                          ? t('agents.hub.liveReconnectingTip')
-                          : streamIndicator === 'degraded'
-                            ? t('agents.hub.liveConnectingTip')
-                            : t('agents.hub.liveConnectedTip')
-                  }}
-                </TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger as-child>
-                  <button
-                    :aria-label="t('agents.hub.refreshNow')"
-                    :disabled="loadingData || manualRefreshing"
-                    class="inline-flex h-full items-center justify-center rounded-sm px-1.5 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
-                    type="button"
-                    @click="handleManualRefresh"
-                  >
-                    <RefreshCw :class="manualRefreshing ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>{{ t('agents.hub.refreshNow') }}</TooltipContent>
-              </Tooltip>
-            </div>
-
-            <!-- Secondary Ops Dropdown -->
-            <MoreActionsMenu
-              :aria-label="t('agents.hub.moreActions')"
-              menu-width-class="w-40"
-              trigger-class="h-7 w-7 border-line bg-surface/80 cursor-pointer"
-            >
-              <template #menu>
-                <DropdownMenuItem @select="diagnosticsModalOpen = true">
-                  <Activity />
-                  {{ t('agents.hub.diagnostics') }}
-                </DropdownMenuItem>
-                <DropdownMenuItem @select="coreManagerModalOpen = true">
-                  <Cpu />
-                  {{ t('agents.hub.coreManager') }}
-                </DropdownMenuItem>
-              </template>
-            </MoreActionsMenu>
+          <!-- Combined Live WebSocket Push + Refresh Pill -->
+          <div class="inline-flex h-7 items-center rounded-md border border-line bg-surface/80 p-0.5 gap-0.5 shrink-0">
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <button
+                  :class="liveEnabled ? 'text-fg' : 'text-fg-muted'"
+                  class="inline-flex h-full items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors hover:bg-hover cursor-pointer"
+                  data-testid="agent-hub-live-toggle"
+                  type="button"
+                  @click="liveEnabled = !liveEnabled"
+                >
+                  <span
+                    :class="
+                      streamIndicator === 'healthy'
+                        ? 'bg-emerald-500 animate-pulse'
+                        : streamIndicator === 'degraded'
+                          ? 'bg-amber-500 animate-pulse'
+                          : 'bg-fg-subtle'
+                    "
+                    class="h-1.5 w-1.5 rounded-full shrink-0"
+                    data-testid="agent-hub-stream-dot"
+                  />
+                  <span>
+                    {{ liveEnabled ? t('agents.hub.liveConnected') : t('agents.hub.livePaused') }}
+                  </span>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {{
+                  !liveEnabled
+                    ? t('agents.hub.livePausedTip')
+                    : !isPageVisible
+                      ? t('agents.hub.liveBgPausedTip')
+                      : streamStatus === 'reconnecting'
+                        ? t('agents.hub.liveReconnectingTip')
+                        : streamIndicator === 'degraded'
+                          ? t('agents.hub.liveConnectingTip')
+                          : t('agents.hub.liveConnectedTip')
+                }}
+              </TooltipContent>
+            </Tooltip>
+            <span aria-hidden="true" class="h-3.5 w-px bg-line/70" />
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <button
+                  :aria-label="t('agents.hub.refreshNow')"
+                  :disabled="loadingData || manualRefreshing"
+                  class="inline-flex h-full items-center justify-center rounded-sm px-1.5 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                  type="button"
+                  @click="handleManualRefresh"
+                >
+                  <RefreshCw :class="manualRefreshing ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent align="end" side="bottom">{{ t('agents.hub.refreshNow') }}</TooltipContent>
+            </Tooltip>
           </div>
         </template>
       </WorkspaceTopBar>
@@ -1421,17 +1411,6 @@ onUnmounted(() => {
       v-model:show="coreManagerModalOpen"
       @changed="handleCoreManagerChanged"
       @flash="setFlash"
-    />
-    <DiagnosticsModal
-      v-if="lazyModals.diagnostics"
-      v-model:show="diagnosticsModalOpen"
-      :default-probe-core="probeCoreSummary"
-      :inbounds="inbounds"
-      @flash="setFlash"
-      @open-core-manager="
-        diagnosticsModalOpen = false;
-        coreManagerModalOpen = true;
-      "
     />
     <OnboardHostModal
       v-if="lazyModals.onboard"

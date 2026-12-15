@@ -11,7 +11,7 @@ defineOptions({
 
 const props = withDefaults(defineProps<TooltipContentProps & { class?: HTMLAttributes['class'] }>(), {
   sideOffset: 6,
-  collisionPadding: 8,
+  collisionPadding: () => ({ top: 64, right: 12, bottom: 12, left: 12 }),
 });
 
 const emits = defineEmits<TooltipContentEmits>();
