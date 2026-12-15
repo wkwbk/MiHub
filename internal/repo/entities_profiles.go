@@ -209,6 +209,9 @@ func (r *DataRepo) DeleteProfilesByIDsInTx(txCtx context.Context, tx *sql.Tx, pr
 		if _, err := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM profile_shares WHERE profile_id IN (%s)`, ph), args...); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM profile_members WHERE profile_id IN (%s)`, ph), args...); err != nil {
+			return err
+		}
 	}
 	if clearNodeCache {
 		for _, chunk := range chunkStrings(cacheKeys, defaultSQLInChunkSize) {

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { useVirtualList } from '@/composables/useVirtualList.js';
-import { Copy, Layers, Pencil, Plus, RotateCcw, Search, Sparkles, Trash2 } from '@lucide/vue';
+import { ArrowUpRight, Copy, Layers, Pencil, Plus, RotateCcw, Search, Sparkles, Tag, Trash2 } from '@lucide/vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import {
   batchAgentInbounds,
@@ -11,10 +11,11 @@ import {
   toggleAgentInbound,
 } from '@/lib/agent-api.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
-import { INBOUND_PROTOCOL_OPTIONS, isClientExpired } from './constants.js';
+import { INBOUND_PROTOCOL_OPTIONS } from './constants.js';
 import {
   coreCatalog,
   formatCoreDisplayName,
@@ -34,7 +35,7 @@ const emit = defineEmits<{
   'deploy-template': [];
   edit: [ib: InboundSpec];
   clone: [ib: InboundSpec];
-  'view-users': [inboundId: string];
+  'open-profile': [profileId: string];
   'update:filter-worker-id': [workerId: string];
   refresh: [];
   flash: [message: string, isError?: boolean];
@@ -103,8 +104,9 @@ const filteredInbounds = computed(() => {
     if (coreId && effectiveCoreId(ib) !== coreId) return false;
     if (proto && ib.protocol.toLowerCase() !== proto) return false;
     if (q) {
+      const tagStr = Array.isArray(ib.tags) ? ib.tags.join(' ') : '';
       const hay =
-        `${ib.remark} ${ib.tag} ${ib.port} ${effectiveCoreId(ib)} ${workerNameById(ib.workerId)}`.toLowerCase();
+        `${ib.remark} ${ib.tag} ${tagStr} ${ib.port} ${effectiveCoreId(ib)} ${workerNameById(ib.workerId)}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -269,10 +271,6 @@ function formatTransportSummary(ib: InboundSpec): string {
   const network = (ib.streamSettings?.network || 'tcp').toUpperCase();
   const security = (ib.streamSettings?.security || 'none').toUpperCase();
   return `${network} · ${security}`;
-}
-
-function activeClientCount(ib: InboundSpec): number {
-  return (ib.clients || []).filter((c) => c.enable && !isClientExpired(c)).length;
 }
 
 async function toggleInboundEnable(ib: InboundSpec) {
@@ -532,7 +530,7 @@ async function deleteInbound(id: string) {
               <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colHost') }}</th>
               <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colProtocol') }}</th>
               <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colPort') }}</th>
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colUsers') }}</th>
+              <th class="py-2.5 px-3 font-medium whitespace-nowrap">关联订阅组</th>
               <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colTraffic') }}</th>
               <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colEnabled') }}</th>
               <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">
@@ -570,6 +568,7 @@ async function deleteInbound(id: string) {
                   </button>
                   <div
                     v-if="
+                      (ib.tags && ib.tags.length > 0) ||
                       ib.sniMux ||
                       (ib.protocol === 'hysteria2' && ib.hysteria2Settings?.portHopping) ||
                       ib.relayTargetWorkerId ||
@@ -578,6 +577,14 @@ async function deleteInbound(id: string) {
                     "
                     class="flex flex-wrap items-center gap-1"
                   >
+                    <span
+                      v-for="tag in ib.tags || []"
+                      :key="tag"
+                      class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-indigo-500/25 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[10px]"
+                    >
+                      <Tag class="h-2.5 w-2.5" />
+                      {{ tag }}
+                    </span>
                     <span
                       v-if="ib.sniMux"
                       :title="t('agents.inbounds.sniMuxTip')"
@@ -645,22 +652,45 @@ async function deleteInbound(id: string) {
               </td>
 
               <td class="py-2.5 px-3 whitespace-nowrap">
-                <button
-                  :title="t('agents.inbounds.viewUsersTip')"
-                  class="inline-flex items-center gap-1.5 font-mono text-fg hover:underline"
-                  type="button"
-                  @click="emit('view-users', ib.id)"
-                >
-                  <span>{{ activeClientCount(ib) }}/{{ (ib.clients || []).length }}</span>
+                <div class="inline-flex items-center gap-2">
+                  <Popover v-if="(ib.referencedProfiles || []).length > 0">
+                    <PopoverTrigger as-child>
+                      <button
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[11px] font-medium hover:bg-sky-500/15 transition-colors"
+                        data-testid="inbound-referenced-profiles-trigger"
+                        type="button"
+                      >
+                        <span>被 {{ ib.referencedProfiles?.length }} 个订阅组引用</span>
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" class="w-56 p-2">
+                      <div class="text-[11px] font-medium text-fg-muted px-1.5 pb-1.5 border-b border-line">
+                        引用此入站的订阅组
+                      </div>
+                      <div class="mt-1 space-y-0.5 max-h-48 overflow-y-auto">
+                        <button
+                          v-for="refProfile in ib.referencedProfiles"
+                          :key="refProfile.id"
+                          class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded text-left text-xs text-fg hover:bg-hover transition-colors"
+                          type="button"
+                          @click="emit('open-profile', refProfile.id)"
+                        >
+                          <span class="truncate">{{ refProfile.name }}</span>
+                          <ArrowUpRight class="h-3.5 w-3.5 text-fg-muted shrink-0" />
+                        </button>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                  <span v-else class="text-[11px] text-fg-subtle">未引用</span>
                   <span
                     v-if="(ib.onlineCount || 0) > 0"
                     :title="t('agents.inbounds.onlineCountTip')"
-                    class="inline-flex items-center gap-1 text-[11px] text-status-success"
+                    class="inline-flex items-center gap-1 text-[11px] text-status-success font-mono"
                   >
                     <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                     {{ ib.onlineCount }}
                   </span>
-                </button>
+                </div>
               </td>
 
               <td class="py-2.5 px-3 whitespace-nowrap font-mono text-[11px] tabular-nums">

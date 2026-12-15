@@ -67,7 +67,7 @@ func RenderSingboxConfigFullAt(
 			users := make([]map[string]any, 0, len(active))
 			for _, c := range active {
 				users = append(users, map[string]any{
-					"name":     c.Email,
+					"name":     c.EffectiveTelemetryKey(),
 					"password": c.Password,
 				})
 			}
@@ -104,7 +104,7 @@ func RenderSingboxConfigFullAt(
 			users := make([]map[string]any, 0, len(active))
 			for _, c := range active {
 				users = append(users, map[string]any{
-					"name":     c.Email,
+					"name":     c.EffectiveTelemetryKey(),
 					"uuid":     c.UUID,
 					"password": c.Password,
 				})
@@ -134,7 +134,7 @@ func RenderSingboxConfigFullAt(
 			users := make([]map[string]any, 0, len(active))
 			for _, c := range active {
 				users = append(users, map[string]any{
-					"name":     c.Email,
+					"name":     c.EffectiveTelemetryKey(),
 					"password": c.Password,
 				})
 			}
@@ -155,7 +155,7 @@ func RenderSingboxConfigFullAt(
 			users := make([]map[string]any, 0, len(active))
 			for _, c := range active {
 				u := map[string]any{
-					"name": c.Email,
+					"name": c.EffectiveTelemetryKey(),
 					"uuid": c.UUID,
 				}
 				if allowFlow && strings.TrimSpace(c.Flow) != "" {
@@ -184,7 +184,7 @@ func RenderSingboxConfigFullAt(
 			users := make([]map[string]any, 0, len(active))
 			for _, c := range active {
 				users = append(users, map[string]any{
-					"name":    c.Email,
+					"name":    c.EffectiveTelemetryKey(),
 					"uuid":    c.UUID,
 					"alterId": 0,
 				})
@@ -210,7 +210,7 @@ func RenderSingboxConfigFullAt(
 			users := make([]map[string]any, 0, len(active))
 			for _, c := range active {
 				users = append(users, map[string]any{
-					"name":     c.Email,
+					"name":     c.EffectiveTelemetryKey(),
 					"password": c.Password,
 				})
 			}
@@ -252,7 +252,7 @@ func RenderSingboxConfigFullAt(
 			users := make([]map[string]any, 0, len(active))
 			for _, c := range active {
 				users = append(users, map[string]any{
-					"name":     c.Email,
+					"name":     c.EffectiveTelemetryKey(),
 					"password": c.Password,
 				})
 			}
@@ -316,7 +316,7 @@ func RenderSingboxConfigFullAt(
 			users := make([]map[string]any, 0, len(active))
 			for _, c := range active {
 				users = append(users, map[string]any{
-					"username": c.Email,
+					"username": c.EffectiveTelemetryKey(),
 					"password": c.Password,
 				})
 			}
@@ -366,7 +366,7 @@ func RenderSingboxConfigFullAt(
 				users := make([]map[string]any, 0, len(active))
 				for _, c := range active {
 					users = append(users, map[string]any{
-						"name":     c.Email,
+						"name":     c.EffectiveTelemetryKey(),
 						"password": c.Password,
 					})
 				}
@@ -410,7 +410,7 @@ func RenderSingboxConfigFullAt(
 				users := make([]map[string]any, 0, len(active))
 				for _, c := range active {
 					users = append(users, map[string]any{
-						"name":    c.Email,
+						"name":    c.EffectiveTelemetryKey(),
 						"userkey": c.Password,
 					})
 				}
@@ -544,7 +544,7 @@ func RenderSingboxConfigFullAt(
 			users := make([]map[string]any, 0, len(active))
 			for _, c := range active {
 				users = append(users, map[string]any{
-					"username": c.Email,
+					"username": c.EffectiveTelemetryKey(),
 					"password": c.Password,
 				})
 			}

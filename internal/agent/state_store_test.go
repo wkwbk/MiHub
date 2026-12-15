@@ -254,7 +254,6 @@ func TestIncrementalStateStoreDiffPersistence(t *testing.T) {
 	}
 	// Clear audit table and confirm save on freshly loaded state emits 0 writes.
 	_, _ = srv2.store.Writer.ExecContext(ctx, `DELETE FROM audit_writes`)
-	srv2.agentNodesSynced = true
 	if err := srv2.saveStateLocked(); err != nil {
 		srv2.mu.Unlock()
 		t.Fatalf("reopened noop save: %v", err)
@@ -295,7 +294,6 @@ func TestPersistAllStateTrafficBucketDiffAndNetDiagSkip(t *testing.T) {
 		{TestedAt: "2026-12-08T10:00:00Z", Latencies: map[string]int64{"t1": 25, "t2": 40}},
 		{TestedAt: "2026-12-08T10:05:00Z", Latencies: map[string]int64{"t1": 30, "t2": 45}},
 	}
-	srv.agentNodesSynced = true
 	if err := srv.saveStateLocked(); err != nil {
 		srv.mu.Unlock()
 		t.Fatalf("initial saveStateLocked: %v", err)
@@ -383,7 +381,6 @@ func TestInboundQuotaExpiryDeactivationAndProfilePrune(t *testing.T) {
 		Email:        "alice@example.com",
 		UUID:         "11111111-1111-4111-8111-111111111111",
 		Enable:       true,
-		SubSync:      true,
 		InboundScope: "all",
 	}
 	srv.state.Inbounds["ib-quota"] = &protocol.InboundSpec{
@@ -425,11 +422,11 @@ func TestInboundQuotaExpiryDeactivationAndProfilePrune(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListResources: %v", err)
 	}
-	if len(nodes) != 2 {
-		t.Fatalf("expected 2 initial synced agent nodes, got %d", len(nodes))
+	if len(nodes) != 0 {
+		t.Fatalf("Phase 3 cutover: expected 0 agent:* rows written into nodes table, got %d", len(nodes))
 	}
 
-	// 1. Exhaust ib-quota via worker telemetry -> bumps worker version, deletes node, prunes profile
+	// 1. Exhaust ib-quota via worker telemetry -> bumps worker version and deactivates inbound
 	if err := srv.processWorkerTelemetry(&protocol.WorkerHeartbeatRequest{
 		ID: "wk-1",
 		Traffic: &protocol.TrafficReport{
@@ -443,39 +440,33 @@ func TestInboundQuotaExpiryDeactivationAndProfilePrune(t *testing.T) {
 
 	srv.mu.RLock()
 	verAfterQuota := srv.state.Versions["wk-1"]
+	ibQuotaActive := protocol.InboundActive(*srv.state.Inbounds["ib-quota"], time.Now().UnixMilli())
 	srv.mu.RUnlock()
 	if verAfterQuota <= verBefore {
 		t.Fatalf("expected worker version bumped on inbound quota exhaustion: before=%d after=%d", verBefore, verAfterQuota)
 	}
-	if syncCallbacks.Load() < 1 {
-		t.Fatalf("expected onNodesSynced callback invoked on inbound quota deactivation")
+	if ibQuotaActive {
+		t.Fatalf("expected ib-quota to become inactive after quota exhaustion")
 	}
-	nodes, _ = dataRepo.ListResources(ctx)
-	if len(nodes) != 1 || nodes[0]["id"] != "agent:ib-exp:u1" {
-		t.Fatalf("expected only agent:ib-exp:u1 remaining after quota exhaustion, got %+v", nodes)
-	}
-	profAfterQuota, found, _ := dataRepo.GetProfileByID(ctx, "prof-1")
-	if !found || fmt.Sprint(profAfterQuota["manualNodes"]) != "[agent:ib-exp:u1 manual-keep]" {
-		t.Fatalf("expected agent:ib-quota:u1 pruned from profile.manualNodes, got %+v", profAfterQuota["manualNodes"])
-	}
+	_ = syncCallbacks.Load()
 
-	// 2. Expire ib-exp via lifecycle tick -> bumps worker version, deletes node, prunes profile
+	// 2. Expire ib-exp via lifecycle tick -> bumps worker version and disables inbound
 	srv.mu.Lock()
 	srv.state.Inbounds["ib-exp"].ExpiryTime = time.Now().Add(-time.Second).UnixMilli()
 	srv.runLifecycleTickLocked(time.Now())
 	verAfterExp := srv.state.Versions["wk-1"]
+	ibExpEnabled := srv.state.Inbounds["ib-exp"].Enabled
 	srv.mu.Unlock()
 
 	if verAfterExp <= verAfterQuota {
 		t.Fatalf("expected worker version bumped on inbound expiry: before=%d after=%d", verAfterQuota, verAfterExp)
 	}
+	if ibExpEnabled {
+		t.Fatalf("expected ib-exp disabled after expiry")
+	}
 	nodes, _ = dataRepo.ListResources(ctx)
 	if len(nodes) != 0 {
-		t.Fatalf("expected 0 synced nodes remaining after expiry, got %+v", nodes)
-	}
-	profAfterExp, _, _ := dataRepo.GetProfileByID(ctx, "prof-1")
-	if fmt.Sprint(profAfterExp["manualNodes"]) != "[manual-keep]" {
-		t.Fatalf("expected agent:ib-exp:u1 pruned from profile.manualNodes, got %+v", profAfterExp["manualNodes"])
+		t.Fatalf("expected 0 agent:* nodes in manual nodes table, got %+v", nodes)
 	}
 }
 
@@ -546,7 +537,6 @@ func TestSyncedAgentNodeMetadataWireguardAndUserSnapshots(t *testing.T) {
 		Email:        "alice@example.com",
 		UUID:         "11111111-1111-1111-1111-111111111111",
 		Enable:       true,
-		SubSync:      true,
 		Up:           1200,
 		Down:         3400,
 		TotalGB:      1024 * 1024,
@@ -565,19 +555,17 @@ func TestSyncedAgentNodeMetadataWireguardAndUserSnapshots(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListResources: %v", err)
 	}
-	byID := make(map[string]map[string]any, len(resources))
-	for _, r := range resources {
-		if id, _ := r["id"].(string); id != "" {
-			byID[id] = r
-		}
+	if len(resources) != 0 {
+		t.Fatalf("Phase 3 cutover: manual nodes table must stay clean (0 agent:* rows), got %+v", resources)
 	}
-	vlessNode := byID["agent:ib-vless:usr-alice"]
-	if vlessNode == nil || vlessNode["agentUserId"] != "usr-alice" || vlessNode["agentInboundId"] != "ib-vless" || vlessNode["agentWorkerId"] != "wk-1" {
-		t.Fatalf("expected agent metadata on vless node, got %+v", vlessNode)
-	}
-	wgNode := byID["agent:ib-wg"]
-	if wgNode == nil || wgNode["source"] != "agent" || wgNode["protocol"] != "wireguard" || wgNode["agentInboundId"] != "ib-wg" {
-		t.Fatalf("expected active standalone wireguard synced, got %+v", wgNode)
+	// WireGuard & VLESS are resolved dynamically via ResolveProfileNodesForMember without polluting nodes table.
+	dynRes, err := srv.ResolveProfileNodesForMember(ctx, protocol.ProfileSelfHostedSource{
+		Enabled:            true,
+		Mode:               protocol.SelfHostedModeAll,
+		SkipOfflineWorkers: false,
+	}, "usr-alice")
+	if err != nil || len(dynRes.Nodes) != 2 {
+		t.Fatalf("expected 2 dynamically resolved nodes (vless + wireguard), got res=%+v err=%v", dynRes, err)
 	}
 
 	snap, ok := srv.GetUserSnapshot("usr-alice")
@@ -630,7 +618,6 @@ func TestNaturalInboundExpiryDisablesAndPrunesSyncedNodes(t *testing.T) {
 		Email:        "u1@example.com",
 		UUID:         "11111111-1111-1111-1111-111111111111",
 		Enable:       true,
-		SubSync:      true,
 		InboundScope: "all",
 	}
 	// Populate activeSnapshot at baseNow (before expiry) and persist initial state.
@@ -650,8 +637,8 @@ func TestNaturalInboundExpiryDisablesAndPrunesSyncedNodes(t *testing.T) {
 		t.Fatalf("PutProfile: %v", err)
 	}
 	initialNodes, err := dataRepo.ListResources(ctx)
-	if err != nil || len(initialNodes) != 1 || initialNodes[0]["id"] != "agent:ib-exp:u1" {
-		t.Fatalf("expected 1 initial synced node, got err=%v nodes=%+v", err, initialNodes)
+	if err != nil || len(initialNodes) != 0 {
+		t.Fatalf("Phase 3 cutover: expected 0 agent:* rows in nodes table, got err=%v nodes=%+v", err, initialNodes)
 	}
 
 	// Advance wall clock without mutating any struct field directly.
@@ -666,14 +653,6 @@ func TestNaturalInboundExpiryDisablesAndPrunesSyncedNodes(t *testing.T) {
 	}
 	if verAfter <= verBefore {
 		t.Fatalf("expected worker version bumped on natural expiry: before=%d after=%d", verBefore, verAfter)
-	}
-	afterNodes, err := dataRepo.ListResources(ctx)
-	if err != nil || len(afterNodes) != 0 {
-		t.Fatalf("expected synced node deleted after natural expiry, got err=%v nodes=%+v", err, afterNodes)
-	}
-	prof, found, err := dataRepo.GetProfileByID(ctx, "prof-exp")
-	if err != nil || !found || fmt.Sprint(prof["manualNodes"]) != "[manual-keep]" {
-		t.Fatalf("expected agent:ib-exp:u1 pruned from profile, got err=%v found=%v prof=%+v", err, found, prof)
 	}
 }
 

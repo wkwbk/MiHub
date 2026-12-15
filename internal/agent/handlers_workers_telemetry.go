@@ -289,13 +289,19 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 	}
 	hasInboundMap := len(req.Traffic.Inbounds) > 0
 	hasUserTraffic := len(req.Traffic.Users) > 0
+	hourKey := now.Format("2006-01-02 15:00")
+	keyIndex := s.buildMemberKeyIndexLocked()
 	var workerDeltaUp, workerDeltaDown int64
 	workerInbounds := make([]*protocol.InboundSpec, 0, len(s.state.Inbounds))
+	inboundByTag := make(map[string]*protocol.InboundSpec)
 	for _, ib := range s.state.Inbounds {
 		if ib == nil || ib.WorkerID != req.ID {
 			continue
 		}
 		workerInbounds = append(workerInbounds, ib)
+		if tag := strings.TrimSpace(ib.Tag); tag != "" {
+			inboundByTag[tag] = ib
+		}
 		wasActive := protocol.InboundActive(*ib, nowMs)
 		if hasInboundMap {
 			if ibDelta, ok := req.Traffic.Inbounds[ib.Tag]; ok && (ibDelta.Up > 0 || ibDelta.Down > 0) {
@@ -308,16 +314,18 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 				}
 			}
 		} else if hasUserTraffic {
-			for _, u := range s.state.Users {
-				if !userMatchesInbound(u, ib) {
+			for rawKey, uDelta := range req.Traffic.Users {
+				if uDelta.Up <= 0 && uDelta.Down <= 0 {
 					continue
 				}
-				if uDelta, ok := req.Traffic.Users[u.Email]; ok && (uDelta.Up > 0 || uDelta.Down > 0) {
-					ib.Up += uDelta.Up
-					ib.Down += uDelta.Down
-					if s.dirtyInbounds != nil {
-						s.dirtyInbounds[ib.ID] = true
-					}
+				u := keyIndex[strings.TrimSpace(rawKey)]
+				if u == nil || !s.userAuthorizedForInboundLocked(u, ib, nowMs) {
+					continue
+				}
+				ib.Up += uDelta.Up
+				ib.Down += uDelta.Down
+				if s.dirtyInbounds != nil {
+					s.dirtyInbounds[ib.ID] = true
 				}
 			}
 		}
@@ -327,31 +335,111 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 		}
 	}
 
+	if s.dirtyMemberTraffic == nil {
+		s.dirtyMemberTraffic = make(map[memberTrafficBucketKey]protocol.TrafficCounter)
+	}
+	addMemberTraffic := func(memberID, inboundID string, up, down int64) {
+		if memberID == "" || (up <= 0 && down <= 0) {
+			return
+		}
+		bk := memberTrafficBucketKey{
+			MemberID:  memberID,
+			WorkerID:  req.ID,
+			InboundID: inboundID,
+			Hour:      hourKey,
+		}
+		cur := s.dirtyMemberTraffic[bk]
+		cur.Up += up
+		cur.Down += down
+		s.dirtyMemberTraffic[bk] = cur
+	}
+
+	// Step A: attribute explicit cross-dimensional UserInbounds (e.g. Sing-box "{telemetryKey}|{inboundTag}").
+	attributedByUser := make(map[string]protocol.TrafficCounter)
+	for rawUIKey, delta := range req.Traffic.UserInbounds {
+		if delta.Up <= 0 && delta.Down <= 0 {
+			continue
+		}
+		sep := strings.LastIndex(rawUIKey, "|")
+		if sep <= 0 {
+			continue
+		}
+		uKey := strings.TrimSpace(rawUIKey[:sep])
+		ibTag := strings.TrimSpace(rawUIKey[sep+1:])
+		u := keyIndex[uKey]
+		if u == nil {
+			continue
+		}
+		ibID := ""
+		if ib := inboundByTag[ibTag]; ib != nil {
+			ibID = ib.ID
+		}
+		addMemberTraffic(u.ID, ibID, delta.Up, delta.Down)
+		cur := attributedByUser[u.ID]
+		cur.Up += delta.Up
+		cur.Down += delta.Down
+		attributedByUser[u.ID] = cur
+	}
+
+	// Step B: aggregate per-user counters via O(1) TelemetryKey/Email lookup.
+	userDeltaByID := make(map[string]protocol.TrafficCounter)
+	if hasUserTraffic {
+		for rawKey, uDelta := range req.Traffic.Users {
+			if uDelta.Up <= 0 && uDelta.Down <= 0 {
+				continue
+			}
+			u := keyIndex[strings.TrimSpace(rawKey)]
+			if u == nil {
+				continue
+			}
+			cur := userDeltaByID[u.ID]
+			cur.Up += uDelta.Up
+			cur.Down += uDelta.Down
+			userDeltaByID[u.ID] = cur
+		}
+	}
+
 	for _, u := range s.state.Users {
 		if u == nil {
 			continue
 		}
-		hasOnWorker := false
+		uDelta := userDeltaByID[u.ID]
+		hasDelta := uDelta.Up > 0 || uDelta.Down > 0
+		matchedWorkerInbounds := make([]*protocol.InboundSpec, 0, len(workerInbounds))
 		for _, ib := range workerInbounds {
-			if userMatchesInbound(u, ib) {
-				hasOnWorker = true
-				break
+			if s.userAuthorizedForInboundLocked(u, ib, nowMs) {
+				matchedWorkerInbounds = append(matchedWorkerInbounds, ib)
 			}
 		}
-		if !hasOnWorker {
+		if !hasDelta && len(matchedWorkerInbounds) == 0 {
 			continue
 		}
-		if hasUserTraffic {
-			if uDelta, ok := req.Traffic.Users[u.Email]; ok && (uDelta.Up > 0 || uDelta.Down > 0) {
-				u.Up += uDelta.Up
-				u.Down += uDelta.Down
-				if !hasInboundMap {
-					workerDeltaUp += uDelta.Up
-					workerDeltaDown += uDelta.Down
+		if hasDelta {
+			u.Up += uDelta.Up
+			u.Down += uDelta.Down
+			if !hasInboundMap {
+				workerDeltaUp += uDelta.Up
+				workerDeltaDown += uDelta.Down
+			}
+			if s.dirtyUsers != nil {
+				s.dirtyUsers[u.ID] = true
+			}
+			// Attribute remaining Xray / legacy worker traffic not already covered by UserInbounds.
+			// When a user matches exactly 1 inbound on this worker, map directly to that inbound_id; otherwise keep worker-level ("").
+			remUp := uDelta.Up - attributedByUser[u.ID].Up
+			remDown := uDelta.Down - attributedByUser[u.ID].Down
+			if remUp < 0 {
+				remUp = 0
+			}
+			if remDown < 0 {
+				remDown = 0
+			}
+			if remUp > 0 || remDown > 0 {
+				mappedInboundID := ""
+				if len(matchedWorkerInbounds) == 1 {
+					mappedInboundID = matchedWorkerInbounds[0].ID
 				}
-				if s.dirtyUsers != nil {
-					s.dirtyUsers[u.ID] = true
-				}
+				addMemberTraffic(u.ID, mappedInboundID, remUp, remDown)
 			}
 		}
 		if u.TotalGB > 0 && u.Enable {
@@ -367,7 +455,7 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 		}
 		quotaExceeded := u.TotalGB > 0 && (u.Up+u.Down) >= u.TotalGB
 		expired := u.ExpiryTime > 0 && u.ExpiryTime <= nowMs
-		if u.Enable && (quotaExceeded || expired) {
+		if u.Enable && !u.IsSystemOwner() && (quotaExceeded || expired) {
 			u.Enable = false
 			if quotaExceeded && !expired {
 				u.QuotaDisabled = true
@@ -378,21 +466,36 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 					body:      fmt.Sprintf("用户 %s 已触发全局配额上限并自动停用，所有授权入站同步下线。", u.Email),
 				})
 			}
+			affectedWks := make(map[string]struct{})
+			affectedWks[req.ID] = struct{}{}
 			for _, ibID := range s.userAuthorizedInboundIDsLocked(u) {
 				if ib := s.state.Inbounds[ibID]; ib != nil && ib.WorkerID != "" {
-					bumpedWorkers[ib.WorkerID] = struct{}{}
+					affectedWks[ib.WorkerID] = struct{}{}
 				}
 			}
-			bumpedWorkers[req.ID] = struct{}{}
+			tKey := u.EffectiveTelemetryKey()
+			for wkID := range affectedWks {
+				bumpedWorkers[wkID] = struct{}{}
+				s.clearOnlineUserKeysLocked(wkID, u)
+				if targetWk := s.state.Workers[wkID]; s.isWorkerOnlineLocked(wkID, targetWk, now) {
+					s.enqueuePendingCommandLocked(wkID, protocol.WorkerCommand{
+						ID:        fmt.Sprintf("kick-quota-%d-%s", now.UnixNano(), wkID),
+						Action:    "kick_user",
+						Email:     tKey,
+						Payload:   tKey,
+						CreatedAt: now.UTC(),
+					})
+					s.signalWorkerSessionLocked(wkID)
+				}
+			}
 			if s.dirtyUsers != nil {
 				s.dirtyUsers[u.ID] = true
 			}
-			logging.Module("api").Info("user auto-disabled", "op", "user.auto_disable", "email", u.Email, "worker_id", req.ID, "quota_exceeded", quotaExceeded, "expired", expired, "used_bytes", u.Up+u.Down, "total_bytes", u.TotalGB)
+			logging.Module("api").Info("user auto-disabled", "op", "user.auto_disable", "email", u.Email, "telemetry_key", tKey, "worker_id", req.ID, "quota_exceeded", quotaExceeded, "expired", expired, "used_bytes", u.Up+u.Down, "total_bytes", u.TotalGB)
 		}
 	}
 
 	if workerDeltaUp > 0 || workerDeltaDown > 0 {
-		hourKey := now.Format("2006-01-02 15:00")
 		if s.state.TrafficHistory == nil {
 			s.state.TrafficHistory = make(map[string][]protocol.TrafficBucket)
 		}
@@ -444,7 +547,7 @@ func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
 	for _, u := range limitUsers {
 		ipSet := make(map[string]struct{})
 		for _, wkID := range onlineWorkers {
-			for _, ip := range s.workerOnlineUserIPs[wkID][u.Email] {
+			for _, ip := range lookupOnlineIPsByUser(s.workerOnlineUserIPs[wkID], u) {
 				cleanIP := strings.TrimSpace(ip)
 				if cleanIP != "" {
 					ipSet[cleanIP] = struct{}{}
@@ -460,27 +563,23 @@ func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
 			s.ipLimitStrikes[u.ID]++
 			if s.ipLimitStrikes[u.ID] >= 2 {
 				body := fmt.Sprintf("用户 %s 当前全网活跃 IP 数 %d（上限 %d）：%s", u.Email, len(uniqueIPs), u.MaxOnlineIPs, strings.Join(uniqueIPs, ", "))
-				if strings.EqualFold(strings.TrimSpace(u.MaxIPAction), "disable") {
+				if strings.EqualFold(strings.TrimSpace(u.MaxIPAction), "disable") && !u.IsSystemOwner() {
 					u.Enable = false
 					u.UpdatedAt = now.UTC().Format(time.RFC3339)
 					delete(s.ipLimitStrikes, u.ID)
+					tKey := u.EffectiveTelemetryKey()
 					affected := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(u))
 					for wkID := range affected {
 						if bumpedWorkers != nil {
 							bumpedWorkers[wkID] = struct{}{}
 						}
-						if s.workerOnlineUserIPs[wkID] != nil {
-							delete(s.workerOnlineUserIPs[wkID], u.Email)
-						}
-						if s.workerOnlineUsers[wkID] != nil {
-							delete(s.workerOnlineUsers[wkID], u.Email)
-						}
+						s.clearOnlineUserKeysLocked(wkID, u)
 						if wk := s.state.Workers[wkID]; s.isWorkerOnlineLocked(wkID, wk, now) {
 							s.enqueuePendingCommandLocked(wkID, protocol.WorkerCommand{
 								ID:        fmt.Sprintf("kick-maxip-%d-%s", now.UnixNano(), wkID),
 								Action:    "kick_user",
-								Email:     u.Email,
-								Payload:   u.Email,
+								Email:     tKey,
+								Payload:   tKey,
 								CreatedAt: now.UTC(),
 							})
 							s.signalWorkerSessionLocked(wkID)
@@ -664,7 +763,7 @@ func (s *MasterServer) setWorkerTokenCtx(ctx context.Context, workerID, token st
 	prev := wk.Token
 	wk.Token = cleanTok
 	s.markDirtyTablesLocked(tableWorkers)
-	if _, _, err := s.saveStateWithContextLocked(ctx); err != nil {
+	if err := s.saveStateWithContextLocked(ctx); err != nil {
 		wk.Token = prev
 		s.mu.Unlock()
 		return err

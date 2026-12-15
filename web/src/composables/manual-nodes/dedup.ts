@@ -1,5 +1,4 @@
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import { isAgentManagedNode } from '@/core/types.js';
 import { getItemTags } from '@/utils/tags.js';
 import { normalizeNodeUrlIdentity } from './node-identity.js';
 
@@ -14,7 +13,6 @@ export interface DedupPlan {
 
 const getNodePriorityScore = (node: StoreResourceItem): number => {
   let score = 0;
-  if (isAgentManagedNode(node)) score += 100;
   if (node.enabled) score += 8;
   if (node.name && node.name.trim()) score += 4;
   if (getItemTags(node).length > 0) score += 2;
@@ -52,11 +50,7 @@ export function buildDedupPlan(nodes: StoreResourceItem[]): DedupPlan {
     });
     keepNodes.push(sorted[0]);
     for (const candidate of sorted.slice(1)) {
-      if (isAgentManagedNode(candidate)) {
-        keepNodes.push(candidate);
-      } else {
-        removeNodes.push(candidate);
-      }
+      removeNodes.push(candidate);
     }
   }
 

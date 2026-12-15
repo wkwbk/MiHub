@@ -547,97 +547,88 @@ func isProfileExpired(profile map[string]any) bool {
 	return false
 }
 
-func agentNodeUserID(item map[string]any) string {
-	if item == nil || !repo.IsManualNodeRecord(item) {
-		return ""
-	}
-	if uid := trimmedStr(item, "agentUserId"); uid != "" {
-		return uid
-	}
-	nid := trimmedStr(item, "id")
-	if strings.HasPrefix(nid, "agent:") {
-		parts := strings.Split(strings.TrimPrefix(nid, "agent:"), ":")
-		if len(parts) >= 2 && parts[1] != "" {
-			return parts[1]
-		}
-	}
-	return ""
-}
-
-func isProfileAgentAutoSync(p map[string]any) bool {
-	if p == nil {
-		return false
-	}
-	if b, ok := p["agentAutoSync"].(bool); ok {
-		return b
-	}
-	return true
-}
-
-func profileHasManualOrSubSources(p map[string]any) bool {
-	if p == nil {
-		return false
-	}
-	for _, key := range []string{"subscriptions", "manualNodes", "subProfiles"} {
-		switch s := p[key].(type) {
-		case []any:
-			if len(s) > 0 {
-				return true
-			}
-		case []string:
-			if len(s) > 0 {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func isBoundAgentUserInactive(u protocol.UserSpec, nowMs int64) (inactive bool, expiredOrExhausted bool) {
 	expired := u.ExpiryTime > 0 && u.ExpiryTime <= nowMs
 	exhausted := u.QuotaDisabled || (u.TotalGB > 0 && u.Up+u.Down >= u.TotalGB)
 	return !u.Enable || expired || exhausted, expired || exhausted
 }
 
-func agentLinkDisplayName(u protocol.UserSpec, lnk protocol.UserInboundLink) string {
-	email := strings.TrimSpace(u.Email)
-	remark := strings.TrimSpace(lnk.Remark)
-	if strings.TrimSpace(lnk.HostOverrideID) != "" {
-		hostRemark := strings.TrimSpace(lnk.HostRemark)
-		if hostRemark != "" && email != "" && hostRemark != email {
-			return hostRemark + " · " + email
-		}
-		if hostRemark != "" {
-			return hostRemark
-		}
-	}
-	if remark != "" && email != "" && remark != email {
-		return remark + " · " + email
-	}
-	if email != "" {
-		return email
-	}
-	if remark != "" {
-		return remark
-	}
-	return fmt.Sprintf("Agent-%d", lnk.Port)
+func (rt *Router) isProfileOrBoundUserExpired(profile map[string]any) bool {
+	return isProfileExpired(profile)
 }
 
-func (rt *Router) isProfileOrBoundUserExpired(profile map[string]any) bool {
-	if isProfileExpired(profile) {
-		return true
+type subscriptionRequestIdentity struct {
+	MemberID      string
+	IsMemberShare bool // true when scoped to a concrete non-owner distribution member
+	FromShare     bool
+	ShareKind     string
+}
+
+func shareKindOrEmpty(share *repo.ProfileShare) string {
+	if share == nil {
+		return ""
 	}
-	if profile != nil && rt.master != nil && !profileHasManualOrSubSources(profile) && isProfileAgentAutoSync(profile) {
-		if uid := trimmedStr(profile, "agentUserId"); uid != "" {
-			u, ok := rt.master.GetUserSnapshot(uid)
-			if !ok {
-				return true
+	return share.ShareKind
+}
+
+// resolveRequestIdentity determines the effective proxy identity for a subscription request.
+// Priority: share.MemberID -> profile.legacyBoundMemberId -> built-in usr_owner.
+func resolveRequestIdentity(profile map[string]any, share *repo.ProfileShare) subscriptionRequestIdentity {
+	if share != nil {
+		if mid := strings.TrimSpace(share.MemberID); mid != "" {
+			isOwner := strings.EqualFold(mid, protocol.OwnerUserID)
+			return subscriptionRequestIdentity{
+				MemberID:      mid,
+				IsMemberShare: !isOwner,
+				FromShare:     true,
+				ShareKind:     share.ShareKind,
 			}
-			inactive, _ := isBoundAgentUserInactive(u, time.Now().UnixMilli())
-			return inactive
 		}
 	}
-	return false
+	if profile != nil {
+		if legacyMid := strings.TrimSpace(strVal(profile, "legacyBoundMemberId")); legacyMid != "" {
+			isOwner := strings.EqualFold(legacyMid, protocol.OwnerUserID)
+			return subscriptionRequestIdentity{
+				MemberID:      legacyMid,
+				IsMemberShare: !isOwner,
+				FromShare:     share != nil,
+				ShareKind:     shareKindOrEmpty(share),
+			}
+		}
+	}
+	return subscriptionRequestIdentity{
+		MemberID:      protocol.OwnerUserID,
+		IsMemberShare: false,
+		FromShare:     share != nil,
+		ShareKind:     shareKindOrEmpty(share),
+	}
+}
+
+func (rt *Router) isRequestMemberInactive(identity subscriptionRequestIdentity) bool {
+	if !identity.IsMemberShare || rt == nil || rt.master == nil {
+		return false
+	}
+	u, ok := rt.master.GetUserSnapshot(identity.MemberID)
+	if !ok {
+		return true
+	}
+	inactive, _ := isBoundAgentUserInactive(u, time.Now().UnixMilli())
+	return inactive
+}
+
+func profileUsesSelfHostedSource(p map[string]any) (protocol.ProfileSelfHostedSource, bool) {
+	if p == nil {
+		return protocol.ProfileSelfHostedSource{}, false
+	}
+	raw, exists := p["selfHostedSource"]
+	if !exists || raw == nil {
+		return protocol.ProfileSelfHostedSource{}, false
+	}
+	src, ok, err := protocol.ParseProfileSelfHostedSource(raw)
+	if err != nil || !ok || !src.Enabled {
+		return protocol.ProfileSelfHostedSource{}, false
+	}
+	return src, true
 }
 
 func (rt *Router) collectAndBuildSubscription(
@@ -647,9 +638,28 @@ func (rt *Router) collectAndBuildSubscription(
 	searchParams map[string]string,
 	forceRefresh bool,
 ) builtSubscriptionPipeline {
+	return rt.collectAndBuildSubscriptionWithIdentity(
+		ctx,
+		profile,
+		settingsMain,
+		searchParams,
+		forceRefresh,
+		resolveRequestIdentity(profile, nil),
+	)
+}
+
+func (rt *Router) collectAndBuildSubscriptionWithIdentity(
+	ctx context.Context,
+	profile map[string]any,
+	settingsMain map[string]any,
+	searchParams map[string]string,
+	forceRefresh bool,
+	identity subscriptionRequestIdentity,
+) builtSubscriptionPipeline {
 	nowMs := time.Now().UnixMilli()
 	aggInfo := make(map[string]int64)
 	hasAggInfo := false
+	isolateMemberUserInfo := false
 	mergeStrategy := strings.ToLower(trimmedStr(settingsMain, "mergeExpireStrategy"))
 	countedAgentUsers := make(map[string]struct{})
 	mergeAgentUserInfo := func(u protocol.UserSpec) {
@@ -681,14 +691,45 @@ func (rt *Router) collectAndBuildSubscription(
 		}
 	}
 
-	if isProfileExpired(profile) {
-		if profile != nil && rt.master != nil && isProfileAgentAutoSync(profile) {
-			if uid := trimmedStr(profile, "agentUserId"); uid != "" {
-				if u, ok := rt.master.GetUserSnapshot(uid); ok {
-					mergeAgentUserInfo(u)
+	// Enforce member UserInfo isolation & full-subscription block when a concrete member is inactive.
+	if identity.IsMemberShare && rt.master != nil {
+		u, uFound := rt.master.GetUserSnapshot(identity.MemberID)
+		if uFound {
+			if u.TotalGB > 0 || u.ExpiryTime > 0 {
+				isolateMemberUserInfo = true
+				hasAggInfo = true
+				countedAgentUsers[u.ID] = struct{}{}
+				aggInfo["upload"] = u.Up
+				aggInfo["download"] = u.Down
+				if u.TotalGB > 0 {
+					aggInfo["total"] = u.TotalGB
 				}
+				if u.ExpiryTime > 0 {
+					aggInfo["expire"] = u.ExpiryTime / 1000
+				}
+			} else {
+				mergeAgentUserInfo(u)
 			}
 		}
+		inactive := !uFound
+		if uFound {
+			inactive, _ = isBoundAgentUserInactive(u, nowMs)
+		}
+		if inactive {
+			var inactiveInfo map[string]int64
+			if hasAggInfo {
+				inactiveInfo = aggInfo
+			}
+			return builtSubscriptionPipeline{
+				IsExpired:          true,
+				Nodes:              []string{expiredProfileNodeURL},
+				RealNodeCount:      0,
+				AggregatedUserInfo: inactiveInfo,
+			}
+		}
+	}
+
+	if isProfileExpired(profile) {
 		var expiredInfo map[string]int64
 		if hasAggInfo {
 			expiredInfo = aggInfo
@@ -698,31 +739,6 @@ func (rt *Router) collectAndBuildSubscription(
 			Nodes:              []string{expiredProfileNodeURL},
 			RealNodeCount:      0,
 			AggregatedUserInfo: expiredInfo,
-		}
-	}
-
-	if profile != nil && rt.master != nil && isProfileAgentAutoSync(profile) {
-		if uid := trimmedStr(profile, "agentUserId"); uid != "" {
-			u, uFound := rt.master.GetHydratedUserSnapshot(uid)
-			if uFound {
-				mergeAgentUserInfo(u)
-			}
-			inactive := !uFound
-			if uFound {
-				inactive, _ = isBoundAgentUserInactive(u, nowMs)
-			}
-			if inactive && !profileHasManualOrSubSources(profile) {
-				var inactiveInfo map[string]int64
-				if hasAggInfo {
-					inactiveInfo = aggInfo
-				}
-				return builtSubscriptionPipeline{
-					IsExpired:          true,
-					Nodes:              []string{expiredProfileNodeURL},
-					RealNodeCount:      0,
-					AggregatedUserInfo: inactiveInfo,
-				}
-			}
 		}
 	}
 
@@ -980,7 +996,7 @@ func (rt *Router) collectAndBuildSubscription(
 			}
 		}
 
-		if len(res.UserInfo) > 0 {
+		if !isolateMemberUserInfo && len(res.UserInfo) > 0 {
 			if !toBoolFlag(sub["excludeTraffic"]) {
 				hasAggInfo = true
 				aggInfo["upload"] += res.UserInfo["upload"]
@@ -1041,66 +1057,26 @@ func (rt *Router) collectAndBuildSubscription(
 			}
 			var scopeNodes []string
 
-			if uid := trimmedStr(p, "agentUserId"); uid != "" && isProfileAgentAutoSync(p) {
-				var u protocol.UserSpec
-				var uFound bool
-				allowEmitAgentUser := true
-				if rt.master != nil {
-					u, uFound = rt.master.GetHydratedUserSnapshot(uid)
-					if !uFound {
-						allowEmitAgentUser = false
-					} else {
-						mergeAgentUserInfo(u)
-						if inactive, _ := isBoundAgentUserInactive(u, nowMs); inactive {
-							allowEmitAgentUser = false
-						}
+			// Source 1 (Dual-Mode): dynamic self-hosted source evaluated with inherited request identity.
+			shSrc, hasSelfHosted := profileUsesSelfHostedSource(p)
+			if hasSelfHosted && rt.master != nil {
+				shRes, shErr := rt.master.ResolveProfileNodesForMember(ctx, shSrc, identity.MemberID)
+				if shErr == nil && shRes.MemberFound && !shRes.MemberInactive {
+					if !isolateMemberUserInfo && !shRes.Member.IsSystemOwner() {
+						mergeAgentUserInfo(shRes.Member)
 					}
-				}
-				if allowEmitAgentUser {
-					matchedFromResources := 0
-					for _, node := range allResources {
-						if agentNodeUserID(node) != uid {
+					for _, shNode := range shRes.Nodes {
+						if _, dup := emittedNode[shNode.Key]; dup {
 							continue
 						}
-						enabled := true
-						if b, ok := node["enabled"].(bool); ok {
-							enabled = b
+						emittedNode[shNode.Key] = struct{}{}
+						synthNode := map[string]any{
+							"name":    shNode.Name,
+							"url":     shNode.URL,
+							"enabled": true,
 						}
-						if !enabled {
-							continue
-						}
-						nid := trimmedStr(node, "id")
-						if _, dup := emittedNode[nid]; dup {
-							continue
-						}
-						emittedNode[nid] = struct{}{}
-						if uStr, ok := buildManualNodeURL(node, isChild); ok {
+						if uStr, ok := buildManualNodeURL(synthNode, isChild); ok {
 							scopeNodes = append(scopeNodes, uStr)
-							matchedFromResources++
-						}
-					}
-					if matchedFromResources == 0 && uFound && len(u.Links) > 0 {
-						for _, lnk := range u.Links {
-							if !lnk.Enabled {
-								continue
-							}
-							rawLink := strings.TrimSpace(lnk.ShareLink)
-							if rawLink == "" {
-								continue
-							}
-							synthKey := fmt.Sprintf("agentlink:%s:%s:%s:%s", u.ID, lnk.InboundID, lnk.HostOverrideID, rawLink)
-							if _, dup := emittedNode[synthKey]; dup {
-								continue
-							}
-							emittedNode[synthKey] = struct{}{}
-							synthNode := map[string]any{
-								"name":    agentLinkDisplayName(u, lnk),
-								"url":     rawLink,
-								"enabled": true,
-							}
-							if uStr, ok := buildManualNodeURL(synthNode, isChild); ok {
-								scopeNodes = append(scopeNodes, uStr)
-							}
 						}
 					}
 				}

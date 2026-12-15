@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
@@ -234,4 +235,50 @@ func buildPreviewStats(nodes []map[string]any) map[string]any {
 		"protocols": protocols,
 		"regions":   regions,
 	}
+}
+
+// handleProfilePreviewSelfHostedSource evaluates a draft ProfileSelfHostedSource against live Agent state.
+// Endpoint: POST /api/profiles/preview-self-hosted-source
+func (rt *Router) handleProfilePreviewSelfHostedSource(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		return
+	}
+	if rt.master == nil {
+		writeFailMessage(w, http.StatusServiceUnavailable, "Agent Hub 服务未初始化")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxSmallBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求数据格式错误")
+		return
+	}
+
+	rawSrc := body["selfHostedSource"]
+	if rawSrc == nil {
+		// Allow posting ProfileSelfHostedSource fields directly at top level as convenience.
+		rawSrc = body
+	}
+	src, ok, parseErr := protocol.ParseProfileSelfHostedSource(rawSrc)
+	if parseErr != nil {
+		writeFailMessage(w, http.StatusBadRequest, parseErr.Error())
+		return
+	}
+	if !ok {
+		writeFailMessage(w, http.StatusBadRequest, "selfHostedSource 不能为空")
+		return
+	}
+
+	preview, err := rt.master.PreviewSelfHostedSource(src)
+	if err != nil {
+		writeFailMessage(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":          true,
+		"selfHostedSource": src,
+		"matchedWorkers":   preview.MatchedWorkers,
+		"matchedInbounds":  preview.MatchedInbounds,
+		"summary":          preview.Summary,
+	})
 }

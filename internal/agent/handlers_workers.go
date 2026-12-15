@@ -246,6 +246,11 @@ func (s *MasterServer) handleWorkerGroups(w http.ResponseWriter, r *http.Request
 		}
 
 		s.mu.Lock()
+		nowMs := time.Now().UnixMilli()
+		beforeSigs := make(map[string]string, len(s.state.Workers))
+		for wid := range s.state.Workers {
+			beforeSigs[wid] = s.workerActiveSignatureLocked(wid, nowMs)
+		}
 		s.state.WorkerGroups = normalized
 		if s.dirtyWorkers == nil {
 			s.dirtyWorkers = make(map[string]bool)
@@ -283,6 +288,15 @@ func (s *MasterServer) handleWorkerGroups(w http.ResponseWriter, r *http.Request
 				wk.Group = trimmed
 				s.dirtyWorkers[wid] = true
 			}
+		}
+		bumped := make(map[string]struct{})
+		for wid := range s.state.Workers {
+			if afterSig := s.workerActiveSignatureLocked(wid, nowMs); beforeSigs[wid] != afterSig {
+				bumped[wid] = struct{}{}
+			}
+		}
+		if len(bumped) > 0 {
+			s.bumpWorkersLocked(bumped, nowMs)
 		}
 		s.markDirtyTablesLocked(tableKVConfig | tableWorkers)
 		if !s.persistOrAbortLocked(w, r) {
@@ -359,6 +373,7 @@ func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Req
 		Name:               name,
 		Region:             region,
 		Group:              group,
+		Tags:               protocol.NormalizeTags(req.Tags),
 		PublicHost:         publicHost,
 		ReportedPublicHost: publicHost,
 		ConnectionMode:     "dial",
@@ -392,10 +407,11 @@ func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Req
 
 func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request, workerID string) {
 	var req struct {
-		Name            *string `json:"name"`
-		Region          *string `json:"region"`
-		Group           *string `json:"group"`
-		PublicHost      *string `json:"publicHost"`
+		Name            *string   `json:"name"`
+		Region          *string   `json:"region"`
+		Group           *string   `json:"group"`
+		Tags            *[]string `json:"tags"`
+		PublicHost      *string   `json:"publicHost"`
 		DialEndpoint    *string `json:"dialEndpoint"`
 		DialProxy       *string `json:"dialProxy"`
 		DialInsecureTLS *bool   `json:"dialInsecureTls"`
@@ -428,6 +444,8 @@ func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusNotFound, "worker not found")
 		return
 	}
+	nowMs := time.Now().UnixMilli()
+	beforeSig := s.workerActiveSignatureLocked(workerID, nowMs)
 	connChanged := false
 	if req.Name != nil && strings.TrimSpace(*req.Name) != "" {
 		wk.Name = strings.TrimSpace(*req.Name)
@@ -438,6 +456,9 @@ func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request
 	if req.Group != nil {
 		wk.Group = strings.TrimSpace(*req.Group)
 		s.appendWorkerGroupIfMissingLocked(wk.Group)
+	}
+	if req.Tags != nil {
+		wk.Tags = protocol.NormalizeTags(*req.Tags)
 	}
 	if req.PublicHost != nil {
 		trimmedHost := strings.TrimSpace(*req.PublicHost)
@@ -487,6 +508,10 @@ func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request
 	}
 	if s.dirtyWorkers != nil {
 		s.dirtyWorkers[workerID] = true
+	}
+	afterSig := s.workerActiveSignatureLocked(workerID, nowMs)
+	if beforeSig != afterSig {
+		s.bumpWorkersLocked(map[string]struct{}{workerID: {}}, nowMs)
 	}
 	s.markDirtyTablesLocked(tableWorkers)
 	if !s.persistOrAbortLocked(w, r) {

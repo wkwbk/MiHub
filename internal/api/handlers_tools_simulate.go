@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
@@ -16,6 +17,7 @@ import (
 type subscriptionSimulateRequest struct {
 	ProfileID       string            `json:"profileId,omitempty"`
 	ShareID         string            `json:"shareId,omitempty"`
+	MemberID        string            `json:"memberId,omitempty"`
 	UserAgent       string            `json:"userAgent,omitempty"`
 	Target          string            `json:"target,omitempty"`
 	Accept          string            `json:"accept,omitempty"`
@@ -186,7 +188,21 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 		effectiveSettings["enableTrafficNode"] = false
 	}
 
-	pipeline := rt.collectAndBuildSubscription(r.Context(), profile, effectiveSettings, searchParams, false)
+	identity := resolveRequestIdentity(profile, share)
+	if explicitMid := strings.TrimSpace(req.MemberID); explicitMid != "" {
+		isOwner := strings.EqualFold(explicitMid, protocol.OwnerUserID)
+		identity = subscriptionRequestIdentity{
+			MemberID:      explicitMid,
+			IsMemberShare: !isOwner,
+			FromShare:     share != nil,
+			ShareKind:     repo.ShareKindMember,
+		}
+		if isOwner {
+			identity.ShareKind = shareKindOrEmpty(share)
+		}
+	}
+
+	pipeline := rt.collectAndBuildSubscriptionWithIdentity(r.Context(), profile, effectiveSettings, searchParams, false, identity)
 
 	if share != nil && !share.HideTrafficInfo {
 		var shareExpSec int64
@@ -322,7 +338,12 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 		"isMetaCore":        isMetaCore,
 		"singboxVersion":    sbVer,
 		"isPortalCandidate": isPortalCandidate,
-		"sharePolicy":       sharePolicy,
+		"resolvedIdentity": map[string]any{
+			"memberId":      identity.MemberID,
+			"isMemberShare": identity.IsMemberShare,
+			"shareKind":     identity.ShareKind,
+		},
+		"sharePolicy": sharePolicy,
 		"headers":           headers,
 		"compatibility":     compat,
 		"nodeCount":         pipeline.RealNodeCount,

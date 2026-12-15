@@ -29,7 +29,6 @@ import type {
   WorkerInfo,
   WorkerLogsMeta,
 } from '@/components/agents/types.js';
-import { notifyAppDataStale } from '@/utils/data-stale-bus.js';
 import { request } from './http.js';
 
 export interface AgentSuccessResponse {
@@ -38,46 +37,24 @@ export interface AgentSuccessResponse {
   message?: string;
 }
 
-async function withNodeSyncNotify<T>(promise: Promise<T>): Promise<T> {
-  const res = await promise;
-  if (res && typeof res === 'object') {
-    const payload = res as {
-      syncedCount?: unknown;
-      removedCount?: unknown;
-      removedNodesCount?: unknown;
-      syncedToMiHub?: unknown;
-    };
-    const synced = Number(payload.syncedCount) > 0;
-    const removed = Number(payload.removedCount) > 0 || Number(payload.removedNodesCount) > 0;
-    if (synced || removed || payload.syncedToMiHub === true) {
-      notifyAppDataStale();
-    }
-  }
-  return res;
-}
-
 function getWithOptionalSignal<T>(url: string, signal?: AbortSignal): Promise<T> {
   return signal ? request<T>(url, { signal }) : request<T>(url);
 }
 
 function postJSON<T>(url: string, payload?: unknown): Promise<T> {
-  const req =
-    payload === undefined
-      ? request<T>(url, { method: 'POST' })
-      : request<T>(url, {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
-  return withNodeSyncNotify(req);
+  return payload === undefined
+    ? request<T>(url, { method: 'POST' })
+    : request<T>(url, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
 }
 
 function putJSON<T>(url: string, payload: unknown): Promise<T> {
-  return withNodeSyncNotify(
-    request<T>(url, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    }),
-  );
+  return request<T>(url, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
 }
 
 function saveResource<T>(createUrl: string, updateUrl: string | null, payload: unknown): Promise<T> {
@@ -136,7 +113,7 @@ export function syncAgentWorkerDdns<T = AgentSuccessResponse & { ip?: string }>(
 export function deleteAgentWorker<T = AgentSuccessResponse>(id: string, options?: { revoke?: boolean }): Promise<T> {
   const base = AGENT_PATHS.worker(id);
   const url = options?.revoke ? `${base}?revoke=1` : base;
-  return withNodeSyncNotify(request<T>(url, { method: 'DELETE' }));
+  return request<T>(url, { method: 'DELETE' });
 }
 
 export function sendAgentWorkerCommand<T = AgentSuccessResponse>(id: string, payload: unknown): Promise<T> {
@@ -216,7 +193,7 @@ export function resetAgentInboundTraffic<T = AgentSuccessResponse>(id: string): 
 }
 
 export function deleteAgentInbound<T = AgentSuccessResponse>(id: string): Promise<T> {
-  return withNodeSyncNotify(request<T>(AGENT_PATHS.inbound(id), { method: 'DELETE' }));
+  return request<T>(AGENT_PATHS.inbound(id), { method: 'DELETE' });
 }
 
 export function batchAgentInbounds<T = AgentSuccessResponse & { processed?: number }>(payload: unknown): Promise<T> {
@@ -257,7 +234,7 @@ export function kickAgentUser<T = AgentSuccessResponse>(id: string, payload: { d
 }
 
 export function deleteAgentUser<T = AgentSuccessResponse>(id: string): Promise<T> {
-  return withNodeSyncNotify(request<T>(AGENT_PATHS.user(id), { method: 'DELETE' }));
+  return request<T>(AGENT_PATHS.user(id), { method: 'DELETE' });
 }
 
 export function batchAgentUsers<T = AgentSuccessResponse & { processed?: number }>(payload: unknown): Promise<T> {
@@ -286,7 +263,7 @@ export function toggleAgentHost<T = AgentSuccessResponse & { host?: HostOverride
 }
 
 export function deleteAgentHost<T = AgentSuccessResponse>(id: string): Promise<T> {
-  return withNodeSyncNotify(request<T>(AGENT_PATHS.host(id), { method: 'DELETE' }));
+  return request<T>(AGENT_PATHS.host(id), { method: 'DELETE' });
 }
 
 // Global Outbounds

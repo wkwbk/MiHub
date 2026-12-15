@@ -123,11 +123,6 @@ vi.mock('@/components/agents/InboundListTab.vue', () => ({
   __isTeleport: false,
   default: { name: 'InboundListTab', template: '<div />' },
 }));
-vi.mock('@/components/agents/UserListTab.vue', () => ({
-  __esModule: true,
-  __isTeleport: false,
-  default: { name: 'UserListTab', template: '<div />' },
-}));
 vi.mock('@/components/agents/HostOverridesTab.vue', () => ({
   __esModule: true,
   __isTeleport: false,
@@ -152,11 +147,6 @@ vi.mock('@/components/agents/modals/InboundTemplateModal.vue', () => ({
   __esModule: true,
   __isTeleport: false,
   default: { name: 'InboundTemplateModal', template: '<div />' },
-}));
-vi.mock('@/components/agents/modals/UserEditorModal.vue', () => ({
-  __esModule: true,
-  __isTeleport: false,
-  default: { name: 'UserEditorModal', template: '<div />' },
 }));
 vi.mock('@/components/agents/modals/HostOverrideModal.vue', () => ({
   __esModule: true,
@@ -375,7 +365,6 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
       HostTelemetryBar: true,
       HostOverviewCard: true,
       InboundListTab: true,
-      UserListTab: true,
       HostOverridesTab: true,
       GlobalOutboundsTab: true,
       RoutingProfilesTab: true,
@@ -402,7 +391,6 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
       HostTelemetryBar: true,
       HostOverviewCard: true,
       InboundListTab: true,
-      UserListTab: true,
       HostOverridesTab: true,
       GlobalOutboundsTab: true,
       RoutingProfilesTab: true,
@@ -423,7 +411,6 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
       HostTelemetryBar: true,
       HostOverviewCard: true,
       InboundListTab: true,
-      UserListTab: true,
       HostOverridesTab: true,
       GlobalOutboundsTab: true,
       RoutingProfilesTab: true,
@@ -435,13 +422,13 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     expect(sessionStorage.getItem(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('inbounds');
   });
 
-  it('SubscriptionHubView remembers sources/profiles tab in sessionStorage, restores via router.replace, and respects explicit ?tab=nodes', async () => {
+  it('SubscriptionHubView remembers sources/nodes tab in sessionStorage, restores via router.replace, and respects explicit ?tab=nodes', async () => {
     const router1 = await createTestRouter('/panel/subscriptions');
     const wrapper1 = mountView(SubscriptionHubView, router1);
     await flushPromises();
 
-    expect(wrapper1.get('[data-testid="subscription-hub-tab-nodes"]').attributes('data-state')).toBe('active');
-    expect(wrapper1.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
+    expect(wrapper1.get('[data-testid="subscription-hub-tab-profiles"]').attributes('data-state')).toBe('active');
+    expect(wrapper1.find('[data-testid="stub-my-subscriptions"]').exists()).toBe(true);
 
     await wrapper1.get('[data-testid="subscription-hub-tab-sources"]').trigger('mousedown', { button: 0 });
     await flushPromises();

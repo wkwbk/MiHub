@@ -469,9 +469,9 @@ func (s *MasterServer) dirtyMapsTableMaskLocked() uint32 {
 	return mask
 }
 
-func (s *MasterServer) saveStateWithContextLocked(ctx context.Context) (int, int, error) {
+func (s *MasterServer) saveStateWithContextLocked(ctx context.Context) error {
 	s.persistMu.Lock()
-	synced, removed, err := s.persistAllStateToDBLocked(context.Background())
+	topologyChanged, err := s.persistAllStateToDBLocked(context.Background())
 	if err != nil {
 		s.persistMu.Unlock()
 		logging.L(ctx, "system").ErrorContext(ctx, "state save failed", "op", "state.save", "err", err.Error())
@@ -481,28 +481,21 @@ func (s *MasterServer) saveStateWithContextLocked(ctx context.Context) (int, int
 			s.clearDirtyMapsLocked()
 			s.publishPanelEvent(panelTopicAll)
 		}
-		return 0, 0, err
+		return err
 	}
 	s.clearDirtyMapsLocked()
 	s.notifyAllPendingConfigPushesLocked()
 	s.publishPanelEvent(panelTopicAll)
 	onNodesSynced := s.onNodesSynced
 	s.persistMu.Unlock()
-	if (synced > 0 || removed > 0) && onNodesSynced != nil {
+	if topologyChanged && onNodesSynced != nil {
 		onNodesSynced(context.Background())
 	}
-	if ctx != nil {
-		if res, ok := ctx.Value(nodeSyncResultCtxKey{}).(*NodeSyncResult); ok && res != nil {
-			res.Synced += synced
-			res.Removed += removed
-		}
-	}
-	return synced, removed, nil
+	return nil
 }
 
 func (s *MasterServer) saveStateLocked() error {
-	_, _, err := s.saveStateWithContextLocked(context.Background())
-	return err
+	return s.saveStateWithContextLocked(context.Background())
 }
 
 func (s *MasterServer) persistOrAbortLocked(w http.ResponseWriter, r *http.Request) bool {
@@ -510,7 +503,7 @@ func (s *MasterServer) persistOrAbortLocked(w http.ResponseWriter, r *http.Reque
 	if r != nil {
 		ctx = r.Context()
 	}
-	if _, _, err := s.saveStateWithContextLocked(ctx); err != nil {
+	if err := s.saveStateWithContextLocked(ctx); err != nil {
 		s.mu.Unlock()
 		writeError(w, http.StatusInternalServerError, "failed to persist state")
 		return false

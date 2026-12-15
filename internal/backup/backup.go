@@ -134,6 +134,30 @@ func stripEntityVersions(items []map[string]any) []map[string]any {
 	return out
 }
 
+func isLegacyAgentNodeRecord(it map[string]any) bool {
+	if it == nil {
+		return false
+	}
+	if id, _ := it["id"].(string); strings.HasPrefix(strings.ToLower(strings.TrimSpace(id)), "agent:") {
+		return true
+	}
+	if src, _ := it["source"].(string); strings.EqualFold(strings.TrimSpace(src), "agent") {
+		return true
+	}
+	return false
+}
+
+func filterPureResources(items []map[string]any) []map[string]any {
+	out := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		if isLegacyAgentNodeRecord(it) {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
 // Export produces a v2 BackupPayload.
 func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayload, error) {
 	scope := "dataOnly"
@@ -149,7 +173,12 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	if err != nil {
 		return nil, err
 	}
+	subs = filterPureResources(subs)
 	profiles, err := s.data.ListProfiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	profileMembers, err := s.data.ListAllProfileMembers(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -179,6 +208,7 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	dataBlock := BackupDataBlock{
 		Subscriptions:     stripEntityVersions(subs),
 		Profiles:          stripEntityVersions(profiles),
+		ProfileMembers:    profileMembers,
 		ProfileShares:     profileShares,
 		ProfileShortLinks: profileShortLinks,
 		RuleTemplates:     ruleTemplates,
@@ -346,8 +376,9 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 	willRestoreSettings := scope == "dataAndSettings" && payload.Data.Settings != nil
 	willRestoreAgent := (opts.RestoreAgentState == nil || *opts.RestoreAgentState) && len(payload.Data.AgentMasterState) > 0
 
+	purePayloadSubs := filterPureResources(payload.Data.Subscriptions)
 	if opts.DryRun {
-		subDiff := computeCollectionDiff(existingSubs, payload.Data.Subscriptions, true)
+		subDiff := computeCollectionDiff(existingSubs, purePayloadSubs, true)
 		profDiff := computeCollectionDiff(existingProfs, payload.Data.Profiles, false)
 		return map[string]any{
 			"success": true,
@@ -355,8 +386,9 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 			"message": "预检完成（未写入任何数据）",
 			"scope":   scope,
 			"restored": map[string]any{
-				"subscriptions":    len(payload.Data.Subscriptions),
+				"subscriptions":    len(purePayloadSubs),
 				"profiles":         len(payload.Data.Profiles),
+				"profileMembers":   len(payload.Data.ProfileMembers),
 				"ruleTemplates":    len(payload.Data.RuleTemplates),
 				"settings":         willRestoreSettings,
 				"agentMasterState": willRestoreAgent,
@@ -385,10 +417,10 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 
 	currentSettings, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
 
-	// Normalize incoming subscriptions & profiles IDs/versions before transaction
-	incomingSubs := make([]map[string]any, 0, len(payload.Data.Subscriptions))
-	incomingSubIDs := make(map[string]struct{}, len(payload.Data.Subscriptions))
-	for _, it := range payload.Data.Subscriptions {
+	// Normalize incoming subscriptions & profiles IDs/versions before transaction (strip legacy agent:* nodes).
+	incomingSubs := make([]map[string]any, 0, len(purePayloadSubs))
+	incomingSubIDs := make(map[string]struct{}, len(purePayloadSubs))
+	for _, it := range purePayloadSubs {
 		cp := stripOneVersion(it)
 		id, _ := cp["id"].(string)
 		if strings.TrimSpace(id) == "" {
@@ -441,6 +473,21 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 			return err
 		}
 		if err := s.data.PutManyProfilesInTx(txCtx, tx, incomingProfs); err != nil {
+			return err
+		}
+		validMembers := make([]repo.ProfileMemberRecord, 0, len(payload.Data.ProfileMembers))
+		for _, pm := range payload.Data.ProfileMembers {
+			pid := strings.TrimSpace(pm.ProfileID)
+			mid := strings.TrimSpace(pm.MemberID)
+			if pid == "" || mid == "" {
+				continue
+			}
+			if _, ok := incomingProfIDs[pid]; !ok {
+				continue
+			}
+			validMembers = append(validMembers, pm)
+		}
+		if err := s.data.ReplaceAllProfileMembersInTx(txCtx, tx, validMembers); err != nil {
 			return err
 		}
 		if payload.Data.ProfileShares != nil {
@@ -532,6 +579,9 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 
 	if s.cache != nil {
 		_, _ = s.cache.DeleteNodeCaches(ctx, nil)
+		_, _ = s.cache.DeleteByPrefix(ctx, repo.CachePrefixSubResp)
+		_, _ = s.cache.DeleteByPrefix(ctx, repo.CachePrefixSubFetchGuard)
+		_, _ = s.cache.DeleteByPrefix(ctx, repo.CachePrefixShareGrace)
 	}
 
 	agentRestored := false
@@ -544,22 +594,21 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		}
 	}
 
-	if willRestoreSettings || agentRestored {
-		s.mu.RLock()
-		hook := s.afterRestore
-		s.mu.RUnlock()
-		if hook != nil {
-			var latestSettings map[string]any
-			if s.settings != nil {
-				latestSettings, _, _ = s.settings.GetMap(ctx, repo.SettingsKeyMain)
-			}
-			hook(ctx, latestSettings)
+	s.mu.RLock()
+	hook := s.afterRestore
+	s.mu.RUnlock()
+	if hook != nil {
+		var latestSettings map[string]any
+		if s.settings != nil {
+			latestSettings, _, _ = s.settings.GetMap(ctx, repo.SettingsKeyMain)
 		}
+		hook(ctx, latestSettings)
 	}
 
 	restoredMap := map[string]any{
 		"subscriptions":    len(incomingSubs),
 		"profiles":         len(incomingProfs),
+		"profileMembers":   len(payload.Data.ProfileMembers),
 		"ruleTemplates":    len(payload.Data.RuleTemplates),
 		"settings":         willRestoreSettings,
 		"agentMasterState": agentRestored,

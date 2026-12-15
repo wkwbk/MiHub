@@ -85,7 +85,6 @@ async function confirmDeleteWorker() {
       success: boolean;
       revoked?: boolean;
       deletedInboundsCount?: number;
-      removedNodesCount?: number;
       error?: string;
     }>(target.id, { revoke });
     if (!res.success) {
@@ -99,7 +98,7 @@ async function confirmDeleteWorker() {
       t(res.revoked ? 'agents.hub.removeWorkerSuccessRevoked' : 'agents.hub.removeWorkerSuccess', {
         name: target.name,
         inbounds: res.deletedInboundsCount ?? 0,
-        nodes: res.removedNodesCount ?? 0,
+        nodes: 0,
       }),
     );
     emit('deleted', target.id);
@@ -174,7 +173,7 @@ async function confirmDeleteWorker() {
           </div>
           <div class="callout-danger">
             {{ t('agents.hub.removeWorkerDangerBefore', { count: worker?.inboundsCount ?? 0 })
-            }}<code class="px-1 py-0.5 rounded bg-hover">agent:*</code>{{ t('agents.hub.removeWorkerDangerAfter') }}
+            }}{{ t('agents.hub.removeWorkerDangerAfter') }}
           </div>
         </div>
       </div>

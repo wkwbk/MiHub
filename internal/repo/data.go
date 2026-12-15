@@ -18,6 +18,19 @@ func NewDataRepo(database *db.DB) *DataRepo {
 	return &DataRepo{db: database}
 }
 
+// DB exposes the underlying SQLite handle for transactional maintenance hooks.
+func (r *DataRepo) DB() *db.DB {
+	if r == nil {
+		return nil
+	}
+	return r.db
+}
+
+// WithTx executes fn inside an immediate SQLite write transaction on the underlying DB.
+func (r *DataRepo) WithTx(ctx context.Context, fn func(ctx context.Context, tx *sql.Tx) error) error {
+	return r.db.WithTx(ctx, fn)
+}
+
 // ListResources returns merged subscriptions and manual nodes deduplicated by ID (nodes precedence) and sorted by sortIndex.
 func (r *DataRepo) ListResources(ctx context.Context) ([]map[string]any, error) {
 	subs, err := r.readEntityTable(ctx, "subscriptions")

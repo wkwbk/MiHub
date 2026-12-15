@@ -237,6 +237,9 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		siteTitle = subName
 	}
 
+	identity := resolveRequestIdentity(profile, share)
+	memberInactive := rt.isRequestMemberInactive(identity)
+
 	var shareGraceKey string
 	var shareGraceHit bool
 	var cachedShareGrace *shareGraceCachedResp
@@ -281,14 +284,19 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			}
 		}
 
+		// Always validate member liveness BEFORE consulting share_grace cache so disabled/expired/exhausted members bypass stale cache immediately.
 		if share.GraceSeconds > 0 && rt.cache != nil {
 			shareGraceKey = shareGraceCacheKey(share.ID, share.Token, clientIP, ua)
-			var gc shareGraceCachedResp
-			if foundGC, gcErr := rt.cache.GetJSON(r.Context(), shareGraceKey, &gc); gcErr == nil && foundGC &&
-				strings.EqualFold(gc.Token, share.Token) && gc.UsedCount == share.UsedCount &&
-				(gc.Content != "" || gc.External) {
-				shareGraceHit = true
-				cachedShareGrace = &gc
+			if memberInactive {
+				_ = rt.cache.Delete(r.Context(), shareGraceKey)
+			} else {
+				var gc shareGraceCachedResp
+				if foundGC, gcErr := rt.cache.GetJSON(r.Context(), shareGraceKey, &gc); gcErr == nil && foundGC &&
+					strings.EqualFold(gc.Token, share.Token) && gc.UsedCount == share.UsedCount &&
+					(gc.Content != "" || gc.External) {
+					shareGraceHit = true
+					cachedShareGrace = &gc
+				}
 			}
 		}
 
@@ -364,7 +372,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 
 		if portalMode == "portal" {
 			portalStart := time.Now()
-			pipeline := rt.collectAndBuildSubscription(r.Context(), profile, effectiveSettings, searchParams, false)
+			pipeline := rt.collectAndBuildSubscriptionWithIdentity(r.Context(), profile, effectiveSettings, searchParams, false, identity)
 			rt.writePortalHTML(w, r, profile, settingsMain, searchParams, pipeline, share, "")
 			rt.recordPortalAccessAsync(r, settingsMain, profile, share, match.identifier, subName, ua, len(pipeline.Nodes), time.Since(portalStart).Milliseconds())
 			return
@@ -386,7 +394,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	headerHours, intervalSec, explicitZero := resolveEffectiveInterval(profile, settingsMain)
 
 	var extRedirectWarn string
-	if !rt.isProfileOrBoundUserExpired(profile) && plan.Mode == "external" && !hasCallbackToken && !isRawNodeTarget(targetFormat) {
+	if !memberInactive && !rt.isProfileOrBoundUserExpired(profile) && plan.Mode == "external" && !hasCallbackToken && !isRawNodeTarget(targetFormat) {
 		if share != nil && shareGraceHit && cachedShareGrace != nil && cachedShareGrace.External {
 			cbReqURL := buildFullRequestURL(r)
 			if nonce := rt.issueShareExtCallbackNonce(r.Context(), share.ID); nonce != "" {
@@ -493,7 +501,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		plan.TemplateSource = subscription.TemplateSourceDescriptor{Kind: "none"}
 	}
 
-	if share != nil && shareGraceHit && cachedShareGrace != nil && !cachedShareGrace.External && cachedShareGrace.Content != "" {
+	if share != nil && !memberInactive && shareGraceHit && cachedShareGrace != nil && !cachedShareGrace.External && cachedShareGrace.Content != "" {
 		for hk, hv := range cachedShareGrace.Headers {
 			if hv != "" {
 				w.Header().Set(hk, hv)
@@ -524,12 +532,13 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	skipCooldownForLimitedShare := share != nil && (share.EffectiveMaxUses() > 0 ||
 		share.MaxUniqueIPs > 0 ||
 		(share.ExpireMode == "after_first_use" && share.FirstUsedAt == nil))
-	if minIntervalMinutes > 0 && rt.cache != nil && !hasCallbackToken && !skipCooldownForLimitedShare {
-		cacheScopeID := "global"
+	if minIntervalMinutes > 0 && rt.cache != nil && !hasCallbackToken && !skipCooldownForLimitedShare && !memberInactive {
+		idScope := ":" + identity.MemberID
+		cacheScopeID := "global" + idScope
 		if share != nil {
-			cacheScopeID = "share:" + share.ID
+			cacheScopeID = "share:" + share.ID + idScope
 		} else if profile != nil {
-			cacheScopeID = "profile:" + trimmedStr(profile, "id")
+			cacheScopeID = "profile:" + trimmedStr(profile, "id") + idScope
 		}
 		ipHashBytes := sha256.Sum256([]byte(clientIPSimple(r)))
 		guardKey := fmt.Sprintf("%s%s:%s:%s", repo.CachePrefixSubFetchGuard, cacheScopeID, hex.EncodeToString(ipHashBytes[:8]), targetFormat)
@@ -594,7 +603,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	}
 
 	start := time.Now()
-	pipeline := rt.collectAndBuildSubscription(r.Context(), profile, effectiveSettings, searchParams, forceRefresh)
+	pipeline := rt.collectAndBuildSubscriptionWithIdentity(r.Context(), profile, effectiveSettings, searchParams, forceRefresh, identity)
 
 	if share != nil && !share.HideTrafficInfo {
 		var shareExpSec int64
@@ -737,7 +746,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			Headers:     savedHeaders,
 		}, &expMs)
 	}
-	if !cooldownHit && respCacheKey != "" && limitMode == "cache" && rt.cache != nil && cooldownDur > 0 {
+	if !cooldownHit && !memberInactive && !pipeline.IsExpired && respCacheKey != "" && limitMode == "cache" && rt.cache != nil && cooldownDur > 0 {
 		expMs := time.Now().Add(cooldownDur).UnixMilli()
 		_ = rt.cache.PutJSON(r.Context(), respCacheKey, map[string]any{
 			"content":     rendered.Content,

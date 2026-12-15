@@ -8,6 +8,7 @@ import {
 } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
+import type { ProfileSelfHostedSource } from '@/core/types.js';
 import type { StoreProfileConfig } from '@/queries/useAppDataQueries.js';
 import type { TagBatchMode, TagBatchUpdatePayload } from '@/composables/useManualNodes.js';
 import { generateProfileId } from '@/core/utils/id.js';
@@ -50,6 +51,10 @@ export interface EditableProfile {
   subscriptions?: StoreProfileConfig['subscriptions'];
   manualNodes?: string[];
   subProfiles?: string[];
+  selfHostedSource?: ProfileSelfHostedSource | null;
+  legacyBoundMemberId?: string;
+  memberCount?: number;
+  selfHostedNodeCount?: number;
   tags?: string[];
   transformMode?: StoreProfileConfig['transformMode'] | null;
   smartPreset?: StoreProfileConfig['smartPreset'] | null;
@@ -82,8 +87,6 @@ export interface EditableProfile {
   multiSocksUsername?: string;
   multiSocksPassword?: string;
   multiSocksMaxPorts?: number | string | null;
-  agentUserId?: string;
-  agentAutoSync?: boolean;
   sortIndex?: number;
   configVersion?: number;
   version?: number;

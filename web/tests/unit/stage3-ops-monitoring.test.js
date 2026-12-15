@@ -4,7 +4,6 @@ import { createI18n } from '@/i18n/index.js';
 import { getDashboardHealthItems } from '@/utils/dashboard-health.js';
 import DiagnosticsModal from '@/components/agents/modals/DiagnosticsModal.vue';
 import RealityScannerModal from '@/components/agents/modals/RealityScannerModal.vue';
-import UserListTab from '@/components/agents/UserListTab.vue';
 import TelegramBotCard from '@/components/settings/sections/ServiceSettings/TelegramBotCard.vue';
 
 const { requestMock, showToastMock } = vi.hoisted(() => ({
@@ -99,7 +98,6 @@ describe('Stage 3 Ops Monitoring & User Control Suite', () => {
                 totalGB: 0,
                 up: 0,
                 down: 0,
-                subSync: true,
                 shareLink: 'vless://uuid@1.2.3.4:443#n1',
               },
             ],
@@ -147,8 +145,8 @@ describe('Stage 3 Ops Monitoring & User Control Suite', () => {
     const [, opts] = requestMock.mock.calls[0];
     const body = JSON.parse(opts.body);
     expect(body.targets).toEqual([
-      { id: 'agent:ib-1:c-1', url: 'vless://uuid@1.2.3.4:443#n1' },
-      { id: 'agent:ib-wg', url: 'wireguard://priv@1.2.3.4:51820#wg1' },
+      { id: 'probe:ib-1:c-1', url: 'vless://uuid@1.2.3.4:443#n1' },
+      { id: 'probe:ib-wg', url: 'wireguard://priv@1.2.3.4:51820#wg1' },
     ]);
     wrapper.unmount();
   });
@@ -185,65 +183,6 @@ describe('Stage 3 Ops Monitoring & User Control Suite', () => {
     const payload = JSON.parse(requestMock.mock.calls[0][1].body);
     expect(payload.workerId).toBe('wk-tokyo');
     expect(wrapper.get('[data-testid="reality-scan-executed-on"]').text()).toContain('Worker');
-    wrapper.unmount();
-  });
-
-  it('UserListTab displays online IPs badge and invokes kickAgentUser', async () => {
-    requestMock.mockResolvedValue({ success: true, kickedWorkers: 1 });
-
-    const wrapper = mount(UserListTab, {
-      attachTo: document.body,
-      props: {
-        workers: [{ id: 'wk-1', name: 'Tokyo', publicHost: '198.51.100.1', online: true }],
-        inbounds: [],
-        users: [
-          {
-            id: 'usr-1',
-            email: 'alice@example.com',
-            enable: true,
-            expiryTime: 0,
-            totalGB: 0,
-            up: 1024,
-            down: 2048,
-            subSync: true,
-            online: true,
-            onlineWorkers: ['Tokyo'],
-            onlineIps: ['198.51.100.1', '203.0.113.2'],
-            maxOnlineIps: 2,
-            maxIpAction: 'disable',
-            inboundIds: [],
-            links: [],
-            createdAt: '2026-01-01T00:00:00Z',
-          },
-        ],
-      },
-      global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-        stubs: {
-          Switch: SwitchStub,
-          MoreActionsMenu: MoreActionsMenuStub,
-          Dialog: PassThroughStub,
-          DialogContent: PassThroughStub,
-          DialogHeader: PassThroughStub,
-          DialogTitle: PassThroughStub,
-          DialogFooter: PassThroughStub,
-          Teleport: true,
-        },
-      },
-    });
-    await flushPromises();
-
-    const ipBadge = wrapper.get('[data-testid="user-online-ips-badge"]');
-    expect(ipBadge.text()).toContain('2 IP');
-    expect(ipBadge.attributes('title')).toContain('198.51.100.1, 203.0.113.2');
-
-    await wrapper.get('[data-testid="user-kick-btn"]').trigger('click');
-    await flushPromises();
-
-    expect(requestMock).toHaveBeenCalledWith(
-      '/api/agent/users/usr-1/kick',
-      expect.objectContaining({ method: 'POST' }),
-    );
     wrapper.unmount();
   });
 

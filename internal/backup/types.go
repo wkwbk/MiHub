@@ -51,6 +51,7 @@ type BackupPayload struct {
 type BackupDataBlock struct {
 	Subscriptions     []map[string]any              `json:"subscriptions"`
 	Profiles          []map[string]any              `json:"profiles"`
+	ProfileMembers    []repo.ProfileMemberRecord    `json:"profileMembers,omitempty"`
 	ProfileShares     []repo.ProfileShare           `json:"profileShares,omitempty"`
 	ProfileShortLinks []repo.ProfileShortLinkRecord `json:"profileShortLinks,omitempty"`
 	RuleTemplates     []map[string]any              `json:"ruleTemplates"`

@@ -221,9 +221,7 @@ async function submitHost() {
                 rows="3"
               />
               <span class="block text-[11px] text-fg-muted">
-                {{ t('agents.modals.hostOverride.addressHintPrefix') }}
-                <code class="px-1 rounded bg-hover">subSync</code>
-                {{ t('agents.modals.hostOverride.addressHintSuffix') }}
+                支持每行填写一个优选域名或 IP，订阅组开启自建主机源时将按覆写策略动态生成对应端点变体。
               </span>
             </div>
           </div>

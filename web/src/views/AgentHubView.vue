@@ -18,7 +18,6 @@ import {
   RefreshCw,
   Route,
   Server,
-  Users,
   Wifi,
   WifiOff,
 } from '@lucide/vue';
@@ -49,13 +48,9 @@ import { prefetchLoader, scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
 import { AGENT_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
-import { notifyAppDataStale } from '@/utils/data-stale-bus.js';
-import { ensureAgentUserProfile } from '@/lib/api.js';
+import { buildPanelPath } from '@/utils/panel-path.js';
 import { useAgentStore, type AgentMainTab } from '@/stores/useAgentStore.js';
-import { useDataStore } from '@/stores/useDataStore.js';
-import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import type { ProfileConfig } from '@/core/types.js';
 import type {
   BalancerSpec,
   GlobalOutboundSpec,
@@ -63,23 +58,17 @@ import type {
   InboundSpec,
   OutboundSpec,
   RoutingProfileSpec,
-  UserInboundLink,
-  UserSpec,
   WorkerCommandAction,
   WorkerInfo,
 } from '@/components/agents/types.js';
 
 const toastStore = useToastStore();
 const agentStore = useAgentStore();
-const dataStore = useDataStore();
-const settingsStore = useSettingsStore();
 const { t } = useI18n();
 
 const loadQRCodeModal = () => import('@/components/modals/QRCodeModal.vue');
-const loadCopyLinkModal = () => import('@/components/modals/CopyLinkModal.vue');
 const loadInboundEditorModal = () => import('@/components/agents/modals/InboundEditorModal.vue');
 const loadInboundTemplateModal = () => import('@/components/agents/modals/InboundTemplateModal.vue');
-const loadUserEditorModal = () => import('@/components/agents/modals/UserEditorModal.vue');
 const loadHostOverrideModal = () => import('@/components/agents/modals/HostOverrideModal.vue');
 const loadGlobalOutboundModal = () => import('@/components/agents/modals/GlobalOutboundModal.vue');
 const loadRoutingProfileEditorModal = () => import('@/components/agents/modals/RoutingProfileEditorModal.vue');
@@ -92,7 +81,6 @@ const loadWorkerLogsModal = () => import('@/components/agents/modals/WorkerLogsM
 const loadMasterOpsModals = () => import('@/components/agents/modals/MasterOpsModals.vue');
 const loadDomainsCertsTab = () => import('@/components/agents/DomainsCertsTab.vue');
 const loadInboundListTab = () => import('@/components/agents/InboundListTab.vue');
-const loadUserListTab = () => import('@/components/agents/UserListTab.vue');
 const loadHostOverridesTab = () => import('@/components/agents/HostOverridesTab.vue');
 const loadGlobalOutboundsTab = () => import('@/components/agents/GlobalOutboundsTab.vue');
 const loadRoutingProfilesTab = () => import('@/components/agents/RoutingProfilesTab.vue');
@@ -100,10 +88,8 @@ const loadDeleteWorkerModal = () => import('@/components/agents/modals/DeleteWor
 const loadNetDiagModal = () => import('@/components/agents/modals/NetDiagModal.vue');
 
 const QRCodeModal = defineAsyncComponent(loadQRCodeModal);
-const CopyLinkModal = defineAsyncComponent(loadCopyLinkModal);
 const InboundEditorModal = defineAsyncComponent(loadInboundEditorModal);
 const InboundTemplateModal = defineAsyncComponent(loadInboundTemplateModal);
-const UserEditorModal = defineAsyncComponent(loadUserEditorModal);
 const HostOverrideModal = defineAsyncComponent(loadHostOverrideModal);
 const GlobalOutboundModal = defineAsyncComponent(loadGlobalOutboundModal);
 const RoutingProfileEditorModal = defineAsyncComponent(loadRoutingProfileEditorModal);
@@ -116,7 +102,6 @@ const WorkerLogsModal = defineAsyncComponent(loadWorkerLogsModal);
 const MasterOpsModals = defineAsyncComponent(loadMasterOpsModals);
 const DeleteWorkerModal = defineAsyncComponent(loadDeleteWorkerModal);
 const InboundListTab = defineAsyncPanel(loadInboundListTab);
-const UserListTab = defineAsyncPanel(loadUserListTab);
 const HostOverridesTab = defineAsyncPanel(loadHostOverridesTab);
 const GlobalOutboundsTab = defineAsyncPanel(loadGlobalOutboundsTab);
 const RoutingProfilesTab = defineAsyncPanel(loadRoutingProfilesTab);
@@ -162,7 +147,6 @@ const router = useRouter();
 const VALID_AGENT_MAIN_TABS: readonly AgentMainTab[] = [
   'hosts',
   'inbounds',
-  'users',
   'endpoints',
   'outbounds',
   'routing',
@@ -206,12 +190,10 @@ const {
 } = useScrollableTabs(activeMainTab);
 const setMainTabsWrapperRef = bindElementRef(mainTabsWrapperRef);
 const inboundFilterWorkerId = ref('');
-const userFilterInboundId = ref('');
 
 const mainTabs = computed<Array<{ id: AgentMainTab; label: string; icon: Component; count?: number }>>(() => [
   { id: 'hosts', label: t('agents.hub.tabHosts'), icon: Server, count: workers.value.length },
   { id: 'inbounds', label: t('agents.hub.tabInbounds'), icon: Layers, count: inbounds.value.length },
-  { id: 'users', label: t('agents.hub.tabUsers'), icon: Users, count: users.value.length },
   { id: 'endpoints', label: t('agents.hub.tabEndpoints'), icon: Network, count: hostOverrides.value.length },
   { id: 'outbounds', label: t('agents.hub.tabOutbounds'), icon: Globe2, count: globalOutbounds.value.length },
   { id: 'routing', label: t('agents.hub.tabRouting'), icon: Route, count: routingProfiles.value.length },
@@ -229,9 +211,6 @@ const editingInbound = ref<InboundSpec | null>(null);
 const cloningInbound = ref<InboundSpec | null>(null);
 const templateModalOpen = ref(false);
 const templateDefaultWorkerIds = ref<string[]>([]);
-const userModalOpen = ref(false);
-const editingUser = ref<UserSpec | null>(null);
-const userModalInitialTab = ref<'basic' | 'inbounds'>('basic');
 const hostOverrideModalOpen = ref(false);
 const editingHostOverride = ref<HostOverrideSpec | null>(null);
 const globalOutboundModalOpen = ref(false);
@@ -251,18 +230,6 @@ const logsModalWorker = ref<WorkerInfo | null>(null);
 const qrModalOpen = ref(false);
 const qrModalUrl = ref('');
 const qrModalTitle = ref('');
-const copyLinkModalOpen = ref(false);
-const copyLinkProfile = ref<ProfileConfig | null>(null);
-const boundProfileMap = computed<Record<string, { id: string; name: string; linkId?: string }>>(() => {
-  const map: Record<string, { id: string; name: string; linkId?: string }> = {};
-  for (const p of dataStore.profiles || []) {
-    const uid = typeof p.agentUserId === 'string' ? p.agentUserId.trim() : '';
-    if (uid) {
-      map[uid] = { id: p.id, name: p.name, linkId: p.linkId };
-    }
-  }
-  return map;
-});
 const deleteWorkerModalOpen = ref(false);
 const deleteTargetWorker = ref<WorkerInfo | null>(null);
 const domainsTabMounted = ref(activeMainTab.value === 'domains');
@@ -296,7 +263,6 @@ const hidePublicIp = ref(readRawPreference(HIDE_IP_STORAGE_KEY) === '1');
 const lazyModals = useLazyModals({
   inbound: inboundModalOpen,
   template: templateModalOpen,
-  user: userModalOpen,
   hostOverride: hostOverrideModalOpen,
   globalOutbound: globalOutboundModalOpen,
   routingProfile: routingProfileModalOpen,
@@ -309,7 +275,6 @@ const lazyModals = useLazyModals({
   netdiag: netdiagModalOpen,
   configPreview: configPreviewModalOpen,
   qr: qrModalOpen,
-  copyLink: copyLinkModalOpen,
 });
 
 function toggleHidePublicIp() {
@@ -328,7 +293,6 @@ const anyModalOpen = computed(
     hostGroupsModalOpen.value ||
     inboundModalOpen.value ||
     templateModalOpen.value ||
-    userModalOpen.value ||
     hostOverrideModalOpen.value ||
     globalOutboundModalOpen.value ||
     routingProfileModalOpen.value ||
@@ -514,29 +478,15 @@ function openCloneInbound(ib: InboundSpec) {
 
 async function handleInboundSaved(_inboundId: string | undefined, message: string) {
   setFlash(message);
-  await refreshDomains(['workers', 'inbounds', 'users']);
+  await refreshDomains(['workers', 'inbounds']);
 }
 
-function openCreateUser() {
-  editingUser.value = null;
-  userModalInitialTab.value = 'basic';
-  userModalOpen.value = true;
-}
-
-function openEditUser(user: UserSpec, initialTab: 'basic' | 'inbounds' = 'basic') {
-  editingUser.value = user;
-  userModalInitialTab.value = initialTab;
-  userModalOpen.value = true;
-}
-
-async function handleUserSaved(_userId: string | undefined, message: string) {
-  setFlash(message);
-  await refreshDomains(['workers', 'inbounds', 'users']);
-}
-
-function jumpToUsersForInbound(inboundId: string) {
-  userFilterInboundId.value = inboundId;
-  activeMainTab.value = 'users';
+function jumpToProfile(profileId: string) {
+  if (!profileId || !router) return;
+  void router.push({
+    path: buildPanelPath('/subscriptions'),
+    query: { tab: 'profiles', focus: profileId },
+  });
 }
 
 function jumpToInboundsForWorker(workerId: string) {
@@ -620,32 +570,6 @@ function openCloneRoutingProfile(rp: RoutingProfileSpec) {
 async function handleRoutingProfileSaved(message: string) {
   setFlash(message);
   await refreshDomains(['workers', 'routing', 'balancers', 'observatory']);
-}
-
-function openUserQr(user: UserSpec, link: UserInboundLink) {
-  if (!link.shareLink) {
-    setFlash(t('agents.hub.noUserShareLink'), true);
-    return;
-  }
-  qrModalTitle.value = `${link.remark || link.inboundId} - ${user.email}`;
-  qrModalUrl.value = link.shareLink;
-  qrModalOpen.value = true;
-}
-
-async function openUserSubscription(user: UserSpec) {
-  try {
-    const res = await ensureAgentUserProfile(user.id);
-    if (!res?.success || !res.data) {
-      setFlash(t('agents.users.dedicatedSubFailed'), true);
-      return;
-    }
-    copyLinkProfile.value = res.data;
-    copyLinkModalOpen.value = true;
-    notifyAppDataStale();
-    void dataStore.fetchData(true, { silent: true, background: true });
-  } catch (err) {
-    setFlash(err instanceof Error ? err.message : t('agents.users.dedicatedSubFailed'), true);
-  }
 }
 
 const pendingWorkerCommands = new Map<string, { id: string; workerName: string; actionLabel: string }>();
@@ -783,7 +707,6 @@ function scheduleModalPrefetchIfMounted() {
   if (unmounted) return;
   cancelModalPrefetch = scheduleIdlePrefetch([
     loadInboundEditorModal,
-    loadUserEditorModal,
     loadOnboardHostModal,
     loadWorkerLogsModal,
     loadQRCodeModal,
@@ -797,7 +720,6 @@ function scheduleModalPrefetchIfMounted() {
     loadMasterOpsModals,
     loadDeleteWorkerModal,
     loadInboundListTab,
-    loadUserListTab,
     loadHostOverridesTab,
     loadGlobalOutboundsTab,
     loadRoutingProfilesTab,
@@ -819,6 +741,11 @@ onMounted(async () => {
     onReconnected: triggerSilentRefreshIfIdle,
     onVisibilityResumed: triggerSilentRefreshIfIdle,
   });
+
+  if (typeof route?.query?.tab === 'string' && route.query.tab.trim().toLowerCase() === 'users') {
+    void router.replace({ path: buildPanelPath('/subscriptions'), query: { tab: 'members' } });
+    return;
+  }
 
   if (initialQueryTab) {
     writeSessionPreference(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, initialQueryTab);
@@ -851,9 +778,7 @@ onMounted(async () => {
 
       const tab = activeMainTab.value;
       const criticalDomains: AgentRefreshDomain[] = ['workers', 'inbounds', 'health'];
-      if (tab === 'users') {
-        criticalDomains.push('users');
-      } else if (tab === 'endpoints') {
+      if (tab === 'endpoints') {
         criticalDomains.push('hosts');
       } else if (tab === 'outbounds') {
         criticalDomains.push('outbounds');
@@ -1350,37 +1275,18 @@ onUnmounted(() => {
           @create="openCreateInbound"
           @edit="openEditInbound"
           @flash="setFlash"
-          @refresh="refreshDomains(['workers', 'inbounds', 'users'])"
+          @open-profile="jumpToProfile"
+          @refresh="refreshDomains(['workers', 'inbounds'])"
           @update:filter-worker-id="
             (id) => {
               inboundFilterWorkerId = id;
             }
           "
           @deploy-template="openDeployTemplate(inboundFilterWorkerId || undefined)"
-          @view-users="jumpToUsersForInbound"
         />
       </section>
 
-      <!-- 3. Global Multi-Host Users Workspace -->
-      <section v-else-if="activeMainTab === 'users'" class="w-full">
-        <UserListTab
-          :bound-profile-map="boundProfileMap"
-          :filter-inbound-id="userFilterInboundId"
-          :inbounds="inbounds"
-          :users="users"
-          :workers="workers"
-          @create="openCreateUser"
-          @edit="(u) => openEditUser(u, 'basic')"
-          @flash="setFlash"
-          @open-subscription="openUserSubscription"
-          @refresh="refreshDomains(['workers', 'inbounds', 'users'])"
-          @edit-inbounds="(u) => openEditUser(u, 'inbounds')"
-          @user-qr="openUserQr"
-          @clear-inbound-filter="userFilterInboundId = ''"
-        />
-      </section>
-
-      <!-- 4. External Host Overrides (Endpoints) -->
+      <!-- 3. External Host Overrides (Endpoints) -->
       <section v-else-if="activeMainTab === 'endpoints'" class="w-full">
         <HostOverridesTab
           :hosts="hostOverrides"
@@ -1469,18 +1375,6 @@ onUnmounted(() => {
         templateModalOpen = false;
         openDomainsTab('certs');
       "
-    />
-    <UserEditorModal
-      v-if="lazyModals.user"
-      v-model:show="userModalOpen"
-      :default-inbound-ids="userFilterInboundId ? [userFilterInboundId] : []"
-      :editing-user="editingUser"
-      :hide-ip="hidePublicIp"
-      :inbounds="inbounds"
-      :initial-tab="userModalInitialTab"
-      :workers="workers"
-      @flash="setFlash"
-      @saved="handleUserSaved"
     />
     <HostOverrideModal
       v-if="lazyModals.hostOverride"
@@ -1604,12 +1498,6 @@ onUnmounted(() => {
       :subscription="false"
       :title="qrModalTitle"
       :url="qrModalUrl"
-    />
-    <CopyLinkModal
-      v-if="lazyModals.copyLink"
-      v-model:show="copyLinkModalOpen"
-      :profile="copyLinkProfile"
-      :token="settingsStore.config?.profileToken || ''"
     />
     <DeleteWorkerModal
       v-model:show="deleteWorkerModalOpen"

@@ -4,7 +4,6 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from '@/i18n/index.js';
 import InboundListTab from '@/components/agents/InboundListTab.vue';
-import UserListTab from '@/components/agents/UserListTab.vue';
 
 const requestMock = vi.hoisted(() => vi.fn());
 const copyTextMock = vi.hoisted(() => vi.fn());
@@ -99,7 +98,7 @@ const INBOUNDS = [
   },
 ];
 
-describe('InboundListTab 与 UserListTab 核心交互与操作测试', () => {
+describe('InboundListTab 核心交互与操作测试', () => {
   const mountedWrappers = [];
 
   beforeEach(() => {
@@ -196,139 +195,5 @@ describe('InboundListTab 与 UserListTab 核心交互与操作测试', () => {
     await delBtn.trigger('click');
     await flushPromises();
     expect(requestMock).toHaveBeenCalledWith('/api/agent/inbounds/ib-1', { method: 'DELETE' });
-  });
-
-  it('UserListTab 支持状态与入站筛选、流量重置自动重启用、批量操作及复制节点链接', async () => {
-    const users = [
-      {
-        id: 'u-active',
-        email: 'active@example.com',
-        enable: true,
-        expiryTime: 0,
-        totalGB: 1024,
-        up: 100,
-        down: 100,
-        subSync: true,
-        inboundIds: ['ib-1'],
-        links: [
-          {
-            inboundId: 'ib-1',
-            workerName: 'Tokyo-01',
-            remark: 'JP',
-            protocol: 'vless',
-            port: 24443,
-            enabled: true,
-            shareLink: 'vless://a',
-          },
-          {
-            inboundId: 'ib-2',
-            workerName: 'SG-02',
-            remark: 'SG',
-            protocol: 'hy2',
-            port: 8443,
-            enabled: true,
-            shareLink: 'hy2://b',
-          },
-        ],
-      },
-      {
-        id: 'u-quota',
-        email: 'quota@example.com',
-        enable: false,
-        expiryTime: 0,
-        totalGB: 1000,
-        up: 600,
-        down: 500,
-        subSync: true,
-        inboundIds: ['ib-2'],
-        links: [],
-      },
-      {
-        id: 'u-expired',
-        email: 'expired@example.com',
-        enable: true,
-        expiryTime: Date.now() - 86400 * 1000,
-        totalGB: 0,
-        up: 0,
-        down: 0,
-        subSync: false,
-        inboundIds: ['ib-1'],
-        links: [],
-      },
-    ];
-
-    const wrapper = mount(UserListTab, {
-      props: {
-        users,
-        inbounds: INBOUNDS,
-        workers: WORKERS,
-        filterInboundId: '',
-      },
-      global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-        stubs: {
-          Select: SelectStub,
-          SelectTrigger: PassThroughStub,
-          SelectValue: PassThroughStub,
-          SelectContent: PassThroughStub,
-          SelectItem: PassThroughStub,
-          Switch: SwitchStub,
-          MoreActionsMenu: MoreActionsMenuStub,
-          Dialog: PassThroughStub,
-          DialogContent: PassThroughStub,
-          DialogHeader: PassThroughStub,
-          DialogTitle: PassThroughStub,
-          DialogFooter: PassThroughStub,
-        },
-      },
-    });
-    mountedWrappers.push(wrapper);
-
-    expect(wrapper.findAll('tbody tr')).toHaveLength(3);
-
-    // 筛选超限用户并重置流量（应传 reEnable: true）
-    const statusSelect = wrapper.findComponent(SelectStub);
-    await statusSelect.vm.$emit('update:modelValue', 'quota');
-    expect(wrapper.findAll('tbody tr')).toHaveLength(1);
-    expect(wrapper.text()).toContain('quota@example.com');
-
-    const resetBtn = wrapper.findAll('button').find((b) => b.text().includes('重置用户流量'));
-    await resetBtn.trigger('click');
-    await flushPromises();
-    expect(requestMock).toHaveBeenCalledWith('/api/agent/users/u-quota/reset-traffic', {
-      method: 'POST',
-      body: JSON.stringify({ reEnable: true }),
-    });
-
-    // 复制空链接列表时给出提示
-    const copyEmptyBtn = wrapper.findAll('button').find((b) => b.text().includes('复制全部链接'));
-    await copyEmptyBtn.trigger('click');
-    expect(copyTextMock).not.toHaveBeenCalled();
-    expect(wrapper.emitted('flash')?.slice(-1)?.[0]).toEqual(['该用户暂无可复制的节点链接', true]);
-
-    // 切回全部状态，过滤入站 ib-1 并复制 active 用户全部链接
-    await statusSelect.vm.$emit('update:modelValue', 'all');
-    await wrapper.setProps({ filterInboundId: 'ib-1' });
-    expect(wrapper.findAll('tbody tr')).toHaveLength(2);
-
-    const copyBtn = wrapper.findAll('button').find((b) => b.text().includes('复制全部链接'));
-    await copyBtn.trigger('click');
-    await flushPromises();
-    expect(copyTextMock).toHaveBeenCalledWith('vless://a\nhy2://b');
-
-    // 批量启用用户
-    requestMock.mockResolvedValueOnce({ success: true, updatedUsers: [users[0]] });
-    await wrapper.get('tbody button[role="checkbox"]').trigger('click');
-    const batchEnableBtn = wrapper.findAll('button').find((b) => b.text().trim() === '批量启用');
-    await batchEnableBtn.trigger('click');
-    await flushPromises();
-    expect(requestMock).toHaveBeenLastCalledWith('/api/agent/users/batch', {
-      method: 'POST',
-      body: JSON.stringify({ action: 'enable', ids: ['u-active'] }),
-    });
-
-    // 清除入站筛选
-    await wrapper.get('button[aria-label="清除入站筛选"]').trigger('click');
-    expect(wrapper.emitted('clear-inbound-filter')).toHaveLength(1);
   });
 });

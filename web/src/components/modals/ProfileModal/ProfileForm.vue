@@ -1,9 +1,8 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import type { EditableProfile } from '@/composables/useProfiles.js';
-import type { UserSpec } from '@/components/agents/types.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
-import { Globe, Network, RotateCcw } from '@lucide/vue';
+import { Globe, Info, Network, RotateCcw } from '@lucide/vue';
 import { getActivePinia } from 'pinia';
 import TransformSchemeEditor from '@/components/forms/TransformSchemeEditor.vue';
 import DatePicker from '@/components/ui/DatePicker.vue';
@@ -58,7 +57,6 @@ const props = withDefaults(
     tagPrefixToggleOptions?: ToggleOption[];
     globalSettings?: ProfileGlobalSettings;
     profileTags?: string[];
-    agentUsers?: UserSpec[];
   }>(),
   {
     activeSection: 'basic',
@@ -66,7 +64,6 @@ const props = withDefaults(
     tagPrefixToggleOptions: () => [],
     globalSettings: () => ({}),
     profileTags: () => [],
-    agentUsers: () => [],
   },
 );
 
@@ -75,45 +72,8 @@ const emit = defineEmits<{
 }>();
 
 const FOLLOW_GLOBAL_SENTINEL = '__inherit__';
-const UNBOUND_AGENT_USER_SENTINEL = '__none__';
 
-const agentUserOptions = computed(() => {
-  const list = [...(props.agentUsers || [])];
-  const currentId = String(props.localProfile?.agentUserId || '').trim();
-  if (currentId && !list.some((u) => u.id === currentId)) {
-    const fallbackEmail =
-      typeof props.localProfile?.agentUserEmail === 'string' && props.localProfile.agentUserEmail.trim()
-        ? props.localProfile.agentUserEmail.trim()
-        : currentId;
-    list.unshift({
-      id: currentId,
-      email: fallbackEmail,
-      enable: props.localProfile?.agentUserEnabled !== false,
-      expiryTime: 0,
-      totalGB: 0,
-      up: 0,
-      down: 0,
-      subSync: true,
-      inboundIds: [],
-      createdAt: '',
-    });
-  }
-  return list;
-});
-
-const selectedAgentUserValue = computed(() => String(props.localProfile?.agentUserId || '').trim() || UNBOUND_AGENT_USER_SENTINEL);
-
-function handleAgentUserChange(val: unknown) {
-  const s = String(val || '').trim();
-  if (!s || s === UNBOUND_AGENT_USER_SENTINEL) {
-    updateLocalProfile({ agentUserId: '', agentAutoSync: true });
-    return;
-  }
-  updateLocalProfile({
-    agentUserId: s,
-    agentAutoSync: props.localProfile?.agentAutoSync !== false,
-  });
-}
+const legacyBoundMemberId = computed(() => String(props.localProfile?.legacyBoundMemberId || '').trim());
 
 function encodeTriState(val: boolean | null | undefined): string {
   if (val === true) return 'true';
@@ -350,43 +310,17 @@ const subscriptionOverridePreviewUrl = computed(() => {
     </div>
 
     <div
-      v-if="agentUserOptions.length > 0 || Boolean(localProfile.agentUserId)"
-      class="rounded-md border border-line bg-inset/40 p-4 space-y-3"
-      data-testid="profile-agent-user-binding"
+      v-if="legacyBoundMemberId"
+      class="flex items-start gap-2 rounded-md border border-sky-500/25 bg-sky-500/5 px-3.5 py-2.5 text-xs text-fg-muted"
+      data-testid="profile-legacy-member-compat-badge"
     >
-      <div>
-        <Label class="mb-1.5" for="profile-agent-user-select">{{ t('profiles.agentUserLabel') }}</Label>
-        <Select :model-value="selectedAgentUserValue" @update:model-value="handleAgentUserChange">
-          <SelectTrigger id="profile-agent-user-select" data-testid="profile-agent-user-select" size="sm">
-            <SelectValue :placeholder="t('profiles.agentUserPlaceholder')" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem :value="UNBOUND_AGENT_USER_SENTINEL">
-              {{ t('profiles.agentUserNone') }}
-            </SelectItem>
-            <SelectItem v-for="u in agentUserOptions" :key="u.id" :value="u.id">
-              {{ u.email }}{{ !u.enable ? t('profiles.agentUserDisabledSuffix') : '' }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <div v-if="Boolean(localProfile.agentUserId)" class="flex items-center justify-between gap-3 pt-1">
-        <div class="min-w-0">
-          <label class="block text-xs font-medium text-fg cursor-pointer" for="profile-agent-autosync">
-            {{ t('profiles.agentAutoSyncLabel') }}
-          </label>
-          <p class="mt-0.5 text-xs text-fg-subtle">
-            {{ t('profiles.agentAutoSyncHint') }}
-          </p>
-        </div>
-        <Switch
-          id="profile-agent-autosync"
-          :aria-label="t('profiles.agentAutoSyncLabel')"
-          :model-value="localProfile.agentAutoSync !== false"
-          class="shrink-0"
-          data-testid="profile-agent-autosync-switch"
-          @update:model-value="updateLocalProfile({ agentAutoSync: Boolean($event) })"
-        />
+      <Info class="h-4 w-4 text-sky-500 shrink-0 mt-0.5" />
+      <div class="min-w-0">
+        <span class="font-medium text-fg">历史专属订阅兼容模式</span>
+        <span class="ml-1.5 font-mono text-[11px] text-fg-subtle">({{ legacyBoundMemberId }})</span>
+        <p class="mt-0.5 text-[11px] text-fg-muted leading-relaxed">
+          该订阅组由旧版单用户专属订阅自动迁移，主订阅链接保留兼容原成员凭据；新增成员分发请前往订阅组卡片「成员与分享」。
+        </p>
       </div>
     </div>
 

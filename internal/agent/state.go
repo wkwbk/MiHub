@@ -127,7 +127,6 @@ type MasterServer struct {
 	dirtyTables             uint32                        // protected by s.mu; bitmask of dirty DB tables
 	persistedDigests        map[string]map[string]string // protected by persistMu
 	persistedTrafficBuckets map[string]map[string]protocol.TrafficCounter
-	agentNodesSynced        bool // protected by persistMu
 	watcherCancel           context.CancelFunc
 	watcherWG               sync.WaitGroup
 	bgWG                    sync.WaitGroup
@@ -140,6 +139,8 @@ type MasterServer struct {
 	notifier                *notify.Notifier
 	outboundPolicy          netutil.OutboundPolicy
 	state                   persistedState
+	profileBindings         map[string]protocol.ProfileAuthBinding
+	dirtyMemberTraffic      map[memberTrafficBucketKey]protocol.TrafficCounter
 	hub                     *wsHub
 	activeSnapshot          map[string]string                   // workerID -> active client signature for expiry detection
 	workerLogs              map[string][]string                 // workerID -> latest up to 500 log lines
@@ -161,14 +162,6 @@ type MasterServer struct {
 	probeCoresCache         map[string]probe.CoreInfo
 	probeCoresExpiry        time.Time
 }
-
-// NodeSyncResult records the number of synced and removed panel nodes produced during a request.
-type NodeSyncResult struct {
-	Synced  int
-	Removed int
-}
-
-type nodeSyncResultCtxKey struct{}
 
 func NewMasterServer(workerToken, probeCoreBin, dataDir string) (*MasterServer, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
@@ -214,6 +207,8 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		certStore:               initCertStore,
 		dnsIssuer:               acmedns.NewIssuer(initCertStore),
 		notifier:                notify.NewNotifier(),
+		profileBindings:         make(map[string]protocol.ProfileAuthBinding),
+		dirtyMemberTraffic:      make(map[memberTrafficBucketKey]protocol.TrafficCounter),
 		hub:                     newWSHub(context.Background()),
 		activeSnapshot:          make(map[string]string),
 		workerLogs:              make(map[string][]string),
@@ -537,6 +532,7 @@ func userToClientSpec(u *protocol.UserSpec, ib *protocol.InboundSpec) protocol.C
 	}
 	return protocol.ClientSpec{
 		ID:            u.ID,
+		TelemetryKey:  u.EffectiveTelemetryKey(),
 		Email:         u.Email,
 		UUID:          u.UUID,
 		Password:      password,
@@ -550,7 +546,6 @@ func userToClientSpec(u *protocol.UserSpec, ib *protocol.InboundSpec) protocol.C
 		MaxOnlineIPs:  u.MaxOnlineIPs,
 		Up:            u.Up,
 		Down:          u.Down,
-		SubSync:       u.SubSync,
 	}
 }
 
@@ -589,8 +584,9 @@ func (s *MasterServer) userHasActiveInboundOnWorkerLocked(u *protocol.UserSpec, 
 	if u == nil || workerID == "" {
 		return false
 	}
+	nowMs := time.Now().UnixMilli()
 	for _, ib := range s.state.Inbounds {
-		if ib != nil && ib.WorkerID == workerID && ib.Enabled && userMatchesInbound(u, ib) {
+		if ib != nil && ib.WorkerID == workerID && ib.Enabled && s.userAuthorizedForInboundLocked(u, ib, nowMs) {
 			return true
 		}
 	}
@@ -601,9 +597,10 @@ func (s *MasterServer) userAuthorizedInboundIDsLocked(u *protocol.UserSpec) []st
 	if u == nil {
 		return nil
 	}
+	nowMs := time.Now().UnixMilli()
 	out := make([]string, 0)
 	for _, ib := range s.state.Inbounds {
-		if userMatchesInbound(u, ib) {
+		if s.userAuthorizedForInboundLocked(u, ib, nowMs) {
 			out = append(out, ib.ID)
 		}
 	}
@@ -620,9 +617,10 @@ func (s *MasterServer) materializeInboundLocked(ib *protocol.InboundSpec, now ti
 	if isInternalRelayInbound(ib) {
 		cp.Clients = append([]protocol.ClientSpec(nil), ib.Clients...)
 	} else {
-		matched := make([]*protocol.UserSpec, 0)
-		for _, u := range s.state.Users {
-			if userMatchesInbound(u, ib) {
+		authIDs := s.authorizedUserIDsForInboundLocked(ib, now.UnixMilli())
+		matched := make([]*protocol.UserSpec, 0, len(authIDs))
+		for uid := range authIDs {
+			if u := s.state.Users[uid]; u != nil {
 				matched = append(matched, u)
 			}
 		}
@@ -666,8 +664,7 @@ func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) pr
 		cp.MaxIPAction = "alert"
 	}
 
-	email := strings.TrimSpace(u.Email)
-	if email != "" {
+	if u.EffectiveTelemetryKey() != "" || strings.TrimSpace(u.Email) != "" {
 		workerSeen := make(map[string]bool)
 		var onlineWorkers []string
 		ipSet := make(map[string]struct{})
@@ -675,8 +672,8 @@ func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) pr
 			if !s.isWorkerOnlineLocked(wkID, wk, now) {
 				continue
 			}
-			ips := s.workerOnlineUserIPs[wkID][email]
-			hasCount := s.workerOnlineUsers[wkID][email] > 0
+			ips := lookupOnlineIPsByUser(s.workerOnlineUserIPs[wkID], u)
+			hasCount := lookupOnlineCountByUser(s.workerOnlineUsers[wkID], u) > 0
 			if hasCount || len(ips) > 0 {
 				cp.Online = true
 				name := strings.TrimSpace(wk.Name)
@@ -938,4 +935,168 @@ func (s *MasterServer) compileWorkerRoutingRulesWithSourceLocked(
 		}
 	}
 	return out
+}
+
+// EnsureOwnerUserLocked guarantees that the built-in system owner identity (usr_owner) exists in memory.
+// Returns the owner UserSpec and true if a new owner record was created or normalized.
+func (s *MasterServer) EnsureOwnerUserLocked() (*protocol.UserSpec, bool, error) {
+	if s.state.Users == nil {
+		s.state.Users = make(map[string]*protocol.UserSpec)
+	}
+	if existing, ok := s.state.Users[protocol.OwnerUserID]; ok && existing != nil {
+		changed := false
+		if !existing.IsOwner {
+			existing.IsOwner = true
+			changed = true
+		}
+		if strings.TrimSpace(existing.TelemetryKey) == "" {
+			existing.TelemetryKey = protocol.OwnerUserID
+			changed = true
+		}
+		if existing.AuthMode != protocol.UserAuthModeProfile {
+			existing.AuthMode = protocol.UserAuthModeProfile
+			changed = true
+		}
+		return existing, changed, nil
+	}
+	for _, u := range s.state.Users {
+		if u != nil && u.IsOwner {
+			return u, false, nil
+		}
+	}
+	uuidVal, err := xraycfg.GenerateUUIDv4()
+	if err != nil {
+		return nil, false, err
+	}
+	passVal, err := xraycfg.GenerateUUIDv4()
+	if err != nil {
+		return nil, false, err
+	}
+	email := protocol.OwnerDefaultEmail
+	for _, other := range s.state.Users {
+		if other != nil && strings.EqualFold(strings.TrimSpace(other.Email), email) {
+			email = protocol.OwnerUserID + "@local"
+			break
+		}
+	}
+	nowISO := time.Now().UTC().Format(time.RFC3339)
+	owner := &protocol.UserSpec{
+		ID:           protocol.OwnerUserID,
+		IsOwner:      true,
+		TelemetryKey: protocol.OwnerUserID,
+		Email:        email,
+		UUID:         uuidVal,
+		Password:     passVal,
+		Flow:         "xtls-rprx-vision",
+		Enable:       true,
+		AuthMode:     protocol.UserAuthModeProfile,
+		InboundScope: "manual",
+		InboundIDs:   []string{},
+		CreatedAt:    nowISO,
+		UpdatedAt:    nowISO,
+	}
+	s.state.Users[owner.ID] = owner
+	return owner, true, nil
+}
+
+// EnsureOwnerUser ensures the built-in system owner identity exists and persists it if created or normalized.
+func (s *MasterServer) EnsureOwnerUser(ctx context.Context) (protocol.UserSpec, bool, error) {
+	s.mu.Lock()
+	owner, changed, err := s.EnsureOwnerUserLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return protocol.UserSpec{}, false, err
+	}
+	if changed {
+		s.markDirtyTablesLocked(tableUsers)
+		if saveErr := s.saveStateWithContextLocked(ctx); saveErr != nil {
+			s.mu.Unlock()
+			return protocol.UserSpec{}, false, saveErr
+		}
+	}
+	cp := *owner
+	s.mu.Unlock()
+	return cp, changed, nil
+}
+
+// DualModeUserMigrationResult summarizes changes applied to MasterServer users during dual-mode migration.
+type DualModeUserMigrationResult struct {
+	OwnerCreated        bool
+	TelemetryBackfilled int
+	ProfileBoundCount   int
+	DirectPreserved     int
+}
+
+// ApplyDualModeUserMigration ensures usr_owner exists, backfills immutable TelemetryKey for legacy users,
+// sets AuthMode="profile" for profileBoundUserIDs and AuthMode="direct" for unbound legacy users, and persists state.
+func (s *MasterServer) ApplyDualModeUserMigration(ctx context.Context, profileBoundUserIDs map[string]struct{}) (DualModeUserMigrationResult, error) {
+	var res DualModeUserMigrationResult
+	s.mu.Lock()
+	owner, ownerChanged, err := s.EnsureOwnerUserLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return res, err
+	}
+	res.OwnerCreated = ownerChanged
+	dirty := ownerChanged
+	nowISO := time.Now().UTC().Format(time.RFC3339)
+
+	for _, u := range s.state.Users {
+		if u == nil {
+			continue
+		}
+		userChanged := false
+		if u.ID == owner.ID || u.IsSystemOwner() {
+			if !u.IsOwner {
+				u.IsOwner = true
+				userChanged = true
+			}
+			if strings.TrimSpace(u.TelemetryKey) == "" {
+				u.TelemetryKey = protocol.OwnerUserID
+				res.TelemetryBackfilled++
+				userChanged = true
+			}
+			if u.AuthMode != protocol.UserAuthModeProfile {
+				u.AuthMode = protocol.UserAuthModeProfile
+				userChanged = true
+			}
+		} else {
+			if strings.TrimSpace(u.TelemetryKey) == "" {
+				key := strings.TrimSpace(u.Email)
+				if key == "" {
+					key = u.ID
+				}
+				u.TelemetryKey = key
+				res.TelemetryBackfilled++
+				userChanged = true
+			}
+			if _, bound := profileBoundUserIDs[u.ID]; bound {
+				if u.AuthMode != protocol.UserAuthModeProfile {
+					u.AuthMode = protocol.UserAuthModeProfile
+					userChanged = true
+				}
+				res.ProfileBoundCount++
+			} else {
+				if u.AuthMode != protocol.UserAuthModeDirect {
+					u.AuthMode = protocol.UserAuthModeDirect
+					userChanged = true
+				}
+				res.DirectPreserved++
+			}
+		}
+		if userChanged {
+			u.UpdatedAt = nowISO
+			dirty = true
+		}
+	}
+
+	if dirty {
+		s.markDirtyTablesLocked(tableUsers)
+		if err := s.saveStateWithContextLocked(ctx); err != nil {
+			s.mu.Unlock()
+			return res, err
+		}
+	}
+	s.mu.Unlock()
+	return res, nil
 }

@@ -31,30 +31,15 @@ func (c *captureResponseWriter) Write(p []byte) (int, error) {
 	return c.body.Write(p)
 }
 
-func isAgentWriteSyncRoute(method, subPath string) (isSync bool, isInboundCreate bool, isWorkerDelete bool) {
-	if subPath == "/inbounds" && method == http.MethodPost {
-		return true, true, false
+func isAgentAuthTopologyRoute(method, subPath string) bool {
+	if method != http.MethodPost && method != http.MethodPut && method != http.MethodPatch && method != http.MethodDelete {
+		return false
 	}
-	if strings.HasPrefix(subPath, "/workers/") {
-		rest := strings.Trim(strings.TrimPrefix(subPath, "/workers/"), "/")
-		if rest != "" && !strings.Contains(rest, "/") {
-			if method == http.MethodDelete {
-				return true, false, true
-			}
-			if method == http.MethodPut {
-				return true, false, false
-			}
-		}
-	}
-	if method == http.MethodPost || method == http.MethodPut || method == http.MethodDelete {
-		if strings.HasPrefix(subPath, "/inbounds") ||
-			strings.HasPrefix(subPath, "/users") ||
-			strings.HasPrefix(subPath, "/hosts") ||
-			(method == http.MethodPost && strings.HasSuffix(subPath, "/dns/upsert")) {
-			return true, false, false
-		}
-	}
-	return false, false, false
+	return strings.HasPrefix(subPath, "/workers") ||
+		strings.HasPrefix(subPath, "/worker-groups") ||
+		strings.HasPrefix(subPath, "/inbounds") ||
+		strings.HasPrefix(subPath, "/users") ||
+		strings.HasPrefix(subPath, "/hosts")
 }
 
 func (rt *Router) resolveAgentEndpoint(r *http.Request) string {
@@ -102,59 +87,29 @@ func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request
 		cloned.URL = &urlCopy
 	}
 
-	isSync, isInboundCreate, isWorkerDelete := isAgentWriteSyncRoute(r.Method, subPath)
-	isMutating := r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete
-	if !isSync {
-		if r.Method == http.MethodPost && subPath == "/probe" {
-			rt.handleAgentProbeControlPlane(w, r, cloned)
-			return
-		}
-		if !isMutating {
-			rt.master.ServeInProcessPanel(w, cloned)
-			return
-		}
-		srw := &statusResponseWriter{ResponseWriter: w}
-		rt.master.ServeInProcessPanel(srw, cloned)
-		st := srw.status
-		if st == 0 {
-			st = http.StatusOK
-		}
-		if st >= 200 && st < 300 {
-			rt.recordAgentMutationAudit(r, subPath, nil)
-		}
+	if r.Method == http.MethodPost && subPath == "/probe" {
+		rt.handleAgentProbeControlPlane(w, r, cloned)
 		return
 	}
 
-	capW := newCaptureResponseWriter()
-	syncRes := rt.master.ServeInProcessPanelWithSync(capW, cloned)
-
-	for k, vals := range capW.header {
-		for _, v := range vals {
-			w.Header().Add(k, v)
-		}
+	isMutating := r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete
+	if !isMutating {
+		rt.master.ServeInProcessPanel(w, cloned)
+		return
 	}
 
-	raw := capW.body.Bytes()
-	if capW.status >= 200 && capW.status < 300 {
-		synced, removed := syncRes.Synced, syncRes.Removed
-		rt.recordAgentMutationAudit(r, subPath, map[string]any{"synced": synced, "removed": removed})
-		var payload map[string]any
-		if json.Unmarshal(raw, &payload) == nil && payload != nil {
-			payload["syncedCount"] = synced
-			payload["removedCount"] = removed
-			if isInboundCreate {
-				payload["syncedToMiHub"] = synced > 0
-			}
-			if isWorkerDelete {
-				payload["removedNodesCount"] = removed
-			}
-			writeJSON(w, capW.status, payload)
-			return
-		}
+	srw := &statusResponseWriter{ResponseWriter: w}
+	rt.master.ServeInProcessPanel(srw, cloned)
+	st := srw.status
+	if st == 0 {
+		st = http.StatusOK
 	}
-
-	w.WriteHeader(capW.status)
-	_, _ = w.Write(raw)
+	if st >= 200 && st < 300 {
+		if isAgentAuthTopologyRoute(r.Method, subPath) {
+			_, _ = rt.SyncMasterProfileBindings(r.Context())
+		}
+		rt.recordAgentMutationAudit(r, subPath, nil)
+	}
 }
 
 func (rt *Router) handleAgentProbeControlPlane(w http.ResponseWriter, r *http.Request, cloned *http.Request) {

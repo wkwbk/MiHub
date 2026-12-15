@@ -70,8 +70,22 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 1 {
-		t.Fatalf("expected 1 migration, got %d", migCount)
+	if migCount != 2 {
+		t.Fatalf("expected 2 migrations, got %d", migCount)
+	}
+
+	// Verify 0002_dual_mode_profiles.sql tables and columns exist.
+	for _, tbl := range []string{"profile_members", "agent_member_traffic_history"} {
+		var name string
+		if err := database.Reader.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, tbl).Scan(&name); err != nil || name != tbl {
+			t.Fatalf("expected table %q after migration, got name=%q err=%v", tbl, name, err)
+		}
+	}
+	for _, col := range []string{"share_kind", "member_id"} {
+		var found int
+		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('profile_shares') WHERE name = ?`, col).Scan(&found); err != nil || found != 1 {
+			t.Fatalf("expected column profile_shares.%s after migration, got found=%d err=%v", col, found, err)
+		}
 	}
 
 	// Re-running Migrate must be idempotent.
@@ -179,16 +193,30 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	if err := database.Reader.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&userVer); err != nil {
 		t.Fatalf("query user_version: %v", err)
 	}
-	if userVer != 1 {
-		t.Fatalf("expected user_version=1, got %d", userVer)
+	if userVer != 2 {
+		t.Fatalf("expected user_version=2, got %d", userVer)
 	}
 
 	var migCount int
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 1 {
-		t.Fatalf("expected 1 migration, got %d", migCount)
+	if migCount != 2 {
+		t.Fatalf("expected 2 migrations, got %d", migCount)
+	}
+
+	// Verify 0002_dual_mode_profiles.sql tables and columns exist.
+	for _, tbl := range []string{"profile_members", "agent_member_traffic_history"} {
+		var name string
+		if err := database.Reader.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, tbl).Scan(&name); err != nil || name != tbl {
+			t.Fatalf("expected table %q after migration, got name=%q err=%v", tbl, name, err)
+		}
+	}
+	for _, col := range []string{"share_kind", "member_id"} {
+		var found int
+		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('profile_shares') WHERE name = ?`, col).Scan(&found); err != nil || found != 1 {
+			t.Fatalf("expected column profile_shares.%s after migration, got found=%d err=%v", col, found, err)
+		}
 	}
 
 	var migVer int
@@ -242,6 +270,8 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		"profile_short_links",
 		"profile_shares",
 		"profile_share_ips",
+		"profile_members",
+		"agent_member_traffic_history",
 		"sub_access_events",
 	}
 	for _, tbl := range coreTables {
@@ -333,6 +363,11 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		"idx_profile_short_links_profile_id",
 		"idx_profile_shares_token_nocase",
 		"idx_profile_shares_profile_id",
+		"idx_profile_shares_member_id",
+		"idx_profile_shares_profile_kind",
+		"idx_profile_members_member_id",
+		"idx_member_traffic_hour",
+		"idx_member_traffic_worker_hour",
 		"idx_profile_share_ips_last_seen",
 		"idx_sub_access_events_ts",
 		"idx_sub_access_events_profile_ts",

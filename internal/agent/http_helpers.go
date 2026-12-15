@@ -214,11 +214,3 @@ func (s *MasterServer) ServeInProcessPanel(w http.ResponseWriter, r *http.Reques
 	})
 	s.inProcessMux.ServeHTTP(w, r)
 }
-
-// ServeInProcessPanelWithSync serves an in-process panel request and returns the request-scoped node sync counts.
-func (s *MasterServer) ServeInProcessPanelWithSync(w http.ResponseWriter, r *http.Request) NodeSyncResult {
-	res := &NodeSyncResult{}
-	reqWithSync := r.WithContext(context.WithValue(r.Context(), nodeSyncResultCtxKey{}, res))
-	s.ServeInProcessPanel(w, reqWithSync)
-	return *res
-}

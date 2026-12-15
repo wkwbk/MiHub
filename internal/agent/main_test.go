@@ -329,8 +329,8 @@ func TestCrossWorkerRelayOrchestration(t *testing.T) {
 	if foundLanding == nil || foundLanding.Protocol != "vless" || foundLanding.StreamSettings.Security != "reality" {
 		t.Fatalf("expected auto-created VLESS+REALITY landing inbound on jp-exit, got %+v", foundLanding)
 	}
-	if len(foundLanding.Clients) != 1 || foundLanding.Clients[0].SubSync {
-		t.Fatalf("expected 1 internal client with subSync=false on landing inbound, got %+v", foundLanding.Clients)
+	if len(foundLanding.Clients) != 1 {
+		t.Fatalf("expected 1 internal client on landing inbound, got %+v", foundLanding.Clients)
 	}
 
 	// Heartbeat hk-entry to pull rendered xray-config.json and confirm relay outbound + routing rule

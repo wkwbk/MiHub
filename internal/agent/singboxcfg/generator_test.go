@@ -475,3 +475,38 @@ func TestGenerateConfigCompilesGeositeGeoipAndRegexpRuleSets(t *testing.T) {
 		t.Fatalf("expected 3 rule_set tags on aiRule, got %#v", aiRule["rule_set"])
 	}
 }
+
+func TestNaiveShareLinkMatchesServerTelemetryKeyUsername(t *testing.T) {
+	ib := protocol.InboundSpec{
+		ID:       "ib-naive-1",
+		Core:     "sing-box",
+		Protocol: "naive",
+		Tag:      "naive-in",
+		Remark:   "JP-Naive",
+		Port:     443,
+		Enabled:  true,
+		Clients: []protocol.ClientSpec{
+			{
+				ID:           "usr-abc",
+				Email:        "alice@example.com",
+				TelemetryKey: "usr-abc",
+				Password:     "s3cr3t",
+				Enable:       true,
+			},
+		},
+	}
+	rendered, err := RenderSingboxConfigFullAt([]protocol.InboundSpec{ib}, nil, nil, nil, nil, time.Now().UnixMilli())
+	if err != nil {
+		t.Fatalf("render naive config: %v", err)
+	}
+	if !strings.Contains(rendered, `"username": "usr-abc"`) {
+		t.Fatalf("expected server config username=usr-abc, got:\n%s", rendered)
+	}
+	link := BuildClientShareLink(ib, ib.Clients[0], "jp.example.com")
+	if !strings.HasPrefix(link, "naive+https://usr-abc:s3cr3t@jp.example.com:443#") {
+		t.Fatalf("expected naive share link to authenticate with TelemetryKey usr-abc, got: %s", link)
+	}
+	if !strings.HasSuffix(link, "#JP-Naive-alice@example.com") {
+		t.Fatalf("expected human-readable remark fragment, got: %s", link)
+	}
+}

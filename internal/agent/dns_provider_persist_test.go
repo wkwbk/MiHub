@@ -25,15 +25,11 @@ func TestNonCloudflareDNSProviderPersistsAfterNodesSynced(t *testing.T) {
 	}
 	defer srv.Close()
 
-	// Force an initial save so s.agentNodesSynced becomes true (reproducing the silent-drop condition).
+	// Force an initial save before adding a non-Cloudflare DNS provider.
 	srv.mu.Lock()
 	if err := srv.saveStateLocked(); err != nil {
 		srv.mu.Unlock()
 		t.Fatalf("initial saveStateLocked: %v", err)
-	}
-	if !srv.agentNodesSynced {
-		srv.mu.Unlock()
-		t.Fatalf("expected agentNodesSynced=true after initial save")
 	}
 	srv.mu.Unlock()
 

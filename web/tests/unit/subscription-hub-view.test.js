@@ -73,7 +73,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     ]);
   });
 
-  it('renders 节点库 / 订阅源 / 订阅组 tabs in order, syncs active state from ?tab=, and updates query via router.replace', async () => {
+  it('renders 订阅组 / 订阅源 / 节点库 / 分发成员 tabs in order, syncs active state from ?tab=, and updates query via router.replace', async () => {
     const router = await createTestRouter('/panel/subscriptions');
     const wrapper = mount(SubscriptionHubView, {
       global: {
@@ -84,9 +84,9 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     await flushPromises();
 
     const tabs = wrapper.findAll('[data-testid^="subscription-hub-tab-"]');
-    expect(tabs.map((tab) => tab.text().trim())).toEqual(['节点库', '订阅源', '订阅组']);
-    expect(wrapper.get('[data-testid="subscription-hub-tab-nodes"]').attributes('data-state')).toBe('active');
-    expect(wrapper.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
+    expect(tabs.map((tab) => tab.text().trim())).toEqual(['订阅组', '订阅源', '节点库', '分发成员']);
+    expect(wrapper.get('[data-testid="subscription-hub-tab-profiles"]').attributes('data-state')).toBe('active');
+    expect(wrapper.find('[data-testid="stub-my-subscriptions"]').exists()).toBe(true);
 
     await wrapper.get('[data-testid="subscription-hub-tab-sources"]').trigger('mousedown', { button: 0 });
     await flushPromises();
@@ -96,18 +96,18 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     expect(wrapper.get('[data-testid="subscription-hub-tab-sources"]').attributes('data-state')).toBe('active');
     expect(wrapper.find('[data-testid="stub-subscription-groups"]').exists()).toBe(true);
 
-    await wrapper.get('[data-testid="subscription-hub-tab-profiles"]').trigger('mousedown', { button: 0 });
-    await flushPromises();
-    expect(router.currentRoute.value.path).toBe('/panel/subscriptions');
-    expect(router.currentRoute.value.query.tab).toBe('profiles');
-    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('profiles');
-    expect(wrapper.get('[data-testid="subscription-hub-tab-profiles"]').attributes('data-state')).toBe('active');
-    expect(wrapper.find('[data-testid="stub-my-subscriptions"]').exists()).toBe(true);
-
     await wrapper.get('[data-testid="subscription-hub-tab-nodes"]').trigger('mousedown', { button: 0 });
     await flushPromises();
-    expect(router.currentRoute.value.query.tab).toBeUndefined();
+    expect(router.currentRoute.value.path).toBe('/panel/subscriptions');
+    expect(router.currentRoute.value.query.tab).toBe('nodes');
     expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('nodes');
+    expect(wrapper.get('[data-testid="subscription-hub-tab-nodes"]').attributes('data-state')).toBe('active');
+    expect(wrapper.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="subscription-hub-tab-profiles"]').trigger('mousedown', { button: 0 });
+    await flushPromises();
+    expect(router.currentRoute.value.query.tab).toBeUndefined();
+    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('profiles');
   });
 
   it('keeps 订阅管理 nav item active on /panel/subscriptions across all ?tab= states', async () => {

@@ -325,8 +325,27 @@ func NewRouter(opts RouterOptions) *Router {
 		OutboundPolicy:          opts.OutboundPolicy,
 		RotateSubscriptionToken: rt.RotateSubscriptionToken,
 	})
-	if opts.Backup != nil && opts.Master != nil {
-		opts.Backup.SetAfterRestoreHook(rt.SyncAgentNotifyFromSettings)
+	if opts.Backup != nil {
+		opts.Backup.SetAfterRestoreHook(func(ctx context.Context, settings map[string]any) {
+			if rt.master != nil {
+				rt.SyncAgentNotifyFromSettings(ctx, settings)
+			}
+			if rt.data != nil && rt.data.DB() != nil {
+				_, _ = MigrateDualModeV2(ctx, rt.data.DB(), rt.data, rt.settings, rt.master, DualModeMigrationOptions{
+					Force:           true,
+					PruneAgentNodes: true,
+				})
+			}
+			if rt.master != nil {
+				_, _ = rt.SyncMasterProfileBindings(ctx)
+			}
+			if rt.cache != nil {
+				_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
+				_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixSubResp)
+				_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixSubFetchGuard)
+				_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixShareGrace)
+			}
+		})
 	}
 
 	mux := http.NewServeMux()
@@ -388,6 +407,8 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/nodes/", RequireAdmin(opts.Auth, rt.handleNodesRouter))
 	mux.HandleFunc("/api/profiles", RequireAdmin(opts.Auth, rt.handleProfilesRouter))
 	mux.HandleFunc("/api/profiles/", RequireAdmin(opts.Auth, rt.handleProfilesRouter))
+	mux.HandleFunc("/api/members", RequireAdmin(opts.Auth, rt.handleMembersRouter))
+	mux.HandleFunc("/api/members/", RequireAdmin(opts.Auth, rt.handleMembersRouter))
 	mux.HandleFunc("/api/tools/subscription-simulate", RequireAdmin(opts.Auth, rt.handleSubscriptionSimulate))
 	mux.HandleFunc("/api/settings/reset", RequireAdmin(opts.Auth, rt.handleSettingsReset))
 	mux.HandleFunc("/api/settings/rotate-token", RequireAdmin(opts.Auth, rt.handleSettingsRotateToken))

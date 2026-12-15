@@ -1,7 +1,11 @@
 <script lang="ts" setup>
-import { defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import { Server, X } from '@lucide/vue';
 import { useDataStore } from '@/stores/useDataStore.js';
+import { useAgentStore } from '@/stores/useAgentStore.js';
+import { buildPanelPath } from '@/utils/panel-path.js';
+import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 import { type TagBatchMode, useManualNodes } from '@/composables/useManualNodes.js';
 import type { DedupPlan } from '@/composables/manual-nodes/dedup.js';
 import { useSortingMode } from '@/composables/useSortingMode.js';
@@ -41,9 +45,19 @@ onUnmounted(() => {
 });
 
 const dataStore = useDataStore();
+const agentStore = useAgentStore();
 const router = useRouter();
 const { showToast } = useToastStore();
 const { t } = useI18n();
+
+const SELF_HOSTED_BANNER_DISMISS_KEY = 'mihub_manual_nodes_self_hosted_hint_dismissed';
+const selfHostedHintDismissed = ref(readRawPreference(SELF_HOSTED_BANNER_DISMISS_KEY) === '1');
+const onlineHostsCount = computed(() => (agentStore.workers || []).filter((w) => w.online).length);
+const showSelfHostedHint = computed(() => !selfHostedHintDismissed.value && onlineHostsCount.value > 0);
+function dismissSelfHostedHint() {
+  selfHostedHintDismissed.value = true;
+  writeRawPreference(SELF_HOSTED_BANNER_DISMISS_KEY, '1');
+}
 
 const isSortingNodes = useSortingMode();
 const showSubscriptionImportModal = ref(false);
@@ -235,7 +249,36 @@ const lazyModals = useLazyModals({
 </script>
 
 <template>
-  <div class="w-full">
+  <div class="w-full space-y-3">
+    <div
+      v-if="showSelfHostedHint"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-sky-500/25 bg-sky-500/5 px-3.5 py-2.5 text-xs text-fg-muted"
+      data-testid="manual-nodes-self-hosted-hint"
+    >
+      <div class="flex items-center gap-2 min-w-0">
+        <Server class="h-4 w-4 text-sky-500 shrink-0" />
+        <span>
+          当前有 <strong class="text-fg">{{ onlineHostsCount }}</strong> 台在线自建主机。自建节点已改为在
+          <button
+            class="font-medium text-fg underline underline-offset-2 hover:text-sky-500 transition-colors"
+            type="button"
+            @click="router.push({ path: buildPanelPath('/subscriptions'), query: { tab: 'profiles' } })"
+          >
+            订阅组 → 自建主机源
+          </button>
+          中按条件动态聚合，无需写入手工节点库。
+        </span>
+      </div>
+      <button
+        aria-label="关闭提示"
+        class="inline-flex h-6 w-6 items-center justify-center rounded text-fg-subtle hover:bg-hover hover:text-fg transition-colors shrink-0"
+        type="button"
+        @click="dismissSelfHostedHint"
+      >
+        <X class="h-3.5 w-3.5" />
+      </button>
+    </div>
+
     <ManualNodePanel
       :active-tag-filters="activeTagFilters"
       :agent-probe-mode="agentProbeMode"
@@ -275,7 +318,7 @@ const lazyModals = useLazyModals({
       @toggle-sort="isSortingNodes = !isSortingNodes"
       @auto-sort="handleAutoSortNodes"
       @delete-all="handleDeleteAllNodesWithCleanup"
-      @open-agent="router.push('/agents')"
+      @open-agent="router.push(buildPanelPath('/hosts'))"
       @set-tag-filters="setTagFilters"
       @toggle-tag-filter="toggleTagFilter"
       @toggle-protocol-filter="toggleProtocolFilter"
@@ -305,7 +348,7 @@ const lazyModals = useLazyModals({
       @input-url="handleNodeUrlInput"
       @open-agent="
         showNodeModal = false;
-        router.push('/agents');
+        router.push(buildPanelPath('/hosts'));
       "
       @reload-conflict="reloadNodeConflict"
     />

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -232,12 +233,6 @@ func buildNewResourceItemWithOpts(cfg resourceConfig, raw map[string]any, sortId
 		return nil, &serviceError{status: http.StatusBadRequest, code: opts.invalidURLCode, message: msg}
 	}
 
-	if cfg.kind == kindNode {
-		if opts.allowCallerID && strings.HasPrefix(trimmedStr(raw, "id"), "agent:") {
-			return nil, &serviceError{status: http.StatusForbidden, code: "AGENT_MANAGED_NODE", message: "不允许手动创建以 agent: 开头的托管节点"}
-		}
-	}
-
 	item := make(map[string]any)
 	if opts.fullEditableFields {
 		for _, field := range cfg.editableFields {
@@ -252,15 +247,6 @@ func buildNewResourceItemWithOpts(cfg resourceConfig, raw map[string]any, sortId
 			item["remarks"] = ""
 		}
 	}
-	if cfg.kind == kindNode {
-		if strings.EqualFold(trimmedStr(item, "source"), "agent") {
-			delete(item, "source")
-		}
-		for _, agentKey := range []string{"agentUserId", "agentInboundId", "agentWorkerId", "agentHostId"} {
-			delete(item, agentKey)
-		}
-	}
-
 	id := ""
 	if opts.allowCallerID {
 		id = trimmedStr(raw, "id")
@@ -329,27 +315,6 @@ func (rt *Router) createResource(ctx context.Context, cfg resourceConfig, body m
 	return item, nil
 }
 
-func isAgentManagedNode(item map[string]any) bool {
-	if item == nil {
-		return false
-	}
-	if strings.EqualFold(trimmedStr(item, "source"), "agent") {
-		return true
-	}
-	return strings.HasPrefix(trimmedStr(item, "id"), "agent:")
-}
-
-func hasDisallowedAgentNodePatchField(body map[string]any) bool {
-	for _, field := range []string{
-		"name", "url", "enabled", "tags", "notes", "remarks", "remark", "note", "protocol", "source",
-	} {
-		if _, exists := body[field]; exists {
-			return true
-		}
-	}
-	return false
-}
-
 func (rt *Router) patchResource(ctx context.Context, cfg resourceConfig, id string, body map[string]any, opts resourceMutationOpts) (map[string]any, *serviceError) {
 	current, _, err := rt.data.GetResourceByID(ctx, id)
 	if err != nil {
@@ -357,13 +322,6 @@ func (rt *Router) patchResource(ctx context.Context, cfg resourceConfig, id stri
 	}
 	if current == nil || !matchesResourceKind(cfg, current) {
 		return nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
-	}
-	if cfg.kind == kindNode && isAgentManagedNode(current) && hasDisallowedAgentNodePatchField(body) {
-		return nil, &serviceError{
-			status:  http.StatusForbidden,
-			code:    "AGENT_MANAGED_NODE",
-			message: "Agent 托管节点由 Agent Hub 自动同步维护，仅支持调整排序与颜色标签，请前往 Agent Hub 修改",
-		}
 	}
 
 	var hasExpected, force bool
@@ -511,13 +469,6 @@ func (rt *Router) deleteResource(ctx context.Context, cfg resourceConfig, id str
 	}
 	if current == nil || !matchesResourceKind(cfg, current) {
 		return nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
-	}
-	if cfg.kind == kindNode && isAgentManagedNode(current) {
-		return nil, &serviceError{
-			status:  http.StatusForbidden,
-			code:    "AGENT_MANAGED_NODE",
-			message: "Agent 托管节点不支持在手动节点中直接删除，请在 Agent Hub 中停用或修改对应入站/用户",
-		}
 	}
 	if err := rt.data.DeleteResourcesByIDs(ctx, []string{id}); err != nil {
 		return nil, internalServiceError(err)
@@ -675,6 +626,15 @@ func (rt *Router) createProfile(ctx context.Context, body map[string]any, opts p
 			"createdAt":      now,
 			"updatedAt":      now,
 		}
+		if rawSH, has := body["selfHostedSource"]; has && rawSH != nil {
+			sh, present, parseErr := protocol.ParseProfileSelfHostedSource(rawSH)
+			if parseErr != nil {
+				return nil, &serviceError{status: http.StatusBadRequest, code: "invalid_self_hosted_source", message: parseErr.Error()}
+			}
+			if present {
+				next["selfHostedSource"] = sh.ToMap()
+			}
+		}
 	} else {
 		base := map[string]any{
 			"id":            id,
@@ -713,6 +673,7 @@ func (rt *Router) createProfile(ctx context.Context, body map[string]any, opts p
 	if err := rt.data.PutProfile(ctx, next); err != nil {
 		return nil, internalServiceError(err)
 	}
+	_, _ = rt.SyncMasterProfileBindings(ctx)
 	return next, nil
 }
 
@@ -780,6 +741,21 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 		if opts.validateRefs && (hasSubUpdate || hasNodeUpdate) {
 			if svcErr := rt.validateExtProfileRefs(ctx, checkSubs, checkNodes); svcErr != nil {
 				return nil, nil, svcErr
+			}
+		}
+		if rawSH, has := body["selfHostedSource"]; has {
+			if rawSH == nil {
+				delete(next, "selfHostedSource")
+			} else {
+				sh, present, parseErr := protocol.ParseProfileSelfHostedSource(rawSH)
+				if parseErr != nil {
+					return nil, nil, &serviceError{status: http.StatusBadRequest, code: "invalid_self_hosted_source", message: parseErr.Error()}
+				}
+				if present {
+					next["selfHostedSource"] = sh.ToMap()
+				} else {
+					delete(next, "selfHostedSource")
+				}
 			}
 		}
 	} else {
@@ -862,6 +838,7 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 		saved = next
 	}
 
+	_, _ = rt.SyncMasterProfileBindings(ctx)
 	invalidateNodeCaches(ctx, rt.cache, rt.data)
 	syncSummary := rt.syncSinkOnProfileUpdated(ctx, current, saved)
 	return saved, syncSummary, nil
@@ -885,6 +862,7 @@ func (rt *Router) deleteProfile(ctx context.Context, id string, opts profileMuta
 	if err != nil && !opts.ignorePruneErr {
 		return "", nil, nil, internalServiceError(err)
 	}
+	_, _ = rt.SyncMasterProfileBindings(ctx)
 	invalidateNodeCaches(ctx, rt.cache, rt.data)
 	syncSummary := rt.syncSinkOnProfilesDeleted(ctx, []map[string]any{current}, trackedLinks)
 	return realID, updatedProfiles, syncSummary, nil

@@ -5,6 +5,7 @@ import type {
   ManualNodeItem,
   ProfileConfig,
   ProfileExternalBackend,
+  ProfileSelfHostedSource,
   ProfileSubscriptionRef,
   SmartPreset,
   SubscriptionItem,
@@ -18,6 +19,7 @@ import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
 import type { RecordConflictBannerModel } from '@/stores/useDataStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import ProfileForm from '@/components/modals/ProfileModal/ProfileForm.vue';
+import SelfHostedSourceSelector from '@/components/modals/ProfileModal/SelfHostedSourceSelector.vue';
 import SubscriptionSelector from '@/components/modals/ProfileModal/SubscriptionSelector.vue';
 import SubProfileSelector from '@/components/modals/ProfileModal/SubProfileSelector.vue';
 import NodeSelector from '@/components/modals/ProfileModal/NodeSelector.vue';
@@ -25,8 +27,8 @@ import type { EditableProfile } from '@/composables/useProfiles.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
-import { fetchAgentUsers } from '@/lib/agent-api.js';
-import type { UserSpec } from '@/components/agents/types.js';
+import { fetchAgentInbounds, fetchAgentWorkers } from '@/lib/agent-api.js';
+import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
 import { collectTags, getItemTags, matchesTagFilter, normalizeTagList } from '@/utils/tags.js';
 import { filterManualNodes } from '@/composables/manual-nodes/filters.js';
 import { getCountrySearchAliases } from '@/constants/manual-node-country-aliases.js';
@@ -82,17 +84,45 @@ const subProfileSearchTerm = ref('');
 const nodeSearchTerm = ref('');
 const activeModalTab = ref<ProfileModalTab>('basic');
 const modalBodyRef = ref<HTMLElement | null>(null);
-const activeResourceTab = ref<'manualNodes' | 'subscriptions' | 'subProfiles' | 'all'>('manualNodes');
+const activeResourceTab = ref<'selfHosted' | 'subscriptions' | 'manualNodes' | 'subProfiles' | 'all'>('selfHosted');
 const activeSubscriptionTagFilters = ref<string[]>([]);
 const activeManualNodeTagFilters = ref<string[]>([]);
 const activeSubProfileTagFilters = ref<string[]>([]);
-const agentUsers = ref<UserSpec[]>([]);
+const agentWorkers = ref<WorkerInfo[]>([]);
+const agentInbounds = ref<InboundSpec[]>([]);
 
-async function loadAgentUsersSafely() {
+function createDefaultSelfHostedSource(): ProfileSelfHostedSource {
+  return {
+    enabled: false,
+    mode: 'all',
+    workerGroups: [],
+    workerRegions: [],
+    workerTags: [],
+    workerIds: [],
+    protocols: [],
+    cores: [],
+    inboundTags: [],
+    inboundIds: [],
+    excludeInboundIds: [],
+    tagMatchMode: 'any',
+    skipOfflineWorkers: true,
+    hostOverrideMode: 'both',
+    includeClientless: false,
+    nameTemplate: '',
+  };
+}
+
+async function loadSelfHostedMetaSafely() {
   try {
-    const res = await fetchAgentUsers<{ success?: boolean; users?: UserSpec[] }>();
-    if (res?.success && Array.isArray(res.users)) {
-      agentUsers.value = res.users;
+    const [wkRes, ibRes] = await Promise.all([
+      fetchAgentWorkers<{ success?: boolean; workers?: WorkerInfo[] }>(),
+      fetchAgentInbounds<{ success?: boolean; inbounds?: InboundSpec[] }>(),
+    ]);
+    if (wkRes?.success && Array.isArray(wkRes.workers)) {
+      agentWorkers.value = wkRes.workers;
+    }
+    if (ibRes?.success && Array.isArray(ibRes.inbounds)) {
+      agentInbounds.value = ibRes.inbounds;
     }
   } catch {
     // Agent Hub 不可用或未初始化时保持静默降级
@@ -324,8 +354,8 @@ watch(
     }
     if (justOpened) {
       activeModalTab.value = 'basic';
-      activeResourceTab.value = 'manualNodes';
-      void loadAgentUsersSafely();
+      activeResourceTab.value = 'selfHosted';
+      void loadSelfHostedMetaSafely();
     }
     if (newProfile) {
       const profileCopy = JSON.parse(JSON.stringify(newProfile));
@@ -382,8 +412,10 @@ watch(
       profileCopy.operators = Array.isArray(profileCopy.operators) ? profileCopy.operators : [];
 
       profileCopy.subProfiles = Array.isArray(profileCopy.subProfiles) ? profileCopy.subProfiles : [];
-      profileCopy.agentUserId = typeof profileCopy.agentUserId === 'string' ? profileCopy.agentUserId.trim() : '';
-      profileCopy.agentAutoSync = profileCopy.agentUserId ? profileCopy.agentAutoSync !== false : undefined;
+      profileCopy.selfHostedSource =
+        profileCopy.selfHostedSource && typeof profileCopy.selfHostedSource === 'object'
+          ? { ...createDefaultSelfHostedSource(), ...profileCopy.selfHostedSource }
+          : createDefaultSelfHostedSource();
       profileCopy.notifyOnAccess = profileCopy.notifyOnAccess !== false;
       profileCopy.shortLink = typeof profileCopy.shortLink === 'string' ? profileCopy.shortLink : '';
       profileCopy.fetchMinInterval =
@@ -404,8 +436,7 @@ watch(
         subscriptions: [],
         subProfiles: [],
         manualNodes: [],
-        agentUserId: '',
-        agentAutoSync: true,
+        selfHostedSource: createDefaultSelfHostedSource(),
         tags: [],
         linkId: generateProfileLinkId(),
         shortLink: '',
@@ -573,14 +604,36 @@ function buildPreparedProfile(): EditableProfile {
     }
   }
 
-  const boundAgentUserId = String(profileToSave.agentUserId || '').trim();
-  if (!boundAgentUserId) {
-    delete profileToSave.agentUserId;
-    delete profileToSave.agentAutoSync;
-  } else {
-    profileToSave.agentUserId = boundAgentUserId;
-    profileToSave.agentAutoSync = profileToSave.agentAutoSync !== false;
+  if (profileToSave.selfHostedSource && typeof profileToSave.selfHostedSource === 'object') {
+    const sh = profileToSave.selfHostedSource as ProfileSelfHostedSource;
+    if (!sh.enabled) {
+      profileToSave.selfHostedSource = { enabled: false, mode: sh.mode || 'all' };
+    } else {
+      profileToSave.selfHostedSource = {
+        enabled: true,
+        mode: sh.mode === 'filter' || sh.mode === 'manual' ? sh.mode : 'all',
+        workerGroups: Array.isArray(sh.workerGroups) ? sh.workerGroups : [],
+        workerRegions: Array.isArray(sh.workerRegions) ? sh.workerRegions : [],
+        workerTags: Array.isArray(sh.workerTags) ? sh.workerTags : [],
+        workerIds: Array.isArray(sh.workerIds) ? sh.workerIds : [],
+        protocols: Array.isArray(sh.protocols) ? sh.protocols : [],
+        cores: Array.isArray(sh.cores) ? sh.cores : [],
+        inboundTags: Array.isArray(sh.inboundTags) ? sh.inboundTags : [],
+        inboundIds: Array.isArray(sh.inboundIds) ? sh.inboundIds : [],
+        excludeInboundIds: Array.isArray(sh.excludeInboundIds) ? sh.excludeInboundIds : [],
+        tagMatchMode: sh.tagMatchMode === 'all' ? 'all' : 'any',
+        skipOfflineWorkers: sh.skipOfflineWorkers !== false,
+        hostOverrideMode:
+          sh.hostOverrideMode === 'override_only' || sh.hostOverrideMode === 'direct_only'
+            ? sh.hostOverrideMode
+            : 'both',
+        includeClientless: Boolean(sh.includeClientless),
+        nameTemplate: typeof sh.nameTemplate === 'string' ? sh.nameTemplate.trim() : '',
+      };
+    }
   }
+  delete profileToSave.agentUserId;
+  delete profileToSave.agentAutoSync;
 
   return profileToSave as EditableProfile;
 }
@@ -764,7 +817,6 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
           <ProfileForm
             v-model:local-profile="localProfile"
             :active-section="activeModalTab"
-            :agent-users="agentUsers"
             :global-settings="dataStore.settings"
             :prefix-toggle-options="prefixToggleOptions"
             :profile-tags="allProfileTags"
@@ -772,7 +824,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
             :ui-text="uiText"
           />
 
-          <!-- 资源选择区（节点 / 订阅 / 订阅组） -->
+          <!-- 资源选择区（自建主机源 / 订阅源 / 手工节点 / 嵌套订阅组） -->
           <div v-show="activeModalTab === 'resources'" class="space-y-4" data-testid="profile-section-resources">
             <div class="border-b border-line">
               <nav
@@ -781,26 +833,22 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
               >
                 <button
                   :class="[
-                    activeResourceTab === 'manualNodes'
+                    activeResourceTab === 'selfHosted'
                       ? 'text-fg font-semibold'
                       : 'text-fg-muted hover:text-fg font-medium',
                     'relative shrink-0 whitespace-nowrap pb-2.5 pt-1.5 px-3 rounded-t-md! rounded-b-none! text-xs flex items-center gap-1.5 transition-colors cursor-pointer',
                   ]"
+                  data-testid="profile-resource-tab-self-hosted"
                   type="button"
-                  @click="activeResourceTab = 'manualNodes'"
+                  @click="activeResourceTab = 'selfHosted'"
                 >
-                  <span>{{ t('profileModal.tabManualNodes') }}</span>
+                  <span>自建主机源</span>
                   <span
-                    v-if="localProfile.manualNodes?.length"
-                    :class="
-                      activeResourceTab === 'manualNodes' ? 'border-line-strong text-fg' : 'border-line text-fg-muted'
-                    "
-                    class="px-1.5 py-0.5 rounded-full font-mono text-xs leading-none border bg-transparent font-semibold"
-                  >
-                    {{ localProfile.manualNodes.length }}
-                  </span>
+                    v-if="localProfile.selfHostedSource?.enabled"
+                    class="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                  />
                   <span
-                    v-if="activeResourceTab === 'manualNodes'"
+                    v-if="activeResourceTab === 'selfHosted'"
                     class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"
                   ></span>
                 </button>
@@ -827,6 +875,32 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
                   </span>
                   <span
                     v-if="activeResourceTab === 'subscriptions'"
+                    class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"
+                  ></span>
+                </button>
+
+                <button
+                  :class="[
+                    activeResourceTab === 'manualNodes'
+                      ? 'text-fg font-semibold'
+                      : 'text-fg-muted hover:text-fg font-medium',
+                    'relative shrink-0 whitespace-nowrap pb-2.5 pt-1.5 px-3 rounded-t-md! rounded-b-none! text-xs flex items-center gap-1.5 transition-colors cursor-pointer',
+                  ]"
+                  type="button"
+                  @click="activeResourceTab = 'manualNodes'"
+                >
+                  <span>{{ t('profileModal.tabManualNodes') }}</span>
+                  <span
+                    v-if="localProfile.manualNodes?.length"
+                    :class="
+                      activeResourceTab === 'manualNodes' ? 'border-line-strong text-fg' : 'border-line text-fg-muted'
+                    "
+                    class="px-1.5 py-0.5 rounded-full font-mono text-xs leading-none border bg-transparent font-semibold"
+                  >
+                    {{ localProfile.manualNodes.length }}
+                  </span>
+                  <span
+                    v-if="activeResourceTab === 'manualNodes'"
                     class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"
                   ></span>
                 </button>
@@ -871,7 +945,19 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
               </nav>
             </div>
 
-            <div :class="activeResourceTab === 'all' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6' : ''">
+            <div v-show="activeResourceTab === 'selfHosted' || activeResourceTab === 'all'">
+              <SelfHostedSourceSelector
+                :inbounds="agentInbounds"
+                :model-value="localProfile.selfHostedSource"
+                :workers="agentWorkers"
+                @update:model-value="localProfile.selfHostedSource = $event"
+              />
+            </div>
+
+            <div
+              v-show="activeResourceTab !== 'selfHosted'"
+              :class="activeResourceTab === 'all' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6' : ''"
+            >
               <div v-show="activeResourceTab === 'manualNodes' || activeResourceTab === 'all'">
                 <NodeSelector
                   :active-tag-filters="activeManualNodeTagFilters"

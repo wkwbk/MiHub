@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/httpx"
@@ -366,7 +367,7 @@ func toExtManualNodeDTO(item map[string]any) map[string]any {
 	}
 }
 
-func toExtProfileDTO(item map[string]any) map[string]any {
+func (rt *Router) toExtProfileDTO(ctx context.Context, item map[string]any, memberCounts map[string]int) map[string]any {
 	si, _ := repo.ToFloat64(item["sortIndex"])
 	enabled := true
 	if b, ok := item["enabled"].(bool); ok {
@@ -389,21 +390,43 @@ func toExtProfileDTO(item map[string]any) map[string]any {
 	if mnIDs == nil {
 		mnIDs = []string{}
 	}
+	pid := strVal(item, "id")
+	memberCount := 0
+	if memberCounts != nil {
+		memberCount = memberCounts[pid]
+	} else if pid != "" && rt != nil && rt.data != nil {
+		if counts, err := rt.data.CountProfileMembersByProfile(ctx); err == nil {
+			memberCount = counts[pid]
+		}
+	}
+	var shMap map[string]any
+	selfHostedNodeCount := 0
+	if sh, present, parseErr := protocol.ParseProfileSelfHostedSource(item["selfHostedSource"]); parseErr == nil && present {
+		shMap = sh.ToMap()
+		if sh.Enabled && rt != nil && rt.master != nil {
+			if prev, pErr := rt.master.PreviewSelfHostedSource(sh); pErr == nil {
+				selfHostedNodeCount = prev.Summary.EstimatedNodeCount
+			}
+		}
+	}
 	return map[string]any{
-		"id":              strVal(item, "id"),
-		"name":            strVal(item, "name"),
-		"description":     desc,
-		"tags":            repo.NormalizeTagArray(item["tags"]),
-		"enabled":         enabled,
-		"isPublic":        toBoolFlag(item["isPublic"]),
-		"notifyOnAccess":  notifyOnAccess,
-		"linkId":          strVal(item, "linkId"),
-		"subscriptionIds": subIDs,
-		"manualNodeIds":   mnIDs,
-		"target":          target,
-		"sortIndex":       si,
-		"createdAt":       item["createdAt"],
-		"updatedAt":       item["updatedAt"],
+		"id":                  pid,
+		"name":                strVal(item, "name"),
+		"description":         desc,
+		"tags":                repo.NormalizeTagArray(item["tags"]),
+		"enabled":             enabled,
+		"isPublic":            toBoolFlag(item["isPublic"]),
+		"notifyOnAccess":      notifyOnAccess,
+		"linkId":              strVal(item, "linkId"),
+		"subscriptionIds":     subIDs,
+		"manualNodeIds":       mnIDs,
+		"selfHostedSource":    shMap,
+		"memberCount":         memberCount,
+		"selfHostedNodeCount": selfHostedNodeCount,
+		"target":              target,
+		"sortIndex":           si,
+		"createdAt":           item["createdAt"],
+		"updatedAt":           item["updatedAt"],
 	}
 }
 
@@ -869,10 +892,11 @@ func (rt *Router) extListProfiles(w http.ResponseWriter, r *http.Request) {
 	tagQ := strings.TrimSpace(q.Get("tag"))
 	kwQ := strings.TrimSpace(q.Get("keyword"))
 
+	memberCounts, _ := rt.data.CountProfileMembersByProfile(r.Context())
 	filtered := make([]map[string]any, 0, len(profiles))
 	for _, p := range profiles {
 		if matchesQueryFilters(p, enabledQ, tagQ, kwQ, []string{"name", "description", "linkId"}) {
-			filtered = append(filtered, toExtProfileDTO(p))
+			filtered = append(filtered, rt.toExtProfileDTO(r.Context(), p, memberCounts))
 		}
 	}
 	paged, meta := paginateSlice(filtered, page, pageSize)
@@ -889,7 +913,7 @@ func (rt *Router) extCreateProfile(w http.ResponseWriter, r *http.Request) {
 		rt.writeExtServiceError(w, r, svcErr)
 		return
 	}
-	writeExtSuccess(w, http.StatusCreated, toExtProfileDTO(item), nil)
+	writeExtSuccess(w, http.StatusCreated, rt.toExtProfileDTO(r.Context(), item, nil), nil)
 }
 
 func (rt *Router) extGetProfile(w http.ResponseWriter, r *http.Request, id string) {
@@ -902,7 +926,7 @@ func (rt *Router) extGetProfile(w http.ResponseWriter, r *http.Request, id strin
 		writeExtError(w, http.StatusNotFound, "profile_not_found", "Profile not found", nil)
 		return
 	}
-	writeExtSuccess(w, http.StatusOK, toExtProfileDTO(p), nil)
+	writeExtSuccess(w, http.StatusOK, rt.toExtProfileDTO(r.Context(), p, nil), nil)
 }
 
 func (rt *Router) extPatchProfile(w http.ResponseWriter, r *http.Request, id string) {
@@ -915,7 +939,7 @@ func (rt *Router) extPatchProfile(w http.ResponseWriter, r *http.Request, id str
 		rt.writeExtServiceError(w, r, svcErr)
 		return
 	}
-	writeExtSuccess(w, http.StatusOK, toExtProfileDTO(saved), nil)
+	writeExtSuccess(w, http.StatusOK, rt.toExtProfileDTO(r.Context(), saved, nil), nil)
 }
 
 func (rt *Router) extDeleteProfile(w http.ResponseWriter, r *http.Request, id string) {
@@ -939,9 +963,10 @@ func (rt *Router) extPreviewProfile(w http.ResponseWriter, r *http.Request, id s
 	}
 	allResources, _ := rt.data.ListResources(r.Context())
 	byID := indexByID(allResources)
-	dto := toExtProfileDTO(p)
+	dto := rt.toExtProfileDTO(r.Context(), p, nil)
 	subIDs := dto["subscriptionIds"].([]string)
 	mnIDs := dto["manualNodeIds"].([]string)
+	shCount, _ := dto["selfHostedNodeCount"].(int)
 
 	sources := make([]map[string]any, 0, len(subIDs)+len(mnIDs))
 	byProto := make(map[string]int)
@@ -977,9 +1002,10 @@ func (rt *Router) extPreviewProfile(w http.ResponseWriter, r *http.Request, id s
 	writeExtSuccess(w, http.StatusOK, map[string]any{
 		"profile": dto,
 		"counts": map[string]any{
-			"subscriptions": subCount,
-			"manualNodes":   mnCount,
-			"totalNodes":    mnCount,
+			"subscriptions":   subCount,
+			"manualNodes":     mnCount,
+			"selfHostedNodes": shCount,
+			"totalNodes":      mnCount + shCount,
 		},
 		"byProtocol": byProto,
 		"sources":    sources,
@@ -998,9 +1024,10 @@ func (rt *Router) extRefreshProfile(w http.ResponseWriter, r *http.Request, id s
 	}
 	allResources, _ := rt.data.ListResources(r.Context())
 	byID := indexByID(allResources)
-	dto := toExtProfileDTO(p)
+	dto := rt.toExtProfileDTO(r.Context(), p, nil)
 	subIDs := dto["subscriptionIds"].([]string)
 	mnIDs := dto["manualNodeIds"].([]string)
+	shCount, _ := dto["selfHostedNodeCount"].(int)
 
 	results := make([]map[string]any, 0, len(subIDs))
 	refreshed, failed, skipped, totalNodes := 0, 0, 0, 0
@@ -1032,7 +1059,7 @@ func (rt *Router) extRefreshProfile(w http.ResponseWriter, r *http.Request, id s
 			manualCount++
 		}
 	}
-	totalNodes += manualCount
+	totalNodes += manualCount + shCount
 
 	writeExtSuccess(w, http.StatusOK, map[string]any{
 		"profile": dto,
@@ -1043,6 +1070,7 @@ func (rt *Router) extRefreshProfile(w http.ResponseWriter, r *http.Request, id s
 			"failedSubscriptions":    failed,
 			"skippedSubscriptions":   skipped,
 			"manualNodes":            manualCount,
+			"selfHostedNodes":        shCount,
 			"totalNodes":             totalNodes,
 		},
 	}, nil)
@@ -1148,6 +1176,7 @@ func (rt *Router) extProfileModifyRefs(w http.ResponseWriter, r *http.Request, i
 		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
+	_, _ = rt.SyncMasterProfileBindings(r.Context())
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
-	writeExtSuccess(w, http.StatusOK, toExtProfileDTO(next), nil)
+	writeExtSuccess(w, http.StatusOK, rt.toExtProfileDTO(r.Context(), next, nil), nil)
 }

@@ -120,9 +120,10 @@ export default {
   subscriptionHub: {
     navLabel: 'Subscription sections',
     tabs: {
-      nodes: 'Nodes',
-      sources: 'Sources',
       profiles: 'Profiles',
+      sources: 'Sources',
+      nodes: 'Nodes',
+      members: 'Members',
     },
   },
   profiles: {
@@ -186,15 +187,6 @@ export default {
     batchTagsUpdated: 'Updated tags on {count} profiles',
     batchRenamed: 'Renamed {count} profiles',
     deletedCount: 'Deleted {count} profiles',
-    agentBoundBadge: 'Agent · {email}',
-    agentAutoSyncNodesBadge: 'Auto {count} nodes',
-    agentUserLabel: 'Bind Agent User (Auto-Sync)',
-    agentUserNone: 'Unbound (selected subscriptions & manual nodes only)',
-    agentUserPlaceholder: 'Select an Agent user to auto-sync nodes and usage...',
-    agentUserDisabledSuffix: ' (Disabled)',
-    agentAutoSyncLabel: 'Auto-sync active nodes & Subscription-Userinfo',
-    agentAutoSyncHint:
-      'Automatically includes this user’s active inbound links and injects live traffic/quota/expiry into Subscription-Userinfo and the portal.',
   },
   profileModal: {
     syncGlobalVisualRules: 'Sync global rules',
@@ -3081,8 +3073,8 @@ export default {
       copy: 'Copy',
       copied: 'Copied',
       removeWorkerDangerBefore:
-        'This will permanently clean {count} inbounds, outbound/routing rules in Master Agent, and synced ',
-      removeWorkerDangerAfter: ' nodes in the database. This cannot be undone.',
+        'This will permanently clean {count} inbounds and outbound/routing rules in Master Agent, and remove this host from linked profile self-hosted sources',
+      removeWorkerDangerAfter: '. This cannot be undone.',
       cancel: 'Cancel',
       confirmRemove: 'Confirm Removal',
     },
@@ -3367,8 +3359,6 @@ export default {
       totalUnlimited: 'Total {bytes} · Unlimited',
       resetDayMonthly: 'Resets on day {day} monthly',
       neverExpires: 'Never expires',
-      subSyncOn: 'Enabled',
-      subSyncOff: 'Disabled',
       toggleAria: 'Toggle user {email}',
       linksBtn: 'Links',
       dedicatedSubBtn: 'Subscription',

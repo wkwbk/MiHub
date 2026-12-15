@@ -302,22 +302,8 @@ export interface ResourceItem {
   website?: string;
   source?: string;
   protocol?: string;
-  agentUserId?: string;
-  agentInboundId?: string;
-  agentWorkerId?: string;
-  agentHostId?: string;
 
   [key: string]: unknown;
-}
-
-export function isAgentManagedNode(
-  node?: { id?: string; source?: string } | Record<string, unknown> | null,
-): boolean {
-  if (!node || typeof node !== 'object') return false;
-  const source = typeof node.source === 'string' ? node.source.trim().toLowerCase() : '';
-  if (source === 'agent') return true;
-  const id = typeof node.id === 'string' ? node.id.trim() : '';
-  return id.startsWith('agent:');
 }
 
 export interface NodeProbeRuntime {
@@ -380,6 +366,73 @@ export interface ProfilePrefixSettings {
   [key: string]: unknown;
 }
 
+export type ProfileSelfHostedSourceMode = 'all' | 'filter' | 'manual';
+export type ProfileSelfHostedTagMatchMode = 'any' | 'all';
+export type ProfileSelfHostedHostOverrideMode = 'both' | 'override_only' | 'direct_only';
+
+export interface ProfileSelfHostedSource {
+  enabled: boolean;
+  mode: ProfileSelfHostedSourceMode;
+  workerGroups?: string[];
+  workerRegions?: string[];
+  workerTags?: string[];
+  workerIds?: string[];
+  protocols?: string[];
+  cores?: string[];
+  inboundTags?: string[];
+  inboundIds?: string[];
+  excludeInboundIds?: string[];
+  tagMatchMode?: ProfileSelfHostedTagMatchMode;
+  skipOfflineWorkers?: boolean;
+  hostOverrideMode?: ProfileSelfHostedHostOverrideMode;
+  includeClientless?: boolean;
+  nameTemplate?: string;
+}
+
+export interface PreviewMatchedWorker {
+  id: string;
+  name: string;
+  region?: string;
+  group?: string;
+  tags?: string[];
+  online: boolean;
+  inboundCount: number;
+  skippedByOffline?: boolean;
+}
+
+export interface PreviewMatchedInbound {
+  id: string;
+  workerId: string;
+  workerName: string;
+  workerOnline: boolean;
+  remark: string;
+  protocol: string;
+  core: string;
+  port: number;
+  tags?: string[];
+  clientless?: boolean;
+  hostOverrideCount: number;
+  variantCount: number;
+  skippedByOffline?: boolean;
+}
+
+export interface SelfHostedPreviewSummary {
+  totalWorkers: number;
+  onlineWorkers: number;
+  offlineWorkers: number;
+  totalInbounds: number;
+  activeInbounds: number;
+  skippedOfflineInbounds: number;
+  totalVariants: number;
+  estimatedNodeCount: number;
+}
+
+export interface SelfHostedSourcePreviewResult {
+  matchedWorkers: PreviewMatchedWorker[];
+  matchedInbounds: PreviewMatchedInbound[];
+  summary: SelfHostedPreviewSummary;
+}
+
 export interface ProfileConfig {
   id: string;
   name: string;
@@ -393,6 +446,10 @@ export interface ProfileConfig {
   subscriptions: ProfileSubscriptionRef[];
   manualNodes: string[];
   subProfiles: string[];
+  selfHostedSource?: ProfileSelfHostedSource;
+  legacyBoundMemberId?: string;
+  memberCount?: number;
+  selfHostedNodeCount?: number;
   tags?: string[];
   transformMode?: TransformMode;
   smartPreset?: SmartPreset;
@@ -416,11 +473,6 @@ export interface ProfileConfig {
   multiSocksUsername?: string;
   multiSocksPassword?: string;
   multiSocksMaxPorts?: number | null;
-  agentUserId?: string;
-  agentAutoSync?: boolean;
-  agentUserEmail?: string;
-  agentUserEnabled?: boolean;
-  agentUserNodeCount?: number;
   sortIndex?: number;
   configVersion?: number;
   shareCount?: number;
@@ -435,9 +487,13 @@ export type ProfileShareClientPolicy = 'inherit' | 'proxy_only';
 export type ProfileShareFailAction = 'disguise' | 'notice_node';
 export type ProfileShareStatus = 'active' | 'pending' | 'disabled' | 'expired' | 'burned' | 'exhausted';
 
+export type ProfileShareKind = 'temporary' | 'member';
+
 export interface ProfileShareItem {
   id: string;
   profileId: string;
+  shareKind?: ProfileShareKind;
+  memberId?: string;
   token: string;
   remark: string;
   displayName: string;

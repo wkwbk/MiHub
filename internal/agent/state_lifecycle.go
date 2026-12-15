@@ -31,13 +31,13 @@ func (s *MasterServer) workerActiveSignatureLocked(workerID string, nowMs int64)
 			}
 			continue
 		}
-		for _, u := range s.state.Users {
-			if u == nil || !u.Enable || (u.ExpiryTime > 0 && u.ExpiryTime <= nowMs) {
+		authIDs := s.authorizedUserIDsForInboundLocked(ib, nowMs)
+		for uid := range authIDs {
+			u := s.state.Users[uid]
+			if u == nil || !u.Enable || (u.ExpiryTime > 0 && u.ExpiryTime <= nowMs) || u.QuotaDisabled || (u.TotalGB > 0 && u.Up+u.Down >= u.TotalGB) {
 				continue
 			}
-			if userMatchesInbound(u, ib) {
-				parts = append(parts, ib.ID+":"+u.ID)
-			}
+			parts = append(parts, ib.ID+":"+u.ID)
 		}
 	}
 	slices.Sort(parts)
@@ -192,7 +192,6 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 		prev, existed := s.activeSnapshot[workerID]
 		if bumpedWorkers[workerID] || (existed && prev != sig) {
 			s.state.Versions[workerID]++
-			s.agentNodesSynced = false
 			changed = true
 			logging.Module("worker").Info("worker config version bumped", "op", "worker.version_bump", "worker_id", workerID, "version", s.state.Versions[workerID])
 		}
@@ -342,8 +341,9 @@ func (s *MasterServer) hydrateOnlineStateLocked(ib *protocol.InboundSpec, now ti
 	workerOnline := exists && s.isWorkerOnlineLocked(ib.WorkerID, wk, now)
 	onlineMap := s.workerOnlineUsers[ib.WorkerID]
 	for i := range ib.Clients {
+		key := ib.Clients[i].EffectiveTelemetryKey()
 		email := strings.TrimSpace(ib.Clients[i].Email)
-		isOnline := workerOnline && email != "" && onlineMap[email] > 0
+		isOnline := workerOnline && ((key != "" && onlineMap[key] > 0) || (email != "" && email != key && onlineMap[email] > 0))
 		ib.Clients[i].Online = isOnline
 		if isOnline {
 			ib.OnlineCount++

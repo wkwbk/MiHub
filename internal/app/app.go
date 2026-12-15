@@ -407,6 +407,23 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	)
 	cronScheduler.ConfigureProbeHook(router.RunScheduledNodeProbe)
 
+	if migReport, migErr := api.RunStartupDualModeMigration(ctx, opts.DataDir, database, dataRepo, settingsRepo, master); migErr != nil {
+		return fmt.Errorf("dual-mode startup migration: %w", migErr)
+	} else if !migReport.AlreadyApplied {
+		logMgr.Module("system").Info(
+			"dual-mode migration completed",
+			"op", "migration.dual_mode_v2",
+			"owner_created", migReport.OwnerCreated,
+			"bound_profiles", migReport.MigratedBoundProfiles,
+			"manual_ref_profiles", migReport.MigratedManualRefProfiles,
+			"pruned_agent_nodes", migReport.PrunedAgentNodes,
+			"direct_users_preserved", migReport.DirectUsersPreserved,
+		)
+	}
+	if _, syncErr := router.SyncMasterProfileBindings(ctx); syncErr != nil {
+		logMgr.Module("system").Warn("initial profile auth bindings sync failed", "op", "auth_matrix.init", "err", syncErr.Error())
+	}
+
 	baseLn, err = net.Listen("tcp", opts.ListenAddr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", opts.ListenAddr, err)

@@ -296,7 +296,7 @@ func BuildClientShareLink(ib protocol.InboundSpec, client protocol.ClientSpec, p
 		}
 		u := url.URL{
 			Scheme:   scheme,
-			User:     url.UserPassword(client.Email, client.Password),
+			User:     url.UserPassword(client.EffectiveTelemetryKey(), client.Password),
 			Host:     hostPort,
 			Fragment: remark,
 		}

@@ -108,7 +108,6 @@ describe('MoreActionsMenu component', () => {
       readFile('src/components/profiles/ProfileCard.vue', 'utf8'),
       readFile('src/components/agents/HostTelemetryBar.vue', 'utf8'),
       readFile('src/components/agents/InboundListTab.vue', 'utf8'),
-      readFile('src/components/agents/UserListTab.vue', 'utf8'),
       readFile('src/components/agents/RoutingProfilesTab.vue', 'utf8'),
     ]);
 

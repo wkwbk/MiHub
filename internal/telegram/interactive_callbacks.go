@@ -190,12 +190,14 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 			}
 			profile[field] = next
 			_ = s.data.PutProfile(ctx, profile)
+			repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 			s.answerTelegramCallback(ctx, botToken, cbID, "已从 "+httpx.StrVal(profile, "name")+" 移除", false)
 		} else {
 			if !tgProfileContainsID(profile, field, itemID) {
 				cur = append(cur, itemID)
 				profile[field] = cur
 				_ = s.data.PutProfile(ctx, profile)
+				repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 			}
 			s.answerTelegramCallback(ctx, botToken, cbID, "已添加到 "+httpx.StrVal(profile, "name"), false)
 		}

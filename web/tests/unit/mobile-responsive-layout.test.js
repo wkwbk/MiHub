@@ -5,7 +5,6 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from '@/i18n/index.js';
 import InboundListTab from '@/components/agents/InboundListTab.vue';
 import RoutingProfilesTab from '@/components/agents/RoutingProfilesTab.vue';
-import UserListTab from '@/components/agents/UserListTab.vue';
 import ManualNodePingModal from '@/components/modals/ManualNodePingModal.vue';
 
 vi.mock('@/lib/http.js', () => ({
@@ -94,32 +93,6 @@ describe('mobile responsive layout regressions', () => {
     expect(children).toHaveLength(2);
     expect(children[0].className).not.toMatch(/(?:^|\s)flex-1(?:\s|$)/);
     expect(children[1].className).toContain('w-full');
-  });
-
-  it('stacks UserListTab toolbar cleanly on mobile without unprefixed flex-1 min-w-0 crushing', () => {
-    const wrapper = mount(UserListTab, {
-      props: {
-        users: [],
-        inbounds: [],
-        workers: [],
-        filterInboundId: 'inb-1',
-      },
-      global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-      },
-    });
-    mountedWrappers.push(wrapper);
-
-    const toolbar = wrapper.get('[data-testid="user-toolbar"]');
-    expect(toolbar.classes()).toEqual(expect.arrayContaining(['flex', 'flex-col', 'sm:flex-row']));
-
-    const leftFilterGroup = toolbar.element.children[0];
-    expect(leftFilterGroup.className).toContain('sm:flex-1');
-    expect(leftFilterGroup.className).not.toMatch(/(?:^|\s)flex-1(?:\s|$)/);
-
-    const ctaBtn = toolbar.element.children[1];
-    expect(ctaBtn.className).toContain('w-full');
-    expect(ctaBtn.className).toContain('sm:w-auto');
   });
 
   it('stacks agent probe sub-options in 1 column on narrow screens in ManualNodePingModal', async () => {

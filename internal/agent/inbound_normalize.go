@@ -707,12 +707,18 @@ func normalizeInboundSpec(req protocol.UpsertInboundRequest, existing *protocol.
 		prevResetAt = time.Now().UnixMilli()
 	}
 
+	tags := protocol.NormalizeTags(req.Tags)
+	if req.Tags == nil && existing != nil {
+		tags = protocol.NormalizeTags(existing.Tags)
+	}
+
 	return &protocol.InboundSpec{
 		ID:                    base.id,
 		WorkerID:              req.WorkerID,
 		Core:                  base.core,
 		Tag:                   base.tag,
 		Remark:                base.remark,
+		Tags:                  tags,
 		Protocol:              base.protoName,
 		Listen:                base.listen,
 		Port:                  req.Port,

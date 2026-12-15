@@ -98,9 +98,9 @@ func TestRenderXHTTPRealityAndClientFiltering(t *testing.T) {
 			DestOverride: DefaultSniffingDestOverride,
 		},
 		Clients: []protocol.ClientSpec{
-			{ID: "c1", Email: "alice", UUID: uuidActive, Enable: true, ExpiryTime: nowMs + 60_000, SubSync: true},
-			{ID: "c2", Email: "bob-off", UUID: uuidDisabled, Enable: false, ExpiryTime: 0, SubSync: true},
-			{ID: "c3", Email: "carol-exp", UUID: uuidExpired, Enable: true, ExpiryTime: nowMs - 1, SubSync: true},
+			{ID: "c1", Email: "alice", UUID: uuidActive, Enable: true, ExpiryTime: nowMs + 60_000},
+			{ID: "c2", Email: "bob-off", UUID: uuidDisabled, Enable: false, ExpiryTime: 0},
+			{ID: "c3", Email: "carol-exp", UUID: uuidExpired, Enable: true, ExpiryTime: nowMs - 1},
 		},
 	}
 
@@ -199,7 +199,7 @@ func TestRenderWSTLSAndShadowsocks2022(t *testing.T) {
 		},
 		Sniffing: protocol.SniffingSettings{Enabled: true},
 		Clients: []protocol.ClientSpec{
-			{ID: "tc1", Email: "sg-user", Password: "secret-pass", Enable: true, SubSync: true},
+			{ID: "tc1", Email: "sg-user", Password: "secret-pass", Enable: true},
 		},
 	}
 
@@ -225,7 +225,7 @@ func TestRenderWSTLSAndShadowsocks2022(t *testing.T) {
 		Password: serverPwd,
 		Sniffing: protocol.SniffingSettings{Enabled: true},
 		Clients: []protocol.ClientSpec{
-			{ID: "sc1", Email: "us-user", Password: clientPwd, Enable: true, SubSync: true},
+			{ID: "sc1", Email: "us-user", Password: clientPwd, Enable: true},
 		},
 	}
 

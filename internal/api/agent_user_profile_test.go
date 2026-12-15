@@ -8,53 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coder/websocket"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
-func TestAgentUserDedicatedProfileAndManagedNodeProtection(t *testing.T) {
+func TestDualModeMemberSubscriptionAndOwnerCredentialRotation(t *testing.T) {
 	inst := startTestMaster(t)
 	base := inst.BaseURL()
 
-	// 1. Register a real Worker via WebSocket + create Inbound & Agent User
-	wsURL, err := protocol.HTTPToWSURL(base, "/api/v1/worker/ws", true)
-	if err != nil {
-		t.Fatalf("HTTPToWSURL: %v", err)
-	}
-	wsHC, err := protocol.BuildWSHTTPClient("", true)
-	if err != nil {
-		t.Fatalf("BuildWSHTTPClient: %v", err)
-	}
-	wsCtx, wsCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer wsCancel()
-	wsConn, _, err := websocket.Dial(wsCtx, wsURL, &websocket.DialOptions{
-		HTTPClient: wsHC,
-		HTTPHeader: http.Header{"Authorization": {"Bearer test-worker-token"}},
-	})
-	if err != nil {
-		t.Fatalf("worker WS dial failed: %v", err)
-	}
-	defer wsConn.CloseNow()
+	// 1. Register a real Worker via WebSocket + create Inbound
 	const wkID = "wk-jp-vip"
-	if err := protocol.WriteWSMessage(wsCtx, wsConn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
-		ID:         wkID,
-		Name:       "Tokyo-Edge",
-		Region:     "JP",
-		PublicHost: "jp.example.com",
-		Version:    "0.3.0-beta.7",
-	}); err != nil {
-		t.Fatalf("worker WS register write failed: %v", err)
-	}
-	if ackEnv, err := protocol.ReadWSMessage(wsCtx, wsConn); err != nil || ackEnv.Type != protocol.WSMsgRegisterAck {
-		t.Fatalf("expected register_ack, got %+v err=%v", ackEnv, err)
-	}
-	go func() {
-		for {
-			if _, rErr := protocol.ReadWSMessage(wsCtx, wsConn); rErr != nil {
-				return
-			}
-		}
-	}()
+	rec := connectRecordingWorker(t, base, wkID, "Tokyo-Edge", "JP", "jp.example.com")
 
 	code, ibRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/inbounds", map[string]any{
 		"workerId": wkID,
@@ -71,124 +34,66 @@ func TestAgentUserDedicatedProfileAndManagedNodeProtection(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create inbound failed: %d %+v", code, ibRes)
 	}
-	ibID := ibRes["inbound"].(map[string]any)["id"].(string)
 
-	expMs := time.Now().Add(48 * time.Hour).Truncate(time.Second).UnixMilli()
-	totalBytes := int64(10 * 1024 * 1024 * 1024) // 10 GiB in bytes
-	code, usrRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users", map[string]any{
-		"email":        "vip-alice@example.com",
-		"enable":       true,
-		"subSync":      true,
-		"totalGB":      totalBytes,
-		"expiryTime":   expMs,
-		"inboundScope": "all",
+	// 2. Verify legacy POST /api/profiles/from-agent-user is permanently removed (404).
+	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/profiles/from-agent-user", map[string]any{
+		"userId": "usr-any",
+	})
+	if code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 404/405 after removing /api/profiles/from-agent-user, got %d", code)
+	}
+
+	// 3. Manual nodes table stays clean and allows normal CRUD without agent:* blocks.
+	code, nodeRes := doAdminJSON(t, base, http.MethodPost, "/api/nodes", map[string]any{
+		"name": "NormalManual",
+		"url":  "vless://11111111-1111-1111-1111-111111111111@8.8.8.8:443#NormalManual",
 	})
 	if code != http.StatusCreated {
-		t.Fatalf("create user failed: %d %+v", code, usrRes)
+		t.Fatalf("create manual node failed: %d %+v", code, nodeRes)
 	}
-	userID := usrRes["user"].(map[string]any)["id"].(string)
-	managedNodeID := fmt.Sprintf("agent:%s:%s", ibID, userID)
-
-	// 2. Managed Node Protection on /api/nodes/*
-	// 2a. Cannot spoof source:"agent" when creating manual node
-	code, spoofRes := doAdminJSON(t, base, http.MethodPost, "/api/nodes", map[string]any{
-		"name":   "NormalManual",
-		"url":    "vless://11111111-1111-1111-1111-111111111111@8.8.8.8:443#NormalManual",
-		"source": "agent",
-	})
-	if code != http.StatusCreated {
-		t.Fatalf("create manual node failed: %d %+v", code, spoofRes)
-	}
-	manualNodeData := spoofRes["data"].(map[string]any)
-	manualNodeID := manualNodeData["id"].(string)
-	if manualNodeData["source"] == "agent" {
-		t.Fatalf("expected source:'agent' stripped from manual node create, got %+v", manualNodeData)
-	}
-
-	// 2b. PATCH protected fields on managed node -> 403; sortIndex/colorTag -> 200
-	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/nodes/"+managedNodeID, map[string]any{
-		"name": "Hijacked Name",
-	})
-	if code != http.StatusForbidden {
-		t.Fatalf("expected 403 patching managed node name, got %d", code)
-	}
-	code, patchColorRes := doAdminJSON(t, base, http.MethodPatch, "/api/nodes/"+managedNodeID, map[string]any{
-		"sortIndex": 5,
-		"colorTag":  "sky",
-	})
-	if code != http.StatusOK || patchColorRes["data"].(map[string]any)["colorTag"] != "sky" {
-		t.Fatalf("expected sortIndex/colorTag allowed on managed node, got %d %+v", code, patchColorRes)
-	}
-
-	// 2c. DELETE managed node -> 403
-	code, _ = doAdminJSON(t, base, http.MethodDelete, "/api/nodes/"+managedNodeID, nil)
-	if code != http.StatusForbidden {
-		t.Fatalf("expected 403 deleting managed node, got %d", code)
-	}
-
-	// 2d. Batch ops: targeting only managed -> 403; all:true -> skips managed cleanly
-	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/nodes/batch", map[string]any{
-		"action": "disable",
-		"ids":    []string{managedNodeID},
-	})
-	if code != http.StatusForbidden {
-		t.Fatalf("expected 403 disabling only managed node, got %d", code)
-	}
-	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/nodes/batch-rename", map[string]any{
-		"updates": []map[string]any{{"id": managedNodeID, "name": "Hacked"}},
-	})
-	if code != http.StatusForbidden {
-		t.Fatalf("expected 403 batch-renaming managed node, got %d", code)
-	}
-	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/nodes/batch-tags", map[string]any{
-		"updates": []map[string]any{{"id": managedNodeID, "tags": []string{"Hack"}}},
-	})
-	if code != http.StatusForbidden {
-		t.Fatalf("expected 403 batch-tagging managed node, got %d", code)
-	}
-	code, delAllRes := doAdminJSON(t, base, http.MethodPost, "/api/nodes/batch-delete", map[string]any{
-		"all": true,
-	})
+	manualNodeID := nodeRes["data"].(map[string]any)["id"].(string)
+	code, delAllRes := doAdminJSON(t, base, http.MethodPost, "/api/nodes/batch-delete", map[string]any{"all": true})
 	if code != http.StatusOK {
-		t.Fatalf("expected batch-delete all:true 200 skipping managed, got %d %+v", code, delAllRes)
+		t.Fatalf("expected batch-delete all:true 200, got %d %+v", code, delAllRes)
 	}
-	delData := delAllRes["data"].(map[string]any)
-	deletedIDs := delData["deletedIds"].([]any)
+	deletedIDs := delAllRes["data"].(map[string]any)["deletedIds"].([]any)
 	if len(deletedIDs) != 1 || deletedIDs[0] != manualNodeID {
 		t.Fatalf("expected only manualNodeID %q deleted, got %+v", manualNodeID, deletedIDs)
 	}
-	if skipped, _ := delData["skippedManagedCount"].(float64); skipped < 1 {
-		t.Fatalf("expected skippedManagedCount >= 1, got %+v", delData)
-	}
 
-	// 3. Dedicated Profile from Agent User (404 missing, 201 create, 200 idempotent)
-	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/profiles/from-agent-user", map[string]any{
-		"userId": "usr-nonexistent",
+	// 4. Create Profile with selfHostedSource + add distribution member
+	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
+		"name":             "VIP Dual-Mode",
+		"enabled":          true,
+		"isPublic":         false,
+		"fetchMinInterval": 10,
+		"selfHostedSource": map[string]any{
+			"enabled": true,
+			"mode":    "all",
+		},
 	})
-	if code != http.StatusNotFound {
-		t.Fatalf("expected 404 for nonexistent userId, got %d", code)
+	if code != http.StatusCreated {
+		t.Fatalf("create profile failed: %d %+v", code, profRes)
 	}
-
-	code, profRes1 := doAdminJSON(t, base, http.MethodPost, "/api/profiles/from-agent-user", map[string]any{
-		"userId": userID,
-	})
-	if code != http.StatusCreated || profRes1["created"] != true {
-		t.Fatalf("expected 201 created dedicated profile, got %d %+v", code, profRes1)
-	}
-	profData := profRes1["data"].(map[string]any)
-	if profData["isPublic"] != false || profData["agentUserId"] != userID || profData["agentAutoSync"] != true {
-		t.Fatalf("unexpected dedicated profile attributes: %+v", profData)
-	}
+	profData := profRes["data"].(map[string]any)
+	profileID := profData["id"].(string)
 	linkID := profData["linkId"].(string)
 
-	code, profRes2 := doAdminJSON(t, base, http.MethodPost, "/api/profiles/from-agent-user", map[string]any{
-		"userId": userID,
+	expMs := time.Now().Add(48 * time.Hour).Truncate(time.Second).UnixMilli()
+	totalBytes := int64(10 * 1024 * 1024 * 1024)
+	code, addMemRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profileID+"/members", map[string]any{
+		"email":      "vip-alice@example.com",
+		"totalGB":    totalBytes,
+		"expiryTime": expMs,
 	})
-	if code != http.StatusOK || profRes2["created"] != false || profRes2["data"].(map[string]any)["id"] != profData["id"] {
-		t.Fatalf("expected 200 idempotent return of existing dedicated profile, got %d %+v", code, profRes2)
+	if code != http.StatusCreated {
+		t.Fatalf("add profile member failed: %d %+v", code, addMemRes)
 	}
+	memData := addMemRes["data"].(map[string]any)
+	memberID := memData["memberId"].(string)
+	memberToken := memData["primaryShare"].(map[string]any)["token"].(string)
 
-	// Verify /api/data enrichment for bound profile
+	// Verify /api/data reports memberCount=1 (excluding usr_owner) and selfHostedNodeCount=1
 	code, dataRes := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
 	if code != http.StatusOK {
 		t.Fatalf("GET /api/data failed: %d", code)
@@ -196,40 +101,85 @@ func TestAgentUserDedicatedProfileAndManagedNodeProtection(t *testing.T) {
 	var enrichedProf map[string]any
 	for _, rawP := range dataRes["profiles"].([]any) {
 		p := rawP.(map[string]any)
-		if p["id"] == profData["id"] {
+		if p["id"] == profileID {
 			enrichedProf = p
 		}
 	}
-	if enrichedProf == nil || enrichedProf["agentUserEmail"] != "vip-alice@example.com" || enrichedProf["agentUserNodeCount"] != float64(1) {
-		t.Fatalf("expected enriched agentUser metadata in /api/data, got %+v", enrichedProf)
+	if enrichedProf == nil || enrichedProf["memberCount"] != float64(1) || enrichedProf["selfHostedNodeCount"] != float64(1) {
+		t.Fatalf("expected memberCount=1 & selfHostedNodeCount=1 in /api/data, got %+v", enrichedProf)
 	}
 
-	// 4. Send real worker telemetry via WS telemetry frame & verify dynamic nodes + Subscription-Userinfo
-	if err := protocol.WriteWSMessage(wsCtx, wsConn, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
+	// 5. Verify Owner credential rotation pushes new UUID to online Worker AND invalidates cached subscription & temporary share grace cache!
+	// Create a temporary share (which reuses usr_owner credentials) with graceSeconds=120.
+	code, tempShareRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profileID+"/shares", map[string]any{
+		"remark":       "temp-owner-share",
+		"graceSeconds": 120,
+		"expireMode":   "never",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create temporary share failed: %d %+v", code, tempShareRes)
+	}
+	tempToken := tempShareRes["data"].(map[string]any)["token"].(string)
+
+	ownerBefore, ok := inst.Master().GetUserSnapshot(protocol.OwnerUserID)
+	if !ok || ownerBefore.UUID == "" {
+		t.Fatalf("expected usr_owner snapshot")
+	}
+
+	// Populate both profile cooldown cache (sub_resp) and temporary share grace cache (share_grace).
+	ownerResp1, ownerBody1 := doShareHTTP(t, http.MethodGet, base+"/sub/"+linkID+"?target=nodes", "198.51.100.40", "v2rayN/7.0", "", nil)
+	if ownerResp1.StatusCode != http.StatusOK || !strings.Contains(ownerBody1, ownerBefore.UUID) {
+		t.Fatalf("expected owner sub to contain initial UUID %s, got status=%d body:\n%s", ownerBefore.UUID, ownerResp1.StatusCode, ownerBody1)
+	}
+	tempResp1, tempBody1 := doShareHTTP(t, http.MethodGet, base+"/sub/"+tempToken+"?target=nodes", "198.51.100.41", "v2rayN/7.0", "", nil)
+	if tempResp1.StatusCode != http.StatusOK || !strings.Contains(tempBody1, ownerBefore.UUID) {
+		t.Fatalf("expected temporary share to contain initial owner UUID %s, got status=%d body:\n%s", ownerBefore.UUID, tempResp1.StatusCode, tempBody1)
+	}
+
+	// Rotate usr_owner UUID & password via PATCH /api/members/usr_owner (same endpoint OwnerIdentityCard uses).
+	const rotatedOwnerUUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+	code, rotRes := doAdminJSON(t, base, http.MethodPatch, "/api/members/"+protocol.OwnerUserID, map[string]any{
+		"uuid":     rotatedOwnerUUID,
+		"password": "rotated-owner-password-2026",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("rotate owner credentials failed: %d %+v", code, rotRes)
+	}
+
+	// Assert online Worker immediately received a WS config push containing the new owner UUID.
+	waitUntil(t, 3*time.Second, func() bool {
+		push, has := rec.latestPush()
+		return has && strings.Contains(push.XrayConfig, rotatedOwnerUUID) && !strings.Contains(push.XrayConfig, ownerBefore.UUID)
+	}, "worker config push with rotated usr_owner UUID")
+
+	// Assert both direct owner link (previously cached for 10min) and temporary share (previously in 120s grace cache) immediately serve the rotated UUID!
+	ownerResp2, ownerBody2 := doShareHTTP(t, http.MethodGet, base+"/sub/"+linkID+"?target=nodes", "198.51.100.40", "v2rayN/7.0", "", nil)
+	if ownerResp2.StatusCode != http.StatusOK || !strings.Contains(ownerBody2, rotatedOwnerUUID) || strings.Contains(ownerBody2, ownerBefore.UUID) {
+		t.Fatalf("expected rotated owner UUID on direct link immediately, got:\n%s", ownerBody2)
+	}
+	tempResp2, tempBody2 := doShareHTTP(t, http.MethodGet, base+"/sub/"+tempToken+"?target=nodes", "198.51.100.41", "v2rayN/7.0", "", nil)
+	if tempResp2.StatusCode != http.StatusOK || !strings.Contains(tempBody2, rotatedOwnerUUID) || strings.Contains(tempBody2, ownerBefore.UUID) {
+		t.Fatalf("expected rotated owner UUID on temporary share immediately (grace cache invalidated), got:\n%s", tempBody2)
+	}
+
+	// 6. Verify member subscription includes live Subscription-Userinfo & disables cleanly
+	if err := protocol.WriteWSMessage(context.Background(), rec.conn, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 		ID: wkID,
 		Traffic: &protocol.TrafficReport{
 			Users: map[string]protocol.TrafficCounter{
-				"vip-alice@example.com": {Up: 4096, Down: 12345},
+				memberID: {Up: 4096, Down: 12345},
 			},
 		},
 	}); err != nil {
-		t.Fatalf("worker heartbeat write failed: %v", err)
+		t.Fatalf("send telemetry failed: %v", err)
 	}
-	// Wait briefly for Master hub goroutine to ingest WS heartbeat telemetry
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if snap, ok := inst.Master().GetUserSnapshot(userID); ok && snap.Down >= 12345 {
-			break
-		}
-		time.Sleep(15 * time.Millisecond)
-	}
-
-	subResp, subBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+linkID+"?target=nodes", "198.51.100.30", "v2rayN/7.0", "", nil)
-	if subResp.StatusCode != http.StatusOK {
-		t.Fatalf("expected dedicated sub 200, got %d", subResp.StatusCode)
-	}
-	if !strings.Contains(subBody, "jp.example.com:24443") || (!strings.Contains(subBody, "vip-alice@example.com") && !strings.Contains(subBody, "vip-alice%40example.com")) {
-		t.Fatalf("expected live agent inbound node in dedicated profile output, got:\n%s", subBody)
+	waitUntil(t, 2*time.Second, func() bool {
+		snap, found := inst.Master().GetUserSnapshot(memberID)
+		return found && snap.Down >= 12345
+	}, "member telemetry ingested")
+	subResp, subBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberToken+"?target=nodes", "198.51.100.30", "v2rayN/7.0", "", nil)
+	if subResp.StatusCode != http.StatusOK || !strings.Contains(subBody, "jp.example.com:24443") {
+		t.Fatalf("expected member sub 200 with self-hosted node, got status=%d body:\n%s", subResp.StatusCode, subBody)
 	}
 	userInfo := subResp.Header.Get("Subscription-Userinfo")
 	wantExp := fmt.Sprintf("expire=%d", expMs/1000)
@@ -239,32 +189,13 @@ func TestAgentUserDedicatedProfileAndManagedNodeProtection(t *testing.T) {
 		t.Fatalf("expected Subscription-Userinfo with live usage + total + expire sec, got %q", userInfo)
 	}
 
-	// 5. Disable subSync on user -> manual nodes removed, but dedicated profile still serves hydrated links!
-	code, _ = doAdminJSON(t, base, http.MethodPut, "/api/agent/users/"+userID, map[string]any{
-		"email":        "vip-alice@example.com",
-		"inboundScope": "all",
-		"totalGB":      totalBytes,
-		"expiryTime":   expMs,
-		"subSync":      false,
-	})
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profileID+"/members/"+memberID, map[string]any{"enable": false})
 	if code != http.StatusOK {
-		t.Fatalf("update user subSync=false failed: %d", code)
+		t.Fatalf("disable member failed: %d", code)
 	}
-	subRespNoSync, subBodyNoSync := doShareHTTP(t, http.MethodGet, base+"/sub/"+linkID+"?target=nodes", "198.51.100.31", "v2rayN/7.0", "", nil)
-	if subRespNoSync.StatusCode != http.StatusOK || !strings.Contains(subBodyNoSync, "jp.example.com:24443") {
-		t.Fatalf("expected dedicated profile to fall back to hydrated user links when subSync=false, got status=%d body:\n%s", subRespNoSync.StatusCode, subBodyNoSync)
-	}
-
-	// 6. Disable/Expire agent user -> dedicated profile shows expired notice node AND still reports Subscription-Userinfo
-	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/agent/users/"+userID+"/toggle", map[string]any{"enable": false})
-	if code != http.StatusOK {
-		t.Fatalf("toggle user disable failed: %d", code)
-	}
-	disResp, disBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+linkID+"?target=nodes", "198.51.100.32", "v2rayN/7.0", "", nil)
+	disResp, disBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberToken+"?target=nodes", "198.51.100.32", "v2rayN/7.0", "", nil)
 	if disResp.StatusCode != http.StatusOK || strings.Contains(disBody, "jp.example.com:24443") || !strings.Contains(disBody, "127.0.0.1:443") {
-		t.Fatalf("expected disabled bound user dedicated profile to return notice node without real link, got:\n%s", disBody)
+		t.Fatalf("expected disabled member to return notice node, got:\n%s", disBody)
 	}
-	if disResp.Header.Get("Subscription-Userinfo") == "" {
-		t.Fatalf("expected Subscription-Userinfo still present on disabled/expired bound user response")
-	}
+	_ = context.Background()
 }

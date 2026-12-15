@@ -113,8 +113,9 @@ func (s *SingboxTracker) PollWithIPs(ctx context.Context) (*protocol.TrafficRepo
 	}
 
 	report := &protocol.TrafficReport{
-		Users:    make(map[string]protocol.TrafficCounter),
-		Inbounds: make(map[string]protocol.TrafficCounter),
+		Users:        make(map[string]protocol.TrafficCounter),
+		Inbounds:     make(map[string]protocol.TrafficCounter),
+		UserInbounds: make(map[string]protocol.TrafficCounter),
 	}
 	activeUsers := make(map[string]int)
 	userIPSet := make(map[string]map[string]bool)
@@ -167,6 +168,13 @@ func (s *SingboxTracker) PollWithIPs(ctx context.Context) (*protocol.TrafficRepo
 			ib.Up += deltaUp
 			ib.Down += deltaDown
 			report.Inbounds[inboundTag] = ib
+			if user != "" {
+				uiKey := user + "|" + inboundTag
+				ui := report.UserInbounds[uiKey]
+				ui.Up += deltaUp
+				ui.Down += deltaDown
+				report.UserInbounds[uiKey] = ui
+			}
 		}
 	}
 	s.prev = nextPrev

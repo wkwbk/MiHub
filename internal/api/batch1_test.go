@@ -330,47 +330,22 @@ func TestBatch1AgentSingleTransactionNodeSync(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create agent user failed: %d %+v", code, usrRes)
 	}
-	if sc, _ := usrRes["syncedCount"].(float64); sc < 1 {
-		t.Fatalf("expected syncedCount >= 1 on agent user create, got %+v", usrRes)
-	}
 
-	// Verify agent:{inboundId}:{clientId} exists atomically in /api/data resources
+	// Phase 3 cutover: agent inbounds/users must NOT pollute manual nodes in /api/data resources.
 	code, dataRes := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
 	if code != http.StatusOK {
 		t.Fatalf("GET /api/data failed: %d", code)
 	}
-	resources := dataRes["resources"].([]any)
-	foundAgentNode := false
-	for _, raw := range resources {
+	for _, raw := range dataRes["resources"].([]any) {
 		m := raw.(map[string]any)
-		if id, _ := m["id"].(string); strings.HasPrefix(id, "agent:"+ibID+":") {
-			foundAgentNode = true
-			if m["source"] != "agent" {
-				t.Fatalf("expected source='agent', got %+v", m)
-			}
+		if id, _ := m["id"].(string); strings.HasPrefix(id, "agent:") {
+			t.Fatalf("Phase 3 cutover: unexpected agent:* node in /api/data resources: %+v", m)
 		}
 	}
-	if !foundAgentNode {
-		t.Fatalf("expected synced agent node in /api/data resources, got %+v", resources)
-	}
 
-	// 4. Delete inbound -> agent node must be atomically removed in the same transaction
+	// 4. Delete inbound succeeds cleanly without leaving any agent:* artifacts.
 	code, delIb := doAdminJSON(t, base, http.MethodDelete, "/api/agent/inbounds/"+ibID, nil)
 	if code != http.StatusOK {
 		t.Fatalf("delete agent inbound failed: %d %+v", code, delIb)
-	}
-	if rc, _ := delIb["removedCount"].(float64); rc < 1 {
-		t.Fatalf("expected removedCount >= 1 on inbound delete, got %+v", delIb)
-	}
-
-	code, dataAfter := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
-	if code != http.StatusOK {
-		t.Fatalf("GET /api/data after delete failed: %d", code)
-	}
-	for _, raw := range dataAfter["resources"].([]any) {
-		m := raw.(map[string]any)
-		if id, _ := m["id"].(string); strings.HasPrefix(id, "agent:"+ibID+":") {
-			t.Fatalf("expected stale agent node removed after inbound delete, still found %+v", m)
-		}
 	}
 }

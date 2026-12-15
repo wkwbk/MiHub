@@ -261,10 +261,15 @@ func (s *MasterServer) handleInbounds(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		now := time.Now()
+		nowMs := now.UnixMilli()
 		s.mu.RLock()
 		list := make([]protocol.InboundSpec, 0, len(s.state.Inbounds))
 		for _, ib := range s.state.Inbounds {
-			list = append(list, s.materializeInboundLocked(ib, now))
+			cp := s.materializeInboundLocked(ib, now)
+			if wk := s.state.Workers[ib.WorkerID]; wk != nil {
+				cp.ReferencedProfiles = s.inboundReferencingProfilesLocked(wk, ib, nowMs)
+			}
+			list = append(list, cp)
 		}
 		s.mu.RUnlock()
 		slices.SortFunc(list, func(a, b protocol.InboundSpec) int { return cmp.Compare(b.CreatedAt, a.CreatedAt) })
@@ -410,6 +415,9 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 			return
 		}
 		cp := s.materializeInboundLocked(ib, now)
+		if wk := s.state.Workers[ib.WorkerID]; wk != nil {
+			cp.ReferencedProfiles = s.inboundReferencingProfilesLocked(wk, ib, now.UnixMilli())
+		}
 		s.mu.RUnlock()
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "inbound": cp})
 

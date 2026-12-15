@@ -69,9 +69,6 @@ vi.mock('@/components/modals/QRCodeModal.vue', () => ({
 vi.mock('@/components/agents/InboundListTab.vue', () => ({
   default: { name: 'InboundListTab', template: '<div />' },
 }));
-vi.mock('@/components/agents/UserListTab.vue', () => ({
-  default: { name: 'UserListTab', template: '<div />' },
-}));
 vi.mock('@/components/agents/HostOverridesTab.vue', () => ({
   default: { name: 'HostOverridesTab', template: '<div />' },
 }));
@@ -221,13 +218,11 @@ function mountAgentHub() {
         HostTelemetryBar: true,
         HostOverviewCard: true,
         InboundListTab: InboundListTabStub,
-        UserListTab: true,
         HostOverridesTab: true,
         GlobalOutboundsTab: true,
         RoutingProfilesTab: true,
         InboundEditorModal: true,
         InboundTemplateModal: true,
-        UserEditorModal: true,
         HostOverrideModal: true,
         GlobalOutboundModal: true,
         RoutingProfileEditorModal: true,
@@ -283,18 +278,18 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
     expect(firstCalls).toContain('/api/agent/workers');
     expect(firstCalls).not.toContain('/api/agent/workers/w-1/outbounds');
 
-    // 切换到 users Tab 后卸载
+    // 切换到 endpoints Tab 后卸载
     const tabs1 = wrapper1.findComponent(TabsStub);
-    await tabs1.vm.$emit('update:modelValue', 'users');
+    await tabs1.vm.$emit('update:modelValue', 'endpoints');
     await flushPromises();
-    expect(useAgentStore().activeMainTab).toBe('users');
+    expect(useAgentStore().activeMainTab).toBe('endpoints');
     wrapper1.unmount();
 
     // 2. 再次进入 AgentHubView：延迟返回接口以验证首帧零 loading 闪烁
-    const usersDeferred = createDeferred();
+    const hostsDeferred = createDeferred();
     requestMock.mockReset();
     requestMock.mockImplementation((url) => {
-      if (url === '/api/agent/users') return usersDeferred.promise;
+      if (url === '/api/agent/hosts') return hostsDeferred.promise;
       return defaultAgentRouter(url);
     });
 
@@ -304,20 +299,19 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
     // 立即可见缓存数据并复用已有 WS 连接，无全局 loading 骨架屏，保留上次 Tab
     expect(wrapper2.find('[data-testid="agent-hub-header-loading"]').exists()).toBe(false);
     expect(wrapper2.find('[data-testid="agent-hub-loading"]').exists()).toBe(false);
-    expect(useAgentStore().activeMainTab).toBe('users');
+    expect(useAgentStore().activeMainTab).toBe('endpoints');
     expect(FakeWebSocket.instances.length).toBe(1);
     expect(FakeWebSocket.instances[0].closed).toBe(false);
 
-    usersDeferred.resolve({ success: true, users: [{ id: 'u-1', email: 'u1@example.com' }] });
+    hostsDeferred.resolve({ success: true, hosts: [{ id: 'h-1', remark: 'CF-Edge' }] });
     await flushPromises();
 
     const revisitCalls = requestMock.mock.calls.map(([url]) => url);
     expect(revisitCalls).not.toContain('/api/agent/config');
     expect(revisitCalls).not.toContain('/api/agent/workers/w-1/outbounds');
     expect(revisitCalls).toEqual(
-      expect.arrayContaining(['/api/agent/inbounds', '/api/agent/users', '/api/agent/health']),
+      expect.arrayContaining(['/api/agent/inbounds', '/api/agent/hosts', '/api/agent/health']),
     );
-    expect(revisitCalls).not.toContain('/api/agent/hosts');
     expect(revisitCalls).not.toContain('/api/agent/routing-profiles');
 
     wrapper2.unmount();
@@ -337,12 +331,12 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
     await flushPromises();
 
     const calls = requestMock.mock.calls.map(([url]) => url);
-    expect(calls.sort()).toEqual(['/api/agent/inbounds', '/api/agent/users', '/api/agent/workers'].sort());
+    expect(calls.sort()).toEqual(['/api/agent/inbounds', '/api/agent/workers'].sort());
 
     wrapper.unmount();
   });
 
-  it('主机管理节点同步写操作自动标脏 useDataStore，并支持静默后台 SWR 刷新', async () => {
+  it('主机管理写操作不再向手工节点库同步脏标记，useDataStore 仍支持显式标脏与静默后台 SWR 刷新', async () => {
     const dataStore = useDataStore();
     apiGetMock.mockResolvedValue({
       resources: [{ id: 'n-1', name: 'Node 1', url: 'vless://a@1.1.1.1:443#N1', enabled: true, tags: [] }],
@@ -353,8 +347,11 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
     expect(await dataStore.fetchData()).toBe(true);
     expect(dataStore.isStale).toBe(false);
 
-    requestMock.mockResolvedValueOnce({ success: true, syncedCount: 1 });
+    requestMock.mockResolvedValueOnce({ success: true });
     await saveAgentInbound(null, { workerId: 'w-1', protocol: 'vless', port: 443 });
+    expect(dataStore.isStale).toBe(false);
+
+    dataStore.markStale();
     expect(dataStore.isStale).toBe(true);
 
     const apiDeferred = createDeferred();
@@ -366,7 +363,7 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
     apiDeferred.resolve({
       resources: [
         { id: 'n-1', name: 'Node 1', url: 'vless://a@1.1.1.1:443#N1', enabled: true, tags: [] },
-        { id: 'agent:ib-1:c-1', name: 'Synced Node', url: 'vless://b@2.2.2.2:443#Synced', enabled: true, tags: [] },
+        { id: 'n-2', name: 'Manual Node 2', url: 'vless://b@2.2.2.2:443#Manual2', enabled: true, tags: [] },
       ],
       profiles: [],
       ruleTemplates: [],
@@ -377,9 +374,9 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
     expect(dataStore.isStale).toBe(false);
     expect(dataStore.subscriptions).toHaveLength(2);
 
-    requestMock.mockResolvedValueOnce({ success: true, removedNodesCount: 2 });
+    requestMock.mockResolvedValueOnce({ success: true });
     await deleteAgentWorker('w-1', { revoke: false });
-    expect(dataStore.isStale).toBe(true);
+    expect(dataStore.isStale).toBe(false);
   });
 
   it('useDataStore.refreshIfStale 遵守未加载/TTL/并发变更/登录失效守卫', async () => {

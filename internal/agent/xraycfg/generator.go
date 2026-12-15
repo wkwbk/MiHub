@@ -575,7 +575,7 @@ func buildInboundSettings(proto string, ib protocol.InboundSpec, active []protoc
 		for _, c := range active {
 			item := map[string]any{
 				"id":    c.UUID,
-				"email": c.Email,
+				"email": c.EffectiveTelemetryKey(),
 			}
 			if c.Flow != "" && strings.ToLower(ib.StreamSettings.Network) == "tcp" {
 				item["flow"] = c.Flow
@@ -603,7 +603,7 @@ func buildInboundSettings(proto string, ib protocol.InboundSpec, active []protoc
 		for _, c := range active {
 			clients = append(clients, map[string]any{
 				"id":      c.UUID,
-				"email":   c.Email,
+				"email":   c.EffectiveTelemetryKey(),
 				"alterId": 0,
 			})
 		}
@@ -616,7 +616,7 @@ func buildInboundSettings(proto string, ib protocol.InboundSpec, active []protoc
 		for _, c := range active {
 			clients = append(clients, map[string]any{
 				"password": c.Password,
-				"email":    c.Email,
+				"email":    c.EffectiveTelemetryKey(),
 			})
 		}
 		settings := map[string]any{
@@ -636,7 +636,7 @@ func buildInboundSettings(proto string, ib protocol.InboundSpec, active []protoc
 		for _, c := range active {
 			clients = append(clients, map[string]any{
 				"password": c.Password,
-				"email":    c.Email,
+				"email":    c.EffectiveTelemetryKey(),
 				"method":   method,
 			})
 		}
@@ -661,7 +661,7 @@ func buildInboundSettings(proto string, ib protocol.InboundSpec, active []protoc
 		clients := make([]map[string]any, 0, len(active))
 		for _, c := range active {
 			clients = append(clients, map[string]any{
-				"email": c.Email,
+				"email": c.EffectiveTelemetryKey(),
 				"auth":  c.Password,
 			})
 		}
@@ -674,7 +674,7 @@ func buildInboundSettings(proto string, ib protocol.InboundSpec, active []protoc
 		clients := make([]map[string]any, 0, len(active))
 		for _, c := range active {
 			clients = append(clients, map[string]any{
-				"email": c.Email,
+				"email": c.EffectiveTelemetryKey(),
 				"pass":  c.Password,
 			})
 		}

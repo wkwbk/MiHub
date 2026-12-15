@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
-import { isAgentManagedNode, type ManualNodeItem } from '@/core/types.js';
-import { ArrowRightCircle, ClipboardList, CloudUpload, Link2, Loader2, Server, Tag } from '@lucide/vue';
+import type { ManualNodeItem } from '@/core/types.js';
+import { ArrowRightCircle, ClipboardList, CloudUpload, Link2, Loader2, Tag } from '@lucide/vue';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
@@ -54,8 +54,6 @@ const emit = defineEmits<{
   'force-save-conflict': [];
   'open-agent': [];
 }>();
-
-const isAgentManaged = computed(() => !props.isNew && isAgentManagedNode(props.editingNode));
 
 const editingNodeTargetProfileIds = computed<string[]>({
   get: () => {
@@ -222,9 +220,6 @@ const applySuggestedName = () => {
 };
 
 const handleConfirm = async () => {
-  if (isAgentManaged.value) {
-    return;
-  }
   // v2rayn:// 私有分享格式、Clash YAML、sing-box JSON 前端解析不了，
   // 单行粘贴时也要交给后端转成标准 URI，否则会被原样存成一个坏节点
   const rawUrl = (props.editingNode?.url || '').trim();
@@ -315,21 +310,6 @@ const handleConfirm = async () => {
             @reload="emit('reload-conflict')"
             @force-save="emit('force-save-conflict')"
           />
-          <div
-            v-if="isAgentManaged"
-            class="callout-warning flex flex-wrap items-center justify-between gap-2"
-            data-testid="manual-node-agent-readonly-banner"
-          >
-            <span>{{ t('manualNodes.agentManagedReadonlyNotice') }}</span>
-            <button
-              class="inline-flex h-7 items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/15 px-2.5 text-xs font-semibold text-sky-400 hover:bg-sky-500/25 shrink-0"
-              type="button"
-              @click="emit('open-agent')"
-            >
-              <Server class="h-3.5 w-3.5" />
-              {{ t('manualNodes.openAgentHub') }}
-            </button>
-          </div>
           <!-- 名称和颜色标签 - 两栏布局 -->
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <!-- 节点名称 -->
@@ -346,7 +326,6 @@ const handleConfirm = async () => {
                   </div>
                   <Input
                     id="node-name"
-                    :disabled="isAgentManaged"
                     :model-value="editingNode.name"
                     :placeholder="t('manualNodes.namePlaceholderOptional')"
                     class="pl-9"
@@ -377,7 +356,6 @@ const handleConfirm = async () => {
                   {{ t('manualNodes.tagsOptional') }}
                 </label>
                 <TagInput
-                  :disabled="isAgentManaged"
                   :model-value="editingNode.tags"
                   :placeholder="t('manualNodes.tagsPlaceholder')"
                   :suggestions="tags"
@@ -422,7 +400,6 @@ const handleConfirm = async () => {
 
             <LineNumberTextarea
               id="node-url"
-              :disabled="isAgentManaged"
               :model-value="editingNode.url"
               :placeholder="t('manualNodes.urlPlaceholder')"
               :rows="8"
@@ -502,7 +479,7 @@ const handleConfirm = async () => {
           {{ t('actions.cancel') }}
         </Button>
         <Button
-          :disabled="isAgentManaged || Boolean(isSaving) || isImportingBulk || isReadingFile"
+          :disabled="Boolean(isSaving) || isImportingBulk || isReadingFile"
           type="button"
           variant="primary"
           @click="handleConfirm"

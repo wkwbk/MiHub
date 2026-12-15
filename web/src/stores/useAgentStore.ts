@@ -19,7 +19,7 @@ import type {
   WorkerInfo,
 } from '@/components/agents/types.js';
 
-export type AgentMainTab = 'hosts' | 'inbounds' | 'users' | 'endpoints' | 'outbounds' | 'routing' | 'domains';
+export type AgentMainTab = 'hosts' | 'inbounds' | 'endpoints' | 'outbounds' | 'routing' | 'domains';
 export type AgentDomainsSubTab = 'dns' | 'certs';
 
 export interface AgentPanelTrafficCounter {

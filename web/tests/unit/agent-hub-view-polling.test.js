@@ -21,9 +21,6 @@ vi.mock('@/stores/useToastStore.js', () => ({
 vi.mock('@/components/agents/InboundListTab.vue', () => ({
   default: { name: 'InboundListTab', template: '<div />' },
 }));
-vi.mock('@/components/agents/UserListTab.vue', () => ({
-  default: { name: 'UserListTab', template: '<div />' },
-}));
 vi.mock('@/components/agents/HostOverridesTab.vue', () => ({
   default: { name: 'HostOverridesTab', template: '<div />' },
 }));
@@ -180,13 +177,11 @@ function mountAgentHub() {
         HostTelemetryBar: true,
         HostOverviewCard: true,
         InboundListTab: true,
-        UserListTab: true,
         HostOverridesTab: true,
         GlobalOutboundsTab: true,
         RoutingProfilesTab: true,
         InboundEditorModal: true,
         InboundTemplateModal: true,
-        UserEditorModal: true,
         HostOverrideModal: true,
         GlobalOutboundModal: true,
         RoutingProfileEditorModal: true,
@@ -304,24 +299,24 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     });
     await nextTick();
 
-    const firstUsersDeferred = createDeferred();
+    const firstHostsDeferred = createDeferred();
     let capturedSignals = [];
     requestMock.mockImplementation((url, options) => {
       if (options?.signal) {
         capturedSignals.push({ url, signal: options.signal });
       }
-      if (url === '/api/agent/users' && capturedSignals.some((c) => c.url === '/api/agent/users')) {
-        return firstUsersDeferred.promise;
+      if (url === '/api/agent/hosts' && capturedSignals.some((c) => c.url === '/api/agent/hosts')) {
+        return firstHostsDeferred.promise;
       }
       return defaultRequestRouter(url);
     });
 
-    // 切换到 users Tab -> 仅请求 inbounds + users（不重复请求 workers）
+    // 切换到 endpoints Tab -> 仅请求 inbounds + hosts（不重复请求 workers）
     requestMock.mockClear();
     const tabs = wrapper.findComponent(TabsStub);
-    await tabs.vm.$emit('update:modelValue', 'users');
+    await tabs.vm.$emit('update:modelValue', 'endpoints');
     await nextTick();
-    expect(requestMock.mock.calls.map(([url]) => url)).toEqual(['/api/agent/inbounds', '/api/agent/users']);
+    expect(requestMock.mock.calls.map(([url]) => url)).toEqual(['/api/agent/inbounds', '/api/agent/hosts']);
     const staleSignal = capturedSignals[0].signal;
     expect(staleSignal.aborted).toBe(false);
 
@@ -332,7 +327,7 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     expect(staleSignal.aborted).toBe(true);
     expect(requestMock.mock.calls.map(([url]) => url)).toEqual(['/api/agent/routing-profiles', '/api/agent/balancers']);
 
-    firstUsersDeferred.resolve({ success: true, users: [{ id: 'stale-u', email: 'stale@example.com' }] });
+    firstHostsDeferred.resolve({ success: true, hosts: [{ id: 'stale-h', remark: 'stale' }] });
     await flushPromises();
 
     // 卸载时应保留全局 WebSocket 并中止任何在途资源请求
@@ -638,8 +633,9 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     await flushPromises();
 
     const store = useAgentStore();
-    await wrapper.find('[data-tab="users"]').trigger('click');
+    await wrapper.find('[data-tab="inbounds"]').trigger('click');
     await flushPromises();
+    store.users = [{ id: 'u-1', email: 'alice@example.com', up: 30, down: 40, enable: true }];
 
     expect(store.inbounds).toHaveLength(1);
     expect(store.users).toHaveLength(1);

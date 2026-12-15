@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
-import { Check, Copy, Eye, FileText, FlaskConical, Pencil, QrCode, Share2, Trash2 } from '@lucide/vue';
+import { Check, Copy, Eye, FileText, FlaskConical, Pencil, QrCode, Server, Share2, Trash2, Users } from '@lucide/vue';
 import { getItemTags } from '@/utils/tags.js';
 import { useI18n } from '@/i18n/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -54,14 +54,10 @@ const manualNodeCount = computed(() =>
 const isEnabled = computed(() => props.profile?.enabled !== false);
 const isPublic = computed(() => props.profile?.isPublic === true);
 const shareCount = computed(() => Math.max(0, Number(props.profile?.shareCount || 0)));
-const boundAgentUserId = computed(() => String(props.profile?.agentUserId || '').trim());
-const boundAgentUserLabel = computed(
-  () => String(props.profile?.agentUserEmail || '').trim() || boundAgentUserId.value,
-);
-const agentAutoSyncNodeCount = computed(() =>
-  boundAgentUserId.value && props.profile?.agentAutoSync !== false
-    ? Math.max(0, Number(props.profile?.agentUserNodeCount || 0))
-    : 0,
+const memberCount = computed(() => Math.max(0, Number(props.profile?.memberCount || 0)));
+const selfHostedEnabled = computed(() => Boolean(props.profile?.selfHostedSource?.enabled));
+const selfHostedNodeCount = computed(() =>
+  selfHostedEnabled.value ? Math.max(0, Number(props.profile?.selfHostedNodeCount || 0)) : 0,
 );
 const shareActionLabel = computed(() =>
   shareCount.value > 0 ? `${t('profileShares.manageAction')} (${shareCount.value})` : t('profileShares.manageAction'),
@@ -255,17 +251,17 @@ function handleCardContextMenu(event: MouseEvent): void {
         {{ t('profiles.private') }}
       </span>
 
-      <span
-        v-if="boundAgentUserId"
-        class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-sky-500/35 bg-sky-500/10 px-2 text-xs font-medium leading-none text-sky-400"
-        data-testid="profile-agent-user-badge"
+      <button
+        v-if="memberCount > 0"
+        class="inline-flex h-5 items-center gap-1 shrink-0 rounded-md border border-indigo-500/35 bg-indigo-500/10 px-2 text-xs font-medium leading-none text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/15 transition-colors cursor-pointer"
+        data-testid="profile-member-count-badge"
+        title="点击管理该订阅组的分发成员"
+        type="button"
+        @click.stop="emit('manage-shares')"
       >
-        <span
-          :class="profile.agentUserEnabled === false ? 'bg-zinc-500' : 'bg-sky-400'"
-          class="h-1.5 w-1.5 rounded-full shrink-0"
-        ></span>
-        {{ t('profiles.agentBoundBadge', { email: boundAgentUserLabel }) }}
-      </span>
+        <Users class="h-3 w-3 shrink-0" />
+        <span>成员 {{ memberCount }}</span>
+      </button>
 
       <div v-if="profileTags.length > 0" class="flex flex-wrap items-center gap-1.5" data-testid="profile-card-tags">
         <button
@@ -293,6 +289,14 @@ function handleCardContextMenu(event: MouseEvent): void {
       class="mt-2.5 mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-line/70 bg-transparent px-3 py-2 text-xs"
     >
       <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+        <span
+          v-if="selfHostedEnabled"
+          class="inline-flex h-5 items-center gap-1 rounded-md border border-sky-500/30 bg-sky-500/10 px-1.5 text-xs font-mono leading-none text-sky-600 dark:text-sky-400"
+          data-testid="profile-self-hosted-badge"
+        >
+          <Server class="h-3 w-3 shrink-0" />
+          <span>自建 {{ selfHostedNodeCount }}</span>
+        </span>
         <span class="font-mono text-fg">
           {{
             t('profiles.counts', {
@@ -306,13 +310,6 @@ function handleCardContextMenu(event: MouseEvent): void {
           class="inline-flex h-5 items-center rounded-md border border-line bg-transparent px-1.5 text-xs font-mono leading-none text-fg-muted"
         >
           {{ t('profileModal.subProfilesCountBadge', { count: subProfileCount }) }}
-        </span>
-        <span
-          v-if="boundAgentUserId && profile.agentAutoSync !== false"
-          class="inline-flex h-5 items-center rounded-md border border-sky-500/30 bg-transparent px-1.5 text-xs font-mono leading-none text-sky-400"
-          data-testid="profile-agent-nodes-badge"
-        >
-          {{ t('profiles.agentAutoSyncNodesBadge', { count: agentAutoSyncNodeCount }) }}
         </span>
       </div>
       <span class="shrink-0 font-mono text-fg-muted">

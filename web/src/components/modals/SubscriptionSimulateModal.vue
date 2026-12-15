@@ -2,7 +2,12 @@
 import { computed, ref, watch } from 'vue';
 import { AlertTriangle, Check, CheckCircle2, Copy, Loader2, Play, ShieldAlert } from '@lucide/vue';
 import type { ProfileConfig } from '@/core/types.js';
-import { simulateSubscription, type SubscriptionSimulateResponse } from '@/lib/api.js';
+import {
+  fetchMembers,
+  simulateSubscription,
+  type GlobalMemberItem,
+  type SubscriptionSimulateResponse,
+} from '@/lib/api.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { useI18n } from '@/i18n/index.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
@@ -59,6 +64,15 @@ const TARGET_OVERRIDES = [
 const selectedPreset = ref<string>('clash-verge');
 const customUa = ref<string>('clash-verge/v2.2.3');
 const explicitTarget = ref<string>('');
+const selectedMemberId = ref<string>('');
+const availableMembers = ref<GlobalMemberItem[]>([]);
+const selectedMemberSelectValue = computed({
+  get: () => selectedMemberId.value || '__owner__',
+  set: (value: string) => {
+    selectedMemberId.value = value === '__owner__' ? '' : value;
+    void runSimulation();
+  },
+});
 const explicitTargetSelectValue = computed({
   get: () => explicitTarget.value || '__auto__',
   set: (value: string) => {
@@ -91,6 +105,14 @@ function handlePresetChange(presetId: string): void {
   }
 }
 
+async function loadMembersSafely(): Promise<void> {
+  try {
+    availableMembers.value = await fetchMembers(false);
+  } catch {
+    availableMembers.value = [];
+  }
+}
+
 async function runSimulation(): Promise<void> {
   if (!props.show) return;
   loading.value = true;
@@ -99,6 +121,7 @@ async function runSimulation(): Promise<void> {
     const res = await simulateSubscription({
       ...(props.profile?.id ? { profileId: props.profile.id } : {}),
       ...(props.shareId ? { shareId: props.shareId } : {}),
+      ...(selectedMemberId.value ? { memberId: selectedMemberId.value } : {}),
       userAgent: customUa.value.trim(),
       ...(explicitTarget.value ? { target: explicitTarget.value } : {}),
       ...(selectedPreset.value === 'safari' ? { accept: 'text/html' } : {}),
@@ -122,6 +145,7 @@ watch(
   ([open]) => {
     if (open) {
       previewCopied.value = false;
+      void loadMembersSafely();
       void runSimulation();
     }
   },
@@ -143,7 +167,7 @@ watch(
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4 text-xs">
         <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
-          <div class="md:col-span-4 space-y-1">
+          <div class="md:col-span-3 space-y-1">
             <span class="block text-fg-muted font-medium">{{ t('simulateModal.presetLabel') }}</span>
             <Select
               :model-value="selectedPreset"
@@ -158,7 +182,7 @@ watch(
             </Select>
           </div>
 
-          <label class="md:col-span-5 space-y-1">
+          <label class="md:col-span-4 space-y-1">
             <span class="block text-fg-muted font-medium">User-Agent</span>
             <input
               v-model="customUa"
@@ -169,6 +193,21 @@ watch(
               @input="selectedPreset = 'custom'"
             />
           </label>
+
+          <div class="md:col-span-2 space-y-1">
+            <span class="block text-fg-muted font-medium">模拟身份</span>
+            <Select v-model="selectedMemberSelectValue">
+              <SelectTrigger data-testid="simulate-member-select" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__owner__">默认身份 (Owner)</SelectItem>
+                <SelectItem v-for="item in availableMembers" :key="item.member.id" :value="item.member.id">
+                  {{ item.member.email || item.member.id }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
           <div class="md:col-span-2 space-y-1">
             <span class="block text-fg-muted font-medium">{{ t('simulateModal.targetOverrideLabel') }}</span>
@@ -200,6 +239,14 @@ watch(
           <div class="flex flex-wrap items-center gap-2">
             <span class="px-2 py-0.5 rounded border border-line-strong bg-active font-mono font-semibold text-fg">
               target={{ result.detectedTarget }}
+            </span>
+            <span
+              v-if="result.resolvedIdentity"
+              class="px-2 py-0.5 rounded border border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium"
+              data-testid="simulate-resolved-identity"
+            >
+              身份: {{ result.resolvedIdentity.displayName }}
+              <template v-if="result.resolvedIdentity.isOwner"> (Owner)</template>
             </span>
             <span
               :class="

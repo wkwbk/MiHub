@@ -46,6 +46,7 @@ const onboardForm = reactive({
   name: '',
   region: '',
   group: '',
+  tagsText: '',
   id: '',
   publicHost: '',
   githubProxy: '',
@@ -58,6 +59,7 @@ const dialForm = reactive({
   name: '',
   region: '',
   group: '',
+  tagsText: '',
   id: '',
   publicHost: '',
   dialEndpoint: '',
@@ -66,6 +68,20 @@ const dialForm = reactive({
   dialInsecureTls: false,
   withSingbox: false,
 });
+
+function parseTagsInput(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[,，\s]+/)) {
+    const clean = part.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
 
 const isEditingWorker = computed(() => Boolean(props.editingWorker));
 const isEditingDial = computed(() => props.editingWorker?.connectionMode === 'dial');
@@ -110,6 +126,7 @@ function resetForms() {
       dialForm.name = wk.name || '';
       dialForm.region = wk.region || '';
       dialForm.group = wk.group || '';
+      dialForm.tagsText = Array.isArray(wk.tags) ? wk.tags.join(', ') : '';
       dialForm.id = wk.id || '';
       dialForm.publicHost = wk.publicHost || '';
       dialForm.dialEndpoint = wk.dialEndpoint || '';
@@ -122,6 +139,7 @@ function resetForms() {
       onboardForm.name = wk.name || '';
       onboardForm.region = wk.region || '';
       onboardForm.group = wk.group || '';
+      onboardForm.tagsText = Array.isArray(wk.tags) ? wk.tags.join(', ') : '';
       onboardForm.id = wk.id || '';
       onboardForm.publicHost = wk.publicHost || '';
       onboardForm.githubProxy = (props.githubProxy || '').trim();
@@ -137,6 +155,7 @@ function resetForms() {
     onboardForm.name = '';
     onboardForm.region = '';
     onboardForm.group = '';
+    onboardForm.tagsText = '';
     onboardForm.id = '';
     onboardForm.publicHost = '';
     onboardForm.githubProxy = (props.githubProxy || '').trim();
@@ -147,6 +166,7 @@ function resetForms() {
     dialForm.name = '';
     dialForm.region = '';
     dialForm.group = '';
+    dialForm.tagsText = '';
     dialForm.id = '';
     dialForm.publicHost = '';
     dialForm.dialEndpoint = '';
@@ -387,6 +407,7 @@ async function savePullWorker() {
       name: onboardForm.name.trim(),
       region: onboardForm.region.trim(),
       group: onboardForm.group.trim(),
+      tags: parseTagsInput(onboardForm.tagsText),
       publicHost: onboardForm.publicHost.trim(),
     };
     const res = await updateAgentWorker<{ success: boolean; worker?: WorkerInfo; error?: string }>(
@@ -419,6 +440,7 @@ async function saveDialWorker() {
         name: dialForm.name.trim(),
         region: dialForm.region.trim(),
         group: dialForm.group.trim(),
+        tags: parseTagsInput(dialForm.tagsText),
         publicHost: dialForm.publicHost.trim(),
         dialEndpoint: dialForm.dialEndpoint.trim(),
         dialProxy: dialForm.dialProxy.trim(),
@@ -443,6 +465,8 @@ async function saveDialWorker() {
         id: dialForm.id.trim() || undefined,
         name: dialForm.name.trim(),
         region: dialForm.region.trim(),
+        group: dialForm.group.trim() || undefined,
+        tags: parseTagsInput(dialForm.tagsText),
         publicHost: dialForm.publicHost.trim(),
         dialEndpoint: dialForm.dialEndpoint.trim(),
         token: dialForm.token.trim() || undefined,
@@ -604,7 +628,7 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <label v-if="isEditingPull" class="space-y-1 sm:col-span-2">
+              <label v-if="isEditingPull" class="space-y-1">
                 <span class="block text-fg-muted">{{ t('agents.modals.onboard.hostGroup') }}</span>
                 <input
                   v-model="onboardForm.group"
@@ -617,6 +641,16 @@ async function saveDialWorker() {
                 <datalist v-if="(groups || []).length > 0" id="onboard-host-groups-list">
                   <option v-for="grp in groups" :key="grp" :value="grp" />
                 </datalist>
+              </label>
+              <label v-if="isEditingPull" class="space-y-1">
+                <span class="block text-fg-muted">主机标签 (Tags)</span>
+                <input
+                  v-model="onboardForm.tagsText"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  data-testid="onboard-pull-tags-input"
+                  placeholder="逗号分隔，如: cn2, streaming, residential"
+                  type="text"
+                />
               </label>
               <label v-if="!isEditingPull" class="space-y-1">
                 <span class="block text-fg-muted">{{ t('agents.modals.onboard.githubProxyLabel') }}</span>
@@ -783,6 +817,16 @@ async function saveDialWorker() {
                   v-model="dialForm.id"
                   :placeholder="t('agents.modals.onboard.idPlaceholder')"
                   class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+              </label>
+              <label class="space-y-1 sm:col-span-2">
+                <span class="block text-fg-muted">主机标签 (Tags)</span>
+                <input
+                  v-model="dialForm.tagsText"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  data-testid="onboard-dial-tags-input"
+                  placeholder="逗号分隔，如: cn2, streaming, residential"
                   type="text"
                 />
               </label>

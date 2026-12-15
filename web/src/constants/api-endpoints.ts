@@ -41,11 +41,12 @@ export const API_ENDPOINTS = {
   NODES_REORDER: '/api/nodes/reorder',
 
   PROFILES: '/api/profiles',
-  PROFILES_FROM_AGENT_USER: '/api/profiles/from-agent-user',
+  PROFILES_PREVIEW_SELF_HOSTED_SOURCE: '/api/profiles/preview-self-hosted-source',
   PROFILES_BATCH_DELETE: '/api/profiles/batch-delete',
   PROFILES_BATCH_TAGS: '/api/profiles/batch-tags',
   PROFILES_BATCH_RENAME: '/api/profiles/batch-rename',
   PROFILES_REORDER: '/api/profiles/reorder',
+  MEMBERS: '/api/members',
 
   // 订阅与节点相关
   SUB_NODES: '/api/subscription-nodes',
@@ -215,4 +216,20 @@ export const PROFILE_SHARES_PATHS = {
     `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/${encodeURIComponent(shareId)}/ips`,
   kickIp: (profileId: string, shareId: string) =>
     `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/${encodeURIComponent(shareId)}/ips/kick`,
+} as const;
+
+export const PROFILE_MEMBERS_PATHS = {
+  list: (profileId: string) => `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/members`,
+  item: (profileId: string, memberId: string) =>
+    `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/members/${encodeURIComponent(memberId)}`,
+} as const;
+
+export const MEMBERS_PATHS = {
+  list: (includeOwner = false) =>
+    includeOwner ? `${API_ENDPOINTS.MEMBERS}?includeOwner=1` : API_ENDPOINTS.MEMBERS,
+  item: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}`,
+  resetTraffic: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/reset-traffic`,
+  kick: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/kick`,
+  trafficHistory: (memberId: string, hours = 24) =>
+    `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/traffic-history?hours=${encodeURIComponent(String(hours))}`,
 } as const;

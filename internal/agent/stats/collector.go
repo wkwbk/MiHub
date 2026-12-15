@@ -495,20 +495,27 @@ func IsEmpty(r *protocol.TrafficReport) bool {
 			return false
 		}
 	}
+	for _, c := range r.UserInbounds {
+		if c.Up > 0 || c.Down > 0 {
+			return false
+		}
+	}
 	return true
 }
 
 // DeltaBuffer safely accumulates traffic deltas across failed telemetry push attempts so no traffic is lost.
 type DeltaBuffer struct {
-	mu       sync.Mutex
-	users    map[string]protocol.TrafficCounter
-	inbounds map[string]protocol.TrafficCounter
+	mu           sync.Mutex
+	users        map[string]protocol.TrafficCounter
+	inbounds     map[string]protocol.TrafficCounter
+	userInbounds map[string]protocol.TrafficCounter
 }
 
 func NewDeltaBuffer() *DeltaBuffer {
 	return &DeltaBuffer{
-		users:    make(map[string]protocol.TrafficCounter),
-		inbounds: make(map[string]protocol.TrafficCounter),
+		users:        make(map[string]protocol.TrafficCounter),
+		inbounds:     make(map[string]protocol.TrafficCounter),
+		userInbounds: make(map[string]protocol.TrafficCounter),
 	}
 }
 
@@ -531,20 +538,28 @@ func (b *DeltaBuffer) Add(r *protocol.TrafficReport) {
 		cur.Down += v.Down
 		b.inbounds[k] = cur
 	}
+	for k, v := range r.UserInbounds {
+		cur := b.userInbounds[k]
+		cur.Up += v.Up
+		cur.Down += v.Down
+		b.userInbounds[k] = cur
+	}
 }
 
 // Take atomically extracts and clears all pending deltas. Returns nil if empty.
 func (b *DeltaBuffer) Take() *protocol.TrafficReport {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if len(b.users) == 0 && len(b.inbounds) == 0 {
+	if len(b.users) == 0 && len(b.inbounds) == 0 && len(b.userInbounds) == 0 {
 		return nil
 	}
 	out := &protocol.TrafficReport{
-		Users:    b.users,
-		Inbounds: b.inbounds,
+		Users:        b.users,
+		Inbounds:     b.inbounds,
+		UserInbounds: b.userInbounds,
 	}
 	b.users = make(map[string]protocol.TrafficCounter)
 	b.inbounds = make(map[string]protocol.TrafficCounter)
+	b.userInbounds = make(map[string]protocol.TrafficCounter)
 	return out
 }

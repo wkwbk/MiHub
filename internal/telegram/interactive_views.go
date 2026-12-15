@@ -320,6 +320,7 @@ func (s *Service) tgRenderProfiles(r *http.Request, botToken, chatID string, mes
 		subPath = "sub"
 	}
 	profiles, _ := s.data.ListProfiles(ctx)
+	memberCounts, _ := s.data.CountProfileMembersByProfile(ctx)
 	if len(profiles) == 0 {
 		tgSendOrEdit(s, ctx, botToken, chatID, messageID, "📁 <b>订阅组列表</b>\n\n暂无订阅组，请先在 Web 面板创建。", tgInlineKeyboard([][]tgInlineButton{
 			{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}},
@@ -358,9 +359,20 @@ func (s *Service) tgRenderProfiles(r *http.Request, botToken, chatID string, mes
 		if !tgItemEnabled(p) {
 			prefix = "• ⛔ "
 		}
+		var badges []string
+		if sh, ok := p["selfHostedSource"].(map[string]any); ok && httpx.ToBoolFlag(sh["enabled"]) {
+			badges = append(badges, "🖥️ 自建源")
+		}
+		if mc := memberCounts[httpx.TrimmedStr(p, "id")]; mc > 0 {
+			badges = append(badges, fmt.Sprintf("👥 %d 成员", mc))
+		}
 		subURL := tgProfileSubURL(origin, subPath, p)
 		shortLink := httpx.TrimmedStr(p, "shortLink")
-		fmt.Fprintf(&b, "%s<b>%s</b>\n", prefix, html.EscapeString(name))
+		if len(badges) > 0 {
+			fmt.Fprintf(&b, "%s<b>%s</b> (%s)\n", prefix, html.EscapeString(name), strings.Join(badges, " · "))
+		} else {
+			fmt.Fprintf(&b, "%s<b>%s</b>\n", prefix, html.EscapeString(name))
+		}
 		if subURL != "" {
 			fmt.Fprintf(&b, "🔗 <code>%s</code>\n", html.EscapeString(subURL))
 		}

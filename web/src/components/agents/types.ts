@@ -269,6 +269,7 @@ export interface WorkerInfo {
   name: string;
   region?: string;
   group?: string;
+  tags?: string[];
   publicHost: string;
   reportedPublicHost?: string;
   reportedPublicIpv4?: string;
@@ -332,7 +333,6 @@ export interface ClientSpec {
   online?: boolean;
   up?: number;
   down?: number;
-  subSync: boolean;
   shareLink?: string;
   hostLinks?: ClientHostLink[];
 }
@@ -587,6 +587,9 @@ export interface UserSpec {
   id: string;
   email: string;
   note?: string;
+  isOwner?: boolean;
+  telemetryKey?: string;
+  authMode?: 'profile' | 'direct' | string;
   uuid?: string;
   password?: string;
   flow?: string;
@@ -603,7 +606,6 @@ export interface UserSpec {
   onlineIps?: string[];
   up?: number;
   down?: number;
-  subSync: boolean;
   inboundScope?: UserInboundScope;
   allowedWorkerIds?: string[];
   allowedProtocols?: string[];
@@ -742,12 +744,18 @@ export interface RoutingProfileSpec {
   updatedAt?: string;
 }
 
+export interface InboundProfileRef {
+  id: string;
+  name: string;
+}
+
 export interface InboundSpec {
   id: string;
   workerId: string;
   core?: string;
   tag: string;
   remark: string;
+  tags?: string[];
   protocol: ProtocolName;
   listen: string;
   port: number;
@@ -789,6 +797,7 @@ export interface InboundSpec {
   shareLink?: string;
   relayTargetWorkerId?: string;
   relayLandingInboundId?: string;
+  referencedProfiles?: InboundProfileRef[];
   createdAt: string;
   updatedAt?: string;
 }
@@ -852,7 +861,6 @@ export interface EditableClient {
   totalGBInput: number;
   resetDay: number;
   maxOnlineIps: number;
-  subSync: boolean;
   shareLink?: string;
 }
 

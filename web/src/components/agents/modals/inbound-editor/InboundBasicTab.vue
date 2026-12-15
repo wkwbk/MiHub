@@ -250,6 +250,16 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
             type="text"
           />
         </label>
+        <label class="space-y-1 sm:col-span-2">
+          <span class="text-[11px] text-fg-muted">入站标签 (Tags，用于订阅组动态匹配)</span>
+          <input
+            v-model="form.tagsText"
+            class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+            data-testid="inbound-tags-input"
+            placeholder="逗号分隔，如: high-speed, udp, streaming"
+            type="text"
+          />
+        </label>
       </div>
     </div>
 

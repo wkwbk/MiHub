@@ -1,16 +1,19 @@
 import type {
   ParseSubscriptionResponse,
   ProfileConfig,
+  ProfileSelfHostedSource,
   ProfileShareIPItem,
   ProfileShareItem,
   ProfileSharePayload,
   R2BackupConfig,
   RemoteBackupFile,
+  SelfHostedSourcePreviewResult,
   SubscriptionItem,
   SubscriptionUserInfo,
   WebdavBackupConfig,
 } from '@/core/types.js';
-import { API_ENDPOINTS, PROFILE_SHARES_PATHS } from '@/constants/api-endpoints.js';
+import type { UserSpec } from '@/components/agents/types.js';
+import { API_ENDPOINTS, MEMBERS_PATHS, PROFILE_MEMBERS_PATHS, PROFILE_SHARES_PATHS } from '@/constants/api-endpoints.js';
 import { api, APIError, downloadProtectedFile } from '@/lib/http.js';
 import { t } from '@/i18n/index.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
@@ -792,16 +795,6 @@ export async function listProfileShares(profileId: string): Promise<ProfileShare
   return Array.isArray(res?.data) ? res.data : [];
 }
 
-export async function ensureAgentUserProfile(
-  userId: string,
-  name?: string,
-): Promise<{ success?: boolean; created?: boolean; data?: ProfileConfig }> {
-  return await api.post<{ success?: boolean; created?: boolean; data?: ProfileConfig }>(
-    API_ENDPOINTS.PROFILES_FROM_AGENT_USER,
-    { userId, ...(name ? { name } : {}) },
-  );
-}
-
 function unwrapProfileShareResponse(
   res: { success?: boolean; data?: ProfileShareItem } | null | undefined,
 ): ProfileShareItem {
@@ -874,9 +867,180 @@ export async function checkAdminSession(): Promise<void> {
   await api.get(API_ENDPOINTS.DATA);
 }
 
+export interface ProfileMemberItem {
+  profileId: string;
+  memberId: string;
+  primaryShareId: string;
+  boundAt: number;
+  member: UserSpec;
+  primaryShare: ProfileShareItem | null;
+}
+
+export interface GlobalMemberBoundProfile {
+  profileId: string;
+  profileName: string;
+  primaryShareId: string;
+  boundAt: number;
+  shareToken?: string;
+  shareStatus?: string;
+}
+
+export interface GlobalMemberItem {
+  member: UserSpec;
+  profiles: GlobalMemberBoundProfile[];
+  needsProfileAssignment: boolean;
+}
+
+export interface MemberTrafficHistoryBucket {
+  memberId: string;
+  workerId: string;
+  inboundId: string;
+  hour: string;
+  up: number;
+  down: number;
+}
+
+export interface MemberTrafficHistoryResponse {
+  success: boolean;
+  memberId: string;
+  sinceHour: string;
+  totalUp: number;
+  totalDown: number;
+  buckets: MemberTrafficHistoryBucket[];
+  byWorker: Array<{ id: string; up: number; down: number }>;
+  byInbound: Array<{ id: string; up: number; down: number }>;
+}
+
+export interface UpsertMemberPayload {
+  memberId?: string;
+  email?: string;
+  note?: string;
+  uuid?: string;
+  password?: string;
+  flow?: string;
+  enable?: boolean;
+  expiryTime?: number;
+  totalGB?: number;
+  resetDay?: number;
+  maxOnlineIps?: number;
+  maxIpAction?: string;
+  authMode?: 'profile' | 'direct';
+  remark?: string;
+  shareRemark?: string;
+}
+
+export async function previewSelfHostedSource(
+  selfHostedSource: ProfileSelfHostedSource,
+): Promise<SelfHostedSourcePreviewResult> {
+  const res = await api.post<{ success?: boolean; data?: SelfHostedSourcePreviewResult }>(
+    API_ENDPOINTS.PROFILES_PREVIEW_SELF_HOSTED_SOURCE,
+    { selfHostedSource },
+  );
+  return (
+    res.data ?? {
+      matchedWorkers: [],
+      matchedInbounds: [],
+      summary: {
+        totalWorkers: 0,
+        onlineWorkers: 0,
+        offlineWorkers: 0,
+        totalInbounds: 0,
+        activeInbounds: 0,
+        skippedOfflineInbounds: 0,
+        totalVariants: 0,
+        estimatedNodeCount: 0,
+      },
+    }
+  );
+}
+
+export async function fetchProfileMembers(profileId: string): Promise<ProfileMemberItem[]> {
+  const res = await api.get<{ success?: boolean; data?: ProfileMemberItem[] }>(
+    PROFILE_MEMBERS_PATHS.list(profileId),
+  );
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+export async function addProfileMember(
+  profileId: string,
+  payload: UpsertMemberPayload,
+): Promise<ProfileMemberItem> {
+  const res = await api.post<{ success?: boolean; data?: ProfileMemberItem }>(
+    PROFILE_MEMBERS_PATHS.list(profileId),
+    payload,
+  );
+  if (!res.data) throw new Error('添加成员失败');
+  return res.data;
+}
+
+export async function updateProfileMember(
+  profileId: string,
+  memberId: string,
+  payload: UpsertMemberPayload,
+): Promise<UserSpec> {
+  const res = await api.patch<{ success?: boolean; data?: UserSpec }>(
+    PROFILE_MEMBERS_PATHS.item(profileId, memberId),
+    payload,
+  );
+  if (!res.data) throw new Error('更新成员失败');
+  return res.data;
+}
+
+export async function removeProfileMember(
+  profileId: string,
+  memberId: string,
+  options?: { deleteUser?: boolean },
+): Promise<{ success: boolean; deletedUser?: boolean }> {
+  const base = PROFILE_MEMBERS_PATHS.item(profileId, memberId);
+  const url = options?.deleteUser ? `${base}?deleteUser=true` : base;
+  return await api.del<{ success: boolean; deletedUser?: boolean }>(url);
+}
+
+export async function fetchMembers(includeOwner = false): Promise<GlobalMemberItem[]> {
+  const res = await api.get<{ success?: boolean; data?: GlobalMemberItem[] }>(
+    MEMBERS_PATHS.list(includeOwner),
+  );
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+export async function updateMember(memberId: string, payload: UpsertMemberPayload): Promise<UserSpec> {
+  const res = await api.patch<{ success?: boolean; data?: UserSpec }>(
+    MEMBERS_PATHS.item(memberId),
+    payload,
+  );
+  if (!res.data) throw new Error('更新成员失败');
+  return res.data;
+}
+
+export async function deleteMember(memberId: string): Promise<{ success: boolean }> {
+  return await api.del<{ success: boolean }>(MEMBERS_PATHS.item(memberId));
+}
+
+export async function resetMemberTraffic(memberId: string): Promise<{ success: boolean; data?: UserSpec }> {
+  return await api.post<{ success: boolean; data?: UserSpec }>(MEMBERS_PATHS.resetTraffic(memberId), {});
+}
+
+export async function kickMember(
+  memberId: string,
+  options?: { disable?: boolean },
+): Promise<{ success: boolean; kickedWorkers?: number; disabled?: boolean }> {
+  return await api.post<{ success: boolean; kickedWorkers?: number; disabled?: boolean }>(
+    MEMBERS_PATHS.kick(memberId),
+    { disable: Boolean(options?.disable) },
+  );
+}
+
+export async function fetchMemberTrafficHistory(
+  memberId: string,
+  hours = 24,
+): Promise<MemberTrafficHistoryResponse> {
+  return await api.get<MemberTrafficHistoryResponse>(MEMBERS_PATHS.trafficHistory(memberId, hours));
+}
+
 export interface SubscriptionSimulatePayload {
   profileId?: string;
   shareId?: string;
+  memberId?: string;
   userAgent?: string;
   target?: string;
   accept?: string;
@@ -887,6 +1051,12 @@ export interface SubscriptionSimulatePayload {
 export interface SubscriptionSimulateResponse {
   success: boolean;
   profileName?: string;
+  resolvedIdentity?: {
+    memberId: string;
+    displayName: string;
+    isOwner: boolean;
+    source: string;
+  } | null;
   detectedTarget: string;
   isMetaCore: boolean;
   singboxVersion?: { Major: number; Minor: number } | null;

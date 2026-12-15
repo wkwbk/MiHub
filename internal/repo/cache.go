@@ -295,6 +295,20 @@ func (r *CacheRepo) Delete(ctx context.Context, key string) error {
 	})
 }
 
+func prefixUpperBound(prefix string) (string, bool) {
+	if prefix == "" {
+		return "", false
+	}
+	b := []byte(prefix)
+	for i := len(b) - 1; i >= 0; i-- {
+		if b[i] < 0xff {
+			b[i]++
+			return string(b[:i+1]), true
+		}
+	}
+	return "", false
+}
+
 func deleteByPrefixInTx(txCtx context.Context, tx *sql.Tx, prefix string) (int64, error) {
 	if prefix == "" {
 		return 0, nil

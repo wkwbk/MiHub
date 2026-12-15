@@ -10,7 +10,7 @@ import { useAgentStore } from '@/stores/useAgentStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import { isAgentManagedNode, type NodeNetworkRuntime, type NodeProbeRuntime } from '@/core/types.js';
+import type { NodeNetworkRuntime, NodeProbeRuntime } from '@/core/types.js';
 import { cleanNodeUrl } from '@/core/node/node-cleaner.js';
 import { extractNodeName } from '@/core/node/node-name.js';
 import { isUdpOnlyProtocol } from '@/core/protocols/constants.js';
@@ -272,9 +272,7 @@ export function useManualNodes() {
 
     const idsSet = new Set(nodeIds);
     const matchedNodes = manualNodes.value.filter((n) => idsSet.has(n.id));
-    const managedSkipped = matchedNodes.filter((n) => isAgentManagedNode(n)).length;
     const updates = matchedNodes
-      .filter((n) => !isAgentManagedNode(n))
       .map((n) => {
         const { nextTags, changed } = computeBatchUpdatedTags(getItemTags(n), inputTags, mode);
         if (!changed) return null;
@@ -283,18 +281,12 @@ export function useManualNodes() {
       .filter((item): item is { id: string; tags: string[] } => item !== null);
 
     if (updates.length === 0) {
-      if (managedSkipped > 0) {
-        showToast(t('manualNodes.agentManagedSkipToast', { count: managedSkipped }), 'warning');
-      }
       return { ok: true, data: [] };
     }
 
     const res = await dataStore.batchUpdateNodeTagsRecord(updates);
     if (res.ok) {
       showToast(t('manualNodes.batchTagsUpdated', { count: updates.length }), 'success');
-      if (managedSkipped > 0) {
-        showToast(t('manualNodes.agentManagedSkipToast', { count: managedSkipped }), 'info');
-      }
     }
     return res;
   }
@@ -304,22 +296,9 @@ export function useManualNodes() {
       return { ok: true, data: { deletedIds: [], updatedProfiles: [] } };
     }
 
-    const nodeById = new Map(manualNodes.value.map((n) => [n.id, n]));
-    const deletableIds = nodeIds.filter((id) => !isAgentManagedNode(nodeById.get(id) ?? { id }));
-    const managedSkipped = nodeIds.length - deletableIds.length;
-    if (deletableIds.length === 0) {
-      if (managedSkipped > 0) {
-        showToast(t('manualNodes.agentManagedSkipToast', { count: managedSkipped }), 'warning');
-      }
-      return { ok: true, data: { deletedIds: [], updatedProfiles: [] } };
-    }
-
-    const res = await dataStore.batchDeleteNodesRecord({ ids: deletableIds });
+    const res = await dataStore.batchDeleteNodesRecord({ ids: nodeIds });
     if (res.ok) {
-      showToast(t('manualNodes.deletedCount', { count: deletableIds.length }), 'success');
-      if (managedSkipped > 0) {
-        showToast(t('manualNodes.agentManagedSkipToast', { count: managedSkipped }), 'info');
-      }
+      showToast(t('manualNodes.deletedCount', { count: nodeIds.length }), 'success');
     }
     return res;
   }
@@ -332,22 +311,9 @@ export function useManualNodes() {
       return { ok: true, data: [] };
     }
 
-    const nodeById = new Map(manualNodes.value.map((n) => [n.id, n]));
-    const allowedUpdates = updates.filter((u) => !isAgentManagedNode(nodeById.get(u.id) ?? { id: u.id }));
-    const managedSkipped = updates.length - allowedUpdates.length;
-    if (allowedUpdates.length === 0) {
-      if (!options.silent && managedSkipped > 0) {
-        showToast(t('manualNodes.agentManagedSkipToast', { count: managedSkipped }), 'warning');
-      }
-      return { ok: true, data: [] };
-    }
-
-    const res = await dataStore.batchRenameNodesRecord(allowedUpdates, options);
+    const res = await dataStore.batchRenameNodesRecord(updates, options);
     if (!options.silent && res.ok) {
-      showToast(t('manualNodes.batchRenamed', { count: allowedUpdates.length }), 'success');
-      if (managedSkipped > 0) {
-        showToast(t('manualNodes.agentManagedSkipToast', { count: managedSkipped }), 'info');
-      }
+      showToast(t('manualNodes.batchRenamed', { count: updates.length }), 'success');
     }
     return res;
   }
@@ -376,11 +342,6 @@ export function useManualNodes() {
     updatedNode: StoreResourceItem,
     options: RecordPatchOptions = {},
   ): Promise<MutationResult<StoreResourceItem>> {
-    if (isAgentManagedNode(updatedNode)) {
-      const msg = t('manualNodes.agentManagedReadonlyNotice');
-      showToast(msg, 'warning');
-      return { ok: false, error: msg };
-    }
     const cleanedUrl = cleanNodeUrl(updatedNode.url);
     const normalizedNode = applyItemTags(
       {
@@ -405,10 +366,6 @@ export function useManualNodes() {
 
   async function deleteNode(nodeId: string) {
     const target = manualNodes.value.find((n) => n.id === nodeId);
-    if (isAgentManagedNode(target ?? { id: nodeId })) {
-      showToast(t('manualNodes.agentManagedReadonlyNotice'), 'warning');
-      return null;
-    }
     const displayName = target?.name?.trim() || t('manualNodes.unnamed');
     const confirmed = await confirmAction({
       title: t('manualNodes.deleteConfirmTitle'),
@@ -421,26 +378,15 @@ export function useManualNodes() {
   }
 
   async function deleteAllNodes() {
-    const deletableNodes = manualNodes.value.filter((n) => !isAgentManagedNode(n));
-    const managedSkipped = manualNodes.value.length - deletableNodes.length;
-
-    if (deletableNodes.length === 0) {
-      showToast(
-        managedSkipped > 0
-          ? t('manualNodes.agentManagedSkipToast', { count: managedSkipped })
-          : t('manualNodes.noNodesToDelete'),
-        managedSkipped > 0 ? 'warning' : 'info',
-      );
+    if (manualNodes.value.length === 0) {
+      showToast(t('manualNodes.noNodesToDelete'), 'info');
       return { ok: true, data: { deletedIds: [], updatedProfiles: [] } };
     }
 
     const res = await dataStore.batchDeleteNodesRecord({ all: true });
     if (res.ok) {
       manualNodesCurrentPage.value = 1;
-      showToast(t('manualNodes.clearedCount', { count: deletableNodes.length }), 'success');
-      if (managedSkipped > 0) {
-        showToast(t('manualNodes.agentManagedSkipToast', { count: managedSkipped }), 'info');
-      }
+      showToast(t('manualNodes.clearedCount', { count: manualNodes.value.length }), 'success');
     }
     return res;
   }
@@ -474,7 +420,7 @@ export function useManualNodes() {
       return { ok: true, data: { deletedIds: [], updatedProfiles: [] } };
     }
 
-    const idsToRemove = plan.removeNodes.filter((n) => !isAgentManagedNode(n)).map((node) => node.id);
+    const idsToRemove = plan.removeNodes.map((node) => node.id);
     if (idsToRemove.length === 0) {
       showToast(t('manualNodes.noDuplicates'), 'info');
       return { ok: true, data: { deletedIds: [], updatedProfiles: [] } };

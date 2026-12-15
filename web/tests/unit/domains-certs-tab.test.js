@@ -39,9 +39,6 @@ vi.mock('@/composables/useConfirm.js', () => ({
 vi.mock('@/components/agents/InboundListTab.vue', () => ({
   default: { name: 'InboundListTab', template: '<div />' },
 }));
-vi.mock('@/components/agents/UserListTab.vue', () => ({
-  default: { name: 'UserListTab', template: '<div />' },
-}));
 vi.mock('@/components/agents/HostOverridesTab.vue', () => ({
   default: { name: 'HostOverridesTab', template: '<div />' },
 }));
@@ -768,13 +765,11 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
           HostTelemetryBar: true,
           HostOverviewCard: true,
           InboundListTab: InboundListTabStub,
-          UserListTab: true,
           HostOverridesTab: true,
           GlobalOutboundsTab: true,
           RoutingProfilesTab: true,
           InboundEditorModal: InboundEditorModalStub,
           InboundTemplateModal: true,
-          UserEditorModal: true,
           HostOverrideModal: true,
           GlobalOutboundModal: true,
           RoutingProfileEditorModal: true,

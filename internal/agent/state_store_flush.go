@@ -209,6 +209,11 @@ func updatePersistedTrafficBucketEntry(dst map[string]map[string]protocol.Traffi
 	dst[item.workerID] = bm
 }
 
+// FlushDirtyTelemetry triggers an immediate incremental telemetry and member-traffic flush to SQLite.
+func (s *MasterServer) FlushDirtyTelemetry() error {
+	return s.flushDirtyWorkers()
+}
+
 // flushDirtyWorkers persists throttled in-memory worker telemetry & traffic updates to SQLite incrementally.
 func (s *MasterServer) flushDirtyWorkers() error {
 	if s.store == nil {
@@ -216,7 +221,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 	}
 	s.mu.Lock()
 	if len(s.dirtyWorkers) == 0 && len(s.dirtyInbounds) == 0 && len(s.dirtyUsers) == 0 &&
-		len(s.dirtyTrafficWorkers) == 0 && len(s.dirtyNetDiagWorkers) == 0 {
+		len(s.dirtyTrafficWorkers) == 0 && len(s.dirtyNetDiagWorkers) == 0 && len(s.dirtyMemberTraffic) == 0 {
 		s.mu.Unlock()
 		return nil
 	}
@@ -347,13 +352,25 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		})
 	}
 
+	type memberTrafficFlushItem struct {
+		key     memberTrafficBucketKey
+		counter protocol.TrafficCounter
+	}
+	memberTrafficItems := make([]memberTrafficFlushItem, 0, len(s.dirtyMemberTraffic))
+	for bk, cnt := range s.dirtyMemberTraffic {
+		if cnt.Up > 0 || cnt.Down > 0 {
+			memberTrafficItems = append(memberTrafficItems, memberTrafficFlushItem{key: bk, counter: cnt})
+		}
+	}
+	clear(s.dirtyMemberTraffic)
+
 	s.clearIncrementalDirtyMapsLocked()
 	// Acquire persistMu before releasing s.mu to maintain strict lock order (mu -> persistMu)
 	// and prevent incremental flushes from interleaving behind a newer full saveStateLocked.
 	s.persistMu.Lock()
 	s.mu.Unlock()
 
-	if len(workers) == 0 && len(inbounds) == 0 && len(users) == 0 && len(trafficItems) == 0 && len(diagItems) == 0 {
+	if len(workers) == 0 && len(inbounds) == 0 && len(users) == 0 && len(trafficItems) == 0 && len(diagItems) == 0 && len(memberTrafficItems) == 0 {
 		s.persistMu.Unlock()
 		return nil
 	}
@@ -415,6 +432,20 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		}
 		for _, item := range diagItems {
 			if err := syncNetDiagHistoryInTx(txCtx, tx, item); err != nil {
+				return err
+			}
+		}
+		for _, item := range memberTrafficItems {
+			if _, err := tx.ExecContext(
+				txCtx,
+				`INSERT INTO agent_member_traffic_history (member_id, worker_id, inbound_id, hour, up, down, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+				 ON CONFLICT(member_id, worker_id, inbound_id, hour) DO UPDATE SET
+				   up = agent_member_traffic_history.up + excluded.up,
+				   down = agent_member_traffic_history.down + excluded.down,
+				   updated_at = CURRENT_TIMESTAMP`,
+				item.key.MemberID, item.key.WorkerID, item.key.InboundID, item.key.Hour, item.counter.Up, item.counter.Down,
+			); err != nil {
 				return err
 			}
 		}
@@ -505,6 +536,17 @@ func (s *MasterServer) flushDirtyWorkers() error {
 	for _, item := range diagItems {
 		if _, ok := s.state.Workers[item.workerID]; ok {
 			s.dirtyNetDiagWorkers[item.workerID] = true
+		}
+	}
+	if len(memberTrafficItems) > 0 {
+		if s.dirtyMemberTraffic == nil {
+			s.dirtyMemberTraffic = make(map[memberTrafficBucketKey]protocol.TrafficCounter)
+		}
+		for _, item := range memberTrafficItems {
+			cur := s.dirtyMemberTraffic[item.key]
+			cur.Up += item.counter.Up
+			cur.Down += item.counter.Down
+			s.dirtyMemberTraffic[item.key] = cur
 		}
 	}
 	s.mu.Unlock()

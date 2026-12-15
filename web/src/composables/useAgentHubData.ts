@@ -399,17 +399,11 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
     const tab = options.activeMainTab.value;
     try {
       const emptyResult = <T extends Record<string, unknown>>(fallback: T): Promise<T> => Promise.resolve(fallback);
-      const needInbounds = tab === 'hosts' || tab === 'inbounds' || tab === 'users' || tab === 'endpoints';
+      const needInbounds = tab === 'hosts' || tab === 'inbounds' || tab === 'endpoints';
       const inboundsReq = needInbounds
         ? fetchAgentInbounds<{ success: boolean; inbounds?: InboundSpec[] }>(signal)
         : emptyResult<{ success: boolean; inbounds?: InboundSpec[] }>({ success: false });
-      const usersReq =
-        tab === 'users'
-          ? fetchAgentUsers<{ success: boolean; users?: UserSpec[] }>(signal).catch(() => ({
-              success: false,
-              users: undefined,
-            }))
-          : emptyResult<{ success: boolean; users?: UserSpec[] }>({ success: false, users: undefined });
+      const usersReq = emptyResult<{ success: boolean; users?: UserSpec[] }>({ success: false, users: undefined });
       const hostsReq =
         tab === 'endpoints'
           ? fetchAgentHosts<{ success: boolean; hosts?: HostOverrideSpec[] }>(signal).catch(() => ({

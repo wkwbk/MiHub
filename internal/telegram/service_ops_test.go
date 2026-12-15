@@ -169,3 +169,129 @@ func TestTelegramOpsCommandsAndLongPolling(t *testing.T) {
 		t.Fatalf("expected DispatchRestartCommand called with jp:singbox, got %+v", agentOps.restartCalls)
 	}
 }
+
+func TestTelegramProfilesDualModeBadgesAndPureNodes(t *testing.T) {
+	ctx := context.Background()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "tg-dual.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer database.Close()
+
+	settings := repo.NewSettingsRepo(database)
+	cache := repo.NewCacheRepo(database)
+	data := repo.NewDataRepo(database)
+
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"profileToken": "sub",
+		"telegramPushConfig": map[string]any{
+			"enabled":        true,
+			"useSharedBot":   false,
+			"botToken":       "999999:test-token",
+			"pollingMode":    true,
+			"allowedUserIds": []string{"10001"},
+		},
+	}); err != nil {
+		t.Fatalf("PutJSON: %v", err)
+	}
+	if err := data.PutResource(ctx, map[string]any{
+		"id":      "mn-1",
+		"name":    "Pure Manual HK",
+		"url":     "vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443#PureHK",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutResource: %v", err)
+	}
+	if err := data.PutProfile(ctx, map[string]any{
+		"id":      "prof-1",
+		"name":    "Family DualMode",
+		"linkId":  "family-dm",
+		"enabled": true,
+		"selfHostedSource": map[string]any{
+			"enabled": true,
+			"mode":    "all",
+		},
+	}); err != nil {
+		t.Fatalf("PutProfile: %v", err)
+	}
+	if err := data.UpsertProfileMember(ctx, repo.ProfileMemberRecord{
+		ProfileID: "prof-1",
+		MemberID:  "usr-alice",
+	}); err != nil {
+		t.Fatalf("UpsertProfileMember: %v", err)
+	}
+
+	var (
+		mu       sync.Mutex
+		sentMsgs []string
+		pollStep int
+	)
+	mockTG := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+		method := parts[len(parts)-1]
+		w.Header().Set("Content-Type", "application/json")
+		switch method {
+		case "getUpdates":
+			mu.Lock()
+			pollStep++
+			step := pollStep
+			mu.Unlock()
+			if step == 1 {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"ok": true,
+					"result": []any{
+						map[string]any{
+							"update_id": 200,
+							"message": map[string]any{
+								"from": map[string]any{"id": 10001},
+								"chat": map[string]any{"id": 10001},
+								"text": "/profiles",
+							},
+						},
+						map[string]any{
+							"update_id": 201,
+							"message": map[string]any{
+								"from": map[string]any{"id": 10001},
+								"chat": map[string]any{"id": 10001},
+								"text": "/nodes",
+							},
+						},
+					},
+				})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": []any{}})
+		case "sendMessage":
+			mu.Lock()
+			sentMsgs = append(sentMsgs, payload["text"].(string))
+			mu.Unlock()
+			_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":1}}`))
+		default:
+			_, _ = w.Write([]byte(`{"ok":true,"result":true}`))
+		}
+	}))
+	defer mockTG.Close()
+
+	svc := telegram.NewService(telegram.Deps{
+		Settings:    settings,
+		Data:        data,
+		Cache:       cache,
+		PublicURL:   "https://mihub.example.com",
+		TestBaseURL: mockTG.URL,
+	})
+	if _, err := svc.PollOnce(ctx, 0, 0); err != nil {
+		t.Fatalf("PollOnce failed: %v", err)
+	}
+
+	mu.Lock()
+	joined := strings.Join(sentMsgs, "\n---\n")
+	mu.Unlock()
+	if !strings.Contains(joined, "Family DualMode") || !strings.Contains(joined, "🖥️ 自建源") || !strings.Contains(joined, "👥 1 成员") {
+		t.Fatalf("expected /profiles output to include dual-mode badges, got:\n%s", joined)
+	}
+	if !strings.Contains(joined, "Pure Manual HK") {
+		t.Fatalf("expected /nodes output to include pure manual node, got:\n%s", joined)
+	}
+}

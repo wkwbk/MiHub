@@ -2,13 +2,13 @@ import { computed, markRaw, type Component } from 'vue';
 import { Cpu, Layers, LayoutDashboard, ScrollText, Settings } from '@lucide/vue';
 import { buildPanelPath, DEFAULT_PANEL_BASE_PATH, panelBasePathRef } from '@/utils/panel-path.js';
 
-export type SubscriptionHubTab = 'nodes' | 'sources' | 'profiles';
+export type SubscriptionHubTab = 'profiles' | 'sources' | 'nodes' | 'members';
 
 export const SUBSCRIPTION_HUB_TABS = [
   {
-    id: 'nodes' as SubscriptionHubTab,
-    labelKey: 'subscriptionHub.tabs.nodes',
-    name: '节点库',
+    id: 'profiles' as SubscriptionHubTab,
+    labelKey: 'subscriptionHub.tabs.profiles',
+    name: '订阅组',
   },
   {
     id: 'sources' as SubscriptionHubTab,
@@ -16,9 +16,14 @@ export const SUBSCRIPTION_HUB_TABS = [
     name: '订阅源',
   },
   {
-    id: 'profiles' as SubscriptionHubTab,
-    labelKey: 'subscriptionHub.tabs.profiles',
-    name: '订阅组',
+    id: 'nodes' as SubscriptionHubTab,
+    labelKey: 'subscriptionHub.tabs.nodes',
+    name: '节点库',
+  },
+  {
+    id: 'members' as SubscriptionHubTab,
+    labelKey: 'subscriptionHub.tabs.members',
+    name: '分发成员',
   },
 ] as const;
 

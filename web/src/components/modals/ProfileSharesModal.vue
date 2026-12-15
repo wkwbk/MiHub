@@ -10,6 +10,7 @@ import type {
   ProfileSharePayload,
 } from '@/core/types.js';
 import {
+  AlertTriangle,
   ChevronDown,
   Copy,
   Flame,
@@ -26,6 +27,7 @@ import {
   Shield,
   Sparkles,
   Trash2,
+  Users,
   UserX,
   X,
 } from '@lucide/vue';
@@ -35,9 +37,11 @@ import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 import DatePicker from '@/components/ui/DatePicker.vue';
+import ProfileMembersTab from '@/components/modals/ProfileSharesModal/ProfileMembersTab.vue';
 import { useProfileSharesQuery } from '@/queries/useProfileSharesQuery.js';
 import { batchProfileShares, createShortLink, fetchProfileShareIPs, kickProfileShareIP } from '@/lib/api.js';
 import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
@@ -77,11 +81,13 @@ const props = withDefaults(
     show?: boolean;
     profile?: ProfileConfig | null;
     profileToken?: string | null;
+    initialTab?: 'members' | 'temporary';
   }>(),
   {
     show: false,
     profile: null,
     profileToken: '',
+    initialTab: undefined,
   },
 );
 
@@ -103,7 +109,30 @@ const originBase = computed(() =>
 const { sharesQuery, createMutation, updateMutation, rotateTokenMutation, resetUsageMutation, deleteMutation } =
   useProfileSharesQuery(profileId, { enabled: modalOpen });
 
-const shares = computed<ProfileShareItem[]>(() => sharesQuery.data.value || []);
+const allShares = computed<ProfileShareItem[]>(() => sharesQuery.data.value || []);
+const shares = computed<ProfileShareItem[]>(() => allShares.value.filter((s) => s.shareKind !== 'member'));
+const hasSelfHostedSource = computed(() => Boolean(props.profile?.selfHostedSource?.enabled));
+const activeModalTab = ref<'members' | 'temporary'>('temporary');
+
+function resolveDefaultModalTab(): 'members' | 'temporary' {
+  if (props.initialTab === 'members' || props.initialTab === 'temporary') {
+    return props.initialTab;
+  }
+  if (hasSelfHostedSource.value || Number(props.profile?.memberCount || 0) > 0) {
+    return 'members';
+  }
+  return 'temporary';
+}
+
+watch(
+  () => [props.show, props.profile?.id, props.initialTab] as const,
+  ([open]) => {
+    if (open) {
+      activeModalTab.value = resolveDefaultModalTab();
+    }
+  },
+  { immediate: true },
+);
 const isLoading = computed(() => sharesQuery.isLoading.value);
 const isMutating = computed(
   () =>
@@ -611,7 +640,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <Button
-              v-if="!showForm"
+              v-if="activeModalTab === 'temporary' && !showForm"
               data-testid="share-create-toggle-btn"
               size="sm"
               type="button"
@@ -631,9 +660,59 @@ function describeShareExpiry(item: ProfileShareItem): string {
             </button>
           </div>
         </div>
+        <div class="mt-3">
+          <Tabs
+            :model-value="activeModalTab"
+            @update:model-value="(val) => (activeModalTab = val === 'members' ? 'members' : 'temporary')"
+          >
+            <TabsList variant="modal">
+              <TabsTrigger data-testid="profile-shares-tab-members" value="members" variant="modal">
+                <Users class="h-3.5 w-3.5 mr-1.5" />
+                <span>分发成员（独立凭据与流量）</span>
+              </TabsTrigger>
+              <TabsTrigger data-testid="profile-shares-tab-temporary" value="temporary" variant="modal">
+                <Flame class="h-3.5 w-3.5 mr-1.5" />
+                <span>临时分享（阅后即焚/口令）</span>
+                <span v-if="shares.length > 0" class="ml-1 font-mono text-[10px] opacity-80">({{ shares.length }})</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
       </DialogHeader>
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-5">
+        <ProfileMembersTab
+          v-if="activeModalTab === 'members'"
+          :active="show && activeModalTab === 'members'"
+          :profile="profile"
+          :profile-token="profileToken"
+          @open-qrcode="emit('open-qrcode', $event)"
+        />
+
+        <template v-else>
+          <!-- Mandatory Security Warning when Self-Hosted Source is enabled -->
+          <div
+            v-if="hasSelfHostedSource"
+            class="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-700 dark:text-amber-300"
+            data-testid="temporary-share-self-hosted-warning"
+          >
+            <div class="flex items-start gap-2 min-w-0 flex-1">
+              <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5 text-amber-500" />
+              <span>
+                临时分享仅限制订阅拉取，会下发默认身份（Owner）凭据，不会自动回收自建节点连接权限；如需到期自动断网或独立计费，请改用「分发成员」。
+              </span>
+            </div>
+            <button
+              class="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-amber-500/40 bg-surface px-2.5 text-xs font-medium text-fg hover:bg-hover transition-colors cursor-pointer"
+              data-testid="temporary-share-switch-to-members-btn"
+              type="button"
+              @click="activeModalTab = 'members'"
+            >
+              <Users class="h-3.5 w-3.5" />
+              <span>切换至分发成员</span>
+            </button>
+          </div>
+
         <!-- Create / Edit Form -->
         <div
           v-if="showForm"
@@ -1249,6 +1328,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
             </div>
           </div>
         </div>
+        </template>
       </div>
     </DialogContent>
   </Dialog>

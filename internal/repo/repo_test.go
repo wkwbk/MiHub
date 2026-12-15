@@ -358,13 +358,6 @@ func TestExplainQueryPlanUsesIndexes(t *testing.T) {
 			mustNotHave: []string{"SCAN cache"},
 		},
 		{
-			name:        "ListNodesByPrefixInTx",
-			query:       `SELECT id, data, config_version FROM nodes WHERE id >= ? AND id < ?`,
-			args:        []any{"agent:", "agent;"},
-			mustContain: []string{"SEARCH nodes USING INDEX sqlite_autoindex_nodes_1"},
-			mustNotHave: []string{"SCAN nodes"},
-		},
-		{
 			name:        "GuestbookListOrderByCreatedAt",
 			query:       `SELECT id, data FROM guestbook ORDER BY created_at DESC`,
 			mustContain: []string{"idx_guestbook_created_at"},
@@ -414,41 +407,20 @@ func TestDeleteNodeCachesAndNodePrefixTxHelpers(t *testing.T) {
 		}
 	}
 
-	// Verify ListNodesByPrefixInTx / UpsertNodeInTx / DeleteNodesByIDsInTx boundaries.
+	// Verify DeleteNodesByIDsInTx boundaries.
+	_ = data.PutResource(ctx, map[string]any{"id": "manual-del-1", "name": "Del1", "url": "vless://11111111-1111-1111-1111-111111111111@1.1.1.1:443#Del1"})
+	_ = data.PutResource(ctx, map[string]any{"id": "manual-keep-1", "name": "Keep1", "url": "vless://22222222-2222-2222-2222-222222222222@2.2.2.2:443#Keep1"})
 	err = database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		has, err := data.HasNodesTableInTx(txCtx, tx)
-		if err != nil || !has {
-			return fmt.Errorf("HasNodesTableInTx=%v err=%v", has, err)
-		}
-		if err := data.UpsertNodeInTx(txCtx, tx, "agent:ib1:c1", map[string]any{"id": "agent:ib1:c1", "name": "A1"}, 4); err != nil {
-			return err
-		}
-		if err := data.UpsertNodeInTx(txCtx, tx, "agent_other", map[string]any{"id": "agent_other", "name": "Other"}, 1); err != nil {
-			return err
-		}
-		if err := data.UpsertNodeInTx(txCtx, tx, "manual-1", map[string]any{"id": "manual-1", "name": "Manual"}, 1); err != nil {
-			return err
-		}
-		found, err := data.ListNodesByPrefixInTx(txCtx, tx, "agent:")
-		if err != nil {
-			return err
-		}
-		if len(found) != 1 || found["agent:ib1:c1"] == nil {
-			return fmt.Errorf("expected only agent:ib1:c1, got %+v", found)
-		}
-		if ver, _ := repo.ToInt64(found["agent:ib1:c1"]["configVersion"]); ver != 4 {
-			return fmt.Errorf("expected configVersion=4, got %v", found["agent:ib1:c1"]["configVersion"])
-		}
-		return data.DeleteNodesByIDsInTx(txCtx, tx, []string{"agent:ib1:c1"})
+		return data.DeleteNodesByIDsInTx(txCtx, tx, []string{"manual-del-1"})
 	})
 	if err != nil {
-		t.Fatalf("node prefix tx helpers failed: %v", err)
+		t.Fatalf("DeleteNodesByIDsInTx failed: %v", err)
 	}
-	if _, tbl, _ := data.GetResourceByID(ctx, "agent:ib1:c1"); tbl != "" {
-		t.Fatalf("expected agent:ib1:c1 deleted, still in %s", tbl)
+	if _, tbl, _ := data.GetResourceByID(ctx, "manual-del-1"); tbl != "" {
+		t.Fatalf("expected manual-del-1 deleted, still in %s", tbl)
 	}
-	if _, tbl, _ := data.GetResourceByID(ctx, "agent_other"); tbl != "nodes" {
-		t.Fatalf("expected agent_other untouched in nodes, got %q", tbl)
+	if _, tbl, _ := data.GetResourceByID(ctx, "manual-keep-1"); tbl != "nodes" {
+		t.Fatalf("expected manual-keep-1 untouched in nodes, got %q", tbl)
 	}
 }
 

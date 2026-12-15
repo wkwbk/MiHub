@@ -8,12 +8,8 @@ import (
 	"maps"
 	"slices"
 	"strconv"
-	"strings"
-	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
-	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 type flagJSONRow struct {
@@ -53,9 +49,9 @@ func collectFlagJSON[T any](
 	return upserts, sortedRemovedKeys(prevTable, nextDigests[table]), nil
 }
 
-func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int, error) {
+func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, error) {
 	if s.store == nil {
-		return 0, 0, nil
+		return false, nil
 	}
 
 	nextDigests := map[string]map[string]string{
@@ -103,7 +99,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			}
 			raw, err := json.Marshal(wk)
 			if err != nil {
-				return 0, 0, err
+				return false, err
 			}
 			lastSeenStr := workerLastSeenStr(wk.LastSeen)
 			var lastSeen any
@@ -135,7 +131,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			}
 			raw, err := json.Marshal(ib)
 			if err != nil {
-				return 0, 0, err
+				return false, err
 			}
 			enabledInt := boolToInt(ib.Enabled)
 			d := dh.digestStrings(ib.WorkerID, ib.Protocol, strconv.Itoa(ib.Port), strconv.Itoa(enabledInt), string(raw))
@@ -162,7 +158,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			}
 			raw, err := json.Marshal(u)
 			if err != nil {
-				return 0, 0, err
+				return false, err
 			}
 			enabledInt := boolToInt(u.Enable)
 			d := dh.digestStrings(strconv.Itoa(enabledInt), string(raw))
@@ -192,7 +188,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			return v.Enabled
 		})
 		if err != nil {
-			return 0, 0, err
+			return false, err
 		}
 	}
 
@@ -203,7 +199,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			return v.Enabled
 		})
 		if err != nil {
-			return 0, 0, err
+			return false, err
 		}
 	}
 
@@ -214,7 +210,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			return v.Enabled
 		})
 		if err != nil {
-			return 0, 0, err
+			return false, err
 		}
 	}
 
@@ -225,7 +221,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			return v.Enabled
 		})
 		if err != nil {
-			return 0, 0, err
+			return false, err
 		}
 	}
 
@@ -265,11 +261,11 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			}
 			outJSON, err := json.Marshal(outbounds)
 			if err != nil {
-				return 0, 0, err
+				return false, err
 			}
 			rulesJSON, err := json.Marshal(rules)
 			if err != nil {
-				return 0, 0, err
+				return false, err
 			}
 			ver := s.state.Versions[wid]
 			defOut := s.state.WorkerDefaultOutbound[wid]
@@ -306,7 +302,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			pType := rec.Type
 			cfgRaw, err := json.Marshal(rec.Config)
 			if err != nil {
-				return 0, 0, err
+				return false, err
 			}
 			isDefaultInt := boolToInt(rec.IsDefault)
 			d := dh.digestStrings(rec.Name, pType, string(cfgRaw), strconv.Itoa(isDefaultInt), rec.CreatedAt, rec.UpdatedAt)
@@ -349,7 +345,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			}
 			targetsJSON, err := json.Marshal(targets)
 			if err != nil {
-				return 0, 0, err
+				return false, err
 			}
 			domains := rec.Domains
 			if domains == nil {
@@ -357,7 +353,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			}
 			sanJSON, err := json.Marshal(domains)
 			if err != nil {
-				return 0, 0, err
+				return false, err
 			}
 			autoRenewInt := 0
 			if rec.autoRenewEnabled() {
@@ -400,27 +396,27 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		}
 		if s.state.Observatory != nil {
 			if err := addKV("observatory", s.state.Observatory); err != nil {
-				return 0, 0, err
+				return false, err
 			}
 		}
 		if s.state.Notify != nil {
 			if err := addKV("notify", s.state.Notify); err != nil {
-				return 0, 0, err
+				return false, err
 			}
 		}
 		if len(s.state.RevokedWorkers) > 0 {
 			if err := addKV("revoked_workers", s.state.RevokedWorkers); err != nil {
-				return 0, 0, err
+				return false, err
 			}
 		}
 		if pendingSyncMap := s.buildPendingCertSyncSnapshotLocked(); len(pendingSyncMap) > 0 {
 			if err := addKV("pending_cert_syncs", pendingSyncMap); err != nil {
-				return 0, 0, err
+				return false, err
 			}
 		}
 		if len(s.state.WorkerGroups) > 0 {
 			if err := addKV("worker_groups", normalizeWorkerGroups(s.state.WorkerGroups)); err != nil {
-				return 0, 0, err
+				return false, err
 			}
 		}
 		deletedKV = sortedRemovedKeys(prevDigests["agent_kv_config"], nextDigests["agent_kv_config"])
@@ -462,7 +458,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 				for _, pt := range pts {
 					raw, err := json.Marshal(pt)
 					if err != nil {
-						return 0, 0, err
+						return false, err
 					}
 					encoded = append(encoded, netDiagFlushPoint{testedAt: pt.TestedAt, data: string(raw)})
 				}
@@ -485,13 +481,10 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		len(upsertedKV) > 0 || len(deletedKV) > 0 ||
 		len(upsertedTraffic) > 0 || len(deletedTraffic) > 0 ||
 		len(upsertedDiag) > 0 || len(deletedDiag) > 0
-	needNodeSync := topologyChanged || !s.agentNodesSynced
-
-	if !anyOtherChange && !needNodeSync {
-		return 0, 0, nil
+	if !anyOtherChange && !topologyChanged {
+		return false, nil
 	}
 
-	var syncedCount, removedCount int
 	err = s.store.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_workers", "id", deletedWorkers); err != nil {
 			return err
@@ -684,15 +677,6 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			}
 		}
 
-		if needNodeSync {
-			synced, removed, err := s.syncAgentNodesInTxLocked(txCtx, tx)
-			if err != nil {
-				return err
-			}
-			syncedCount = synced
-			removedCount = removed
-		}
-
 		return nil
 	})
 	if err == nil {
@@ -706,273 +690,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		for _, item := range upsertedTraffic {
 			updatePersistedTrafficBucketEntry(s.persistedTrafficBuckets, item)
 		}
-		if needNodeSync {
-			s.agentNodesSynced = true
-		}
 	}
-	return syncedCount, removedCount, err
+	return topologyChanged, err
 }
 
-// syncAgentNodesInTxLocked atomically projects active materialized Agent clients and host variants
-// into the MiHub `nodes` table (`agent:{inboundId}:{clientId}*`) within the same SQLite transaction.
-func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.Tx) (int, int, error) {
-	dataRepo := s.dataRepo
-	if dataRepo == nil {
-		if s.store == nil {
-			return 0, 0, nil
-		}
-		dataRepo = repo.NewDataRepo(s.store)
-	}
-	hasNodesTable, err := dataRepo.HasNodesTableInTx(txCtx, tx)
-	if err != nil {
-		return 0, 0, err
-	}
-	if !hasNodesTable {
-		return 0, 0, nil
-	}
-
-	now := time.Now()
-	nowMs := now.UnixMilli()
-	nowISO := now.UTC().Format(time.RFC3339Nano)
-
-	type desiredAgentNode struct {
-		ID             string
-		Name           string
-		URL            string
-		Tags           []string
-		Protocol       string
-		Notes          string
-		AgentUserID    string
-		AgentInboundID string
-		AgentWorkerID  string
-		AgentHostID    string
-	}
-	desired := make(map[string]desiredAgentNode)
-
-	for _, ibID := range slices.Sorted(maps.Keys(s.state.Inbounds)) {
-		ib := s.state.Inbounds[ibID]
-		if ib == nil || isInternalRelayInbound(ib) || !protocol.InboundActive(*ib, nowMs) {
-			continue
-		}
-		mat := s.materializeInboundLocked(ib, now)
-		proto := strings.TrimSpace(ib.Protocol)
-		if proto == "" {
-			proto = "vless"
-		}
-		protoTag := strings.ToUpper(proto)
-		if protoTag == "" {
-			protoTag = "AGENT"
-		}
-		remarkName := strings.TrimSpace(ib.Remark)
-		inboundLabel := remarkName
-		if inboundLabel == "" {
-			inboundLabel = ib.ID
-		}
-
-		for _, c := range mat.Clients {
-			if !c.Enable || !c.SubSync {
-				continue
-			}
-			if c.ExpiryTime > 0 && c.ExpiryTime <= nowMs {
-				continue
-			}
-			shareLink := strings.TrimSpace(c.ShareLink)
-			if shareLink == "" {
-				continue
-			}
-			clientName := strings.TrimSpace(c.Email)
-			nodeName := clientName
-			if remarkName != "" && clientName != "" && remarkName != clientName {
-				nodeName = remarkName + " · " + clientName
-			} else if nodeName == "" {
-				if remarkName != "" {
-					nodeName = remarkName
-				} else {
-					nodeName = fmt.Sprintf("Agent-%d", ib.Port)
-				}
-			}
-
-			primaryID := fmt.Sprintf("agent:%s:%s", ib.ID, c.ID)
-			desired[primaryID] = desiredAgentNode{
-				ID:             primaryID,
-				Name:           nodeName,
-				URL:            shareLink,
-				Tags:           []string{"Agent", protoTag},
-				Protocol:       proto,
-				Notes:          fmt.Sprintf("Worker: %s · Inbound: %s", ib.WorkerID, inboundLabel),
-				AgentUserID:    c.ID,
-				AgentInboundID: ib.ID,
-				AgentWorkerID:  ib.WorkerID,
-			}
-
-			for idx, hl := range c.HostLinks {
-				hlLink := strings.TrimSpace(hl.ShareLink)
-				if hlLink == "" {
-					continue
-				}
-				hostID := strings.TrimSpace(hl.HostID)
-				if hostID == "" {
-					hostID = fmt.Sprintf("%d", idx)
-				}
-				varID := fmt.Sprintf("agent:%s:%s:h:%s:%d", ib.ID, c.ID, hostID, idx)
-				hostRemark := strings.TrimSpace(hl.Remark)
-				varName := nodeName
-				if hostRemark != "" && clientName != "" && hostRemark != clientName {
-					varName = hostRemark + " · " + clientName
-				} else if hostRemark != "" {
-					varName = hostRemark
-				}
-				tags := []string{"Agent", protoTag, "Host"}
-				seenTag := map[string]struct{}{"Agent": {}, protoTag: {}, "Host": {}}
-				for _, t := range hl.Tags {
-					tt := strings.TrimSpace(t)
-					if tt == "" {
-						continue
-					}
-					if _, exists := seenTag[tt]; !exists {
-						seenTag[tt] = struct{}{}
-						tags = append(tags, tt)
-					}
-				}
-				desired[varID] = desiredAgentNode{
-					ID:             varID,
-					Name:           varName,
-					URL:            hlLink,
-					Tags:           tags,
-					Protocol:       proto,
-					Notes:          fmt.Sprintf("Worker: %s · Inbound: %s · Host: %s", ib.WorkerID, inboundLabel, hl.Address),
-					AgentUserID:    c.ID,
-					AgentInboundID: ib.ID,
-					AgentWorkerID:  ib.WorkerID,
-					AgentHostID:    hostID,
-				}
-			}
-		}
-
-		// Sync standalone clientless WireGuard inbounds so they appear as managed nodes too.
-		if strings.EqualFold(proto, "wireguard") {
-			publicHost := "127.0.0.1"
-			if wk := s.state.Workers[ib.WorkerID]; wk != nil && strings.TrimSpace(wk.PublicHost) != "" {
-				publicHost = wk.PublicHost
-			}
-			if wgLink := strings.TrimSpace(cores.BuildStandaloneShareLink(*ib, publicHost)); wgLink != "" {
-				wgID := fmt.Sprintf("agent:%s", ib.ID)
-				wgName := remarkName
-				if wgName == "" {
-					wgName = fmt.Sprintf("WireGuard-%d", ib.Port)
-				}
-				desired[wgID] = desiredAgentNode{
-					ID:             wgID,
-					Name:           wgName,
-					URL:            wgLink,
-					Tags:           []string{"Agent", "WIREGUARD"},
-					Protocol:       "wireguard",
-					Notes:          fmt.Sprintf("Worker: %s · Inbound: %s", ib.WorkerID, inboundLabel),
-					AgentInboundID: ib.ID,
-					AgentWorkerID:  ib.WorkerID,
-				}
-			}
-		}
-	}
-
-	existing, err := dataRepo.ListNodesByPrefixInTx(txCtx, tx, "agent:")
-	if err != nil {
-		return 0, 0, err
-	}
-
-	synced := 0
-	for _, id := range slices.Sorted(maps.Keys(desired)) {
-		d := desired[id]
-		prev := existing[id]
-		nodeMap := map[string]any{
-			"id":           d.ID,
-			"name":         d.Name,
-			"url":          d.URL,
-			"enabled":      true,
-			"isManualNode": true,
-			"tags":         d.Tags,
-			"source":       "agent",
-			"protocol":     d.Protocol,
-			"notes":        d.Notes,
-		}
-		if d.AgentUserID != "" {
-			nodeMap["agentUserId"] = d.AgentUserID
-		}
-		if d.AgentInboundID != "" {
-			nodeMap["agentInboundId"] = d.AgentInboundID
-		}
-		if d.AgentWorkerID != "" {
-			nodeMap["agentWorkerId"] = d.AgentWorkerID
-		}
-		if d.AgentHostID != "" {
-			nodeMap["agentHostId"] = d.AgentHostID
-		}
-		var cfgVer int64 = 1
-		if prev != nil {
-			if cv, ok := repo.ToInt64(prev["configVersion"]); ok && cv >= 1 {
-				cfgVer = cv
-			}
-			for _, keepKey := range []string{"sortIndex", "createdAt", "colorTag", "probe", "network"} {
-				if val, exists := prev[keepKey]; exists && val != nil {
-					if keepKey == "probe" || keepKey == "network" {
-						prevURL, _ := prev["url"].(string)
-						if strings.TrimSpace(prevURL) != d.URL {
-							continue
-						}
-					}
-					nodeMap[keepKey] = val
-				}
-			}
-			prevName, _ := prev["name"].(string)
-			prevURL, _ := prev["url"].(string)
-			prevNotes, _ := prev["notes"].(string)
-			prevProto, _ := prev["protocol"].(string)
-			prevEnabled, _ := prev["enabled"].(bool)
-			prevUserID, _ := prev["agentUserId"].(string)
-			prevInboundID, _ := prev["agentInboundId"].(string)
-			prevWorkerID, _ := prev["agentWorkerId"].(string)
-			prevHostID, _ := prev["agentHostId"].(string)
-			prevTagsBytes, _ := json.Marshal(prev["tags"])
-			nextTagsBytes, _ := json.Marshal(d.Tags)
-			if prevName == d.Name &&
-				prevURL == d.URL &&
-				prevNotes == d.Notes &&
-				prevProto == d.Protocol &&
-				prevEnabled &&
-				prevUserID == d.AgentUserID &&
-				prevInboundID == d.AgentInboundID &&
-				prevWorkerID == d.AgentWorkerID &&
-				prevHostID == d.AgentHostID &&
-				string(prevTagsBytes) == string(nextTagsBytes) {
-				// No visual/config/metadata change: keep row untouched without bumping updated_at or config_version
-				continue
-			}
-			nodeMap["updatedAt"] = nowISO
-			cfgVer++
-		} else {
-			nodeMap["createdAt"] = nowISO
-			nodeMap["updatedAt"] = nowISO
-		}
-		if err := dataRepo.UpsertNodeInTx(txCtx, tx, d.ID, nodeMap, cfgVer); err != nil {
-			return 0, 0, err
-		}
-		synced++
-	}
-
-	var removeIDs []string
-	for existingID := range existing {
-		if _, stillDesired := desired[existingID]; !stillDesired {
-			removeIDs = append(removeIDs, existingID)
-		}
-	}
-	if len(removeIDs) > 0 {
-		if err := dataRepo.DeleteNodesByIDsInTx(txCtx, tx, removeIDs); err != nil {
-			return 0, 0, err
-		}
-		if err := dataRepo.PruneManualNodeRefsFromProfilesInTx(txCtx, tx, removeIDs); err != nil {
-			return 0, 0, err
-		}
-	}
-
-	return synced, len(removeIDs), nil
-}

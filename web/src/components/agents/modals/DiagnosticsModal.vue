@@ -63,13 +63,13 @@ function loadAgentInboundsToProbe() {
         if (c.enable && c.shareLink) {
           const cleanLink = c.shareLink.trim();
           links.push(cleanLink);
-          idMap.set(cleanLink, `agent:${ib.id}:${c.id}`);
+          idMap.set(cleanLink, `probe:${ib.id}:${c.id || c.email || links.length}`);
         }
       }
     } else if (ib.enabled && ib.shareLink) {
       const cleanLink = ib.shareLink.trim();
       links.push(cleanLink);
-      idMap.set(cleanLink, `agent:${ib.id}`);
+      idMap.set(cleanLink, `probe:${ib.id}`);
     }
   }
   shareLinkToNodeId.value = idMap;

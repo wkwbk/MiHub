@@ -268,13 +268,11 @@ describe('Async initial load no-flash guards', () => {
       stubs: {
         QRCodeModal: true,
         InboundListTab: true,
-        UserListTab: true,
         HostOverridesTab: true,
         GlobalOutboundsTab: true,
         RoutingProfilesTab: true,
         InboundEditorModal: true,
         InboundTemplateModal: true,
-        UserEditorModal: true,
         HostOverrideModal: true,
         GlobalOutboundModal: true,
         RoutingProfileEditorModal: true,

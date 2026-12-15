@@ -148,13 +148,13 @@ describe('defineAsyncPanel & async workspace tab loading states', () => {
     expect(wrapper.find('[data-testid="async-panel-error"]').exists()).toBe(true);
   });
 
-  it('SubscriptionHubView renders default nodes tab synchronously and shows loading fallback for pending sources tab', async () => {
+  it('SubscriptionHubView renders default profiles tab synchronously and shows loading fallback for pending sources tab', async () => {
     const router = await createTestRouter('/panel/subscriptions');
     const wrapper = mountWithPlugins(SubscriptionHubView, { router });
     await flushPromises();
 
-    // Default nodes tab renders synchronously without loading card
-    expect(wrapper.find('[data-testid="sync-manual-nodes"]').exists()).toBe(true);
+    // Default profiles tab renders synchronously without loading card
+    expect(wrapper.find('[data-testid="async-my-subs"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
 
     // Switch to sources while SubscriptionGroupsView chunk is still pending

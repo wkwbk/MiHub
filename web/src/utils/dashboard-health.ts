@@ -226,7 +226,7 @@ export function getDashboardHealthItems({
       titleParams: { count: offlineWorkers.length },
       descriptionKey: 'dashboard.healthItems.agentOfflineWorkers.description',
       actionLabelKey: 'dashboard.healthItems.agentOfflineWorkers.action',
-      actionRoute: buildPanelPath('/agents'),
+      actionRoute: buildPanelPath('/hosts'),
       count: offlineWorkers.length,
     });
   }
@@ -240,7 +240,7 @@ export function getDashboardHealthItems({
       titleParams: { count: coreErrorWorkers.length },
       descriptionKey: 'dashboard.healthItems.agentCoreErrors.description',
       actionLabelKey: 'dashboard.healthItems.agentCoreErrors.action',
-      actionRoute: buildPanelPath('/agents'),
+      actionRoute: buildPanelPath('/hosts'),
       count: coreErrorWorkers.length,
     });
   }
@@ -272,7 +272,7 @@ export function getDashboardHealthItems({
       titleParams: { count: expiringCertDomains.size },
       descriptionKey: 'dashboard.healthItems.agentExpiringCerts.description',
       actionLabelKey: 'dashboard.healthItems.agentExpiringCerts.action',
-      actionRoute: buildPanelPath('/agents'),
+      actionRoute: buildPanelPath('/hosts'),
       actionQuery: { tab: 'domains' },
       count: expiringCertDomains.size,
     });

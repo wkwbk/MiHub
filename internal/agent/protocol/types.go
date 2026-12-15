@@ -29,6 +29,7 @@ type WorkerInfo struct {
 	Name               string                       `json:"name"`
 	Region             string                       `json:"region,omitempty"`
 	Group              string                       `json:"group,omitempty"`
+	Tags               []string                     `json:"tags,omitempty"`
 	PublicHost         string                       `json:"publicHost"`
 	ReportedPublicHost string                       `json:"reportedPublicHost,omitempty"`
 	ReportedPublicIPv4 string                       `json:"reportedPublicIpv4,omitempty"`
@@ -70,11 +71,12 @@ type WorkerInfo struct {
 
 // UpsertDialWorkerRequest creates or updates a Master-dialed Worker host.
 type UpsertDialWorkerRequest struct {
-	ID              string `json:"id,omitempty"`
-	Name            string `json:"name"`
-	Region          string `json:"region,omitempty"`
-	Group           string `json:"group,omitempty"`
-	PublicHost      string `json:"publicHost"`
+	ID              string   `json:"id,omitempty"`
+	Name            string   `json:"name"`
+	Region          string   `json:"region,omitempty"`
+	Group           string   `json:"group,omitempty"`
+	Tags            []string `json:"tags,omitempty"`
+	PublicHost      string   `json:"publicHost"`
 	DialEndpoint    string `json:"dialEndpoint"`
 	Token           string `json:"token,omitempty"`
 	DialProxy       string `json:"dialProxy,omitempty"`
@@ -203,6 +205,7 @@ type CommandResult struct {
 // ClientSpec represents a single user inside a multi-client inbound.
 type ClientSpec struct {
 	ID            string           `json:"id"`
+	TelemetryKey  string           `json:"telemetryKey,omitempty"`
 	Email         string           `json:"email"`
 	UUID          string           `json:"uuid,omitempty"`
 	Password      string           `json:"password,omitempty"`
@@ -215,9 +218,8 @@ type ClientSpec struct {
 	QuotaDisabled bool             `json:"quotaDisabled,omitempty"`
 	MaxOnlineIPs  int              `json:"maxOnlineIps,omitempty"`
 	Online        bool             `json:"online,omitempty"`
-	Up            int64            `json:"up"`      // Accumulated uplink bytes
-	Down          int64            `json:"down"`    // Accumulated downlink bytes
-	SubSync       bool             `json:"subSync"` // Sync this client's shareLink to MiHub
+	Up            int64            `json:"up"`   // Accumulated uplink bytes
+	Down          int64            `json:"down"` // Accumulated downlink bytes
 	ShareLink     string           `json:"shareLink,omitempty"`
 	HostLinks     []ClientHostLink `json:"hostLinks,omitempty"`
 }
@@ -251,6 +253,8 @@ type UserInboundLink struct {
 // UserSpec represents a global user decoupled from specific inbounds across multiple hosts.
 type UserSpec struct {
 	ID               string            `json:"id"`
+	IsOwner          bool              `json:"isOwner,omitempty"`
+	TelemetryKey     string            `json:"telemetryKey,omitempty"`
 	Email            string            `json:"email"`
 	Note             string            `json:"note,omitempty"`
 	UUID             string            `json:"uuid,omitempty"`
@@ -269,7 +273,7 @@ type UserSpec struct {
 	OnlineIPs        []string          `json:"onlineIps,omitempty"`
 	Up               int64             `json:"up"`
 	Down             int64             `json:"down"`
-	SubSync          bool              `json:"subSync"`
+	AuthMode         string            `json:"authMode,omitempty"`         // profile | direct (empty defaults to legacy/direct)
 	InboundScope     string            `json:"inboundScope,omitempty"`     // manual (default) | all | workers | protocols
 	AllowedWorkerIDs []string          `json:"allowedWorkerIds,omitempty"` // Used when inboundScope == "workers"
 	AllowedProtocols []string          `json:"allowedProtocols,omitempty"` // Used when inboundScope == "protocols"
@@ -292,7 +296,7 @@ type UpsertUserRequest struct {
 	ResetDay         int      `json:"resetDay,omitempty"`
 	MaxOnlineIPs     int      `json:"maxOnlineIps,omitempty"`
 	MaxIPAction      string   `json:"maxIpAction,omitempty"`
-	SubSync          *bool    `json:"subSync,omitempty"`
+	AuthMode         string   `json:"authMode,omitempty"`
 	InboundScope     string   `json:"inboundScope,omitempty"`
 	AllowedWorkerIDs []string `json:"allowedWorkerIds,omitempty"`
 	AllowedProtocols []string `json:"allowedProtocols,omitempty"`
@@ -537,6 +541,7 @@ type InboundSpec struct {
 	Core                  string                    `json:"core,omitempty"` // xray | sing-box | ...
 	Tag                   string                    `json:"tag"`
 	Remark                string                    `json:"remark"`
+	Tags                  []string                  `json:"tags,omitempty"`
 	Protocol              string                    `json:"protocol"` // vless | vmess | trojan | shadowsocks | hysteria2 | tuic | anytls | wireguard | mixed | http | dokodemo-door
 	Listen                string                    `json:"listen"`
 	Port                  int                       `json:"port"`
@@ -572,6 +577,7 @@ type InboundSpec struct {
 	ShareLink             string                    `json:"shareLink,omitempty"`             // Primary (first enabled) client's shareLink for quick display
 	RelayTargetWorkerID   string                    `json:"relayTargetWorkerId,omitempty"`   // Optional multi-machine relay landing worker
 	RelayLandingInboundID string                    `json:"relayLandingInboundId,omitempty"` // Referenced landing inbound ID on target worker
+	ReferencedProfiles    []InboundProfileRef       `json:"referencedProfiles,omitempty"`    // Read-only computed reverse references from active Profiles
 	CreatedAt             string                    `json:"createdAt"`
 	UpdatedAt             string                    `json:"updatedAt,omitempty"`
 }
@@ -822,6 +828,7 @@ type UpsertInboundRequest struct {
 	Core                string                    `json:"core,omitempty"` // xray | sing-box | ...
 	Tag                 string                    `json:"tag,omitempty"`
 	Remark              string                    `json:"remark"`
+	Tags                []string                  `json:"tags,omitempty"`
 	Protocol            string                    `json:"protocol"` // vless | vmess | trojan | shadowsocks | hysteria2 | tuic | anytls | wireguard | mixed | http | dokodemo-door
 	Port                int                       `json:"port"`
 	Listen              string                    `json:"listen,omitempty"`
@@ -914,10 +921,49 @@ type TrafficCounter struct {
 	Down int64 `json:"down"`
 }
 
-// TrafficReport carries incremental traffic deltas collected from Xray StatsService.
+// TrafficReport carries incremental traffic deltas collected from proxy cores.
 type TrafficReport struct {
-	Users    map[string]TrafficCounter `json:"users,omitempty"`
-	Inbounds map[string]TrafficCounter `json:"inbounds,omitempty"`
+	Users        map[string]TrafficCounter `json:"users,omitempty"`
+	Inbounds     map[string]TrafficCounter `json:"inbounds,omitempty"`
+	UserInbounds map[string]TrafficCounter `json:"userInbounds,omitempty"` // key: "{telemetryKey}|{inboundTag}"
+}
+
+// ProfileSelfHostedSource defines declarative self-hosted worker/inbound matching rules for a Profile.
+type ProfileSelfHostedSource struct {
+	Enabled            bool     `json:"enabled"`
+	Mode               string   `json:"mode"` // "all" | "selector" | "manual"
+	WorkerIDs          []string `json:"workerIds,omitempty"`
+	WorkerGroups       []string `json:"workerGroups,omitempty"`
+	Regions            []string `json:"regions,omitempty"`
+	WorkerTags         []string `json:"workerTags,omitempty"`
+	TagMatchMode       string   `json:"tagMatchMode,omitempty"` // "any" (default) | "all"
+	Protocols          []string `json:"protocols,omitempty"`
+	Cores              []string `json:"cores,omitempty"`
+	InboundTags        []string `json:"inboundTags,omitempty"`
+	InboundIDs         []string `json:"inboundIds,omitempty"`
+	ExcludeInboundIDs  []string `json:"excludeInboundIds,omitempty"`
+	SkipOfflineWorkers bool     `json:"skipOfflineWorkers"`
+	HostOverrideMode   string   `json:"hostOverrideMode,omitempty"` // "both" (default) | "override_only" | "direct_only"
+	IncludeClientless  *bool    `json:"includeClientless,omitempty"`
+	NameTemplate       string   `json:"nameTemplate,omitempty"`
+}
+
+// InboundProfileRef summarizes a Profile that references an inbound via selfHostedSource (directly or via subProfiles).
+type InboundProfileRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// ProfileAuthBinding is the lightweight projection passed into MasterServer for dynamic inbound authorization.
+type ProfileAuthBinding struct {
+	ProfileID        string                  `json:"profileId"`
+	ProfileName      string                  `json:"profileName,omitempty"`
+	Enabled          bool                    `json:"enabled"`
+	ExpiresAtMs      int64                   `json:"expiresAtMs,omitempty"`
+	SelfHostedSource ProfileSelfHostedSource `json:"selfHostedSource"`
+	HasOwnerAccess   bool                    `json:"hasOwnerAccess"`
+	MemberIDs        []string                `json:"memberIds,omitempty"`
+	SubProfileIDs    []string                `json:"subProfileIds,omitempty"`
 }
 
 // WorkerHeartbeatRequest is sent periodically by a Worker Agent.

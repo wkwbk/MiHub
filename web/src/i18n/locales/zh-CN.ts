@@ -120,9 +120,10 @@ export default {
   subscriptionHub: {
     navLabel: '订阅视图切换',
     tabs: {
-      nodes: '节点库',
-      sources: '订阅源',
       profiles: '订阅组',
+      sources: '订阅源',
+      nodes: '节点库',
+      members: '分发成员',
     },
   },
   profiles: {
@@ -186,15 +187,6 @@ export default {
     batchTagsUpdated: '已更新 {count} 个订阅组的标签',
     batchRenamed: '已更新 {count} 个订阅组的名称',
     deletedCount: '已删除 {count} 个订阅组',
-    agentBoundBadge: 'Agent · {email}',
-    agentAutoSyncNodesBadge: '自动同步 {count} 节点',
-    agentUserLabel: '绑定 Agent 用户（动态同步）',
-    agentUserNone: '不绑定（仅使用勾选的订阅与手动节点）',
-    agentUserPlaceholder: '选择要自动同步节点与流量的 Agent 用户...',
-    agentUserDisabledSuffix: '（已停用）',
-    agentAutoSyncLabel: '自动拉取该用户节点并写入流量/到期响应头',
-    agentAutoSyncHint:
-      '开启后无需手动勾选 agent:* 节点；用户启用状态、流量进度与到期时间会自动注入 Subscription-Userinfo 与门户概览。',
   },
   profileModal: {
     syncGlobalVisualRules: '同步全局规则',
@@ -3001,8 +2993,8 @@ export default {
       copy: '复制',
       copied: '已复制',
       removeWorkerDangerBefore:
-        '此操作将同时清理 Master Agent 中该主机的 {count} 条入站、出站/路由规则，以及数据库中同步的 ',
-      removeWorkerDangerAfter: ' 节点，且不可撤销。',
+        '此操作将同时清理 Master Agent 中该主机的 {count} 条入站、出站/路由规则，并自动从关联订阅组的自建源中移除',
+      removeWorkerDangerAfter: '，且不可撤销。',
       cancel: '取消',
       confirmRemove: '确认移除',
     },
@@ -3286,8 +3278,6 @@ export default {
       totalUnlimited: '共 {bytes} · 不限',
       resetDayMonthly: '每月 {day} 日重置流量',
       neverExpires: '永不过期',
-      subSyncOn: '已开启',
-      subSyncOff: '未开启',
       toggleAria: '切换用户 {email} 启停状态',
       linksBtn: '链接',
       dedicatedSubBtn: '专属订阅',

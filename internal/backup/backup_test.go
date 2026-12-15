@@ -900,3 +900,112 @@ func TestBackupExportAndRestoreProfileShortLinks(t *testing.T) {
 		t.Fatalf("unexpected restored profile short links: %+v", restored)
 	}
 }
+
+func TestV2BackupStripsLegacyAgentNodesAndRoundTripsProfileMembers(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, _, data, _, _ := setupBackupService(t)
+
+	// Seed a pure manual node plus a stray legacy agent:* row in nodes table.
+	if err := data.PutResource(ctx, map[string]any{
+		"id":      "manual-pure-1",
+		"name":    "Pure Manual",
+		"url":     "vless://11111111-1111-1111-1111-111111111111@8.8.8.8:443#Pure",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutResource manual: %v", err)
+	}
+	if err := data.PutResource(ctx, map[string]any{
+		"id":      "agent:ib-1:usr-old",
+		"name":    "Legacy Agent Node",
+		"url":     "vless://22222222-2222-2222-2222-222222222222@1.1.1.1:443#Legacy",
+		"source":  "agent",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutResource legacy agent: %v", err)
+	}
+	if err := data.PutProfile(ctx, map[string]any{
+		"id":      "prof-dm-1",
+		"name":    "DualMode Profile",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutProfile: %v", err)
+	}
+	if _, err := data.CreateProfileShare(ctx, repo.ProfileShare{
+		ID:        "sh-member-1",
+		ProfileID: "prof-dm-1",
+		Token:     "tok-member-1",
+		ShareKind: repo.ShareKindMember,
+		MemberID:  "usr-alice",
+		Enabled:   true,
+	}); err != nil {
+		t.Fatalf("CreateProfileShare: %v", err)
+	}
+	if err := data.UpsertProfileMember(ctx, repo.ProfileMemberRecord{
+		ProfileID:      "prof-dm-1",
+		MemberID:       "usr-alice",
+		PrimaryShareID: "sh-member-1",
+	}); err != nil {
+		t.Fatalf("UpsertProfileMember: %v", err)
+	}
+
+	// Export must exclude agent:* nodes and include profileMembers + member share fields.
+	exported, err := svc.Export(ctx, backup.ExportOptions{Scope: "dataOnly"})
+	if err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	if len(exported.Data.Subscriptions) != 1 || exported.Data.Subscriptions[0]["id"] != "manual-pure-1" {
+		t.Fatalf("expected exported subscriptions to strip agent:* rows, got %+v", exported.Data.Subscriptions)
+	}
+	if len(exported.Data.ProfileMembers) != 1 || exported.Data.ProfileMembers[0].MemberID != "usr-alice" {
+		t.Fatalf("expected 1 exported profileMember, got %+v", exported.Data.ProfileMembers)
+	}
+	if len(exported.Data.ProfileShares) != 1 || exported.Data.ProfileShares[0].ShareKind != repo.ShareKindMember || exported.Data.ProfileShares[0].MemberID != "usr-alice" {
+		t.Fatalf("expected member shareKind/memberId in export, got %+v", exported.Data.ProfileShares)
+	}
+
+	// Restore into a second service with stale caches and verify afterRestore hook fires even on dataOnly.
+	svc2, _, _, cache2, data2, _, _ := setupBackupService(t)
+	_ = cache2.PutJSON(ctx, repo.CachePrefixSubResp+"stale-key", "stale-body", nil)
+	_ = cache2.PutJSON(ctx, repo.CachePrefixShareGrace+"stale-share", "stale-grace", nil)
+	hookCalls := 0
+	svc2.SetAfterRestoreHook(func(ctx context.Context, settings map[string]any) {
+		hookCalls++
+	})
+
+	rawBytes, _ := json.Marshal(exported)
+	var exportedMap map[string]any
+	_ = json.Unmarshal(rawBytes, &exportedMap)
+	// Inject a legacy agent:* record into incoming payload to verify Restore strips it as well.
+	dataMap := exportedMap["data"].(map[string]any)
+	dataMap["subscriptions"] = append(dataMap["subscriptions"].([]any), map[string]any{
+		"id":      "agent:ib-9:usr-9",
+		"name":    "Injected Legacy Agent Node",
+		"url":     "vless://33333333-3333-3333-3333-333333333333@9.9.9.9:443#Injected",
+		"enabled": true,
+	})
+
+	if _, err := svc2.Restore(ctx, exportedMap, backup.RestoreOptions{Scope: "dataOnly"}); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if hookCalls != 1 {
+		t.Fatalf("expected afterRestore hook called once for dataOnly restore, got %d", hookCalls)
+	}
+	nodes2, err := data2.ListRemoteManualNodes(ctx)
+	if err != nil || len(nodes2) != 1 || nodes2[0]["id"] != "manual-pure-1" {
+		t.Fatalf("expected only pure manual node after restore, got %+v err=%v", nodes2, err)
+	}
+	members2, err := data2.ListAllProfileMembers(ctx)
+	if err != nil || len(members2) != 1 || members2[0].MemberID != "usr-alice" || members2[0].PrimaryShareID != "sh-member-1" {
+		t.Fatalf("expected restored profileMembers, got %+v err=%v", members2, err)
+	}
+	shares2, err := data2.ListAllProfileShares(ctx)
+	if err != nil || len(shares2) != 1 || shares2[0].ShareKind != repo.ShareKindMember || shares2[0].MemberID != "usr-alice" {
+		t.Fatalf("expected restored member share, got %+v err=%v", shares2, err)
+	}
+	if _, found, _ := cache2.GetEntry(ctx, repo.CachePrefixSubResp+"stale-key"); found {
+		t.Fatalf("expected sub_resp cache cleared on restore")
+	}
+	if _, found, _ := cache2.GetEntry(ctx, repo.CachePrefixShareGrace+"stale-share"); found {
+		t.Fatalf("expected share_grace cache cleared on restore")
+	}
+}

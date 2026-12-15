@@ -151,6 +151,7 @@ export function createDefaultInboundFormState() {
     managedCertDomain: '',
     tag: '',
     remark: '',
+    tagsText: '',
     protocol: 'vless' as ProtocolName,
     port: 24443,
     listen: '0.0.0.0',
@@ -607,6 +608,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       form.core = resolvedCore;
       form.tag = isClone ? '' : ib.tag || '';
       form.remark = isClone ? (ib.remark ? `${ib.remark}-copy` : '') : ib.remark;
+      form.tagsText = Array.isArray(ib.tags) ? ib.tags.join(', ') : '';
       form.protocol = ib.protocol;
       form.port = isClone ? (ib.port < 65535 ? ib.port + 1 : 24443 + props.inboundsCount) : ib.port;
       form.listen = ib.listen || '0.0.0.0';
@@ -1281,6 +1283,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       core: form.core,
       tag: form.tag.trim() || undefined,
       remark: form.remark.trim(),
+      tags: splitCommaList(form.tagsText),
       protocol: form.protocol,
       port: Number(form.port),
       listen: form.listen.trim() || '0.0.0.0',

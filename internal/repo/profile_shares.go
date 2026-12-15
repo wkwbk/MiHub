@@ -11,11 +11,18 @@ import (
 	"time"
 )
 
+const (
+	ShareKindTemporary = "temporary"
+	ShareKindMember    = "member"
+)
+
 // ProfileShare represents an independent share link bound to a profile with its own lifecycle and limits.
 type ProfileShare struct {
 	ID                string   `json:"id"`
 	ProfileID         string   `json:"profileId"`
 	Token             string   `json:"token"`
+	ShareKind         string   `json:"shareKind"`
+	MemberID          string   `json:"memberId,omitempty"`
 	Remark            string   `json:"remark"`
 	DisplayName       string   `json:"displayName"`
 	Enabled           bool     `json:"enabled"`
@@ -172,7 +179,7 @@ func splitAllowedClients(raw string) []string {
 	return out
 }
 
-const profileShareColumns = `id, profile_id, token, remark, display_name, enabled, burn_after_read, max_uses, used_count,
+const profileShareColumns = `id, profile_id, token, share_kind, member_id, remark, display_name, enabled, burn_after_read, max_uses, used_count,
 	grace_seconds, expire_mode, expire_duration_sec, expires_at, first_used_at, passcode, locked_target,
 	hide_traffic_info, client_policy, allowed_clients, max_unique_ips, ip_window_hours, fail_action,
 	last_used_at, last_used_ip, last_used_ua, created_at, updated_at`
@@ -190,6 +197,8 @@ func scanProfileShare(sc rowScanner, nowMs int64) (*ProfileShare, error) {
 		&s.ID,
 		&s.ProfileID,
 		&s.Token,
+		&s.ShareKind,
+		&s.MemberID,
 		&s.Remark,
 		&s.DisplayName,
 		&enabledInt,
@@ -234,6 +243,8 @@ func scanProfileShare(sc rowScanner, nowMs int64) (*ProfileShare, error) {
 		s.LastUsedAt = &v
 	}
 	s.AllowedClients = splitAllowedClients(allowedRaw)
+	s.MemberID = strings.TrimSpace(s.MemberID)
+	s.ShareKind = normalizeShareKind(s.ShareKind, s.MemberID)
 	if s.ExpireMode == "" {
 		s.ExpireMode = "never"
 	}
@@ -253,7 +264,23 @@ func scanProfileShare(sc rowScanner, nowMs int64) (*ProfileShare, error) {
 	return &s, nil
 }
 
+func normalizeShareKind(kind, memberID string) string {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case ShareKindMember:
+		return ShareKindMember
+	case ShareKindTemporary:
+		return ShareKindTemporary
+	default:
+		if strings.TrimSpace(memberID) != "" {
+			return ShareKindMember
+		}
+		return ShareKindTemporary
+	}
+}
+
 func normalizeShareForWrite(s *ProfileShare) {
+	s.MemberID = strings.TrimSpace(s.MemberID)
+	s.ShareKind = normalizeShareKind(s.ShareKind, s.MemberID)
 	if s.AllowedClients == nil {
 		s.AllowedClients = []string{}
 	}
@@ -284,10 +311,12 @@ func insertProfileShareInTx(txCtx context.Context, tx *sql.Tx, s ProfileShare) e
 	_, err := tx.ExecContext(
 		txCtx,
 		`INSERT INTO profile_shares (`+profileShareColumns+`)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.ID,
 		s.ProfileID,
 		s.Token,
+		s.ShareKind,
+		s.MemberID,
 		s.Remark,
 		s.DisplayName,
 		boolToInt(s.Enabled),
@@ -584,12 +613,14 @@ func (r *DataRepo) UpdateProfileShare(ctx context.Context, share ProfileShare) (
 		_, execErr := tx.ExecContext(
 			txCtx,
 			`UPDATE profile_shares
-			 SET token = ?, remark = ?, display_name = ?, enabled = ?, burn_after_read = ?, max_uses = ?,
+			 SET token = ?, share_kind = ?, member_id = ?, remark = ?, display_name = ?, enabled = ?, burn_after_read = ?, max_uses = ?,
 			     grace_seconds = ?, expire_mode = ?, expire_duration_sec = ?, expires_at = ?, first_used_at = ?,
 			     passcode = ?, locked_target = ?, hide_traffic_info = ?, client_policy = ?, allowed_clients = ?,
 			     max_unique_ips = ?, ip_window_hours = ?, fail_action = ?, updated_at = ?
 			 WHERE id = ? AND profile_id = ?`,
 			share.Token,
+			share.ShareKind,
+			share.MemberID,
 			share.Remark,
 			share.DisplayName,
 			boolToInt(share.Enabled),
@@ -1120,4 +1151,125 @@ func (r *DataRepo) ReplaceAllProfileSharesInTx(txCtx context.Context, tx *sql.Tx
 		}
 	}
 	return nil
+}
+
+// CreateProfileShareInTx inserts a new profile share row inside an existing transaction.
+func (r *DataRepo) CreateProfileShareInTx(txCtx context.Context, tx *sql.Tx, share ProfileShare) (ProfileShare, error) {
+	nowMs := time.Now().UnixMilli()
+	if strings.TrimSpace(share.ID) == "" {
+		share.ID = GenerateProfileShareID()
+	}
+	if strings.TrimSpace(share.Token) == "" {
+		share.Token = GenerateProfileShareToken()
+	}
+	if share.CreatedAt <= 0 {
+		share.CreatedAt = nowMs
+	}
+	if share.UpdatedAt <= 0 {
+		share.UpdatedAt = nowMs
+	}
+	normalizeShareForWrite(&share)
+	if err := insertProfileShareInTx(txCtx, tx, share); err != nil {
+		return ProfileShare{}, err
+	}
+	share.Status = ComputeProfileShareStatus(&share, nowMs)
+	return share, nil
+}
+
+// ListProfileSharesByMemberID returns all shares associated with a given member ID.
+func (r *DataRepo) ListProfileSharesByMemberID(ctx context.Context, memberID string) ([]ProfileShare, error) {
+	memberID = strings.TrimSpace(memberID)
+	if memberID == "" {
+		return []ProfileShare{}, nil
+	}
+	nowMs := time.Now().UnixMilli()
+	rows, err := r.db.Reader.QueryContext(
+		ctx,
+		`SELECT `+profileShareColumns+` FROM profile_shares WHERE member_id = ? ORDER BY created_at DESC, id DESC`,
+		memberID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	shares := make([]ProfileShare, 0)
+	for rows.Next() {
+		s, err := scanProfileShare(rows, nowMs)
+		if err != nil {
+			return nil, err
+		}
+		shares = append(shares, *s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return shares, nil
+}
+
+// ListProfileSharesByProfileAndKind returns shares for profileID filtered by share_kind ("temporary" | "member").
+func (r *DataRepo) ListProfileSharesByProfileAndKind(ctx context.Context, profileID, kind string) ([]ProfileShare, error) {
+	profileID = strings.TrimSpace(profileID)
+	if profileID == "" {
+		return []ProfileShare{}, nil
+	}
+	kind = normalizeShareKind(kind, "")
+	all, err := r.ListProfileSharesByProfileID(ctx, profileID, time.Now().UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ProfileShare, 0, len(all))
+	for _, s := range all {
+		if s.ShareKind == kind {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// DeleteProfileSharesByMemberIDInTx removes all shares (and their tracked IPs) linked to memberID within a transaction.
+func (r *DataRepo) DeleteProfileSharesByMemberIDInTx(txCtx context.Context, tx *sql.Tx, memberID string) ([]string, error) {
+	memberID = strings.TrimSpace(memberID)
+	if memberID == "" {
+		return nil, nil
+	}
+	rows, err := tx.QueryContext(txCtx, `SELECT id FROM profile_shares WHERE member_id = ?`, memberID)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if scanErr := rows.Scan(&id); scanErr != nil {
+			rows.Close()
+			return nil, scanErr
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if _, err := tx.ExecContext(txCtx, `DELETE FROM profile_share_ips WHERE share_id IN (SELECT id FROM profile_shares WHERE member_id = ?)`, memberID); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(txCtx, `DELETE FROM profile_shares WHERE member_id = ?`, memberID); err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
+// DeleteProfileSharesByMemberID removes all shares (and their tracked IPs) linked to memberID.
+func (r *DataRepo) DeleteProfileSharesByMemberID(ctx context.Context, memberID string) ([]string, error) {
+	var deleted []string
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		var txErr error
+		deleted, txErr = r.DeleteProfileSharesByMemberIDInTx(txCtx, tx, memberID)
+		return txErr
+	})
+	return deleted, err
 }
