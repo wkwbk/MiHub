@@ -28,12 +28,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.0-rc.2)
-  const localChangelog = `🚀 **MiHub v1.6.0-rc.2：以用户为中心的架构收口、体验优化与多 DNS 服务商适配（预览版）**
-- **彻底移除系统默认账号与模式切换概念**：废除隐藏默认凭据机制并在启动与迁移时自动清理无绑定无流量的历史残留（有绑定或流量记录的自动降级为普通用户）；订阅组裸链、临时分享与全局 \`myToken\` 不再注入隐藏凭据，自动跳过需认证的自建节点并保留机场订阅、独立节点与 WireGuard 等无用户协议；有限额/到期用户严格隔离 \`Subscription-Userinfo\`，无限额用户正常聚合机场流量头。
-- **「用户管理」工作台升级与先建用户后绑订阅体验**：将 \`/subscriptions\` 升级为「用户管理」并默认聚焦 \`用户\` Tab（兼容历史 \`?tab=members\`），支持在 0 订阅组时直接新建用户并通过 \`POST /api/members\` 与 \`PATCH /api/members/{id}\` 同步维护 N:M 订阅关联，用户卡片一键直达复制专属链接与二维码；同步更新 Telegram Bot \`/profiles\` 徽标。
-- **全局术语收口与自建节点交互优化**：全站术语统一收敛为「用户 / 订阅组 / 独立节点 / 服务器」，自建节点选择器支持直勾服务器并优化超过 6 台时的搜索与预览空值守卫；为裸链复制、临时分享（\`关联用户 | 临时分享\`）与订阅模拟器补充自建节点跳过提示。
-- **多 DNS 服务商文案与控件适配**：同步上游 \`b40abb8\` 修复，更新多 DNS 服务商说明文案并收敛仅 Cloudflare 可用的 DNS 解析控件。`;
+  // 当前版本本地更新日志 (v1.6.0-rc.3)
+  const localChangelog = `🚀 **MiHub v1.6.0-rc.3：主机标签体系升级、多 DNS/DDNS 与原子乐观锁对齐（预览版）**
+- **多 DNS 服务商、DDNS 与设置原子乐观锁（OCC）全栈对齐**：后端强制配置保存原子乐观锁并完善阿里云 / DNSPod 等多 DNS 服务商与 DDNS 持久化、权限矩阵及源匹配契约；前端以多 DNS 服务商配置卡片替代旧 Cloudflare 专属卡片，补齐证书、DDNS 与设置同步逻辑并清理历史遗留代码。
+- **服务器「分组」升级为「主机标签（Host Tags）」体系**：移除旧主机分组弹窗，重构标签管理弹窗（\`HostTagsModal\`）、主机侧边栏与自建节点标签筛选器，并统一负载均衡、路由、证书推送与入站模板中的主机选择交互。
+- **TLS 证书展示与界面细节优化**：优化 X.509 证书签发者（Issuer）名称格式化与证书列表布局；修复服务器顶部操作栏 Tooltip 显示并移除旧版诊断弹窗；提升用户管理与成员列表中的流量进度条对比度与可读性。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
