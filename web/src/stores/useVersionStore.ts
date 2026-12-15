@@ -28,11 +28,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.0-rc.3)
-  const localChangelog = `🚀 **MiHub v1.6.0-rc.3：主机标签体系升级、多 DNS/DDNS 与原子乐观锁对齐（预览版）**
-- **多 DNS 服务商、DDNS 与设置原子乐观锁（OCC）全栈对齐**：后端强制配置保存原子乐观锁并完善阿里云 / DNSPod 等多 DNS 服务商与 DDNS 持久化、权限矩阵及源匹配契约；前端以多 DNS 服务商配置卡片替代旧 Cloudflare 专属卡片，补齐证书、DDNS 与设置同步逻辑并清理历史遗留代码。
-- **服务器「分组」升级为「主机标签（Host Tags）」体系**：移除旧主机分组弹窗，重构标签管理弹窗（\`HostTagsModal\`）、主机侧边栏与自建节点标签筛选器，并统一负载均衡、路由、证书推送与入站模板中的主机选择交互。
-- **TLS 证书展示与界面细节优化**：优化 X.509 证书签发者（Issuer）名称格式化与证书列表布局；修复服务器顶部操作栏 Tooltip 显示并移除旧版诊断弹窗；提升用户管理与成员列表中的流量进度条对比度与可读性。`;
+  // 当前版本本地更新日志 (v1.6.0-rc.4)
+  const localChangelog = `🚀 **MiHub v1.6.0-rc.4：原生架构净化、订阅来源交互统一与全量加密备份（预览版）**
+- **运行态历史兼容彻底净化与数据库 Schema 收口**：合并 \`0002_dual_mode_profiles.sql\` 至纯净初始 \`0001_init.sql\`（\`schema_version = 1\`），删除运行态 \`legacyBoundMemberId\`、\`UserSpec.AuthMode\` / \`InboundScope\`、\`usr_owner\` 残留及启动期迁移器，用户入站授权唯一化为所关联的启用订阅组。
+- **「编辑订阅组 → 节点来源」四张卡片交互统一**：移除「自建节点」外层总开关与禁用标签，四张来源卡片统一为折叠手风琴交互与一致的统计徽标（\`暂无服务器\` / \`已选 X / 共 N 台\` / \`全部服务器 · 共 N 台\` / \`规则筛选 · 命中 M 入站\`），勾选或清空服务器与高级筛选条件时自动推导启用状态并实时同步顶部汇总条。
+- **全量无过滤 v3 备份 + Bitwarden 式密码加密 + 旧备份兼容收口**：全量导出与原子事务恢复全部持久化表、系统设置、管理员凭据、API Token、TLS 证书 PEM、用户/订阅组/分享/短链与成员流量历史；支持 Argon2id + AES-256-GCM 加密信封导出（默认推荐）与明文风险提示，导入时自动识别加密文件并要求输入密码（错误密码返回 400 且不破坏原库）；v1/v2 历史备份转换统一收口至 \`internal/backup/legacy_compat.go\`。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
