@@ -387,7 +387,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     expect(wrapper.text()).toContain('主账号 CF');
     expect(wrapper.text()).toContain('自定义证书');
     expect(wrapper.text()).toContain('节点本地');
-    expect(wrapper.text()).not.toContain('一键绑定主机 DNS 解析');
+    expect(wrapper.text()).not.toContain('一键绑定服务器 DNS 解析');
 
     // 来源筛选生效
     const filterButtons = wrapper.findAll('[data-testid="cert-source-filters"] button');
@@ -795,7 +795,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
 
     const tabs = wrapper.findAll('[role="tab"]');
     const domainsTabBtn = tabs.find((b) => b.text().includes('域名与证书'));
-    const hostsTabBtn = tabs.find((b) => b.text().includes('主机'));
+    const hostsTabBtn = tabs.find((b) => b.text().includes('服务器'));
     const inboundsTabBtn = tabs.find((b) => b.text().includes('入站'));
     expect(domainsTabBtn).toBeDefined();
     expect(domainsTabBtn.text().trim()).toBe('域名与证书');

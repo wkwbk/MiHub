@@ -13,7 +13,7 @@ export const SUBSCRIPTION_HUB_TABS = [
   {
     id: 'members' as SubscriptionHubTab,
     labelKey: 'subscriptionHub.tabs.members',
-    name: '分发成员',
+    name: '成员',
   },
 ] as const;
 
@@ -28,7 +28,7 @@ export const NODE_SOURCES_TABS = [
   {
     id: 'nodes' as NodeSourcesTab,
     labelKey: 'nodeSources.tabs.nodes',
-    name: '手动节点',
+    name: '独立节点',
   },
 ] as const;
 
@@ -48,19 +48,19 @@ export const MAIN_NAV_DEFINITIONS: readonly MainNavDefinition[] = [
   },
   {
     key: 'nav.subscriptionHub',
-    name: '订阅分发',
+    name: '订阅管理',
     subPath: '/subscriptions',
     icon: markRaw(Layers),
   },
   {
     key: 'nav.nodeSources',
-    name: '节点源',
+    name: '外部节点',
     subPath: '/sources',
     icon: markRaw(Boxes),
   },
   {
     key: 'nav.agents',
-    name: '主机管理',
+    name: '自建节点',
     subPath: '/hosts',
     icon: markRaw(Cpu),
   },

@@ -7,6 +7,7 @@ import type {
   ProfileConfig,
   ProfileExternalBackend,
   ProfileSelfHostedSource,
+  ProfileSelfHostedSourceMode,
   ProfileSubscriptionRef,
   SmartPreset,
   SubscriptionItem,
@@ -124,12 +125,18 @@ function navigateFromModal(subPath: string, query?: Record<string, string>): voi
   }
 }
 
+function normalizeSelfHostedMode(rawMode: unknown): ProfileSelfHostedSourceMode {
+  if (rawMode === 'selector' || rawMode === 'filter') return 'selector';
+  if (rawMode === 'manual') return 'manual';
+  return 'all';
+}
+
 function createDefaultSelfHostedSource(): ProfileSelfHostedSource {
   return {
     enabled: false,
     mode: 'all',
     workerGroups: [],
-    workerRegions: [],
+    regions: [],
     workerTags: [],
     workerIds: [],
     protocols: [],
@@ -140,7 +147,7 @@ function createDefaultSelfHostedSource(): ProfileSelfHostedSource {
     tagMatchMode: 'any',
     skipOfflineWorkers: true,
     hostOverrideMode: 'both',
-    includeClientless: false,
+    includeClientless: true,
     nameTemplate: '',
   };
 }
@@ -479,10 +486,23 @@ watch(
       profileCopy.operators = Array.isArray(profileCopy.operators) ? profileCopy.operators : [];
 
       profileCopy.subProfiles = Array.isArray(profileCopy.subProfiles) ? profileCopy.subProfiles : [];
-      profileCopy.selfHostedSource =
-        profileCopy.selfHostedSource && typeof profileCopy.selfHostedSource === 'object'
-          ? { ...createDefaultSelfHostedSource(), ...profileCopy.selfHostedSource }
-          : createDefaultSelfHostedSource();
+      if (profileCopy.selfHostedSource && typeof profileCopy.selfHostedSource === 'object') {
+        const rawSh = profileCopy.selfHostedSource as ProfileSelfHostedSource;
+        const normalizedRegions = Array.isArray(rawSh.regions)
+          ? rawSh.regions
+          : Array.isArray(rawSh.workerRegions)
+            ? rawSh.workerRegions
+            : [];
+        profileCopy.selfHostedSource = {
+          ...createDefaultSelfHostedSource(),
+          ...rawSh,
+          mode: normalizeSelfHostedMode(rawSh.mode),
+          regions: normalizedRegions,
+          includeClientless: rawSh.includeClientless !== false,
+        };
+      } else {
+        profileCopy.selfHostedSource = createDefaultSelfHostedSource();
+      }
       profileCopy.notifyOnAccess = profileCopy.notifyOnAccess !== false;
       profileCopy.shortLink = typeof profileCopy.shortLink === 'string' ? profileCopy.shortLink : '';
       profileCopy.fetchMinInterval =
@@ -673,14 +693,20 @@ function buildPreparedProfile(): EditableProfile {
 
   if (profileToSave.selfHostedSource && typeof profileToSave.selfHostedSource === 'object') {
     const sh = profileToSave.selfHostedSource as ProfileSelfHostedSource;
+    const normalizedMode = normalizeSelfHostedMode(sh.mode);
     if (!sh.enabled) {
-      profileToSave.selfHostedSource = { enabled: false, mode: sh.mode || 'all' };
+      profileToSave.selfHostedSource = { enabled: false, mode: normalizedMode };
     } else {
+      const normalizedRegions = Array.isArray(sh.regions)
+        ? sh.regions
+        : Array.isArray(sh.workerRegions)
+          ? sh.workerRegions
+          : [];
       profileToSave.selfHostedSource = {
         enabled: true,
-        mode: sh.mode === 'filter' || sh.mode === 'manual' ? sh.mode : 'all',
+        mode: normalizedMode,
         workerGroups: Array.isArray(sh.workerGroups) ? sh.workerGroups : [],
-        workerRegions: Array.isArray(sh.workerRegions) ? sh.workerRegions : [],
+        regions: normalizedRegions,
         workerTags: Array.isArray(sh.workerTags) ? sh.workerTags : [],
         workerIds: Array.isArray(sh.workerIds) ? sh.workerIds : [],
         protocols: Array.isArray(sh.protocols) ? sh.protocols : [],
@@ -694,7 +720,7 @@ function buildPreparedProfile(): EditableProfile {
           sh.hostOverrideMode === 'override_only' || sh.hostOverrideMode === 'direct_only'
             ? sh.hostOverrideMode
             : 'both',
-        includeClientless: Boolean(sh.includeClientless),
+        includeClientless: sh.includeClientless !== false,
         nameTemplate: typeof sh.nameTemplate === 'string' ? sh.nameTemplate.trim() : '',
       };
     }

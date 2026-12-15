@@ -668,11 +668,11 @@ function describeShareExpiry(item: ProfileShareItem): string {
             <TabsList variant="modal">
               <TabsTrigger data-testid="profile-shares-tab-members" value="members" variant="modal">
                 <Users class="h-3.5 w-3.5 mr-1.5" />
-                <span>分发成员（独立凭据与流量）</span>
+                <span>成员</span>
               </TabsTrigger>
               <TabsTrigger data-testid="profile-shares-tab-temporary" value="temporary" variant="modal">
                 <Flame class="h-3.5 w-3.5 mr-1.5" />
-                <span>临时分享（阅后即焚/口令）</span>
+                <span>临时分享</span>
                 <span v-if="shares.length > 0" class="ml-1 font-mono text-[10px] opacity-80">({{ shares.length }})</span>
               </TabsTrigger>
             </TabsList>
@@ -699,7 +699,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
             <div class="flex items-start gap-2 min-w-0 flex-1">
               <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5 text-amber-500" />
               <span>
-                临时分享仅限制订阅拉取，会下发默认身份（Owner）凭据，不会自动回收自建节点连接权限；如需到期自动断网或独立计费，请改用「分发成员」。
+                临时分享仅限制订阅拉取，会下发默认身份（Owner）凭据，不会自动回收自建节点连接权限；如需到期自动断网或独立计费，请改用「成员」。
               </span>
             </div>
             <button
@@ -709,7 +709,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
               @click="activeModalTab = 'members'"
             >
               <Users class="h-3.5 w-3.5" />
-              <span>切换至分发成员</span>
+              <span>切换至成员</span>
             </button>
           </div>
 

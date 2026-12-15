@@ -366,7 +366,7 @@ export interface ProfilePrefixSettings {
   [key: string]: unknown;
 }
 
-export type ProfileSelfHostedSourceMode = 'all' | 'filter' | 'manual';
+export type ProfileSelfHostedSourceMode = 'all' | 'selector' | 'manual';
 export type ProfileSelfHostedTagMatchMode = 'any' | 'all';
 export type ProfileSelfHostedHostOverrideMode = 'both' | 'override_only' | 'direct_only';
 
@@ -374,6 +374,8 @@ export interface ProfileSelfHostedSource {
   enabled: boolean;
   mode: ProfileSelfHostedSourceMode;
   workerGroups?: string[];
+  regions?: string[];
+  /** @deprecated Legacy alias read-only compatibility; use `regions`. */
   workerRegions?: string[];
   workerTags?: string[];
   workerIds?: string[];

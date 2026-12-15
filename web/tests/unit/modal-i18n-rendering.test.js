@@ -100,7 +100,7 @@ describe('modal English translations', () => {
       },
     });
 
-    expect(wrapper.text()).toContain('Add manual node');
+    expect(wrapper.text()).toContain('Add standalone node');
     expect(wrapper.text()).toContain('Edit a single node');
     expect(wrapper.text()).toContain('Node name (optional)');
     expect(wrapper.text()).toContain('Tags (optional)');

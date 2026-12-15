@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import type { Component } from 'vue';
-import { markRaw, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, markRaw, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Activity, AlertTriangle, ClipboardList, Download, Loader2, Server, ShieldCheck } from '@lucide/vue';
 import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
@@ -129,8 +129,22 @@ const {
   canScrollRight: tabsCanScrollRight,
 } = useScrollableTabs(activeTab);
 const setTabsWrapperRef = bindElementRef(tabsWrapperRef);
+const embeddedScrollFadeClass = computed(() => {
+  if (tabsCanScrollLeft.value && tabsCanScrollRight.value) return 'scroll-fade-both';
+  if (tabsCanScrollLeft.value) return 'scroll-fade-left';
+  if (tabsCanScrollRight.value) return 'scroll-fade-right';
+  return '';
+});
 const traceReqId = ref('');
 const exportingBundle = ref(false);
+
+function handleSubbarWheel(e: WheelEvent): void {
+  const el = e.currentTarget as HTMLElement | null;
+  if (el && el.scrollWidth > el.clientWidth && e.deltaY !== 0) {
+    e.preventDefault();
+    el.scrollLeft += e.deltaY;
+  }
+}
 
 function syncTabToRoute(tab: LogsTab): void {
   if (!router || typeof router.replace !== 'function' || !route) return;
@@ -290,48 +304,63 @@ onUnmounted(() => {
     <div :class="embedded ? 'space-y-4' : 'app-page-container app-page-top'">
       <div
         v-if="embedded"
-        class="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-line bg-surface card-shadow p-3"
+        class="flex flex-nowrap items-center gap-2 rounded-md border border-line bg-surface card-shadow p-1.5 sm:p-2"
         data-testid="logs-embedded-subbar"
       >
-        <div class="flex flex-wrap items-center gap-1.5" role="tablist">
-          <button
-            v-for="tab in logTabs"
-            :key="tab.id"
-            :aria-selected="activeTab === tab.id"
-            :class="
-              activeTab === tab.id
-                ? 'border-line-strong bg-active text-fg font-semibold'
-                : 'border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover'
-            "
-            :data-state="activeTab === tab.id ? 'active' : 'inactive'"
-            :data-testid="`logs-tab-${tab.id}`"
-            class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors cursor-pointer"
-            role="tab"
-            type="button"
-            @click="handleTabChange(tab.id)"
-            @focus="prefetchLoader(TAB_LOADERS[tab.id])"
-            @mouseenter="prefetchLoader(TAB_LOADERS[tab.id])"
+        <div :ref="setTabsWrapperRef" class="relative min-w-0 flex-1">
+          <div
+            :class="embeddedScrollFadeClass"
+            class="flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar"
+            data-slot="tabs-list"
+            data-testid="logs-embedded-tablist"
+            role="tablist"
+            @wheel="handleSubbarWheel"
           >
-            <component :is="tab.icon" class="h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
-            <span class="sm:hidden truncate">{{ t(tab.shortLabelKey) }}</span>
-            <span class="hidden sm:inline truncate">{{ t(tab.labelKey) }}</span>
-          </button>
+            <button
+              v-for="tab in logTabs"
+              :key="tab.id"
+              :aria-selected="activeTab === tab.id"
+              :class="
+                activeTab === tab.id
+                  ? 'border-line-strong bg-active text-fg font-semibold'
+                  : 'border-transparent bg-transparent text-fg-muted hover:text-fg hover:bg-hover'
+              "
+              :data-state="activeTab === tab.id ? 'active' : 'inactive'"
+              :data-testid="`logs-tab-${tab.id}`"
+              :title="t(tab.labelKey)"
+              class="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs transition-colors cursor-pointer"
+              role="tab"
+              type="button"
+              @click="handleTabChange(tab.id)"
+              @focus="prefetchLoader(TAB_LOADERS[tab.id])"
+              @mouseenter="prefetchLoader(TAB_LOADERS[tab.id])"
+            >
+              <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
+              <span class="sm:hidden truncate">{{ t(tab.shortLabelKey) }}</span>
+              <span class="hidden sm:inline truncate">{{ t(tab.labelKey) }}</span>
+            </button>
+          </div>
         </div>
 
-        <button
-          :disabled="exportingBundle"
-          :title="t('logsCenter.diagnostics.exportHint')"
-          class="h-7 px-2.5 sm:px-3 rounded-md text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 border whitespace-nowrap bg-surface border-line text-fg hover:bg-hover hover:border-line-strong shadow-[0_1px_2px_rgba(0,0,0,0.04)] disabled:bg-active disabled:text-fg-subtle disabled:cursor-not-allowed cursor-pointer"
-          data-testid="export-diagnostics-bundle-btn"
-          type="button"
-          @click="handleExportDiagnostics"
-        >
-          <Loader2 v-if="exportingBundle" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <Download v-else class="h-3.5 w-3.5 text-fg-muted shrink-0" />
-          <span>{{
-            exportingBundle ? t('logsCenter.diagnostics.exporting') : t('logsCenter.diagnostics.exportBtn')
-          }}</span>
-        </button>
+        <div class="shrink-0 pl-2 border-l border-line">
+          <button
+            :disabled="exportingBundle"
+            :title="t('logsCenter.diagnostics.exportHint')"
+            class="h-7 px-2 sm:px-2.5 rounded-md text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 border whitespace-nowrap bg-surface border-line text-fg hover:bg-hover hover:border-line-strong shadow-[0_1px_2px_rgba(0,0,0,0.04)] disabled:bg-active disabled:text-fg-subtle disabled:cursor-not-allowed cursor-pointer"
+            data-testid="export-diagnostics-bundle-btn"
+            type="button"
+            @click="handleExportDiagnostics"
+          >
+            <Loader2 v-if="exportingBundle" class="h-3.5 w-3.5 animate-spin shrink-0" />
+            <Download v-else class="h-3.5 w-3.5 text-fg-muted shrink-0" />
+            <span class="sm:hidden">{{
+              exportingBundle ? t('logsCenter.diagnostics.exporting') : t('logsCenter.diagnostics.exportBtnShort')
+            }}</span>
+            <span class="hidden sm:inline">{{
+              exportingBundle ? t('logsCenter.diagnostics.exporting') : t('logsCenter.diagnostics.exportBtn')
+            }}</span>
+          </button>
+        </div>
       </div>
 
       <SystemLogsPanel v-if="activeTab === 'system'" :initial-req-id="traceReqId" />

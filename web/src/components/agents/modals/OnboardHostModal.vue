@@ -643,7 +643,7 @@ async function saveDialWorker() {
                 </datalist>
               </label>
               <label v-if="isEditingPull" class="space-y-1">
-                <span class="block text-fg-muted">主机标签 (Tags)</span>
+                <span class="block text-fg-muted">服务器标签</span>
                 <input
                   v-model="onboardForm.tagsText"
                   class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
@@ -821,7 +821,7 @@ async function saveDialWorker() {
                 />
               </label>
               <label class="space-y-1 sm:col-span-2">
-                <span class="block text-fg-muted">主机标签 (Tags)</span>
+                <span class="block text-fg-muted">服务器标签</span>
                 <input
                   v-model="dialForm.tagsText"
                   class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"

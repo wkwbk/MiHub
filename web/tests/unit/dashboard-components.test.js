@@ -133,7 +133,7 @@ describe('dashboard UI components', () => {
     });
 
     expect(statCards.text()).toContain('Remaining traffic');
-    expect(statCards.text()).toContain('Manual nodes');
+    expect(statCards.text()).toContain('Standalone nodes');
     expect(statCards.text()).toContain('3 nodes');
     expect(statCards.text()).toContain('Active sources');
     expect(statCards.text()).toContain('Running · 12 nodes');

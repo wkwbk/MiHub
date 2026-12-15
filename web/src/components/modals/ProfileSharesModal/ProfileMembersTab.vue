@@ -224,7 +224,7 @@ async function handleSubmit() {
         maxOnlineIps: Math.max(0, Number(form.maxOnlineIps) || 0),
         enable: form.enable,
       });
-      showToast('已新建分发成员并下发凭据', 'success');
+      showToast('已添加成员并下发凭据', 'success');
     }
     showAddPanel.value = false;
     resetForm();
@@ -275,7 +275,7 @@ async function handleKick(item: ProfileMemberItem) {
   busyMemberId.value = item.memberId;
   try {
     const res = await kickMember(item.memberId, { disable: false });
-    showToast(`已下发断连指令（覆盖 ${res.kickedWorkers ?? 0} 台在线主机）`, 'success');
+    showToast(`已下发断连指令（覆盖 ${res.kickedWorkers ?? 0} 台在线服务器）`, 'success');
     await loadMembers();
   } catch (err) {
     showToast(err instanceof Error ? err.message : '踢下线失败', 'error');
@@ -338,7 +338,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
     <!-- Action Header -->
     <div class="flex flex-wrap items-center justify-between gap-2">
       <p class="text-fg-muted">
-        每个分发成员拥有独立的订阅链接、专属自建节点凭据（UUID/密码）与独立流量限额；禁用、超额或到期后自动从自建主机踢除。
+        每位成员拥有独立的订阅链接、专属自建节点凭据（UUID/密码）与独立流量限额；停用、超额或到期后自动从服务器踢除。
       </p>
       <Button
         v-if="!showAddPanel"
@@ -349,7 +349,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
         @click="openCreatePanel"
       >
         <UserPlus class="h-3.5 w-3.5 shrink-0" />
-        <span>添加分发成员</span>
+        <span>添加成员</span>
       </Button>
     </div>
 
@@ -361,7 +361,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="font-semibold text-fg">
-          {{ editingMemberId ? '编辑分发成员' : '添加分发成员' }}
+          {{ editingMemberId ? '编辑成员' : '添加成员' }}
         </span>
         <div v-if="!editingMemberId" class="inline-flex rounded-md border border-line bg-surface p-0.5">
           <button
@@ -463,14 +463,14 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
     >
       <Users class="h-6 w-6 text-fg-subtle" />
       <div class="space-y-1 max-w-md">
-        <p class="text-sm font-medium text-fg">当前为个人自用模式（暂无分发成员）</p>
+        <p class="text-sm font-medium text-fg">暂无成员</p>
         <p class="text-xs text-fg-muted">
-          自己使用时直接复制主订阅链接即可；需要分享给家人/朋友并独立统计流量和到期自动断网时，点击下方添加分发成员。
+          订阅组默认即可生成自用链接；需要给他人分配独立链接、独立密码或流量限额时，点击下方添加成员。
         </p>
       </div>
       <Button size="sm" type="button" variant="secondary" @click="openCreatePanel">
         <Plus class="h-3.5 w-3.5" />
-        <span>添加首位分发成员</span>
+        <span>添加成员</span>
       </Button>
     </div>
 

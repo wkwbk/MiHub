@@ -19,6 +19,7 @@ import {
   UserPlus,
   Users,
   WifiOff,
+  X,
 } from '@lucide/vue';
 import type { ProfileConfig } from '@/core/types.js';
 import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
@@ -340,7 +341,7 @@ async function handleKick(item: GlobalMemberItem) {
   busyId.value = item.member.id;
   try {
     const res = await kickMember(item.member.id, { disable: false });
-    showToast(`已下发断连指令（覆盖 ${res.kickedWorkers ?? 0} 台在线主机）`, 'success');
+    showToast(`已下发断连指令（覆盖 ${res.kickedWorkers ?? 0} 台在线服务器）`, 'success');
     await loadAll(true);
   } catch (err) {
     showToast(err instanceof Error ? err.message : '踢下线失败', 'error');
@@ -411,47 +412,98 @@ onUnmounted(() => {
 
 <template>
   <div class="w-full space-y-4 text-xs" data-testid="members-view">
-    <!-- Top Header & Filters -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h2 class="text-base font-semibold text-fg flex items-center gap-2">
-          <Users class="h-4 w-4 text-fg-muted" />
-          <span>分发成员总览</span>
-          <span class="px-2 py-0.5 rounded-full border border-line bg-inset font-mono text-[11px] text-fg-muted">
-            {{ items.length }}
-          </span>
-        </h2>
-        <p class="mt-0.5 text-xs text-fg-muted">
-          统一管理每位成员的订阅权限、流量配额与实时用量。
-        </p>
+    <!-- Top Header Card -->
+    <div class="min-w-0 rounded-md border border-line bg-surface card-shadow p-4" data-testid="members-header-card">
+      <div class="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-3 shrink-0">
+            <h2 class="text-lg font-semibold text-fg">成员管理</h2>
+            <span
+              class="rounded-md border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted"
+            >
+              {{ items.length }}
+            </span>
+          </div>
+          <p
+            class="mt-1 truncate text-xs text-fg-muted"
+            title="订阅组默认即可生成自用链接；需要给他人分配独立链接、独立密码或流量限额时，可在此添加成员。"
+          >
+            订阅组默认即可生成自用链接；需要给他人分配独立链接、独立密码或流量限额时，可在此添加成员。
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center justify-end gap-2 sm:w-auto lg:shrink-0">
+          <button
+            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg shadow-none cursor-pointer"
+            type="button"
+            @click="loadAll(false)"
+          >
+            <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5 shrink-0" stroke-width="1.5" />
+            <span>刷新</span>
+          </button>
+          <button
+            v-if="profiles.length > 0"
+            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-transparent bg-accent text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 shadow-none cursor-pointer"
+            data-testid="members-view-create-btn"
+            type="button"
+            @click="openCreateDialog"
+          >
+            <UserPlus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
+            <span>添加成员</span>
+          </button>
+          <button
+            v-else
+            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-transparent bg-accent text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 shadow-none cursor-pointer"
+            data-testid="members-view-goto-profiles-btn"
+            type="button"
+            @click="goToProfiles"
+          >
+            <span>去创建订阅组</span>
+            <ArrowRight class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
+          </button>
+        </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <Button size="sm" type="button" variant="secondary" @click="loadAll(false)">
-          <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5" />
-          <span>刷新</span>
-        </Button>
-        <Button
-          v-if="profiles.length > 0"
-          data-testid="members-view-create-btn"
-          size="sm"
+
+      <div class="relative mt-4">
+        <Search
+          aria-hidden="true"
+          class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle"
+        />
+        <input
+          v-model="searchQuery"
+          class="w-full rounded-md border border-line bg-transparent py-2 pl-9 pr-20 text-xs text-fg outline-none transition focus:border-line-strong placeholder:text-fg-subtle"
+          placeholder="搜索成员标识、备注或订阅组..."
+          type="text"
+        />
+        <div v-if="searchQuery" class="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
+          <span class="pointer-events-none text-xs font-mono text-fg-muted">
+            {{ filteredItems.length }}/{{ items.length }}
+          </span>
+          <button
+            aria-label="清空搜索"
+            class="rounded p-0.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+            type="button"
+            @click="searchQuery = ''"
+          >
+            <X class="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-3 flex flex-wrap items-center gap-1.5">
+        <button
+          v-for="tab in statusFilterTabs"
+          :key="tab.id"
+          :class="
+            statusFilter === tab.id
+              ? 'border-line-strong bg-active text-fg font-medium'
+              : 'border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover'
+          "
+          class="h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer"
           type="button"
-          variant="primary"
-          @click="openCreateDialog"
+          @click="statusFilter = tab.id"
         >
-          <UserPlus class="h-3.5 w-3.5" />
-          <span>新建分发成员</span>
-        </Button>
-        <Button
-          v-else
-          data-testid="members-view-goto-profiles-btn"
-          size="sm"
-          type="button"
-          variant="primary"
-          @click="goToProfiles"
-        >
-          <span>去创建订阅组</span>
-          <ArrowRight class="h-3.5 w-3.5" />
-        </Button>
+          {{ tab.label }}
+        </button>
       </div>
     </div>
 
@@ -476,88 +528,80 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <!-- Search & Filter Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-2.5">
-      <div class="flex flex-wrap items-center gap-1.5">
-        <button
-          v-for="tab in statusFilterTabs"
-          :key="tab.id"
-          :class="
-            statusFilter === tab.id
-              ? 'border-line-strong bg-active text-fg font-medium'
-              : 'border-line bg-surface text-fg-muted hover:text-fg'
-          "
-          class="h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer"
-          type="button"
-          @click="statusFilter = tab.id"
-        >
-          {{ tab.label }}
-        </button>
-      </div>
-      <div class="relative w-full sm:w-64">
-        <Search class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-subtle" />
-        <input
-          v-model="searchQuery"
-          class="h-8 w-full pl-8 pr-3 rounded-md border border-line bg-surface text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-          placeholder="搜索成员标识、备注或订阅组..."
-          type="text"
-        />
-      </div>
-    </div>
-
     <!-- Loading / Empty / List -->
-    <div v-if="loading && items.length === 0" class="py-12 flex items-center justify-center gap-2 text-fg-muted">
-      <Loader2 class="h-4 w-4 animate-spin" />
-      <span>正在加载分发成员...</span>
+    <div
+      v-if="loading && items.length === 0"
+      class="rounded-md border border-line bg-surface card-shadow px-6 py-12 text-center text-xs text-fg-muted"
+    >
+      <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
+      <span>正在加载成员...</span>
     </div>
 
     <div
       v-else-if="filteredItems.length === 0"
-      class="py-12 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-surface card-shadow"
+      class="rounded-md border border-line bg-surface card-shadow py-2"
       data-testid="members-view-empty"
     >
-      <Users class="h-7 w-7 text-fg-subtle" />
-      <p class="text-sm font-medium text-fg">
-        {{
-          items.length === 0
-            ? profiles.length === 0
-              ? '请先创建一个订阅组'
-              : '暂无分发成员（当前为个人自用模式）'
-            : '没有符合筛选条件的成员'
-        }}
-      </p>
-      <p class="text-xs text-fg-muted max-w-md">
-        {{
-          items.length === 0
-            ? profiles.length === 0
-              ? '成员需要关联到至少一个订阅组后，才能获得订阅链接、自建节点密钥和流量配额。'
-              : '仅自己使用时无需创建成员；当需要向家人或团队分发独立订阅链接与流量配额时，可随时新建成员。'
-            : '请调整搜索关键词或状态筛选条件。'
-        }}
-      </p>
-      <div v-if="items.length === 0" class="pt-1">
-        <Button
-          v-if="profiles.length === 0"
-          data-testid="members-empty-create-profile-btn"
-          size="sm"
-          type="button"
-          variant="primary"
-          @click="goToProfiles"
+      <div aria-live="polite" class="flex flex-col items-center justify-center px-6 py-10 text-center" role="status">
+        <div
+          class="mb-5 flex h-10 w-10 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted"
         >
-          <span>创建订阅组</span>
-          <ArrowRight class="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          v-else
-          data-testid="members-empty-create-member-btn"
-          size="sm"
-          type="button"
-          variant="primary"
-          @click="openCreateDialog"
-        >
-          <UserPlus class="h-3.5 w-3.5" />
-          <span>新建分发成员</span>
-        </Button>
+          <Users aria-hidden="true" class="h-5 w-5" stroke-width="1.5" />
+        </div>
+        <div class="mb-6 max-w-sm space-y-1.5">
+          <h3 class="text-base font-semibold text-fg">
+            {{
+              items.length === 0
+                ? profiles.length === 0
+                  ? '请先创建一个订阅组'
+                  : '暂无成员'
+                : '没有符合筛选条件的成员'
+            }}
+          </h3>
+          <p class="text-xs leading-relaxed text-fg-muted">
+            {{
+              items.length === 0
+                ? profiles.length === 0
+                  ? '成员需要关联到至少一个订阅组后，才能获得订阅链接、自建节点密钥和流量配额。'
+                  : '订阅组默认即可生成自用链接；需要给他人分配独立链接、独立密码或流量限额时，再在这里添加成员。'
+                : '请调整搜索关键词或状态筛选条件。'
+            }}
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center justify-center gap-2.5">
+          <button
+            v-if="items.length > 0"
+            class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 py-2 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
+            type="button"
+            @click="
+              searchQuery = '';
+              statusFilter = 'all';
+            "
+          >
+            <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" />
+            <span>重置筛选</span>
+          </button>
+          <button
+            v-else-if="profiles.length === 0"
+            class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
+            data-testid="members-empty-create-profile-btn"
+            type="button"
+            @click="goToProfiles"
+          >
+            <span>创建订阅组</span>
+            <ArrowRight aria-hidden="true" class="h-3.5 w-3.5" />
+          </button>
+          <button
+            v-else
+            class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
+            data-testid="members-empty-create-member-btn"
+            type="button"
+            @click="openCreateDialog"
+          >
+            <UserPlus aria-hidden="true" class="h-3.5 w-3.5" stroke-width="2" />
+            <span>添加成员</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -645,7 +689,7 @@ onUnmounted(() => {
             </button>
             <ConfirmPopover
               confirm-text="彻底删除"
-              description="将级联解除所有订阅组绑定、吊销全部专属订阅链接，并立即从自建主机剔除凭据。"
+              description="将级联解除所有订阅组绑定、吊销全部专属订阅链接，并立即从各服务器剔除凭据。"
               title="彻底删除此成员？"
               @confirm="handleDelete(item)"
             >
@@ -767,7 +811,7 @@ onUnmounted(() => {
           data-testid="member-traffic-history-panel"
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-medium text-fg">跨主机 / 入站流量归因明细</span>
+            <span class="font-medium text-fg">按服务器 / 入站流量明细</span>
             <div class="inline-flex items-center gap-1">
               <button
                 v-for="win in [
@@ -799,12 +843,12 @@ onUnmounted(() => {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <!-- By Worker -->
               <div class="rounded border border-line bg-surface p-2.5 space-y-1.5">
-                <div class="text-[11px] font-medium text-fg-muted">按主机统计</div>
+                <div class="text-[11px] font-medium text-fg-muted">按服务器统计</div>
                 <div
                   v-if="historyCache[`${item.member.id}:${historyWindowHours}`].byWorker.length === 0"
                   class="text-[11px] text-fg-subtle py-2"
                 >
-                  该时间窗暂无主机流量记录
+                  该时间窗暂无服务器流量记录
                 </div>
                 <div
                   v-for="wkRow in historyCache[`${item.member.id}:${historyWindowHours}`].byWorker"
@@ -848,7 +892,7 @@ onUnmounted(() => {
     <Dialog :open="memberDialogOpen" @update:open="memberDialogOpen = $event">
       <DialogContent :aria-describedby="undefined" size="lg">
         <DialogHeader>
-          <DialogTitle>{{ editingMemberId ? '编辑分发成员' : '新建分发成员' }}</DialogTitle>
+          <DialogTitle>{{ editingMemberId ? '编辑成员' : '添加成员' }}</DialogTitle>
         </DialogHeader>
         <div class="px-5 py-4 space-y-3 text-xs">
           <div v-if="!editingMemberId" class="space-y-1">

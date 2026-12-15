@@ -77,7 +77,7 @@ async function handleResetOwnerCredentials() {
       password: generatePassword(24),
     });
     ownerUser.value = updated;
-    showToast('默认身份凭据已重置并同步下发至自建主机，请更新自用设备订阅。', 'success');
+    showToast('默认身份凭据已重置并同步下发至服务器，请更新自用设备订阅。', 'success');
   } catch (err) {
     showToast(err instanceof Error ? err.message : '重置默认身份凭据失败', 'error');
   } finally {
@@ -90,7 +90,7 @@ async function handleResetOwnerCredentials() {
   <SettingCard
     :icon="KeyRound"
     data-testid="owner-identity-card"
-    description="个人自用主订阅链接默认使用内置 Owner 身份连接自建主机，无需单独创建分发成员。"
+    description="订阅组默认生成的自用链接使用内置 Owner 身份连接服务器，无需额外添加成员。"
     title="默认身份（Owner）凭据管理"
   >
     <div class="space-y-3 text-xs">
@@ -116,7 +116,7 @@ async function handleResetOwnerCredentials() {
         </div>
 
         <div v-else-if="!ownerUser" class="text-fg-subtle py-2">
-          当前尚未初始化默认个人身份（接入自建主机或在订阅组开启自建节点后将自动创建）。
+          当前尚未初始化默认个人身份（接入服务器或在订阅组开启自建节点后将自动创建）。
         </div>
 
         <template v-else>
@@ -168,7 +168,7 @@ async function handleResetOwnerCredentials() {
 
             <ConfirmPopover
               confirm-text="确认重置"
-              description="重置后旧的 UUID 与密码将立即失效并同步到所有自建主机，您的所有个人设备需要重新更新一次订阅才能恢复连接。"
+              description="重置后旧的 UUID 与密码将立即失效并同步到所有服务器，您的所有自用设备需要重新更新一次订阅才能恢复连接。"
               title="重置默认身份（Owner）凭据？"
               @confirm="handleResetOwnerCredentials"
             >

@@ -224,7 +224,7 @@ describe('Batch 1 Agent modal regressions', () => {
     });
 
     await nextTick();
-    const saveBtn = wrapper.findAll('button').find((b) => b.text().includes('保存并同步主机'));
+    const saveBtn = wrapper.findAll('button').find((b) => b.text().includes('保存并同步服务器'));
     expect(saveBtn).toBeTruthy();
     await saveBtn.trigger('click');
     await flushPromises();

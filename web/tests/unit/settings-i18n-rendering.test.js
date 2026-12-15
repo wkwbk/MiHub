@@ -196,7 +196,7 @@ describe('settings page English translations', () => {
 
     await channels.get('[data-testid="notify-events-tab-agent"]').trigger('mousedown', { button: 0, ctrlKey: false });
     await flushPromises();
-    expect(channels.text()).toContain('Worker offline');
+    expect(channels.text()).toContain('Server offline');
     expectNoChineseOrKeys(channels.text());
 
     const tgBot = mount(TelegramBotCard, {

@@ -95,7 +95,7 @@ function syncTabToRoute(tab: SubscriptionHubTab, { clearSubQuery = false } = {})
 function redirectLegacySourceTabIfNeeded(rawTab: unknown): boolean {
   const target = resolveLegacySourceRedirect(rawTab);
   if (!target || !router || typeof router.replace !== 'function') return false;
-  const nextQuery = { ...(route?.query || {}), tab: target };
+  const nextQuery = { ...route?.query, tab: target };
   Promise.resolve(router.replace({ path: buildPanelPath('/sources'), query: nextQuery })).catch(() => {});
   return true;
 }

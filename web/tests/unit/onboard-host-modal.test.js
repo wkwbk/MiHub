@@ -32,7 +32,7 @@ describe('OnboardHostModal', () => {
 
     await wrapper.get('input[placeholder="可选，如 JP-Tokyo-01"]').setValue('HK-Edge-01');
     await wrapper.get('input[placeholder="如 JP / SG / US"]').setValue('HK');
-    await wrapper.get('input[placeholder="留空按主机名生成"]').setValue('hk-01');
+    await wrapper.get('input[placeholder="留空按服务器名生成"]').setValue('hk-01');
     await wrapper.get('input[placeholder="留空自动探测公网 IP"]').setValue('203.0.113.10');
     await wrapper.get('button[role="switch"]').trigger('click');
     await flushPromises();

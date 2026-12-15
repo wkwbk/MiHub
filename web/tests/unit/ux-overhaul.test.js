@@ -9,6 +9,7 @@ import { createI18n } from '@/i18n/index.js';
 import { buildPanelRoutes } from '@/router/index.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import ProfileModal from '@/components/modals/ProfileModal.vue';
+import SelfHostedSourceSelector from '@/components/modals/ProfileModal/SelfHostedSourceSelector.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import MembersView from '@/views/MembersView.vue';
 import NodeSourcesView from '@/views/NodeSourcesView.vue';
@@ -200,7 +201,7 @@ describe('UX Overhaul components & IA verification', () => {
     expect(wrapper.find('[data-testid="self-hosted-source-enable-switch"]').attributes('aria-checked')).toBe('true');
   });
 
-  it('NodeSourcesView renders airports/nodes tabs, top self-hosted status bar, and normalizes legacy ?tab=sources', async () => {
+  it('NodeSourcesView renders airports/nodes tabs cleanly without top self-hosted banner and normalizes legacy ?tab=sources', async () => {
     fetchAgentWorkersMock.mockResolvedValue({
       success: true,
       workers: [{ id: 'w1', name: 'SG-1', online: true }],
@@ -217,15 +218,27 @@ describe('UX Overhaul components & IA verification', () => {
 
     expect(wrapper.get('[data-testid="node-sources-tab-airports"]').attributes('data-state')).toBe('active');
     expect(wrapper.find('[data-testid="stub-airports"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="node-sources-self-hosted-bar"]').exists()).toBe(true);
-    expect(wrapper.get('[data-testid="node-sources-self-hosted-bar"]').text()).toContain('1/1 台主机在线');
-    expect(wrapper.get('[data-testid="node-sources-self-hosted-bar"]').text()).toContain('1 个启用入站');
+    expect(wrapper.find('[data-testid="node-sources-self-hosted-bar"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="node-sources-go-hosts"]').exists()).toBe(false);
     expect(replaceSpy).toHaveBeenCalled();
 
-    const pushSpy = vi.spyOn(router, 'push');
-    await wrapper.get('[data-testid="node-sources-go-hosts"]').trigger('click');
+    await wrapper.get('[data-testid="node-sources-tab-nodes"]').trigger('mousedown', { button: 0 });
+    await wrapper.get('[data-testid="node-sources-tab-nodes"]').trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
-    expect(pushSpy).toHaveBeenCalledWith('/panel/hosts');
+    expect(wrapper.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
+  });
+
+  it('NodeSourcesView omits self-hosted banner even when 0 servers connected', async () => {
+    fetchAgentWorkersMock.mockResolvedValue({ success: true, workers: [] });
+    fetchAgentInboundsMock.mockResolvedValue({ success: true, inbounds: [] });
+
+    const router = await createTestRouter('/panel/sources');
+    const wrapper = mountWithRouter(NodeSourcesView, router);
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="node-sources-self-hosted-bar"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('尚未接入服务器');
   });
 
   it('EmptyState renders high-contrast primary action CTA when primaryActionLabel is provided and falls back otherwise', async () => {
@@ -270,21 +283,186 @@ describe('UX Overhaul components & IA verification', () => {
     const dataStore = useDataStore(pinia);
     dataStore.overwriteProfiles([]);
 
-    // 1. No profiles yet -> empty CTA navigates/prompts creating a profile, unassigned pill hidden
+    // 1. No profiles yet -> header card + empty CTA prompts creating a profile, unassigned pill hidden
     const emptyProfilesWrapper = mountWithRouter(MembersView, router);
     await flushPromises();
 
+    const emptyHeader = emptyProfilesWrapper.get('[data-testid="members-header-card"]');
+    expect(emptyHeader.text()).toContain('成员管理');
+    expect(emptyHeader.find('input[placeholder*="搜索成员标识"]').exists()).toBe(true);
+    expect(emptyHeader.find('[data-testid="members-view-goto-profiles-btn"]').exists()).toBe(true);
+    expect(emptyProfilesWrapper.find('[data-testid="members-view-empty"]').exists()).toBe(true);
     expect(emptyProfilesWrapper.text()).not.toContain('未关联');
     expect(emptyProfilesWrapper.text()).toContain('去创建订阅组');
     emptyProfilesWrapper.unmount();
 
-    // 2. Profiles exist -> empty CTA offers creating a distribution member; unassigned pill still hidden when count=0
+    // 2. Profiles exist -> header card + empty CTA offers adding member without dual-mode/personal-mode jargon
     dataStore.overwriteProfiles([{ id: 'prof-1', name: '主力订阅', linkId: 'main', enabled: true }]);
     const withProfilesWrapper = mountWithRouter(MembersView, router);
     await flushPromises();
 
+    const headerCard = withProfilesWrapper.get('[data-testid="members-header-card"]');
+    expect(headerCard.text()).toContain('成员管理');
+    expect(headerCard.text()).toContain('全部 (0)');
+    expect(headerCard.find('input[placeholder*="搜索成员标识"]').exists()).toBe(true);
+    expect(headerCard.find('[data-testid="members-view-create-btn"]').exists()).toBe(true);
+    expect(withProfilesWrapper.find('[data-testid="members-view-empty"]').exists()).toBe(true);
     expect(withProfilesWrapper.text()).not.toContain('未关联');
-    expect(withProfilesWrapper.text()).toContain('新建分发成员');
+    expect(withProfilesWrapper.text()).not.toContain('个人自用模式');
+    expect(withProfilesWrapper.text()).not.toContain('分发成员');
+    expect(withProfilesWrapper.text()).toContain('暂无成员');
+    expect(withProfilesWrapper.text()).toContain('添加成员');
+  });
+
+  it('SelfHostedSourceSelector toggles between mode="all" and flat server checkboxes emitting mode="selector" + workerIds', async () => {
+    const wrapper = mount(SelfHostedSourceSelector, {
+      props: {
+        headless: true,
+        modelValue: { enabled: true, mode: 'all' },
+        workers: [
+          { id: 'wk-kr', name: '韩国 OCI', region: 'KR', group: 'Prod', online: true },
+          { id: 'wk-jp', name: '东京 Vultr', region: 'JP', group: 'Edge', online: false },
+        ],
+        inbounds: [
+          { id: 'ib-1', workerId: 'wk-kr', remark: 'KR-VLESS', protocol: 'vless', core: 'xray', port: 443, enabled: true },
+          { id: 'ib-2', workerId: 'wk-kr', remark: 'KR-HY2', protocol: 'hysteria2', core: 'sing-box', port: 8443, enabled: true },
+          { id: 'ib-3', workerId: 'wk-jp', remark: 'JP-Trojan', protocol: 'trojan', core: 'xray', port: 443, enabled: true },
+        ],
+      },
+      global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
+    });
+    mountedWrappers.push(wrapper);
+
+    // Starts in mode="all": flat worker list hidden, advanced collapsed
+    expect(wrapper.find('[data-testid="self-hosted-worker-list"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="self-hosted-advanced-panel"]').exists()).toBe(false);
+
+    // Uncheck "全部服务器" -> emits mode: 'selector'
+    await wrapper.get('[data-testid="self-hosted-all-servers-toggle"]').trigger('click');
+    await flushPromises();
+    const emitted1 = wrapper.emitted('update:modelValue')?.slice(-1)[0][0];
+    expect(emitted1.mode).toBe('selector');
+    expect(emitted1).not.toHaveProperty('workerRegions');
+
+    await wrapper.setProps({ modelValue: emitted1 });
+    await flushPromises();
+
+    // Flat server checklist renders with region and inbound counts
+    const workerList = wrapper.get('[data-testid="self-hosted-worker-list"]');
+    expect(workerList.text()).toContain('韩国 OCI');
+    expect(workerList.text()).toContain('2 个入站');
+    expect(workerList.text()).toContain('东京 Vultr');
+    expect(workerList.text()).toContain('1 个入站');
+
+    // Select specific server wk-kr -> emits mode: 'selector' & workerIds: ['wk-kr']
+    await wrapper.get('[data-testid="self-hosted-worker-checkbox-wk-kr"]').trigger('click');
+    await flushPromises();
+    const emitted2 = wrapper.emitted('update:modelValue')?.slice(-1)[0][0];
+    expect(emitted2.mode).toBe('selector');
+    expect(emitted2.workerIds).toEqual(['wk-kr']);
+
+    await wrapper.setProps({ modelValue: emitted2 });
+    await flushPromises();
+
+    // Re-check "全部服务器" -> emits mode: 'all'
+    await wrapper.get('[data-testid="self-hosted-all-servers-toggle"]').trigger('click');
+    await flushPromises();
+    const emitted3 = wrapper.emitted('update:modelValue')?.slice(-1)[0][0];
+    expect(emitted3.mode).toBe('all');
+    expect(emitted3.workerIds).toEqual([]);
+  });
+
+  it('SelfHostedSourceSelector auto-expands advanced panel when existing filter rules or manual mode are present', async () => {
+    const withFilters = mount(SelfHostedSourceSelector, {
+      props: {
+        headless: true,
+        modelValue: {
+          enabled: true,
+          mode: 'selector',
+          workerGroups: ['Prod'],
+          regions: ['JP'],
+        },
+        workers: [{ id: 'wk-1', name: 'JP-1', region: 'JP', group: 'Prod', online: true }],
+        inbounds: [{ id: 'ib-1', workerId: 'wk-1', remark: 'JP-VLESS', protocol: 'vless', core: 'xray', port: 443, enabled: true }],
+      },
+      global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
+    });
+    mountedWrappers.push(withFilters);
+
+    expect(withFilters.find('[data-testid="self-hosted-advanced-panel"]').exists()).toBe(true);
+    expect(withFilters.get('[data-testid="self-hosted-advanced-badge"]').text()).toContain('已配置 2 项');
+    withFilters.unmount();
+
+    const withManual = mount(SelfHostedSourceSelector, {
+      props: {
+        headless: true,
+        modelValue: {
+          enabled: true,
+          mode: 'manual',
+          inboundIds: ['ib-1'],
+        },
+        workers: [{ id: 'wk-1', name: 'JP-1', region: 'JP', online: true }],
+        inbounds: [{ id: 'ib-1', workerId: 'wk-1', remark: 'JP-VLESS', protocol: 'vless', core: 'xray', port: 443, enabled: true }],
+      },
+      global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
+    });
+    mountedWrappers.push(withManual);
+
+    expect(withManual.find('[data-testid="self-hosted-advanced-panel"]').exists()).toBe(true);
+    expect(withManual.find('[data-testid="self-hosted-manual-panel"]').exists()).toBe(true);
+    expect(withManual.find('[data-testid="self-hosted-manual-mode-banner"]').exists()).toBe(true);
+  });
+
+  it('ProfileModal preserves selfHostedSource mode="selector", workerIds, and regions on save', async () => {
+    const router = await createTestRouter('/panel/subscriptions');
+    const wrapper = mountWithRouter(ProfileModal, router, {
+      props: {
+        show: true,
+        isNew: false,
+        profile: {
+          id: 'prof-sel',
+          name: 'Selector Profile',
+          linkId: 'sel-prof',
+          enabled: true,
+          subscriptions: [],
+          manualNodes: [],
+          subProfiles: [],
+          selfHostedSource: {
+            enabled: true,
+            mode: 'selector',
+            workerIds: ['wk-1'],
+            regions: ['KR'],
+          },
+        },
+        allManualNodes: [],
+        allSubscriptions: [],
+        allProfiles: [],
+      },
+      stubs: {
+        Teleport: true,
+        TransformSchemeEditor: true,
+        OperatorChain: true,
+        DatePicker: true,
+        TagInput: true,
+        Draggable: true,
+        ConfirmPopover: {
+          template: '<div><slot name="trigger" :toggle="() => {}" /></div>',
+        },
+      },
+    });
+    await flushPromises();
+
+    await wrapper.get('[data-testid="profile-modal-confirm"]').trigger('click');
+    await flushPromises();
+
+    const saved = wrapper.emitted('save')?.[0]?.[0];
+    expect(saved?.selfHostedSource).toMatchObject({
+      enabled: true,
+      mode: 'selector',
+      workerIds: ['wk-1'],
+      regions: ['KR'],
+    });
+    expect(saved?.selfHostedSource).not.toHaveProperty('workerRegions');
   });
 
   it('DashboardView embeds LogsCenterView inside logs tab using logTab query without clobbering tab=logs', async () => {
@@ -305,6 +483,8 @@ describe('UX Overhaul components & IA verification', () => {
     await flushPromises();
 
     await wrapper.get('[data-testid="dashboard-tab-logs"]').trigger('mousedown', { button: 0 });
+    await wrapper.get('[data-testid="dashboard-tab-logs"]').trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
     await nextTick();
 
@@ -312,10 +492,21 @@ describe('UX Overhaul components & IA verification', () => {
     expect(router.currentRoute.value.query.tab).toBe('logs');
     expect(wrapper.find('[data-testid="stub-system-logs"]').exists()).toBe(true);
 
+    // Embedded sub-tab bar stays single-row horizontally scrollable with diagnostics button pinned on the right
+    const embeddedSubbar = wrapper.get('[data-testid="logs-embedded-subbar"]');
+    expect(embeddedSubbar.classes()).toContain('flex-nowrap');
+    const embeddedTablist = wrapper.get('[data-testid="logs-embedded-tablist"]');
+    expect(embeddedTablist.attributes('data-slot')).toBe('tabs-list');
+    expect(embeddedTablist.classes()).toContain('flex-nowrap');
+    expect(embeddedTablist.classes()).toContain('overflow-x-auto');
+    expect(embeddedSubbar.find('[data-testid="export-diagnostics-bundle-btn"]').exists()).toBe(true);
+
     // Switching embedded logs sub-tab uses ?logTab= and preserves ?tab=logs
     await wrapper.get('[data-testid="logs-tab-audit"]').trigger('mousedown', { button: 0 });
     await wrapper.get('[data-testid="logs-tab-audit"]').trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
+    await nextTick();
     expect(router.currentRoute.value.query.tab).toBe('logs');
     expect(router.currentRoute.value.query.logTab).toBe('audit');
     expect(wrapper.find('[data-testid="stub-audit-logs"]').exists()).toBe(true);

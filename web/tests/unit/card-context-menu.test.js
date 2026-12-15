@@ -183,7 +183,7 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     expect(offlineItems.find((i) => i.label === '重启 Xray')?.disabled).toBe(true);
     expect(offlineItems.find((i) => i.label === '升级维护')?.disabled).toBe(true);
     expect(offlineItems.find((i) => i.label === '立即重连')).toBeUndefined();
-    expect(offlineItems.find((i) => i.label === '编辑主机信息')).toBeDefined();
+    expect(offlineItems.find((i) => i.label === '编辑服务器信息')).toBeDefined();
     expect(offlineItems.find((i) => i.label === '绑定域名')).toBeDefined();
 
     // Online dial worker with sing-box
@@ -201,7 +201,7 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
       '立即重连',
       '编辑连接',
       '分组管理',
-      '移除主机',
+      '移除服务器',
     ]);
     expect(onlineItems[onlineItems.length - 1].destructive).toBe(true);
 

@@ -30,10 +30,6 @@ const SwitchStub = {
     '<input type="checkbox" :checked="Boolean(modelValue)" :disabled="disabled" @change="$emit(\'update:modelValue\', $event.target.checked)" />',
 };
 
-const MoreActionsMenuStub = {
-  template: '<div><slot name="menu" :close="() => {}" /></div>',
-};
-
 describe('Stage 3 Ops Monitoring & User Control Suite', () => {
   beforeEach(() => {
     requestMock.mockReset();

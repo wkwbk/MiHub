@@ -105,7 +105,7 @@ describe('Phase 4 Dual-Mode Progressive Frontend UI', () => {
 
     const wrapper = mount(SelfHostedSourceSelector, {
       props: {
-        modelValue: { enabled: true, mode: 'filter', tagMatchMode: 'any', skipOfflineWorkers: true },
+        modelValue: { enabled: true, mode: 'selector', tagMatchMode: 'any', skipOfflineWorkers: true },
         workers: [{ id: 'wk-1', name: 'Tokyo-1', group: 'JP', region: 'JP', tags: ['cn2', 'streaming'], online: true }],
         inbounds: [
           { id: 'ib-1', workerId: 'wk-1', remark: 'JP-VLESS', protocol: 'vless', core: 'xray', port: 443, tags: ['fast'], enabled: true },
@@ -120,10 +120,10 @@ describe('Phase 4 Dual-Mode Progressive Frontend UI', () => {
     expect(apiPostMock).toHaveBeenCalledWith(
       '/api/profiles/preview-self-hosted-source',
       expect.objectContaining({
-        selfHostedSource: expect.objectContaining({ enabled: true, mode: 'filter' }),
+        selfHostedSource: expect.objectContaining({ enabled: true, mode: 'selector' }),
       }),
     );
-    expect(wrapper.get('[data-testid="self-hosted-live-preview"]').text()).toContain('2 台主机');
+    expect(wrapper.get('[data-testid="self-hosted-live-preview"]').text()).toContain('2 台服务器');
     expect(wrapper.get('[data-testid="self-hosted-live-preview"]').text()).toContain('离线跳过 1 个入站');
 
     expect(wrapper.find('[data-testid="self-hosted-advanced-panel"]').exists()).toBe(false);

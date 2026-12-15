@@ -74,12 +74,12 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     return router;
   }
 
-  it('defines 5 canonical main nav items in order with Node Sources separated and Logs Center tucked under Dashboard', () => {
+  it('defines 5 canonical main nav items in order with External Nodes separated and Logs Center tucked under Dashboard', () => {
     expect(MAIN_NAV_DEFINITIONS.map((item) => item.name)).toEqual([
       '仪表盘',
-      '订阅分发',
-      '节点源',
-      '主机管理',
+      '订阅管理',
+      '外部节点',
+      '自建节点',
       '设置',
     ]);
     expect(MAIN_NAV_DEFINITIONS.map((item) => item.subPath)).toEqual([
@@ -91,7 +91,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     ]);
   });
 
-  it('renders 订阅组 / 分发成员 tabs in order, syncs active state via router.replace, and redirects legacy source/node tabs to /panel/sources', async () => {
+  it('renders 订阅组 / 成员 tabs in order, syncs active state via router.replace, and redirects legacy source/node tabs to /panel/sources', async () => {
     const router = await createTestRouter('/panel/subscriptions');
     const wrapper = mount(SubscriptionHubView, {
       global: {
@@ -102,7 +102,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     await flushPromises();
 
     const tabs = wrapper.findAll('[data-testid^="subscription-hub-tab-"]');
-    expect(tabs.map((tab) => tab.text().trim())).toEqual(['订阅组', '分发成员']);
+    expect(tabs.map((tab) => tab.text().trim())).toEqual(['订阅组', '成员']);
     expect(wrapper.get('[data-testid="subscription-hub-tab-profiles"]').attributes('data-state')).toBe('active');
     expect(wrapper.find('[data-testid="stub-my-subscriptions"]').exists()).toBe(true);
 
@@ -142,7 +142,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     expect(legacyNodesRouter.currentRoute.value.query.tab).toBe('nodes');
   });
 
-  it('renders 机场订阅 / 手动节点 tabs in NodeSourcesView and keeps nav highlight on 节点源', async () => {
+  it('renders 机场订阅 / 独立节点 tabs in NodeSourcesView and keeps nav highlight on 外部节点', async () => {
     const router = await createTestRouter('/panel/sources');
     const wrapper = mount(NodeSourcesView, {
       global: {
@@ -153,7 +153,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     await flushPromises();
 
     const tabs = wrapper.findAll('[data-testid^="node-sources-tab-"]');
-    expect(tabs.map((tab) => tab.text().trim())).toEqual(['机场订阅', '手动节点']);
+    expect(tabs.map((tab) => tab.text().trim())).toEqual(['机场订阅', '独立节点']);
     expect(wrapper.get('[data-testid="node-sources-tab-airports"]').attributes('data-state')).toBe('active');
     expect(wrapper.find('[data-testid="stub-subscription-groups"]').exists()).toBe(true);
 
@@ -166,7 +166,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     expect(wrapper.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
   });
 
-  it('keeps 订阅分发 / 节点源 nav items active on their workspace sub-tabs', async () => {
+  it('keeps 订阅管理 / 外部节点 nav items active on their workspace sub-tabs', async () => {
     const router = await createTestRouter('/panel/subscriptions?tab=profiles');
     const navBar = mount(NavBar, {
       props: { isLoggedIn: true },
@@ -189,18 +189,18 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
         .filter((a) => a.text().includes(label))
         .every((a) => a.classes().includes('bg-active') || a.classes().includes('nav-mobile-item-active'));
 
-    expect(isNavItemActive(navBar, '订阅分发')).toBe(true);
-    expect(isNavItemActive(desktopSidebar, '订阅分发')).toBe(true);
+    expect(isNavItemActive(navBar, '订阅管理')).toBe(true);
+    expect(isNavItemActive(desktopSidebar, '订阅管理')).toBe(true);
 
     await router.push('/panel/subscriptions?tab=members');
     await flushPromises();
-    expect(isNavItemActive(navBar, '订阅分发')).toBe(true);
-    expect(isNavItemActive(desktopSidebar, '订阅分发')).toBe(true);
+    expect(isNavItemActive(navBar, '订阅管理')).toBe(true);
+    expect(isNavItemActive(desktopSidebar, '订阅管理')).toBe(true);
 
     await router.push('/panel/sources?tab=nodes');
     await flushPromises();
-    expect(isNavItemActive(navBar, '节点源')).toBe(true);
-    expect(isNavItemActive(desktopSidebar, '节点源')).toBe(true);
+    expect(isNavItemActive(navBar, '外部节点')).toBe(true);
+    expect(isNavItemActive(desktopSidebar, '外部节点')).toBe(true);
   });
 
   it('configures hasWorkspaceSubnav on SubscriptionHub and NodeSources routes', () => {

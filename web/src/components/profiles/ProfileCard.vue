@@ -255,7 +255,7 @@ function handleCardContextMenu(event: MouseEvent): void {
         v-if="memberCount > 0"
         class="inline-flex h-5 items-center gap-1 shrink-0 rounded-md border border-indigo-500/35 bg-indigo-500/10 px-2 text-xs font-medium leading-none text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/15 transition-colors cursor-pointer"
         data-testid="profile-member-count-badge"
-        title="点击管理该订阅组的分发成员"
+        title="点击管理该订阅组的成员"
         type="button"
         @click.stop="emit('manage-shares')"
       >

@@ -1,22 +1,17 @@
 <script lang="ts" setup>
 import type { Component } from 'vue';
-import { computed, markRaw, onMounted, onUnmounted, ref, watch } from 'vue';
+import { markRaw, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ArrowRight, Boxes, Cpu, Server } from '@lucide/vue';
+import { Boxes, Server } from '@lucide/vue';
 import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
-import { Button } from '@/components/ui/button/index.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { bindElementRef } from '@/utils/template-ref.js';
 import { NODE_SOURCES_TABS, type NodeSourcesTab } from '@/constants/navigation.js';
 import { useI18n } from '@/i18n/index.js';
-import { useAgentStore } from '@/stores/useAgentStore.js';
-import { fetchAgentInbounds, fetchAgentWorkers } from '@/lib/agent-api.js';
-import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
 import SubscriptionGroupsView from '@/views/SubscriptionGroupsView.vue';
 import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
-import { buildPanelPath } from '@/utils/panel-path.js';
 import { prefetchLoader, scheduleIdlePrefetch, type PrefetchLoader } from '@/utils/prefetch.js';
 import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
 import { NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
@@ -50,7 +45,6 @@ function normalizeTab(raw: unknown): NodeSourcesTab {
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
-const agentStore = useAgentStore();
 
 function resolveInitialTab(): NodeSourcesTab {
   const queryTab = resolveNodeSourcesTab(route?.query?.tab);
@@ -69,30 +63,6 @@ const {
   canScrollRight: tabsCanScrollRight,
 } = useScrollableTabs(activeTab);
 const setTabsWrapperRef = bindElementRef(tabsWrapperRef);
-
-const totalWorkersCount = computed(() => (agentStore.workers || []).length);
-const onlineWorkersCount = computed(() => (agentStore.workers || []).filter((w) => w.online).length);
-const enabledInboundsCount = computed(() =>
-  (agentStore.inbounds || []).filter((ib) => ib && ib.enabled !== false).length,
-);
-
-async function ensureSelfHostedSummaryLoaded(): Promise<void> {
-  if (agentStore.hasLoaded) return;
-  try {
-    const [wkRes, ibRes] = await Promise.all([
-      Promise.resolve(fetchAgentWorkers<{ success?: boolean; workers?: WorkerInfo[] }>()).catch(() => null),
-      Promise.resolve(fetchAgentInbounds<{ success?: boolean; inbounds?: InboundSpec[] }>()).catch(() => null),
-    ]);
-    if (wkRes?.success && Array.isArray(wkRes.workers)) {
-      agentStore.workers = wkRes.workers;
-    }
-    if (ibRes?.success && Array.isArray(ibRes.inbounds)) {
-      agentStore.inbounds = ibRes.inbounds;
-    }
-  } catch {
-    // 主机管理不可用或未初始化时保持静默降级
-  }
-}
 
 function syncTabToRoute(tab: NodeSourcesTab, { clearSubQuery = false } = {}): void {
   if (!router || typeof router.replace !== 'function' || !route) return;
@@ -130,7 +100,6 @@ onMounted(() => {
   } else if (activeTab.value !== 'airports') {
     syncTabToRoute(activeTab.value);
   }
-  void ensureSelfHostedSummaryLoaded();
   cancelTabsPrefetch = scheduleIdlePrefetch([loadManualNodesView]);
 });
 
@@ -170,11 +139,6 @@ function handleTabChange(next: string | number): void {
   } else if (typeof window !== 'undefined' && window.scrollY > 120) {
     window.scrollTo?.({ top: 0, behavior: 'auto' });
   }
-}
-
-function goToHosts(): void {
-  if (!router) return;
-  void router.push(buildPanelPath('/hosts'));
 }
 </script>
 
@@ -220,40 +184,7 @@ function goToHosts(): void {
       </div>
     </WorkspaceTopBar>
 
-    <div class="app-page-container app-page-top space-y-4">
-      <div
-        class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface card-shadow px-4 py-3 text-xs"
-        data-testid="node-sources-self-hosted-bar"
-      >
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg">
-            <Cpu class="h-3.5 w-3.5" />
-          </div>
-          <div class="min-w-0">
-            <div v-if="totalWorkersCount > 0" class="flex flex-wrap items-center gap-1.5 text-fg">
-              <span class="font-medium">{{ t('nodeSources.selfHostedReadyTitle') }}</span>
-              <span class="text-fg-muted font-mono">
-                {{
-                  t('nodeSources.selfHostedReadyStats', {
-                    online: onlineWorkersCount,
-                    total: totalWorkersCount,
-                    inbounds: enabledInboundsCount,
-                  })
-                }}
-              </span>
-            </div>
-            <div v-else class="flex flex-wrap items-center gap-1.5 text-fg-muted">
-              <span class="font-medium text-fg">{{ t('nodeSources.selfHostedEmptyTitle') }}</span>
-              <span>{{ t('nodeSources.selfHostedEmptyDesc') }}</span>
-            </div>
-          </div>
-        </div>
-        <Button size="sm" type="button" variant="secondary" data-testid="node-sources-go-hosts" @click="goToHosts">
-          <span>{{ totalWorkersCount > 0 ? t('nodeSources.manageHosts') : t('nodeSources.connectHost') }}</span>
-          <ArrowRight class="h-3.5 w-3.5 shrink-0" />
-        </Button>
-      </div>
-
+    <div class="app-page-container app-page-top">
       <SubscriptionGroupsView v-if="activeTab === 'airports'" />
       <ManualNodesView v-else />
     </div>

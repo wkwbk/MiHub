@@ -40,10 +40,6 @@ const SelectItemStub = {
   template: '<div class="select-item-stub" :data-value="value"><slot /></div>',
 };
 
-const MoreActionsMenuStub = {
-  template: '<div class="more-actions-stub"><slot name="menu" :close="() => {}" /></div>',
-};
-
 describe('Batch 2 Pillar 1 Agent user profile binding & managed node protection', () => {
   beforeEach(() => {
     setActivePinia(createPinia());

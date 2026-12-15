@@ -163,7 +163,7 @@ describe('SettingHelpTip component & WebDAV decluttered layout', () => {
 
     expect(wrapper.find('.callout-warning').exists()).toBe(false);
     expect(wrapper.text()).toContain('同步备份系统设置');
-    expect(wrapper.text()).toContain('同步备份 Agent Hub 状态');
+    expect(wrapper.text()).toContain('同步备份自建节点状态');
     expect(wrapper.text()).not.toContain('安全提示：备份文件可能包含');
 
     const tipButtons = wrapper.findAll('button[aria-label="查看说明"]');
