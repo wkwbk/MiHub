@@ -28,11 +28,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.15)
-  const localChangelog = `✨ **MiHub v1.5.15：全站结构化日志统一、ACME 证书报错优化与日志中心可读性升级**
-- **全站日志收口为 10 个核心模块并打通 \`reqId\` 链路**：将后端全部业务与三端入口统一迁移至结构化 \`slog\`（\`http\` / \`auth\` / \`api\` / \`audit\` / \`cert\` / \`dns\` / \`worker\` / \`cron\` / \`backup\` / \`system\`），规范英文事件名与结构化属性，修复多行报错被拆碎为 \`INFO std\` 碎片与 \`errors=0\` 误判级别问题，并新增 URL \`user:pass@\` 凭据自动脱敏。
-- **ACME 证书签发错误单行解析与通配符冗余前置校验**：解析 Let's Encrypt RFC 7807 错误为清晰单行摘要并区分 4xx 客户端错误，在域名标准化阶段提前拦截“通配符与其一级子域名同时申请”的冗余组合，直接返回明确提示。
-- **日志中心交互与可读性升级**：同步精简为 10 个本地化模块筛选，将 \`op\` / \`err\` / \`reason\` 等排障字段前置展示并折叠冗长 UA，新增时间正序/倒序切换、展开区结构化属性网格及同 \`reqId\` 一键复制整条链路。`;
+  // 当前版本本地更新日志 (v1.6.0-rc.1)
+  const localChangelog = `🚀 **MiHub v1.6.0-rc.1：自建节点动态聚合架构、成员独立分发闭环与前端交互体验重构（预览版）**
+- **彻底解耦自建节点与独立节点库（告别 \`agent:*\` 同步）**：废除将自建入站写入手工节点表的旧机制，订阅组（Profile）支持平级动态聚合「自建节点、机场订阅、独立节点与嵌套订阅组」，并内置默认身份 \`usr_owner\` 实现个人自用零配置直出；启动时自动备份并幂等执行 \`MigrateDualModeV2\` 无损迁移历史数据与备份。
+- **成员独立分发与 Master↔Worker 授权闭环**：基于 \`profile_members\` 与 \`profile_shares\` 打通跨订阅组成员管理，为每位成员分配独立订阅链接、独立节点凭据、流量配额、到期时间与在线 IP 限制；通过授权矩阵 Diff 推送、统一 \`TelemetryKey\` 跨主机/入站流量归因及失效即时击穿缓存并踢下线，杜绝孤儿凭据；同步适配备份恢复、\`/api/ext/v1/*\` 开放接口与 Telegram Bot。
+- **信息架构、术语收口与「自建节点」选择器重做**：5 格导航统一为「仪表盘 / 订阅管理 / 外部节点 / 自建节点 / 设置」，全局术语收敛为「服务器」「独立节点」「成员」；订阅组弹窗重构为单层折叠卡片，自建节点默认支持直勾服务器与一键全选，高级条件筛选、按单个入站挑选与实时命中预览器（\`/api/profiles/preview-self-hosted-source\`）折叠收纳。
+- **多页面布局与移动端体验打磨**：移除外部节点顶部冗余提示条，对齐「订阅管理 → 成员」头部卡片与空状态视觉，仪表盘内嵌「运行日志」分类收敛为单行可横向滑动条并固定右侧诊断包导出按钮，修复空态主操作按钮与历史路由断链。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
