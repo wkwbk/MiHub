@@ -53,16 +53,16 @@ export const MAIN_NAV_DEFINITIONS: readonly MainNavDefinition[] = [
     icon: markRaw(Layers),
   },
   {
-    key: 'nav.nodeSources',
-    name: '外部节点',
-    subPath: '/sources',
-    icon: markRaw(Boxes),
-  },
-  {
     key: 'nav.agents',
     name: '自建节点',
     subPath: '/hosts',
     icon: markRaw(Cpu),
+  },
+  {
+    key: 'nav.nodeSources',
+    name: '外部节点',
+    subPath: '/sources',
+    icon: markRaw(Boxes),
   },
   {
     key: 'nav.settings',

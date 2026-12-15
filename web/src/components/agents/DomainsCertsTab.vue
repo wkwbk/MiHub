@@ -989,69 +989,72 @@ function handleTopRefresh() {
             />
             <span class="hidden sm:inline">{{ t('agents.modals.cloudflare.refreshCerts') }}</span>
           </button>
-
-          <button
-            v-if="activeTab === 'certs'"
-            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
-            data-testid="add-cert-btn"
-            type="button"
-            @click="openAddCertModal('auto')"
-          >
-            <Plus class="h-3.5 w-3.5" />
-            {{ t('agents.modals.cloudflare.addCertBtn') }}
-          </button>
         </div>
       </div>
 
       <template v-if="!(loadingInitial || !statusLoaded)">
         <!-- SUB-TAB TOOLBAR: TLS Certificates -->
         <div v-if="activeTab === 'certs'" class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-          <div class="relative w-full sm:w-64">
-            <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              v-model="searchQuery"
-              :placeholder="t('agents.modals.cloudflare.searchCertPlaceholder')"
-              class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-              type="text"
-            />
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 min-w-0 flex-1">
+            <div class="relative w-full sm:w-64 shrink-0">
+              <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                v-model="searchQuery"
+                :placeholder="t('agents.modals.cloudflare.searchCertPlaceholder')"
+                class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                type="text"
+              />
+            </div>
+
+            <div
+              v-if="unifiedCerts.length > 0"
+              class="flex items-center gap-1 overflow-x-auto no-scrollbar"
+              data-testid="cert-source-filters"
+            >
+              <button
+                v-for="item in [
+                  { key: 'all' as const, label: t('agents.modals.cloudflare.filterAll'), count: certFilterCounts.all },
+                  { key: 'dns' as const, label: t('agents.modals.cloudflare.methodDns'), count: certFilterCounts.dns },
+                  {
+                    key: 'custom' as const,
+                    label: t('agents.modals.cloudflare.methodCustom'),
+                    count: certFilterCounts.custom,
+                  },
+                  ...(certFilterCounts.worker > 0
+                    ? [
+                        {
+                          key: 'worker' as const,
+                          label: t('agents.modals.cloudflare.methodWorkerLocal'),
+                          count: certFilterCounts.worker,
+                        },
+                      ]
+                    : []),
+                ]"
+                :key="item.key"
+                :class="
+                  certFilter === item.key
+                    ? 'border-line-strong bg-active text-fg font-semibold'
+                    : 'border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover'
+                "
+                class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap rounded-md border text-[11px] transition-colors cursor-pointer"
+                type="button"
+                @click="certFilter = item.key"
+              >
+                <span>{{ item.label }}</span>
+                <span class="font-mono text-fg-subtle">{{ item.count }}</span>
+              </button>
+            </div>
           </div>
 
-          <div
-            v-if="unifiedCerts.length > 0"
-            class="flex items-center gap-1 overflow-x-auto no-scrollbar"
-            data-testid="cert-source-filters"
-          >
+          <div class="flex items-center justify-end gap-2 shrink-0">
             <button
-              v-for="item in [
-                { key: 'all' as const, label: t('agents.modals.cloudflare.filterAll'), count: certFilterCounts.all },
-                { key: 'dns' as const, label: t('agents.modals.cloudflare.methodDns'), count: certFilterCounts.dns },
-                {
-                  key: 'custom' as const,
-                  label: t('agents.modals.cloudflare.methodCustom'),
-                  count: certFilterCounts.custom,
-                },
-                ...(certFilterCounts.worker > 0
-                  ? [
-                      {
-                        key: 'worker' as const,
-                        label: t('agents.modals.cloudflare.methodWorkerLocal'),
-                        count: certFilterCounts.worker,
-                      },
-                    ]
-                  : []),
-              ]"
-              :key="item.key"
-              :class="
-                certFilter === item.key
-                  ? 'border-line-strong bg-active text-fg font-semibold'
-                  : 'border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover'
-              "
-              class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap rounded-md border text-[11px] transition-colors cursor-pointer"
+              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
+              data-testid="add-cert-btn"
               type="button"
-              @click="certFilter = item.key"
+              @click="openAddCertModal('auto')"
             >
-              <span>{{ item.label }}</span>
-              <span class="font-mono text-fg-subtle">{{ item.count }}</span>
+              <Plus class="h-3.5 w-3.5" />
+              {{ t('agents.modals.cloudflare.addCertBtn') }}
             </button>
           </div>
         </div>

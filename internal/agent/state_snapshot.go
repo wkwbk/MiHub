@@ -246,7 +246,7 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	if imported.RevokedWorkers == nil {
 		imported.RevokedWorkers = make(map[string]int64)
 	}
-	imported.WorkerGroups = normalizeWorkerGroups(imported.WorkerGroups)
+	imported.WorkerTags = protocol.NormalizeTags(imported.WorkerTags)
 	s.state = imported
 	s.ensureDefaultDNSProviderLocked()
 	for _, ib := range s.state.Inbounds {

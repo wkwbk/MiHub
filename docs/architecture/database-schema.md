@@ -146,7 +146,7 @@ MiHub 采用纯 Go 驱动 **`modernc.org/sqlite`** 操作本地单库 **`<data-d
 | `agent_worker_state` | 下发给各个 Worker 的最新编译配置快照与 `config_version` |
 | `agent_managed_certs` | ACME DNS-01 / 自定义集中托管 TLS 证书元数据（含 `0007`/`0009` 扩展列 `san_domains_json`、`auto_renew`、`last_error`、`dns_provider_id`、`auto_sync_new_workers`） |
 | `agent_dns_providers` | 多 DNS 服务商凭据表（`0008_dns_providers.sql`：支持 Cloudflare、阿里云 DNS、DNSPod 与默认凭据标记） |
-| `agent_kv_config` | Agent 子系统配置键值（`observatory`、`cloudflare`、`notify`、`worker_groups`、`pending_cert_sync`） |
+| `agent_kv_config` | Agent 子系统配置键值（`observatory`、`cloudflare`、`notify`、`worker_tags`、`pending_cert_sync`） |
 | `agent_traffic_history` | 按小时聚合的 Worker 上下行流量历史 |
 | `agent_netdiag_history` | Worker 网络质量与回程探测历史记录 |
 

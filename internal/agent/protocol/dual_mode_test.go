@@ -29,7 +29,7 @@ func TestEffectiveTelemetryKeyAndAuthModeHelpers(t *testing.T) {
 }
 
 func TestNormalizeTagsAndProfileSelfHostedSource(t *testing.T) {
-	tags := NormalizeTags([]string{" JP ", "jp", "Home", "", "  ", "Home"})
+	tags := NormalizeTags([]string{" JP ", "jp", "Home", "", "  ", "__untagged__", "__UNTAGGED__", "Home"})
 	if !slices.Equal(tags, []string{"JP", "Home"}) {
 		t.Fatalf("NormalizeTags unexpected: %+v", tags)
 	}

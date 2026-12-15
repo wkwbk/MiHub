@@ -11,7 +11,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
-func TestWorkerGroupsAPIAndPersistence(t *testing.T) {
+func TestWorkerTagsAPIAndPersistence(t *testing.T) {
 	dir := t.TempDir()
 	srv, err := NewMasterServer("test-token", "", dir)
 	if err != nil {
@@ -31,33 +31,33 @@ func TestWorkerGroupsAPIAndPersistence(t *testing.T) {
 	mux := http.NewServeMux()
 	srv.registerPanelHandlers(mux, nil)
 
-	// 1. PUT /api/v1/worker-groups creates/orders groups and assigns workers.
+	// 1. PUT /api/v1/worker-tags creates/orders tags and assigns multi-tag arrays to workers.
 	putBody, _ := json.Marshal(map[string]any{
-		"groups": []string{"  Relay ", "Exit", "Relay", ""},
-		"assignments": map[string]string{
-			"w-1": "Relay",
-			"w-2": "Exit",
-			"w-3": "NonExistent",
+		"tags": []string{"  Relay ", "Exit", "relay", "__untagged__", ""},
+		"assignments": map[string][]string{
+			"w-1": {"Relay", "Exit"},
+			"w-2": {"exit"},
+			"w-3": {"NonExistent"},
 		},
 	})
 	putRec := httptest.NewRecorder()
-	mux.ServeHTTP(putRec, httptest.NewRequest(http.MethodPut, "/api/v1/worker-groups", bytes.NewReader(putBody)))
+	mux.ServeHTTP(putRec, httptest.NewRequest(http.MethodPut, "/api/v1/worker-tags", bytes.NewReader(putBody)))
 	if putRec.Code != http.StatusOK {
-		t.Fatalf("PUT /api/v1/worker-groups: %d %s", putRec.Code, putRec.Body.String())
+		t.Fatalf("PUT /api/v1/worker-tags: %d %s", putRec.Code, putRec.Body.String())
 	}
 	var putResp struct {
 		Success bool                  `json:"success"`
-		Groups  []string              `json:"groups"`
+		Tags    []string              `json:"tags"`
 		Workers []protocol.WorkerInfo `json:"workers"`
 	}
 	if err := json.Unmarshal(putRec.Body.Bytes(), &putResp); err != nil {
 		t.Fatalf("unmarshal PUT response: %v", err)
 	}
-	if !slices.Equal(putResp.Groups, []string{"Relay", "Exit"}) {
-		t.Fatalf("expected groups [Relay Exit], got %v", putResp.Groups)
+	if !slices.Equal(putResp.Tags, []string{"Relay", "Exit"}) {
+		t.Fatalf("expected tags [Relay Exit], got %v", putResp.Tags)
 	}
 
-	// 2. GET /api/v1/workers returns both workers and groups.
+	// 2. GET /api/v1/workers returns both workers and tags catalog.
 	getRec := httptest.NewRecorder()
 	mux.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, "/api/v1/workers", nil))
 	if getRec.Code != http.StatusOK {
@@ -65,39 +65,41 @@ func TestWorkerGroupsAPIAndPersistence(t *testing.T) {
 	}
 	var workersResp struct {
 		Success bool                  `json:"success"`
-		Groups  []string              `json:"groups"`
+		Tags    []string              `json:"tags"`
 		Workers []protocol.WorkerInfo `json:"workers"`
 	}
 	if err := json.Unmarshal(getRec.Body.Bytes(), &workersResp); err != nil {
 		t.Fatalf("unmarshal GET /api/v1/workers: %v", err)
 	}
-	if !slices.Equal(workersResp.Groups, []string{"Relay", "Exit"}) {
-		t.Fatalf("expected GET /api/v1/workers groups [Relay Exit], got %v", workersResp.Groups)
+	if !slices.Equal(workersResp.Tags, []string{"Relay", "Exit"}) {
+		t.Fatalf("expected GET /api/v1/workers tags [Relay Exit], got %v", workersResp.Tags)
 	}
 	byID := make(map[string]protocol.WorkerInfo, len(workersResp.Workers))
 	for _, wk := range workersResp.Workers {
 		byID[wk.ID] = wk
 	}
-	if byID["w-1"].Group != "Relay" || byID["w-2"].Group != "Exit" || byID["w-3"].Group != "" {
-		t.Fatalf("unexpected worker group assignments: %+v", byID)
+	if !slices.Equal(byID["w-1"].Tags, []string{"Relay", "Exit"}) ||
+		!slices.Equal(byID["w-2"].Tags, []string{"Exit"}) ||
+		len(byID["w-3"].Tags) != 0 {
+		t.Fatalf("unexpected worker tag assignments: %+v", byID)
 	}
 
-	// 3. PUT /api/v1/workers/{id} updates group and registers new group if missing.
-	updBody := []byte(`{"group":"Backup"}`)
+	// 3. PUT /api/v1/workers/{id} updates tags and registers new tags if missing.
+	updBody := []byte(`{"tags":["Backup","Exit"]}`)
 	updRec := httptest.NewRecorder()
 	mux.ServeHTTP(updRec, httptest.NewRequest(http.MethodPut, "/api/v1/workers/w-3", bytes.NewReader(updBody)))
 	if updRec.Code != http.StatusOK {
 		t.Fatalf("PUT /api/v1/workers/w-3: %d %s", updRec.Code, updRec.Body.String())
 	}
 
-	// 4. Reorder and delete group clears removed group from workers.
-	delGroupBody, _ := json.Marshal(map[string]any{
-		"groups": []string{"Exit", "Backup"},
+	// 4. Reorder and delete tag prunes removed tag from workers while preserving remaining tags.
+	delTagBody, _ := json.Marshal(map[string]any{
+		"tags": []string{"Exit", "Backup"},
 	})
 	delRec := httptest.NewRecorder()
-	mux.ServeHTTP(delRec, httptest.NewRequest(http.MethodPut, "/api/v1/worker-groups", bytes.NewReader(delGroupBody)))
+	mux.ServeHTTP(delRec, httptest.NewRequest(http.MethodPut, "/api/v1/worker-tags", bytes.NewReader(delTagBody)))
 	if delRec.Code != http.StatusOK {
-		t.Fatalf("PUT /api/v1/worker-groups reorder/delete: %d %s", delRec.Code, delRec.Body.String())
+		t.Fatalf("PUT /api/v1/worker-tags reorder/delete: %d %s", delRec.Code, delRec.Body.String())
 	}
 
 	_ = srv.Close()
@@ -109,16 +111,18 @@ func TestWorkerGroupsAPIAndPersistence(t *testing.T) {
 	}
 	defer srv2.Close()
 
-	groupsAfter := srv2.snapshotWorkerGroups()
-	if !slices.Equal(groupsAfter, []string{"Exit", "Backup"}) {
-		t.Fatalf("expected persisted groups [Exit Backup], got %v", groupsAfter)
+	tagsAfter := srv2.snapshotWorkerTags()
+	if !slices.Equal(tagsAfter, []string{"Exit", "Backup"}) {
+		t.Fatalf("expected persisted tags [Exit Backup], got %v", tagsAfter)
 	}
 	srv2.mu.RLock()
-	w1Group := srv2.state.Workers["w-1"].Group
-	w2Group := srv2.state.Workers["w-2"].Group
-	w3Group := srv2.state.Workers["w-3"].Group
+	w1Tags := slices.Clone(srv2.state.Workers["w-1"].Tags)
+	w2Tags := slices.Clone(srv2.state.Workers["w-2"].Tags)
+	w3Tags := slices.Clone(srv2.state.Workers["w-3"].Tags)
 	srv2.mu.RUnlock()
-	if w1Group != "" || w2Group != "Exit" || w3Group != "Backup" {
-		t.Fatalf("unexpected persisted worker groups: w1=%q w2=%q w3=%q", w1Group, w2Group, w3Group)
+	if !slices.Equal(w1Tags, []string{"Exit"}) ||
+		!slices.Equal(w2Tags, []string{"Exit"}) ||
+		!slices.Equal(w3Tags, []string{"Backup", "Exit"}) {
+		t.Fatalf("unexpected persisted worker tags: w1=%v w2=%v w3=%v", w1Tags, w2Tags, w3Tags)
 	}
 }

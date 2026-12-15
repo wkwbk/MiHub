@@ -33,6 +33,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
 import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import HostSidebar from '@/components/agents/HostSidebar.vue';
 import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
@@ -76,7 +77,7 @@ const loadBalancerEditorModal = () => import('@/components/agents/modals/Balance
 const loadCoreManagerModal = () => import('@/components/agents/modals/CoreManagerModal.vue');
 const loadDiagnosticsModal = () => import('@/components/agents/modals/DiagnosticsModal.vue');
 const loadOnboardHostModal = () => import('@/components/agents/modals/OnboardHostModal.vue');
-const loadHostGroupsModal = () => import('@/components/agents/modals/HostGroupsModal.vue');
+const loadHostTagsModal = () => import('@/components/agents/modals/HostTagsModal.vue');
 const loadWorkerLogsModal = () => import('@/components/agents/modals/WorkerLogsModal.vue');
 const loadMasterOpsModals = () => import('@/components/agents/modals/MasterOpsModals.vue');
 const loadDomainsCertsTab = () => import('@/components/agents/DomainsCertsTab.vue');
@@ -97,7 +98,7 @@ const BalancerEditorModal = defineAsyncComponent(loadBalancerEditorModal);
 const CoreManagerModal = defineAsyncComponent(loadCoreManagerModal);
 const DiagnosticsModal = defineAsyncComponent(loadDiagnosticsModal);
 const OnboardHostModal = defineAsyncComponent(loadOnboardHostModal);
-const HostGroupsModal = defineAsyncComponent(loadHostGroupsModal);
+const HostTagsModal = defineAsyncComponent(loadHostTagsModal);
 const WorkerLogsModal = defineAsyncComponent(loadWorkerLogsModal);
 const MasterOpsModals = defineAsyncComponent(loadMasterOpsModals);
 const DeleteWorkerModal = defineAsyncComponent(loadDeleteWorkerModal);
@@ -119,7 +120,7 @@ const {
   secondaryLoaded,
   health,
   workers,
-  workerGroups,
+  workerTags,
   selectedWorkerId,
   hostDetailOpen,
   activeMainTab,
@@ -205,7 +206,7 @@ const coreManagerModalOpen = ref(false);
 const diagnosticsModalOpen = ref(false);
 const onboardModalOpen = ref(false);
 const editingDialWorker = ref<WorkerInfo | null>(null);
-const hostGroupsModalOpen = ref(false);
+const hostTagsModalOpen = ref(false);
 const inboundModalOpen = ref(false);
 const editingInbound = ref<InboundSpec | null>(null);
 const cloningInbound = ref<InboundSpec | null>(null);
@@ -270,7 +271,7 @@ const lazyModals = useLazyModals({
   coreManager: coreManagerModalOpen,
   diagnostics: diagnosticsModalOpen,
   onboard: onboardModalOpen,
-  hostGroups: hostGroupsModalOpen,
+  hostTags: hostTagsModalOpen,
   workerLogs: () => logsModalOpen.value || upgradeModalOpen.value,
   netdiag: netdiagModalOpen,
   configPreview: configPreviewModalOpen,
@@ -290,7 +291,7 @@ const anyModalOpen = computed(
     coreManagerModalOpen.value ||
     diagnosticsModalOpen.value ||
     onboardModalOpen.value ||
-    hostGroupsModalOpen.value ||
+    hostTagsModalOpen.value ||
     inboundModalOpen.value ||
     templateModalOpen.value ||
     hostOverrideModalOpen.value ||
@@ -414,7 +415,7 @@ const {
   refreshDomainsTab: () => domainsTabRef.value?.refresh(),
   health,
   workers,
-  workerGroups,
+  workerTags,
   inbounds,
   users,
   hostOverrides,
@@ -856,6 +857,7 @@ onUnmounted(() => {
                     aria-hidden="true"
                     class="h-3 w-3 text-fg-muted shrink-0"
                   />
+                  <CountryFlag :code="selectedWorker.region" />
                   <span :class="selectedWorker.online ? '' : 'text-fg-muted'" class="truncate max-w-35 sm:max-w-60">{{
                     selectedWorker.name
                   }}</span>
@@ -882,13 +884,8 @@ onUnmounted(() => {
                       aria-hidden="true"
                       class="h-3 w-3 text-fg-muted shrink-0"
                     />
+                    <CountryFlag :code="wk.region" />
                     <span :class="wk.online ? '' : 'text-fg-muted'" class="truncate">{{ wk.name }}</span>
-                    <span
-                      v-if="wk.region"
-                      class="shrink-0 rounded bg-hover px-1 py-0.5 text-[10px] font-mono text-fg-muted uppercase"
-                    >
-                      {{ wk.region }}
-                    </span>
                   </span>
                   <Check v-if="wk.id === selectedWorker.id" class="h-3.5 w-3.5 shrink-0 text-fg" />
                 </DropdownMenuItem>
@@ -910,6 +907,7 @@ onUnmounted(() => {
                 aria-hidden="true"
                 class="h-3 w-3 text-fg-muted shrink-0"
               />
+              <CountryFlag :code="selectedWorker.region" />
               <span :class="selectedWorker.online ? '' : 'text-fg-muted'" class="truncate max-w-40 sm:max-w-65">{{
                 selectedWorker.name
               }}</span>
@@ -1145,13 +1143,13 @@ onUnmounted(() => {
         <HostSidebar
           v-show="!hostDetailOpen"
           :command-busy-worker="commandBusyWorker"
-          :groups="workerGroups"
           :hide-ip="hidePublicIp"
           :loading="!initialLoaded"
           :selected-worker-id="selectedWorker?.id || ''"
+          :tags="workerTags"
           :workers="workers"
           @delete="openDeleteWorkerModal"
-          @manage-groups="hostGroupsModalOpen = true"
+          @manage-tags="hostTagsModalOpen = true"
           @logs="
             (wk) => {
               logsModalWorker = wk;
@@ -1441,9 +1439,9 @@ onUnmounted(() => {
       :editing-worker="editingDialWorker"
       :endpoint="endpoint"
       :github-proxy="githubProxy"
-      :groups="workerGroups"
       :has-token="hasToken"
       :stream-status="streamStatus"
+      :tags="workerTags"
       :temp-token="workerToken"
       :workers="workers"
       @flash="setFlash"
@@ -1455,15 +1453,15 @@ onUnmounted(() => {
         }
       "
     />
-    <HostGroupsModal
-      v-if="lazyModals.hostGroups"
-      v-model:show="hostGroupsModalOpen"
-      :groups="workerGroups"
+    <HostTagsModal
+      v-if="lazyModals.hostTags"
+      v-model:show="hostTagsModalOpen"
+      :tags="workerTags"
       :workers="workers"
       @flash="setFlash"
       @saved="
         (payload) => {
-          workerGroups = payload.groups;
+          workerTags = payload.tags;
           workers = payload.workers;
           agentStore.syncSelectedWorker(workers);
         }

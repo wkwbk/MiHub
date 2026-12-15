@@ -66,7 +66,7 @@ func NormalizeTags(raw []string) []string {
 	out := make([]string, 0, len(raw))
 	for _, item := range raw {
 		t := strings.TrimSpace(item)
-		if t == "" {
+		if t == "" || strings.EqualFold(t, "__untagged__") {
 			continue
 		}
 		key := strings.ToLower(t)
@@ -113,7 +113,7 @@ func normalizeTrimmedIDs(raw []string) []string {
 	out := make([]string, 0, len(raw))
 	for _, item := range raw {
 		t := strings.TrimSpace(item)
-		if t == "" {
+		if t == "" || strings.EqualFold(t, "__untagged__") {
 			continue
 		}
 		if _, dup := seen[t]; dup {
@@ -170,7 +170,6 @@ func (s ProfileSelfHostedSource) Normalized() (ProfileSelfHostedSource, error) {
 	}
 
 	out.WorkerIDs = normalizeTrimmedIDs(out.WorkerIDs)
-	out.WorkerGroups = NormalizeTags(out.WorkerGroups)
 	out.Regions = NormalizeTags(out.Regions)
 	out.WorkerTags = NormalizeTags(out.WorkerTags)
 	out.Protocols = normalizeLowerTokens(out.Protocols)

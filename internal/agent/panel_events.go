@@ -129,7 +129,7 @@ func (b *panelBroker) publish(mask uint32) {
 func (b *panelBroker) buildPayloadCached(
 	resourcesChanged bool,
 	includeTraffic bool,
-	snapshotFn func() (workers []protocol.WorkerInfo, groups []string, onlineCount, totalCount int),
+	snapshotFn func() (workers []protocol.WorkerInfo, workerTags []string, onlineCount, totalCount int),
 	trafficFn func() (map[string]panelTrafficCounter, map[string]panelTrafficCounter),
 ) ([]byte, error) {
 	slot := 0
@@ -148,7 +148,7 @@ func (b *panelBroker) buildPayloadCached(
 	}
 	b.mu.Unlock()
 
-	workersList, workerGroups, onlineCount, totalCount := snapshotFn()
+	workersList, workerTags, onlineCount, totalCount := snapshotFn()
 	var inboundTraffic, userTraffic map[string]panelTrafficCounter
 	if includeTraffic && trafficFn != nil {
 		inboundTraffic, userTraffic = trafficFn()
@@ -160,7 +160,7 @@ func (b *panelBroker) buildPayloadCached(
 	raw, err := json.Marshal(panelEventPayload{
 		Seq:              seq,
 		Workers:          workersList,
-		WorkerGroups:     workerGroups,
+		WorkerTags:       workerTags,
 		WorkersOnline:    onlineCount,
 		WorkersTotal:     totalCount,
 		InboundTraffic:   inboundTraffic,
@@ -205,7 +205,7 @@ type panelTrafficCounter struct {
 type panelEventPayload struct {
 	Seq              uint64                         `json:"seq"`
 	Workers          []protocol.WorkerInfo          `json:"workers"`
-	WorkerGroups     []string                       `json:"workerGroups,omitempty"`
+	WorkerTags       []string                       `json:"workerTags,omitempty"`
 	WorkersOnline    int                            `json:"workersOnline"`
 	WorkersTotal     int                            `json:"workersTotal"`
 	InboundTraffic   map[string]panelTrafficCounter `json:"inboundTraffic,omitempty"`
@@ -282,8 +282,8 @@ func (s *MasterServer) buildTrafficSnapshot() (map[string]panelTrafficCounter, m
 func (s *MasterServer) buildPanelEventPayloadCached(resourcesChanged bool, includeTraffic bool) ([]byte, error) {
 	return s.panel.buildPayloadCached(resourcesChanged, includeTraffic, func() ([]protocol.WorkerInfo, []string, int, int) {
 		workersList, onlineCount, totalCount := s.buildWorkersSnapshot()
-		workerGroups := s.snapshotWorkerGroups()
-		return workersList, workerGroups, onlineCount, totalCount
+		workerTags := s.snapshotWorkerTags()
+		return workersList, workerTags, onlineCount, totalCount
 	}, s.buildTrafficSnapshot)
 }
 

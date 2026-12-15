@@ -51,7 +51,6 @@ type PreviewMatchedWorker struct {
 	ID               string   `json:"id"`
 	Name             string   `json:"name"`
 	Region           string   `json:"region,omitempty"`
-	Group            string   `json:"group,omitempty"`
 	Tags             []string `json:"tags,omitempty"`
 	Online           bool     `json:"online"`
 	InboundCount     int      `json:"inboundCount"`
@@ -181,9 +180,6 @@ func MatchInboundBySource(
 		return containsStringExact(src.InboundIDs, ib.ID)
 	case protocol.SelfHostedModeSelector:
 		if len(src.WorkerIDs) > 0 && !containsStringExact(src.WorkerIDs, wk.ID) {
-			return false
-		}
-		if len(src.WorkerGroups) > 0 && !containsStringFold(src.WorkerGroups, wk.Group) {
 			return false
 		}
 		if len(src.Regions) > 0 && !containsStringFold(src.Regions, wk.Region) {
@@ -532,7 +528,6 @@ func (s *MasterServer) PreviewSelfHostedSource(rawSrc protocol.ProfileSelfHosted
 				ID:               snap.worker.ID,
 				Name:             snap.worker.Name,
 				Region:           snap.worker.Region,
-				Group:            snap.worker.Group,
 				Tags:             append([]string(nil), snap.worker.Tags...),
 				Online:           snap.online,
 				SkippedByOffline: skipped,

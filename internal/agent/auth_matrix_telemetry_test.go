@@ -25,10 +25,10 @@ func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
 	ctx := context.Background()
 	srv.mu.Lock()
 	srv.state.Workers["wk-jp"] = &protocol.WorkerInfo{
-		ID: "wk-jp", Name: "Tokyo", Region: "JP", Group: "Asia", Tags: []string{"JP"}, PublicHost: "jp.example.com",
+		ID: "wk-jp", Name: "Tokyo", Region: "JP", Tags: []string{"JP"}, PublicHost: "jp.example.com",
 	}
 	srv.state.Workers["wk-us"] = &protocol.WorkerInfo{
-		ID: "wk-us", Name: "LA", Region: "US", Group: "America", Tags: []string{"US"}, PublicHost: "us.example.com",
+		ID: "wk-us", Name: "LA", Region: "US", Tags: []string{"US"}, PublicHost: "us.example.com",
 	}
 	srv.state.Inbounds["ib-jp"] = &protocol.InboundSpec{
 		ID: "ib-jp", WorkerID: "wk-jp", Core: "xray", Protocol: "vless", Tag: "vless-443",

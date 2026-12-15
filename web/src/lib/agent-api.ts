@@ -78,7 +78,7 @@ export function fetchAgentCoreCapabilities<T = CoreCatalogResponse>(signal?: Abo
 }
 
 // Workers
-export function fetchAgentWorkers<T = AgentSuccessResponse & { workers?: WorkerInfo[]; groups?: string[] }>(
+export function fetchAgentWorkers<T = AgentSuccessResponse & { workers?: WorkerInfo[]; tags?: string[] }>(
   signal?: AbortSignal,
 ): Promise<T> {
   return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_WORKERS, signal);
@@ -95,11 +95,11 @@ export function updateAgentWorker<T = AgentSuccessResponse & { worker?: WorkerIn
   return putJSON<T>(AGENT_PATHS.worker(id), payload);
 }
 
-export function saveAgentWorkerGroups<T = AgentSuccessResponse & { groups?: string[] }>(payload: {
-  groups: string[];
-  assignments?: Record<string, string>;
+export function saveAgentWorkerTags<T = AgentSuccessResponse & { tags?: string[]; workers?: WorkerInfo[] }>(payload: {
+  tags: string[];
+  assignments?: Record<string, string[]>;
 }): Promise<T> {
-  return putJSON<T>(API_ENDPOINTS.AGENT_WORKER_GROUPS, payload);
+  return putJSON<T>(API_ENDPOINTS.AGENT_WORKER_TAGS, payload);
 }
 
 export function reconnectAgentWorker<T = AgentSuccessResponse>(id: string): Promise<T> {

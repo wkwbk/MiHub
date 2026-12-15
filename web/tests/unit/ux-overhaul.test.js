@@ -457,10 +457,10 @@ describe('UX Overhaul components & IA verification', () => {
         modelValue: {
           enabled: true,
           mode: 'selector',
-          workerGroups: ['Prod'],
+          workerTags: ['Prod'],
           regions: ['JP'],
         },
-        workers: [{ id: 'wk-1', name: 'JP-1', region: 'JP', group: 'Prod', online: true }],
+        workers: [{ id: 'wk-1', name: 'JP-1', region: 'JP', tags: ['Prod'], online: true }],
         inbounds: [{ id: 'ib-1', workerId: 'wk-1', remark: 'JP-VLESS', protocol: 'vless', core: 'xray', port: 443, enabled: true }],
       },
       global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },

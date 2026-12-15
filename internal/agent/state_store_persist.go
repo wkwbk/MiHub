@@ -414,8 +414,8 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 				return false, err
 			}
 		}
-		if len(s.state.WorkerGroups) > 0 {
-			if err := addKV("worker_groups", normalizeWorkerGroups(s.state.WorkerGroups)); err != nil {
+		if len(s.state.WorkerTags) > 0 {
+			if err := addKV("worker_tags", protocol.NormalizeTags(s.state.WorkerTags)); err != nil {
 				return false, err
 			}
 		}

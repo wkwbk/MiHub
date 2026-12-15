@@ -100,6 +100,11 @@ func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
 
 func sanitizeWorkerResponse(wk *protocol.WorkerInfo, configVer int64, inboundsCount int, online bool, wsConnected bool, onlineUsers map[string]int) protocol.WorkerInfo {
 	cp := *wk
+	if len(wk.Tags) > 0 {
+		cp.Tags = append([]string(nil), wk.Tags...)
+	} else {
+		cp.Tags = nil
+	}
 	cp.HasToken = strings.TrimSpace(wk.Token) != ""
 	cp.Token = ""
 	if strings.TrimSpace(cp.ConnectionMode) == "" {
@@ -133,46 +138,27 @@ func sanitizeWorkerResponse(wk *protocol.WorkerInfo, configVer int64, inboundsCo
 	return cp
 }
 
-func normalizeWorkerGroups(groups []string) []string {
-	if len(groups) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(groups))
-	out := make([]string, 0, len(groups))
-	for _, g := range groups {
-		trimmed := strings.TrimSpace(g)
-		if trimmed == "" {
-			continue
-		}
-		if _, ok := seen[trimmed]; ok {
-			continue
-		}
-		seen[trimmed] = struct{}{}
-		out = append(out, trimmed)
-	}
-	return out
-}
-
-func (s *MasterServer) effectiveWorkerGroupsLocked() []string {
-	out := normalizeWorkerGroups(s.state.WorkerGroups)
+func (s *MasterServer) effectiveWorkerTagsLocked() []string {
+	out := protocol.NormalizeTags(s.state.WorkerTags)
 	seen := make(map[string]struct{}, len(out))
-	for _, g := range out {
-		seen[g] = struct{}{}
+	for _, t := range out {
+		seen[strings.ToLower(t)] = struct{}{}
 	}
 	var extra []string
 	for _, wk := range s.state.Workers {
 		if wk == nil {
 			continue
 		}
-		g := strings.TrimSpace(wk.Group)
-		if g == "" {
-			continue
+		for _, rawTag := range wk.Tags {
+			for _, t := range protocol.NormalizeTags([]string{rawTag}) {
+				key := strings.ToLower(t)
+				if _, ok := seen[key]; ok {
+					continue
+				}
+				seen[key] = struct{}{}
+				extra = append(extra, t)
+			}
 		}
-		if _, ok := seen[g]; ok {
-			continue
-		}
-		seen[g] = struct{}{}
-		extra = append(extra, g)
 	}
 	if len(extra) > 0 {
 		slices.Sort(extra)
@@ -184,33 +170,45 @@ func (s *MasterServer) effectiveWorkerGroupsLocked() []string {
 	return out
 }
 
-func (s *MasterServer) snapshotWorkerGroups() []string {
+func (s *MasterServer) snapshotWorkerTags() []string {
 	s.mu.RLock()
-	groups := s.effectiveWorkerGroupsLocked()
+	tags := s.effectiveWorkerTagsLocked()
 	s.mu.RUnlock()
-	return groups
+	return tags
 }
 
-func (s *MasterServer) appendWorkerGroupIfMissingLocked(group string) {
-	g := strings.TrimSpace(group)
-	if g == "" {
+func (s *MasterServer) appendWorkerTagsIfMissingLocked(tags []string) {
+	normalized := protocol.NormalizeTags(tags)
+	if len(normalized) == 0 {
 		return
 	}
-	for _, existing := range s.state.WorkerGroups {
-		if strings.TrimSpace(existing) == g {
-			return
+	seen := make(map[string]struct{}, len(s.state.WorkerTags))
+	for _, existing := range s.state.WorkerTags {
+		if clean := strings.TrimSpace(existing); clean != "" {
+			seen[strings.ToLower(clean)] = struct{}{}
 		}
 	}
-	s.state.WorkerGroups = append(s.state.WorkerGroups, g)
-	s.markDirtyTablesLocked(tableKVConfig)
+	appended := false
+	for _, t := range normalized {
+		key := strings.ToLower(t)
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		s.state.WorkerTags = append(s.state.WorkerTags, t)
+		appended = true
+	}
+	if appended {
+		s.markDirtyTablesLocked(tableKVConfig)
+	}
 }
 
 func (s *MasterServer) handleWorkers(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		list, _, _ := s.buildWorkersSnapshot()
-		groups := s.snapshotWorkerGroups()
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "workers": list, "groups": groups})
+		tags := s.snapshotWorkerTags()
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "workers": list, "tags": tags})
 
 	case http.MethodPost:
 		s.handleWorkerCreateDial(w, r)
@@ -220,29 +218,56 @@ func (s *MasterServer) handleWorkers(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *MasterServer) handleWorkerGroups(w http.ResponseWriter, r *http.Request) {
+func (s *MasterServer) handleWorkerTags(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,
-			"groups":  s.snapshotWorkerGroups(),
+			"tags":    s.snapshotWorkerTags(),
 		})
 
 	case http.MethodPut:
 		var req struct {
-			Groups      []string          `json:"groups"`
-			Assignments map[string]string `json:"assignments,omitempty"`
+			Tags        []string            `json:"tags"`
+			Assignments map[string][]string `json:"assignments,omitempty"`
 		}
 		if !decodeJSON(w, r, &req) {
 			return
 		}
-		normalized := normalizeWorkerGroups(req.Groups)
+		normalized := protocol.NormalizeTags(req.Tags)
 		if normalized == nil {
 			normalized = []string{}
 		}
-		allowed := make(map[string]struct{}, len(normalized))
-		for _, g := range normalized {
-			allowed[g] = struct{}{}
+		allowed := make(map[string]string, len(normalized))
+		for _, t := range normalized {
+			allowed[strings.ToLower(t)] = t
+		}
+		filterAllowedTags := func(raw []string) []string {
+			if len(raw) == 0 {
+				return nil
+			}
+			seen := make(map[string]struct{}, len(raw))
+			out := make([]string, 0, len(raw))
+			for _, item := range raw {
+				trimmed := strings.TrimSpace(item)
+				if trimmed == "" {
+					continue
+				}
+				key := strings.ToLower(trimmed)
+				canonical, ok := allowed[key]
+				if !ok {
+					continue
+				}
+				if _, dup := seen[key]; dup {
+					continue
+				}
+				seen[key] = struct{}{}
+				out = append(out, canonical)
+			}
+			if len(out) == 0 {
+				return nil
+			}
+			return out
 		}
 
 		s.mu.Lock()
@@ -251,21 +276,18 @@ func (s *MasterServer) handleWorkerGroups(w http.ResponseWriter, r *http.Request
 		for wid := range s.state.Workers {
 			beforeSigs[wid] = s.workerActiveSignatureLocked(wid, nowMs)
 		}
-		s.state.WorkerGroups = normalized
+		s.state.WorkerTags = normalized
 		if s.dirtyWorkers == nil {
 			s.dirtyWorkers = make(map[string]bool)
 		}
-		for wid, g := range req.Assignments {
+		for wid, assigned := range req.Assignments {
 			wk := s.state.Workers[wid]
 			if wk == nil {
 				continue
 			}
-			nextGroup := strings.TrimSpace(g)
-			if _, ok := allowed[nextGroup]; !ok {
-				nextGroup = ""
-			}
-			if wk.Group != nextGroup {
-				wk.Group = nextGroup
+			nextTags := filterAllowedTags(assigned)
+			if !slices.Equal(wk.Tags, nextTags) {
+				wk.Tags = nextTags
 				s.dirtyWorkers[wid] = true
 			}
 		}
@@ -273,19 +295,9 @@ func (s *MasterServer) handleWorkerGroups(w http.ResponseWriter, r *http.Request
 			if wk == nil {
 				continue
 			}
-			trimmed := strings.TrimSpace(wk.Group)
-			if trimmed == "" {
-				if wk.Group != "" {
-					wk.Group = ""
-					s.dirtyWorkers[wid] = true
-				}
-				continue
-			}
-			if _, ok := allowed[trimmed]; !ok {
-				wk.Group = ""
-				s.dirtyWorkers[wid] = true
-			} else if wk.Group != trimmed {
-				wk.Group = trimmed
+			nextTags := filterAllowedTags(wk.Tags)
+			if !slices.Equal(wk.Tags, nextTags) {
+				wk.Tags = nextTags
 				s.dirtyWorkers[wid] = true
 			}
 		}
@@ -308,7 +320,7 @@ func (s *MasterServer) handleWorkerGroups(w http.ResponseWriter, r *http.Request
 		list, _, _ := s.buildWorkersSnapshot()
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,
-			"groups":  normalized,
+			"tags":    normalized,
 			"workers": list,
 		})
 
@@ -367,12 +379,10 @@ func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusConflict, fmt.Sprintf("worker %q already exists", workerID))
 		return
 	}
-	group := strings.TrimSpace(req.Group)
 	wk := &protocol.WorkerInfo{
 		ID:                 workerID,
 		Name:               name,
 		Region:             region,
-		Group:              group,
 		Tags:               protocol.NormalizeTags(req.Tags),
 		PublicHost:         publicHost,
 		ReportedPublicHost: publicHost,
@@ -386,7 +396,7 @@ func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Req
 		delete(s.state.RevokedWorkers, workerID)
 	}
 	s.state.Workers[workerID] = wk
-	s.appendWorkerGroupIfMissingLocked(group)
+	s.appendWorkerTagsIfMissingLocked(wk.Tags)
 	s.applyPreparedAutoSyncCertsLocked(workerID, nil, preparedCerts)
 	if s.state.Versions[workerID] == 0 {
 		s.state.Versions[workerID] = 1
@@ -409,7 +419,6 @@ func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request
 	var req struct {
 		Name            *string   `json:"name"`
 		Region          *string   `json:"region"`
-		Group           *string   `json:"group"`
 		Tags            *[]string `json:"tags"`
 		PublicHost      *string   `json:"publicHost"`
 		DialEndpoint    *string `json:"dialEndpoint"`
@@ -453,12 +462,9 @@ func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request
 	if req.Region != nil {
 		wk.Region = strings.TrimSpace(*req.Region)
 	}
-	if req.Group != nil {
-		wk.Group = strings.TrimSpace(*req.Group)
-		s.appendWorkerGroupIfMissingLocked(wk.Group)
-	}
 	if req.Tags != nil {
 		wk.Tags = protocol.NormalizeTags(*req.Tags)
+		s.appendWorkerTagsIfMissingLocked(wk.Tags)
 	}
 	if req.PublicHost != nil {
 		trimmedHost := strings.TrimSpace(*req.PublicHost)

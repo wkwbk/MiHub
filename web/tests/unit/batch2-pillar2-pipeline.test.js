@@ -137,19 +137,19 @@ describe('Batch 2 Pillar 2 host/DNS/cert/panel-TLS pipeline', () => {
     // Edit Pull worker metadata
     requestMock.mockResolvedValueOnce({
       success: true,
-      worker: { id: 'wk-new', name: 'SG-Updated', region: 'SG', group: 'Prod', publicHost: 'sg.example.com' },
+      worker: { id: 'wk-new', name: 'SG-Updated', region: 'SG', tags: ['Default', 'Prod'], publicHost: 'sg.example.com' },
     });
     const editWrapper = mount(OnboardHostModal, {
       props: {
         show: true,
         endpoint: 'https://panel.example.com',
         hasToken: true,
-        groups: ['Prod', 'Staging'],
+        tags: ['Prod', 'Staging'],
         editingWorker: {
           id: 'wk-new',
           name: 'SG-01',
           region: 'SG',
-          group: 'Default',
+          tags: ['Default'],
           publicHost: '203.0.113.88',
           connectionMode: 'pull',
           online: true,
@@ -174,7 +174,9 @@ describe('Batch 2 Pillar 2 host/DNS/cert/panel-TLS pipeline', () => {
     });
     await flushPromises();
 
-    await editWrapper.get('[data-testid="onboard-pull-group-input"]').setValue('Prod');
+    const tagsCombo = editWrapper.get('[data-testid="onboard-pull-tags-input"] input[role="combobox"]');
+    await tagsCombo.setValue('Prod');
+    await tagsCombo.trigger('keydown', { key: 'Enter' });
     await editWrapper.get('[data-testid="onboard-save-pull-btn"]').trigger('click');
     await flushPromises();
 
@@ -185,7 +187,8 @@ describe('Batch 2 Pillar 2 host/DNS/cert/panel-TLS pipeline', () => {
       }),
     );
     const patchBody = JSON.parse(requestMock.mock.calls[0][1].body);
-    expect(patchBody.group).toBe('Prod');
+    expect(patchBody.tags).toEqual(['Default', 'Prod']);
+    expect(patchBody.group).toBeUndefined();
     editWrapper.unmount();
   });
 

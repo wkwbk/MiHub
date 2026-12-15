@@ -36,7 +36,7 @@ func isAgentAuthTopologyRoute(method, subPath string) bool {
 		return false
 	}
 	return strings.HasPrefix(subPath, "/workers") ||
-		strings.HasPrefix(subPath, "/worker-groups") ||
+		strings.HasPrefix(subPath, "/worker-tags") ||
 		strings.HasPrefix(subPath, "/inbounds") ||
 		strings.HasPrefix(subPath, "/users") ||
 		strings.HasPrefix(subPath, "/hosts")

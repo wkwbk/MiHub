@@ -59,7 +59,7 @@ export interface UseAgentHubDataOptions {
   refreshDomainsTab: () => Promise<void> | undefined;
   health: Ref<HealthInfo | null>;
   workers: Ref<WorkerInfo[]>;
-  workerGroups: Ref<string[]>;
+  workerTags: Ref<string[]>;
   inbounds: Ref<InboundSpec[]>;
   users: Ref<UserSpec[]>;
   hostOverrides: Ref<HostOverrideSpec[]>;
@@ -241,7 +241,7 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
 
     try {
       const workersPromise = want.has('workers')
-        ? fetchAgentWorkers<{ success: boolean; workers?: WorkerInfo[]; groups?: string[] }>(signal)
+        ? fetchAgentWorkers<{ success: boolean; workers?: WorkerInfo[]; tags?: string[] }>(signal)
         : Promise.resolve(null);
       const inboundsPromise = want.has('inbounds')
         ? fetchAgentInbounds<{ success: boolean; inbounds?: InboundSpec[] }>(signal)
@@ -305,8 +305,8 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
       if (hRes) options.health.value = hRes;
       if (wRes) {
         options.workers.value = Array.isArray(wRes.workers) ? wRes.workers : [];
-        if (Array.isArray(wRes.groups)) {
-          options.workerGroups.value = wRes.groups;
+        if (Array.isArray(wRes.tags)) {
+          options.workerTags.value = wRes.tags;
         }
         options.agentStore.syncSelectedWorker(options.workers.value);
       }

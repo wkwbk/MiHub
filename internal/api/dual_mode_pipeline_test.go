@@ -155,8 +155,7 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 
 	// Add tags to online worker + create offline dial worker so SkipOfflineWorkers is exercised.
 	code, _ := doAdminJSON(t, base, http.MethodPut, "/api/agent/workers/wk-jp-live", map[string]any{
-		"group": "Asia",
-		"tags":  []string{"JP", "Premium"},
+		"tags": []string{"JP", "Premium"},
 	})
 	if code != http.StatusOK {
 		t.Fatalf("update worker tags failed: %d", code)
@@ -165,7 +164,6 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 		"id":           "wk-jp-offline",
 		"name":         "Tokyo-Offline",
 		"region":       "JP",
-		"group":        "Asia",
 		"tags":         []string{"JP", "Premium"},
 		"publicHost":   "jp-offline.example.com",
 		"dialEndpoint": "http://127.0.0.1:19999",

@@ -9,7 +9,7 @@ const sampleWorkers = [
     id: 'w-us-ok',
     name: 'US-Normal',
     region: 'US',
-    group: '落地',
+    tags: ['落地', '美西'],
     publicHost: '1.1.1.1',
     online: true,
     inboundsCount: 2,
@@ -21,7 +21,7 @@ const sampleWorkers = [
     id: 'w-jp-high',
     name: 'JP-HighCPU',
     region: 'JP',
-    group: '中转',
+    tags: ['中转', '落地'],
     publicHost: '2.2.2.2',
     online: true,
     inboundsCount: 1,
@@ -33,6 +33,7 @@ const sampleWorkers = [
     id: 'w-hk-off',
     name: 'HK-Offline',
     region: 'HK',
+    tags: [],
     publicHost: '3.3.3.3',
     online: false,
     inboundsCount: 0,
@@ -42,7 +43,7 @@ const sampleWorkers = [
   },
 ];
 
-describe('HostSidebar compact list, sorting, and custom group tabs', () => {
+describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
   let wrapper = null;
 
   afterEach(() => {
@@ -114,63 +115,69 @@ describe('HostSidebar compact list, sorting, and custom group tabs', () => {
     expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([['w-hk-off', 'w-jp-high', 'w-us-ok']]);
   });
 
-  it('supports custom group tab switching, ungrouped filtering, and manage-groups trigger', async () => {
+  it('supports multi-select tag filtering (AND intersection), untagged filtering, tag chips, and manage-tags trigger', async () => {
     wrapper = mountSidebar({
       workers: sampleWorkers,
-      groups: ['中转', '落地'],
+      tags: ['中转', '落地', '美西'],
       selectedWorkerId: 'w-us-ok',
       hideIp: false,
     });
     await flushPromises();
     await nextTick();
 
-    const tabsContainer = wrapper.find('[data-testid="host-sidebar-group-tabs"]');
-    expect(tabsContainer.exists()).toBe(true);
-    expect(tabsContainer.element.parentElement?.classList.contains('flex-row')).toBe(true);
-    expect(tabsContainer.element.parentElement?.classList.contains('flex-col')).toBe(false);
-    const tabs = tabsContainer.findAll('[role="tab"]');
-    expect(tabs.map((tab) => tab.text())).toEqual(['全部 (3)', '中转 (1)', '落地 (1)', '未分组 (1)']);
+    const filterBar = wrapper.find('[data-testid="host-sidebar-tag-tabs"]');
+    expect(filterBar.exists()).toBe(true);
+    const tagButtons = filterBar.findAll('[data-testid="host-sidebar-tag-tab-item"]');
+    expect(tagButtons.map((btn) => btn.text())).toEqual(['中转', '落地', '美西']);
+    expect(filterBar.find('[data-testid="host-sidebar-tag-tab-untagged"]').exists()).toBe(true);
 
-    // Switch to 中转 tab
-    const relayTab = tabs.find((btn) => btn.text().includes('中转'));
-    await relayTab.trigger('mousedown', { button: 0, ctrlKey: false });
+    // Card view renders tag chips on tagged workers
+    const tagChipRows = wrapper.findAll('[data-testid="host-sidebar-item-tags"]');
+    expect(tagChipRows).toHaveLength(2);
+
+    // Single-tag filter: 落地 matches US-Normal & JP-HighCPU
+    await tagButtons[1].trigger('click');
     await nextTick();
     let filtered = wrapper.findAll('[data-testid="host-sidebar-item"]');
-    expect(filtered).toHaveLength(1);
-    expect(filtered[0].text()).toContain('JP-HighCPU');
-    expect(wrapper.text()).toContain('全部 (1)');
-    expect(wrapper.text()).toContain('在线 (1)');
+    expect(filtered).toHaveLength(2);
+    expect(wrapper.text()).toContain('全部 (2)');
+    expect(wrapper.text()).toContain('在线 (2)');
     expect(wrapper.text()).toContain('离线 (0)');
 
-    // Switch to 未分组 tab
-    const ungroupedTab = tabs.find((btn) => btn.text().includes('未分组'));
-    await ungroupedTab.trigger('mousedown', { button: 0, ctrlKey: false });
+    // Multi-tag AND intersection: 落地 + 美西 narrows down to US-Normal only
+    await tagButtons[2].trigger('click');
+    await nextTick();
+    filtered = wrapper.findAll('[data-testid="host-sidebar-item"]');
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0].text()).toContain('US-Normal');
+
+    // Switch to untagged filter: HK-Offline only
+    await filterBar.find('[data-testid="host-sidebar-tag-tab-untagged"]').trigger('click');
     await nextTick();
     filtered = wrapper.findAll('[data-testid="host-sidebar-item"]');
     expect(filtered).toHaveLength(1);
     expect(filtered[0].text()).toContain('HK-Offline');
 
-    // Switch back to 全部 tab
-    const allTab = tabs.find((btn) => btn.text().includes('全部'));
-    await allTab.trigger('mousedown', { button: 0, ctrlKey: false });
+    // Switch back to 全部
+    await filterBar.find('[data-testid="host-sidebar-tag-tab-all"]').trigger('click');
     await nextTick();
     expect(wrapper.findAll('[data-testid="host-sidebar-item"]')).toHaveLength(3);
 
-    // Manage groups button emits manage-groups
-    await wrapper.find('[data-testid="host-sidebar-manage-groups"]').trigger('click');
-    expect(wrapper.emitted('manage-groups')).toHaveLength(1);
+    // Manage tags button emits manage-tags
+    await wrapper.find('[data-testid="host-sidebar-manage-tags"]').trigger('click');
+    expect(wrapper.emitted('manage-tags')).toHaveLength(1);
   });
 
-  it('hides group tabs when no custom groups exist while keeping manage-groups button visible', () => {
+  it('hides tag filter bar when no tags exist while keeping manage-tags button visible', () => {
     wrapper = mountSidebar({
-      workers: sampleWorkers.map((wk) => ({ ...wk, group: '' })),
-      groups: [],
+      workers: sampleWorkers.map((wk) => ({ ...wk, tags: [] })),
+      tags: [],
       selectedWorkerId: 'w-us-ok',
       hideIp: false,
     });
 
-    expect(wrapper.find('[data-testid="host-sidebar-group-tabs"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="host-sidebar-manage-groups"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="host-sidebar-tag-tabs"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="host-sidebar-manage-tags"]').exists()).toBe(true);
   });
 
   it('renders emoji flag icons for 2-letter region codes and globe fallback for AUTO/empty regions', async () => {

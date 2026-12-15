@@ -373,7 +373,6 @@ export type ProfileSelfHostedHostOverrideMode = 'both' | 'override_only' | 'dire
 export interface ProfileSelfHostedSource {
   enabled: boolean;
   mode: ProfileSelfHostedSourceMode;
-  workerGroups?: string[];
   regions?: string[];
   /** @deprecated Legacy alias read-only compatibility; use `regions`. */
   workerRegions?: string[];
@@ -395,7 +394,6 @@ export interface PreviewMatchedWorker {
   id: string;
   name: string;
   region?: string;
-  group?: string;
   tags?: string[];
   online: boolean;
   inboundCount: number;

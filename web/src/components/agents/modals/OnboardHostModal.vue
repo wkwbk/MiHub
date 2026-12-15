@@ -8,7 +8,9 @@ import { Switch } from '@/components/ui/switch/index.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import TagInput from '@/components/ui/TagInput.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import { normalizeTagList } from '@/utils/tags.js';
 import type { AgentStreamStatus } from '@/composables/useAgentEventStream.js';
 import type { WorkerInfo } from '../types.js';
 
@@ -21,7 +23,7 @@ const props = defineProps<{
   editingWorker?: WorkerInfo | null;
   workers?: WorkerInfo[];
   streamStatus?: AgentStreamStatus;
-  groups?: string[];
+  tags?: string[];
 }>();
 
 const emit = defineEmits<{
@@ -45,8 +47,7 @@ const initialOnlineWorkerIds = ref<Set<string>>(new Set());
 const onboardForm = reactive({
   name: '',
   region: '',
-  group: '',
-  tagsText: '',
+  tags: [] as string[],
   id: '',
   publicHost: '',
   githubProxy: '',
@@ -58,8 +59,7 @@ const onboardForm = reactive({
 const dialForm = reactive({
   name: '',
   region: '',
-  group: '',
-  tagsText: '',
+  tags: [] as string[],
   id: '',
   publicHost: '',
   dialEndpoint: '',
@@ -68,20 +68,6 @@ const dialForm = reactive({
   dialInsecureTls: false,
   withSingbox: false,
 });
-
-function parseTagsInput(raw: string): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const part of raw.split(/[,，\s]+/)) {
-    const clean = part.trim();
-    if (!clean) continue;
-    const key = clean.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(clean);
-  }
-  return out;
-}
 
 const isEditingWorker = computed(() => Boolean(props.editingWorker));
 const isEditingDial = computed(() => props.editingWorker?.connectionMode === 'dial');
@@ -125,8 +111,7 @@ function resetForms() {
       dialTlsMode.value = inferDialTlsMode(wk);
       dialForm.name = wk.name || '';
       dialForm.region = wk.region || '';
-      dialForm.group = wk.group || '';
-      dialForm.tagsText = Array.isArray(wk.tags) ? wk.tags.join(', ') : '';
+      dialForm.tags = normalizeTagList(wk.tags);
       dialForm.id = wk.id || '';
       dialForm.publicHost = wk.publicHost || '';
       dialForm.dialEndpoint = wk.dialEndpoint || '';
@@ -138,8 +123,7 @@ function resetForms() {
       onboardMode.value = 'pull';
       onboardForm.name = wk.name || '';
       onboardForm.region = wk.region || '';
-      onboardForm.group = wk.group || '';
-      onboardForm.tagsText = Array.isArray(wk.tags) ? wk.tags.join(', ') : '';
+      onboardForm.tags = normalizeTagList(wk.tags);
       onboardForm.id = wk.id || '';
       onboardForm.publicHost = wk.publicHost || '';
       onboardForm.githubProxy = (props.githubProxy || '').trim();
@@ -154,8 +138,7 @@ function resetForms() {
     onboardMode.value = 'pull';
     onboardForm.name = '';
     onboardForm.region = '';
-    onboardForm.group = '';
-    onboardForm.tagsText = '';
+    onboardForm.tags = [];
     onboardForm.id = '';
     onboardForm.publicHost = '';
     onboardForm.githubProxy = (props.githubProxy || '').trim();
@@ -165,8 +148,7 @@ function resetForms() {
     dialTlsMode.value = 'self-signed';
     dialForm.name = '';
     dialForm.region = '';
-    dialForm.group = '';
-    dialForm.tagsText = '';
+    dialForm.tags = [];
     dialForm.id = '';
     dialForm.publicHost = '';
     dialForm.dialEndpoint = '';
@@ -406,8 +388,7 @@ async function savePullWorker() {
     const payload = {
       name: onboardForm.name.trim(),
       region: onboardForm.region.trim(),
-      group: onboardForm.group.trim(),
-      tags: parseTagsInput(onboardForm.tagsText),
+      tags: normalizeTagList(onboardForm.tags),
       publicHost: onboardForm.publicHost.trim(),
     };
     const res = await updateAgentWorker<{ success: boolean; worker?: WorkerInfo; error?: string }>(
@@ -439,8 +420,7 @@ async function saveDialWorker() {
       const payload: Record<string, unknown> = {
         name: dialForm.name.trim(),
         region: dialForm.region.trim(),
-        group: dialForm.group.trim(),
-        tags: parseTagsInput(dialForm.tagsText),
+        tags: normalizeTagList(dialForm.tags),
         publicHost: dialForm.publicHost.trim(),
         dialEndpoint: dialForm.dialEndpoint.trim(),
         dialProxy: dialForm.dialProxy.trim(),
@@ -465,8 +445,7 @@ async function saveDialWorker() {
         id: dialForm.id.trim() || undefined,
         name: dialForm.name.trim(),
         region: dialForm.region.trim(),
-        group: dialForm.group.trim() || undefined,
-        tags: parseTagsInput(dialForm.tagsText),
+        tags: normalizeTagList(dialForm.tags),
         publicHost: dialForm.publicHost.trim(),
         dialEndpoint: dialForm.dialEndpoint.trim(),
         token: dialForm.token.trim() || undefined,
@@ -628,30 +607,14 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <label v-if="isEditingPull" class="space-y-1">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.hostGroup') }}</span>
-                <input
-                  v-model="onboardForm.group"
-                  :placeholder="t('agents.modals.onboard.hostGroupPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                  data-testid="onboard-pull-group-input"
-                  list="onboard-host-groups-list"
-                  type="text"
+              <div v-if="isEditingPull" class="space-y-1 sm:col-span-2" data-testid="onboard-pull-tags-input">
+                <span class="block text-fg-muted">{{ t('agents.modals.onboard.hostTags') }}</span>
+                <TagInput
+                  v-model="onboardForm.tags"
+                  :placeholder="t('agents.modals.onboard.hostTagsPlaceholder')"
+                  :suggestions="tags || []"
                 />
-                <datalist v-if="(groups || []).length > 0" id="onboard-host-groups-list">
-                  <option v-for="grp in groups" :key="grp" :value="grp" />
-                </datalist>
-              </label>
-              <label v-if="isEditingPull" class="space-y-1">
-                <span class="block text-fg-muted">服务器标签</span>
-                <input
-                  v-model="onboardForm.tagsText"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                  data-testid="onboard-pull-tags-input"
-                  placeholder="逗号分隔，如: cn2, streaming, residential"
-                  type="text"
-                />
-              </label>
+              </div>
               <label v-if="!isEditingPull" class="space-y-1">
                 <span class="block text-fg-muted">{{ t('agents.modals.onboard.githubProxyLabel') }}</span>
                 <input
@@ -820,16 +783,14 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <label class="space-y-1 sm:col-span-2">
-                <span class="block text-fg-muted">服务器标签</span>
-                <input
-                  v-model="dialForm.tagsText"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                  data-testid="onboard-dial-tags-input"
-                  placeholder="逗号分隔，如: cn2, streaming, residential"
-                  type="text"
+              <div class="space-y-1 sm:col-span-2" data-testid="onboard-dial-tags-input">
+                <span class="block text-fg-muted">{{ t('agents.modals.onboard.hostTags') }}</span>
+                <TagInput
+                  v-model="dialForm.tags"
+                  :placeholder="t('agents.modals.onboard.hostTagsPlaceholder')"
+                  :suggestions="tags || []"
                 />
-              </label>
+              </div>
               <label class="space-y-1 sm:col-span-2">
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1 min-w-0">

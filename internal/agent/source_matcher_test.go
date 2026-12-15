@@ -17,11 +17,11 @@ import (
 func TestMatchInboundBySourceMatrixAndAuthVsRender(t *testing.T) {
 	nowMs := time.Now().UnixMilli()
 	wkJP := &protocol.WorkerInfo{
-		ID: "wk-jp", Name: "Tokyo", Region: "JP", Group: "Asia",
+		ID: "wk-jp", Name: "Tokyo", Region: "JP",
 		Tags: []string{"JP", "Home", "LowLatency"}, PublicHost: "jp.example.com",
 	}
 	wkUS := &protocol.WorkerInfo{
-		ID: "wk-us", Name: "LA", Region: "US", Group: "America",
+		ID: "wk-us", Name: "LA", Region: "US",
 		Tags: []string{"US", "IDC"}, PublicHost: "us.example.com",
 	}
 	ibVless := &protocol.InboundSpec{
@@ -85,7 +85,6 @@ func TestMatchInboundBySourceMatrixAndAuthVsRender(t *testing.T) {
 		TagMatchMode: protocol.TagMatchModeAll,
 		Protocols:    []string{"vless"},
 		Cores:        []string{"xray"},
-		WorkerGroups: []string{"asia"},
 		Regions:      []string{"jp"},
 	}
 	if !MatchInboundBySource(wkJP, ibVless, srcTagsAllHit, InboundMatchRender, true, nowMs) {
@@ -132,12 +131,12 @@ func TestResolveProfileNodesForMemberHostOverrideModesAndPreview(t *testing.T) {
 	now := time.Now()
 	srv.mu.Lock()
 	srv.state.Workers["wk-online"] = &protocol.WorkerInfo{
-		ID: "wk-online", Name: "Tokyo-1", Region: "JP", Group: "Asia", Tags: []string{"JP", "VIP"},
+		ID: "wk-online", Name: "Tokyo-1", Region: "JP", Tags: []string{"JP", "VIP"},
 		PublicHost: "jp1.example.com", LastSeen: now,
 	}
 	srv.hub.registerSession("wk-online", &workerSession{workerID: "wk-online", cancel: func() {}, pushCh: make(chan struct{}, 1)})
 	srv.state.Workers["wk-offline"] = &protocol.WorkerInfo{
-		ID: "wk-offline", Name: "US-Down", Region: "US", Group: "America", Tags: []string{"US"},
+		ID: "wk-offline", Name: "US-Down", Region: "US", Tags: []string{"US"},
 		PublicHost: "us1.example.com", LastSeen: now.Add(-10 * time.Minute),
 	}
 	srv.state.Inbounds["ib-jp"] = &protocol.InboundSpec{
@@ -328,7 +327,7 @@ func TestResolveProfileNodesForMemberConcurrentRace(t *testing.T) {
 	now := time.Now()
 	srv.mu.Lock()
 	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{
-		ID: "wk-1", Name: "Tokyo", Region: "JP", Group: "Asia", Tags: []string{"JP"}, PublicHost: "jp.example.com", LastSeen: now,
+		ID: "wk-1", Name: "Tokyo", Region: "JP", Tags: []string{"JP"}, PublicHost: "jp.example.com", LastSeen: now,
 	}
 	srv.hub.registerSession("wk-1", &workerSession{workerID: "wk-1", cancel: func() {}, pushCh: make(chan struct{}, 1)})
 	srv.state.Inbounds["ib-1"] = &protocol.InboundSpec{
@@ -383,7 +382,7 @@ func BenchmarkResolveProfileNodesForMemberConcurrent(b *testing.B) {
 	now := time.Now()
 	srv.mu.Lock()
 	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{
-		ID: "wk-1", Name: "Tokyo", Region: "JP", Group: "Asia", Tags: []string{"JP"}, PublicHost: "jp.example.com", LastSeen: now,
+		ID: "wk-1", Name: "Tokyo", Region: "JP", Tags: []string{"JP"}, PublicHost: "jp.example.com", LastSeen: now,
 	}
 	srv.hub.registerSession("wk-1", &workerSession{workerID: "wk-1", cancel: func() {}, pushCh: make(chan struct{}, 1)})
 	srv.state.Inbounds["ib-1"] = &protocol.InboundSpec{

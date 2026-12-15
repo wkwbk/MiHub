@@ -10,7 +10,6 @@ import {
   EyeOff,
   Globe,
   Info,
-  Layers,
   LayoutGrid,
   Loader2,
   Pencil,
@@ -19,6 +18,7 @@ import {
   RotateCcw,
   Rows3,
   Search,
+  Tag,
   Terminal,
   Trash2,
   Wifi,
@@ -26,11 +26,12 @@ import {
   X,
 } from '@lucide/vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import { formatDuration } from '@/core/utils/format-utils.js';
 import { useI18n } from '@/i18n/index.js';
 import { type ContextMenuItem, openContextMenu } from '@/composables/useContextMenu.js';
 import { readPreference, writePreference } from '@/utils/local-preference.js';
+import { getItemTags, matchesTagFilter, normalizeTagName, UNTAGGED_KEY } from '@/utils/tags.js';
 import {
   BLURRED_IP_CLASS,
   formatFixedBytes,
@@ -58,14 +59,14 @@ function readSavedViewMode(): HostViewMode {
 const props = withDefaults(
   defineProps<{
     workers: WorkerInfo[];
-    groups?: string[];
+    tags?: string[];
     selectedWorkerId: string;
     hideIp: boolean;
     loading?: boolean;
     commandBusyWorker?: string;
   }>(),
   {
-    groups: () => [],
+    tags: () => [],
     loading: false,
     commandBusyWorker: '',
   },
@@ -74,7 +75,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   select: [workerId: string];
   onboard: [];
-  'manage-groups': [];
+  'manage-tags': [];
   'toggle-hide-ip': [];
   'update:ordered-ids': [ids: string[]];
   logs: [worker: WorkerInfo];
@@ -88,12 +89,10 @@ const emit = defineEmits<{
   delete: [worker: WorkerInfo];
 }>();
 
-const UNGROUPED_KEY = '__ungrouped__';
-
 const { t } = useI18n();
 const hostSearchQuery = ref('');
 const hostStatusFilter = ref<'all' | 'online' | 'offline'>('all');
-const hostGroupFilter = ref<string>('all');
+const activeTagFilters = ref<string[]>([]);
 const hostSortBy = ref<HostSortBy>('attention');
 const viewMode = ref<HostViewMode>(readSavedViewMode());
 
@@ -157,21 +156,25 @@ function diskBarClass(pct: number): string {
   return 'bg-emerald-500';
 }
 
-const availableGroups = computed(() => {
+const availableTags = computed(() => {
   const seen = new Set<string>();
   const ordered: string[] = [];
-  for (const raw of props.groups || []) {
-    const g = (raw || '').trim();
-    if (!g || seen.has(g)) continue;
-    seen.add(g);
-    ordered.push(g);
+  for (const raw of props.tags || []) {
+    const tag = normalizeTagName(raw);
+    if (!tag) continue;
+    const key = tag.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    ordered.push(tag);
   }
   const extra: string[] = [];
   for (const wk of props.workers) {
-    const g = (wk.group || '').trim();
-    if (!g || seen.has(g)) continue;
-    seen.add(g);
-    extra.push(g);
+    for (const tag of getItemTags(wk)) {
+      const key = tag.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      extra.push(tag);
+    }
   }
   if (extra.length > 0) {
     extra.sort((a, b) => a.localeCompare(b));
@@ -180,39 +183,25 @@ const availableGroups = computed(() => {
   return ordered;
 });
 
-const groupTabs = computed(() => {
-  if (availableGroups.value.length === 0) return [];
-  const counts = new Map<string, number>();
-  let ungrouped = 0;
-  for (const wk of props.workers) {
-    const g = (wk.group || '').trim();
-    if (!g) {
-      ungrouped += 1;
-    } else {
-      counts.set(g, (counts.get(g) || 0) + 1);
-    }
-  }
-  const tabs: Array<{ key: string; label: string; count: number }> = [
-    { key: 'all', label: t('agents.sidebar.groupAll'), count: props.workers.length },
-    ...availableGroups.value.map((g) => ({
-      key: g,
-      label: g,
-      count: counts.get(g) || 0,
-    })),
-  ];
-  if (ungrouped > 0) {
-    tabs.push({
-      key: UNGROUPED_KEY,
-      label: t('agents.sidebar.groupUngrouped'),
-      count: ungrouped,
-    });
-  }
-  return tabs;
-});
+const hasUntaggedWorkers = computed(() => props.workers.some((wk) => getItemTags(wk).length === 0));
 
-watch(groupTabs, (tabs) => {
-  if (hostGroupFilter.value !== 'all' && !tabs.some((tab) => tab.key === hostGroupFilter.value)) {
-    hostGroupFilter.value = 'all';
+watch([availableTags, hasUntaggedWorkers], ([tags, hasUntagged]) => {
+  if (activeTagFilters.value.length === 0) return;
+  if (activeTagFilters.value.includes(UNTAGGED_KEY)) {
+    if (!hasUntagged) {
+      activeTagFilters.value = [];
+    }
+    return;
+  }
+  const allowedByLower = new Map(tags.map((tag) => [tag.toLowerCase(), tag]));
+  const next = activeTagFilters.value
+    .map((tag) => allowedByLower.get(tag.toLowerCase()))
+    .filter((tag): tag is string => Boolean(tag));
+  if (
+    next.length !== activeTagFilters.value.length ||
+    next.some((tag, idx) => tag !== activeTagFilters.value[idx])
+  ) {
+    activeTagFilters.value = next;
   }
 });
 
@@ -255,27 +244,24 @@ function compareWorkers(a: WorkerInfo, b: WorkerInfo): number {
   }
 }
 
-const groupScopedWorkers = computed(() => {
-  if (hostGroupFilter.value === 'all') {
+const tagScopedWorkers = computed(() => {
+  if (activeTagFilters.value.length === 0) {
     return props.workers;
   }
-  if (hostGroupFilter.value === UNGROUPED_KEY) {
-    return props.workers.filter((wk) => !(wk.group || '').trim());
-  }
-  return props.workers.filter((wk) => (wk.group || '').trim() === hostGroupFilter.value);
+  return props.workers.filter((wk) => matchesTagFilter(wk, activeTagFilters.value));
 });
 
-const groupScopedOnlineWorkers = computed(() => groupScopedWorkers.value.filter((w) => w.online));
+const tagScopedOnlineWorkers = computed(() => tagScopedWorkers.value.filter((w) => w.online));
 
 const filteredWorkers = computed(() => {
   const q = hostSearchQuery.value.trim().toLowerCase();
-  return groupScopedWorkers.value
+  return tagScopedWorkers.value
     .filter((wk) => {
       if (hostStatusFilter.value === 'online' && !wk.online) return false;
       if (hostStatusFilter.value === 'offline' && wk.online) return false;
       if (!q) return true;
       const hostPart = props.hideIp ? '' : wk.publicHost;
-      const hay = `${wk.name} ${wk.group || ''} ${wk.region || ''} ${hostPart} ${wk.id}`.toLowerCase();
+      const hay = `${wk.name} ${getItemTags(wk).join(' ')} ${wk.region || ''} ${hostPart} ${wk.id}`.toLowerCase();
       return hay.includes(q);
     })
     .sort(compareWorkers);
@@ -385,9 +371,9 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
   items.push(
     { type: 'separator' },
     {
-      label: t('agents.sidebar.manageGroups'),
-      icon: Layers,
-      action: () => emit('manage-groups'),
+      label: t('agents.sidebar.manageTags'),
+      icon: Tag,
+      action: () => emit('manage-tags'),
     },
     { type: 'separator' },
     {
@@ -509,7 +495,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             type="button"
             @click="hostStatusFilter = 'all'"
           >
-            {{ t('agents.sidebar.filterAll', { count: groupScopedWorkers.length }) }}
+            {{ t('agents.sidebar.filterAll', { count: tagScopedWorkers.length }) }}
           </button>
           <button
             :class="
@@ -521,7 +507,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             type="button"
             @click="hostStatusFilter = 'online'"
           >
-            {{ t('agents.sidebar.filterOnline', { count: groupScopedOnlineWorkers.length }) }}
+            {{ t('agents.sidebar.filterOnline', { count: tagScopedOnlineWorkers.length }) }}
           </button>
           <button
             :class="
@@ -534,7 +520,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             @click="hostStatusFilter = 'offline'"
           >
             {{
-              t('agents.sidebar.filterOffline', { count: groupScopedWorkers.length - groupScopedOnlineWorkers.length })
+              t('agents.sidebar.filterOffline', { count: tagScopedWorkers.length - tagScopedOnlineWorkers.length })
             }}
           </button>
         </div>
@@ -571,36 +557,28 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             </Select>
           </div>
           <button
-            :title="t('agents.sidebar.manageGroups')"
+            :title="t('agents.sidebar.manageTags')"
             class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-inset text-xs font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors shrink-0 cursor-pointer"
-            data-testid="host-sidebar-manage-groups"
+            data-testid="host-sidebar-manage-tags"
             type="button"
-            @click="emit('manage-groups')"
+            @click="emit('manage-tags')"
           >
-            <Layers class="h-3.5 w-3.5 shrink-0" />
-            <span>{{ t('agents.sidebar.manageGroups') }}</span>
+            <Tag class="h-3.5 w-3.5 shrink-0" />
+            <span>{{ t('agents.sidebar.manageTags') }}</span>
           </button>
         </div>
       </div>
 
-      <!-- Custom Group Switcher Tabs -->
-      <Tabs
-        v-if="groupTabs.length > 0"
-        :model-value="hostGroupFilter"
-        class="flex-row items-center overflow-x-auto no-scrollbar pt-0.5"
-        @update:model-value="hostGroupFilter = String($event ?? 'all')"
-      >
-        <TabsList class="h-8 gap-0.5 p-0.5 text-[11px] sm:text-xs" data-testid="host-sidebar-group-tabs">
-          <TabsTrigger
-            v-for="tab in groupTabs"
-            :key="tab.key"
-            :value="tab.key"
-            class="min-h-0 h-full px-2.5 py-0 text-[11px] sm:text-xs data-[state=active]:border-transparent data-[state=active]:font-semibold"
-          >
-            {{ tab.label }} ({{ tab.count }})
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <!-- Tag Filter Bar -->
+      <div v-if="availableTags.length > 0 || activeTagFilters.length > 0" class="pt-0.5">
+        <TagFilterBar
+          :active-filters="activeTagFilters"
+          :show-untagged="hasUntaggedWorkers || activeTagFilters.includes(UNTAGGED_KEY)"
+          :tags="availableTags"
+          test-id-prefix="host-sidebar-tag"
+          @update:active-filters="activeTagFilters = $event"
+        />
+      </div>
     </div>
 
     <div
@@ -665,12 +643,6 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="text-xs font-semibold truncate">{{
                 wk.name
               }}</span>
-              <span
-                v-if="hostGroupFilter === 'all' && wk.group?.trim()"
-                class="text-[10px] px-1.5 py-px rounded border border-line bg-inset text-fg-muted truncate max-w-20 shrink-0"
-              >
-                {{ wk.group }}
-              </span>
             </div>
             <div class="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted min-w-0">
               <span :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''" class="truncate">
@@ -690,6 +662,26 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               </span>
               <span v-else-if="wk.metrics?.uptimeSec" :title="formatDuration(wk.metrics.uptimeSec)" class="truncate">
                 {{ formatCompactUptime(wk.metrics.uptimeSec) }}
+              </span>
+            </div>
+            <div
+              v-if="getItemTags(wk).length > 0"
+              :title="getItemTags(wk).join(', ')"
+              class="flex flex-wrap items-center gap-1 pt-0.5"
+              data-testid="host-sidebar-item-tags"
+            >
+              <span
+                v-for="tag in getItemTags(wk).slice(0, 3)"
+                :key="tag"
+                class="text-[10px] px-1.5 py-px rounded border border-line bg-inset text-fg-muted truncate max-w-20"
+              >
+                {{ tag }}
+              </span>
+              <span
+                v-if="getItemTags(wk).length > 3"
+                class="text-[10px] px-1 py-px rounded border border-line bg-inset text-fg-subtle font-mono"
+              >
+                +{{ getItemTags(wk).length - 3 }}
               </span>
             </div>
           </div>
@@ -830,12 +822,6 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 wk.name
               }}</span>
               <span
-                v-if="hostGroupFilter === 'all' && wk.group?.trim()"
-                class="text-[10px] px-1.5 py-px rounded border border-line bg-inset text-fg-muted truncate max-w-20 shrink-0"
-              >
-                {{ wk.group }}
-              </span>
-              <span
                 v-if="wk.connectionMode === 'dial'"
                 class="text-[10px] px-1 py-px rounded border border-line bg-inset/70 text-fg-muted shrink-0"
               >
@@ -848,6 +834,26 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               </span>
               <span class="text-fg-subtle">·</span>
               <span class="shrink-0">{{ t('agents.sidebar.inboundsCount', { count: wk.inboundsCount }) }}</span>
+            </div>
+            <div
+              v-if="getItemTags(wk).length > 0"
+              :title="getItemTags(wk).join(', ')"
+              class="flex flex-wrap items-center gap-1 pt-0.5"
+              data-testid="host-sidebar-item-tags"
+            >
+              <span
+                v-for="tag in getItemTags(wk).slice(0, 3)"
+                :key="tag"
+                class="text-[10px] px-1.5 py-px rounded border border-line bg-inset text-fg-muted truncate max-w-20"
+              >
+                {{ tag }}
+              </span>
+              <span
+                v-if="getItemTags(wk).length > 3"
+                class="text-[10px] px-1 py-px rounded border border-line bg-inset text-fg-subtle font-mono"
+              >
+                +{{ getItemTags(wk).length - 3 }}
+              </span>
             </div>
           </div>
 

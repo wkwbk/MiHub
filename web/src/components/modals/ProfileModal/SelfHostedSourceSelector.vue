@@ -26,6 +26,7 @@ import { previewSelfHostedSource } from '@/lib/api.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -68,7 +69,6 @@ function normalizeSource(raw?: ProfileSelfHostedSource | null): ProfileSelfHoste
   return {
     enabled: Boolean(raw?.enabled),
     mode,
-    workerGroups: Array.isArray(raw?.workerGroups) ? [...raw.workerGroups] : [],
     regions: normalizedRegions,
     workerTags: Array.isArray(raw?.workerTags) ? [...raw.workerTags] : [],
     workerIds: Array.isArray(raw?.workerIds) ? [...raw.workerIds] : [],
@@ -88,7 +88,6 @@ function normalizeSource(raw?: ProfileSelfHostedSource | null): ProfileSelfHoste
 function hasExistingAdvancedRules(src: ProfileSelfHostedSource): boolean {
   return Boolean(
     src.mode === 'manual' ||
-      (src.workerGroups && src.workerGroups.length > 0) ||
       (src.regions && src.regions.length > 0) ||
       (src.workerTags && src.workerTags.length > 0) ||
       (src.protocols && src.protocols.length > 0) ||
@@ -129,7 +128,6 @@ const advancedConfigCount = computed(() => {
   const s = source.value;
   let count = 0;
   if (s.mode === 'manual') count++;
-  if ((s.workerGroups?.length || 0) > 0) count++;
   if ((s.regions?.length || 0) > 0) count++;
   if ((s.workerTags?.length || 0) > 0) count++;
   if ((s.protocols?.length || 0) > 0) count++;
@@ -147,8 +145,7 @@ const advancedConfigCount = computed(() => {
 const hasConditionFilters = computed(() => {
   const s = source.value;
   return Boolean(
-    (s.workerGroups?.length || 0) > 0 ||
-      (s.regions?.length || 0) > 0 ||
+    (s.regions?.length || 0) > 0 ||
       (s.workerTags?.length || 0) > 0 ||
       (s.protocols?.length || 0) > 0 ||
       (s.cores?.length || 0) > 0 ||
@@ -170,7 +167,6 @@ function handleAllServersToggle(isAll: boolean): void {
     patchSource({
       mode: 'all',
       workerIds: [],
-      workerGroups: [],
       regions: [],
       workerTags: [],
       protocols: [],
@@ -192,7 +188,6 @@ function handleManualModeToggle(enabled: boolean): void {
 }
 
 type ArraySourceKey =
-  | 'workerGroups'
   | 'regions'
   | 'workerTags'
   | 'workerIds'
@@ -277,7 +272,7 @@ const filteredWorkers = computed(() => {
   if (!q) return list;
   return list.filter((wk) => {
     const tags = (wk.tags || []).join(' ');
-    return `${wk.name || ''} ${wk.id} ${wk.region || ''} ${wk.group || ''} ${tags}`
+    return `${wk.name || ''} ${wk.id} ${wk.region || ''} ${tags}`
       .toLowerCase()
       .includes(q);
   });
@@ -288,9 +283,6 @@ const selectedWorkersCount = computed(() => {
   return (source.value.workerIds || []).filter((id) => existing.has(id.toLowerCase())).length;
 });
 
-const availableGroups = computed(() =>
-  uniqueSorted([...(props.workers || []).map((w) => w.group), ...(source.value.workerGroups || [])]),
-);
 const availableRegions = computed(() =>
   uniqueSorted([...(props.workers || []).map((w) => w.region), ...(source.value.regions || [])]),
 );
@@ -515,24 +507,37 @@ onUnmounted(() => {
                   :model-value="hasArrayItem(source.workerIds, wk.id)"
                   @update:model-value="toggleWorkerSelection(wk.id)"
                 />
-                <span
-                  :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
-                  :title="wk.online ? '在线' : '离线'"
-                  class="h-2 w-2 rounded-full shrink-0"
+                <Wifi
+                  v-if="wk.online"
+                  aria-hidden="true"
+                  class="h-3.5 w-3.5 text-emerald-500 shrink-0"
+                  title="在线"
                 />
-                <span class="font-medium text-fg truncate">{{ wk.name || wk.id }}</span>
-                <span
-                  v-if="wk.region"
-                  class="px-1.5 py-0.2 rounded border border-line bg-inset font-mono text-[10px] text-fg-muted shrink-0"
-                >
-                  {{ wk.region }}
-                </span>
-                <span
-                  v-if="wk.group"
-                  class="px-1.5 py-0.2 rounded border border-line bg-inset text-[10px] text-fg-subtle shrink-0"
-                >
-                  {{ wk.group }}
-                </span>
+                <WifiOff
+                  v-else
+                  aria-hidden="true"
+                  class="h-3.5 w-3.5 text-fg-muted shrink-0"
+                  title="离线"
+                />
+                <CountryFlag :code="wk.region" />
+                <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="font-medium truncate">{{
+                  wk.name || wk.id
+                }}</span>
+                <template v-if="wk.tags && wk.tags.length > 0">
+                  <span
+                    v-for="tag in wk.tags.slice(0, 2)"
+                    :key="tag"
+                    class="px-1.5 py-0.2 rounded border border-line bg-inset text-[10px] text-fg-subtle shrink-0"
+                  >
+                    #{{ tag }}
+                  </span>
+                  <span
+                    v-if="wk.tags.length > 2"
+                    class="px-1 py-0.2 rounded border border-line bg-inset font-mono text-[10px] text-fg-subtle shrink-0"
+                  >
+                    +{{ wk.tags.length - 2 }}
+                  </span>
+                </template>
               </div>
               <span class="shrink-0 font-mono text-[11px] text-fg-muted">
                 {{ getWorkerInboundCount(wk) }} 个入站
@@ -671,27 +676,6 @@ onUnmounted(() => {
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div class="space-y-1.5">
-                  <div class="text-[11px] font-medium text-fg-muted">服务器分组</div>
-                  <div v-if="availableGroups.length > 0" class="flex flex-wrap gap-1.5">
-                    <button
-                      v-for="g in availableGroups"
-                      :key="g"
-                      :class="
-                        hasArrayItem(source.workerGroups, g)
-                          ? 'border-accent bg-accent/15 text-fg font-medium'
-                          : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
-                      "
-                      class="px-2 py-0.5 rounded-md border text-[11px] transition-colors cursor-pointer"
-                      type="button"
-                      @click="toggleArrayItem('workerGroups', g, true)"
-                    >
-                      {{ g }}
-                    </button>
-                  </div>
-                  <p v-else class="text-[11px] text-fg-subtle">暂无服务器分组</p>
-                </div>
-
-                <div class="space-y-1.5">
                   <div class="text-[11px] font-medium text-fg-muted">地区</div>
                   <div v-if="availableRegions.length > 0" class="flex flex-wrap gap-1.5">
                     <button
@@ -702,11 +686,12 @@ onUnmounted(() => {
                           ? 'border-accent bg-accent/15 text-fg font-medium'
                           : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
                       "
-                      class="px-2 py-0.5 rounded-md border text-[11px] font-mono transition-colors cursor-pointer"
+                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono transition-colors cursor-pointer"
                       type="button"
                       @click="toggleArrayItem('regions', r, true)"
                     >
-                      {{ r }}
+                      <CountryFlag :code="r" decorative size="xs" />
+                      <span>{{ r }}</span>
                     </button>
                   </div>
                   <p v-else class="text-[11px] text-fg-subtle">暂无地区标签</p>
@@ -951,8 +936,9 @@ onUnmounted(() => {
                 :class="wk.skippedByOffline ? 'opacity-60 border-dashed' : ''"
                 class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-line bg-inset/60 text-[11px] text-fg"
               >
-                <Wifi v-if="wk.online" class="h-3 w-3 text-emerald-500 shrink-0" />
-                <WifiOff v-else class="h-3 w-3 text-fg-subtle shrink-0" />
+                <Wifi v-if="wk.online" aria-hidden="true" class="h-3 w-3 text-emerald-500 shrink-0" />
+                <WifiOff v-else aria-hidden="true" class="h-3 w-3 text-fg-muted shrink-0" />
+                <CountryFlag :code="wk.region" size="xs" />
                 <span>{{ wk.name }}</span>
                 <span class="font-mono text-[10px] text-fg-muted">({{ wk.inboundCount }})</span>
               </span>
@@ -967,10 +953,8 @@ onUnmounted(() => {
                 class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-[11px]"
               >
                 <div class="flex items-center gap-2 min-w-0">
-                  <span
-                    :class="ib.workerOnline ? 'bg-emerald-500' : 'bg-fg-subtle'"
-                    class="h-1.5 w-1.5 rounded-full shrink-0"
-                  />
+                  <Wifi v-if="ib.workerOnline" aria-hidden="true" class="h-3 w-3 text-emerald-500 shrink-0" title="在线" />
+                  <WifiOff v-else aria-hidden="true" class="h-3 w-3 text-fg-muted shrink-0" title="离线" />
                   <span class="font-medium text-fg truncate">{{ ib.remark || ib.id }}</span>
                   <span class="text-fg-subtle truncate">@ {{ ib.workerName }}</span>
                   <span class="px-1 py-0.2 rounded border border-line bg-surface font-mono text-[10px] uppercase text-fg-muted">

@@ -31,7 +31,7 @@ export interface AgentPanelStreamEvent {
   seq?: number;
   timestamp?: string;
   workers?: WorkerInfo[];
-  workerGroups?: string[];
+  workerTags?: string[];
   workersOnline?: number;
   workersTotal?: number;
   inboundTraffic?: Record<string, AgentPanelTrafficCounter>;
@@ -90,7 +90,7 @@ export const useAgentStore = defineStore('agent', () => {
 
   const health = ref<HealthInfo | null>(null);
   const workers = shallowRef<WorkerInfo[]>([]);
-  const workerGroups = ref<string[]>([]);
+  const workerTags = ref<string[]>([]);
   const inbounds = shallowRef<InboundSpec[]>([]);
   const users = shallowRef<UserSpec[]>([]);
   const hostOverrides = shallowRef<HostOverrideSpec[]>([]);
@@ -146,8 +146,8 @@ export const useAgentStore = defineStore('agent', () => {
       return;
     }
     workers.value = payload.workers;
-    if (Array.isArray(payload.workerGroups)) {
-      workerGroups.value = payload.workerGroups;
+    if (Array.isArray(payload.workerTags)) {
+      workerTags.value = payload.workerTags;
     }
     if (health.value?.success) {
       health.value.workersOnline =
@@ -272,7 +272,7 @@ export const useAgentStore = defineStore('agent', () => {
 
     health.value = null;
     workers.value = [];
-    workerGroups.value = [];
+    workerTags.value = [];
     inbounds.value = [];
     users.value = [];
     hostOverrides.value = [];
@@ -318,7 +318,7 @@ export const useAgentStore = defineStore('agent', () => {
     configLoaded,
     health,
     workers,
-    workerGroups,
+    workerTags,
     inbounds,
     users,
     hostOverrides,

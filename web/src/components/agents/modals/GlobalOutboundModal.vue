@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, reactive, ref, watch } from 'vue';
-import { Loader2 } from '@lucide/vue';
+import { Loader2, Wifi, WifiOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentOutbound } from '@/lib/agent-api.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
 import {
   BLURRED_IP_CLASS,
   getPublicHostText,
@@ -517,7 +518,20 @@ async function submitOutbound() {
                 >
                   <div class="flex items-center gap-2 min-w-0">
                     <Checkbox :model-value="form.workerIds.includes(wk.id)" @update:model-value="toggleWorker(wk.id)" />
-                    <span class="font-medium text-fg truncate">{{ wk.name }}</span>
+                    <Wifi
+                      v-if="wk.online"
+                      :title="t('agents.telemetry.online')"
+                      aria-hidden="true"
+                      class="h-3.5 w-3.5 text-emerald-500 shrink-0"
+                    />
+                    <WifiOff
+                      v-else
+                      :title="t('agents.telemetry.offline')"
+                      aria-hidden="true"
+                      class="h-3.5 w-3.5 text-fg-muted shrink-0"
+                    />
+                    <CountryFlag :code="wk.region" size="xs" />
+                    <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="font-medium truncate">{{ wk.name }}</span>
                   </div>
                   <span
                     :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''"

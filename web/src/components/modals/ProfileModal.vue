@@ -135,7 +135,6 @@ function createDefaultSelfHostedSource(): ProfileSelfHostedSource {
   return {
     enabled: false,
     mode: 'all',
-    workerGroups: [],
     regions: [],
     workerTags: [],
     workerIds: [],
@@ -705,7 +704,6 @@ function buildPreparedProfile(): EditableProfile {
       profileToSave.selfHostedSource = {
         enabled: true,
         mode: normalizedMode,
-        workerGroups: Array.isArray(sh.workerGroups) ? sh.workerGroups : [],
         regions: normalizedRegions,
         workerTags: Array.isArray(sh.workerTags) ? sh.workerTags : [],
         workerIds: Array.isArray(sh.workerIds) ? sh.workerIds : [],

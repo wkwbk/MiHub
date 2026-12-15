@@ -1,11 +1,12 @@
 <script lang="ts" setup>
 import { computed, reactive, ref, watch } from 'vue';
-import { AlertTriangle, CheckCircle2, Loader2, ShieldCheck } from '@lucide/vue';
+import { AlertTriangle, CheckCircle2, Loader2, ShieldCheck, Wifi, WifiOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { deployAgentInboundTemplate } from '@/lib/agent-api.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { BLURRED_IP_CLASS, getPublicHostText } from '../constants.js';
 import type { CertInfo, WorkerInfo } from '../types.js';
 import { certMatchesDomain, getCertCandidateDomains } from './inbound-editor/useInboundEditorForm.js';
@@ -332,7 +333,20 @@ async function deployTemplates() {
               >
                 <div class="flex items-center gap-2 min-w-0">
                   <Checkbox :model-value="form.workerIds.includes(wk.id)" @update:model-value="toggleWorker(wk.id)" />
-                  <span class="font-medium text-fg truncate">{{ wk.name }}</span>
+                  <Wifi
+                    v-if="wk.online"
+                    :title="t('agents.telemetry.online')"
+                    aria-hidden="true"
+                    class="h-3.5 w-3.5 text-emerald-500 shrink-0"
+                  />
+                  <WifiOff
+                    v-else
+                    :title="t('agents.telemetry.offline')"
+                    aria-hidden="true"
+                    class="h-3.5 w-3.5 text-fg-muted shrink-0"
+                  />
+                  <CountryFlag :code="wk.region" size="xs" />
+                  <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="font-medium truncate">{{ wk.name }}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <span

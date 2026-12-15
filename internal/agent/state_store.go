@@ -304,10 +304,10 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 				nextPendingCerts = pending
 				setDigest("agent_kv_config", k, digestString(v))
 			}
-		case "worker_groups":
-			var groups []string
-			if err := json.Unmarshal([]byte(v), &groups); err == nil {
-				nextState.WorkerGroups = normalizeWorkerGroups(groups)
+		case "worker_tags":
+			var tags []string
+			if err := json.Unmarshal([]byte(v), &tags); err == nil {
+				nextState.WorkerTags = protocol.NormalizeTags(tags)
 				setDigest("agent_kv_config", k, digestString(v))
 			}
 		}

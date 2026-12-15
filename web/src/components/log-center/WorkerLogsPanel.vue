@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, onMounted, ref, watch } from 'vue';
-import { Check, Copy, Loader2, RefreshCw, Search, X } from '@lucide/vue';
+import { Check, Copy, Loader2, RefreshCw, Search, Wifi, WifiOff, X } from '@lucide/vue';
 import type { WorkerCommandResult, WorkerInfo, WorkerLogsMeta } from '@/components/agents/types.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
@@ -202,10 +202,8 @@ onMounted(async () => {
             class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap"
             data-testid="worker-logs-status-badge"
           >
-            <span
-              :class="selectedWorker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
-              class="h-1.5 w-1.5 rounded-full shrink-0"
-            />
+            <Wifi v-if="selectedWorker.online" aria-hidden="true" class="h-3 w-3 text-emerald-500 shrink-0" />
+            <WifiOff v-else aria-hidden="true" class="h-3 w-3 text-fg-muted shrink-0" />
             <span>{{ selectedWorker.online ? t('logsCenter.workers.online') : t('logsCenter.workers.offline') }}</span>
           </span>
 

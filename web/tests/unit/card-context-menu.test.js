@@ -200,7 +200,7 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
       '升级维护',
       '立即重连',
       '编辑连接',
-      '分组管理',
+      '标签管理',
       '移除服务器',
     ]);
     expect(onlineItems[onlineItems.length - 1].destructive).toBe(true);
@@ -218,7 +218,7 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     expect(wrapper.emitted('upgrade')?.[0]).toEqual([onlineDialWorker]);
     expect(wrapper.emitted('reconnect')?.[0]).toEqual([onlineDialWorker]);
     expect(wrapper.emitted('edit-dial')?.[0]).toEqual([onlineDialWorker]);
-    expect(wrapper.emitted('manage-groups')).toHaveLength(1);
+    expect(wrapper.emitted('manage-tags')).toHaveLength(1);
     expect(wrapper.emitted('delete')?.[0]).toEqual([onlineDialWorker]);
 
     // Switch to list view and verify contextmenu also opens

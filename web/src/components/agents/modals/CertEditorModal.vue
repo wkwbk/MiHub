@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
-import { Cloud, Globe, KeyRound, Loader2, Server, ShieldCheck, Upload } from '@lucide/vue';
+import { Cloud, Globe, KeyRound, Loader2, Server, ShieldCheck, Upload, Wifi, WifiOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { issueAgentCert, issueAgentWorkerCert, uploadAgentCert } from '@/lib/agent-api.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { pickLocalFile } from '@/utils/import-file.js';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { formatPublicHost } from '../constants.js';
 import type { CertKeyType, DnsProviderInfo, ManagedCertInfo, WorkerInfo } from '../types.js';
 
@@ -619,10 +620,20 @@ const submitDisabled = computed(() => {
                   :model-value="selectedWorkerIds.includes(wk.id)"
                   @update:model-value="toggleWorkerSelection(wk.id)"
                 />
-                <span class="text-fg">{{ wk.name }}</span>
-                <span :class="wk.online ? 'text-status-success' : 'text-fg-muted'" class="text-[10px]">
-                  ({{ wk.online ? t('agents.modals.cloudflare.online') : t('agents.modals.cloudflare.offline') }})
-                </span>
+                <Wifi
+                  v-if="wk.online"
+                  :title="t('agents.telemetry.online')"
+                  aria-hidden="true"
+                  class="h-3.5 w-3.5 text-emerald-500 shrink-0"
+                />
+                <WifiOff
+                  v-else
+                  :title="t('agents.telemetry.offline')"
+                  aria-hidden="true"
+                  class="h-3.5 w-3.5 text-fg-muted shrink-0"
+                />
+                <CountryFlag :code="wk.region" size="xs" />
+                <span :class="wk.online ? 'text-fg' : 'text-fg-muted'">{{ wk.name }}</span>
               </label>
             </div>
 

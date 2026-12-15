@@ -74,19 +74,19 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     return router;
   }
 
-  it('defines 5 canonical main nav items in order with External Nodes separated and Logs Center tucked under Dashboard', () => {
+  it('defines 5 canonical main nav items in order with Self-Hosted before External Nodes and Logs Center tucked under Dashboard', () => {
     expect(MAIN_NAV_DEFINITIONS.map((item) => item.name)).toEqual([
       '仪表盘',
       '用户管理',
-      '外部节点',
       '自建节点',
+      '外部节点',
       '设置',
     ]);
     expect(MAIN_NAV_DEFINITIONS.map((item) => item.subPath)).toEqual([
       '/dashboard',
       '/subscriptions',
-      '/sources',
       '/hosts',
+      '/sources',
       '/settings',
     ]);
   });

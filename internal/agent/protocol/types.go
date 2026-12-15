@@ -28,7 +28,6 @@ type WorkerInfo struct {
 	ID                 string                       `json:"id"`
 	Name               string                       `json:"name"`
 	Region             string                       `json:"region,omitempty"`
-	Group              string                       `json:"group,omitempty"`
 	Tags               []string                     `json:"tags,omitempty"`
 	PublicHost         string                       `json:"publicHost"`
 	ReportedPublicHost string                       `json:"reportedPublicHost,omitempty"`
@@ -74,7 +73,6 @@ type UpsertDialWorkerRequest struct {
 	ID              string   `json:"id,omitempty"`
 	Name            string   `json:"name"`
 	Region          string   `json:"region,omitempty"`
-	Group           string   `json:"group,omitempty"`
 	Tags            []string `json:"tags,omitempty"`
 	PublicHost      string   `json:"publicHost"`
 	DialEndpoint    string `json:"dialEndpoint"`
@@ -932,7 +930,6 @@ type ProfileSelfHostedSource struct {
 	Enabled            bool     `json:"enabled"`
 	Mode               string   `json:"mode"` // "all" | "selector" | "manual"
 	WorkerIDs          []string `json:"workerIds,omitempty"`
-	WorkerGroups       []string `json:"workerGroups,omitempty"`
 	Regions            []string `json:"regions,omitempty"`
 	WorkerTags         []string `json:"workerTags,omitempty"`
 	TagMatchMode       string   `json:"tagMatchMode,omitempty"` // "any" (default) | "all"

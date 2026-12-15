@@ -185,10 +185,10 @@ vi.mock('@/components/agents/modals/OnboardHostModal.vue', () => ({
   __isTeleport: false,
   default: { name: 'OnboardHostModal', template: '<div />' },
 }));
-vi.mock('@/components/agents/modals/HostGroupsModal.vue', () => ({
+vi.mock('@/components/agents/modals/HostTagsModal.vue', () => ({
   __esModule: true,
   __isTeleport: false,
-  default: { name: 'HostGroupsModal', template: '<div />' },
+  default: { name: 'HostTagsModal', template: '<div />' },
 }));
 vi.mock('@/components/agents/modals/WorkerLogsModal.vue', () => ({
   __esModule: true,
