@@ -598,16 +598,35 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
 
         <!-- Traffic & Metadata Bar -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center text-[11px] text-fg-muted">
-          <div class="sm:col-span-2 space-y-1">
-            <div class="flex items-center justify-between font-mono">
+          <div class="sm:col-span-2 space-y-1.5">
+            <div class="flex items-center justify-between gap-2 font-mono text-xs tabular-nums">
               <span>
-                已用 {{ formatBytes(usedBytes(item)) }}
+                已用 <span class="font-medium text-fg">{{ formatBytes(usedBytes(item)) }}</span>
                 <template v-if="item.member.totalGB > 0"> / {{ formatBytes(item.member.totalGB) }}</template>
                 <template v-else> / 不限</template>
               </span>
-              <span v-if="item.member.totalGB > 0">{{ quotaPercent(item) }}%</span>
+              <span
+                v-if="item.member.totalGB > 0"
+                :class="
+                  quotaPercent(item) >= 95
+                    ? 'text-status-danger'
+                    : quotaPercent(item) >= 80
+                      ? 'text-status-warning'
+                      : 'text-fg'
+                "
+                class="shrink-0 font-semibold"
+              >
+                {{ quotaPercent(item) }}%
+              </span>
             </div>
-            <div v-if="item.member.totalGB > 0" class="h-1.5 w-full rounded-full bg-inset overflow-hidden">
+            <div
+              v-if="item.member.totalGB > 0"
+              :aria-valuenow="quotaPercent(item)"
+              aria-valuemax="100"
+              aria-valuemin="0"
+              class="h-2 w-full rounded-full bg-line ring-1 ring-inset ring-line overflow-hidden"
+              role="progressbar"
+            >
               <div
                 :class="
                   quotaPercent(item) >= 95
@@ -617,7 +636,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
                       : 'bg-emerald-500'
                 "
                 :style="{ width: `${quotaPercent(item)}%` }"
-                class="h-full transition-all"
+                class="h-full rounded-full transition-all duration-300"
               />
             </div>
           </div>
