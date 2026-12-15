@@ -817,7 +817,7 @@ onUnmounted(() => {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="both">直连 + 优选域名都输出（默认）</SelectItem>
-                    <SelectItem value="override_only">仅输出优选域名（无优选时回退直连）</SelectItem>
+                    <SelectItem value="override_only">仅输出优选域名（无优选时跳过该入站）</SelectItem>
                     <SelectItem value="direct_only">仅输出服务器直连地址</SelectItem>
                   </SelectContent>
                 </Select>
@@ -967,7 +967,7 @@ onUnmounted(() => {
                 <div class="flex items-center gap-1.5 shrink-0 font-mono text-[10px]">
                   <span v-if="ib.skippedByOffline" class="text-amber-500">离线已跳过</span>
                   <span v-else class="text-fg-muted">
-                    {{ ib.variantCount }} 个节点
+                    {{ ib.estimatedNodeCount }} 个节点
                     <template v-if="ib.hostOverrideCount > 0">（含 {{ ib.hostOverrideCount }} 个优选地址）</template>
                   </span>
                 </div>

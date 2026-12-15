@@ -16,11 +16,13 @@ const props = withDefaults(
     isSorting?: boolean;
     isSelectionMode?: boolean;
     isSelected?: boolean;
+    isHighlighted?: boolean;
   }>(),
   {
     isSorting: false,
     isSelectionMode: false,
     isSelected: false,
+    isHighlighted: false,
   },
 );
 
@@ -111,12 +113,17 @@ function handleCardContextMenu(event: MouseEvent): void {
 <template>
   <div
     :class="[
-      isSelectionMode && isSelected ? 'border-line-strong bg-active' : 'border-line bg-surface',
+      isSelectionMode && isSelected
+        ? 'border-line-strong bg-active'
+        : isHighlighted
+          ? 'border-line-strong bg-surface ring-2 ring-accent'
+          : 'border-line bg-surface',
       {
         'opacity-60': !isEnabled && !isSelectionMode,
         'cursor-pointer': isSelectionMode,
       },
     ]"
+    :data-profile-id="profile.id"
     class="group flex h-full flex-col rounded-md border card-shadow p-3.5 hover:-translate-y-0.5 hover:z-10 transition-all duration-200"
     @click="isSelectionMode ? emit('toggle-select') : null"
     @contextmenu="handleCardContextMenu"

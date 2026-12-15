@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, getCurrentInstance, provide, ref } from 'vue';
 import { getActivePinia } from 'pinia';
 import router from '@/router';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -13,6 +13,11 @@ import {
   normalizePanelBasePath,
 } from '@/utils/panel-path.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
+import {
+  SETTINGS_SERVER_SYNC_KEY,
+  type PersistedSettingsPatch,
+  type SyncPersistedSettingsFn,
+} from '@/constants/settings-sync.js';
 import type { ExternalApiConfig, SmartPreset, TransformMode } from '@/core/types.js';
 import { normalizeNotificationsConfig, normalizeTelegramPushConfig } from '@/core/domain/default-settings.js';
 import {
@@ -36,6 +41,43 @@ import { normalizeAdvancedBaseConfig, normalizeCustomVisualRules } from '@/core/
 export interface DisguiseConfig {
   pageType: 'default' | 'redirect';
   redirectUrl: string;
+}
+
+export { SETTINGS_SERVER_SYNC_KEY, type PersistedSettingsPatch, type SyncPersistedSettingsFn };
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function clonePlain<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => clonePlain(item)) as unknown as T;
+  }
+  if (isPlainObject(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value)) {
+      out[key] = clonePlain(entry);
+    }
+    return out as T;
+  }
+  return value;
+}
+
+function mergeSettingsPatch(base: AppSettingsConfig, patch: PersistedSettingsPatch): AppSettingsConfig {
+  const next: Record<string, unknown> = { ...base };
+  for (const [key, val] of Object.entries(patch)) {
+    if (val === undefined) continue;
+    const prevVal = next[key];
+    if (isPlainObject(val) && isPlainObject(prevVal)) {
+      next[key] = {
+        ...prevVal,
+        ...clonePlain(val),
+      };
+    } else {
+      next[key] = clonePlain(val);
+    }
+  }
+  return next as AppSettingsConfig;
 }
 
 interface ApiFailureShape {
@@ -204,23 +246,69 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
     pageType: initialDisguise?.pageType === 'redirect' ? 'redirect' : 'default',
     redirectUrl: typeof initialDisguise?.redirectUrl === 'string' ? initialDisguise.redirectUrl : '',
   });
-  const savedSnapshot = ref<string>(buildSettingsSnapshot(settings.value, disguiseConfig.value));
+  const savedBaselineSettings = ref<AppSettingsConfig>(clonePlain(settings.value));
+  const savedDisguiseBaseline = ref<DisguiseConfig>(clonePlain(disguiseConfig.value));
+  const savedSnapshot = computed(() =>
+    buildSettingsSnapshot(savedBaselineSettings.value, savedDisguiseBaseline.value),
+  );
+
+  const syncStoreSnapshots = (patch: Partial<AppSettingsConfig>) => {
+    const queryClient = getActiveQueryClient();
+    if (getActivePinia()) {
+      const settingsStore = useSettingsStore();
+      const sessionStore = useSessionStore();
+      settingsStore.updateConfig(patch);
+      sessionStore.subscriptionConfig = {
+        ...sessionStore.subscriptionConfig,
+        ...patch,
+      };
+      syncSettingsSnapshotToCache(queryClient, patch);
+      return sessionStore;
+    }
+    return null;
+  };
 
   const applyLoadedSettings = (incoming: Partial<AppSettingsConfig> = {}): void => {
-    settings.value = normalizeSettingsObject(incoming);
+    const normalized = normalizeSettingsObject(incoming);
+    settings.value = normalized;
 
-    const incomingDisguise = settings.value.disguise || DEFAULT_SETTINGS.disguise;
-    disguiseConfig.value = {
+    const incomingDisguise = normalized.disguise || DEFAULT_SETTINGS.disguise;
+    const nextDisguise: DisguiseConfig = {
       pageType: incomingDisguise?.pageType === 'redirect' ? 'redirect' : 'default',
       redirectUrl: typeof incomingDisguise?.redirectUrl === 'string' ? incomingDisguise.redirectUrl : '',
     };
-    savedSnapshot.value = buildSettingsSnapshot(settings.value, disguiseConfig.value);
+    disguiseConfig.value = nextDisguise;
+    savedBaselineSettings.value = clonePlain(normalized);
+    savedDisguiseBaseline.value = clonePlain(nextDisguise);
 
     // 应用默认显示语言设置
-    if (settings.value.defaultLocale) {
-      setLocale(settings.value.defaultLocale);
+    if (normalized.defaultLocale) {
+      setLocale(normalized.defaultLocale);
     }
   };
+
+  /**
+   * 原子同步由独立后端端点写入的服务端字段（如 Token 轮换、远程备份元数据、2FA configVersion），
+   * 同时推进已保存基线、当前表单与全局 Store/缓存，既不产生误脏状态，也不覆盖用户未保存编辑。
+   */
+  const syncPersistedSettings: SyncPersistedSettingsFn = (patch) => {
+    const nextBaseline = mergeSettingsPatch(savedBaselineSettings.value, patch);
+    savedBaselineSettings.value = nextBaseline;
+    settings.value = mergeSettingsPatch(settings.value, patch);
+
+    const storePatch: Partial<AppSettingsConfig> = {};
+    for (const [key, val] of Object.entries(patch)) {
+      if (val === undefined) continue;
+      (storePatch as Record<string, unknown>)[key] = clonePlain(nextBaseline[key as keyof AppSettingsConfig]);
+    }
+    if (Object.keys(storePatch).length > 0) {
+      syncStoreSnapshots(storePatch);
+    }
+  };
+
+  if (getCurrentInstance()) {
+    provide(SETTINGS_SERVER_SYNC_KEY, syncPersistedSettings);
+  }
 
   // ========== 计算属性 ==========
   const hasChanges = computed(() => {
@@ -354,22 +442,6 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
         },
       };
 
-      const syncStoreSnapshots = (patch: Partial<AppSettingsConfig>) => {
-        const queryClient = getActiveQueryClient();
-        if (getActivePinia()) {
-          const settingsStore = useSettingsStore();
-          const sessionStore = useSessionStore();
-          settingsStore.updateConfig(patch);
-          sessionStore.subscriptionConfig = {
-            ...sessionStore.subscriptionConfig,
-            ...patch,
-          };
-          syncSettingsSnapshotToCache(queryClient, patch);
-          return sessionStore;
-        }
-        return null;
-      };
-
       const prevBasePath = getPanelBasePath();
       const result = (await saveSettings(settingsToSave)) as SaveSettingsResponse & ApiFailureShape;
       if (result.success) {
@@ -487,6 +559,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
     loadSettings,
     handleSave,
     handleReset,
+    syncPersistedSettings,
     exportBackup,
     importBackup,
   };

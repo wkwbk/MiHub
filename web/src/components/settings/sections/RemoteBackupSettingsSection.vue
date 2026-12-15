@@ -1,8 +1,9 @@
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, inject } from 'vue';
 import type { UseMutationReturnType, UseQueryReturnType } from '@tanstack/vue-query';
 import type { RemoteBackupFile } from '@/core/types.js';
 import type { RemoteBackupActionResponse, RemoteRunBackupParams } from '@/lib/api.js';
+import { SETTINGS_SERVER_SYNC_KEY } from '@/constants/settings-sync.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
@@ -54,6 +55,7 @@ const emit = defineEmits<{
 const { showToast } = useToastStore();
 const { t } = useI18n();
 const queryClient = resolveComponentQueryClient();
+const syncPersistedSettings = inject(SETTINGS_SERVER_SYNC_KEY, null);
 
 const tk = (suffix: string, params?: Record<string, unknown>): string =>
   params ? t(`settings.${props.i18nPrefix}${suffix}`, params) : t(`settings.${props.i18nPrefix}${suffix}`);
@@ -67,12 +69,21 @@ const isLoadingRemoteFiles = computed(() => props.remoteFilesQuery.isFetching.va
 const remoteFiles = computed<RemoteBackupFile[]>(() => props.remoteFilesQuery.data.value ?? []);
 
 function applySuccessMetadata(result: RemoteBackupActionResponse): void {
-  emit('update-config', {
+  const metadataPatch = {
     lastBackupAt: result.timestamp ?? null,
     lastBackupStatus: 'success',
     lastBackupMessage: result.message || '',
     lastBackupFile: result.file || '',
-  });
+  };
+  if (syncPersistedSettings) {
+    const backupKey = props.cronTarget === 'r2' ? 'r2Backup' : 'webdavBackup';
+    syncPersistedSettings({
+      [backupKey]: metadataPatch,
+      ...(typeof result.configVersion === 'number' ? { configVersion: result.configVersion } : {}),
+    });
+  } else {
+    emit('update-config', metadataPatch);
+  }
   if (remoteFiles.value.length > 0) {
     void props.remoteFilesQuery.refetch();
   }

@@ -170,6 +170,7 @@ describe('Unified NotificationChannelsCard & TelegramBotCard', () => {
       useSharedBot: true,
       botToken: '111:SHARED-TOKEN',
       webhookSecret: 'valid_secret-123',
+      pollingMode: false,
     });
 
     // Switch to dedicated bot mode -> sync disabled until dedicated token entered
@@ -188,6 +189,22 @@ describe('Unified NotificationChannelsCard & TelegramBotCard', () => {
       useSharedBot: false,
       botToken: '222:DEDICATED-TOKEN',
       webhookSecret: 'valid_secret-123',
+      pollingMode: false,
     });
+
+    // Enable Long Polling mode -> forwards pollingMode: true and renders polling sync message
+    mockSetupTelegramPushBot.mockResolvedValueOnce({ success: true, mode: 'polling' });
+    await wrapper.get('[data-testid="telegram-polling-mode-switch"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.props('settings').telegramPushConfig.pollingMode).toBe(true);
+    await wrapper.get('[data-testid="telegram-bot-sync-btn"]').trigger('click');
+    await flushPromises();
+    expect(mockSetupTelegramPushBot).toHaveBeenLastCalledWith({
+      useSharedBot: false,
+      botToken: '222:DEDICATED-TOKEN',
+      webhookSecret: 'valid_secret-123',
+      pollingMode: true,
+    });
+    expect(wrapper.text()).toContain('Long Polling 模式已启用');
   });
 });

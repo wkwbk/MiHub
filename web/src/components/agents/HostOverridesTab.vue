@@ -52,8 +52,6 @@ async function toggleHost(h: HostOverrideSpec) {
     const nextEnabled = !h.enabled;
     const res = await toggleAgentHost<{
       success: boolean;
-      syncedCount?: number;
-      removedCount?: number;
       error?: string;
     }>(h.id, nextEnabled);
     if (res.success) {

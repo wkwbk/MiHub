@@ -431,6 +431,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         domains: ['app.example.com', '*.app.example.com'],
         dnsProviderId: 'cf-1',
         keyType: 'ecdsa256',
+        autoRenew: true,
       }),
     });
 
@@ -549,6 +550,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         proxied: false,
         workerId: 'w-1',
         syncWorkerPublicHost: true,
+        enableDdns: false,
       }),
     });
   });
@@ -640,6 +642,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         domains: ['team.example.org'],
         dnsProviderId: 'cf-2',
         keyType: 'ecdsa256',
+        autoRenew: true,
       }),
     });
 
@@ -1279,6 +1282,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         domains: ['p384.example.com'],
         dnsProviderId: 'cf-1',
         keyType: 'ecdsa384',
+        autoRenew: true,
       }),
     });
 

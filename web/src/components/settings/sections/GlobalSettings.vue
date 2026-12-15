@@ -82,6 +82,11 @@ const globalSwitchSelects = computed(() => [
     update: (val: boolean) => patchPrefixSettings({ enableSubscriptions: val }),
   },
   {
+    labelKey: 'settings.globalPrependTagNameSwitch',
+    value: Boolean(defaultPrefixSettings.value.prependTagName),
+    update: (val: boolean) => patchPrefixSettings({ prependTagName: val }),
+  },
+  {
     labelKey: 'settings.globalFlagEmojiSwitch',
     value: props.settings.enableFlagEmoji !== false,
     update: (val: boolean) => patchSettings({ enableFlagEmoji: val }),

@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group/index.js';
 import { isValidHttpUrlString } from '@/core/utils/url-validators.js';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, inject, reactive, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
@@ -27,6 +27,7 @@ import {
   normalizeSubPath,
 } from '@/core/domain/reserved-paths.js';
 import { getPanelDashboardPath, normalizePanelBasePath } from '@/utils/panel-path.js';
+import { SETTINGS_SERVER_SYNC_KEY } from '@/constants/settings-sync.js';
 import type { DisguiseConfig } from '@/composables/useSettingsLogic.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 
@@ -44,6 +45,7 @@ const emit = defineEmits<{
 const { showToast } = useToastStore();
 const { t } = useI18n();
 const capturedQueryClient = getActivePinia() ? resolveComponentQueryClient() : null;
+const syncPersistedSettings = inject(SETTINGS_SERVER_SYNC_KEY, null);
 
 const hasInvalidTokenChars = (value: string) => /[\s/?#]/.test(value);
 
@@ -110,18 +112,30 @@ const handleRotateTokenNow = async () => {
   try {
     const res = await rotateMyToken();
     if (res?.success && res.data?.myToken) {
-      const nextTokenAutoRotate: TokenAutoRotateConfig = {
-        ...tokenAutoRotate.value,
-        lastRotatedAt: res.data.rotatedAt || new Date().toISOString(),
-      };
-      const rotatedPatch = {
-        myToken: res.data.myToken,
-        tokenAutoRotate: nextTokenAutoRotate,
-      };
-      patchSettings(rotatedPatch);
-      if (getActivePinia()) {
-        useSettingsStore().updateConfig(rotatedPatch);
-        syncSettingsSnapshotToCache(capturedQueryClient || resolveComponentQueryClient(), rotatedPatch);
+      const nextLastRotatedAt = res.data.rotatedAt || new Date().toISOString();
+      if (syncPersistedSettings) {
+        syncPersistedSettings({
+          myToken: res.data.myToken,
+          tokenAutoRotate: {
+            lastRotatedAt: nextLastRotatedAt,
+          },
+          ...(typeof res.data.configVersion === 'number' ? { configVersion: res.data.configVersion } : {}),
+        });
+      } else {
+        const nextTokenAutoRotate: TokenAutoRotateConfig = {
+          ...tokenAutoRotate.value,
+          lastRotatedAt: nextLastRotatedAt,
+        };
+        const rotatedPatch: Partial<AppSettingsConfig> = {
+          myToken: res.data.myToken,
+          tokenAutoRotate: nextTokenAutoRotate,
+          ...(typeof res.data.configVersion === 'number' ? { configVersion: res.data.configVersion } : {}),
+        };
+        patchSettings(rotatedPatch);
+        if (getActivePinia()) {
+          useSettingsStore().updateConfig(rotatedPatch);
+          syncSettingsSnapshotToCache(capturedQueryClient || resolveComponentQueryClient(), rotatedPatch);
+        }
       }
       showToast(
         res.data.notified ? t('settings.rotateTokenNowSuccessNotified') : t('settings.rotateTokenNowSuccess'),

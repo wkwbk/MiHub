@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { CheckCircle2, Cloud, KeyRound, Loader2, Pencil, Plus, Star, Trash2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import SecretInput from '@/components/settings/SecretInput.vue';
+import { getDnsProviderCredentialHint, getDnsProviderTypeLabelKey } from '../domains-certs/types.js';
 import type { DnsProviderInfo } from '../types.js';
 
 const props = defineProps<{
@@ -35,6 +36,11 @@ const defaultInput = ref(false);
 const saving = ref(false);
 const testingId = ref('');
 const busyId = ref('');
+
+const editingProvider = computed(() =>
+  editingId.value ? props.providers.find((p) => p.id === editingId.value) || null : null,
+);
+const isEditingDefaultProvider = computed(() => Boolean(editingProvider.value?.isDefault));
 
 function openCreateForm() {
   editingId.value = null;
@@ -71,14 +77,7 @@ function cancelForm() {
 }
 
 function providerTypeLabel(pType?: string): string {
-  switch ((pType || 'cloudflare').toLowerCase()) {
-    case 'aliyun':
-      return t('agents.modals.cloudflare.providerTypeAliyun');
-    case 'dnspod':
-      return t('agents.modals.cloudflare.providerTypeDNSPod');
-    default:
-      return t('agents.modals.cloudflare.providerTypeCloudflare');
-  }
+  return t(getDnsProviderTypeLabelKey(pType));
 }
 
 watch(
@@ -115,13 +114,20 @@ async function submitProvider() {
       return;
     }
   }
+  if (typeInput.value === 'dnspod' && (!isEdit || apiToken)) {
+    const parts = apiToken.split(',');
+    if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) {
+      emit('flash', t('agents.modals.cloudflare.providerDNSPodTokenInvalid'), true);
+      return;
+    }
+  }
 
   saving.value = true;
   try {
     const payload: Record<string, unknown> = {
       name,
-      type: typeInput.value,
-      isDefault: defaultInput.value,
+      ...(isEdit ? {} : { type: typeInput.value }),
+      ...(isEditingDefaultProvider.value ? {} : { isDefault: defaultInput.value }),
     };
     if (typeInput.value === 'aliyun') {
       if (accessKeyId) payload.accessKeyId = accessKeyId;
@@ -211,8 +217,25 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
 
   busyId.value = provider.id;
   try {
-    await deleteAgentDnsProvider(provider.id);
-    emit('flash', t('agents.modals.cloudflare.providerDeleted', { name: provider.name }));
+    const res = await deleteAgentDnsProvider(provider.id);
+    const detachedParts: string[] = [];
+    if ((res?.detachedCerts ?? 0) > 0) {
+      detachedParts.push(t('agents.modals.cloudflare.providerDeletedDetachedCerts', { count: res.detachedCerts }));
+    }
+    if ((res?.detachedDdnsWorkers ?? 0) > 0) {
+      detachedParts.push(
+        t('agents.modals.cloudflare.providerDeletedDetachedDdns', { count: res.detachedDdnsWorkers }),
+      );
+    }
+    emit(
+      'flash',
+      detachedParts.length > 0
+        ? t('agents.modals.cloudflare.providerDeletedWithDetached', {
+            name: provider.name,
+            details: detachedParts.join('，'),
+          })
+        : t('agents.modals.cloudflare.providerDeleted', { name: provider.name }),
+    );
     if (editingId.value === provider.id) {
       cancelForm();
     }
@@ -271,7 +294,7 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
                   </span>
                 </div>
                 <div class="font-mono text-[11px] text-fg-muted">
-                  {{ item.type === 'aliyun' && item.accessKeyHint ? `${item.accessKeyHint} · ${item.tokenHint || '••••'}` : item.tokenHint || '••••' }}
+                  {{ getDnsProviderCredentialHint(item) }}
                 </div>
               </div>
 
@@ -387,7 +410,11 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
                 <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerAccessKeyIdLabel') }}</span>
                 <input
                   v-model="accessKeyIdInput"
-                  :placeholder="t('agents.modals.cloudflare.providerAccessKeyIdPlaceholder')"
+                  :placeholder="
+                    editingId
+                      ? t('agents.modals.cloudflare.providerTokenKeepPlaceholder')
+                      : t('agents.modals.cloudflare.providerAccessKeyIdPlaceholder')
+                  "
                   class="w-full h-8 px-3 rounded-md border border-line bg-surface text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                   data-testid="dns-provider-ak-id-input"
                   type="text"
@@ -425,12 +452,18 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
               input-test-id="dns-provider-token-input"
             />
 
-            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-              <Switch v-model="defaultInput" />
+            <label
+              :class="isEditingDefaultProvider ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'"
+              class="inline-flex items-center gap-2.5 select-none"
+            >
+              <Switch v-model="defaultInput" :disabled="isEditingDefaultProvider" />
               <span class="text-xs font-medium text-fg-muted">
                 {{ t('agents.modals.cloudflare.providerSetDefaultLabel') }}
               </span>
             </label>
+            <p v-if="isEditingDefaultProvider" class="text-[11px] text-fg-subtle pl-11">
+              {{ t('agents.modals.cloudflare.providerDefaultLockedHint') }}
+            </p>
 
             <div class="flex items-center justify-end gap-2 pt-1">
               <Button v-if="providers.length > 0" size="sm" type="button" variant="secondary" @click="cancelForm">

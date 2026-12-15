@@ -49,6 +49,7 @@ import DnsRecordsSection from './domains-certs/DnsRecordsSection.vue';
 import {
   formatCertIssuer,
   formatCertKeyType,
+  getDnsProviderTypeLabelKey,
   isSupportedCertKeyType,
   type CertFilter,
   type CertKind,
@@ -175,7 +176,7 @@ const dnsProvidersModalOpen = ref(false);
 const providerOptions = computed(() =>
   dnsProviders.value.map((p) => ({
     value: p.id,
-    label: `${p.name}${p.isDefault ? ` (${t('agents.modals.cloudflare.providerDefaultBadge')})` : ''}`,
+    label: `${p.name} · ${t(getDnsProviderTypeLabelKey(p.type))}${p.isDefault ? ` (${t('agents.modals.cloudflare.providerDefaultBadge')})` : ''}`,
   })),
 );
 
@@ -563,6 +564,11 @@ function openPushModal(cert?: ManagedCertInfo) {
 }
 
 function openQuickBindModal(workerId = '') {
+  if (!hasCfToken.value) {
+    dnsProvidersModalOpen.value = true;
+    emit('flash', t('agents.modals.cloudflare.missingTokenDnsHint'), true);
+    return;
+  }
   quickBindWorkerId.value = workerId;
   editingDnsRecord.value = null;
   dnsModalMode.value = 'quick-bind';
@@ -641,32 +647,58 @@ async function handleDeleteCert(domain: string) {
   }
 }
 
-async function handleToggleAutoSyncNewWorkers(row: UnifiedCertRow, nextVal: boolean) {
+async function patchCertPolicy(
+  row: UnifiedCertRow,
+  payload: { autoRenew?: boolean; autoSyncNewWorkers?: boolean },
+  successMessage: string,
+  fallbackErrorMessage: string,
+) {
   if (row.kind === 'worker') return;
   busyCertDomain.value = row.domain;
   try {
-    const res = await patchAgentCert<{ success?: boolean; cert?: ManagedCertInfo; error?: string }>(row.domain, {
-      autoSyncNewWorkers: nextVal,
-    });
+    const res = await patchAgentCert<{ success?: boolean; cert?: ManagedCertInfo; error?: string }>(row.domain, payload);
     if (res && res.success === false) {
-      emit('flash', res.error || t('agents.modals.cloudflare.autoSyncPolicyFailed'), true);
+      emit('flash', res.error || fallbackErrorMessage, true);
       return;
     }
     const updated = certs.value.find((c) => c.domain === row.domain);
     if (updated) {
-      updated.autoSyncNewWorkers = res?.cert?.autoSyncNewWorkers ?? nextVal;
+      if (payload.autoSyncNewWorkers !== undefined) {
+        updated.autoSyncNewWorkers = res?.cert?.autoSyncNewWorkers ?? payload.autoSyncNewWorkers;
+      }
+      if (payload.autoRenew !== undefined) {
+        updated.autoRenew = res?.cert?.autoRenew ?? payload.autoRenew;
+      }
     }
-    emit(
-      'flash',
-      nextVal
-        ? t('agents.modals.cloudflare.autoSyncEnabledFlash', { domain: row.domain })
-        : t('agents.modals.cloudflare.autoSyncDisabledFlash', { domain: row.domain }),
-    );
+    emit('flash', successMessage);
   } catch (err) {
-    emit('flash', err instanceof Error ? err.message : t('agents.modals.cloudflare.autoSyncPolicyFailed'), true);
+    emit('flash', err instanceof Error ? err.message : fallbackErrorMessage, true);
   } finally {
     busyCertDomain.value = '';
   }
+}
+
+async function handleToggleAutoSyncNewWorkers(row: UnifiedCertRow, nextVal: boolean) {
+  await patchCertPolicy(
+    row,
+    { autoSyncNewWorkers: nextVal },
+    nextVal
+      ? t('agents.modals.cloudflare.autoSyncEnabledFlash', { domain: row.domain })
+      : t('agents.modals.cloudflare.autoSyncDisabledFlash', { domain: row.domain }),
+    t('agents.modals.cloudflare.autoSyncPolicyFailed'),
+  );
+}
+
+async function handleToggleAutoRenew(row: UnifiedCertRow, nextVal: boolean) {
+  if (row.kind !== 'dns') return;
+  await patchCertPolicy(
+    row,
+    { autoRenew: nextVal },
+    nextVal
+      ? t('agents.modals.cloudflare.autoRenewEnabledFlash', { domain: row.domain })
+      : t('agents.modals.cloudflare.autoRenewDisabledFlash', { domain: row.domain }),
+    t('agents.modals.cloudflare.autoRenewPolicyFailed'),
+  );
 }
 
 async function handleReissueWorkerCert(row: UnifiedCertRow) {
@@ -908,6 +940,10 @@ async function handleBatchDeleteDns() {
     );
     if (res && res.success === false) {
       emit('flash', res.error || t('agents.modals.cloudflare.batchDnsFailed'), true);
+      if (!isCloudflareProvider.value) {
+        clearDnsSelection();
+        await loadRecords(zoneId);
+      }
       return;
     }
     emit('flash', t('agents.modals.cloudflare.batchDeleteSuccess', { count: targets.length }));
@@ -915,6 +951,10 @@ async function handleBatchDeleteDns() {
     await loadRecords(zoneId);
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : t('agents.modals.cloudflare.batchDnsFailed'), true);
+    if (!isCloudflareProvider.value) {
+      clearDnsSelection();
+      await loadRecords(zoneId);
+    }
   } finally {
     batchBusy.value = false;
   }
@@ -1171,7 +1211,11 @@ function handleTopRefresh() {
               />
               <input
                 v-model="dnsSearchQuery"
-                :placeholder="t('agents.modals.cloudflare.searchDnsPlaceholder')"
+                :placeholder="
+                  isCloudflareProvider
+                    ? t('agents.modals.cloudflare.searchDnsPlaceholder')
+                    : t('agents.modals.cloudflare.searchDnsPlaceholderBasic')
+                "
                 class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
                 data-testid="dns-search-input"
                 type="text"
@@ -1253,7 +1297,7 @@ function handleTopRefresh() {
                 </button>
               </div>
 
-              <DropdownMenu>
+              <DropdownMenu v-if="isCloudflareProvider">
                 <DropdownMenuTrigger as-child>
                   <button
                     class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-[11px] font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
@@ -1337,6 +1381,7 @@ function handleTopRefresh() {
       @reissue-worker-cert="handleReissueWorkerCert"
       @renew-cert="handleRenewCert"
       @replace-cert="openReplaceCertModal"
+      @toggle-auto-renew="handleToggleAutoRenew"
       @toggle-auto-sync="handleToggleAutoSyncNewWorkers"
     />
 

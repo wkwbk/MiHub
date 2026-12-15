@@ -51,6 +51,7 @@ const props = withDefaults(
     searchable?: boolean;
     searchQuery?: string;
     filteredCount?: number;
+    highlightedProfileId?: string;
   }>(),
   {
     profiles: () => [],
@@ -65,6 +66,7 @@ const props = withDefaults(
     searchable: false,
     searchQuery: '',
     filteredCount: undefined,
+    highlightedProfileId: '',
   },
 );
 
@@ -448,6 +450,7 @@ const draggableProfiles = computed({
           class="list-item-animation"
         >
           <ProfileCard
+            :is-highlighted="highlightedProfileId === profile.id"
             :is-selected="selectedProfileIds.has(profile.id)"
             :is-selection-mode="isSelectionMode"
             :is-sorting="isSorting"

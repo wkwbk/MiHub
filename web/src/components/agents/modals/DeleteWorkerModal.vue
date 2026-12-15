@@ -98,7 +98,6 @@ async function confirmDeleteWorker() {
       t(res.revoked ? 'agents.hub.removeWorkerSuccessRevoked' : 'agents.hub.removeWorkerSuccess', {
         name: target.name,
         inbounds: res.deletedInboundsCount ?? 0,
-        nodes: 0,
       }),
     );
     emit('deleted', target.id);

@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea/index.js';
 import { pickLocalFile } from '@/utils/import-file.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { formatPublicHost } from '../constants.js';
+import { getDnsProviderCredentialHint, getDnsProviderTypeLabelKey } from '../domains-certs/types.js';
 import type { CertKeyType, DnsProviderInfo, ManagedCertInfo, WorkerInfo } from '../types.js';
 
 const props = withDefaults(
@@ -56,6 +57,7 @@ const certPem = ref('');
 const keyPem = ref('');
 const pushMode = ref<'none' | 'all' | 'selected'>('none');
 const selectedWorkerIds = ref<string[]>([]);
+const autoRenew = ref(true);
 const autoSyncNewWorkers = ref(false);
 const submitting = ref(false);
 
@@ -81,9 +83,9 @@ const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(()
 const providerOptions = computed(() =>
   props.dnsProviders.map((p) => ({
     value: p.id,
-    label: `${p.name}${p.isDefault ? ` (${t('agents.modals.cloudflare.providerDefaultBadge')})` : ''}${
-      p.tokenHint ? ` · ${p.tokenHint}` : ''
-    }`,
+    label: `${p.name} · ${t(getDnsProviderTypeLabelKey(p.type))}${
+      p.isDefault ? ` (${t('agents.modals.cloudflare.providerDefaultBadge')})` : ''
+    } · ${getDnsProviderCredentialHint(p)}`,
   })),
 );
 
@@ -117,6 +119,7 @@ function resetForm() {
   certPem.value = '';
   keyPem.value = '';
   pushMode.value = 'none';
+  autoRenew.value = true;
   autoSyncNewWorkers.value = false;
   selectedWorkerIds.value = onlineWorkers.value.map((w) => w.id);
 }
@@ -191,6 +194,7 @@ async function submitAutoDns() {
       ...(selectedProviderId.value ? { dnsProviderId: selectedProviderId.value } : {}),
       keyType: keyType.value,
       email: email.value.trim() || undefined,
+      autoRenew: autoRenew.value,
       ...(autoSyncNewWorkers.value ? { autoSyncNewWorkers: true } : {}),
       ...buildPushPayload(),
     });
@@ -460,6 +464,11 @@ const submitDisabled = computed(() => {
                   type="email"
                 />
               </label>
+
+              <label class="flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none pt-0.5">
+                <Checkbox v-model="autoRenew" data-testid="cert-auto-renew-checkbox" />
+                <span>{{ t('agents.modals.cloudflare.autoRenewCreateLabel') }}</span>
+              </label>
             </template>
 
             <!-- HTTP Verification Inputs -->
@@ -504,6 +513,11 @@ const submitDisabled = computed(() => {
                   class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
                   type="email"
                 />
+              </label>
+
+              <label class="flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none pt-0.5">
+                <Checkbox v-model="autoRenew" data-testid="cert-auto-renew-checkbox" />
+                <span>{{ t('agents.modals.cloudflare.autoRenewCreateLabel') }}</span>
               </label>
             </template>
 
@@ -596,12 +610,12 @@ const submitDisabled = computed(() => {
                     {{ t('agents.modals.cloudflare.pushNone') }}
                   </TabsTrigger>
                   <TabsTrigger
-                    :disabled="onlineWorkers.length === 0"
+                    :disabled="workers.length === 0"
                     class="h-6 px-2 text-[11px]"
                     value="all"
                     variant="modal"
                   >
-                    {{ t('agents.modals.cloudflare.pushAllOption', { count: onlineWorkers.length }) }}
+                    {{ t('agents.modals.cloudflare.pushAllOption', { count: workers.length }) }}
                   </TabsTrigger>
                   <TabsTrigger class="h-6 px-2 text-[11px]" value="selected" variant="modal">
                     {{ t('agents.modals.cloudflare.pushSelectedOption') }}

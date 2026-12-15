@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from '@/i18n/index.js';
 import NotificationChannelsCard from '@/components/settings/sections/ServiceSettings/NotificationChannelsCard.vue';
-import AgentCloudflareCard from '@/components/settings/sections/ServiceSettings/AgentCloudflareCard.vue';
+import AgentDnsProvidersCard from '@/components/settings/sections/ServiceSettings/AgentDnsProvidersCard.vue';
 import SystemSettings from '@/components/settings/sections/SystemSettings.vue';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 
@@ -153,46 +153,80 @@ describe('Agent Hub settings migration into Settings', () => {
     expect(wrapper.text()).toContain('测试成功，消息已发送。');
   });
 
-  it('loads, saves, and clears Cloudflare API token via AgentCloudflareCard', async () => {
+  it('lists multi-provider credentials and opens DnsProvidersModal via AgentDnsProvidersCard', async () => {
+    let providerList = [
+      {
+        id: 'ali-1',
+        name: 'Aliyun Prod',
+        type: 'aliyun',
+        hasToken: true,
+        isDefault: true,
+        accessKeyHint: 'LTAI••88',
+        tokenHint: 'sec••99',
+      },
+      {
+        id: 'dp-1',
+        name: 'DNSPod Backup',
+        type: 'dnspod',
+        hasToken: true,
+        isDefault: false,
+        tokenHint: '123••45',
+      },
+    ];
     mockRequest.mockImplementation(async (url, init) => {
       if (url === '/api/agent/dns-providers' && !init) {
-        return { success: true, providers: [] };
+        return { success: true, providers: providerList };
       }
       if (url === '/api/agent/dns-providers' && init?.method === 'POST') {
-        return { success: true, provider: { id: 'cf-1', type: 'cloudflare', hasToken: true, isDefault: true } };
-      }
-      if (url === '/api/agent/dns-providers/cf-1' && init?.method === 'DELETE') {
-        return { success: true };
+        const created = {
+          id: 'cf-1',
+          name: 'Cloudflare Edge',
+          type: 'cloudflare',
+          hasToken: true,
+          isDefault: false,
+          tokenHint: 'tok••xy',
+        };
+        providerList = [...providerList, created];
+        return { success: true, provider: created };
       }
       return { success: true };
     });
 
-    const wrapper = mountWithPlugins(AgentCloudflareCard, {
-      highlightedFocusId: 'setting-agent-cloudflare',
+    const wrapper = mountWithPlugins(AgentDnsProvidersCard, {
+      highlightedFocusId: 'setting-agent-dns',
     });
     await flushPromises();
 
     expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns-providers');
-    expect(wrapper.find('#setting-agent-cloudflare').classes()).toContain('ring-1');
+    expect(wrapper.find('#setting-agent-dns').classes()).toContain('ring-1');
+    expect(wrapper.text()).toContain('Aliyun Prod');
+    expect(wrapper.text()).toContain('LTAI••88 · sec••99');
+    expect(wrapper.text()).toContain('DNSPod Backup');
+    expect(wrapper.find('[data-testid="agent-dns-manage-btn"]').text()).toContain('DNS 凭据 (2)');
 
-    const input = wrapper.get('input[type="password"]');
-    await input.setValue('cf-token-xyz');
-    await wrapper.get('[data-testid="agent-cloudflare-save-btn"]').trigger('click');
+    await wrapper.get('[data-testid="agent-dns-manage-btn"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="dns-providers-list"]').text()).toContain('Aliyun Prod');
+    await wrapper.get('[data-testid="dns-provider-add-btn"]').trigger('click');
+    await flushPromises();
+
+    await wrapper.get('[data-testid="dns-provider-name-input"]').setValue('Cloudflare Edge');
+    await wrapper.get('[data-testid="dns-provider-token-input"]').setValue('cf-token-xyz');
+    await wrapper.get('[data-testid="dns-provider-submit-btn"]').trigger('click');
     await flushPromises();
 
     expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns-providers', {
       method: 'POST',
-      body: JSON.stringify({ name: 'Cloudflare', type: 'cloudflare', apiToken: 'cf-token-xyz', isDefault: true }),
+      body: JSON.stringify({
+        name: 'Cloudflare Edge',
+        type: 'cloudflare',
+        isDefault: false,
+        apiToken: 'cf-token-xyz',
+      }),
     });
-    expect(mockShowToast).toHaveBeenCalledWith('Cloudflare API Token 校验成功并已安全保存至 Master Agent', 'success');
-
-    await wrapper.get('[data-testid="agent-cloudflare-clear-btn"]').trigger('click');
-    await flushPromises();
-
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns-providers/cf-1', {
-      method: 'DELETE',
-    });
-    expect(mockShowToast).toHaveBeenCalledWith('已清除 Master Agent 本地保存的 Cloudflare Token', 'success');
+    expect(mockShowToast).toHaveBeenCalledWith('已添加 DNS 凭据「Cloudflare Edge」', 'success');
+    expect(wrapper.find('[data-testid="agent-dns-manage-btn"]').text()).toContain('DNS 凭据 (3)');
   });
 
   it('exports Agent Hub state backup from SystemSettings Backup & Restore card', async () => {

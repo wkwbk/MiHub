@@ -20,10 +20,12 @@ import {
   Trash2,
   Wifi,
   WifiOff,
+  X,
 } from '@lucide/vue';
 import { formatBytes, formatDuration } from '@/core/utils/format-utils.js';
+import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
-import { fetchAgentWorkerMetricsHistory, syncAgentWorkerDdns } from '@/lib/agent-api.js';
+import { fetchAgentWorkerMetricsHistory, syncAgentWorkerDdns, updateAgentWorkerDdns } from '@/lib/agent-api.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import MetricsSparkChart, { type SparkChartSeries } from './MetricsSparkChart.vue';
 import {
@@ -61,9 +63,14 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const ddnsSyncing = ref(false);
+const ddnsDisabling = ref(false);
+
+const ddnsSyncedIpText = computed(() =>
+  [props.worker.ddns?.lastSyncedIp, props.worker.ddns?.lastSyncedIpv6].filter(Boolean).join(' / '),
+);
 
 async function triggerDdnsSync() {
-  if (!props.worker?.id || ddnsSyncing.value) return;
+  if (!props.worker?.id || ddnsSyncing.value || ddnsDisabling.value) return;
   ddnsSyncing.value = true;
   try {
     const res = await syncAgentWorkerDdns<{
@@ -75,7 +82,7 @@ async function triggerDdnsSync() {
       emit('flash', res.error || t('agents.modals.cloudflare.ddnsSyncFailed'), true);
       return;
     }
-    const ipText = res.ddns?.lastSyncedIp || res.ddns?.lastSyncedIpv6 || '-';
+    const ipText = [res.ddns?.lastSyncedIp, res.ddns?.lastSyncedIpv6].filter(Boolean).join(' / ') || '-';
     emit(
       'flash',
       t('agents.modals.cloudflare.ddnsSyncSuccess', {
@@ -88,6 +95,37 @@ async function triggerDdnsSync() {
     emit('flash', err instanceof Error ? err.message : t('agents.modals.cloudflare.ddnsSyncFailed'), true);
   } finally {
     ddnsSyncing.value = false;
+  }
+}
+
+async function disableDdns() {
+  if (!props.worker?.id || !props.worker.ddns || ddnsSyncing.value || ddnsDisabling.value) return;
+  const confirmed = await confirmAction({
+    title: t('agents.modals.cloudflare.ddnsDisableAction'),
+    message: t('agents.modals.cloudflare.ddnsDisableConfirm', { record: props.worker.ddns.recordName || '' }),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
+
+  ddnsDisabling.value = true;
+  try {
+    const res = await updateAgentWorkerDdns(props.worker.id, {
+      ...props.worker.ddns,
+      enabled: false,
+    });
+    if (!res.success) {
+      emit('flash', res.error || t('agents.modals.cloudflare.ddnsDisableFailed'), true);
+      return;
+    }
+    emit(
+      'flash',
+      t('agents.modals.cloudflare.ddnsDisabled', { record: props.worker.ddns.recordName || '' }),
+    );
+    emit('ddns-synced');
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : t('agents.modals.cloudflare.ddnsDisableFailed'), true);
+  } finally {
+    ddnsDisabling.value = false;
   }
 }
 
@@ -387,11 +425,11 @@ function singboxStatusText(worker: WorkerInfo): string {
             data-testid="worker-ddns-badge"
           >
             <span>DDNS: {{ worker.ddns.recordName }}</span>
-            <span v-if="worker.ddns.lastSyncedIp" :class="hideIp ? BLURRED_IP_CLASS : ''">
-              ({{ worker.ddns.lastSyncedIp }})
+            <span v-if="ddnsSyncedIpText" :class="hideIp ? BLURRED_IP_CLASS : ''">
+              ({{ ddnsSyncedIpText }})
             </span>
             <button
-              :disabled="ddnsSyncing"
+              :disabled="ddnsSyncing || ddnsDisabling"
               :title="t('agents.modals.cloudflare.ddnsSyncNow')"
               class="ml-0.5 inline-flex items-center hover:text-fg disabled:opacity-50 cursor-pointer"
               data-testid="worker-ddns-sync-btn"
@@ -399,6 +437,16 @@ function singboxStatusText(worker: WorkerInfo): string {
               @click.stop="triggerDdnsSync"
             >
               <RefreshCw :class="ddnsSyncing ? 'animate-spin' : ''" class="h-2.5 w-2.5" />
+            </button>
+            <button
+              :disabled="ddnsSyncing || ddnsDisabling"
+              :title="t('agents.modals.cloudflare.ddnsDisableAction')"
+              class="ml-0.5 inline-flex items-center hover:text-status-danger disabled:opacity-50 cursor-pointer"
+              data-testid="worker-ddns-disable-btn"
+              type="button"
+              @click.stop="disableDdns"
+            >
+              <X class="h-2.5 w-2.5" />
             </button>
           </span>
         </div>

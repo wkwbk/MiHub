@@ -234,7 +234,11 @@ const { t } = useI18n();
                   <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
                 </button>
               </th>
-              <th :aria-sort="getDnsAriaSort('proxied')" class="py-2 px-3 font-medium whitespace-nowrap">
+              <th
+                v-if="isCloudflareProvider"
+                :aria-sort="getDnsAriaSort('proxied')"
+                class="py-2 px-3 font-medium whitespace-nowrap"
+              >
                 <button
                   :aria-label="
                     t('agents.modals.cloudflare.sortColumnAria', {
@@ -266,11 +270,11 @@ const { t } = useI18n();
                   <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
                 </button>
               </th>
-              <th v-if="dnsVisibleColumns.tags" class="py-2 px-3 font-medium whitespace-nowrap">
+              <th v-if="isCloudflareProvider && dnsVisibleColumns.tags" class="py-2 px-3 font-medium whitespace-nowrap">
                 {{ t('agents.modals.cloudflare.colTags') }}
               </th>
               <th
-                v-if="dnsVisibleColumns.comment"
+                v-if="isCloudflareProvider && dnsVisibleColumns.comment"
                 :aria-sort="getDnsAriaSort('comment')"
                 class="py-2 px-3 font-medium whitespace-nowrap"
               >
@@ -292,7 +296,7 @@ const { t } = useI18n();
                 </button>
               </th>
               <th
-                v-if="dnsVisibleColumns.createdOn"
+                v-if="isCloudflareProvider && dnsVisibleColumns.createdOn"
                 :aria-sort="getDnsAriaSort('createdOn')"
                 class="py-2 px-3 font-medium whitespace-nowrap"
               >
@@ -314,7 +318,7 @@ const { t } = useI18n();
                 </button>
               </th>
               <th
-                v-if="dnsVisibleColumns.modifiedOn"
+                v-if="isCloudflareProvider && dnsVisibleColumns.modifiedOn"
                 :aria-sort="getDnsAriaSort('modifiedOn')"
                 class="py-2 px-3 font-medium whitespace-nowrap"
               >
@@ -384,9 +388,9 @@ const { t } = useI18n();
                   rec.content
                 }}</span>
               </td>
-              <td class="py-2 px-3 whitespace-nowrap">
+              <td v-if="isCloudflareProvider" class="py-2 px-3 whitespace-nowrap">
                 <Switch
-                  v-if="isCloudflareProvider && rec.type !== 'TXT'"
+                  v-if="rec.type !== 'TXT'"
                   :disabled="busyRecordId === rec.id || batchBusy"
                   :model-value="Boolean(rec.proxied)"
                   @update:model-value="(val) => emit('toggle-record-proxied', rec, Boolean(val))"
@@ -396,7 +400,7 @@ const { t } = useI18n();
               <td class="py-2 px-3 font-mono text-fg-muted whitespace-nowrap">
                 {{ rec.ttl === 1 ? 'Auto' : rec.ttl }}
               </td>
-              <td v-if="dnsVisibleColumns.tags" class="py-2 px-3 whitespace-nowrap">
+              <td v-if="isCloudflareProvider && dnsVisibleColumns.tags" class="py-2 px-3 whitespace-nowrap">
                 <div v-if="rec.tags && rec.tags.length > 0" class="flex flex-wrap gap-1">
                   <span
                     v-for="tag in rec.tags"
@@ -409,21 +413,21 @@ const { t } = useI18n();
                 <span v-else class="text-fg-muted">-</span>
               </td>
               <td
-                v-if="dnsVisibleColumns.comment"
+                v-if="isCloudflareProvider && dnsVisibleColumns.comment"
                 :title="rec.comment || ''"
                 class="py-2 px-3 text-fg-muted max-w-48 truncate whitespace-nowrap"
               >
                 {{ rec.comment || '-' }}
               </td>
               <td
-                v-if="dnsVisibleColumns.createdOn"
+                v-if="isCloudflareProvider && dnsVisibleColumns.createdOn"
                 :title="rec.created_on || ''"
                 class="py-2 px-3 font-mono text-fg-muted whitespace-nowrap"
               >
                 {{ formatDnsTimestamp(rec.created_on) }}
               </td>
               <td
-                v-if="dnsVisibleColumns.modifiedOn"
+                v-if="isCloudflareProvider && dnsVisibleColumns.modifiedOn"
                 :title="rec.modified_on || ''"
                 class="py-2 px-3 font-mono text-fg-muted whitespace-nowrap"
               >

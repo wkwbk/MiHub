@@ -248,7 +248,6 @@ async function deployTemplates() {
       success: boolean;
       createdInbounds?: Array<{ id: string }>;
       skipped?: string[];
-      syncedCount?: number;
       error?: string;
     }>({
       workerIds: form.workerIds,
@@ -271,7 +270,6 @@ async function deployTemplates() {
       t('agents.modals.inboundTemplate.deploySuccess', {
         count,
         skipNote,
-        synced: res.syncedCount ?? 0,
       }),
     );
   } catch (err) {

@@ -8,7 +8,7 @@ import TransformCard from '@/components/settings/sections/ServiceSettings/Transf
 import RuleTemplateModal from '@/components/modals/RuleTemplateModal.vue';
 import NotificationChannelsCard from '@/components/settings/sections/ServiceSettings/NotificationChannelsCard.vue';
 import TelegramBotCard from '@/components/settings/sections/ServiceSettings/TelegramBotCard.vue';
-import AgentCloudflareCard from '@/components/settings/sections/ServiceSettings/AgentCloudflareCard.vue';
+import AgentDnsProvidersCard from '@/components/settings/sections/ServiceSettings/AgentDnsProvidersCard.vue';
 import SystemSettings from '@/components/settings/sections/SystemSettings.vue';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { createI18n } from '@/i18n/index.js';
@@ -220,11 +220,12 @@ describe('settings page English translations', () => {
     expect(tgBot.text()).toContain('Reuse channel bot');
     expectNoChineseOrKeys(tgBot.text());
 
-    const agentCloudflare = mount(AgentCloudflareCard, englishMountOptions());
+    const agentDns = mount(AgentDnsProvidersCard, englishMountOptions());
     await flushPromises();
-    expect(agentCloudflare.text()).toContain('Cloudflare API credentials');
-    expect(agentCloudflare.text()).toContain('Verify & save');
-    expectNoChineseOrKeys(agentCloudflare.text());
+    expect(agentDns.text()).toContain('DNS Provider Credentials');
+    expect(agentDns.text()).toContain('Manage DNS');
+    expect(agentDns.text()).toContain('Add DNS Credential');
+    expectNoChineseOrKeys(agentDns.text());
 
     const rules = mount(RuleTemplateModal, {
       props: { show: true },

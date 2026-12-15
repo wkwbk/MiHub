@@ -255,6 +255,7 @@ describe('Batch 2 Pillar 2 host/DNS/cert/panel-TLS pipeline', () => {
       proxied: false,
       workerId: 'wk-2',
       syncWorkerPublicHost: true,
+      enableDdns: false,
     });
     wrapper.unmount();
   });

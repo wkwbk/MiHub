@@ -1337,7 +1337,6 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       const res = await saveAgentInbound<{
         success: boolean;
         inbound?: InboundSpec;
-        syncedCount?: number;
         relay?: { targetWorkerName?: string; outboundTag?: string };
         error?: string;
       }>(editId, payload);
@@ -1353,7 +1352,6 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
           verb: editId
             ? t('agents.modals.inboundEditor.savedUpdatedVerb')
             : t('agents.modals.inboundEditor.savedCreatedVerb'),
-          count: res.syncedCount ?? 0,
           relay: relayMsg,
         });
         callbacks.onClose();

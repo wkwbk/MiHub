@@ -31,6 +31,7 @@ const emit = defineEmits<{
   'replace-cert': [domain: string];
   'delete-cert': [domain: string];
   'reissue-worker-cert': [row: UnifiedCertRow];
+  'toggle-auto-renew': [row: UnifiedCertRow, nextVal: boolean];
   'toggle-auto-sync': [row: UnifiedCertRow, nextVal: boolean];
 }>();
 
@@ -176,12 +177,24 @@ function getKindLabel(kind: CertKind): string {
                         {{ formatCertKeyType(row.keyType) }}
                       </span>
                     </div>
-                    <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-fg-muted">
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-fg-muted">
                       <span :title="row.issuer || undefined">
                         {{ formatCertIssuer(row.issuer) || t('agents.modals.cloudflare.unknownIssuer') }}
                       </span>
                       <span aria-hidden="true" class="text-fg-subtle">·</span>
-                      <span class="text-fg-subtle">
+                      <label
+                        v-if="row.kind === 'dns'"
+                        class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted cursor-pointer select-none"
+                      >
+                        <Switch
+                          :disabled="busyCertDomain === row.domain"
+                          :model-value="row.autoRenew"
+                          data-testid="cert-auto-renew-toggle"
+                          @update:model-value="(v) => emit('toggle-auto-renew', row, Boolean(v))"
+                        />
+                        <span>{{ t('agents.modals.cloudflare.autoRenewShort') }}</span>
+                      </label>
+                      <span v-else class="text-fg-subtle">
                         {{
                           row.autoRenew
                             ? t('agents.modals.cloudflare.autoRenewOn')
@@ -353,14 +366,16 @@ function getKindLabel(kind: CertKind): string {
             <span :title="row.issuer || undefined">
               {{ formatCertIssuer(row.issuer) || t('agents.modals.cloudflare.unknownIssuer') }}
             </span>
-            <span aria-hidden="true" class="text-fg-subtle">·</span>
-            <span class="text-fg-subtle">
-              {{
-                row.autoRenew
-                  ? t('agents.modals.cloudflare.autoRenewOn')
-                  : t('agents.modals.cloudflare.autoRenewOff')
-              }}
-            </span>
+            <template v-if="row.kind !== 'dns'">
+              <span aria-hidden="true" class="text-fg-subtle">·</span>
+              <span class="text-fg-subtle">
+                {{
+                  row.autoRenew
+                    ? t('agents.modals.cloudflare.autoRenewOn')
+                    : t('agents.modals.cloudflare.autoRenewOff')
+                }}
+              </span>
+            </template>
             <template v-if="row.notAfter">
               <span aria-hidden="true" class="text-fg-subtle">·</span>
               <span class="font-mono text-fg-subtle tabular-nums">{{ formatExpiryDate(row.notAfter) }}</span>
@@ -379,18 +394,30 @@ function getKindLabel(kind: CertKind): string {
             </div>
             <span v-else class="text-xs text-fg-subtle">{{ t('agents.modals.cloudflare.noWorkersBound') }}</span>
 
-            <label
-              v-if="row.kind !== 'worker'"
-              :title="t('agents.modals.cloudflare.autoSyncNewWorkersLabel')"
-              class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted cursor-pointer select-none"
-            >
-              <Switch
-                :disabled="busyCertDomain === row.domain"
-                :model-value="row.autoSyncNewWorkers"
-                @update:model-value="(v) => emit('toggle-auto-sync', row, Boolean(v))"
-              />
-              <span>{{ t('agents.modals.cloudflare.autoSyncNewWorkersShort') }}</span>
-            </label>
+            <div v-if="row.kind !== 'worker'" class="flex flex-wrap items-center gap-3">
+              <label
+                v-if="row.kind === 'dns'"
+                class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted cursor-pointer select-none"
+              >
+                <Switch
+                  :disabled="busyCertDomain === row.domain"
+                  :model-value="row.autoRenew"
+                  @update:model-value="(v) => emit('toggle-auto-renew', row, Boolean(v))"
+                />
+                <span>{{ t('agents.modals.cloudflare.autoRenewShort') }}</span>
+              </label>
+              <label
+                :title="t('agents.modals.cloudflare.autoSyncNewWorkersLabel')"
+                class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted cursor-pointer select-none"
+              >
+                <Switch
+                  :disabled="busyCertDomain === row.domain"
+                  :model-value="row.autoSyncNewWorkers"
+                  @update:model-value="(v) => emit('toggle-auto-sync', row, Boolean(v))"
+                />
+                <span>{{ t('agents.modals.cloudflare.autoSyncNewWorkersShort') }}</span>
+              </label>
+            </div>
           </div>
 
           <div v-if="row.lastError" class="callout-warning text-[11px]">

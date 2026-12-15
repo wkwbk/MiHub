@@ -48,9 +48,9 @@ function toggleWorkerSelection(workerId: string) {
   }
 }
 
-async function handlePush(allOnline: boolean) {
+async function handlePush(pushAll: boolean) {
   if (!props.cert) return;
-  if (!allOnline && selectedWorkerIds.value.length === 0) {
+  if (!pushAll && selectedWorkerIds.value.length === 0) {
     emit('flash', t('agents.modals.cloudflare.pushWorkerRequired'), true);
     return;
   }
@@ -58,7 +58,7 @@ async function handlePush(allOnline: boolean) {
   try {
     const res = await pushAgentCert<{ success: boolean; queuedCount?: number; error?: string }>(
       props.cert.domain,
-      allOnline ? { all: true } : { workerIds: selectedWorkerIds.value },
+      pushAll ? { all: true } : { workerIds: selectedWorkerIds.value },
     );
     if (!res.success) {
       emit('flash', res.error || t('agents.modals.cloudflare.certPushFailed'), true);
@@ -95,12 +95,12 @@ async function handlePush(allOnline: boolean) {
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-fg-muted">{{ t('agents.modals.cloudflare.pushTargetsHint') }}</span>
             <button
-              :disabled="pushing || onlineWorkers.length === 0"
+              :disabled="pushing || workers.length === 0"
               class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
               type="button"
               @click="handlePush(true)"
             >
-              {{ t('agents.modals.cloudflare.pushAllOnline', { count: onlineWorkers.length }) }}
+              {{ t('agents.modals.cloudflare.pushAllOnline', { count: workers.length }) }}
             </button>
           </div>
 

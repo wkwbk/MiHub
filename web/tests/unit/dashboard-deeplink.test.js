@@ -88,16 +88,16 @@ describe('dashboard deep-link helpers', () => {
   });
 
   describe('settings focus', () => {
-    it('maps token and cloudflare focus values onto their target tabs', () => {
+    it('maps token and dns focus values onto their target tabs', () => {
       expect(resolveSettingsFocusTab('mytoken')).toBe('basic');
       expect(resolveSettingsFocusTab('profileToken')).toBe('basic');
-      expect(resolveSettingsFocusTab('cloudflare')).toBe('service');
+      expect(resolveSettingsFocusTab('dns')).toBe('service');
     });
 
     it('resolves anchor ids for the target inputs', () => {
       expect(resolveSettingsFocusAnchor('mytoken')).toBe('setting-mytoken');
       expect(resolveSettingsFocusAnchor('profileToken')).toBe('setting-profileToken');
-      expect(resolveSettingsFocusAnchor('cloudflare')).toBe('setting-agent-cloudflare');
+      expect(resolveSettingsFocusAnchor('dns')).toBe('setting-agent-dns');
     });
 
     it('returns null for unknown focus values so callers keep defaults', () => {
@@ -108,10 +108,12 @@ describe('dashboard deep-link helpers', () => {
   });
 
   describe('profile focus', () => {
-    it('recognises the profiles focus value only', () => {
-      expect(resolveProfileFocus('profiles')).toBe('profiles');
-      expect(resolveProfileFocus('  PROFILES ')).toBe('profiles');
+    it('recognises the profiles section and specific profile ids while ignoring settings focus keys', () => {
+      expect(resolveProfileFocus('profiles')).toEqual({ kind: 'section' });
+      expect(resolveProfileFocus('  PROFILES ')).toEqual({ kind: 'section' });
+      expect(resolveProfileFocus('prof-abc-123')).toEqual({ kind: 'profile', profileId: 'prof-abc-123' });
       expect(resolveProfileFocus('mytoken')).toBeNull();
+      expect(resolveProfileFocus('dns')).toBeNull();
       expect(resolveProfileFocus(undefined)).toBeNull();
     });
   });

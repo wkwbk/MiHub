@@ -144,6 +144,9 @@ onMounted(() => {
                   <SelectItem value="auth">{{ t('logsCenter.audit.categoryAuth') }}</SelectItem>
                   <SelectItem value="settings">{{ t('logsCenter.audit.categorySettings') }}</SelectItem>
                   <SelectItem value="backup">{{ t('logsCenter.audit.categoryBackup') }}</SelectItem>
+                  <SelectItem value="profile_shares">{{ t('logsCenter.audit.categoryProfileShares') }}</SelectItem>
+                  <SelectItem value="profile_members">{{ t('logsCenter.audit.categoryProfileMembers') }}</SelectItem>
+                  <SelectItem value="members">{{ t('logsCenter.audit.categoryMembers') }}</SelectItem>
                   <SelectItem value="system">{{ t('logsCenter.audit.categorySystem') }}</SelectItem>
                   <SelectItem value="agent">{{ t('logsCenter.audit.categoryAgent') }}</SelectItem>
                 </SelectContent>

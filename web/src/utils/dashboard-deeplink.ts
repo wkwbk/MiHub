@@ -74,14 +74,14 @@ export function resolveSettingsTab(tab: unknown): string | null {
 const SETTINGS_FOCUS_TABS: Record<string, string> = {
   mytoken: 'basic',
   profiletoken: 'basic',
-  cloudflare: 'service',
+  dns: 'service',
   github: 'service',
 };
 
 const SETTINGS_FOCUS_ANCHORS: Record<string, string> = {
   mytoken: 'setting-mytoken',
   profiletoken: 'setting-profileToken',
-  cloudflare: 'setting-agent-cloudflare',
+  dns: 'setting-agent-dns',
   github: 'setting-github',
 };
 
@@ -102,9 +102,19 @@ export function resolveSettingsFocusAnchor(focus: unknown): string | null {
   return SETTINGS_FOCUS_ANCHORS[key] || null;
 }
 
-export function resolveProfileFocus(focus: unknown): 'profiles' | null {
+export type ProfileFocusTarget = { kind: 'section' } | { kind: 'profile'; profileId: string } | null;
+
+export function resolveProfileFocus(focus: unknown): ProfileFocusTarget {
   if (typeof focus !== 'string') return null;
-  return focus.trim().toLowerCase() === 'profiles' ? 'profiles' : null;
+  const trimmed = focus.trim();
+  if (!trimmed) return null;
+  if (trimmed.toLowerCase() === 'profiles') {
+    return { kind: 'section' };
+  }
+  if (resolveSettingsFocusTab(trimmed) !== null) {
+    return null;
+  }
+  return { kind: 'profile', profileId: trimmed };
 }
 
 export function countSubscriptionsByStatus(

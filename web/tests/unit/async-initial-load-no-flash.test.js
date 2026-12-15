@@ -8,7 +8,7 @@ import DomainsCertsTab from '@/components/agents/DomainsCertsTab.vue';
 import NetDiagModal from '@/components/agents/modals/NetDiagModal.vue';
 import WorkerLogsModal from '@/components/agents/modals/WorkerLogsModal.vue';
 import MasterOpsModals from '@/components/agents/modals/MasterOpsModals.vue';
-import AgentCloudflareCard from '@/components/settings/sections/ServiceSettings/AgentCloudflareCard.vue';
+import AgentDnsProvidersCard from '@/components/settings/sections/ServiceSettings/AgentDnsProvidersCard.vue';
 import TwoFactorSettingsCard from '@/components/settings/sections/TwoFactorSettingsCard.vue';
 import RuleTemplateManager from '@/components/settings/sections/ServiceSettings/RuleTemplateManager.vue';
 import TransformSelector from '@/components/forms/TransformSelector.vue';
@@ -215,7 +215,7 @@ describe('Async initial load no-flash guards', () => {
     expect(wrapper.text()).toContain('当前域名下暂无 A / AAAA / CNAME / TXT 记录');
   });
 
-  it('AgentCloudflareCard and TwoFactorSettingsCard show loading placeholders while initial status is pending', async () => {
+  it('AgentDnsProvidersCard and TwoFactorSettingsCard show loading placeholders while initial status is pending', async () => {
     const cfDeferred = createDeferred();
     const twoFactorDeferred = createDeferred();
 
@@ -225,19 +225,22 @@ describe('Async initial load no-flash guards', () => {
       return Promise.resolve({ success: true });
     });
 
-    const { wrapper: cfWrapper } = mountWithPlugins(AgentCloudflareCard);
-    expect(cfWrapper.find('[data-testid="agent-cloudflare-loading"]').exists()).toBe(true);
-    expect(cfWrapper.text()).not.toContain('未配置');
-    expect(cfWrapper.text()).not.toContain('测试并保存');
+    const { wrapper: cfWrapper } = mountWithPlugins(AgentDnsProvidersCard);
+    expect(cfWrapper.find('[data-testid="agent-dns-loading"]').exists()).toBe(true);
+    expect(cfWrapper.text()).not.toContain('尚未配置任何 DNS 服务商凭据');
+    expect(cfWrapper.text()).not.toContain('管理 DNS 凭据');
 
     cfDeferred.resolve({
       success: true,
-      providers: [{ id: 'cf-1', type: 'cloudflare', hasToken: true, isDefault: true }],
+      providers: [
+        { id: 'cf-1', name: 'Main CF', type: 'cloudflare', hasToken: true, isDefault: true, tokenHint: 'tok••12' },
+      ],
     });
     await flushPromises();
-    expect(cfWrapper.find('[data-testid="agent-cloudflare-loading"]').exists()).toBe(false);
-    expect(cfWrapper.text()).toContain('已保存');
-    expect(cfWrapper.text()).toContain('测试并保存');
+    expect(cfWrapper.find('[data-testid="agent-dns-loading"]').exists()).toBe(false);
+    expect(cfWrapper.text()).toContain('Main CF');
+    expect(cfWrapper.text()).toContain('Cloudflare');
+    expect(cfWrapper.text()).toContain('DNS 凭据 (1)');
 
     const { wrapper: tfaWrapper } = mountWithPlugins(TwoFactorSettingsCard);
     expect(tfaWrapper.find('[data-testid="two-factor-loading"]').exists()).toBe(true);

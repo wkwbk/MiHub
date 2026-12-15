@@ -413,6 +413,7 @@ export interface PreviewMatchedInbound {
   clientless?: boolean;
   hostOverrideCount: number;
   variantCount: number;
+  estimatedNodeCount: number;
   skippedByOffline?: boolean;
 }
 
@@ -825,6 +826,7 @@ export interface RuleTemplate {
 }
 
 export interface SettingsConfig {
+  configVersion?: number;
   fileName?: string;
   myToken?: string;
   profileToken?: string;

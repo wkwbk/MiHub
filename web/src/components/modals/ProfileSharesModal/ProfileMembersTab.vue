@@ -288,8 +288,14 @@ async function handleRemove(item: ProfileMemberItem) {
   if (!profileId.value || busyMemberId.value) return;
   busyMemberId.value = item.memberId;
   try {
-    await removeProfileMember(profileId.value, item.memberId, { deleteUser: deleteUserOnRemove.value });
-    showToast(deleteUserOnRemove.value ? '已移出并清理用户账号' : '已从该订阅组移出用户', 'success');
+    const res = await removeProfileMember(profileId.value, item.memberId, { deleteUser: deleteUserOnRemove.value });
+    if (res.userDeleted) {
+      showToast('已移出并清理用户账号', 'success');
+    } else if (deleteUserOnRemove.value) {
+      showToast('已从该订阅组移出用户（该用户仍关联其他订阅组，账号已保留）', 'success');
+    } else {
+      showToast('已从该订阅组移出用户', 'success');
+    }
     deleteUserOnRemove.value = false;
     notifyAppDataStale();
     emit('changed');

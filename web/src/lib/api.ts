@@ -84,6 +84,7 @@ export interface RemoteBackupActionResponse {
   sqliteFile?: string;
   sqliteSize?: number;
   kind?: 'json' | 'sqlite';
+  configVersion?: number;
 }
 
 export interface RemoteRunBackupParams {
@@ -121,6 +122,7 @@ export interface BackupRestoreResponse {
 
 export interface TelegramActionApiResponse {
   success?: boolean;
+  mode?: 'polling' | 'webhook';
   message?: string;
   error?: string;
   detail?: unknown;
@@ -139,6 +141,7 @@ export interface RotateTokenResponse {
     myToken?: string;
     rotatedAt?: string;
     notified?: boolean;
+    configVersion?: number;
   };
 }
 
@@ -698,6 +701,7 @@ export async function setupTelegramPushBot(payload: {
   useSharedBot?: boolean;
   botToken?: string;
   webhookSecret: string;
+  pollingMode?: boolean;
 }): Promise<TelegramActionApiResponse> {
   try {
     return await api.post<TelegramActionApiResponse>(API_ENDPOINTS.TELEGRAM_SETUP, payload);
@@ -991,10 +995,10 @@ export async function removeProfileMember(
   profileId: string,
   memberId: string,
   options?: { deleteUser?: boolean },
-): Promise<{ success: boolean; deletedUser?: boolean }> {
+): Promise<{ success: boolean; userDeleted?: boolean }> {
   const base = PROFILE_MEMBERS_PATHS.item(profileId, memberId);
   const url = options?.deleteUser ? `${base}?deleteUser=true` : base;
-  return await api.del<{ success: boolean; deletedUser?: boolean }>(url);
+  return await api.del<{ success: boolean; userDeleted?: boolean }>(url);
 }
 
 export async function fetchMembers(): Promise<GlobalMemberItem[]> {

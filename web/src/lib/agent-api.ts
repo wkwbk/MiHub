@@ -26,6 +26,7 @@ import type {
   RouteTestResponse,
   RoutingProfileSpec,
   UserSpec,
+  WorkerDDNSConfig,
   WorkerInfo,
   WorkerLogsMeta,
 } from '@/components/agents/types.js';
@@ -106,11 +107,26 @@ export function reconnectAgentWorker<T = AgentSuccessResponse>(id: string): Prom
   return postJSON<T>(AGENT_PATHS.workerReconnect(id));
 }
 
-export function syncAgentWorkerDdns<T = AgentSuccessResponse & { ip?: string }>(id: string): Promise<T> {
+export function updateAgentWorkerDdns<T = AgentSuccessResponse & { ddns?: WorkerDDNSConfig }>(
+  id: string,
+  payload: WorkerDDNSConfig,
+): Promise<T> {
+  return putJSON<T>(AGENT_PATHS.workerDdns(id), payload);
+}
+
+export function syncAgentWorkerDdns<T = AgentSuccessResponse & { ddns?: WorkerDDNSConfig }>(id: string): Promise<T> {
   return postJSON<T>(AGENT_PATHS.workerDdnsSync(id));
 }
 
-export function deleteAgentWorker<T = AgentSuccessResponse>(id: string, options?: { revoke?: boolean }): Promise<T> {
+export function deleteAgentWorker<
+  T = AgentSuccessResponse & {
+    workerId?: string;
+    workerName?: string;
+    revoked?: boolean;
+    deletedInboundIds?: string[];
+    deletedInboundsCount?: number;
+  },
+>(id: string, options?: { revoke?: boolean }): Promise<T> {
   const base = AGENT_PATHS.worker(id);
   const url = options?.revoke ? `${base}?revoke=1` : base;
   return request<T>(url, { method: 'DELETE' });
@@ -121,7 +137,13 @@ export function sendAgentWorkerCommand<T = AgentSuccessResponse>(id: string, pay
 }
 
 export function fetchAgentWorkerLogs<
-  T = AgentSuccessResponse & { lines?: string[]; workerMeta?: WorkerLogsMeta },
+  T = AgentSuccessResponse &
+    WorkerLogsMeta & {
+      workerId?: string;
+      lines?: string[];
+      lineCount?: number;
+      onDemandRequested?: boolean;
+    },
 >(id: string, options?: { refresh?: boolean }): Promise<T> {
   const base = AGENT_PATHS.workerLogs(id);
   return request<T>(options?.refresh ? `${base}?refresh=1` : base);
@@ -140,7 +162,7 @@ export function updateAgentWorkerOutbound<
 }
 
 export function fetchAgentWorkerNetdiag<
-  T = AgentSuccessResponse & { netDiag?: NetDiagReport; history?: NetDiagHistoryPoint[] },
+  T = AgentSuccessResponse & { workerId?: string; netDiag?: NetDiagReport | null; history?: NetDiagHistoryPoint[] },
 >(id: string): Promise<T> {
   return request<T>(AGENT_PATHS.workerNetdiag(id));
 }
@@ -160,7 +182,7 @@ export function fetchAgentWorkerConfigPreview<T = AgentSuccessResponse & ConfigP
   return request<T>(AGENT_PATHS.workerConfigPreview(id));
 }
 
-export function issueAgentWorkerCert<T = AgentSuccessResponse & { cert?: ManagedCertInfo }>(
+export function issueAgentWorkerCert<T = AgentSuccessResponse & { command?: unknown; queuedCount?: number }>(
   id: string,
   payload: unknown,
 ): Promise<T> {
@@ -196,12 +218,14 @@ export function deleteAgentInbound<T = AgentSuccessResponse>(id: string): Promis
   return request<T>(AGENT_PATHS.inbound(id), { method: 'DELETE' });
 }
 
-export function batchAgentInbounds<T = AgentSuccessResponse & { processed?: number }>(payload: unknown): Promise<T> {
+export function batchAgentInbounds<
+  T = AgentSuccessResponse & { action?: string; updatedInbounds?: InboundSpec[]; deletedIds?: string[]; errors?: string[] },
+>(payload: unknown): Promise<T> {
   return postJSON<T>(API_ENDPOINTS.AGENT_INBOUNDS_BATCH, payload);
 }
 
 export function deployAgentInboundTemplate<
-  T = AgentSuccessResponse & { inbounds?: InboundSpec[] },
+  T = AgentSuccessResponse & { createdInbounds?: InboundSpec[]; skipped?: string[] },
 >(payload: unknown): Promise<T> {
   return postJSON<T>(API_ENDPOINTS.AGENT_INBOUNDS_DEPLOY_TEMPLATE, payload);
 }
@@ -237,7 +261,14 @@ export function deleteAgentUser<T = AgentSuccessResponse>(id: string): Promise<T
   return request<T>(AGENT_PATHS.user(id), { method: 'DELETE' });
 }
 
-export function batchAgentUsers<T = AgentSuccessResponse & { processed?: number }>(payload: unknown): Promise<T> {
+export function batchAgentUsers<
+  T = AgentSuccessResponse & {
+    action?: string;
+    updatedUsers?: UserSpec[];
+    deletedIds?: string[];
+    affectedInbounds?: number;
+  },
+>(payload: unknown): Promise<T> {
   return postJSON<T>(API_ENDPOINTS.AGENT_USERS_BATCH, payload);
 }
 
@@ -384,26 +415,34 @@ export function saveAgentDnsProvider<T = AgentSuccessResponse & { provider?: Dns
   return saveResource<T>(API_ENDPOINTS.AGENT_DNS_PROVIDERS, id ? AGENT_PATHS.dnsProvider(id) : null, payload);
 }
 
-export function deleteAgentDnsProvider<T = AgentSuccessResponse>(id: string): Promise<T> {
+export function deleteAgentDnsProvider<
+  T = AgentSuccessResponse & { id?: string; detachedCerts?: number; detachedDdnsWorkers?: number },
+>(id: string): Promise<T> {
   return request<T>(AGENT_PATHS.dnsProvider(id), { method: 'DELETE' });
 }
 
-export function testAgentDnsProvider<T = AgentSuccessResponse & { zoneCount?: number; zones?: CloudflareZone[] }>(
-  id: string,
-): Promise<T> {
+export function testAgentDnsProvider<
+  T = AgentSuccessResponse & {
+    id?: string;
+    name?: string;
+    type?: string;
+    status?: string;
+    zoneCount?: number;
+    zones?: string[];
+  },
+>(id: string): Promise<T> {
   return postJSON<T>(AGENT_PATHS.dnsProviderTest(id), {});
 }
 
-export function fetchAgentCloudflareZones<T = AgentSuccessResponse & { zones?: CloudflareZone[] }>(
-  providerId?: string,
-): Promise<T> {
+export function fetchAgentCloudflareZones<
+  T = AgentSuccessResponse & { providerType?: string; zones?: CloudflareZone[] },
+>(providerId?: string): Promise<T> {
   return request<T>(withProviderQuery(API_ENDPOINTS.AGENT_DNS_ZONES, providerId));
 }
 
-export function fetchAgentCloudflareDns<T = AgentSuccessResponse & { records?: CloudflareDnsRecord[] }>(
-  zoneId: string,
-  providerId?: string,
-): Promise<T> {
+export function fetchAgentCloudflareDns<
+  T = AgentSuccessResponse & { providerType?: string; records?: CloudflareDnsRecord[] },
+>(zoneId: string, providerId?: string): Promise<T> {
   return request<T>(withProviderQuery(AGENT_PATHS.cloudflareZoneDns(zoneId), providerId));
 }
 
@@ -459,7 +498,12 @@ export interface CloudflareUpsertDnsPayload {
 }
 
 export function upsertAgentCloudflareDns<
-  T = AgentSuccessResponse & { action?: string; workerUpdated?: boolean; publicHost?: string },
+  T = AgentSuccessResponse & {
+    action?: string;
+    record?: CloudflareDnsRecord;
+    workerUpdated?: boolean;
+    publicHost?: string;
+  },
 >(zoneId: string, payload: CloudflareUpsertDnsPayload, providerId?: string): Promise<T> {
   return postJSON<T>(withProviderQuery(AGENT_PATHS.cloudflareZoneDnsUpsert(zoneId), providerId), payload);
 }
@@ -487,19 +531,27 @@ export function fetchAgentCerts<T = AgentSuccessResponse & { certs?: ManagedCert
   return request<T>(API_ENDPOINTS.AGENT_CERTS);
 }
 
-export function issueAgentCert<T = AgentSuccessResponse & { cert?: ManagedCertInfo }>(payload: unknown): Promise<T> {
+export function issueAgentCert<
+  T = AgentSuccessResponse & { cert?: ManagedCertInfo; queuedCount?: number; pushError?: string },
+>(payload: unknown): Promise<T> {
   return postJSON<T>(API_ENDPOINTS.AGENT_CERTS, payload);
 }
 
-export function uploadAgentCert<T = AgentSuccessResponse & { cert?: ManagedCertInfo }>(payload: unknown): Promise<T> {
+export function uploadAgentCert<
+  T = AgentSuccessResponse & { cert?: ManagedCertInfo; queuedCount?: number; pushError?: string },
+>(payload: unknown): Promise<T> {
   return postJSON<T>(API_ENDPOINTS.AGENT_CERTS_UPLOAD, payload);
 }
 
-export function pushAgentCert<T = AgentSuccessResponse>(domain: string, payload: unknown): Promise<T> {
+export function pushAgentCert<
+  T = AgentSuccessResponse & { domain?: string; targetWorkerIds?: string[]; queuedCount?: number },
+>(domain: string, payload: unknown): Promise<T> {
   return postJSON<T>(AGENT_PATHS.certPush(domain), payload);
 }
 
-export function renewAgentCert<T = AgentSuccessResponse & { cert?: ManagedCertInfo }>(domain: string): Promise<T> {
+export function renewAgentCert<
+  T = AgentSuccessResponse & { cert?: ManagedCertInfo; queuedCount?: number; pushError?: string },
+>(domain: string): Promise<T> {
   return postJSON<T>(AGENT_PATHS.certRenew(domain), {});
 }
 
@@ -550,12 +602,12 @@ export function uninstallProbeCore<T = ProbeCoresStatus>(payload: unknown): Prom
   return postJSON<T>(`${API_ENDPOINTS.AGENT_PROBE_CORES}/uninstall`, payload);
 }
 
-export function fetchAgentXrayUuid<T = AgentSuccessResponse & { uuid?: string }>(): Promise<T> {
+export function fetchAgentXrayUuid<T = AgentSuccessResponse & { uuid?: string; shortId?: string }>(): Promise<T> {
   return request<T>(API_ENDPOINTS.AGENT_XRAY_UUID);
 }
 
 export function generateAgentRealityKeypair<
-  T = AgentSuccessResponse & { privateKey?: string; publicKey?: string },
+  T = AgentSuccessResponse & { privateKey?: string; publicKey?: string; shortId?: string },
 >(): Promise<T> {
   return postJSON<T>(API_ENDPOINTS.AGENT_XRAY_REALITY_KEYPAIR);
 }

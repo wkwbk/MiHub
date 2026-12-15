@@ -37,38 +37,12 @@ const { showToast } = useToastStore();
 const isProfileSorting = useSortingMode();
 
 const profilesSectionRef = ref<HTMLDivElement | null>(null);
+const highlightedProfileId = ref('');
+const pendingFocusProfileId = ref('');
+let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 const showTagManagementModal = ref(false);
 const showBatchTagModal = ref(false);
 const batchTagIds = ref<string[]>([]);
-
-function applyFocusFromQuery() {
-  if (!resolveProfileFocus(route.query?.focus)) return;
-  nextTick(() => {
-    profilesSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
-}
-
-let cancelModalPrefetch = () => {};
-
-onMounted(() => {
-  applyFocusFromQuery();
-  cancelModalPrefetch = scheduleIdlePrefetch([
-    loadProfileModal,
-    loadCopyLinkModal,
-    loadProfileSharesModal,
-    loadQRCodeModal,
-    loadSubscriptionSimulateModal,
-    loadLogModal,
-    loadTagManagementModal,
-    loadNodePreviewModal,
-    loadBatchTagModal,
-  ]);
-});
-
-onUnmounted(() => {
-  cancelModalPrefetch();
-});
-watch(() => route.query.focus, applyFocusFromQuery);
 
 const {
   profiles,
@@ -103,6 +77,108 @@ const {
   paginatedProfiles,
   changeProfilesPage,
 } = useProfiles();
+
+async function tryFocusProfileCard(): Promise<void> {
+  const targetId = pendingFocusProfileId.value;
+  if (!targetId) return;
+
+  if (!profiles.value.some((p) => p.id === targetId)) {
+    return;
+  }
+
+  let changedFilters = false;
+  if (!filteredProfiles.value.some((p) => p.id === targetId)) {
+    if (profileSearchQuery.value) {
+      profileSearchQuery.value = '';
+      changedFilters = true;
+    }
+    if (activeTagFilters.value.length > 0) {
+      setTagFilters([]);
+      changedFilters = true;
+    }
+    if (changedFilters) {
+      await nextTick();
+    }
+  }
+
+  const index = filteredProfiles.value.findIndex((p) => p.id === targetId);
+  if (index === -1) return;
+
+  const targetPage = Math.floor(index / Math.max(1, profilesPerPage.value)) + 1;
+  if (profilesCurrentPage.value !== targetPage) {
+    changeProfilesPage(targetPage);
+    await nextTick();
+  }
+
+  pendingFocusProfileId.value = '';
+  highlightedProfileId.value = targetId;
+  if (highlightTimer !== null) {
+    clearTimeout(highlightTimer);
+  }
+  highlightTimer = setTimeout(() => {
+    highlightedProfileId.value = '';
+    highlightTimer = null;
+  }, 2400);
+
+  await nextTick();
+  const section = profilesSectionRef.value;
+  if (section) {
+    const cards = Array.from(section.querySelectorAll<HTMLElement>('[data-profile-id]'));
+    const cardEl = cards.find((el) => el.dataset.profileId === targetId);
+    cardEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+function applyFocusFromQuery() {
+  const target = resolveProfileFocus(route.query?.focus);
+  if (!target) {
+    pendingFocusProfileId.value = '';
+    return;
+  }
+  if (target.kind === 'section') {
+    pendingFocusProfileId.value = '';
+    nextTick(() => {
+      profilesSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return;
+  }
+  pendingFocusProfileId.value = target.profileId;
+  void tryFocusProfileCard();
+}
+
+let cancelModalPrefetch = () => {};
+
+onMounted(() => {
+  applyFocusFromQuery();
+  cancelModalPrefetch = scheduleIdlePrefetch([
+    loadProfileModal,
+    loadCopyLinkModal,
+    loadProfileSharesModal,
+    loadQRCodeModal,
+    loadSubscriptionSimulateModal,
+    loadLogModal,
+    loadTagManagementModal,
+    loadNodePreviewModal,
+    loadBatchTagModal,
+  ]);
+});
+
+onUnmounted(() => {
+  cancelModalPrefetch();
+  if (highlightTimer !== null) {
+    clearTimeout(highlightTimer);
+    highlightTimer = null;
+  }
+});
+watch(() => route.query.focus, applyFocusFromQuery);
+watch(
+  () => profiles.value.length,
+  () => {
+    if (pendingFocusProfileId.value) {
+      void tryFocusProfileCard();
+    }
+  },
+);
 
 const { subscriptions } = storeToRefs(dataStore);
 const { manualNodes } = useManualNodes();
@@ -284,6 +360,7 @@ const lazyModals = useLazyModals({
         :current-page="profilesCurrentPage"
         :filtered-count="filteredProfiles.length"
         :filtered-profiles="filteredProfiles"
+        :highlighted-profile-id="highlightedProfileId"
         :is-sorting="isProfileSorting"
         :items-per-page="profilesPerPage"
         :paginated-profiles="paginatedProfiles"

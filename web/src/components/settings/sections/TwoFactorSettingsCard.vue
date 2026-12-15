@@ -1,7 +1,8 @@
 <script lang="ts" setup>
-import { onMounted, ref } from 'vue';
+import { inject, onMounted, ref } from 'vue';
 import { Check, Copy, KeyRound, Loader2, ShieldCheck, ShieldOff } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
+import { SETTINGS_SERVER_SYNC_KEY } from '@/constants/settings-sync.js';
 import { request } from '@/lib/http.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
@@ -21,6 +22,7 @@ interface TwoFactorStatusResponse {
 
 const { showToast } = useToastStore();
 const { t } = useI18n();
+const syncPersistedSettings = inject(SETTINGS_SERVER_SYNC_KEY, null);
 
 const loadingStatus = ref(true);
 const enabled = ref(false);
@@ -70,11 +72,15 @@ async function startSetup() {
       success?: boolean;
       secret?: string;
       otpauthUri?: string;
+      configVersion?: number;
       error?: string;
     }>(API_ENDPOINTS.AUTH_2FA_SETUP, { method: 'POST', body: '{}' });
     if (!res.secret || !res.otpauthUri) {
       showToast(res.error || t('systemSettings.twoFactorSetupFailed'), 'error');
       return;
+    }
+    if (typeof res.configVersion === 'number') {
+      syncPersistedSettings?.({ configVersion: res.configVersion });
     }
     setupSecret.value = res.secret;
     setupUri.value = res.otpauthUri;
@@ -101,6 +107,7 @@ async function confirmEnable() {
       enabledAt?: string | null;
       recoveryCodes?: string[];
       recoveryCodesRemaining?: number;
+      configVersion?: number;
       error?: string;
     }>(API_ENDPOINTS.AUTH_2FA_ENABLE, {
       method: 'POST',
@@ -109,6 +116,9 @@ async function confirmEnable() {
     if (!res.success) {
       showToast(res.error || t('systemSettings.twoFactorEnableFailed'), 'error');
       return;
+    }
+    if (typeof res.configVersion === 'number') {
+      syncPersistedSettings?.({ configVersion: res.configVersion });
     }
     enabled.value = true;
     enabledAt.value = res.enabledAt ?? new Date().toISOString();
@@ -134,16 +144,22 @@ async function confirmDisable() {
   }
   disabling.value = true;
   try {
-    const res = await request<{ success?: boolean; error?: string }>(API_ENDPOINTS.AUTH_2FA_DISABLE, {
-      method: 'POST',
-      body: JSON.stringify({
-        password: disablePassword.value,
-        code: disableCode.value.trim(),
-      }),
-    });
+    const res = await request<{ success?: boolean; configVersion?: number; error?: string }>(
+      API_ENDPOINTS.AUTH_2FA_DISABLE,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          password: disablePassword.value,
+          code: disableCode.value.trim(),
+        }),
+      },
+    );
     if (!res.success) {
       showToast(res.error || t('systemSettings.twoFactorDisableFailed'), 'error');
       return;
+    }
+    if (typeof res.configVersion === 'number') {
+      syncPersistedSettings?.({ configVersion: res.configVersion });
     }
     enabled.value = false;
     enabledAt.value = null;

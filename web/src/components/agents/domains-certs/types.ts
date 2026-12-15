@@ -83,3 +83,25 @@ export function getKindBadgeClass(kind: CertKind): string {
   }
   return 'bg-hover text-fg-muted border border-line';
 }
+
+export function getDnsProviderTypeLabelKey(pType?: string): string {
+  switch ((pType || 'cloudflare').trim().toLowerCase()) {
+    case 'aliyun':
+      return 'agents.modals.cloudflare.providerTypeAliyun';
+    case 'dnspod':
+      return 'agents.modals.cloudflare.providerTypeDNSPod';
+    default:
+      return 'agents.modals.cloudflare.providerTypeCloudflare';
+  }
+}
+
+export function getDnsProviderCredentialHint(provider: {
+  type?: string;
+  tokenHint?: string;
+  accessKeyHint?: string;
+}): string {
+  if ((provider.type || '').trim().toLowerCase() === 'aliyun' && provider.accessKeyHint) {
+    return `${provider.accessKeyHint} · ${provider.tokenHint || '••••'}`;
+  }
+  return provider.tokenHint || '••••';
+}

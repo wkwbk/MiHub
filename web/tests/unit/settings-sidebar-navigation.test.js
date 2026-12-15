@@ -228,7 +228,7 @@ describe('Settings navigation persistence & responsive sidebar UX', () => {
       expect(menu).not.toBeNull();
       expect(menu.textContent).toContain('站点展示');
       expect(menu.textContent).toContain('分流规则、转换参数与 DNS');
-      expect(menu.textContent).toContain('短链、通知、Cloudflare 与定时');
+      expect(menu.textContent).toContain('短链、通知、DNS 与定时');
 
       // Press Escape closes menu
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));

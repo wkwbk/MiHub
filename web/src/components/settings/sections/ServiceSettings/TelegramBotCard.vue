@@ -178,12 +178,18 @@ async function syncPushBot(): Promise<void> {
       useSharedBot: telegramPushConfig.value.useSharedBot,
       botToken: effectivePlaintextToken.value,
       webhookSecret: webhookSecret.value,
+      pollingMode: Boolean(telegramPushConfig.value.pollingMode),
     });
     if (data.success) {
-      const webhookSkipped = Boolean(data.webhook?.skipped);
+      const isPolling = data.mode === 'polling';
+      const webhookSkipped = !isPolling && Boolean(data.webhook?.skipped);
       syncBotResult.value = {
         success: true,
-        message: webhookSkipped ? t('settings.telegramSyncCommandsOnlySuccess') : t('settings.telegramSyncSuccess'),
+        message: isPolling
+          ? t('settings.telegramSyncPollingSuccess')
+          : webhookSkipped
+            ? t('settings.telegramSyncCommandsOnlySuccess')
+            : t('settings.telegramSyncSuccess'),
         detail: data,
       };
     } else {

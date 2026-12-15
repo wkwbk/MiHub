@@ -63,16 +63,24 @@ const dnsTypeOptions = computed(() => [
   { value: 'TXT', label: t('agents.modals.cloudflare.typeTxt') },
 ]);
 
-const selectedBindWorker = computed(() => props.workers.find((w) => w.id === bindWorkerId.value) || null);
-const selectedBindTargetHost = computed(() => {
-  const wk = selectedBindWorker.value;
+function resolveWorkerBindTarget(wk?: WorkerInfo | null): string {
   if (!wk) return '';
-  return (wk.reportedPublicHost || wk.publicHost || '').trim();
-});
+  return (wk.reportedPublicIpv4 || wk.reportedPublicIpv6 || wk.reportedPublicHost || wk.publicHost || '').trim();
+}
+
+const minTtl = computed(() => (props.isCloudflareProvider ? 1 : 600));
+const defaultTtl = computed(() => (props.isCloudflareProvider ? 1 : 600));
+
+const selectedBindWorker = computed(() => props.workers.find((w) => w.id === bindWorkerId.value) || null);
+const selectedBindTargetHost = computed(() => resolveWorkerBindTarget(selectedBindWorker.value));
+const selectedBindRecordType = computed(() => inferDnsRecordType(selectedBindTargetHost.value));
+const isCnameBindTarget = computed(
+  () => Boolean(selectedBindTargetHost.value) && selectedBindRecordType.value === 'CNAME',
+);
 
 const workerOptions = computed(() =>
   props.workers.map((wk) => {
-    const rawHost = (wk.reportedPublicHost || wk.publicHost || '').trim();
+    const rawHost = resolveWorkerBindTarget(wk);
     return {
       value: wk.id,
       label: `${wk.name} (${formatPublicHost(rawHost, props.hideIp)})`,
@@ -87,31 +95,39 @@ function inferDnsRecordType(host: string): 'A' | 'AAAA' | 'CNAME' {
   return 'CNAME';
 }
 
+function syncQuickBindFieldsForWorker(workerId: string) {
+  const matchedWk = props.workers.find((w) => w.id === workerId);
+  const zoneName = props.zone?.name || '';
+  const zoneLower = zoneName.toLowerCase();
+  const targetLower = resolveWorkerBindTarget(matchedWk).toLowerCase();
+  const wkPub = (matchedWk?.ddns?.recordName || matchedWk?.publicHost || '').trim().toLowerCase();
+  if (zoneName && wkPub && wkPub !== targetLower) {
+    if (wkPub === zoneLower) {
+      bindSubdomain.value = '@';
+    } else if (wkPub.endsWith(`.${zoneLower}`)) {
+      bindSubdomain.value = wkPub.slice(0, wkPub.length - zoneName.length - 1);
+    } else {
+      bindSubdomain.value = '';
+    }
+  } else {
+    bindSubdomain.value = '';
+  }
+  const targetHost = resolveWorkerBindTarget(matchedWk);
+  const isCname = Boolean(targetHost) && inferDnsRecordType(targetHost) === 'CNAME';
+  bindEnableDdns.value = isCname ? false : Boolean(matchedWk?.ddns?.enabled);
+}
+
 watch(
-  () => [props.show, props.mode, props.editingRecord, props.initialWorkerId] as const,
+  () => [props.show, props.mode, props.editingRecord, props.initialWorkerId, props.isCloudflareProvider] as const,
   ([open, mode, rec, initialWid]) => {
     if (!open) return;
     if (mode === 'quick-bind') {
       const preferred =
         initialWid && props.workers.some((w) => w.id === initialWid) ? initialWid : props.workers[0]?.id || '';
       bindWorkerId.value = preferred;
-      const matchedWk = props.workers.find((w) => w.id === preferred);
-      const zoneName = props.zone?.name || '';
-      const wkPub = (matchedWk?.publicHost || '').trim().toLowerCase();
-      if (zoneName && wkPub && matchedWk?.reportedPublicHost && wkPub !== matchedWk.reportedPublicHost.trim().toLowerCase()) {
-        if (wkPub === zoneName.toLowerCase()) {
-          bindSubdomain.value = '@';
-        } else if (wkPub.endsWith(`.${zoneName.toLowerCase()}`)) {
-          bindSubdomain.value = wkPub.slice(0, wkPub.length - zoneName.length - 1);
-        } else {
-          bindSubdomain.value = '';
-        }
-      } else {
-        bindSubdomain.value = '';
-      }
       bindProxied.value = false;
       bindSyncWorkerHost.value = true;
-      bindEnableDdns.value = Boolean(matchedWk?.ddns?.enabled);
+      syncQuickBindFieldsForWorker(preferred);
       return;
     }
     if (rec) {
@@ -119,20 +135,26 @@ watch(
         'A' | 'AAAA' | 'CNAME' | 'TXT';
       recordForm.name = rec.name;
       recordForm.content = rec.content;
-      recordForm.ttl = rec.ttl || 1;
+      recordForm.ttl = rec.ttl || defaultTtl.value;
       recordForm.proxied = Boolean(rec.proxied);
       recordForm.comment = rec.comment || '';
     } else {
       recordForm.type = 'A';
       recordForm.name = props.zone ? props.zone.name : '';
       recordForm.content = '';
-      recordForm.ttl = 1;
+      recordForm.ttl = defaultTtl.value;
       recordForm.proxied = false;
       recordForm.comment = '';
     }
   },
   { immediate: true },
 );
+
+watch(bindWorkerId, (wid, prevWid) => {
+  if (props.show && props.mode === 'quick-bind' && wid && wid !== prevWid) {
+    syncQuickBindFieldsForWorker(wid);
+  }
+});
 
 async function submitQuickBind() {
   const zone = props.zone;
@@ -141,7 +163,7 @@ async function submitQuickBind() {
     emit('flash', t('agents.modals.cloudflare.zoneRequired'), true);
     return;
   }
-  const targetHost = (wk?.reportedPublicHost || wk?.publicHost || '').trim();
+  const targetHost = resolveWorkerBindTarget(wk);
   if (!wk || !targetHost) {
     emit('flash', t('agents.modals.cloudflare.workerHostMissing'), true);
     return;
@@ -153,6 +175,8 @@ async function submitQuickBind() {
 
   saving.value = true;
   try {
+    const ddnsFlag =
+      recType === 'CNAME' ? (wk.ddns?.enabled ? false : undefined) : bindEnableDdns.value;
     const res = await upsertAgentCloudflareDns<{
       success: boolean;
       action?: string;
@@ -164,11 +188,11 @@ async function submitQuickBind() {
         type: recType,
         name: fullName,
         content: targetHost,
-        ttl: 1,
+        ttl: defaultTtl.value,
         ...(props.isCloudflareProvider ? { proxied: bindProxied.value } : {}),
         workerId: wk.id,
         syncWorkerPublicHost: bindSyncWorkerHost.value,
-        ...(bindEnableDdns.value ? { enableDdns: true } : {}),
+        ...(ddnsFlag !== undefined ? { enableDdns: ddnsFlag } : {}),
       },
       props.providerId || undefined,
     );
@@ -212,7 +236,7 @@ async function submitRecord() {
       type: recordForm.type,
       name: recordForm.name.trim(),
       content: recordForm.content.trim(),
-      ttl: Number(recordForm.ttl) || 1,
+      ttl: Math.max(minTtl.value, Number(recordForm.ttl) || defaultTtl.value),
       ...(props.isCloudflareProvider && recordForm.type !== 'TXT' ? { proxied: recordForm.proxied } : {}),
       ...(props.isCloudflareProvider
         ? isEdit
@@ -324,13 +348,23 @@ function handleSubmit() {
                 t('agents.modals.cloudflare.syncWorkerHostLabel')
               }}</span>
             </label>
-            <label class="flex items-center gap-2.5 cursor-pointer select-none">
-              <Switch v-model="bindEnableDdns" data-testid="dns-enable-ddns-switch" />
+            <label
+              :class="isCnameBindTarget ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'"
+              class="flex items-center gap-2.5 select-none"
+            >
+              <Switch
+                v-model="bindEnableDdns"
+                :disabled="isCnameBindTarget"
+                data-testid="dns-enable-ddns-switch"
+              />
               <span class="text-xs font-medium text-fg-muted">{{
                 t('agents.modals.cloudflare.enableDdnsLabel')
               }}</span>
             </label>
-            <p v-if="bindEnableDdns" class="text-[11px] text-fg-subtle pl-10">
+            <p v-if="isCnameBindTarget" class="text-[11px] text-fg-subtle pl-10" data-testid="dns-ddns-cname-hint">
+              {{ t('agents.modals.cloudflare.ddnsCnameUnsupportedHint') }}
+            </p>
+            <p v-else-if="bindEnableDdns" class="text-[11px] text-fg-subtle pl-10">
               {{ t('agents.modals.cloudflare.enableDdnsHint') }}
             </p>
           </div>
@@ -363,9 +397,13 @@ function handleSubmit() {
               <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.recordTtlLabel') }}</span>
               <input
                 v-model.number="recordForm.ttl"
-                :placeholder="t('agents.modals.cloudflare.ttlPlaceholder')"
+                :min="minTtl"
+                :placeholder="
+                  isCloudflareProvider
+                    ? t('agents.modals.cloudflare.ttlPlaceholder')
+                    : t('agents.modals.cloudflare.ttlMin600Placeholder')
+                "
                 class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                min="1"
                 type="number"
               />
             </label>
