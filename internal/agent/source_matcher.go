@@ -38,11 +38,12 @@ type SelfHostedResolvedNode struct {
 
 // SelfHostedResolveResult holds the dynamically materialized nodes and member snapshot for a ProfileSelfHostedSource.
 type SelfHostedResolveResult struct {
-	MemberFound    bool
-	Member         protocol.UserSpec
-	MemberInactive bool
-	Nodes          []SelfHostedResolvedNode
-	SkippedOffline int
+	MemberFound         bool
+	Member              protocol.UserSpec
+	MemberInactive      bool
+	Nodes               []SelfHostedResolvedNode
+	SkippedOffline      int
+	SkippedAuthRequired int
 }
 
 // PreviewMatchedWorker summarizes a worker matched by a draft ProfileSelfHostedSource.
@@ -289,6 +290,8 @@ func estimateInboundNodeCount(hostOverrideMode string, variantCount int, isClien
 
 // ResolveProfileNodesForMember dynamically matches workers/inbounds under RLock (minimal copy)
 // and materializes share links outside the lock so subscription traffic never contends with telemetry writes.
+// When memberID is empty (anonymous bare profile link or temporary share), only clientless inbounds (e.g. WireGuard)
+// are materialized while auth-requiring inbounds are skipped cleanly and counted in SkippedAuthRequired.
 func (s *MasterServer) ResolveProfileNodesForMember(
 	ctx context.Context,
 	rawSrc protocol.ProfileSelfHostedSource,
@@ -301,47 +304,26 @@ func (s *MasterServer) ResolveProfileNodesForMember(
 	}
 
 	memberID = strings.TrimSpace(memberID)
-	if memberID == "" {
-		memberID = protocol.OwnerUserID
-	}
-
-	// Ensure built-in owner identity exists seamlessly for zero-config self-use.
-	if strings.EqualFold(memberID, protocol.OwnerUserID) {
-		s.mu.RLock()
-		_, hasOwner := s.state.Users[protocol.OwnerUserID]
-		s.mu.RUnlock()
-		if !hasOwner {
-			if _, _, ensureErr := s.EnsureOwnerUser(ctx); ensureErr != nil {
-				return res, ensureErr
-			}
-		}
-	}
+	anonymous := memberID == ""
 
 	now := time.Now()
 	nowMs := now.UnixMilli()
 
 	// Phase A (under RLock): copy only matched lightweight snapshots.
 	s.mu.RLock()
-	uPtr, uFound := s.state.Users[memberID]
-	if !uFound && strings.EqualFold(memberID, protocol.OwnerUserID) {
-		for _, candidate := range s.state.Users {
-			if candidate != nil && candidate.IsSystemOwner() {
-				uPtr = candidate
-				uFound = true
-				break
-			}
+	if !anonymous {
+		uPtr, uFound := s.state.Users[memberID]
+		if uFound && uPtr != nil {
+			res.MemberFound = true
+			res.Member = *uPtr
+			res.MemberInactive = isUserInactiveAt(res.Member, nowMs)
+		} else {
+			res.MemberInactive = true
 		}
-	}
-	if uFound && uPtr != nil {
-		res.MemberFound = true
-		res.Member = *uPtr
-		res.MemberInactive = isUserInactiveAt(res.Member, nowMs)
-	} else {
-		res.MemberInactive = true
 	}
 
 	var snapshots []matchedInboundSnapshot
-	if src.Enabled && res.MemberFound && !res.MemberInactive {
+	if src.Enabled && (anonymous || (res.MemberFound && !res.MemberInactive)) {
 		snapshots = make([]matchedInboundSnapshot, 0, len(s.state.Inbounds))
 		for _, ib := range s.state.Inbounds {
 			if ib == nil {
@@ -359,8 +341,13 @@ func (s *MasterServer) ResolveProfileNodesForMember(
 				res.SkippedOffline++
 				continue
 			}
+			isClientless := xraycfg.IsClientlessProtocol(ib.Protocol)
+			if anonymous && !isClientless {
+				res.SkippedAuthRequired++
+				continue
+			}
 			var hostsCopy []protocol.HostOverrideSpec
-			if !xraycfg.IsClientlessProtocol(ib.Protocol) &&
+			if !isClientless &&
 				!strings.EqualFold(src.HostOverrideMode, protocol.HostOverrideModeDirectOnly) {
 				hostsCopy = s.matchingHostsForInboundLocked(ib.ID)
 			}

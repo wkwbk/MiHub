@@ -76,16 +76,11 @@ func (s *MasterServer) authorizedUserIDsForInboundLocked(ib *protocol.InboundSpe
 	wk := s.state.Workers[ib.WorkerID]
 	result := make(map[string]struct{})
 
-	// 1. Profile-driven authorization matrix (supports N:M members, built-in owner, and recursive subProfiles).
+	// Profile-driven authorization matrix (supports N:M users and recursive subProfiles).
 	if wk != nil && len(s.profileBindings) > 0 {
 		for _, rootB := range s.profileBindings {
 			if !s.profileBindingMatchesInboundLocked(rootB, wk, ib, nowMs) {
 				continue
-			}
-			if rootB.HasOwnerAccess {
-				if owner, ok := s.state.Users[protocol.OwnerUserID]; ok && owner != nil {
-					result[owner.ID] = struct{}{}
-				}
 			}
 			for _, mid := range rootB.MemberIDs {
 				mid = strings.TrimSpace(mid)
@@ -126,13 +121,11 @@ func (s *MasterServer) userAuthorizedForInboundLocked(u *protocol.UserSpec, ib *
 	if wk == nil || len(s.profileBindings) == 0 {
 		return false
 	}
-	isOwner := u.IsSystemOwner()
 	for _, rootB := range s.profileBindings {
 		if !rootB.Enabled || (rootB.ExpiresAtMs > 0 && rootB.ExpiresAtMs <= nowMs) {
 			continue
 		}
-		memberIncluded := (isOwner && rootB.HasOwnerAccess) || containsStringExact(rootB.MemberIDs, u.ID)
-		if !memberIncluded {
+		if !containsStringExact(rootB.MemberIDs, u.ID) {
 			continue
 		}
 		if s.profileBindingMatchesInboundLocked(rootB, wk, ib, nowMs) {
@@ -157,7 +150,6 @@ func (s *MasterServer) SyncProfileBindings(ctx context.Context, bindings []proto
 	}
 
 	nextMap := make(map[string]protocol.ProfileAuthBinding, len(bindings))
-	needsOwner := false
 	for _, b := range bindings {
 		pid := strings.TrimSpace(b.ProfileID)
 		if pid == "" {
@@ -172,19 +164,9 @@ func (s *MasterServer) SyncProfileBindings(ctx context.Context, bindings []proto
 		}
 		cp.MemberIDs = protocol.NormalizeTags(cp.MemberIDs)
 		cp.SubProfileIDs = protocol.NormalizeTags(cp.SubProfileIDs)
-		if cp.Enabled && cp.HasOwnerAccess && (cp.SelfHostedSource.Enabled || len(cp.SubProfileIDs) > 0) {
-			needsOwner = true
-		}
 		nextMap[pid] = cp
 	}
 	s.profileBindings = nextMap
-
-	ownerCreated := false
-	if needsOwner {
-		if _, created, err := s.EnsureOwnerUserLocked(); err == nil && created {
-			ownerCreated = true
-		}
-	}
 
 	bumpedWorkers := make(map[string]struct{})
 	changedList := make([]string, 0)
@@ -200,11 +182,6 @@ func (s *MasterServer) SyncProfileBindings(ctx context.Context, bindings []proto
 
 	if len(bumpedWorkers) > 0 {
 		s.bumpWorkersLocked(bumpedWorkers, nowMs)
-	}
-	if ownerCreated {
-		s.markDirtyTablesLocked(tableUsers)
-	}
-	if len(bumpedWorkers) > 0 || ownerCreated {
 		if err := s.saveStateWithContextLocked(ctx); err != nil {
 			s.mu.Unlock()
 			return nil, err
@@ -214,7 +191,6 @@ func (s *MasterServer) SyncProfileBindings(ctx context.Context, bindings []proto
 			"op", "auth_matrix.sync",
 			"bindings", len(nextMap),
 			"bumped_workers", len(changedList),
-			"owner_created", ownerCreated,
 		)
 	}
 	s.mu.Unlock()
@@ -362,15 +338,12 @@ func (s *MasterServer) clearOnlineUserKeysLocked(workerID string, u *protocol.Us
 }
 
 // ListHydratedMemberSnapshots returns sorted hydrated UserSpecs (with live online/IP state) for API responses.
-func (s *MasterServer) ListHydratedMemberSnapshots(includeOwner bool) []protocol.UserSpec {
+func (s *MasterServer) ListHydratedMemberSnapshots() []protocol.UserSpec {
 	now := time.Now()
 	s.mu.RLock()
 	out := make([]protocol.UserSpec, 0, len(s.state.Users))
 	for _, u := range s.state.Users {
 		if u == nil {
-			continue
-		}
-		if !includeOwner && u.IsSystemOwner() {
 			continue
 		}
 		out = append(out, s.hydrateUserLocked(u, now))
@@ -538,17 +511,13 @@ func (s *MasterServer) UpdateMemberUser(ctx context.Context, memberID string, re
 	return hydrated, true, nil
 }
 
-// DeleteMemberUser deletes a non-owner member, bumps all affected workers, kicks active sessions, and persists state.
-func (s *MasterServer) DeleteMemberUser(ctx context.Context, memberID string) (found bool, forbidden bool, err error) {
+// DeleteMemberUser deletes a user, bumps all affected workers, kicks active sessions, and persists state.
+func (s *MasterServer) DeleteMemberUser(ctx context.Context, memberID string) (found bool, err error) {
 	s.mu.Lock()
 	u, exists := s.state.Users[memberID]
 	if !exists || u == nil {
 		s.mu.Unlock()
-		return false, false, nil
-	}
-	if u.IsSystemOwner() {
-		s.mu.Unlock()
-		return true, true, nil
+		return false, nil
 	}
 	now := time.Now()
 	nowMs := now.UnixMilli()
@@ -575,10 +544,10 @@ func (s *MasterServer) DeleteMemberUser(ctx context.Context, memberID string) (f
 	s.markDirtyTablesLocked(tableUsers)
 	if saveErr := s.saveStateWithContextLocked(ctx); saveErr != nil {
 		s.mu.Unlock()
-		return true, false, saveErr
+		return true, saveErr
 	}
 	s.mu.Unlock()
-	return true, false, nil
+	return true, nil
 }
 
 // ResetMemberTraffic resets a member's Up/Down counters, clears QuotaDisabled, and re-enables if eligible.

@@ -77,7 +77,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
   it('defines 5 canonical main nav items in order with External Nodes separated and Logs Center tucked under Dashboard', () => {
     expect(MAIN_NAV_DEFINITIONS.map((item) => item.name)).toEqual([
       '仪表盘',
-      '订阅管理',
+      '用户管理',
       '外部节点',
       '自建节点',
       '设置',
@@ -91,7 +91,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     ]);
   });
 
-  it('renders 订阅组 / 成员 tabs in order, syncs active state via router.replace, and redirects legacy source/node tabs to /panel/sources', async () => {
+  it('renders 用户 / 订阅组 tabs in order, defaults to users, normalizes legacy ?tab=members, and redirects legacy source/node tabs to /panel/sources', async () => {
     const router = await createTestRouter('/panel/subscriptions');
     const wrapper = mount(SubscriptionHubView, {
       global: {
@@ -102,22 +102,34 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     await flushPromises();
 
     const tabs = wrapper.findAll('[data-testid^="subscription-hub-tab-"]');
-    expect(tabs.map((tab) => tab.text().trim())).toEqual(['订阅组', '成员']);
-    expect(wrapper.get('[data-testid="subscription-hub-tab-profiles"]').attributes('data-state')).toBe('active');
-    expect(wrapper.find('[data-testid="stub-my-subscriptions"]').exists()).toBe(true);
-
-    await wrapper.get('[data-testid="subscription-hub-tab-members"]').trigger('mousedown', { button: 0 });
-    await flushPromises();
-    expect(router.currentRoute.value.path).toBe('/panel/subscriptions');
-    expect(router.currentRoute.value.query.tab).toBe('members');
-    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('members');
-    expect(wrapper.get('[data-testid="subscription-hub-tab-members"]').attributes('data-state')).toBe('active');
+    expect(tabs.map((tab) => tab.text().trim())).toEqual(['用户', '订阅组']);
+    expect(wrapper.get('[data-testid="subscription-hub-tab-users"]').attributes('data-state')).toBe('active');
     expect(wrapper.find('[data-testid="stub-members"]').exists()).toBe(true);
 
     await wrapper.get('[data-testid="subscription-hub-tab-profiles"]').trigger('mousedown', { button: 0 });
     await flushPromises();
-    expect(router.currentRoute.value.query.tab).toBeUndefined();
+    expect(router.currentRoute.value.path).toBe('/panel/subscriptions');
+    expect(router.currentRoute.value.query.tab).toBe('profiles');
     expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('profiles');
+    expect(wrapper.get('[data-testid="subscription-hub-tab-profiles"]').attributes('data-state')).toBe('active');
+    expect(wrapper.find('[data-testid="stub-my-subscriptions"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="subscription-hub-tab-users"]').trigger('mousedown', { button: 0 });
+    await flushPromises();
+    expect(router.currentRoute.value.query.tab).toBeUndefined();
+    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('users');
+
+    const legacyMembersRouter = await createTestRouter('/panel/subscriptions?tab=members');
+    const legacyMembersWrapper = mount(SubscriptionHubView, {
+      global: {
+        plugins: [pinia, legacyMembersRouter, createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    mountedWrappers.push(legacyMembersWrapper);
+    await flushPromises();
+    expect(legacyMembersRouter.currentRoute.value.path).toBe('/panel/subscriptions');
+    expect(legacyMembersRouter.currentRoute.value.query.tab).toBe('users');
+    expect(legacyMembersWrapper.get('[data-testid="subscription-hub-tab-users"]').attributes('data-state')).toBe('active');
 
     const legacySourcesRouter = await createTestRouter('/panel/subscriptions?tab=sources');
     const legacySourcesWrapper = mount(SubscriptionHubView, {
@@ -166,7 +178,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     expect(wrapper.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
   });
 
-  it('keeps 订阅管理 / 外部节点 nav items active on their workspace sub-tabs', async () => {
+  it('keeps 用户管理 / 外部节点 nav items active on their workspace sub-tabs', async () => {
     const router = await createTestRouter('/panel/subscriptions?tab=profiles');
     const navBar = mount(NavBar, {
       props: { isLoggedIn: true },
@@ -189,13 +201,13 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
         .filter((a) => a.text().includes(label))
         .every((a) => a.classes().includes('bg-active') || a.classes().includes('nav-mobile-item-active'));
 
-    expect(isNavItemActive(navBar, '订阅管理')).toBe(true);
-    expect(isNavItemActive(desktopSidebar, '订阅管理')).toBe(true);
+    expect(isNavItemActive(navBar, '用户管理')).toBe(true);
+    expect(isNavItemActive(desktopSidebar, '用户管理')).toBe(true);
 
-    await router.push('/panel/subscriptions?tab=members');
+    await router.push('/panel/subscriptions?tab=users');
     await flushPromises();
-    expect(isNavItemActive(navBar, '订阅管理')).toBe(true);
-    expect(isNavItemActive(desktopSidebar, '订阅管理')).toBe(true);
+    expect(isNavItemActive(navBar, '用户管理')).toBe(true);
+    expect(isNavItemActive(desktopSidebar, '用户管理')).toBe(true);
 
     await router.push('/panel/sources?tab=nodes');
     await flushPromises();

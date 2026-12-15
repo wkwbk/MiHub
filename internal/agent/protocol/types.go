@@ -253,7 +253,6 @@ type UserInboundLink struct {
 // UserSpec represents a global user decoupled from specific inbounds across multiple hosts.
 type UserSpec struct {
 	ID               string            `json:"id"`
-	IsOwner          bool              `json:"isOwner,omitempty"`
 	TelemetryKey     string            `json:"telemetryKey,omitempty"`
 	Email            string            `json:"email"`
 	Note             string            `json:"note,omitempty"`
@@ -961,7 +960,6 @@ type ProfileAuthBinding struct {
 	Enabled          bool                    `json:"enabled"`
 	ExpiresAtMs      int64                   `json:"expiresAtMs,omitempty"`
 	SelfHostedSource ProfileSelfHostedSource `json:"selfHostedSource"`
-	HasOwnerAccess   bool                    `json:"hasOwnerAccess"`
 	MemberIDs        []string                `json:"memberIds,omitempty"`
 	SubProfileIDs    []string                `json:"subProfileIds,omitempty"`
 }

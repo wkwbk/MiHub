@@ -55,17 +55,15 @@ func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
 	nowMs := time.Now().UnixMilli()
 	changed, err := srv.SyncProfileBindings(ctx, []protocol.ProfileAuthBinding{
 		{
-			ProfileID:      "prof-parent",
-			Enabled:        true,
-			ExpiresAtMs:    nowMs + 10_000,
-			HasOwnerAccess: true,
-			MemberIDs:      []string{alice.ID},
-			SubProfileIDs:  []string{"prof-child"},
+			ProfileID:     "prof-parent",
+			Enabled:       true,
+			ExpiresAtMs:   nowMs + 10_000,
+			MemberIDs:     []string{alice.ID},
+			SubProfileIDs: []string{"prof-child"},
 		},
 		{
-			ProfileID:      "prof-child",
-			Enabled:        true,
-			HasOwnerAccess: false,
+			ProfileID: "prof-child",
+			Enabled:   true,
 			SelfHostedSource: protocol.ProfileSelfHostedSource{
 				Enabled:    true,
 				Mode:       protocol.SelfHostedModeSelector,
@@ -112,17 +110,15 @@ func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
 	// Update Child B selector to include US -> wk-us MUST bump and Sing-box config must contain alice's TelemetryKey.
 	changed2, err := srv.SyncProfileBindings(ctx, []protocol.ProfileAuthBinding{
 		{
-			ProfileID:      "prof-parent",
-			Enabled:        true,
-			ExpiresAtMs:    nowMs + 10_000,
-			HasOwnerAccess: true,
-			MemberIDs:      []string{alice.ID},
-			SubProfileIDs:  []string{"prof-child"},
+			ProfileID:     "prof-parent",
+			Enabled:       true,
+			ExpiresAtMs:   nowMs + 10_000,
+			MemberIDs:     []string{alice.ID},
+			SubProfileIDs: []string{"prof-child"},
 		},
 		{
-			ProfileID:      "prof-child",
-			Enabled:        true,
-			HasOwnerAccess: false,
+			ProfileID: "prof-child",
+			Enabled:   true,
 			SelfHostedSource: protocol.ProfileSelfHostedSource{
 				Enabled:    true,
 				Mode:       protocol.SelfHostedModeSelector,

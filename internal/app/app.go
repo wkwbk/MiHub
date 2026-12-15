@@ -409,11 +409,12 @@ func (a *MasterApp) Start(ctx context.Context) error {
 
 	if migReport, migErr := api.RunStartupDualModeMigration(ctx, opts.DataDir, database, dataRepo, settingsRepo, master); migErr != nil {
 		return fmt.Errorf("dual-mode startup migration: %w", migErr)
-	} else if !migReport.AlreadyApplied {
+	} else if !migReport.AlreadyApplied || migReport.LegacyOwnerCleaned || migReport.LegacyOwnerDemoted {
 		logMgr.Module("system").Info(
 			"dual-mode migration completed",
 			"op", "migration.dual_mode_v2",
-			"owner_created", migReport.OwnerCreated,
+			"legacy_owner_cleaned", migReport.LegacyOwnerCleaned,
+			"legacy_owner_demoted", migReport.LegacyOwnerDemoted,
 			"bound_profiles", migReport.MigratedBoundProfiles,
 			"manual_ref_profiles", migReport.MigratedManualRefProfiles,
 			"pruned_agent_nodes", migReport.PrunedAgentNodes,

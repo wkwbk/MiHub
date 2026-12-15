@@ -88,7 +88,7 @@ const form = reactive({
 
 const attachableMembers = computed(() => {
   const existing = new Set(members.value.map((m) => m.memberId));
-  return allMembers.value.filter((item) => !item.member.isOwner && !existing.has(item.member.id));
+  return allMembers.value.filter((item) => !existing.has(item.member.id));
 });
 
 function formatDateInput(tsMs?: number): string {
@@ -146,12 +146,12 @@ async function loadMembers() {
   try {
     const [profileList, globalList] = await Promise.all([
       fetchProfileMembers(profileId.value),
-      fetchMembers(false).catch(() => [] as GlobalMemberItem[]),
+      fetchMembers().catch(() => [] as GlobalMemberItem[]),
     ]);
     members.value = profileList;
     allMembers.value = globalList;
   } catch (err) {
-    showToast(err instanceof Error ? err.message : '加载成员列表失败', 'error');
+    showToast(err instanceof Error ? err.message : '加载关联用户列表失败', 'error');
   } finally {
     loading.value = false;
   }
@@ -202,17 +202,17 @@ async function handleSubmit() {
         maxOnlineIps: Math.max(0, Number(form.maxOnlineIps) || 0),
         enable: form.enable,
       });
-      showToast('成员配置已更新并同步下发', 'success');
+      showToast('用户配置已更新并同步下发', 'success');
     } else if (addMode.value === 'attach') {
       if (!attachMemberId.value) {
-        showToast('请选择要添加的已有成员', 'warning');
+        showToast('请选择要关联的已有用户', 'warning');
         return;
       }
       await addProfileMember(profileId.value, { memberId: attachMemberId.value });
-      showToast('已添加成员并生成专属订阅链接', 'success');
+      showToast('已关联用户并生成专属订阅链接', 'success');
     } else {
       if (!form.email.trim()) {
-        showToast('请填写成员名称或标识', 'warning');
+        showToast('请填写用户名称或标识', 'warning');
         return;
       }
       await addProfileMember(profileId.value, {
@@ -224,7 +224,7 @@ async function handleSubmit() {
         maxOnlineIps: Math.max(0, Number(form.maxOnlineIps) || 0),
         enable: form.enable,
       });
-      showToast('已添加成员并下发凭据', 'success');
+      showToast('已添加用户并下发凭据', 'success');
     }
     showAddPanel.value = false;
     resetForm();
@@ -232,7 +232,7 @@ async function handleSubmit() {
     emit('changed');
     await loadMembers();
   } catch (err) {
-    showToast(err instanceof Error ? err.message : '保存成员失败', 'error');
+    showToast(err instanceof Error ? err.message : '保存用户失败', 'error');
   } finally {
     saving.value = false;
   }
@@ -244,7 +244,7 @@ async function handleToggleEnable(item: ProfileMemberItem) {
   try {
     const next = !item.member.enable;
     await updateProfileMember(profileId.value, item.memberId, { enable: next });
-    showToast(next ? '已启用成员并恢复节点权限' : '已停用成员并踢下线', 'success');
+    showToast(next ? '已启用用户并恢复节点权限' : '已停用用户并踢下线', 'success');
     notifyAppDataStale();
     emit('changed');
     await loadMembers();
@@ -289,13 +289,13 @@ async function handleRemove(item: ProfileMemberItem) {
   busyMemberId.value = item.memberId;
   try {
     await removeProfileMember(profileId.value, item.memberId, { deleteUser: deleteUserOnRemove.value });
-    showToast(deleteUserOnRemove.value ? '已移出并清理成员账号' : '已从该订阅组移出成员', 'success');
+    showToast(deleteUserOnRemove.value ? '已移出并清理用户账号' : '已从该订阅组移出用户', 'success');
     deleteUserOnRemove.value = false;
     notifyAppDataStale();
     emit('changed');
     await loadMembers();
   } catch (err) {
-    showToast(err instanceof Error ? err.message : '移出成员失败', 'error');
+    showToast(err instanceof Error ? err.message : '移出用户失败', 'error');
   } finally {
     busyMemberId.value = '';
   }
@@ -304,11 +304,11 @@ async function handleRemove(item: ProfileMemberItem) {
 async function handleCopyLink(item: ProfileMemberItem) {
   const url = buildMemberSubUrl(item);
   if (!url) {
-    showToast('当前成员暂无有效订阅链接', 'warning');
+    showToast('当前用户暂无有效订阅链接', 'warning');
     return;
   }
   const ok = await copyTextToClipboard(url);
-  showToast(ok ? '已复制成员专属订阅链接' : '复制失败', ok ? 'success' : 'error');
+  showToast(ok ? '已复制用户专属订阅链接' : '复制失败', ok ? 'success' : 'error');
 }
 
 function handleOpenQr(item: ProfileMemberItem) {
@@ -338,7 +338,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
     <!-- Action Header -->
     <div class="flex flex-wrap items-center justify-between gap-2">
       <p class="text-fg-muted">
-        每位成员拥有独立的订阅链接、专属自建节点凭据（UUID/密码）与独立流量限额；停用、超额或到期后自动从服务器踢除。
+        每位关联用户拥有独立的订阅链接、专属自建节点凭据（UUID/密码）与独立流量限额；停用、超额或到期后自动从服务器踢除。
       </p>
       <Button
         v-if="!showAddPanel"
@@ -349,7 +349,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
         @click="openCreatePanel"
       >
         <UserPlus class="h-3.5 w-3.5 shrink-0" />
-        <span>添加成员</span>
+        <span>添加用户</span>
       </Button>
     </div>
 
@@ -361,7 +361,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="font-semibold text-fg">
-          {{ editingMemberId ? '编辑成员' : '添加成员' }}
+          {{ editingMemberId ? '编辑用户' : '添加用户' }}
         </span>
         <div v-if="!editingMemberId" class="inline-flex rounded-md border border-line bg-surface p-0.5">
           <button
@@ -371,7 +371,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
             type="button"
             @click="addMode = 'create'"
           >
-            新建成员
+            新建用户
           </button>
           <button
             :class="addMode === 'attach' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
@@ -380,7 +380,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
             type="button"
             @click="addMode = 'attach'"
           >
-            选择已有成员 ({{ attachableMembers.length }})
+            关联已有用户 ({{ attachableMembers.length }})
           </button>
         </div>
       </div>
@@ -388,13 +388,13 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
       <!-- Attach Existing Member -->
       <div v-if="!editingMemberId && addMode === 'attach'" class="space-y-2">
         <div v-if="attachableMembers.length === 0" class="py-3 text-center text-fg-subtle">
-          暂无其他可选择的成员，请切换至「新建成员」创建。
+          暂无其他可关联的用户，请切换至「新建用户」创建。
         </div>
         <div v-else class="space-y-1.5">
-          <span class="block text-[11px] text-fg-muted">选择要添加至此订阅组的已有成员（将为其生成该订阅组的专属链接）</span>
+          <span class="block text-[11px] text-fg-muted">选择要关联至此订阅组的已有用户（将为其生成该订阅组的专属链接）</span>
           <Select v-model="attachMemberId">
             <SelectTrigger data-testid="profile-member-attach-select" size="sm">
-              <SelectValue placeholder="选择一个已有成员..." />
+              <SelectValue placeholder="选择一个已有用户..." />
             </SelectTrigger>
             <SelectContent>
               <SelectItem v-for="item in attachableMembers" :key="item.member.id" :value="item.member.id">
@@ -408,7 +408,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
       <!-- Create / Edit Member Fields -->
       <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         <label class="space-y-1">
-          <span class="block text-[11px] text-fg-muted">成员标识 / 邮箱 *</span>
+          <span class="block text-[11px] text-fg-muted">用户标识 / 邮箱 *</span>
           <Input v-model="form.email" data-testid="profile-member-email-input" placeholder="如: alice 或 alice@example.com" />
         </label>
         <label class="space-y-1">
@@ -452,7 +452,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
     <!-- Loading -->
     <div v-if="loading && members.length === 0" class="py-10 flex items-center justify-center gap-2 text-fg-muted">
       <Loader2 class="h-4 w-4 animate-spin" />
-      <span>正在加载成员列表...</span>
+      <span>正在加载用户列表...</span>
     </div>
 
     <!-- Empty -->
@@ -463,14 +463,14 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
     >
       <Users class="h-6 w-6 text-fg-subtle" />
       <div class="space-y-1 max-w-md">
-        <p class="text-sm font-medium text-fg">暂无成员</p>
+        <p class="text-sm font-medium text-fg">暂无关联用户</p>
         <p class="text-xs text-fg-muted">
-          订阅组默认即可生成自用链接；需要给他人分配独立链接、独立密码或流量限额时，点击下方添加成员。
+          关联用户后，系统会为每位用户生成独立订阅链接、专属自建节点凭据与流量限额。
         </p>
       </div>
       <Button size="sm" type="button" variant="secondary" @click="openCreatePanel">
         <Plus class="h-3.5 w-3.5" />
-        <span>添加成员</span>
+        <span>添加用户</span>
       </Button>
     </div>
 
@@ -522,7 +522,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
             <button
               class="inline-flex h-7 px-2 items-center gap-1 rounded-md border border-line bg-inset/60 text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors"
               data-testid="profile-member-copy-link"
-              title="复制成员专属订阅链接"
+              title="复制用户专属订阅链接"
               type="button"
               @click="handleCopyLink(item)"
             >
@@ -565,18 +565,18 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
             </button>
             <ConfirmPopover
               confirm-text="确认移出"
-              title="从此订阅组移出成员？"
+              title="从此订阅组移出用户？"
               @confirm="handleRemove(item)"
             >
               <template #description>
                 <div class="space-y-2">
-                  <p>移出后将吊销该成员在此订阅组的专属订阅链接并回收对应自建节点权限。</p>
+                  <p>移出后将吊销该用户在此订阅组的专属订阅链接并回收对应自建节点权限。</p>
                   <label class="flex items-center gap-2 text-xs text-fg cursor-pointer">
                     <Checkbox
                       :model-value="deleteUserOnRemove"
                       @update:model-value="deleteUserOnRemove = Boolean($event)"
                     />
-                    <span>若未绑定其他订阅组，同时彻底删除成员账号</span>
+                    <span>若未绑定其他订阅组，同时彻底删除用户账号</span>
                   </label>
                 </div>
               </template>
@@ -584,7 +584,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
                 <button
                   :disabled="busyMemberId === item.memberId"
                   class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger transition-colors disabled:opacity-50"
-                  title="移出成员"
+                  title="移出用户"
                   type="button"
                   @click.stop="toggle"
                 >

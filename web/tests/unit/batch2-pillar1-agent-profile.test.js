@@ -177,7 +177,7 @@ describe('Batch 2 Pillar 1 Agent user profile binding & managed node protection'
     });
     wrappers.push(cardWrapper);
 
-    expect(cardWrapper.find('[data-testid="profile-member-count-badge"]').text()).toContain('成员 2');
+    expect(cardWrapper.find('[data-testid="profile-member-count-badge"]').text()).toContain('用户 2');
     expect(cardWrapper.find('[data-testid="profile-self-hosted-badge"]').text()).toContain('自建 4');
 
     const formWrapper = mount(ProfileForm, {

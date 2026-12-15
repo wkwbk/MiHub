@@ -67,6 +67,7 @@ const ROUTE_PREFETCH_SUB_LOADERS: Record<string, PrefetchLoader> = {
 };
 
 const SUBSCRIPTION_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
+  users: () => import('@/views/MembersView.vue'),
   members: () => import('@/views/MembersView.vue'),
   profiles: () => import('@/views/MySubscriptionsView.vue'),
 };

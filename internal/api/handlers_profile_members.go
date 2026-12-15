@@ -72,17 +72,12 @@ func BuildProfileAuthBindings(ctx context.Context, dataRepo *repo.DataRepo) ([]p
 			subIDs = append(subIDs, rawStrSubs...)
 		}
 
-		// Legacy single-user dedicated profiles (bound to legacyBoundMemberId) only grant
-		// owner access when no legacy dedicated binding overrides the main link.
-		hasOwnerAccess := strings.TrimSpace(strVal(p, "legacyBoundMemberId")) == ""
-
 		out = append(out, protocol.ProfileAuthBinding{
 			ProfileID:        pid,
 			ProfileName:      strings.TrimSpace(strVal(p, "name")),
 			Enabled:          enabled,
 			ExpiresAtMs:      expiresAtMs,
 			SelfHostedSource: shSrc,
-			HasOwnerAccess:   hasOwnerAccess,
 			MemberIDs:        mids,
 			SubProfileIDs:    protocol.NormalizeTags(subIDs),
 		})
@@ -106,20 +101,39 @@ func (rt *Router) invalidateMemberShareCaches(ctx context.Context, memberID stri
 	if rt == nil || rt.data == nil || rt.cache == nil {
 		return
 	}
-	if strings.EqualFold(strings.TrimSpace(memberID), protocol.OwnerUserID) {
-		// Temporary shares reuse usr_owner credentials, so rotating owner credentials clears all grace caches.
-		_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixShareGrace)
-	} else {
-		shares, err := rt.data.ListProfileSharesByMemberID(ctx, memberID)
-		if err == nil {
-			for _, sh := range shares {
-				rt.invalidateShareCaches(ctx, sh.ID)
-			}
+	shares, err := rt.data.ListProfileSharesByMemberID(ctx, memberID)
+	if err == nil {
+		for _, sh := range shares {
+			rt.invalidateShareCaches(ctx, sh.ID)
 		}
 	}
-	// Also clear all subscription response & cooldown caches so owner/member clients pull fresh credentials immediately.
+	// Also clear all subscription response & cooldown caches so clients pull fresh credentials immediately.
 	_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixSubResp)
 	_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixSubFetchGuard)
+}
+
+func parseProfileIDList(raw any) ([]string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	var out []string
+	switch v := raw.(type) {
+	case []string:
+		out = append(out, v...)
+	case []any:
+		for _, item := range v {
+			if item == nil {
+				continue
+			}
+			s := strings.TrimSpace(fmt.Sprint(item))
+			if s != "" {
+				out = append(out, s)
+			}
+		}
+	default:
+		return nil, fmt.Errorf("profileIds 必须为字符串数组")
+	}
+	return protocol.NormalizeTags(out), nil
 }
 
 func parseMemberUpsertRequestFromMap(body map[string]any, existing *protocol.UserSpec) (protocol.UpsertUserRequest, error) {
@@ -278,7 +292,7 @@ func (rt *Router) handleProfileMembersList(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	users := rt.master.ListHydratedMemberSnapshots(false)
+	users := rt.master.ListHydratedMemberSnapshots()
 	userByID := make(map[string]protocol.UserSpec, len(users))
 	for _, u := range users {
 		userByID[u.ID] = u
@@ -286,9 +300,6 @@ func (rt *Router) handleProfileMembersList(w http.ResponseWriter, r *http.Reques
 
 	items := make([]map[string]any, 0, len(bindings))
 	for _, b := range bindings {
-		if strings.EqualFold(b.MemberID, protocol.OwnerUserID) {
-			continue
-		}
 		u, exists := userByID[b.MemberID]
 		if !exists {
 			continue
@@ -332,20 +343,12 @@ func (rt *Router) handleProfileMemberAdd(w http.ResponseWriter, r *http.Request,
 	createdNewUser := false
 	requestedMemberID := trimmedStr(body, "memberId")
 	if requestedMemberID != "" {
-		if strings.EqualFold(requestedMemberID, protocol.OwnerUserID) {
-			writeFailMessage(w, http.StatusForbidden, "内置默认身份无需作为分发成员挂载")
-			return
-		}
 		snap, exists := rt.master.GetHydratedUserSnapshot(requestedMemberID)
 		if !exists {
-			writeFailMessage(w, http.StatusNotFound, "成员不存在")
+			writeFailMessage(w, http.StatusNotFound, "用户不存在")
 			return
 		}
-		if snap.IsSystemOwner() {
-			writeFailMessage(w, http.StatusForbidden, "内置默认身份无需作为分发成员挂载")
-			return
-		}
-		// Ensure member is switched to profile-driven authMode when attached to a Profile.
+		// Ensure user is switched to profile-driven authMode when attached to a Profile.
 		if snap.AuthMode != protocol.UserAuthModeProfile {
 			updated, _, updErr := rt.master.UpdateMemberUser(r.Context(), snap.ID, protocol.UpsertUserRequest{
 				Email:        snap.Email,
@@ -424,7 +427,7 @@ func (rt *Router) handleProfileMemberAdd(w http.ResponseWriter, r *http.Request,
 	if rawShare, ok := body["share"].(map[string]any); ok && rawShare != nil {
 		if valErr := rt.applyAndValidateSharePayload(r.Context(), &share, rawShare, true, nowMs); valErr != nil {
 			if createdNewUser {
-				_, _, _ = rt.master.DeleteMemberUser(r.Context(), member.ID)
+				_, _ = rt.master.DeleteMemberUser(r.Context(), member.ID)
 			}
 			writeFailMessage(w, http.StatusBadRequest, valErr.Error())
 			return
@@ -447,15 +450,15 @@ func (rt *Router) handleProfileMemberAdd(w http.ResponseWriter, r *http.Request,
 		tok, genErr := rt.generateUniqueShareToken(r.Context())
 		if genErr != nil {
 			if createdNewUser {
-				_, _, _ = rt.master.DeleteMemberUser(r.Context(), member.ID)
+				_, _ = rt.master.DeleteMemberUser(r.Context(), member.ID)
 			}
-			rt.writeInternalFailMessage(w, r, "members.generate_token", genErr, "生成成员订阅令牌失败")
+			rt.writeInternalFailMessage(w, r, "members.generate_token", genErr, "生成用户订阅令牌失败")
 			return
 		}
 		share.Token = tok
 	} else if valErr := rt.validateShareTokenAvailable(r.Context(), share.Token, ""); valErr != nil {
 		if createdNewUser {
-			_, _, _ = rt.master.DeleteMemberUser(r.Context(), member.ID)
+			_, _ = rt.master.DeleteMemberUser(r.Context(), member.ID)
 		}
 		writeFailMessage(w, http.StatusBadRequest, valErr.Error())
 		return
@@ -477,9 +480,9 @@ func (rt *Router) handleProfileMemberAdd(w http.ResponseWriter, r *http.Request,
 		})
 	}); txErr != nil {
 		if createdNewUser {
-			_, _, _ = rt.master.DeleteMemberUser(r.Context(), member.ID)
+			_, _ = rt.master.DeleteMemberUser(r.Context(), member.ID)
 		}
-		rt.writeInternalFailMessage(w, r, "members.bind", txErr, "挂载成员失败")
+		rt.writeInternalFailMessage(w, r, "members.bind", txErr, "关联用户失败")
 		return
 	}
 
@@ -518,10 +521,6 @@ func (rt *Router) handleProfileMemberPatch(w http.ResponseWriter, r *http.Reques
 }
 
 func (rt *Router) handleProfileMemberRemove(w http.ResponseWriter, r *http.Request, profileID, memberID string) {
-	if strings.EqualFold(memberID, protocol.OwnerUserID) {
-		writeFailMessage(w, http.StatusForbidden, "不可移除内置默认身份")
-		return
-	}
 	deleteUser := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("deleteUser")), "true") ||
 		strings.TrimSpace(r.URL.Query().Get("deleteUser")) == "1"
 
@@ -584,7 +583,7 @@ func (rt *Router) handleProfileMemberRemove(w http.ResponseWriter, r *http.Reque
 	if deleteUser {
 		remaining, _ := rt.data.ListProfileMembersByMemberID(r.Context(), memberID)
 		if len(remaining) == 0 {
-			if found, forbidden, delErr := rt.master.DeleteMemberUser(r.Context(), memberID); delErr == nil && found && !forbidden {
+			if found, delErr := rt.master.DeleteMemberUser(r.Context(), memberID); delErr == nil && found {
 				userDeleted = true
 			}
 		}
@@ -624,11 +623,14 @@ func (rt *Router) handleMembersRouter(w http.ResponseWriter, r *http.Request) {
 	subPath := strings.TrimPrefix(r.URL.Path, "/api/members")
 	subPath = strings.Trim(subPath, "/")
 	if subPath == "" {
-		if r.Method == http.MethodGet {
+		switch r.Method {
+		case http.MethodGet:
 			rt.handleGlobalMembersList(w, r)
-			return
+		case http.MethodPost:
+			rt.handleGlobalMemberCreate(w, r)
+		default:
+			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		}
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return
 	}
 
@@ -679,8 +681,7 @@ func (rt *Router) handleMembersRouter(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleGlobalMembersList(w http.ResponseWriter, r *http.Request) {
-	includeOwner := r.URL.Query().Get("includeOwner") == "1" || strings.EqualFold(r.URL.Query().Get("includeOwner"), "true")
-	users := rt.master.ListHydratedMemberSnapshots(includeOwner)
+	users := rt.master.ListHydratedMemberSnapshots()
 
 	profiles, _ := rt.data.ListProfiles(r.Context())
 	profileByID := make(map[string]map[string]any, len(profiles))
@@ -722,7 +723,7 @@ func (rt *Router) handleGlobalMembersList(w http.ResponseWriter, r *http.Request
 		if boundProfiles == nil {
 			boundProfiles = []map[string]any{}
 		}
-		needsProfile := !u.IsSystemOwner() && u.EffectiveAuthMode() == protocol.UserAuthModeDirect && len(boundProfiles) == 0
+		needsProfile := u.EffectiveAuthMode() == protocol.UserAuthModeDirect && len(boundProfiles) == 0
 		out = append(out, map[string]any{
 			"member":                 u,
 			"profiles":               boundProfiles,
@@ -735,6 +736,240 @@ func (rt *Router) handleGlobalMembersList(w http.ResponseWriter, r *http.Request
 	})
 }
 
+func (rt *Router) buildMemberShareForProfile(ctx context.Context, profileID string, member protocol.UserSpec, nowMs int64) (repo.ProfileShare, error) {
+	tok, err := rt.generateUniqueShareToken(ctx)
+	if err != nil {
+		return repo.ProfileShare{}, err
+	}
+	return repo.ProfileShare{
+		ID:             repo.GenerateProfileShareID(),
+		ProfileID:      profileID,
+		ShareKind:      repo.ShareKindMember,
+		MemberID:       member.ID,
+		Token:          tok,
+		Remark:         member.Email,
+		Enabled:        true,
+		GraceSeconds:   60,
+		ExpireMode:     "never",
+		ClientPolicy:   "inherit",
+		IPWindowHours:  24,
+		FailAction:     "notice_node",
+		AllowedClients: []string{},
+		CreatedAt:      nowMs,
+		UpdatedAt:      nowMs,
+	}, nil
+}
+
+func (rt *Router) syncMemberProfilesInTx(
+	ctx context.Context,
+	member protocol.UserSpec,
+	desiredProfileIDs []string,
+	profilesByID map[string]map[string]any,
+) (removedShareIDs []string, addedCount int, removedCount int, err error) {
+	nowMs := time.Now().UnixMilli()
+	existingBindings, err := rt.data.ListProfileMembersByMemberID(ctx, member.ID)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	existingSet := make(map[string]struct{}, len(existingBindings))
+	for _, b := range existingBindings {
+		existingSet[b.ProfileID] = struct{}{}
+	}
+	desiredSet := make(map[string]struct{}, len(desiredProfileIDs))
+	for _, pid := range desiredProfileIDs {
+		desiredSet[pid] = struct{}{}
+	}
+
+	toAdd := make([]string, 0)
+	for _, pid := range desiredProfileIDs {
+		if _, exists := existingSet[pid]; !exists {
+			toAdd = append(toAdd, pid)
+		}
+	}
+	toRemove := make([]string, 0)
+	for _, b := range existingBindings {
+		if _, keep := desiredSet[b.ProfileID]; !keep {
+			toRemove = append(toRemove, b.ProfileID)
+		}
+	}
+
+	if len(toAdd) == 0 && len(toRemove) == 0 {
+		return nil, 0, 0, nil
+	}
+
+	// Pre-generate shares outside the SQLite tx to avoid nested reader lookups during write tx.
+	pendingShares := make([]repo.ProfileShare, 0, len(toAdd))
+	for _, pid := range toAdd {
+		if p := profilesByID[pid]; p == nil {
+			return nil, 0, 0, fmt.Errorf("订阅组 %s 不存在", pid)
+		}
+		sh, shErr := rt.buildMemberShareForProfile(ctx, pid, member, nowMs)
+		if shErr != nil {
+			return nil, 0, 0, shErr
+		}
+		pendingShares = append(pendingShares, sh)
+	}
+
+	if txErr := rt.data.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		for _, sh := range pendingShares {
+			createdShare, sErr := rt.data.CreateProfileShareInTx(txCtx, tx, sh)
+			if sErr != nil {
+				return sErr
+			}
+			if uErr := rt.data.UpsertProfileMemberInTx(txCtx, tx, repo.ProfileMemberRecord{
+				ProfileID:      createdShare.ProfileID,
+				MemberID:       member.ID,
+				PrimaryShareID: createdShare.ID,
+				CreatedAt:      nowMs,
+				UpdatedAt:      nowMs,
+			}); uErr != nil {
+				return uErr
+			}
+		}
+		for _, pid := range toRemove {
+			if _, dErr := rt.data.DeleteProfileMemberInTx(txCtx, tx, pid, member.ID); dErr != nil {
+				return dErr
+			}
+			rows, qErr := tx.QueryContext(
+				txCtx,
+				`SELECT id FROM profile_shares WHERE profile_id = ? AND member_id = ? AND share_kind = ?`,
+				pid, member.ID, repo.ShareKindMember,
+			)
+			if qErr != nil {
+				return qErr
+			}
+			var pidShares []string
+			for rows.Next() {
+				var sid string
+				if scanErr := rows.Scan(&sid); scanErr != nil {
+					rows.Close()
+					return scanErr
+				}
+				pidShares = append(pidShares, sid)
+			}
+			rows.Close()
+			if len(pidShares) > 0 {
+				if _, eErr := tx.ExecContext(
+					txCtx,
+					`DELETE FROM profile_share_ips WHERE share_id IN (SELECT id FROM profile_shares WHERE profile_id = ? AND member_id = ? AND share_kind = ?)`,
+					pid, member.ID, repo.ShareKindMember,
+				); eErr != nil {
+					return eErr
+				}
+				if _, eErr := tx.ExecContext(
+					txCtx,
+					`DELETE FROM profile_shares WHERE profile_id = ? AND member_id = ? AND share_kind = ?`,
+					pid, member.ID, repo.ShareKindMember,
+				); eErr != nil {
+					return eErr
+				}
+				removedShareIDs = append(removedShareIDs, pidShares...)
+			}
+		}
+		return nil
+	}); txErr != nil {
+		return nil, 0, 0, txErr
+	}
+	return removedShareIDs, len(toAdd), len(toRemove), nil
+}
+
+func (rt *Router) buildBoundProfilesPayloadForMember(ctx context.Context, memberID string, profilesByID map[string]map[string]any) []map[string]any {
+	bindings, err := rt.data.ListProfileMembersByMemberID(ctx, memberID)
+	if err != nil {
+		return []map[string]any{}
+	}
+	shares, _ := rt.data.ListProfileSharesByMemberID(ctx, memberID)
+	shareByID := make(map[string]repo.ProfileShare, len(shares))
+	for _, sh := range shares {
+		shareByID[sh.ID] = sh
+	}
+	out := make([]map[string]any, 0, len(bindings))
+	for _, b := range bindings {
+		p := profilesByID[b.ProfileID]
+		pName := ""
+		if p != nil {
+			pName = trimmedStr(p, "name")
+		}
+		entry := map[string]any{
+			"profileId":      b.ProfileID,
+			"profileName":    pName,
+			"primaryShareId": b.PrimaryShareID,
+			"boundAt":        b.CreatedAt,
+		}
+		if sh, ok := shareByID[b.PrimaryShareID]; ok {
+			entry["shareToken"] = sh.Token
+			entry["shareStatus"] = sh.Status
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
+func (rt *Router) handleGlobalMemberCreate(w http.ResponseWriter, r *http.Request) {
+	body, err := readJSONWithLimit(w, r, maxSmallBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求数据格式错误")
+		return
+	}
+	upsertReq, parseErr := parseMemberUpsertRequestFromMap(body, nil)
+	if parseErr != nil {
+		writeFailMessage(w, http.StatusBadRequest, parseErr.Error())
+		return
+	}
+	profileIDs, pErr := parseProfileIDList(body["profileIds"])
+	if pErr != nil {
+		writeFailMessage(w, http.StatusBadRequest, pErr.Error())
+		return
+	}
+
+	profiles, err := rt.data.ListProfiles(r.Context())
+	if err != nil {
+		rt.writeInternalFailMessage(w, r, "members.list_profiles", err, "读取订阅组失败")
+		return
+	}
+	profilesByID := make(map[string]map[string]any, len(profiles))
+	for _, p := range profiles {
+		if pid := trimmedStr(p, "id"); pid != "" {
+			profilesByID[pid] = p
+		}
+	}
+	for _, pid := range profileIDs {
+		if profilesByID[pid] == nil {
+			writeFailMessage(w, http.StatusBadRequest, fmt.Sprintf("所选订阅组 %s 不存在", pid))
+			return
+		}
+	}
+
+	created, createErr := rt.master.CreateMemberUser(r.Context(), upsertReq)
+	if createErr != nil {
+		writeFailMessage(w, http.StatusBadRequest, createErr.Error())
+		return
+	}
+
+	if len(profileIDs) > 0 {
+		if _, _, _, syncErr := rt.syncMemberProfilesInTx(r.Context(), created, profileIDs, profilesByID); syncErr != nil {
+			_, _ = rt.master.DeleteMemberUser(r.Context(), created.ID)
+			rt.writeInternalFailMessage(w, r, "members.create_bindings", syncErr, "关联订阅组失败")
+			return
+		}
+		_, _ = rt.SyncMasterProfileBindings(r.Context())
+	}
+	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
+	boundProfiles := rt.buildBoundProfilesPayloadForMember(r.Context(), created.ID, profilesByID)
+	rt.recordAudit(r, "members", "create", created.ID, "success", map[string]any{
+		"memberId":   created.ID,
+		"profileIds": profileIDs,
+	})
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"success": true,
+		"data": map[string]any{
+			"member":                 created,
+			"profiles":               boundProfiles,
+			"needsProfileAssignment": false,
+		},
+	})
+}
+
 func (rt *Router) handleGlobalMemberPatch(w http.ResponseWriter, r *http.Request, memberID string) {
 	body, err := readJSONWithLimit(w, r, maxSmallBodyBytes)
 	if err != nil {
@@ -743,7 +978,7 @@ func (rt *Router) handleGlobalMemberPatch(w http.ResponseWriter, r *http.Request
 	}
 	existing, exists := rt.master.GetUserSnapshot(memberID)
 	if !exists {
-		writeFailMessage(w, http.StatusNotFound, "成员不存在")
+		writeFailMessage(w, http.StatusNotFound, "用户不存在")
 		return
 	}
 	upsertReq, parseErr := parseMemberUpsertRequestFromMap(body, &existing)
@@ -751,21 +986,67 @@ func (rt *Router) handleGlobalMemberPatch(w http.ResponseWriter, r *http.Request
 		writeFailMessage(w, http.StatusBadRequest, parseErr.Error())
 		return
 	}
+
+	rawProfileIDs, hasProfileIDs := body["profileIds"]
+	var targetProfileIDs []string
+	var profilesByID map[string]map[string]any
+	if hasProfileIDs {
+		var pErr error
+		targetProfileIDs, pErr = parseProfileIDList(rawProfileIDs)
+		if pErr != nil {
+			writeFailMessage(w, http.StatusBadRequest, pErr.Error())
+			return
+		}
+		profiles, err := rt.data.ListProfiles(r.Context())
+		if err != nil {
+			rt.writeInternalFailMessage(w, r, "members.list_profiles", err, "读取订阅组失败")
+			return
+		}
+		profilesByID = make(map[string]map[string]any, len(profiles))
+		for _, p := range profiles {
+			if pid := trimmedStr(p, "id"); pid != "" {
+				profilesByID[pid] = p
+			}
+		}
+		for _, pid := range targetProfileIDs {
+			if profilesByID[pid] == nil {
+				writeFailMessage(w, http.StatusBadRequest, fmt.Sprintf("所选订阅组 %s 不存在", pid))
+				return
+			}
+		}
+		if len(targetProfileIDs) > 0 && strings.TrimSpace(upsertReq.AuthMode) != protocol.UserAuthModeProfile {
+			upsertReq.AuthMode = protocol.UserAuthModeProfile
+		}
+	}
+
 	updated, found, updErr := rt.master.UpdateMemberUser(r.Context(), memberID, upsertReq)
 	if !found {
-		writeFailMessage(w, http.StatusNotFound, "成员不存在")
+		writeFailMessage(w, http.StatusNotFound, "用户不存在")
 		return
 	}
 	if updErr != nil {
-		status := http.StatusBadRequest
-		if strings.Contains(updErr.Error(), "owner") {
-			status = http.StatusForbidden
-		}
-		writeFailMessage(w, status, updErr.Error())
+		writeFailMessage(w, http.StatusBadRequest, updErr.Error())
 		return
 	}
 
-	_, _ = rt.SyncMasterProfileBindings(r.Context())
+	if hasProfileIDs {
+		removedShares, addedCnt, removedCnt, syncErr := rt.syncMemberProfilesInTx(r.Context(), updated, targetProfileIDs, profilesByID)
+		if syncErr != nil {
+			rt.writeInternalFailMessage(w, r, "members.sync_profiles", syncErr, "更新用户关联订阅组失败")
+			return
+		}
+		for _, sid := range removedShares {
+			rt.invalidateShareCaches(r.Context(), sid)
+		}
+		changedWorkers, _ := rt.SyncMasterProfileBindings(r.Context())
+		if removedCnt > 0 && len(changedWorkers) > 0 {
+			rt.master.KickMemberOnOnlineWorkers(memberID, changedWorkers)
+		}
+		_ = addedCnt
+	} else {
+		_, _ = rt.SyncMasterProfileBindings(r.Context())
+	}
+
 	rt.invalidateMemberShareCaches(r.Context(), memberID)
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	rt.recordAudit(r, "members", "update", memberID, "success", map[string]any{
@@ -779,18 +1060,8 @@ func (rt *Router) handleGlobalMemberPatch(w http.ResponseWriter, r *http.Request
 }
 
 func (rt *Router) handleGlobalMemberDelete(w http.ResponseWriter, r *http.Request, memberID string) {
-	if strings.EqualFold(memberID, protocol.OwnerUserID) {
-		writeFailMessage(w, http.StatusForbidden, "内置默认身份不可删除")
-		return
-	}
-	// First verify existence & owner check on MasterServer before mutating SQLite.
-	snap, exists := rt.master.GetUserSnapshot(memberID)
-	if !exists {
-		writeFailMessage(w, http.StatusNotFound, "成员不存在")
-		return
-	}
-	if snap.IsSystemOwner() {
-		writeFailMessage(w, http.StatusForbidden, "内置默认身份不可删除")
+	if _, exists := rt.master.GetUserSnapshot(memberID); !exists {
+		writeFailMessage(w, http.StatusNotFound, "用户不存在")
 		return
 	}
 
@@ -803,20 +1074,15 @@ func (rt *Router) handleGlobalMemberDelete(w http.ResponseWriter, r *http.Reques
 		deletedShareIDs, sErr = rt.data.DeleteProfileSharesByMemberIDInTx(txCtx, tx, memberID)
 		return sErr
 	}); err != nil {
-		rt.writeInternalFailMessage(w, r, "members.delete_bindings", err, "清理成员关联数据失败")
+		rt.writeInternalFailMessage(w, r, "members.delete_bindings", err, "清理用户关联数据失败")
 		return
 	}
 
 	for _, sid := range deletedShareIDs {
 		rt.invalidateShareCaches(r.Context(), sid)
 	}
-	_, forbidden, delErr := rt.master.DeleteMemberUser(r.Context(), memberID)
-	if forbidden {
-		writeFailMessage(w, http.StatusForbidden, "内置默认身份不可删除")
-		return
-	}
-	if delErr != nil {
-		rt.writeInternalFailMessage(w, r, "members.delete", delErr, "删除成员失败")
+	if _, delErr := rt.master.DeleteMemberUser(r.Context(), memberID); delErr != nil {
+		rt.writeInternalFailMessage(w, r, "members.delete", delErr, "删除用户失败")
 		return
 	}
 
@@ -868,13 +1134,8 @@ func (rt *Router) handleGlobalMemberKick(w http.ResponseWriter, r *http.Request,
 			disable = b
 		}
 	}
-	snap, exists := rt.master.GetUserSnapshot(memberID)
-	if !exists {
-		writeFailMessage(w, http.StatusNotFound, "成员不存在")
-		return
-	}
-	if disable && snap.IsSystemOwner() {
-		writeFailMessage(w, http.StatusForbidden, "内置默认身份不可禁用")
+	if _, exists := rt.master.GetUserSnapshot(memberID); !exists {
+		writeFailMessage(w, http.StatusNotFound, "用户不存在")
 		return
 	}
 	kicked := rt.master.KickMemberOnOnlineWorkers(memberID, nil)

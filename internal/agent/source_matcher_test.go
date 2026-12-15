@@ -156,15 +156,24 @@ func TestResolveProfileNodesForMemberHostOverrideModesAndPreview(t *testing.T) {
 	}
 	srv.mu.Unlock()
 
-	// 1. Default owner auto-initialization + HostOverrideMode="both" + SkipOfflineWorkers=true.
+	// Create a bound ordinary user for self-hosted rendering.
+	u, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email:  "viewer@example.com",
+		Enable: boolPtr(true),
+	})
+	if err != nil {
+		t.Fatalf("CreateMemberUser: %v", err)
+	}
+
+	// 1. Ordinary user resolution + HostOverrideMode="both" + SkipOfflineWorkers=true.
 	resBoth, err := srv.ResolveProfileNodesForMember(context.Background(), protocol.ProfileSelfHostedSource{
 		Enabled:            true,
 		Mode:               protocol.SelfHostedModeAll,
 		SkipOfflineWorkers: true,
 		HostOverrideMode:   protocol.HostOverrideModeBoth,
-	}, protocol.OwnerUserID)
+	}, u.ID)
 	if err != nil || !resBoth.MemberFound || resBoth.MemberInactive {
-		t.Fatalf("owner resolve failed: res=%+v err=%v", resBoth, err)
+		t.Fatalf("user resolve failed: res=%+v err=%v", resBoth, err)
 	}
 	if resBoth.SkippedOffline != 1 || len(resBoth.Nodes) != 3 {
 		t.Fatalf("expected 1 skipped offline + 3 nodes (1 direct + 2 host overrides), got skipped=%d nodes=%d", resBoth.SkippedOffline, len(resBoth.Nodes))
@@ -176,7 +185,7 @@ func TestResolveProfileNodesForMemberHostOverrideModesAndPreview(t *testing.T) {
 		Mode:               protocol.SelfHostedModeAll,
 		SkipOfflineWorkers: true,
 		HostOverrideMode:   protocol.HostOverrideModeOverrideOnly,
-	}, protocol.OwnerUserID)
+	}, u.ID)
 	if len(resOverrideOnly.Nodes) != 2 {
 		t.Fatalf("expected 2 override_only nodes, got %d", len(resOverrideOnly.Nodes))
 	}
@@ -192,7 +201,7 @@ func TestResolveProfileNodesForMemberHostOverrideModesAndPreview(t *testing.T) {
 		Mode:               protocol.SelfHostedModeAll,
 		SkipOfflineWorkers: true,
 		HostOverrideMode:   protocol.HostOverrideModeDirectOnly,
-	}, protocol.OwnerUserID)
+	}, u.ID)
 	if len(resDirectOnly.Nodes) != 1 || !strings.Contains(resDirectOnly.Nodes[0].URL, "jp1.example.com") {
 		t.Fatalf("expected 1 direct_only node, got %+v", resDirectOnly.Nodes)
 	}
@@ -211,57 +220,101 @@ func TestResolveProfileNodesForMemberHostOverrideModesAndPreview(t *testing.T) {
 		prev.Summary.SkippedOfflineInbounds != 1 || prev.Summary.TotalVariants != 2 || prev.Summary.EstimatedNodeCount != 3 {
 		t.Fatalf("unexpected preview summary: %+v", prev.Summary)
 	}
+
+	// 5. Anonymous bare-link resolution (memberID == "") skips auth-requiring inbounds and counts SkippedAuthRequired.
+	srv.mu.Lock()
+	srv.state.Inbounds["ib-wg"] = &protocol.InboundSpec{
+		ID: "ib-wg", WorkerID: "wk-online", Core: "xray", Protocol: "wireguard", Tag: "wg-51820",
+		Remark: "JP WG", Port: 51820, Enabled: true,
+		WireguardSettings: &protocol.WireguardInboundSettings{
+			SecretKey: "secWGKey",
+			PublicKey: "pubKeyWG",
+			Peers: []protocol.WireguardPeerSpec{
+				{PublicKey: "peerPub", PrivateKey: "privKeyWG", AllowedIPs: []string{"10.0.0.2/32"}},
+			},
+		},
+	}
+	srv.mu.Unlock()
+	resAnon, err := srv.ResolveProfileNodesForMember(context.Background(), protocol.ProfileSelfHostedSource{
+		Enabled:            true,
+		Mode:               protocol.SelfHostedModeAll,
+		SkipOfflineWorkers: true,
+		HostOverrideMode:   protocol.HostOverrideModeDirectOnly,
+	}, "")
+	if err != nil {
+		t.Fatalf("anonymous resolve failed: %v", err)
+	}
+	if resAnon.SkippedAuthRequired != 1 || len(resAnon.Nodes) != 1 || !strings.HasPrefix(resAnon.Nodes[0].URL, "wireguard://") {
+		t.Fatalf("expected anonymous resolution to skip auth inbound (SkippedAuthRequired=1) and emit clientless wg node, got skipped=%d nodes=%+v", resAnon.SkippedAuthRequired, resAnon.Nodes)
+	}
 }
 
-func TestOwnerIdentityCannotBeDisabled(t *testing.T) {
+func TestUserManagementAllowsFullLifecycleOnDemotedAndNormalUsers(t *testing.T) {
 	srv, err := NewMasterServer("test-token", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
 	defer srv.Close()
 
-	if _, _, err := srv.EnsureOwnerUser(context.Background()); err != nil {
-		t.Fatalf("EnsureOwnerUser: %v", err)
+	// Seed an ordinary user + a demoted legacy user to verify full toggle/kick/delete lifecycle.
+	u, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email:  "member@example.com",
+		Enable: boolPtr(true),
+	})
+	if err != nil {
+		t.Fatalf("CreateMemberUser: %v", err)
 	}
+	srv.mu.Lock()
+	srv.state.Users["usr_owner"] = &protocol.UserSpec{
+		ID:           "usr_owner",
+		Email:        "owner@local",
+		UUID:         "11111111-1111-4111-8111-111111111111",
+		Password:     "pass",
+		TelemetryKey: "usr_owner",
+		AuthMode:     protocol.UserAuthModeProfile,
+		Enable:       true,
+	}
+	_ = srv.saveStateLocked()
+	srv.mu.Unlock()
 
 	mux := http.NewServeMux()
 	srv.registerPanelHandlers(mux, nil)
 
-	// 1. PUT enable:false -> 400
+	// 1. PUT enable:false -> 200 (no special owner lock)
 	putBody, _ := json.Marshal(map[string]any{"email": "owner@local", "enable": false})
 	putRec := httptest.NewRecorder()
-	mux.ServeHTTP(putRec, httptest.NewRequest(http.MethodPut, "/api/v1/users/"+protocol.OwnerUserID, bytes.NewReader(putBody)))
-	if putRec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 disabling usr_owner via PUT, got %d %s", putRec.Code, putRec.Body.String())
+	mux.ServeHTTP(putRec, httptest.NewRequest(http.MethodPut, "/api/v1/users/usr_owner", bytes.NewReader(putBody)))
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 updating demoted legacy user via PUT, got %d %s", putRec.Code, putRec.Body.String())
 	}
 
-	// 2. POST toggle enabled:false -> 403
-	togBody, _ := json.Marshal(map[string]any{"enabled": false})
+	// 2. POST toggle enabled:true -> 200
+	togBody, _ := json.Marshal(map[string]any{"enabled": true})
 	togRec := httptest.NewRecorder()
-	mux.ServeHTTP(togRec, httptest.NewRequest(http.MethodPost, "/api/v1/users/"+protocol.OwnerUserID+"/toggle", bytes.NewReader(togBody)))
-	if togRec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 toggling usr_owner off, got %d %s", togRec.Code, togRec.Body.String())
+	mux.ServeHTTP(togRec, httptest.NewRequest(http.MethodPost, "/api/v1/users/usr_owner/toggle", bytes.NewReader(togBody)))
+	if togRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 toggling demoted legacy user, got %d %s", togRec.Code, togRec.Body.String())
 	}
 
-	// 3. POST kick disable:true -> 403
+	// 3. POST kick disable:true -> 200
 	kickBody, _ := json.Marshal(map[string]any{"disable": true})
 	kickRec := httptest.NewRecorder()
-	mux.ServeHTTP(kickRec, httptest.NewRequest(http.MethodPost, "/api/v1/users/"+protocol.OwnerUserID+"/kick", bytes.NewReader(kickBody)))
-	if kickRec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 kicking+disabling usr_owner, got %d %s", kickRec.Code, kickRec.Body.String())
+	mux.ServeHTTP(kickRec, httptest.NewRequest(http.MethodPost, "/api/v1/users/usr_owner/kick", bytes.NewReader(kickBody)))
+	if kickRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 kicking+disabling demoted legacy user, got %d %s", kickRec.Code, kickRec.Body.String())
 	}
 
-	// 4. POST batch disable only usr_owner -> 403
-	batchBody, _ := json.Marshal(map[string]any{"action": "disable", "ids": []string{protocol.OwnerUserID}})
+	// 4. POST batch disable -> 200
+	batchBody, _ := json.Marshal(map[string]any{"action": "disable", "ids": []string{u.ID, "usr_owner"}})
 	batchRec := httptest.NewRecorder()
 	mux.ServeHTTP(batchRec, httptest.NewRequest(http.MethodPost, "/api/v1/users/batch", bytes.NewReader(batchBody)))
-	if batchRec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 batch-disabling usr_owner, got %d %s", batchRec.Code, batchRec.Body.String())
+	if batchRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 batch-disabling users, got %d %s", batchRec.Code, batchRec.Body.String())
 	}
 
-	owner, ok := srv.GetUserSnapshot(protocol.OwnerUserID)
-	if !ok || !owner.Enable || !owner.IsSystemOwner() {
-		t.Fatalf("usr_owner must remain enabled and marked owner, got %+v", owner)
+	gotOwner, ok := srv.GetUserSnapshot("usr_owner")
+	if !ok || gotOwner.Enable {
+		t.Fatalf("expected demoted legacy user to be disabled normally, got ok=%v user=%+v", ok, gotOwner)
 	}
 }
 
@@ -283,8 +336,12 @@ func TestResolveProfileNodesForMemberConcurrentRace(t *testing.T) {
 		StreamSettings: protocol.StreamSettings{Network: "tcp", Security: "none"},
 	}
 	srv.mu.Unlock()
-	if _, _, err := srv.EnsureOwnerUser(context.Background()); err != nil {
-		t.Fatalf("EnsureOwnerUser: %v", err)
+	u, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email:  "race@example.com",
+		Enable: boolPtr(true),
+	})
+	if err != nil {
+		t.Fatalf("CreateMemberUser: %v", err)
 	}
 
 	src := protocol.ProfileSelfHostedSource{Enabled: true, Mode: protocol.SelfHostedModeAll, SkipOfflineWorkers: true}
@@ -295,7 +352,7 @@ func TestResolveProfileNodesForMemberConcurrentRace(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 40; j++ {
-				res, rErr := srv.ResolveProfileNodesForMember(context.Background(), src, protocol.OwnerUserID)
+				res, rErr := srv.ResolveProfileNodesForMember(context.Background(), src, u.ID)
 				if rErr != nil || len(res.Nodes) != 1 {
 					t.Errorf("concurrent resolve failed: err=%v nodes=%d", rErr, len(res.Nodes))
 					return
@@ -334,13 +391,16 @@ func BenchmarkResolveProfileNodesForMemberConcurrent(b *testing.B) {
 		StreamSettings: protocol.StreamSettings{Network: "tcp", Security: "none"},
 	}
 	srv.mu.Unlock()
-	_, _, _ = srv.EnsureOwnerUser(context.Background())
+	u, _ := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email:  "bench@example.com",
+		Enable: boolPtr(true),
+	})
 
 	src := protocol.ProfileSelfHostedSource{Enabled: true, Mode: protocol.SelfHostedModeAll, SkipOfflineWorkers: true}
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			_, _ = srv.ResolveProfileNodesForMember(context.Background(), src, protocol.OwnerUserID)
+			_, _ = srv.ResolveProfileNodesForMember(context.Background(), src, u.ID)
 		}
 	})
 }

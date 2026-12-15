@@ -533,7 +533,10 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		share.MaxUniqueIPs > 0 ||
 		(share.ExpireMode == "after_first_use" && share.FirstUsedAt == nil))
 	if minIntervalMinutes > 0 && rt.cache != nil && !hasCallbackToken && !skipCooldownForLimitedShare && !memberInactive {
-		idScope := ":" + identity.MemberID
+		idScope := ":anonymous"
+		if identity.MemberID != "" {
+			idScope = ":" + identity.MemberID
+		}
 		cacheScopeID := "global" + idScope
 		if share != nil {
 			cacheScopeID = "share:" + share.ID + idScope

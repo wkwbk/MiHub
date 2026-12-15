@@ -9,7 +9,7 @@ import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { bindElementRef } from '@/utils/template-ref.js';
 import { SUBSCRIPTION_HUB_TABS, type SubscriptionHubTab } from '@/constants/navigation.js';
 import { useI18n } from '@/i18n/index.js';
-import MySubscriptionsView from '@/views/MySubscriptionsView.vue';
+import MembersView from '@/views/MembersView.vue';
 import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
@@ -17,18 +17,18 @@ import { prefetchLoader, scheduleIdlePrefetch, type PrefetchLoader } from '@/uti
 import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
 import { SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
-const loadMembersView = () => import('@/views/MembersView.vue');
-const MembersView = defineAsyncPanel(loadMembersView);
+const loadMySubscriptionsView = () => import('@/views/MySubscriptionsView.vue');
+const MySubscriptionsView = defineAsyncPanel(loadMySubscriptionsView);
 
-const VALID_TABS: readonly SubscriptionHubTab[] = ['profiles', 'members'];
+const VALID_TABS: readonly SubscriptionHubTab[] = ['users', 'profiles'];
 
 const TAB_ICONS: Record<SubscriptionHubTab, Component> = {
+  users: markRaw(Users),
   profiles: markRaw(CloudDownload),
-  members: markRaw(Users),
 };
 
 const TAB_LOADERS: Partial<Record<SubscriptionHubTab, PrefetchLoader>> = {
-  members: loadMembersView,
+  profiles: loadMySubscriptionsView,
 };
 
 function resolveLegacySourceRedirect(raw: unknown): 'airports' | 'nodes' | null {
@@ -41,12 +41,14 @@ function resolveLegacySourceRedirect(raw: unknown): 'airports' | 'nodes' | null 
 
 function resolveSubscriptionHubTab(raw: unknown): SubscriptionHubTab | null {
   if (typeof raw !== 'string') return null;
-  const lower = raw.trim().toLowerCase() as SubscriptionHubTab;
-  return (VALID_TABS as readonly string[]).includes(lower) ? lower : null;
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'users' || lower === 'members') return 'users';
+  if (lower === 'profiles') return 'profiles';
+  return (VALID_TABS as readonly string[]).includes(lower) ? (lower as SubscriptionHubTab) : null;
 }
 
 function normalizeTab(raw: unknown): SubscriptionHubTab {
-  return resolveSubscriptionHubTab(raw) ?? 'profiles';
+  return resolveSubscriptionHubTab(raw) ?? 'users';
 }
 
 const route = useRoute();
@@ -60,7 +62,7 @@ function resolveInitialTab(): SubscriptionHubTab {
   const rememberedTab = resolveSubscriptionHubTab(readSessionPreference(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY));
   if (rememberedTab) return rememberedTab;
 
-  return 'profiles';
+  return 'users';
 }
 
 const activeTab = ref<SubscriptionHubTab>(resolveInitialTab());
@@ -73,9 +75,10 @@ const setTabsWrapperRef = bindElementRef(tabsWrapperRef);
 
 function syncTabToRoute(tab: SubscriptionHubTab, { clearSubQuery = false } = {}): void {
   if (!router || typeof router.replace !== 'function' || !route) return;
-  const currentQueryTab = resolveSubscriptionHubTab(route.query?.tab) || 'profiles';
+  const rawQueryTab = typeof route.query?.tab === 'string' ? route.query.tab.trim().toLowerCase() : '';
+  const currentQueryTab = resolveSubscriptionHubTab(rawQueryTab) || 'users';
   const hasSubQuery = Boolean(route.query?.status || route.query?.focus);
-  if (currentQueryTab === tab && (!clearSubQuery || !hasSubQuery)) {
+  if (currentQueryTab === tab && rawQueryTab !== 'members' && (!clearSubQuery || !hasSubQuery)) {
     return;
   }
 
@@ -84,8 +87,12 @@ function syncTabToRoute(tab: SubscriptionHubTab, { clearSubQuery = false } = {})
     delete nextQuery.status;
     delete nextQuery.focus;
   }
-  if (tab === 'profiles') {
-    delete nextQuery.tab;
+  if (tab === 'users') {
+    if (rawQueryTab === 'members') {
+      nextQuery.tab = 'users';
+    } else {
+      delete nextQuery.tab;
+    }
   } else {
     nextQuery.tab = tab;
   }
@@ -110,10 +117,13 @@ onMounted(() => {
   if (queryTab) {
     activeTab.value = queryTab;
     writeSessionPreference(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY, queryTab);
-  } else if (activeTab.value !== 'profiles') {
+    if (typeof route?.query?.tab === 'string' && route.query.tab.trim().toLowerCase() === 'members') {
+      syncTabToRoute(queryTab);
+    }
+  } else if (activeTab.value !== 'users') {
     syncTabToRoute(activeTab.value);
   }
-  cancelTabsPrefetch = scheduleIdlePrefetch([loadMembersView]);
+  cancelTabsPrefetch = scheduleIdlePrefetch([loadMySubscriptionsView]);
 });
 
 onUnmounted(() => {
@@ -132,12 +142,15 @@ watch(
         activeTab.value = nextTab;
       }
       writeSessionPreference(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY, nextTab);
+      if (typeof newRawTab === 'string' && newRawTab.trim().toLowerCase() === 'members') {
+        syncTabToRoute(nextTab);
+      }
       return;
     }
 
     if (oldRawTab !== undefined && newRawTab === undefined) {
-      activeTab.value = 'profiles';
-      writeSessionPreference(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY, 'profiles');
+      activeTab.value = 'users';
+      writeSessionPreference(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY, 'users');
     }
   },
 );
@@ -201,8 +214,8 @@ function handleTabChange(next: string | number): void {
     </WorkspaceTopBar>
 
     <div class="app-page-container app-page-top">
-      <MySubscriptionsView v-if="activeTab === 'profiles'" />
-      <MembersView v-else />
+      <MembersView v-if="activeTab === 'users'" />
+      <MySubscriptionsView v-else />
     </div>
   </div>
 </template>

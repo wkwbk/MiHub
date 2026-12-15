@@ -668,7 +668,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
             <TabsList variant="modal">
               <TabsTrigger data-testid="profile-shares-tab-members" value="members" variant="modal">
                 <Users class="h-3.5 w-3.5 mr-1.5" />
-                <span>成员</span>
+                <span>关联用户</span>
               </TabsTrigger>
               <TabsTrigger data-testid="profile-shares-tab-temporary" value="temporary" variant="modal">
                 <Flame class="h-3.5 w-3.5 mr-1.5" />
@@ -699,7 +699,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
             <div class="flex items-start gap-2 min-w-0 flex-1">
               <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5 text-amber-500" />
               <span>
-                临时分享仅限制订阅拉取，会下发默认身份（Owner）凭据，不会自动回收自建节点连接权限；如需到期自动断网或独立计费，请改用「成员」。
+                订阅组裸链与临时分享仅包含机场订阅、独立节点及无认证协议；如需包含自建节点，请通过「关联用户」复制用户专属链接。
               </span>
             </div>
             <button
@@ -709,7 +709,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
               @click="activeModalTab = 'members'"
             >
               <Users class="h-3.5 w-3.5" />
-              <span>切换至成员</span>
+              <span>切换至关联用户</span>
             </button>
           </div>
 

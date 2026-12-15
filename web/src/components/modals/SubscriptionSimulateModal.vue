@@ -67,9 +67,9 @@ const explicitTarget = ref<string>('');
 const selectedMemberId = ref<string>('');
 const availableMembers = ref<GlobalMemberItem[]>([]);
 const selectedMemberSelectValue = computed({
-  get: () => selectedMemberId.value || '__owner__',
+  get: () => selectedMemberId.value || '__anonymous__',
   set: (value: string) => {
-    selectedMemberId.value = value === '__owner__' ? '' : value;
+    selectedMemberId.value = value === '__anonymous__' ? '' : value;
     void runSimulation();
   },
 });
@@ -107,7 +107,7 @@ function handlePresetChange(presetId: string): void {
 
 async function loadMembersSafely(): Promise<void> {
   try {
-    availableMembers.value = await fetchMembers(false);
+    availableMembers.value = await fetchMembers();
   } catch {
     availableMembers.value = [];
   }
@@ -195,13 +195,13 @@ watch(
           </label>
 
           <div class="md:col-span-2 space-y-1">
-            <span class="block text-fg-muted font-medium">模拟身份</span>
+            <span class="block text-fg-muted font-medium">模拟用户</span>
             <Select v-model="selectedMemberSelectValue">
               <SelectTrigger data-testid="simulate-member-select" size="sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="__owner__">默认身份 (Owner)</SelectItem>
+                <SelectItem value="__anonymous__">不指定用户（仅裸链）</SelectItem>
                 <SelectItem v-for="item in availableMembers" :key="item.member.id" :value="item.member.id">
                   {{ item.member.email || item.member.id }}
                 </SelectItem>
@@ -245,8 +245,12 @@ watch(
               class="px-2 py-0.5 rounded border border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium"
               data-testid="simulate-resolved-identity"
             >
-              身份: {{ result.resolvedIdentity.displayName }}
-              <template v-if="result.resolvedIdentity.isOwner"> (Owner)</template>
+              <template v-if="result.resolvedIdentity.anonymous || !result.resolvedIdentity.memberId">
+                订阅组裸链（未指定用户）
+              </template>
+              <template v-else>
+                用户: {{ result.resolvedIdentity.displayName }}
+              </template>
             </span>
             <span
               :class="
@@ -280,6 +284,17 @@ watch(
               <AlertTriangle v-if="result.compatibility.droppedNodes > 0" class="h-3 w-3" />
               <CheckCircle2 v-else class="h-3 w-3" />
               <span>{{ t('simulateModal.compatSummaryLabel', { ratio: compatRatioText }) }}</span>
+            </span>
+          </div>
+
+          <div
+            v-if="(result.skippedAuthSelfHostedCount || 0) > 0"
+            class="flex items-start gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+            data-testid="simulate-skipped-self-hosted-notice"
+          >
+            <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5 text-amber-500" />
+            <span>
+              未选择用户，已跳过 {{ result.skippedAuthSelfHostedCount }} 个需要认证的自建节点（仅输出机场订阅、独立节点及无认证协议）。
             </span>
           </div>
 

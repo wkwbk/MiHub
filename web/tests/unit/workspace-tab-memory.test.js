@@ -429,41 +429,51 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     expect(sessionStorage.getItem(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('inbounds');
   });
 
-  it('SubscriptionHubView remembers profiles/members tab in sessionStorage, restores via router.replace, and respects explicit ?tab=profiles', async () => {
+  it('SubscriptionHubView remembers users/profiles tab in sessionStorage, restores via router.replace, and respects explicit ?tab=users and legacy ?tab=members', async () => {
     const router1 = await createTestRouter('/panel/subscriptions');
     const wrapper1 = mountView(SubscriptionHubView, router1);
     await flushPromises();
 
-    expect(wrapper1.get('[data-testid="subscription-hub-tab-profiles"]').attributes('data-state')).toBe('active');
-    expect(wrapper1.find('[data-testid="stub-my-subscriptions"]').exists()).toBe(true);
-
-    await wrapper1.get('[data-testid="subscription-hub-tab-members"]').trigger('mousedown', { button: 0 });
-    await flushPromises();
-    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('members');
-    expect(router1.currentRoute.value.query.tab).toBe('members');
+    expect(wrapper1.get('[data-testid="subscription-hub-tab-users"]').attributes('data-state')).toBe('active');
     expect(wrapper1.find('[data-testid="stub-members"]').exists()).toBe(true);
+
+    await wrapper1.get('[data-testid="subscription-hub-tab-profiles"]').trigger('mousedown', { button: 0 });
+    await flushPromises();
+    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('profiles');
+    expect(router1.currentRoute.value.query.tab).toBe('profiles');
+    expect(wrapper1.find('[data-testid="stub-my-subscriptions"]').exists()).toBe(true);
     wrapper1.unmount();
 
-    // Re-enter /panel/subscriptions without query -> restores members tab via router.replace
+    // Re-enter /panel/subscriptions without query -> restores profiles tab via router.replace
     const router2 = await createTestRouter('/panel/subscriptions');
     const replaceSpy = vi.spyOn(router2, 'replace');
     const wrapper2 = mountView(SubscriptionHubView, router2);
     await flushPromises();
 
-    expect(wrapper2.get('[data-testid="subscription-hub-tab-members"]').attributes('data-state')).toBe('active');
-    expect(wrapper2.find('[data-testid="stub-members"]').exists()).toBe(true);
-    expect(replaceSpy).toHaveBeenCalledWith({ query: { tab: 'members' } });
-    expect(router2.currentRoute.value.query.tab).toBe('members');
+    expect(wrapper2.get('[data-testid="subscription-hub-tab-profiles"]').attributes('data-state')).toBe('active');
+    expect(wrapper2.find('[data-testid="stub-my-subscriptions"]').exists()).toBe(true);
+    expect(replaceSpy).toHaveBeenCalledWith({ query: { tab: 'profiles' } });
+    expect(router2.currentRoute.value.query.tab).toBe('profiles');
     wrapper2.unmount();
 
-    // Explicit ?tab=profiles overrides remembered members tab
-    const router3 = await createTestRouter('/panel/subscriptions?tab=profiles');
+    // Explicit ?tab=users overrides remembered profiles tab
+    const router3 = await createTestRouter('/panel/subscriptions?tab=users');
     const wrapper3 = mountView(SubscriptionHubView, router3);
     await flushPromises();
 
-    expect(wrapper3.get('[data-testid="subscription-hub-tab-profiles"]').attributes('data-state')).toBe('active');
-    expect(wrapper3.find('[data-testid="stub-my-subscriptions"]').exists()).toBe(true);
-    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('profiles');
+    expect(wrapper3.get('[data-testid="subscription-hub-tab-users"]').attributes('data-state')).toBe('active');
+    expect(wrapper3.find('[data-testid="stub-members"]').exists()).toBe(true);
+    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('users');
+    wrapper3.unmount();
+
+    // Legacy ?tab=members normalizes to ?tab=users
+    const router4 = await createTestRouter('/panel/subscriptions?tab=members');
+    const wrapper4 = mountView(SubscriptionHubView, router4);
+    await flushPromises();
+
+    expect(wrapper4.get('[data-testid="subscription-hub-tab-users"]').attributes('data-state')).toBe('active');
+    expect(router4.currentRoute.value.query.tab).toBe('users');
+    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('users');
   });
 
   it('NodeSourcesView remembers airports/nodes tab in sessionStorage, restores via router.replace, and normalizes legacy ?tab=sources', async () => {

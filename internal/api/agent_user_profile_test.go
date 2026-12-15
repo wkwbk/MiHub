@@ -93,7 +93,7 @@ func TestDualModeMemberSubscriptionAndOwnerCredentialRotation(t *testing.T) {
 	memberID := memData["memberId"].(string)
 	memberToken := memData["primaryShare"].(map[string]any)["token"].(string)
 
-	// Verify /api/data reports memberCount=1 (excluding usr_owner) and selfHostedNodeCount=1
+	// Verify /api/data reports memberCount=1 and selfHostedNodeCount=1
 	code, dataRes := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
 	if code != http.StatusOK {
 		t.Fatalf("GET /api/data failed: %d", code)
@@ -109,10 +109,10 @@ func TestDualModeMemberSubscriptionAndOwnerCredentialRotation(t *testing.T) {
 		t.Fatalf("expected memberCount=1 & selfHostedNodeCount=1 in /api/data, got %+v", enrichedProf)
 	}
 
-	// 5. Verify Owner credential rotation pushes new UUID to online Worker AND invalidates cached subscription & temporary share grace cache!
-	// Create a temporary share (which reuses usr_owner credentials) with graceSeconds=120.
+	// 5. Verify temporary share & bare profile link skip auth-requiring self-hosted nodes (no hidden default identity),
+	// while bound member credential rotation pushes new UUID to online Worker and invalidates member caches!
 	code, tempShareRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profileID+"/shares", map[string]any{
-		"remark":       "temp-owner-share",
+		"remark":       "temp-anon-share",
 		"graceSeconds": 120,
 		"expireMode":   "never",
 	})
@@ -121,45 +121,47 @@ func TestDualModeMemberSubscriptionAndOwnerCredentialRotation(t *testing.T) {
 	}
 	tempToken := tempShareRes["data"].(map[string]any)["token"].(string)
 
-	ownerBefore, ok := inst.Master().GetUserSnapshot(protocol.OwnerUserID)
-	if !ok || ownerBefore.UUID == "" {
-		t.Fatalf("expected usr_owner snapshot")
+	memberBefore, ok := inst.Master().GetUserSnapshot(memberID)
+	if !ok || memberBefore.UUID == "" {
+		t.Fatalf("expected member snapshot")
 	}
 
-	// Populate both profile cooldown cache (sub_resp) and temporary share grace cache (share_grace).
-	ownerResp1, ownerBody1 := doShareHTTP(t, http.MethodGet, base+"/sub/"+linkID+"?target=nodes", "198.51.100.40", "v2rayN/7.0", "", nil)
-	if ownerResp1.StatusCode != http.StatusOK || !strings.Contains(ownerBody1, ownerBefore.UUID) {
-		t.Fatalf("expected owner sub to contain initial UUID %s, got status=%d body:\n%s", ownerBefore.UUID, ownerResp1.StatusCode, ownerBody1)
+	// Bare link & temporary share must skip auth-requiring self-hosted inbound cleanly.
+	bareResp, bareBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+linkID+"?target=nodes", "198.51.100.40", "v2rayN/7.0", "", nil)
+	if bareResp.StatusCode != http.StatusOK || strings.Contains(bareBody, "jp.example.com:24443") {
+		t.Fatalf("expected bare link to skip auth self-hosted node, got status=%d body:\n%s", bareResp.StatusCode, bareBody)
 	}
-	tempResp1, tempBody1 := doShareHTTP(t, http.MethodGet, base+"/sub/"+tempToken+"?target=nodes", "198.51.100.41", "v2rayN/7.0", "", nil)
-	if tempResp1.StatusCode != http.StatusOK || !strings.Contains(tempBody1, ownerBefore.UUID) {
-		t.Fatalf("expected temporary share to contain initial owner UUID %s, got status=%d body:\n%s", ownerBefore.UUID, tempResp1.StatusCode, tempBody1)
+	tempResp, tempBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+tempToken+"?target=nodes", "198.51.100.41", "v2rayN/7.0", "", nil)
+	if tempResp.StatusCode != http.StatusOK || strings.Contains(tempBody, "jp.example.com:24443") {
+		t.Fatalf("expected temporary share to skip auth self-hosted node, got status=%d body:\n%s", tempResp.StatusCode, tempBody)
 	}
 
-	// Rotate usr_owner UUID & password via PATCH /api/members/usr_owner (same endpoint OwnerIdentityCard uses).
-	const rotatedOwnerUUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
-	code, rotRes := doAdminJSON(t, base, http.MethodPatch, "/api/members/"+protocol.OwnerUserID, map[string]any{
-		"uuid":     rotatedOwnerUUID,
-		"password": "rotated-owner-password-2026",
+	// Populate member subscription cache before rotating UUID.
+	memResp1, memBody1 := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberToken+"?target=nodes", "198.51.100.39", "v2rayN/7.0", "", nil)
+	if memResp1.StatusCode != http.StatusOK || !strings.Contains(memBody1, memberBefore.UUID) {
+		t.Fatalf("expected member sub to contain initial UUID %s, got status=%d body:\n%s", memberBefore.UUID, memResp1.StatusCode, memBody1)
+	}
+
+	// Rotate bound member UUID & password via PATCH /api/members/{memberID}.
+	const rotatedMemberUUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+	code, rotRes := doAdminJSON(t, base, http.MethodPatch, "/api/members/"+memberID, map[string]any{
+		"uuid":     rotatedMemberUUID,
+		"password": "rotated-member-password-2026",
 	})
 	if code != http.StatusOK {
-		t.Fatalf("rotate owner credentials failed: %d %+v", code, rotRes)
+		t.Fatalf("rotate member credentials failed: %d %+v", code, rotRes)
 	}
 
-	// Assert online Worker immediately received a WS config push containing the new owner UUID.
+	// Assert online Worker immediately received a WS config push containing the new member UUID.
 	waitUntil(t, 3*time.Second, func() bool {
 		push, has := rec.latestPush()
-		return has && strings.Contains(push.XrayConfig, rotatedOwnerUUID) && !strings.Contains(push.XrayConfig, ownerBefore.UUID)
-	}, "worker config push with rotated usr_owner UUID")
+		return has && strings.Contains(push.XrayConfig, rotatedMemberUUID) && !strings.Contains(push.XrayConfig, memberBefore.UUID)
+	}, "worker config push with rotated member UUID")
 
-	// Assert both direct owner link (previously cached for 10min) and temporary share (previously in 120s grace cache) immediately serve the rotated UUID!
-	ownerResp2, ownerBody2 := doShareHTTP(t, http.MethodGet, base+"/sub/"+linkID+"?target=nodes", "198.51.100.40", "v2rayN/7.0", "", nil)
-	if ownerResp2.StatusCode != http.StatusOK || !strings.Contains(ownerBody2, rotatedOwnerUUID) || strings.Contains(ownerBody2, ownerBefore.UUID) {
-		t.Fatalf("expected rotated owner UUID on direct link immediately, got:\n%s", ownerBody2)
-	}
-	tempResp2, tempBody2 := doShareHTTP(t, http.MethodGet, base+"/sub/"+tempToken+"?target=nodes", "198.51.100.41", "v2rayN/7.0", "", nil)
-	if tempResp2.StatusCode != http.StatusOK || !strings.Contains(tempBody2, rotatedOwnerUUID) || strings.Contains(tempBody2, ownerBefore.UUID) {
-		t.Fatalf("expected rotated owner UUID on temporary share immediately (grace cache invalidated), got:\n%s", tempBody2)
+	// Assert member link (previously in share grace / resp cache) immediately serves the rotated UUID!
+	memResp2, memBody2 := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberToken+"?target=nodes", "198.51.100.39", "v2rayN/7.0", "", nil)
+	if memResp2.StatusCode != http.StatusOK || !strings.Contains(memBody2, rotatedMemberUUID) || strings.Contains(memBody2, memberBefore.UUID) {
+		t.Fatalf("expected rotated member UUID immediately, got:\n%s", memBody2)
 	}
 
 	// 6. Verify member subscription includes live Subscription-Userinfo & disables cleanly

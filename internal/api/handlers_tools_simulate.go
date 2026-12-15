@@ -9,7 +9,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
@@ -190,15 +189,22 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 
 	identity := resolveRequestIdentity(profile, share)
 	if explicitMid := strings.TrimSpace(req.MemberID); explicitMid != "" {
-		isOwner := strings.EqualFold(explicitMid, protocol.OwnerUserID)
 		identity = subscriptionRequestIdentity{
 			MemberID:      explicitMid,
-			IsMemberShare: !isOwner,
+			IsMemberShare: true,
 			FromShare:     share != nil,
 			ShareKind:     repo.ShareKindMember,
 		}
-		if isOwner {
-			identity.ShareKind = shareKindOrEmpty(share)
+	}
+	displayName := ""
+	if identity.MemberID != "" && rt.master != nil {
+		if u, ok := rt.master.GetUserSnapshot(identity.MemberID); ok {
+			displayName = strings.TrimSpace(u.Email)
+			if displayName == "" {
+				displayName = u.ID
+			}
+		} else {
+			displayName = identity.MemberID
 		}
 	}
 
@@ -331,6 +337,11 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 	}
 	preview, truncated := truncateUTF8Bytes(rendered.Content, maxBytes)
 
+	selfHostedSkippedReason := ""
+	if pipeline.SkippedAuthSelfHosted > 0 && identity.MemberID == "" {
+		selfHostedSkippedReason = "no_user_selected"
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":           true,
 		"profileName":       subName,
@@ -340,15 +351,19 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 		"isPortalCandidate": isPortalCandidate,
 		"resolvedIdentity": map[string]any{
 			"memberId":      identity.MemberID,
+			"displayName":   displayName,
+			"anonymous":     identity.MemberID == "",
 			"isMemberShare": identity.IsMemberShare,
 			"shareKind":     identity.ShareKind,
 		},
-		"sharePolicy": sharePolicy,
-		"headers":           headers,
-		"compatibility":     compat,
-		"nodeCount":         pipeline.RealNodeCount,
-		"totalBytes":        len(rendered.Content),
-		"truncated":         truncated,
-		"preview":           preview,
+		"skippedAuthSelfHostedCount": pipeline.SkippedAuthSelfHosted,
+		"selfHostedSkippedReason":    selfHostedSkippedReason,
+		"sharePolicy":                sharePolicy,
+		"headers":                    headers,
+		"compatibility":              compat,
+		"nodeCount":                  pipeline.RealNodeCount,
+		"totalBytes":                 len(rendered.Content),
+		"truncated":                  truncated,
+		"preview":                    preview,
 	})
 }

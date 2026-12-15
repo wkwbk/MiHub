@@ -531,13 +531,14 @@ func (rt *Router) recordPortalAccessAsync(
 }
 
 type builtSubscriptionPipeline struct {
-	IsExpired          bool
-	Nodes              []string
-	RealNodeCount      int
-	ManualSources      []subscription.ManualProxySourceItem
-	AggregatedUserInfo map[string]int64
-	SourceResults      []subscription.FetchSubscriptionResult
-	ServedCache        bool
+	IsExpired             bool
+	Nodes                 []string
+	RealNodeCount         int
+	SkippedAuthSelfHosted int
+	ManualSources         []subscription.ManualProxySourceItem
+	AggregatedUserInfo    map[string]int64
+	SourceResults         []subscription.FetchSubscriptionResult
+	ServedCache           bool
 }
 
 func isProfileExpired(profile map[string]any) bool {
@@ -559,7 +560,7 @@ func (rt *Router) isProfileOrBoundUserExpired(profile map[string]any) bool {
 
 type subscriptionRequestIdentity struct {
 	MemberID      string
-	IsMemberShare bool // true when scoped to a concrete non-owner distribution member
+	IsMemberShare bool // true when scoped to a concrete user
 	FromShare     bool
 	ShareKind     string
 }
@@ -572,35 +573,43 @@ func shareKindOrEmpty(share *repo.ProfileShare) string {
 }
 
 // resolveRequestIdentity determines the effective proxy identity for a subscription request.
-// Priority: share.MemberID -> profile.legacyBoundMemberId -> built-in usr_owner.
+// Priority:
+//   1. share != nil && share.MemberID != "" -> user-scoped share
+//   2. share != nil && share.MemberID == "" -> anonymous temporary share (never injects hidden user credentials)
+//   3. share == nil && profile.legacyBoundMemberId != "" -> legacy single-user profile compatibility
+//   4. otherwise -> anonymous bare profile link / global myToken
 func resolveRequestIdentity(profile map[string]any, share *repo.ProfileShare) subscriptionRequestIdentity {
 	if share != nil {
 		if mid := strings.TrimSpace(share.MemberID); mid != "" {
-			isOwner := strings.EqualFold(mid, protocol.OwnerUserID)
 			return subscriptionRequestIdentity{
 				MemberID:      mid,
-				IsMemberShare: !isOwner,
+				IsMemberShare: true,
 				FromShare:     true,
 				ShareKind:     share.ShareKind,
 			}
 		}
+		return subscriptionRequestIdentity{
+			MemberID:      "",
+			IsMemberShare: false,
+			FromShare:     true,
+			ShareKind:     share.ShareKind,
+		}
 	}
 	if profile != nil {
 		if legacyMid := strings.TrimSpace(strVal(profile, "legacyBoundMemberId")); legacyMid != "" {
-			isOwner := strings.EqualFold(legacyMid, protocol.OwnerUserID)
 			return subscriptionRequestIdentity{
 				MemberID:      legacyMid,
-				IsMemberShare: !isOwner,
-				FromShare:     share != nil,
-				ShareKind:     shareKindOrEmpty(share),
+				IsMemberShare: true,
+				FromShare:     false,
+				ShareKind:     "",
 			}
 		}
 	}
 	return subscriptionRequestIdentity{
-		MemberID:      protocol.OwnerUserID,
+		MemberID:      "",
 		IsMemberShare: false,
-		FromShare:     share != nil,
-		ShareKind:     shareKindOrEmpty(share),
+		FromShare:     false,
+		ShareKind:     "",
 	}
 }
 
@@ -657,9 +666,12 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 	identity subscriptionRequestIdentity,
 ) builtSubscriptionPipeline {
 	nowMs := time.Now().UnixMilli()
-	aggInfo := make(map[string]int64)
+	var aggInfo = make(map[string]int64)
 	hasAggInfo := false
 	isolateMemberUserInfo := false
+	sawSelfHostedSource := false
+	skippedAuthSelfHosted := 0
+	var unlimitedUserSnapshot *protocol.UserSpec
 	mergeStrategy := strings.ToLower(trimmedStr(settingsMain, "mergeExpireStrategy"))
 	countedAgentUsers := make(map[string]struct{})
 	mergeAgentUserInfo := func(u protocol.UserSpec) {
@@ -670,14 +682,11 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			return
 		}
 		countedAgentUsers[u.ID] = struct{}{}
-		if u.Up > 0 || u.Down > 0 || u.TotalGB > 0 {
-			hasAggInfo = true
-			aggInfo["upload"] += u.Up
-			aggInfo["download"] += u.Down
-			aggInfo["total"] += u.TotalGB
-		}
+		hasAggInfo = true
+		aggInfo["upload"] += u.Up
+		aggInfo["download"] += u.Down
+		aggInfo["total"] += u.TotalGB
 		if u.ExpiryTime > 0 {
-			hasAggInfo = true
 			expSec := u.ExpiryTime / 1000
 			if aggInfo["expire"] == 0 {
 				aggInfo["expire"] = expSec
@@ -691,7 +700,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 		}
 	}
 
-	// Enforce member UserInfo isolation & full-subscription block when a concrete member is inactive.
+	// Enforce user UserInfo isolation & full-subscription block when a concrete user is inactive.
 	if identity.IsMemberShare && rt.master != nil {
 		u, uFound := rt.master.GetUserSnapshot(identity.MemberID)
 		if uFound {
@@ -708,7 +717,8 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 					aggInfo["expire"] = u.ExpiryTime / 1000
 				}
 			} else {
-				mergeAgentUserInfo(u)
+				uCopy := u
+				unlimitedUserSnapshot = &uCopy
 			}
 		}
 		inactive := !uFound
@@ -716,6 +726,9 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			inactive, _ = isBoundAgentUserInactive(u, nowMs)
 		}
 		if inactive {
+			if !hasAggInfo && uFound {
+				mergeAgentUserInfo(u)
+			}
 			var inactiveInfo map[string]int64
 			if hasAggInfo {
 				inactiveInfo = aggInfo
@@ -1057,26 +1070,27 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			}
 			var scopeNodes []string
 
-			// Source 1 (Dual-Mode): dynamic self-hosted source evaluated with inherited request identity.
+			// Source 1: dynamic self-hosted source evaluated with request identity (anonymous emits clientless only).
 			shSrc, hasSelfHosted := profileUsesSelfHostedSource(p)
 			if hasSelfHosted && rt.master != nil {
+				sawSelfHostedSource = true
 				shRes, shErr := rt.master.ResolveProfileNodesForMember(ctx, shSrc, identity.MemberID)
-				if shErr == nil && shRes.MemberFound && !shRes.MemberInactive {
-					if !isolateMemberUserInfo && !shRes.Member.IsSystemOwner() {
-						mergeAgentUserInfo(shRes.Member)
-					}
-					for _, shNode := range shRes.Nodes {
-						if _, dup := emittedNode[shNode.Key]; dup {
-							continue
-						}
-						emittedNode[shNode.Key] = struct{}{}
-						synthNode := map[string]any{
-							"name":    shNode.Name,
-							"url":     shNode.URL,
-							"enabled": true,
-						}
-						if uStr, ok := buildManualNodeURL(synthNode, isChild); ok {
-							scopeNodes = append(scopeNodes, uStr)
+				if shErr == nil {
+					skippedAuthSelfHosted += shRes.SkippedAuthRequired
+					if !shRes.MemberInactive {
+						for _, shNode := range shRes.Nodes {
+							if _, dup := emittedNode[shNode.Key]; dup {
+								continue
+							}
+							emittedNode[shNode.Key] = struct{}{}
+							synthNode := map[string]any{
+								"name":    shNode.Name,
+								"url":     shNode.URL,
+								"enabled": true,
+							}
+							if uStr, ok := buildManualNodeURL(synthNode, isChild); ok {
+								scopeNodes = append(scopeNodes, uStr)
+							}
 						}
 					}
 				}
@@ -1233,6 +1247,12 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 		}
 	}
 
+	// For unlimited/non-expiring users on pure self-hosted profiles (no airport UserInfo aggregated),
+	// emit the user's own traffic counters cleanly.
+	if !isolateMemberUserInfo && !hasAggInfo && sawSelfHostedSource && unlimitedUserSnapshot != nil {
+		mergeAgentUserInfo(*unlimitedUserSnapshot)
+	}
+
 	if expTime, ok := parseProfileExpiresAt(profile); ok {
 		pExp := expTime.Unix()
 		if aggInfo["expire"] == 0 || pExp < aggInfo["expire"] {
@@ -1251,11 +1271,12 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 		}
 	}
 	return builtSubscriptionPipeline{
-		Nodes:              combinedNodes,
-		RealNodeCount:      realCount,
-		ManualSources:      allManualSources,
-		AggregatedUserInfo: finalInfo,
-		SourceResults:      fetchResults,
-		ServedCache:        servedCache,
+		Nodes:                 combinedNodes,
+		RealNodeCount:         realCount,
+		SkippedAuthSelfHosted: skippedAuthSelfHosted,
+		ManualSources:         allManualSources,
+		AggregatedUserInfo:    finalInfo,
+		SourceResults:         fetchResults,
+		ServedCache:           servedCache,
 	}
 }

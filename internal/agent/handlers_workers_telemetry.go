@@ -455,7 +455,7 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 		}
 		quotaExceeded := u.TotalGB > 0 && (u.Up+u.Down) >= u.TotalGB
 		expired := u.ExpiryTime > 0 && u.ExpiryTime <= nowMs
-		if u.Enable && !u.IsSystemOwner() && (quotaExceeded || expired) {
+		if u.Enable && (quotaExceeded || expired) {
 			u.Enable = false
 			if quotaExceeded && !expired {
 				u.QuotaDisabled = true
@@ -563,7 +563,7 @@ func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
 			s.ipLimitStrikes[u.ID]++
 			if s.ipLimitStrikes[u.ID] >= 2 {
 				body := fmt.Sprintf("用户 %s 当前全网活跃 IP 数 %d（上限 %d）：%s", u.Email, len(uniqueIPs), u.MaxOnlineIPs, strings.Join(uniqueIPs, ", "))
-				if strings.EqualFold(strings.TrimSpace(u.MaxIPAction), "disable") && !u.IsSystemOwner() {
+				if strings.EqualFold(strings.TrimSpace(u.MaxIPAction), "disable") {
 					u.Enable = false
 					u.UpdatedAt = now.UTC().Format(time.RFC3339)
 					delete(s.ipLimitStrikes, u.ID)

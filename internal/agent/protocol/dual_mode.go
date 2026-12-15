@@ -7,11 +7,6 @@ import (
 )
 
 const (
-	// OwnerUserID is the fixed ID for the built-in system owner identity used by self-use profiles.
-	OwnerUserID = "usr_owner"
-	// OwnerDefaultEmail is the default display label for the built-in system owner identity.
-	OwnerDefaultEmail = "owner@local"
-
 	UserAuthModeProfile = "profile"
 	UserAuthModeDirect  = "direct"
 
@@ -26,11 +21,6 @@ const (
 	HostOverrideModeOverrideOnly = "override_only"
 	HostOverrideModeDirectOnly   = "direct_only"
 )
-
-// IsSystemOwner reports whether the user represents the built-in system owner identity.
-func (u UserSpec) IsSystemOwner() bool {
-	return u.IsOwner || strings.EqualFold(strings.TrimSpace(u.ID), OwnerUserID)
-}
 
 // EffectiveTelemetryKey returns the immutable telemetry tracking key for a user.
 // Falls back to Email (for legacy records) and finally ID.
@@ -52,9 +42,6 @@ func (u UserSpec) EffectiveAuthMode() string {
 	case UserAuthModeDirect:
 		return UserAuthModeDirect
 	default:
-		if u.IsSystemOwner() {
-			return UserAuthModeProfile
-		}
 		return UserAuthModeDirect
 	}
 }

@@ -3,7 +3,6 @@ import type { TokenAutoRotateConfig } from '@/core/types.js';
 import { Globe, Info, RefreshCw, RotateCw, Settings, SlidersHorizontal } from '@lucide/vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
-import OwnerIdentityCard from '@/components/settings/sections/OwnerIdentityCard.vue';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
@@ -1114,8 +1113,6 @@ function handleAccessLogRetentionDaysBlur(): void {
         </div>
       </div>
     </SettingCard>
-
-    <OwnerIdentityCard />
   </div>
 </template>
 

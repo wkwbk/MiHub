@@ -261,24 +261,121 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 		t.Fatalf("CreateProfileShare member: %v", err)
 	}
 
-	// 1. Owner pull (profile linkId): gets usr_owner UUID + airport + manual + skips offline + aggregates airport UserInfo.
-	ownerResp, ownerBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+profLinkID+"?target=nodes", "198.51.100.10", "v2rayN/7.0", "", nil)
-	if ownerResp.StatusCode != http.StatusOK {
-		t.Fatalf("owner sub expected 200, got %d", ownerResp.StatusCode)
+	// 1. Bare link pull (profile linkId) & temporary share & global myToken:
+	// NEVER inject hidden default credentials; skip auth-requiring self-hosted VLESS while preserving airport + manual (and clientless WG if present),
+	// and aggregate external airport UserInfo!
+	code, wgIbRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/inbounds", map[string]any{
+		"workerId": "wk-jp-live", "core": "xray", "protocol": "wireguard",
+		"remark": "JP-WG", "port": 51820, "enabled": true,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create WG inbound failed: %d %+v", code, wgIbRes)
 	}
-	if !strings.Contains(ownerBody, "jp-live.example.com:24443") ||
-		!strings.Contains(ownerBody, "airport.example.com:443") ||
-		!strings.Contains(ownerBody, "sg-manual.example.com:443") {
-		t.Fatalf("owner sub missing one of 3 sources:\n%s", ownerBody)
+
+	bareResp, bareBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+profLinkID+"?target=nodes", "198.51.100.10", "v2rayN/7.0", "", nil)
+	if bareResp.StatusCode != http.StatusOK {
+		t.Fatalf("bare profile sub expected 200, got %d", bareResp.StatusCode)
 	}
-	if strings.Contains(ownerBody, "jp-offline.example.com") {
-		t.Fatalf("owner sub should skip offline worker:\n%s", ownerBody)
+	if !strings.Contains(bareBody, "airport.example.com:443") ||
+		!strings.Contains(bareBody, "sg-manual.example.com:443") ||
+		!strings.Contains(bareBody, "jp-live.example.com:51820") ||
+		!strings.Contains(bareBody, "wireguard://") {
+		t.Fatalf("bare sub missing airport/manual/wireguard nodes:\n%s", bareBody)
 	}
-	if strings.Contains(ownerBody, memberUUID) {
-		t.Fatalf("owner sub must NOT use member UUID")
+	if strings.Contains(bareBody, "jp-live.example.com:24443") || strings.Contains(bareBody, memberUUID) {
+		t.Fatalf("bare sub MUST skip auth-requiring self-hosted VLESS node:\n%s", bareBody)
 	}
-	if !strings.Contains(ownerResp.Header.Get("Subscription-Userinfo"), "total=999999999999") {
-		t.Fatalf("owner sub should aggregate airport UserInfo, got %q", ownerResp.Header.Get("Subscription-Userinfo"))
+	if strings.Contains(bareBody, "jp-offline.example.com") {
+		t.Fatalf("bare sub should skip offline worker:\n%s", bareBody)
+	}
+	if !strings.Contains(bareResp.Header.Get("Subscription-Userinfo"), "total=999999999999") {
+		t.Fatalf("bare sub should aggregate airport UserInfo, got %q", bareResp.Header.Get("Subscription-Userinfo"))
+	}
+
+	// Temporary share (no MemberID) behaves identically for self-hosted auth-skipping.
+	tempShare, err := dataRepo.CreateProfileShare(context.Background(), repo.ProfileShare{
+		ProfileID: profID,
+		Token:     "sh_temp_anon_tok",
+		ShareKind: repo.ShareKindTemporary,
+		Remark:    "Temp Anon",
+		Enabled:   true,
+	})
+	if err != nil {
+		t.Fatalf("CreateProfileShare temp: %v", err)
+	}
+	tempResp, tempBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+tempShare.Token+"?target=nodes", "198.51.100.11", "v2rayN/7.0", "", nil)
+	if tempResp.StatusCode != http.StatusOK ||
+		!strings.Contains(tempBody, "airport.example.com:443") ||
+		!strings.Contains(tempBody, "jp-live.example.com:51820") ||
+		strings.Contains(tempBody, "jp-live.example.com:24443") {
+		t.Fatalf("temp share unexpected output:\n%s", tempBody)
+	}
+
+	// Global myToken link only outputs airports + manual nodes, never any user's self-hosted creds.
+	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/settings", map[string]any{"myToken": "myglobal99"})
+	if code != http.StatusOK {
+		t.Fatalf("set mytoken failed: %d", code)
+	}
+	globalResp, globalBody := doShareHTTP(t, http.MethodGet, base+"/sub/myglobal99?target=nodes", "198.51.100.12", "v2rayN/7.0", "", nil)
+	if globalResp.StatusCode != http.StatusOK ||
+		!strings.Contains(globalBody, "airport.example.com:443") ||
+		!strings.Contains(globalBody, "sg-manual.example.com:443") ||
+		strings.Contains(globalBody, "jp-live.example.com:24443") ||
+		strings.Contains(globalBody, memberUUID) {
+		t.Fatalf("global myToken link unexpected output:\n%s", globalBody)
+	}
+
+	// 1b. Unlimited & non-expiring bound user (totalGB=0, expiryTime=0):
+	// gets auth self-hosted UUID node + aggregates external airport UserInfo on hybrid profile,
+	// and outputs own upload/download on a pure self-hosted profile.
+	unlimitedUUID := "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"
+	code, unlimRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users", map[string]any{
+		"email": "unlimited-user@example.com", "uuid": unlimitedUUID, "enable": true, "totalGB": 0, "expiryTime": 0,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create unlimited user failed: %d %+v", code, unlimRes)
+	}
+	unlimitedID := unlimRes["user"].(map[string]any)["id"].(string)
+	unlimitedShare, err := dataRepo.CreateProfileShare(context.Background(), repo.ProfileShare{
+		ProfileID: profID,
+		Token:     "sh_unlimited_tok",
+		ShareKind: repo.ShareKindMember,
+		MemberID:  unlimitedID,
+		Enabled:   true,
+	})
+	if err != nil {
+		t.Fatalf("CreateProfileShare unlimited: %v", err)
+	}
+	unlimResp, unlimBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+unlimitedShare.Token+"?target=nodes", "198.51.100.13", "v2rayN/7.0", "", nil)
+	if unlimResp.StatusCode != http.StatusOK || !strings.Contains(unlimBody, unlimitedUUID+"@jp-live.example.com:24443") {
+		t.Fatalf("unlimited user missing auth self-hosted node:\n%s", unlimBody)
+	}
+	if !strings.Contains(unlimResp.Header.Get("Subscription-Userinfo"), "total=999999999999") {
+		t.Fatalf("unlimited user on hybrid profile should aggregate airport UserInfo, got %q", unlimResp.Header.Get("Subscription-Userinfo"))
+	}
+
+	// Pure self-hosted profile with same unlimited user emits own upload/download when no airport UserInfo exists.
+	code, pureProfRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
+		"name": "Pure SelfHosted Unlimited", "enabled": true,
+		"selfHostedSource": map[string]any{"enabled": true, "mode": "all", "skipOfflineWorkers": true},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create pure profile failed: %d %+v", code, pureProfRes)
+	}
+	pureProfID := pureProfRes["data"].(map[string]any)["id"].(string)
+	pureShare, err := dataRepo.CreateProfileShare(context.Background(), repo.ProfileShare{
+		ProfileID: pureProfID, Token: "sh_pure_unlim", ShareKind: repo.ShareKindMember, MemberID: unlimitedID, Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("CreateProfileShare pure: %v", err)
+	}
+	pureResp, pureBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+pureShare.Token+"?target=nodes", "198.51.100.14", "v2rayN/7.0", "", nil)
+	if pureResp.StatusCode != http.StatusOK || !strings.Contains(pureBody, unlimitedUUID+"@jp-live.example.com:24443") {
+		t.Fatalf("unlimited user pure profile missing self-hosted node:\n%s", pureBody)
+	}
+	pureUI := pureResp.Header.Get("Subscription-Userinfo")
+	if !strings.Contains(pureUI, "upload=0") || !strings.Contains(pureUI, "download=0") || !strings.Contains(pureUI, "total=0") || strings.Contains(pureUI, "999999999999") {
+		t.Fatalf("unlimited user pure profile expected own upload/download with total=0 and no airport quota, got %q", pureUI)
 	}
 
 	// 2. Member pull #1: uses member UUID + airport + manual; UserInfo strictly isolated to member (NO airport total/expire).
@@ -417,7 +514,7 @@ func TestSubProfileIdentityInheritanceAndPreviewSimulateAPIs(t *testing.T) {
 		t.Fatalf("unexpected preview summary: %+v", summary)
 	}
 
-	// 3. POST /api/tools/subscription-simulate with explicit memberId vs default usr_owner.
+	// 3. POST /api/tools/subscription-simulate with explicit memberId vs anonymous bare link (no memberId).
 	code, simMemRes := doAdminJSON(t, base, http.MethodPost, "/api/tools/subscription-simulate", map[string]any{
 		"profileId": parentID,
 		"memberId":  memberID,
@@ -430,18 +527,22 @@ func TestSubProfileIdentityInheritanceAndPreviewSimulateAPIs(t *testing.T) {
 		t.Fatalf("simulate with memberId should contain member UUID, got %+v", simMemRes["preview"])
 	}
 	resolvedID := simMemRes["resolvedIdentity"].(map[string]any)
-	if resolvedID["memberId"] != memberID || resolvedID["isMemberShare"] != true {
+	if resolvedID["memberId"] != memberID || resolvedID["isMemberShare"] != true || resolvedID["anonymous"] != false {
 		t.Fatalf("unexpected resolvedIdentity: %+v", resolvedID)
 	}
 
-	code, simOwnerRes := doAdminJSON(t, base, http.MethodPost, "/api/tools/subscription-simulate", map[string]any{
+	code, simAnonRes := doAdminJSON(t, base, http.MethodPost, "/api/tools/subscription-simulate", map[string]any{
 		"profileId": parentID,
 		"target":    "nodes",
 	})
 	if code != http.StatusOK {
-		t.Fatalf("simulate default owner failed: %d %+v", code, simOwnerRes)
+		t.Fatalf("simulate anonymous bare link failed: %d %+v", code, simAnonRes)
 	}
-	if strings.Contains(simOwnerRes["preview"].(string), memberUUID) || !strings.Contains(simOwnerRes["preview"].(string), "sg-child.example.com:25443") {
-		t.Fatalf("simulate default owner should render usr_owner UUID, got %+v", simOwnerRes["preview"])
+	if strings.Contains(simAnonRes["preview"].(string), memberUUID) || strings.Contains(simAnonRes["preview"].(string), "sg-child.example.com:25443") {
+		t.Fatalf("simulate without memberId must skip auth self-hosted nodes, got %+v", simAnonRes["preview"])
+	}
+	anonIdentity := simAnonRes["resolvedIdentity"].(map[string]any)
+	if anonIdentity["anonymous"] != true || simAnonRes["skippedAuthSelfHostedCount"] != float64(1) || simAnonRes["selfHostedSkippedReason"] != "no_user_selected" {
+		t.Fatalf("expected anonymous metadata with skippedAuthSelfHostedCount=1, got %+v", simAnonRes)
 	}
 }

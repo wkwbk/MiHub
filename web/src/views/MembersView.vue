@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, inject, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, defineAsyncComponent, inject, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { routerKey } from 'vue-router';
 import {
   Activity,
@@ -12,6 +12,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  QrCode,
   RefreshCw,
   RotateCcw,
   Search,
@@ -25,12 +26,14 @@ import type { ProfileConfig } from '@/core/types.js';
 import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
 import {
   addProfileMember,
+  createMember,
   deleteMember,
   fetchMembers,
   fetchMemberTrafficHistory,
   kickMember,
   resetMemberTraffic,
   updateMember,
+  type GlobalMemberBoundProfile,
   type GlobalMemberItem,
   type MemberTrafficHistoryResponse,
 } from '@/lib/api.js';
@@ -45,11 +48,14 @@ import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useAgentStore } from '@/stores/useAgentStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
+
+const QRCodeModal = defineAsyncComponent(() => import('@/components/modals/QRCodeModal.vue'));
 
 const BYTES_PER_GB = 1024 ** 3;
 
@@ -85,12 +91,17 @@ const attachingMemberId = ref<string | null>(null);
 const selectedAttachProfileId = ref<string>('');
 const attachBusy = ref(false);
 
-// Create / Edit member dialog
+// QR code modal state
+const qrModalOpen = ref(false);
+const qrTitle = ref('');
+const qrUrl = ref('');
+
+// Create / Edit user dialog
 const memberDialogOpen = ref(false);
 const editingMemberId = ref<string | null>(null);
 const savingMember = ref(false);
 const memberForm = reactive({
-  profileId: '',
+  profileIds: [] as string[],
   email: '',
   note: '',
   totalGBInput: 0,
@@ -186,11 +197,31 @@ function availableProfilesToAttach(item: GlobalMemberItem): ProfileConfig[] {
   return profiles.value.filter((p) => !bound.has(p.id));
 }
 
+function shareUrlForToken(shareToken?: string): string {
+  if (!shareToken) return '';
+  return `${originBase.value}/${subPath.value}/${shareToken}`;
+}
+
+function primaryShareBinding(item: GlobalMemberItem): GlobalMemberBoundProfile | null {
+  const valid = item.profiles.filter((bp) => Boolean(bp.shareToken));
+  return valid.length === 1 ? valid[0] : null;
+}
+
+function toggleDialogProfile(profileId: string, checked?: boolean) {
+  const exists = memberForm.profileIds.includes(profileId);
+  const next = typeof checked === 'boolean' ? checked : !exists;
+  if (next && !exists) {
+    memberForm.profileIds = [...memberForm.profileIds, profileId];
+  } else if (!next && exists) {
+    memberForm.profileIds = memberForm.profileIds.filter((id) => id !== profileId);
+  }
+}
+
 async function loadAll(silent = false) {
   if (!silent) loading.value = true;
   try {
     const [memberList, wkRes, ibRes] = await Promise.all([
-      fetchMembers(false),
+      fetchMembers(),
       fetchAgentWorkers<{ success?: boolean; workers?: WorkerInfo[] }>().catch(() => null),
       fetchAgentInbounds<{ success?: boolean; inbounds?: InboundSpec[] }>().catch(() => null),
     ]);
@@ -198,7 +229,7 @@ async function loadAll(silent = false) {
     if (wkRes?.success && Array.isArray(wkRes.workers)) workers.value = wkRes.workers;
     if (ibRes?.success && Array.isArray(ibRes.inbounds)) inbounds.value = ibRes.inbounds;
   } catch (err) {
-    if (!silent) showToast(err instanceof Error ? err.message : '加载成员总览失败', 'error');
+    if (!silent) showToast(err instanceof Error ? err.message : '加载用户列表失败', 'error');
   } finally {
     if (!silent) loading.value = false;
   }
@@ -206,7 +237,7 @@ async function loadAll(silent = false) {
 
 function openCreateDialog() {
   editingMemberId.value = null;
-  memberForm.profileId = profiles.value[0]?.id || '';
+  memberForm.profileIds = [];
   memberForm.email = '';
   memberForm.note = '';
   memberForm.totalGBInput = 0;
@@ -219,7 +250,7 @@ function openCreateDialog() {
 
 function openEditDialog(item: GlobalMemberItem) {
   editingMemberId.value = item.member.id;
-  memberForm.profileId = '';
+  memberForm.profileIds = item.profiles.map((p) => p.profileId);
   memberForm.email = item.member.email || '';
   memberForm.note = item.member.note || '';
   memberForm.totalGBInput = item.member.totalGB ? Number((item.member.totalGB / BYTES_PER_GB).toFixed(2)) : 0;
@@ -233,7 +264,7 @@ function openEditDialog(item: GlobalMemberItem) {
 async function submitMemberDialog() {
   if (savingMember.value) return;
   if (!memberForm.email.trim()) {
-    showToast('请填写成员标识或邮箱', 'warning');
+    showToast('请填写用户标识或邮箱', 'warning');
     return;
   }
   savingMember.value = true;
@@ -246,23 +277,23 @@ async function submitMemberDialog() {
       expiryTime: parseDateEndOfDayMs(memberForm.expiryDate),
       maxOnlineIps: Math.max(0, Number(memberForm.maxOnlineIps) || 0),
       enable: memberForm.enable,
+      profileIds: [...memberForm.profileIds],
     };
     if (editingMemberId.value) {
       await updateMember(editingMemberId.value, payload);
-      showToast('成员信息已更新', 'success');
+      showToast('用户信息已更新', 'success');
     } else {
-      if (!memberForm.profileId) {
-        showToast('请选择成员归属的订阅组', 'warning');
-        return;
-      }
-      await addProfileMember(memberForm.profileId, payload);
-      showToast('已新建成员并添加到订阅组', 'success');
+      await createMember(payload);
+      showToast(
+        payload.profileIds.length > 0 ? '已新建用户并关联所选订阅组' : '已新建用户，可随时为其关联订阅组',
+        'success',
+      );
     }
     memberDialogOpen.value = false;
     notifyAppDataStale();
     await loadAll(true);
   } catch (err) {
-    showToast(err instanceof Error ? err.message : '保存成员失败', 'error');
+    showToast(err instanceof Error ? err.message : '保存用户失败', 'error');
   } finally {
     savingMember.value = false;
   }
@@ -283,7 +314,7 @@ async function confirmAttachProfile(item: GlobalMemberItem, convertDirectToProfi
       await updateMember(item.member.id, { authMode: 'profile' });
     }
     showToast(
-      convertDirectToProfile ? '已关联订阅组并切换为统一分发模式' : '已添加到所选订阅组',
+      convertDirectToProfile ? '已关联订阅组并切换为订阅组授权' : '已关联到所选订阅组',
       'success',
     );
     attachingMemberId.value = null;
@@ -291,20 +322,31 @@ async function confirmAttachProfile(item: GlobalMemberItem, convertDirectToProfi
     notifyAppDataStale();
     await loadAll(true);
   } catch (err) {
-    showToast(err instanceof Error ? err.message : '添加到订阅组失败', 'error');
+    showToast(err instanceof Error ? err.message : '关联订阅组失败', 'error');
   } finally {
     attachBusy.value = false;
   }
 }
 
 async function handleCopyProfileShareLink(shareToken?: string) {
-  if (!shareToken) {
+  const url = shareUrlForToken(shareToken);
+  if (!url) {
     showToast('该绑定暂无分享令牌', 'warning');
     return;
   }
-  const url = `${originBase.value}/${subPath.value}/${shareToken}`;
   const ok = await copyTextToClipboard(url);
-  showToast(ok ? '已复制专属订阅链接' : '复制失败', ok ? 'success' : 'error');
+  showToast(ok ? '已复制用户订阅链接' : '复制失败', ok ? 'success' : 'error');
+}
+
+function handleOpenProfileShareQR(userEmail: string, profileName: string, shareToken?: string) {
+  const url = shareUrlForToken(shareToken);
+  if (!url) {
+    showToast('该绑定暂无分享令牌', 'warning');
+    return;
+  }
+  qrTitle.value = profileName ? `${userEmail} · ${profileName}` : userEmail;
+  qrUrl.value = url;
+  qrModalOpen.value = true;
 }
 
 async function handleToggleEnable(item: GlobalMemberItem) {
@@ -313,7 +355,7 @@ async function handleToggleEnable(item: GlobalMemberItem) {
   try {
     const next = !item.member.enable;
     await updateMember(item.member.id, { enable: next });
-    showToast(next ? '已启用成员' : '已停用成员并踢下线', 'success');
+    showToast(next ? '已启用用户' : '已停用用户并踢下线', 'success');
     await loadAll(true);
   } catch (err) {
     showToast(err instanceof Error ? err.message : '操作失败', 'error');
@@ -355,11 +397,11 @@ async function handleDelete(item: GlobalMemberItem) {
   busyId.value = item.member.id;
   try {
     await deleteMember(item.member.id);
-    showToast(`已彻底删除成员 ${item.member.email}`, 'success');
+    showToast(`已彻底删除用户 ${item.member.email}`, 'success');
     notifyAppDataStale();
     await loadAll(true);
   } catch (err) {
-    showToast(err instanceof Error ? err.message : '删除成员失败', 'error');
+    showToast(err instanceof Error ? err.message : '删除用户失败', 'error');
   } finally {
     busyId.value = '';
   }
@@ -417,7 +459,7 @@ onUnmounted(() => {
       <div class="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-3 shrink-0">
-            <h2 class="text-lg font-semibold text-fg">成员管理</h2>
+            <h2 class="text-lg font-semibold text-fg">用户管理</h2>
             <span
               class="rounded-md border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted"
             >
@@ -426,9 +468,9 @@ onUnmounted(() => {
           </div>
           <p
             class="mt-1 truncate text-xs text-fg-muted"
-            title="订阅组默认即可生成自用链接；需要给他人分配独立链接、独立密码或流量限额时，可在此添加成员。"
+            title="创建用户并关联订阅组，为每位用户生成独立订阅链接、独立节点凭据与流量限额。"
           >
-            订阅组默认即可生成自用链接；需要给他人分配独立链接、独立密码或流量限额时，可在此添加成员。
+            创建用户并关联订阅组，为每位用户生成独立订阅链接、独立节点凭据与流量限额。
           </p>
         </div>
         <div class="flex flex-wrap items-center justify-end gap-2 sm:w-auto lg:shrink-0">
@@ -441,24 +483,13 @@ onUnmounted(() => {
             <span>刷新</span>
           </button>
           <button
-            v-if="profiles.length > 0"
             class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-transparent bg-accent text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 shadow-none cursor-pointer"
             data-testid="members-view-create-btn"
             type="button"
             @click="openCreateDialog"
           >
             <UserPlus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
-            <span>添加成员</span>
-          </button>
-          <button
-            v-else
-            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-transparent bg-accent text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 shadow-none cursor-pointer"
-            data-testid="members-view-goto-profiles-btn"
-            type="button"
-            @click="goToProfiles"
-          >
-            <span>去创建订阅组</span>
-            <ArrowRight class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
+            <span>新建用户</span>
           </button>
         </div>
       </div>
@@ -471,7 +502,7 @@ onUnmounted(() => {
         <input
           v-model="searchQuery"
           class="w-full rounded-md border border-line bg-transparent py-2 pl-9 pr-20 text-xs text-fg outline-none transition focus:border-line-strong placeholder:text-fg-subtle"
-          placeholder="搜索成员标识、备注或订阅组..."
+          placeholder="搜索用户标识、备注或订阅组..."
           type="text"
         />
         <div v-if="searchQuery" class="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
@@ -516,7 +547,7 @@ onUnmounted(() => {
       <div class="flex items-center gap-2">
         <AlertTriangle class="h-4 w-4 text-amber-500 shrink-0" />
         <span>
-          检测到 <strong>{{ unassignedCount }}</strong> 位旧版直连成员尚未关联订阅组（当前仍可正常连接，建议为其分配订阅组以便统一管理）。
+          检测到 <strong>{{ unassignedCount }}</strong> 位历史直连用户尚未关联订阅组（当前仍可正常连接，建议为其关联订阅组以便统一管理）。
         </span>
       </div>
       <button
@@ -534,7 +565,7 @@ onUnmounted(() => {
       class="rounded-md border border-line bg-surface card-shadow px-6 py-12 text-center text-xs text-fg-muted"
     >
       <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
-      <span>正在加载成员...</span>
+      <span>正在加载用户...</span>
     </div>
 
     <div
@@ -550,20 +581,14 @@ onUnmounted(() => {
         </div>
         <div class="mb-6 max-w-sm space-y-1.5">
           <h3 class="text-base font-semibold text-fg">
-            {{
-              items.length === 0
-                ? profiles.length === 0
-                  ? '请先创建一个订阅组'
-                  : '暂无成员'
-                : '没有符合筛选条件的成员'
-            }}
+            {{ items.length === 0 ? '暂无用户' : '没有符合筛选条件的用户' }}
           </h3>
           <p class="text-xs leading-relaxed text-fg-muted">
             {{
               items.length === 0
                 ? profiles.length === 0
-                  ? '成员需要关联到至少一个订阅组后，才能获得订阅链接、自建节点密钥和流量配额。'
-                  : '订阅组默认即可生成自用链接；需要给他人分配独立链接、独立密码或流量限额时，再在这里添加成员。'
+                  ? '可以先直接新建用户（支持先建用户再关联订阅组），或先去创建订阅组整理节点来源。'
+                  : '新建用户并关联订阅组后，即可生成专属订阅链接，并为其配置独立节点凭据与流量限额。'
                 : '请调整搜索关键词或状态筛选条件。'
             }}
           </p>
@@ -581,26 +606,27 @@ onUnmounted(() => {
             <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" />
             <span>重置筛选</span>
           </button>
-          <button
-            v-else-if="profiles.length === 0"
-            class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
-            data-testid="members-empty-create-profile-btn"
-            type="button"
-            @click="goToProfiles"
-          >
-            <span>创建订阅组</span>
-            <ArrowRight aria-hidden="true" class="h-3.5 w-3.5" />
-          </button>
-          <button
-            v-else
-            class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
-            data-testid="members-empty-create-member-btn"
-            type="button"
-            @click="openCreateDialog"
-          >
-            <UserPlus aria-hidden="true" class="h-3.5 w-3.5" stroke-width="2" />
-            <span>添加成员</span>
-          </button>
+          <template v-else>
+            <button
+              class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
+              data-testid="members-empty-create-member-btn"
+              type="button"
+              @click="openCreateDialog"
+            >
+              <UserPlus aria-hidden="true" class="h-3.5 w-3.5" stroke-width="2" />
+              <span>新建用户</span>
+            </button>
+            <button
+              v-if="profiles.length === 0"
+              class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 py-2 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
+              data-testid="members-empty-create-profile-btn"
+              type="button"
+              @click="goToProfiles"
+            >
+              <span>去创建订阅组</span>
+              <ArrowRight aria-hidden="true" class="h-3.5 w-3.5" />
+            </button>
+          </template>
         </div>
       </div>
     </div>
@@ -646,6 +672,33 @@ onUnmounted(() => {
           </div>
 
           <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+            <template v-if="primaryShareBinding(item)">
+              <button
+                class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line-strong bg-elevated-card text-xs font-medium text-fg hover:bg-hover transition-colors cursor-pointer"
+                data-testid="member-copy-primary-link"
+                title="复制用户专属订阅链接"
+                type="button"
+                @click="handleCopyProfileShareLink(primaryShareBinding(item)?.shareToken)"
+              >
+                <Copy class="h-3 w-3 shrink-0" />
+                <span>复制链接</span>
+              </button>
+              <button
+                class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                data-testid="member-qr-primary-link"
+                title="订阅二维码"
+                type="button"
+                @click="
+                  handleOpenProfileShareQR(
+                    item.member.email,
+                    primaryShareBinding(item)?.profileName || '',
+                    primaryShareBinding(item)?.shareToken,
+                  )
+                "
+              >
+                <QrCode class="h-3.5 w-3.5" />
+              </button>
+            </template>
             <Switch
               :aria-label="`启停 ${item.member.email}`"
               :disabled="busyId === item.member.id"
@@ -663,7 +716,8 @@ onUnmounted(() => {
             </button>
             <button
               class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-              title="编辑成员"
+              data-testid="member-edit-btn"
+              title="编辑用户"
               type="button"
               @click="openEditDialog(item)"
             >
@@ -689,15 +743,15 @@ onUnmounted(() => {
             </button>
             <ConfirmPopover
               confirm-text="彻底删除"
-              description="将级联解除所有订阅组绑定、吊销全部专属订阅链接，并立即从各服务器剔除凭据。"
-              title="彻底删除此成员？"
+              description="将级联解除所有订阅组关联、吊销全部专属订阅链接，并立即从各服务器剔除凭据。"
+              title="彻底删除此用户？"
               @confirm="handleDelete(item)"
             >
               <template #trigger="{ toggle }">
                 <button
                   :disabled="busyId === item.member.id"
                   class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger transition-colors disabled:opacity-50"
-                  title="删除成员"
+                  title="删除用户"
                   type="button"
                   @click.stop="toggle"
                 >
@@ -743,7 +797,15 @@ onUnmounted(() => {
 
         <!-- Bound Profiles & N:M Attach / Direct Assignment -->
         <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-line/60">
-          <span class="text-[11px] text-fg-muted shrink-0">归属订阅组:</span>
+          <span class="text-[11px] text-fg-muted shrink-0">关联订阅组:</span>
+
+          <span
+            v-if="item.profiles.length === 0 && !item.needsProfileAssignment"
+            class="inline-flex items-center px-2 py-0.5 rounded-md border border-line bg-inset/40 text-[11px] text-fg-subtle"
+            data-testid="member-unbound-badge"
+          >
+            暂未关联订阅组
+          </span>
 
           <div
             v-for="bp in item.profiles"
@@ -755,11 +817,22 @@ onUnmounted(() => {
             <button
               v-if="bp.shareToken"
               class="ml-0.5 text-fg-muted hover:text-fg transition-colors cursor-pointer"
+              data-testid="member-copy-profile-link"
               title="复制此订阅组的专属链接"
               type="button"
               @click="handleCopyProfileShareLink(bp.shareToken)"
             >
               <Copy class="h-3 w-3" />
+            </button>
+            <button
+              v-if="bp.shareToken"
+              class="text-fg-muted hover:text-fg transition-colors cursor-pointer"
+              data-testid="member-qr-profile-link"
+              title="显示此订阅组的二维码"
+              type="button"
+              @click="handleOpenProfileShareQR(item.member.email, bp.profileName || bp.profileId, bp.shareToken)"
+            >
+              <QrCode class="h-3 w-3" />
             </button>
           </div>
 
@@ -800,7 +873,18 @@ onUnmounted(() => {
             @click="startAttachProfile(item)"
           >
             <Plus class="h-3 w-3" />
-            <span>{{ item.needsProfileAssignment ? '分配订阅组' : '分配更多订阅组' }}</span>
+            <span>{{ item.profiles.length === 0 ? '关联订阅组' : '关联更多订阅组' }}</span>
+          </button>
+
+          <button
+            v-else-if="profiles.length === 0"
+            class="inline-flex h-6 px-2 items-center gap-1 rounded-md border border-line text-[11px] text-fg-muted hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+            data-testid="member-card-goto-profiles-btn"
+            type="button"
+            @click="goToProfiles"
+          >
+            <span>去创建订阅组</span>
+            <ArrowRight class="h-3 w-3" />
           </button>
         </div>
 
@@ -888,28 +972,17 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Create / Edit Member Dialog -->
+    <!-- Create / Edit User Dialog -->
     <Dialog :open="memberDialogOpen" @update:open="memberDialogOpen = $event">
       <DialogContent :aria-describedby="undefined" size="lg">
         <DialogHeader>
-          <DialogTitle>{{ editingMemberId ? '编辑成员' : '添加成员' }}</DialogTitle>
+          <DialogTitle>{{ editingMemberId ? '编辑用户' : '新建用户' }}</DialogTitle>
         </DialogHeader>
         <div class="px-5 py-4 space-y-3 text-xs">
-          <div v-if="!editingMemberId" class="space-y-1">
-            <span class="block text-fg-muted">归属订阅组 *</span>
-            <Select v-model="memberForm.profileId">
-              <SelectTrigger size="sm">
-                <SelectValue placeholder="请选择订阅组" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="p in profiles" :key="p.id" :value="p.id">{{ p.name }}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label class="space-y-1">
-              <span class="block text-fg-muted">成员标识 / 邮箱 *</span>
-              <Input v-model="memberForm.email" placeholder="如: bob 或 bob@example.com" />
+              <span class="block text-fg-muted">用户标识 / 邮箱 *</span>
+              <Input v-model="memberForm.email" data-testid="member-dialog-email-input" placeholder="如: bob 或 bob@example.com" />
             </label>
             <label class="space-y-1">
               <span class="block text-fg-muted">备注</span>
@@ -932,15 +1005,84 @@ onUnmounted(() => {
               <Input v-model.number="memberForm.maxOnlineIps" min="0" type="number" />
             </label>
           </div>
+
+          <div class="space-y-1.5 pt-2 border-t border-line/60">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium text-fg">
+                关联订阅组（可选 {{ memberForm.profileIds.length }}/{{ profiles.length }}）
+              </span>
+              <div v-if="profiles.length > 1" class="flex items-center gap-1.5">
+                <button
+                  class="rounded border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  type="button"
+                  @click="memberForm.profileIds = profiles.map((p) => p.id)"
+                >
+                  全选
+                </button>
+                <button
+                  class="rounded border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  type="button"
+                  @click="memberForm.profileIds = []"
+                >
+                  清空
+                </button>
+              </div>
+            </div>
+            <div
+              v-if="profiles.length === 0"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-line bg-inset/30 px-3 py-2.5 text-[11px] text-fg-muted"
+              data-testid="member-dialog-no-profiles-hint"
+            >
+              <span>暂无可用订阅组，可直接先创建用户，稍后再关联订阅组。</span>
+              <button
+                class="inline-flex items-center gap-1 font-medium text-fg hover:underline cursor-pointer"
+                type="button"
+                @click="
+                  memberDialogOpen = false;
+                  goToProfiles();
+                "
+              >
+                <span>去创建订阅组</span>
+                <ArrowRight class="h-3 w-3" />
+              </button>
+            </div>
+            <div
+              v-else
+              class="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 rounded-md border border-line bg-inset/25 p-2"
+              data-testid="member-dialog-profiles-list"
+            >
+              <label
+                v-for="p in profiles"
+                :key="p.id"
+                class="flex items-center gap-2 rounded px-2 py-1.5 hover:bg-hover cursor-pointer transition-colors"
+              >
+                <Checkbox
+                  :data-testid="`member-dialog-profile-checkbox-${p.id}`"
+                  :model-value="memberForm.profileIds.includes(p.id)"
+                  @update:model-value="(checked) => toggleDialogProfile(p.id, Boolean(checked))"
+                />
+                <span class="truncate text-xs text-fg">{{ p.name }}</span>
+              </label>
+            </div>
+          </div>
         </div>
         <DialogFooter>
           <Button size="sm" type="button" variant="secondary" @click="memberDialogOpen = false">取消</Button>
-          <Button :disabled="savingMember" size="sm" type="button" variant="primary" @click="submitMemberDialog">
+          <Button
+            :disabled="savingMember"
+            data-testid="member-dialog-submit-btn"
+            size="sm"
+            type="button"
+            variant="primary"
+            @click="submitMemberDialog"
+          >
             <Loader2 v-if="savingMember" class="h-3.5 w-3.5 animate-spin" />
             <span>{{ editingMemberId ? '保存修改' : '确认创建' }}</span>
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <QRCodeModal v-if="qrModalOpen" v-model:show="qrModalOpen" :title="qrTitle" :url="qrUrl" />
   </div>
 </template>

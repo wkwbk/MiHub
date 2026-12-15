@@ -15,8 +15,9 @@ import MembersView from '@/views/MembersView.vue';
 import NodeSourcesView from '@/views/NodeSourcesView.vue';
 import DashboardView from '@/views/DashboardView.vue';
 
-const { apiGetMock, fetchAgentWorkersMock, fetchAgentInboundsMock } = vi.hoisted(() => ({
+const { apiGetMock, apiPostMock, fetchAgentWorkersMock, fetchAgentInboundsMock } = vi.hoisted(() => ({
   apiGetMock: vi.fn(),
+  apiPostMock: vi.fn(),
   fetchAgentWorkersMock: vi.fn(),
   fetchAgentInboundsMock: vi.fn(),
 }));
@@ -34,7 +35,7 @@ vi.mock('@/composables/useManualNodes.js', () => ({
 vi.mock('@/lib/http.js', () => ({
   api: {
     get: apiGetMock,
-    post: vi.fn().mockResolvedValue({ success: true }),
+    post: apiPostMock,
     patch: vi.fn().mockResolvedValue({ success: true }),
     put: vi.fn().mockResolvedValue({ success: true }),
     del: vi.fn().mockResolvedValue({ success: true }),
@@ -110,6 +111,7 @@ describe('UX Overhaul components & IA verification', () => {
     pinia = createPinia();
     setActivePinia(pinia);
     apiGetMock.mockResolvedValue({ success: true, data: [] });
+    apiPostMock.mockResolvedValue({ success: true, data: {} });
     fetchAgentWorkersMock.mockResolvedValue({ success: true, workers: [] });
     fetchAgentInboundsMock.mockResolvedValue({ success: true, inbounds: [] });
   });
@@ -278,40 +280,94 @@ describe('UX Overhaul components & IA verification', () => {
     expect(fallbackWrapper.emitted('refresh')).toHaveLength(1);
   });
 
-  it('MembersView hides unassigned filter pill when count=0 and tailors empty CTA to profile existence', async () => {
-    const router = await createTestRouter('/panel/subscriptions?tab=members');
+  it('MembersView allows creating users with 0 profiles, avoids dual-mode copy, and provides direct copy/QR actions', async () => {
+    const router = await createTestRouter('/panel/subscriptions?tab=users');
     const dataStore = useDataStore(pinia);
     dataStore.overwriteProfiles([]);
+    apiPostMock.mockResolvedValue({
+      success: true,
+      data: {
+        member: {
+          id: 'usr-alice',
+          email: 'alice@example.com',
+          enable: true,
+          up: 0,
+          down: 0,
+          totalGB: 0,
+          expiryTime: 0,
+        },
+        profiles: [],
+      },
+    });
 
-    // 1. No profiles yet -> header card + empty CTA prompts creating a profile, unassigned pill hidden
+    // 1. No profiles yet -> + 新建用户 works cleanly even when 0 profiles exist
     const emptyProfilesWrapper = mountWithRouter(MembersView, router);
     await flushPromises();
 
     const emptyHeader = emptyProfilesWrapper.get('[data-testid="members-header-card"]');
-    expect(emptyHeader.text()).toContain('成员管理');
-    expect(emptyHeader.find('input[placeholder*="搜索成员标识"]').exists()).toBe(true);
-    expect(emptyHeader.find('[data-testid="members-view-goto-profiles-btn"]').exists()).toBe(true);
+    expect(emptyHeader.text()).toContain('用户管理');
+    expect(emptyHeader.find('input[placeholder*="搜索用户标识"]').exists()).toBe(true);
+    expect(emptyHeader.find('[data-testid="members-view-create-btn"]').exists()).toBe(true);
     expect(emptyProfilesWrapper.find('[data-testid="members-view-empty"]').exists()).toBe(true);
+    expect(emptyProfilesWrapper.find('[data-testid="members-empty-create-member-btn"]').exists()).toBe(true);
     expect(emptyProfilesWrapper.text()).not.toContain('未关联');
+    expect(emptyProfilesWrapper.text()).not.toContain('双模');
+    expect(emptyProfilesWrapper.text()).not.toContain('个人自用');
+    expect(emptyProfilesWrapper.text()).not.toContain('默认身份');
     expect(emptyProfilesWrapper.text()).toContain('去创建订阅组');
-    emptyProfilesWrapper.unmount();
 
-    // 2. Profiles exist -> header card + empty CTA offers adding member without dual-mode/personal-mode jargon
+    await emptyProfilesWrapper.get('[data-testid="members-view-create-btn"]').trigger('click');
+    await flushPromises();
+    const emailInput = document.body.querySelector('[data-testid="member-dialog-email-input"]');
+    expect(emailInput).not.toBeNull();
+    emailInput.value = 'alice@example.com';
+    emailInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    document.body.querySelector('[data-testid="member-dialog-submit-btn"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+    expect(apiPostMock).toHaveBeenCalledWith(
+      '/api/members',
+      expect.objectContaining({
+        email: 'alice@example.com',
+        profileIds: [],
+      }),
+    );
+    emptyProfilesWrapper.unmount();
+    document.body.innerHTML = '';
+
+    // 2. Existing user bound to a profile renders one-click copy link and QR actions directly on the card
+    apiGetMock.mockResolvedValueOnce({
+      success: true,
+      data: [
+        {
+          member: {
+            id: 'usr-alice',
+            email: 'alice@example.com',
+            enable: true,
+            up: 0,
+            down: 0,
+            totalGB: 0,
+            expiryTime: 0,
+          },
+          profiles: [
+            {
+              profileId: 'prof-1',
+              profileName: '主力订阅',
+              shareToken: 'sh_alice_1',
+              shareEnabled: true,
+            },
+          ],
+          needsProfileAssignment: false,
+        },
+      ],
+    });
     dataStore.overwriteProfiles([{ id: 'prof-1', name: '主力订阅', linkId: 'main', enabled: true }]);
-    const withProfilesWrapper = mountWithRouter(MembersView, router);
+    const withMembersWrapper = mountWithRouter(MembersView, router);
     await flushPromises();
 
-    const headerCard = withProfilesWrapper.get('[data-testid="members-header-card"]');
-    expect(headerCard.text()).toContain('成员管理');
-    expect(headerCard.text()).toContain('全部 (0)');
-    expect(headerCard.find('input[placeholder*="搜索成员标识"]').exists()).toBe(true);
-    expect(headerCard.find('[data-testid="members-view-create-btn"]').exists()).toBe(true);
-    expect(withProfilesWrapper.find('[data-testid="members-view-empty"]').exists()).toBe(true);
-    expect(withProfilesWrapper.text()).not.toContain('未关联');
-    expect(withProfilesWrapper.text()).not.toContain('个人自用模式');
-    expect(withProfilesWrapper.text()).not.toContain('分发成员');
-    expect(withProfilesWrapper.text()).toContain('暂无成员');
-    expect(withProfilesWrapper.text()).toContain('添加成员');
+    expect(withMembersWrapper.find('[data-testid="member-copy-primary-link"]').exists()).toBe(true);
+    expect(withMembersWrapper.find('[data-testid="member-qr-primary-link"]').exists()).toBe(true);
+    withMembersWrapper.unmount();
   });
 
   it('SelfHostedSourceSelector toggles between mode="all" and flat server checkboxes emitting mode="selector" + workerIds', async () => {
@@ -370,6 +426,28 @@ describe('UX Overhaul components & IA verification', () => {
     const emitted3 = wrapper.emitted('update:modelValue')?.slice(-1)[0][0];
     expect(emitted3.mode).toBe('all');
     expect(emitted3.workerIds).toEqual([]);
+
+    // Search box only renders when workers.length > 6
+    const makeWorkers = (n) =>
+      Array.from({ length: n }, (_, idx) => ({
+        id: `wk-${idx + 1}`,
+        name: `Server-${idx + 1}`,
+        region: 'JP',
+        online: true,
+      }));
+    const sixWrapper = mount(SelfHostedSourceSelector, {
+      props: { headless: true, modelValue: { enabled: true, mode: 'selector' }, workers: makeWorkers(6), inbounds: [] },
+      global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
+    });
+    mountedWrappers.push(sixWrapper);
+    expect(sixWrapper.find('[data-testid="self-hosted-worker-search"]').exists()).toBe(false);
+
+    const sevenWrapper = mount(SelfHostedSourceSelector, {
+      props: { headless: true, modelValue: { enabled: true, mode: 'selector' }, workers: makeWorkers(7), inbounds: [] },
+      global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
+    });
+    mountedWrappers.push(sevenWrapper);
+    expect(sevenWrapper.find('[data-testid="self-hosted-worker-search"]').exists()).toBe(true);
   });
 
   it('SelfHostedSourceSelector auto-expands advanced panel when existing filter rules or manual mode are present', async () => {

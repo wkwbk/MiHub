@@ -925,6 +925,7 @@ export interface UpsertMemberPayload {
   maxOnlineIps?: number;
   maxIpAction?: string;
   authMode?: 'profile' | 'direct';
+  profileIds?: string[];
   remark?: string;
   shareRemark?: string;
 }
@@ -969,7 +970,7 @@ export async function addProfileMember(
     PROFILE_MEMBERS_PATHS.list(profileId),
     payload,
   );
-  if (!res.data) throw new Error('添加成员失败');
+  if (!res.data) throw new Error('添加用户失败');
   return res.data;
 }
 
@@ -982,7 +983,7 @@ export async function updateProfileMember(
     PROFILE_MEMBERS_PATHS.item(profileId, memberId),
     payload,
   );
-  if (!res.data) throw new Error('更新成员失败');
+  if (!res.data) throw new Error('更新用户失败');
   return res.data;
 }
 
@@ -996,11 +997,15 @@ export async function removeProfileMember(
   return await api.del<{ success: boolean; deletedUser?: boolean }>(url);
 }
 
-export async function fetchMembers(includeOwner = false): Promise<GlobalMemberItem[]> {
-  const res = await api.get<{ success?: boolean; data?: GlobalMemberItem[] }>(
-    MEMBERS_PATHS.list(includeOwner),
-  );
+export async function fetchMembers(): Promise<GlobalMemberItem[]> {
+  const res = await api.get<{ success?: boolean; data?: GlobalMemberItem[] }>(MEMBERS_PATHS.list());
   return Array.isArray(res.data) ? res.data : [];
+}
+
+export async function createMember(payload: UpsertMemberPayload): Promise<GlobalMemberItem> {
+  const res = await api.post<{ success?: boolean; data?: GlobalMemberItem }>(API_ENDPOINTS.MEMBERS, payload);
+  if (!res.data) throw new Error('创建用户失败');
+  return res.data;
 }
 
 export async function updateMember(memberId: string, payload: UpsertMemberPayload): Promise<UserSpec> {
@@ -1008,7 +1013,7 @@ export async function updateMember(memberId: string, payload: UpsertMemberPayloa
     MEMBERS_PATHS.item(memberId),
     payload,
   );
-  if (!res.data) throw new Error('更新成员失败');
+  if (!res.data) throw new Error('更新用户失败');
   return res.data;
 }
 
@@ -1054,9 +1059,12 @@ export interface SubscriptionSimulateResponse {
   resolvedIdentity?: {
     memberId: string;
     displayName: string;
-    isOwner: boolean;
-    source: string;
+    anonymous: boolean;
+    isMemberShare: boolean;
+    shareKind?: string;
   } | null;
+  skippedAuthSelfHostedCount?: number;
+  selfHostedSkippedReason?: string;
   detectedTarget: string;
   isMetaCore: boolean;
   singboxVersion?: { Major: number; Minor: number } | null;

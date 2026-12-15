@@ -464,7 +464,7 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
     expect(requestMock).toHaveBeenCalledTimes(3);
   });
 
-  it('仪表盘、节点管理、订阅组、订阅管理均提供明确的手动同步数据入口', async () => {
+  it('仪表盘、节点管理、订阅组、用户管理均提供明确的手动同步数据入口', async () => {
     const dataStore = useDataStore();
     dataStore.hydrateFromData({
       resources: [

@@ -18,6 +18,9 @@ import (
 // DualModeMigrationSettingKey records idempotent completion metadata in the settings table.
 const DualModeMigrationSettingKey = "migration_dual_mode_v2"
 
+// LegacyOwnerCleanupSettingKey marks one-time cleanup/demotion of residual built-in owner users.
+const LegacyOwnerCleanupSettingKey = "migration_legacy_owner_v3"
+
 // DualModeMigrationOptions controls MigrateDualModeV2 behavior.
 type DualModeMigrationOptions struct {
 	// Force re-runs migration even if completion marker already exists (e.g. after restoring a legacy backup).
@@ -29,7 +32,8 @@ type DualModeMigrationOptions struct {
 // DualModeMigrationReport summarizes actions taken by MigrateDualModeV2.
 type DualModeMigrationReport struct {
 	AlreadyApplied            bool     `json:"alreadyApplied"`
-	OwnerCreated              bool     `json:"ownerCreated"`
+	LegacyOwnerCleaned        bool     `json:"legacyOwnerCleaned"`
+	LegacyOwnerDemoted        bool     `json:"legacyOwnerDemoted"`
 	TelemetryBackfilled       int      `json:"telemetryBackfilled"`
 	MigratedBoundProfiles     int      `json:"migratedBoundProfiles"`
 	MigratedManualRefProfiles int      `json:"migratedManualRefProfiles"`
@@ -106,9 +110,7 @@ func mergeInboundIDsIntoSource(existing protocol.ProfileSelfHostedSource, inboun
 }
 
 // MigrateDualModeV2 idempotently migrates legacy agentUserId bindings, manual agent:* node refs,
-// built-in usr_owner identity, immutable TelemetryKey values, and optional pruning of agent:* rows.
-// NOTE: In Phase 1 this migrator is NOT wired into server startup so legacy agent:* sync stays intact
-// until Phase 2 & Phase 3 cutover.
+// immutable TelemetryKey values, one-time cleanup/demotion of residual owner rows, and optional pruning of agent:* rows.
 func MigrateDualModeV2(
 	ctx context.Context,
 	database *db.DB,
@@ -149,6 +151,13 @@ func MigrateDualModeV2(
 	if existingMembers, mErr := dataRepo.ListAllProfileMembers(ctx); mErr == nil {
 		for _, pm := range existingMembers {
 			if mid := strings.TrimSpace(pm.MemberID); mid != "" {
+				profileBoundUserIDs[mid] = struct{}{}
+			}
+		}
+	}
+	if existingShares, sErr := dataRepo.ListAllProfileShares(ctx); sErr == nil {
+		for _, sh := range existingShares {
+			if mid := strings.TrimSpace(sh.MemberID); mid != "" {
 				profileBoundUserIDs[mid] = struct{}{}
 			}
 		}
@@ -263,7 +272,7 @@ func MigrateDualModeV2(
 				} else if boundUID == "" && len(refUsers) > 1 {
 					report.Warnings = append(
 						report.Warnings,
-						fmt.Sprintf("profile %q referenced agent nodes from %d distinct users; defaulted to built-in owner identity", pid, len(refUsers)),
+						fmt.Sprintf("profile %q referenced agent nodes from %d distinct users; skipped automatic single-user legacy binding", pid, len(refUsers)),
 					)
 				}
 
@@ -289,7 +298,8 @@ func MigrateDualModeV2(
 		if err != nil {
 			return report, fmt.Errorf("apply dual-mode user migration: %w", err)
 		}
-		report.OwnerCreated = uRes.OwnerCreated
+		report.LegacyOwnerCleaned = uRes.LegacyOwnerCleaned
+		report.LegacyOwnerDemoted = uRes.LegacyOwnerDemoted
 		report.TelemetryBackfilled = uRes.TelemetryBackfilled
 		report.DirectUsersPreserved = uRes.DirectPreserved
 	}
@@ -323,6 +333,8 @@ func MigrateDualModeV2(
 		markerBytes, err := json.Marshal(map[string]any{
 			"version":                   2,
 			"appliedAt":                 nowISO,
+			"legacyOwnerCleaned":        report.LegacyOwnerCleaned,
+			"legacyOwnerDemoted":        report.LegacyOwnerDemoted,
 			"prunedAgentNodes":          report.PrunedAgentNodes,
 			"migratedBoundProfiles":     report.MigratedBoundProfiles,
 			"migratedManualRefProfiles": report.MigratedManualRefProfiles,
@@ -345,6 +357,19 @@ func MigrateDualModeV2(
 			string(markerBytes),
 		); err != nil {
 			return fmt.Errorf("write dual-mode migration marker: %w", err)
+		}
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO settings (key, value, config_version, updated_at)
+			 VALUES (?, ?, 1, CURRENT_TIMESTAMP)
+			 ON CONFLICT(key) DO UPDATE SET
+			     value = excluded.value,
+			     config_version = settings.config_version + 1,
+			     updated_at = CURRENT_TIMESTAMP`,
+			LegacyOwnerCleanupSettingKey,
+			"done",
+		); err != nil {
+			return fmt.Errorf("write legacy owner cleanup marker: %w", err)
 		}
 		return nil
 	})
@@ -371,11 +396,32 @@ func RunStartupDualModeMigration(
 	if existing, exists, err := settingsRepo.GetRaw(ctx, DualModeMigrationSettingKey); err != nil {
 		return DualModeMigrationReport{}, err
 	} else if exists && strings.TrimSpace(existing) != "" {
-		// Ensure usr_owner exists even on already-migrated databases.
-		if master != nil {
-			_, _, _ = master.EnsureOwnerUser(ctx)
+		report := DualModeMigrationReport{AlreadyApplied: true}
+		if cleanupDone, cleanupExists, cErr := settingsRepo.GetRaw(ctx, LegacyOwnerCleanupSettingKey); cErr == nil && (!cleanupExists || strings.TrimSpace(cleanupDone) == "") {
+			if master != nil {
+				cleaned, demoted, _ := master.CleanupLegacyOwnerUser(ctx, func(userID string) bool {
+					if binds, err := dataRepo.ListProfileMembersByMemberID(ctx, userID); err == nil && len(binds) > 0 {
+						return true
+					}
+					if shares, err := dataRepo.ListProfileSharesByMemberID(ctx, userID); err == nil && len(shares) > 0 {
+						return true
+					}
+					if hist, err := dataRepo.QueryMemberTrafficHistory(ctx, userID, ""); err == nil && len(hist) > 0 {
+						return true
+					}
+					return false
+				})
+				report.LegacyOwnerCleaned = cleaned
+				report.LegacyOwnerDemoted = demoted
+			}
+			_ = settingsRepo.PutJSON(ctx, LegacyOwnerCleanupSettingKey, map[string]any{
+				"done":    true,
+				"cleaned": report.LegacyOwnerCleaned,
+				"demoted": report.LegacyOwnerDemoted,
+				"at":      time.Now().UTC().Format(time.RFC3339Nano),
+			})
 		}
-		return DualModeMigrationReport{AlreadyApplied: true}, nil
+		return report, nil
 	}
 
 	// Check whether legacy data exists before taking a pre-migration backup snapshot.

@@ -146,13 +146,12 @@ func normalizeUserSpec(
 	}
 
 	var up, down, lastResetAt int64
-	var quotaDisabled, isOwner bool
+	var quotaDisabled bool
 	var telemetryKey, authMode string
 	if existing != nil {
 		up = existing.Up
 		down = existing.Down
 		lastResetAt = existing.LastResetAt
-		isOwner = existing.IsSystemOwner()
 		telemetryKey = strings.TrimSpace(existing.TelemetryKey)
 		if telemetryKey == "" {
 			// Preserve original email as immutable telemetry key for legacy users to prevent in-flight traffic drift.
@@ -173,24 +172,12 @@ func normalizeUserSpec(
 			return nil, fmt.Errorf("invalid authMode %q (use profile or direct)", req.AuthMode)
 		}
 	}
-	if isOwner {
-		if req.Enable != nil && !*req.Enable {
-			return nil, fmt.Errorf("cannot disable built-in owner identity")
-		}
-		enable = true
-		quotaDisabled = false
-		authMode = protocol.UserAuthModeProfile
-		if telemetryKey == "" {
-			telemetryKey = protocol.OwnerUserID
-		}
-	}
 	if req.ResetDay > 0 && lastResetAt == 0 {
 		lastResetAt = time.Now().UnixMilli()
 	}
 
 	return &protocol.UserSpec{
 		ID:               id,
-		IsOwner:          isOwner,
 		TelemetryKey:     telemetryKey,
 		Email:            email,
 		Note:             strings.TrimSpace(req.Note),
@@ -425,11 +412,6 @@ func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Reques
 			writeError(w, http.StatusNotFound, "user not found")
 			return
 		}
-		if u.IsSystemOwner() {
-			s.mu.Unlock()
-			writeError(w, http.StatusForbidden, "cannot delete built-in owner identity")
-			return
-		}
 		oldInbounds := s.userAuthorizedInboundIDsLocked(u)
 		email := u.Email
 		delete(s.state.Users, userID)
@@ -476,11 +458,6 @@ func (s *MasterServer) handleToggleUser(w http.ResponseWriter, r *http.Request, 
 	nextEnabled := !u.Enable
 	if req.Enabled != nil {
 		nextEnabled = *req.Enabled
-	}
-	if u.IsSystemOwner() && !nextEnabled {
-		s.mu.Unlock()
-		writeError(w, http.StatusForbidden, "cannot disable built-in owner identity")
-		return
 	}
 	now := time.Now()
 	u.Enable = nextEnabled
@@ -616,11 +593,6 @@ func (s *MasterServer) handleKickUser(w http.ResponseWriter, r *http.Request, us
 	disabledNow := false
 	var affectedInbounds []protocol.InboundSpec
 	if body.Disable {
-		if u.IsSystemOwner() {
-			s.mu.Unlock()
-			writeError(w, http.StatusForbidden, "cannot disable built-in owner identity")
-			return
-		}
 		if u.Enable {
 			u.Enable = false
 			disabledNow = true
@@ -693,7 +665,6 @@ func (s *MasterServer) handleUsersBatch(w http.ResponseWriter, r *http.Request) 
 	affectedInboundSet := make(map[string]bool)
 	updatedUsers := make([]protocol.UserSpec, 0)
 	deletedIDs := make([]string, 0)
-	skippedOwnerCount := 0
 	dirty := false
 
 	collectAffected := func(ibIDs []string) {
@@ -723,10 +694,6 @@ func (s *MasterServer) handleUsersBatch(w http.ResponseWriter, r *http.Request) 
 			updatedUsers = append(updatedUsers, s.hydrateUserLocked(u, now))
 
 		case "disable":
-			if u.IsSystemOwner() {
-				skippedOwnerCount++
-				continue
-			}
 			if u.Enable {
 				u.Enable = false
 				u.UpdatedAt = now.UTC().Format(time.RFC3339)
@@ -751,27 +718,12 @@ func (s *MasterServer) handleUsersBatch(w http.ResponseWriter, r *http.Request) 
 			updatedUsers = append(updatedUsers, s.hydrateUserLocked(u, now))
 
 		case "delete":
-			if u.IsSystemOwner() {
-				skippedOwnerCount++
-				continue
-			}
 			collectAffected(effectiveIDs)
 			delete(s.state.Users, id)
 			delete(s.ipLimitStrikes, id)
 			deletedIDs = append(deletedIDs, id)
 			dirty = true
 		}
-	}
-
-	if action == "delete" && len(deletedIDs) == 0 && skippedOwnerCount > 0 {
-		s.mu.Unlock()
-		writeError(w, http.StatusForbidden, "cannot delete built-in owner identity")
-		return
-	}
-	if action == "disable" && len(updatedUsers) == 0 && skippedOwnerCount > 0 {
-		s.mu.Unlock()
-		writeError(w, http.StatusForbidden, "cannot disable built-in owner identity")
-		return
 	}
 
 	if len(affectedWorkers) > 0 {

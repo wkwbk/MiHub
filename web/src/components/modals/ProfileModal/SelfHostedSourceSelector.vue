@@ -337,7 +337,7 @@ async function runPreviewNow() {
   try {
     const res = await previewSelfHostedSource(source.value);
     if (seq !== previewSeq) return;
-    previewResult.value = res;
+    previewResult.value = res && res.summary ? res : null;
   } catch (err) {
     if (seq !== previewSeq) return;
     previewError.value = err instanceof Error ? err.message : '匹配预览请求失败';
@@ -473,7 +473,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div v-if="workers.length > 5" class="relative">
+          <div v-if="workers.length > 6" class="relative">
             <Search class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-subtle" />
             <input
               v-model="workerSearch"
@@ -906,7 +906,7 @@ onUnmounted(() => {
             <Layers class="h-3.5 w-3.5 text-fg-muted" />
             <span class="font-semibold text-fg">实时匹配预览</span>
             <Loader2 v-if="previewLoading" class="h-3.5 w-3.5 animate-spin text-fg-muted" />
-            <template v-else-if="previewResult">
+            <template v-else-if="previewResult?.summary">
               <span class="px-2 py-0.5 rounded-md border border-line bg-inset font-mono text-[11px] text-fg">
                 {{ previewResult.summary.totalWorkers }} 台服务器 · {{ previewResult.summary.totalInbounds }} 个入站 · 预计
                 {{ previewResult.summary.estimatedNodeCount }} 个节点
@@ -934,7 +934,7 @@ onUnmounted(() => {
           {{ previewError }}
         </div>
 
-        <template v-else-if="previewResult">
+        <template v-else-if="previewResult?.matchedInbounds">
           <div
             v-if="previewResult.matchedInbounds.length === 0"
             class="py-3 text-center text-fg-subtle text-[11px] rounded border border-dashed border-line"

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestEffectiveTelemetryKeyAndOwnerHelpers(t *testing.T) {
+func TestEffectiveTelemetryKeyAndAuthModeHelpers(t *testing.T) {
 	uLegacy := UserSpec{ID: "usr-1", Email: "alice@example.com"}
 	if got := uLegacy.EffectiveTelemetryKey(); got != "alice@example.com" {
 		t.Fatalf("legacy user telemetry key: got %q, want alice@example.com", got)
@@ -20,14 +20,6 @@ func TestEffectiveTelemetryKeyAndOwnerHelpers(t *testing.T) {
 	}
 	if uNew.EffectiveAuthMode() != UserAuthModeProfile {
 		t.Fatalf("explicit authMode: got %q, want profile", uNew.EffectiveAuthMode())
-	}
-
-	owner := UserSpec{ID: OwnerUserID, Email: OwnerDefaultEmail}
-	if !owner.IsSystemOwner() {
-		t.Fatalf("expected usr_owner to be recognized as system owner")
-	}
-	if owner.EffectiveAuthMode() != UserAuthModeProfile {
-		t.Fatalf("expected owner default authMode=profile, got %q", owner.EffectiveAuthMode())
 	}
 
 	c := ClientSpec{ID: "usr-3", TelemetryKey: "usr-3", Email: "bob@example.com"}

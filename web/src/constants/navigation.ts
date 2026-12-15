@@ -2,18 +2,18 @@ import { computed, markRaw, type Component } from 'vue';
 import { Boxes, Cpu, Layers, LayoutDashboard, Settings } from '@lucide/vue';
 import { buildPanelPath, DEFAULT_PANEL_BASE_PATH, panelBasePathRef } from '@/utils/panel-path.js';
 
-export type SubscriptionHubTab = 'profiles' | 'members';
+export type SubscriptionHubTab = 'users' | 'profiles';
 
 export const SUBSCRIPTION_HUB_TABS = [
+  {
+    id: 'users' as SubscriptionHubTab,
+    labelKey: 'subscriptionHub.tabs.members',
+    name: '用户',
+  },
   {
     id: 'profiles' as SubscriptionHubTab,
     labelKey: 'subscriptionHub.tabs.profiles',
     name: '订阅组',
-  },
-  {
-    id: 'members' as SubscriptionHubTab,
-    labelKey: 'subscriptionHub.tabs.members',
-    name: '成员',
   },
 ] as const;
 
@@ -48,7 +48,7 @@ export const MAIN_NAV_DEFINITIONS: readonly MainNavDefinition[] = [
   },
   {
     key: 'nav.subscriptionHub',
-    name: '订阅管理',
+    name: '用户管理',
     subPath: '/subscriptions',
     icon: markRaw(Layers),
   },

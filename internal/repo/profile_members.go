@@ -8,9 +8,6 @@ import (
 	"time"
 )
 
-// OwnerMemberID mirrors protocol.OwnerUserID without introducing a package cycle into internal/repo.
-const OwnerMemberID = "usr_owner"
-
 // ProfileMemberRecord represents an N:M binding between a Profile and a proxy member (agent_users.id).
 type ProfileMemberRecord struct {
 	ProfileID      string `json:"profileId"`
@@ -179,13 +176,11 @@ func (r *DataRepo) ListAllProfileMembers(ctx context.Context) ([]ProfileMemberRe
 	return out, nil
 }
 
-// CountProfileMembersByProfile returns non-owner member counts keyed by profile_id.
-// Built-in usr_owner is strictly excluded from member counts.
+// CountProfileMembersByProfile returns user binding counts keyed by profile_id.
 func (r *DataRepo) CountProfileMembersByProfile(ctx context.Context) (map[string]int, error) {
 	rows, err := r.db.Reader.QueryContext(
 		ctx,
-		`SELECT profile_id, COUNT(*) FROM profile_members WHERE LOWER(member_id) != ? GROUP BY profile_id`,
-		OwnerMemberID,
+		`SELECT profile_id, COUNT(*) FROM profile_members GROUP BY profile_id`,
 	)
 	if err != nil {
 		return nil, err

@@ -192,7 +192,7 @@ func TestPhase3MemberAPIsWorkerTagAutoPushAndKickLifecycle(t *testing.T) {
 		return ok && strings.Contains(push.XrayConfig, memberUUID) && strings.Contains(push.XrayConfig, memberTKey)
 	}, "worker config push containing charlie after tagging wk-jp-1 with JP")
 
-	// 3. Verify GET /api/profiles/{p1ID}/members & /api/data memberCount (strictly excludes usr_owner).
+	// 3. Verify GET /api/profiles/{p1ID}/members & /api/data memberCount.
 	code, listRes := doAdminJSON(t, base, http.MethodGet, "/api/profiles/"+p1ID+"/members", nil)
 	if code != http.StatusOK || len(listRes["data"].([]any)) != 1 {
 		t.Fatalf("unexpected profile members list: %d %+v", code, listRes)
@@ -204,10 +204,10 @@ func TestPhase3MemberAPIsWorkerTagAutoPushAndKickLifecycle(t *testing.T) {
 	for _, rawP := range dataRes["profiles"].([]any) {
 		p := rawP.(map[string]any)
 		if p["id"] == p1ID && p["memberCount"] != float64(1) {
-			t.Fatalf("expected p1 memberCount=1 (excluding usr_owner), got %+v", p["memberCount"])
+			t.Fatalf("expected p1 memberCount=1, got %+v", p["memberCount"])
 		}
 		if p["id"] == p2ID && p["memberCount"] != float64(0) {
-			t.Fatalf("expected p2 memberCount=0 (excluding usr_owner), got %+v", p["memberCount"])
+			t.Fatalf("expected p2 memberCount=0, got %+v", p["memberCount"])
 		}
 	}
 
@@ -277,11 +277,7 @@ func TestPhase3MemberAPIsWorkerTagAutoPushAndKickLifecycle(t *testing.T) {
 		return ok && strings.Contains(push.XrayConfig, memberUUID)
 	}, "config push restoring charlie after traffic reset")
 
-	// 7. Hard-forbid DELETE /api/members/usr_owner (403); DELETE /api/members/{memberID} cascades cleanly and removes credential.
-	code, _ = doAdminJSON(t, base, http.MethodDelete, "/api/members/"+protocol.OwnerUserID, nil)
-	if code != http.StatusForbidden {
-		t.Fatalf("expected 403 deleting usr_owner via /api/members, got %d", code)
-	}
+	// 7. DELETE /api/members/{memberID} cascades cleanly and removes credential.
 	code, _ = doAdminJSON(t, base, http.MethodDelete, "/api/members/"+memberID, nil)
 	if code != http.StatusOK {
 		t.Fatalf("delete global member failed: %d", code)
@@ -290,6 +286,59 @@ func TestPhase3MemberAPIsWorkerTagAutoPushAndKickLifecycle(t *testing.T) {
 		push, ok := wkRec.latestPush()
 		return ok && !strings.Contains(push.XrayConfig, memberUUID)
 	}, "config push removing deleted member (no orphan credentials)")
+
+	// 8. POST /api/members supports 0-profile creation, and PATCH /api/members/{id} syncs N:M profileIds cleanly.
+	code, emptyUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":      "standalone-user@example.com",
+		"profileIds": []string{},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("POST /api/members with 0 profiles failed: %d %+v", code, emptyUserRes)
+	}
+	emptyItem := emptyUserRes["data"].(map[string]any)
+	emptyID := emptyItem["member"].(map[string]any)["id"].(string)
+	emptyUUID := emptyItem["member"].(map[string]any)["uuid"].(string)
+	if projs, _ := emptyItem["profiles"].([]any); len(projs) != 0 {
+		t.Fatalf("expected 0 profile bindings initially, got %+v", projs)
+	}
+
+	// Bind both p1ID and p2ID via PATCH /api/members/{id} -> generates member shares and pushes credential to wk-jp-1!
+	code, boundRes := doAdminJSON(t, base, http.MethodPatch, "/api/members/"+emptyID, map[string]any{
+		"profileIds": []string{p1ID, p2ID},
+	})
+	if code != http.StatusOK || boundRes["data"].(map[string]any)["authMode"] != "profile" {
+		t.Fatalf("PATCH /api/members profileIds bind failed: %d %+v", code, boundRes)
+	}
+	code, listAfterBind := doAdminJSON(t, base, http.MethodGet, "/api/members", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /api/members after bind failed: %d", code)
+	}
+	var syncedProfiles []any
+	for _, raw := range listAfterBind["data"].([]any) {
+		item := raw.(map[string]any)
+		if item["member"].(map[string]any)["id"] == emptyID {
+			syncedProfiles, _ = item["profiles"].([]any)
+		}
+	}
+	if len(syncedProfiles) != 2 {
+		t.Fatalf("expected 2 bound profiles after PATCH, got %+v", syncedProfiles)
+	}
+	waitUntil(t, 3*time.Second, func() bool {
+		push, ok := wkRec.latestPush()
+		return ok && strings.Contains(push.XrayConfig, emptyUUID)
+	}, "worker config push after binding user via PATCH /api/members")
+
+	// POST /api/members with multiple initial profileIds -> creates N:M bindings in one call.
+	code, multiUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":      "multi-bind@example.com",
+		"profileIds": []string{p1ID, p2ID},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("POST /api/members with profileIds failed: %d %+v", code, multiUserRes)
+	}
+	if projs, _ := multiUserRes["data"].(map[string]any)["profiles"].([]any); len(projs) != 2 {
+		t.Fatalf("expected 2 initial profile bindings from POST /api/members, got %+v", multiUserRes["data"])
+	}
 }
 
 func TestPhase3NestedSubProfileMutationBumpsParentMemberWorker(t *testing.T) {

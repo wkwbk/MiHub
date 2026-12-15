@@ -364,7 +364,7 @@ func (s *Service) tgRenderProfiles(r *http.Request, botToken, chatID string, mes
 			badges = append(badges, "🖥️ 自建源")
 		}
 		if mc := memberCounts[httpx.TrimmedStr(p, "id")]; mc > 0 {
-			badges = append(badges, fmt.Sprintf("👥 %d 成员", mc))
+			badges = append(badges, fmt.Sprintf("👤 %d 用户", mc))
 		}
 		subURL := tgProfileSubURL(origin, subPath, p)
 		shortLink := httpx.TrimmedStr(p, "shortLink")

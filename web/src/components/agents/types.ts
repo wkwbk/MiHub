@@ -587,7 +587,6 @@ export interface UserSpec {
   id: string;
   email: string;
   note?: string;
-  isOwner?: boolean;
   telemetryKey?: string;
   authMode?: 'profile' | 'direct' | string;
   uuid?: string;

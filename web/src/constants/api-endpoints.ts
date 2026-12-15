@@ -225,8 +225,7 @@ export const PROFILE_MEMBERS_PATHS = {
 } as const;
 
 export const MEMBERS_PATHS = {
-  list: (includeOwner = false) =>
-    includeOwner ? `${API_ENDPOINTS.MEMBERS}?includeOwner=1` : API_ENDPOINTS.MEMBERS,
+  list: () => API_ENDPOINTS.MEMBERS,
   item: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}`,
   resetTraffic: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/reset-traffic`,
   kick: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/kick`,

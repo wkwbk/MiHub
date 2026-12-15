@@ -4,11 +4,15 @@ import { createPinia, setActivePinia } from 'pinia';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { createI18n, setLocale } from '@/i18n/index.js';
 import { createAppQueryClient } from '@/lib/query-client.js';
+import fs from 'node:fs';
+import path from 'node:path';
 import SelfHostedSourceSelector from '@/components/modals/ProfileModal/SelfHostedSourceSelector.vue';
 import ProfileSharesModal from '@/components/modals/ProfileSharesModal.vue';
+import CopyLinkModal from '@/components/modals/CopyLinkModal.vue';
+import SubscriptionSimulateModal from '@/components/modals/SubscriptionSimulateModal.vue';
 import ProfileCard from '@/components/profiles/ProfileCard.vue';
 import InboundListTab from '@/components/agents/InboundListTab.vue';
-import OwnerIdentityCard from '@/components/settings/sections/OwnerIdentityCard.vue';
+import BasicSettings from '@/components/settings/sections/BasicSettings.vue';
 import { getDashboardHealthItems } from '@/utils/dashboard-health.js';
 
 const { apiGetMock, apiPostMock, apiPatchMock, apiDelMock, showToastMock } = vi.hoisted(() => ({
@@ -169,6 +173,8 @@ describe('Phase 4 Dual-Mode Progressive Frontend UI', () => {
 
     await flushPromises();
     expect(document.body.querySelector('[data-testid="profile-members-tab"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="profile-shares-tab-members"]')?.textContent).toContain('关联用户');
+    expect(document.body.querySelector('[data-testid="profile-shares-tab-temporary"]')?.textContent).toContain('临时分享');
 
     // Switch to temporary share tab
     const tempTabBtn = document.body.querySelector('[data-testid="profile-shares-tab-temporary"]');
@@ -178,15 +184,82 @@ describe('Phase 4 Dual-Mode Progressive Frontend UI', () => {
 
     const warning = document.body.querySelector('[data-testid="temporary-share-self-hosted-warning"]');
     expect(warning).not.toBeNull();
-    expect(warning?.textContent).toContain('不会自动回收自建节点连接权限');
+    expect(warning?.textContent).toContain('如需包含自建节点，请通过「关联用户」复制用户专属链接');
 
-    // Quick-switch back to distribution members tab
+    // Quick-switch back to associated users tab
     const switchBtn = document.body.querySelector('[data-testid="temporary-share-switch-to-members-btn"]');
     switchBtn?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await flushPromises();
     expect(document.body.querySelector('[data-testid="profile-members-tab"]')).not.toBeNull();
 
     wrapper.unmount();
+  });
+
+  it('CopyLinkModal shows self-hosted bare-link warning and SubscriptionSimulateModal skips anonymous auth notice cleanly', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+
+    const copyWrapper = mount(CopyLinkModal, {
+      attachTo: document.body,
+      props: {
+        show: true,
+        profile: {
+          id: 'prof-sh',
+          name: '自建主力',
+          linkId: 'sh-main',
+          enabled: true,
+          isPublic: false,
+          selfHostedSource: { enabled: true, mode: 'all' },
+        },
+        token: 'sub',
+      },
+      global: { plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })] },
+    });
+    await flushPromises();
+
+    const notice = document.body.querySelector('[data-testid="copy-link-self-hosted-notice"]');
+    expect(notice).not.toBeNull();
+    expect(notice?.textContent).toContain('如需包含自建节点，请通过「关联用户」复制用户专属链接');
+    document.body.querySelector('[data-testid="copy-link-switch-to-users-btn"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(copyWrapper.emitted('open-shares')).toBeTruthy();
+    copyWrapper.unmount();
+    document.body.innerHTML = '';
+
+    apiGetMock.mockResolvedValue({ success: true, data: [] });
+    apiPostMock.mockResolvedValue({
+      success: true,
+      detectedTarget: 'nodes',
+      isMetaCore: false,
+      totalNodes: 1,
+      skippedAuthSelfHostedCount: 2,
+      selfHostedSkippedReason: 'no_user_selected',
+      resolvedIdentity: {
+        memberId: '',
+        displayName: '',
+        isMemberShare: false,
+        anonymous: true,
+      },
+      compatibility: { totalNodes: 1, supportedNodes: 1, droppedNodes: 0, warnings: [], dropped: [] },
+      headers: {},
+      preview: 'vless://airport@example.com:443#Airport',
+    });
+
+    const simWrapper = mount(SubscriptionSimulateModal, {
+      attachTo: document.body,
+      props: {
+        show: true,
+        profile: { id: 'prof-sh', name: '自建主力', linkId: 'sh-main', enabled: true },
+      },
+      global: { plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })] },
+    });
+    await flushPromises();
+
+    expect(document.body.querySelector('[data-testid="simulate-member-select"]')?.textContent).toContain('不指定用户（仅裸链）');
+    expect(document.body.querySelector('[data-testid="simulate-resolved-identity"]')?.textContent).toContain('订阅组裸链（未指定用户）');
+    const simNotice = document.body.querySelector('[data-testid="simulate-skipped-self-hosted-notice"]');
+    expect(simNotice).not.toBeNull();
+    expect(simNotice?.textContent).toContain('已跳过 2 个需要认证的自建节点');
+    simWrapper.unmount();
   });
 
   it('ProfileCard keeps personal minimalist layout when memberCount=0 and shows member + self-hosted badges when active', () => {
@@ -235,7 +308,7 @@ describe('Phase 4 Dual-Mode Progressive Frontend UI', () => {
       global: { plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })] },
     });
 
-    expect(multiCard.get('[data-testid="profile-member-count-badge"]').text()).toContain('成员 3');
+    expect(multiCard.get('[data-testid="profile-member-count-badge"]').text()).toContain('用户 3');
     multiCard.unmount();
   });
 
@@ -275,39 +348,13 @@ describe('Phase 4 Dual-Mode Progressive Frontend UI', () => {
     wrapper.unmount();
   });
 
-  it('OwnerIdentityCard loads usr_owner on expand and reveals credentials', async () => {
-    apiGetMock.mockResolvedValue({
-      success: true,
-      data: [
-        {
-          member: {
-            id: 'usr_owner',
-            email: 'owner',
-            isOwner: true,
-            uuid: '11111111-2222-3333-4444-555555555555',
-            password: 'owner-secret-password',
-            enable: true,
-          },
-          profiles: [],
-          needsProfileAssignment: false,
-        },
-      ],
-    });
-
-    const wrapper = mount(OwnerIdentityCard, {
-      global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
-    });
-
-    expect(wrapper.find('[data-testid="owner-identity-panel"]').exists()).toBe(false);
-    await wrapper.get('[data-testid="owner-identity-toggle-btn"]').trigger('click');
-    await flushPromises();
-
-    expect(apiGetMock).toHaveBeenCalledWith('/api/members?includeOwner=1');
-    expect(wrapper.get('[data-testid="owner-identity-panel"]').text()).not.toContain('owner-secret-password');
-    await wrapper.get('[data-testid="owner-identity-reveal-btn"]').trigger('click');
-    expect(wrapper.get('[data-testid="owner-identity-panel"]').text()).toContain('11111111-2222-3333-4444-555555555555');
-    expect(wrapper.get('[data-testid="owner-identity-panel"]').text()).toContain('owner-secret-password');
-    wrapper.unmount();
+  it('OwnerIdentityCard is completely removed from filesystem and BasicSettings', () => {
+    const ownerCardPath = path.resolve(process.cwd(), 'src/components/settings/sections/OwnerIdentityCard.vue');
+    expect(fs.existsSync(ownerCardPath)).toBe(false);
+    const basicSettingsPath = path.resolve(process.cwd(), 'src/components/settings/sections/BasicSettings.vue');
+    const basicContent = fs.readFileSync(basicSettingsPath, 'utf8');
+    expect(basicContent).not.toContain('OwnerIdentityCard');
+    expect(BasicSettings).toBeTruthy();
   });
 
   it('dashboard-health links agent issues to /hosts instead of defunct /agents', () => {

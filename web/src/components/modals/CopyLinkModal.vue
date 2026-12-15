@@ -15,6 +15,8 @@ import {
   RefreshCw,
   Send,
   Share2,
+  AlertTriangle,
+  Users,
   X,
   Zap,
 } from '@lucide/vue';
@@ -58,6 +60,7 @@ const localShortLink = ref('');
 const shortLinkEnabled = computed(() =>
   Boolean(settingsStore.config?.shortLink?.enabled && String(settingsStore.config?.shortLink?.apiUrl || '').trim()),
 );
+const hasSelfHostedSource = computed(() => Boolean(props.profile?.selfHostedSource?.enabled));
 
 watch(
   () => [props.show, props.profile?.id, props.profile?.shortLink],
@@ -280,6 +283,29 @@ const handleCreateShortLink = async () => {
                 </button>
               </template>
             </div>
+          </div>
+
+          <div
+            v-if="hasSelfHostedSource"
+            class="mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-700 dark:text-amber-300"
+            data-testid="copy-link-self-hosted-notice"
+          >
+            <div class="flex items-start gap-2 min-w-0 flex-1">
+              <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5 text-amber-500" />
+              <span>
+                订阅组裸链与临时分享仅包含机场订阅、独立节点及无认证协议；如需包含自建节点，请通过「关联用户」复制用户专属链接。
+              </span>
+            </div>
+            <button
+              v-if="profile?.id"
+              class="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-amber-500/40 bg-surface px-2.5 text-xs font-medium text-fg hover:bg-hover transition-colors cursor-pointer"
+              data-testid="copy-link-switch-to-users-btn"
+              type="button"
+              @click="emit('open-shares')"
+            >
+              <Users class="h-3.5 w-3.5" />
+              <span>前往关联用户</span>
+            </button>
           </div>
 
           <div class="space-y-2">

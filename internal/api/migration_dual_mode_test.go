@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -108,8 +109,8 @@ func TestMigrateDualModeV2ComprehensiveAndIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MigrateDualModeV2 failed: %v", err)
 	}
-	if report.AlreadyApplied || !report.OwnerCreated {
-		t.Fatalf("expected fresh migration creating usr_owner, got %+v", report)
+	if report.AlreadyApplied || report.LegacyOwnerCleaned || report.LegacyOwnerDemoted {
+		t.Fatalf("expected fresh migration without legacy usr_owner activity, got %+v", report)
 	}
 	if report.MigratedBoundProfiles != 1 || report.MigratedManualRefProfiles != 2 {
 		t.Fatalf("unexpected profile migration counts: %+v", report)
@@ -124,10 +125,9 @@ func TestMigrateDualModeV2ComprehensiveAndIdempotent(t *testing.T) {
 		t.Fatalf("expected 1 warning for prof-mixed-ref multi-user nodes, got %+v", report.Warnings)
 	}
 
-	// Verify usr_owner, TelemetryKey backfill, and AuthMode separation.
-	owner, ok := master.GetUserSnapshot(protocol.OwnerUserID)
-	if !ok || !owner.IsSystemOwner() || owner.TelemetryKey != protocol.OwnerUserID {
-		t.Fatalf("owner snapshot unexpected: ok=%v %+v", ok, owner)
+	// Verify no usr_owner was created, TelemetryKey backfilled, and AuthMode separated.
+	if _, ok := master.GetUserSnapshot("usr_owner"); ok {
+		t.Fatalf("expected fresh migration NOT to create usr_owner")
 	}
 	alice, _ := master.GetUserSnapshot("usr-alice")
 	if alice.TelemetryKey != "alice@example.com" || alice.AuthMode != protocol.UserAuthModeProfile {
@@ -168,7 +168,7 @@ func TestMigrateDualModeV2ComprehensiveAndIdempotent(t *testing.T) {
 	// Verify prof-mixed-ref included both ib-vless and ib-wg, did NOT force-bind a single legacy user.
 	pMixed, _, _ := dataRepo.GetProfileByID(ctx, "prof-mixed-ref")
 	if _, hasLegacy := pMixed["legacyBoundMemberId"]; hasLegacy {
-		t.Fatalf("prof-mixed-ref should default to owner instead of single legacy member, got %+v", pMixed["legacyBoundMemberId"])
+		t.Fatalf("prof-mixed-ref should stay unbound instead of picking a single legacy user, got %+v", pMixed["legacyBoundMemberId"])
 	}
 	shMixed, _, _ := protocol.ParseProfileSelfHostedSource(pMixed["selfHostedSource"])
 	if !shMixed.Enabled || !shMixed.EffectiveIncludeClientless() || !slices.Equal(shMixed.InboundIDs, []string{"ib-vless", "ib-wg"}) {
@@ -195,5 +195,53 @@ func TestMigrateDualModeV2ComprehensiveAndIdempotent(t *testing.T) {
 	})
 	if err != nil || !report2.AlreadyApplied {
 		t.Fatalf("expected second run to return AlreadyApplied=true, got %+v err=%v", report2, err)
+	}
+
+	// Verify RunStartupDualModeMigration deletes residual unused usr_owner on an already-migrated DB.
+	_ = database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(txCtx, `DELETE FROM settings WHERE key = ?`, api.LegacyOwnerCleanupSettingKey)
+		return err
+	})
+	snap, err := master.ExportStateSnapshot()
+	if err != nil {
+		t.Fatalf("ExportStateSnapshot: %v", err)
+	}
+	stateMap := snap["state"].(map[string]any)
+	usersMap, _ := stateMap["users"].(map[string]any)
+	if usersMap == nil {
+		usersMap = map[string]any{}
+		stateMap["users"] = usersMap
+	}
+	usersMap["usr_owner"] = map[string]any{
+		"id": "usr_owner", "email": "owner@local", "enable": true,
+	}
+	if _, err := master.ImportStateSnapshot(snap); err != nil {
+		t.Fatalf("ImportStateSnapshot with usr_owner: %v", err)
+	}
+	report3, err := api.RunStartupDualModeMigration(ctx, tmpDir, database, dataRepo, settingsRepo, master)
+	if err != nil || !report3.AlreadyApplied || !report3.LegacyOwnerCleaned || report3.LegacyOwnerDemoted {
+		t.Fatalf("expected RunStartupDualModeMigration to clean unused usr_owner, got %+v err=%v", report3, err)
+	}
+	if _, ok := master.GetUserSnapshot("usr_owner"); ok {
+		t.Fatalf("expected unused residual usr_owner deleted after startup cleanup")
+	}
+
+	// Verify RunStartupDualModeMigration demotes residual usr_owner when it has traffic history.
+	_ = database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(txCtx, `DELETE FROM settings WHERE key = ?`, api.LegacyOwnerCleanupSettingKey)
+		return err
+	})
+	usersMap["usr_owner"] = map[string]any{
+		"id": "usr_owner", "email": "owner@local", "enable": true, "up": int64(2048),
+	}
+	if _, err := master.ImportStateSnapshot(snap); err != nil {
+		t.Fatalf("ImportStateSnapshot with used usr_owner: %v", err)
+	}
+	report4, err := api.RunStartupDualModeMigration(ctx, tmpDir, database, dataRepo, settingsRepo, master)
+	if err != nil || !report4.AlreadyApplied || report4.LegacyOwnerCleaned || !report4.LegacyOwnerDemoted {
+		t.Fatalf("expected RunStartupDualModeMigration to demote used usr_owner, got %+v err=%v", report4, err)
+	}
+	if demoted, ok := master.GetUserSnapshot("usr_owner"); !ok || demoted.Up != 2048 {
+		t.Fatalf("expected used usr_owner demoted & retained with traffic, got ok=%v %+v", ok, demoted)
 	}
 }

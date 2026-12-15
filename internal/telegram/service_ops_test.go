@@ -288,8 +288,8 @@ func TestTelegramProfilesDualModeBadgesAndPureNodes(t *testing.T) {
 	mu.Lock()
 	joined := strings.Join(sentMsgs, "\n---\n")
 	mu.Unlock()
-	if !strings.Contains(joined, "Family DualMode") || !strings.Contains(joined, "🖥️ 自建源") || !strings.Contains(joined, "👥 1 成员") {
-		t.Fatalf("expected /profiles output to include dual-mode badges, got:\n%s", joined)
+	if !strings.Contains(joined, "Family DualMode") || !strings.Contains(joined, "🖥️ 自建源") || !strings.Contains(joined, "👤 1 用户") {
+		t.Fatalf("expected /profiles output to include badges, got:\n%s", joined)
 	}
 	if !strings.Contains(joined, "Pure Manual HK") {
 		t.Fatalf("expected /nodes output to include pure manual node, got:\n%s", joined)

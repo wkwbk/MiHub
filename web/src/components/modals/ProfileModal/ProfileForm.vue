@@ -319,7 +319,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
         <span class="font-medium text-fg">历史专属订阅兼容模式</span>
         <span class="ml-1.5 font-mono text-[11px] text-fg-subtle">({{ legacyBoundMemberId }})</span>
         <p class="mt-0.5 text-[11px] text-fg-muted leading-relaxed">
-          该订阅组由旧版单用户专属订阅自动迁移，主订阅链接保留兼容原成员凭据；新增成员分发请前往订阅组卡片「成员与分享」。
+          该订阅组由旧版单用户专属订阅自动迁移，主订阅链接保留兼容原用户凭据；新增关联用户请前往订阅组卡片「关联用户」。
         </p>
       </div>
     </div>

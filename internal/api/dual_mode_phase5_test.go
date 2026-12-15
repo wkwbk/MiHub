@@ -133,6 +133,11 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 						},
 					},
 					"users": map[string]any{
+						"usr_owner": map[string]any{
+							"id":     "usr_owner",
+							"email":  "owner@local",
+							"enable": true,
+						},
 						"usr-legacy": map[string]any{
 							"id":           "usr-legacy",
 							"email":        "legacy@example.com",
@@ -175,9 +180,8 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 	if err != nil || len(pms) != 1 || pms[0].MemberID != "usr-legacy" {
 		t.Fatalf("expected usr-legacy bound in profile_members, got %+v err=%v", pms, err)
 	}
-	ownerSnap, ok := master1.GetUserSnapshot(protocol.OwnerUserID)
-	if !ok || !ownerSnap.IsOwner {
-		t.Fatalf("expected usr_owner created during post-restore migration")
+	if _, hasOwner := master1.GetUserSnapshot("usr_owner"); hasOwner {
+		t.Fatalf("expected unused residual usr_owner cleaned up during post-restore migration")
 	}
 	legacySnap, ok := master1.GetUserSnapshot("usr-legacy")
 	if !ok || legacySnap.AuthMode != protocol.UserAuthModeProfile || legacySnap.TelemetryKey == "" {
@@ -303,7 +307,6 @@ func TestPhase5ExternalOpenAPIDualModeProfilesAndPureManualNodes(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed master snapshot: %v", err)
 	}
-	_, _, _ = master.EnsureOwnerUser(ctx)
 
 	doExt := func(method, path string, body any) (*http.Response, map[string]any) {
 		t.Helper()
@@ -372,8 +375,7 @@ func TestPhase5ExternalOpenAPIDualModeProfilesAndPureManualNodes(t *testing.T) {
 		t.Fatalf("expected selfHostedSource returned in DTO, got %+v", profData["selfHostedSource"])
 	}
 
-	// Attach usr_owner (must be excluded from memberCount) + one real member (must be counted).
-	_ = data.UpsertProfileMember(ctx, repo.ProfileMemberRecord{ProfileID: profID, MemberID: protocol.OwnerUserID})
+	// Attach one real user (must be counted cleanly in memberCount).
 	_ = data.UpsertProfileMember(ctx, repo.ProfileMemberRecord{ProfileID: profID, MemberID: "usr-bob"})
 
 	// 3. GET /api/ext/v1/profiles/{id} must report memberCount=1 and selfHostedNodeCount=1.

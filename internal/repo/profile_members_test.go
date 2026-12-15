@@ -50,7 +50,7 @@ func TestProfileSharesMemberExtensionAndProfileMembersRepo(t *testing.T) {
 		t.Fatalf("unexpected member share fields: %+v", memberShareA)
 	}
 
-	// 2. Attach usr-alice to both prof-a and prof-b (N:M), plus usr_owner on prof-a to verify owner exclusion.
+	// 2. Attach usr-alice to both prof-a and prof-b (N:M), and usr-bob to prof-a.
 	if err := data.UpsertProfileMember(ctx, repo.ProfileMemberRecord{
 		ProfileID:      "prof-a",
 		MemberID:       "usr-alice",
@@ -66,18 +66,18 @@ func TestProfileSharesMemberExtensionAndProfileMembersRepo(t *testing.T) {
 	}
 	if err := data.UpsertProfileMember(ctx, repo.ProfileMemberRecord{
 		ProfileID: "prof-a",
-		MemberID:  repo.OwnerMemberID,
+		MemberID:  "usr-bob",
 	}); err != nil {
-		t.Fatalf("UpsertProfileMember a/owner: %v", err)
+		t.Fatalf("UpsertProfileMember a/bob: %v", err)
 	}
 
-	// CountProfileMembersByProfile MUST strictly exclude usr_owner.
+	// CountProfileMembersByProfile counts all bound users accurately across N:M bindings.
 	counts, err := data.CountProfileMembersByProfile(ctx)
 	if err != nil {
 		t.Fatalf("CountProfileMembersByProfile: %v", err)
 	}
-	if counts["prof-a"] != 1 || counts["prof-b"] != 1 {
-		t.Fatalf("expected member counts {prof-a:1, prof-b:1} excluding usr_owner, got %+v", counts)
+	if counts["prof-a"] != 2 || counts["prof-b"] != 1 {
+		t.Fatalf("expected member counts {prof-a:2, prof-b:1}, got %+v", counts)
 	}
 
 	// Query by memberID returns both profiles (N:M).

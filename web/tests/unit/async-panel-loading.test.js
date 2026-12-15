@@ -9,27 +9,28 @@ import { buildPanelRoutes } from '@/router/index.js';
 import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
-function createDeferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
-const membersDeferred = createDeferred();
-const analyticsDeferred = createDeferred();
-
-vi.mock('@/views/MembersView.vue', async () => {
-  await membersDeferred.promise;
+const { createDeferred, profilesDeferred, analyticsDeferred } = vi.hoisted(() => {
+  const makeDeferred = () => {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  };
   return {
-    __esModule: true,
-    __isTeleport: false,
-    default: { name: 'MembersView', template: '<div data-testid="async-members">Members</div>' },
+    createDeferred: makeDeferred,
+    profilesDeferred: makeDeferred(),
+    analyticsDeferred: makeDeferred(),
   };
 });
+
+vi.mock('@/views/MembersView.vue', () => ({
+  __esModule: true,
+  __isTeleport: false,
+  default: { name: 'MembersView', template: '<div data-testid="sync-members">Users</div>' },
+}));
 
 vi.mock('@/views/ManualNodesView.vue', () => ({
   __esModule: true,
@@ -43,11 +44,14 @@ vi.mock('@/views/SubscriptionGroupsView.vue', () => ({
   default: { name: 'SubscriptionGroupsView', template: '<div data-testid="async-sub-groups">Sub Groups</div>' },
 }));
 
-vi.mock('@/views/MySubscriptionsView.vue', () => ({
-  __esModule: true,
-  __isTeleport: false,
-  default: { name: 'MySubscriptionsView', template: '<div data-testid="async-my-subs">My Subs</div>' },
-}));
+vi.mock('@/views/MySubscriptionsView.vue', async () => {
+  await profilesDeferred.promise;
+  return {
+    __esModule: true,
+    __isTeleport: false,
+    default: { name: 'MySubscriptionsView', template: '<div data-testid="async-my-subs">My Subs</div>' },
+  };
+});
 
 vi.mock('@/components/analytics/DashboardAnalyticsPanel.vue', async () => {
   await analyticsDeferred.promise;
@@ -154,27 +158,27 @@ describe('defineAsyncPanel & async workspace tab loading states', () => {
     expect(wrapper.find('[data-testid="async-panel-error"]').exists()).toBe(true);
   });
 
-  it('SubscriptionHubView renders default profiles tab synchronously and shows loading fallback for pending members tab', async () => {
+  it('SubscriptionHubView renders default users tab synchronously and shows loading fallback for pending profiles tab', async () => {
     const router = await createTestRouter('/panel/subscriptions');
     const wrapper = mountWithPlugins(SubscriptionHubView, { router });
     await flushPromises();
 
-    // Default profiles tab renders synchronously without loading card
-    expect(wrapper.find('[data-testid="async-my-subs"]').exists()).toBe(true);
+    // Default users tab renders synchronously without loading card
+    expect(wrapper.find('[data-testid="sync-members"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
 
-    // Switch to members while MembersView chunk is still pending
-    await wrapper.get('[data-testid="subscription-hub-tab-members"]').trigger('mousedown', { button: 0 });
+    // Switch to profiles while MySubscriptionsView chunk is still pending
+    await wrapper.get('[data-testid="subscription-hub-tab-profiles"]').trigger('mousedown', { button: 0 });
     await wrapper.vm.$nextTick();
 
     expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="async-members"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="async-my-subs"]').exists()).toBe(false);
 
-    membersDeferred.resolve();
+    profilesDeferred.resolve();
     await flushPromises();
 
     expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="async-members"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="async-my-subs"]').exists()).toBe(true);
   });
 
   it('DashboardView shows loading fallback while DashboardAnalyticsPanel chunk is pending and swaps on resolve', async () => {
@@ -204,9 +208,9 @@ describe('defineAsyncPanel & async workspace tab loading states', () => {
 
   it('prefetchRoute prefetches the remembered subscription tab chunk from sessionStorage', async () => {
     vi.resetModules();
-    const membersLoaderSpy = vi.fn(() => ({
+    const profilesLoaderSpy = vi.fn(() => ({
       __esModule: true,
-      default: { name: 'MembersView', template: '<div />' },
+      default: { name: 'MySubscriptionsView', template: '<div />' },
     }));
     const hubLoaderSpy = vi.fn(() => ({
       __esModule: true,
@@ -214,18 +218,18 @@ describe('defineAsyncPanel & async workspace tab loading states', () => {
     }));
 
     vi.doMock('@/views/SubscriptionHubView.vue', hubLoaderSpy);
-    vi.doMock('@/views/MembersView.vue', membersLoaderSpy);
+    vi.doMock('@/views/MySubscriptionsView.vue', profilesLoaderSpy);
 
-    sessionStorage.setItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY, 'members');
+    sessionStorage.setItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY, 'profiles');
     const { prefetchRoute } = await import('@/router/index.js');
     prefetchRoute('/panel/subscriptions');
     await flushPromises();
 
     expect(hubLoaderSpy).toHaveBeenCalledTimes(1);
-    expect(membersLoaderSpy).toHaveBeenCalledTimes(1);
+    expect(profilesLoaderSpy).toHaveBeenCalledTimes(1);
 
     vi.doUnmock('@/views/SubscriptionHubView.vue');
-    vi.doUnmock('@/views/MembersView.vue');
+    vi.doUnmock('@/views/MySubscriptionsView.vue');
     vi.resetModules();
   });
 });
