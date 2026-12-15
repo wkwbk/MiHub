@@ -235,6 +235,8 @@ CREATE TABLE IF NOT EXISTS profile_shares (
     id TEXT PRIMARY KEY,
     profile_id TEXT NOT NULL,
     token TEXT NOT NULL,
+    share_kind TEXT NOT NULL DEFAULT 'temporary',
+    member_id TEXT NOT NULL DEFAULT '',
     remark TEXT NOT NULL DEFAULT '',
     display_name TEXT NOT NULL DEFAULT '',
     enabled INTEGER NOT NULL DEFAULT 1,
@@ -263,6 +265,33 @@ CREATE TABLE IF NOT EXISTS profile_shares (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_profile_shares_token_nocase ON profile_shares(token COLLATE NOCASE);
 CREATE INDEX IF NOT EXISTS idx_profile_shares_profile_id ON profile_shares(profile_id);
+CREATE INDEX IF NOT EXISTS idx_profile_shares_member_id ON profile_shares(member_id);
+CREATE INDEX IF NOT EXISTS idx_profile_shares_profile_kind ON profile_shares(profile_id, share_kind);
+
+CREATE TABLE IF NOT EXISTS profile_members (
+    profile_id TEXT NOT NULL,
+    member_id TEXT NOT NULL,
+    primary_share_id TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, member_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_profile_members_member_id ON profile_members(member_id);
+
+CREATE TABLE IF NOT EXISTS agent_member_traffic_history (
+    member_id TEXT NOT NULL,
+    worker_id TEXT NOT NULL,
+    inbound_id TEXT NOT NULL DEFAULT '',
+    hour TEXT NOT NULL,
+    up INTEGER NOT NULL DEFAULT 0,
+    down INTEGER NOT NULL DEFAULT 0,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (member_id, worker_id, inbound_id, hour)
+);
+
+CREATE INDEX IF NOT EXISTS idx_member_traffic_hour ON agent_member_traffic_history(hour);
+CREATE INDEX IF NOT EXISTS idx_member_traffic_worker_hour ON agent_member_traffic_history(worker_id, hour);
 
 CREATE TABLE IF NOT EXISTS profile_share_ips (
     share_id TEXT NOT NULL,

@@ -274,7 +274,7 @@ func TestUserManagementAllowsFullLifecycleOnDemotedAndNormalUsers(t *testing.T) 
 	}
 	defer srv.Close()
 
-	// Seed an ordinary user + a demoted legacy user to verify full toggle/kick/delete lifecycle.
+	// Seed two ordinary users to verify full toggle/kick/delete lifecycle.
 	u, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
 		Email:  "member@example.com",
 		Enable: boolPtr(true),
@@ -283,13 +283,12 @@ func TestUserManagementAllowsFullLifecycleOnDemotedAndNormalUsers(t *testing.T) 
 		t.Fatalf("CreateMemberUser: %v", err)
 	}
 	srv.mu.Lock()
-	srv.state.Users["usr_owner"] = &protocol.UserSpec{
-		ID:           "usr_owner",
-		Email:        "owner@local",
+	srv.state.Users["usr-life-1"] = &protocol.UserSpec{
+		ID:           "usr-life-1",
+		Email:        "life1@local",
 		UUID:         "11111111-1111-4111-8111-111111111111",
 		Password:     "pass",
-		TelemetryKey: "usr_owner",
-		AuthMode:     protocol.UserAuthModeProfile,
+		TelemetryKey: "usr-life-1",
 		Enable:       true,
 	}
 	_ = srv.saveStateLocked()
@@ -298,41 +297,41 @@ func TestUserManagementAllowsFullLifecycleOnDemotedAndNormalUsers(t *testing.T) 
 	mux := http.NewServeMux()
 	srv.registerPanelHandlers(mux, nil)
 
-	// 1. PUT enable:false -> 200 (no special owner lock)
-	putBody, _ := json.Marshal(map[string]any{"email": "owner@local", "enable": false})
+	// 1. PUT enable:false -> 200
+	putBody, _ := json.Marshal(map[string]any{"email": "life1@local", "enable": false})
 	putRec := httptest.NewRecorder()
-	mux.ServeHTTP(putRec, httptest.NewRequest(http.MethodPut, "/api/v1/users/usr_owner", bytes.NewReader(putBody)))
+	mux.ServeHTTP(putRec, httptest.NewRequest(http.MethodPut, "/api/v1/users/usr-life-1", bytes.NewReader(putBody)))
 	if putRec.Code != http.StatusOK {
-		t.Fatalf("expected 200 updating demoted legacy user via PUT, got %d %s", putRec.Code, putRec.Body.String())
+		t.Fatalf("expected 200 updating user via PUT, got %d %s", putRec.Code, putRec.Body.String())
 	}
 
 	// 2. POST toggle enabled:true -> 200
 	togBody, _ := json.Marshal(map[string]any{"enabled": true})
 	togRec := httptest.NewRecorder()
-	mux.ServeHTTP(togRec, httptest.NewRequest(http.MethodPost, "/api/v1/users/usr_owner/toggle", bytes.NewReader(togBody)))
+	mux.ServeHTTP(togRec, httptest.NewRequest(http.MethodPost, "/api/v1/users/usr-life-1/toggle", bytes.NewReader(togBody)))
 	if togRec.Code != http.StatusOK {
-		t.Fatalf("expected 200 toggling demoted legacy user, got %d %s", togRec.Code, togRec.Body.String())
+		t.Fatalf("expected 200 toggling user, got %d %s", togRec.Code, togRec.Body.String())
 	}
 
 	// 3. POST kick disable:true -> 200
 	kickBody, _ := json.Marshal(map[string]any{"disable": true})
 	kickRec := httptest.NewRecorder()
-	mux.ServeHTTP(kickRec, httptest.NewRequest(http.MethodPost, "/api/v1/users/usr_owner/kick", bytes.NewReader(kickBody)))
+	mux.ServeHTTP(kickRec, httptest.NewRequest(http.MethodPost, "/api/v1/users/usr-life-1/kick", bytes.NewReader(kickBody)))
 	if kickRec.Code != http.StatusOK {
-		t.Fatalf("expected 200 kicking+disabling demoted legacy user, got %d %s", kickRec.Code, kickRec.Body.String())
+		t.Fatalf("expected 200 kicking+disabling user, got %d %s", kickRec.Code, kickRec.Body.String())
 	}
 
 	// 4. POST batch disable -> 200
-	batchBody, _ := json.Marshal(map[string]any{"action": "disable", "ids": []string{u.ID, "usr_owner"}})
+	batchBody, _ := json.Marshal(map[string]any{"action": "disable", "ids": []string{u.ID, "usr-life-1"}})
 	batchRec := httptest.NewRecorder()
 	mux.ServeHTTP(batchRec, httptest.NewRequest(http.MethodPost, "/api/v1/users/batch", bytes.NewReader(batchBody)))
 	if batchRec.Code != http.StatusOK {
 		t.Fatalf("expected 200 batch-disabling users, got %d %s", batchRec.Code, batchRec.Body.String())
 	}
 
-	gotOwner, ok := srv.GetUserSnapshot("usr_owner")
-	if !ok || gotOwner.Enable {
-		t.Fatalf("expected demoted legacy user to be disabled normally, got ok=%v user=%+v", ok, gotOwner)
+	gotUser, ok := srv.GetUserSnapshot("usr-life-1")
+	if !ok || gotUser.Enable {
+		t.Fatalf("expected user to be disabled normally, got ok=%v user=%+v", ok, gotUser)
 	}
 }
 

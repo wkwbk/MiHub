@@ -2,7 +2,6 @@ package agent
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +11,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
-func TestCleanupLegacyOwnerUserAndWorkerInboundTags(t *testing.T) {
+func TestUserTelemetryKeyImmutabilityAndWorkerInboundTags(t *testing.T) {
 	dir := t.TempDir()
 	srv, err := NewMasterServer("test-token", "", dir)
 	if err != nil {
@@ -20,58 +19,10 @@ func TestCleanupLegacyOwnerUserAndWorkerInboundTags(t *testing.T) {
 	}
 	defer srv.Close()
 
-	// 1a. CleanupLegacyOwnerUser deletes residual usr_owner when unused (no bindings, zero traffic).
-	srv.mu.Lock()
-	srv.state.Users["usr_owner"] = &protocol.UserSpec{
-		ID:     "usr_owner",
-		Email:  "owner@local",
-		Enable: true,
-	}
-	_ = srv.saveStateLocked()
-	srv.mu.Unlock()
-
-	cleaned, demoted, err := srv.CleanupLegacyOwnerUser(context.Background(), func(string) bool { return false })
-	if err != nil || !cleaned || demoted {
-		t.Fatalf("expected unused usr_owner cleaned: cleaned=%v demoted=%v err=%v", cleaned, demoted, err)
-	}
-	if _, ok := srv.GetUserSnapshot("usr_owner"); ok {
-		t.Fatalf("unused usr_owner should be deleted")
-	}
-
-	// 1b. CleanupLegacyOwnerUser demotes residual usr_owner to ordinary user when it has bindings or traffic.
-	srv.mu.Lock()
-	srv.state.Users["usr_owner"] = &protocol.UserSpec{
-		ID:     "usr_owner",
-		Email:  "owner@local",
-		Enable: true,
-		Up:     1024,
-	}
-	_ = srv.saveStateLocked()
-	srv.mu.Unlock()
-
-	cleaned, demoted, err = srv.CleanupLegacyOwnerUser(context.Background(), nil)
-	if err != nil || cleaned || !demoted {
-		t.Fatalf("expected used usr_owner demoted: cleaned=%v demoted=%v err=%v", cleaned, demoted, err)
-	}
-	demotedUser, ok := srv.GetUserSnapshot("usr_owner")
-	if !ok || demotedUser.TelemetryKey != "owner@local" {
-		t.Fatalf("expected demoted usr_owner retained with telemetryKey, got ok=%v user=%+v", ok, demotedUser)
-	}
-
 	mux := http.NewServeMux()
 	srv.registerPanelHandlers(mux, nil)
 
-	// 2. Ordinary users (including demoted legacy user) can be deleted normally via single DELETE and batch delete.
-	delDemotedRec := httptest.NewRecorder()
-	mux.ServeHTTP(delDemotedRec, httptest.NewRequest(http.MethodDelete, "/api/v1/users/usr_owner", nil))
-	if delDemotedRec.Code != http.StatusOK {
-		t.Fatalf("expected 200 deleting demoted legacy user, got %d body=%s", delDemotedRec.Code, delDemotedRec.Body.String())
-	}
-	if _, ok := srv.GetUserSnapshot("usr_owner"); ok {
-		t.Fatalf("demoted legacy user should have been deleted")
-	}
-
-	// 3. Create normal user -> immutable TelemetryKey equals ID; renaming Email preserves TelemetryKey.
+	// 1. Create normal user -> immutable TelemetryKey equals ID; renaming Email preserves TelemetryKey.
 	createUserBody, _ := json.Marshal(map[string]any{"email": "bob@example.com", "enable": true})
 	createUserRec := httptest.NewRecorder()
 	mux.ServeHTTP(createUserRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", bytes.NewReader(createUserBody)))

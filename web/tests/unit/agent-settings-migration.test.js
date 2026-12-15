@@ -257,8 +257,8 @@ describe('Agent Hub settings migration into Settings', () => {
     expect(mockShowToast).toHaveBeenCalledWith('已导出 Master Agent 状态备份文件', 'success');
   });
 
-  it('supports local panel export scope checkbox and SQLite hot backup download in SystemSettings', async () => {
-    const exportBackup = vi.fn();
+  it('supports encrypted/plaintext full backup dialog and SQLite hot backup download in SystemSettings', async () => {
+    const exportBackup = vi.fn().mockResolvedValue(true);
     mockDownloadLocalSqliteBackup.mockResolvedValueOnce({
       blob: new Blob(['sqlite-gz']),
       filename: 'mihub-backup-2026-12-03.db.gz',
@@ -274,15 +274,39 @@ describe('Agent Hub settings migration into Settings', () => {
       handleReset: vi.fn(),
     });
 
-    const settingsCheckbox = wrapper.get('[data-testid="local-export-include-settings"]');
+    expect(wrapper.find('[data-testid="local-export-include-settings"]').exists()).toBe(false);
 
     await wrapper.get('[data-testid="export-panel-backup-btn"]').trigger('click');
-    expect(exportBackup).toHaveBeenLastCalledWith({ scope: 'dataOnly' });
-
-    await settingsCheckbox.trigger('click');
     await flushPromises();
+    expect(wrapper.find('[data-testid="backup-export-dialog"]').exists()).toBe(true);
+
+    // Defaults to encrypted format with password + confirmation
+    await wrapper.get('[data-testid="backup-export-password"]').setValue('MyStrongPass!9');
+    await wrapper.get('[data-testid="backup-export-password-confirm"]').setValue('MyStrongPass!9');
+    await wrapper.get('[data-testid="backup-export-confirm-btn"]').trigger('click');
+    await flushPromises();
+
+    expect(exportBackup).toHaveBeenLastCalledWith({
+      scope: 'full',
+      encrypted: true,
+      password: 'MyStrongPass!9',
+      includeAccessLogs: false,
+    });
+
+    // Switching to plaintext reveals Bitwarden security warning
     await wrapper.get('[data-testid="export-panel-backup-btn"]').trigger('click');
-    expect(exportBackup).toHaveBeenLastCalledWith({ scope: 'dataAndSettings' });
+    await flushPromises();
+    await wrapper.get('[data-testid="backup-export-format-plaintext"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="backup-export-plaintext-warning"]').text()).toContain('明文备份包含所有管理员凭据');
+    await wrapper.get('[data-testid="backup-export-confirm-btn"]').trigger('click');
+    await flushPromises();
+
+    expect(exportBackup).toHaveBeenLastCalledWith({
+      scope: 'full',
+      encrypted: false,
+      includeAccessLogs: false,
+    });
 
     await wrapper.get('[data-testid="download-sqlite-backup-btn"]').trigger('click');
     await flushPromises();

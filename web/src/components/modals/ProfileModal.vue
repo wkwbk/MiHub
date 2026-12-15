@@ -16,8 +16,8 @@ import type {
 import { ArrowRight, Boxes, ChevronDown, CloudDownload, Folder, Layers, Loader2, Server } from '@lucide/vue';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
-import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import { countLocalMatchedInbounds, hasAdvancedSelfHostedFilters } from '@/core/domain/self-hosted-source.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
 import type { RecordConflictBannerModel } from '@/stores/useDataStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
@@ -83,7 +83,7 @@ const emit = defineEmits<{
 
 type ProfileModalTab = 'basic' | 'resources' | 'transform' | 'extensions';
 
-type ResourceAccordionKey = 'subscriptions' | 'manualNodes' | 'subProfiles';
+type ResourceAccordionKey = 'selfHosted' | 'subscriptions' | 'manualNodes' | 'subProfiles';
 
 const localProfile = ref<EditableProfile>({});
 const subscriptionSearchTerm = ref('');
@@ -92,6 +92,7 @@ const nodeSearchTerm = ref('');
 const activeModalTab = ref<ProfileModalTab>('basic');
 const modalBodyRef = ref<HTMLElement | null>(null);
 const expandedResourceSections = ref<Record<ResourceAccordionKey, boolean>>({
+  selfHosted: false,
   subscriptions: true,
   manualNodes: false,
   subProfiles: false,
@@ -101,6 +102,7 @@ const activeManualNodeTagFilters = ref<string[]>([]);
 const activeSubProfileTagFilters = ref<string[]>([]);
 const agentWorkers = ref<WorkerInfo[]>([]);
 const agentInbounds = ref<InboundSpec[]>([]);
+const selfHostedPreviewSummary = ref<{ totalInbounds: number; enabled: boolean } | null>(null);
 
 function toggleResourceSection(key: ResourceAccordionKey): void {
   expandedResourceSections.value = {
@@ -109,13 +111,30 @@ function toggleResourceSection(key: ResourceAccordionKey): void {
   };
 }
 
-function handleSelfHostedEnabledToggle(enabled: boolean): void {
-  const current = localProfile.value.selfHostedSource || createDefaultSelfHostedSource();
-  localProfile.value.selfHostedSource = {
-    ...current,
-    enabled,
-  };
-}
+const selfHostedBadgeLabel = computed(() => {
+  const workers = agentWorkers.value || [];
+  if (workers.length === 0) {
+    return t('profileModal.selfHostedNoServers');
+  }
+  const sh = localProfile.value.selfHostedSource;
+  if (sh?.enabled) {
+    if (sh.mode === 'all') {
+      return t('profileModal.selfHostedAllServers', { total: workers.length });
+    }
+    if ((sh.mode === 'manual' && (sh.inboundIds?.length || 0) > 0) || hasAdvancedSelfHostedFilters(sh)) {
+      const matched =
+        selfHostedPreviewSummary.value && selfHostedPreviewSummary.value.enabled
+          ? selfHostedPreviewSummary.value.totalInbounds
+          : countLocalMatchedInbounds(sh, workers, agentInbounds.value || []);
+      return t('profileModal.selfHostedRuleFiltered', { count: matched });
+    }
+    const selectedWorkers = sh.workerIds?.length || 0;
+    if (selectedWorkers > 0) {
+      return t('profileModal.selfHostedSelectedWorkers', { selected: selectedWorkers, total: workers.length });
+    }
+  }
+  return t('profileModal.selfHostedSelectedWorkers', { selected: 0, total: workers.length });
+});
 
 function navigateFromModal(subPath: string, query?: Record<string, string>): void {
   emit('update:show', false);
@@ -125,16 +144,17 @@ function navigateFromModal(subPath: string, query?: Record<string, string>): voi
   }
 }
 
-function normalizeSelfHostedMode(rawMode: unknown): ProfileSelfHostedSourceMode {
+function normalizeSelfHostedMode(rawMode: unknown, rawEnabled?: unknown): ProfileSelfHostedSourceMode {
   if (rawMode === 'selector' || rawMode === 'filter') return 'selector';
   if (rawMode === 'manual') return 'manual';
-  return 'all';
+  if (rawMode === 'all') return 'all';
+  return rawEnabled === true ? 'all' : 'selector';
 }
 
 function createDefaultSelfHostedSource(): ProfileSelfHostedSource {
   return {
     enabled: false,
-    mode: 'all',
+    mode: 'selector',
     regions: [],
     workerTags: [],
     workerIds: [],
@@ -425,6 +445,7 @@ watch(
         newProfile?.selfHostedSource?.enabled || hasSubsSelected || hasNodesSelected || hasSubProfsSelected,
       );
       expandedResourceSections.value = {
+        selfHosted: Boolean(newProfile?.selfHostedSource?.enabled),
         subscriptions: hasSubsSelected || (!hasAnySelected && selectableSubscriptions.value.length > 0),
         manualNodes: hasNodesSelected || (!hasAnySelected && (props.allManualNodes?.length || 0) > 0),
         subProfiles: hasSubProfsSelected,
@@ -495,7 +516,7 @@ watch(
         profileCopy.selfHostedSource = {
           ...createDefaultSelfHostedSource(),
           ...rawSh,
-          mode: normalizeSelfHostedMode(rawSh.mode),
+          mode: normalizeSelfHostedMode(rawSh.mode, rawSh.enabled),
           regions: normalizedRegions,
           includeClientless: rawSh.includeClientless !== false,
         };
@@ -692,7 +713,7 @@ function buildPreparedProfile(): EditableProfile {
 
   if (profileToSave.selfHostedSource && typeof profileToSave.selfHostedSource === 'object') {
     const sh = profileToSave.selfHostedSource as ProfileSelfHostedSource;
-    const normalizedMode = normalizeSelfHostedMode(sh.mode);
+    const normalizedMode = normalizeSelfHostedMode(sh.mode, sh.enabled);
     if (!sh.enabled) {
       profileToSave.selfHostedSource = { enabled: false, mode: normalizedMode };
     } else {
@@ -926,52 +947,44 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
               <span class="text-fg font-medium">{{ resourceSummaryLabel }}</span>
             </div>
 
-            <!-- 1. 自建节点（开关锁定右上角，不折行） -->
+            <!-- 1. 自建节点（统一折叠手风琴卡片，与其余三张卡片交互完全一致） -->
             <div
               class="rounded-md border border-line bg-surface overflow-hidden"
               data-testid="profile-source-card-self-hosted"
             >
-              <div class="flex items-start justify-between gap-3 p-3.5">
-                <div class="flex items-start gap-2.5 min-w-0">
+              <button
+                class="flex w-full items-center justify-between gap-3 p-3.5 text-left hover:bg-hover/40 transition-colors cursor-pointer"
+                data-testid="profile-source-toggle-self-hosted"
+                type="button"
+                @click="toggleResourceSection('selfHosted')"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
                   <div
-                    class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg"
+                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg"
                   >
                     <Server class="h-3.5 w-3.5" />
                   </div>
-                  <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="text-xs font-semibold text-fg">{{ t('profileModal.sourceSelfHostedTitle') }}</span>
-                      <span
-                        :class="
-                          localProfile.selfHostedSource?.enabled
-                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                            : 'border-line bg-inset text-fg-subtle'
-                        "
-                        class="px-1.5 py-0.5 rounded border text-[10px] font-medium"
-                      >
-                        {{ localProfile.selfHostedSource?.enabled ? t('common.enabled') : t('common.disabled') }}
-                      </span>
-                    </div>
-                    <p class="mt-0.5 text-[11px] text-fg-muted leading-relaxed">
-                      {{ t('profileModal.sourceSelfHostedDesc') }}
-                    </p>
-                  </div>
+                  <span class="text-xs font-semibold text-fg shrink-0">{{ t('profileModal.sourceSelfHostedTitle') }}</span>
+                  <span
+                    class="px-1.5 py-0.5 rounded border border-line bg-inset font-mono text-[11px] text-fg-muted truncate"
+                    data-testid="profile-source-self-hosted-badge"
+                  >
+                    {{ selfHostedBadgeLabel }}
+                  </span>
                 </div>
-                <Switch
-                  :aria-label="t('profileModal.sourceSelfHostedTitle')"
-                  :model-value="Boolean(localProfile.selfHostedSource?.enabled)"
-                  class="shrink-0 mt-0.5"
-                  data-testid="self-hosted-source-enable-switch"
-                  @update:model-value="handleSelfHostedEnabledToggle(Boolean($event))"
+                <ChevronDown
+                  :class="expandedResourceSections.selfHosted ? 'rotate-180' : ''"
+                  class="h-4 w-4 text-fg-muted transition-transform shrink-0"
                 />
-              </div>
-              <div v-if="localProfile.selfHostedSource?.enabled" class="border-t border-line p-3.5 bg-inset/15">
+              </button>
+              <div v-show="expandedResourceSections.selfHosted" class="border-t border-line p-3.5 bg-inset/15">
                 <SelfHostedSourceSelector
                   :headless="true"
                   :inbounds="agentInbounds"
                   :model-value="localProfile.selfHostedSource"
                   :workers="agentWorkers"
                   @go-hosts="navigateFromModal('/hosts')"
+                  @preview-summary="selfHostedPreviewSummary = $event"
                   @update:model-value="localProfile.selfHostedSource = $event"
                 />
               </div>

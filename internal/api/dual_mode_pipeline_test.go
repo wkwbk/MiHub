@@ -91,45 +91,19 @@ func registerLiveTestWorker(t *testing.T, base, wkID, name, region, publicHost s
 	return func() { _ = wsConn.CloseNow() }
 }
 
-func TestLegacyBoundMemberIDReadOnlyProtection(t *testing.T) {
-	inst, dataRepo := startTestMasterWithRepo(t)
+func TestDualModeSelfHostedSourceCreatePatchValidation(t *testing.T) {
+	inst, _ := startTestMasterWithRepo(t)
 	base := inst.BaseURL()
 
-	// 1. External POST cannot forge legacyBoundMemberId.
-	code, createRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
-		"name":                "Normal Profile",
-		"legacyBoundMemberId": "usr-forged",
+	code, badRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
+		"name": "Bad Profile",
+		"selfHostedSource": map[string]any{
+			"enabled": true,
+			"mode":    "invalid-mode",
+		},
 	})
-	if code != http.StatusCreated {
-		t.Fatalf("create profile failed: %d %+v", code, createRes)
-	}
-	prof := createRes["data"].(map[string]any)
-	pid := prof["id"].(string)
-	if _, forged := prof["legacyBoundMemberId"]; forged {
-		t.Fatalf("external POST must NOT allow forging legacyBoundMemberId, got %+v", prof)
-	}
-
-	// 2. System-written legacyBoundMemberId must survive normal PATCH updates and resist overwrite.
-	ctx := context.Background()
-	stored, found, err := dataRepo.GetProfileByID(ctx, pid)
-	if err != nil || !found {
-		t.Fatalf("GetProfileByID: %v %v", found, err)
-	}
-	stored["legacyBoundMemberId"] = "usr-migrated-alice"
-	if err := dataRepo.PutProfile(ctx, stored); err != nil {
-		t.Fatalf("PutProfile: %v", err)
-	}
-
-	code, patchRes := doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+pid, map[string]any{
-		"name":                "Renamed Profile",
-		"legacyBoundMemberId": "usr-hijack",
-	})
-	if code != http.StatusOK {
-		t.Fatalf("patch profile failed: %d %+v", code, patchRes)
-	}
-	patched := patchRes["data"].(map[string]any)
-	if patched["legacyBoundMemberId"] != "usr-migrated-alice" {
-		t.Fatalf("legacyBoundMemberId must be preserved read-only across PATCH, got %+v", patched["legacyBoundMemberId"])
+	if code != http.StatusBadRequest || badRes["success"] != false {
+		t.Fatalf("expected 400 for invalid selfHostedSource.mode, got %d %+v", code, badRes)
 	}
 }
 

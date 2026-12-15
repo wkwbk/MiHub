@@ -196,11 +196,13 @@ describe('UX Overhaul components & IA verification', () => {
     expect(wrapper.find('[data-testid="profile-source-goto-airports"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="profile-source-goto-nodes"]').exists()).toBe(true);
 
-    // Enable switch on self-hosted card expands selector cleanly
+    // Self-hosted card uses unified accordion without outer toggle switch
     expect(wrapper.find('[data-testid="self-hosted-zero-workers-callout"]').exists()).toBe(false);
-    await wrapper.get('[data-testid="self-hosted-source-enable-switch"]').trigger('click');
+    expect(wrapper.find('[data-testid="self-hosted-source-enable-switch"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('暂无服务器');
+    await wrapper.get('[data-testid="profile-source-toggle-self-hosted"]').trigger('click');
     await flushPromises();
-    expect(wrapper.find('[data-testid="self-hosted-source-enable-switch"]').attributes('aria-checked')).toBe('true');
+    expect(wrapper.find('[data-testid="self-hosted-no-workers-hint"]').isVisible()).toBe(true);
   });
 
   it('NodeSourcesView renders airports/nodes tabs cleanly without top self-hosted banner and normalizes legacy ?tab=sources', async () => {
@@ -357,7 +359,6 @@ describe('UX Overhaul components & IA verification', () => {
               shareEnabled: true,
             },
           ],
-          needsProfileAssignment: false,
         },
       ],
     });

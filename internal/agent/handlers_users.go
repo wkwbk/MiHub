@@ -16,7 +16,6 @@ import (
 func normalizeUserSpec(
 	req protocol.UpsertUserRequest,
 	existing *protocol.UserSpec,
-	validInbounds map[string]*protocol.InboundSpec,
 	allUsers map[string]*protocol.UserSpec,
 ) (*protocol.UserSpec, error) {
 	email := strings.TrimSpace(req.Email)
@@ -101,129 +100,48 @@ func normalizeUserSpec(
 		enable = existing.Enable
 	}
 
-	seen := make(map[string]bool)
-	inboundIDs := make([]string, 0, len(req.InboundIDs))
-	for _, rawID := range req.InboundIDs {
-		ibID := strings.TrimSpace(rawID)
-		if ibID == "" || seen[ibID] {
-			continue
-		}
-		ib := validInbounds[ibID]
-		if ib == nil || isInternalRelayInbound(ib) {
-			continue
-		}
-		seen[ibID] = true
-		inboundIDs = append(inboundIDs, ibID)
-	}
-
-	inboundScope := strings.ToLower(strings.TrimSpace(req.InboundScope))
-	switch inboundScope {
-	case "", "manual":
-		inboundScope = "manual"
-	case "all", "workers", "protocols":
-	default:
-		return nil, fmt.Errorf("invalid inboundScope %q (use manual, all, workers, protocols)", req.InboundScope)
-	}
-
-	seenW := make(map[string]bool)
-	allowedWorkers := make([]string, 0, len(req.AllowedWorkerIDs))
-	for _, raw := range req.AllowedWorkerIDs {
-		id := strings.TrimSpace(raw)
-		if id != "" && !seenW[id] {
-			seenW[id] = true
-			allowedWorkers = append(allowedWorkers, id)
-		}
-	}
-
-	seenP := make(map[string]bool)
-	allowedProtos := make([]string, 0, len(req.AllowedProtocols))
-	for _, raw := range req.AllowedProtocols {
-		p := strings.ToLower(strings.TrimSpace(raw))
-		if p != "" && !seenP[p] {
-			seenP[p] = true
-			allowedProtos = append(allowedProtos, p)
-		}
-	}
-
 	var up, down, lastResetAt int64
 	var quotaDisabled bool
-	var telemetryKey, authMode string
+	var telemetryKey string
 	if existing != nil {
 		up = existing.Up
 		down = existing.Down
 		lastResetAt = existing.LastResetAt
 		telemetryKey = strings.TrimSpace(existing.TelemetryKey)
 		if telemetryKey == "" {
-			// Preserve original email as immutable telemetry key for legacy users to prevent in-flight traffic drift.
 			telemetryKey = strings.TrimSpace(existing.Email)
 		}
-		authMode = strings.TrimSpace(existing.AuthMode)
 		if !enable {
 			quotaDisabled = existing.QuotaDisabled
 		}
 	} else {
 		telemetryKey = id
 	}
-	if reqAuth := strings.ToLower(strings.TrimSpace(req.AuthMode)); reqAuth != "" {
-		switch reqAuth {
-		case protocol.UserAuthModeProfile, protocol.UserAuthModeDirect:
-			authMode = reqAuth
-		default:
-			return nil, fmt.Errorf("invalid authMode %q (use profile or direct)", req.AuthMode)
-		}
-	}
 	if req.ResetDay > 0 && lastResetAt == 0 {
 		lastResetAt = time.Now().UnixMilli()
 	}
 
 	return &protocol.UserSpec{
-		ID:               id,
-		TelemetryKey:     telemetryKey,
-		Email:            email,
-		Note:             strings.TrimSpace(req.Note),
-		UUID:             uuidVal,
-		Password:         passVal,
-		Flow:             strings.TrimSpace(req.Flow),
-		Enable:           enable,
-		ExpiryTime:       req.ExpiryTime,
-		TotalGB:          req.TotalGB,
-		ResetDay:         req.ResetDay,
-		LastResetAt:      lastResetAt,
-		QuotaDisabled:    quotaDisabled,
-		MaxOnlineIPs:     maxOnlineIPs,
-		MaxIPAction:      maxIPAction,
-		Up:               up,
-		Down:             down,
-		AuthMode:         authMode,
-		InboundScope:     inboundScope,
-		AllowedWorkerIDs: allowedWorkers,
-		AllowedProtocols: allowedProtos,
-		InboundIDs:       inboundIDs,
-		CreatedAt:        createdAt,
-		UpdatedAt:        time.Now().UTC().Format(time.RFC3339),
+		ID:            id,
+		TelemetryKey:  telemetryKey,
+		Email:         email,
+		Note:          strings.TrimSpace(req.Note),
+		UUID:          uuidVal,
+		Password:      passVal,
+		Flow:          strings.TrimSpace(req.Flow),
+		Enable:        enable,
+		ExpiryTime:    req.ExpiryTime,
+		TotalGB:       req.TotalGB,
+		ResetDay:      req.ResetDay,
+		LastResetAt:   lastResetAt,
+		QuotaDisabled: quotaDisabled,
+		MaxOnlineIPs:  maxOnlineIPs,
+		MaxIPAction:   maxIPAction,
+		Up:            up,
+		Down:          down,
+		CreatedAt:     createdAt,
+		UpdatedAt:     time.Now().UTC().Format(time.RFC3339),
 	}, nil
-}
-
-func (s *MasterServer) pruneInboundsFromUsersLocked(deletedIDs []string) {
-	if len(deletedIDs) == 0 || len(s.state.Users) == 0 {
-		return
-	}
-	delSet := make(map[string]bool, len(deletedIDs))
-	for _, id := range deletedIDs {
-		delSet[id] = true
-	}
-	for _, u := range s.state.Users {
-		if u == nil || len(u.InboundIDs) == 0 {
-			continue
-		}
-		filtered := make([]string, 0, len(u.InboundIDs))
-		for _, id := range u.InboundIDs {
-			if !delSet[id] {
-				filtered = append(filtered, id)
-			}
-		}
-		u.InboundIDs = filtered
-	}
 }
 
 func (s *MasterServer) affectedWorkersForInboundsLocked(lists ...[]string) map[string]struct{} {
@@ -294,7 +212,7 @@ func (s *MasterServer) handleUsers(w http.ResponseWriter, r *http.Request) {
 		if s.state.Users == nil {
 			s.state.Users = make(map[string]*protocol.UserSpec)
 		}
-		u, err := normalizeUserSpec(req, nil, s.state.Inbounds, s.state.Users)
+		u, err := normalizeUserSpec(req, nil, s.state.Users)
 		if err != nil {
 			s.mu.Unlock()
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -313,7 +231,7 @@ func (s *MasterServer) handleUsers(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Unlock()
 
-		logging.L(r.Context(), "api").InfoContext(r.Context(), "user created", "op", "user.create", "user_id", hydrated.ID, "email", hydrated.Email, "scope", hydrated.InboundScope, "inbound_count", len(effectiveIDs))
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "user created", "op", "user.create", "user_id", hydrated.ID, "email", hydrated.Email, "inbound_count", len(effectiveIDs))
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"success":          true,
 			"user":             hydrated,
@@ -378,7 +296,7 @@ func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		oldInbounds := s.userAuthorizedInboundIDsLocked(existing)
-		updated, err := normalizeUserSpec(req, existing, s.state.Inbounds, s.state.Users)
+		updated, err := normalizeUserSpec(req, existing, s.state.Users)
 		if err != nil {
 			s.mu.Unlock()
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -397,7 +315,7 @@ func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Reques
 		}
 		s.mu.Unlock()
 
-		logging.L(r.Context(), "api").InfoContext(r.Context(), "user updated", "op", "user.update", "user_id", hydrated.ID, "email", hydrated.Email, "scope", hydrated.InboundScope, "inbound_count", len(newInbounds))
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "user updated", "op", "user.update", "user_id", hydrated.ID, "email", hydrated.Email, "inbound_count", len(newInbounds))
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":          true,
 			"user":             hydrated,

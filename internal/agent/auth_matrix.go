@@ -68,7 +68,7 @@ func (s *MasterServer) profileBindingMatchesInboundLocked(rootB protocol.Profile
 }
 
 // authorizedUserIDsForInboundLocked computes the deduplicated set of authorized user IDs for ib
-// from active ProfileAuthBindings (with recursive SubProfileIDs expansion) plus legacy AuthMode=="direct" users.
+// from active ProfileAuthBindings (with recursive SubProfileIDs expansion).
 func (s *MasterServer) authorizedUserIDsForInboundLocked(ib *protocol.InboundSpec, nowMs int64) map[string]struct{} {
 	if ib == nil || isInternalRelayInbound(ib) || xraycfg.IsClientlessProtocol(ib.Protocol) {
 		return nil
@@ -94,28 +94,12 @@ func (s *MasterServer) authorizedUserIDsForInboundLocked(ib *protocol.InboundSpe
 		}
 	}
 
-	// 2. Direct/legacy authorization fallback (preserves unbound legacy users without disruption).
-	for _, u := range s.state.Users {
-		if u == nil {
-			continue
-		}
-		if u.EffectiveAuthMode() != protocol.UserAuthModeDirect {
-			continue
-		}
-		if userMatchesInbound(u, ib) {
-			result[u.ID] = struct{}{}
-		}
-	}
-
 	return result
 }
 
 func (s *MasterServer) userAuthorizedForInboundLocked(u *protocol.UserSpec, ib *protocol.InboundSpec, nowMs int64) bool {
 	if u == nil || ib == nil || isInternalRelayInbound(ib) || xraycfg.IsClientlessProtocol(ib.Protocol) {
 		return false
-	}
-	if u.EffectiveAuthMode() == protocol.UserAuthModeDirect && userMatchesInbound(u, ib) {
-		return true
 	}
 	wk := s.state.Workers[ib.WorkerID]
 	if wk == nil || len(s.profileBindings) == 0 {
@@ -417,15 +401,13 @@ func (s *MasterServer) KickMemberOnOnlineWorkers(memberID string, workerIDs []st
 	return kicked
 }
 
-// CreateMemberUser creates a new proxy member (AuthMode="profile", immutable TelemetryKey=ID) and persists it.
+// CreateMemberUser creates a new proxy member (immutable TelemetryKey=ID) and persists it.
 func (s *MasterServer) CreateMemberUser(ctx context.Context, req protocol.UpsertUserRequest) (protocol.UserSpec, error) {
-	req.AuthMode = protocol.UserAuthModeProfile
-
 	s.mu.Lock()
 	if s.state.Users == nil {
 		s.state.Users = make(map[string]*protocol.UserSpec)
 	}
-	u, err := normalizeUserSpec(req, nil, s.state.Inbounds, s.state.Users)
+	u, err := normalizeUserSpec(req, nil, s.state.Users)
 	if err != nil {
 		s.mu.Unlock()
 		return protocol.UserSpec{}, err
@@ -458,13 +440,7 @@ func (s *MasterServer) UpdateMemberUser(ctx context.Context, memberID string, re
 	if strings.TrimSpace(req.Email) == "" {
 		req.Email = existing.Email
 	}
-	if strings.TrimSpace(req.InboundScope) == "" {
-		req.InboundScope = existing.InboundScope
-		req.AllowedWorkerIDs = existing.AllowedWorkerIDs
-		req.AllowedProtocols = existing.AllowedProtocols
-		req.InboundIDs = existing.InboundIDs
-	}
-	updated, err := normalizeUserSpec(req, existing, s.state.Inbounds, s.state.Users)
+	updated, err := normalizeUserSpec(req, existing, s.state.Users)
 	if err != nil {
 		s.mu.Unlock()
 		return protocol.UserSpec{}, true, err

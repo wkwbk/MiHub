@@ -336,3 +336,55 @@ func (r *DataRepo) QueryMemberTrafficHistory(ctx context.Context, memberID, sinc
 	}
 	return out, nil
 }
+
+// ListAllMemberTrafficHistory exports all hourly member traffic buckets ordered deterministically.
+func (r *DataRepo) ListAllMemberTrafficHistory(ctx context.Context) ([]MemberTrafficRecord, error) {
+	rows, err := r.db.Reader.QueryContext(
+		ctx,
+		`SELECT member_id, worker_id, inbound_id, hour, up, down
+		 FROM agent_member_traffic_history
+		 ORDER BY member_id ASC, hour ASC, worker_id ASC, inbound_id ASC`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]MemberTrafficRecord, 0)
+	for rows.Next() {
+		var rec MemberTrafficRecord
+		if err := rows.Scan(&rec.MemberID, &rec.WorkerID, &rec.InboundID, &rec.Hour, &rec.Up, &rec.Down); err != nil {
+			return nil, err
+		}
+		out = append(out, rec)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ReplaceAllMemberTrafficHistoryInTx clears and replaces all agent_member_traffic_history rows in a transaction.
+func (r *DataRepo) ReplaceAllMemberTrafficHistoryInTx(txCtx context.Context, tx *sql.Tx, records []MemberTrafficRecord) error {
+	if _, err := tx.ExecContext(txCtx, `DELETE FROM agent_member_traffic_history`); err != nil {
+		return err
+	}
+	for _, rec := range records {
+		mid := strings.TrimSpace(rec.MemberID)
+		wid := strings.TrimSpace(rec.WorkerID)
+		ibID := strings.TrimSpace(rec.InboundID)
+		hr := strings.TrimSpace(rec.Hour)
+		if mid == "" || wid == "" || hr == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO agent_member_traffic_history (member_id, worker_id, inbound_id, hour, up, down, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+			mid, wid, ibID, hr, rec.Up, rec.Down,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}

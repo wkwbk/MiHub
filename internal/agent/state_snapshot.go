@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -13,10 +15,18 @@ import (
 	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/logging"
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
-func (s *MasterServer) buildRedactedExportSnapshotLocked() persistedState {
-	snapshot := s.state
+type certFileBackup struct {
+	FullchainPEM string `json:"fullchainPem"`
+	PrivkeyPEM   string `json:"privkeyPem"`
+}
+
+func (s *MasterServer) ensureNonNilStateMapsLocked(snapshot persistedState) persistedState {
+	if snapshot.Workers == nil {
+		snapshot.Workers = make(map[string]*protocol.WorkerInfo)
+	}
 	if snapshot.Inbounds == nil {
 		snapshot.Inbounds = make(map[string]*protocol.InboundSpec)
 	}
@@ -53,6 +63,11 @@ func (s *MasterServer) buildRedactedExportSnapshotLocked() persistedState {
 	if snapshot.ManagedCerts == nil {
 		snapshot.ManagedCerts = make(map[string]*managedCertRecord)
 	}
+	return snapshot
+}
+
+func (s *MasterServer) buildRedactedExportSnapshotLocked() persistedState {
+	snapshot := s.ensureNonNilStateMapsLocked(s.state)
 
 	// Clone and redact workers without mutating live in-memory state.
 	redactedWorkers := make(map[string]*protocol.WorkerInfo, len(s.state.Workers))
@@ -81,6 +96,23 @@ func (s *MasterServer) buildRedactedExportSnapshotLocked() persistedState {
 	return snapshot
 }
 
+func (s *MasterServer) buildFullExportSnapshotLocked() persistedState {
+	snapshot := s.ensureNonNilStateMapsLocked(s.state)
+	fullWorkers := make(map[string]*protocol.WorkerInfo, len(s.state.Workers))
+	for id, wk := range s.state.Workers {
+		if wk == nil {
+			continue
+		}
+		cp := *wk
+		cp.HasToken = false
+		cp.WSConnected = false
+		cp.DialLastError = ""
+		fullWorkers[id] = &cp
+	}
+	snapshot.Workers = fullWorkers
+	return snapshot
+}
+
 func (s *MasterServer) exportStateSnapshotBytes() ([]byte, error) {
 	s.mu.RLock()
 	snapshot := s.buildRedactedExportSnapshotLocked()
@@ -95,9 +127,46 @@ func (s *MasterServer) exportStateSnapshotBytes() ([]byte, error) {
 	return raw, err
 }
 
-// ExportStateSnapshot returns the full redacted Master Agent state snapshot for backup export.
+func (s *MasterServer) exportFullStateSnapshotBytes() ([]byte, error) {
+	s.mu.RLock()
+	snapshot := s.buildFullExportSnapshotLocked()
+	pendingSyncs := s.buildPendingCertSyncSnapshotLocked()
+	cs := s.certStore
+	out := map[string]any{
+		"success":    true,
+		"version":    GetMasterVersion(),
+		"exportedAt": time.Now().UTC().Format(time.RFC3339),
+		"state":      snapshot,
+	}
+	if len(pendingSyncs) > 0 {
+		out["pendingCertSyncs"] = pendingSyncs
+	}
+	if cs != nil {
+		certFiles := make(map[string]certFileBackup)
+		for _, ci := range cs.ListCerts() {
+			certPEM, keyPEM, err := cs.ReadCertPEM(ci.Domain)
+			if err == nil && len(certPEM) > 0 && len(keyPEM) > 0 {
+				certFiles[ci.Domain] = certFileBackup{
+					FullchainPEM: string(certPEM),
+					PrivkeyPEM:   string(keyPEM),
+				}
+			}
+		}
+		if len(certFiles) > 0 {
+			out["certFiles"] = certFiles
+		}
+		if acctRaw, err := os.ReadFile(filepath.Join(cs.CertsDir, "_acme_account.pem")); err == nil && len(acctRaw) > 0 {
+			out["acmeAccountPem"] = string(acctRaw)
+		}
+	}
+	raw, err := json.Marshal(out)
+	s.mu.RUnlock()
+	return raw, err
+}
+
+// ExportStateSnapshot returns the full unredacted Master Agent state snapshot (including tokens, DNS keys, and TLS PEMs) for full backup export.
 func (s *MasterServer) ExportStateSnapshot() (map[string]any, error) {
-	rawOut, err := s.exportStateSnapshotBytes()
+	rawOut, err := s.exportFullStateSnapshotBytes()
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +188,10 @@ func (s *MasterServer) ImportStateSnapshot(raw any) (map[string]int, error) {
 
 func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, error) {
 	var payload struct {
-		State *persistedState `json:"state"`
+		State            *persistedState           `json:"state"`
+		PendingCertSyncs map[string][]string       `json:"pendingCertSyncs"`
+		CertFiles        map[string]certFileBackup `json:"certFiles"`
+		AcmeAccountPEM   string                    `json:"acmeAccountPem"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return nil, err
@@ -303,6 +375,16 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 			delete(s.pendingCertSyncDomains, wid)
 		}
 	}
+	if len(payload.PendingCertSyncs) > 0 {
+		restoredPending := make(map[string][]string, len(payload.PendingCertSyncs))
+		for wid, domains := range payload.PendingCertSyncs {
+			if _, exists := s.state.Workers[wid]; !exists || len(domains) == 0 {
+				continue
+			}
+			restoredPending[wid] = append([]string(nil), domains...)
+		}
+		s.pendingCertSyncDomains = restoredPending
+	}
 	for wid := range s.workerOnlineUsers {
 		if _, exists := s.state.Workers[wid]; !exists {
 			delete(s.workerOnlineUsers, wid)
@@ -343,15 +425,34 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 			delete(s.ipLimitStrikes, uid)
 		}
 	}
+	cs := s.certStore
 	s.markDirtyTablesLocked(tableAll)
 	if err := s.saveStateLocked(); err != nil {
 		s.mu.Unlock()
 		return nil, err
 	}
+	for id := range bumpedWorkers {
+		s.signalWorkerSessionLocked(id)
+	}
 	workersCount := len(s.state.Workers)
 	inboundsCount := len(s.state.Inbounds)
 	usersCount := len(s.state.Users)
 	s.mu.Unlock()
+
+	if cs != nil {
+		if strings.TrimSpace(payload.AcmeAccountPEM) != "" {
+			if mkErr := os.MkdirAll(cs.CertsDir, 0o755); mkErr == nil {
+				_ = releaseutil.AtomicWriteFile(filepath.Join(cs.CertsDir, "_acme_account.pem"), []byte(payload.AcmeAccountPEM), 0o600)
+			}
+		}
+		for dom, pair := range payload.CertFiles {
+			if strings.TrimSpace(pair.FullchainPEM) == "" || strings.TrimSpace(pair.PrivkeyPEM) == "" {
+				continue
+			}
+			_, _ = cs.InstallCertPEM(dom, []byte(pair.FullchainPEM), []byte(pair.PrivkeyPEM))
+		}
+		cs.InvalidateCache()
+	}
 
 	for _, cancel := range staleDialCancels {
 		cancel()

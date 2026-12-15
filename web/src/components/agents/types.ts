@@ -580,14 +580,11 @@ export interface UserInboundLink {
   shareLink?: string;
 }
 
-export type UserInboundScope = 'manual' | 'all' | 'workers' | 'protocols';
-
 export interface UserSpec {
   id: string;
   email: string;
   note?: string;
   telemetryKey?: string;
-  authMode?: 'profile' | 'direct' | string;
   uuid?: string;
   password?: string;
   flow?: string;
@@ -604,10 +601,6 @@ export interface UserSpec {
   onlineIps?: string[];
   up?: number;
   down?: number;
-  inboundScope?: UserInboundScope;
-  allowedWorkerIds?: string[];
-  allowedProtocols?: string[];
-  inboundIds: string[];
   links?: UserInboundLink[];
   createdAt: string;
   updatedAt?: string;

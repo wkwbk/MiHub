@@ -254,7 +254,20 @@ func (s *MasterServer) WorkerToken() string {
 	if s == nil {
 		return ""
 	}
-	return s.workerToken
+	s.mu.RLock()
+	tok := s.workerToken
+	s.mu.RUnlock()
+	return tok
+}
+
+// SetGlobalWorkerToken updates the active global Worker authentication Bearer token in memory.
+func (s *MasterServer) SetGlobalWorkerToken(token string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.workerToken = strings.TrimSpace(token)
+	s.mu.Unlock()
 }
 
 // SetOutboundPolicy configures outbound HTTP policy on MasterServer and its alert notifier.
@@ -395,12 +408,7 @@ func (s *MasterServer) ListManagedCertsForPanelTLS() []ManagedCertPanelTLSEntry 
 
 func cloneUserSpecSnapshot(u *protocol.UserSpec) protocol.UserSpec {
 	cp := *u
-	cp.InboundIDs = append([]string(nil), u.InboundIDs...)
-	cp.AllowedWorkerIDs = append([]string(nil), u.AllowedWorkerIDs...)
-	cp.AllowedProtocols = append([]string(nil), u.AllowedProtocols...)
-	if strings.TrimSpace(cp.InboundScope) == "" {
-		cp.InboundScope = "manual"
-	}
+	cp.Links = append([]protocol.UserInboundLink(nil), u.Links...)
 	return cp
 }
 
@@ -549,37 +557,6 @@ func userToClientSpec(u *protocol.UserSpec, ib *protocol.InboundSpec) protocol.C
 	}
 }
 
-func userMatchesInbound(u *protocol.UserSpec, ib *protocol.InboundSpec) bool {
-	if u == nil || ib == nil || isInternalRelayInbound(ib) || xraycfg.IsClientlessProtocol(ib.Protocol) {
-		return false
-	}
-	switch strings.ToLower(strings.TrimSpace(u.InboundScope)) {
-	case "all":
-		return true
-	case "workers":
-		for _, wkID := range u.AllowedWorkerIDs {
-			if wkID == ib.WorkerID {
-				return true
-			}
-		}
-		return false
-	case "protocols":
-		for _, p := range u.AllowedProtocols {
-			if strings.EqualFold(strings.TrimSpace(p), ib.Protocol) {
-				return true
-			}
-		}
-		return false
-	default:
-		for _, id := range u.InboundIDs {
-			if id == ib.ID {
-				return true
-			}
-		}
-		return false
-	}
-}
-
 func (s *MasterServer) userHasActiveInboundOnWorkerLocked(u *protocol.UserSpec, workerID string) bool {
 	if u == nil || workerID == "" {
 		return false
@@ -651,12 +628,6 @@ func (s *MasterServer) isWorkerOnlineLocked(workerID string, _ *protocol.WorkerI
 
 func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) protocol.UserSpec {
 	cp := *u
-	cp.InboundIDs = append([]string(nil), u.InboundIDs...)
-	cp.AllowedWorkerIDs = append([]string(nil), u.AllowedWorkerIDs...)
-	cp.AllowedProtocols = append([]string(nil), u.AllowedProtocols...)
-	if strings.TrimSpace(cp.InboundScope) == "" {
-		cp.InboundScope = "manual"
-	}
 	cp.Online = false
 	cp.OnlineWorkers = nil
 	cp.OnlineIPs = nil
@@ -935,131 +906,4 @@ func (s *MasterServer) compileWorkerRoutingRulesWithSourceLocked(
 		}
 	}
 	return out
-}
-
-// DualModeUserMigrationResult summarizes changes applied to MasterServer users during dual-mode migration.
-type DualModeUserMigrationResult struct {
-	LegacyOwnerCleaned  bool
-	LegacyOwnerDemoted  bool
-	TelemetryBackfilled int
-	ProfileBoundCount   int
-	DirectPreserved     int
-}
-
-func isResidualLegacyOwnerID(id string) bool {
-	return strings.EqualFold(strings.TrimSpace(id), "usr_owner")
-}
-
-// CleanupLegacyOwnerUser runs once on already-migrated databases at startup to remove unused legacy
-// owner rows or demote bound/traffic-bearing owner rows into ordinary editable/deletable users.
-func (s *MasterServer) CleanupLegacyOwnerUser(ctx context.Context, hasBindingsOrHistory func(userID string) bool) (cleaned bool, demoted bool, err error) {
-	s.mu.Lock()
-	var targetID string
-	var target *protocol.UserSpec
-	for id, u := range s.state.Users {
-		if u != nil && (isResidualLegacyOwnerID(id) || isResidualLegacyOwnerID(u.ID)) {
-			targetID = id
-			target = u
-			break
-		}
-	}
-	if target == nil {
-		s.mu.Unlock()
-		return false, false, nil
-	}
-
-	hasUsage := target.Up > 0 || target.Down > 0
-	if !hasUsage && hasBindingsOrHistory != nil {
-		hasUsage = hasBindingsOrHistory(target.ID)
-	}
-	if !hasUsage {
-		delete(s.state.Users, targetID)
-		delete(s.ipLimitStrikes, targetID)
-		cleaned = true
-	} else {
-		if strings.TrimSpace(target.TelemetryKey) == "" {
-			if e := strings.TrimSpace(target.Email); e != "" {
-				target.TelemetryKey = e
-			} else {
-				target.TelemetryKey = target.ID
-			}
-		}
-		target.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-		demoted = true
-	}
-
-	s.markDirtyTablesLocked(tableUsers)
-	if saveErr := s.saveStateWithContextLocked(ctx); saveErr != nil {
-		s.mu.Unlock()
-		return false, false, saveErr
-	}
-	s.mu.Unlock()
-	return cleaned, demoted, nil
-}
-
-// ApplyDualModeUserMigration removes unused legacy owner identities or demotes used ones to ordinary users,
-// backfills immutable TelemetryKey for legacy users, sets AuthMode="profile" for profileBoundUserIDs and
-// AuthMode="direct" for unbound legacy users, and persists state.
-func (s *MasterServer) ApplyDualModeUserMigration(ctx context.Context, profileBoundUserIDs map[string]struct{}) (DualModeUserMigrationResult, error) {
-	var res DualModeUserMigrationResult
-	s.mu.Lock()
-	dirty := false
-	nowISO := time.Now().UTC().Format(time.RFC3339)
-
-	for mapKey, u := range s.state.Users {
-		if u == nil {
-			continue
-		}
-		_, bound := profileBoundUserIDs[u.ID]
-		if isResidualLegacyOwnerID(u.ID) || isResidualLegacyOwnerID(mapKey) {
-			if !bound && u.Up == 0 && u.Down == 0 {
-				delete(s.state.Users, mapKey)
-				delete(s.ipLimitStrikes, mapKey)
-				res.LegacyOwnerCleaned = true
-				dirty = true
-				continue
-			}
-			// Demote residual legacy owner with bindings or traffic into an ordinary user (serializing drops isOwner).
-			res.LegacyOwnerDemoted = true
-			dirty = true
-		}
-
-		userChanged := false
-		if strings.TrimSpace(u.TelemetryKey) == "" {
-			key := strings.TrimSpace(u.Email)
-			if key == "" {
-				key = u.ID
-			}
-			u.TelemetryKey = key
-			res.TelemetryBackfilled++
-			userChanged = true
-		}
-		if bound {
-			if u.AuthMode != protocol.UserAuthModeProfile {
-				u.AuthMode = protocol.UserAuthModeProfile
-				userChanged = true
-			}
-			res.ProfileBoundCount++
-		} else {
-			if u.AuthMode != protocol.UserAuthModeDirect {
-				u.AuthMode = protocol.UserAuthModeDirect
-				userChanged = true
-			}
-			res.DirectPreserved++
-		}
-		if userChanged || isResidualLegacyOwnerID(u.ID) {
-			u.UpdatedAt = nowISO
-			dirty = true
-		}
-	}
-
-	if dirty {
-		s.markDirtyTablesLocked(tableUsers)
-		if err := s.saveStateWithContextLocked(ctx); err != nil {
-			s.mu.Unlock()
-			return res, err
-		}
-	}
-	s.mu.Unlock()
-	return res, nil
 }

@@ -7,9 +7,6 @@ import (
 )
 
 const (
-	UserAuthModeProfile = "profile"
-	UserAuthModeDirect  = "direct"
-
 	SelfHostedModeAll      = "all"
 	SelfHostedModeSelector = "selector"
 	SelfHostedModeManual   = "manual"
@@ -32,18 +29,6 @@ func (u UserSpec) EffectiveTelemetryKey() string {
 		return e
 	}
 	return strings.TrimSpace(u.ID)
-}
-
-// EffectiveAuthMode returns "profile" or "direct", defaulting to "direct" for legacy records without explicit mode.
-func (u UserSpec) EffectiveAuthMode() string {
-	switch strings.ToLower(strings.TrimSpace(u.AuthMode)) {
-	case UserAuthModeProfile:
-		return UserAuthModeProfile
-	case UserAuthModeDirect:
-		return UserAuthModeDirect
-	default:
-		return UserAuthModeDirect
-	}
 }
 
 // EffectiveTelemetryKey returns the immutable telemetry tracking key for a materialized inbound client.

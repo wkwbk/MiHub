@@ -68,16 +68,24 @@ func TestLoadStatePersistsAndRestoresInbounds(t *testing.T) {
 	}
 	_ = json.Unmarshal(createRec.Body.Bytes(), &createResp)
 
-	// Create decoupled user bound to the inbound
+	// Create decoupled user and authorize via profile binding
 	usrBody, _ := json.Marshal(protocol.UpsertUserRequest{
-		Email:      "alice@example.com",
-		InboundIDs: []string{createResp.Inbound.ID},
+		Email: "alice@example.com",
 	})
 	usrRec := httptest.NewRecorder()
 	srv1.handleUsers(usrRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", bytes.NewReader(usrBody)))
 	if usrRec.Code != http.StatusCreated {
 		t.Fatalf("create user failed (%d): %s", usrRec.Code, usrRec.Body.String())
 	}
+	var usrResp struct {
+		User protocol.UserSpec `json:"user"`
+	}
+	_ = json.Unmarshal(usrRec.Body.Bytes(), &usrResp)
+	testBindUsersToSource(t, srv1, "prof-1", protocol.ProfileSelfHostedSource{
+		Enabled:    true,
+		Mode:       protocol.SelfHostedModeManual,
+		InboundIDs: []string{createResp.Inbound.ID},
+	}, usrResp.User.ID)
 
 	// Reload from disk in a fresh MasterServer instance
 	srv2, err := NewMasterServer("tok", "", dir)
@@ -88,6 +96,11 @@ func TestLoadStatePersistsAndRestoresInbounds(t *testing.T) {
 	if len(srv2.state.Inbounds) != 1 || len(srv2.state.Users) != 1 {
 		t.Fatalf("expected 1 persisted inbound & 1 user, got inbounds=%d users=%d", len(srv2.state.Inbounds), len(srv2.state.Users))
 	}
+	testBindUsersToSource(t, srv2, "prof-1", protocol.ProfileSelfHostedSource{
+		Enabled:    true,
+		Mode:       protocol.SelfHostedModeManual,
+		InboundIDs: []string{createResp.Inbound.ID},
+	}, usrResp.User.ID)
 	inbGetRec := httptest.NewRecorder()
 	srv2.handleInbounds(inbGetRec, httptest.NewRequest(http.MethodGet, "/api/v1/inbounds", nil))
 	var inbList struct {
@@ -421,16 +434,26 @@ func TestDualCoreConfigAndSingboxLifecycle(t *testing.T) {
 	_ = json.Unmarshal(vlessRec.Body.Bytes(), &vlessResp)
 
 	usrBody, _ := json.Marshal(protocol.UpsertUserRequest{
-		Email:      "dual-user",
-		InboundIDs: []string{hy2Resp.Inbound.ID, vlessResp.Inbound.ID},
+		Email: "dual-user",
 	})
 	usrRec := httptest.NewRecorder()
 	srv.handleUsers(usrRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", bytes.NewReader(usrBody)))
 	if usrRec.Code != http.StatusCreated {
 		t.Fatalf("create user failed: %d %s", usrRec.Code, usrRec.Body.String())
 	}
-	if !strings.Contains(usrRec.Body.String(), "hysteria2://") {
-		t.Fatalf("expected hysteria2:// link in user response: %s", usrRec.Body.String())
+	var dualUsrResp struct {
+		User protocol.UserSpec `json:"user"`
+	}
+	_ = json.Unmarshal(usrRec.Body.Bytes(), &dualUsrResp)
+	testBindUsersToSource(t, srv, "prof-dual", protocol.ProfileSelfHostedSource{
+		Enabled:    true,
+		Mode:       protocol.SelfHostedModeManual,
+		InboundIDs: []string{hy2Resp.Inbound.ID, vlessResp.Inbound.ID},
+	}, dualUsrResp.User.ID)
+	getDualRec := httptest.NewRecorder()
+	srv.handleUserSubroutes(getDualRec, httptest.NewRequest(http.MethodGet, "/api/v1/users/"+dualUsrResp.User.ID, nil))
+	if !strings.Contains(getDualRec.Body.String(), "hysteria2://") {
+		t.Fatalf("expected hysteria2:// link in user response: %s", getDualRec.Body.String())
 	}
 
 	hbResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
@@ -487,11 +510,20 @@ func TestToggleConfigPreviewAndStateBackupRestore(t *testing.T) {
 
 	bkUserRec := httptest.NewRecorder()
 	srv.handleUsers(bkUserRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(`{
-		"email":"bk-user","inboundIds":["`+createPayload.Inbound.ID+`"]
+		"email":"bk-user"
 	}`)))
 	if bkUserRec.Code != http.StatusCreated {
 		t.Fatalf("create bk-user failed: %d %s", bkUserRec.Code, bkUserRec.Body.String())
 	}
+	var bkUsrResp struct {
+		User protocol.UserSpec `json:"user"`
+	}
+	_ = json.Unmarshal(bkUserRec.Body.Bytes(), &bkUsrResp)
+	testBindUsersToSource(t, srv, "prof-bk", protocol.ProfileSelfHostedSource{
+		Enabled:    true,
+		Mode:       protocol.SelfHostedModeManual,
+		InboundIDs: []string{createPayload.Inbound.ID},
+	}, bkUsrResp.User.ID)
 
 	// Toggle inbound OFF with empty body (flips enabled)
 	toggleRec := httptest.NewRecorder()
@@ -813,10 +845,24 @@ func TestShareHostPortAndRelaySafetyGuards(t *testing.T) {
 	}
 	abUserRec := httptest.NewRecorder()
 	srv.handleUsers(abUserRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(`{
-		"email":"relay-user","inboundIds":["`+abResp.Inbound.ID+`"]
+		"email":"relay-user"
 	}`)))
-	if abUserRec.Code != http.StatusCreated || !strings.Contains(abUserRec.Body.String(), "@cdn.a.example.com:443?") {
-		t.Fatalf("expected shareHost/sharePort override in user shareLink, got (%d) %s", abUserRec.Code, abUserRec.Body.String())
+	if abUserRec.Code != http.StatusCreated {
+		t.Fatalf("create relay-user failed: (%d) %s", abUserRec.Code, abUserRec.Body.String())
+	}
+	var abUsrResp struct {
+		User protocol.UserSpec `json:"user"`
+	}
+	_ = json.Unmarshal(abUserRec.Body.Bytes(), &abUsrResp)
+	testBindUsersToSource(t, srv, "prof-relay", protocol.ProfileSelfHostedSource{
+		Enabled:    true,
+		Mode:       protocol.SelfHostedModeManual,
+		InboundIDs: []string{abResp.Inbound.ID},
+	}, abUsrResp.User.ID)
+	getABRec := httptest.NewRecorder()
+	srv.handleUserSubroutes(getABRec, httptest.NewRequest(http.MethodGet, "/api/v1/users/"+abUsrResp.User.ID, nil))
+	if !strings.Contains(getABRec.Body.String(), "@cdn.a.example.com:443?") {
+		t.Fatalf("expected shareHost/sharePort override in user shareLink, got (%d) %s", getABRec.Code, getABRec.Body.String())
 	}
 
 	// Deleting landing inbound on wk-b must be blocked with 409 Conflict
@@ -982,11 +1028,20 @@ func TestPortConflictMonthlyResetBatchOpsOnlineUsersAndIPStrategy(t *testing.T) 
 	// 2. Online user tracking & hydration
 	uRec := httptest.NewRecorder()
 	srv.handleUsers(uRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(`{
-		"email":"ops-user","inboundIds":["`+tcpCreated.Inbound.ID+`","`+hy2Created.Inbound.ID+`"]
+		"email":"ops-user"
 	}`)))
 	if uRec.Code != http.StatusCreated {
 		t.Fatalf("create user failed: %d %s", uRec.Code, uRec.Body.String())
 	}
+	var opsUsrResp struct {
+		User protocol.UserSpec `json:"user"`
+	}
+	_ = json.Unmarshal(uRec.Body.Bytes(), &opsUsrResp)
+	testBindUsersToSource(t, srv, "prof-ops", protocol.ProfileSelfHostedSource{
+		Enabled:    true,
+		Mode:       protocol.SelfHostedModeManual,
+		InboundIDs: []string{tcpCreated.Inbound.ID, hy2Created.Inbound.ID},
+	}, opsUsrResp.User.ID)
 	testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID:          "ops-1",
 		OnlineUsers: map[string]int{"ops-user": 2},
@@ -1060,12 +1115,10 @@ func TestPortConflictMonthlyResetBatchOpsOnlineUsersAndIPStrategy(t *testing.T) 
 	srv.state.Users["q-user"] = &protocol.UserSpec{
 		ID: "q-user", Email: "quota-user", Enable: false, QuotaDisabled: true,
 		Up: 500, Down: 700, ResetDay: 10, LastResetAt: lastMonth,
-		InboundIDs: []string{tcpCreated.Inbound.ID},
 	}
 	srv.state.Users["m-user"] = &protocol.UserSpec{
 		ID: "m-user", Email: "manual-off", Enable: false, QuotaDisabled: false,
 		Up: 300, Down: 400, ResetDay: 10, LastResetAt: lastMonth,
-		InboundIDs: []string{tcpCreated.Inbound.ID},
 	}
 	srv.runLifecycleTickLocked(resetTime)
 	qUser := *srv.state.Users["q-user"]
@@ -1162,13 +1215,20 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 
 	advUserRec := httptest.NewRecorder()
 	srv.handleUsers(advUserRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(`{
-		"email":"adv-user","inboundScope":"all"
+		"email":"adv-user"
 	}`)))
 	if advUserRec.Code != http.StatusCreated {
 		t.Fatalf("create adv user failed: %d %s", advUserRec.Code, advUserRec.Body.String())
 	}
-	if !strings.Contains(advUserRec.Body.String(), "anytls://") || !strings.Contains(advUserRec.Body.String(), "mport=20000-30000") {
-		t.Fatalf("expected anytls:// and mport=20000-30000 in user links: %s", advUserRec.Body.String())
+	var advUsrResp struct {
+		User protocol.UserSpec `json:"user"`
+	}
+	_ = json.Unmarshal(advUserRec.Body.Bytes(), &advUsrResp)
+	testBindUsersToAllInbounds(t, srv, advUsrResp.User.ID)
+	getAdvRec := httptest.NewRecorder()
+	srv.handleUserSubroutes(getAdvRec, httptest.NewRequest(http.MethodGet, "/api/v1/users/"+advUsrResp.User.ID, nil))
+	if !strings.Contains(getAdvRec.Body.String(), "anytls://") || !strings.Contains(getAdvRec.Body.String(), "mport=20000-30000") {
+		t.Fatalf("expected anytls:// and mport=20000-30000 in user links: %s", getAdvRec.Body.String())
 	}
 
 	// 2. Heartbeat receives SniMux + PortHopping + loopback rewrites and saves NetDiag & TrafficHistory
@@ -1295,8 +1355,7 @@ func TestStandardStateImportAndGlobalUserSharedQuota(t *testing.T) {
 			"users": {
 				"usr-alice": {
 					"id":"usr-alice","email":"Alice","uuid":"11111111-1111-4111-8111-111111111111","password":"pw-alice",
-					"enable":true,"totalGB":1000,"up":150,"down":350,"subSync":true,
-					"inboundScope":"manual","inboundIds":["ib-1","ib-2"]
+					"enable":true,"totalGB":1000,"up":150,"down":350
 				}
 			}
 		}
@@ -1306,12 +1365,13 @@ func TestStandardStateImportAndGlobalUserSharedQuota(t *testing.T) {
 	if impRec.Code != http.StatusOK {
 		t.Fatalf("standard state import failed: %d %s", impRec.Code, impRec.Body.String())
 	}
+	testBindUsersToAllInbounds(t, srv, "usr-alice")
 
 	if len(srv.state.Users) != 1 {
 		t.Fatalf("expected 1 global user, got %d", len(srv.state.Users))
 	}
 	user := srv.state.Users["usr-alice"]
-	if user == nil || len(user.InboundIDs) != 2 || user.Up != 150 || user.Down != 350 {
+	if user == nil || user.Up != 150 || user.Down != 350 {
 		t.Fatalf("unexpected imported user: %+v", user)
 	}
 
@@ -1345,22 +1405,37 @@ func TestGlobalOutboundsRoutingProfilesTemplatesAndAutoGrant(t *testing.T) {
 		testRegisterWorker(t, srv, wk)
 	}
 
-	// 1. Auto-grant user with scope="all" + protocol="hysteria2" user
+	// 1. Create users bound via ProfileAuthBinding: all-inbounds profile + hysteria2-only profile
 	allUserRec := httptest.NewRecorder()
 	srv.handleUsers(allUserRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(`{
-		"email":"vip-all","inboundScope":"all","totalGB":5000
+		"email":"vip-all","totalGB":5000
 	}`)))
 	if allUserRec.Code != http.StatusCreated {
 		t.Fatalf("create all-scope user failed: %d %s", allUserRec.Code, allUserRec.Body.String())
 	}
+	var allUsrResp struct {
+		User protocol.UserSpec `json:"user"`
+	}
+	_ = json.Unmarshal(allUserRec.Body.Bytes(), &allUsrResp)
 
 	hy2UserRec := httptest.NewRecorder()
 	srv.handleUsers(hy2UserRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(`{
-		"email":"hy2-only","inboundScope":"protocols","allowedProtocols":["hysteria2"]
+		"email":"hy2-only"
 	}`)))
 	if hy2UserRec.Code != http.StatusCreated {
 		t.Fatalf("create protocol-scope user failed: %d %s", hy2UserRec.Code, hy2UserRec.Body.String())
 	}
+	var hy2UsrResp struct {
+		User protocol.UserSpec `json:"user"`
+	}
+	_ = json.Unmarshal(hy2UserRec.Body.Bytes(), &hy2UsrResp)
+
+	testBindUsersToAllInbounds(t, srv, allUsrResp.User.ID)
+	testBindUsersToSource(t, srv, "prof-hy2", protocol.ProfileSelfHostedSource{
+		Enabled:   true,
+		Mode:      protocol.SelfHostedModeSelector,
+		Protocols: []string{"hysteria2"},
+	}, hy2UsrResp.User.ID)
 
 	// 2. Deploy inbound templates onto both hosts
 	tmplRec := httptest.NewRecorder()
@@ -1576,31 +1651,34 @@ func TestWorkerActiveSignatureParityWithMaterialization(t *testing.T) {
 		},
 	}
 	srv.state.Users["u-active"] = &protocol.UserSpec{
-		ID:           "u-active",
-		Email:        "a@test",
-		Enable:       true,
-		InboundScope: "all",
+		ID:     "u-active",
+		Email:  "a@test",
+		Enable: true,
 	}
 	srv.state.Users["u-scoped"] = &protocol.UserSpec{
-		ID:           "u-scoped",
-		Email:        "b@test",
-		Enable:       true,
-		InboundScope: "manual",
-		InboundIDs:   []string{"ib-vless"},
+		ID:     "u-scoped",
+		Email:  "b@test",
+		Enable: true,
 	}
 	srv.state.Users["u-disabled"] = &protocol.UserSpec{
-		ID:           "u-disabled",
-		Email:        "c@test",
-		Enable:       false,
-		InboundScope: "all",
+		ID:     "u-disabled",
+		Email:  "c@test",
+		Enable: false,
 	}
 	srv.state.Users["u-expired"] = &protocol.UserSpec{
-		ID:           "u-expired",
-		Email:        "d@test",
-		Enable:       true,
-		ExpiryTime:   nowMs - 5000,
-		InboundScope: "all",
+		ID:         "u-expired",
+		Email:      "d@test",
+		Enable:     true,
+		ExpiryTime: nowMs - 5000,
 	}
+	srv.mu.Unlock()
+	testBindUsersToAllInbounds(t, srv, "u-active", "u-disabled", "u-expired")
+	testBindUsersToSource(t, srv, "prof-scoped", protocol.ProfileSelfHostedSource{
+		Enabled:    true,
+		Mode:       protocol.SelfHostedModeManual,
+		InboundIDs: []string{"ib-vless"},
+	}, "u-scoped")
+	srv.mu.Lock()
 
 	got := srv.workerActiveSignatureLocked("wk-1", nowMs)
 

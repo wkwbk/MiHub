@@ -20,31 +20,12 @@ import (
 )
 
 const (
-	CurrentVersion          = 2
+	CurrentVersion          = 3
 	RestoreSnapshotCacheKey = "mihub_restore_snapshot_latest"
 )
 
-var alwaysStripKeys = []string{
-	"webdavBackup",
-	"r2Backup",
-	"adminPassword",
-	"password",
-	"cookieSecret",
-	"github",
-	"sessionSecret",
-	"twoFactor",
-}
-
-var integrationSecretKeys = []string{
-	"notifications",
-	"telegramPushConfig",
-	"turnstile",
-	"shortLink",
-	"externalApi",
-	"cronSecret",
-}
-
-// Service implements v2 backup export, atomic SQLite restore, dry-run diff, WebDAV sync, and SQLite hot backup.
+// Service implements full unfiltered backup export, Bitwarden-style encryption,
+// atomic SQLite restore, dry-run diff, legacy v1/v2 migration, WebDAV/R2 sync, and SQLite hot backup.
 type Service struct {
 	mu             sync.RWMutex
 	db             *db.DB
@@ -52,6 +33,7 @@ type Service struct {
 	cache          *repo.CacheRepo
 	data           *repo.DataRepo
 	guestbook      *repo.GuestbookRepo
+	accessLogs     *repo.AccessLogRepo
 	agent          AgentStateSyncer
 	afterRestore   func(ctx context.Context, settings map[string]any)
 	outboundPolicy netutil.OutboundPolicy
@@ -66,13 +48,18 @@ func NewService(
 	guestbook *repo.GuestbookRepo,
 	agent AgentStateSyncer,
 ) *Service {
+	var accessLogs *repo.AccessLogRepo
+	if database != nil {
+		accessLogs = repo.NewAccessLogRepo(database)
+	}
 	return &Service{
-		db:        database,
-		settings:  settings,
-		cache:     cache,
-		data:      data,
-		guestbook: guestbook,
-		agent:     agent,
+		db:         database,
+		settings:   settings,
+		cache:      cache,
+		data:       data,
+		guestbook:  guestbook,
+		accessLogs: accessLogs,
+		agent:      agent,
 	}
 }
 
@@ -106,22 +93,17 @@ func (s *Service) getOutboundPolicy() netutil.OutboundPolicy {
 	return policy
 }
 
-// SanitizeSettings deep-clones settings and strips instance-bound credentials and runtime metadata,
-// while preserving integration settings (shortLink, notifications, telegramPushConfig, turnstile, externalApi, cronSecret).
-func SanitizeSettings(settings map[string]any) map[string]any {
-	if settings == nil {
+func cloneMapJSON(src map[string]any) map[string]any {
+	if src == nil {
 		return nil
 	}
-	raw, err := json.Marshal(settings)
+	raw, err := json.Marshal(src)
 	if err != nil {
 		return nil
 	}
 	var cloned map[string]any
 	if err := json.Unmarshal(raw, &cloned); err != nil || cloned == nil {
 		return nil
-	}
-	for _, k := range alwaysStripKeys {
-		delete(cloned, k)
 	}
 	return cloned
 }
@@ -134,36 +116,20 @@ func stripEntityVersions(items []map[string]any) []map[string]any {
 	return out
 }
 
-func isLegacyAgentNodeRecord(it map[string]any) bool {
-	if it == nil {
-		return false
+func normalizeExportScope(raw string) string {
+	switch strings.TrimSpace(raw) {
+	case "dataOnly":
+		return "dataOnly"
+	case "dataAndSettings":
+		return "dataAndSettings"
+	default:
+		return "full"
 	}
-	if id, _ := it["id"].(string); strings.HasPrefix(strings.ToLower(strings.TrimSpace(id)), "agent:") {
-		return true
-	}
-	if src, _ := it["source"].(string); strings.EqualFold(strings.TrimSpace(src), "agent") {
-		return true
-	}
-	return false
 }
 
-func filterPureResources(items []map[string]any) []map[string]any {
-	out := make([]map[string]any, 0, len(items))
-	for _, it := range items {
-		if isLegacyAgentNodeRecord(it) {
-			continue
-		}
-		out = append(out, it)
-	}
-	return out
-}
-
-// Export produces a v2 BackupPayload.
+// Export produces a full unfiltered v3 BackupPayload (zero secret stripping).
 func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayload, error) {
-	scope := "dataOnly"
-	if opts.Scope == "dataAndSettings" {
-		scope = "dataAndSettings"
-	}
+	scope := normalizeExportScope(opts.Scope)
 	trigger := opts.Trigger
 	if strings.TrimSpace(trigger) == "" {
 		trigger = "manual"
@@ -186,7 +152,15 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	if err != nil {
 		return nil, err
 	}
+	profileShareIPs, err := s.data.ListAllProfileShareIPs(ctx)
+	if err != nil {
+		return nil, err
+	}
 	profileShortLinks, err := s.data.ListAllProfileShortLinks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	memberTrafficHistory, err := s.data.ListAllMemberTrafficHistory(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -195,28 +169,36 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 		ruleTemplates = []map[string]any{}
 	}
 
-	settingsMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
-	includeAgent := false
+	includeAgent := true
 	if opts.IncludeAgentState != nil {
 		includeAgent = *opts.IncludeAgentState
-	} else if wd, ok := settingsMain["webdavBackup"].(map[string]any); ok && wd != nil {
-		if b, ok := wd["includeAgentState"].(bool); ok {
-			includeAgent = b
-		}
 	}
 
 	dataBlock := BackupDataBlock{
-		Subscriptions:     stripEntityVersions(subs),
-		Profiles:          stripEntityVersions(profiles),
-		ProfileMembers:    profileMembers,
-		ProfileShares:     profileShares,
-		ProfileShortLinks: profileShortLinks,
-		RuleTemplates:     ruleTemplates,
-		Settings:          nil,
+		Subscriptions:        stripEntityVersions(subs),
+		Profiles:             stripEntityVersions(profiles),
+		ProfileMembers:       profileMembers,
+		ProfileShares:        profileShares,
+		ProfileShareIPs:      profileShareIPs,
+		ProfileShortLinks:    profileShortLinks,
+		MemberTrafficHistory: memberTrafficHistory,
+		RuleTemplates:        ruleTemplates,
+		Settings:             nil,
 	}
 
-	if scope == "dataAndSettings" {
-		dataBlock.Settings = SanitizeSettings(settingsMain)
+	if scope != "dataOnly" {
+		settingsMain, mainFound, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
+		if mainFound {
+			dataBlock.Settings = cloneMapJSON(settingsMain)
+		}
+		var authMap map[string]any
+		if ok, _ := s.settings.GetJSON(ctx, repo.SettingsKeyAuth, &authMap); ok && authMap != nil {
+			dataBlock.AuthSettings = authMap
+		}
+		var tlsMap map[string]any
+		if ok, _ := s.settings.GetJSON(ctx, repo.SettingsKeyPanelTLS, &tlsMap); ok && tlsMap != nil {
+			dataBlock.PanelTLSSettings = tlsMap
+		}
 		var clientsAny, coresAny, linksAny any
 		if ok, _ := s.settings.GetJSON(ctx, repo.SettingsKeyClients, &clientsAny); ok && clientsAny != nil {
 			dataBlock.Clients = clientsAny
@@ -227,11 +209,35 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 		if ok, _ := s.settings.GetJSON(ctx, repo.SettingsKeyPublicLinks, &linksAny); ok && linksAny != nil {
 			dataBlock.PublicLinks = linksAny
 		}
+		if allRaw, listErr := s.settings.ListAllRaw(ctx); listErr == nil && len(allRaw) > 0 {
+			extra := make(map[string]json.RawMessage)
+			for k, v := range allRaw {
+				switch k {
+				case repo.SettingsKeyMain, repo.SettingsKeyAuth, repo.SettingsKeyPanelTLS,
+					repo.SettingsKeyRuleTemplates, repo.SettingsKeyClients,
+					repo.SettingsKeyPublicCores, repo.SettingsKeyPublicLinks:
+					continue
+				case "migration_dual_mode_v2", "migration_legacy_owner_v3":
+					continue
+				default:
+					extra[k] = v
+				}
+			}
+			if len(extra) > 0 {
+				dataBlock.ExtraSettings = extra
+			}
+		}
 	}
 
 	if s.guestbook != nil {
 		if gb, err := s.guestbook.List(ctx); err == nil && gb != nil {
 			dataBlock.Guestbook = gb
+		}
+	}
+
+	if opts.IncludeAccessLogs && s.accessLogs != nil {
+		if logs, err := s.accessLogs.ListAll(ctx); err == nil && logs != nil {
+			dataBlock.AccessLogs = logs
 		}
 	}
 
@@ -258,7 +264,8 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	}, nil
 }
 
-// NormalizePayload validates and normalizes a mihub-backup payload into a unified BackupPayload.
+// NormalizePayload validates and normalizes a v3 mihub-backup payload,
+// or delegates legacy v1/v2 payloads to legacy_compat.go.
 func NormalizePayload(raw any) (*BackupPayload, error) {
 	m, ok := raw.(map[string]any)
 	if !ok || m == nil {
@@ -270,6 +277,17 @@ func NormalizePayload(raw any) (*BackupPayload, error) {
 		return nil, fmt.Errorf("无效的备份文件格式")
 	}
 
+	verNum, hasVer := repo.ToInt64(m["version"])
+	if !hasVer {
+		return nil, fmt.Errorf("无效的备份文件格式")
+	}
+	if verNum == 1 || verNum == 2 {
+		return normalizeLegacyPayloadToV3(m)
+	}
+	if verNum != CurrentVersion {
+		return nil, fmt.Errorf("不支持的备份版本: %d", verNum)
+	}
+
 	encoded, err := json.Marshal(m)
 	if err != nil {
 		return nil, fmt.Errorf("无效的备份文件格式")
@@ -278,11 +296,10 @@ func NormalizePayload(raw any) (*BackupPayload, error) {
 	if err := json.Unmarshal(encoded, &parsed); err != nil {
 		return nil, fmt.Errorf("无效的备份文件格式")
 	}
-	if parsed.Version != CurrentVersion {
-		return nil, fmt.Errorf("不支持的备份版本: %d", parsed.Version)
-	}
 	if parsed.Data.Subscriptions == nil {
 		parsed.Data.Subscriptions = []map[string]any{}
+	} else {
+		parsed.Data.Subscriptions = filterPureResources(parsed.Data.Subscriptions)
 	}
 	if parsed.Data.Profiles == nil {
 		parsed.Data.Profiles = []map[string]any{}
@@ -290,9 +307,7 @@ func NormalizePayload(raw any) (*BackupPayload, error) {
 	if parsed.Data.RuleTemplates == nil {
 		parsed.Data.RuleTemplates = []map[string]any{}
 	}
-	if parsed.Scope != "dataAndSettings" {
-		parsed.Scope = "dataOnly"
-	}
+	parsed.Scope = normalizeExportScope(parsed.Scope)
 	return &parsed, nil
 }
 
@@ -348,19 +363,27 @@ func stripOneVersion(it map[string]any) map[string]any {
 	return cp
 }
 
-// Restore restores a v2 backup atomically (or returns dry-run diff preview without writing).
+// Restore decrypts (if encrypted), normalizes (including v1/v2 legacy compat),
+// and atomically restores a full MiHub backup (or returns dry-run diff preview without writing).
 func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (map[string]any, error) {
-	payload, err := NormalizePayload(raw)
+	plainRaw := raw
+	if IsEncryptedEnvelope(raw) {
+		decrypted, err := DecryptEnvelope(raw, opts.Password)
+		if err != nil {
+			return nil, err
+		}
+		plainRaw = decrypted
+	}
+
+	payload, err := NormalizePayload(plainRaw)
 	if err != nil {
 		return nil, err
 	}
 	scope := payload.Scope
-	if opts.Scope == "dataOnly" || opts.Scope == "dataAndSettings" {
+	if opts.Scope == "dataOnly" || opts.Scope == "dataAndSettings" || opts.Scope == "full" {
 		scope = opts.Scope
 	}
-	if scope != "dataAndSettings" {
-		scope = "dataOnly"
-	}
+	scope = normalizeExportScope(scope)
 
 	existingSubs, err := s.data.ListResources(ctx)
 	if err != nil {
@@ -373,7 +396,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 	var existingTemplates []map[string]any
 	_, _ = s.settings.GetJSON(ctx, repo.SettingsKeyRuleTemplates, &existingTemplates)
 
-	willRestoreSettings := scope == "dataAndSettings" && payload.Data.Settings != nil
+	willRestoreSettings := scope != "dataOnly" && (payload.Data.Settings != nil || payload.Data.AuthSettings != nil || payload.Data.PanelTLSSettings != nil || len(payload.Data.ExtraSettings) > 0)
 	willRestoreAgent := (opts.RestoreAgentState == nil || *opts.RestoreAgentState) && len(payload.Data.AgentMasterState) > 0
 
 	purePayloadSubs := filterPureResources(payload.Data.Subscriptions)
@@ -389,6 +412,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				"subscriptions":    len(purePayloadSubs),
 				"profiles":         len(payload.Data.Profiles),
 				"profileMembers":   len(payload.Data.ProfileMembers),
+				"profileShares":    len(payload.Data.ProfileShares),
 				"ruleTemplates":    len(payload.Data.RuleTemplates),
 				"settings":         willRestoreSettings,
 				"agentMasterState": willRestoreAgent,
@@ -407,17 +431,14 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 	// Pre-restore snapshot unless disabled
 	if opts.CreateSnapshot == nil || *opts.CreateSnapshot {
 		snapScope := "dataOnly"
-		if scope == "dataAndSettings" {
-			snapScope = "dataAndSettings"
+		if scope != "dataOnly" {
+			snapScope = scope
 		}
 		if snap, snapErr := s.Export(ctx, ExportOptions{Scope: snapScope, Trigger: "pre-restore"}); snapErr == nil && s.cache != nil {
 			_ = s.cache.PutJSON(ctx, RestoreSnapshotCacheKey, snap, nil)
 		}
 	}
 
-	currentSettings, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
-
-	// Normalize incoming subscriptions & profiles IDs/versions before transaction (strip legacy agent:* nodes).
 	incomingSubs := make([]map[string]any, 0, len(purePayloadSubs))
 	incomingSubIDs := make(map[string]struct{}, len(purePayloadSubs))
 	for _, it := range purePayloadSubs {
@@ -460,21 +481,21 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 	}
 
 	err = s.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		// 1. Delete removed subs/nodes
+		// 1. Delete removed subs/nodes & upsert incoming
 		if err := s.data.DeleteResourcesByIDsInTx(txCtx, tx, deleteSubIDs, false); err != nil {
 			return err
 		}
-		// 2. Upsert subscriptions/nodes with table routing
 		if err := s.data.PutManyResourcesInTx(txCtx, tx, incomingSubs); err != nil {
 			return err
 		}
-		// 3. Delete removed profiles & upsert incoming profiles
+		// 2. Delete removed profiles & upsert incoming profiles
 		if err := s.data.DeleteProfilesByIDsInTx(txCtx, tx, deleteProfs, false); err != nil {
 			return err
 		}
 		if err := s.data.PutManyProfilesInTx(txCtx, tx, incomingProfs); err != nil {
 			return err
 		}
+		// 3. Profile members
 		validMembers := make([]repo.ProfileMemberRecord, 0, len(payload.Data.ProfileMembers))
 		for _, pm := range payload.Data.ProfileMembers {
 			pid := strings.TrimSpace(pm.ProfileID)
@@ -490,6 +511,8 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		if err := s.data.ReplaceAllProfileMembersInTx(txCtx, tx, validMembers); err != nil {
 			return err
 		}
+		// 4. Profile shares & IP window records
+		validShareIDs := make(map[string]struct{})
 		if payload.Data.ProfileShares != nil {
 			validShares := make([]repo.ProfileShare, 0, len(payload.Data.ProfileShares))
 			for _, sh := range payload.Data.ProfileShares {
@@ -500,12 +523,25 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				if strings.TrimSpace(sh.ID) == "" || strings.TrimSpace(sh.Token) == "" {
 					continue
 				}
+				validShareIDs[sh.ID] = struct{}{}
 				validShares = append(validShares, sh)
 			}
 			if err := s.data.ReplaceAllProfileSharesInTx(txCtx, tx, validShares); err != nil {
 				return err
 			}
+			if payload.Data.ProfileShareIPs != nil {
+				validIPs := make([]repo.ProfileShareIPRecord, 0, len(payload.Data.ProfileShareIPs))
+				for _, ipRec := range payload.Data.ProfileShareIPs {
+					if _, ok := validShareIDs[strings.TrimSpace(ipRec.ShareID)]; ok {
+						validIPs = append(validIPs, ipRec)
+					}
+				}
+				if err := s.data.ReplaceAllProfileShareIPsInTx(txCtx, tx, validIPs); err != nil {
+					return err
+				}
+			}
 		}
+		// 5. Short links
 		if payload.Data.ProfileShortLinks != nil {
 			validLinks := make([]repo.ProfileShortLinkRecord, 0, len(payload.Data.ProfileShortLinks))
 			for _, ln := range payload.Data.ProfileShortLinks {
@@ -522,41 +558,51 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				return err
 			}
 		}
-		// 4. Overwrite rule_templates
+		// 6. Member traffic history
+		if payload.Data.MemberTrafficHistory != nil {
+			if err := s.data.ReplaceAllMemberTrafficHistoryInTx(txCtx, tx, payload.Data.MemberTrafficHistory); err != nil {
+				return err
+			}
+		}
+		// 7. Overwrite rule_templates
 		if err := s.settings.PutJSONInTx(txCtx, tx, repo.SettingsKeyRuleTemplates, payload.Data.RuleTemplates); err != nil {
 			return err
 		}
-		// 5. Optional guestbook
+		// 8. Optional guestbook
 		if payload.Data.Guestbook != nil && s.guestbook != nil {
 			if err := s.guestbook.ReplaceAllInTx(txCtx, tx, payload.Data.Guestbook); err != nil {
 				return err
 			}
 		}
-		// 6. Optional dataAndSettings settings restoration (preserving instance-bound secrets!)
-		if willRestoreSettings {
-			sanitized := SanitizeSettings(payload.Data.Settings)
-			if sanitized == nil {
-				sanitized = map[string]any{}
-			}
-			// Always preserve target instance-bound credentials & backup configs.
-			for _, keepKey := range []string{
-				"webdavBackup",
-				"r2Backup",
-				"twoFactor",
-				"github",
-			} {
-				if currentSettings[keepKey] != nil {
-					sanitized[keepKey] = currentSettings[keepKey]
-				}
-			}
-			// Preserve existing integration configs only if absent from the incoming backup.
-			for _, intKey := range integrationSecretKeys {
-				if sanitized[intKey] == nil && currentSettings[intKey] != nil {
-					sanitized[intKey] = currentSettings[intKey]
-				}
-			}
-			if err := s.settings.PutJSONInTx(txCtx, tx, repo.SettingsKeyMain, sanitized); err != nil {
+		// 9. Optional access_logs
+		if payload.Data.AccessLogs != nil && s.accessLogs != nil {
+			if err := s.accessLogs.ReplaceAllInTx(txCtx, tx, payload.Data.AccessLogs); err != nil {
 				return err
+			}
+		}
+		// 10. Full unfiltered settings restoration (preserving auth/panel_tls only if absent from legacy/partial backups)
+		if willRestoreSettings {
+			if payload.Data.Settings != nil {
+				restoredMain := cloneMapJSON(payload.Data.Settings)
+				if restoredMain == nil {
+					restoredMain = map[string]any{}
+				}
+				for _, obKey := range obsoleteMigrationSettingKeys {
+					delete(restoredMain, obKey)
+				}
+				if err := s.settings.PutJSONInTx(txCtx, tx, repo.SettingsKeyMain, restoredMain); err != nil {
+					return err
+				}
+			}
+			if payload.Data.AuthSettings != nil {
+				if err := s.settings.PutJSONInTx(txCtx, tx, repo.SettingsKeyAuth, payload.Data.AuthSettings); err != nil {
+					return err
+				}
+			}
+			if payload.Data.PanelTLSSettings != nil {
+				if err := s.settings.PutJSONInTx(txCtx, tx, repo.SettingsKeyPanelTLS, payload.Data.PanelTLSSettings); err != nil {
+					return err
+				}
 			}
 			for key, val := range map[string]any{
 				repo.SettingsKeyClients:     payload.Data.Clients,
@@ -567,6 +613,26 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 					if err := s.settings.PutJSONInTx(txCtx, tx, key, val); err != nil {
 						return err
 					}
+				}
+			}
+			for k, rawVal := range payload.Data.ExtraSettings {
+				if k == "" || len(rawVal) == 0 || !json.Valid(rawVal) {
+					continue
+				}
+				if k == "migration_dual_mode_v2" || k == "migration_legacy_owner_v3" {
+					continue
+				}
+				if _, execErr := tx.ExecContext(
+					txCtx,
+					`INSERT INTO settings (key, value, config_version, created_at, updated_at)
+					 VALUES (?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+					 ON CONFLICT(key) DO UPDATE SET
+					   value = excluded.value,
+					   config_version = COALESCE(settings.config_version, 1) + 1,
+					   updated_at = CURRENT_TIMESTAMP`,
+					k, string(rawVal),
+				); execErr != nil {
+					return execErr
 				}
 			}
 		}
@@ -582,6 +648,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		_, _ = s.cache.DeleteByPrefix(ctx, repo.CachePrefixSubResp)
 		_, _ = s.cache.DeleteByPrefix(ctx, repo.CachePrefixSubFetchGuard)
 		_, _ = s.cache.DeleteByPrefix(ctx, repo.CachePrefixShareGrace)
+		_, _ = s.cache.DeleteByPrefix(ctx, repo.CachePrefixPublicPreview)
 	}
 
 	agentRestored := false
@@ -609,6 +676,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		"subscriptions":    len(incomingSubs),
 		"profiles":         len(incomingProfs),
 		"profileMembers":   len(payload.Data.ProfileMembers),
+		"profileShares":    len(payload.Data.ProfileShares),
 		"ruleTemplates":    len(payload.Data.RuleTemplates),
 		"settings":         willRestoreSettings,
 		"agentMasterState": agentRestored,

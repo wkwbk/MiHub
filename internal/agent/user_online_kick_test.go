@@ -41,13 +41,13 @@ func TestUserHydrateOnlineIPsKickAndAutoDisable(t *testing.T) {
 		Enable:       true,
 		MaxOnlineIPs: 1,
 		MaxIPAction:  "disable",
-		InboundScope: "all",
 		CreatedAt:    now.UTC().Format(time.RFC3339),
 	}
 	srv.workerOnlineUserIPs["wk-1"] = map[string][]string{
 		"alice@example.com": {"203.0.113.2", "198.51.100.1"},
 	}
 	srv.mu.Unlock()
+	testBindUsersToAllInbounds(t, srv, "usr-1")
 	testSetWorkerOnline(t, srv, "wk-1", true)
 	srv.mu.Lock()
 	hydrated := srv.hydrateUserLocked(srv.state.Users["usr-1"], now)

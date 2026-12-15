@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import type { EditableProfile } from '@/composables/useProfiles.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
-import { Globe, Info, Network, RotateCcw } from '@lucide/vue';
+import { Globe, Network, RotateCcw } from '@lucide/vue';
 import { getActivePinia } from 'pinia';
 import TransformSchemeEditor from '@/components/forms/TransformSchemeEditor.vue';
 import DatePicker from '@/components/ui/DatePicker.vue';
@@ -72,8 +72,6 @@ const emit = defineEmits<{
 }>();
 
 const FOLLOW_GLOBAL_SENTINEL = '__inherit__';
-
-const legacyBoundMemberId = computed(() => String(props.localProfile?.legacyBoundMemberId || '').trim());
 
 function encodeTriState(val: boolean | null | undefined): string {
   if (val === true) return 'true';
@@ -307,21 +305,6 @@ const subscriptionOverridePreviewUrl = computed(() => {
         :suggestions="profileTags"
         @update:model-value="updateLocalProfile({ tags: $event })"
       />
-    </div>
-
-    <div
-      v-if="legacyBoundMemberId"
-      class="flex items-start gap-2 rounded-md border border-sky-500/25 bg-sky-500/5 px-3.5 py-2.5 text-xs text-fg-muted"
-      data-testid="profile-legacy-member-compat-badge"
-    >
-      <Info class="h-4 w-4 text-sky-500 shrink-0 mt-0.5" />
-      <div class="min-w-0">
-        <span class="font-medium text-fg">历史专属订阅兼容模式</span>
-        <span class="ml-1.5 font-mono text-[11px] text-fg-subtle">({{ legacyBoundMemberId }})</span>
-        <p class="mt-0.5 text-[11px] text-fg-muted leading-relaxed">
-          该订阅组由旧版单用户专属订阅自动迁移，主订阅链接保留兼容原用户凭据；新增关联用户请前往订阅组卡片「关联用户」。
-        </p>
-      </div>
     </div>
 
     <div class="bg-transparent rounded-md p-4 border border-line">

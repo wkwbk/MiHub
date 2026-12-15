@@ -3,7 +3,6 @@ import { computed, defineAsyncComponent, inject, onMounted, onUnmounted, reactiv
 import { routerKey } from 'vue-router';
 import {
   Activity,
-  AlertTriangle,
   ArrowRight,
   BarChart3,
   CheckCircle2,
@@ -78,7 +77,7 @@ const workers = ref<WorkerInfo[]>([]);
 const inbounds = ref<InboundSpec[]>([]);
 
 const searchQuery = ref('');
-const statusFilter = ref<'all' | 'online' | 'unassigned' | 'disabled'>('all');
+const statusFilter = ref<'all' | 'online' | 'disabled'>('all');
 
 // Expandable traffic history state
 const expandedHistoryMemberId = ref<string | null>(null);
@@ -128,17 +127,13 @@ const inboundNameMap = computed(() => {
   return map;
 });
 
-const unassignedCount = computed(() => items.value.filter((x) => x.needsProfileAssignment).length);
 const onlineCount = computed(() => items.value.filter((x) => x.member.online).length);
 const statusFilterTabs = computed(() => {
-  const tabs: Array<{ id: 'all' | 'online' | 'unassigned' | 'disabled'; label: string }> = [
+  const tabs: Array<{ id: 'all' | 'online' | 'disabled'; label: string }> = [
     { id: 'all', label: `全部 (${items.value.length})` },
     { id: 'online', label: `在线 (${onlineCount.value})` },
+    { id: 'disabled', label: '已停用' },
   ];
-  if (unassignedCount.value > 0) {
-    tabs.push({ id: 'unassigned', label: `未关联 (${unassignedCount.value})` });
-  }
-  tabs.push({ id: 'disabled', label: '已停用' });
   return tabs;
 });
 
@@ -146,7 +141,6 @@ const filteredItems = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
   return items.value.filter((item) => {
     if (statusFilter.value === 'online' && !item.member.online) return false;
-    if (statusFilter.value === 'unassigned' && !item.needsProfileAssignment) return false;
     if (statusFilter.value === 'disabled' && item.member.enable) return false;
     if (q) {
       const profileNames = item.profiles.map((p) => p.profileName).join(' ');
@@ -305,18 +299,12 @@ function startAttachProfile(item: GlobalMemberItem) {
   selectedAttachProfileId.value = candidates[0]?.id || '';
 }
 
-async function confirmAttachProfile(item: GlobalMemberItem, convertDirectToProfile = false) {
+async function confirmAttachProfile(item: GlobalMemberItem) {
   if (!selectedAttachProfileId.value || attachBusy.value) return;
   attachBusy.value = true;
   try {
     await addProfileMember(selectedAttachProfileId.value, { memberId: item.member.id });
-    if (convertDirectToProfile && item.needsProfileAssignment) {
-      await updateMember(item.member.id, { authMode: 'profile' });
-    }
-    showToast(
-      convertDirectToProfile ? '已关联订阅组并切换为订阅组授权' : '已关联到所选订阅组',
-      'success',
-    );
+    showToast('已关联到所选订阅组', 'success');
     attachingMemberId.value = null;
     selectedAttachProfileId.value = '';
     notifyAppDataStale();
@@ -538,27 +526,6 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Unassigned legacy direct-mode alert -->
-    <div
-      v-if="unassignedCount > 0"
-      class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-700 dark:text-amber-300"
-      data-testid="members-unassigned-banner"
-    >
-      <div class="flex items-center gap-2">
-        <AlertTriangle class="h-4 w-4 text-amber-500 shrink-0" />
-        <span>
-          检测到 <strong>{{ unassignedCount }}</strong> 位历史直连用户尚未关联订阅组（当前仍可正常连接，建议为其关联订阅组以便统一管理）。
-        </span>
-      </div>
-      <button
-        class="px-2.5 py-1 rounded border border-amber-500/40 bg-surface text-xs font-medium text-fg hover:bg-hover transition-colors cursor-pointer"
-        type="button"
-        @click="statusFilter = 'unassigned'"
-      >
-        仅看未关联 ({{ unassignedCount }})
-      </button>
-    </div>
-
     <!-- Loading / Empty / List -->
     <div
       v-if="loading && items.length === 0"
@@ -654,14 +621,6 @@ onUnmounted(() => {
             />
             <span class="font-semibold text-sm text-fg">{{ item.member.email }}</span>
             <span v-if="item.member.note" class="text-xs text-fg-muted">({{ item.member.note }})</span>
-            <span
-              v-if="item.needsProfileAssignment"
-              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300 text-[11px] font-medium"
-              data-testid="member-needs-profile-badge"
-            >
-              <AlertTriangle class="h-3 w-3" />
-              未关联订阅组
-            </span>
             <span
               v-if="item.member.online"
               class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[11px]"
@@ -819,7 +778,7 @@ onUnmounted(() => {
           <span class="text-[11px] text-fg-muted shrink-0">关联订阅组:</span>
 
           <span
-            v-if="item.profiles.length === 0 && !item.needsProfileAssignment"
+            v-if="item.profiles.length === 0"
             class="inline-flex items-center px-2 py-0.5 rounded-md border border-line bg-inset/40 text-[11px] text-fg-subtle"
             data-testid="member-unbound-badge"
           >
@@ -876,10 +835,10 @@ onUnmounted(() => {
               size="sm"
               type="button"
               variant="primary"
-              @click="confirmAttachProfile(item, item.needsProfileAssignment)"
+              @click="confirmAttachProfile(item)"
             >
               <CheckCircle2 class="h-3 w-3" />
-              <span>{{ item.needsProfileAssignment ? '关联并启用' : '确认添加' }}</span>
+              <span>确认添加</span>
             </Button>
             <Button size="sm" type="button" variant="secondary" @click="attachingMemberId = null">取消</Button>
           </div>

@@ -1,6 +1,8 @@
 package backup
 
 import (
+	"encoding/json"
+
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -12,14 +14,16 @@ type AgentStateSyncer interface {
 
 // ExportOptions configures backup JSON export.
 type ExportOptions struct {
-	Scope             string // "dataOnly" | "dataAndSettings"
+	Scope             string // "full" (default) | "dataAndSettings" | "dataOnly"
 	Trigger           string // "local-export" | "manual" | "cron" | "pre-restore" | "import"
 	IncludeAgentState *bool
+	IncludeAccessLogs bool
 }
 
 // RestoreOptions configures backup JSON restore.
 type RestoreOptions struct {
 	Scope             string
+	Password          string
 	DryRun            bool
 	CreateSnapshot    *bool
 	RestoreAgentState *bool
@@ -35,7 +39,7 @@ type CollectionDiff struct {
 	Manual    int `json:"manual,omitempty"`
 }
 
-// BackupPayload mirrors the v2 MiHub backup JSON envelope.
+// BackupPayload represents the v3 MiHub full backup JSON envelope.
 type BackupPayload struct {
 	Version           int             `json:"version"`
 	App               string          `json:"app"`
@@ -47,20 +51,26 @@ type BackupPayload struct {
 	Data              BackupDataBlock `json:"data"`
 }
 
-// BackupDataBlock holds backup collections and optional settings/agent snapshot.
+// BackupDataBlock holds all persistent collections, settings, credentials, and agent state.
 type BackupDataBlock struct {
-	Subscriptions     []map[string]any              `json:"subscriptions"`
-	Profiles          []map[string]any              `json:"profiles"`
-	ProfileMembers    []repo.ProfileMemberRecord    `json:"profileMembers,omitempty"`
-	ProfileShares     []repo.ProfileShare           `json:"profileShares,omitempty"`
-	ProfileShortLinks []repo.ProfileShortLinkRecord `json:"profileShortLinks,omitempty"`
-	RuleTemplates     []map[string]any              `json:"ruleTemplates"`
-	Settings          map[string]any                `json:"settings"`
-	Clients           any                           `json:"clients,omitempty"`
-	PublicCores       any                           `json:"publicCores,omitempty"`
-	PublicLinks       any                           `json:"publicLinks,omitempty"`
-	Guestbook         []map[string]any              `json:"guestbook,omitempty"`
-	AgentMasterState  map[string]any                `json:"agentMasterState,omitempty"`
+	Subscriptions        []map[string]any              `json:"subscriptions"`
+	Profiles             []map[string]any              `json:"profiles"`
+	ProfileMembers       []repo.ProfileMemberRecord    `json:"profileMembers,omitempty"`
+	ProfileShares        []repo.ProfileShare           `json:"profileShares,omitempty"`
+	ProfileShareIPs      []repo.ProfileShareIPRecord   `json:"profileShareIps,omitempty"`
+	ProfileShortLinks    []repo.ProfileShortLinkRecord `json:"profileShortLinks,omitempty"`
+	MemberTrafficHistory []repo.MemberTrafficRecord    `json:"memberTrafficHistory,omitempty"`
+	RuleTemplates        []map[string]any              `json:"ruleTemplates"`
+	Settings             map[string]any                `json:"settings"`
+	AuthSettings         map[string]any                `json:"authSettings,omitempty"`
+	PanelTLSSettings     map[string]any                `json:"panelTlsSettings,omitempty"`
+	ExtraSettings        map[string]json.RawMessage    `json:"extraSettings,omitempty"`
+	Clients              any                           `json:"clients,omitempty"`
+	PublicCores          any                           `json:"publicCores,omitempty"`
+	PublicLinks          any                           `json:"publicLinks,omitempty"`
+	Guestbook            []map[string]any              `json:"guestbook,omitempty"`
+	AccessLogs           []map[string]any              `json:"accessLogs,omitempty"`
+	AgentMasterState     map[string]any                `json:"agentMasterState,omitempty"`
 }
 
 // WebdavConfig stores WebDAV client parameters.

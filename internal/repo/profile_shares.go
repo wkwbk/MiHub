@@ -1273,3 +1273,52 @@ func (r *DataRepo) DeleteProfileSharesByMemberID(ctx context.Context, memberID s
 	})
 	return deleted, err
 }
+
+// ListAllProfileShareIPs exports all tracked share IP window rows ordered deterministically.
+func (r *DataRepo) ListAllProfileShareIPs(ctx context.Context) ([]ProfileShareIPRecord, error) {
+	rows, err := r.db.Reader.QueryContext(
+		ctx,
+		`SELECT share_id, ip_key, first_seen_at, last_seen_at, hit_count
+		 FROM profile_share_ips ORDER BY share_id ASC, ip_key ASC`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]ProfileShareIPRecord, 0)
+	for rows.Next() {
+		var rec ProfileShareIPRecord
+		if err := rows.Scan(&rec.ShareID, &rec.IPKey, &rec.FirstSeenAt, &rec.LastSeenAt, &rec.HitCount); err != nil {
+			return nil, err
+		}
+		out = append(out, rec)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ReplaceAllProfileShareIPsInTx clears and replaces all profile_share_ips rows inside an existing transaction.
+func (r *DataRepo) ReplaceAllProfileShareIPsInTx(txCtx context.Context, tx *sql.Tx, records []ProfileShareIPRecord) error {
+	if _, err := tx.ExecContext(txCtx, `DELETE FROM profile_share_ips`); err != nil {
+		return err
+	}
+	for _, rec := range records {
+		sid := strings.TrimSpace(rec.ShareID)
+		ipKey := strings.TrimSpace(rec.IPKey)
+		if sid == "" || ipKey == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO profile_share_ips (share_id, ip_key, first_seen_at, last_seen_at, hit_count)
+			 VALUES (?, ?, ?, ?, ?)`,
+			sid, ipKey, rec.FirstSeenAt, rec.LastSeenAt, rec.HitCount,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}

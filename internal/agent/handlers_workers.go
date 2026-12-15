@@ -600,7 +600,6 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 		}
 	}
 	slices.Sort(deletedInboundIDs)
-	s.pruneInboundsFromUsersLocked(deletedInboundIDs)
 	s.pruneInboundsFromHostsLocked(deletedInboundIDs)
 	s.pruneWorkerFromGlobalResourcesLocked(workerID)
 

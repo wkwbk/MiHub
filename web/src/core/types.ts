@@ -448,7 +448,6 @@ export interface ProfileConfig {
   manualNodes: string[];
   subProfiles: string[];
   selfHostedSource?: ProfileSelfHostedSource;
-  legacyBoundMemberId?: string;
   memberCount?: number;
   selfHostedNodeCount?: number;
   tags?: string[];

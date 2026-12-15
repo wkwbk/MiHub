@@ -377,11 +377,10 @@ func TestInboundQuotaExpiryDeactivationAndProfilePrune(t *testing.T) {
 	srv.mu.Lock()
 	verBefore := srv.state.Versions["wk-1"]
 	srv.state.Users["u1"] = &protocol.UserSpec{
-		ID:           "u1",
-		Email:        "alice@example.com",
-		UUID:         "11111111-1111-4111-8111-111111111111",
-		Enable:       true,
-		InboundScope: "all",
+		ID:     "u1",
+		Email:  "alice@example.com",
+		UUID:   "11111111-1111-4111-8111-111111111111",
+		Enable: true,
 	}
 	srv.state.Inbounds["ib-quota"] = &protocol.InboundSpec{
 		ID:       "ib-quota",
@@ -533,23 +532,27 @@ func TestSyncedAgentNodeMetadataWireguardAndUserSnapshots(t *testing.T) {
 		},
 	}
 	srv.state.Users["usr-alice"] = &protocol.UserSpec{
-		ID:           "usr-alice",
-		Email:        "alice@example.com",
-		UUID:         "11111111-1111-1111-1111-111111111111",
-		Enable:       true,
-		Up:           1200,
-		Down:         3400,
-		TotalGB:      1024 * 1024,
-		ExpiryTime:   time.Now().Add(24 * time.Hour).UnixMilli(),
-		InboundScope: "manual",
-		InboundIDs:   []string{"ib-vless", "ib-disabled"},
-		CreatedAt:    "2026-12-09T00:00:00Z",
+		ID:         "usr-alice",
+		Email:      "alice@example.com",
+		UUID:       "11111111-1111-1111-1111-111111111111",
+		Enable:     true,
+		Up:         1200,
+		Down:       3400,
+		TotalGB:    1024 * 1024,
+		ExpiryTime: time.Now().Add(24 * time.Hour).UnixMilli(),
+		CreatedAt:  "2026-12-09T00:00:00Z",
 	}
 	if err := srv.saveStateLocked(); err != nil {
 		srv.mu.Unlock()
 		t.Fatalf("saveStateLocked: %v", err)
 	}
 	srv.mu.Unlock()
+
+	testBindUsersToSource(t, srv, "prof-manual", protocol.ProfileSelfHostedSource{
+		Enabled:    true,
+		Mode:       protocol.SelfHostedModeManual,
+		InboundIDs: []string{"ib-vless", "ib-disabled"},
+	}, "usr-alice")
 
 	resources, err := dataRepo.ListResources(ctx)
 	if err != nil {
@@ -614,11 +617,10 @@ func TestNaturalInboundExpiryDisablesAndPrunesSyncedNodes(t *testing.T) {
 		ExpiryTime: baseNow.Add(10 * time.Second).UnixMilli(),
 	}
 	srv.state.Users["u1"] = &protocol.UserSpec{
-		ID:           "u1",
-		Email:        "u1@example.com",
-		UUID:         "11111111-1111-1111-1111-111111111111",
-		Enable:       true,
-		InboundScope: "all",
+		ID:     "u1",
+		Email:  "u1@example.com",
+		UUID:   "11111111-1111-1111-1111-111111111111",
+		Enable: true,
 	}
 	// Populate activeSnapshot at baseNow (before expiry) and persist initial state.
 	srv.runLifecycleTickLocked(baseNow)
@@ -667,7 +669,7 @@ func TestSelectiveTableDirtyPersistenceSkipsCleanTables(t *testing.T) {
 	srv.mu.Lock()
 	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{ID: "wk-1", Name: "Node-1", PublicHost: "edge.example.com", Online: true}
 	srv.state.Inbounds["ib-1"] = &protocol.InboundSpec{ID: "ib-1", WorkerID: "wk-1", Core: "xray", Protocol: "vless", Tag: "vless-1", Port: 24443, Enabled: true}
-	srv.state.Users["u-1"] = &protocol.UserSpec{ID: "u-1", Email: "before@example.com", UUID: "11111111-1111-1111-1111-111111111111", Enable: true, InboundScope: "all"}
+	srv.state.Users["u-1"] = &protocol.UserSpec{ID: "u-1", Email: "before@example.com", UUID: "11111111-1111-1111-1111-111111111111", Enable: true}
 	srv.state.Hosts["h-1"] = &protocol.HostOverrideSpec{ID: "h-1", Remark: "H1", InboundIDs: []string{"ib-1"}, Address: "cdn.example.com", Enabled: true}
 	srv.markDirtyTablesLocked(tableAll)
 	if err := srv.saveStateLocked(); err != nil {

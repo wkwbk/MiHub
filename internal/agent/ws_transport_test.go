@@ -151,12 +151,17 @@ func TestPullWorkerWSRealtimePushLifecycle(t *testing.T) {
 		t.Fatalf("write config_ack after inbound create: %v", err)
 	}
 
-	usrBody := `{"email":"pull-alice@example.com","enable":true,"inboundScope":"all"}`
+	usrBody := `{"email":"pull-alice@example.com","enable":true}`
 	usrRec := httptest.NewRecorder()
 	panelMux.ServeHTTP(usrRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(usrBody)))
 	if usrRec.Code != http.StatusCreated {
 		t.Fatalf("create user failed: %d %s", usrRec.Code, usrRec.Body.String())
 	}
+	var pullUsrResp struct {
+		User protocol.UserSpec `json:"user"`
+	}
+	_ = json.Unmarshal(usrRec.Body.Bytes(), &pullUsrResp)
+	testBindUsersToAllInbounds(t, srv, pullUsrResp.User.ID)
 
 	pushEnv, err := protocol.ReadWSMessage(ctx, conn)
 	if err != nil || pushEnv.Type != protocol.WSMsgConfigPush {
@@ -530,12 +535,17 @@ func TestDialWorkerWSEndToEndProxyTLSAndRestart(t *testing.T) {
 		t.Fatalf("timed out waiting for inbound config_push over Dial WS")
 	}
 
-	usrBody := `{"email":"dial-alice@example.com","enable":true,"inboundScope":"all"}`
+	usrBody := `{"email":"dial-alice@example.com","enable":true}`
 	usrRec := httptest.NewRecorder()
 	panelMux.ServeHTTP(usrRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(usrBody)))
 	if usrRec.Code != http.StatusCreated {
 		t.Fatalf("create user failed: %d %s", usrRec.Code, usrRec.Body.String())
 	}
+	var dialUsrResp struct {
+		User protocol.UserSpec `json:"user"`
+	}
+	_ = json.Unmarshal(usrRec.Body.Bytes(), &dialUsrResp)
+	testBindUsersToAllInbounds(t, srv, dialUsrResp.User.ID)
 	select {
 	case p := <-peer1.receivedPush:
 		if p.ConfigVersion < 3 || !strings.Contains(p.XrayConfig, `"port": 20443`) {

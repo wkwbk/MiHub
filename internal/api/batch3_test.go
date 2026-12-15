@@ -387,8 +387,8 @@ func TestBatch3BackupAndWebdavHTTPEndpoints(t *testing.T) {
 		ExportData map[string]any `json:"exportData"`
 	}
 	_ = json.Unmarshal(body, &expResp)
-	if !expResp.Success || expResp.ExportData == nil || expResp.ExportData["version"] != float64(2) {
-		t.Fatalf("invalid export response (expected version=2): %s", string(body))
+	if !expResp.Success || expResp.ExportData == nil || expResp.ExportData["version"] != float64(3) {
+		t.Fatalf("invalid export response (expected version=3): %s", string(body))
 	}
 
 	// 2. DryRun restore.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/wkwbk/MiHub/internal/db"
 )
@@ -274,6 +275,50 @@ func (r *SettingsRepo) resetAllInTx(txCtx context.Context, tx *sql.Tx) error {
 		`DELETE FROM settings WHERE key NOT IN (?, ?)`,
 		SettingsKeyAuth,
 		SettingsKeyPanelTLS,
+	)
+	return err
+}
+
+// ListAllRaw returns all persisted key->JSON rows from the settings table ordered by key.
+func (r *SettingsRepo) ListAllRaw(ctx context.Context) (map[string]json.RawMessage, error) {
+	rows, err := r.db.Reader.QueryContext(ctx, `SELECT key, value FROM settings ORDER BY key ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("settings list all: %w", err)
+	}
+	defer rows.Close()
+
+	out := make(map[string]json.RawMessage)
+	for rows.Next() {
+		var key, raw string
+		if err := rows.Scan(&key, &raw); err != nil {
+			return nil, fmt.Errorf("settings list all scan: %w", err)
+		}
+		if json.Valid([]byte(raw)) {
+			out[key] = json.RawMessage(raw)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("settings list all rows: %w", err)
+	}
+	return out, nil
+}
+
+// DeleteKeysExceptInTx removes settings rows whose keys are not present in keepKeys.
+func (r *SettingsRepo) DeleteKeysExceptInTx(txCtx context.Context, tx *sql.Tx, keepKeys []string) error {
+	if len(keepKeys) == 0 {
+		_, err := tx.ExecContext(txCtx, `DELETE FROM settings`)
+		return err
+	}
+	placeholders := make([]string, len(keepKeys))
+	args := make([]any, len(keepKeys))
+	for i, k := range keepKeys {
+		placeholders[i] = "?"
+		args[i] = k
+	}
+	_, err := tx.ExecContext(
+		txCtx,
+		fmt.Sprintf(`DELETE FROM settings WHERE key NOT IN (%s)`, strings.Join(placeholders, ",")),
+		args...,
 	)
 	return err
 }

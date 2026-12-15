@@ -105,6 +105,62 @@ func (r *AccessLogRepo) AppendWithRetention(ctx context.Context, entry map[strin
 	})
 }
 
+// ListAll exports all access_logs rows ordered oldest-to-newest for backup export.
+func (r *AccessLogRepo) ListAll(ctx context.Context) ([]map[string]any, error) {
+	rows, err := r.db.Reader.QueryContext(ctx, `SELECT data FROM access_logs ORDER BY timestamp ASC, id ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("list all access logs: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]map[string]any, 0)
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		item := make(map[string]any)
+		if err := json.Unmarshal([]byte(raw), &item); err == nil {
+			out = append(out, item)
+		}
+	}
+	return out, rows.Err()
+}
+
+// ReplaceAllInTx clears and replaces all access_logs rows inside an existing transaction.
+func (r *AccessLogRepo) ReplaceAllInTx(txCtx context.Context, tx *sql.Tx, entries []map[string]any) error {
+	if _, err := tx.ExecContext(txCtx, `DELETE FROM access_logs`); err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry == nil {
+			continue
+		}
+		id, _ := entry["id"].(string)
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		tsMs, ok := ToInt64(entry["timestamp"])
+		if !ok || tsMs <= 0 {
+			tsMs = time.Now().UnixMilli()
+			entry["timestamp"] = tsMs
+		}
+		raw, err := json.Marshal(entry)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT OR REPLACE INTO access_logs (id, timestamp, data, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)`,
+			id, tsMs, string(raw),
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ListRecent returns access logs within maxAge ordered newest-first up to limit.
 func (r *AccessLogRepo) ListRecent(ctx context.Context, limit int, maxAge time.Duration) ([]map[string]any, error) {
 	if limit <= 0 {

@@ -23,6 +23,7 @@ import type {
 } from '@/core/types.js';
 import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
 import { previewSelfHostedSource } from '@/lib/api.js';
+import { deriveSelfHostedEnabled } from '@/core/domain/self-hosted-source.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -45,17 +46,19 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:modelValue': [value: ProfileSelfHostedSource];
+  'preview-summary': [summary: { totalInbounds: number; enabled: boolean } | null];
   'go-hosts': [];
 }>();
 
-function normalizeMode(rawMode: unknown): ProfileSelfHostedSourceMode {
+function normalizeMode(rawMode: unknown, rawEnabled?: unknown): ProfileSelfHostedSourceMode {
   if (rawMode === 'selector' || rawMode === 'filter') return 'selector';
   if (rawMode === 'manual') return 'manual';
-  return 'all';
+  if (rawMode === 'all') return 'all';
+  return rawEnabled === true ? 'all' : 'selector';
 }
 
 function normalizeSource(raw?: ProfileSelfHostedSource | null): ProfileSelfHostedSource {
-  const mode = normalizeMode(raw?.mode);
+  const mode = normalizeMode(raw?.mode, raw?.enabled);
   const tagMatchMode: ProfileSelfHostedTagMatchMode = raw?.tagMatchMode === 'all' ? 'all' : 'any';
   const hostOverrideMode: ProfileSelfHostedHostOverrideMode =
     raw?.hostOverrideMode === 'override_only' || raw?.hostOverrideMode === 'direct_only'
@@ -158,6 +161,9 @@ function patchSource(patch: Partial<ProfileSelfHostedSource>) {
     ...source.value,
     ...patch,
   };
+  if (!('enabled' in patch)) {
+    next.enabled = deriveSelfHostedEnabled(next);
+  }
   delete next.workerRegions;
   emit('update:modelValue', next);
 }
@@ -321,6 +327,7 @@ async function runPreviewNow() {
     previewResult.value = null;
     previewError.value = '';
     previewLoading.value = false;
+    emit('preview-summary', null);
     return;
   }
   const seq = ++previewSeq;
@@ -330,6 +337,10 @@ async function runPreviewNow() {
     const res = await previewSelfHostedSource(source.value);
     if (seq !== previewSeq) return;
     previewResult.value = res && res.summary ? res : null;
+    emit(
+      'preview-summary',
+      res && res.summary ? { totalInbounds: res.summary.totalInbounds, enabled: true } : null,
+    );
   } catch (err) {
     if (seq !== previewSeq) return;
     previewError.value = err instanceof Error ? err.message : '匹配预览请求失败';
@@ -349,6 +360,7 @@ function schedulePreview() {
     previewResult.value = null;
     previewError.value = '';
     previewLoading.value = false;
+    emit('preview-summary', null);
     return;
   }
   previewTimer = setTimeout(() => {
@@ -396,7 +408,6 @@ onUnmounted(() => {
       />
     </div>
 
-    <template v-if="source.enabled">
       <!-- 0 Servers Empty Prompt -->
       <div
         v-if="(workers || []).length === 0"
@@ -483,7 +494,7 @@ onUnmounted(() => {
             {{
               hasConditionFilters
                 ? '当前未单独勾选服务器，将从符合下方高级筛选条件的所有服务器中汇总入站。'
-                : '当前未单独勾选服务器，默认会包含全部服务器；勾选下方服务器可精确限定范围。'
+                : '请开启上方「全部服务器」、勾选具体服务器，或展开下方高级筛选条件。'
             }}
           </p>
 
@@ -885,7 +896,11 @@ onUnmounted(() => {
       </template>
 
       <!-- Inline Real-Time Match Previewer -->
-      <div class="rounded-md border border-line bg-surface p-3.5 space-y-2.5" data-testid="self-hosted-live-preview">
+      <div
+        v-if="source.enabled"
+        class="rounded-md border border-line bg-surface p-3.5 space-y-2.5"
+        data-testid="self-hosted-live-preview"
+      >
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <Layers class="h-3.5 w-3.5 text-fg-muted" />
@@ -976,6 +991,5 @@ onUnmounted(() => {
           </div>
         </template>
       </div>
-    </template>
   </div>
 </template>

@@ -88,18 +88,6 @@ func (s *MasterServer) pruneWorkerFromGlobalResourcesLocked(workerID string) {
 		}
 		rp.WorkerIDs = filtered
 	}
-	for _, u := range s.state.Users {
-		if u == nil || len(u.AllowedWorkerIDs) == 0 {
-			continue
-		}
-		filtered := make([]string, 0, len(u.AllowedWorkerIDs))
-		for _, id := range u.AllowedWorkerIDs {
-			if id != workerID {
-				filtered = append(filtered, id)
-			}
-		}
-		u.AllowedWorkerIDs = filtered
-	}
 	for _, b := range s.state.Balancers {
 		if b == nil || len(b.WorkerIDs) == 0 {
 			continue

@@ -10,10 +10,11 @@ import { confirmAction } from '@/composables/useConfirm.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile, downloadJsonFile, pickAndReadJsonFile } from '@/utils/import-file.js';
 
-export type BackupScope = 'dataOnly' | 'dataAndSettings';
+export type BackupScope = 'full' | 'dataOnly' | 'dataAndSettings';
 
 interface BackupFilePayload {
   scope?: string;
+  encrypted?: boolean;
 
   [key: string]: unknown;
 }
@@ -21,38 +22,50 @@ interface BackupFilePayload {
 /**
  * 备份和恢复逻辑 composable
  *
- * 本地导出/导入与 WebDAV / R2 备份/恢复共用后端统一备份格式：
- * - dataOnly：订阅/手动节点/订阅组/自定义规则模板
- * - dataAndSettings：dataOnly + 设置（默认排除 WebDAV/R2/2FA/登录密码及集成密钥，可选包含集成配置与密钥）
+ * 支持 v3 全量备份（含密码加密信封 Argon2id + AES-256-GCM 或明文 JSON）与 v1/v2 历史备份导入兼容。
  */
 export function useBackupLogic() {
   const { showToast } = useToastStore();
 
   /**
-   * 导出本地备份。
-   * 默认导出“仅数据”，也可按需携带系统设置与集成配置密钥。
+   * 导出全量备份（默认导出加密 JSON，可选明文 JSON 与是否附带访问日志）。
    */
-  const exportBackup = async (options: BackupScope | LocalBackupExportParams = 'dataOnly'): Promise<void> => {
+  const exportBackup = async (options: BackupScope | LocalBackupExportParams = { scope: 'full' }): Promise<boolean> => {
     try {
       const params: LocalBackupExportParams =
-        typeof options === 'string' ? { scope: options } : { scope: 'dataOnly', ...options };
+        typeof options === 'string' ? { scope: options } : { scope: 'full', ...options };
       const result = await exportLocalBackup(params);
       if (!result?.success || !result.exportData) {
-        throw new Error(result?.message || t('backup.exportFailed'));
+        throw new Error(result?.error || result?.message || t('backup.exportFailed'));
       }
       const timestamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
-      downloadJsonFile(
-        result.exportData,
-        `mihub-backup-${result.exportData.scope || params.scope || 'dataOnly'}-${timestamp}.json`,
-      );
+      const prefix = result.encrypted || result.exportData.encrypted ? 'mihub-backup-encrypted' : 'mihub-backup';
+      downloadJsonFile(result.exportData, `${prefix}-${timestamp}.json`);
       showToast(t('backup.exportSuccess'), 'success');
+      return true;
     } catch (error: unknown) {
       console.error('Backup export failed:', error);
       showToast(
         t('backup.exportFailedWithMessage', { message: extractErrorMessage(error, t('backup.exportFailed')) }),
         'error',
       );
+      return false;
     }
+  };
+
+  /**
+   * 执行备份恢复请求；失败时抛出包含具体后端原因的 Error 供弹窗内联展示。
+   */
+  const restoreBackupPayload = async (
+    payload: unknown,
+    options: { scope?: string; password?: string; dryRun?: boolean } = {},
+  ): Promise<void> => {
+    const result = await restoreLocalBackup(payload, options);
+    if (!result?.success) {
+      throw new Error(result?.error || result?.message || t('backup.restoreFailed'));
+    }
+    showToast(t('backup.restoreSuccess'), 'success');
+    setTimeout(() => window.location.reload(), 800);
   };
 
   /**
@@ -75,8 +88,7 @@ export function useBackupLogic() {
   };
 
   /**
-   * 导入本地备份。
-   * 后端执行集合级恢复，不会清空整个 SQLite 数据库。
+   * 快速导入明文备份（用于兼容外部直接调用）。
    */
   const importBackup = async (): Promise<void> => {
     try {
@@ -84,18 +96,13 @@ export function useBackupLogic() {
       if (!picked) return;
 
       const data = picked.data;
-      const scope = data?.scope || 'dataOnly';
-      const scopeLabel = scope === 'dataAndSettings' ? t('backup.scopeDataAndSettings') : t('backup.scopeDataOnly');
+      const scope = data?.scope || 'full';
+      const scopeLabel = scope === 'dataOnly' ? t('backup.scopeDataOnly') : t('backup.scopeDataAndSettings');
       const message = t('backup.restoreConfirm', { scope: scopeLabel });
       const confirmed = await confirmAction({ message, variant: 'danger' });
       if (!confirmed) return;
 
-      const result = await restoreLocalBackup(data, scope);
-      if (!result?.success) {
-        throw new Error(result?.message || t('backup.restoreFailed'));
-      }
-      showToast(t('backup.restoreSuccess'), 'success');
-      setTimeout(() => window.location.reload(), 800);
+      await restoreBackupPayload(data, { scope });
     } catch (err: unknown) {
       showToast(
         t('backup.importFailedWithMessage', { message: extractErrorMessage(err, t('backup.restoreFailed')) }),
@@ -107,6 +114,7 @@ export function useBackupLogic() {
   return {
     exportBackup,
     importBackup,
+    restoreBackupPayload,
     downloadSqliteBackup,
   };
 }

@@ -5,21 +5,15 @@ import (
 	"testing"
 )
 
-func TestEffectiveTelemetryKeyAndAuthModeHelpers(t *testing.T) {
+func TestEffectiveTelemetryKeyHelpers(t *testing.T) {
 	uLegacy := UserSpec{ID: "usr-1", Email: "alice@example.com"}
 	if got := uLegacy.EffectiveTelemetryKey(); got != "alice@example.com" {
 		t.Fatalf("legacy user telemetry key: got %q, want alice@example.com", got)
 	}
-	if uLegacy.EffectiveAuthMode() != UserAuthModeDirect {
-		t.Fatalf("legacy user default authMode: got %q, want direct", uLegacy.EffectiveAuthMode())
-	}
 
-	uNew := UserSpec{ID: "usr-2", TelemetryKey: "usr-2", Email: "renamed@example.com", AuthMode: UserAuthModeProfile}
+	uNew := UserSpec{ID: "usr-2", TelemetryKey: "usr-2", Email: "renamed@example.com"}
 	if got := uNew.EffectiveTelemetryKey(); got != "usr-2" {
 		t.Fatalf("immutable telemetry key: got %q, want usr-2", got)
-	}
-	if uNew.EffectiveAuthMode() != UserAuthModeProfile {
-		t.Fatalf("explicit authMode: got %q, want profile", uNew.EffectiveAuthMode())
 	}
 
 	c := ClientSpec{ID: "usr-3", TelemetryKey: "usr-3", Email: "bob@example.com"}

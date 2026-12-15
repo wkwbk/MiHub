@@ -101,15 +101,21 @@ export interface RemoteBackupListResponse {
 }
 
 export interface LocalBackupExportParams {
-  scope?: 'dataOnly' | 'dataAndSettings';
+  scope?: string;
+  encrypted?: boolean;
+  password?: string;
+  includeAccessLogs?: boolean;
   includeAgentState?: boolean;
 }
 
 export interface BackupExportResponse {
   success?: boolean;
+  encrypted?: boolean;
   message?: string;
+  error?: string;
   exportData?: {
     scope?: string;
+    encrypted?: boolean;
     [key: string]: unknown;
   };
 }
@@ -661,7 +667,7 @@ export const {
 } = r2Api;
 
 export async function exportLocalBackup(
-  params: string | LocalBackupExportParams,
+  params: string | LocalBackupExportParams = { scope: 'full' },
 ): Promise<BackupExportResponse | null> {
   const payload = typeof params === 'string' ? { scope: params } : params;
   return await api.post<BackupExportResponse | null>(API_ENDPOINTS.BACKUP_EXPORT, payload);
@@ -671,8 +677,17 @@ export async function downloadLocalSqliteBackup(): Promise<{ blob: Blob; filenam
   return await downloadProtectedFile(API_ENDPOINTS.BACKUP_SQLITE, 'mihub-backup.db.gz');
 }
 
-export async function restoreLocalBackup(payload: unknown, scope: string): Promise<BackupRestoreResponse | null> {
-  return await api.post<BackupRestoreResponse | null>(API_ENDPOINTS.BACKUP_RESTORE, { payload, scope });
+export async function restoreLocalBackup(
+  payload: unknown,
+  options: string | { scope?: string; password?: string; dryRun?: boolean } = {},
+): Promise<BackupRestoreResponse | null> {
+  const opts = typeof options === 'string' ? { scope: options } : options || {};
+  return await api.post<BackupRestoreResponse | null>(API_ENDPOINTS.BACKUP_RESTORE, {
+    payload,
+    ...(opts.scope ? { scope: opts.scope } : {}),
+    ...(opts.password ? { password: opts.password } : {}),
+    ...(opts.dryRun ? { dryRun: true } : {}),
+  });
 }
 
 export async function testNotificationChannel(payload: {
@@ -892,7 +907,6 @@ export interface GlobalMemberBoundProfile {
 export interface GlobalMemberItem {
   member: UserSpec;
   profiles: GlobalMemberBoundProfile[];
-  needsProfileAssignment: boolean;
 }
 
 export interface MemberTrafficHistoryBucket {
@@ -928,7 +942,6 @@ export interface UpsertMemberPayload {
   resetDay?: number;
   maxOnlineIps?: number;
   maxIpAction?: string;
-  authMode?: 'profile' | 'direct';
   profileIds?: string[];
   remark?: string;
   shareRemark?: string;

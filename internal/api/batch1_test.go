@@ -320,12 +320,10 @@ func TestBatch1AgentSingleTransactionNodeSync(t *testing.T) {
 	}
 	ibID := ibRes["inbound"].(map[string]any)["id"].(string)
 
-	// 3. Create an enabled User authorized on all inbounds with subSync=true via /api/agent/users
+	// 3. Create an enabled User via /api/agent/users
 	code, usrRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users", map[string]any{
-		"email":        "alice",
-		"enable":       true,
-		"subSync":      true,
-		"inboundScope": "all",
+		"email":  "alice",
+		"enable": true,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create agent user failed: %d %+v", code, usrRes)

@@ -576,9 +576,8 @@ func shareKindOrEmpty(share *repo.ProfileShare) string {
 // Priority:
 //   1. share != nil && share.MemberID != "" -> user-scoped share
 //   2. share != nil && share.MemberID == "" -> anonymous temporary share (never injects hidden user credentials)
-//   3. share == nil && profile.legacyBoundMemberId != "" -> legacy single-user profile compatibility
-//   4. otherwise -> anonymous bare profile link / global myToken
-func resolveRequestIdentity(profile map[string]any, share *repo.ProfileShare) subscriptionRequestIdentity {
+//   3. otherwise -> anonymous bare profile link / global myToken
+func resolveRequestIdentity(_ map[string]any, share *repo.ProfileShare) subscriptionRequestIdentity {
 	if share != nil {
 		if mid := strings.TrimSpace(share.MemberID); mid != "" {
 			return subscriptionRequestIdentity{
@@ -593,16 +592,6 @@ func resolveRequestIdentity(profile map[string]any, share *repo.ProfileShare) su
 			IsMemberShare: false,
 			FromShare:     true,
 			ShareKind:     share.ShareKind,
-		}
-	}
-	if profile != nil {
-		if legacyMid := strings.TrimSpace(strVal(profile, "legacyBoundMemberId")); legacyMid != "" {
-			return subscriptionRequestIdentity{
-				MemberID:      legacyMid,
-				IsMemberShare: true,
-				FromShare:     false,
-				ShareKind:     "",
-			}
 		}
 	}
 	return subscriptionRequestIdentity{

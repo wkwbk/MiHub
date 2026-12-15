@@ -348,7 +348,7 @@ func TestR2LifecycleMockServerAndSecretIsolation(t *testing.T) {
 		t.Fatalf("unexpected uploadedKey: %q", uploadedKey)
 	}
 
-	// Verify exported payload strips r2Backup secrets.
+	// Verify exported payload includes full unfiltered settings (including r2Backup).
 	mu.Lock()
 	rawUploaded := objects[uploadedKey].body
 	keyCount := len(objects)
@@ -361,8 +361,8 @@ func TestR2LifecycleMockServerAndSecretIsolation(t *testing.T) {
 	if err := json.Unmarshal(rawUploaded, &exported); err != nil {
 		t.Fatalf("unmarshal uploaded backup: %v", err)
 	}
-	if _, leaked := exported.Data.Settings["r2Backup"]; leaked {
-		t.Fatalf("r2Backup must be stripped from exported settings")
+	if r2Map, ok := exported.Data.Settings["r2Backup"].(map[string]any); !ok || r2Map["secretAccessKey"] != "r2-sk-secret" {
+		t.Fatalf("expected r2Backup exported unfiltered in full v3 backup, got %#v", exported.Data.Settings["r2Backup"])
 	}
 
 	// 3. List backups

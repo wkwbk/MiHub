@@ -47,19 +47,48 @@ func (rt *Router) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 	if b, ok := body["includeAgentState"].(bool); ok {
 		incAgent = b
 	}
+	scope := trimmedStr(body, "scope")
+	if scope == "" {
+		scope = "full"
+	}
+	encrypted := toBoolFlag(body["encrypted"])
+	password, _ := body["password"].(string)
+	if encrypted && password == "" {
+		writeFailMessage(w, http.StatusBadRequest, "加密备份密码不能为空")
+		return
+	}
+	incLogs := toBoolFlag(body["includeAccessLogs"])
+
 	payload, err := rt.backup.Export(r.Context(), backup.ExportOptions{
-		Scope:             trimmedStr(body, "scope"),
+		Scope:             scope,
 		Trigger:           "local-export",
 		IncludeAgentState: &incAgent,
+		IncludeAccessLogs: incLogs,
 	})
 	if err != nil {
 		rt.writeInternalFailMessage(w, r, "backup.export", err, "导出备份失败")
 		return
 	}
-	rt.recordAudit(r, "backup", "backup.export", trimmedStr(body, "scope"), "success", map[string]any{"includeAgentState": incAgent})
+
+	var exportData any = payload
+	if encrypted {
+		env, encErr := backup.EncryptPayload(payload, password)
+		if encErr != nil {
+			writeFailMessage(w, http.StatusBadRequest, encErr.Error())
+			return
+		}
+		exportData = env
+	}
+
+	rt.recordAudit(r, "backup", "backup.export", scope, "success", map[string]any{
+		"includeAgentState": incAgent,
+		"includeAccessLogs": incLogs,
+		"encrypted":         encrypted,
+	})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":    true,
-		"exportData": payload,
+		"encrypted":  encrypted,
+		"exportData": exportData,
 	})
 }
 
@@ -77,9 +106,11 @@ func (rt *Router) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 	if p, exists := body["payload"]; exists && p != nil {
 		payload = p
 	}
+	password, _ := body["password"].(string)
 	res, err := rt.backup.Restore(r.Context(), payload, backup.RestoreOptions{
-		Scope:  trimmedStr(body, "scope"),
-		DryRun: toBoolFlag(body["dryRun"]),
+		Scope:    trimmedStr(body, "scope"),
+		Password: password,
+		DryRun:   toBoolFlag(body["dryRun"]),
 	})
 	if err != nil {
 		rt.recordAudit(r, "backup", "backup.restore", trimmedStr(body, "scope"), "failure", map[string]any{"reason": err.Error()})
@@ -251,9 +282,11 @@ func (rt *Router) serveRemoteBackupRestore(
 		writeFailMessage(w, http.StatusBadRequest, "缺少备份文件路径或备份载荷")
 		return
 	}
+	password, _ := body["password"].(string)
 	res, err := rt.backup.Restore(r.Context(), rawPayload, backup.RestoreOptions{
-		Scope:  trimmedStr(body, "scope"),
-		DryRun: toBoolFlag(body["dryRun"]),
+		Scope:    trimmedStr(body, "scope"),
+		Password: password,
+		DryRun:   toBoolFlag(body["dryRun"]),
 	})
 	if err != nil {
 		rt.recordAudit(r, "backup", "backup."+provider+"_restore", filePath, "failure", map[string]any{"reason": err.Error()})

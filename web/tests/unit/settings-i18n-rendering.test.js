@@ -264,7 +264,7 @@ describe('settings page English translations', () => {
     expect(wrapper.text()).toContain('Bearer token');
     expect(wrapper.text()).toContain('Generate random token');
     expect(wrapper.text()).toContain('Backup and restore');
-    expect(wrapper.text()).toContain('Export backup');
+    expect(wrapper.text()).toContain('Export full backup');
     expect(wrapper.text()).toContain('Export state');
     expectNoChineseOrKeys(wrapper.text());
   });

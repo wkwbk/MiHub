@@ -3,9 +3,11 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -36,7 +38,9 @@ func setupPhase5TestEnv(t *testing.T) (*api.Router, *httptest.Server, *backup.Se
 	data := repo.NewDataRepo(database)
 	gb := repo.NewGuestbookRepo(database)
 	authSvc := auth.NewService(auth.ServiceOptions{
-		SettingsRepo: settings,
+		SettingsRepo:     settings,
+		CacheRepo:        cache,
+		EnvAdminPassword: "test-admin-password",
 	})
 	master, err := agent.NewMasterServerWithDB(database, "test-worker-token", "", dir)
 	if err != nil {
@@ -164,13 +168,13 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 		t.Fatalf("expected only manual-keep-1 in nodes table after legacy restore, got %+v", manualNodes)
 	}
 
-	// Verify MigrateDualModeV2 migrated profile & member bindings & usr_owner & auth matrix.
+	// Verify legacy_compat migrated profile & member bindings & usr_owner cleanly without legacy runtime fields.
 	prof, found, err := data1.GetProfileByID(ctx, "prof-legacy")
 	if err != nil || !found {
 		t.Fatalf("GetProfileByID prof-legacy: found=%v err=%v", found, err)
 	}
-	if prof["legacyBoundMemberId"] != "usr-legacy" {
-		t.Fatalf("expected legacyBoundMemberId=usr-legacy, got %#v", prof["legacyBoundMemberId"])
+	if _, hasLegacy := prof["legacyBoundMemberId"]; hasLegacy {
+		t.Fatalf("expected legacyBoundMemberId stripped during restore, got %#v", prof["legacyBoundMemberId"])
 	}
 	sh, present, parseErr := protocol.ParseProfileSelfHostedSource(prof["selfHostedSource"])
 	if parseErr != nil || !present || !sh.Enabled {
@@ -180,32 +184,46 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 	if err != nil || len(pms) != 1 || pms[0].MemberID != "usr-legacy" {
 		t.Fatalf("expected usr-legacy bound in profile_members, got %+v err=%v", pms, err)
 	}
+	shares1, err := data1.ListProfileSharesByProfileID(ctx, "prof-legacy", time.Now().UnixMilli())
+	if err != nil || len(shares1) != 1 || shares1[0].ShareKind != repo.ShareKindMember || shares1[0].MemberID != "usr-legacy" {
+		t.Fatalf("expected member share auto-created for usr-legacy, got %+v err=%v", shares1, err)
+	}
 	if _, hasOwner := master1.GetUserSnapshot("usr_owner"); hasOwner {
-		t.Fatalf("expected unused residual usr_owner cleaned up during post-restore migration")
+		t.Fatalf("expected unused residual usr_owner cleaned up during legacy backup normalization")
 	}
 	legacySnap, ok := master1.GetUserSnapshot("usr-legacy")
-	if !ok || legacySnap.AuthMode != protocol.UserAuthModeProfile || legacySnap.TelemetryKey == "" {
-		t.Fatalf("expected usr-legacy migrated to profile mode with telemetryKey, got %+v", legacySnap)
+	if !ok || legacySnap.TelemetryKey == "" {
+		t.Fatalf("expected usr-legacy restored with telemetryKey, got %+v", legacySnap)
 	}
 	if _, staleFound, _ := cache1.GetEntry(ctx, repo.CachePrefixSubResp+"stale-legacy"); staleFound {
 		t.Fatalf("expected sub_resp cache cleared after restore")
 	}
 
-	// Reconnect wk-1 over WebSocket (just like a real Worker reconnecting after Master restore)
-	// and verify live subscription pull returns both legacy member self-hosted node and manual node.
+	// Reconnect wk-1 over WebSocket and verify anonymous /sub/legacy-vip renders only manual node,
+	// while the migrated member share renders both usr-legacy self-hosted node and manual node.
 	connectRecordingWorker(t, srv1.URL, "wk-1", "Tokyo-1", "JP", "198.51.100.10")
-	resp, err := http.Get(srv1.URL + "/sub/legacy-vip?target=nodes")
+	respAnon, err := http.Get(srv1.URL + "/sub/legacy-vip?target=nodes")
 	if err != nil {
 		t.Fatalf("GET /sub/legacy-vip: %v", err)
+	}
+	anonBytes, _ := io.ReadAll(respAnon.Body)
+	_ = respAnon.Body.Close()
+	if respAnon.StatusCode != http.StatusOK || !strings.Contains(string(anonBytes), "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb") || strings.Contains(string(anonBytes), "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa") {
+		t.Fatalf("expected anonymous bare link to contain only manual node, got status=%d body=%q", respAnon.StatusCode, string(anonBytes))
+	}
+
+	resp, err := http.Get(srv1.URL + "/sub/" + shares1[0].Token + "?target=nodes")
+	if err != nil {
+		t.Fatalf("GET /sub/%s: %v", shares1[0].Token, err)
 	}
 	bodyBytes, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	bodyStr := string(bodyBytes)
 	if resp.StatusCode != http.StatusOK || !strings.Contains(bodyStr, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa") || !strings.Contains(bodyStr, "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb") {
-		t.Fatalf("expected migrated subscription to contain usr-legacy UUID + manual node UUID, got status=%d body=%q", resp.StatusCode, bodyStr)
+		t.Fatalf("expected migrated member share to contain usr-legacy UUID + manual node UUID, got status=%d body=%q", resp.StatusCode, bodyStr)
 	}
 
-	// 2. New dual-mode backup export -> restore full round-trip into a brand-new Router instance.
+	// 2. New v3 backup export -> restore full round-trip into a brand-new Router instance.
 	if _, err := data1.CreateProfileShare(ctx, repo.ProfileShare{
 		ID:        "sh-legacy-m1",
 		ProfileID: "prof-legacy",
@@ -218,11 +236,11 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 	}
 	incAgent := true
 	exported, err := backupSvc1.Export(ctx, backup.ExportOptions{
-		Scope:             "dataAndSettings",
+		Scope:             "full",
 		IncludeAgentState: &incAgent,
 	})
 	if err != nil {
-		t.Fatalf("Export dual-mode backup: %v", err)
+		t.Fatalf("Export v3 backup: %v", err)
 	}
 	if len(exported.Data.ProfileMembers) != 1 || exported.Data.ProfileMembers[0].MemberID != "usr-legacy" {
 		t.Fatalf("expected exported profileMembers, got %+v", exported.Data.ProfileMembers)
@@ -232,14 +250,12 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 	rawExport, _ := json.Marshal(exported)
 	var rawObj any
 	_ = json.Unmarshal(rawExport, &rawObj)
-	if _, err := backupSvc2.Restore(ctx, rawObj, backup.RestoreOptions{Scope: "dataAndSettings"}); err != nil {
-		t.Fatalf("Restore dual-mode backup into instance 2: %v", err)
+	if _, err := backupSvc2.Restore(ctx, rawObj, backup.RestoreOptions{Scope: "full"}); err != nil {
+		t.Fatalf("Restore v3 backup into instance 2: %v", err)
 	}
 
-	// Verify usr-legacy kept AuthMode="profile" (not downgraded to direct by MigrateDualModeV2 Force run!).
-	restoredUser, ok := master2.GetUserSnapshot("usr-legacy")
-	if !ok || restoredUser.AuthMode != protocol.UserAuthModeProfile {
-		t.Fatalf("expected usr-legacy to retain AuthMode=profile after new backup restore, got %+v", restoredUser)
+	if _, ok := master2.GetUserSnapshot("usr-legacy"); !ok {
+		t.Fatalf("expected usr-legacy restored on instance 2")
 	}
 	restoredMembers, err := data2.ListAllProfileMembers(ctx)
 	if err != nil || len(restoredMembers) != 1 || restoredMembers[0].MemberID != "usr-legacy" {
@@ -411,5 +427,295 @@ func TestPhase5ExternalOpenAPIDualModeProfilesAndPureManualNodes(t *testing.T) {
 	patchedData := patchedProf["data"].(map[string]any)
 	if patchedData["selfHostedNodeCount"] != float64(0) {
 		t.Fatalf("expected selfHostedNodeCount=0 after disabling selfHostedSource, got %+v", patchedData)
+	}
+}
+
+func TestPhase5FullBackupV3AndEncryptedExportRestoreEndToEnd(t *testing.T) {
+	ctx := context.Background()
+	_, srv1, backupSvc1, master1, data1, settings1, _ := setupPhase5TestEnv(t)
+
+	jar1, _ := cookiejar.New(nil)
+	client1 := &http.Client{Jar: jar1}
+	defer client1.CloseIdleConnections()
+
+	// 1. Login with initial password and change password so settings["auth"] holds hashed admin password.
+	loginResp, _ := postJSONWithClient(t, client1, srv1.URL, "/api/login", map[string]string{"password": "test-admin-password"})
+	if loginResp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /api/login failed: %d", loginResp.StatusCode)
+	}
+	chResp, chBody := postJSONWithClient(t, client1, srv1.URL, "/api/auth/password", map[string]string{
+		"currentPassword": "test-admin-password",
+		"newPassword":     "RotatedAdminPass!99",
+	})
+	if chResp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /api/auth/password failed: %d %+v", chResp.StatusCode, chBody)
+	}
+	// Re-login with rotated password so client1 holds a fresh valid cookie.
+	loginResp2, _ := postJSONWithClient(t, client1, srv1.URL, "/api/login", map[string]string{"password": "RotatedAdminPass!99"})
+	if loginResp2.StatusCode != http.StatusOK {
+		t.Fatalf("re-login after password change failed: %d", loginResp2.StatusCode)
+	}
+
+	// 2. Seed main secrets, panel_tls + managed cert PEM, share IP window, short link, worker/inbound/user, and traffic history.
+	if err := settings1.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"profileToken": "sub",
+		"myToken":      "sub_tok_v3_secret",
+		"botToken":     "987654:tg-bot-secret-xyz",
+		"externalApi": map[string]any{
+			"enabled": true,
+			"tokens": []any{
+				map[string]any{"name": "ci", "token": "ext_secret_key_v3"},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("seed settings.main: %v", err)
+	}
+	if err := settings1.PutJSON(ctx, "panel_tls", map[string]any{
+		"enabled":           true,
+		"managedCertDomain": "v3panel.example.com",
+		"listen":            "0.0.0.0:18443",
+	}); err != nil {
+		t.Fatalf("seed panel_tls: %v", err)
+	}
+
+	certPEM, keyPEM := generatePanelTestCertPEM(t, "v3panel.example.com")
+	upCertResp, upCertBody := postJSONWithClient(t, client1, srv1.URL, "/api/agent/certs/upload", map[string]any{
+		"domain":  "v3panel.example.com",
+		"certPem": certPEM,
+		"keyPem":  keyPEM,
+	})
+	if upCertResp.StatusCode != http.StatusCreated {
+		t.Fatalf("upload managed cert failed: %d %+v", upCertResp.StatusCode, upCertBody)
+	}
+
+	if _, err := master1.ImportStateSnapshot(map[string]any{
+		"state": map[string]any{
+			"workers": map[string]any{
+				"wk-v3": map[string]any{
+					"id":         "wk-v3",
+					"name":       "V3-Edge",
+					"publicHost": "198.51.100.77",
+					"online":     true,
+					"lastSeen":   time.Now().UTC().Format(time.RFC3339),
+				},
+			},
+			"inbounds": map[string]any{
+				"ib-v3": map[string]any{
+					"id":       "ib-v3",
+					"workerId": "wk-v3",
+					"remark":   "V3-VLESS",
+					"tag":      "v3-vless",
+					"protocol": "vless",
+					"port":     443,
+					"listen":   "0.0.0.0",
+					"enabled":  true,
+					"streamSettings": map[string]any{
+						"network":  "tcp",
+						"security": "none",
+					},
+				},
+			},
+			"users": map[string]any{
+				"usr-v3": map[string]any{
+					"id":           "usr-v3",
+					"email":        "v3@example.com",
+					"uuid":         "dddddddd-dddd-dddd-dddd-dddddddddddd",
+					"telemetryKey": "v3@example.com",
+					"enable":       true,
+				},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("ImportStateSnapshot v3: %v", err)
+	}
+
+	if err := data1.PutProfile(ctx, map[string]any{
+		"id":      "prof-v3",
+		"name":    "V3 Profile",
+		"linkId":  "v3-vip",
+		"enabled": true,
+		"selfHostedSource": map[string]any{
+			"enabled": true,
+			"mode":    "all",
+		},
+	}); err != nil {
+		t.Fatalf("PutProfile prof-v3: %v", err)
+	}
+	if err := data1.UpsertProfileMember(ctx, repo.ProfileMemberRecord{
+		ProfileID:      "prof-v3",
+		MemberID:       "usr-v3",
+		PrimaryShareID: "sh-v3-m1",
+	}); err != nil {
+		t.Fatalf("UpsertProfileMember: %v", err)
+	}
+	if _, err := data1.CreateProfileShare(ctx, repo.ProfileShare{
+		ID:            "sh-v3-m1",
+		ProfileID:     "prof-v3",
+		Token:         "v3sharetok",
+		ShareKind:     repo.ShareKindMember,
+		MemberID:      "usr-v3",
+		Enabled:       true,
+		IPWindowHours: 24,
+	}); err != nil {
+		t.Fatalf("CreateProfileShare: %v", err)
+	}
+	if err := data1.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		nowMs := time.Now().UnixMilli()
+		if err := data1.ReplaceAllProfileShareIPsInTx(txCtx, tx, []repo.ProfileShareIPRecord{
+			{ShareID: "sh-v3-m1", IPKey: "203.0.113.99", FirstSeenAt: nowMs, LastSeenAt: nowMs, HitCount: 3},
+		}); err != nil {
+			return err
+		}
+		return data1.UpsertMemberTrafficDeltaInTx(txCtx, tx, repo.MemberTrafficRecord{
+			MemberID: "usr-v3", WorkerID: "wk-v3", InboundID: "ib-v3", Hour: "2026-12-15 10:00", Up: 4096, Down: 8192,
+		})
+	}); err != nil {
+		t.Fatalf("seed share IPs and member traffic history: %v", err)
+	}
+	if err := data1.UpsertProfileShortLink(ctx, repo.ProfileShortLinkRecord{
+		ProfileID: "prof-v3",
+		APIURL:    "https://sink.example.com",
+		Slug:      "v3slug",
+		ShortURL:  "https://sink.example.com/v3slug",
+		TargetURL: "https://panel.example.com/sub/v3-vip",
+	}); err != nil {
+		t.Fatalf("UpsertProfileShortLink: %v", err)
+	}
+
+	// 3. Export plaintext v3 via Service and verify full restore onto clean instance 2.
+	incAgent := true
+	plainExported, err := backupSvc1.Export(ctx, backup.ExportOptions{
+		Scope:             "full",
+		IncludeAgentState: &incAgent,
+	})
+	if err != nil {
+		t.Fatalf("plaintext Export v3: %v", err)
+	}
+	plainRaw, _ := json.Marshal(plainExported)
+	var plainObj any
+	_ = json.Unmarshal(plainRaw, &plainObj)
+
+	_, srv2, backupSvc2, _, data2, settings2, _ := setupPhase5TestEnv(t)
+	if _, err := backupSvc2.Restore(ctx, plainObj, backup.RestoreOptions{Scope: "full"}); err != nil {
+		t.Fatalf("plaintext Restore v3 into instance 2: %v", err)
+	}
+
+	// Verify restored password on instance 2 allows login with RotatedAdminPass!99.
+	jar2, _ := cookiejar.New(nil)
+	client2 := &http.Client{Jar: jar2}
+	defer client2.CloseIdleConnections()
+	if r, _ := postJSONWithClient(t, client2, srv2.URL, "/api/login", map[string]string{"password": "RotatedAdminPass!99"}); r.StatusCode != http.StatusOK {
+		t.Fatalf("expected login on instance 2 with restored passwordHash to succeed, got %d", r.StatusCode)
+	}
+	// Verify externalApi key works on instance 2.
+	extReq, _ := http.NewRequest(http.MethodGet, srv2.URL+"/api/ext/v1/profiles", nil)
+	extReq.Header.Set("Authorization", "Bearer ext_secret_key_v3")
+	extResp, err := http.DefaultClient.Do(extReq)
+	if err != nil || extResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected restored externalApi token to work on instance 2: status=%v err=%v", extResp, err)
+	}
+	_ = extResp.Body.Close()
+
+	// Verify panel_tls + managed cert PEM restored cleanly via /api/agent/certs.
+	certsReq, _ := http.NewRequest(http.MethodGet, srv2.URL+"/api/agent/certs", nil)
+	certsResp, err := client2.Do(certsReq)
+	if err != nil {
+		t.Fatalf("GET /api/agent/certs on instance 2: %v", err)
+	}
+	var certsBody map[string]any
+	_ = json.NewDecoder(certsResp.Body).Decode(&certsBody)
+	_ = certsResp.Body.Close()
+	certsList, _ := certsBody["certs"].([]any)
+	foundV3Cert := false
+	for _, rawC := range certsList {
+		if cm, _ := rawC.(map[string]any); cm != nil && cm["domain"] == "v3panel.example.com" {
+			foundV3Cert = true
+			break
+		}
+	}
+	if certsResp.StatusCode != http.StatusOK || !foundV3Cert {
+		t.Fatalf("expected restored managed cert on instance 2, got status=%d body=%+v", certsResp.StatusCode, certsBody)
+	}
+	if tlsMap, ok, _ := settings2.GetMap(ctx, "panel_tls"); !ok || tlsMap["managedCertDomain"] != "v3panel.example.com" {
+		t.Fatalf("expected panel_tls settings restored, got ok=%v map=%+v", ok, tlsMap)
+	}
+	if ips, err := data2.ListAllProfileShareIPs(ctx); err != nil || len(ips) != 1 || ips[0].IPKey != "203.0.113.99" {
+		t.Fatalf("expected profile_share_ips restored, got %+v err=%v", ips, err)
+	}
+	if links, err := data2.ListAllProfileShortLinks(ctx); err != nil || len(links) != 1 || links[0].Slug != "v3slug" {
+		t.Fatalf("expected profile_short_links restored, got %+v err=%v", links, err)
+	}
+	if hist, err := data2.ListAllMemberTrafficHistory(ctx); err != nil || len(hist) != 1 || hist[0].Down != 8192 {
+		t.Fatalf("expected agent_member_traffic_history restored, got %+v err=%v", hist, err)
+	}
+
+	// 4. Encrypted export over HTTP POST /api/backup/export -> wrong password rejected without touching instance 3 DB -> right password restores 100%.
+	expResp, expBody := postJSONWithClient(t, client1, srv1.URL, "/api/backup/export", map[string]any{
+		"encrypted": true,
+		"password":  "BackupSecret!2026",
+	})
+	if expResp.StatusCode != http.StatusOK || expBody["encrypted"] != true {
+		t.Fatalf("encrypted export failed: %d %+v", expResp.StatusCode, expBody)
+	}
+	envBytes, _ := json.Marshal(expBody["exportData"])
+	if strings.Contains(string(envBytes), "ext_secret_key_v3") || strings.Contains(string(envBytes), "tg-bot-secret-xyz") {
+		t.Fatalf("encrypted HTTP export leaked secret plaintext")
+	}
+
+	_, srv3, _, _, data3, _, _ := setupPhase5TestEnv(t)
+	if err := data3.PutResource(ctx, map[string]any{
+		"id":   "sub-sentinel",
+		"type": "subscription",
+		"name": "KeepMeOnBadPassword",
+		"url":  "https://keep.example.com/sub",
+	}); err != nil {
+		t.Fatalf("seed sentinel subscription: %v", err)
+	}
+	jar3, _ := cookiejar.New(nil)
+	client3 := &http.Client{Jar: jar3}
+	defer client3.CloseIdleConnections()
+	if r, _ := postJSONWithClient(t, client3, srv3.URL, "/api/login", map[string]string{"password": "test-admin-password"}); r.StatusCode != http.StatusOK {
+		t.Fatalf("login on instance 3 failed: %d", r.StatusCode)
+	}
+
+	// Empty password -> 400 and sentinel preserved.
+	badResp0, _ := postJSONWithClient(t, client3, srv3.URL, "/api/backup/restore", map[string]any{
+		"payload": expBody["exportData"],
+	})
+	if badResp0.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for encrypted restore without password, got %d", badResp0.StatusCode)
+	}
+	// Wrong password -> 400 and sentinel preserved.
+	badResp1, badBody1 := postJSONWithClient(t, client3, srv3.URL, "/api/backup/restore", map[string]any{
+		"payload":  expBody["exportData"],
+		"password": "WrongPassword!123",
+	})
+	if badResp1.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for wrong backup password, got %d %+v", badResp1.StatusCode, badBody1)
+	}
+	if _, kind, _ := data3.GetResourceByID(ctx, "sub-sentinel"); kind == "" {
+		t.Fatalf("expected sentinel data untouched after failed encrypted restore")
+	}
+
+	// Correct password -> 200 and full restoration on instance 3.
+	okResp, okBody := postJSONWithClient(t, client3, srv3.URL, "/api/backup/restore", map[string]any{
+		"payload":  expBody["exportData"],
+		"password": "BackupSecret!2026",
+	})
+	if okResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on correct password restore, got %d %+v", okResp.StatusCode, okBody)
+	}
+	if _, kind, _ := data3.GetResourceByID(ctx, "sub-sentinel"); kind != "" {
+		t.Fatalf("expected sentinel replaced after successful full restore, got kind=%q", kind)
+	}
+	connectRecordingWorker(t, srv3.URL, "wk-v3", "V3-Edge", "", "198.51.100.77")
+	subResp3, err := http.Get(srv3.URL + "/sub/v3sharetok?target=nodes")
+	if err != nil {
+		t.Fatalf("GET /sub/v3sharetok on instance 3: %v", err)
+	}
+	subBytes3, _ := io.ReadAll(subResp3.Body)
+	_ = subResp3.Body.Close()
+	if subResp3.StatusCode != http.StatusOK || !strings.Contains(string(subBytes3), "dddddddd-dddd-dddd-dddd-dddddddddddd") {
+		t.Fatalf("expected restored member subscription to render usr-v3 UUID, got status=%d body=%q", subResp3.StatusCode, string(subBytes3))
 	}
 }

@@ -70,11 +70,11 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 2 {
-		t.Fatalf("expected 2 migrations, got %d", migCount)
+	if migCount != 1 {
+		t.Fatalf("expected 1 migration, got %d", migCount)
 	}
 
-	// Verify 0002_dual_mode_profiles.sql tables and columns exist.
+	// Verify native 0001_init.sql tables and columns exist.
 	for _, tbl := range []string{"profile_members", "agent_member_traffic_history"} {
 		var name string
 		if err := database.Reader.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, tbl).Scan(&name); err != nil || name != tbl {
@@ -193,19 +193,19 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	if err := database.Reader.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&userVer); err != nil {
 		t.Fatalf("query user_version: %v", err)
 	}
-	if userVer != 2 {
-		t.Fatalf("expected user_version=2, got %d", userVer)
+	if userVer != 1 {
+		t.Fatalf("expected user_version=1, got %d", userVer)
 	}
 
 	var migCount int
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 2 {
-		t.Fatalf("expected 2 migrations, got %d", migCount)
+	if migCount != 1 {
+		t.Fatalf("expected 1 migration, got %d", migCount)
 	}
 
-	// Verify 0002_dual_mode_profiles.sql tables and columns exist.
+	// Verify native 0001_init.sql tables and columns exist.
 	for _, tbl := range []string{"profile_members", "agent_member_traffic_history"} {
 		var name string
 		if err := database.Reader.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, tbl).Scan(&name); err != nil || name != tbl {

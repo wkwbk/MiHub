@@ -55,11 +55,7 @@ func BuildProfileAuthBindings(ctx context.Context, dataRepo *repo.DataRepo) ([]p
 		}
 		shSrc, _ := profileUsesSelfHostedSource(p)
 
-		mids := append([]string(nil), membersByProfile[pid]...)
-		if legacyMid := strings.TrimSpace(strVal(p, "legacyBoundMemberId")); legacyMid != "" {
-			mids = append(mids, legacyMid)
-		}
-		mids = protocol.NormalizeTags(mids)
+		mids := protocol.NormalizeTags(membersByProfile[pid])
 
 		var subIDs []string
 		if rawSubs, ok := p["subProfiles"].([]any); ok {
@@ -151,7 +147,6 @@ func parseMemberUpsertRequestFromMap(body map[string]any, existing *protocol.Use
 		req.ResetDay = existing.ResetDay
 		req.MaxOnlineIPs = existing.MaxOnlineIPs
 		req.MaxIPAction = existing.MaxIPAction
-		req.AuthMode = existing.AuthMode
 	}
 	if v, ok := body["email"]; ok && v != nil {
 		req.Email = strings.TrimSpace(fmt.Sprint(v))
@@ -215,9 +210,6 @@ func parseMemberUpsertRequestFromMap(body map[string]any, existing *protocol.Use
 	}
 	if v, ok := body["maxIpAction"]; ok && v != nil {
 		req.MaxIPAction = strings.TrimSpace(fmt.Sprint(v))
-	}
-	if v, ok := body["authMode"]; ok && v != nil {
-		req.AuthMode = strings.TrimSpace(fmt.Sprint(v))
 	}
 	return req, nil
 }
@@ -347,26 +339,6 @@ func (rt *Router) handleProfileMemberAdd(w http.ResponseWriter, r *http.Request,
 		if !exists {
 			writeFailMessage(w, http.StatusNotFound, "用户不存在")
 			return
-		}
-		// Ensure user is switched to profile-driven authMode when attached to a Profile.
-		if snap.AuthMode != protocol.UserAuthModeProfile {
-			updated, _, updErr := rt.master.UpdateMemberUser(r.Context(), snap.ID, protocol.UpsertUserRequest{
-				Email:        snap.Email,
-				Note:         snap.Note,
-				UUID:         snap.UUID,
-				Password:     snap.Password,
-				Flow:         snap.Flow,
-				Enable:       &snap.Enable,
-				ExpiryTime:   snap.ExpiryTime,
-				TotalGB:      snap.TotalGB,
-				ResetDay:     snap.ResetDay,
-				MaxOnlineIPs: snap.MaxOnlineIPs,
-				MaxIPAction:  snap.MaxIPAction,
-				AuthMode:     protocol.UserAuthModeProfile,
-			})
-			if updErr == nil {
-				snap = updated
-			}
 		}
 		member = snap
 	} else {
@@ -723,11 +695,9 @@ func (rt *Router) handleGlobalMembersList(w http.ResponseWriter, r *http.Request
 		if boundProfiles == nil {
 			boundProfiles = []map[string]any{}
 		}
-		needsProfile := u.EffectiveAuthMode() == protocol.UserAuthModeDirect && len(boundProfiles) == 0
 		out = append(out, map[string]any{
-			"member":                 u,
-			"profiles":               boundProfiles,
-			"needsProfileAssignment": needsProfile,
+			"member":   u,
+			"profiles": boundProfiles,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -963,9 +933,8 @@ func (rt *Router) handleGlobalMemberCreate(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"success": true,
 		"data": map[string]any{
-			"member":                 created,
-			"profiles":               boundProfiles,
-			"needsProfileAssignment": false,
+			"member":   created,
+			"profiles": boundProfiles,
 		},
 	})
 }
@@ -1013,9 +982,6 @@ func (rt *Router) handleGlobalMemberPatch(w http.ResponseWriter, r *http.Request
 				writeFailMessage(w, http.StatusBadRequest, fmt.Sprintf("所选订阅组 %s 不存在", pid))
 				return
 			}
-		}
-		if len(targetProfileIDs) > 0 && strings.TrimSpace(upsertReq.AuthMode) != protocol.UserAuthModeProfile {
-			upsertReq.AuthMode = protocol.UserAuthModeProfile
 		}
 	}
 

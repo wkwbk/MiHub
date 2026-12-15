@@ -206,6 +206,6 @@ describe('Batch 2 Pillar 1 Agent user profile binding & managed node protection'
     wrappers.push(formWrapper);
 
     expect(formWrapper.find('[data-testid="profile-agent-user-binding"]').exists()).toBe(false);
-    expect(formWrapper.find('[data-testid="profile-legacy-member-compat-badge"]').text()).toContain('usr-1');
+    expect(formWrapper.find('[data-testid="profile-legacy-member-compat-badge"]').exists()).toBe(false);
   });
 });

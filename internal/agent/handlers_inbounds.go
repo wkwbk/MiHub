@@ -527,14 +527,13 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 		}
 		deletedClients := append([]protocol.ClientSpec(nil), ib.Clients...)
 		delete(s.state.Inbounds, inboundID)
-		s.pruneInboundsFromUsersLocked([]string{inboundID})
 		s.pruneInboundsFromHostsLocked([]string{inboundID})
 		workerID := ib.WorkerID
 		s.removeRelayRuleLocked(workerID, inboundID)
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
 		s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, time.Now().UnixMilli())
-		s.markDirtyTablesLocked(tableInbounds | tableUsers | tableHosts | tableWorkerState)
+		s.markDirtyTablesLocked(tableInbounds | tableHosts | tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -940,7 +939,6 @@ func (s *MasterServer) handleInboundsBatch(w http.ResponseWriter, r *http.Reques
 				continue
 			}
 			delete(s.state.Inbounds, id)
-			s.pruneInboundsFromUsersLocked([]string{id})
 			s.pruneInboundsFromHostsLocked([]string{id})
 			s.removeRelayRuleLocked(ib.WorkerID, id)
 			affectedWorkers[ib.WorkerID] = true

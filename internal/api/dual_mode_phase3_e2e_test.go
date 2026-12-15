@@ -4,18 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
-	"github.com/wkwbk/MiHub/internal/app"
-	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -306,7 +301,7 @@ func TestPhase3MemberAPIsWorkerTagAutoPushAndKickLifecycle(t *testing.T) {
 	code, boundRes := doAdminJSON(t, base, http.MethodPatch, "/api/members/"+emptyID, map[string]any{
 		"profileIds": []string{p1ID, p2ID},
 	})
-	if code != http.StatusOK || boundRes["data"].(map[string]any)["authMode"] != "profile" {
+	if code != http.StatusOK {
 		t.Fatalf("PATCH /api/members profileIds bind failed: %d %+v", code, boundRes)
 	}
 	code, listAfterBind := doAdminJSON(t, base, http.MethodGet, "/api/members", nil)
@@ -396,100 +391,6 @@ func TestPhase3NestedSubProfileMutationBumpsParentMemberWorker(t *testing.T) {
 		push, ok := wkRec.latestPush()
 		return ok && strings.Contains(push.XrayConfig, daveUUID)
 	}, "child profile update propagating dave credential to wk-sg-nest")
-}
-
-func TestPhase3StartupMigrationCreatesBackupAndPrunesLegacyAgentNodes(t *testing.T) {
-	ctx := context.Background()
-	dataDir := t.TempDir()
-
-	// Seed a legacy database BEFORE starting MasterApp.
-	database, err := db.Open(ctx, db.ResolvePath(dataDir))
-	if err != nil {
-		t.Fatalf("db.Open seed: %v", err)
-	}
-	dataRepo := repo.NewDataRepo(database)
-	seedMaster, err := agent.NewMasterServerWithDB(database, "test-worker-token", "", dataDir)
-	if err != nil {
-		t.Fatalf("seed master: %v", err)
-	}
-	if _, err := seedMaster.ImportStateSnapshot(map[string]any{
-		"state": map[string]any{
-			"workers": map[string]any{
-				"wk-legacy": map[string]any{"id": "wk-legacy", "name": "Legacy-JP", "region": "JP", "publicHost": "legacy.example.com"},
-			},
-			"inbounds": map[string]any{
-				"ib-legacy": map[string]any{
-					"id": "ib-legacy", "workerId": "wk-legacy", "core": "xray", "protocol": "vless",
-					"tag": "vless-443", "remark": "Legacy VLESS", "port": 443, "enabled": true,
-					"streamSettings": map[string]any{"network": "tcp", "security": "none"},
-				},
-			},
-			"users": map[string]any{
-				"usr-legacy": map[string]any{
-					"id": "usr-legacy", "email": "legacy@example.com", "uuid": "99999999-9999-9999-9999-999999999999",
-					"password": "p", "enable": true, "subSync": true, "inboundScope": "all",
-				},
-			},
-		},
-	}); err != nil {
-		t.Fatalf("seed ImportStateSnapshot: %v", err)
-	}
-	_ = dataRepo.PutResource(ctx, map[string]any{
-		"id": "agent:ib-legacy:usr-legacy", "name": "Legacy VLESS", "url": "vless://9999@legacy.example.com:443#l",
-		"isManualNode": true, "source": "agent", "enabled": true,
-	})
-	_ = dataRepo.PutResource(ctx, map[string]any{
-		"id": "manual-keep", "name": "Keep Manual", "url": "vless://1111@keep.example.com:443#keep",
-		"isManualNode": true, "enabled": true,
-	})
-	_ = dataRepo.PutProfile(ctx, map[string]any{
-		"id": "prof-legacy", "linkId": "p_legacy_keep", "name": "Legacy Sub", "enabled": true,
-		"agentUserId": "usr-legacy", "agentAutoSync": true,
-	})
-	_ = seedMaster.Close()
-	_ = database.Close()
-
-	// Now start MasterApp -> must create backup, migrate profile, prune agent:*, keep manual-keep, and serve subscription!
-	instance := app.New(app.Options{
-		DataDir:       dataDir,
-		ListenAddr:    "127.0.0.1:0",
-		AuthMode:      app.AuthModeDual,
-		DesktopToken:  "test-desktop-token",
-		WorkerToken:   "test-worker-token",
-		AdminPassword: "test-admin-password",
-	})
-	if err := instance.Start(ctx); err != nil {
-		t.Fatalf("app.Start: %v", err)
-	}
-	defer func() {
-		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = instance.Shutdown(shutCtx)
-	}()
-
-	// 1. Pre-migration backup file MUST exist and be non-empty.
-	backupPath := filepath.Join(dataDir, "mihub_pre_dualmode_backup.db")
-	st, err := os.Stat(backupPath)
-	if err != nil || st.Size() == 0 {
-		t.Fatalf("expected non-empty pre-dualmode SQLite backup at %s, err=%v", backupPath, err)
-	}
-
-	// 2. Manual nodes in /api/data must contain ONLY manual-keep (agent:* pruned).
-	code, dataRes := doAdminJSON(t, instance.BaseURL(), http.MethodGet, "/api/data", nil)
-	if code != http.StatusOK {
-		t.Fatalf("GET /api/data: %d", code)
-	}
-	resources := dataRes["resources"].([]any)
-	if len(resources) != 1 || resources[0].(map[string]any)["id"] != "manual-keep" {
-		t.Fatalf("expected only manual-keep after startup migration, got %+v", resources)
-	}
-
-	// 3. Connect legacy worker online and verify legacy subscription linkId STILL serves usr-legacy UUID seamlessly!
-	_ = connectRecordingWorker(t, instance.BaseURL(), "wk-legacy", "Legacy-JP", "JP", "legacy.example.com")
-	subResp, subBody := doShareHTTP(t, http.MethodGet, instance.BaseURL()+"/sub/p_legacy_keep?target=nodes", "198.51.100.66", "v2rayN/7.0", "", nil)
-	if subResp.StatusCode != http.StatusOK || !strings.Contains(subBody, "99999999-9999-9999-9999-999999999999@legacy.example.com:443") {
-		t.Fatalf("expected legacy linkId to keep serving usr-legacy UUID after migration, got status=%d body:\n%s", subResp.StatusCode, subBody)
-	}
 }
 
 func TestProfileEnrichedPayloadAndMemberKickDisablePreservesFields(t *testing.T) {

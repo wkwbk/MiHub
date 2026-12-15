@@ -52,7 +52,6 @@ export interface EditableProfile {
   manualNodes?: string[];
   subProfiles?: string[];
   selfHostedSource?: ProfileSelfHostedSource | null;
-  legacyBoundMemberId?: string;
   memberCount?: number;
   selfHostedNodeCount?: number;
   tags?: string[];

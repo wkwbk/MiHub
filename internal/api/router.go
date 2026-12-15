@@ -327,16 +327,26 @@ func NewRouter(opts RouterOptions) *Router {
 	})
 	if opts.Backup != nil {
 		opts.Backup.SetAfterRestoreHook(func(ctx context.Context, settings map[string]any) {
+			if rt.auth != nil {
+				rt.auth.InvalidateAuthCache()
+				if rt.master != nil {
+					wt := ""
+					if rt.settings != nil {
+						if authMap, ok, _ := rt.settings.GetMap(ctx, repo.SettingsKeyAuth); ok {
+							wt, _ = authMap["workerToken"].(string)
+						}
+					}
+					if strings.TrimSpace(wt) != "" {
+						rt.master.SetGlobalWorkerToken(strings.TrimSpace(wt))
+					} else if strings.TrimSpace(rt.master.WorkerToken()) == "" {
+						if tok, err := rt.auth.EnsureWorkerToken(ctx); err == nil {
+							rt.master.SetGlobalWorkerToken(tok)
+						}
+					}
+				}
+			}
 			if rt.master != nil {
 				rt.SyncAgentNotifyFromSettings(ctx, settings)
-			}
-			if rt.data != nil && rt.data.DB() != nil {
-				_, _ = MigrateDualModeV2(ctx, rt.data.DB(), rt.data, rt.settings, rt.master, DualModeMigrationOptions{
-					Force:           true,
-					PruneAgentNodes: true,
-				})
-			}
-			if rt.master != nil {
 				_, _ = rt.SyncMasterProfileBindings(ctx)
 			}
 			if rt.cache != nil {
@@ -344,6 +354,7 @@ func NewRouter(opts RouterOptions) *Router {
 				_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixSubResp)
 				_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixSubFetchGuard)
 				_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixShareGrace)
+				_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixPublicPreview)
 			}
 		})
 	}

@@ -719,14 +719,6 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 			}
 		}
 	}
-	// Preserve system-migrated legacyBoundMemberId as read-only; forbid external forgery or accidental erasure.
-	if prevLegacy := strings.TrimSpace(strVal(base, "legacyBoundMemberId")); prevLegacy != "" {
-		out["legacyBoundMemberId"] = prevLegacy
-	} else {
-		delete(out, "legacyBoundMemberId")
-	}
-	delete(out, "agentUserId")
-	delete(out, "agentAutoSync")
 	return out, nil
 }
 

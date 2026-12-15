@@ -488,6 +488,10 @@ func TestRuleTemplatesValidationAndBackupRestoreNotifySync(t *testing.T) {
 			"ruleTemplates": []any{},
 			"settings": map[string]any{
 				"fileName": "RestoredHub",
+				"github": map[string]any{
+					"proxy": "https://ghproxy.target.local/",
+					"token": "ghp_restored_token",
+				},
 				"notifications": map[string]any{
 					"enabled": true,
 					"agentAlerts": map[string]any{

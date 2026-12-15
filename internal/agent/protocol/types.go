@@ -268,36 +268,26 @@ type UserSpec struct {
 	Online           bool              `json:"online,omitempty"`
 	OnlineWorkers    []string          `json:"onlineWorkers,omitempty"`
 	OnlineIPs        []string          `json:"onlineIps,omitempty"`
-	Up               int64             `json:"up"`
-	Down             int64             `json:"down"`
-	AuthMode         string            `json:"authMode,omitempty"`         // profile | direct (empty defaults to legacy/direct)
-	InboundScope     string            `json:"inboundScope,omitempty"`     // manual (default) | all | workers | protocols
-	AllowedWorkerIDs []string          `json:"allowedWorkerIds,omitempty"` // Used when inboundScope == "workers"
-	AllowedProtocols []string          `json:"allowedProtocols,omitempty"` // Used when inboundScope == "protocols"
-	InboundIDs       []string          `json:"inboundIds"`
-	Links            []UserInboundLink `json:"links,omitempty"`
-	CreatedAt        string            `json:"createdAt"`
-	UpdatedAt        string            `json:"updatedAt,omitempty"`
+	Up            int64             `json:"up"`
+	Down          int64             `json:"down"`
+	Links         []UserInboundLink `json:"links,omitempty"`
+	CreatedAt     string            `json:"createdAt"`
+	UpdatedAt     string            `json:"updatedAt,omitempty"`
 }
 
 // UpsertUserRequest is sent by MiHub Panel to Master Agent to create or update a global user.
 type UpsertUserRequest struct {
-	Email            string   `json:"email"`
-	Note             string   `json:"note,omitempty"`
-	UUID             string   `json:"uuid,omitempty"`
-	Password         string   `json:"password,omitempty"`
-	Flow             string   `json:"flow,omitempty"`
-	Enable           *bool    `json:"enable,omitempty"`
-	ExpiryTime       int64    `json:"expiryTime,omitempty"`
-	TotalGB          int64    `json:"totalGB,omitempty"`
-	ResetDay         int      `json:"resetDay,omitempty"`
-	MaxOnlineIPs     int      `json:"maxOnlineIps,omitempty"`
-	MaxIPAction      string   `json:"maxIpAction,omitempty"`
-	AuthMode         string   `json:"authMode,omitempty"`
-	InboundScope     string   `json:"inboundScope,omitempty"`
-	AllowedWorkerIDs []string `json:"allowedWorkerIds,omitempty"`
-	AllowedProtocols []string `json:"allowedProtocols,omitempty"`
-	InboundIDs       []string `json:"inboundIds"`
+	Email        string `json:"email"`
+	Note         string `json:"note,omitempty"`
+	UUID         string `json:"uuid,omitempty"`
+	Password     string `json:"password,omitempty"`
+	Flow         string `json:"flow,omitempty"`
+	Enable       *bool  `json:"enable,omitempty"`
+	ExpiryTime   int64  `json:"expiryTime,omitempty"`
+	TotalGB      int64  `json:"totalGB,omitempty"`
+	ResetDay     int    `json:"resetDay,omitempty"`
+	MaxOnlineIPs int    `json:"maxOnlineIps,omitempty"`
+	MaxIPAction  string `json:"maxIpAction,omitempty"`
 }
 
 // TCPSettings configures TCP (Raw) transport options.

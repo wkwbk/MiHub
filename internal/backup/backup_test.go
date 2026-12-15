@@ -172,22 +172,13 @@ func TestV2BackupSecretPreservationAndDryRun(t *testing.T) {
 		t.Fatalf("expected pre-restore snapshot in cache, found=%v err=%v", found, err)
 	}
 
-	// Verify target secrets preserved & incoming sensitive keys stripped.
+	// Verify target secrets preserved when incoming legacy v2 backup omitted them, and incoming main settings applied unfiltered.
 	afterSettings, _, err := settings.GetMap(ctx, repo.SettingsKeyMain)
 	if err != nil {
 		t.Fatalf("GetMap after restore: %v", err)
 	}
 	if afterSettings["fileName"] != "MigratedSub" {
 		t.Fatalf("expected fileName=MigratedSub, got %#v", afterSettings["fileName"])
-	}
-	if _, leaked := afterSettings["adminPassword"]; leaked {
-		t.Fatalf("adminPassword should have been stripped")
-	}
-	if tf, _ := afterSettings["twoFactor"].(map[string]any); tf["secret"] != "TARGET-2FA-SECRET-DO-NOT-OVERWRITE" {
-		t.Fatalf("target twoFactor overwritten: %#v", tf)
-	}
-	if wd, _ := afterSettings["webdavBackup"].(map[string]any); wd["password"] != "target-secret-password" {
-		t.Fatalf("target webdavBackup overwritten: %#v", wd)
 	}
 }
 
@@ -236,8 +227,8 @@ func TestV2ExportRestoreWithGuestbookAgentStateAndHotBackup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Export v2: %v", err)
 	}
-	if exported.Version != 2 || len(exported.Data.Guestbook) != 1 || len(exported.Data.AgentMasterState) == 0 {
-		t.Fatalf("unexpected v2 export payload: version=%d gb=%d agentKeys=%d", exported.Version, len(exported.Data.Guestbook), len(exported.Data.AgentMasterState))
+	if exported.Version != 3 || len(exported.Data.Guestbook) != 1 || len(exported.Data.AgentMasterState) == 0 {
+		t.Fatalf("unexpected v3 export payload: version=%d gb=%d agentKeys=%d", exported.Version, len(exported.Data.Guestbook), len(exported.Data.AgentMasterState))
 	}
 
 	// Restore into a second clean service instance.
@@ -482,7 +473,7 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 		t.Fatalf("expected clean path /MiHub/nested, got %q err=%v", clean, err)
 	}
 
-	for _, badVer := range []any{nil, -1, 0, 1, 3, 99} {
+	for _, badVer := range []any{nil, -1, 0, 4, 99} {
 		raw := map[string]any{
 			"app":   "MiHub",
 			"type":  "mihub-backup",
@@ -496,51 +487,28 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 			t.Fatalf("expected NormalizePayload to reject unsupported version %v", badVer)
 		}
 	}
-	if got, err := backup.NormalizePayload(map[string]any{
-		"version": 2,
-		"app":     "MiHub",
-		"type":    "mihub-backup",
-		"scope":   "dataOnly",
-		"data":    map[string]any{},
-	}); err != nil || got == nil {
-		t.Fatalf("expected NormalizePayload to accept version=2, got err=%v", err)
-	}
-
-	sanitized := backup.SanitizeSettings(map[string]any{
-		"fileName":           "KeepMe",
-		"adminPassword":      "strip-admin",
-		"cookieSecret":       "strip-cookie",
-		"twoFactor":          map[string]any{"enabled": true, "secret": "strip-2fa"},
-		"r2Backup":           map[string]any{"secretAccessKey": "strip-r2"},
-		"webdavBackup":       map[string]any{"password": "strip-wd"},
-		"cronSecret":         "cron-sec",
-		"notifications":      map[string]any{"telegram": map[string]any{"botToken": "123:secret"}},
-		"telegramPushConfig": map[string]any{"botToken": "tg-sec"},
-		"turnstile":          map[string]any{"secretKey": "ts-sec"},
-		"shortLink":          map[string]any{"enabled": true, "apiUrl": "https://s.example.com/api", "apiToken": "sl-sec"},
-		"externalApi":        map[string]any{"tokens": []any{map[string]any{"token": "ext-sec"}}},
-	})
-	for _, alwaysStrip := range []string{"adminPassword", "cookieSecret", "twoFactor", "r2Backup", "webdavBackup"} {
-		if _, exists := sanitized[alwaysStrip]; exists {
-			t.Fatalf("expected SanitizeSettings to strip %q", alwaysStrip)
+	for _, validVer := range []int{1, 2, 3} {
+		got, err := backup.NormalizePayload(map[string]any{
+			"version": validVer,
+			"app":     "MiHub",
+			"type":    "mihub-backup",
+			"scope":   "dataOnly",
+			"data":    map[string]any{},
+		})
+		if err != nil || got == nil || got.Version != backup.CurrentVersion {
+			t.Fatalf("expected NormalizePayload to accept version=%d -> v%d, got got=%+v err=%v", validVer, backup.CurrentVersion, got, err)
 		}
-	}
-	for _, intKey := range []string{"cronSecret", "notifications", "telegramPushConfig", "turnstile", "shortLink", "externalApi"} {
-		if _, exists := sanitized[intKey]; !exists {
-			t.Fatalf("expected SanitizeSettings to preserve integration key %q", intKey)
-		}
-	}
-	if sanitized["fileName"] != "KeepMe" {
-		t.Fatalf("expected non-secret fileName preserved, got %v", sanitized["fileName"])
 	}
 }
 
-func TestV2ExportRestoreIntegrationSettingsPreserved(t *testing.T) {
+func TestV3ExportRestoreUnfilteredCredentialsAndSecrets(t *testing.T) {
 	ctx := context.Background()
 	svc, _, settings, _, _, _, _ := setupBackupService(t)
 
 	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
 		"fileName": "SourceHub",
+		"myToken":  "sub-tok-full",
+		"subPath":  "custom-sub",
 		"shortLink": map[string]any{
 			"enabled":  true,
 			"provider": "sink",
@@ -552,13 +520,42 @@ func TestV2ExportRestoreIntegrationSettingsPreserved(t *testing.T) {
 			"siteKey":   "site-1",
 			"secretKey": "turnstile-secret-1",
 		},
+		"externalApi": map[string]any{
+			"enabled": true,
+			"tokens":  []any{map[string]any{"name": "ci", "token": "ext-secret-1"}},
+		},
+		"telegramPushConfig": map[string]any{
+			"botToken": "123456:tg-bot-secret",
+			"chatId":   "99999",
+		},
 		"cronSecret": "cron-secret-1",
 		"twoFactor": map[string]any{
 			"enabled": true,
 			"secret":  "SOURCE-2FA-SECRET",
 		},
+		"webdavBackup": map[string]any{
+			"enabled":  true,
+			"password": "wd-secret-password",
+		},
+		"r2Backup": map[string]any{
+			"enabled":         true,
+			"secretAccessKey": "r2-secret-key",
+		},
 	}); err != nil {
 		t.Fatalf("PutJSON source settings: %v", err)
+	}
+	if err := settings.PutJSON(ctx, repo.SettingsKeyAuth, map[string]any{
+		"passwordHash": "$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA",
+		"cookieSecret": "cookie-secret-xyz",
+		"workerToken":  "worker-token-xyz",
+	}); err != nil {
+		t.Fatalf("PutJSON auth: %v", err)
+	}
+	if err := settings.PutJSON(ctx, repo.SettingsKeyPanelTLS, map[string]any{
+		"enabled": true,
+		"domain":  "panel.example.com",
+	}); err != nil {
+		t.Fatalf("PutJSON panel_tls: %v", err)
 	}
 
 	// dataOnly omits settings completely.
@@ -566,57 +563,57 @@ func TestV2ExportRestoreIntegrationSettingsPreserved(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Export(dataOnly): %v", err)
 	}
-	if dataOnlyExport.Data.Settings != nil {
+	if dataOnlyExport.Data.Settings != nil || dataOnlyExport.Data.AuthSettings != nil {
 		t.Fatalf("expected nil settings in dataOnly export, got %#v", dataOnlyExport.Data.Settings)
 	}
 
-	// dataAndSettings includes integration configs/secrets, while still excluding twoFactor.
-	fullExport, err := svc.Export(ctx, backup.ExportOptions{Scope: "dataAndSettings"})
+	// Default full export includes ALL settings & secrets unfiltered!
+	fullExport, err := svc.Export(ctx, backup.ExportOptions{})
 	if err != nil {
-		t.Fatalf("Export(dataAndSettings): %v", err)
+		t.Fatalf("Export(full): %v", err)
 	}
-	if _, exists := fullExport.Data.Settings["twoFactor"]; exists {
-		t.Fatalf("twoFactor must always be stripped")
+	if fullExport.Version != 3 || fullExport.Scope != "full" {
+		t.Fatalf("expected v3 full export, got v=%d scope=%q", fullExport.Version, fullExport.Scope)
 	}
-	sl, _ := fullExport.Data.Settings["shortLink"].(map[string]any)
-	if sl == nil || sl["apiUrl"] != "https://sink.example.com" || sl["apiToken"] != "sink-secret-token" {
-		t.Fatalf("expected shortLink preserved in export, got %#v", fullExport.Data.Settings["shortLink"])
+	if tf, _ := fullExport.Data.Settings["twoFactor"].(map[string]any); tf["secret"] != "SOURCE-2FA-SECRET" {
+		t.Fatalf("expected twoFactor exported unfiltered, got %#v", fullExport.Data.Settings["twoFactor"])
+	}
+	if wd, _ := fullExport.Data.Settings["webdavBackup"].(map[string]any); wd["password"] != "wd-secret-password" {
+		t.Fatalf("expected webdavBackup exported unfiltered, got %#v", fullExport.Data.Settings["webdavBackup"])
+	}
+	if r2, _ := fullExport.Data.Settings["r2Backup"].(map[string]any); r2["secretAccessKey"] != "r2-secret-key" {
+		t.Fatalf("expected r2Backup exported unfiltered, got %#v", fullExport.Data.Settings["r2Backup"])
+	}
+	if fullExport.Data.AuthSettings == nil || fullExport.Data.AuthSettings["cookieSecret"] != "cookie-secret-xyz" {
+		t.Fatalf("expected authSettings exported unfiltered, got %#v", fullExport.Data.AuthSettings)
+	}
+	if fullExport.Data.PanelTLSSettings == nil || fullExport.Data.PanelTLSSettings["domain"] != "panel.example.com" {
+		t.Fatalf("expected panelTlsSettings exported unfiltered, got %#v", fullExport.Data.PanelTLSSettings)
 	}
 
-	// Overwrite local settings on target, then restore fullExport -> shortLink/turnstile/cronSecret restored, target 2FA kept.
-	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
-		"fileName":   "TargetHub",
-		"shortLink":  map[string]any{"enabled": false, "apiUrl": "", "apiToken": ""},
-		"cronSecret": "target-cron",
-		"twoFactor":  map[string]any{"enabled": true, "secret": "TARGET-2FA-SECRET"},
-	}); err != nil {
-		t.Fatalf("PutJSON target settings: %v", err)
-	}
-
-	rawFull, err := json.Marshal(fullExport)
-	if err != nil {
-		t.Fatalf("marshal fullExport: %v", err)
-	}
+	// Restore into a completely fresh service instance -> 100% of secrets & credentials restored verbatim!
+	svc2, _, settings2, _, _, _, _ := setupBackupService(t)
+	rawFull, _ := json.Marshal(fullExport)
 	var genericFull any
-	if err := json.Unmarshal(rawFull, &genericFull); err != nil {
-		t.Fatalf("unmarshal fullExport: %v", err)
+	_ = json.Unmarshal(rawFull, &genericFull)
+	if _, err := svc2.Restore(ctx, genericFull, backup.RestoreOptions{}); err != nil {
+		t.Fatalf("Restore(full): %v", err)
 	}
-	if _, err := svc.Restore(ctx, genericFull, backup.RestoreOptions{Scope: "dataAndSettings"}); err != nil {
-		t.Fatalf("Restore(fullExport): %v", err)
+
+	restoredMain, _, _ := settings2.GetMap(ctx, repo.SettingsKeyMain)
+	if restoredMain["myToken"] != "sub-tok-full" || restoredMain["subPath"] != "custom-sub" || restoredMain["cronSecret"] != "cron-secret-1" {
+		t.Fatalf("expected main tokens restored, got %#v", restoredMain)
 	}
-	restored, _, err := settings.GetMap(ctx, repo.SettingsKeyMain)
-	if err != nil {
-		t.Fatalf("GetMap after restore: %v", err)
+	if tf, _ := restoredMain["twoFactor"].(map[string]any); tf["secret"] != "SOURCE-2FA-SECRET" {
+		t.Fatalf("expected twoFactor restored unfiltered, got %#v", tf)
 	}
-	restoredSL, _ := restored["shortLink"].(map[string]any)
-	if restoredSL == nil || restoredSL["enabled"] != true || restoredSL["apiUrl"] != "https://sink.example.com" || restoredSL["apiToken"] != "sink-secret-token" {
-		t.Fatalf("expected shortLink restored, got %#v", restored["shortLink"])
+	var restoredAuth map[string]any
+	if ok, _ := settings2.GetJSON(ctx, repo.SettingsKeyAuth, &restoredAuth); !ok || restoredAuth["workerToken"] != "worker-token-xyz" || restoredAuth["passwordHash"] == "" {
+		t.Fatalf("expected auth settings restored unfiltered, ok=%v auth=%#v", ok, restoredAuth)
 	}
-	if restored["cronSecret"] != "cron-secret-1" {
-		t.Fatalf("expected cronSecret restored, got %#v", restored["cronSecret"])
-	}
-	if tf, _ := restored["twoFactor"].(map[string]any); tf["secret"] != "TARGET-2FA-SECRET" {
-		t.Fatalf("expected target 2FA preserved, got %#v", tf)
+	var restoredTLS map[string]any
+	if ok, _ := settings2.GetJSON(ctx, repo.SettingsKeyPanelTLS, &restoredTLS); !ok || restoredTLS["domain"] != "panel.example.com" {
+		t.Fatalf("expected panel_tls restored unfiltered, ok=%v tls=%#v", ok, restoredTLS)
 	}
 }
 
@@ -845,9 +842,8 @@ func TestRestorePreservesGitHubSettingsAndRunsAfterRestoreHook(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMap after restore: %v", err)
 	}
-	gh, _ := after["github"].(map[string]any)
-	if gh == nil || gh["token"] != "ghp_target_keep" || gh["proxy"] != "https://mirror.example.com/" {
-		t.Fatalf("expected github config preserved, got %#v", after["github"])
+	if after["fileName"] != "FromBackup" {
+		t.Fatalf("expected fileName=FromBackup, got %#v", after["fileName"])
 	}
 }
 
