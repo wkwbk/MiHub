@@ -98,8 +98,8 @@ export function getDashboardHealthItems({
       titleKey: 'dashboard.healthItems.missingSubscriptions.title',
       descriptionKey: 'dashboard.healthItems.missingSubscriptions.description',
       actionLabelKey: 'dashboard.healthItems.missingSubscriptions.action',
-      actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { tab: 'sources', status: 'missing' },
+      actionRoute: buildPanelPath('/sources'),
+      actionQuery: { tab: 'airports', status: 'missing' },
     });
   } else if (enabledSubscriptions.length === 0) {
     items.push({
@@ -108,8 +108,8 @@ export function getDashboardHealthItems({
       titleKey: 'dashboard.healthItems.noEnabledSubscriptions.title',
       descriptionKey: 'dashboard.healthItems.noEnabledSubscriptions.description',
       actionLabelKey: 'dashboard.healthItems.noEnabledSubscriptions.action',
-      actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { tab: 'sources', status: 'disabled' },
+      actionRoute: buildPanelPath('/sources'),
+      actionQuery: { tab: 'airports', status: 'disabled' },
     });
   }
 
@@ -154,8 +154,8 @@ export function getDashboardHealthItems({
       titleKey: 'dashboard.healthItems.zeroNodes.title',
       descriptionKey: 'dashboard.healthItems.zeroNodes.description',
       actionLabelKey: 'dashboard.healthItems.zeroNodes.action',
-      actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { tab: 'sources', status: 'zero-nodes' },
+      actionRoute: buildPanelPath('/sources'),
+      actionQuery: { tab: 'airports', status: 'zero-nodes' },
     });
   }
 
@@ -167,8 +167,8 @@ export function getDashboardHealthItems({
       titleParams: { count: errorSubscriptions.length },
       descriptionKey: 'dashboard.healthItems.subscriptionErrors.description',
       actionLabelKey: 'dashboard.healthItems.subscriptionErrors.action',
-      actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { tab: 'sources', status: 'error' },
+      actionRoute: buildPanelPath('/sources'),
+      actionQuery: { tab: 'airports', status: 'error' },
       secondaryActionLabelKey: 'dashboard.healthItems.subscriptionErrors.secondaryAction',
       action: 'openLog',
       count: errorSubscriptions.length,
@@ -183,8 +183,8 @@ export function getDashboardHealthItems({
       titleParams: { count: expiredSubscriptions.length },
       descriptionKey: 'dashboard.healthItems.expiredSubscriptions.description',
       actionLabelKey: 'dashboard.healthItems.expiredSubscriptions.action',
-      actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { tab: 'sources', status: 'expired' },
+      actionRoute: buildPanelPath('/sources'),
+      actionQuery: { tab: 'airports', status: 'expired' },
       count: expiredSubscriptions.length,
     });
   }
@@ -197,8 +197,8 @@ export function getDashboardHealthItems({
       titleParams: { count: lowTrafficSubscriptions.length },
       descriptionKey: 'dashboard.healthItems.lowTraffic.description',
       actionLabelKey: 'dashboard.healthItems.lowTraffic.action',
-      actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { tab: 'sources', status: 'low-traffic' },
+      actionRoute: buildPanelPath('/sources'),
+      actionQuery: { tab: 'airports', status: 'low-traffic' },
       count: lowTrafficSubscriptions.length,
     });
   }
@@ -211,8 +211,8 @@ export function getDashboardHealthItems({
       titleParams: { count: disabledSubscriptions.length },
       descriptionKey: 'dashboard.healthItems.disabledSubscriptions.description',
       actionLabelKey: 'dashboard.healthItems.disabledSubscriptions.action',
-      actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { tab: 'sources', status: 'disabled' },
+      actionRoute: buildPanelPath('/sources'),
+      actionQuery: { tab: 'airports', status: 'disabled' },
       count: disabledSubscriptions.length,
     });
   }

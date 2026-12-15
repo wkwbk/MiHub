@@ -129,8 +129,8 @@ describe('Single-item delete confirmation', () => {
 
     const cancelPromise = deleteSubscription('sub-1');
     expect(useConfirmState().value).toMatchObject({
-      title: '确认删除订阅',
-      message: '确定要删除订阅「Airport One」吗？此操作不可恢复。',
+      title: '确认删除机场订阅',
+      message: '确定要删除机场订阅「Airport One」吗？此操作不可恢复。',
       confirmText: '删除',
       variant: 'danger',
     });

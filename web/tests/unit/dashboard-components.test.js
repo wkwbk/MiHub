@@ -45,20 +45,20 @@ describe('dashboard UI components', () => {
     expect(nodeCard.text()).toContain('共 2 个节点');
 
     await nodeCard.trigger('click');
-    expect(wrapper.emitted('navigate')?.[0]).toEqual(['/panel/subscriptions', { tab: 'nodes' }]);
+    expect(wrapper.emitted('navigate')?.[0]).toEqual(['/panel/sources', { tab: 'nodes' }]);
 
     await wrapper.find('[data-testid="stat-card-traffic"]').trigger('click');
     expect(wrapper.emitted('navigate')?.[1]).toEqual([
-      '/panel/subscriptions',
-      { tab: 'sources', status: 'low-traffic' },
+      '/panel/sources',
+      { tab: 'airports', status: 'low-traffic' },
     ]);
 
     const subCard = wrapper.find('[data-testid="stat-card-subscriptions"]');
     expect(subCard.text()).toContain('需要刷新节点');
     await subCard.trigger('click');
     expect(wrapper.emitted('navigate')?.[2]).toEqual([
-      '/panel/subscriptions',
-      { tab: 'sources', status: 'zero-nodes' },
+      '/panel/sources',
+      { tab: 'airports', status: 'zero-nodes' },
     ]);
 
     await wrapper.find('[data-testid="stat-card-profiles"]').trigger('click');

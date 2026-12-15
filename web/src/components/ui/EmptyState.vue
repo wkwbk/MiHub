@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { type Component, computed } from 'vue';
-import { Folder, Inbox, RefreshCw, Search, Zap } from '@lucide/vue';
+import { Folder, Inbox, Plus, RefreshCw, Search, Zap } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 
 const props = withDefaults(
@@ -10,6 +10,8 @@ const props = withDefaults(
     title?: string;
     description?: string;
     icon?: string;
+    primaryActionLabel?: string;
+    showRefresh?: boolean;
   }>(),
   {
     filteredCount: 0,
@@ -17,12 +19,15 @@ const props = withDefaults(
     title: '',
     description: '',
     icon: 'search',
+    primaryActionLabel: '',
+    showRefresh: undefined,
   },
 );
 
 const emit = defineEmits<{
   reset: [];
   refresh: [];
+  'primary-action': [];
 }>();
 const { t } = useI18n();
 
@@ -77,21 +82,44 @@ const currentIcon = computed(() => iconComponents[props.icon] || iconComponents.
       </p>
     </div>
 
-    <div class="flex flex-col items-center gap-2.5 sm:flex-row">
+    <div class="flex flex-wrap items-center justify-center gap-2.5">
       <button
         v-if="showResetButton"
         :aria-label="t('common.resetFiltersAria')"
-        class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 py-2 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none"
+        class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 py-2 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
         @click="emit('reset')"
       >
         <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" />
         {{ t('common.resetFilters') }}
       </button>
 
+      <template v-else-if="primaryActionLabel">
+        <button
+          class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
+          data-testid="empty-state-primary-action"
+          type="button"
+          @click="emit('primary-action')"
+        >
+          <Plus aria-hidden="true" class="h-3.5 w-3.5" stroke-width="2" />
+          {{ primaryActionLabel }}
+        </button>
+
+        <button
+          v-if="showRefresh === true"
+          :aria-label="t('common.refreshListAria')"
+          class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-3.5 py-2 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
+          type="button"
+          @click="emit('refresh')"
+        >
+          <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" />
+          {{ t('common.refreshList') }}
+        </button>
+      </template>
+
       <button
         v-else
         :aria-label="t('common.refreshListAria')"
-        class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none"
+        class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
         @click="emit('refresh')"
       >
         <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" />

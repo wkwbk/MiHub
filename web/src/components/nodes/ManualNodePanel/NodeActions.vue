@@ -180,7 +180,7 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
           </Tooltip>
         </TooltipProvider>
         <button
-          class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg transition-colors hover:bg-hover shadow-none"
+          class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-transparent bg-accent text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 shadow-none cursor-pointer"
           @click="emit('add')"
         >
           <Plus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />

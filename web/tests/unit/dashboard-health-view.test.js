@@ -297,8 +297,8 @@ describe('DashboardView 待处理事项', () => {
     await primary.trigger('click');
 
     expect(pushMock).toHaveBeenCalledWith({
-      path: '/panel/subscriptions',
-      query: { tab: 'sources', status: 'error' },
+      path: '/panel/sources',
+      query: { tab: 'airports', status: 'error' },
     });
   });
 
@@ -314,13 +314,13 @@ describe('DashboardView 待处理事项', () => {
     const item = wrapper.vm.dashboardHealthItems.find((i) => i.id === 'subscription-errors');
     // Precondition: this item genuinely carries both an action and a route.
     expect(item.action).toBe('openLog');
-    expect(item.actionRoute).toBe('/panel/subscriptions');
+    expect(item.actionRoute).toBe('/panel/sources');
 
     wrapper.vm.handleHealthAction(item);
 
     expect(pushMock).toHaveBeenCalledWith({
-      path: '/panel/subscriptions',
-      query: { tab: 'sources', status: 'error' },
+      path: '/panel/sources',
+      query: { tab: 'airports', status: 'error' },
     });
     expect(wrapper.vm.showLogModal).toBe(false);
   });

@@ -221,7 +221,7 @@ async function submitHost() {
                 rows="3"
               />
               <span class="block text-[11px] text-fg-muted">
-                支持每行填写一个优选域名或 IP，订阅组开启自建主机源时将按覆写策略动态生成对应端点变体。
+                支持每行填写一个优选域名或 IP，开启自建节点的订阅组会自动使用这里的优选地址生成连接节点。
               </span>
             </div>
           </div>

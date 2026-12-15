@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, ref, watch } from 'vue';
 import {
+  ArrowRight,
   ChevronDown,
   ChevronRight,
   Cpu,
@@ -33,16 +34,19 @@ const props = withDefaults(
     modelValue?: ProfileSelfHostedSource | null;
     workers?: WorkerInfo[];
     inbounds?: InboundSpec[];
+    headless?: boolean;
   }>(),
   {
     modelValue: null,
     workers: () => [],
     inbounds: () => [],
+    headless: false,
   },
 );
 
 const emit = defineEmits<{
   'update:modelValue': [value: ProfileSelfHostedSource];
+  'go-hosts': [];
 }>();
 
 function normalizeSource(raw?: ProfileSelfHostedSource | null): ProfileSelfHostedSource {
@@ -176,19 +180,19 @@ const modeCards: Array<{
   {
     id: 'all',
     title: '全部主机',
-    desc: '自动聚合所有启用入站，新增主机即生效',
+    desc: '自动包含所有启用入站，新增主机或调整入站后自动更新',
     icon: Globe,
   },
   {
     id: 'filter',
-    title: '按条件动态匹配',
-    desc: '按分组、地区、标签、协议动态筛选',
+    title: '按条件筛选',
+    desc: '按分组、地区、标签、协议动态筛选可用入站',
     icon: Filter,
   },
   {
     id: 'manual',
-    title: '手动指定入站',
-    desc: '精确勾选需要纳入订阅组的入站',
+    title: '手动指定',
+    desc: '精确勾选需要纳入此订阅组的入站',
     icon: ListChecks,
   },
 ];
@@ -248,28 +252,49 @@ onUnmounted(() => {
 
 <template>
   <div class="space-y-4 text-xs" data-testid="self-hosted-source-selector">
-    <!-- Top Enable Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-inset/40 p-3.5">
+    <!-- Top Enable Bar (hidden when embedded in ProfileModal accordion header) -->
+    <div
+      v-if="!headless"
+      class="flex items-start justify-between gap-3 rounded-md border border-line bg-inset/40 p-3.5"
+    >
       <div class="flex items-start gap-2.5 min-w-0">
         <div class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-fg">
           <Server class="h-3.5 w-3.5" />
         </div>
         <div class="min-w-0">
-          <div class="font-semibold text-fg">启用自建主机源</div>
+          <div class="font-semibold text-fg">启用自建节点</div>
           <p class="mt-0.5 text-[11px] text-fg-muted leading-relaxed">
-            直接从主机管理动态聚合节点并自动注入当前请求者的专属凭据，主机上下线或变更入站后自动生效。
+            自动汇总所选主机的可用节点；主机上下线或变更入站后自动更新，每位成员自动分配独立连接密钥。
           </p>
         </div>
       </div>
       <Switch
         :model-value="source.enabled"
-        aria-label="启用自建主机源"
+        aria-label="启用自建节点"
+        class="shrink-0 mt-0.5"
         data-testid="self-hosted-source-enable-switch"
         @update:model-value="patchSource({ enabled: Boolean($event) })"
       />
     </div>
 
     <template v-if="source.enabled">
+      <div
+        v-if="(workers || []).length === 0"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-line bg-inset/25 px-3 py-2.5 text-[11px] text-fg-muted"
+        data-testid="self-hosted-no-workers-hint"
+      >
+        <span>当前还没有接入自建主机，接入后即可在此选择节点或配置筛选规则。</span>
+        <button
+          class="inline-flex items-center gap-1 font-medium text-fg hover:text-accent transition-colors cursor-pointer shrink-0"
+          data-testid="self-hosted-go-hosts-btn"
+          type="button"
+          @click="emit('go-hosts')"
+        >
+          <span>去接入主机</span>
+          <ArrowRight class="h-3 w-3" />
+        </button>
+      </div>
+
       <!-- 3 Mode Cards -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5" data-testid="self-hosted-mode-cards">
         <button
@@ -300,14 +325,13 @@ onUnmounted(() => {
         data-testid="self-hosted-filter-panel"
       >
         <div class="text-[11px] text-fg-muted">
-          不同维度之间为 <strong class="text-fg">AND（同时满足）</strong>；同一维度内默认
-          <strong class="text-fg">{{ source.tagMatchMode === 'all' ? 'AND（全部包含）' : 'OR（任一匹配）' }}</strong>，留空表示不限该维度。
+          同时满足下方已选条件（同一项内多选满足其一即可，留空表示不限）。
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <!-- Groups -->
           <div class="space-y-1.5">
-            <div class="text-[11px] font-medium text-fg-muted">主机分组 (Group)</div>
+            <div class="text-[11px] font-medium text-fg-muted">主机分组</div>
             <div v-if="availableGroups.length > 0" class="flex flex-wrap gap-1.5">
               <button
                 v-for="g in availableGroups"
@@ -329,7 +353,7 @@ onUnmounted(() => {
 
           <!-- Regions -->
           <div class="space-y-1.5">
-            <div class="text-[11px] font-medium text-fg-muted">主机地区 (Region)</div>
+            <div class="text-[11px] font-medium text-fg-muted">地区</div>
             <div v-if="availableRegions.length > 0" class="flex flex-wrap gap-1.5">
               <button
                 v-for="r in availableRegions"
@@ -351,7 +375,7 @@ onUnmounted(() => {
 
           <!-- Worker Tags -->
           <div class="space-y-1.5">
-            <div class="text-[11px] font-medium text-fg-muted">主机标签 (WorkerTags)</div>
+            <div class="text-[11px] font-medium text-fg-muted">主机标签</div>
             <div v-if="availableWorkerTags.length > 0" class="flex flex-wrap gap-1.5">
               <button
                 v-for="tag in availableWorkerTags"
@@ -373,7 +397,7 @@ onUnmounted(() => {
 
           <!-- Inbound Tags -->
           <div class="space-y-1.5">
-            <div class="text-[11px] font-medium text-fg-muted">入站标签 (InboundTags)</div>
+            <div class="text-[11px] font-medium text-fg-muted">入站标签</div>
             <div v-if="availableInboundTags.length > 0" class="flex flex-wrap gap-1.5">
               <button
                 v-for="tag in availableInboundTags"
@@ -395,7 +419,7 @@ onUnmounted(() => {
 
           <!-- Protocols -->
           <div class="space-y-1.5">
-            <div class="text-[11px] font-medium text-fg-muted">入站协议 (Protocol)</div>
+            <div class="text-[11px] font-medium text-fg-muted">协议类型</div>
             <div v-if="availableProtocols.length > 0" class="flex flex-wrap gap-1.5">
               <button
                 v-for="proto in availableProtocols"
@@ -417,7 +441,7 @@ onUnmounted(() => {
 
           <!-- Cores -->
           <div class="space-y-1.5">
-            <div class="text-[11px] font-medium text-fg-muted">内核类型 (Core)</div>
+            <div class="text-[11px] font-medium text-fg-muted">内核类型</div>
             <div v-if="availableCores.length > 0" class="flex flex-wrap gap-1.5">
               <button
                 v-for="core in availableCores"
@@ -502,7 +526,7 @@ onUnmounted(() => {
         >
           <span class="inline-flex items-center gap-1.5">
             <SlidersHorizontal class="h-3.5 w-3.5" />
-            <span>高级选项（标签匹配模式、离线跳过、优选域名、排除入站）</span>
+            <span>高级选项（匹配模式、离线过滤、优选地址、排除入站）</span>
           </span>
           <ChevronDown v-if="showAdvanced" class="h-3.5 w-3.5" />
           <ChevronRight v-else class="h-3.5 w-3.5" />
@@ -515,7 +539,7 @@ onUnmounted(() => {
         >
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1">
-              <span class="block text-[11px] text-fg-muted">同维度标签匹配模式 (tagMatchMode)</span>
+              <span class="block text-[11px] text-fg-muted">同条件多选匹配方式</span>
               <Select
                 :model-value="source.tagMatchMode || 'any'"
                 @update:model-value="patchSource({ tagMatchMode: ($event === 'all' ? 'all' : 'any') })"
@@ -524,14 +548,14 @@ onUnmounted(() => {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="any">任一匹配 (any / OR，默认)</SelectItem>
-                  <SelectItem value="all">全部满足 (all / AND)</SelectItem>
+                  <SelectItem value="any">满足任一项即可（默认）</SelectItem>
+                  <SelectItem value="all">必须同时满足全部已选项</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             <div class="space-y-1">
-              <span class="block text-[11px] text-fg-muted">优选域名 / 端点覆写策略</span>
+              <span class="block text-[11px] text-fg-muted">优选域名 / 端点输出方式</span>
               <Select
                 :model-value="source.hostOverrideMode || 'both'"
                 @update:model-value="
@@ -556,8 +580,8 @@ onUnmounted(() => {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-2 cursor-pointer">
               <div>
-                <div class="font-medium text-fg">订阅渲染跳过离线主机</div>
-                <div class="text-[10px] text-fg-subtle">仅影响订阅下发，不撤回离线主机已授权凭据</div>
+                <div class="font-medium text-fg">跳过离线主机</div>
+                <div class="text-[10px] text-fg-subtle">拉取订阅时不返回离线主机上的节点</div>
               </div>
               <Switch
                 :model-value="source.skipOfflineWorkers !== false"
@@ -567,8 +591,8 @@ onUnmounted(() => {
 
             <label class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-2 cursor-pointer">
               <div>
-                <div class="font-medium text-fg">包含无用户协议入站</div>
-                <div class="text-[10px] text-fg-subtle">如 WireGuard / Mixed / HTTP 等共享入站</div>
+                <div class="font-medium text-fg">包含共享型入站</div>
+                <div class="text-[10px] text-fg-subtle">如 WireGuard / Mixed / HTTP 等无需独立密钥的入站</div>
               </div>
               <Switch
                 :model-value="Boolean(source.includeClientless)"
@@ -696,8 +720,8 @@ onUnmounted(() => {
                 <div class="flex items-center gap-1.5 shrink-0 font-mono text-[10px]">
                   <span v-if="ib.skippedByOffline" class="text-amber-500">离线已跳过</span>
                   <span v-else class="text-fg-muted">
-                    {{ ib.variantCount }} 端点
-                    <template v-if="ib.hostOverrideCount > 0">（含 {{ ib.hostOverrideCount }} 优选）</template>
+                    {{ ib.variantCount }} 个节点
+                    <template v-if="ib.hostOverrideCount > 0">（含 {{ ib.hostOverrideCount }} 个优选地址）</template>
                   </span>
                 </div>
               </div>

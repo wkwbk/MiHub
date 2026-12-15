@@ -99,12 +99,12 @@ test.describe('MiHub Core E2E Workflows', () => {
 
     await submitBulkImportAndWaitSave(page, `${E2E_SUB_URL}\n${E2E_MANUAL_NODE}`);
 
-    // Verify imported subscription in /panel/subscriptions?tab=sources
-    await page.goto('/panel/subscriptions?tab=sources');
+    // Verify imported subscription in /panel/sources?tab=airports
+    await page.goto('/panel/sources?tab=airports');
     await expect(page.locator('body')).toContainText(E2E_SUB_URL);
 
-    // Verify imported manual node in /panel/subscriptions?tab=nodes and after full page reload
-    await page.goto('/panel/subscriptions?tab=nodes');
+    // Verify imported manual node in /panel/sources?tab=nodes and after full page reload
+    await page.goto('/panel/sources?tab=nodes');
     await expect(page.locator('body')).toContainText('Manual-HK-Edge');
 
     await page.reload();
@@ -118,7 +118,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     await submitBulkImportAndWaitSave(page, E2E_SUB_URL);
 
     // Edit subscription to exclude keyword '官网'
-    await page.goto('/panel/subscriptions?tab=sources');
+    await page.goto('/panel/sources?tab=airports');
     await page.getByRole('button', { name: '编辑' }).first().click();
     const editModal = page.getByRole('dialog');
     await expect(editModal).toBeVisible();
@@ -158,7 +158,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     await submitBulkImportAndWaitSave(page, `${E2E_SUB_URL}\n${E2E_MANUAL_NODE}`);
 
     // Configure exclude rule '官网' on imported subscription
-    await page.goto('/panel/subscriptions?tab=sources');
+    await page.goto('/panel/sources?tab=airports');
     await page.getByRole('button', { name: '编辑' }).first().click();
     const editModal = page.getByRole('dialog');
     await editModal.getByRole('button', { name: /包含\/排除节点/ }).click();
@@ -179,11 +179,21 @@ test.describe('MiHub Core E2E Workflows', () => {
     await profileModal.locator('#profile-name').fill('E2E主力订阅');
     await profileModal.locator('#profile-link-id').fill('e2e-main');
 
-    // Switch to resources tab, then select manual nodes (active tab defaults to manualNodes) and subscriptions
+    // Switch to resources tab, then select subscriptions and manual nodes from single-layer accordion cards
     await profileModal.getByTestId('profile-tab-resources').click();
-    await profileModal.getByRole('button', { name: '全选', exact: true }).click();
-    await profileModal.getByRole('navigation', { name: '资源标签页' }).locator('button').nth(1).click();
-    await profileModal.getByRole('button', { name: '全选', exact: true }).click();
+    const subsCard = profileModal.getByTestId('profile-source-card-subscriptions');
+    const subsSelectAll = subsCard.getByRole('button', { name: '全选', exact: true });
+    if (!(await subsSelectAll.isVisible())) {
+      await subsCard.getByTestId('profile-source-toggle-subscriptions').click();
+    }
+    await subsSelectAll.click();
+
+    const nodesCard = profileModal.getByTestId('profile-source-card-nodes');
+    const nodesSelectAll = nodesCard.getByRole('button', { name: '全选', exact: true });
+    if (!(await nodesSelectAll.isVisible())) {
+      await nodesCard.getByTestId('profile-source-toggle-nodes').click();
+    }
+    await nodesSelectAll.click();
     const [createProfileRes] = await Promise.all([
       page.waitForResponse((res) => res.url().includes('/api/profiles') && res.request().method() === 'POST'),
       profileModal.getByRole('button', { name: '确认' }).click(),

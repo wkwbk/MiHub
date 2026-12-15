@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
-import { BarChart3, FileText, LayoutDashboard, Plus, RefreshCw, Upload, Wrench, X } from '@lucide/vue';
+import { BarChart3, FileText, LayoutDashboard, Plus, RefreshCw, ScrollText, Upload, Wrench, X } from '@lucide/vue';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useAgentStore } from '@/stores/useAgentStore.js';
 import { fetchAgentCerts, fetchAgentWorkers } from '@/lib/agent-api.js';
@@ -37,6 +37,8 @@ import { DASHBOARD_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.j
 
 const loadAnalyticsPanel = () => import('@/components/analytics/DashboardAnalyticsPanel.vue');
 const DashboardAnalyticsPanel = defineAsyncPanel(loadAnalyticsPanel);
+const loadLogsCenterView = () => import('@/views/LogsCenterView.vue');
+const LogsCenterView = defineAsyncPanel(loadLogsCenterView);
 const loadImportModal = () => import('@/components/modals/ImportModal.vue');
 const loadProfileModal = () => import('@/components/modals/ProfileModal.vue');
 const loadLogModal = () => import('@/components/modals/LogModal.vue');
@@ -94,12 +96,12 @@ const { manualNodes, addNodesFromBulk, batchRenameNodes } = useManualNodes();
 const route = useRoute();
 const router = useRouter();
 
-type DashboardTab = 'overview' | 'analytics';
+type DashboardTab = 'overview' | 'analytics' | 'logs';
 
 function resolveDashboardTab(raw: unknown): DashboardTab | null {
   if (typeof raw !== 'string') return null;
   const normalized = raw.trim().toLowerCase();
-  if (normalized === 'overview' || normalized === 'analytics') {
+  if (normalized === 'overview' || normalized === 'analytics' || normalized === 'logs') {
     return normalized;
   }
   return null;
@@ -130,7 +132,7 @@ const setTabsWrapperRef = bindElementRef(tabsWrapperRef);
 function syncTabToRoute(tab: DashboardTab): void {
   if (!router || typeof router.replace !== 'function' || !route) return;
   const currentQueryTab = resolveDashboardTab(route.query?.tab) || 'overview';
-  if (currentQueryTab === tab && (tab !== 'overview' || !route.query?.profileId)) {
+  if (currentQueryTab === tab && (tab !== 'overview' || (!route.query?.profileId && !route.query?.logTab))) {
     return;
   }
 
@@ -138,8 +140,13 @@ function syncTabToRoute(tab: DashboardTab): void {
   if (tab === 'overview') {
     delete nextQuery.tab;
     delete nextQuery.profileId;
-  } else {
+    delete nextQuery.logTab;
+  } else if (tab === 'analytics') {
     nextQuery.tab = 'analytics';
+    delete nextQuery.logTab;
+  } else {
+    nextQuery.tab = 'logs';
+    delete nextQuery.profileId;
   }
   Promise.resolve(router.replace({ query: nextQuery })).catch(() => {});
 }
@@ -462,6 +469,18 @@ const lazyModals = useLazyModals({
               <BarChart3 class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
               <span class="truncate">{{ t('dashboard.tabs.analytics') }}</span>
             </TabsTrigger>
+            <TabsTrigger
+              :title="t('dashboard.tabs.logs')"
+              class="group shrink-0 px-2 sm:px-2.5"
+              data-testid="dashboard-tab-logs"
+              value="logs"
+              variant="underline"
+              @focus="prefetchLoader(loadLogsCenterView)"
+              @mouseenter="prefetchLoader(loadLogsCenterView)"
+            >
+              <ScrollText class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
+              <span class="truncate">{{ t('dashboard.tabs.logs') }}</span>
+            </TabsTrigger>
           </TabsList>
         </Tabs>
 
@@ -480,6 +499,7 @@ const lazyModals = useLazyModals({
 
     <div class="app-page-container app-page-top">
       <DashboardAnalyticsPanel v-if="activeTab === 'analytics'" />
+      <LogsCenterView v-else-if="activeTab === 'logs'" :embedded="true" />
       <div v-else class="space-y-4 text-fg">
         <div v-if="isLoading">
           <DashboardSkeleton />

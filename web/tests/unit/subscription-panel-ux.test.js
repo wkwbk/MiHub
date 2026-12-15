@@ -75,7 +75,7 @@ describe('SubscriptionPanel UX', () => {
     });
 
     expect(wrapper.text()).toContain('机场订阅');
-    expect(wrapper.text()).toContain('维护机场订阅源，添加/导入后可在卡片中查看节点、流量与到期信息。');
+    expect(wrapper.text()).toContain('管理外部机场订阅链接，添加后可实时查看节点数、剩余流量与到期时间。');
     expect(wrapper.text()).not.toContain('启用 2/3');
     expect(wrapper.text()).not.toContain('节点 20');
     expect(wrapper.text()).not.toContain('待处理 3');

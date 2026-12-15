@@ -1,8 +1,10 @@
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, inject, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { routerKey } from 'vue-router';
 import {
   Activity,
   AlertTriangle,
+  ArrowRight,
   BarChart3,
   CheckCircle2,
   Copy,
@@ -36,6 +38,7 @@ import { formatBytes } from '@/core/utils/format-utils.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { normalizeSubPath } from '@/core/domain/reserved-paths.js';
 import { notifyAppDataStale } from '@/utils/data-stale-bus.js';
+import { buildPanelPath } from '@/utils/panel-path.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useAgentStore } from '@/stores/useAgentStore.js';
@@ -53,6 +56,13 @@ const dataStore = useDataStore();
 const settingsStore = useSettingsStore();
 const agentStore = useAgentStore();
 const { showToast } = useToastStore();
+const router = inject(routerKey, null);
+
+function goToProfiles() {
+  if (router && typeof router.push === 'function') {
+    void router.push({ path: buildPanelPath('/subscriptions'), query: { tab: 'profiles' } });
+  }
+}
 
 const loading = ref(false);
 const busyId = ref('');
@@ -108,6 +118,17 @@ const inboundNameMap = computed(() => {
 
 const unassignedCount = computed(() => items.value.filter((x) => x.needsProfileAssignment).length);
 const onlineCount = computed(() => items.value.filter((x) => x.member.online).length);
+const statusFilterTabs = computed(() => {
+  const tabs: Array<{ id: 'all' | 'online' | 'unassigned' | 'disabled'; label: string }> = [
+    { id: 'all', label: `全部 (${items.value.length})` },
+    { id: 'online', label: `在线 (${onlineCount.value})` },
+  ];
+  if (unassignedCount.value > 0) {
+    tabs.push({ id: 'unassigned', label: `未关联 (${unassignedCount.value})` });
+  }
+  tabs.push({ id: 'disabled', label: '已停用' });
+  return tabs;
+});
 
 const filteredItems = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
@@ -234,7 +255,7 @@ async function submitMemberDialog() {
         return;
       }
       await addProfileMember(memberForm.profileId, payload);
-      showToast('已创建成员并挂载至订阅组', 'success');
+      showToast('已新建成员并添加到订阅组', 'success');
     }
     memberDialogOpen.value = false;
     notifyAppDataStale();
@@ -261,7 +282,7 @@ async function confirmAttachProfile(item: GlobalMemberItem, convertDirectToProfi
       await updateMember(item.member.id, { authMode: 'profile' });
     }
     showToast(
-      convertDirectToProfile ? '已归属订阅组并切换为动态授权模式' : '已追加挂载至订阅组',
+      convertDirectToProfile ? '已关联订阅组并切换为统一分发模式' : '已添加到所选订阅组',
       'success',
     );
     attachingMemberId.value = null;
@@ -269,7 +290,7 @@ async function confirmAttachProfile(item: GlobalMemberItem, convertDirectToProfi
     notifyAppDataStale();
     await loadAll(true);
   } catch (err) {
-    showToast(err instanceof Error ? err.message : '挂载订阅组失败', 'error');
+    showToast(err instanceof Error ? err.message : '添加到订阅组失败', 'error');
   } finally {
     attachBusy.value = false;
   }
@@ -401,7 +422,7 @@ onUnmounted(() => {
           </span>
         </h2>
         <p class="mt-0.5 text-xs text-fg-muted">
-          跨订阅组管理所有分发成员的配额、多订阅组挂载（N:M）及按主机/入站维度的实时流量统计。
+          统一管理每位成员的订阅权限、流量配额与实时用量。
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -410,7 +431,7 @@ onUnmounted(() => {
           <span>刷新</span>
         </Button>
         <Button
-          :disabled="profiles.length === 0"
+          v-if="profiles.length > 0"
           data-testid="members-view-create-btn"
           size="sm"
           type="button"
@@ -419,6 +440,17 @@ onUnmounted(() => {
         >
           <UserPlus class="h-3.5 w-3.5" />
           <span>新建分发成员</span>
+        </Button>
+        <Button
+          v-else
+          data-testid="members-view-goto-profiles-btn"
+          size="sm"
+          type="button"
+          variant="primary"
+          @click="goToProfiles"
+        >
+          <span>去创建订阅组</span>
+          <ArrowRight class="h-3.5 w-3.5" />
         </Button>
       </div>
     </div>
@@ -432,7 +464,7 @@ onUnmounted(() => {
       <div class="flex items-center gap-2">
         <AlertTriangle class="h-4 w-4 text-amber-500 shrink-0" />
         <span>
-          检测到 <strong>{{ unassignedCount }}</strong> 个历史直连授权用户（待归属订阅组），当前已保留保活不中断流量；建议为其一键挂载目标订阅组并切入统一分发体系。
+          检测到 <strong>{{ unassignedCount }}</strong> 位旧版直连成员尚未关联订阅组（当前仍可正常连接，建议为其分配订阅组以便统一管理）。
         </span>
       </div>
       <button
@@ -440,7 +472,7 @@ onUnmounted(() => {
         type="button"
         @click="statusFilter = 'unassigned'"
       >
-        仅看待归属 ({{ unassignedCount }})
+        仅看未关联 ({{ unassignedCount }})
       </button>
     </div>
 
@@ -448,12 +480,7 @@ onUnmounted(() => {
     <div class="flex flex-wrap items-center justify-between gap-2.5">
       <div class="flex flex-wrap items-center gap-1.5">
         <button
-          v-for="tab in [
-            { id: 'all', label: `全部 (${items.length})` },
-            { id: 'online', label: `在线 (${onlineCount})` },
-            { id: 'unassigned', label: `待归属 (${unassignedCount})` },
-            { id: 'disabled', label: '已停用' },
-          ]"
+          v-for="tab in statusFilterTabs"
           :key="tab.id"
           :class="
             statusFilter === tab.id
@@ -462,7 +489,7 @@ onUnmounted(() => {
           "
           class="h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer"
           type="button"
-          @click="statusFilter = tab.id as typeof statusFilter"
+          @click="statusFilter = tab.id"
         >
           {{ tab.label }}
         </button>
@@ -486,20 +513,52 @@ onUnmounted(() => {
 
     <div
       v-else-if="filteredItems.length === 0"
-      class="py-12 px-4 flex flex-col items-center justify-center text-center gap-2.5 rounded-md border border-line bg-surface card-shadow"
+      class="py-12 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-surface card-shadow"
       data-testid="members-view-empty"
     >
       <Users class="h-7 w-7 text-fg-subtle" />
       <p class="text-sm font-medium text-fg">
-        {{ items.length === 0 ? '暂无分发成员（当前为个人自用模式）' : '没有符合筛选条件的成员' }}
+        {{
+          items.length === 0
+            ? profiles.length === 0
+              ? '请先创建一个订阅组'
+              : '暂无分发成员（当前为个人自用模式）'
+            : '没有符合筛选条件的成员'
+        }}
       </p>
       <p class="text-xs text-fg-muted max-w-md">
         {{
           items.length === 0
-            ? '仅自用时无需创建成员；当你需要向家人或团队分发独立订阅链接与流量配额时，可随时新建成员。'
+            ? profiles.length === 0
+              ? '成员需要关联到至少一个订阅组后，才能获得订阅链接、自建节点密钥和流量配额。'
+              : '仅自己使用时无需创建成员；当需要向家人或团队分发独立订阅链接与流量配额时，可随时新建成员。'
             : '请调整搜索关键词或状态筛选条件。'
         }}
       </p>
+      <div v-if="items.length === 0" class="pt-1">
+        <Button
+          v-if="profiles.length === 0"
+          data-testid="members-empty-create-profile-btn"
+          size="sm"
+          type="button"
+          variant="primary"
+          @click="goToProfiles"
+        >
+          <span>创建订阅组</span>
+          <ArrowRight class="h-3.5 w-3.5" />
+        </Button>
+        <Button
+          v-else
+          data-testid="members-empty-create-member-btn"
+          size="sm"
+          type="button"
+          variant="primary"
+          @click="openCreateDialog"
+        >
+          <UserPlus class="h-3.5 w-3.5" />
+          <span>新建分发成员</span>
+        </Button>
+      </div>
     </div>
 
     <div v-else class="space-y-2.5">
@@ -531,7 +590,7 @@ onUnmounted(() => {
               data-testid="member-needs-profile-badge"
             >
               <AlertTriangle class="h-3 w-3" />
-              待归属订阅组
+              未关联订阅组
             </span>
             <span
               v-if="item.member.online"
@@ -684,7 +743,7 @@ onUnmounted(() => {
               @click="confirmAttachProfile(item, item.needsProfileAssignment)"
             >
               <CheckCircle2 class="h-3 w-3" />
-              <span>{{ item.needsProfileAssignment ? '归属并切换' : '确认挂载' }}</span>
+              <span>{{ item.needsProfileAssignment ? '关联并启用' : '确认添加' }}</span>
             </Button>
             <Button size="sm" type="button" variant="secondary" @click="attachingMemberId = null">取消</Button>
           </div>
@@ -697,7 +756,7 @@ onUnmounted(() => {
             @click="startAttachProfile(item)"
           >
             <Plus class="h-3 w-3" />
-            <span>{{ item.needsProfileAssignment ? '一键归属订阅组' : '追加挂载订阅组' }}</span>
+            <span>{{ item.needsProfileAssignment ? '分配订阅组' : '分配更多订阅组' }}</span>
           </button>
         </div>
 

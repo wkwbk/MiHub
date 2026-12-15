@@ -116,7 +116,7 @@ async function handleResetOwnerCredentials() {
         </div>
 
         <div v-else-if="!ownerUser" class="text-fg-subtle py-2">
-          当前尚未初始化自建主机默认身份（接入自建主机或开启自建主机源后自动创建）。
+          当前尚未初始化默认个人身份（接入自建主机或在订阅组开启自建节点后将自动创建）。
         </div>
 
         <template v-else>

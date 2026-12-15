@@ -9,6 +9,7 @@ import {
   AGENT_HUB_ACTIVE_TAB_STORAGE_KEY,
   DASHBOARD_ACTIVE_TAB_STORAGE_KEY,
   LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY,
+  NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY,
   SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY,
 } from '@/utils/workspace-tab-memory.js';
 import {
@@ -49,6 +50,7 @@ export function translateRouteTitle(
 
 const DashboardView = () => import('@/views/DashboardView.vue');
 const SubscriptionHubView = () => import('@/views/SubscriptionHubView.vue');
+const NodeSourcesView = () => import('@/views/NodeSourcesView.vue');
 const AgentHubView = () => import('@/views/AgentHubView.vue');
 const LogsCenterView = () => import('@/views/LogsCenterView.vue');
 const SettingsView = () => import('@/views/SettingsView.vue');
@@ -58,18 +60,25 @@ const EntranceView = () => import('@/views/Entrance.vue');
 const ROUTE_PREFETCH_SUB_LOADERS: Record<string, PrefetchLoader> = {
   '/dashboard': DashboardView,
   '/subscriptions': SubscriptionHubView,
+  '/sources': NodeSourcesView,
   '/hosts': AgentHubView,
   '/logs': LogsCenterView,
   '/settings': SettingsView,
 };
 
 const SUBSCRIPTION_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
-  sources: () => import('@/views/SubscriptionGroupsView.vue'),
+  members: () => import('@/views/MembersView.vue'),
   profiles: () => import('@/views/MySubscriptionsView.vue'),
+};
+
+const NODE_SOURCES_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
+  airports: () => import('@/views/SubscriptionGroupsView.vue'),
+  nodes: () => import('@/views/ManualNodesView.vue'),
 };
 
 const DASHBOARD_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
   analytics: () => import('@/components/analytics/DashboardAnalyticsPanel.vue'),
+  logs: LogsCenterView,
 };
 
 const AGENT_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
@@ -90,6 +99,10 @@ const ROUTE_REMEMBERED_TAB_PREFETCHERS: Record<
   '/subscriptions': {
     storageKey: SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY,
     loaders: SUBSCRIPTION_TAB_PREFETCH_LOADERS,
+  },
+  '/sources': {
+    storageKey: NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY,
+    loaders: NODE_SOURCES_TAB_PREFETCH_LOADERS,
   },
   '/dashboard': {
     storageKey: DASHBOARD_ACTIVE_TAB_STORAGE_KEY,
@@ -161,6 +174,16 @@ export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
       },
     },
     {
+      path: `${cleanBase}/sources`,
+      name: 'NodeSources',
+      component: NodeSourcesView,
+      meta: {
+        titleKey: 'pageTitles.nodeSources',
+        requiresAuth: true,
+        hasWorkspaceSubnav: true,
+      },
+    },
+    {
       path: `${cleanBase}/hosts`,
       name: 'AgentHub',
       component: AgentHubView,
@@ -191,6 +214,7 @@ const ENTRANCE_ROUTE: RouteRecordRaw = {
 const MANAGED_PANEL_ROUTE_NAMES = [
   'Dashboard',
   'SubscriptionHub',
+  'NodeSources',
   'AgentHub',
   'LogsCenter',
   'Settings',

@@ -9,10 +9,12 @@ import {
   AGENT_HUB_ACTIVE_TAB_STORAGE_KEY,
   DASHBOARD_ACTIVE_TAB_STORAGE_KEY,
   LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY,
+  NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY,
   SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY,
 } from '@/utils/workspace-tab-memory.js';
 import DashboardView from '@/views/DashboardView.vue';
 import SubscriptionHubView from '@/views/SubscriptionHubView.vue';
+import NodeSourcesView from '@/views/NodeSourcesView.vue';
 import LogsCenterView from '@/views/LogsCenterView.vue';
 import AgentHubView from '@/views/AgentHubView.vue';
 
@@ -219,6 +221,11 @@ vi.mock('@/views/MySubscriptionsView.vue', () => ({
   __isTeleport: false,
   default: { name: 'MySubscriptionsView', template: '<div data-testid="stub-my-subscriptions" />' },
 }));
+vi.mock('@/views/MembersView.vue', () => ({
+  __esModule: true,
+  __isTeleport: false,
+  default: { name: 'MembersView', template: '<div data-testid="stub-members" />' },
+}));
 
 describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', () => {
   let pinia;
@@ -422,7 +429,7 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     expect(sessionStorage.getItem(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('inbounds');
   });
 
-  it('SubscriptionHubView remembers sources/nodes tab in sessionStorage, restores via router.replace, and respects explicit ?tab=nodes', async () => {
+  it('SubscriptionHubView remembers profiles/members tab in sessionStorage, restores via router.replace, and respects explicit ?tab=profiles', async () => {
     const router1 = await createTestRouter('/panel/subscriptions');
     const wrapper1 = mountView(SubscriptionHubView, router1);
     await flushPromises();
@@ -430,32 +437,70 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     expect(wrapper1.get('[data-testid="subscription-hub-tab-profiles"]').attributes('data-state')).toBe('active');
     expect(wrapper1.find('[data-testid="stub-my-subscriptions"]').exists()).toBe(true);
 
-    await wrapper1.get('[data-testid="subscription-hub-tab-sources"]').trigger('mousedown', { button: 0 });
+    await wrapper1.get('[data-testid="subscription-hub-tab-members"]').trigger('mousedown', { button: 0 });
     await flushPromises();
-    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('sources');
-    expect(router1.currentRoute.value.query.tab).toBe('sources');
-    expect(wrapper1.find('[data-testid="stub-subscription-groups"]').exists()).toBe(true);
+    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('members');
+    expect(router1.currentRoute.value.query.tab).toBe('members');
+    expect(wrapper1.find('[data-testid="stub-members"]').exists()).toBe(true);
     wrapper1.unmount();
 
-    // Re-enter /panel/subscriptions without query -> restores sources tab via router.replace
+    // Re-enter /panel/subscriptions without query -> restores members tab via router.replace
     const router2 = await createTestRouter('/panel/subscriptions');
     const replaceSpy = vi.spyOn(router2, 'replace');
     const wrapper2 = mountView(SubscriptionHubView, router2);
     await flushPromises();
 
-    expect(wrapper2.get('[data-testid="subscription-hub-tab-sources"]').attributes('data-state')).toBe('active');
-    expect(wrapper2.find('[data-testid="stub-subscription-groups"]').exists()).toBe(true);
-    expect(replaceSpy).toHaveBeenCalledWith({ query: { tab: 'sources' } });
-    expect(router2.currentRoute.value.query.tab).toBe('sources');
+    expect(wrapper2.get('[data-testid="subscription-hub-tab-members"]').attributes('data-state')).toBe('active');
+    expect(wrapper2.find('[data-testid="stub-members"]').exists()).toBe(true);
+    expect(replaceSpy).toHaveBeenCalledWith({ query: { tab: 'members' } });
+    expect(router2.currentRoute.value.query.tab).toBe('members');
     wrapper2.unmount();
 
-    // Explicit ?tab=nodes overrides remembered sources tab
-    const router3 = await createTestRouter('/panel/subscriptions?tab=nodes');
+    // Explicit ?tab=profiles overrides remembered members tab
+    const router3 = await createTestRouter('/panel/subscriptions?tab=profiles');
     const wrapper3 = mountView(SubscriptionHubView, router3);
     await flushPromises();
 
-    expect(wrapper3.get('[data-testid="subscription-hub-tab-nodes"]').attributes('data-state')).toBe('active');
-    expect(wrapper3.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
-    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('nodes');
+    expect(wrapper3.get('[data-testid="subscription-hub-tab-profiles"]').attributes('data-state')).toBe('active');
+    expect(wrapper3.find('[data-testid="stub-my-subscriptions"]').exists()).toBe(true);
+    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('profiles');
+  });
+
+  it('NodeSourcesView remembers airports/nodes tab in sessionStorage, restores via router.replace, and normalizes legacy ?tab=sources', async () => {
+    const router1 = await createTestRouter('/panel/sources');
+    const wrapper1 = mountView(NodeSourcesView, router1);
+    await flushPromises();
+
+    expect(wrapper1.get('[data-testid="node-sources-tab-airports"]').attributes('data-state')).toBe('active');
+    expect(wrapper1.find('[data-testid="stub-subscription-groups"]').exists()).toBe(true);
+
+    await wrapper1.get('[data-testid="node-sources-tab-nodes"]').trigger('mousedown', { button: 0 });
+    await flushPromises();
+    expect(sessionStorage.getItem(NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY)).toBe('nodes');
+    expect(router1.currentRoute.value.query.tab).toBe('nodes');
+    expect(wrapper1.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
+    wrapper1.unmount();
+
+    // Re-enter /panel/sources without query -> restores nodes tab via router.replace
+    const router2 = await createTestRouter('/panel/sources');
+    const replaceSpy = vi.spyOn(router2, 'replace');
+    const wrapper2 = mountView(NodeSourcesView, router2);
+    await flushPromises();
+
+    expect(wrapper2.get('[data-testid="node-sources-tab-nodes"]').attributes('data-state')).toBe('active');
+    expect(wrapper2.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
+    expect(replaceSpy).toHaveBeenCalledWith({ query: { tab: 'nodes' } });
+    expect(router2.currentRoute.value.query.tab).toBe('nodes');
+    wrapper2.unmount();
+
+    // Legacy ?tab=sources normalizes to canonical airports tab
+    const router3 = await createTestRouter('/panel/sources?tab=sources');
+    const wrapper3 = mountView(NodeSourcesView, router3);
+    await flushPromises();
+
+    expect(wrapper3.get('[data-testid="node-sources-tab-airports"]').attributes('data-state')).toBe('active');
+    expect(wrapper3.find('[data-testid="stub-subscription-groups"]').exists()).toBe(true);
+    expect(sessionStorage.getItem(NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY)).toBe('airports');
+    expect(router3.currentRoute.value.query.tab).toBeUndefined();
   });
 });

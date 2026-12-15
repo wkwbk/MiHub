@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { SUBSCRIPTION_HUB_TABS } from '@/constants/navigation.js';
+import { NODE_SOURCES_TABS } from '@/constants/navigation.js';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
 import ManualNodePingModal from '@/components/modals/ManualNodePingModal.vue';
 import { Select } from '@/components/ui/select/index.js';
@@ -24,8 +24,8 @@ describe('manual nodes labels', () => {
       },
     });
 
-  it('keeps the subscription hub tab label in sync with the panel title', () => {
-    const tabItem = SUBSCRIPTION_HUB_TABS.find((item) => item.id === 'nodes');
+  it('keeps the node sources tab label in sync with the panel title', () => {
+    const tabItem = NODE_SOURCES_TABS.find((item) => item.id === 'nodes');
     const wrapper = mountNodeActions();
 
     const panelTitle = wrapper.find('h2').text();

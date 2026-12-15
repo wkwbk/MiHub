@@ -79,8 +79,8 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       type="button"
       @click="
         navigate(
-          buildPanelPath('/subscriptions'),
-          hasTrafficWarning ? { tab: 'sources', status: 'low-traffic' } : { tab: 'sources' },
+          buildPanelPath('/sources'),
+          hasTrafficWarning ? { tab: 'airports', status: 'low-traffic' } : { tab: 'airports' },
         )
       "
     >
@@ -140,7 +140,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       data-testid="stat-card-nodes"
       style="--delay: 100ms"
       type="button"
-      @click="navigate(buildPanelPath('/subscriptions'), { tab: 'nodes' })"
+      @click="navigate(buildPanelPath('/sources'), { tab: 'nodes' })"
     >
       <div class="flex w-full items-center justify-between mb-3">
         <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
@@ -195,12 +195,12 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       type="button"
       @click="
         navigate(
-          buildPanelPath('/subscriptions'),
+          buildPanelPath('/sources'),
           hasSubscriptionWarning
-            ? { tab: 'sources', status: subscriptionsCount === 0 ? 'missing' : 'disabled' }
+            ? { tab: 'airports', status: subscriptionsCount === 0 ? 'missing' : 'disabled' }
             : hasNodeWarning
-              ? { tab: 'sources', status: 'zero-nodes' }
-              : { tab: 'sources' },
+              ? { tab: 'airports', status: 'zero-nodes' }
+              : { tab: 'airports' },
         )
       "
     >

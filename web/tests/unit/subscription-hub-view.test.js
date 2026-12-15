@@ -4,12 +4,25 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { createI18n } from '@/i18n/index.js';
 import { MAIN_NAV_DEFINITIONS } from '@/constants/navigation.js';
-import { SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
+import {
+  NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY,
+  SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY,
+} from '@/utils/workspace-tab-memory.js';
 import { buildPanelRoutes } from '@/router/index.js';
 import SubscriptionHubView from '@/views/SubscriptionHubView.vue';
+import NodeSourcesView from '@/views/NodeSourcesView.vue';
 import NavBar from '@/components/layout/NavBar.vue';
 import DesktopSidebar from '@/components/layout/DesktopSidebar.vue';
 import NavActionGroup from '@/components/layout/NavActionGroup.vue';
+
+vi.mock('@/lib/agent-api.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    fetchAgentWorkers: vi.fn().mockResolvedValue({ success: true, workers: [] }),
+    fetchAgentInbounds: vi.fn().mockResolvedValue({ success: true, inbounds: [] }),
+  };
+});
 
 vi.mock('@/views/ManualNodesView.vue', () => ({
   __esModule: true,
@@ -25,6 +38,11 @@ vi.mock('@/views/MySubscriptionsView.vue', () => ({
   __esModule: true,
   __isTeleport: false,
   default: { name: 'MySubscriptionsView', template: '<div data-testid="stub-my-subscriptions" />' },
+}));
+vi.mock('@/views/MembersView.vue', () => ({
+  __esModule: true,
+  __isTeleport: false,
+  default: { name: 'MembersView', template: '<div data-testid="stub-members" />' },
 }));
 
 describe('SubscriptionHubView and reorganized main navigation', () => {
@@ -56,24 +74,24 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     return router;
   }
 
-  it('defines 5 canonical main nav items in order with Logs Center promoted to main navigation', () => {
+  it('defines 5 canonical main nav items in order with Node Sources separated and Logs Center tucked under Dashboard', () => {
     expect(MAIN_NAV_DEFINITIONS.map((item) => item.name)).toEqual([
       '仪表盘',
-      '订阅管理',
+      '订阅分发',
+      '节点源',
       '主机管理',
-      '日志中心',
       '设置',
     ]);
     expect(MAIN_NAV_DEFINITIONS.map((item) => item.subPath)).toEqual([
       '/dashboard',
       '/subscriptions',
+      '/sources',
       '/hosts',
-      '/logs',
       '/settings',
     ]);
   });
 
-  it('renders 订阅组 / 订阅源 / 节点库 / 分发成员 tabs in order, syncs active state from ?tab=, and updates query via router.replace', async () => {
+  it('renders 订阅组 / 分发成员 tabs in order, syncs active state via router.replace, and redirects legacy source/node tabs to /panel/sources', async () => {
     const router = await createTestRouter('/panel/subscriptions');
     const wrapper = mount(SubscriptionHubView, {
       global: {
@@ -84,33 +102,71 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     await flushPromises();
 
     const tabs = wrapper.findAll('[data-testid^="subscription-hub-tab-"]');
-    expect(tabs.map((tab) => tab.text().trim())).toEqual(['订阅组', '订阅源', '节点库', '分发成员']);
+    expect(tabs.map((tab) => tab.text().trim())).toEqual(['订阅组', '分发成员']);
     expect(wrapper.get('[data-testid="subscription-hub-tab-profiles"]').attributes('data-state')).toBe('active');
     expect(wrapper.find('[data-testid="stub-my-subscriptions"]').exists()).toBe(true);
 
-    await wrapper.get('[data-testid="subscription-hub-tab-sources"]').trigger('mousedown', { button: 0 });
+    await wrapper.get('[data-testid="subscription-hub-tab-members"]').trigger('mousedown', { button: 0 });
     await flushPromises();
     expect(router.currentRoute.value.path).toBe('/panel/subscriptions');
-    expect(router.currentRoute.value.query.tab).toBe('sources');
-    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('sources');
-    expect(wrapper.get('[data-testid="subscription-hub-tab-sources"]').attributes('data-state')).toBe('active');
-    expect(wrapper.find('[data-testid="stub-subscription-groups"]').exists()).toBe(true);
-
-    await wrapper.get('[data-testid="subscription-hub-tab-nodes"]').trigger('mousedown', { button: 0 });
-    await flushPromises();
-    expect(router.currentRoute.value.path).toBe('/panel/subscriptions');
-    expect(router.currentRoute.value.query.tab).toBe('nodes');
-    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('nodes');
-    expect(wrapper.get('[data-testid="subscription-hub-tab-nodes"]').attributes('data-state')).toBe('active');
-    expect(wrapper.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
+    expect(router.currentRoute.value.query.tab).toBe('members');
+    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('members');
+    expect(wrapper.get('[data-testid="subscription-hub-tab-members"]').attributes('data-state')).toBe('active');
+    expect(wrapper.find('[data-testid="stub-members"]').exists()).toBe(true);
 
     await wrapper.get('[data-testid="subscription-hub-tab-profiles"]').trigger('mousedown', { button: 0 });
     await flushPromises();
     expect(router.currentRoute.value.query.tab).toBeUndefined();
     expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('profiles');
+
+    const legacySourcesRouter = await createTestRouter('/panel/subscriptions?tab=sources');
+    const legacySourcesWrapper = mount(SubscriptionHubView, {
+      global: {
+        plugins: [pinia, legacySourcesRouter, createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    mountedWrappers.push(legacySourcesWrapper);
+    await flushPromises();
+    expect(legacySourcesRouter.currentRoute.value.path).toBe('/panel/sources');
+    expect(legacySourcesRouter.currentRoute.value.query.tab).toBe('airports');
+
+    const legacyNodesRouter = await createTestRouter('/panel/subscriptions?tab=nodes');
+    const legacyNodesWrapper = mount(SubscriptionHubView, {
+      global: {
+        plugins: [pinia, legacyNodesRouter, createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    mountedWrappers.push(legacyNodesWrapper);
+    await flushPromises();
+    expect(legacyNodesRouter.currentRoute.value.path).toBe('/panel/sources');
+    expect(legacyNodesRouter.currentRoute.value.query.tab).toBe('nodes');
   });
 
-  it('keeps 订阅管理 nav item active on /panel/subscriptions across all ?tab= states', async () => {
+  it('renders 机场订阅 / 手动节点 tabs in NodeSourcesView and keeps nav highlight on 节点源', async () => {
+    const router = await createTestRouter('/panel/sources');
+    const wrapper = mount(NodeSourcesView, {
+      global: {
+        plugins: [pinia, router, createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    mountedWrappers.push(wrapper);
+    await flushPromises();
+
+    const tabs = wrapper.findAll('[data-testid^="node-sources-tab-"]');
+    expect(tabs.map((tab) => tab.text().trim())).toEqual(['机场订阅', '手动节点']);
+    expect(wrapper.get('[data-testid="node-sources-tab-airports"]').attributes('data-state')).toBe('active');
+    expect(wrapper.find('[data-testid="stub-subscription-groups"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="node-sources-tab-nodes"]').trigger('mousedown', { button: 0 });
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe('/panel/sources');
+    expect(router.currentRoute.value.query.tab).toBe('nodes');
+    expect(sessionStorage.getItem(NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY)).toBe('nodes');
+    expect(wrapper.get('[data-testid="node-sources-tab-nodes"]').attributes('data-state')).toBe('active');
+    expect(wrapper.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
+  });
+
+  it('keeps 订阅分发 / 节点源 nav items active on their workspace sub-tabs', async () => {
     const router = await createTestRouter('/panel/subscriptions?tab=profiles');
     const navBar = mount(NavBar, {
       props: { isLoggedIn: true },
@@ -127,26 +183,34 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     });
     mountedWrappers.push(desktopSidebar);
 
-    const isSubscriptionItemActive = (wrapper) =>
+    const isNavItemActive = (wrapper, label) =>
       wrapper
         .findAll('a')
-        .filter((a) => a.text().includes('订阅管理'))
+        .filter((a) => a.text().includes(label))
         .every((a) => a.classes().includes('bg-active') || a.classes().includes('nav-mobile-item-active'));
 
-    expect(isSubscriptionItemActive(navBar)).toBe(true);
-    expect(isSubscriptionItemActive(desktopSidebar)).toBe(true);
+    expect(isNavItemActive(navBar, '订阅分发')).toBe(true);
+    expect(isNavItemActive(desktopSidebar, '订阅分发')).toBe(true);
 
-    await router.push('/panel/subscriptions?tab=sources');
+    await router.push('/panel/subscriptions?tab=members');
     await flushPromises();
-    expect(isSubscriptionItemActive(navBar)).toBe(true);
-    expect(isSubscriptionItemActive(desktopSidebar)).toBe(true);
+    expect(isNavItemActive(navBar, '订阅分发')).toBe(true);
+    expect(isNavItemActive(desktopSidebar, '订阅分发')).toBe(true);
+
+    await router.push('/panel/sources?tab=nodes');
+    await flushPromises();
+    expect(isNavItemActive(navBar, '节点源')).toBe(true);
+    expect(isNavItemActive(desktopSidebar, '节点源')).toBe(true);
   });
 
-  it('configures hasWorkspaceSubnav on SubscriptionHub route', () => {
+  it('configures hasWorkspaceSubnav on SubscriptionHub and NodeSources routes', () => {
     const routes = buildPanelRoutes('/panel');
     const hubRoute = routes.find((item) => item.name === 'SubscriptionHub');
+    const sourcesRoute = routes.find((item) => item.name === 'NodeSources');
     expect(hubRoute?.path).toBe('/panel/subscriptions');
     expect(hubRoute?.meta?.hasWorkspaceSubnav).toBe(true);
+    expect(sourcesRoute?.path).toBe('/panel/sources');
+    expect(sourcesRoute?.meta?.hasWorkspaceSubnav).toBe(true);
   });
 
   it('removes standalone analytics and logs buttons from NavActionGroup when logged in', async () => {

@@ -78,6 +78,7 @@ const emit = defineEmits<{
   'toggle-network-filter': [network: string];
   'clear-attr-filters': [];
   ping: [id: string];
+  add: [];
   'clear-search': [];
   'toggle-sort': [];
   'open-agent': [];
@@ -249,9 +250,11 @@ const handleDragEnd = (evt: DragEndEvent) => {
   <div v-else class="rounded-md border border-line bg-surface card-shadow py-2">
     <EmptyState
       :description="t('manualNodes.emptyDesc')"
+      :primary-action-label="t('manualNodes.createFirst')"
       :title="t('manualNodes.empty')"
       :total-count="0"
       icon="node"
+      @primary-action="emit('add')"
       @refresh="dataStore.fetchData(true)"
     />
   </div>

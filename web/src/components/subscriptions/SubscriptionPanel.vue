@@ -371,7 +371,7 @@ watch(totalPages, (nextTotal) => {
             {{ t('actions.bulkImport') }}
           </button>
           <button
-            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg transition-colors hover:bg-hover shadow-none"
+            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-transparent bg-accent text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 shadow-none cursor-pointer"
             @click="handleAdd"
           >
             <Plus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
@@ -661,9 +661,11 @@ watch(totalPages, (nextTotal) => {
     <div v-else-if="subscriptions.length === 0" class="rounded-md border border-line bg-surface card-shadow py-2">
       <EmptyState
         :description="t('subscriptions.emptyDesc')"
+        :primary-action-label="t('subscriptions.createFirst')"
         :title="t('subscriptions.empty')"
         :total-count="0"
         icon="folder"
+        @primary-action="handleAdd"
         @refresh="dataStore.fetchData(true)"
       />
     </div>

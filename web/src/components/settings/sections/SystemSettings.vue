@@ -73,11 +73,11 @@ const { t } = useI18n();
 const router = useRouter();
 
 function openLogsCenter(): void {
-  const target = buildPanelPath('/logs');
+  const path = buildPanelPath('/dashboard');
   if (router) {
-    void router.push(target);
+    void router.push({ path, query: { tab: 'logs' } });
   } else if (typeof window !== 'undefined') {
-    window.location.assign(target);
+    window.location.assign(`${path}?tab=logs`);
   }
 }
 

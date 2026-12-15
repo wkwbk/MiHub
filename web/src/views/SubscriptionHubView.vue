@@ -2,7 +2,7 @@
 import type { Component } from 'vue';
 import { markRaw, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Boxes, CloudDownload, Server, Users } from '@lucide/vue';
+import { CloudDownload, Users } from '@lucide/vue';
 import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
@@ -12,32 +12,32 @@ import { useI18n } from '@/i18n/index.js';
 import MySubscriptionsView from '@/views/MySubscriptionsView.vue';
 import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
+import { buildPanelPath } from '@/utils/panel-path.js';
 import { prefetchLoader, scheduleIdlePrefetch, type PrefetchLoader } from '@/utils/prefetch.js';
 import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
 import { SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
-const loadSubscriptionGroupsView = () => import('@/views/SubscriptionGroupsView.vue');
-const loadManualNodesView = () => import('@/views/ManualNodesView.vue');
 const loadMembersView = () => import('@/views/MembersView.vue');
-
-const SubscriptionGroupsView = defineAsyncPanel(loadSubscriptionGroupsView);
-const ManualNodesView = defineAsyncPanel(loadManualNodesView);
 const MembersView = defineAsyncPanel(loadMembersView);
 
-const VALID_TABS: readonly SubscriptionHubTab[] = ['profiles', 'sources', 'nodes', 'members'];
+const VALID_TABS: readonly SubscriptionHubTab[] = ['profiles', 'members'];
 
 const TAB_ICONS: Record<SubscriptionHubTab, Component> = {
   profiles: markRaw(CloudDownload),
-  sources: markRaw(Boxes),
-  nodes: markRaw(Server),
   members: markRaw(Users),
 };
 
 const TAB_LOADERS: Partial<Record<SubscriptionHubTab, PrefetchLoader>> = {
-  sources: loadSubscriptionGroupsView,
-  nodes: loadManualNodesView,
   members: loadMembersView,
 };
+
+function resolveLegacySourceRedirect(raw: unknown): 'airports' | 'nodes' | null {
+  if (typeof raw !== 'string') return null;
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'sources' || lower === 'airports') return 'airports';
+  if (lower === 'nodes') return 'nodes';
+  return null;
+}
 
 function resolveSubscriptionHubTab(raw: unknown): SubscriptionHubTab | null {
   if (typeof raw !== 'string') return null;
@@ -92,9 +92,20 @@ function syncTabToRoute(tab: SubscriptionHubTab, { clearSubQuery = false } = {})
   Promise.resolve(router.replace({ query: nextQuery })).catch(() => {});
 }
 
+function redirectLegacySourceTabIfNeeded(rawTab: unknown): boolean {
+  const target = resolveLegacySourceRedirect(rawTab);
+  if (!target || !router || typeof router.replace !== 'function') return false;
+  const nextQuery = { ...(route?.query || {}), tab: target };
+  Promise.resolve(router.replace({ path: buildPanelPath('/sources'), query: nextQuery })).catch(() => {});
+  return true;
+}
+
 let cancelTabsPrefetch: () => void = () => {};
 
 onMounted(() => {
+  if (redirectLegacySourceTabIfNeeded(route?.query?.tab)) {
+    return;
+  }
   const queryTab = resolveSubscriptionHubTab(route?.query?.tab);
   if (queryTab) {
     activeTab.value = queryTab;
@@ -102,7 +113,7 @@ onMounted(() => {
   } else if (activeTab.value !== 'profiles') {
     syncTabToRoute(activeTab.value);
   }
-  cancelTabsPrefetch = scheduleIdlePrefetch([loadSubscriptionGroupsView, loadManualNodesView, loadMembersView]);
+  cancelTabsPrefetch = scheduleIdlePrefetch([loadMembersView]);
 });
 
 onUnmounted(() => {
@@ -112,6 +123,9 @@ onUnmounted(() => {
 watch(
   () => route?.query?.tab,
   (newRawTab, oldRawTab) => {
+    if (redirectLegacySourceTabIfNeeded(newRawTab)) {
+      return;
+    }
     const nextTab = resolveSubscriptionHubTab(newRawTab);
     if (nextTab) {
       if (nextTab !== activeTab.value) {
@@ -188,8 +202,6 @@ function handleTabChange(next: string | number): void {
 
     <div class="app-page-container app-page-top">
       <MySubscriptionsView v-if="activeTab === 'profiles'" />
-      <SubscriptionGroupsView v-else-if="activeTab === 'sources'" />
-      <ManualNodesView v-else-if="activeTab === 'nodes'" />
       <MembersView v-else />
     </div>
   </div>

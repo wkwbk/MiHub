@@ -205,11 +205,11 @@ async function handleSubmit() {
       showToast('成员配置已更新并同步下发', 'success');
     } else if (addMode.value === 'attach') {
       if (!attachMemberId.value) {
-        showToast('请选择要挂载的已有成员', 'warning');
+        showToast('请选择要添加的已有成员', 'warning');
         return;
       }
       await addProfileMember(profileId.value, { memberId: attachMemberId.value });
-      showToast('已挂载成员并生成专属订阅链接', 'success');
+      showToast('已添加成员并生成专属订阅链接', 'success');
     } else {
       if (!form.email.trim()) {
         showToast('请填写成员名称或标识', 'warning');
@@ -380,7 +380,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
             type="button"
             @click="addMode = 'attach'"
           >
-            挂载已有成员 ({{ attachableMembers.length }})
+            选择已有成员 ({{ attachableMembers.length }})
           </button>
         </div>
       </div>
@@ -388,10 +388,10 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
       <!-- Attach Existing Member -->
       <div v-if="!editingMemberId && addMode === 'attach'" class="space-y-2">
         <div v-if="attachableMembers.length === 0" class="py-3 text-center text-fg-subtle">
-          暂无可复用的其他成员，请切换至「新建成员」创建。
+          暂无其他可选择的成员，请切换至「新建成员」创建。
         </div>
         <div v-else class="space-y-1.5">
-          <span class="block text-[11px] text-fg-muted">选择要挂载到此订阅组的已有成员（将为其生成该订阅组的专属链接）</span>
+          <span class="block text-[11px] text-fg-muted">选择要添加至此订阅组的已有成员（将为其生成该订阅组的专属链接）</span>
           <Select v-model="attachMemberId">
             <SelectTrigger data-testid="profile-member-attach-select" size="sm">
               <SelectValue placeholder="选择一个已有成员..." />
@@ -444,7 +444,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
           @click="handleSubmit"
         >
           <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>{{ editingMemberId ? '保存修改' : addMode === 'attach' ? '确认挂载' : '创建并下发' }}</span>
+          <span>{{ editingMemberId ? '保存修改' : addMode === 'attach' ? '确认添加' : '创建并下发' }}</span>
         </Button>
       </div>
     </div>

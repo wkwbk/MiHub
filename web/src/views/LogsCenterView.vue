@@ -19,6 +19,15 @@ import { prefetchLoader, scheduleIdlePrefetch, type PrefetchLoader } from '@/uti
 import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
 import { LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
+const props = withDefaults(
+  defineProps<{
+    embedded?: boolean;
+  }>(),
+  {
+    embedded: false,
+  },
+);
+
 const loadWorkerLogsPanel = () => import('@/components/log-center/WorkerLogsPanel.vue');
 const loadAccessLogsPanel = () => import('@/components/log-center/AccessLogsPanel.vue');
 const loadAuditLogsPanel = () => import('@/components/log-center/AuditLogsPanel.vue');
@@ -99,8 +108,12 @@ const { showToast } = useToastStore();
 const route = useRoute();
 const router = useRouter();
 
+function readRouteTabParam(): unknown {
+  return props.embedded ? route?.query?.logTab : route?.query?.tab;
+}
+
 function resolveInitialTab(): LogsTab {
-  const queryTab = resolveLogsTab(route?.query?.tab);
+  const queryTab = resolveLogsTab(readRouteTabParam());
   if (queryTab) return queryTab;
 
   const rememberedTab = resolveLogsTab(readSessionPreference(LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY));
@@ -121,20 +134,21 @@ const exportingBundle = ref(false);
 
 function syncTabToRoute(tab: LogsTab): void {
   if (!router || typeof router.replace !== 'function' || !route) return;
-  const currentQueryTab = resolveLogsTab(route.query?.tab) || 'system';
+  const key = props.embedded ? 'logTab' : 'tab';
+  const currentQueryTab = resolveLogsTab(readRouteTabParam()) || 'system';
   if (currentQueryTab === tab) return;
 
   const nextQuery = { ...route.query };
   if (tab === 'system') {
-    delete nextQuery.tab;
+    delete nextQuery[key];
   } else {
-    nextQuery.tab = tab;
+    nextQuery[key] = tab;
   }
   Promise.resolve(router.replace({ query: nextQuery })).catch(() => {});
 }
 
 watch(
-  () => route?.query?.tab,
+  () => (props.embedded ? route?.query?.logTab : route?.query?.tab),
   (newRawTab, oldRawTab) => {
     const nextTab = resolveLogsTab(newRawTab);
     if (nextTab) {
@@ -189,7 +203,7 @@ async function handleExportDiagnostics(): Promise<void> {
 let cancelPanelsPrefetch: () => void = () => {};
 
 onMounted(() => {
-  const queryTab = resolveLogsTab(route?.query?.tab);
+  const queryTab = resolveLogsTab(readRouteTabParam());
   if (queryTab) {
     activeTab.value = queryTab;
     writeSessionPreference(LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY, queryTab);
@@ -212,7 +226,7 @@ onUnmounted(() => {
 
 <template>
   <div class="w-full">
-    <WorkspaceTopBar actions-test-id="logs-topbar-actions" data-testid="logs-topbar">
+    <WorkspaceTopBar v-if="!embedded" actions-test-id="logs-topbar-actions" data-testid="logs-topbar">
       <div :ref="setTabsWrapperRef" class="relative min-w-0 max-w-full flex-1 -mb-px">
         <Tabs :model-value="activeTab" orientation="horizontal" @update:model-value="handleTabChange">
           <TabsList
@@ -273,7 +287,53 @@ onUnmounted(() => {
       </template>
     </WorkspaceTopBar>
 
-    <div class="app-page-container app-page-top">
+    <div :class="embedded ? 'space-y-4' : 'app-page-container app-page-top'">
+      <div
+        v-if="embedded"
+        class="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-line bg-surface card-shadow p-3"
+        data-testid="logs-embedded-subbar"
+      >
+        <div class="flex flex-wrap items-center gap-1.5" role="tablist">
+          <button
+            v-for="tab in logTabs"
+            :key="tab.id"
+            :aria-selected="activeTab === tab.id"
+            :class="
+              activeTab === tab.id
+                ? 'border-line-strong bg-active text-fg font-semibold'
+                : 'border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover'
+            "
+            :data-state="activeTab === tab.id ? 'active' : 'inactive'"
+            :data-testid="`logs-tab-${tab.id}`"
+            class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors cursor-pointer"
+            role="tab"
+            type="button"
+            @click="handleTabChange(tab.id)"
+            @focus="prefetchLoader(TAB_LOADERS[tab.id])"
+            @mouseenter="prefetchLoader(TAB_LOADERS[tab.id])"
+          >
+            <component :is="tab.icon" class="h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
+            <span class="sm:hidden truncate">{{ t(tab.shortLabelKey) }}</span>
+            <span class="hidden sm:inline truncate">{{ t(tab.labelKey) }}</span>
+          </button>
+        </div>
+
+        <button
+          :disabled="exportingBundle"
+          :title="t('logsCenter.diagnostics.exportHint')"
+          class="h-7 px-2.5 sm:px-3 rounded-md text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 border whitespace-nowrap bg-surface border-line text-fg hover:bg-hover hover:border-line-strong shadow-[0_1px_2px_rgba(0,0,0,0.04)] disabled:bg-active disabled:text-fg-subtle disabled:cursor-not-allowed cursor-pointer"
+          data-testid="export-diagnostics-bundle-btn"
+          type="button"
+          @click="handleExportDiagnostics"
+        >
+          <Loader2 v-if="exportingBundle" class="h-3.5 w-3.5 animate-spin shrink-0" />
+          <Download v-else class="h-3.5 w-3.5 text-fg-muted shrink-0" />
+          <span>{{
+            exportingBundle ? t('logsCenter.diagnostics.exporting') : t('logsCenter.diagnostics.exportBtn')
+          }}</span>
+        </button>
+      </div>
+
       <SystemLogsPanel v-if="activeTab === 'system'" :initial-req-id="traceReqId" />
       <WorkerLogsPanel v-else-if="activeTab === 'workers'" />
       <AccessLogsPanel v-else-if="activeTab === 'access'" />

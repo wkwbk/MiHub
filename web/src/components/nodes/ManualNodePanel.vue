@@ -387,6 +387,7 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
       @toggle-country-filter="emit('toggle-country-filter', $event)"
       @toggle-network-filter="emit('toggle-network-filter', $event)"
       @clear-search="handleSearchTermUpdate('')"
+      @add="handleAdd"
       @toggle-sort="handleToggleSort"
     />
 
