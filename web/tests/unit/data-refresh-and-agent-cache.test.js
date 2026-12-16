@@ -11,10 +11,7 @@ import { useManualNodes } from '@/composables/useManualNodes.js';
 import AgentHubView from '@/views/AgentHubView.vue';
 import DashboardView from '@/views/DashboardView.vue';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
-import {
-  createManualNodePanelContext,
-  MANUAL_NODE_PANEL_CTX,
-} from '@/components/nodes/ManualNodePanel/context.js';
+import { createManualNodePanelContext, MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
 import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
 import { mountWithPlugins } from '../helpers/mount.js';

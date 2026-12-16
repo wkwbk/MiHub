@@ -127,7 +127,8 @@ export default {
     title: 'Profiles',
     subtitle: 'Combine self-hosted nodes, airport subscriptions, and standalone nodes into subscription links.',
     empty: 'No profiles',
-    emptyDesc: 'Create a profile to combine self-hosted nodes, airports, and standalone nodes, then bind users to generate dedicated links.',
+    emptyDesc:
+      'Create a profile to combine self-hosted nodes, airports, and standalone nodes, then bind users to generate dedicated links.',
     createFirst: 'Create Profile',
     searchPlaceholder: 'Search profile name, description, tags, or custom ID...',
     listSearchPlaceholder: 'Search name, notes, tags, or ID',
@@ -2103,16 +2104,19 @@ export default {
   },
   systemSettings: {
     backupRestoreTitle: 'Backup and restore',
-    backupRestoreDesc: 'Exports all settings, admin credentials, API tokens, TLS certificates, self-hosted workers/inbounds, users, profiles, shares, and short links with optional Argon2id + AES-256-GCM encryption.',
+    backupRestoreDesc:
+      'Exports all settings, admin credentials, API tokens, TLS certificates, self-hosted workers/inbounds, users, profiles, shares, and short links with optional Argon2id + AES-256-GCM encryption.',
     panelBackupLabel: 'MiHub full backup (JSON)',
     exportBackup: 'Export full backup',
     importBackup: 'Import & restore',
     exportDialogTitle: 'Export Full System Backup',
     exportFormatLabel: 'Backup Format',
     exportFormatEncrypted: 'Encrypted JSON (Recommended)',
-    exportFormatEncryptedHint: 'Encrypts all credentials and data with Argon2id + AES-256-GCM. If you lose the password, the file cannot be recovered.',
+    exportFormatEncryptedHint:
+      'Encrypts all credentials and data with Argon2id + AES-256-GCM. If you lose the password, the file cannot be recovered.',
     exportFormatPlaintext: 'Plaintext JSON',
-    exportPlaintextWarning: 'Plaintext backups contain all admin credentials, API tokens, DNS keys, and user passwords. Store securely or use encrypted export.',
+    exportPlaintextWarning:
+      'Plaintext backups contain all admin credentials, API tokens, DNS keys, and user passwords. Store securely or use encrypted export.',
     exportPasswordLabel: 'Backup encryption password',
     exportPasswordPlaceholder: 'Enter backup password',
     exportPasswordConfirmLabel: 'Confirm backup password',
@@ -2124,8 +2128,10 @@ export default {
     exportConfirmWorking: 'Exporting...',
     importDialogTitle: 'Import & Restore System Backup',
     importFilenameLabel: 'Selected file: {name}',
-    importDetectedEncrypted: 'Encrypted Argon2id + AES-256-GCM backup detected. Enter the backup password to decrypt and restore.',
-    importDetectedPlaintext: 'Plaintext backup detected. Confirming will atomically restore all settings, credentials, servers, users, and profiles (v1/v2 legacy formats automatically upgraded).',
+    importDetectedEncrypted:
+      'Encrypted Argon2id + AES-256-GCM backup detected. Enter the backup password to decrypt and restore.',
+    importDetectedPlaintext:
+      'Plaintext backup detected. Confirming will atomically restore all settings, credentials, servers, users, and profiles (v1/v2 legacy formats automatically upgraded).',
     importPasswordLabel: 'Decryption password',
     importPasswordPlaceholder: 'Enter backup password',
     importPasswordRequired: 'Please enter the decryption password',
@@ -2391,7 +2397,8 @@ export default {
     universal: 'Universal subscription link',
     universalHint: 'Encodes the universal link so the target client detects the format automatically.',
     shadowrocketConfigHint: 'Scan to open shadowrocket://config/add and install the full native .conf profile.',
-    shadowrocketNodesHint: 'Scan to subscribe to the node list ordered with standalone nodes first and grouped by region.',
+    shadowrocketNodesHint:
+      'Scan to subscribe to the node list ordered with standalone nodes first and grouped by region.',
     privateLinkHint: 'This QR code contains private subscription credentials; do not share it publicly.',
     nodeScanHint: 'Scan with a proxy client to import this node. Contains credentials; do not share publicly.',
   },
@@ -3057,7 +3064,8 @@ export default {
     },
     hostTagsModal: {
       title: 'Manage Server Tags',
-      description: 'Create custom server tags and assign multiple tags to servers. Tags appear as a multi-select filter bar in the server list.',
+      description:
+        'Create custom server tags and assign multiple tags to servers. Tags appear as a multi-select filter bar in the server list.',
       newTagPlaceholder: 'Enter new tag name...',
       addTag: 'Add Tag',
       emptyTags: 'No custom tags yet. Add one above to get started.',
@@ -3906,7 +3914,7 @@ export default {
         bindWorkerLabel: 'Target Server',
         bindSubdomainLabel: 'Subdomain Prefix',
         bindSubdomainPlaceholder: 'Prefix e.g. us1 (empty for root @)',
-        syncWorkerHostLabel: "Update worker PublicHost to this domain (persists across reconnects)",
+        syncWorkerHostLabel: 'Update worker PublicHost to this domain (persists across reconnects)',
         bindSuccessWithWorkerSync: 'Upserted {name} ({type}) and synced worker "{worker}" PublicHost',
         binding: 'Binding...',
         bindNow: 'Bind DNS',
@@ -4040,7 +4048,8 @@ export default {
         clearDnsSelection: 'Clear',
         batchDnsProcessing: 'Processing...',
         batchDeleteConfirmTitle: 'Delete DNS Records',
-        batchDeleteConfirmMessage: 'Delete the {count} selected DNS record(s) from the DNS provider? This cannot be undone.',
+        batchDeleteConfirmMessage:
+          'Delete the {count} selected DNS record(s) from the DNS provider? This cannot be undone.',
         batchDeleteSuccess: 'Deleted {count} DNS record(s)',
         batchProxyOnSuccess: 'Enabled Cloudflare proxy for {count} record(s){skipped}',
         batchProxyOffSuccess: 'Disabled Cloudflare proxy for {count} record(s){skipped}',
@@ -4124,13 +4133,11 @@ export default {
         ddnsSyncSuccess: 'Synced {record} -> {ip}',
         ddnsSyncFailed: 'DDNS sync failed',
         ddnsDisableAction: 'Disable DDNS',
-        ddnsDisableConfirm:
-          'Disable automatic DDNS updates for "{record}"? Existing DNS records will not be deleted.',
+        ddnsDisableConfirm: 'Disable automatic DDNS updates for "{record}"? Existing DNS records will not be deleted.',
         ddnsDisabled: 'Disabled auto DDNS for {record}',
         ddnsDisableFailed: 'Failed to disable DDNS',
         providerDNSPodTokenInvalid: 'DNSPod credential must be in ID,Token format (both parts required)',
-        providerDefaultLockedHint:
-          'Already the default credential. Click "Set Default" on another provider to switch.',
+        providerDefaultLockedHint: 'Already the default credential. Click "Set Default" on another provider to switch.',
         providerDeletedWithDetached: 'Deleted DNS credential "{name}" ({details})',
         providerDeletedDetachedCerts: 'detached {count} cert(s)',
         providerDeletedDetachedDdns: 'disabled DDNS on {count} server(s)',

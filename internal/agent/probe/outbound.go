@@ -238,13 +238,13 @@ func TestOutbounds(ctx context.Context, coreBin string, outbounds []protocol.Out
 
 	if len(uriTargets) > 0 {
 		probeResults := RunWithOptions(ctx, uriTargets, Options{
-			CoreBin:             coreBin,
-			XrayBin:             opts.XrayBin,
-			DataDir:             opts.DataDir,
-			Engine:              opts.Engine,
-			Mode:                "geo",
-			TestURL:             testURL,
-			Timeout:             opts.Timeout,
+			CoreBin:      coreBin,
+			XrayBin:      opts.XrayBin,
+			DataDir:      opts.DataDir,
+			Engine:       opts.Engine,
+			Mode:         "geo",
+			TestURL:      testURL,
+			Timeout:      opts.Timeout,
 			AllowPrivate: opts.AllowPrivate,
 		})
 		for j, idx := range uriIndices {
@@ -295,7 +295,7 @@ func probeDirectOutbound(ctx context.Context, ob protocol.OutboundSpec, testURL 
 			TLSHandshakeTimeout: timeout,
 			DialContext: func(dCtx context.Context, _, addr string) (net.Conn, error) {
 				return netutil.SafeDialContext(dCtx, dialNet, addr, netutil.DialOptions{
-					Timeout:             timeout,
+					Timeout:      timeout,
 					AllowPrivate: allowPrivate,
 				})
 			},
@@ -311,9 +311,9 @@ func probeDirectOutbound(ctx context.Context, ob protocol.OutboundSpec, testURL 
 	}
 	start := time.Now()
 	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-		Timeout:             timeout,
+		Timeout:      timeout,
 		AllowPrivate: allowPrivate,
-		Transport:           customTr,
+		Transport:    customTr,
 	})
 	res.LatencyMs = time.Since(start).Milliseconds()
 	if err != nil {

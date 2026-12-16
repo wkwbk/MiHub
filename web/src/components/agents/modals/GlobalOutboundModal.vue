@@ -531,7 +531,9 @@ async function submitOutbound() {
                       class="h-3.5 w-3.5 text-fg-muted shrink-0"
                     />
                     <CountryFlag :code="wk.region" size="xs" />
-                    <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="font-medium truncate">{{ wk.name }}</span>
+                    <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="font-medium truncate">{{
+                      wk.name
+                    }}</span>
                   </div>
                   <span
                     :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''"

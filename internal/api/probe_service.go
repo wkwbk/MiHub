@@ -93,7 +93,7 @@ func newProbeService(cache *repo.CacheRepo, outbound netutil.OutboundPolicy) *pr
 	}
 	s.rebuildGeoClient(geoip.FetchConfig{
 		AllowPrivate: outbound.AllowPrivate,
-		Transport:           outbound.Transport,
+		Transport:    outbound.Transport,
 	}, "")
 	return s
 }
@@ -119,7 +119,7 @@ func (s *probeService) ConfigureTestNetwork(cfg NetworkTestConfig) {
 	s.dohEndpoint = cfg.DoHEndpoint
 	s.rebuildGeoClient(geoip.FetchConfig{
 		AllowPrivate: cfg.Outbound.AllowPrivate,
-		Transport:           cfg.Outbound.Transport,
+		Transport:    cfg.Outbound.Transport,
 	}, cfg.IPAPIEndpoint)
 }
 

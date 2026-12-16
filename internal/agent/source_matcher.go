@@ -59,15 +59,15 @@ type PreviewMatchedWorker struct {
 
 // PreviewMatchedInbound summarizes an inbound matched by a draft ProfileSelfHostedSource.
 type PreviewMatchedInbound struct {
-	ID                string   `json:"id"`
-	WorkerID          string   `json:"workerId"`
-	WorkerName        string   `json:"workerName"`
-	WorkerOnline      bool     `json:"workerOnline"`
-	Remark            string   `json:"remark"`
-	Protocol          string   `json:"protocol"`
-	Core              string   `json:"core"`
-	Port              int      `json:"port"`
-	Tags              []string `json:"tags,omitempty"`
+	ID                 string   `json:"id"`
+	WorkerID           string   `json:"workerId"`
+	WorkerName         string   `json:"workerName"`
+	WorkerOnline       bool     `json:"workerOnline"`
+	Remark             string   `json:"remark"`
+	Protocol           string   `json:"protocol"`
+	Core               string   `json:"core"`
+	Port               int      `json:"port"`
+	Tags               []string `json:"tags,omitempty"`
 	Clientless         bool     `json:"clientless,omitempty"`
 	HostOverrideCount  int      `json:"hostOverrideCount"`
 	VariantCount       int      `json:"variantCount"`

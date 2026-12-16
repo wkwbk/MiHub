@@ -38,6 +38,7 @@ type previewBucket struct {
 	count   int
 	resetAt time.Time
 }
+
 func newPublicPreviewRateLimiter() *publicPreviewRateLimiter {
 	return newPublicPreviewRateLimiterWithLimit(20)
 }

@@ -67,29 +67,29 @@ type releaseFetchResult struct {
 
 // Router dispatches MiHub HTTP endpoints, Worker RPC, in-process Agent APIs, and embedded WebUI.
 type Router struct {
-	auth             *auth.Service
-	settings         *repo.SettingsRepo
-	cache            *repo.CacheRepo
-	data             *repo.DataRepo
+	auth              *auth.Service
+	settings          *repo.SettingsRepo
+	cache             *repo.CacheRepo
+	data              *repo.DataRepo
 	guestbook         *repo.GuestbookRepo
 	accessLogs        *repo.AccessLogRepo
 	analytics         *repo.AnalyticsRepo
 	auditLogs         *repo.AuditLogRepo
-	errorReports     *repo.ErrorReportRepo
-	backup           *backup.Service
-	cron             *cron.Scheduler
-	master           *agent.MasterServer
-	system           SystemControl
-	webui            http.Handler
-	staticFS         fs.FS
-	publicURL        string
-	cronSecret       string
-	githubToken      string
-	logger           *log.Logger
-	logMgr           *logging.Manager
-	errLimiter       *slidingFingerprintLimiter
-	previewLimiter   *publicPreviewRateLimiter
-	releaseLimiter   *publicPreviewRateLimiter
+	errorReports      *repo.ErrorReportRepo
+	backup            *backup.Service
+	cron              *cron.Scheduler
+	master            *agent.MasterServer
+	system            SystemControl
+	webui             http.Handler
+	staticFS          fs.FS
+	publicURL         string
+	cronSecret        string
+	githubToken       string
+	logger            *log.Logger
+	logMgr            *logging.Manager
+	errLimiter        *slidingFingerprintLimiter
+	previewLimiter    *publicPreviewRateLimiter
+	releaseLimiter    *publicPreviewRateLimiter
 	accessLogLimiter  *slidingFingerprintLimiter
 	blockedLogLimiter *slidingFingerprintLimiter
 	previewFlights    netutil.Singleflight[map[string]any]
@@ -283,26 +283,26 @@ func NewRouter(opts RouterOptions) *Router {
 	}
 
 	rt := &Router{
-		auth:             opts.Auth,
-		settings:         opts.Settings,
-		cache:            opts.Cache,
-		data:             opts.Data,
+		auth:              opts.Auth,
+		settings:          opts.Settings,
+		cache:             opts.Cache,
+		data:              opts.Data,
 		guestbook:         opts.Guestbook,
 		accessLogs:        opts.AccessLogs,
 		analytics:         opts.Analytics,
 		auditLogs:         opts.AuditLogs,
-		errorReports:     opts.ErrorReports,
-		backup:           opts.Backup,
-		cron:             opts.Cron,
-		master:           opts.Master,
-		system:           opts.System,
-		webui:            opts.WebUI,
-		staticFS:         opts.StaticFS,
-		publicURL:        opts.PublicURL,
-		cronSecret:       opts.CronSecret,
-		githubToken:      strings.TrimSpace(opts.GitHubToken),
-		logger:           effectiveLogger,
-		logMgr:           logMgr,
+		errorReports:      opts.ErrorReports,
+		backup:            opts.Backup,
+		cron:              opts.Cron,
+		master:            opts.Master,
+		system:            opts.System,
+		webui:             opts.WebUI,
+		staticFS:          opts.StaticFS,
+		publicURL:         opts.PublicURL,
+		cronSecret:        opts.CronSecret,
+		githubToken:       strings.TrimSpace(opts.GitHubToken),
+		logger:            effectiveLogger,
+		logMgr:            logMgr,
 		errLimiter:        newSlidingFingerprintLimiter(),
 		previewLimiter:    newPublicPreviewRateLimiter(),
 		releaseLimiter:    newPublicPreviewRateLimiterWithLimit(60),

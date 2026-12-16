@@ -690,4 +690,3 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 	}
 	return topologyChanged, err
 }
-

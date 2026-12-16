@@ -521,10 +521,7 @@ const submitDisabled = computed(() => {
 
             <label class="block space-y-1.5">
               <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.keyTypeLabel') }}</span>
-              <Select
-                :model-value="keyType"
-                @update:model-value="(val) => (keyType = String(val) as CertKeyType)"
-              >
+              <Select :model-value="keyType" @update:model-value="(val) => (keyType = String(val) as CertKeyType)">
                 <SelectTrigger data-testid="cert-key-type-select" size="sm">
                   <SelectValue />
                 </SelectTrigger>

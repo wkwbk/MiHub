@@ -482,10 +482,7 @@ function handleAccessLogRetentionDaysBlur(): void {
 <template>
   <div class="space-y-4">
     <!-- 通用设置 -->
-    <SettingCard
-      :description="t('settings.generalSettingsDesc')"
-      :title="t('settings.generalSettingsTitle')"
-    >
+    <SettingCard :description="t('settings.generalSettingsDesc')" :title="t('settings.generalSettingsTitle')">
       <template #icon>
         <Settings class="h-4 w-4" />
       </template>
@@ -529,10 +526,7 @@ function handleAccessLogRetentionDaysBlur(): void {
     </SettingCard>
 
     <!-- 订阅基本信息配置 -->
-    <SettingCard
-      :description="t('settings.subscriptionConfigDesc')"
-      :title="t('settings.subscriptionConfigTitle')"
-    >
+    <SettingCard :description="t('settings.subscriptionConfigDesc')" :title="t('settings.subscriptionConfigTitle')">
       <template #icon>
         <Info class="h-4 w-4" />
       </template>
@@ -675,10 +669,7 @@ function handleAccessLogRetentionDaysBlur(): void {
     </SettingCard>
 
     <!-- 功能开关区域 -->
-    <SettingCard
-      :description="t('settings.featureControlDesc')"
-      :title="t('settings.featureControlTitle')"
-    >
+    <SettingCard :description="t('settings.featureControlDesc')" :title="t('settings.featureControlTitle')">
       <template #icon>
         <SlidersHorizontal class="h-4 w-4" />
       </template>

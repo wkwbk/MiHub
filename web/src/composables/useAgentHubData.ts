@@ -207,7 +207,8 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
       },
     },
     balancers: {
-      fetch: (signal) => fetchAgentBalancers<{ success: boolean; balancers?: BalancerSpec[] }>(signal).catch(() => null),
+      fetch: (signal) =>
+        fetchAgentBalancers<{ success: boolean; balancers?: BalancerSpec[] }>(signal).catch(() => null),
       apply: (raw) => {
         const res = raw as { balancers?: BalancerSpec[] };
         if (Array.isArray(res.balancers)) options.balancers.value = res.balancers;

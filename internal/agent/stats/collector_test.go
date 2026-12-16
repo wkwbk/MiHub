@@ -182,9 +182,9 @@ func TestQueryXrayOnlineIPsGRPC(t *testing.T) {
 		if bytes.Contains(rawReq, []byte("user>>>alice>>>online")) {
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write(encodeTestOnlineIPListResponse(map[string]int64{
-				"203.0.113.10":      1700000001,
-				"2001:db8:1:2::1":   1700000002,
-				"2001:db8:1:2::99":  1700000003,
+				"203.0.113.10":     1700000001,
+				"2001:db8:1:2::1":  1700000002,
+				"2001:db8:1:2::99": 1700000003,
 			}))
 			w.Header().Set("Grpc-Status", "0")
 			return

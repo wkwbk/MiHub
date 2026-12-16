@@ -7,10 +7,7 @@ import { useSortingMode } from '@/composables/useSortingMode.js';
 import { useNodeForms } from '@/composables/useNodeForms.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import ManualNodePanel from '@/components/nodes/ManualNodePanel.vue';
-import {
-  createManualNodePanelContext,
-  MANUAL_NODE_PANEL_CTX,
-} from '@/components/nodes/ManualNodePanel/context.js';
+import { createManualNodePanelContext, MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';

@@ -13,7 +13,12 @@ import type {
   WebdavBackupConfig,
 } from '@/core/types.js';
 import type { UserSpec } from '@/components/agents/types.js';
-import { API_ENDPOINTS, MEMBERS_PATHS, PROFILE_MEMBERS_PATHS, PROFILE_SHARES_PATHS } from '@/constants/api-endpoints.js';
+import {
+  API_ENDPOINTS,
+  MEMBERS_PATHS,
+  PROFILE_MEMBERS_PATHS,
+  PROFILE_SHARES_PATHS,
+} from '@/constants/api-endpoints.js';
 import { api, APIError, downloadProtectedFile } from '@/lib/http.js';
 import { t } from '@/i18n/index.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
@@ -354,9 +359,7 @@ export async function login(
     if (isApiErrorInstance(error) && (error.status === 401 || error.status === 400)) {
       return {
         success: false,
-        error:
-          (typeof error.data?.error === 'string' && error.data.error) ||
-          t('settings.loginFailed'),
+        error: (typeof error.data?.error === 'string' && error.data.error) || t('settings.loginFailed'),
         errorType: error.status === 401 ? 'auth' : 'validation',
         code: typeof error.data?.code === 'string' ? error.data.code : undefined,
         data: error.data,
@@ -957,16 +960,11 @@ export async function previewSelfHostedSource(
 }
 
 export async function fetchProfileMembers(profileId: string): Promise<ProfileMemberItem[]> {
-  const res = await api.get<{ success?: boolean; data?: ProfileMemberItem[] }>(
-    PROFILE_MEMBERS_PATHS.list(profileId),
-  );
+  const res = await api.get<{ success?: boolean; data?: ProfileMemberItem[] }>(PROFILE_MEMBERS_PATHS.list(profileId));
   return Array.isArray(res.data) ? res.data : [];
 }
 
-export async function addProfileMember(
-  profileId: string,
-  payload: UpsertMemberPayload,
-): Promise<ProfileMemberItem> {
+export async function addProfileMember(profileId: string, payload: UpsertMemberPayload): Promise<ProfileMemberItem> {
   const res = await api.post<{ success?: boolean; data?: ProfileMemberItem }>(
     PROFILE_MEMBERS_PATHS.list(profileId),
     payload,
@@ -1010,10 +1008,7 @@ export async function createMember(payload: UpsertMemberPayload): Promise<Global
 }
 
 export async function updateMember(memberId: string, payload: UpsertMemberPayload): Promise<UserSpec> {
-  const res = await api.patch<{ success?: boolean; data?: UserSpec }>(
-    MEMBERS_PATHS.item(memberId),
-    payload,
-  );
+  const res = await api.patch<{ success?: boolean; data?: UserSpec }>(MEMBERS_PATHS.item(memberId), payload);
   if (!res.data) throw new Error('更新用户失败');
   return res.data;
 }
@@ -1036,10 +1031,7 @@ export async function kickMember(
   );
 }
 
-export async function fetchMemberTrafficHistory(
-  memberId: string,
-  hours = 24,
-): Promise<MemberTrafficHistoryResponse> {
+export async function fetchMemberTrafficHistory(memberId: string, hours = 24): Promise<MemberTrafficHistoryResponse> {
   return await api.get<MemberTrafficHistoryResponse>(MEMBERS_PATHS.trafficHistory(memberId, hours));
 }
 

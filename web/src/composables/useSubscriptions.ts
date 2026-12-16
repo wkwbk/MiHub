@@ -132,7 +132,9 @@ export function useSubscriptions(options: { statusFilter?: Ref<string> } = {}) {
     changePage: changeSubscriptionsPage,
   } = useListPagination(filteredSubscriptions, {
     storageKey: 'subscriptionsPPS',
-    resetDeps: options.statusFilter ? [searchQuery, activeTagFilters, options.statusFilter] : [searchQuery, activeTagFilters],
+    resetDeps: options.statusFilter
+      ? [searchQuery, activeTagFilters, options.statusFilter]
+      : [searchQuery, activeTagFilters],
   });
 
   const enabledSubscriptions = computed(() => subscriptions.value.filter((s) => s.enabled));

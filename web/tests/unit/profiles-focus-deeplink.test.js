@@ -121,7 +121,14 @@ describe('MySubscriptionsView 深链 focus (?focus=profiles)', () => {
     route.query = { focus: 'prof-9' };
     const { wrapper } = mountWithPlugins(MySubscriptionsView, {
       pinia,
-      stubs: { Modal: true, LogModal: true, ProfileModal: true, NodePreviewModal: true, QRCodeModal: true, CopyLinkModal: true },
+      stubs: {
+        Modal: true,
+        LogModal: true,
+        ProfileModal: true,
+        NodePreviewModal: true,
+        QRCodeModal: true,
+        CopyLinkModal: true,
+      },
     });
 
     await flushPromises();

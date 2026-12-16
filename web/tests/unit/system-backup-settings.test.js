@@ -107,7 +107,9 @@ describe('SystemSettings backup restore and migration UX', () => {
 
   it('exports Agent Hub state backup from SystemSettings Backup & Restore card', async () => {
     const stateSnapshot = { workers: { w1: { name: 'node-1' } }, inbounds: {} };
-    mockRequest.mockImplementation(async (url) => (url === '/api/agent/state/export' ? stateSnapshot : { success: false }));
+    mockRequest.mockImplementation(async (url) =>
+      url === '/api/agent/state/export' ? stateSnapshot : { success: false },
+    );
 
     const { wrapper } = mountWithPlugins(SystemSettings, {
       props: {
@@ -122,7 +124,10 @@ describe('SystemSettings backup restore and migration UX', () => {
     await flushPromises();
 
     expect(mockRequest).toHaveBeenCalledWith('/api/agent/state/export');
-    expect(mockDownloadJsonFile).toHaveBeenCalledWith(stateSnapshot, expect.stringMatching(/^master-state-\d{8}-\d{6}\.json$/));
+    expect(mockDownloadJsonFile).toHaveBeenCalledWith(
+      stateSnapshot,
+      expect.stringMatching(/^master-state-\d{8}-\d{6}\.json$/),
+    );
     expect(mockShowToast).toHaveBeenCalledWith('已导出 Master Agent 状态备份文件', 'success');
   });
 
@@ -162,7 +167,9 @@ describe('SystemSettings backup restore and migration UX', () => {
     await flushPromises();
     await wrapper.get('[data-testid="backup-export-format-plaintext"]').trigger('click');
     await flushPromises();
-    expect(wrapper.get('[data-testid="backup-export-plaintext-warning"]').text()).toContain('明文备份包含所有管理员凭据');
+    expect(wrapper.get('[data-testid="backup-export-plaintext-warning"]').text()).toContain(
+      '明文备份包含所有管理员凭据',
+    );
     await wrapper.get('[data-testid="backup-export-confirm-btn"]').trigger('click');
     await flushPromises();
 

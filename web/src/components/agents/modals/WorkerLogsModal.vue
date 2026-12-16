@@ -9,7 +9,13 @@ import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { formatCoreVersion } from '../constants.js';
-import type { CoreRuntimeStatus, WorkerCommandAction, WorkerCommandResult, WorkerInfo, WorkerLogsMeta } from '../types.js';
+import type {
+  CoreRuntimeStatus,
+  WorkerCommandAction,
+  WorkerCommandResult,
+  WorkerInfo,
+  WorkerLogsMeta,
+} from '../types.js';
 
 const props = defineProps<{
   logsShow: boolean;

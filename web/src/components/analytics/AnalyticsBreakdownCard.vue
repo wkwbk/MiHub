@@ -116,7 +116,9 @@ function itemPercentage(count: number): string {
       <div class="flex items-center justify-between gap-2">
         <h3 class="text-sm sm:text-base font-semibold text-fg truncate">{{ title }}</h3>
         <div class="flex items-center gap-1.5 shrink-0">
-          <span class="inline-flex h-7 items-center rounded-md border border-line bg-canvas/60 dark:bg-inset px-2.5 text-xs font-mono font-medium text-fg-muted tabular-nums shrink-0">
+          <span
+            class="inline-flex h-7 items-center rounded-md border border-line bg-canvas/60 dark:bg-inset px-2.5 text-xs font-mono font-medium text-fg-muted tabular-nums shrink-0"
+          >
             {{ totalCount }}
           </span>
           <button
@@ -202,7 +204,9 @@ function itemPercentage(count: number): string {
         <DialogHeader class="px-5 py-4 border-b border-line">
           <div class="flex items-center gap-2 pr-8">
             <DialogTitle class="text-base font-semibold text-fg">{{ title }}</DialogTitle>
-            <span class="inline-flex h-7 items-center rounded-md border border-line bg-canvas/60 dark:bg-inset px-2.5 text-xs font-mono font-medium text-fg-muted tabular-nums shrink-0">
+            <span
+              class="inline-flex h-7 items-center rounded-md border border-line bg-canvas/60 dark:bg-inset px-2.5 text-xs font-mono font-medium text-fg-muted tabular-nums shrink-0"
+            >
               {{ totalCount }}
             </span>
           </div>
@@ -225,7 +229,9 @@ function itemPercentage(count: number): string {
             </Tabs>
 
             <div class="relative w-full sm:w-56 shrink-0">
-              <Search class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-subtle" />
+              <Search
+                class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-subtle"
+              />
               <Input
                 v-model="modalSearch"
                 :placeholder="t('analytics.searchDimPlaceholder')"
@@ -244,10 +250,7 @@ function itemPercentage(count: number): string {
             </div>
           </div>
 
-          <div
-            v-if="filteredModalItems.length === 0"
-            class="py-12 text-center text-xs text-fg-subtle"
-          >
+          <div v-if="filteredModalItems.length === 0" class="py-12 text-center text-xs text-fg-subtle">
             {{ modalSearch ? t('analytics.searchDimEmpty') : t('analytics.dimEmpty') }}
           </div>
 

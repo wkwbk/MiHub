@@ -15,12 +15,12 @@ import (
 )
 
 const (
-	panelTopicWorkers     uint32 = 1 << 0
-	panelTopicResources   uint32 = 1 << 1
-	panelTopicTelemetry   uint32 = 1 << 2
-	panelTopicTraffic     uint32 = 1 << 3
-	panelTopicImmediate   uint32 = panelTopicWorkers | panelTopicResources
-	panelTopicAll         uint32 = panelTopicWorkers | panelTopicResources
+	panelTopicWorkers   uint32 = 1 << 0
+	panelTopicResources uint32 = 1 << 1
+	panelTopicTelemetry uint32 = 1 << 2
+	panelTopicTraffic   uint32 = 1 << 3
+	panelTopicImmediate uint32 = panelTopicWorkers | panelTopicResources
+	panelTopicAll       uint32 = panelTopicWorkers | panelTopicResources
 
 	panelWSKeepaliveInterval      = 20 * time.Second
 	panelWSCoalesceInterval       = 120 * time.Millisecond

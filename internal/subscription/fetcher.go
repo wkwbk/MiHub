@@ -56,16 +56,16 @@ var (
 
 // FetchSubscriptionOptions configures upstream subscription fetches.
 type FetchSubscriptionOptions struct {
-	UserAgent           string
-	Timeout             time.Duration
-	MaxBodyBytes        int64
-	Concurrency         int
-	CacheTTL            time.Duration
-	InsecureSkipVerify  bool
-	ForceRefresh        bool
-	PersistRuntime      bool
-	AllowPrivate bool
-	Transport           http.RoundTripper
+	UserAgent          string
+	Timeout            time.Duration
+	MaxBodyBytes       int64
+	Concurrency        int
+	CacheTTL           time.Duration
+	InsecureSkipVerify bool
+	ForceRefresh       bool
+	PersistRuntime     bool
+	AllowPrivate       bool
+	Transport          http.RoundTripper
 }
 
 // FetchSubscriptionResult captures upstream nodes, metadata, and error state.
@@ -406,12 +406,12 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 		}
 
 		resp, fetchErr = netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-			Validator:           netutil.ValidatePublicNetworkURL,
-			MaxRedirects:        3,
-			Timeout:             timeout,
-			InsecureSkipVerify:  opts.InsecureSkipVerify,
-			AllowPrivate: opts.AllowPrivate,
-			Transport:           opts.Transport,
+			Validator:          netutil.ValidatePublicNetworkURL,
+			MaxRedirects:       3,
+			Timeout:            timeout,
+			InsecureSkipVerify: opts.InsecureSkipVerify,
+			AllowPrivate:       opts.AllowPrivate,
+			Transport:          opts.Transport,
 		})
 		if fetchErr != nil {
 			continue

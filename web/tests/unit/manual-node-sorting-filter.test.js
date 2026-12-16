@@ -2,10 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, inject } from 'vue';
 import ManualNodePanel from '@/components/nodes/ManualNodePanel.vue';
-import {
-  createManualNodePanelContext,
-  MANUAL_NODE_PANEL_CTX,
-} from '@/components/nodes/ManualNodePanel/context.js';
+import { createManualNodePanelContext, MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
 import { sortNodesByLatencyList } from '@/composables/manual-nodes/sorting.js';
 import { createI18n } from '@/i18n/index.js';
 

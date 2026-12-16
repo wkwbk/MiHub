@@ -27,12 +27,7 @@ export function useNodeForms({ addNode, updateNode }: UseNodeFormsOptions) {
   const isNew = ref(false);
   const isSaving = ref(false);
   const editingNode = ref<StoreResourceItem | null>(null);
-  const {
-    conflictState,
-    clearConflict,
-    handleConflict,
-    consumeConflictRecord,
-  } = useRecordConflict<StoreResourceItem>({
+  const { conflictState, clearConflict, handleConflict, consumeConflictRecord } = useRecordConflict<StoreResourceItem>({
     showModal,
     syncFromServer: (record) => dataStore?.syncSubscriptionFromServer(record),
   });

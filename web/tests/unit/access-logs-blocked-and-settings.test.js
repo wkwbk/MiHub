@@ -30,7 +30,6 @@ vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast: showToastMock }),
 }));
 
-
 describe('formatRejectReason', () => {
   it('formats known, share_denied, unknown, and empty reasons', () => {
     const { t } = createI18n({ initialLocale: 'zh-CN' });

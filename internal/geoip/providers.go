@@ -85,9 +85,9 @@ func (p *IPAPIBatchProvider) LookupBatch(ctx context.Context, ips []string) map[
 		}
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-			Timeout:             defaultBatchTimeout,
+			Timeout:      defaultBatchTimeout,
 			AllowPrivate: p.Fetch.AllowPrivate,
-			Transport:           p.Fetch.Transport,
+			Transport:    p.Fetch.Transport,
 		})
 		if err != nil {
 			continue
@@ -180,9 +180,9 @@ func fetchSingleGeoJSON(ctx context.Context, endpoint string, cfg FetchConfig) (
 	}
 	req.Header.Set("User-Agent", "curl/8.0")
 	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-		Timeout:             defaultSingleTimeout,
+		Timeout:      defaultSingleTimeout,
 		AllowPrivate: cfg.AllowPrivate,
-		Transport:           cfg.Transport,
+		Transport:    cfg.Transport,
 	})
 	if err != nil {
 		return Info{}, false
@@ -220,9 +220,9 @@ func (p *PconlineProvider) LookupCNLocation(ctx context.Context, ipv4 string) (L
 		return Location{}, false
 	}
 	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-		Timeout:             defaultCNTimeout,
+		Timeout:      defaultCNTimeout,
 		AllowPrivate: p.Fetch.AllowPrivate,
-		Transport:           p.Fetch.Transport,
+		Transport:    p.Fetch.Transport,
 	})
 	if err != nil {
 		return Location{}, false
@@ -260,9 +260,9 @@ func (p *IPCNProvider) LookupCNLocation(ctx context.Context, ipv4 string) (Locat
 	req.Header.Set("Referer", "https://ip.cn/")
 
 	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-		Timeout:             defaultCNTimeout,
+		Timeout:      defaultCNTimeout,
 		AllowPrivate: p.Fetch.AllowPrivate,
-		Transport:           p.Fetch.Transport,
+		Transport:    p.Fetch.Transport,
 	})
 	if err != nil {
 		return Location{}, false

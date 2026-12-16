@@ -133,11 +133,6 @@ onMounted(() => {
       </div>
     </div>
 
-    <DnsProvidersModal
-      v-model:show="modalOpen"
-      :providers="providers"
-      @changed="loadProviders"
-      @flash="handleFlash"
-    />
+    <DnsProvidersModal v-model:show="modalOpen" :providers="providers" @changed="loadProviders" @flash="handleFlash" />
   </SettingCard>
 </template>

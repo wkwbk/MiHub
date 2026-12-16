@@ -132,9 +132,9 @@ func (s *MasterServer) ensureLandingInboundLocked(targetWk *protocol.WorkerInfo)
 		},
 		Clients: []protocol.ClientSpec{
 			{
-				ID:      "cl-" + clientUUID[:8],
-				Email:   fmt.Sprintf("relay-%s", targetWk.ID),
-				UUID:    clientUUID,
+				ID:     "cl-" + clientUUID[:8],
+				Email:  fmt.Sprintf("relay-%s", targetWk.ID),
+				UUID:   clientUUID,
 				Flow:   "xtls-rprx-vision",
 				Enable: true,
 			},

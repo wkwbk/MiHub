@@ -394,10 +394,22 @@ describe('PublicProfilesView hero loading state', () => {
           data: {
             enabled: true,
             items: [
-              { id: 'speedtest', name: 'Speedtest', category: 'speedtest', url: 'https://speedtest.net', enabled: true },
+              {
+                id: 'speedtest',
+                name: 'Speedtest',
+                category: 'speedtest',
+                url: 'https://speedtest.net',
+                enabled: true,
+              },
               { id: 'ping0', name: 'PING0', category: 'ip', url: 'https://ping0.cc', enabled: true },
               { id: 'dmit', name: 'DMIT', category: 'provider', url: 'https://www.dmit.io', enabled: true },
-              { id: 'racknerd', name: 'RackNerd', category: 'provider', url: 'https://www.racknerd.com', enabled: true },
+              {
+                id: 'racknerd',
+                name: 'RackNerd',
+                category: 'provider',
+                url: 'https://www.racknerd.com',
+                enabled: true,
+              },
             ],
           },
         });

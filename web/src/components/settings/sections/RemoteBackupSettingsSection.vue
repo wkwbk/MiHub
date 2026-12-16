@@ -118,7 +118,10 @@ const testConnection = async (): Promise<void> => {
 
   try {
     const result = await props.runTestConnection();
-    showToast(String(result.message || t('settings.remoteBackup.testSuccess', { provider: props.provider })), 'success');
+    showToast(
+      String(result.message || t('settings.remoteBackup.testSuccess', { provider: props.provider })),
+      'success',
+    );
   } catch (error: unknown) {
     showToast(
       t('settings.remoteBackup.testFailedWithMessage', {
@@ -187,7 +190,10 @@ const loadRemoteFiles = async (): Promise<void> => {
       throw result.error;
     }
     const files = result.data || [];
-    showToast(t('settings.remoteBackup.loadRemoteSuccess', { count: files.length, provider: props.provider }), 'success');
+    showToast(
+      t('settings.remoteBackup.loadRemoteSuccess', { count: files.length, provider: props.provider }),
+      'success',
+    );
   } catch (error: unknown) {
     showToast(
       t('settings.remoteBackup.loadRemoteFailedWithMessage', {
@@ -202,7 +208,10 @@ const loadRemoteFiles = async (): Promise<void> => {
 const restoreRemoteFile = async (file: RemoteBackupFile): Promise<void> => {
   if (!file?.path || isRestoring.value) return;
   const confirmed = await confirmAction({
-    message: t('settings.remoteBackup.restoreRemoteConfirm', { name: file.name || file.path, provider: props.provider }),
+    message: t('settings.remoteBackup.restoreRemoteConfirm', {
+      name: file.name || file.path,
+      provider: props.provider,
+    }),
     variant: 'danger',
   });
   if (!confirmed) return;
@@ -274,7 +283,9 @@ const copyCronHint = async (): Promise<void> => {
       : `${window.location.origin}/cron/backup?target=${props.cronTarget}`;
   const copied = await copyTextToClipboard(text);
   showToast(
-    copied ? t('settings.remoteBackup.cronCopied', { provider: props.provider }) : t('settings.remoteBackup.cronCopyFailed'),
+    copied
+      ? t('settings.remoteBackup.cronCopied', { provider: props.provider })
+      : t('settings.remoteBackup.cronCopyFailed'),
     copied ? 'success' : 'error',
   );
 };
@@ -406,7 +417,9 @@ const copyCronHint = async (): Promise<void> => {
             </Button>
             <Button :disabled="isBackingUpSqlite" size="sm" type="button" variant="secondary" @click="runSqliteBackup">
               {{
-                isBackingUpSqlite ? t('settings.remoteBackup.backingUpSqlite') : t('settings.remoteBackup.backupSqliteNow')
+                isBackingUpSqlite
+                  ? t('settings.remoteBackup.backingUpSqlite')
+                  : t('settings.remoteBackup.backupSqliteNow')
               }}
             </Button>
             <Button
@@ -416,7 +429,9 @@ const copyCronHint = async (): Promise<void> => {
               variant="secondary"
               @click="loadRemoteFiles"
             >
-              {{ isLoadingRemoteFiles ? t('settings.remoteBackup.loadingRemote') : t('settings.remoteBackup.loadRemote') }}
+              {{
+                isLoadingRemoteFiles ? t('settings.remoteBackup.loadingRemote') : t('settings.remoteBackup.loadRemote')
+              }}
             </Button>
             <span aria-hidden="true" class="hidden sm:block h-4 w-px bg-line mx-0.5" />
             <Button :disabled="isTesting" size="sm" type="button" variant="outline" @click="testConnection">
@@ -475,7 +490,11 @@ const copyCronHint = async (): Promise<void> => {
                   "
                   class="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide shrink-0"
                 >
-                  {{ isSqliteBackupFile(file) ? t('settings.remoteBackup.fileTypeSqlite') : t('settings.remoteBackup.fileTypeJson') }}
+                  {{
+                    isSqliteBackupFile(file)
+                      ? t('settings.remoteBackup.fileTypeSqlite')
+                      : t('settings.remoteBackup.fileTypeJson')
+                  }}
                 </span>
                 <span class="text-xs font-mono text-fg-muted break-all">{{ file.name || file.path }}</span>
               </div>

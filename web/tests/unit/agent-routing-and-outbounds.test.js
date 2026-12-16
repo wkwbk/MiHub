@@ -73,7 +73,12 @@ describe('Agent routing, route tester, balancers, and global outbounds', () => {
           settings: {
             secretKey: 'wg-priv-key',
             address: ['172.16.0.2/32', '2606:4700:110:8a36::2/128'],
-            peers: [{ publicKey: 'bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=', endpoint: 'engage.cloudflareclient.com:2408' }],
+            peers: [
+              {
+                publicKey: 'bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=',
+                endpoint: 'engage.cloudflareclient.com:2408',
+              },
+            ],
             reserved: [1, 2, 3],
           },
         },
@@ -129,7 +134,10 @@ describe('Agent routing, route tester, balancers, and global outbounds', () => {
     expect(coreSelect).toBeTruthy();
     await coreSelect.setValue('sing-box');
 
-    await wrapper.findAll('button').find((b) => b.text().includes('模拟路由测试')).trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('模拟路由测试'))
+      .trigger('click');
     await flushPromises();
 
     const [, opts] = requestMock.mock.calls[0];
@@ -163,7 +171,9 @@ describe('Agent routing, route tester, balancers, and global outbounds', () => {
           ],
         },
         workers: [{ id: 'wk-1', name: 'JP-Edge', publicHost: '1.2.3.4' }],
-        globalOutbounds: [{ id: 'gob-1', tag: 'warp-out', protocol: 'wireguard', enabled: true, applyAllWorkers: true }],
+        globalOutbounds: [
+          { id: 'gob-1', tag: 'warp-out', protocol: 'wireguard', enabled: true, applyAllWorkers: true },
+        ],
         inbounds: [{ id: 'ib-1', workerId: 'wk-1', tag: 'hy2-in', remark: 'HY2' }],
         outboundsByWorker: { 'wk-1': [{ tag: 'relay-to-us', protocol: 'vless' }] },
       },
@@ -178,7 +188,10 @@ describe('Agent routing, route tester, balancers, and global outbounds', () => {
     });
     await flushPromises();
 
-    await wrapper.findAll('button').find((b) => b.text().includes('规则明细')).trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('规则明细'))
+      .trigger('click');
     await flushPromises();
 
     expect(wrapper.html()).toContain('relay-to-us');
@@ -193,7 +206,10 @@ describe('Agent routing, route tester, balancers, and global outbounds', () => {
     await wrapper.get('[data-testid="routing-rule-submit-btn"]').trigger('click');
     await flushPromises();
 
-    await wrapper.findAll('button').find((b) => b.text().includes('保存并同步服务器')).trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('保存并同步服务器'))
+      .trigger('click');
     await flushPromises();
 
     expect(requestMock).toHaveBeenCalledTimes(1);
@@ -216,7 +232,10 @@ describe('Agent routing, route tester, balancers, and global outbounds', () => {
       },
       stubs: { MoreActionsMenu: { template: '<div><slot name="menu" :close="() => {}" /></div>' } },
     });
-    await rpWrapper.findAll('button').find((b) => b.text().includes('删除策略集')).trigger('click');
+    await rpWrapper
+      .findAll('button')
+      .find((b) => b.text().includes('删除策略集'))
+      .trigger('click');
     await flushPromises();
     expect(confirmActionMock).toHaveBeenCalledTimes(1);
     expect(requestMock).not.toHaveBeenCalled();
@@ -224,12 +243,24 @@ describe('Agent routing, route tester, balancers, and global outbounds', () => {
     const { wrapper: balWrapper } = mountWithPlugins(BalancersPanel, {
       pinia: false,
       props: {
-        balancers: [{ id: 'bal-1', tag: 'hk-pool', strategy: 'leastPing', selector: ['hk-'], enabled: true, applyAllWorkers: true }],
+        balancers: [
+          {
+            id: 'bal-1',
+            tag: 'hk-pool',
+            strategy: 'leastPing',
+            selector: ['hk-'],
+            enabled: true,
+            applyAllWorkers: true,
+          },
+        ],
         workers: [],
       },
       stubs: { ...DIALOG_STUBS, Switch: SwitchStub, Button: ButtonStub },
     });
-    await balWrapper.findAll('button').find((b) => b.text().trim() === '删除').trigger('click');
+    await balWrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === '删除')
+      .trigger('click');
     await flushPromises();
     expect(confirmActionMock).toHaveBeenCalledTimes(2);
     expect(requestMock).not.toHaveBeenCalled();
@@ -242,7 +273,10 @@ describe('Agent routing, route tester, balancers, and global outbounds', () => {
       },
       stubs: { Switch: SwitchStub, PassThroughStub },
     });
-    await obWrapper.findAll('button').find((b) => b.text().trim() === '删除').trigger('click');
+    await obWrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === '删除')
+      .trigger('click');
     await flushPromises();
     expect(confirmActionMock).toHaveBeenCalledTimes(3);
     expect(requestMock).not.toHaveBeenCalled();

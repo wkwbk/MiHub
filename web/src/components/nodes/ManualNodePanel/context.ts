@@ -78,9 +78,7 @@ export const MANUAL_NODE_PANEL_CTX: InjectionKey<ManualNodePanelContext> = Symbo
 
 const noop = () => {};
 
-export function createManualNodePanelContext(
-  overrides: Partial<ManualNodePanelContext> = {},
-): ManualNodePanelContext {
+export function createManualNodePanelContext(overrides: Partial<ManualNodePanelContext> = {}): ManualNodePanelContext {
   const manualNodes = overrides.manualNodes ?? [];
   const filteredNodes = overrides.filteredNodes ?? manualNodes;
   const paginatedNodes = overrides.paginatedNodes ?? filteredNodes;

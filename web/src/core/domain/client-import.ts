@@ -2,15 +2,7 @@ import { utf8ToBase64 } from '@/core/utils/base64.js';
 
 export type DevicePlatform = 'ios' | 'android' | 'windows' | 'macos' | 'linux' | 'HarmonyOS';
 
-export type AllowedClientGroup =
-  | 'clash'
-  | 'singbox'
-  | 'shadowrocket'
-  | 'surge'
-  | 'loon'
-  | 'quanx'
-  | 'egern'
-  | 'v2ray';
+export type AllowedClientGroup = 'clash' | 'singbox' | 'shadowrocket' | 'surge' | 'loon' | 'quanx' | 'egern' | 'v2ray';
 
 export interface ClientImportDefinition {
   id: string;
@@ -210,7 +202,9 @@ export function buildClientDeepLink(
 }
 
 export function normalizeAllowedClientGroup(val: string): AllowedClientGroup | '' {
-  const norm = String(val || '').trim().toLowerCase();
+  const norm = String(val || '')
+    .trim()
+    .toLowerCase();
   if (!norm) return '';
   if (norm === 'sing-box' || norm === 'singbox') return 'singbox';
   if (norm === 'quantumult' || norm === 'quantumultx' || norm === 'quanx' || norm === 'qx') return 'quanx';

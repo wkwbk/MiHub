@@ -121,10 +121,9 @@ async function confirmDeleteWorker() {
             {{ t('agents.hub.removeWorkerConfirmPrefix') }}
             <strong class="font-semibold">{{ worker?.name }}</strong>
             <span class="font-mono text-fg-muted">
-              (<span
-                :class="hidePublicIp && worker?.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
-                class="inline-block"
-                >{{ getPublicHostText(worker?.publicHost) }}</span
+              (<span :class="hidePublicIp && worker?.publicHost?.trim() ? BLURRED_IP_CLASS : ''" class="inline-block">{{
+                getPublicHostText(worker?.publicHost)
+              }}</span
               >)
             </span>
             {{ t('agents.hub.removeWorkerConfirmSuffix') }}
@@ -162,8 +161,7 @@ async function confirmDeleteWorker() {
               <pre
                 class="overflow-x-auto rounded-md border border-line bg-surface px-2.5 py-2 font-mono text-[11px] text-fg select-all whitespace-pre"
                 data-testid="remove-worker-uninstall-cmd"
-                >{{ deleteUninstallCommand }}</pre
-              >
+                >{{ deleteUninstallCommand }}</pre>
               <label class="flex items-center justify-between gap-3 cursor-pointer pt-0.5">
                 <span class="text-[11px] text-fg-muted">{{ t('agents.hub.removeWorkerUninstallPurgeLabel') }}</span>
                 <Switch v-model="deleteUninstallPurge" />

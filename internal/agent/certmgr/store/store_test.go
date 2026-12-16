@@ -144,10 +144,10 @@ func TestCustomCertValidationParseDeleteAndSAN(t *testing.T) {
 
 func TestNormalizeKeyTypeAndDetectCertKeyType(t *testing.T) {
 	for input, want := range map[string]string{
-		"":           KeyTypeECDSAP256,
-		"ECDSA256":   KeyTypeECDSAP256,
-		"ecdsa384":   KeyTypeECDSAP384,
-		"rsa2048":    KeyTypeRSA2048,
+		"":         KeyTypeECDSAP256,
+		"ECDSA256": KeyTypeECDSAP256,
+		"ecdsa384": KeyTypeECDSAP384,
+		"rsa2048":  KeyTypeRSA2048,
 	} {
 		got, err := NormalizeKeyType(input)
 		if err != nil || got != want {

@@ -294,7 +294,6 @@ export interface WorkerInfo {
   dialLastError?: string;
 }
 
-
 export interface TCPSettings {
   acceptProxyProtocol?: boolean;
   headerType?: '' | 'none' | 'http';
@@ -523,7 +522,6 @@ export type ProtocolName =
   | 'dokodemo-door'
   | string;
 export type InboundModalTab = 'basic' | 'network' | 'advanced';
-
 
 export interface UserSpec {
   id: string;

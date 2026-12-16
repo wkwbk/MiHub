@@ -14,22 +14,24 @@ import TwoFactorSettingsCard from '@/components/settings/sections/TwoFactorSetti
 import { mountWithPlugins } from '../helpers/mount.js';
 import { PASSIVE_SELECT_STUBS, SwitchStub } from '../helpers/stubs.js';
 
-const { MockAPIError, getMock, postMock, patchMock, requestMock, showToastMock, confirmActionMock } = vi.hoisted(() => ({
-  MockAPIError: class APIError extends Error {
-    constructor(message, status = 500, data = null) {
-      super(message);
-      this.name = 'APIError';
-      this.status = status;
-      this.data = data;
-    }
-  },
-  getMock: vi.fn(),
-  postMock: vi.fn(),
-  patchMock: vi.fn(),
-  requestMock: vi.fn(),
-  showToastMock: vi.fn(),
-  confirmActionMock: vi.fn(),
-}));
+const { MockAPIError, getMock, postMock, patchMock, requestMock, showToastMock, confirmActionMock } = vi.hoisted(
+  () => ({
+    MockAPIError: class APIError extends Error {
+      constructor(message, status = 500, data = null) {
+        super(message);
+        this.name = 'APIError';
+        this.status = status;
+        this.data = data;
+      }
+    },
+    getMock: vi.fn(),
+    postMock: vi.fn(),
+    patchMock: vi.fn(),
+    requestMock: vi.fn(),
+    showToastMock: vi.fn(),
+    confirmActionMock: vi.fn(),
+  }),
+);
 
 vi.mock('qrcode', () => ({
   default: { toDataURL: vi.fn(async () => 'data:image/png;base64,MOCKQR') },
@@ -90,11 +92,7 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
       { currentConfig: { fileName: 'Old', configVersion: 3 } },
     );
 
-    expect(patchMock).toHaveBeenCalledWith(
-      '/api/settings',
-      { fileName: 'New', configVersion: 3 },
-      {},
-    );
+    expect(patchMock).toHaveBeenCalledWith('/api/settings', { fileName: 'New', configVersion: 3 }, {});
     expect(res.configVersion).toBe(4);
     expect(qc.getQueryData(QUERY_KEYS.settings)).toMatchObject({ fileName: 'New', configVersion: 4 });
     expect(qc.getQueryData(QUERY_KEYS.appData)).toMatchObject({
@@ -159,7 +157,9 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
     const settingsStore = useSettingsStore();
     settingsStore.updateConfig({ fileName: 'LocalEdit', configVersion: 5 });
 
-    await expect(dataStore.saveSettings({ fileName: 'LocalEdit' }, { silent: true })).rejects.toThrow('Version conflict');
+    await expect(dataStore.saveSettings({ fileName: 'LocalEdit' }, { silent: true })).rejects.toThrow(
+      'Version conflict',
+    );
     expect(settingsStore.config.fileName).toBe('ServerLatest');
     expect(settingsStore.config.configVersion).toBe(7);
   });
@@ -176,7 +176,11 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
     getMock.mockResolvedValue(serverSettings);
     patchMock.mockResolvedValue({
       success: true,
-      data: { ...serverSettings, configVersion: 10, webdavBackup: { ...serverSettings.webdavBackup, retentionCount: 12 } },
+      data: {
+        ...serverSettings,
+        configVersion: 10,
+        webdavBackup: { ...serverSettings.webdavBackup, retentionCount: 12 },
+      },
     });
 
     const Host = defineComponent({
@@ -208,7 +212,12 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
     wrapper.vm.settings.webdavBackup = { ...wrapper.vm.settings.webdavBackup, retentionCount: 12 };
     await nextTick();
     wrapper.vm.syncPersistedSettings({
-      webdavBackup: { lastBackupAt: '2026-12-15T11:00:00Z', lastBackupStatus: 'success', lastBackupMessage: 'done', lastBackupFile: 'bak.json' },
+      webdavBackup: {
+        lastBackupAt: '2026-12-15T11:00:00Z',
+        lastBackupStatus: 'success',
+        lastBackupMessage: 'done',
+        lastBackupFile: 'bak.json',
+      },
       configVersion: 9,
     });
     await nextTick();
@@ -240,19 +249,34 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
     });
     postMock.mockImplementation(async (url) => {
       if (url === '/api/settings/rotate-token') {
-        return { success: true, data: { myToken: 'tok-v4', rotatedAt: '2026-12-15T12:00:00Z', notified: false, configVersion: 4 } };
+        return {
+          success: true,
+          data: { myToken: 'tok-v4', rotatedAt: '2026-12-15T12:00:00Z', notified: false, configVersion: 4 },
+        };
       }
       if (url === '/api/backup/webdav/run') {
-        return { success: true, timestamp: '2026-12-15T12:05:00Z', file: 'bak-v5.json', message: 'OK', configVersion: 5 };
+        return {
+          success: true,
+          timestamp: '2026-12-15T12:05:00Z',
+          file: 'bak-v5.json',
+          message: 'OK',
+          configVersion: 5,
+        };
       }
       return { success: true };
     });
     requestMock.mockImplementation(async (url) => {
       if (url === '/api/auth/2fa/status') return { success: true, enabled: false, recoveryCodesRemaining: 0 };
       if (url === '/api/auth/2fa/setup') {
-        return { success: true, secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/MiHub?secret=JBSWY3DPEHPK3PXP', configVersion: 6 };
+        return {
+          success: true,
+          secret: 'JBSWY3DPEHPK3PXP',
+          otpauthUri: 'otpauth://totp/MiHub?secret=JBSWY3DPEHPK3PXP',
+          configVersion: 6,
+        };
       }
-      if (url === '/api/auth/2fa/enable') return { success: true, enabled: true, recoveryCodes: ['ABCD-1234'], configVersion: 7 };
+      if (url === '/api/auth/2fa/enable')
+        return { success: true, enabled: true, recoveryCodes: ['ABCD-1234'], configVersion: 7 };
       return { success: true };
     });
 
@@ -270,7 +294,11 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
       `,
     });
 
-    const { wrapper, pinia, queryClient: qc } = mountWithPlugins(Host, {
+    const {
+      wrapper,
+      pinia,
+      queryClient: qc,
+    } = mountWithPlugins(Host, {
       queryClient: true,
       stubs: { ...PASSIVE_SELECT_STUBS, Switch: SwitchStub, SettingHelpTip: true },
     });
@@ -286,18 +314,27 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
     expect(wrapper.vm.settings.configVersion).toBe(4);
     expect(wrapper.vm.hasChanges).toBe(false);
 
-    await wrapper.findAll('button').find((b) => b.text().trim() === '立即备份').trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === '立即备份')
+      .trigger('click');
     await flushPromises();
     expect(wrapper.vm.settings.webdavBackup.lastBackupFile).toBe('bak-v5.json');
     expect(wrapper.vm.settings.configVersion).toBe(5);
     expect(wrapper.vm.hasChanges).toBe(false);
 
-    await wrapper.findAll('button').find((b) => b.text().trim() === '开启两步验证').trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === '开启两步验证')
+      .trigger('click');
     await flushPromises();
     expect(wrapper.vm.settings.configVersion).toBe(6);
 
     await wrapper.find('input[placeholder="123456"]').setValue('123456');
-    await wrapper.findAll('button').find((b) => b.text().trim() === '确认并启用').trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === '确认并启用')
+      .trigger('click');
     await flushPromises();
     expect(wrapper.vm.settings.configVersion).toBe(7);
     expect(wrapper.vm.hasChanges).toBe(false);

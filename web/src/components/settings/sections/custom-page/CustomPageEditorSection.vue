@@ -466,7 +466,10 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                   <span class="hidden sm:inline">{{ t('settings.customPageSecurityRules') }}</span>
                 </button>
               </PopoverTrigger>
-              <PopoverContent align="end" class="w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-lg p-3.5 text-xs space-y-2.5">
+              <PopoverContent
+                align="end"
+                class="w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-lg p-3.5 text-xs space-y-2.5"
+              >
                 <p class="font-semibold text-fg">{{ t('settings.customPageSecurityRulesTitle') }}</p>
                 <div v-for="row in FIXED_DISABLED_ROWS" :key="row.titleKey" class="space-y-1 border-t border-line pt-2">
                   <div class="flex items-center justify-between gap-2">

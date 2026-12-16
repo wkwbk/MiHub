@@ -11,7 +11,6 @@ vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast: vi.fn() }),
 }));
 
-
 afterEach(() => {
   vi.restoreAllMocks();
 });

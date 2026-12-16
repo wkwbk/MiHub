@@ -2,10 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { NODE_SOURCES_TABS } from '@/constants/navigation.js';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
-import {
-  createManualNodePanelContext,
-  MANUAL_NODE_PANEL_CTX,
-} from '@/components/nodes/ManualNodePanel/context.js';
+import { createManualNodePanelContext, MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
 import ManualNodePingModal from '@/components/modals/ManualNodePingModal.vue';
 import { Select } from '@/components/ui/select/index.js';
 import { createI18n } from '@/i18n/index.js';

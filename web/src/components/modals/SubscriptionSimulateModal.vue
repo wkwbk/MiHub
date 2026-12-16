@@ -163,7 +163,9 @@ watch(
         </p>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4 text-xs">
+      <div
+        class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4 text-xs"
+      >
         <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
           <div class="md:col-span-3 space-y-1">
             <span class="block text-fg-muted font-medium">{{ t('simulateModal.presetLabel') }}</span>
@@ -214,7 +216,11 @@ watch(
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem v-for="opt in TARGET_OVERRIDES" :key="opt.value || '__auto__'" :value="opt.value || '__auto__'">
+                <SelectItem
+                  v-for="opt in TARGET_OVERRIDES"
+                  :key="opt.value || '__auto__'"
+                  :value="opt.value || '__auto__'"
+                >
                   {{ opt.labelKey ? t(opt.labelKey) : opt.label }}
                 </SelectItem>
               </SelectContent>
@@ -222,7 +228,13 @@ watch(
           </div>
 
           <div class="md:col-span-1">
-            <Button :disabled="loading" class="w-full h-8" data-testid="simulate-run-btn" type="button" @click="runSimulation">
+            <Button
+              :disabled="loading"
+              class="w-full h-8"
+              data-testid="simulate-run-btn"
+              type="button"
+              @click="runSimulation"
+            >
               <Loader2 v-if="loading" class="h-3.5 w-3.5 animate-spin" />
               <Play v-else class="h-3.5 w-3.5" />
             </Button>
@@ -246,9 +258,7 @@ watch(
               <template v-if="result.resolvedIdentity.anonymous || !result.resolvedIdentity.memberId">
                 订阅组裸链（未指定用户）
               </template>
-              <template v-else>
-                用户: {{ result.resolvedIdentity.displayName }}
-              </template>
+              <template v-else> 用户: {{ result.resolvedIdentity.displayName }} </template>
             </span>
             <span
               :class="
@@ -260,7 +270,10 @@ watch(
             >
               {{ result.isMetaCore ? 'Clash.Meta / Mihomo' : 'Legacy / Non-Meta' }}
             </span>
-            <span v-if="result.singboxVersion" class="px-2 py-0.5 rounded border border-line bg-inset font-mono text-fg">
+            <span
+              v-if="result.singboxVersion"
+              class="px-2 py-0.5 rounded border border-line bg-inset font-mono text-fg"
+            >
               sing-box {{ result.singboxVersion.Major }}.{{ result.singboxVersion.Minor }}
             </span>
             <span
@@ -292,7 +305,8 @@ watch(
           >
             <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5 text-amber-500" />
             <span>
-              未选择用户，已跳过 {{ result.skippedAuthSelfHostedCount }} 个需要认证的自建节点（仅输出机场订阅、独立节点及无认证协议）。
+              未选择用户，已跳过
+              {{ result.skippedAuthSelfHostedCount }} 个需要认证的自建节点（仅输出机场订阅、独立节点及无认证协议）。
             </span>
           </div>
 

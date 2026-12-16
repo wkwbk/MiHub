@@ -74,13 +74,13 @@ type workerInstallOptions struct {
 }
 
 type workerCLI struct {
-	Out            io.Writer
-	ErrOut         io.Writer
-	HTTPClient     *http.Client
-	Runner         workerCmdRunner
-	IsRoot         func() bool
-	GOOS           string
-	GOARCH         string
+	Out        io.Writer
+	ErrOut     io.Writer
+	HTTPClient *http.Client
+	Runner     workerCmdRunner
+	IsRoot     func() bool
+	GOOS       string
+	GOARCH     string
 	LookupEnv  func(string) (string, bool)
 	Paths      workerinstall.Paths
 }

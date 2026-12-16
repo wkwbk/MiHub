@@ -164,7 +164,9 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
     await recordWrapper.get('[data-testid="dns-modal-submit"]').trigger('click');
     await flushPromises();
 
-    const saveCall = requestMock.mock.calls.find(([url]) => url === '/api/agent/dns/zones/example.com/dns?providerId=ali-1');
+    const saveCall = requestMock.mock.calls.find(
+      ([url]) => url === '/api/agent/dns/zones/example.com/dns?providerId=ali-1',
+    );
     expect(saveCall).toBeTruthy();
     expect(JSON.parse(saveCall[1].body)).not.toHaveProperty('proxied');
     expect(JSON.parse(saveCall[1].body)).not.toHaveProperty('comment');
@@ -255,7 +257,9 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
 
     await wrapper.get('[data-testid="dns-provider-add-btn"]').trigger('click');
     await flushPromises();
-    const typeSelect = wrapper.findAllComponents(Select).find((s) => s.find('[data-testid="dns-provider-type-select"]').exists());
+    const typeSelect = wrapper
+      .findAllComponents(Select)
+      .find((s) => s.find('[data-testid="dns-provider-type-select"]').exists());
     await typeSelect.vm.$emit('update:modelValue', 'aliyun');
     await flushPromises();
     await wrapper.get('[data-testid="dns-provider-name-input"]').setValue('AliDNS');
@@ -314,13 +318,28 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
 
   it('AgentDnsProvidersCard lists credentials and adds providers via DnsProvidersModal', async () => {
     let providerList = [
-      { id: 'ali-1', name: 'Aliyun Prod', type: 'aliyun', hasToken: true, isDefault: true, accessKeyHint: 'LTAI••88', tokenHint: 'sec••99' },
+      {
+        id: 'ali-1',
+        name: 'Aliyun Prod',
+        type: 'aliyun',
+        hasToken: true,
+        isDefault: true,
+        accessKeyHint: 'LTAI••88',
+        tokenHint: 'sec••99',
+      },
       { id: 'dp-1', name: 'DNSPod Backup', type: 'dnspod', hasToken: true, isDefault: false, tokenHint: '123••45' },
     ];
     requestMock.mockImplementation(async (url, init) => {
       if (url === '/api/agent/dns-providers' && !init) return { success: true, providers: providerList };
       if (url === '/api/agent/dns-providers' && init?.method === 'POST') {
-        const created = { id: 'cf-1', name: 'Cloudflare Edge', type: 'cloudflare', hasToken: true, isDefault: false, tokenHint: 'tok••xy' };
+        const created = {
+          id: 'cf-1',
+          name: 'Cloudflare Edge',
+          type: 'cloudflare',
+          hasToken: true,
+          isDefault: false,
+          tokenHint: 'tok••xy',
+        };
         providerList = [...providerList, created];
         return { success: true, provider: created };
       }
@@ -396,13 +415,22 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
 
     requestMock.mockImplementation(async (url, init) => {
       if (url === '/api/agent/dns-providers') {
-        return { success: true, providers: [{ id: 'ali-1', name: 'AliDNS', type: 'aliyun', isDefault: true, hasToken: true }] };
+        return {
+          success: true,
+          providers: [{ id: 'ali-1', name: 'AliDNS', type: 'aliyun', isDefault: true, hasToken: true }],
+        };
       }
       if (url === '/api/agent/certs' && (!init || !init.method)) {
-        return { success: true, certs: [{ domain: 'ali.example.com', method: 'dns-01', autoRenew: true, autoSyncNewWorkers: false, daysLeft: 80 }] };
+        return {
+          success: true,
+          certs: [
+            { domain: 'ali.example.com', method: 'dns-01', autoRenew: true, autoSyncNewWorkers: false, daysLeft: 80 },
+          ],
+        };
       }
       if (url.startsWith('/api/agent/dns/zones/example.com/dns')) return { success: true, records: [sampleRec] };
-      if (url.startsWith('/api/agent/dns/zones')) return { success: true, zones: [{ id: 'example.com', name: 'example.com', status: 'active' }] };
+      if (url.startsWith('/api/agent/dns/zones'))
+        return { success: true, zones: [{ id: 'example.com', name: 'example.com', status: 'active' }] };
       if (url === '/api/agent/certs/ali.example.com' && init?.method === 'PATCH') {
         return { success: true, cert: { domain: 'ali.example.com', method: 'dns-01', autoRenew: false, daysLeft: 80 } };
       }
@@ -442,7 +470,9 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
 
     emptyTab.vm.openQuickBindForWorker('w-1');
     await nextTick();
-    expect(emptyTab.emitted('flash')?.some(([msg, isErr]) => isErr && msg.includes('尚未配置 DNS API 凭据'))).toBe(true);
+    expect(emptyTab.emitted('flash')?.some(([msg, isErr]) => isErr && msg.includes('尚未配置 DNS API 凭据'))).toBe(
+      true,
+    );
     expect(emptyTab.find('[data-testid="dns-provider-form"]').exists()).toBe(true);
   });
 

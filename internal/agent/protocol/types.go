@@ -46,31 +46,31 @@ type WorkerInfo struct {
 	ReportedPublicIPv6 string                       `json:"reportedPublicIpv6,omitempty"`
 	PublicHostOverride bool                         `json:"publicHostOverride,omitempty"`
 	DDNS               *WorkerDDNSConfig            `json:"ddns,omitempty"`
-	OS                string                       `json:"os"`
-	OSDistro          string                       `json:"osDistro,omitempty"`
-	Arch              string                       `json:"arch"`
-	Version           string                       `json:"version"`
-	Cores             map[string]CoreRuntimeStatus `json:"cores,omitempty"`
-	DryRun            bool                         `json:"dryRun"`
-	ConfigVersion     int64                        `json:"configVersion"`
-	AppliedVersion    int64                        `json:"appliedVersion"`
-	InboundsCount     int                          `json:"inboundsCount"`
-	Online            bool                         `json:"online"`
-	OnlineUsersCount  int                          `json:"onlineUsersCount,omitempty"`
-	LastSeen          time.Time                    `json:"lastSeen"`
-	LastError         string                       `json:"lastError,omitempty"`
-	Metrics           *HostMetrics                 `json:"metrics,omitempty"`
-	LastCommandResult *CommandResult               `json:"lastCommandResult,omitempty"`
-	Certs             []CertInfo                   `json:"certs,omitempty"`
-	NetDiag           *NetDiagReport               `json:"netDiag,omitempty"`
-	Token             string                       `json:"token,omitempty"`
-	HasToken          bool                         `json:"hasToken,omitempty"`
-	ConnectionMode    string                       `json:"connectionMode,omitempty"` // "pull" | "dial"
-	DialEndpoint      string                       `json:"dialEndpoint,omitempty"`
-	DialProxy         string                       `json:"dialProxy,omitempty"`
-	DialInsecureTLS   bool                         `json:"dialInsecureTls,omitempty"`
-	WSConnected       bool                         `json:"wsConnected,omitempty"`
-	DialLastError     string                       `json:"dialLastError,omitempty"`
+	OS                 string                       `json:"os"`
+	OSDistro           string                       `json:"osDistro,omitempty"`
+	Arch               string                       `json:"arch"`
+	Version            string                       `json:"version"`
+	Cores              map[string]CoreRuntimeStatus `json:"cores,omitempty"`
+	DryRun             bool                         `json:"dryRun"`
+	ConfigVersion      int64                        `json:"configVersion"`
+	AppliedVersion     int64                        `json:"appliedVersion"`
+	InboundsCount      int                          `json:"inboundsCount"`
+	Online             bool                         `json:"online"`
+	OnlineUsersCount   int                          `json:"onlineUsersCount,omitempty"`
+	LastSeen           time.Time                    `json:"lastSeen"`
+	LastError          string                       `json:"lastError,omitempty"`
+	Metrics            *HostMetrics                 `json:"metrics,omitempty"`
+	LastCommandResult  *CommandResult               `json:"lastCommandResult,omitempty"`
+	Certs              []CertInfo                   `json:"certs,omitempty"`
+	NetDiag            *NetDiagReport               `json:"netDiag,omitempty"`
+	Token              string                       `json:"token,omitempty"`
+	HasToken           bool                         `json:"hasToken,omitempty"`
+	ConnectionMode     string                       `json:"connectionMode,omitempty"` // "pull" | "dial"
+	DialEndpoint       string                       `json:"dialEndpoint,omitempty"`
+	DialProxy          string                       `json:"dialProxy,omitempty"`
+	DialInsecureTLS    bool                         `json:"dialInsecureTls,omitempty"`
+	WSConnected        bool                         `json:"wsConnected,omitempty"`
+	DialLastError      string                       `json:"dialLastError,omitempty"`
 }
 
 // CoreStatus returns the runtime status for the named core ("xray" or "sing-box").
@@ -85,10 +85,10 @@ type UpsertDialWorkerRequest struct {
 	Region          string   `json:"region,omitempty"`
 	Tags            []string `json:"tags,omitempty"`
 	PublicHost      string   `json:"publicHost"`
-	DialEndpoint    string `json:"dialEndpoint"`
-	Token           string `json:"token,omitempty"`
-	DialProxy       string `json:"dialProxy,omitempty"`
-	DialInsecureTLS bool   `json:"dialInsecureTls,omitempty"`
+	DialEndpoint    string   `json:"dialEndpoint"`
+	Token           string   `json:"token,omitempty"`
+	DialProxy       string   `json:"dialProxy,omitempty"`
+	DialInsecureTLS bool     `json:"dialInsecureTls,omitempty"`
 }
 
 // CertInfo describes a TLS certificate managed locally on a Worker node.
@@ -124,12 +124,12 @@ type ManagedCertInfo struct {
 	Email              string   `json:"email,omitempty"`
 	KeyType            string   `json:"keyType,omitempty"`
 	Issuer             string   `json:"issuer,omitempty"`
-	NotAfter        string   `json:"notAfter,omitempty"`
-	DaysLeft        int      `json:"daysLeft"`
-	UpdatedAt       string   `json:"updatedAt,omitempty"`
-	Method          string   `json:"method,omitempty"`
-	DNSProviderID   string   `json:"dnsProviderId,omitempty"`
-	DNSProviderName string   `json:"dnsProviderName,omitempty"`
+	NotAfter           string   `json:"notAfter,omitempty"`
+	DaysLeft           int      `json:"daysLeft"`
+	UpdatedAt          string   `json:"updatedAt,omitempty"`
+	Method             string   `json:"method,omitempty"`
+	DNSProviderID      string   `json:"dnsProviderId,omitempty"`
+	DNSProviderName    string   `json:"dnsProviderName,omitempty"`
 	AutoRenew          bool     `json:"autoRenew"`
 	AutoSyncNewWorkers bool     `json:"autoSyncNewWorkers,omitempty"`
 	UsedByPanelTLS     bool     `json:"usedByPanelTls,omitempty"`
@@ -260,24 +260,24 @@ type UserInboundLink struct {
 
 // UserSpec represents a global user decoupled from specific inbounds across multiple hosts.
 type UserSpec struct {
-	ID               string            `json:"id"`
-	TelemetryKey     string            `json:"telemetryKey,omitempty"`
-	Email            string            `json:"email"`
-	Note             string            `json:"note,omitempty"`
-	UUID             string            `json:"uuid,omitempty"`
-	Password         string            `json:"password,omitempty"`
-	Flow             string            `json:"flow,omitempty"`
-	Enable           bool              `json:"enable"`
-	ExpiryTime       int64             `json:"expiryTime"` // Unix milliseconds, 0 = never expires
-	TotalGB          int64             `json:"totalGB"`    // Shared traffic limit in bytes, 0 = unlimited
-	ResetDay         int               `json:"resetDay,omitempty"`
-	LastResetAt      int64             `json:"lastResetAt,omitempty"`
-	QuotaDisabled    bool              `json:"quotaDisabled,omitempty"`
-	MaxOnlineIPs     int               `json:"maxOnlineIps,omitempty"`
-	MaxIPAction      string            `json:"maxIpAction,omitempty"` // alert (default) | disable
-	Online           bool              `json:"online,omitempty"`
-	OnlineWorkers    []string          `json:"onlineWorkers,omitempty"`
-	OnlineIPs        []string          `json:"onlineIps,omitempty"`
+	ID            string            `json:"id"`
+	TelemetryKey  string            `json:"telemetryKey,omitempty"`
+	Email         string            `json:"email"`
+	Note          string            `json:"note,omitempty"`
+	UUID          string            `json:"uuid,omitempty"`
+	Password      string            `json:"password,omitempty"`
+	Flow          string            `json:"flow,omitempty"`
+	Enable        bool              `json:"enable"`
+	ExpiryTime    int64             `json:"expiryTime"` // Unix milliseconds, 0 = never expires
+	TotalGB       int64             `json:"totalGB"`    // Shared traffic limit in bytes, 0 = unlimited
+	ResetDay      int               `json:"resetDay,omitempty"`
+	LastResetAt   int64             `json:"lastResetAt,omitempty"`
+	QuotaDisabled bool              `json:"quotaDisabled,omitempty"`
+	MaxOnlineIPs  int               `json:"maxOnlineIps,omitempty"`
+	MaxIPAction   string            `json:"maxIpAction,omitempty"` // alert (default) | disable
+	Online        bool              `json:"online,omitempty"`
+	OnlineWorkers []string          `json:"onlineWorkers,omitempty"`
+	OnlineIPs     []string          `json:"onlineIps,omitempty"`
 	Up            int64             `json:"up"`
 	Down          int64             `json:"down"`
 	Links         []UserInboundLink `json:"links,omitempty"`

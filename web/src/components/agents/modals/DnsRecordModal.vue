@@ -175,8 +175,7 @@ async function submitQuickBind() {
 
   saving.value = true;
   try {
-    const ddnsFlag =
-      recType === 'CNAME' ? (wk.ddns?.enabled ? false : undefined) : bindEnableDdns.value;
+    const ddnsFlag = recType === 'CNAME' ? (wk.ddns?.enabled ? false : undefined) : bindEnableDdns.value;
     const res = await upsertAgentCloudflareDns<{
       success: boolean;
       action?: string;
@@ -330,7 +329,10 @@ function handleSubmit() {
             </div>
           </label>
 
-          <div v-if="selectedBindTargetHost" class="rounded-md border border-line/70 bg-inset/50 px-3 py-2 text-[11px] font-mono text-fg-muted">
+          <div
+            v-if="selectedBindTargetHost"
+            class="rounded-md border border-line/70 bg-inset/50 px-3 py-2 text-[11px] font-mono text-fg-muted"
+          >
             {{ t('agents.modals.cloudflare.quickBindTargetIpLabel') }}:
             <span class="text-fg font-semibold">{{ formatPublicHost(selectedBindTargetHost, props.hideIp) }}</span>
           </div>
@@ -352,14 +354,8 @@ function handleSubmit() {
               :class="isCnameBindTarget ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'"
               class="flex items-center gap-2.5 select-none"
             >
-              <Switch
-                v-model="bindEnableDdns"
-                :disabled="isCnameBindTarget"
-                data-testid="dns-enable-ddns-switch"
-              />
-              <span class="text-xs font-medium text-fg-muted">{{
-                t('agents.modals.cloudflare.enableDdnsLabel')
-              }}</span>
+              <Switch v-model="bindEnableDdns" :disabled="isCnameBindTarget" data-testid="dns-enable-ddns-switch" />
+              <span class="text-xs font-medium text-fg-muted">{{ t('agents.modals.cloudflare.enableDdnsLabel') }}</span>
             </label>
             <p v-if="isCnameBindTarget" class="text-[11px] text-fg-subtle pl-10" data-testid="dns-ddns-cname-hint">
               {{ t('agents.modals.cloudflare.ddnsCnameUnsupportedHint') }}
@@ -450,7 +446,9 @@ function handleSubmit() {
               t('agents.modals.cloudflare.enableProxiedLabel')
             }}</span>
           </label>
-          <p v-else-if="isCloudflareProvider" class="text-fg-muted">{{ t('agents.modals.cloudflare.txtNoProxyHint') }}</p>
+          <p v-else-if="isCloudflareProvider" class="text-fg-muted">
+            {{ t('agents.modals.cloudflare.txtNoProxyHint') }}
+          </p>
         </div>
       </div>
 

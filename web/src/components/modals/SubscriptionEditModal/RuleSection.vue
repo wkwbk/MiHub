@@ -290,10 +290,7 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
           </div>
 
           <!-- 已选规则展示：保留与剔除两组清晰列出 -->
-          <div
-            v-if="keepRules.length > 0 || excludeRules.length > 0"
-            class="space-y-2 pt-2 border-t border-line"
-          >
+          <div v-if="keepRules.length > 0 || excludeRules.length > 0" class="space-y-2 pt-2 border-t border-line">
             <!-- 保留规则列表 -->
             <div v-if="keepRules.length > 0">
               <div class="text-xs font-medium text-fg-muted mb-1 flex items-center gap-1.5">
@@ -325,9 +322,7 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
             <div v-if="excludeRules.length > 0">
               <div class="text-xs font-medium text-fg-muted mb-1 flex items-center gap-1.5">
                 <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
-                {{ t('subscriptions.excludeRulesTitle') }} (<span class="font-mono">{{
-                  excludeRules.length
-                }}</span
+                {{ t('subscriptions.excludeRulesTitle') }} (<span class="font-mono">{{ excludeRules.length }}</span
                 >)
               </div>
               <div class="flex flex-wrap gap-1.5 p-2 bg-inset rounded-md border border-line">

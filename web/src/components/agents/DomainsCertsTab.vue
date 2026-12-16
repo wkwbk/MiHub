@@ -276,7 +276,8 @@ const filteredCerts = computed(() => {
     }
     if (!q) return true;
     const workerNames = row.targetWorkerIds.map(workerNameById).join(' ');
-    const hay = `${row.domain} ${row.domains.join(' ')} ${row.keyType || ''} ${formatCertKeyType(row.keyType)} ${row.issuer} ${formatCertIssuer(row.issuer)} ${row.dnsProviderName || ''} ${workerNames}`.toLowerCase();
+    const hay =
+      `${row.domain} ${row.domains.join(' ')} ${row.keyType || ''} ${formatCertKeyType(row.keyType)} ${row.issuer} ${formatCertIssuer(row.issuer)} ${row.dnsProviderName || ''} ${workerNames}`.toLowerCase();
     return hay.includes(q);
   });
 });
@@ -348,9 +349,7 @@ async function loadZones(seq?: number) {
   const providerId = activeProviderId.value;
   loadingZones.value = true;
   try {
-    const res = await fetchAgentDnsZones<{ success: boolean; zones?: DnsZone[]; error?: string }>(
-      providerId,
-    );
+    const res = await fetchAgentDnsZones<{ success: boolean; zones?: DnsZone[]; error?: string }>(providerId);
     if (targetSeq !== loadSeq || unmounted || providerId !== activeProviderId.value) return;
     zones.value = Array.isArray(res.zones) ? res.zones : [];
     if (zones.value.length > 0 && !zones.value.some((z) => z.id === selectedZoneId.value)) {
@@ -656,7 +655,10 @@ async function patchCertPolicy(
   if (row.kind === 'worker') return;
   busyCertDomain.value = row.domain;
   try {
-    const res = await patchAgentCert<{ success?: boolean; cert?: ManagedCertInfo; error?: string }>(row.domain, payload);
+    const res = await patchAgentCert<{ success?: boolean; cert?: ManagedCertInfo; error?: string }>(
+      row.domain,
+      payload,
+    );
     if (res && res.success === false) {
       emit('flash', res.error || fallbackErrorMessage, true);
       return;
@@ -1037,7 +1039,9 @@ function handleTopRefresh() {
         <div v-if="activeTab === 'certs'" class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
           <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 min-w-0 flex-1">
             <div class="relative w-full sm:w-64 shrink-0">
-              <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search
+                class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
               <input
                 v-model="searchQuery"
                 :placeholder="t('agents.modals.cloudflare.searchCertPlaceholder')"

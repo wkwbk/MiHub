@@ -89,7 +89,6 @@ const activateTab = async (tabButtonOrEl) => {
   await nextTick();
 };
 
-
 const SAMPLE_WORKERS = [
   {
     id: 'w-1',
@@ -1258,7 +1257,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     });
   });
 
-  it('将 YE2 格式化为 Let\'s Encrypt (YE2) 并支持搜索，且将新机自动同步开关归位到分发主机列', async () => {
+  it("将 YE2 格式化为 Let's Encrypt (YE2) 并支持搜索，且将新机自动同步开关归位到分发主机列", async () => {
     mockRequest.mockImplementation(
       createDefaultRouter({
         certs: [

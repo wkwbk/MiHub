@@ -98,11 +98,7 @@ const tabGroups: SidebarGroup[] = [
 const flatTabs = computed(() => tabGroups.flatMap((group) => group.tabs));
 
 const isMobileMenuOpen = ref(false);
-const {
-  wrapperRef,
-  canScrollLeft,
-  canScrollRight,
-} = useScrollableTabs(toRef(props, 'activeTab'));
+const { wrapperRef, canScrollLeft, canScrollRight } = useScrollableTabs(toRef(props, 'activeTab'));
 const setWrapperRef = bindElementRef(wrapperRef);
 
 function selectTab(tabId: string) {

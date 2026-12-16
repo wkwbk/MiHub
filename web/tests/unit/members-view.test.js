@@ -42,7 +42,15 @@ describe('MembersView', () => {
     apiPostMock.mockResolvedValue({
       success: true,
       data: {
-        member: { id: 'usr-alice', email: 'alice@example.com', enable: true, up: 0, down: 0, totalGB: 0, expiryTime: 0 },
+        member: {
+          id: 'usr-alice',
+          email: 'alice@example.com',
+          enable: true,
+          up: 0,
+          down: 0,
+          totalGB: 0,
+          expiryTime: 0,
+        },
         profiles: [],
       },
     });
@@ -74,14 +82,25 @@ describe('MembersView', () => {
     await emptyWrapper.get('[data-testid="member-dialog-email-input"]').setValue('alice@example.com');
     await emptyWrapper.get('[data-testid="member-dialog-submit-btn"]').trigger('click');
     await flushPromises();
-    expect(apiPostMock).toHaveBeenCalledWith('/api/members', expect.objectContaining({ email: 'alice@example.com', profileIds: [] }));
+    expect(apiPostMock).toHaveBeenCalledWith(
+      '/api/members',
+      expect.objectContaining({ email: 'alice@example.com', profileIds: [] }),
+    );
     emptyWrapper.unmount();
 
     apiGetMock.mockResolvedValueOnce({
       success: true,
       data: [
         {
-          member: { id: 'usr-alice', email: 'alice@example.com', enable: true, up: 0, down: 0, totalGB: 0, expiryTime: 0 },
+          member: {
+            id: 'usr-alice',
+            email: 'alice@example.com',
+            enable: true,
+            up: 0,
+            down: 0,
+            totalGB: 0,
+            expiryTime: 0,
+          },
           profiles: [{ profileId: 'prof-1', profileName: '主力订阅', shareToken: 'sh_alice_1', shareEnabled: true }],
         },
       ],

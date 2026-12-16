@@ -44,10 +44,7 @@ export interface UseRemoteTestMutationOptions<TConfig> extends Omit<
 
 export interface UseRemoteRunBackupMutationOptions {
   queryClient?: QueryClient;
-  onSuccess?: (
-    data: RemoteBackupActionResponse,
-    variables: RemoteRunBackupParams,
-  ) => unknown | Promise<unknown>;
+  onSuccess?: (data: RemoteBackupActionResponse, variables: RemoteRunBackupParams) => unknown | Promise<unknown>;
   onError?: (error: Error, variables: RemoteRunBackupParams) => unknown | Promise<unknown>;
 }
 

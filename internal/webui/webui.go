@@ -104,8 +104,8 @@ type cachedGzipEntry struct {
 }
 
 type gzipCacheStore struct {
-	mu      sync.RWMutex
-	entries map[string]cachedGzipEntry
+	mu       sync.RWMutex
+	entries  map[string]cachedGzipEntry
 	inflight map[string]*gzipFlight
 }
 

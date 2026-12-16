@@ -230,7 +230,9 @@ function getKindLabel(kind: CertKind): string {
                         {{ workerNameById(wid) }}
                       </span>
                     </div>
-                    <span v-else class="text-xs text-fg-subtle">{{ t('agents.modals.cloudflare.noWorkersBound') }}</span>
+                    <span v-else class="text-xs text-fg-subtle">{{
+                      t('agents.modals.cloudflare.noWorkersBound')
+                    }}</span>
                     <label
                       v-if="row.kind !== 'worker'"
                       :title="t('agents.modals.cloudflare.autoSyncNewWorkersLabel')"
@@ -279,7 +281,9 @@ function getKindLabel(kind: CertKind): string {
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           :disabled="busyCertDomain === row.domain || row.usedByPanelTls"
-                          :title="row.usedByPanelTls ? t('agents.modals.cloudflare.usedByPanelTlsDeleteHint') : undefined"
+                          :title="
+                            row.usedByPanelTls ? t('agents.modals.cloudflare.usedByPanelTlsDeleteHint') : undefined
+                          "
                           variant="destructive"
                           @select="emit('delete-cert', row.domain)"
                         >
@@ -370,9 +374,7 @@ function getKindLabel(kind: CertKind): string {
               <span aria-hidden="true" class="text-fg-subtle">·</span>
               <span class="text-fg-subtle">
                 {{
-                  row.autoRenew
-                    ? t('agents.modals.cloudflare.autoRenewOn')
-                    : t('agents.modals.cloudflare.autoRenewOff')
+                  row.autoRenew ? t('agents.modals.cloudflare.autoRenewOn') : t('agents.modals.cloudflare.autoRenewOff')
                 }}
               </span>
             </template>

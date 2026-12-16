@@ -113,10 +113,7 @@ function removeRegionOverride(index: number): void {
 
 <template>
   <div class="space-y-4">
-    <SettingCard
-      :description="t('settings.globalNodeSettingsDesc')"
-      :title="t('settings.globalNodeSettingsTitle')"
-    >
+    <SettingCard :description="t('settings.globalNodeSettingsDesc')" :title="t('settings.globalNodeSettingsTitle')">
       <template #icon>
         <List class="h-4 w-4" />
       </template>
@@ -147,10 +144,7 @@ function removeRegionOverride(index: number): void {
       </div>
     </SettingCard>
 
-    <SettingCard
-      :description="t('settings.regionOverridesDesc')"
-      :title="t('settings.regionOverridesTitle')"
-    >
+    <SettingCard :description="t('settings.regionOverridesDesc')" :title="t('settings.regionOverridesTitle')">
       <template #icon>
         <Map class="h-4 w-4" />
       </template>

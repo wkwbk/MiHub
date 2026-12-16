@@ -83,7 +83,9 @@ export function fetchAgentWorkers<T = AgentSuccessResponse & { workers?: WorkerI
   return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_WORKERS, signal);
 }
 
-export function createAgentDialWorker<T = AgentSuccessResponse & { worker?: WorkerInfo }>(payload: unknown): Promise<T> {
+export function createAgentDialWorker<T = AgentSuccessResponse & { worker?: WorkerInfo }>(
+  payload: unknown,
+): Promise<T> {
   return postJSON<T>(API_ENDPOINTS.AGENT_WORKERS, payload);
 }
 
@@ -217,7 +219,12 @@ export function deleteAgentInbound<T = AgentSuccessResponse>(id: string): Promis
 }
 
 export function batchAgentInbounds<
-  T = AgentSuccessResponse & { action?: string; updatedInbounds?: InboundSpec[]; deletedIds?: string[]; errors?: string[] },
+  T = AgentSuccessResponse & {
+    action?: string;
+    updatedInbounds?: InboundSpec[];
+    deletedIds?: string[];
+    errors?: string[];
+  },
 >(payload: unknown): Promise<T> {
   return postJSON<T>(API_ENDPOINTS.AGENT_INBOUNDS_BATCH, payload);
 }
@@ -390,15 +397,16 @@ export function testAgentDnsProvider<
   return postJSON<T>(AGENT_PATHS.dnsProviderTest(id), {});
 }
 
-export function fetchAgentDnsZones<
-  T = AgentSuccessResponse & { providerType?: string; zones?: DnsZone[] },
->(providerId?: string): Promise<T> {
+export function fetchAgentDnsZones<T = AgentSuccessResponse & { providerType?: string; zones?: DnsZone[] }>(
+  providerId?: string,
+): Promise<T> {
   return request<T>(withProviderQuery(API_ENDPOINTS.AGENT_DNS_ZONES, providerId));
 }
 
-export function fetchAgentCloudflareDns<
-  T = AgentSuccessResponse & { providerType?: string; records?: DnsRecord[] },
->(zoneId: string, providerId?: string): Promise<T> {
+export function fetchAgentCloudflareDns<T = AgentSuccessResponse & { providerType?: string; records?: DnsRecord[] }>(
+  zoneId: string,
+  providerId?: string,
+): Promise<T> {
   return request<T>(withProviderQuery(AGENT_PATHS.cloudflareZoneDns(zoneId), providerId));
 }
 

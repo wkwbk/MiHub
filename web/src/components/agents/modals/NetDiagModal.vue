@@ -110,12 +110,13 @@ async function triggerNetDiag() {
 }
 
 watch(
-  () => [
-    props.worker?.id,
-    props.worker?.netDiag?.testedAt,
-    props.worker?.lastCommandResult?.id,
-    props.worker?.lastCommandResult?.finishedAt,
-  ] as const,
+  () =>
+    [
+      props.worker?.id,
+      props.worker?.netDiag?.testedAt,
+      props.worker?.lastCommandResult?.id,
+      props.worker?.lastCommandResult?.finishedAt,
+    ] as const,
   ([workerId, testedAt, cmdId]) => {
     if (!props.show || !workerId) return;
     if (testedAt && props.worker?.netDiag && testedAt !== latest.value?.testedAt) {

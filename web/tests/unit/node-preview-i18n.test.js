@@ -51,7 +51,6 @@ const expectNoChineseOrKeys = (text) => {
 };
 
 describe('NodePreviewModal English translations', () => {
-
   beforeEach(() => {
     toastMock.mockClear();
   });

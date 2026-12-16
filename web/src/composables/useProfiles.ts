@@ -1,10 +1,6 @@
 import { computed, ref } from 'vue';
 import { storeToRefs } from 'pinia';
-import {
-  type MutationResult,
-  type ResourceRenameUpdate,
-  useDataStore,
-} from '@/stores/useDataStore.js';
+import { type MutationResult, type ResourceRenameUpdate, useDataStore } from '@/stores/useDataStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type { ProfileSelfHostedSource } from '@/core/types.js';
 import type { StoreProfileConfig } from '@/queries/useAppDataQueries.js';
@@ -130,11 +126,10 @@ export function useProfiles() {
     if (!query) return tagMatched;
 
     return tagMatched.filter((profile) =>
-      [profile.name, profile.description, profile.linkId, ...getItemTags(profile)].some(
-        (value) =>
-          String(value || '')
-            .toLowerCase()
-            .includes(query),
+      [profile.name, profile.description, profile.linkId, ...getItemTags(profile)].some((value) =>
+        String(value || '')
+          .toLowerCase()
+          .includes(query),
       ),
     );
   });

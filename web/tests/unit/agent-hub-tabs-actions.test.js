@@ -82,7 +82,6 @@ const INBOUNDS = [
 ];
 
 describe('InboundListTab 核心交互与操作测试', () => {
-
   beforeEach(() => {
     setActivePinia(createPinia());
     requestMock.mockReset();

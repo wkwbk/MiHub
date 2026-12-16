@@ -104,8 +104,12 @@ describe('SubscriptionSimulateModal', () => {
     });
     await flushPromises();
 
-    expect(document.body.querySelector('[data-testid="simulate-member-select"]')?.textContent).toContain('不指定用户（仅裸链）');
-    expect(document.body.querySelector('[data-testid="simulate-resolved-identity"]')?.textContent).toContain('订阅组裸链（未指定用户）');
+    expect(document.body.querySelector('[data-testid="simulate-member-select"]')?.textContent).toContain(
+      '不指定用户（仅裸链）',
+    );
+    expect(document.body.querySelector('[data-testid="simulate-resolved-identity"]')?.textContent).toContain(
+      '订阅组裸链（未指定用户）',
+    );
     expect(document.body.querySelector('[data-testid="simulate-skipped-self-hosted-notice"]')?.textContent).toContain(
       '已跳过 2 个需要认证的自建节点',
     );

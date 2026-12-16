@@ -253,7 +253,9 @@ describe('Remote backup settings (WebDAV & Cloudflare R2)', () => {
       const { wrapper } = mountProvider(provider, { backupScope: 'dataOnly', includeAgentState: false });
       await wrapper.find(`button[aria-label="${i18n.t('settings.remoteBackup.includeSettings')}"]`).trigger('click');
       await wrapper.find(`button[aria-label="${i18n.t('settings.remoteBackup.includeAgentState')}"]`).trigger('click');
-      await wrapper.find(`button[aria-label="${i18n.t('settings.remoteBackup.includeSqliteBackup')}"]`).trigger('click');
+      await wrapper
+        .find(`button[aria-label="${i18n.t('settings.remoteBackup.includeSqliteBackup')}"]`)
+        .trigger('click');
       await flushPromises();
 
       await findButtonByText(wrapper, i18n.t('settings.remoteBackup.runBackup')).trigger('click');
@@ -299,7 +301,10 @@ describe('Remote backup settings (WebDAV & Cloudflare R2)', () => {
       vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
 
       try {
-        const { wrapper, queryClient } = mountProvider(provider, { [provider.inputField]: provider.initialInput, bucket: 'bkt-1' });
+        const { wrapper, queryClient } = mountProvider(provider, {
+          [provider.inputField]: provider.initialInput,
+          bucket: 'bkt-1',
+        });
 
         await findButtonByText(wrapper, i18n.t('settings.remoteBackup.loadRemote')).trigger('click');
         await vi.waitFor(() => {

@@ -58,7 +58,6 @@ vi.mock('echarts/core', () => ({
   })),
 }));
 
-
 afterEach(() => {
   sessionStorage.clear();
 });

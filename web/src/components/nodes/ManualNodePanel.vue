@@ -1,5 +1,16 @@
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, inject, nextTick, onMounted, onUnmounted, provide, reactive, ref, toRefs } from 'vue';
+import {
+  computed,
+  defineAsyncComponent,
+  inject,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  provide,
+  reactive,
+  ref,
+  toRefs,
+} from 'vue';
 import type { ManualNodeItem } from '@/core/types.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import BulkOperationsBar from '@/components/shared/BulkOperationsBar.vue';

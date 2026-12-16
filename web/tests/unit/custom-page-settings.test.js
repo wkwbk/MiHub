@@ -16,7 +16,6 @@ vi.mock('@/utils/import-file.js', async (importOriginal) => {
   };
 });
 
-
 const buildSettings = (settings = {}) => ({
   ...settings,
   customPage: {

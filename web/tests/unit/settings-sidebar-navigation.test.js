@@ -71,7 +71,6 @@ vi.mock('@/composables/useSettingsLogic.js', () => ({
   }),
 }));
 
-
 function mountSettingsView() {
   const wrapper = mount(SettingsView, {
     global: {

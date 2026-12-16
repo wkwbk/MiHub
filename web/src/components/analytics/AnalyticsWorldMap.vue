@@ -229,7 +229,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="relative flex-1 min-h-[340px] sm:min-h-[380px] w-full rounded-md border border-line-subtle bg-canvas/50 dark:bg-inset/60 overflow-hidden">
+  <div
+    class="relative flex-1 min-h-[340px] sm:min-h-[380px] w-full rounded-md border border-line-subtle bg-canvas/50 dark:bg-inset/60 overflow-hidden"
+  >
     <div ref="mapRef" class="h-full w-full" data-testid="analytics-world-map" />
 
     <div

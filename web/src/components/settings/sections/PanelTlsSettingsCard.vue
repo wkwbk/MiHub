@@ -425,7 +425,10 @@ onUnmounted(clearRedirectTimer);
         />
       </div>
 
-      <div v-if="!isLocked && managedCerts.length > 0" class="rounded-md border border-line bg-inset/40 p-3 space-y-1.5">
+      <div
+        v-if="!isLocked && managedCerts.length > 0"
+        class="rounded-md border border-line bg-inset/40 p-3 space-y-1.5"
+      >
         <Label class="text-xs font-medium text-fg" for="panel-tls-managed-cert-select">
           {{ t('systemSettings.panelTlsManagedCertLabel') }}
         </Label>

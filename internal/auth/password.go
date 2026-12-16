@@ -109,14 +109,14 @@ func VerifyPasswordArgon2id(password, encodedHash string) (bool, error) {
 
 // Service provides authentication, session signing, TOTP 2FA, Turnstile, and rate-limiting.
 type Service struct {
-	settingsRepo       *repo.SettingsRepo
-	cacheRepo          *repo.CacheRepo
-	envAdminPassword   string
-	envCookieSecret    string
-	authMode           string
-	desktopToken       string
-	bootstrapMu        sync.Mutex
-	bootstrapNonces    map[string]time.Time
+	settingsRepo         *repo.SettingsRepo
+	cacheRepo            *repo.CacheRepo
+	envAdminPassword     string
+	envCookieSecret      string
+	authMode             string
+	desktopToken         string
+	bootstrapMu          sync.Mutex
+	bootstrapNonces      map[string]time.Time
 	turnstileEnv         TurnstileEnv
 	disableLogin2FA      bool
 	httpClient           *http.Client

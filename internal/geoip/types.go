@@ -54,7 +54,7 @@ type batchCache interface {
 // FetchConfig configures SSRF-safe HTTP requests for GeoIP providers.
 type FetchConfig struct {
 	AllowPrivate bool
-	Transport           http.RoundTripper
+	Transport    http.RoundTripper
 }
 
 // NormalizeASN extracts and formats an ASN string into canonical "AS<digits>" form.

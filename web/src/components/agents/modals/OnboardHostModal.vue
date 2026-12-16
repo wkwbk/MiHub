@@ -132,9 +132,7 @@ function resetForms() {
       onboardForm.withSingbox = Boolean(wk.cores?.['sing-box']?.installed);
     }
   } else {
-    initialOnlineWorkerIds.value = new Set(
-      (props.workers || []).filter((w) => w.online).map((w) => w.id),
-    );
+    initialOnlineWorkerIds.value = new Set((props.workers || []).filter((w) => w.online).map((w) => w.id));
     onboardMode.value = 'pull';
     onboardForm.name = '';
     onboardForm.region = '';
@@ -161,9 +159,7 @@ function resetForms() {
 
 const newlyOnlineWorker = computed<WorkerInfo | null>(() => {
   if (isEditingWorker.value || onboardMode.value !== 'pull') return null;
-  const candidates = (props.workers || []).filter(
-    (w) => w.online && !initialOnlineWorkerIds.value.has(w.id),
-  );
+  const candidates = (props.workers || []).filter((w) => w.online && !initialOnlineWorkerIds.value.has(w.id));
   if (candidates.length === 0) return null;
   const targetId = onboardForm.id.trim().toLowerCase();
   const targetName = onboardForm.name.trim().toLowerCase();
@@ -702,44 +698,46 @@ async function saveDialWorker() {
                 </Button>
               </div>
 
-              <p class="rounded-md border border-line/70 bg-inset/40 px-3 py-2 text-[11px] text-fg-muted leading-relaxed">
+              <p
+                class="rounded-md border border-line/70 bg-inset/40 px-3 py-2 text-[11px] text-fg-muted leading-relaxed"
+              >
                 {{ t('agents.modals.onboard.nextStepsHint') }}
               </p>
 
               <div class="space-y-2 pt-1 border-t border-line/70">
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-medium text-fg">{{ t('agents.modals.onboard.pullSnippetTitle') }}</span>
-                <button
-                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
-                  type="button"
-                  @click="copyCurrentSnippet"
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-medium text-fg">{{ t('agents.modals.onboard.pullSnippetTitle') }}</span>
+                  <button
+                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
+                    type="button"
+                    @click="copyCurrentSnippet"
+                  >
+                    <Copy class="h-3 w-3" />
+                    {{ t('agents.modals.onboard.copy') }}
+                  </button>
+                </div>
+                <Tabs
+                  :model-value="activeOutputTab"
+                  class="w-full"
+                  @update:model-value="
+                    (val) => {
+                      activeOutputTab = val as 'install' | 'args' | 'env';
+                    }
+                  "
                 >
-                  <Copy class="h-3 w-3" />
-                  {{ t('agents.modals.onboard.copy') }}
-                </button>
-              </div>
-              <Tabs
-                :model-value="activeOutputTab"
-                class="w-full"
-                @update:model-value="
-                  (val) => {
-                    activeOutputTab = val as 'install' | 'args' | 'env';
-                  }
-                "
-              >
-                <TabsList class="flex w-full" variant="modal">
-                  <TabsTrigger class="px-2.5" value="install" variant="modal"
-                    >{{ t('agents.modals.onboard.tabInstall') }}
-                  </TabsTrigger>
-                  <TabsTrigger class="px-2.5" value="args" variant="modal"
-                    >{{ t('agents.modals.onboard.tabArgs') }}
-                  </TabsTrigger>
-                  <TabsTrigger class="px-2.5" value="env" variant="modal">worker.env</TabsTrigger>
-                </TabsList>
-              </Tabs>
-              <pre
-                class="overflow-x-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre"
-                >{{ activePullSnippet }}</pre>
+                  <TabsList class="flex w-full" variant="modal">
+                    <TabsTrigger class="px-2.5" value="install" variant="modal"
+                      >{{ t('agents.modals.onboard.tabInstall') }}
+                    </TabsTrigger>
+                    <TabsTrigger class="px-2.5" value="args" variant="modal"
+                      >{{ t('agents.modals.onboard.tabArgs') }}
+                    </TabsTrigger>
+                    <TabsTrigger class="px-2.5" value="env" variant="modal">worker.env</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+                <pre
+                  class="overflow-x-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre"
+                  >{{ activePullSnippet }}</pre>
               </div>
             </template>
           </template>

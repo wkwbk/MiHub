@@ -1242,7 +1242,8 @@ export default {
     accessLogLight: '轻量持久化（推荐）',
     accessLogFull: '完整持久化',
     recordBlockedSubAccess: '记录被拒绝的订阅访问',
-    recordBlockedSubAccessDesc: '捕获风控拦截、无效链接探测、分享失效与限频拒绝记录（仅使用本地 GeoIP 缓存，不消耗外部查询额度）',
+    recordBlockedSubAccessDesc:
+      '捕获风控拦截、无效链接探测、分享失效与限频拒绝记录（仅使用本地 GeoIP 缓存，不消耗外部查询额度）',
     accessLogMaxEntries: '访问日志最大保留条数',
     accessLogMaxEntriesDesc: '超出上限时自动裁剪最旧记录，可配置范围 50 - 10000 条（默认 200）',
     accessLogEntriesUnit: '条',
@@ -1671,7 +1672,8 @@ export default {
     cronSecretHint: '设置一个随机字符串用于验证定时任务请求，保存后将自动生成各业务访问链接',
     cronCommandLabel: '调用命令',
     cronTaskSubscriptionsTitle: '订阅更新与通知 (/cron/subscriptions)',
-    cronTaskSubscriptionsDesc: '刷新所有启用订阅的流量与节点数量，并在临期、超流量或节点变化时通过已启用的通知渠道发送提醒。',
+    cronTaskSubscriptionsDesc:
+      '刷新所有启用订阅的流量与节点数量，并在临期、超流量或节点变化时通过已启用的通知渠道发送提醒。',
     cronTaskBackupTitle: '远程自动备份 (/cron/backup)',
     cronTaskBackupDesc:
       '触发远程备份（WebDAV 与 Cloudflare R2 / S3；支持 ?target=webdav|r2|all 指定目标，需先启用并配置对应存储）。',
@@ -1752,7 +1754,8 @@ export default {
     telegramPublicAccess: '公开访问（高风险）',
     telegramPublicAccessHint: '只在你明确需要允许任意 Telegram 用户访问时再开启。开启后，空白名单不会再拦截请求。',
     telegramPollingMode: '长轮询模式 (Long Polling)',
-    telegramPollingModeHint: '无公网 HTTPS 域名或处于家庭内网/NAT 后时可开启，服务端将主动通过 getUpdates 拉取命令并自动停用 Webhook。',
+    telegramPollingModeHint:
+      '无公网 HTTPS 域名或处于家庭内网/NAT 后时可开启，服务端将主动通过 getUpdates 拉取命令并自动停用 Webhook。',
     telegramWebhookUrlHint: 'Telegram 会把更新推送到这个地址。',
     telegramSetWebhookLink: 'setWebhook 链接',
     telegramSetWebhookHint:
@@ -2049,7 +2052,8 @@ export default {
   },
   systemSettings: {
     backupRestoreTitle: '备份与恢复',
-    backupRestoreDesc: '完整导出所有系统设置、管理员凭据、API Token、TLS 证书、自建节点、用户、订阅组与分享短链；支持 Argon2id + AES-256-GCM 密码加密。',
+    backupRestoreDesc:
+      '完整导出所有系统设置、管理员凭据、API Token、TLS 证书、自建节点、用户、订阅组与分享短链；支持 Argon2id + AES-256-GCM 密码加密。',
     panelBackupLabel: 'MiHub 全量备份（JSON）',
     exportBackup: '导出全量备份',
     importBackup: '导入恢复备份',
@@ -2071,7 +2075,8 @@ export default {
     importDialogTitle: '导入恢复系统备份',
     importFilenameLabel: '已选择文件：{name}',
     importDetectedEncrypted: '已检测到 Argon2id + AES-256-GCM 加密备份，请输入导出时设置的备份密码',
-    importDetectedPlaintext: '已识别明文备份文件，确认导入将原地恢复全部系统设置、凭据、自建节点、用户与订阅组（自动兼容历史 v1/v2 备份格式）',
+    importDetectedPlaintext:
+      '已识别明文备份文件，确认导入将原地恢复全部系统设置、凭据、自建节点、用户与订阅组（自动兼容历史 v1/v2 备份格式）',
     importPasswordLabel: '备份解密密码',
     importPasswordPlaceholder: '请输入备份加密密码',
     importPasswordRequired: '请输入备份加密密码',
@@ -3281,7 +3286,8 @@ export default {
       obsCancel: '取消',
       obsDescPrefix: '为 ',
       obsDescMid: ' / ',
-      obsDescSuffix: ' 策略提供定时延迟测活（同时适配 Xray Observatory 与 sing-box urltest）；启用对应策略的负载均衡器时也会自动激活',
+      obsDescSuffix:
+        ' 策略提供定时延迟测活（同时适配 Xray Observatory 与 sing-box urltest）；启用对应策略的负载均衡器时也会自动激活',
       obsGlobalEnable: '全局启用 Observatory',
       saving: '保存中...',
       saveObsConfig: '保存观测配置',
@@ -4310,7 +4316,8 @@ export default {
         relayDescLabel: '编排说明',
         relayActiveDesc:
           '保存后将为目标服务器自动检查/创建内部 VLESS+REALITY 落地入站，并把当前入站所有流量定向中转至该服务器。',
-        relayDefaultDesc: '选择其他在线服务器即可一键组建双机链式落地中转；保留默认则按该服务器的出站及路由规则处理流量。',
+        relayDefaultDesc:
+          '选择其他在线服务器即可一键组建双机链式落地中转；保留默认则按该服务器的出站及路由规则处理流量。',
         payloadJsonPreviewTitle: '下发负载 JSON 预览',
         collapseJson: '收起 JSON',
         expandJson: '展开实时 JSON',

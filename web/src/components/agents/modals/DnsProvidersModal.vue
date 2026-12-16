@@ -55,8 +55,7 @@ function openCreateForm() {
 
 function openEditForm(provider: DnsProviderInfo) {
   editingId.value = provider.id;
-  typeInput.value =
-    provider.type === 'aliyun' ? 'aliyun' : provider.type === 'dnspod' ? 'dnspod' : 'cloudflare';
+  typeInput.value = provider.type === 'aliyun' ? 'aliyun' : provider.type === 'dnspod' ? 'dnspod' : 'cloudflare';
   nameInput.value = provider.name;
   tokenInput.value = '';
   accessKeyIdInput.value = '';
@@ -223,9 +222,7 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
       detachedParts.push(t('agents.modals.cloudflare.providerDeletedDetachedCerts', { count: res.detachedCerts }));
     }
     if ((res?.detachedDdnsWorkers ?? 0) > 0) {
-      detachedParts.push(
-        t('agents.modals.cloudflare.providerDeletedDetachedDdns', { count: res.detachedDdnsWorkers }),
-      );
+      detachedParts.push(t('agents.modals.cloudflare.providerDeletedDetachedDdns', { count: res.detachedDdnsWorkers }));
     }
     emit(
       'flash',

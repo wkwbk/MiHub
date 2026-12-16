@@ -31,18 +31,18 @@ const (
 
 // Options controls probe execution behavior.
 type Options struct {
-	CoreBin             string
-	XrayBin             string
-	DataDir             string
-	Engine              string // "" | "auto" | "sing-box" | "xray"
-	Mode                string // latency | geo | speed
-	TestURL             string
-	DownloadURL         string
-	Timeout             time.Duration
-	SpeedTimeout        time.Duration
-	Concurrency         int
-	AllowPrivate bool
-	DetectOverrides     *DetectOptions
+	CoreBin         string
+	XrayBin         string
+	DataDir         string
+	Engine          string // "" | "auto" | "sing-box" | "xray"
+	Mode            string // latency | geo | speed
+	TestURL         string
+	DownloadURL     string
+	Timeout         time.Duration
+	SpeedTimeout    time.Duration
+	Concurrency     int
+	AllowPrivate    bool
+	DetectOverrides *DetectOptions
 }
 
 type coreProbeItem struct {
@@ -819,7 +819,7 @@ func probeFallbackOne(ctx context.Context, t protocol.ProbeTarget, timeout time.
 		}
 		start := time.Now()
 		resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-			Timeout:             timeout,
+			Timeout:      timeout,
 			AllowPrivate: allowPrivate,
 		})
 		res.LatencyMs = time.Since(start).Milliseconds()

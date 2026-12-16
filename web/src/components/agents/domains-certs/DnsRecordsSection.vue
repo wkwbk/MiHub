@@ -335,10 +335,7 @@ const { t } = useI18n();
                 >
                   <span>{{ t('agents.modals.cloudflare.colModifiedOn') }}</span>
                   <ArrowUp v-if="dnsSortKey === 'modifiedOn' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
-                  <ArrowDown
-                    v-else-if="dnsSortKey === 'modifiedOn' && dnsSortDir === 'desc'"
-                    class="h-3 w-3 text-fg"
-                  />
+                  <ArrowDown v-else-if="dnsSortKey === 'modifiedOn' && dnsSortDir === 'desc'" class="h-3 w-3 text-fg" />
                   <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
                 </button>
               </th>

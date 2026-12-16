@@ -650,7 +650,14 @@ describe('LogsCenterView', () => {
     expect(rowsAfterFlush[1].text()).toContain('msg-222');
     expect(rowsAfterFlush[2].text()).toContain('msg-221');
 
-    es.emit('log', { seq: 224, time: '2026-12-13T10:02:00Z', level: 'INFO', module: 'api', message: 'msg-224', attrs: {} });
+    es.emit('log', {
+      seq: 224,
+      time: '2026-12-13T10:02:00Z',
+      level: 'INFO',
+      module: 'api',
+      message: 'msg-224',
+      attrs: {},
+    });
     const pendingId = rafQueue[0].id;
     wrapper.unmount();
     expect(cancelRafMock).toHaveBeenCalledWith(pendingId);
@@ -663,9 +670,30 @@ describe('LogsCenterView', () => {
       success: true,
       total: 3,
       entries: [
-        { id: '1', category: 'profile_shares', action: 'share.create', actor: 'admin', status: 'success', timestamp: 1700000001000 },
-        { id: '2', category: 'profile_members', action: 'profile_member.add', actor: 'admin', status: 'success', timestamp: 1700000002000 },
-        { id: '3', category: 'members', action: 'member.kick', actor: 'admin', status: 'success', timestamp: 1700000003000 },
+        {
+          id: '1',
+          category: 'profile_shares',
+          action: 'share.create',
+          actor: 'admin',
+          status: 'success',
+          timestamp: 1700000001000,
+        },
+        {
+          id: '2',
+          category: 'profile_members',
+          action: 'profile_member.add',
+          actor: 'admin',
+          status: 'success',
+          timestamp: 1700000002000,
+        },
+        {
+          id: '3',
+          category: 'members',
+          action: 'member.kick',
+          actor: 'admin',
+          status: 'success',
+          timestamp: 1700000003000,
+        },
       ],
     });
 

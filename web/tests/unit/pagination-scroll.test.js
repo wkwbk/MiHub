@@ -5,10 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import NodeTable from '@/components/nodes/ManualNodePanel/NodeTable.vue';
-import {
-  createManualNodePanelContext,
-  MANUAL_NODE_PANEL_CTX,
-} from '@/components/nodes/ManualNodePanel/context.js';
+import { createManualNodePanelContext, MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
 import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
 import LogModal from '@/components/modals/LogModal.vue';

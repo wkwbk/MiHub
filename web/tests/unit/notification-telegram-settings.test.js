@@ -16,7 +16,6 @@ vi.mock('@/lib/api.js', () => ({
   setupTelegramPushBot: (...args) => mockSetupTelegramPushBot(...args),
 }));
 
-
 function mountCard(Component, settings) {
   const pinia = createPinia();
   setActivePinia(pinia);

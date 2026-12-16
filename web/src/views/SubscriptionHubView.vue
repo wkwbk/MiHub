@@ -24,24 +24,16 @@ const TAB_LOADERS: Partial<Record<SubscriptionHubTab, PrefetchLoader>> = {
 };
 
 const { t } = useI18n();
-const tabsWithIcons = computed(() =>
-  SUBSCRIPTION_HUB_TABS.map((tab) => ({ ...tab, icon: TAB_ICONS[tab.id] })),
-);
+const tabsWithIcons = computed(() => SUBSCRIPTION_HUB_TABS.map((tab) => ({ ...tab, icon: TAB_ICONS[tab.id] })));
 
-const {
-  activeTab,
-  setTabsWrapperRef,
-  canScrollLeft,
-  canScrollRight,
-  handleTabChange,
-  prefetchTab,
-} = useWorkspaceTabs<SubscriptionHubTab>({
-  tabs: ['users', 'profiles'],
-  defaultTab: 'users',
-  storageKey: SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY,
-  loaders: TAB_LOADERS,
-  clearSubQueryOnSwitch: true,
-});
+const { activeTab, setTabsWrapperRef, canScrollLeft, canScrollRight, handleTabChange, prefetchTab } =
+  useWorkspaceTabs<SubscriptionHubTab>({
+    tabs: ['users', 'profiles'],
+    defaultTab: 'users',
+    storageKey: SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY,
+    loaders: TAB_LOADERS,
+    clearSubQueryOnSwitch: true,
+  });
 
 let cancelTabsPrefetch: () => void = () => {};
 

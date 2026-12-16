@@ -70,18 +70,18 @@ type AnalyticsQuery struct {
 
 // AnalyticsOverview summarizes key KPIs for the selected filter/window.
 type AnalyticsOverview struct {
-	TotalVisits       int64   `json:"totalVisits"`
-	UniqueVisitors    int64   `json:"uniqueVisitors"`
-	RealtimeVisits5m  int64   `json:"realtimeVisits5m"`
-	RealtimeVisits1h  int64   `json:"realtimeVisits1h"`
-	AllowedVisits     int64   `json:"allowedVisits"`
-	BlockedVisits     int64   `json:"blockedVisits"`
-	ErrorVisits       int64   `json:"errorVisits"`
-	BlockRate         float64 `json:"blockRate"`
-	AvgDurationMs     int64   `json:"avgDurationMs"`
-	TopCountryCode    string  `json:"topCountryCode"`
-	TopCountry        string  `json:"topCountry"`
-	TopCountryVisits  int64   `json:"topCountryVisits"`
+	TotalVisits      int64   `json:"totalVisits"`
+	UniqueVisitors   int64   `json:"uniqueVisitors"`
+	RealtimeVisits5m int64   `json:"realtimeVisits5m"`
+	RealtimeVisits1h int64   `json:"realtimeVisits1h"`
+	AllowedVisits    int64   `json:"allowedVisits"`
+	BlockedVisits    int64   `json:"blockedVisits"`
+	ErrorVisits      int64   `json:"errorVisits"`
+	BlockRate        float64 `json:"blockRate"`
+	AvgDurationMs    int64   `json:"avgDurationMs"`
+	TopCountryCode   string  `json:"topCountryCode"`
+	TopCountry       string  `json:"topCountry"`
+	TopCountryVisits int64   `json:"topCountryVisits"`
 }
 
 // AnalyticsTimeseriesPoint represents one time bucket in the traffic trend chart.

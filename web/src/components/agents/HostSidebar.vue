@@ -196,10 +196,7 @@ watch([availableTags, hasUntaggedWorkers], ([tags, hasUntagged]) => {
   const next = activeTagFilters.value
     .map((tag) => allowedByLower.get(tag.toLowerCase()))
     .filter((tag): tag is string => Boolean(tag));
-  if (
-    next.length !== activeTagFilters.value.length ||
-    next.some((tag, idx) => tag !== activeTagFilters.value[idx])
-  ) {
+  if (next.length !== activeTagFilters.value.length || next.some((tag, idx) => tag !== activeTagFilters.value[idx])) {
     activeTagFilters.value = next;
   }
 });
@@ -518,9 +515,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             type="button"
             @click="hostStatusFilter = 'offline'"
           >
-            {{
-              t('agents.sidebar.filterOffline', { count: tagScopedWorkers.length - tagScopedOnlineWorkers.length })
-            }}
+            {{ t('agents.sidebar.filterOffline', { count: tagScopedWorkers.length - tagScopedOnlineWorkers.length }) }}
           </button>
         </div>
 
@@ -857,13 +852,19 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           </div>
 
           <!-- System (shown at >= 960px container width) -->
-          <div :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'" class="hidden @[960px]:block min-w-0">
+          <div
+            :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
+            class="hidden @[960px]:block min-w-0"
+          >
             <div class="text-[11px] text-fg-muted truncate">{{ t('agents.sidebar.colSystem') }}</div>
             <div :title="formatOSLabel(wk)" class="text-xs font-mono text-fg truncate">{{ formatOSLabel(wk) }}</div>
           </div>
 
           <!-- Uptime (shown at >= 700px container width) -->
-          <div :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'" class="hidden @[700px]:block min-w-0">
+          <div
+            :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
+            class="hidden @[700px]:block min-w-0"
+          >
             <div class="text-[11px] text-fg-muted truncate">{{ t('agents.sidebar.colUptime') }}</div>
             <div
               :title="wk.metrics?.uptimeSec ? formatDuration(wk.metrics.uptimeSec) : ''"
@@ -1027,17 +1028,13 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 <span class="block text-[11px] font-sans text-fg-muted truncate">{{
                   t('agents.sidebar.colUpSpeed')
                 }}</span>
-                <span class="text-fg truncate block">{{
-                  wk.online ? formatRate(wk.metrics.txBytesPerSec) : '-'
-                }}</span>
+                <span class="text-fg truncate block">{{ wk.online ? formatRate(wk.metrics.txBytesPerSec) : '-' }}</span>
               </div>
               <div class="min-w-0 space-y-1">
                 <span class="block text-[11px] font-sans text-fg-muted truncate">{{
                   t('agents.sidebar.colDownSpeed')
                 }}</span>
-                <span class="text-fg truncate block">{{
-                  wk.online ? formatRate(wk.metrics.rxBytesPerSec) : '-'
-                }}</span>
+                <span class="text-fg truncate block">{{ wk.online ? formatRate(wk.metrics.rxBytesPerSec) : '-' }}</span>
               </div>
             </div>
           </template>

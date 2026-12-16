@@ -182,9 +182,9 @@ func TestRunWithOptionsFallbackProbeMode(t *testing.T) {
 	results := RunWithOptions(context.Background(), []protocol.ProbeTarget{
 		{ID: "t1", Name: "local-tcp", URL: ln.Addr().String()},
 	}, Options{
-		CoreBin:             "non-existent-core-binary-xyz",
-		Mode:                "latency",
-		Timeout:             2 * time.Second,
+		CoreBin:      "non-existent-core-binary-xyz",
+		Mode:         "latency",
+		Timeout:      2 * time.Second,
 		AllowPrivate: true,
 	})
 
@@ -260,13 +260,13 @@ func TestRunWithOptionsDoesNotTcpFallbackUDPProtocols(t *testing.T) {
 		{ID: "hy1", Name: "HY2-Relay", URL: "hysteria2://pw@" + addr + "?sni=example.com#HY2"},
 		{ID: "wg1", Name: "WG-Relay", URL: "wireguard://priv@" + addr + "?publickey=pub#WG"},
 	}, Options{
-		CoreBin:             filepath.Join(dataDir, "missing-sing-box"),
-		XrayBin:             filepath.Join(dataDir, "missing-xray"),
-		DataDir:             dataDir,
-		Mode:                "latency",
-		Timeout:             2 * time.Second,
-		AllowPrivate: true,
-		DetectOverrides:     isolatedDetect,
+		CoreBin:         filepath.Join(dataDir, "missing-sing-box"),
+		XrayBin:         filepath.Join(dataDir, "missing-xray"),
+		DataDir:         dataDir,
+		Mode:            "latency",
+		Timeout:         2 * time.Second,
+		AllowPrivate:    true,
+		DetectOverrides: isolatedDetect,
 	})
 
 	if len(results) != 3 {
@@ -286,13 +286,13 @@ func TestRunWithOptionsDoesNotTcpFallbackUDPProtocols(t *testing.T) {
 	xrayOnlyResults := RunWithOptions(context.Background(), []protocol.ProbeTarget{
 		{ID: "tu2", Name: "TUIC-Relay", URL: "tuic://11111111-1111-1111-1111-111111111111:pw@" + addr + "?sni=example.com#TUIC"},
 	}, Options{
-		CoreBin:             filepath.Join(dataDir, "missing-sing-box"),
-		XrayBin:             fakeXray,
-		DataDir:             dataDir,
-		Mode:                "latency",
-		Timeout:             2 * time.Second,
-		AllowPrivate: true,
-		DetectOverrides:     isolatedDetect,
+		CoreBin:         filepath.Join(dataDir, "missing-sing-box"),
+		XrayBin:         fakeXray,
+		DataDir:         dataDir,
+		Mode:            "latency",
+		Timeout:         2 * time.Second,
+		AllowPrivate:    true,
+		DetectOverrides: isolatedDetect,
 	})
 	if len(xrayOnlyResults) != 1 || xrayOnlyResults[0].OK || xrayOnlyResults[0].ProbeMode != "unsupported" {
 		t.Fatalf("expected unsupported for tuic with xray-only, got %+v", xrayOnlyResults)
@@ -306,13 +306,13 @@ func TestRunWithOptionsDoesNotTcpFallbackUDPProtocols(t *testing.T) {
 	runtimeFailResults := RunWithOptions(context.Background(), []protocol.ProbeTarget{
 		{ID: "tu3", Name: "TUIC-RuntimeFail", URL: "tuic://11111111-1111-1111-1111-111111111111:pw@" + addr + "?sni=example.com#TUIC"},
 	}, Options{
-		CoreBin:             fakeSingbox,
-		XrayBin:             filepath.Join(dataDir, "missing-xray"),
-		DataDir:             dataDir,
-		Mode:                "latency",
-		Timeout:             2 * time.Second,
-		AllowPrivate: true,
-		DetectOverrides:     isolatedDetect,
+		CoreBin:         fakeSingbox,
+		XrayBin:         filepath.Join(dataDir, "missing-xray"),
+		DataDir:         dataDir,
+		Mode:            "latency",
+		Timeout:         2 * time.Second,
+		AllowPrivate:    true,
+		DetectOverrides: isolatedDetect,
 	})
 	if len(runtimeFailResults) != 1 || runtimeFailResults[0].OK {
 		t.Fatalf("expected failed probe result, got %+v", runtimeFailResults)

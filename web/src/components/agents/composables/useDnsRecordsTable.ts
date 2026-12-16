@@ -34,12 +34,7 @@ function getDnsProxyRank(rec: DnsRecord): number {
   return rec.proxied ? 2 : 1;
 }
 
-export function compareDnsRecords(
-  a: DnsRecord,
-  b: DnsRecord,
-  key: DnsSortKey,
-  dir: 'asc' | 'desc',
-): number {
+export function compareDnsRecords(a: DnsRecord, b: DnsRecord, key: DnsSortKey, dir: 'asc' | 'desc'): number {
   let cmp = 0;
   switch (key) {
     case 'name':

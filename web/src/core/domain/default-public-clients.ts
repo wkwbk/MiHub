@@ -51,9 +51,7 @@ export function normalizePublicClientsConfig(value: unknown): PublicClientsConfi
       name: String(item.name || '').trim(),
       icon: String(item.icon || '').trim(),
       description: String(item.description || '').trim(),
-      platforms: Array.isArray(item.platforms)
-        ? item.platforms.map((p) => String(p || '').trim()).filter(Boolean)
-        : [],
+      platforms: Array.isArray(item.platforms) ? item.platforms.map((p) => String(p || '').trim()).filter(Boolean) : [],
       url: String(item.url || '').trim(),
       repo: item.repo ? String(item.repo).trim() : null,
       version: typeof item.version === 'string' && item.version ? item.version : null,

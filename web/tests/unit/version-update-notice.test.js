@@ -10,7 +10,6 @@ import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import { resetOverlayStack } from '@/components/ui/overlay-stack.js';
 import { useVersionStore } from '@/stores/useVersionStore.js';
 
-
 function trackMount(component, options = {}) {
   const wrapper = mount(component, options);
   return wrapper;

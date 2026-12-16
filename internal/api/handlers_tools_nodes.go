@@ -65,9 +65,9 @@ func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 
 	policy := rt.getOutboundPolicy()
 	fetchOpts := subscription.FetchSubscriptionOptions{
-		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
-		AllowPrivate: policy.AllowPrivate,
-		Transport:           policy.Transport,
+		InsecureSkipVerify: toBoolFlag(settingsMain["skipCertVerify"]),
+		AllowPrivate:       policy.AllowPrivate,
+		Transport:          policy.Transport,
 	}
 	var res subscription.FetchSubscriptionResult
 	if existingSub != nil {
@@ -664,13 +664,13 @@ func (rt *Router) handleBatchUpdateNodes(w http.ResponseWriter, r *http.Request)
 
 	policy := rt.getOutboundPolicy()
 	fetchRes := subscription.FetchSubscriptionsConcurrent(r.Context(), rt.cache, rt.data, targets, subscription.FetchSubscriptionOptions{
-		UserAgent:           ua,
-		Concurrency:         4,
-		ForceRefresh:        true,
-		PersistRuntime:      true,
-		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
-		AllowPrivate: policy.AllowPrivate,
-		Transport:           policy.Transport,
+		UserAgent:          ua,
+		Concurrency:        4,
+		ForceRefresh:       true,
+		PersistRuntime:     true,
+		InsecureSkipVerify: toBoolFlag(settingsMain["skipCertVerify"]),
+		AllowPrivate:       policy.AllowPrivate,
+		Transport:          policy.Transport,
 	})
 
 	targetByID := indexByID(targets)
@@ -819,11 +819,11 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 
 	policy := rt.getOutboundPolicy()
 	res := subscription.ResolveSubscriptionWithCache(r.Context(), rt.cache, rt.data, sub, subscription.FetchSubscriptionOptions{
-		UserAgent:           ua,
-		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]) || toBoolFlag(body["skipCertVerify"]),
-		PersistRuntime:      subID != "",
-		AllowPrivate: policy.AllowPrivate,
-		Transport:           policy.Transport,
+		UserAgent:          ua,
+		InsecureSkipVerify: toBoolFlag(settingsMain["skipCertVerify"]) || toBoolFlag(body["skipCertVerify"]),
+		PersistRuntime:     subID != "",
+		AllowPrivate:       policy.AllowPrivate,
+		Transport:          policy.Transport,
 	})
 	if !res.Success {
 		writeJSON(w, http.StatusOK, map[string]any{

@@ -113,7 +113,7 @@ type MasterServer struct {
 	dirtyUsers              map[string]bool
 	dirtyTrafficWorkers     map[string]bool
 	dirtyNetDiagWorkers     map[string]bool
-	dirtyTables             uint32                        // protected by s.mu; bitmask of dirty DB tables
+	dirtyTables             uint32                       // protected by s.mu; bitmask of dirty DB tables
 	persistedDigests        map[string]map[string]string // protected by persistMu
 	persistedTrafficBuckets map[string]map[string]protocol.TrafficCounter
 	watcherCancel           context.CancelFunc

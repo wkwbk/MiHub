@@ -73,8 +73,7 @@ const loading = computed(() => isPending.value || isFetching.value);
 const logs = computed(() => (logsData.value || []) as AccessLogRecord[]);
 
 const normalizedStatus = (item: AccessLogRecord): string => String(item.status || 'success').toLowerCase();
-const resolveReason = (item: AccessLogRecord): string =>
-  String(item.rejectReason || '').trim();
+const resolveReason = (item: AccessLogRecord): string => String(item.rejectReason || '').trim();
 
 const statusCounts = computed(() => {
   let allowed = 0;

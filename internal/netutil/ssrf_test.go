@@ -76,7 +76,7 @@ func TestSafeFetchRedirectsAndPrivateRedirectRejection(t *testing.T) {
 	// >3 redirects rejected even when local test bypass enabled
 	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/start", nil)
 	if resp, err := SafeFetch(context.Background(), req, FetchOptions{
-		MaxRedirects:        3,
+		MaxRedirects: 3,
 		AllowPrivate: true,
 	}); err == nil {
 		resp.Body.Close()
@@ -115,7 +115,7 @@ func TestSafeFetchStrictRedirectBlockingAndCredentialStripping(t *testing.T) {
 		req, _ := http.NewRequest(http.MethodGet, "https://example.com/start", nil)
 		resp, err := SafeFetch(context.Background(), req, FetchOptions{
 			AllowPrivate: false,
-			Transport:           tr,
+			Transport:    tr,
 		})
 		if err == nil {
 			resp.Body.Close()
@@ -148,7 +148,7 @@ func TestSafeFetchStrictRedirectBlockingAndCredentialStripping(t *testing.T) {
 	req.Header.Set("X-Custom", "keep-me")
 	resp, err := SafeFetch(context.Background(), req, FetchOptions{
 		AllowPrivate: false,
-		Transport:           crossHostTr,
+		Transport:    crossHostTr,
 	})
 	if err != nil {
 		t.Fatalf("cross-host redirect failed: %v", err)
@@ -184,7 +184,7 @@ func TestSafeFetchStrictRedirectBlockingAndCredentialStripping(t *testing.T) {
 	req2.Header.Set("Cookie", "sid=xyz")
 	resp2, err := SafeFetch(context.Background(), req2, FetchOptions{
 		AllowPrivate: false,
-		Transport:           downgradeTr,
+		Transport:    downgradeTr,
 	})
 	if err != nil {
 		t.Fatalf("downgrade redirect failed: %v", err)
@@ -215,7 +215,7 @@ func TestSafeFetchStrictRedirectBlockingAndCredentialStripping(t *testing.T) {
 	req3.Header.Set("Authorization", "Bearer top-secret")
 	resp3, err := SafeFetch(context.Background(), req3, FetchOptions{
 		AllowPrivate: false,
-		Transport:           sameOriginTr,
+		Transport:    sameOriginTr,
 	})
 	if err != nil {
 		t.Fatalf("same-origin redirect failed: %v", err)
@@ -263,7 +263,7 @@ func TestSafeFetchStrictRedirectBlockingAndCredentialStripping(t *testing.T) {
 	req4, _ := http.NewRequest(http.MethodPost, "https://a.example/step1", strings.NewReader(`{"hello":"world"}`))
 	resp4, err := SafeFetch(context.Background(), req4, FetchOptions{
 		AllowPrivate: false,
-		Transport:           postRedirTr,
+		Transport:    postRedirTr,
 	})
 	if err != nil {
 		t.Fatalf("307 POST redirect failed: %v", err)
@@ -394,7 +394,7 @@ func TestSafeFetchMultiHopRedirectHeaderStripping(t *testing.T) {
 	req.Header.Set("X-Custom", "keep-me")
 	resp, err := SafeFetch(context.Background(), req, FetchOptions{
 		AllowPrivate: false,
-		Transport:           multiHopTr,
+		Transport:    multiHopTr,
 	})
 	if err != nil {
 		t.Fatalf("multi-hop cross-host redirect failed: %v", err)
@@ -450,7 +450,7 @@ func TestSafeFetchMultiHopRedirectHeaderStripping(t *testing.T) {
 	req2.Header.Set("X-MiHub-Secret", "wh-secret")
 	resp2, err := SafeFetch(context.Background(), req2, FetchOptions{
 		AllowPrivate: false,
-		Transport:           downgradeChainTr,
+		Transport:    downgradeChainTr,
 	})
 	if err != nil {
 		t.Fatalf("multi-hop downgrade redirect failed: %v", err)

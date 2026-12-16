@@ -353,10 +353,14 @@ describe('useDataStore 并发控制与 TanStack Query 双源一致性', () => {
     expect(syncedSnapshot.resources[0].name).toBe('Synced Airport 1');
 
     apiPatchMock.mockResolvedValueOnce({ success: true });
-    await saveSettingsWithQueryClient(queryClient, { siteName: 'After' }, {
-      preferencesOnly: true,
-      currentConfig: syncedSnapshot.config,
-    });
+    await saveSettingsWithQueryClient(
+      queryClient,
+      { siteName: 'After' },
+      {
+        preferencesOnly: true,
+        currentConfig: syncedSnapshot.config,
+      },
+    );
     expect(apiPatchMock).toHaveBeenLastCalledWith(
       '/api/settings',
       { siteName: 'After' },
@@ -368,9 +372,13 @@ describe('useDataStore 并发控制与 TanStack Query 双源一致性', () => {
 
     apiPatchMock.mockRejectedValueOnce(new MockAPIError('Failed settings', 500));
     await expect(
-      saveSettingsWithQueryClient(queryClient, { siteName: 'Broken' }, {
-        currentConfig: updatedCache.config,
-      }),
+      saveSettingsWithQueryClient(
+        queryClient,
+        { siteName: 'Broken' },
+        {
+          currentConfig: updatedCache.config,
+        },
+      ),
     ).rejects.toThrow('Failed settings');
     expect(queryClient.getQueryData(QUERY_KEYS.appData).config.siteName).toBe('After');
   });

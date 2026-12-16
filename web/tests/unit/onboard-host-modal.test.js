@@ -148,7 +148,13 @@ describe('OnboardHostModal', () => {
     const stubs = { ...DIALOG_STUBS, ...TABS_STUBS, Switch: SwitchStub, Button: ButtonStub, SettingHelpTip: true };
     const { wrapper } = mountWithPlugins(OnboardHostModal, {
       pinia: false,
-      props: { show: true, endpoint: 'https://panel.example.com', hasToken: true, workers: workersRef, streamStatus: 'connected' },
+      props: {
+        show: true,
+        endpoint: 'https://panel.example.com',
+        hasToken: true,
+        workers: workersRef,
+        streamStatus: 'connected',
+      },
       stubs,
     });
     await flushPromises();
@@ -157,7 +163,10 @@ describe('OnboardHostModal', () => {
     expect(wrapper.find('[data-testid="onboard-view-online-host-btn"]').exists()).toBe(false);
 
     await wrapper.setProps({
-      workers: [...workersRef, { id: 'wk-new', name: 'SG-01', publicHost: '203.0.113.88', online: true, connectionMode: 'pull' }],
+      workers: [
+        ...workersRef,
+        { id: 'wk-new', name: 'SG-01', publicHost: '203.0.113.88', online: true, connectionMode: 'pull' },
+      ],
     });
     await flushPromises();
     expect(wrapper.get('[data-testid="onboard-wait-online-bar"]').text()).toContain('SG-01');
@@ -166,7 +175,13 @@ describe('OnboardHostModal', () => {
 
     requestMock.mockResolvedValueOnce({
       success: true,
-      worker: { id: 'wk-new', name: 'SG-Updated', region: 'SG', tags: ['Default', 'Prod'], publicHost: 'sg.example.com' },
+      worker: {
+        id: 'wk-new',
+        name: 'SG-Updated',
+        region: 'SG',
+        tags: ['Default', 'Prod'],
+        publicHost: 'sg.example.com',
+      },
     });
     const { wrapper: editWrapper } = mountWithPlugins(OnboardHostModal, {
       pinia: false,

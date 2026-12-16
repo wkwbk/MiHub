@@ -5,7 +5,14 @@ import { createI18n } from '@/i18n/index.js';
 import InboundEditorModal from '@/components/agents/modals/InboundEditorModal.vue';
 import InboundTemplateModal from '@/components/agents/modals/InboundTemplateModal.vue';
 import { useInboundEditorForm } from '@/components/agents/modals/inbound-editor/useInboundEditorForm.js';
-import { ButtonStub, CheckboxStub, DIALOG_STUBS, NATIVE_SELECT_STUBS, SwitchStub, TABS_STUBS } from '../helpers/stubs.js';
+import {
+  ButtonStub,
+  CheckboxStub,
+  DIALOG_STUBS,
+  NATIVE_SELECT_STUBS,
+  SwitchStub,
+  TABS_STUBS,
+} from '../helpers/stubs.js';
 
 const requestMock = vi.hoisted(() => vi.fn());
 
@@ -180,14 +187,26 @@ describe('InboundEditorModal edit hydration guard', () => {
     };
 
     const wildOnly = mountEditor([
-      { domain: '*.example.com', dnsNames: ['*.example.com'], certFile: '/certs/wild/fullchain.pem', keyFile: '/certs/wild/privkey.pem', daysLeft: 60 },
+      {
+        domain: '*.example.com',
+        dnsNames: ['*.example.com'],
+        certFile: '/certs/wild/fullchain.pem',
+        keyFile: '/certs/wild/privkey.pem',
+        daysLeft: 60,
+      },
     ]);
     wildOnly.editor.handleTlsCertSelect('*.example.com');
     expect(wildOnly.editor.form.tlsServerName).toBe('node.example.com');
     wildOnly.wrapper.unmount();
 
     const wildPlusApex = mountEditor([
-      { domain: '*.example.com', dnsNames: ['*.example.com', 'example.com'], certFile: '/certs/wild/fullchain.pem', keyFile: '/certs/wild/privkey.pem', daysLeft: 60 },
+      {
+        domain: '*.example.com',
+        dnsNames: ['*.example.com', 'example.com'],
+        certFile: '/certs/wild/fullchain.pem',
+        keyFile: '/certs/wild/privkey.pem',
+        daysLeft: 60,
+      },
     ]);
     wildPlusApex.editor.handleTlsCertSelect('*.example.com');
     expect(wildPlusApex.editor.form.tlsServerName).toBe('example.com');
@@ -267,7 +286,15 @@ describe('InboundEditorModal edit hydration guard', () => {
       props: {
         show: true,
         editingInbound: null,
-        workers: [{ id: 'wk-1', name: 'Tokyo', publicHost: 'edge.example.com', online: true, cores: { xray: { installed: true, running: false } } }],
+        workers: [
+          {
+            id: 'wk-1',
+            name: 'Tokyo',
+            publicHost: 'edge.example.com',
+            online: true,
+            cores: { xray: { installed: true, running: false } },
+          },
+        ],
         defaultWorkerId: 'wk-1',
         inboundsCount: 0,
       },
@@ -289,7 +316,10 @@ describe('InboundEditorModal edit hydration guard', () => {
     });
     await flushPromises();
 
-    await wrapper.findAll('button').find((b) => b.text().includes('传输')).trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('传输'))
+      .trigger('click');
     await flushPromises();
 
     const secSelect = wrapper.findAll('select').find((s) => s.html().includes('value="tls"'));
@@ -303,7 +333,10 @@ describe('InboundEditorModal edit hydration guard', () => {
     await certSelect.setValue('master:*.edge.example.com');
     await flushPromises();
 
-    await wrapper.findAll('button').find((b) => b.text().includes('保存并同步')).trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('保存并同步'))
+      .trigger('click');
     await flushPromises();
 
     const postCall = requestMock.mock.calls.find(([u, o]) => u === '/api/agent/inbounds' && o?.method === 'POST');

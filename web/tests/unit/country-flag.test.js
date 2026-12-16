@@ -5,10 +5,7 @@ import { mount } from '@vue/test-utils';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import SortEditor from '@/components/operators/components/SortEditor.vue';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
-import {
-  createManualNodePanelContext,
-  MANUAL_NODE_PANEL_CTX,
-} from '@/components/nodes/ManualNodePanel/context.js';
+import { createManualNodePanelContext, MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
 import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-display.js';
 import { countryCodeToFlagEmoji } from '@/utils/country-flag.js';
 import { createI18n } from '@/i18n/index.js';

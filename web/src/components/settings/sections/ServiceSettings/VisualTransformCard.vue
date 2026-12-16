@@ -342,7 +342,9 @@ function handleCustomRuleJsonInput(event: Event) {
             v-for="(rule, index) in bt.customRules"
             :key="index"
             :class="[
-              dragOverRuleIndex === index && draggingRuleIndex !== index ? 'border-accent ring-1 ring-accent/40' : 'border-line',
+              dragOverRuleIndex === index && draggingRuleIndex !== index
+                ? 'border-accent ring-1 ring-accent/40'
+                : 'border-line',
               draggingRuleIndex === index ? 'opacity-65' : '',
             ]"
             class="rounded-md border bg-inset/40 p-3.5 sm:p-4 space-y-3 transition-colors"

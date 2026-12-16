@@ -291,7 +291,8 @@ describe('HostTelemetryBar metrics-history watcher & abort behavior', () => {
     confirmActionMock.mockResolvedValue(true);
     requestMock.mockImplementation(async (url) => {
       if (url.includes('/metrics-history')) return { success: true, samples: [] };
-      if (url.includes('/ddns/sync')) return { success: true, ddns: { enabled: true, recordName: 'home.example.com', lastSyncedIp: '203.0.113.77' } };
+      if (url.includes('/ddns/sync'))
+        return { success: true, ddns: { enabled: true, recordName: 'home.example.com', lastSyncedIp: '203.0.113.77' } };
       return { success: true, ddns: { enabled: false } };
     });
 
@@ -314,7 +315,10 @@ describe('HostTelemetryBar metrics-history watcher & abort behavior', () => {
 
     await wrapper.get('[data-testid="worker-ddns-sync-btn"]').trigger('click');
     await flushPromises();
-    expect(requestMock).toHaveBeenCalledWith('/api/agent/workers/w-1/ddns/sync', expect.objectContaining({ method: 'POST' }));
+    expect(requestMock).toHaveBeenCalledWith(
+      '/api/agent/workers/w-1/ddns/sync',
+      expect.objectContaining({ method: 'POST' }),
+    );
     expect(wrapper.emitted('ddns-synced')).toHaveLength(1);
 
     await wrapper.get('[data-testid="worker-ddns-disable-btn"]').trigger('click');

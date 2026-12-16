@@ -411,8 +411,8 @@ func TestWebUIPrecompressedGzipReadFailureDoesNotLeakHeader(t *testing.T) {
 	plainJS := "console.log('fallback-plain');\n"
 	sfs := failingGzOpenFS{
 		MapFS: fstest.MapFS{
-			"index.html":            {Data: []byte("<html><body>ok</body></html>"), ModTime: now},
-			"assets/js/app-123.js":  {Data: []byte(plainJS), ModTime: now},
+			"index.html":              {Data: []byte("<html><body>ok</body></html>"), ModTime: now},
+			"assets/js/app-123.js":    {Data: []byte(plainJS), ModTime: now},
 			"assets/js/app-123.js.gz": {Data: []byte("corrupt"), ModTime: now},
 		},
 		failName: "assets/js/app-123.js.gz",

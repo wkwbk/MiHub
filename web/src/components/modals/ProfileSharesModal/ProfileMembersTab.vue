@@ -404,7 +404,9 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
           暂无其他可关联的用户，请切换至「新建用户」创建。
         </div>
         <div v-else class="space-y-1.5">
-          <span class="block text-[11px] text-fg-muted">选择要关联至此订阅组的已有用户（将为其生成该订阅组的专属链接）</span>
+          <span class="block text-[11px] text-fg-muted"
+            >选择要关联至此订阅组的已有用户（将为其生成该订阅组的专属链接）</span
+          >
           <Select v-model="attachMemberId">
             <SelectTrigger data-testid="profile-member-attach-select" size="sm">
               <SelectValue placeholder="选择一个已有用户..." />
@@ -422,7 +424,11 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
       <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         <label class="space-y-1">
           <span class="block text-[11px] text-fg-muted">用户标识 / 邮箱 *</span>
-          <Input v-model="form.email" data-testid="profile-member-email-input" placeholder="如: alice 或 alice@example.com" />
+          <Input
+            v-model="form.email"
+            data-testid="profile-member-email-input"
+            placeholder="如: alice 或 alice@example.com"
+          />
         </label>
         <label class="space-y-1">
           <span class="block text-[11px] text-fg-muted">备注（可选）</span>
@@ -477,9 +483,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
       <Users class="h-6 w-6 text-fg-subtle" />
       <div class="space-y-1 max-w-md">
         <p class="text-sm font-medium text-fg">暂无关联用户</p>
-        <p class="text-xs text-fg-muted">
-          关联用户后，系统会为每位用户生成独立订阅链接、专属自建节点凭据与流量限额。
-        </p>
+        <p class="text-xs text-fg-muted">关联用户后，系统会为每位用户生成独立订阅链接、专属自建节点凭据与流量限额。</p>
       </div>
       <Button size="sm" type="button" variant="secondary" @click="openCreatePanel">
         <Plus class="h-3.5 w-3.5" />
@@ -499,7 +503,9 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
             <span
-              :class="item.member.online ? 'bg-emerald-500 animate-pulse' : item.member.enable ? 'bg-zinc-400' : 'bg-red-500'"
+              :class="
+                item.member.online ? 'bg-emerald-500 animate-pulse' : item.member.enable ? 'bg-zinc-400' : 'bg-red-500'
+              "
               :title="item.member.online ? '当前在线' : '离线'"
               class="h-2 w-2 rounded-full shrink-0"
             />
@@ -576,11 +582,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
             >
               <WifiOff class="h-3.5 w-3.5" />
             </button>
-            <ConfirmPopover
-              confirm-text="确认移出"
-              title="从此订阅组移出用户？"
-              @confirm="handleRemove(item)"
-            >
+            <ConfirmPopover confirm-text="确认移出" title="从此订阅组移出用户？" @confirm="handleRemove(item)">
               <template #description>
                 <div class="space-y-2">
                   <p>移出后将吊销该用户在此订阅组的专属订阅链接并回收对应自建节点权限。</p>
@@ -642,11 +644,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
             >
               <div
                 :class="
-                  quotaPercent(item) >= 95
-                    ? 'bg-red-500'
-                    : quotaPercent(item) >= 80
-                      ? 'bg-amber-500'
-                      : 'bg-emerald-500'
+                  quotaPercent(item) >= 95 ? 'bg-red-500' : quotaPercent(item) >= 80 ? 'bg-amber-500' : 'bg-emerald-500'
                 "
                 :style="{ width: `${quotaPercent(item)}%` }"
                 class="h-full rounded-full transition-all duration-300"

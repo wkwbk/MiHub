@@ -107,14 +107,20 @@ describe('TabbedSettingCard & unified card-embedded tabs', () => {
     expect(wrapper.find('[data-testid="cloud-backup-subtab-r2"] span.bg-emerald-500').exists()).toBe(true);
 
     // Since only R2 is enabled, R2 tab is active automatically on initial mount
-    expect(wrapper.find(`button[aria-label="${i18n.t('settings.remoteBackup.enable', { provider: 'Cloudflare R2' })}"]`).exists()).toBe(true);
+    expect(
+      wrapper
+        .find(`button[aria-label="${i18n.t('settings.remoteBackup.enable', { provider: 'Cloudflare R2' })}"]`)
+        .exists(),
+    ).toBe(true);
 
     // Switch to WebDAV tab and verify enable switch updates indicator dot dynamically
     await wrapper
       .find('[data-testid="cloud-backup-subtab-webdav"]')
       .trigger('mousedown', { button: 0, ctrlKey: false });
     await flushPromises();
-    const wdSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.remoteBackup.enable', { provider: 'WebDAV' })}"]`);
+    const wdSwitch = wrapper.find(
+      `button[aria-label="${i18n.t('settings.remoteBackup.enable', { provider: 'WebDAV' })}"]`,
+    );
     expect(wdSwitch.exists()).toBe(true);
     await wdSwitch.trigger('click');
     await flushPromises();

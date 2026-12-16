@@ -102,8 +102,24 @@ async function loadSelectedWorkerLogs(refresh = false): Promise<void> {
       meta.value = {
         cores: res.cores
           ? {
-              ...(res.cores.xray ? { xray: { installed: Boolean(res.cores.xray.installed), running: Boolean(res.cores.xray.running), version: res.cores.xray.version } } : {}),
-              ...(res.cores['sing-box'] ? { 'sing-box': { installed: Boolean(res.cores['sing-box'].installed), running: Boolean(res.cores['sing-box'].running), version: res.cores['sing-box'].version } } : {}),
+              ...(res.cores.xray
+                ? {
+                    xray: {
+                      installed: Boolean(res.cores.xray.installed),
+                      running: Boolean(res.cores.xray.running),
+                      version: res.cores.xray.version,
+                    },
+                  }
+                : {}),
+              ...(res.cores['sing-box']
+                ? {
+                    'sing-box': {
+                      installed: Boolean(res.cores['sing-box'].installed),
+                      running: Boolean(res.cores['sing-box'].running),
+                      version: res.cores['sing-box'].version,
+                    },
+                  }
+                : {}),
             }
           : undefined,
         lastError: res.lastError,
@@ -214,10 +230,7 @@ onMounted(async () => {
             :data-testid="`worker-logs-core-${core.key}`"
             class="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-canvas/80 dark:bg-inset px-2.5 text-xs whitespace-nowrap"
           >
-            <span
-              :class="core.running ? 'bg-emerald-500' : 'bg-fg-subtle'"
-              class="h-1.5 w-1.5 rounded-full shrink-0"
-            />
+            <span :class="core.running ? 'bg-emerald-500' : 'bg-fg-subtle'" class="h-1.5 w-1.5 rounded-full shrink-0" />
             <span class="font-medium text-fg">{{ core.name }}</span>
             <span class="font-mono text-[11px] text-fg-muted tabular-nums">{{ core.version }}</span>
             <span aria-hidden="true" class="h-3 w-px bg-line" />

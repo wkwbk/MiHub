@@ -1,15 +1,7 @@
 <script lang="ts" setup>
 import { computed, ref, shallowRef, watch } from 'vue';
 import { CalendarDate, Time, getLocalTimeZone, today } from '@internationalized/date';
-import {
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
-  Clock,
-  X,
-} from '@lucide/vue';
+import { Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Clock, X } from '@lucide/vue';
 import {
   CalendarCell,
   CalendarCellTrigger,
@@ -407,10 +399,7 @@ const handleTriggerKeydown = (event: KeyboardEvent) => {
         </CalendarRoot>
 
         <!-- Optional 24h Time Selector powered by reka-ui TimeField -->
-        <div
-          v-if="showTime"
-          class="mt-2.5 flex items-center justify-between gap-2 border-t border-line-subtle pt-2.5"
-        >
+        <div v-if="showTime" class="mt-2.5 flex items-center justify-between gap-2 border-t border-line-subtle pt-2.5">
           <span class="inline-flex items-center gap-1.5 text-xs font-medium text-fg-muted shrink-0">
             <Clock class="h-3.5 w-3.5 text-fg-subtle" />
             {{ t('datePicker.timeLabel') }}
@@ -449,7 +438,10 @@ const handleTriggerKeydown = (event: KeyboardEvent) => {
         </div>
 
         <!-- Optional Quick Presets -->
-        <div v-if="presets.length > 0" class="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line-subtle pt-2.5">
+        <div
+          v-if="presets.length > 0"
+          class="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line-subtle pt-2.5"
+        >
           <button
             v-for="(preset, idx) in presets"
             :key="idx"

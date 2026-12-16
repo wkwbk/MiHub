@@ -160,9 +160,7 @@ describe('MiHub i18n contract', () => {
     };
     collectSrc('src');
     const corpus = srcCorpus.join('\n');
-    const orphans = [...zhKeys].filter(
-      (k) => !corpus.includes(k) && !dynamicPrefixes.some((p) => k.startsWith(p)),
-    );
+    const orphans = [...zhKeys].filter((k) => !corpus.includes(k) && !dynamicPrefixes.some((p) => k.startsWith(p)));
     expect(orphans).toEqual([]);
   });
 });

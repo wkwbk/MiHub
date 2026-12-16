@@ -16,7 +16,6 @@ import { PORTAL_CUSTOM_PAGE_EDITOR_CONFIG } from '@/components/settings/sections
 import { readBootstrappedPortalData } from '@/utils/portal-bootstrap.js';
 import { setLocale } from '@/i18n/index.js';
 
-
 function buildSamplePortalData(overrides = {}) {
   return {
     version: '2.9.0',
@@ -424,7 +423,15 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
 
   it('PortalQuickImportCard expands 18 clients, enforces allowedClients, and disables actions when expired', async () => {
     const portalData = buildSamplePortalData({
-      multiSocks: { enabled: false, listen: '127.0.0.1', startPort: 42001, maxPorts: 100, hasAuth: false, totalRealNodes: 0, bindings: [] },
+      multiSocks: {
+        enabled: false,
+        listen: '127.0.0.1',
+        startPort: 42001,
+        maxPorts: 100,
+        hasAuth: false,
+        totalRealNodes: 0,
+        bindings: [],
+      },
       shareInfo: {
         isShare: true,
         burnAfterRead: false,
@@ -446,7 +453,9 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
     const wrapper = mount(PortalQuickImportCard, { props: { portalData } });
     await flushPromises();
 
-    expect(wrapper.get('[data-testid="portal-import-clash-verge"]').attributes('href')).toContain('clash://install-config');
+    expect(wrapper.get('[data-testid="portal-import-clash-verge"]').attributes('href')).toContain(
+      'clash://install-config',
+    );
     expect(wrapper.get('[data-testid="portal-import-mihomo"]').attributes('href')).toContain('mihomo://install-config');
     expect(wrapper.get('[data-testid="portal-import-shadowrocket"]').classes()).toContain('pointer-events-none');
     expect(wrapper.find('[data-testid="portal-client-policy-hint"]').exists()).toBe(true);
@@ -461,7 +470,9 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
     wrapper.unmount();
 
     const expired = mount(PortalQuickImportCard, {
-      props: { portalData: buildSamplePortalData({ isExpired: true, expireText: '2026-01-01', expireStatus: '已到期' }) },
+      props: {
+        portalData: buildSamplePortalData({ isExpired: true, expireText: '2026-01-01', expireStatus: '已到期' }),
+      },
     });
     await flushPromises();
     expect(expired.find('[data-testid="portal-expired-banner"]').exists()).toBe(true);

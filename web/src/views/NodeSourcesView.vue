@@ -24,24 +24,16 @@ const TAB_LOADERS: Partial<Record<NodeSourcesTab, PrefetchLoader>> = {
 };
 
 const { t } = useI18n();
-const tabsWithIcons = computed(() =>
-  NODE_SOURCES_TABS.map((tab) => ({ ...tab, icon: TAB_ICONS[tab.id] })),
-);
+const tabsWithIcons = computed(() => NODE_SOURCES_TABS.map((tab) => ({ ...tab, icon: TAB_ICONS[tab.id] })));
 
-const {
-  activeTab,
-  setTabsWrapperRef,
-  canScrollLeft,
-  canScrollRight,
-  handleTabChange,
-  prefetchTab,
-} = useWorkspaceTabs<NodeSourcesTab>({
-  tabs: ['airports', 'nodes'],
-  defaultTab: 'airports',
-  storageKey: NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY,
-  loaders: TAB_LOADERS,
-  clearSubQueryOnSwitch: true,
-});
+const { activeTab, setTabsWrapperRef, canScrollLeft, canScrollRight, handleTabChange, prefetchTab } =
+  useWorkspaceTabs<NodeSourcesTab>({
+    tabs: ['airports', 'nodes'],
+    defaultTab: 'airports',
+    storageKey: NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY,
+    loaders: TAB_LOADERS,
+    clearSubQueryOnSwitch: true,
+  });
 
 let cancelTabsPrefetch: () => void = () => {};
 

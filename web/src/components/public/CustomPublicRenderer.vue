@@ -4,11 +4,7 @@ import type { CustomPageConfig, HeroConfig, PublicProfileItem } from '@/core/typ
 import { useRoute } from 'vue-router';
 import { Moon, Sun } from '@lucide/vue';
 import { useThemeStore } from '@/stores/useThemeStore.js';
-import {
-  parseCustomPageSource,
-  renderCustomPageHtml,
-  sanitizeCustomPageCss,
-} from '@/utils/custom-page-source.js';
+import { parseCustomPageSource, renderCustomPageHtml, sanitizeCustomPageCss } from '@/utils/custom-page-source.js';
 import { useI18n } from '@/i18n/index.js';
 import { APP_VERSION } from '@/stores/useVersionStore.js';
 

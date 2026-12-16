@@ -16,8 +16,8 @@ const (
 	SettingsKeyPanelTLS      = "panel_tls"
 	SettingsKeyRuleTemplates = "rule_templates"
 	SettingsKeyClients       = "clients"
-	SettingsKeyPublicCores = "public_cores"
-	SettingsKeyPublicLinks = "public_links"
+	SettingsKeyPublicCores   = "public_cores"
+	SettingsKeyPublicLinks   = "public_links"
 )
 
 // SettingsRepo manages JSON blobs stored in the settings table.

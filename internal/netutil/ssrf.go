@@ -27,8 +27,8 @@ var (
 
 // DialOptions configures SSRF-safe IP resolution and TCP dialing.
 type DialOptions struct {
-	Timeout             time.Duration
-	KeepAlive           time.Duration
+	Timeout      time.Duration
+	KeepAlive    time.Duration
 	AllowPrivate bool
 	// ExtraIPCheck runs on every literal or DNS-resolved IP before dialing.
 	// Returning a non-nil error aborts resolution/dialing immediately with that error.

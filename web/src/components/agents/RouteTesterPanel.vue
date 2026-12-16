@@ -53,7 +53,11 @@ const workerInboundOptions = computed(() => {
   const opts = [{ value: '', label: t('agents.routeTester.anyInbound') }];
   for (const ib of props.inbounds) {
     if (ib.workerId === form.workerId && ib.tag?.trim()) {
-      const coreLabel = ib.core || (['hysteria2', 'tuic', 'anytls', 'naive', 'shadowtls', 'snell', 'tailscale', 'masque'].includes(ib.protocol) ? 'sing-box' : 'xray');
+      const coreLabel =
+        ib.core ||
+        (['hysteria2', 'tuic', 'anytls', 'naive', 'shadowtls', 'snell', 'tailscale', 'masque'].includes(ib.protocol)
+          ? 'sing-box'
+          : 'xray');
       opts.push({ value: ib.tag, label: `${ib.tag} [${coreLabel}] (${ib.remark})` });
     }
   }
@@ -224,7 +228,7 @@ async function runRouteTest() {
           :model-value="form.core"
           @update:model-value="
             (val) => {
-              form.core = (val === 'xray' || val === 'sing-box' ? val : 'auto');
+              form.core = val === 'xray' || val === 'sing-box' ? val : 'auto';
             }
           "
         >

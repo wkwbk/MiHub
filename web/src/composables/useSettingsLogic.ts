@@ -199,10 +199,7 @@ function stableStringify(value: unknown): string {
 }
 
 function buildSettingsSnapshot(currentSettings: AppSettingsConfig, currentDisguise: DisguiseConfig): string {
-  const {
-    disguise: _omitDisguise,
-    ...restSettings
-  } = currentSettings;
+  const { disguise: _omitDisguise, ...restSettings } = currentSettings;
   return stableStringify({
     settings: restSettings,
     disguise: {
@@ -243,9 +240,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
   });
   const savedBaselineSettings = ref<AppSettingsConfig>(clonePlain(settings.value));
   const savedDisguiseBaseline = ref<DisguiseConfig>(clonePlain(disguiseConfig.value));
-  const savedSnapshot = computed(() =>
-    buildSettingsSnapshot(savedBaselineSettings.value, savedDisguiseBaseline.value),
-  );
+  const savedSnapshot = computed(() => buildSettingsSnapshot(savedBaselineSettings.value, savedDisguiseBaseline.value));
 
   const syncStoreSnapshots = (patch: Partial<AppSettingsConfig>) => {
     if (getActivePinia()) {
@@ -349,10 +344,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
           applyLoadedSettings(incoming);
         }
       } else {
-        showToast(
-          t('settings.loadFailedWithMessage', { message: result.error || t('settings.loadFailed') }),
-          'error',
-        );
+        showToast(t('settings.loadFailedWithMessage', { message: result.error || t('settings.loadFailed') }), 'error');
         applyLoadedSettings(DEFAULT_SETTINGS as Partial<AppSettingsConfig>);
       }
     } catch {
@@ -432,9 +424,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
       const prevBasePath = getPanelBasePath();
       const dataStore = useDataStore();
       const result = (await dataStore.saveSettings(settingsToSave, { silent: true })) as SaveSettingsResponse;
-      const savedData = (
-        isRecord(result.data) ? result.data : settingsToSave
-      ) as Partial<AppSettingsConfig>;
+      const savedData = (isRecord(result.data) ? result.data : settingsToSave) as Partial<AppSettingsConfig>;
       applyLoadedSettings(savedData);
 
       const sessionStore = useSessionStore();

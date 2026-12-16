@@ -42,7 +42,6 @@ function buildInbounds(count = 120, workers = []) {
 }
 
 describe('AgentHub 列表 O(1) 查找与虚拟滚动优化', () => {
-
   beforeEach(() => {
     setActivePinia(createPinia());
   });

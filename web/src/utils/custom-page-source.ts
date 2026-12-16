@@ -32,12 +32,7 @@ export const CUSTOM_PAGE_COMPONENT_PLACEHOLDERS = [
   'theme_toggle',
 ] as const;
 
-export const PORTAL_PAGE_COMPONENT_PLACEHOLDERS = [
-  'overview',
-  'quick_import',
-  'multi_socks',
-  'theme_toggle',
-] as const;
+export const PORTAL_PAGE_COMPONENT_PLACEHOLDERS = ['overview', 'quick_import', 'multi_socks', 'theme_toggle'] as const;
 
 export function sanitizeCustomPageCss(cssText: string | null | undefined): string {
   const raw = typeof cssText === 'string' ? cssText : '';

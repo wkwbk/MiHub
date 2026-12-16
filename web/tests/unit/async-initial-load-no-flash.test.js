@@ -16,10 +16,7 @@ import PublicProfilesView from '@/views/PublicProfilesView.vue';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
 import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
 import NodeTable from '@/components/nodes/ManualNodePanel/NodeTable.vue';
-import {
-  createManualNodePanelContext,
-  MANUAL_NODE_PANEL_CTX,
-} from '@/components/nodes/ManualNodePanel/context.js';
+import { createManualNodePanelContext, MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import { mountWithPlugins as baseMountWithPlugins } from '../helpers/mount.js';
 import { TeleportStub } from '../helpers/stubs.js';
@@ -77,7 +74,6 @@ function createDeferred() {
   });
   return { promise, resolve, reject };
 }
-
 
 function mountWithPlugins(Component, options = {}) {
   return baseMountWithPlugins(Component, {
@@ -433,9 +429,7 @@ describe('Async initial load no-flash guards', () => {
         },
       });
       await flushPromises();
-      expect(wrapper.emitted('flash')).toEqual(
-        expect.arrayContaining([['probe binary missing', true]]),
-      );
+      expect(wrapper.emitted('flash')).toEqual(expect.arrayContaining([['probe binary missing', true]]));
     } finally {
       vi.useRealTimers();
     }
@@ -448,7 +442,11 @@ describe('Async initial load no-flash guards', () => {
 
     mockRequest.mockImplementation((url) => {
       if (url === '/api/agent/workers/wa/logs') {
-        return Promise.resolve({ success: true, cores: { xray: { installed: true, running: true } }, lines: ['log line A'] });
+        return Promise.resolve({
+          success: true,
+          cores: { xray: { installed: true, running: true } },
+          lines: ['log line A'],
+        });
       }
       if (url === '/api/agent/workers/wb/logs') return logsDeferredB.promise;
       return Promise.resolve({ success: true });

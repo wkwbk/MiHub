@@ -264,13 +264,13 @@ func newMockDialWorkerPeer(t *testing.T, wsPath, token string, useTLS bool) *moc
 
 		ctx := context.Background()
 		if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
-			ID:            "remote-raw-id",
-			Name:          "RemoteIgnoredName",
-			PublicHost:    "198.51.100.77",
-			OS:            "linux",
-			Arch:          "amd64",
-			Version:       "1.2.3",
-			Cores:         map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true}},
+			ID:         "remote-raw-id",
+			Name:       "RemoteIgnoredName",
+			PublicHost: "198.51.100.77",
+			OS:         "linux",
+			Arch:       "amd64",
+			Version:    "1.2.3",
+			Cores:      map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true}},
 		}); err != nil {
 			return
 		}

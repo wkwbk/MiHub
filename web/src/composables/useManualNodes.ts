@@ -21,12 +21,7 @@ import { type TcpingEntry, tcpingNodes } from '@/utils/ping.js';
 import { api, request } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
-import {
-  readPreference,
-  readRawPreference,
-  writePreference,
-  writeRawPreference,
-} from '@/utils/local-preference.js';
+import { readPreference, readRawPreference, writePreference, writeRawPreference } from '@/utils/local-preference.js';
 import {
   filterManualNodes,
   isManualNodeEntry,
@@ -113,7 +108,10 @@ function normalizeTcpingToRuntime(entry: TcpingEntry | undefined, fallbackTested
 }
 
 function isAbortError(error: unknown): boolean {
-  return (error instanceof Error && error.name === 'AbortError') || (typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError');
+  return (
+    (error instanceof Error && error.name === 'AbortError') ||
+    (typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError')
+  );
 }
 
 export function useManualNodes() {
@@ -177,8 +175,7 @@ export function useManualNodes() {
   const agentProbeSettings = ref<AgentProbeSettings>(
     readPreference<AgentProbeSettings>(
       AGENT_PROBE_SETTINGS_PREF_KEY,
-      (val) =>
-        isRecord(val) ? normalizeAgentProbeSettings(val as Partial<AgentProbeSettings>) : undefined,
+      (val) => (isRecord(val) ? normalizeAgentProbeSettings(val as Partial<AgentProbeSettings>) : undefined),
       { ...DEFAULT_AGENT_PROBE_SETTINGS },
     ),
   );

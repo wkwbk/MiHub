@@ -266,8 +266,7 @@ function addDraftRule() {
     const prev = form.rules[editIdx];
     form.rules[editIdx] = {
       ...prev,
-      remark:
-        draftRule.remark.trim() || t('agents.modals.routingProfile.defaultRuleRemark', { index: editIdx + 1 }),
+      remark: draftRule.remark.trim() || t('agents.modals.routingProfile.defaultRuleRemark', { index: editIdx + 1 }),
       inboundTag: inboundTags,
       domain: domains,
       ip: ips,
@@ -501,7 +500,9 @@ async function submitProfile() {
                         class="h-3.5 w-3.5 text-fg-muted shrink-0"
                       />
                       <CountryFlag :code="wk.region" size="xs" />
-                      <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="font-medium truncate">{{ wk.name }}</span>
+                      <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="font-medium truncate">{{
+                        wk.name
+                      }}</span>
                     </div>
                     <span
                       :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''"

@@ -295,10 +295,7 @@ function splitAntimeridianRing(rawRing: LonLat[]): LonLat[][] {
     const clipped = clipRingMaxLon(clipRingMinLon(unwrapped, left), right);
     if (clipped.length < 3) continue;
 
-    const shifted: LonLat[] = clipped.map(([lon, lat]) => [
-      Math.max(-180, Math.min(180, lon - k * 360)),
-      lat,
-    ]);
+    const shifted: LonLat[] = clipped.map(([lon, lat]) => [Math.max(-180, Math.min(180, lon - k * 360)), lat]);
     let sMin = Infinity;
     let sMax = -Infinity;
     for (const [lon] of shifted) {
@@ -377,6 +374,9 @@ export function ensureWorldMapRegistered(
     worldMapRegistered = true;
     return;
   }
-  echartsApi.registerMap('mihub-world', buildWorldGeoJson() as unknown as Parameters<typeof echartsCore.registerMap>[1]);
+  echartsApi.registerMap(
+    'mihub-world',
+    buildWorldGeoJson() as unknown as Parameters<typeof echartsCore.registerMap>[1],
+  );
   worldMapRegistered = true;
 }

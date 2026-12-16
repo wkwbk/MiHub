@@ -236,7 +236,10 @@ async function handleCreateShareShortLink(item: ProfileShareItem) {
       saveToProfile: false,
     });
     if (!res.success || !('shortUrl' in res) || !res.shortUrl) {
-      showToast(('error' in res && res.error) || ('message' in res && res.message) || t('profileShares.shortlinkFailed'), 'error');
+      showToast(
+        ('error' in res && res.error) || ('message' in res && res.message) || t('profileShares.shortlinkFailed'),
+        'error',
+      );
       return;
     }
     shareShortLinks.value = { ...shareShortLinks.value, [item.id]: res.shortUrl };
@@ -668,7 +671,9 @@ function describeShareExpiry(item: ProfileShareItem): string {
               <TabsTrigger data-testid="profile-shares-tab-temporary" value="temporary" variant="modal">
                 <Flame class="h-3.5 w-3.5 mr-1.5" />
                 <span>临时分享</span>
-                <span v-if="shares.length > 0" class="ml-1 font-mono text-[10px] opacity-80">({{ shares.length }})</span>
+                <span v-if="shares.length > 0" class="ml-1 font-mono text-[10px] opacity-80"
+                  >({{ shares.length }})</span
+                >
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -708,621 +713,629 @@ function describeShareExpiry(item: ProfileShareItem): string {
             </button>
           </div>
 
-        <!-- Create / Edit Form -->
-        <div
-          v-if="showForm"
-          class="rounded-lg border border-line-strong bg-inset/40 p-4 space-y-4"
-          data-testid="share-editor-form"
-        >
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-xs font-semibold uppercase tracking-wider text-fg">
-              {{ editingShareId ? t('profileShares.editTitle') : t('profileShares.createTitle') }}
-            </h3>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button
-                class="rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-                data-testid="share-preset-burn"
-                type="button"
-                @click="applyPreset('burn')"
-              >
-                {{ t('profileShares.presetBurn') }}
-              </button>
-              <button
-                class="rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-                data-testid="share-preset-temp3"
-                type="button"
-                @click="applyPreset('temp3')"
-              >
-                {{ t('profileShares.presetTemp3') }}
-              </button>
-              <button
-                class="rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-                data-testid="share-preset-7d-2ip"
-                type="button"
-                @click="applyPreset('week2ip')"
-              >
-                {{ t('profileShares.presetWeek2Ip') }}
-              </button>
-              <button
-                class="rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-                data-testid="share-preset-permanent"
-                type="button"
-                @click="applyPreset('permanent')"
-              >
-                {{ t('profileShares.presetPermanent') }}
-              </button>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <Label class="mb-1" for="share-remark">{{ t('profileShares.remarkLabel') }}</Label>
-              <Input
-                id="share-remark"
-                v-model="form.remark"
-                :placeholder="t('profileShares.remarkPlaceholder')"
-                class="h-8 text-xs"
-              />
-            </div>
-            <div>
-              <Label class="mb-1" for="share-display-name">{{ t('profileShares.displayNameLabel') }}</Label>
-              <Input
-                id="share-display-name"
-                v-model="form.displayName"
-                :placeholder="t('profileShares.displayNamePlaceholder')"
-                class="h-8 text-xs"
-              />
-            </div>
-            <div class="sm:col-span-2">
-              <Label class="mb-1" for="share-custom-token">{{ t('profileShares.tokenLabel') }}</Label>
-              <Input
-                id="share-custom-token"
-                v-model="form.token"
-                :placeholder="t('profileShares.tokenPlaceholder')"
-                class="h-8 text-xs font-mono"
-              />
-              <p class="mt-1 text-[11px] text-fg-subtle font-mono truncate">
-                {{ tokenPreviewUrl }}
-              </p>
-            </div>
-          </div>
-
-          <!-- Burn & Usage Limits -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-2 border-t border-line">
-            <div class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-2">
-              <div class="min-w-0">
-                <div class="text-xs font-medium text-fg">{{ t('profileShares.burnAfterReadLabel') }}</div>
-                <div class="text-[11px] text-fg-subtle truncate">{{ t('profileShares.burnAfterReadHint') }}</div>
+          <!-- Create / Edit Form -->
+          <div
+            v-if="showForm"
+            class="rounded-lg border border-line-strong bg-inset/40 p-4 space-y-4"
+            data-testid="share-editor-form"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-fg">
+                {{ editingShareId ? t('profileShares.editTitle') : t('profileShares.createTitle') }}
+              </h3>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  class="rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  data-testid="share-preset-burn"
+                  type="button"
+                  @click="applyPreset('burn')"
+                >
+                  {{ t('profileShares.presetBurn') }}
+                </button>
+                <button
+                  class="rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  data-testid="share-preset-temp3"
+                  type="button"
+                  @click="applyPreset('temp3')"
+                >
+                  {{ t('profileShares.presetTemp3') }}
+                </button>
+                <button
+                  class="rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  data-testid="share-preset-7d-2ip"
+                  type="button"
+                  @click="applyPreset('week2ip')"
+                >
+                  {{ t('profileShares.presetWeek2Ip') }}
+                </button>
+                <button
+                  class="rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  data-testid="share-preset-permanent"
+                  type="button"
+                  @click="applyPreset('permanent')"
+                >
+                  {{ t('profileShares.presetPermanent') }}
+                </button>
               </div>
-              <Switch
-                :aria-label="t('profileShares.burnAfterReadLabel')"
-                :model-value="form.burnAfterRead"
-                data-testid="share-burn-switch"
-                @update:model-value="onToggleBurnAfterRead"
-              />
-            </div>
-            <div>
-              <Label class="mb-1" for="share-max-uses">{{ t('profileShares.maxUsesLabel') }}</Label>
-              <Input
-                id="share-max-uses"
-                v-model.number="form.maxUses"
-                :disabled="form.burnAfterRead"
-                class="h-8 text-xs font-mono"
-                data-testid="share-max-uses-input"
-                min="0"
-                type="number"
-              />
-              <p class="mt-1 text-[11px] text-fg-subtle">{{ t('profileShares.maxUsesHint') }}</p>
-            </div>
-            <div>
-              <Label class="mb-1" for="share-grace-seconds">{{ t('profileShares.graceSecondsLabel') }}</Label>
-              <Input
-                id="share-grace-seconds"
-                v-model.number="form.graceSeconds"
-                class="h-8 text-xs font-mono"
-                max="600"
-                min="0"
-                type="number"
-              />
-              <p class="mt-1 text-[11px] text-fg-subtle">{{ t('profileShares.graceSecondsHint') }}</p>
-            </div>
-          </div>
-
-          <!-- Expiry Policy -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-2 border-t border-line">
-            <div>
-              <Label class="mb-1">{{ t('profileShares.expireModeLabel') }}</Label>
-              <Select
-                :model-value="form.expireMode"
-                @update:model-value="form.expireMode = String($event) as ProfileShareExpireMode"
-              >
-                <SelectTrigger data-testid="share-expire-mode-select" size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="never">{{ t('profileShares.expireModeNever') }}</SelectItem>
-                  <SelectItem value="duration">{{ t('profileShares.expireModeDuration') }}</SelectItem>
-                  <SelectItem value="after_first_use">{{ t('profileShares.expireModeAfterFirstUse') }}</SelectItem>
-                  <SelectItem value="fixed">{{ t('profileShares.expireModeFixed') }}</SelectItem>
-                </SelectContent>
-              </Select>
             </div>
 
-            <template v-if="form.expireMode === 'duration' || form.expireMode === 'after_first_use'">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <Label class="mb-1" for="share-duration-amount">{{ t('profileShares.durationAmountLabel') }}</Label>
+                <Label class="mb-1" for="share-remark">{{ t('profileShares.remarkLabel') }}</Label>
                 <Input
-                  id="share-duration-amount"
-                  v-model.number="form.durationAmount"
-                  class="h-8 text-xs font-mono"
-                  min="1"
-                  type="number"
+                  id="share-remark"
+                  v-model="form.remark"
+                  :placeholder="t('profileShares.remarkPlaceholder')"
+                  class="h-8 text-xs"
                 />
               </div>
               <div>
-                <Label class="mb-1">{{ t('profileShares.durationUnitLabel') }}</Label>
+                <Label class="mb-1" for="share-display-name">{{ t('profileShares.displayNameLabel') }}</Label>
+                <Input
+                  id="share-display-name"
+                  v-model="form.displayName"
+                  :placeholder="t('profileShares.displayNamePlaceholder')"
+                  class="h-8 text-xs"
+                />
+              </div>
+              <div class="sm:col-span-2">
+                <Label class="mb-1" for="share-custom-token">{{ t('profileShares.tokenLabel') }}</Label>
+                <Input
+                  id="share-custom-token"
+                  v-model="form.token"
+                  :placeholder="t('profileShares.tokenPlaceholder')"
+                  class="h-8 text-xs font-mono"
+                />
+                <p class="mt-1 text-[11px] text-fg-subtle font-mono truncate">
+                  {{ tokenPreviewUrl }}
+                </p>
+              </div>
+            </div>
+
+            <!-- Burn & Usage Limits -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-2 border-t border-line">
+              <div class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-medium text-fg">{{ t('profileShares.burnAfterReadLabel') }}</div>
+                  <div class="text-[11px] text-fg-subtle truncate">{{ t('profileShares.burnAfterReadHint') }}</div>
+                </div>
+                <Switch
+                  :aria-label="t('profileShares.burnAfterReadLabel')"
+                  :model-value="form.burnAfterRead"
+                  data-testid="share-burn-switch"
+                  @update:model-value="onToggleBurnAfterRead"
+                />
+              </div>
+              <div>
+                <Label class="mb-1" for="share-max-uses">{{ t('profileShares.maxUsesLabel') }}</Label>
+                <Input
+                  id="share-max-uses"
+                  v-model.number="form.maxUses"
+                  :disabled="form.burnAfterRead"
+                  class="h-8 text-xs font-mono"
+                  data-testid="share-max-uses-input"
+                  min="0"
+                  type="number"
+                />
+                <p class="mt-1 text-[11px] text-fg-subtle">{{ t('profileShares.maxUsesHint') }}</p>
+              </div>
+              <div>
+                <Label class="mb-1" for="share-grace-seconds">{{ t('profileShares.graceSecondsLabel') }}</Label>
+                <Input
+                  id="share-grace-seconds"
+                  v-model.number="form.graceSeconds"
+                  class="h-8 text-xs font-mono"
+                  max="600"
+                  min="0"
+                  type="number"
+                />
+                <p class="mt-1 text-[11px] text-fg-subtle">{{ t('profileShares.graceSecondsHint') }}</p>
+              </div>
+            </div>
+
+            <!-- Expiry Policy -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-2 border-t border-line">
+              <div>
+                <Label class="mb-1">{{ t('profileShares.expireModeLabel') }}</Label>
                 <Select
-                  :model-value="form.durationUnit"
-                  @update:model-value="form.durationUnit = String($event) as 'hours' | 'days'"
+                  :model-value="form.expireMode"
+                  @update:model-value="form.expireMode = String($event) as ProfileShareExpireMode"
                 >
-                  <SelectTrigger size="sm">
+                  <SelectTrigger data-testid="share-expire-mode-select" size="sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="hours">{{ t('profileShares.unitHours') }}</SelectItem>
-                    <SelectItem value="days">{{ t('profileShares.unitDays') }}</SelectItem>
+                    <SelectItem value="never">{{ t('profileShares.expireModeNever') }}</SelectItem>
+                    <SelectItem value="duration">{{ t('profileShares.expireModeDuration') }}</SelectItem>
+                    <SelectItem value="after_first_use">{{ t('profileShares.expireModeAfterFirstUse') }}</SelectItem>
+                    <SelectItem value="fixed">{{ t('profileShares.expireModeFixed') }}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-            </template>
 
-            <div v-else-if="form.expireMode === 'fixed'" class="sm:col-span-2">
-              <Label class="mb-1">{{ t('profileShares.fixedDateLabel') }}</Label>
-              <DatePicker
-                :model-value="form.fixedDate"
-                :placeholder="t('profileModal.expiresPlaceholder')"
-                :presets="datePresets"
-                size="sm"
-                @update:model-value="form.fixedDate = $event"
-              />
-            </div>
-          </div>
-
-          <!-- Collapsible Advanced Security & Overrides -->
-          <div class="rounded-md border border-line bg-surface overflow-hidden">
-            <button
-              :aria-expanded="showFormAdvanced"
-              class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-fg hover:bg-hover/40 transition-colors cursor-pointer"
-              type="button"
-              @click="showFormAdvanced = !showFormAdvanced"
-            >
-              <span class="inline-flex items-center gap-1.5">
-                <Shield class="h-3.5 w-3.5 text-fg-muted" />
-                {{ t('profileShares.advancedTitle') }}
-              </span>
-              <ChevronDown
-                :class="{ 'rotate-180': showFormAdvanced }"
-                class="h-3.5 w-3.5 text-fg-muted transition-transform"
-              />
-            </button>
-
-            <div v-show="showFormAdvanced" class="border-t border-line p-3 space-y-3.5">
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <template v-if="form.expireMode === 'duration' || form.expireMode === 'after_first_use'">
                 <div>
-                  <Label class="mb-1" for="share-passcode">{{ t('profileShares.passcodeLabel') }}</Label>
-                  <div class="flex items-center gap-1.5">
-                    <Input
-                      id="share-passcode"
-                      v-model="form.passcode"
-                      :placeholder="t('profileShares.passcodePlaceholder')"
-                      class="h-8 text-xs font-mono"
-                    />
-                    <Button size="sm" type="button" variant="secondary" @click="generateRandomPasscode">
-                      <KeyRound class="h-3.5 w-3.5" />
-                      <span>{{ t('profileShares.generatePasscode') }}</span>
-                    </Button>
-                  </div>
-                </div>
-
-                <div>
-                  <Label class="mb-1">{{ t('profileShares.lockedTargetLabel') }}</Label>
-                  <Select :model-value="form.lockedTarget" @update:model-value="form.lockedTarget = String($event)">
-                    <SelectTrigger size="sm">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem v-for="opt in LOCKED_TARGET_OPTIONS" :key="opt.value" :value="opt.value">
-                        {{ 'labelKey' in opt ? t(opt.labelKey) : opt.label }}
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div
-                  class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2"
-                >
-                  <div class="min-w-0">
-                    <div class="text-xs font-medium text-fg">{{ t('profileShares.hideTrafficLabel') }}</div>
-                    <div class="text-[11px] text-fg-subtle truncate">{{ t('profileShares.hideTrafficHint') }}</div>
-                  </div>
-                  <Switch
-                    :aria-label="t('profileShares.hideTrafficLabel')"
-                    :model-value="form.hideTrafficInfo"
-                    @update:model-value="form.hideTrafficInfo = Boolean($event)"
-                  />
-                </div>
-
-                <div>
-                  <Label class="mb-1">{{ t('profileShares.clientPolicyLabel') }}</Label>
-                  <Select
-                    :model-value="form.clientPolicy"
-                    @update:model-value="form.clientPolicy = String($event) as ProfileShareClientPolicy"
-                  >
-                    <SelectTrigger size="sm">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="inherit">{{ t('profileShares.clientPolicyInherit') }}</SelectItem>
-                      <SelectItem value="proxy_only">{{ t('profileShares.clientPolicyProxyOnly') }}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div>
-                  <Label class="mb-1" for="share-max-ips">{{ t('profileShares.maxUniqueIpsLabel') }}</Label>
+                  <Label class="mb-1" for="share-duration-amount">{{ t('profileShares.durationAmountLabel') }}</Label>
                   <Input
-                    id="share-max-ips"
-                    v-model.number="form.maxUniqueIps"
+                    id="share-duration-amount"
+                    v-model.number="form.durationAmount"
                     class="h-8 text-xs font-mono"
-                    min="0"
-                    type="number"
-                  />
-                </div>
-
-                <div>
-                  <Label class="mb-1" for="share-ip-window">{{ t('profileShares.ipWindowHoursLabel') }}</Label>
-                  <Input
-                    id="share-ip-window"
-                    v-model.number="form.ipWindowHours"
-                    class="h-8 text-xs font-mono"
-                    max="720"
                     min="1"
                     type="number"
                   />
                 </div>
-
-                <div class="sm:col-span-2">
-                  <Label class="mb-1">{{ t('profileShares.failActionLabel') }}</Label>
+                <div>
+                  <Label class="mb-1">{{ t('profileShares.durationUnitLabel') }}</Label>
                   <Select
-                    :model-value="form.failAction"
-                    @update:model-value="form.failAction = String($event) as ProfileShareFailAction"
+                    :model-value="form.durationUnit"
+                    @update:model-value="form.durationUnit = String($event) as 'hours' | 'days'"
                   >
                     <SelectTrigger size="sm">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="disguise">{{ t('profileShares.failActionDisguise') }}</SelectItem>
-                      <SelectItem value="notice_node">{{ t('profileShares.failActionNoticeNode') }}</SelectItem>
+                      <SelectItem value="hours">{{ t('profileShares.unitHours') }}</SelectItem>
+                      <SelectItem value="days">{{ t('profileShares.unitDays') }}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
+              </template>
 
-                <div class="sm:col-span-2">
-                  <Label class="mb-1.5">{{ t('profileShares.allowedClientsLabel') }}</Label>
-                  <div class="flex flex-wrap gap-1.5">
-                    <button
-                      v-for="clientOpt in CLIENT_FAMILY_OPTIONS"
-                      :key="clientOpt.id"
-                      :class="
-                        form.allowedClients.includes(clientOpt.id)
-                          ? 'border-accent bg-accent text-accent-fg'
-                          : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:text-fg'
-                      "
-                      class="rounded-md border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer"
-                      type="button"
-                      @click="toggleAllowedClient(clientOpt.id)"
-                    >
-                      {{ clientOpt.label }}
-                    </button>
-                  </div>
-                  <p class="mt-1 text-[11px] text-fg-subtle">{{ t('profileShares.allowedClientsHint') }}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="flex items-center justify-end gap-2 pt-2">
-            <Button size="sm" type="button" variant="secondary" @click="cancelForm">
-              {{ t('actions.cancel') }}
-            </Button>
-            <Button
-              :disabled="isMutating"
-              data-testid="share-form-submit"
-              size="sm"
-              type="button"
-              variant="primary"
-              @click="handleSaveForm"
-            >
-              {{ editingShareId ? t('actions.save') : t('profileShares.createConfirmBtn') }}
-            </Button>
-          </div>
-        </div>
-
-        <!-- Shares List -->
-        <div v-if="isLoading" class="py-8 text-center text-xs text-fg-muted">
-          {{ t('common.loading') }}
-        </div>
-        <div
-          v-else-if="shares.length === 0"
-          class="rounded-lg border border-dashed border-line px-6 py-10 text-center space-y-2"
-          data-testid="profile-shares-empty"
-        >
-          <p class="text-sm font-medium text-fg">{{ t('profileShares.emptyTitle') }}</p>
-          <p class="text-xs text-fg-muted">{{ t('profileShares.emptyDesc') }}</p>
-        </div>
-        <div v-else class="space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2">
-            <div class="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-              <span v-if="selectedIds.length > 0">{{ t('profileShares.selectedCount', { count: selectedIds.length }) }}</span>
-              <span v-else>{{ t('profileShares.totalCount', { count: shares.length }) }}</span>
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <Button
-                v-if="selectedIds.length > 0"
-                :disabled="batchBusy"
-                data-testid="shares-batch-disable-btn"
-                size="sm"
-                type="button"
-                variant="secondary"
-                @click="handleBatchDisable"
-              >
-                <span>{{ t('profileShares.batchDisableBtn') }}</span>
-              </Button>
-              <Button
-                :disabled="batchBusy"
-                data-testid="shares-clean-expired-btn"
-                size="sm"
-                type="button"
-                variant="secondary"
-                @click="handleCleanExpired"
-              >
-                <Sparkles class="h-3.5 w-3.5" />
-                <span>{{ t('profileShares.cleanExpiredBtn') }}</span>
-              </Button>
-            </div>
-          </div>
-
-          <div
-            v-for="item in shares"
-            :key="item.id"
-            :data-testid="`share-item-${item.id}`"
-            class="rounded-lg border border-line bg-surface p-3.5 space-y-2.5"
-          >
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div class="min-w-0 flex-1 space-y-1">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <Checkbox
-                    :aria-label="t('profileShares.selectShareAria')"
-                    :model-value="selectedIds.includes(item.id)"
-                    class="h-3.5 w-3.5 rounded"
-                    @update:model-value="toggleSelectShare(item.id)"
-                  />
-                  <span
-                    class="inline-flex h-5 items-center gap-1.5 rounded-md border border-line px-2 text-[11px] font-medium text-fg"
-                  >
-                    <span :class="statusDotClass(item.status)" class="h-1.5 w-1.5 rounded-full"></span>
-                    <span>{{ statusBadgeLabel(item.status) }}</span>
-                  </span>
-                  <span class="text-sm font-semibold text-fg truncate">
-                    {{ item.remark || item.displayName || item.token }}
-                  </span>
-                  <span
-                    v-if="item.burnAfterRead"
-                    class="inline-flex h-5 items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400"
-                  >
-                    <Flame class="h-3 w-3" />
-                    <span>{{ t('profileShares.burnBadge') }}</span>
-                  </span>
-                  <span
-                    v-if="item.passcode"
-                    class="inline-flex h-5 items-center gap-1 rounded-md border border-line px-1.5 text-[11px] font-mono text-fg-muted"
-                  >
-                    <Lock class="h-3 w-3" />
-                    <span>{{ item.passcode }}</span>
-                  </span>
-                  <span
-                    v-if="item.lockedTarget"
-                    class="inline-flex h-5 items-center rounded-md border border-line px-1.5 text-[11px] font-mono text-fg-muted"
-                  >
-                    {{ item.lockedTarget }}
-                  </span>
-                  <span
-                    v-if="item.hideTrafficInfo"
-                    class="inline-flex h-5 items-center rounded-md border border-line px-1.5 text-[11px] text-fg-muted"
-                  >
-                    {{ t('profileShares.hideTrafficBadge') }}
-                  </span>
-                </div>
-                <div class="text-xs font-mono text-fg-muted truncate select-all">
-                  {{ buildShareBaseUrl(item) }}
-                </div>
-              </div>
-
-              <div class="flex items-center gap-1.5 shrink-0">
-                <Switch
-                  :aria-label="t('profiles.enable')"
-                  :model-value="item.enabled"
-                  @update:model-value="handleToggleShareEnabled(item, Boolean($event))"
+              <div v-else-if="form.expireMode === 'fixed'" class="sm:col-span-2">
+                <Label class="mb-1">{{ t('profileShares.fixedDateLabel') }}</Label>
+                <DatePicker
+                  :model-value="form.fixedDate"
+                  :placeholder="t('profileModal.expiresPlaceholder')"
+                  :presets="datePresets"
+                  size="sm"
+                  @update:model-value="form.fixedDate = $event"
                 />
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-fg-muted font-mono">
-              <span>
-                {{ t('profileShares.usageCounter') }}: {{ item.usedCount }} /
-                {{ item.burnAfterRead ? 1 : item.maxUses > 0 ? item.maxUses : '∞' }}
-              </span>
-              <span v-if="item.maxUniqueIps > 0">
-                {{ t('profileShares.ipCounter') }}: {{ item.activeIpCount }} / {{ item.maxUniqueIps }} ({{
-                  item.ipWindowHours
-                }}h)
-              </span>
-              <span>{{ t('profileShares.expiryLabel') }}: {{ describeShareExpiry(item) }}</span>
-              <span v-if="item.lastUsedAt">
-                {{ t('profileShares.lastUsedLabel') }}: {{ item.lastUsedIp || '-' }} ·
-                {{ formatDateTime(item.lastUsedAt) }}
-              </span>
+            <!-- Collapsible Advanced Security & Overrides -->
+            <div class="rounded-md border border-line bg-surface overflow-hidden">
+              <button
+                :aria-expanded="showFormAdvanced"
+                class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-fg hover:bg-hover/40 transition-colors cursor-pointer"
+                type="button"
+                @click="showFormAdvanced = !showFormAdvanced"
+              >
+                <span class="inline-flex items-center gap-1.5">
+                  <Shield class="h-3.5 w-3.5 text-fg-muted" />
+                  {{ t('profileShares.advancedTitle') }}
+                </span>
+                <ChevronDown
+                  :class="{ 'rotate-180': showFormAdvanced }"
+                  class="h-3.5 w-3.5 text-fg-muted transition-transform"
+                />
+              </button>
+
+              <div v-show="showFormAdvanced" class="border-t border-line p-3 space-y-3.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <Label class="mb-1" for="share-passcode">{{ t('profileShares.passcodeLabel') }}</Label>
+                    <div class="flex items-center gap-1.5">
+                      <Input
+                        id="share-passcode"
+                        v-model="form.passcode"
+                        :placeholder="t('profileShares.passcodePlaceholder')"
+                        class="h-8 text-xs font-mono"
+                      />
+                      <Button size="sm" type="button" variant="secondary" @click="generateRandomPasscode">
+                        <KeyRound class="h-3.5 w-3.5" />
+                        <span>{{ t('profileShares.generatePasscode') }}</span>
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <Label class="mb-1">{{ t('profileShares.lockedTargetLabel') }}</Label>
+                    <Select :model-value="form.lockedTarget" @update:model-value="form.lockedTarget = String($event)">
+                      <SelectTrigger size="sm">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem v-for="opt in LOCKED_TARGET_OPTIONS" :key="opt.value" :value="opt.value">
+                          {{ 'labelKey' in opt ? t(opt.labelKey) : opt.label }}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div
+                    class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2"
+                  >
+                    <div class="min-w-0">
+                      <div class="text-xs font-medium text-fg">{{ t('profileShares.hideTrafficLabel') }}</div>
+                      <div class="text-[11px] text-fg-subtle truncate">{{ t('profileShares.hideTrafficHint') }}</div>
+                    </div>
+                    <Switch
+                      :aria-label="t('profileShares.hideTrafficLabel')"
+                      :model-value="form.hideTrafficInfo"
+                      @update:model-value="form.hideTrafficInfo = Boolean($event)"
+                    />
+                  </div>
+
+                  <div>
+                    <Label class="mb-1">{{ t('profileShares.clientPolicyLabel') }}</Label>
+                    <Select
+                      :model-value="form.clientPolicy"
+                      @update:model-value="form.clientPolicy = String($event) as ProfileShareClientPolicy"
+                    >
+                      <SelectTrigger size="sm">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="inherit">{{ t('profileShares.clientPolicyInherit') }}</SelectItem>
+                        <SelectItem value="proxy_only">{{ t('profileShares.clientPolicyProxyOnly') }}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div>
+                    <Label class="mb-1" for="share-max-ips">{{ t('profileShares.maxUniqueIpsLabel') }}</Label>
+                    <Input
+                      id="share-max-ips"
+                      v-model.number="form.maxUniqueIps"
+                      class="h-8 text-xs font-mono"
+                      min="0"
+                      type="number"
+                    />
+                  </div>
+
+                  <div>
+                    <Label class="mb-1" for="share-ip-window">{{ t('profileShares.ipWindowHoursLabel') }}</Label>
+                    <Input
+                      id="share-ip-window"
+                      v-model.number="form.ipWindowHours"
+                      class="h-8 text-xs font-mono"
+                      max="720"
+                      min="1"
+                      type="number"
+                    />
+                  </div>
+
+                  <div class="sm:col-span-2">
+                    <Label class="mb-1">{{ t('profileShares.failActionLabel') }}</Label>
+                    <Select
+                      :model-value="form.failAction"
+                      @update:model-value="form.failAction = String($event) as ProfileShareFailAction"
+                    >
+                      <SelectTrigger size="sm">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="disguise">{{ t('profileShares.failActionDisguise') }}</SelectItem>
+                        <SelectItem value="notice_node">{{ t('profileShares.failActionNoticeNode') }}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div class="sm:col-span-2">
+                    <Label class="mb-1.5">{{ t('profileShares.allowedClientsLabel') }}</Label>
+                    <div class="flex flex-wrap gap-1.5">
+                      <button
+                        v-for="clientOpt in CLIENT_FAMILY_OPTIONS"
+                        :key="clientOpt.id"
+                        :class="
+                          form.allowedClients.includes(clientOpt.id)
+                            ? 'border-accent bg-accent text-accent-fg'
+                            : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:text-fg'
+                        "
+                        class="rounded-md border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+                        type="button"
+                        @click="toggleAllowedClient(clientOpt.id)"
+                      >
+                        {{ clientOpt.label }}
+                      </button>
+                    </div>
+                    <p class="mt-1 text-[11px] text-fg-subtle">{{ t('profileShares.allowedClientsHint') }}</p>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line">
+            <div class="flex items-center justify-end gap-2 pt-2">
+              <Button size="sm" type="button" variant="secondary" @click="cancelForm">
+                {{ t('actions.cancel') }}
+              </Button>
+              <Button
+                :disabled="isMutating"
+                data-testid="share-form-submit"
+                size="sm"
+                type="button"
+                variant="primary"
+                @click="handleSaveForm"
+              >
+                {{ editingShareId ? t('actions.save') : t('profileShares.createConfirmBtn') }}
+              </Button>
+            </div>
+          </div>
+
+          <!-- Shares List -->
+          <div v-if="isLoading" class="py-8 text-center text-xs text-fg-muted">
+            {{ t('common.loading') }}
+          </div>
+          <div
+            v-else-if="shares.length === 0"
+            class="rounded-lg border border-dashed border-line px-6 py-10 text-center space-y-2"
+            data-testid="profile-shares-empty"
+          >
+            <p class="text-sm font-medium text-fg">{{ t('profileShares.emptyTitle') }}</p>
+            <p class="text-xs text-fg-muted">{{ t('profileShares.emptyDesc') }}</p>
+          </div>
+          <div v-else class="space-y-3">
+            <div
+              class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2"
+            >
+              <div class="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+                <span v-if="selectedIds.length > 0">{{
+                  t('profileShares.selectedCount', { count: selectedIds.length })
+                }}</span>
+                <span v-else>{{ t('profileShares.totalCount', { count: shares.length }) }}</span>
+              </div>
               <div class="flex flex-wrap items-center gap-1.5">
-                <Button size="sm" type="button" variant="secondary" @click="handleCopyShareUrl(item)">
-                  <Copy class="h-3.5 w-3.5" />
-                  <span>{{ t('profileShares.copyLinkBtn') }}</span>
-                </Button>
                 <Button
-                  v-if="item.passcode"
+                  v-if="selectedIds.length > 0"
+                  :disabled="batchBusy"
+                  data-testid="shares-batch-disable-btn"
                   size="sm"
                   type="button"
                   variant="secondary"
-                  @click="handleCopyShareWithPasscode(item)"
+                  @click="handleBatchDisable"
                 >
-                  <KeyRound class="h-3.5 w-3.5" />
-                  <span>{{ t('profileShares.copyWithKeyBtn') }}</span>
-                </Button>
-                <Button size="sm" type="button" variant="secondary" @click="handleOpenQr(item)">
-                  <QrCode class="h-3.5 w-3.5" />
-                  <span>{{ t('actions.showQrCode') }}</span>
+                  <span>{{ t('profileShares.batchDisableBtn') }}</span>
                 </Button>
                 <Button
-                  :disabled="shortlinkLoadingId === item.id"
-                  data-testid="share-shortlink-btn"
+                  :disabled="batchBusy"
+                  data-testid="shares-clean-expired-btn"
                   size="sm"
                   type="button"
                   variant="secondary"
-                  @click="handleCreateShareShortLink(item)"
+                  @click="handleCleanExpired"
                 >
-                  <Link2 class="h-3.5 w-3.5" />
-                  <span>{{ shareShortLinks[item.id] ? t('profileShares.shortlinkReadyBtn') : t('profileShares.shortlinkBtn') }}</span>
-                </Button>
-                <Button
-                  data-testid="share-ips-toggle-btn"
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                  @click="toggleShareIPsPanel(item)"
-                >
-                  <Network class="h-3.5 w-3.5" />
-                  <span>{{ t('profileShares.ipsBtn', { count: item.activeIpCount || 0 }) }}</span>
+                  <Sparkles class="h-3.5 w-3.5" />
+                  <span>{{ t('profileShares.cleanExpiredBtn') }}</span>
                 </Button>
               </div>
-
-              <div class="flex items-center gap-1">
-                <ConfirmPopover
-                  :confirm-text="t('profileShares.resetUsageConfirmBtn')"
-                  :description="t('profileShares.resetUsageConfirmDesc')"
-                  :title="t('profileShares.resetUsageConfirmTitle')"
-                  variant="primary"
-                  @confirm="handleResetUsage(item)"
-                >
-                  <template #trigger="{ toggle }">
-                    <button
-                      :title="t('profileShares.resetUsageBtn')"
-                      class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-                      type="button"
-                      @click.stop="toggle"
-                    >
-                      <RotateCcw class="h-3.5 w-3.5" />
-                    </button>
-                  </template>
-                </ConfirmPopover>
-
-                <ConfirmPopover
-                  :confirm-text="t('profileShares.rotateTokenConfirmBtn')"
-                  :description="t('profileShares.rotateTokenConfirmDesc')"
-                  :title="t('profileShares.rotateTokenConfirmTitle')"
-                  @confirm="handleRotateToken(item)"
-                >
-                  <template #trigger="{ toggle }">
-                    <button
-                      :title="t('profileShares.rotateTokenBtn')"
-                      class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-                      type="button"
-                      @click.stop="toggle"
-                    >
-                      <RefreshCw class="h-3.5 w-3.5" />
-                    </button>
-                  </template>
-                </ConfirmPopover>
-
-                <button
-                  :title="t('actions.edit')"
-                  class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-                  type="button"
-                  @click="openEditForm(item)"
-                >
-                  <Pencil class="h-3.5 w-3.5" />
-                </button>
-
-                <ConfirmPopover
-                  :confirm-text="t('actions.delete')"
-                  :description="t('profileShares.deleteConfirmDesc')"
-                  :title="t('profileShares.deleteConfirmTitle')"
-                  @confirm="handleDeleteShare(item)"
-                >
-                  <template #trigger="{ toggle }">
-                    <button
-                      :title="t('actions.delete')"
-                      class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
-                      type="button"
-                      @click.stop="toggle"
-                    >
-                      <Trash2 class="h-3.5 w-3.5" />
-                    </button>
-                  </template>
-                </ConfirmPopover>
-              </div>
-            </div>
-
-            <div v-if="shareShortLinks[item.id]" class="text-[11px] font-mono text-sky-400 truncate">
-              Sink: {{ shareShortLinks[item.id] }}
             </div>
 
             <div
-              v-if="expandedIPShareId === item.id"
-              class="rounded-md border border-line bg-inset/50 p-2.5 space-y-1.5"
-              data-testid="share-ips-panel"
+              v-for="item in shares"
+              :key="item.id"
+              :data-testid="`share-item-${item.id}`"
+              class="rounded-lg border border-line bg-surface p-3.5 space-y-2.5"
             >
-              <div v-if="loadingIPShareId === item.id" class="text-[11px] text-fg-muted">
-                {{ t('common.loading') }}
-              </div>
-              <div v-else-if="(shareIPsMap[item.id] || []).length === 0" class="text-[11px] text-fg-muted">
-                {{ t('profileShares.ipsEmpty') }}
-              </div>
-              <div
-                v-for="ipRow in shareIPsMap[item.id] || []"
-                v-else
-                :key="ipRow.ipKey"
-                class="flex items-center justify-between gap-2 text-[11px] font-mono"
-              >
-                <div class="min-w-0 truncate text-fg">
-                  {{ ipRow.ipKey }}
-                  <span class="text-fg-muted ml-2">{{ t('profileShares.ipHitCount', { count: ipRow.hitCount }) }}</span>
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <Checkbox
+                      :aria-label="t('profileShares.selectShareAria')"
+                      :model-value="selectedIds.includes(item.id)"
+                      class="h-3.5 w-3.5 rounded"
+                      @update:model-value="toggleSelectShare(item.id)"
+                    />
+                    <span
+                      class="inline-flex h-5 items-center gap-1.5 rounded-md border border-line px-2 text-[11px] font-medium text-fg"
+                    >
+                      <span :class="statusDotClass(item.status)" class="h-1.5 w-1.5 rounded-full"></span>
+                      <span>{{ statusBadgeLabel(item.status) }}</span>
+                    </span>
+                    <span class="text-sm font-semibold text-fg truncate">
+                      {{ item.remark || item.displayName || item.token }}
+                    </span>
+                    <span
+                      v-if="item.burnAfterRead"
+                      class="inline-flex h-5 items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400"
+                    >
+                      <Flame class="h-3 w-3" />
+                      <span>{{ t('profileShares.burnBadge') }}</span>
+                    </span>
+                    <span
+                      v-if="item.passcode"
+                      class="inline-flex h-5 items-center gap-1 rounded-md border border-line px-1.5 text-[11px] font-mono text-fg-muted"
+                    >
+                      <Lock class="h-3 w-3" />
+                      <span>{{ item.passcode }}</span>
+                    </span>
+                    <span
+                      v-if="item.lockedTarget"
+                      class="inline-flex h-5 items-center rounded-md border border-line px-1.5 text-[11px] font-mono text-fg-muted"
+                    >
+                      {{ item.lockedTarget }}
+                    </span>
+                    <span
+                      v-if="item.hideTrafficInfo"
+                      class="inline-flex h-5 items-center rounded-md border border-line px-1.5 text-[11px] text-fg-muted"
+                    >
+                      {{ t('profileShares.hideTrafficBadge') }}
+                    </span>
+                  </div>
+                  <div class="text-xs font-mono text-fg-muted truncate select-all">
+                    {{ buildShareBaseUrl(item) }}
+                  </div>
                 </div>
-                <button
-                  :disabled="kickingIPKey === `${item.id}:${ipRow.ipKey}`"
-                  class="inline-flex h-6 px-2 items-center gap-1 rounded border border-red-500/30 bg-red-500/10 text-[10px] font-medium text-red-400 hover:bg-red-500/20 transition-colors cursor-pointer"
-                  data-testid="share-ip-kick-btn"
-                  type="button"
-                  @click="handleKickShareIP(item, ipRow.ipKey)"
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <Switch
+                    :aria-label="t('profiles.enable')"
+                    :model-value="item.enabled"
+                    @update:model-value="handleToggleShareEnabled(item, Boolean($event))"
+                  />
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-fg-muted font-mono">
+                <span>
+                  {{ t('profileShares.usageCounter') }}: {{ item.usedCount }} /
+                  {{ item.burnAfterRead ? 1 : item.maxUses > 0 ? item.maxUses : '∞' }}
+                </span>
+                <span v-if="item.maxUniqueIps > 0">
+                  {{ t('profileShares.ipCounter') }}: {{ item.activeIpCount }} / {{ item.maxUniqueIps }} ({{
+                    item.ipWindowHours
+                  }}h)
+                </span>
+                <span>{{ t('profileShares.expiryLabel') }}: {{ describeShareExpiry(item) }}</span>
+                <span v-if="item.lastUsedAt">
+                  {{ t('profileShares.lastUsedLabel') }}: {{ item.lastUsedIp || '-' }} ·
+                  {{ formatDateTime(item.lastUsedAt) }}
+                </span>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <Button size="sm" type="button" variant="secondary" @click="handleCopyShareUrl(item)">
+                    <Copy class="h-3.5 w-3.5" />
+                    <span>{{ t('profileShares.copyLinkBtn') }}</span>
+                  </Button>
+                  <Button
+                    v-if="item.passcode"
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                    @click="handleCopyShareWithPasscode(item)"
+                  >
+                    <KeyRound class="h-3.5 w-3.5" />
+                    <span>{{ t('profileShares.copyWithKeyBtn') }}</span>
+                  </Button>
+                  <Button size="sm" type="button" variant="secondary" @click="handleOpenQr(item)">
+                    <QrCode class="h-3.5 w-3.5" />
+                    <span>{{ t('actions.showQrCode') }}</span>
+                  </Button>
+                  <Button
+                    :disabled="shortlinkLoadingId === item.id"
+                    data-testid="share-shortlink-btn"
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                    @click="handleCreateShareShortLink(item)"
+                  >
+                    <Link2 class="h-3.5 w-3.5" />
+                    <span>{{
+                      shareShortLinks[item.id] ? t('profileShares.shortlinkReadyBtn') : t('profileShares.shortlinkBtn')
+                    }}</span>
+                  </Button>
+                  <Button
+                    data-testid="share-ips-toggle-btn"
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                    @click="toggleShareIPsPanel(item)"
+                  >
+                    <Network class="h-3.5 w-3.5" />
+                    <span>{{ t('profileShares.ipsBtn', { count: item.activeIpCount || 0 }) }}</span>
+                  </Button>
+                </div>
+
+                <div class="flex items-center gap-1">
+                  <ConfirmPopover
+                    :confirm-text="t('profileShares.resetUsageConfirmBtn')"
+                    :description="t('profileShares.resetUsageConfirmDesc')"
+                    :title="t('profileShares.resetUsageConfirmTitle')"
+                    variant="primary"
+                    @confirm="handleResetUsage(item)"
+                  >
+                    <template #trigger="{ toggle }">
+                      <button
+                        :title="t('profileShares.resetUsageBtn')"
+                        class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                        type="button"
+                        @click.stop="toggle"
+                      >
+                        <RotateCcw class="h-3.5 w-3.5" />
+                      </button>
+                    </template>
+                  </ConfirmPopover>
+
+                  <ConfirmPopover
+                    :confirm-text="t('profileShares.rotateTokenConfirmBtn')"
+                    :description="t('profileShares.rotateTokenConfirmDesc')"
+                    :title="t('profileShares.rotateTokenConfirmTitle')"
+                    @confirm="handleRotateToken(item)"
+                  >
+                    <template #trigger="{ toggle }">
+                      <button
+                        :title="t('profileShares.rotateTokenBtn')"
+                        class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                        type="button"
+                        @click.stop="toggle"
+                      >
+                        <RefreshCw class="h-3.5 w-3.5" />
+                      </button>
+                    </template>
+                  </ConfirmPopover>
+
+                  <button
+                    :title="t('actions.edit')"
+                    class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                    type="button"
+                    @click="openEditForm(item)"
+                  >
+                    <Pencil class="h-3.5 w-3.5" />
+                  </button>
+
+                  <ConfirmPopover
+                    :confirm-text="t('actions.delete')"
+                    :description="t('profileShares.deleteConfirmDesc')"
+                    :title="t('profileShares.deleteConfirmTitle')"
+                    @confirm="handleDeleteShare(item)"
+                  >
+                    <template #trigger="{ toggle }">
+                      <button
+                        :title="t('actions.delete')"
+                        class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
+                        type="button"
+                        @click.stop="toggle"
+                      >
+                        <Trash2 class="h-3.5 w-3.5" />
+                      </button>
+                    </template>
+                  </ConfirmPopover>
+                </div>
+              </div>
+
+              <div v-if="shareShortLinks[item.id]" class="text-[11px] font-mono text-sky-400 truncate">
+                Sink: {{ shareShortLinks[item.id] }}
+              </div>
+
+              <div
+                v-if="expandedIPShareId === item.id"
+                class="rounded-md border border-line bg-inset/50 p-2.5 space-y-1.5"
+                data-testid="share-ips-panel"
+              >
+                <div v-if="loadingIPShareId === item.id" class="text-[11px] text-fg-muted">
+                  {{ t('common.loading') }}
+                </div>
+                <div v-else-if="(shareIPsMap[item.id] || []).length === 0" class="text-[11px] text-fg-muted">
+                  {{ t('profileShares.ipsEmpty') }}
+                </div>
+                <div
+                  v-for="ipRow in shareIPsMap[item.id] || []"
+                  v-else
+                  :key="ipRow.ipKey"
+                  class="flex items-center justify-between gap-2 text-[11px] font-mono"
                 >
-                  <UserX class="h-3 w-3" />
-                  <span>{{ t('profileShares.kickIpBtn') }}</span>
-                </button>
+                  <div class="min-w-0 truncate text-fg">
+                    {{ ipRow.ipKey }}
+                    <span class="text-fg-muted ml-2">{{
+                      t('profileShares.ipHitCount', { count: ipRow.hitCount })
+                    }}</span>
+                  </div>
+                  <button
+                    :disabled="kickingIPKey === `${item.id}:${ipRow.ipKey}`"
+                    class="inline-flex h-6 px-2 items-center gap-1 rounded border border-red-500/30 bg-red-500/10 text-[10px] font-medium text-red-400 hover:bg-red-500/20 transition-colors cursor-pointer"
+                    data-testid="share-ip-kick-btn"
+                    type="button"
+                    @click="handleKickShareIP(item, ipRow.ipKey)"
+                  >
+                    <UserX class="h-3 w-3" />
+                    <span>{{ t('profileShares.kickIpBtn') }}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
         </template>
       </div>
     </DialogContent>

@@ -367,7 +367,8 @@ describe('ProfileSharesModal', () => {
         ConfirmPopover: {
           props: ['title', 'confirmText'],
           emits: ['confirm'],
-          template: '<div><slot name="description" /><button type="button" data-testid="remove-confirm-btn" @click="$emit(\'confirm\')" /></div>',
+          template:
+            '<div><slot name="description" /><button type="button" data-testid="remove-confirm-btn" @click="$emit(\'confirm\')" /></div>',
         },
       },
     });
@@ -415,8 +416,12 @@ describe('ProfileSharesModal', () => {
     await flushPromises();
 
     expect(document.body.querySelector('[data-testid="profile-members-tab"]')).not.toBeNull();
-    expect(document.body.querySelector('[data-testid="profile-shares-tab-members"]')?.textContent).toContain('关联用户');
-    expect(document.body.querySelector('[data-testid="profile-shares-tab-temporary"]')?.textContent).toContain('临时分享');
+    expect(document.body.querySelector('[data-testid="profile-shares-tab-members"]')?.textContent).toContain(
+      '关联用户',
+    );
+    expect(document.body.querySelector('[data-testid="profile-shares-tab-temporary"]')?.textContent).toContain(
+      '临时分享',
+    );
 
     const tempTabBtn = document.body.querySelector('[data-testid="profile-shares-tab-temporary"]');
     tempTabBtn?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
@@ -426,7 +431,9 @@ describe('ProfileSharesModal', () => {
     const warning = document.body.querySelector('[data-testid="temporary-share-self-hosted-warning"]');
     expect(warning?.textContent).toContain('如需包含自建节点，请通过「关联用户」复制用户专属链接');
 
-    document.body.querySelector('[data-testid="temporary-share-switch-to-members-btn"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    document.body
+      .querySelector('[data-testid="temporary-share-switch-to-members-btn"]')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await flushPromises();
     expect(document.body.querySelector('[data-testid="profile-members-tab"]')).not.toBeNull();
   });

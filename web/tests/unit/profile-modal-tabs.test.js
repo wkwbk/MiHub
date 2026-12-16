@@ -59,7 +59,14 @@ describe('ProfileModal 4-tab editor', () => {
     mockPreviewSelfHostedSource.mockResolvedValue({
       matchedWorkers: [],
       matchedInbounds: [],
-      summary: { totalWorkers: 1, onlineWorkers: 1, offlineWorkers: 0, totalInbounds: 1, skippedOfflineInbounds: 0, estimatedNodeCount: 1 },
+      summary: {
+        totalWorkers: 1,
+        onlineWorkers: 1,
+        offlineWorkers: 0,
+        totalInbounds: 1,
+        skippedOfflineInbounds: 0,
+        estimatedNodeCount: 1,
+      },
     });
   });
 
@@ -322,7 +329,10 @@ describe('ProfileModal 4-tab editor', () => {
 
     await wrapper.get('[data-testid="self-hosted-advanced-toggle"]').trigger('click');
     await flushPromises();
-    await wrapper.findAll('button').find((btn) => btn.text().trim().toLowerCase() === 'vless').trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().trim().toLowerCase() === 'vless')
+      .trigger('click');
     await flushPromises();
     expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('规则筛选 · 命中 1 入站');
   });
@@ -426,7 +436,16 @@ describe('ProfileCard switches', () => {
 
   it('keeps personal minimalist layout when memberCount=0 and shows member + self-hosted badges when active', () => {
     const pinia = createPinia();
-    const base = { enabled: true, isPublic: false, downloadCount: 3, subscriptions: ['s1'], manualNodes: ['n1'], subProfiles: [], selfHostedSource: { enabled: true, mode: 'all' }, selfHostedNodeCount: 4 };
+    const base = {
+      enabled: true,
+      isPublic: false,
+      downloadCount: 3,
+      subscriptions: ['s1'],
+      manualNodes: ['n1'],
+      subProfiles: [],
+      selfHostedSource: { enabled: true, mode: 'all' },
+      selfHostedNodeCount: 4,
+    };
     const personal = mount(ProfileCard, {
       props: { profile: { ...base, id: 'p-personal', name: '自用订阅', memberCount: 0 } },
       global: { plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })] },

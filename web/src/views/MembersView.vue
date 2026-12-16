@@ -610,11 +610,7 @@ onUnmounted(() => {
           <div class="flex flex-wrap items-center gap-2 min-w-0">
             <span
               :class="
-                item.member.online
-                  ? 'bg-emerald-500 animate-pulse'
-                  : item.member.enable
-                    ? 'bg-zinc-400'
-                    : 'bg-red-500'
+                item.member.online ? 'bg-emerald-500 animate-pulse' : item.member.enable ? 'bg-zinc-400' : 'bg-red-500'
               "
               class="h-2 w-2 rounded-full shrink-0"
             />
@@ -725,8 +721,8 @@ onUnmounted(() => {
           <div class="md:col-span-2 space-y-1.5">
             <div class="flex items-center justify-between gap-2 font-mono text-xs tabular-nums">
               <span>
-                ↑ {{ formatBytes(item.member.up || 0) }} · ↓ {{ formatBytes(item.member.down || 0) }}
-                （合计 <span class="font-medium text-fg">{{ formatBytes(usedBytes(item)) }}</span>
+                ↑ {{ formatBytes(item.member.up || 0) }} · ↓ {{ formatBytes(item.member.down || 0) }} （合计
+                <span class="font-medium text-fg">{{ formatBytes(usedBytes(item)) }}</span>
                 <template v-if="item.member.totalGB > 0"> / {{ formatBytes(item.member.totalGB) }}</template>
                 <template v-else> / 不限</template>）
               </span>
@@ -754,11 +750,7 @@ onUnmounted(() => {
             >
               <div
                 :class="
-                  quotaPercent(item) >= 95
-                    ? 'bg-red-500'
-                    : quotaPercent(item) >= 80
-                      ? 'bg-amber-500'
-                      : 'bg-emerald-500'
+                  quotaPercent(item) >= 95 ? 'bg-red-500' : quotaPercent(item) >= 80 ? 'bg-amber-500' : 'bg-emerald-500'
                 "
                 :style="{ width: `${quotaPercent(item)}%` }"
                 class="h-full rounded-full transition-all duration-300"
@@ -959,7 +951,11 @@ onUnmounted(() => {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label class="space-y-1">
               <span class="block text-fg-muted">用户标识 / 邮箱 *</span>
-              <Input v-model="memberForm.email" data-testid="member-dialog-email-input" placeholder="如: bob 或 bob@example.com" />
+              <Input
+                v-model="memberForm.email"
+                data-testid="member-dialog-email-input"
+                placeholder="如: bob 或 bob@example.com"
+              />
             </label>
             <label class="space-y-1">
               <span class="block text-fg-muted">备注</span>

@@ -91,10 +91,42 @@ describe('SelfHostedSourceSelector', () => {
           { id: 'wk-2', name: 'SG-Offline', online: false, inboundCount: 1, skippedByOffline: true },
         ],
         matchedInbounds: [
-          { id: 'ib-1', workerId: 'wk-1', workerName: 'Tokyo-1', workerOnline: true, remark: 'JP-VLESS', protocol: 'vless', core: 'xray', port: 443, hostOverrideCount: 1, variantCount: 2 },
-          { id: 'ib-2', workerId: 'wk-2', workerName: 'SG-Offline', workerOnline: false, remark: 'SG-HY2', protocol: 'hysteria2', core: 'sing-box', port: 8443, hostOverrideCount: 0, variantCount: 0, skippedByOffline: true },
+          {
+            id: 'ib-1',
+            workerId: 'wk-1',
+            workerName: 'Tokyo-1',
+            workerOnline: true,
+            remark: 'JP-VLESS',
+            protocol: 'vless',
+            core: 'xray',
+            port: 443,
+            hostOverrideCount: 1,
+            variantCount: 2,
+          },
+          {
+            id: 'ib-2',
+            workerId: 'wk-2',
+            workerName: 'SG-Offline',
+            workerOnline: false,
+            remark: 'SG-HY2',
+            protocol: 'hysteria2',
+            core: 'sing-box',
+            port: 8443,
+            hostOverrideCount: 0,
+            variantCount: 0,
+            skippedByOffline: true,
+          },
         ],
-        summary: { totalWorkers: 2, onlineWorkers: 1, offlineWorkers: 1, totalInbounds: 2, activeInbounds: 1, skippedOfflineInbounds: 1, totalVariants: 2, estimatedNodeCount: 2 },
+        summary: {
+          totalWorkers: 2,
+          onlineWorkers: 1,
+          offlineWorkers: 1,
+          totalInbounds: 2,
+          activeInbounds: 1,
+          skippedOfflineInbounds: 1,
+          totalVariants: 2,
+          estimatedNodeCount: 2,
+        },
       },
     });
 
@@ -102,7 +134,18 @@ describe('SelfHostedSourceSelector', () => {
       props: {
         modelValue: { enabled: true, mode: 'selector', tagMatchMode: 'any', skipOfflineWorkers: true },
         workers: [{ id: 'wk-1', name: 'Tokyo-1', region: 'JP', tags: ['cn2', 'streaming'], online: true }],
-        inbounds: [{ id: 'ib-1', workerId: 'wk-1', remark: 'JP-VLESS', protocol: 'vless', core: 'xray', port: 443, tags: ['fast'], enabled: true }],
+        inbounds: [
+          {
+            id: 'ib-1',
+            workerId: 'wk-1',
+            remark: 'JP-VLESS',
+            protocol: 'vless',
+            core: 'xray',
+            port: 443,
+            tags: ['fast'],
+            enabled: true,
+          },
+        ],
       },
     });
 
@@ -129,9 +172,33 @@ describe('SelfHostedSourceSelector', () => {
           { id: 'wk-jp', name: '东京 Vultr', region: 'JP', online: false },
         ],
         inbounds: [
-          { id: 'ib-1', workerId: 'wk-kr', remark: 'KR-VLESS', protocol: 'vless', core: 'xray', port: 443, enabled: true },
-          { id: 'ib-2', workerId: 'wk-kr', remark: 'KR-HY2', protocol: 'hysteria2', core: 'sing-box', port: 8443, enabled: true },
-          { id: 'ib-3', workerId: 'wk-jp', remark: 'JP-Trojan', protocol: 'trojan', core: 'xray', port: 443, enabled: true },
+          {
+            id: 'ib-1',
+            workerId: 'wk-kr',
+            remark: 'KR-VLESS',
+            protocol: 'vless',
+            core: 'xray',
+            port: 443,
+            enabled: true,
+          },
+          {
+            id: 'ib-2',
+            workerId: 'wk-kr',
+            remark: 'KR-HY2',
+            protocol: 'hysteria2',
+            core: 'sing-box',
+            port: 8443,
+            enabled: true,
+          },
+          {
+            id: 'ib-3',
+            workerId: 'wk-jp',
+            remark: 'JP-Trojan',
+            protocol: 'trojan',
+            core: 'xray',
+            port: 443,
+            enabled: true,
+          },
         ],
       },
     });
@@ -160,7 +227,13 @@ describe('SelfHostedSourceSelector', () => {
     await flushPromises();
     expect(wrapper.emitted('update:modelValue')?.slice(-1)[0][0].mode).toBe('all');
 
-    const makeWorkers = (n) => Array.from({ length: n }, (_, idx) => ({ id: `wk-${idx + 1}`, name: `Server-${idx + 1}`, region: 'JP', online: true }));
+    const makeWorkers = (n) =>
+      Array.from({ length: n }, (_, idx) => ({
+        id: `wk-${idx + 1}`,
+        name: `Server-${idx + 1}`,
+        region: 'JP',
+        online: true,
+      }));
     const { wrapper: six } = mountWithPlugins(SelfHostedSourceSelector, {
       props: { modelValue: { enabled: true, mode: 'selector' }, workers: makeWorkers(6), inbounds: [] },
     });
@@ -177,7 +250,17 @@ describe('SelfHostedSourceSelector', () => {
       props: {
         modelValue: { enabled: true, mode: 'selector', workerTags: ['Prod'], regions: ['JP'] },
         workers: [{ id: 'wk-1', name: 'JP-1', region: 'JP', tags: ['Prod'], online: true }],
-        inbounds: [{ id: 'ib-1', workerId: 'wk-1', remark: 'JP-VLESS', protocol: 'vless', core: 'xray', port: 443, enabled: true }],
+        inbounds: [
+          {
+            id: 'ib-1',
+            workerId: 'wk-1',
+            remark: 'JP-VLESS',
+            protocol: 'vless',
+            core: 'xray',
+            port: 443,
+            enabled: true,
+          },
+        ],
       },
     });
     expect(withFilters.find('[data-testid="self-hosted-advanced-panel"]').exists()).toBe(true);
@@ -187,7 +270,17 @@ describe('SelfHostedSourceSelector', () => {
       props: {
         modelValue: { enabled: true, mode: 'manual', inboundIds: ['ib-1'] },
         workers: [{ id: 'wk-1', name: 'JP-1', region: 'JP', online: true }],
-        inbounds: [{ id: 'ib-1', workerId: 'wk-1', remark: 'JP-VLESS', protocol: 'vless', core: 'xray', port: 443, enabled: true }],
+        inbounds: [
+          {
+            id: 'ib-1',
+            workerId: 'wk-1',
+            remark: 'JP-VLESS',
+            protocol: 'vless',
+            core: 'xray',
+            port: 443,
+            enabled: true,
+          },
+        ],
       },
     });
     expect(withManual.find('[data-testid="self-hosted-manual-panel"]').exists()).toBe(true);

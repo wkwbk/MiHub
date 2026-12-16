@@ -582,7 +582,18 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
       if (url === '/api/agent/inbounds') {
         return Promise.resolve({
           success: true,
-          inbounds: [{ id: 'ib-1', workerId: 'w-1', tag: 'vless-1', protocol: 'vless', port: 443, up: 10, down: 20, enable: true }],
+          inbounds: [
+            {
+              id: 'ib-1',
+              workerId: 'w-1',
+              tag: 'vless-1',
+              protocol: 'vless',
+              port: 443,
+              up: 10,
+              down: 20,
+              enable: true,
+            },
+          ],
         });
       }
       return defaultRequestRouter(url, options);

@@ -132,14 +132,7 @@ const RESOURCE_ENDPOINTS: Record<ResourceKind, ResourceEndpointGroup> = {
   },
 };
 
-const COMMON_NON_PATCH_KEYS = [
-  'id',
-  'sortIndex',
-  'configVersion',
-  'createdAt',
-  'updatedAt',
-  'downloadCount',
-] as const;
+const COMMON_NON_PATCH_KEYS = ['id', 'sortIndex', 'configVersion', 'createdAt', 'updatedAt', 'downloadCount'] as const;
 
 const RESOURCE_EPHEMERAL_KEYS = [
   'isUpdating',

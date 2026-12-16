@@ -553,9 +553,9 @@ type subscriptionRequestIdentity struct {
 
 // resolveRequestIdentity determines the effective proxy identity for a subscription request.
 // Priority:
-//   1. share != nil && share.MemberID != "" -> user-scoped share
-//   2. share != nil && share.MemberID == "" -> anonymous temporary share (never injects hidden user credentials)
-//   3. otherwise -> anonymous bare profile link / global myToken
+//  1. share != nil && share.MemberID != "" -> user-scoped share
+//  2. share != nil && share.MemberID == "" -> anonymous temporary share (never injects hidden user credentials)
+//  3. otherwise -> anonymous bare profile link / global myToken
 func resolveRequestIdentity(share *repo.ProfileShare) subscriptionRequestIdentity {
 	if share != nil {
 		if mid := strings.TrimSpace(share.MemberID); mid != "" {
@@ -846,12 +846,12 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 	}
 	policy := rt.getOutboundPolicy()
 	fetchResults := subscription.FetchSubscriptionsConcurrent(ctx, rt.cache, rt.data, remoteSubs, subscription.FetchSubscriptionOptions{
-		CacheTTL:            cacheTTL,
-		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
-		ForceRefresh:        forceRefresh,
-		PersistRuntime:      true,
-		AllowPrivate: policy.AllowPrivate,
-		Transport:           policy.Transport,
+		CacheTTL:           cacheTTL,
+		InsecureSkipVerify: toBoolFlag(settingsMain["skipCertVerify"]),
+		ForceRefresh:       forceRefresh,
+		PersistRuntime:     true,
+		AllowPrivate:       policy.AllowPrivate,
+		Transport:          policy.Transport,
 	})
 	fetchBySubID := make(map[string]subscription.FetchSubscriptionResult, len(remoteSubs))
 	for idx, sub := range remoteSubs {

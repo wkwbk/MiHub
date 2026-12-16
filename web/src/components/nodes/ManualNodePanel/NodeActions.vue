@@ -90,7 +90,11 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
           type="button"
           @click="ctx.inspectAll()"
         >
-          <Loader2 v-if="ctx.isInspectingNodes" aria-hidden="true" class="h-3.5 w-3.5 shrink-0 animate-spin text-sky-500" />
+          <Loader2
+            v-if="ctx.isInspectingNodes"
+            aria-hidden="true"
+            class="h-3.5 w-3.5 shrink-0 animate-spin text-sky-500"
+          />
           <Globe v-else aria-hidden="true" class="h-3.5 w-3.5 shrink-0 text-sky-500" stroke-width="1.75" />
           <span class="hidden sm:inline">{{ t('actions.inspectAll') }}</span>
         </button>

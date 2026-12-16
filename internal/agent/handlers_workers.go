@@ -30,24 +30,24 @@ const (
 
 // WorkerDiagnosticSnapshot holds redacted Worker status and cached logs for diagnostic bundles.
 type WorkerDiagnosticSnapshot struct {
-	ID                string                  `json:"id"`
-	Name              string                  `json:"name"`
-	Region            string                  `json:"region,omitempty"`
-	OS                string                  `json:"os"`
-	OSDistro          string                  `json:"osDistro,omitempty"`
-	Arch              string                  `json:"arch"`
-	Version           string                  `json:"version"`
-	Online            bool                    `json:"online"`
-	LastSeen          time.Time               `json:"lastSeen"`
+	ID                string                                `json:"id"`
+	Name              string                                `json:"name"`
+	Region            string                                `json:"region,omitempty"`
+	OS                string                                `json:"os"`
+	OSDistro          string                                `json:"osDistro,omitempty"`
+	Arch              string                                `json:"arch"`
+	Version           string                                `json:"version"`
+	Online            bool                                  `json:"online"`
+	LastSeen          time.Time                             `json:"lastSeen"`
 	ConfigVersion     int64                                 `json:"configVersion"`
 	AppliedVersion    int64                                 `json:"appliedVersion"`
 	Cores             map[string]protocol.CoreRuntimeStatus `json:"cores,omitempty"`
 	DryRun            bool                                  `json:"dryRun"`
-	LastError         string                  `json:"lastError,omitempty"`
-	LastCommandResult *protocol.CommandResult `json:"lastCommandResult,omitempty"`
-	Metrics           *protocol.HostMetrics   `json:"metrics,omitempty"`
-	LogsUpdatedAt     *time.Time              `json:"logsUpdatedAt,omitempty"`
-	Logs              []string                `json:"-"`
+	LastError         string                                `json:"lastError,omitempty"`
+	LastCommandResult *protocol.CommandResult               `json:"lastCommandResult,omitempty"`
+	Metrics           *protocol.HostMetrics                 `json:"metrics,omitempty"`
+	LogsUpdatedAt     *time.Time                            `json:"logsUpdatedAt,omitempty"`
+	Logs              []string                              `json:"-"`
 }
 
 func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -409,11 +409,11 @@ func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request
 		Region          *string   `json:"region"`
 		Tags            *[]string `json:"tags"`
 		PublicHost      *string   `json:"publicHost"`
-		DialEndpoint    *string `json:"dialEndpoint"`
-		DialProxy       *string `json:"dialProxy"`
-		DialInsecureTLS *bool   `json:"dialInsecureTls"`
-		Token           *string `json:"token"`
-		ClearToken      bool    `json:"clearToken"`
+		DialEndpoint    *string   `json:"dialEndpoint"`
+		DialProxy       *string   `json:"dialProxy"`
+		DialInsecureTLS *bool     `json:"dialInsecureTls"`
+		Token           *string   `json:"token"`
+		ClearToken      bool      `json:"clearToken"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return

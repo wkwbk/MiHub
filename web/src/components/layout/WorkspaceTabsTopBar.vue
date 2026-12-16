@@ -47,7 +47,12 @@ const { t } = useI18n();
             @focus="onPrefetchTab?.(tab.id)"
             @mouseenter="onPrefetchTab?.(tab.id)"
           >
-            <component :is="tab.icon" v-if="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
+            <component
+              :is="tab.icon"
+              v-if="tab.icon"
+              class="hidden sm:block h-3.5 w-3.5 shrink-0"
+              stroke-width="1.75"
+            />
             <span class="truncate">{{ tab.label ?? (tab.labelKey ? t(tab.labelKey) : tab.id) }}</span>
           </TabsTrigger>
         </TabsList>

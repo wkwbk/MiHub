@@ -117,10 +117,7 @@ async function disableDdns() {
       emit('flash', res.error || t('agents.modals.cloudflare.ddnsDisableFailed'), true);
       return;
     }
-    emit(
-      'flash',
-      t('agents.modals.cloudflare.ddnsDisabled', { record: props.worker.ddns.recordName || '' }),
-    );
+    emit('flash', t('agents.modals.cloudflare.ddnsDisabled', { record: props.worker.ddns.recordName || '' }));
     emit('ddns-synced');
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : t('agents.modals.cloudflare.ddnsDisableFailed'), true);
@@ -431,9 +428,7 @@ function singboxStatusText(worker: WorkerInfo): string {
             data-testid="worker-ddns-badge"
           >
             <span>DDNS: {{ worker.ddns.recordName }}</span>
-            <span v-if="ddnsSyncedIpText" :class="hideIp ? BLURRED_IP_CLASS : ''">
-              ({{ ddnsSyncedIpText }})
-            </span>
+            <span v-if="ddnsSyncedIpText" :class="hideIp ? BLURRED_IP_CLASS : ''"> ({{ ddnsSyncedIpText }}) </span>
             <button
               :disabled="ddnsSyncing || ddnsDisabling"
               :title="t('agents.modals.cloudflare.ddnsSyncNow')"

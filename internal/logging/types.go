@@ -51,14 +51,14 @@ type QueryResult struct {
 
 // Config configures a logging Manager instance.
 type Config struct {
-	Level         string
-	Format        string
-	LogHTTPAll    bool
-	Dir           string
-	Filename      string
-	MaxFileSizeMB int
-	MaxBackups    int
-	MaxAgeDays    int
+	Level             string
+	Format            string
+	LogHTTPAll        bool
+	Dir               string
+	Filename          string
+	MaxFileSizeMB     int
+	MaxBackups        int
+	MaxAgeDays        int
 	BufferCap         int
 	DisableRingBuffer bool
 	Output            io.Writer

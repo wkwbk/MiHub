@@ -377,11 +377,11 @@ func (s *Scheduler) runSubscriptions(ctx context.Context, force bool, notify boo
 	_, panelNotifyFn, allowPrivate, tr := s.snapshotHooks()
 	skipCert, _ := settingsMain["skipCertVerify"].(bool)
 	fetchOpts := subscription.FetchSubscriptionOptions{
-		InsecureSkipVerify:  skipCert,
-		ForceRefresh:        true,
-		PersistRuntime:      true,
-		AllowPrivate: allowPrivate,
-		Transport:           tr,
+		InsecureSkipVerify: skipCert,
+		ForceRefresh:       true,
+		PersistRuntime:     true,
+		AllowPrivate:       allowPrivate,
+		Transport:          tr,
 	}
 	results := subscription.FetchSubscriptionsConcurrent(ctx, s.deps.Cache, s.deps.Data, targets, fetchOpts)
 

@@ -55,9 +55,7 @@ const shadowrocketFullConfigUrl = computed(() =>
 const allowedClientsList = computed(() => props.portalData.shareInfo?.allowedClients || []);
 const lockedTargetVal = computed(() => props.portalData.shareInfo?.lockedTarget || '');
 const isPortalExpired = computed(() => Boolean(props.portalData.isExpired));
-const hasShareClientRestriction = computed(
-  () => allowedClientsList.value.length > 0 || Boolean(lockedTargetVal.value),
-);
+const hasShareClientRestriction = computed(() => allowedClientsList.value.length > 0 || Boolean(lockedTargetVal.value));
 
 const sortedClients = computed(() => {
   const plat = detectedPlatform.value;
@@ -74,7 +72,10 @@ const sortedClients = computed(() => {
 });
 
 function isPrimaryAllowed(group: ClientImportDefinition['group']): boolean {
-  return !isPortalExpired.value && isClientAllowedByShare({ id: group, group }, allowedClientsList.value, lockedTargetVal.value);
+  return (
+    !isPortalExpired.value &&
+    isClientAllowedByShare({ id: group, group }, allowedClientsList.value, lockedTargetVal.value)
+  );
 }
 
 async function drawQrCode(): Promise<void> {
@@ -257,10 +258,7 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
               class="flex items-center justify-between gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors"
             >
               <span class="truncate font-medium">{{ item.client.name }}</span>
-              <span
-                v-if="!item.allowed"
-                class="shrink-0 rounded bg-hover px-1 py-0.5 text-[10px] text-fg-subtle"
-              >
+              <span v-if="!item.allowed" class="shrink-0 rounded bg-hover px-1 py-0.5 text-[10px] text-fg-subtle">
                 {{ t('portal.clientDisallowedBadge') }}
               </span>
               <span
@@ -282,9 +280,7 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
             >
               <Check v-if="srConfigCopied" class="h-3 w-3 text-emerald-500" />
               <Copy v-else class="h-3 w-3" />
-              <span>{{
-                srConfigCopied ? t('portal.copied') : t('portal.copyShadowrocketConfigBtn')
-              }}</span>
+              <span>{{ srConfigCopied ? t('portal.copied') : t('portal.copyShadowrocketConfigBtn') }}</span>
             </button>
           </div>
         </div>

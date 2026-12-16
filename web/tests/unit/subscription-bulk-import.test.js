@@ -119,7 +119,10 @@ describe('机场订阅专用批量导入（多标签支持）', () => {
     });
     const bulkTextarea = bulkWrapper.findComponent(LineNumberTextarea);
     await bulkTextarea.vm.$emit('update:modelValue', 'vless://11111111-1111-1111-1111-111111111111@1.1.1.1:443#N1');
-    await bulkWrapper.findAll('button').find((b) => b.text().trim() === 'Confirm').trigger('click');
+    await bulkWrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === 'Confirm')
+      .trigger('click');
     expect(bulkWrapper.emitted('import')?.[0]?.[0]).toContain('vless://');
     expect(bulkWrapper.emitted('import')?.[0]?.[1].length).toBeGreaterThan(0);
 
@@ -147,7 +150,10 @@ describe('机场订阅专用批量导入（多标签支持）', () => {
       stubs: { Teleport: TeleportStub },
     });
     await nodesWrapper.find('input[type="url"]').setValue('https://sub.example.com/feed');
-    await nodesWrapper.findAll('button').find((b) => b.text().trim() === 'Import').trigger('click');
+    await nodesWrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === 'Import')
+      .trigger('click');
     await flushPromises();
     expect(addNodesFromBulk).toHaveBeenCalledTimes(1);
     expect(addNodesFromBulk.mock.calls[0][0].map((n) => n.name)).toEqual(['HK-1', 'US-1']);
@@ -158,8 +164,13 @@ describe('机场订阅专用批量导入（多标签支持）', () => {
       props: { show: true, mode: 'subscriptions' },
       stubs: { Teleport: TeleportStub },
     });
-    await subsWrapper.findComponent(LineNumberTextarea).vm.$emit('update:modelValue', 'https://airport.example/sub?token=abc');
-    await subsWrapper.findAll('button').find((b) => b.text().trim() === 'Confirm').trigger('click');
+    await subsWrapper
+      .findComponent(LineNumberTextarea)
+      .vm.$emit('update:modelValue', 'https://airport.example/sub?token=abc');
+    await subsWrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === 'Confirm')
+      .trigger('click');
     expect(subsWrapper.emitted('import')?.[0]).toEqual(['https://airport.example/sub?token=abc', []]);
     expect(subsWrapper.emitted('update:show')?.[0]).toEqual([false]);
   });

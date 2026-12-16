@@ -13,7 +13,6 @@ vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast }),
 }));
 
-
 const mountBasicSettings = (settings, mountOptions = {}) => {
   const wrapper = mount(BasicSettings, {
     ...mountOptions,

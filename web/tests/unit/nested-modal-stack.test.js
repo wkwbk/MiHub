@@ -14,7 +14,6 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { resetOverlayStack } from '@/components/ui/overlay-stack.js';
 
-
 const mountWithCleanup = (component, options = {}) => {
   const wrapper = mount(component, {
     attachTo: document.body,

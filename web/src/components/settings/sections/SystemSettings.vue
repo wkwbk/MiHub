@@ -729,7 +729,9 @@ async function confirmImportAgentState(): Promise<void> {
             @click="confirmExportBackup"
           >
             <Loader2 v-if="exportingBackup" class="h-3.5 w-3.5 animate-spin shrink-0" />
-            <span>{{ exportingBackup ? t('systemSettings.exportConfirmWorking') : t('systemSettings.exportConfirmBtn') }}</span>
+            <span>{{
+              exportingBackup ? t('systemSettings.exportConfirmWorking') : t('systemSettings.exportConfirmBtn')
+            }}</span>
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -745,14 +747,13 @@ async function confirmImportAgentState(): Promise<void> {
           </DialogTitle>
         </DialogHeader>
         <div class="space-y-3 text-xs">
-          <div class="rounded-md border border-line bg-inset/40 px-3 py-2 font-mono text-[11px] text-fg-muted break-all">
+          <div
+            class="rounded-md border border-line bg-inset/40 px-3 py-2 font-mono text-[11px] text-fg-muted break-all"
+          >
             {{ t('systemSettings.importFilenameLabel', { name: importBackupFileName }) }}
           </div>
 
-          <div
-            v-if="importBackupEncrypted"
-            class="space-y-2.5 rounded-md border border-sky-500/35 bg-sky-500/10 p-3"
-          >
+          <div v-if="importBackupEncrypted" class="space-y-2.5 rounded-md border border-sky-500/35 bg-sky-500/10 p-3">
             <div class="flex items-start gap-2 text-sky-700 dark:text-sky-300">
               <Lock class="h-4 w-4 shrink-0 mt-0.5" />
               <span class="leading-relaxed">{{ t('systemSettings.importDetectedEncrypted') }}</span>
@@ -797,7 +798,9 @@ async function confirmImportAgentState(): Promise<void> {
             @click="confirmImportBackup"
           >
             <Loader2 v-if="importingBackup" class="h-3.5 w-3.5 animate-spin shrink-0" />
-            <span>{{ importingBackup ? t('systemSettings.importConfirmWorking') : t('systemSettings.importConfirmBtn') }}</span>
+            <span>{{
+              importingBackup ? t('systemSettings.importConfirmWorking') : t('systemSettings.importConfirmBtn')
+            }}</span>
           </Button>
         </DialogFooter>
       </DialogContent>

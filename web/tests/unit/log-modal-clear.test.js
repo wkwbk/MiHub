@@ -138,8 +138,26 @@ describe('LogModal scoped clear', () => {
   it('filters access logs by shareId via logs-share-filter and renders share badges', async () => {
     apiGet.mockResolvedValue({
       data: [
-        { id: 'l-main', profileId: 'p1', profileName: 'VIP', timestamp: Date.now(), status: 'success', clientIp: '1.1.1.1', userAgent: 'Clash' },
-        { id: 'l-sh1', profileId: 'p1', profileName: 'VIP', shareId: 'shr_1', shareRemark: 'Alice-Phone', timestamp: Date.now() - 1000, status: 'success', clientIp: '2.2.2.2', userAgent: 'Shadowrocket' },
+        {
+          id: 'l-main',
+          profileId: 'p1',
+          profileName: 'VIP',
+          timestamp: Date.now(),
+          status: 'success',
+          clientIp: '1.1.1.1',
+          userAgent: 'Clash',
+        },
+        {
+          id: 'l-sh1',
+          profileId: 'p1',
+          profileName: 'VIP',
+          shareId: 'shr_1',
+          shareRemark: 'Alice-Phone',
+          timestamp: Date.now() - 1000,
+          status: 'success',
+          clientIp: '2.2.2.2',
+          userAgent: 'Shadowrocket',
+        },
       ],
     });
 

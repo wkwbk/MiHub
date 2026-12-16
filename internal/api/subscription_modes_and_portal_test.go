@@ -83,10 +83,10 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 
 	// Parent profile referencing manual node + child + expired child + interval: 0
 	code, pRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
-		"name":        "MainProf",
-		"linkId":      "mainprof",
-		"manualNodes": []string{manualID},
-		"subProfiles": []string{childID, expChildID},
+		"name":                "MainProf",
+		"linkId":              "mainprof",
+		"manualNodes":         []string{manualID},
+		"subProfiles":         []string{childID, expChildID},
 		"interval":            0,
 		"multiSocksEnabled":   true,
 		"multiSocksStartPort": 42100,

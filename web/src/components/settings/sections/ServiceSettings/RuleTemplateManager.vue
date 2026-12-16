@@ -278,7 +278,9 @@ defineExpose({
             <div class="truncate text-xs font-semibold">
               {{ template.name || t('settings.ruleTemplateUnnamed') }}
             </div>
-            <span class="shrink-0 rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted">
+            <span
+              class="shrink-0 rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted"
+            >
               {{ template.type === 'yaml' ? 'YAML' : 'INI' }}
             </span>
           </div>

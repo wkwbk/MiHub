@@ -42,12 +42,7 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }: Us
   const isNew = ref(false);
   const isSaving = ref(false);
   const editingSubscription = ref<EditableSubscriptionForm | null>(null);
-  const {
-    conflictState,
-    clearConflict,
-    handleConflict,
-    consumeConflictRecord,
-  } = useRecordConflict<StoreResourceItem>({
+  const { conflictState, clearConflict, handleConflict, consumeConflictRecord } = useRecordConflict<StoreResourceItem>({
     showModal,
     syncFromServer: (record) => dataStore?.syncSubscriptionFromServer(record),
   });

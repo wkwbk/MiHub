@@ -3,7 +3,13 @@ import type { ProfileSelfHostedSource, ProfileSelfHostedSourceMode } from '@/cor
 
 function cleanList(items?: string[] | null): string[] {
   if (!Array.isArray(items)) return [];
-  return items.map((v) => String(v || '').trim().toLowerCase()).filter(Boolean);
+  return items
+    .map((v) =>
+      String(v || '')
+        .trim()
+        .toLowerCase(),
+    )
+    .filter(Boolean);
 }
 
 /**
@@ -71,7 +77,9 @@ export function countLocalMatchedInbounds(
   for (const ib of inbounds || []) {
     if (!ib || !ib.enabled) continue;
     if (ib.tag && ib.tag.startsWith('relay-in-')) continue;
-    const ibId = String(ib.id || '').trim().toLowerCase();
+    const ibId = String(ib.id || '')
+      .trim()
+      .toLowerCase();
     if (!ibId || excludeIds.has(ibId)) continue;
 
     const wk = workerMap.get(ib.workerId);
@@ -87,27 +95,39 @@ export function countLocalMatchedInbounds(
         continue;
       }
       if (regions.size > 0) {
-        const reg = String(wk?.region || '').trim().toLowerCase();
+        const reg = String(wk?.region || '')
+          .trim()
+          .toLowerCase();
         if (!reg || !regions.has(reg)) continue;
       }
       if (workerTags.length > 0) {
         const wTags = new Set(cleanList(wk?.tags));
-        const matched = tagMatchAll
-          ? workerTags.every((t) => wTags.has(t))
-          : workerTags.some((t) => wTags.has(t));
+        const matched = tagMatchAll ? workerTags.every((t) => wTags.has(t)) : workerTags.some((t) => wTags.has(t));
         if (!matched) continue;
       }
-      if (protocols.size > 0 && !protocols.has(String(ib.protocol || '').trim().toLowerCase())) {
+      if (
+        protocols.size > 0 &&
+        !protocols.has(
+          String(ib.protocol || '')
+            .trim()
+            .toLowerCase(),
+        )
+      ) {
         continue;
       }
-      if (cores.size > 0 && !cores.has(String(ib.core || 'xray').trim().toLowerCase())) {
+      if (
+        cores.size > 0 &&
+        !cores.has(
+          String(ib.core || 'xray')
+            .trim()
+            .toLowerCase(),
+        )
+      ) {
         continue;
       }
       if (inboundTags.length > 0) {
         const iTags = new Set(cleanList(ib.tags));
-        const matched = tagMatchAll
-          ? inboundTags.every((t) => iTags.has(t))
-          : inboundTags.some((t) => iTags.has(t));
+        const matched = tagMatchAll ? inboundTags.every((t) => iTags.has(t)) : inboundTags.some((t) => iTags.has(t));
         if (!matched) continue;
       }
     }

@@ -223,9 +223,7 @@ const isActiveTabReady = computed(() => activeTabSectionKeys.value.every((key) =
 const hasActiveTabLoadError = computed(
   () => !isActiveTabReady.value && activeTabSectionKeys.value.some((key) => Boolean(failedSections[key])),
 );
-const showLoadingCard = computed(
-  () => unref(isLoading) || (!isActiveTabReady.value && !hasActiveTabLoadError.value),
-);
+const showLoadingCard = computed(() => unref(isLoading) || (!isActiveTabReady.value && !hasActiveTabLoadError.value));
 
 watch(showLoadingCard, (loading, wasLoading) => {
   if (wasLoading && !loading && !hasActiveTabLoadError.value && resolveSettingsFocusTab(route.query?.focus)) {
@@ -262,8 +260,8 @@ const currentTabLabel = computed(() => {
   }
 });
 
-const saveDisabled = computed(
-  () => Boolean(unref(isSaving) || unref(hasWhitespace) || unref(isLoading) || !unref(hasChanges)),
+const saveDisabled = computed(() =>
+  Boolean(unref(isSaving) || unref(hasWhitespace) || unref(isLoading) || !unref(hasChanges)),
 );
 const isMac = computed(
   () => typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent),

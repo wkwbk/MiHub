@@ -451,9 +451,7 @@ watch(
                       </div>
                       <div class="flex">
                         <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.duration') }}:</span>
-                        <span class="font-mono text-fg-muted"
-                          >{{ log.durationMs ?? 0 }} ms</span
-                        >
+                        <span class="font-mono text-fg-muted">{{ log.durationMs ?? 0 }} ms</span>
                       </div>
                       <div class="flex col-span-1 sm:col-span-2">
                         <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.nodes') }}:</span>
@@ -471,9 +469,7 @@ watch(
                         <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.rejectReasonLabel') }}:</span>
                         <span class="font-mono text-status-warning truncate">
                           {{ formatRejectReason(log.rejectReason, t) }}
-                          <template v-if="log.httpStatus">
-                            (HTTP {{ log.httpStatus }})
-                          </template>
+                          <template v-if="log.httpStatus"> (HTTP {{ log.httpStatus }}) </template>
                         </span>
                       </div>
                       <div class="flex col-span-1 sm:col-span-2">

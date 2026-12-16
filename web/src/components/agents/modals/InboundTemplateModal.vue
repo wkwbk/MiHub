@@ -120,9 +120,7 @@ function matchWorkerCert(
   if (usable.length === 0) {
     return { ok: false, reason: t('agents.modals.inboundTemplate.noUsableCert') };
   }
-  const allCandidates = Array.from(
-    new Set(usable.flatMap((c) => getCertCandidateDomains(c))),
-  );
+  const allCandidates = Array.from(new Set(usable.flatMap((c) => getCertCandidateDomains(c))));
   const sni = rawSNI.trim().toLowerCase();
   if (sni) {
     const exact = usable.find((c) => getCertCandidateDomains(c).some((d) => d.toLowerCase() === sni));
@@ -344,7 +342,9 @@ async function deployTemplates() {
                     class="h-3.5 w-3.5 text-fg-muted shrink-0"
                   />
                   <CountryFlag :code="wk.region" size="xs" />
-                  <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="font-medium truncate">{{ wk.name }}</span>
+                  <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="font-medium truncate">{{
+                    wk.name
+                  }}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <span
