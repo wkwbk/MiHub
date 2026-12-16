@@ -458,7 +458,7 @@ describe('Async initial load no-flash guards', () => {
 
     mockRequest.mockImplementation((url) => {
       if (url === '/api/agent/workers/wa/logs') {
-        return Promise.resolve({ success: true, xrayRunning: true, lines: ['log line A'] });
+        return Promise.resolve({ success: true, cores: { xray: { installed: true, running: true } }, lines: ['log line A'] });
       }
       if (url === '/api/agent/workers/wb/logs') return logsDeferredB.promise;
       return Promise.resolve({ success: true });

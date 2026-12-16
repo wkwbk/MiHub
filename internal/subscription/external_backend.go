@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
@@ -44,13 +45,7 @@ func parseQueryBoolParam(params map[string]string, key string) *bool {
 	if !ok {
 		return nil
 	}
-	lower := strings.ToLower(strings.TrimSpace(v))
-	if lower == "true" || lower == "1" {
-		b := true
-		return &b
-	}
-	if lower == "false" || lower == "0" {
-		b := false
+	if b, valid := httpx.ParseOptionalBoolStr(v); valid {
 		return &b
 	}
 	return nil

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
@@ -334,7 +335,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 			return
 		}
 
-		body, err := readJSONAnyWithLimit(w, r, maxLargeBodyBytes)
+		body, err := httpx.ReadJSONAnyWithLimit(w, r, maxLargeBodyBytes)
 		if err != nil {
 			writeBodyReadFail(w, err, "Invalid JSON body")
 			return

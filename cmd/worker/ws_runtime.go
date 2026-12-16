@@ -255,20 +255,20 @@ func (w *workerRuntime) buildRegisterPayload() protocol.WorkerRegisterRequest {
 	applied := w.appliedVersion
 	w.verMu.Unlock()
 	return protocol.WorkerRegisterRequest{
-		ID:               w.cfg.WorkerID,
-		Name:             w.cfg.WorkerName,
-		Region:           w.cfg.Region,
-		PublicHost:       w.cfg.PublicHost,
-		OS:               runtime.GOOS,
-		OSDistro:         sysmon.DetectOSDistro(),
-		Arch:             runtime.GOARCH,
-		Version:          workerVersion,
-		AppliedVersion:   applied,
-		XrayInstalled:    installed,
-		XrayVersion:      xrayVer,
-		SingboxInstalled: sbInstalled,
-		SingboxVersion:   sbVer,
-		DryRun:           w.cfg.DryRun,
+		ID:             w.cfg.WorkerID,
+		Name:           w.cfg.WorkerName,
+		Region:         w.cfg.Region,
+		PublicHost:     w.cfg.PublicHost,
+		OS:             runtime.GOOS,
+		OSDistro:       sysmon.DetectOSDistro(),
+		Arch:           runtime.GOARCH,
+		Version:        workerVersion,
+		AppliedVersion: applied,
+		Cores: map[string]protocol.CoreRuntimeStatus{
+			"xray":     {Installed: installed, Version: xrayVer},
+			"sing-box": {Installed: sbInstalled, Version: sbVer},
+		},
+		DryRun: w.cfg.DryRun,
 	}
 }
 
@@ -316,14 +316,12 @@ func (w *workerRuntime) buildTelemetryPayload() (
 	w.publicIPMu.Unlock()
 
 	req = protocol.WorkerHeartbeatRequest{
-		ID:                 w.cfg.WorkerID,
-		AppliedVersion:     applied,
-		XrayInstalled:      installed,
-		XrayRunning:        running,
-		XrayVersion:        xrayVer,
-		SingboxInstalled:   sbInstalled,
-		SingboxRunning:     sbRunning,
-		SingboxVersion:     sbVer,
+		ID:             w.cfg.WorkerID,
+		AppliedVersion: applied,
+		Cores: map[string]protocol.CoreRuntimeStatus{
+			"xray":     {Installed: installed, Running: running, Version: xrayVer},
+			"sing-box": {Installed: sbInstalled, Running: sbRunning, Version: sbVer},
+		},
 		DryRun:             w.cfg.DryRun,
 		LastError:          lastErr,
 		Traffic:            pendingTraffic,
@@ -425,17 +423,12 @@ func (w *workerRuntime) buildLogsUpload(limit int) protocol.WorkerLogsUploadRequ
 		limit = 500
 	}
 	allLines := w.ringLog.Lines()
-	totalBuffered := len(allLines)
-	truncated := false
 	if len(allLines) > limit {
 		allLines = allLines[len(allLines)-limit:]
-		truncated = true
 	}
 	return protocol.WorkerLogsUploadRequest{
-		ID:            w.cfg.WorkerID,
-		Lines:         allLines,
-		TotalBuffered: totalBuffered,
-		Truncated:     truncated,
+		ID:    w.cfg.WorkerID,
+		Lines: allLines,
 	}
 }
 

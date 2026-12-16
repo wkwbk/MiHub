@@ -298,7 +298,7 @@ describe('Batch 2 Pillar 2 host/DNS/cert/panel-TLS pipeline', () => {
       props: {
         show: true,
         editingInbound: null,
-        workers: [{ id: 'wk-1', name: 'Tokyo', publicHost: 'edge.example.com', online: true, xrayInstalled: true }],
+        workers: [{ id: 'wk-1', name: 'Tokyo', publicHost: 'edge.example.com', online: true, cores: { xray: { installed: true, running: false } } }],
         defaultWorkerId: 'wk-1',
         inboundsCount: 0,
       },

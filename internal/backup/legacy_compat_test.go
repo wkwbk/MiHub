@@ -44,6 +44,15 @@ func TestLegacyCompatNormalizesV1AndV2BackupsToV3(t *testing.T) {
 			},
 			"agentMasterState": map[string]any{
 				"state": map[string]any{
+					"workers": map[string]any{
+						"wk_1": map[string]any{
+							"id":            "wk_1",
+							"name":          "Worker 1",
+							"xrayInstalled": true,
+							"xrayRunning":   true,
+							"xrayVersion":   "1.8.24",
+						},
+					},
 					"users": map[string]any{
 						"usr_owner": map[string]any{
 							"id":           "usr_owner",
@@ -117,8 +126,17 @@ func TestLegacyCompatNormalizesV1AndV2BackupsToV3(t *testing.T) {
 			t.Fatalf("expected legacy field %q stripped from user", forbidden)
 		}
 	}
-	if boundUser["telemetryKey"] != "alice@example.com" {
-		t.Fatalf("expected telemetryKey backfilled from email, got %#v", boundUser["telemetryKey"])
+	if boundUser["telemetryKey"] != "usr_bound" {
+		t.Fatalf("expected telemetryKey backfilled from id, got %#v", boundUser["telemetryKey"])
+	}
+	workersMap := stateMap["workers"].(map[string]any)
+	wk1 := workersMap["wk_1"].(map[string]any)
+	coresMap, _ := wk1["cores"].(map[string]any)
+	if xrayMap, _ := coresMap["xray"].(map[string]any); xrayMap["installed"] != true || xrayMap["running"] != true || xrayMap["version"] != "1.8.24" {
+		t.Fatalf("expected legacy worker flat core fields upgraded into cores map, got %#v", wk1)
+	}
+	if _, exists := wk1["xrayInstalled"]; exists {
+		t.Fatalf("expected legacy flat core fields stripped from worker")
 	}
 
 	// 4. Profiles cleaned of agentUserId/legacyBoundMemberId/agentAutoSync & agent:* manualNodes.
@@ -180,6 +198,15 @@ func TestLegacyCompatRetainsUsrOwnerWithTrafficAsNormalMember(t *testing.T) {
 		"data": map[string]any{
 			"agentMasterState": map[string]any{
 				"state": map[string]any{
+					"workers": map[string]any{
+						"wk_1": map[string]any{
+							"id":            "wk_1",
+							"name":          "Worker 1",
+							"xrayInstalled": true,
+							"xrayRunning":   true,
+							"xrayVersion":   "1.8.24",
+						},
+					},
 					"users": map[string]any{
 						"usr_owner": map[string]any{
 							"id":           "usr_owner",

@@ -229,7 +229,7 @@ function extractVersionConflict<T>(error: unknown): MutationConflict<T> | null {
   const code = typeof errObj.data.code === 'string' ? errObj.data.code : undefined;
   if (code !== 'VERSION_CONFLICT') return null;
   const message =
-    typeof errObj.data.message === 'string' && errObj.data.message ? errObj.data.message : t('store.dataConflict');
+    typeof errObj.data.error === 'string' && errObj.data.error ? errObj.data.error : t('store.dataConflict');
   return {
     current: errObj.data.current as T | undefined,
     message,
@@ -240,7 +240,7 @@ function extractVersionConflict<T>(error: unknown): MutationConflict<T> | null {
 function unwrapApiData<T>(response: unknown): T {
   if (isPlainRecord(response) && 'success' in response) {
     if (response.success === false) {
-      throw new Error(typeof response.message === 'string' ? response.message : t('store.saveFailed'));
+      throw new Error(typeof response.error === 'string' ? response.error : t('store.saveFailed'));
     }
     return response.data as T;
   }

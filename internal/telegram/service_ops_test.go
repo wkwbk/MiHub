@@ -128,7 +128,10 @@ func TestTelegramOpsCommandsAndLongPolling(t *testing.T) {
 
 	agentOps := &fakeAgentOps{
 		workers: []telegram.WorkerSummary{
-			{ID: "wk-jp", Name: "JP-Edge-01", Region: "JP", Online: true, XrayInstalled: true, XrayRunning: true, SingboxInstalled: true, SingboxRunning: true},
+			{ID: "wk-jp", Name: "JP-Edge-01", Region: "JP", Online: true, Cores: map[string]telegram.CoreStatus{
+				"xray":     {Installed: true, Running: true},
+				"sing-box": {Installed: true, Running: true},
+			}},
 			{ID: "wk-us", Name: "US-Edge-02", Region: "US", Online: false, LastError: "dial timeout"},
 		},
 		certs: []telegram.CertSummary{

@@ -149,8 +149,8 @@ func opFilter(records []*NodeRecord, params map[string]any) []*NodeRecord {
 
 // --- Legacy Filter Rules (applyFilterRules) ---
 
-// LegacyRuleSet holds compiled include/exclude filter rules.
-type LegacyRuleSet struct {
+// FilterRuleSet holds compiled include/exclude filter rules.
+type FilterRuleSet struct {
 	Protocols map[string]bool
 	NameRegex *regexp2.Regexp
 	HasRules  bool
@@ -181,8 +181,8 @@ func BuildSafeRegex(patterns []string) *regexp2.Regexp {
 	return re
 }
 
-// BuildRuleSet parses keep:/proto:/regex rule lines into LegacyRuleSet.
-func BuildRuleSet(lines []string, stripKeepPrefix bool) LegacyRuleSet {
+// BuildRuleSet parses keep:/proto:/regex rule lines into FilterRuleSet.
+func BuildRuleSet(lines []string, stripKeepPrefix bool) FilterRuleSet {
 	protocols := make(map[string]bool)
 	var patterns []string
 	for _, raw := range lines {
@@ -208,15 +208,15 @@ func BuildRuleSet(lines []string, stripKeepPrefix bool) LegacyRuleSet {
 		patterns = append(patterns, line)
 	}
 	nameRegex := BuildSafeRegex(patterns)
-	return LegacyRuleSet{
+	return FilterRuleSet{
 		Protocols: protocols,
 		NameRegex: nameRegex,
 		HasRules:  len(protocols) > 0 || nameRegex != nil,
 	}
 }
 
-// FilterNodes applies a LegacyRuleSet in include or exclude mode.
-func FilterNodes(nodes []string, rules LegacyRuleSet, include bool) []string {
+// FilterNodes applies a FilterRuleSet in include or exclude mode.
+func FilterNodes(nodes []string, rules FilterRuleSet, include bool) []string {
 	if !rules.HasRules {
 		return nodes
 	}

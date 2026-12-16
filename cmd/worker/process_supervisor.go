@@ -23,8 +23,27 @@ const (
 )
 
 type processRuntime struct {
-	applyMu          sync.Mutex
-	mu               sync.Mutex
+	applyMu sync.Mutex
+	mu      sync.Mutex
+
+	bin          string
+	configPath   string
+	masterBase   string
+	workerToken  string
+	dryRun       bool
+	logs         *sysmon.RingLog
+	running      bool
+	startupGrace time.Duration
+	validateFn   func(binPath, cfgPath string) error
+	commandFn    func(ctx context.Context, binPath string, args ...string) *exec.Cmd
+
+	coreName     string
+	processLabel string
+	writeLabel   string
+	validateArgs func(cfgPath string) []string
+	emptyBinMsg  string
+	stopLogMsg   string
+
 	cmd              *exec.Cmd
 	waitDone         chan struct{}
 	startedAt        time.Time
@@ -35,23 +54,6 @@ type processRuntime struct {
 	cachedVerPath    string
 	cachedVerModTime time.Time
 	cachedVersion    string
-}
-
-type processBinding struct {
-	bin          *string
-	configPath   string
-	dryRun       bool
-	logs         *sysmon.RingLog
-	running      *bool
-	startupGrace time.Duration
-	validateFn   func(binPath, cfgPath string) error
-	commandFn    func(ctx context.Context, binPath string, args ...string) *exec.Cmd
-	coreName     string
-	processLabel string
-	writeLabel   string
-	validateArgs func(cfgPath string) []string
-	emptyBinMsg  string
-	stopLogMsg   string
 }
 
 func appendLogLine(logs *sysmon.RingLog, line string) {
@@ -105,20 +107,20 @@ func newDownloadRequest(ctx context.Context, rawURL, proxyPrefix, masterBase, wo
 	return req, nil
 }
 
-func (r *processRuntime) gracePeriod(b processBinding) time.Duration {
-	if b.startupGrace > 0 {
-		return b.startupGrace
+func (r *processRuntime) gracePeriod() time.Duration {
+	if r.startupGrace > 0 {
+		return r.startupGrace
 	}
 	return defaultStartupGrace
 }
 
-func (r *processRuntime) lastGoodPath(b processBinding) string {
-	return b.configPath + ".last-good"
+func (r *processRuntime) lastGoodPath() string {
+	return r.configPath + ".last-good"
 }
 
-func (r *processRuntime) newCommand(b processBinding, ctx context.Context, binPath string, args ...string) *exec.Cmd {
-	if b.commandFn != nil {
-		return b.commandFn(ctx, binPath, args...)
+func (r *processRuntime) newCommand(ctx context.Context, binPath string, args ...string) *exec.Cmd {
+	if r.commandFn != nil {
+		return r.commandFn(ctx, binPath, args...)
 	}
 	if ctx != nil {
 		return exec.CommandContext(ctx, binPath, args...)
@@ -126,13 +128,13 @@ func (r *processRuntime) newCommand(b processBinding, ctx context.Context, binPa
 	return exec.Command(binPath, args...)
 }
 
-func (r *processRuntime) validateConfig(b processBinding, binPath, cfgPath string) error {
-	if b.validateFn != nil {
-		return b.validateFn(binPath, cfgPath)
+func (r *processRuntime) validateConfig(binPath, cfgPath string) error {
+	if r.validateFn != nil {
+		return r.validateFn(binPath, cfgPath)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := r.newCommand(b, ctx, binPath, b.validateArgs(cfgPath)...)
+	cmd := r.newCommand(ctx, binPath, r.validateArgs(cfgPath)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		detail := trimCmdOutput(out)
@@ -144,22 +146,22 @@ func (r *processRuntime) validateConfig(b processBinding, binPath, cfgPath strin
 	return nil
 }
 
-func (r *processRuntime) currentBin(b processBinding) string {
+func (r *processRuntime) currentBin() string {
 	r.mu.Lock()
-	bin := *b.bin
+	bin := r.bin
 	r.mu.Unlock()
 	return bin
 }
 
-func (r *processRuntime) resolveBinaryLocked(b processBinding) (string, error) {
-	if strings.TrimSpace(*b.bin) == "" {
-		return "", fmt.Errorf("%s binary path is empty", b.coreName)
+func (r *processRuntime) resolveBinaryLocked() (string, error) {
+	if strings.TrimSpace(r.bin) == "" {
+		return "", fmt.Errorf("%s binary path is empty", r.coreName)
 	}
-	return exec.LookPath(*b.bin)
+	return exec.LookPath(r.bin)
 }
 
-func (r *processRuntime) installed(b processBinding) (bool, string) {
-	bin := strings.TrimSpace(r.currentBin(b))
+func (r *processRuntime) Installed() (bool, string) {
+	bin := strings.TrimSpace(r.currentBin())
 	if bin == "" {
 		return false, ""
 	}
@@ -211,7 +213,7 @@ func (r *processRuntime) installed(b processBinding) (bool, string) {
 
 	verCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	out, err := r.newCommand(b, verCtx, path, "version").Output()
+	out, err := r.newCommand(verCtx, path, "version").Output()
 	ver := "unknown"
 	if err == nil {
 		if parsed := parseCoreVersion(string(out)); parsed != "" {
@@ -231,51 +233,51 @@ func (r *processRuntime) installed(b processBinding) (bool, string) {
 	return true, ver
 }
 
-func (r *processRuntime) stopLocked(b processBinding) {
+func (r *processRuntime) stopLocked() {
 	if r.cmd != nil && r.cmd.Process != nil {
 		terminateChildProcess(r.cmd, r.waitDone)
 		r.cmd = nil
 		r.waitDone = nil
 		r.startedAt = time.Time{}
-		*b.running = false
-		if b.stopLogMsg != "" {
-			appendLogLine(b.logs, b.stopLogMsg)
+		r.running = false
+		if r.stopLogMsg != "" {
+			appendLogLine(r.logs, r.stopLogMsg)
 		}
 	}
 }
 
-func (r *processRuntime) startLocked(b processBinding, waitStartup bool) error {
-	if b.dryRun {
+func (r *processRuntime) startLocked(waitStartup bool) error {
+	if r.dryRun {
 		r.lastError = ""
-		*b.running = false
-		appendLogLine(b.logs, fmt.Sprintf("[worker] dry-run mode enabled; skipping %s process launch", b.processLabel))
+		r.running = false
+		appendLogLine(r.logs, fmt.Sprintf("[worker] dry-run mode enabled; skipping %s process launch", r.processLabel))
 		return nil
 	}
 
-	if b.emptyBinMsg != "" && strings.TrimSpace(*b.bin) == "" {
-		r.lastError = b.emptyBinMsg
-		*b.running = false
-		appendLogLine(b.logs, "[worker] "+r.lastError)
+	if r.emptyBinMsg != "" && strings.TrimSpace(r.bin) == "" {
+		r.lastError = r.emptyBinMsg
+		r.running = false
+		appendLogLine(r.logs, "[worker] "+r.lastError)
 		return nil
 	}
 
-	binPath, err := r.resolveBinaryLocked(b)
+	binPath, err := r.resolveBinaryLocked()
 	if err != nil {
-		r.lastError = fmt.Sprintf("%s binary %q not found; config saved only", b.coreName, *b.bin)
-		*b.running = false
-		appendLogLine(b.logs, "[worker] "+r.lastError)
+		r.lastError = fmt.Sprintf("%s binary %q not found; config saved only", r.coreName, r.bin)
+		r.running = false
+		appendLogLine(r.logs, "[worker] "+r.lastError)
 		return nil
 	}
 
-	r.stopLocked(b)
+	r.stopLocked()
 
-	cmd := r.newCommand(b, nil, binPath, "run", "-c", b.configPath)
+	cmd := r.newCommand(nil, binPath, "run", "-c", r.configPath)
 	prepareChildCmd(cmd)
-	cmd.Stdout = logOutputWriter(os.Stdout, b.logs)
-	cmd.Stderr = logOutputWriter(os.Stderr, b.logs)
+	cmd.Stdout = logOutputWriter(os.Stdout, r.logs)
+	cmd.Stderr = logOutputWriter(os.Stderr, r.logs)
 	if err := startChildCmd(cmd); err != nil {
 		r.lastError = err.Error()
-		appendLogLine(b.logs, fmt.Sprintf("[worker] failed to start %s: %s", b.processLabel, err.Error()))
+		appendLogLine(r.logs, fmt.Sprintf("[worker] failed to start %s: %s", r.processLabel, err.Error()))
 		return err
 	}
 	exited := make(chan error, 1)
@@ -283,10 +285,10 @@ func (r *processRuntime) startLocked(b processBinding, waitStartup bool) error {
 	r.cmd = cmd
 	r.waitDone = waitDone
 	r.startedAt = time.Now()
-	*b.running = true
+	r.running = true
 	r.lastError = ""
-	startMsg := fmt.Sprintf("started %s (pid=%d)", b.processLabel, cmd.Process.Pid)
-	logWorkerLine(b.logs, "[worker] "+startMsg)
+	startMsg := fmt.Sprintf("started %s (pid=%d)", r.processLabel, cmd.Process.Pid)
+	logWorkerLine(r.logs, "[worker] "+startMsg)
 
 	go func(c *exec.Cmd, done chan struct{}) {
 		err := c.Wait()
@@ -294,18 +296,18 @@ func (r *processRuntime) startLocked(b processBinding, waitStartup bool) error {
 		close(done)
 		r.mu.Lock()
 		if r.cmd == c {
-			*b.running = false
+			r.running = false
 			r.startedAt = time.Time{}
 			if err != nil {
-				r.lastError = fmt.Sprintf("%s exited: %v", b.coreName, err)
-				appendLogLine(b.logs, "[worker] "+r.lastError)
+				r.lastError = fmt.Sprintf("%s exited: %v", r.coreName, err)
+				appendLogLine(r.logs, "[worker] "+r.lastError)
 			}
 		}
 		r.mu.Unlock()
 	}(cmd, waitDone)
 
 	if waitStartup {
-		grace := r.gracePeriod(b)
+		grace := r.gracePeriod()
 		r.mu.Unlock()
 		timer := time.NewTimer(grace)
 		select {
@@ -316,22 +318,22 @@ func (r *processRuntime) startLocked(b processBinding, waitStartup bool) error {
 				r.cmd = nil
 				r.waitDone = nil
 				r.startedAt = time.Time{}
-				*b.running = false
+				r.running = false
 				if exitErr != nil {
-					r.lastError = fmt.Sprintf("%s exited during startup: %v", b.coreName, exitErr)
+					r.lastError = fmt.Sprintf("%s exited during startup: %v", r.coreName, exitErr)
 				} else {
-					r.lastError = fmt.Sprintf("%s exited unexpectedly during startup", b.coreName)
+					r.lastError = fmt.Sprintf("%s exited unexpectedly during startup", r.coreName)
 				}
-				appendLogLine(b.logs, "[worker] "+r.lastError)
+				appendLogLine(r.logs, "[worker] "+r.lastError)
 				return fmt.Errorf("%s", r.lastError)
 			}
-			err := fmt.Errorf("%s stopped during startup", b.coreName)
+			err := fmt.Errorf("%s stopped during startup", r.coreName)
 			r.lastError = err.Error()
 			return err
 		case <-timer.C:
 			r.mu.Lock()
 			if r.cmd != cmd {
-				err := fmt.Errorf("%s stopped during startup", b.coreName)
+				err := fmt.Errorf("%s stopped during startup", r.coreName)
 				r.lastError = err.Error()
 				return err
 			}
@@ -342,12 +344,12 @@ func (r *processRuntime) startLocked(b processBinding, waitStartup bool) error {
 	return nil
 }
 
-func (r *processRuntime) writeTempCandidateConfig(b processBinding, configContent string) (string, error) {
-	dir := filepath.Dir(b.configPath)
+func (r *processRuntime) writeTempCandidateConfig(configContent string) (string, error) {
+	dir := filepath.Dir(r.configPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	base := filepath.Base(b.configPath)
+	base := filepath.Base(r.configPath)
 	ext := filepath.Ext(base)
 	stem := strings.TrimSuffix(base, ext)
 	if ext == "" {
@@ -383,115 +385,106 @@ func (r *processRuntime) writeTempCandidateConfig(b processBinding, configConten
 	return tmp, nil
 }
 
-func (r *processRuntime) preflightConfig(b processBinding, configContent string) error {
-	tmp, err := r.writeTempCandidateConfig(b, configContent)
+func (r *processRuntime) stageAndValidateConfig(configContent string) (string, error) {
+	tmp, err := r.writeTempCandidateConfig(configContent)
 	if err != nil {
 		r.mu.Lock()
 		r.lastError = err.Error()
 		r.mu.Unlock()
-		return err
-	}
-	defer func() { _ = os.Remove(tmp) }()
-
-	binName := r.currentBin(b)
-	if !b.dryRun && strings.TrimSpace(binName) != "" {
-		if binPath, err := exec.LookPath(binName); err == nil {
-			if valErr := r.validateConfig(b, binPath, tmp); valErr != nil {
-				errMsg := fmt.Sprintf("%s config validation failed (kept previous config): %v", b.coreName, valErr)
-				r.mu.Lock()
-				r.lastError = errMsg
-				r.mu.Unlock()
-				logWorkerLine(b.logs, "[worker] "+errMsg)
-				return valErr
-			}
-		}
-	}
-	return nil
-}
-
-func (r *processRuntime) applyValidatedConfig(b processBinding, configContent string) error {
-	tmp, err := r.writeTempCandidateConfig(b, configContent)
-	if err != nil {
-		r.mu.Lock()
-		r.lastError = err.Error()
-		r.mu.Unlock()
-		return err
+		return "", err
 	}
 
 	// Run preflight validation subprocess outside r.mu so telemetry/Status()/Ping never stall.
-	binName := r.currentBin(b)
-	if !b.dryRun && strings.TrimSpace(binName) != "" {
+	binName := r.currentBin()
+	if !r.dryRun && strings.TrimSpace(binName) != "" {
 		if binPath, err := exec.LookPath(binName); err == nil {
-			if valErr := r.validateConfig(b, binPath, tmp); valErr != nil {
+			if valErr := r.validateConfig(binPath, tmp); valErr != nil {
 				_ = os.Remove(tmp)
-				errMsg := fmt.Sprintf("%s config validation failed (kept previous config): %v", b.coreName, valErr)
+				errMsg := fmt.Sprintf("%s config validation failed (kept previous config): %v", r.coreName, valErr)
 				r.mu.Lock()
 				r.lastError = errMsg
 				r.mu.Unlock()
-				logWorkerLine(b.logs, "[worker] "+errMsg)
-				return valErr
+				logWorkerLine(r.logs, "[worker] "+errMsg)
+				return "", valErr
 			}
 		}
+	}
+	return tmp, nil
+}
+
+func (r *processRuntime) preflightConfig(configContent string) error {
+	tmp, err := r.stageAndValidateConfig(configContent)
+	if err != nil {
+		return err
+	}
+	_ = os.Remove(tmp)
+	return nil
+}
+
+func (r *processRuntime) applyValidatedConfig(configContent string) error {
+	tmp, err := r.stageAndValidateConfig(configContent)
+	if err != nil {
+		return err
 	}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	hadPrev := false
-	if _, err := os.Stat(b.configPath); err == nil {
-		if copyErr := releaseutil.AtomicInstallFile(b.configPath, r.lastGoodPath(b), 0o600); copyErr == nil {
+	if _, err := os.Stat(r.configPath); err == nil {
+		if copyErr := releaseutil.AtomicInstallFile(r.configPath, r.lastGoodPath(), 0o600); copyErr == nil {
 			hadPrev = true
 		}
 	}
 
-	if err := os.Rename(tmp, b.configPath); err != nil {
+	if err := os.Rename(tmp, r.configPath); err != nil {
 		_ = os.Remove(tmp)
 		r.lastError = err.Error()
 		return err
 	}
-	msg := fmt.Sprintf("wrote %s config to %s (%d bytes)", b.writeLabel, b.configPath, len(configContent))
-	logWorkerLine(b.logs, "[worker] "+msg)
+	msg := fmt.Sprintf("wrote %s config to %s (%d bytes)", r.writeLabel, r.configPath, len(configContent))
+	logWorkerLine(r.logs, "[worker] "+msg)
 
-	startErr := r.startLocked(b, true)
+	startErr := r.startLocked(true)
 	if startErr != nil {
 		if hadPrev {
-			appendLogLine(b.logs, fmt.Sprintf("[worker] %s startup failed; rolling back to last-known-good config", b.coreName))
-			if restoreErr := releaseutil.AtomicInstallFile(r.lastGoodPath(b), b.configPath, 0o600); restoreErr != nil {
-				r.lastError = fmt.Sprintf("%s config failed startup (%v); rollback restore failed (%v)", b.coreName, startErr, restoreErr)
-				appendLogLine(b.logs, "[worker] "+r.lastError)
+			appendLogLine(r.logs, fmt.Sprintf("[worker] %s startup failed; rolling back to last-known-good config", r.coreName))
+			if restoreErr := releaseutil.AtomicInstallFile(r.lastGoodPath(), r.configPath, 0o600); restoreErr != nil {
+				r.lastError = fmt.Sprintf("%s config failed startup (%v); rollback restore failed (%v)", r.coreName, startErr, restoreErr)
+				appendLogLine(r.logs, "[worker] "+r.lastError)
 				return startErr
 			}
-			if rbErr := r.startLocked(b, true); rbErr == nil {
-				r.lastError = fmt.Sprintf("%s config failed startup and rolled back to last-known-good: %v", b.coreName, startErr)
+			if rbErr := r.startLocked(true); rbErr == nil {
+				r.lastError = fmt.Sprintf("%s config failed startup and rolled back to last-known-good: %v", r.coreName, startErr)
 			} else {
-				r.lastError = fmt.Sprintf("%s config failed startup (%v); rollback also failed (%v)", b.coreName, startErr, rbErr)
+				r.lastError = fmt.Sprintf("%s config failed startup (%v); rollback also failed (%v)", r.coreName, startErr, rbErr)
 			}
-			logWorkerLine(b.logs, "[worker] "+r.lastError)
+			logWorkerLine(r.logs, "[worker] "+r.lastError)
 		}
 		return startErr
 	}
 
-	_ = releaseutil.AtomicInstallFile(b.configPath, r.lastGoodPath(b), 0o600)
+	_ = releaseutil.AtomicInstallFile(r.configPath, r.lastGoodPath(), 0o600)
 	return nil
 }
 
-func (r *processRuntime) swapBinaryAndRestart(b processBinding, tmpBin, targetPath, replaceErrPrefix, restartErrPrefix string) error {
+func (r *processRuntime) swapBinaryAndRestart(tmpBin, targetPath, replaceErrPrefix, restartErrPrefix string) error {
 	r.mu.Lock()
-	r.stopLocked(b)
+	r.stopLocked()
 	if err := os.Rename(tmpBin, targetPath); err != nil {
 		_ = os.Remove(tmpBin)
 		r.mu.Unlock()
 		return fmt.Errorf("%s: %w", replaceErrPrefix, err)
 	}
-	*b.bin = targetPath
+	r.bin = targetPath
 	r.cachedBin = ""
 	r.cachedInstalled = false
 	r.cachedNegAt = time.Time{}
 	r.cachedVerPath = ""
 	r.cachedVerModTime = time.Time{}
 	r.cachedVersion = ""
-	if _, err := os.Stat(b.configPath); err == nil && !b.dryRun {
-		if err := r.startLocked(b, true); err != nil {
+	if _, err := os.Stat(r.configPath); err == nil && !r.dryRun {
+		if err := r.startLocked(true); err != nil {
 			r.mu.Unlock()
 			return fmt.Errorf("%s: %w", restartErrPrefix, err)
 		}
@@ -500,14 +493,26 @@ func (r *processRuntime) swapBinaryAndRestart(b processBinding, tmpBin, targetPa
 	return nil
 }
 
-func (r *processRuntime) stop(b processBinding) {
+func (r *processRuntime) Stop() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.stopLocked(b)
+	r.stopLocked()
 }
 
-func (r *processRuntime) status(b processBinding) (running bool, lastError string) {
+func (r *processRuntime) Status() (running bool, lastError string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return *b.running, r.lastError
+	return r.running, r.lastError
+}
+
+func (r *processRuntime) UptimeSec() uint64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.running || r.startedAt.IsZero() {
+		return 0
+	}
+	if d := time.Since(r.startedAt); d > 0 {
+		return uint64(d.Seconds())
+	}
+	return 0
 }

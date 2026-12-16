@@ -65,7 +65,7 @@ describe('OnboardHostModal', () => {
           dialEndpoint: 'wss://no.cusb.ijg.cc:18443/ws/0ac1c5e81e51b39e',
           dialInsecureTls: true,
           hasToken: true,
-          singboxInstalled: true,
+          cores: { 'sing-box': { installed: true, running: false } },
         },
       },
       global: {

@@ -124,16 +124,7 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 	isMetaCore := subscription.IsMetaCore(ua, searchParams)
 	sbVer := subscription.ParseSingboxClientVersion(ua, searchParams)
 
-	subName := trimmedStr(settingsMain, "fileName")
-	if subName == "" {
-		subName = "MiHub"
-	}
-	if profile != nil && trimmedStr(profile, "name") != "" {
-		subName = trimmedStr(profile, "name")
-	}
-	if share != nil && share.DisplayName != "" {
-		subName = share.DisplayName
-	}
+	subName := resolveSubscriptionDisplayName(settingsMain, profile, share)
 
 	var sharePolicy map[string]any
 	nowMs := time.Now().UnixMilli()
@@ -210,27 +201,7 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 
 	pipeline := rt.collectAndBuildSubscriptionWithIdentity(r.Context(), profile, effectiveSettings, searchParams, false, identity)
 
-	if share != nil && !share.HideTrafficInfo {
-		var shareExpSec int64
-		if share.ExpiresAt != nil {
-			shareExpSec = *share.ExpiresAt / 1000
-		} else if share.ExpireMode == "after_first_use" && share.FirstUsedAt == nil && share.ExpireDurationSec > 0 {
-			shareExpSec = (nowMs + share.ExpireDurationSec*1000) / 1000
-		}
-		if shareExpSec > 0 {
-			if pipeline.AggregatedUserInfo == nil {
-				pipeline.AggregatedUserInfo = make(map[string]int64)
-			}
-			if curExp := pipeline.AggregatedUserInfo["expire"]; curExp <= 0 || shareExpSec < curExp {
-				pipeline.AggregatedUserInfo["expire"] = shareExpSec
-			}
-		}
-	}
-
-	userInfoHdr := ""
-	if (share == nil || !share.HideTrafficInfo) && len(pipeline.AggregatedUserInfo) > 0 {
-		userInfoHdr = subscription.FormatUserInfoHeader(pipeline.AggregatedUserInfo)
-	}
+	userInfoHdr := applyShareExpiryToUserInfo(&pipeline, share, nowMs)
 
 	plan := subscription.ResolveEffectiveTransformPlan(profile, settingsMain, searchParams, ua)
 	multiSocks := resolveMultiSocksOptions(profile, settingsMain, searchParams)
@@ -240,15 +211,6 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 	}
 
 	headerHours, intervalSec, explicitZero := resolveEffectiveInterval(profile, settingsMain)
-	isChinaClient := resolveIsChinaClient(r, searchParams)
-	tplSrc, tplText, tplHeaders := rt.resolveTemplateSource(r.Context(), plan, profile, settingsMain)
-	bOpts := rt.buildGeneratorOptions(r.Context(), profile, settingsMain, targetFormat, ua, searchParams, subName, plan, multiSocks, pipeline, tplSrc, tplText, isChinaClient, intervalSec)
-
-	combinedList := strings.Join(pipeline.Nodes, "\n")
-	if (targetFormat == "base64" || targetFormat == "nodes") && strings.EqualFold(searchParams["node-order"], "manual-region") {
-		compact := bOpts.CompactNames == nil || *bOpts.CompactNames
-		combinedList = subscription.SortShadowrocketNodeList(combinedList, bOpts.PreferredProxyKeys, compact)
-	}
 
 	origin := resolvePublicOrRequestOrigin(r, rt.publicURL)
 	simSubURL := ""
@@ -270,28 +232,7 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 		}
 	}
 
-	rendered := subscription.RenderOutput(subscription.RenderOutputOptions{
-		TargetFormat:     targetFormat,
-		CombinedNodeList: combinedList,
-		SubName:          subName,
-		Config:           settingsMain,
-		BuiltinOptions:   bOpts,
-		TemplateSource:   tplSrc,
-		TemplateText:     tplText,
-		ManagedConfigUrl: simSubURL,
-		UserInfoHeader:   userInfoHdr,
-	})
-
-	listRequested := plan.List
-	if b, ok := parseOptionalBoolStr(searchParams["list"]); ok {
-		listRequested = b
-	}
-	if listRequested && !isRawNodeTarget(targetFormat) {
-		if extracted := subscription.ExtractProxySectionFromBuiltin(rendered.Content, targetFormat); extracted != "" {
-			rendered.Content = extracted
-			rendered.ContentType = "text/plain; charset=utf-8"
-		}
-	}
+	rendered, tplHeaders := rt.renderPreparedSubscriptionOutput(r, profile, settingsMain, targetFormat, ua, searchParams, subName, plan, multiSocks, pipeline, intervalSec, simSubURL, userInfoHdr)
 
 	headers := make(map[string]string)
 	for hk, hv := range rendered.Headers {

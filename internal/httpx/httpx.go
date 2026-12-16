@@ -33,16 +33,15 @@ func WriteError(w http.ResponseWriter, status int, msg string) {
 	WriteJSON(w, status, map[string]any{"error": msg})
 }
 
-// WriteFailMessage writes a unified {"success": false, "message": msg, "error": msg} JSON response.
+// WriteFailMessage writes a unified {"success": false, "error": msg} JSON response.
 func WriteFailMessage(w http.ResponseWriter, status int, msg string) {
 	WriteJSON(w, status, map[string]any{
 		"success": false,
-		"message": msg,
 		"error":   msg,
 	})
 }
 
-// WriteStandardError writes a standard {"success": false, "error": msg, "message": msg, "code": code, "details": nil} response.
+// WriteStandardError writes a standard {"success": false, "error": msg, "code": code} response.
 func WriteStandardError(w http.ResponseWriter, status int, msg, code string) {
 	if code == "" {
 		code = "INTERNAL_ERROR"
@@ -50,30 +49,20 @@ func WriteStandardError(w http.ResponseWriter, status int, msg, code string) {
 	WriteJSON(w, status, map[string]any{
 		"success": false,
 		"error":   msg,
-		"message": msg,
 		"code":    code,
-		"details": nil,
 	})
 }
 
 // WriteBodyReadFail maps JSON body read/decode failures to 413 (when ErrBodyTooLarge) or 400.
 func WriteBodyReadFail(w http.ResponseWriter, err error, badMsg string) {
 	if errors.Is(err, ErrBodyTooLarge) {
-		WriteJSON(w, http.StatusRequestEntityTooLarge, map[string]any{
-			"success": false,
-			"message": err.Error(),
-			"error":   err.Error(),
-		})
+		WriteFailMessage(w, http.StatusRequestEntityTooLarge, err.Error())
 		return
 	}
 	if badMsg == "" {
 		badMsg = "请求数据格式错误"
 	}
-	WriteJSON(w, http.StatusBadRequest, map[string]any{
-		"success": false,
-		"message": badMsg,
-		"error":   badMsg,
-	})
+	WriteFailMessage(w, http.StatusBadRequest, badMsg)
 }
 
 // ReadJSONWithLimit reads and decodes a JSON object request body up to maxBytes, returning an empty map for empty/null bodies.

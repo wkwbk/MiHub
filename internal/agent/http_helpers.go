@@ -169,7 +169,6 @@ func (s *MasterServer) registerPanelHandlers(mux *http.ServeMux, wrap func(http.
 	mux.HandleFunc("/api/v1/inbounds", wrap(s.handleInbounds))
 	mux.HandleFunc("/api/v1/inbounds/", wrap(s.handleInboundSubroutes))
 	mux.HandleFunc("/api/v1/users", wrap(s.handleUsers))
-	mux.HandleFunc("/api/v1/users/", wrap(s.handleUserSubroutes))
 	mux.HandleFunc("/api/v1/hosts", wrap(s.handleHosts))
 	mux.HandleFunc("/api/v1/hosts/", wrap(s.handleHostSubroutes))
 	mux.HandleFunc("/api/v1/outbounds", wrap(s.handleGlobalOutbounds))

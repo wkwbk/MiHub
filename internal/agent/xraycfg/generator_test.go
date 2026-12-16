@@ -98,7 +98,7 @@ func TestRenderXHTTPRealityAndClientFiltering(t *testing.T) {
 			DestOverride: DefaultSniffingDestOverride,
 		},
 		Clients: []protocol.ClientSpec{
-			{ID: "c1", Email: "alice", UUID: uuidActive, Enable: true, ExpiryTime: nowMs + 60_000},
+			{ID: "c1", TelemetryKey: "alice", Email: "alice", UUID: uuidActive, Enable: true, ExpiryTime: nowMs + 60_000},
 			{ID: "c2", Email: "bob-off", UUID: uuidDisabled, Enable: false, ExpiryTime: 0},
 			{ID: "c3", Email: "carol-exp", UUID: uuidExpired, Enable: true, ExpiryTime: nowMs - 1},
 		},

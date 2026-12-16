@@ -335,11 +335,16 @@ function formatCount(val: number): string {
   return String(Math.round(val));
 }
 
+function coreStatus(worker: WorkerInfo, coreId: 'xray' | 'sing-box') {
+  return worker.cores?.[coreId];
+}
+
 function xrayStatusText(worker: WorkerInfo): string {
   if (worker.dryRun) return 'Dry-Run';
-  const ver = formatCoreVersion(worker.xrayVersion);
-  if (worker.xrayRunning) return ver || t('agents.telemetry.running');
-  if (worker.xrayInstalled) {
+  const st = coreStatus(worker, 'xray');
+  const ver = formatCoreVersion(st?.version);
+  if (st?.running) return ver || t('agents.telemetry.running');
+  if (st?.installed) {
     return ver ? t('agents.telemetry.notRunningWithVer', { ver }) : t('agents.telemetry.notRunning');
   }
   return t('agents.telemetry.notInstalled');
@@ -347,9 +352,10 @@ function xrayStatusText(worker: WorkerInfo): string {
 
 function singboxStatusText(worker: WorkerInfo): string {
   if (worker.dryRun) return 'Dry-Run';
-  const ver = formatCoreVersion(worker.singboxVersion);
-  if (worker.singboxRunning) return ver || t('agents.telemetry.running');
-  if (worker.singboxInstalled) {
+  const st = coreStatus(worker, 'sing-box');
+  const ver = formatCoreVersion(st?.version);
+  if (st?.running) return ver || t('agents.telemetry.running');
+  if (st?.installed) {
     return ver ? t('agents.telemetry.standbyWithVer', { ver }) : t('agents.telemetry.standby');
   }
   return t('agents.telemetry.notInstalled');
@@ -508,7 +514,7 @@ function singboxStatusText(worker: WorkerInfo): string {
                   {{ t('agents.telemetry.restartXray') }}
                 </button>
                 <button
-                  v-if="worker.singboxRunning || worker.singboxInstalled"
+                  v-if="worker.cores?.['sing-box']?.running || worker.cores?.['sing-box']?.installed"
                   :disabled="!worker.online || commandBusy"
                   class="more-menu-item"
                   type="button"
@@ -639,22 +645,22 @@ function singboxStatusText(worker: WorkerInfo): string {
         <span class="hidden sm:inline text-fg-subtle">·</span>
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-x-2 sm:gap-y-1">
           <span
-            :title="worker.xrayVersion || ''"
+            :title="worker.cores?.xray?.version || ''"
             class="inline-flex items-center gap-1 rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
           >
             <span
-              :class="worker.xrayRunning && !worker.dryRun ? 'bg-emerald-500' : 'bg-fg-subtle'"
+              :class="worker.cores?.xray?.running && !worker.dryRun ? 'bg-emerald-500' : 'bg-fg-subtle'"
               class="h-1.5 w-1.5 rounded-full shrink-0"
             />
             <span>Xray {{ xrayStatusText(worker) }}</span>
           </span>
           <span class="hidden sm:inline text-fg-subtle">·</span>
           <span
-            :title="worker.singboxVersion || ''"
+            :title="worker.cores?.['sing-box']?.version || ''"
             class="inline-flex items-center gap-1 rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
           >
             <span
-              :class="worker.singboxRunning && !worker.dryRun ? 'bg-emerald-500' : 'bg-fg-subtle'"
+              :class="worker.cores?.['sing-box']?.running && !worker.dryRun ? 'bg-emerald-500' : 'bg-fg-subtle'"
               class="h-1.5 w-1.5 rounded-full shrink-0"
             />
             <span>sing-box {{ singboxStatusText(worker) }}</span>

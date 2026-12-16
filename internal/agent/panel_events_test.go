@@ -168,8 +168,7 @@ func TestPanelEventsWSStreamRealtimeUpdates(t *testing.T) {
 	if err := protocol.WriteWSMessage(wsCtx, workerConn, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 		ID:             "wk-panel-ws-1",
 		AppliedVersion: 1,
-		XrayInstalled:  true,
-		XrayRunning:    true,
+		Cores:          map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
 		Metrics: &protocol.HostMetrics{
 			CPUPercent:    37.5,
 			MemUsedBytes:  512 << 20,
@@ -300,8 +299,7 @@ func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 		if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 			ID:             workerID,
 			AppliedVersion: 1,
-			XrayInstalled:  true,
-			XrayRunning:    true,
+			Cores:          map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
 			Metrics: &protocol.HostMetrics{
 				CPUPercent:    1.0,
 				MemUsedBytes:  256 << 20,
@@ -395,8 +393,7 @@ func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 		if err := protocol.WriteWSMessage(sendCtx, c1, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 			ID:             "wk-batch-1",
 			AppliedVersion: 1,
-			XrayInstalled:  true,
-			XrayRunning:    true,
+			Cores:          map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
 			Metrics: &protocol.HostMetrics{
 				CPUPercent:    11.5,
 				MemUsedBytes:  300 << 20,
@@ -411,8 +408,7 @@ func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 		if err := protocol.WriteWSMessage(sendCtx, c2, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 			ID:             "wk-batch-2",
 			AppliedVersion: 1,
-			XrayInstalled:  true,
-			XrayRunning:    true,
+			Cores:          map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
 			Metrics: &protocol.HostMetrics{
 				CPUPercent:    22.5,
 				MemUsedBytes:  400 << 20,
@@ -452,8 +448,7 @@ func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 		if err := protocol.WriteWSMessage(sendCtx, c1, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 			ID:             "wk-batch-1",
 			AppliedVersion: 1,
-			XrayInstalled:  true,
-			XrayRunning:    true,
+			Cores:          map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
 			Traffic: &protocol.TrafficReport{
 				Inbounds: map[string]protocol.TrafficCounter{
 					"vless-1": {Up: 1024, Down: 2048},
@@ -527,8 +522,7 @@ func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 		if err := protocol.WriteWSMessage(sendCtx, c1, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 			ID:             "wk-imm-1",
 			AppliedVersion: 1,
-			XrayInstalled:  true,
-			XrayRunning:    false,
+			Cores:          map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: false}},
 			LastError:      "core crashed",
 			Metrics: &protocol.HostMetrics{
 				CPUPercent:    2.0,
@@ -543,7 +537,7 @@ func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 		if ev.Event != "update" {
 			t.Fatalf("expected immediate update event, got %+v", ev)
 		}
-		if len(ev.Data.Workers) != 1 || ev.Data.Workers[0].XrayRunning || ev.Data.Workers[0].LastError != "core crashed" {
+		if len(ev.Data.Workers) != 1 || ev.Data.Workers[0].CoreStatus("xray").Running || ev.Data.Workers[0].LastError != "core crashed" {
 			t.Fatalf("unexpected worker state in immediate update: %+v", ev.Data.Workers)
 		}
 	})

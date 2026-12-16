@@ -796,10 +796,7 @@ func (s *MasterServer) handleWorkerWSEnvelope(workerID string, sess *workerSessi
 		s.mu.Lock()
 		if wk := s.state.Workers[workerID]; wk != nil {
 			wk.LastSeen = time.Now()
-			s.recordWorkerNetDiagLocked(wk, &protocol.WorkerHeartbeatRequest{
-				ID:      workerID,
-				NetDiag: &rep,
-			})
+			s.recordWorkerNetDiagLocked(wk, &rep)
 			s.dirtyWorkers[workerID] = true
 		}
 		s.mu.Unlock()

@@ -87,12 +87,9 @@ func (rt *Router) handleProfileSharesRouter(w http.ResponseWriter, r *http.Reque
 	}
 
 	if len(parts) == 2 && parts[1] == "ips" {
-		switch r.Method {
-		case http.MethodGet:
+		if r.Method == http.MethodGet {
 			rt.handleProfileShareIPsList(w, r, realProfileID, shareID)
-		case http.MethodDelete:
-			rt.handleProfileShareIPKick(w, r, realProfileID, shareID)
-		default:
+		} else {
 			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		}
 		return

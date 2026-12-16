@@ -87,11 +87,11 @@ type Router struct {
 	githubToken      string
 	logger           *log.Logger
 	logMgr           *logging.Manager
-	errLimiter       *errorReportLimiter
+	errLimiter       *slidingFingerprintLimiter
 	previewLimiter   *publicPreviewRateLimiter
 	releaseLimiter   *publicPreviewRateLimiter
-	accessLogLimiter  *accessLogLightLimiter
-	blockedLogLimiter *blockedAccessLogLimiter
+	accessLogLimiter  *slidingFingerprintLimiter
+	blockedLogLimiter *slidingFingerprintLimiter
 	previewFlights    netutil.Singleflight[map[string]any]
 	releaseFlights    netutil.Singleflight[releaseFetchResult]
 	probe             *probeService
@@ -303,11 +303,11 @@ func NewRouter(opts RouterOptions) *Router {
 		githubToken:      strings.TrimSpace(opts.GitHubToken),
 		logger:           effectiveLogger,
 		logMgr:           logMgr,
-		errLimiter:       newErrorReportLimiter(),
+		errLimiter:        newSlidingFingerprintLimiter(),
 		previewLimiter:    newPublicPreviewRateLimiter(),
 		releaseLimiter:    newPublicPreviewRateLimiterWithLimit(60),
-		accessLogLimiter:  newAccessLogLightLimiter(),
-		blockedLogLimiter: newBlockedAccessLogLimiter(),
+		accessLogLimiter:  newSlidingFingerprintLimiter(),
+		blockedLogLimiter: newSlidingFingerprintLimiter(),
 		probe:             newProbeService(opts.Cache, opts.OutboundPolicy),
 		outboundPolicy:    opts.OutboundPolicy,
 		streamStopCh:      make(chan struct{}),
@@ -568,17 +568,18 @@ func (a *agentTelegramOps) ListWorkerSummaries() []telegram.WorkerSummary {
 	raw := a.master.ListWorkerSummaries()
 	out := make([]telegram.WorkerSummary, 0, len(raw))
 	for _, item := range raw {
+		coresCopy := make(map[string]telegram.CoreStatus, len(item.Cores))
+		for k, st := range item.Cores {
+			coresCopy[k] = telegram.CoreStatus{Installed: st.Installed, Running: st.Running}
+		}
 		out = append(out, telegram.WorkerSummary{
-			ID:               item.ID,
-			Name:             item.Name,
-			Region:           item.Region,
-			PublicHost:       item.PublicHost,
-			Online:           item.Online,
-			XrayInstalled:    item.XrayInstalled,
-			XrayRunning:      item.XrayRunning,
-			SingboxInstalled: item.SingboxInstalled,
-			SingboxRunning:   item.SingboxRunning,
-			LastError:        item.LastError,
+			ID:         item.ID,
+			Name:       item.Name,
+			Region:     item.Region,
+			PublicHost: item.PublicHost,
+			Online:     item.Online,
+			Cores:      coresCopy,
+			LastError:  item.LastError,
 		})
 	}
 	return out

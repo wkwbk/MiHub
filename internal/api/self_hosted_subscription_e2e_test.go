@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,39 +13,9 @@ import (
 	"github.com/coder/websocket"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/api"
-	"github.com/wkwbk/MiHub/internal/app"
-	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
-
-func startTestMasterWithRepo(t *testing.T) (*app.MasterApp, *repo.DataRepo) {
-	t.Helper()
-	dataDir := t.TempDir()
-	instance := app.New(app.Options{
-		DataDir:       dataDir,
-		ListenAddr:    "127.0.0.1:0",
-		AuthMode:      app.AuthModeDual,
-		DesktopToken:  "test-desktop-token",
-		WorkerToken:   "test-worker-token",
-		AdminPassword: "test-admin-password",
-	})
-	if err := instance.Start(context.Background()); err != nil {
-		t.Fatalf("app.Start: %v", err)
-	}
-	database, err := db.Open(context.Background(), filepath.Join(dataDir, db.DefaultFilename))
-	if err != nil {
-		_ = instance.Shutdown(context.Background())
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = database.Close()
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = instance.Shutdown(ctx)
-	})
-	return instance, repo.NewDataRepo(database)
-}
 
 func registerLiveTestWorker(t *testing.T, base, wkID, name, region, publicHost string) func() {
 	t.Helper()
@@ -206,18 +175,17 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 	memberExpMs := time.Now().Add(72 * time.Hour).Truncate(time.Second).UnixMilli()
 	memberTotalBytes := int64(5 * 1024 * 1024 * 1024)
 	memberUUID := "cccccccc-cccc-cccc-cccc-cccccccccccc"
-	code, memRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users", map[string]any{
+	code, memRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
 		"email":      "member-vip@example.com",
 		"uuid":       memberUUID,
 		"enable":     true,
-		"subSync":    false,
 		"totalGB":    memberTotalBytes,
 		"expiryTime": memberExpMs,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create member user failed: %d %+v", code, memRes)
 	}
-	memberID := memRes["user"].(map[string]any)["id"].(string)
+	memberID := memRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
 
 	// Attach member share with graceSeconds=120.
 	memberShare, err := dataRepo.CreateProfileShare(context.Background(), repo.ProfileShare{
@@ -301,13 +269,13 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 	// gets auth self-hosted UUID node + aggregates external airport UserInfo on hybrid profile,
 	// and outputs own upload/download on a pure self-hosted profile.
 	unlimitedUUID := "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"
-	code, unlimRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users", map[string]any{
+	code, unlimRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
 		"email": "unlimited-user@example.com", "uuid": unlimitedUUID, "enable": true, "totalGB": 0, "expiryTime": 0,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create unlimited user failed: %d %+v", code, unlimRes)
 	}
-	unlimitedID := unlimRes["user"].(map[string]any)["id"].(string)
+	unlimitedID := unlimRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
 	unlimitedShare, err := dataRepo.CreateProfileShare(context.Background(), repo.ProfileShare{
 		ProfileID: profID,
 		Token:     "sh_unlimited_tok",
@@ -375,7 +343,7 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 	}
 
 	// 4. Disable member -> pull #3 MUST immediately bypass share_grace cache and block entire subscription (including airport).
-	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/agent/users/"+memberID+"/toggle", map[string]any{"enabled": false})
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+memberID, map[string]any{"enable": false})
 	if code != http.StatusOK {
 		t.Fatalf("disable member failed: %d", code)
 	}
@@ -394,7 +362,7 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 	}
 
 	// 5. Re-enable member and verify Browser Portal mode reuses member identity & isolated traffic info.
-	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/agent/users/"+memberID+"/toggle", map[string]any{"enabled": true})
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+memberID, map[string]any{"enable": true})
 	if code != http.StatusOK {
 		t.Fatalf("re-enable member failed: %d", code)
 	}
@@ -450,13 +418,13 @@ func TestSubProfileIdentityInheritanceAndPreviewSimulateAPIs(t *testing.T) {
 	parentID := parentRes["data"].(map[string]any)["id"].(string)
 
 	memberUUID := "dddddddd-dddd-dddd-dddd-dddddddddddd"
-	code, memRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users", map[string]any{
-		"email": "nested-member@example.com", "uuid": memberUUID, "enable": true, "subSync": false,
+	code, memRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email": "nested-member@example.com", "uuid": memberUUID, "enable": true,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create member failed: %d %+v", code, memRes)
 	}
-	memberID := memRes["user"].(map[string]any)["id"].(string)
+	memberID := memRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
 
 	parentShare, err := dataRepo.CreateProfileShare(context.Background(), repo.ProfileShare{
 		ProfileID: parentID, Token: "sh_parent_nested", ShareKind: repo.ShareKindMember, MemberID: memberID, Enabled: true,

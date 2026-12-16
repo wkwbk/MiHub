@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -42,17 +43,13 @@ func (rt *Router) writeAdminServiceError(w http.ResponseWriter, r *http.Request,
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"success": false,
 			"code":    se.code,
-			"message": se.message,
+			"error":   se.message,
 			"current": se.details,
 		})
 		return
 	}
 	if se.code != "" {
-		writeJSON(w, se.status, map[string]any{
-			"success": false,
-			"message": se.message,
-			"code":    se.code,
-		})
+		httpx.WriteStandardError(w, se.status, se.message, se.code)
 		return
 	}
 	writeFailMessage(w, se.status, se.message)

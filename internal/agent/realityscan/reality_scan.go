@@ -696,3 +696,36 @@ func ScanRealityCandidatesWithStats(ctx context.Context, inputs []string, allowP
 	})
 	return results, filteredCloudflare
 }
+
+// ExecuteScan runs either single-target probe or candidate discovery for Master and Worker.
+func ExecuteScan(ctx context.Context, req protocol.RealityScanRequest, allowPrivate bool) (map[string]any, error) {
+	mode := strings.ToLower(strings.TrimSpace(req.Mode))
+	if mode == "" {
+		if strings.TrimSpace(req.Target) != "" && len(req.Targets) == 0 {
+			mode = "single"
+		} else {
+			mode = "discover"
+		}
+	}
+	if mode == "single" {
+		res, err := ScanRealityTarget(ctx, req.Target, req.SNI, req.Xver, allowPrivate)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"mode":    "single",
+			"result":  res,
+			"results": []protocol.RealityScanResult{res},
+		}, nil
+	}
+	inputs := req.Targets
+	if len(inputs) == 0 && strings.TrimSpace(req.Target) != "" {
+		inputs = []string{req.Target}
+	}
+	results, filteredCF := ScanRealityCandidatesWithStats(ctx, inputs, allowPrivate)
+	return map[string]any{
+		"mode":               "discover",
+		"results":            results,
+		"filteredCloudflare": filteredCF,
+	}, nil
+}

@@ -146,7 +146,7 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
       publicHost: '1.2.3.4',
       online: true,
       connectionMode: 'dial',
-      singboxInstalled: true,
+      cores: { 'sing-box': { installed: true, running: false } },
       inboundsCount: 2,
       appliedVersion: 1,
       configVersion: 1,

@@ -20,53 +20,28 @@ import (
 // XraySupervisor manages the lifecycle, configuration reload, and binary upgrade of xray-core.
 type XraySupervisor struct {
 	processRuntime
-	xrayBin      string
-	configPath   string
-	xrayAPI      string
-	masterBase   string
-	workerToken  string
-	dryRun       bool
-	logs         *sysmon.RingLog
-	running      bool
-	startupGrace time.Duration
-	validateFn   func(binPath, cfgPath string) error
-	commandFn    func(ctx context.Context, binPath string, args ...string) *exec.Cmd
-	hotDiffFn    func(binPath, apiAddr string, ops []XrayClientDiffOp) error
+	xrayAPI   string
+	hotDiffFn func(binPath, apiAddr string, ops []XrayClientDiffOp) error
 }
 
-func (s *XraySupervisor) procBinding() processBinding {
-	return processBinding{
-		bin:          &s.xrayBin,
-		configPath:   s.configPath,
-		dryRun:       s.dryRun,
-		logs:         s.logs,
-		running:      &s.running,
-		startupGrace: s.startupGrace,
-		validateFn:   s.validateFn,
-		commandFn:    s.commandFn,
-		coreName:     "xray",
-		processLabel: "xray-core",
-		writeLabel:   "Xray",
-		validateArgs: func(cfgPath string) []string {
-			return []string{"run", "-test", "-c", cfgPath}
+func newXraySupervisor(bin, configPath, xrayAPI, masterBase, workerToken string, dryRun bool, logs *sysmon.RingLog) *XraySupervisor {
+	return &XraySupervisor{
+		processRuntime: processRuntime{
+			bin:          bin,
+			configPath:   configPath,
+			masterBase:   masterBase,
+			workerToken:  workerToken,
+			dryRun:       dryRun,
+			logs:         logs,
+			coreName:     "xray",
+			processLabel: "xray-core",
+			writeLabel:   "Xray",
+			validateArgs: func(cfgPath string) []string {
+				return []string{"run", "-test", "-c", cfgPath}
+			},
 		},
+		xrayAPI: xrayAPI,
 	}
-}
-
-func (s *XraySupervisor) newCommand(ctx context.Context, binPath string, args ...string) *exec.Cmd {
-	return s.processRuntime.newCommand(s.procBinding(), ctx, binPath, args...)
-}
-
-func (s *XraySupervisor) lastGoodPath() string {
-	return s.processRuntime.lastGoodPath(s.procBinding())
-}
-
-func (s *XraySupervisor) currentXrayBin() string {
-	return s.processRuntime.currentBin(s.procBinding())
-}
-
-func (s *XraySupervisor) Installed() (bool, string) {
-	return s.processRuntime.installed(s.procBinding())
 }
 
 func (s *XraySupervisor) ApplyConfig(configJSON string) error {
@@ -80,7 +55,6 @@ func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 		return err
 	}
 
-	b := s.procBinding()
 	isRunning, _ := s.Status()
 	// Zero-downtime hot diff path: when Xray is already running and only inbound clients changed,
 	// apply incremental mutations via Xray HandlerService without restarting the core process.
@@ -94,7 +68,7 @@ func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 			}
 			if ops, canHot := ComputeXrayClientDiff(string(oldBytes), configJSON); canHot {
 				s.mu.Lock()
-				binPath, binErr := s.resolveBinaryLocked(b)
+				binPath, binErr := s.resolveBinaryLocked()
 				s.mu.Unlock()
 				if binErr == nil {
 					if len(ops) == 0 {
@@ -132,7 +106,7 @@ func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 		}
 	}
 
-	return s.applyValidatedConfig(b, configJSON)
+	return s.applyValidatedConfig(configJSON)
 }
 
 // PreflightConfig validates candidate Xray config without mutating the running process or saved files.
@@ -142,7 +116,7 @@ func (s *XraySupervisor) PreflightConfig(configJSON string) error {
 	if strings.TrimSpace(configJSON) == "" {
 		return nil
 	}
-	return s.preflightConfig(s.procBinding(), configJSON)
+	return s.preflightConfig(configJSON)
 }
 
 func (s *XraySupervisor) Restart() error {
@@ -158,31 +132,10 @@ func (s *XraySupervisor) Restart() error {
 	if _, err := os.Stat(s.configPath); err != nil {
 		return fmt.Errorf("config file missing at %s: %w", s.configPath, err)
 	}
-	b := s.procBinding()
-	if _, err := s.resolveBinaryLocked(b); err != nil {
+	if _, err := s.resolveBinaryLocked(); err != nil {
 		return err
 	}
-	return s.startLocked(b, true)
-}
-
-func (s *XraySupervisor) Stop() {
-	s.processRuntime.stop(s.procBinding())
-}
-
-func (s *XraySupervisor) Status() (running bool, lastError string) {
-	return s.processRuntime.status(s.procBinding())
-}
-
-func (s *XraySupervisor) UptimeSec() uint64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.running || s.startedAt.IsZero() {
-		return 0
-	}
-	if d := time.Since(s.startedAt); d > 0 {
-		return uint64(d.Seconds())
-	}
-	return 0
+	return s.startLocked(true)
 }
 
 var workerDownloadHTTPClient = netutil.NewPooledHTTPClient(90 * time.Second)
@@ -270,7 +223,7 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 		return "", fmt.Errorf("%s not found in %s", wantBin, assetName)
 	}
 
-	targetPath := s.currentXrayBin()
+	targetPath := s.currentBin()
 	if resolved, err := exec.LookPath(targetPath); err == nil {
 		targetPath = resolved
 	} else if !filepath.IsAbs(targetPath) && !strings.ContainsRune(targetPath, filepath.Separator) {
@@ -305,7 +258,7 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 	}
 
 	s.applyMu.Lock()
-	swapErr := s.swapBinaryAndRestart(s.procBinding(), tmpBin, targetPath, "replace xray binary failed", "upgraded binary but failed restart")
+	swapErr := s.swapBinaryAndRestart(tmpBin, targetPath, "replace xray binary failed", "upgraded binary but failed restart")
 	s.applyMu.Unlock()
 	if swapErr != nil {
 		return "", swapErr
@@ -324,7 +277,7 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 func (s *XraySupervisor) UpdateGeodata(ctx context.Context, proxyPrefix string) (string, error) {
 	assetDir := strings.TrimSpace(os.Getenv("XRAY_LOCATION_ASSET"))
 	if assetDir == "" {
-		xrayBin := s.currentXrayBin()
+		xrayBin := s.currentBin()
 		if resolved, err := exec.LookPath(xrayBin); err == nil {
 			assetDir = filepath.Dir(resolved)
 		} else if filepath.IsAbs(xrayBin) {
@@ -417,17 +370,16 @@ func (s *XraySupervisor) UpdateGeodata(ctx context.Context, proxyPrefix string) 
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	b := s.procBinding()
 	if _, err := os.Stat(s.configPath); err == nil && !s.dryRun {
-		if _, err := s.resolveBinaryLocked(b); err == nil {
-			if err := s.startLocked(b, true); err != nil {
+		if _, err := s.resolveBinaryLocked(); err == nil {
+			if err := s.startLocked(true); err != nil {
 				appendLogLine(s.logs, "[worker] xray restart failed after geodata update; rolling back geodata")
 				for name, hadBak := range backups {
 					if hadBak {
 						_ = releaseutil.AtomicInstallFile(filepath.Join(assetDir, name+".bak"), filepath.Join(assetDir, name), 0o644)
 					}
 				}
-				_ = s.startLocked(b, true)
+				_ = s.startLocked(true)
 				return "", fmt.Errorf("geodata update broke xray startup (rolled back): %w", err)
 			}
 		}

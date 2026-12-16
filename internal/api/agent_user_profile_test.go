@@ -35,15 +35,7 @@ func TestDualModeMemberSubscriptionAndOwnerCredentialRotation(t *testing.T) {
 		t.Fatalf("create inbound failed: %d %+v", code, ibRes)
 	}
 
-	// 2. Verify legacy POST /api/profiles/from-agent-user is permanently removed (404).
-	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/profiles/from-agent-user", map[string]any{
-		"userId": "usr-any",
-	})
-	if code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
-		t.Fatalf("expected 404/405 after removing /api/profiles/from-agent-user, got %d", code)
-	}
-
-	// 3. Manual nodes table stays clean and allows normal CRUD without agent:* blocks.
+	// 2. Manual nodes table stays clean and allows normal CRUD without agent:* blocks.
 	code, nodeRes := doAdminJSON(t, base, http.MethodPost, "/api/nodes", map[string]any{
 		"name": "NormalManual",
 		"url":  "vless://11111111-1111-1111-1111-111111111111@8.8.8.8:443#NormalManual",

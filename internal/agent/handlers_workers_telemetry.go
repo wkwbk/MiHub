@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -78,10 +79,7 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 	if req.AppliedVersion > 0 {
 		wk.AppliedVersion = req.AppliedVersion
 	}
-	wk.XrayInstalled = req.XrayInstalled
-	wk.XrayVersion = req.XrayVersion
-	wk.SingboxInstalled = req.SingboxInstalled
-	wk.SingboxVersion = req.SingboxVersion
+	wk.Cores = protocol.CloneCores(req.Cores)
 	wk.DryRun = req.DryRun
 	wk.Online = true
 	wk.DialLastError = ""
@@ -102,7 +100,7 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 		s.mu.Unlock()
 		return 0, fmt.Errorf("failed to persist state: %w", err)
 	}
-	wkID, wkName, wkPublicHost, wkXrayInstalled, wkDryRun := wk.ID, wk.Name, wk.PublicHost, wk.XrayInstalled, wk.DryRun
+	wkID, wkName, wkPublicHost, wkXrayInstalled, wkDryRun := wk.ID, wk.Name, wk.PublicHost, wk.CoreStatus(cores.CoreXray).Installed, wk.DryRun
 	s.mu.Unlock()
 
 	logging.Module("worker").Info("worker registered", "op", "worker.register", "worker_id", wkID, "name", wkName, "host", wkPublicHost, "xray", wkXrayInstalled, "dry_run", wkDryRun, "dial", preserveMasterMetadata)
@@ -151,8 +149,7 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 	wasOnline := wk.Online
 	prevMetricsNil := wk.Metrics == nil
 	prevApplied := wk.AppliedVersion
-	prevXrayInstalled, prevXrayRunning, prevXrayVersion := wk.XrayInstalled, wk.XrayRunning, wk.XrayVersion
-	prevSingboxInstalled, prevSingboxRunning, prevSingboxVersion := wk.SingboxInstalled, wk.SingboxRunning, wk.SingboxVersion
+	prevCores := wk.Cores
 	prevDryRun := wk.DryRun
 	prevLastError := wk.LastError
 	prevIPv4, prevIPv6 := wk.ReportedPublicIPv4, wk.ReportedPublicIPv6
@@ -162,12 +159,9 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 	wk.Online = true
 	s.workerWasOnline[req.ID] = true
 	wk.AppliedVersion = req.AppliedVersion
-	wk.XrayInstalled = req.XrayInstalled
-	wk.XrayRunning = req.XrayRunning
-	wk.XrayVersion = req.XrayVersion
-	wk.SingboxInstalled = req.SingboxInstalled
-	wk.SingboxRunning = req.SingboxRunning
-	wk.SingboxVersion = req.SingboxVersion
+	if req.Cores != nil {
+		wk.Cores = maps.Clone(req.Cores)
+	}
 	wk.DryRun = req.DryRun
 	wk.LastError = req.LastError
 	if v4 := strings.TrimSpace(req.ReportedPublicIPv4); v4 != "" {
@@ -233,12 +227,7 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 	return !wasOnline ||
 		(prevMetricsNil && wk.Metrics != nil) ||
 		wk.AppliedVersion != prevApplied ||
-		wk.XrayInstalled != prevXrayInstalled ||
-		wk.XrayRunning != prevXrayRunning ||
-		wk.XrayVersion != prevXrayVersion ||
-		wk.SingboxInstalled != prevSingboxInstalled ||
-		wk.SingboxRunning != prevSingboxRunning ||
-		wk.SingboxVersion != prevSingboxVersion ||
+		!maps.Equal(prevCores, wk.Cores) ||
 		wk.DryRun != prevDryRun ||
 		wk.LastError != prevLastError ||
 		wk.ReportedPublicIPv4 != prevIPv4 ||
@@ -246,12 +235,12 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 		(req.Certs != nil && !workerCertsEqual(prevCerts, wk.Certs))
 }
 
-func (s *MasterServer) recordWorkerNetDiagLocked(wk *protocol.WorkerInfo, req *protocol.WorkerHeartbeatRequest) {
-	if req.NetDiag == nil {
+func (s *MasterServer) recordWorkerNetDiagLocked(wk *protocol.WorkerInfo, rep *protocol.NetDiagReport) {
+	if rep == nil {
 		return
 	}
-	diagCopy := *req.NetDiag
-	diagCopy.Results = append([]protocol.NetDiagItem(nil), req.NetDiag.Results...)
+	diagCopy := *rep
+	diagCopy.Results = append([]protocol.NetDiagItem(nil), rep.Results...)
 	wk.NetDiag = &diagCopy
 
 	latMap := make(map[string]int64, len(diagCopy.Results))
@@ -263,16 +252,16 @@ func (s *MasterServer) recordWorkerNetDiagLocked(wk *protocol.WorkerInfo, req *p
 	if s.state.NetDiagHistory == nil {
 		s.state.NetDiagHistory = make(map[string][]protocol.NetDiagHistoryPoint)
 	}
-	hist := append(s.state.NetDiagHistory[req.ID], protocol.NetDiagHistoryPoint{
+	hist := append(s.state.NetDiagHistory[wk.ID], protocol.NetDiagHistoryPoint{
 		TestedAt:  diagCopy.TestedAt,
 		Latencies: latMap,
 	})
 	if len(hist) > 24 {
 		hist = hist[len(hist)-24:]
 	}
-	s.state.NetDiagHistory[req.ID] = hist
+	s.state.NetDiagHistory[wk.ID] = hist
 	if s.dirtyNetDiagWorkers != nil {
-		s.dirtyNetDiagWorkers[req.ID] = true
+		s.dirtyNetDiagWorkers[wk.ID] = true
 	}
 }
 
@@ -309,21 +298,6 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 				ib.Down += ibDelta.Down
 				workerDeltaUp += ibDelta.Up
 				workerDeltaDown += ibDelta.Down
-				if s.dirtyInbounds != nil {
-					s.dirtyInbounds[ib.ID] = true
-				}
-			}
-		} else if hasUserTraffic {
-			for rawKey, uDelta := range req.Traffic.Users {
-				if uDelta.Up <= 0 && uDelta.Down <= 0 {
-					continue
-				}
-				u := keyIndex[strings.TrimSpace(rawKey)]
-				if u == nil || !s.userAuthorizedForInboundLocked(u, ib, nowMs) {
-					continue
-				}
-				ib.Up += uDelta.Up
-				ib.Down += uDelta.Down
 				if s.dirtyInbounds != nil {
 					s.dirtyInbounds[ib.ID] = true
 				}
@@ -381,7 +355,7 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 		attributedByUser[u.ID] = cur
 	}
 
-	// Step B: aggregate per-user counters via O(1) TelemetryKey/Email lookup.
+	// Step B: aggregate per-user counters via O(1) TelemetryKey lookup.
 	userDeltaByID := make(map[string]protocol.TrafficCounter)
 	if hasUserTraffic {
 		for rawKey, uDelta := range req.Traffic.Users {
@@ -424,7 +398,7 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 			if s.dirtyUsers != nil {
 				s.dirtyUsers[u.ID] = true
 			}
-			// Attribute remaining Xray / legacy worker traffic not already covered by UserInbounds.
+			// Attribute remaining Xray user traffic not already covered by UserInbounds.
 			// When a user matches exactly 1 inbound on this worker, map directly to that inbound_id; otherwise keep worker-level ("").
 			remUp := uDelta.Up - attributedByUser[u.ID].Up
 			remDown := uDelta.Down - attributedByUser[u.ID].Down
@@ -476,18 +450,8 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 			tKey := u.EffectiveTelemetryKey()
 			for wkID := range affectedWks {
 				bumpedWorkers[wkID] = struct{}{}
-				s.clearOnlineUserKeysLocked(wkID, u)
-				if targetWk := s.state.Workers[wkID]; s.isWorkerOnlineLocked(wkID, targetWk, now) {
-					s.enqueuePendingCommandLocked(wkID, protocol.WorkerCommand{
-						ID:        fmt.Sprintf("kick-quota-%d-%s", now.UnixNano(), wkID),
-						Action:    "kick_user",
-						Email:     tKey,
-						Payload:   tKey,
-						CreatedAt: now.UTC(),
-					})
-					s.signalWorkerSessionLocked(wkID)
-				}
 			}
+			s.kickUserOnWorkersLocked(u, affectedWks, "kick-quota", now)
 			if s.dirtyUsers != nil {
 				s.dirtyUsers[u.ID] = true
 			}
@@ -539,8 +503,8 @@ func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
 		return
 	}
 	onlineWorkers := make([]string, 0, len(s.state.Workers))
-	for wkID, targetWk := range s.state.Workers {
-		if len(s.workerOnlineUserIPs[wkID]) > 0 && s.isWorkerOnlineLocked(wkID, targetWk, now) {
+	for wkID := range s.state.Workers {
+		if len(s.workerOnlineUserIPs[wkID]) > 0 && s.isWorkerOnlineLocked(wkID) {
 			onlineWorkers = append(onlineWorkers, wkID)
 		}
 	}
@@ -567,24 +531,13 @@ func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
 					u.Enable = false
 					u.UpdatedAt = now.UTC().Format(time.RFC3339)
 					delete(s.ipLimitStrikes, u.ID)
-					tKey := u.EffectiveTelemetryKey()
 					affected := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(u))
-					for wkID := range affected {
-						if bumpedWorkers != nil {
+					if bumpedWorkers != nil {
+						for wkID := range affected {
 							bumpedWorkers[wkID] = struct{}{}
 						}
-						s.clearOnlineUserKeysLocked(wkID, u)
-						if wk := s.state.Workers[wkID]; s.isWorkerOnlineLocked(wkID, wk, now) {
-							s.enqueuePendingCommandLocked(wkID, protocol.WorkerCommand{
-								ID:        fmt.Sprintf("kick-maxip-%d-%s", now.UnixNano(), wkID),
-								Action:    "kick_user",
-								Email:     tKey,
-								Payload:   tKey,
-								CreatedAt: now.UTC(),
-							})
-							s.signalWorkerSessionLocked(wkID)
-						}
 					}
+					s.kickUserOnWorkersLocked(u, affected, "kick-maxip", now)
 					body += "（已按策略自动停用并踢下线）"
 				}
 				*pendingAlerts = append(*pendingAlerts, heartbeatPendingAlert{
@@ -700,14 +653,13 @@ func (s *MasterServer) processWorkerTelemetry(req *protocol.WorkerHeartbeatReque
 	if s.hub != nil && s.hub.hasSession(req.ID) {
 		wk.WSConnected = true
 	}
-	s.recordWorkerNetDiagLocked(wk, req)
 
 	bumpedWorkers := make(map[string]struct{})
 	s.recordWorkerTrafficLocked(wk, req, now, nowMs, bumpedWorkers, &pendingAlerts)
 	// Evaluate per-user concurrent online IP limit across all online workers (2 consecutive over-limit strikes -> alert/auto-disable)
 	s.evaluateWorkerOnlineIPLimitsLocked(req, now, bumpedWorkers, &pendingAlerts)
 	s.maybeTriggerWorkerDDNSLocked(wk, now)
-	if (!prevWSConnected && wk.WSConnected) || req.NetDiag != nil || len(bumpedWorkers) > 0 {
+	if (!prevWSConnected && wk.WSConnected) || len(bumpedWorkers) > 0 {
 		immediateChanged = true
 	}
 

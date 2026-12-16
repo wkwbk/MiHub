@@ -34,7 +34,7 @@ func (r *recordedWorkerSession) hasKickFor(key string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, cmd := range r.commands {
-		if cmd.Action == "kick_user" && (cmd.Payload == key || cmd.Email == key) {
+		if cmd.Action == "kick_user" && cmd.Payload == key {
 			return true
 		}
 	}

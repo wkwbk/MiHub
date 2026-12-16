@@ -287,6 +287,18 @@ func estimateInboundNodeCount(hostOverrideMode string, variantCount int, isClien
 
 // ResolveProfileNodesForMember dynamically matches workers/inbounds under RLock (minimal copy)
 // and materializes share links outside the lock so subscription traffic never contends with telemetry writes.
+func sortInboundSnapshots(snapshots []matchedInboundSnapshot) {
+	slices.SortFunc(snapshots, func(a, b matchedInboundSnapshot) int {
+		if c := cmp.Compare(strings.ToLower(a.worker.Name), strings.ToLower(b.worker.Name)); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(a.inbound.Port, b.inbound.Port); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.inbound.ID, b.inbound.ID)
+	})
+}
+
 // When memberID is empty (anonymous bare profile link or temporary share), only clientless inbounds (e.g. WireGuard)
 // are materialized while auth-requiring inbounds are skipped cleanly and counted in SkippedAuthRequired.
 func (s *MasterServer) ResolveProfileNodesForMember(
@@ -330,7 +342,7 @@ func (s *MasterServer) ResolveProfileNodesForMember(
 			if wk == nil {
 				continue
 			}
-			online := s.isWorkerOnlineLocked(wk.ID, wk, now)
+			online := s.isWorkerOnlineLocked(wk.ID)
 			if !MatchInboundBySource(wk, ib, src, InboundMatchAuth, online, nowMs) {
 				continue
 			}
@@ -364,16 +376,7 @@ func (s *MasterServer) ResolveProfileNodesForMember(
 		return res, nil
 	}
 
-	// Phase B (lock-free): deterministic sort and URI materialization.
-	slices.SortFunc(snapshots, func(a, b matchedInboundSnapshot) int {
-		if c := cmp.Compare(strings.ToLower(a.worker.Name), strings.ToLower(b.worker.Name)); c != 0 {
-			return c
-		}
-		if c := cmp.Compare(a.inbound.Port, b.inbound.Port); c != 0 {
-			return c
-		}
-		return cmp.Compare(a.inbound.ID, b.inbound.ID)
-	})
+	sortInboundSnapshots(snapshots)
 
 	member := res.Member
 	nodes := make([]SelfHostedResolvedNode, 0, len(snapshots))
@@ -482,7 +485,7 @@ func (s *MasterServer) PreviewSelfHostedSource(rawSrc protocol.ProfileSelfHosted
 		if wk == nil {
 			continue
 		}
-		online := s.isWorkerOnlineLocked(wk.ID, wk, now)
+		online := s.isWorkerOnlineLocked(wk.ID)
 		if !MatchInboundBySource(wk, ib, src, InboundMatchAuth, online, nowMs) {
 			continue
 		}
@@ -502,15 +505,7 @@ func (s *MasterServer) PreviewSelfHostedSource(rawSrc protocol.ProfileSelfHosted
 	}
 	s.mu.RUnlock()
 
-	slices.SortFunc(snapshots, func(a, b matchedInboundSnapshot) int {
-		if c := cmp.Compare(strings.ToLower(a.worker.Name), strings.ToLower(b.worker.Name)); c != 0 {
-			return c
-		}
-		if c := cmp.Compare(a.inbound.Port, b.inbound.Port); c != 0 {
-			return c
-		}
-		return cmp.Compare(a.inbound.ID, b.inbound.ID)
-	})
+	sortInboundSnapshots(snapshots)
 
 	workerMap := make(map[string]*PreviewMatchedWorker)
 	workerOrder := make([]string, 0)

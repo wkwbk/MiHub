@@ -269,10 +269,7 @@ func recoverMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger, n
 				} else if logger != nil {
 					logger.Printf("[panic] %v\n%s", rec, stack)
 				}
-				writeJSON(w, http.StatusInternalServerError, map[string]any{
-					"error":   "Internal Server Error",
-					"message": "unexpected server panic",
-				})
+				httpx.WriteError(w, http.StatusInternalServerError, "Internal Server Error")
 			}
 		}()
 		next.ServeHTTP(w, r)

@@ -295,9 +295,7 @@ function normalizeApiFailure(
   fallbackMessage = t('settings.operationFailed'),
 ): ApiFailureResult {
   const rawError = data?.error;
-  const rawMessage = data?.message;
-  const error =
-    (typeof rawError === 'string' && rawError) || (typeof rawMessage === 'string' && rawMessage) || fallbackMessage;
+  const error = (typeof rawError === 'string' && rawError) || fallbackMessage;
   const rawStatus = data?.status;
   const status = typeof rawStatus === 'number' ? rawStatus : extractHttpStatus(error);
   const rawErrorType = data?.errorType;
@@ -358,7 +356,6 @@ export async function login(
       return {
         success: false,
         error:
-          (typeof error.data?.message === 'string' && error.data.message) ||
           (typeof error.data?.error === 'string' && error.data.error) ||
           t('settings.loginFailed'),
         errorType: error.status === 401 ? 'auth' : 'validation',

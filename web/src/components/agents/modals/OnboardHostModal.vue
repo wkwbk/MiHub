@@ -118,7 +118,7 @@ function resetForms() {
       dialForm.token = '';
       dialForm.dialProxy = wk.dialProxy || '';
       dialForm.dialInsecureTls = Boolean(wk.dialInsecureTls);
-      dialForm.withSingbox = Boolean(wk.singboxInstalled);
+      dialForm.withSingbox = Boolean(wk.cores?.['sing-box']?.installed);
     } else {
       onboardMode.value = 'pull';
       onboardForm.name = wk.name || '';
@@ -129,7 +129,7 @@ function resetForms() {
       onboardForm.githubProxy = (props.githubProxy || '').trim();
       onboardForm.proxyUrl = '';
       onboardForm.tlsInsecure = false;
-      onboardForm.withSingbox = Boolean(wk.singboxInstalled);
+      onboardForm.withSingbox = Boolean(wk.cores?.['sing-box']?.installed);
     }
   } else {
     initialOnlineWorkerIds.value = new Set(

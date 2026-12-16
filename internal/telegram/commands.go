@@ -169,7 +169,13 @@ func (s *Service) tgImportMixedContent(ctx context.Context, rawText, userID, tag
 			continue
 		}
 		seenURLs[u] = struct{}{}
-		name := tgNodeDisplayName(u)
+		info := core.ParseNodeInfo(u)
+		name := strings.TrimSpace(info.Name)
+		if name == "" {
+			if idx := strings.LastIndex(u, "#"); idx >= 0 && idx+1 < len(u) {
+				name = strings.TrimSpace(u[idx+1:])
+			}
+		}
 		if name == "" {
 			name = fmt.Sprintf("TG-%d", addedNodes+1)
 		}

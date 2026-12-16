@@ -18,13 +18,13 @@ func TestCoreCapabilitiesEndpointAndMultiCoreInboundValidation(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{
-		ID:               "wk-1",
-		Name:             "SG-01",
-		PublicHost:       "198.51.100.30",
-		XrayInstalled:    true,
-		XrayRunning:      true,
-		SingboxInstalled: true,
-		SingboxRunning:   true,
+		ID:         "wk-1",
+		Name:       "SG-01",
+		PublicHost: "198.51.100.30",
+		Cores: map[string]protocol.CoreRuntimeStatus{
+			cores.CoreXray:    {Installed: true, Running: true},
+			cores.CoreSingbox: {Installed: true, Running: true},
+		},
 	}
 
 	// 1. GET /api/v1/cores/capabilities returns cores + presets catalog.
@@ -100,11 +100,12 @@ func TestXDriveTransportValidationRenderingAndShareLink(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{
-		ID:            "wk-1",
-		Name:          "US-01",
-		PublicHost:    "198.51.100.40",
-		XrayInstalled: true,
-		XrayRunning:   true,
+		ID:         "wk-1",
+		Name:       "US-01",
+		PublicHost: "198.51.100.40",
+		Cores: map[string]protocol.CoreRuntimeStatus{
+			cores.CoreXray: {Installed: true, Running: true},
+		},
 	}
 
 	// 1. Capabilities catalog includes declarative xdrive TransportDescriptor.
@@ -284,13 +285,13 @@ func TestNewXrayAndSingboxProtocolsRenderingAndShareLinks(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{
-		ID:               "wk-1",
-		Name:             "EU-01",
-		PublicHost:       "198.51.100.55",
-		XrayInstalled:    true,
-		XrayRunning:      true,
-		SingboxInstalled: true,
-		SingboxRunning:   true,
+		ID:         "wk-1",
+		Name:       "EU-01",
+		PublicHost: "198.51.100.55",
+		Cores: map[string]protocol.CoreRuntimeStatus{
+			cores.CoreXray:    {Installed: true, Running: true},
+			cores.CoreSingbox: {Installed: true, Running: true},
+		},
 	}
 
 	createIB := func(body string) protocol.InboundSpec {
@@ -351,7 +352,7 @@ func TestNewXrayAndSingboxProtocolsRenderingAndShareLinks(t *testing.T) {
 
 	// sing-box: naive, shadowtls, snell, direct, wireguard, tailscale, masque
 	sbNaive := createIB(`{"workerId":"wk-1","core":"sing-box","protocol":"naive","port":1443,"remark":"SB-Naive","protocolSettings":{"network":"","quicCongestionControl":"bbr"}}`)
-	sbNaive.Clients = []protocol.ClientSpec{{ID: "c1", Email: "alice", Password: "npw", Enable: true}}
+	sbNaive.Clients = []protocol.ClientSpec{{ID: "c1", TelemetryKey: "alice", Email: "alice", Password: "npw", Enable: true}}
 
 	sbSTLS := createIB(`{"workerId":"wk-1","core":"sing-box","protocol":"shadowtls","port":1444,"remark":"SB-STLS","protocolSettings":{"version":"3","handshakeServer":"www.apple.com","handshakePort":443,"strictMode":true,"detour":"ss-in"}}`)
 	sbSTLS.Clients = []protocol.ClientSpec{{ID: "c2", Email: "bob", Password: "stpw", Enable: true}}

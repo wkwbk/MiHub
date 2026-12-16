@@ -30,10 +30,6 @@ func randomHex(numBytes int) string {
 	return s
 }
 
-func readJSONAnyWithLimit(w http.ResponseWriter, r *http.Request, maxBytes int64) (any, error) {
-	return httpx.ReadJSONAnyWithLimit(w, r, maxBytes)
-}
-
 func writeBodyReadFail(w http.ResponseWriter, err error, badMsg string) {
 	httpx.WriteBodyReadFail(w, err, badMsg)
 }
@@ -60,55 +56,36 @@ func (rt *Router) logInternalErrorCtx(ctx context.Context, op string, err error)
 	logging.L(ctx, "api").ErrorContext(ctx, "internal error", "op", op, "err", err.Error())
 }
 
-func (rt *Router) writeInternalError(w http.ResponseWriter, r *http.Request, op string, err error, clientMsg string) {
+func (rt *Router) logInternalRequestError(r *http.Request, op string, err error, clientMsg, fallbackMsg string) string {
 	ctx := context.Background()
 	if r != nil {
 		ctx = r.Context()
 	}
 	rt.logInternalErrorCtx(ctx, op, err)
 	if strings.TrimSpace(clientMsg) == "" {
-		clientMsg = "服务器内部错误，请稍后重试"
+		return fallbackMsg
 	}
-	writeError(w, http.StatusInternalServerError, clientMsg)
+	return clientMsg
+}
+
+func (rt *Router) writeInternalError(w http.ResponseWriter, r *http.Request, op string, err error, clientMsg string) {
+	writeError(w, http.StatusInternalServerError, rt.logInternalRequestError(r, op, err, clientMsg, "服务器内部错误，请稍后重试"))
 }
 
 func (rt *Router) writeInternalFailMessage(w http.ResponseWriter, r *http.Request, op string, err error, clientMsg string) {
-	ctx := context.Background()
-	if r != nil {
-		ctx = r.Context()
-	}
-	rt.logInternalErrorCtx(ctx, op, err)
-	if strings.TrimSpace(clientMsg) == "" {
-		clientMsg = "服务器内部错误，请稍后重试"
-	}
-	writeFailMessage(w, http.StatusInternalServerError, clientMsg)
+	writeFailMessage(w, http.StatusInternalServerError, rt.logInternalRequestError(r, op, err, clientMsg, "服务器内部错误，请稍后重试"))
 }
 
 func (rt *Router) writeInternalStandardError(w http.ResponseWriter, r *http.Request, status int, op string, err error, clientMsg string, code string) {
-	ctx := context.Background()
-	if r != nil {
-		ctx = r.Context()
-	}
-	rt.logInternalErrorCtx(ctx, op, err)
-	if strings.TrimSpace(clientMsg) == "" {
-		clientMsg = "Internal server error"
-	}
+	msg := rt.logInternalRequestError(r, op, err, clientMsg, "Internal server error")
 	if strings.TrimSpace(code) == "" {
 		code = "INTERNAL_ERROR"
 	}
-	writeStandardError(w, status, clientMsg, code)
+	writeStandardError(w, status, msg, code)
 }
 
 func (rt *Router) writeInternalExtError(w http.ResponseWriter, r *http.Request, op string, err error, clientMsg string) {
-	ctx := context.Background()
-	if r != nil {
-		ctx = r.Context()
-	}
-	rt.logInternalErrorCtx(ctx, op, err)
-	if strings.TrimSpace(clientMsg) == "" {
-		clientMsg = "Internal server error"
-	}
-	writeExtError(w, http.StatusInternalServerError, "internal_error", clientMsg, nil)
+	writeExtError(w, http.StatusInternalServerError, "internal_error", rt.logInternalRequestError(r, op, err, clientMsg, "Internal server error"), nil)
 }
 
 func strVal(m map[string]any, key string) string {

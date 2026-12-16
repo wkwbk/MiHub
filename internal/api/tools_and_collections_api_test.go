@@ -3,7 +3,6 @@ package api_test
 import (
 	"bytes"
 	"compress/gzip"
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -14,42 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"testing/fstest"
-	"time"
-
-	"github.com/wkwbk/MiHub/internal/api"
-	"github.com/wkwbk/MiHub/internal/app"
-	"github.com/wkwbk/MiHub/internal/netutil"
 )
-
-func startBatch3App(t *testing.T) *app.MasterApp {
-	t.Helper()
-	staticFS := fstest.MapFS{
-		"index.html": {Data: []byte(`<!DOCTYPE html><html><head><title>MiHub</title></head><body><div id="app">SPA</div></body></html>`)},
-	}
-	instance := app.New(app.Options{
-		DataDir:       t.TempDir(),
-		ListenAddr:    "127.0.0.1:0",
-		AuthMode:      app.AuthModeDual,
-		DesktopToken:  "test-desktop-token",
-		WorkerToken:   "test-worker-token",
-		AdminPassword: "test-admin-password",
-		StaticFS:      staticFS,
-	})
-	if err := instance.Start(context.Background()); err != nil {
-		t.Fatalf("app.Start: %v", err)
-	}
-	instance.Router().ConfigureTestNetwork(api.NetworkTestConfig{
-		Outbound: netutil.OutboundPolicy{AllowPrivate: true},
-	})
-	t.Cleanup(func() {
-		http.DefaultClient.CloseIdleConnections()
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = instance.Shutdown(ctx)
-	})
-	return instance
-}
 
 func doReqWithHeaders(t *testing.T, method, url string, headers map[string]string, body any) (*http.Response, []byte) {
 	t.Helper()

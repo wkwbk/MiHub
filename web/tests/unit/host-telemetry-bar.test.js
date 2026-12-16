@@ -37,10 +37,10 @@ function makeWorker(overrides = {}) {
     online: true,
     appliedVersion: 3,
     configVersion: 3,
-    xrayInstalled: true,
-    xrayRunning: true,
-    singboxInstalled: false,
-    singboxRunning: false,
+    cores: {
+      xray: { installed: true, running: true },
+      'sing-box': { installed: false, running: false },
+    },
     lastSeen: '2026-12-08T10:00:00.000Z',
     metrics: {
       cpuPercent: 18.5,

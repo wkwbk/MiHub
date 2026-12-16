@@ -1,41 +1,15 @@
 package api_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/wkwbk/MiHub/internal/app"
 	"github.com/wkwbk/MiHub/internal/auth"
 )
-
-func startBootstrapTestApp(t *testing.T, desktopToken string) *app.MasterApp {
-	t.Helper()
-	instance := app.New(app.Options{
-		DataDir:      t.TempDir(),
-		ListenAddr:   "127.0.0.1:0",
-		AuthMode:     app.AuthModeDual,
-		DesktopToken: desktopToken,
-		WorkerToken:  "test-worker-token",
-	})
-	if err := instance.Start(context.Background()); err != nil {
-		t.Fatalf("app.Start: %v", err)
-	}
-	t.Cleanup(func() {
-		http.DefaultClient.CloseIdleConnections()
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := instance.Shutdown(ctx); err != nil {
-			t.Errorf("app.Shutdown: %v", err)
-		}
-	})
-	return instance
-}
 
 func TestDesktopBootstrapValidAndInvalidRequests(t *testing.T) {
 	const desktopToken = "desktop-bootstrap-secret-token"

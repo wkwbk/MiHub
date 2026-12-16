@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -212,129 +213,37 @@ func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bo
 		Repo:          envGet("MIHUB_REPO", releaseutil.RepoMiHub),
 	}
 
-	for i := 0; i < len(args); i++ {
-		name, inline, hasInline := workerinstall.SplitFlagArg(args[i])
-		switch name {
-		case "-h", "--help":
+	fs := flag.NewFlagSet("install", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&opts.MasterURL, "master", opts.MasterURL, "")
+	fs.StringVar(&opts.Token, "token", opts.Token, "")
+	fs.StringVar(&opts.Mode, "mode", opts.Mode, "")
+	fs.StringVar(&opts.ListenAddr, "listen", opts.ListenAddr, "")
+	fs.StringVar(&opts.WSPath, "ws-path", opts.WSPath, "")
+	fs.StringVar(&opts.TLSCert, "tls-cert", opts.TLSCert, "")
+	fs.StringVar(&opts.TLSKey, "tls-key", opts.TLSKey, "")
+	fs.StringVar(&opts.TLSDomain, "tls-domain", opts.TLSDomain, "")
+	fs.BoolVar(&opts.TLSSelfSigned, "tls-self-signed", opts.TLSSelfSigned, "")
+	fs.StringVar(&opts.ProxyURL, "proxy", opts.ProxyURL, "")
+	fs.BoolVar(&opts.TLSInsecure, "tls-insecure", opts.TLSInsecure, "")
+	fs.StringVar(&opts.WorkerID, "id", opts.WorkerID, "")
+	fs.StringVar(&opts.Name, "name", opts.Name, "")
+	fs.StringVar(&opts.Region, "region", opts.Region, "")
+	fs.StringVar(&opts.PublicHost, "public-host", opts.PublicHost, "")
+	fs.BoolVar(&opts.WithSingbox, "with-singbox", opts.WithSingbox, "")
+	fs.BoolVar(&opts.SkipXray, "skip-xray", opts.SkipXray, "")
+	fs.BoolVar(&opts.DryRun, "dry-run", opts.DryRun, "")
+	fs.StringVar(&opts.Repo, "repo", opts.Repo, "")
+	fs.StringVar(&opts.GitHubProxy, "github-proxy", opts.GitHubProxy, "")
+
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
 			return opts, errWorkerHelpRequested
-		case "--master":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.MasterURL = v
-			i = next
-		case "--token":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.Token = v
-			i = next
-		case "--mode":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.Mode = v
-			i = next
-		case "--listen":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.ListenAddr = v
-			i = next
-		case "--ws-path":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.WSPath = v
-			i = next
-		case "--tls-cert":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.TLSCert = v
-			i = next
-		case "--tls-key":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.TLSKey = v
-			i = next
-		case "--tls-domain":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.TLSDomain = v
-			i = next
-		case "--tls-self-signed":
-			opts.TLSSelfSigned = true
-		case "--proxy":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.ProxyURL = v
-			i = next
-		case "--tls-insecure":
-			opts.TLSInsecure = true
-		case "--id":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.WorkerID = v
-			i = next
-		case "--name":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.Name = v
-			i = next
-		case "--region":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.Region = v
-			i = next
-		case "--public-host":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.PublicHost = v
-			i = next
-		case "--with-singbox":
-			opts.WithSingbox = true
-		case "--skip-xray":
-			opts.SkipXray = true
-		case "--dry-run":
-			opts.DryRun = true
-		case "--repo":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.Repo = v
-			i = next
-		case "--github-proxy":
-			v, next, err := workerinstall.ConsumeFlagValue(args, i, inline, hasInline)
-			if err != nil {
-				return opts, err
-			}
-			opts.GitHubProxy = v
-			i = next
-		default:
-			return opts, fmt.Errorf("Unknown option: %s", args[i])
 		}
+		return opts, err
+	}
+	if fs.NArg() > 0 {
+		return opts, fmt.Errorf("Unknown option: %s", fs.Arg(0))
 	}
 	return opts, nil
 }

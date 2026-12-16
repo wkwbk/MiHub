@@ -114,13 +114,9 @@ func makeHelperCommandFn(t *testing.T) func(ctx context.Context, _ string, args 
 func TestXraySupervisorPreflightAndRollback(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "xray-config.json")
-	sup := &XraySupervisor{
-		xrayBin:      os.Args[0],
-		configPath:   cfgPath,
-		logs:         sysmon.NewRingLog(50),
-		startupGrace: 150 * time.Millisecond,
-		commandFn:    makeHelperCommandFn(t),
-	}
+	sup := newXraySupervisor(os.Args[0], cfgPath, "", "", "", false, sysmon.NewRingLog(50))
+	sup.startupGrace = 150 * time.Millisecond
+	sup.commandFn = makeHelperCommandFn(t)
 	defer sup.Stop()
 
 	goodCfg := `{"mode":"ok","version":1}`
@@ -165,14 +161,9 @@ func TestSingboxSupervisorPreflightAndRollback(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "singbox-config.json")
 	certsDir := filepath.Join(dir, "certs")
-	sup := &SingboxSupervisor{
-		bin:          os.Args[0],
-		configPath:   cfgPath,
-		certsDir:     certsDir,
-		logs:         sysmon.NewRingLog(50),
-		startupGrace: 150 * time.Millisecond,
-		commandFn:    makeHelperCommandFn(t),
-	}
+	sup := newSingboxSupervisor(os.Args[0], cfgPath, certsDir, "", "", false, sysmon.NewRingLog(50))
+	sup.startupGrace = 150 * time.Millisecond
+	sup.commandFn = makeHelperCommandFn(t)
 	defer sup.Stop()
 
 	goodCfg := `{"mode":"ok","inbounds":[]}`
@@ -270,7 +261,8 @@ func TestSupervisorInstalledVersionCaching(t *testing.T) {
 		return makeHelperCommandFn(t)(ctx, "", args...)
 	}
 
-	xSup := &XraySupervisor{xrayBin: tmpBin, commandFn: cmdFn}
+	xSup := newXraySupervisor(tmpBin, "", "", "", "", false, nil)
+	xSup.commandFn = cmdFn
 	ok1, v1 := xSup.Installed()
 	ok2, v2 := xSup.Installed()
 	if !ok1 || !ok2 || v1 != "v26.11.9" || v2 != "v26.11.9" {
@@ -290,12 +282,10 @@ func TestSupervisorInstalledVersionCaching(t *testing.T) {
 	}
 
 	sbCalls := 0
-	sbSup := &SingboxSupervisor{
-		bin: tmpBin,
-		commandFn: func(ctx context.Context, _ string, args ...string) *exec.Cmd {
-			sbCalls++
-			return makeHelperCommandFn(t)(ctx, "", args...)
-		},
+	sbSup := newSingboxSupervisor(tmpBin, "", "", "", "", false, nil)
+	sbSup.commandFn = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+		sbCalls++
+		return makeHelperCommandFn(t)(ctx, "", args...)
 	}
 	_, sbV1 := sbSup.Installed()
 	_, sbV2 := sbSup.Installed()
@@ -305,12 +295,10 @@ func TestSupervisorInstalledVersionCaching(t *testing.T) {
 
 	// Unknown/failed version output must also be cached per (path, modTime) to avoid 3s exec storms.
 	unknownCalls := 0
-	unknownSup := &XraySupervisor{
-		xrayBin: tmpBin,
-		commandFn: func(ctx context.Context, _ string, args ...string) *exec.Cmd {
-			unknownCalls++
-			return exec.CommandContext(ctx, os.Args[0], "-nonexistent-flag-for-unknown-version")
-		},
+	unknownSup := newXraySupervisor(tmpBin, "", "", "", "", false, nil)
+	unknownSup.commandFn = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+		unknownCalls++
+		return exec.CommandContext(ctx, os.Args[0], "-nonexistent-flag-for-unknown-version")
 	}
 	uOk1, uV1 := unknownSup.Installed()
 	uOk2, uV2 := unknownSup.Installed()
@@ -319,7 +307,7 @@ func TestSupervisorInstalledVersionCaching(t *testing.T) {
 	}
 
 	// Missing binary hits negative cache cleanly without error.
-	missingSup := &XraySupervisor{xrayBin: filepath.Join(t.TempDir(), "nonexistent-core")}
+	missingSup := newXraySupervisor(filepath.Join(t.TempDir(), "nonexistent-core"), "", "", "", "", false, nil)
 	if mOk, mV := missingSup.Installed(); mOk || mV != "" {
 		t.Fatalf("expected missing binary false, got (%v,%q)", mOk, mV)
 	}
@@ -392,13 +380,8 @@ func TestXraySupervisorUpgradeVerifiesDgst(t *testing.T) {
 	assetDir := filepath.Join(dir, "assets")
 	t.Setenv("XRAY_LOCATION_ASSET", assetDir)
 
-	sup := &XraySupervisor{
-		xrayBin:    binPath,
-		configPath: filepath.Join(dir, "xray.json"),
-		dryRun:     true,
-		logs:       sysmon.NewRingLog(50),
-		commandFn:  makeHelperCommandFn(t),
-	}
+	sup := newXraySupervisor(binPath, filepath.Join(dir, "xray.json"), "", "", "", true, sysmon.NewRingLog(50))
+	sup.commandFn = makeHelperCommandFn(t)
 
 	// 1. Missing .dgst must abort and preserve old binary.
 	dgstMode = "missing"
@@ -450,15 +433,11 @@ func TestApplyConfigValidationDoesNotBlockStatus(t *testing.T) {
 	}
 	inVal := make(chan struct{})
 	releaseVal := make(chan struct{})
-	sup := &XraySupervisor{
-		xrayBin:    fakeBin,
-		configPath: filepath.Join(dir, "xray.json"),
-		logs:       sysmon.NewRingLog(20),
-		validateFn: func(binPath, cfgPath string) error {
-			close(inVal)
-			<-releaseVal
-			return fmt.Errorf("validation rejected")
-		},
+	sup := newXraySupervisor(fakeBin, filepath.Join(dir, "xray.json"), "", "", "", false, sysmon.NewRingLog(20))
+	sup.validateFn = func(binPath, cfgPath string) error {
+		close(inVal)
+		<-releaseVal
+		return fmt.Errorf("validation rejected")
 	}
 
 	applyDone := make(chan error, 1)

@@ -64,53 +64,28 @@ func (s *MasterServer) pruneWorkerFromGlobalResourcesLocked(workerID string) {
 		return
 	}
 	delete(s.state.WorkerDefaultOutbound, workerID)
+	dropWorkerID := func(ids *[]string) {
+		*ids = slices.DeleteFunc(*ids, func(id string) bool { return id == workerID })
+	}
 	for _, gob := range s.state.GlobalOutbounds {
-		if gob == nil || len(gob.WorkerIDs) == 0 {
-			continue
+		if gob != nil {
+			dropWorkerID(&gob.WorkerIDs)
 		}
-		filtered := make([]string, 0, len(gob.WorkerIDs))
-		for _, id := range gob.WorkerIDs {
-			if id != workerID {
-				filtered = append(filtered, id)
-			}
-		}
-		gob.WorkerIDs = filtered
 	}
 	for _, rp := range s.state.RoutingProfiles {
-		if rp == nil || len(rp.WorkerIDs) == 0 {
-			continue
+		if rp != nil {
+			dropWorkerID(&rp.WorkerIDs)
 		}
-		filtered := make([]string, 0, len(rp.WorkerIDs))
-		for _, id := range rp.WorkerIDs {
-			if id != workerID {
-				filtered = append(filtered, id)
-			}
-		}
-		rp.WorkerIDs = filtered
 	}
 	for _, b := range s.state.Balancers {
-		if b == nil || len(b.WorkerIDs) == 0 {
-			continue
+		if b != nil {
+			dropWorkerID(&b.WorkerIDs)
 		}
-		filtered := make([]string, 0, len(b.WorkerIDs))
-		for _, id := range b.WorkerIDs {
-			if id != workerID {
-				filtered = append(filtered, id)
-			}
-		}
-		b.WorkerIDs = filtered
 	}
 	for _, meta := range s.state.ManagedCerts {
-		if meta == nil || len(meta.TargetWorkerIDs) == 0 {
-			continue
+		if meta != nil {
+			dropWorkerID(&meta.TargetWorkerIDs)
 		}
-		filtered := make([]string, 0, len(meta.TargetWorkerIDs))
-		for _, id := range meta.TargetWorkerIDs {
-			if id != workerID {
-				filtered = append(filtered, id)
-			}
-		}
-		meta.TargetWorkerIDs = filtered
 	}
 }
 

@@ -69,23 +69,17 @@ func TestLoadStatePersistsAndRestoresInbounds(t *testing.T) {
 	_ = json.Unmarshal(createRec.Body.Bytes(), &createResp)
 
 	// Create decoupled user and authorize via profile binding
-	usrBody, _ := json.Marshal(protocol.UpsertUserRequest{
+	usr, err := srv1.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
 		Email: "alice@example.com",
 	})
-	usrRec := httptest.NewRecorder()
-	srv1.handleUsers(usrRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", bytes.NewReader(usrBody)))
-	if usrRec.Code != http.StatusCreated {
-		t.Fatalf("create user failed (%d): %s", usrRec.Code, usrRec.Body.String())
+	if err != nil {
+		t.Fatalf("create user failed: %v", err)
 	}
-	var usrResp struct {
-		User protocol.UserSpec `json:"user"`
-	}
-	_ = json.Unmarshal(usrRec.Body.Bytes(), &usrResp)
 	testBindUsersToSource(t, srv1, "prof-1", protocol.ProfileSelfHostedSource{
 		Enabled:    true,
 		Mode:       protocol.SelfHostedModeManual,
 		InboundIDs: []string{createResp.Inbound.ID},
-	}, usrResp.User.ID)
+	}, usr.ID)
 
 	// Reload from disk in a fresh MasterServer instance
 	srv2, err := NewMasterServer("tok", "", dir)
@@ -100,7 +94,7 @@ func TestLoadStatePersistsAndRestoresInbounds(t *testing.T) {
 		Enabled:    true,
 		Mode:       protocol.SelfHostedModeManual,
 		InboundIDs: []string{createResp.Inbound.ID},
-	}, usrResp.User.ID)
+	}, usr.ID)
 	inbGetRec := httptest.NewRecorder()
 	srv2.handleInbounds(inbGetRec, httptest.NewRequest(http.MethodGet, "/api/v1/inbounds", nil))
 	var inbList struct {
@@ -144,9 +138,10 @@ func TestWorkerCommandsLogsAndMetricsFlow(t *testing.T) {
 
 	// Worker heartbeat #1 reports metrics and receives queued command
 	hbResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
-		ID:          "jp-01",
-		XrayRunning: true,
-		XrayVersion: "Xray 25.1.1",
+		ID: "jp-01",
+		Cores: map[string]protocol.CoreRuntimeStatus{
+			"xray": {Installed: true, Running: true, Version: "Xray 25.1.1"},
+		},
 		Metrics: &protocol.HostMetrics{
 			CPUPercent:    18.5,
 			MemUsedBytes:  256 * 1024 * 1024,
@@ -175,8 +170,10 @@ func TestWorkerCommandsLogsAndMetricsFlow(t *testing.T) {
 
 	// Heartbeat #2 confirms command queue was drained
 	hb2Resp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
-		ID:          "jp-01",
-		XrayRunning: true,
+		ID: "jp-01",
+		Cores: map[string]protocol.CoreRuntimeStatus{
+			"xray": {Installed: true, Running: true, Version: "Xray 25.1.1"},
+		},
 	})
 	if len(hb2Resp.Commands) != 0 {
 		t.Fatalf("expected drained command queue, still got %+v", hb2Resp.Commands)
@@ -387,11 +384,13 @@ func TestDualCoreConfigAndSingboxLifecycle(t *testing.T) {
 	t.Cleanup(func() { _ = srv.Close() })
 
 	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
-		ID:               "dual-1",
-		Name:             "Dual-Host",
-		PublicHost:       "dual.example.com",
-		XrayInstalled:    true,
-		SingboxInstalled: true,
+		ID:         "dual-1",
+		Name:       "Dual-Host",
+		PublicHost: "dual.example.com",
+		Cores: map[string]protocol.CoreRuntimeStatus{
+			"xray":     {Installed: true},
+			"sing-box": {Installed: true},
+		},
 	})
 
 	// Create one Hysteria2 inbound and one VLESS inbound
@@ -433,36 +432,30 @@ func TestDualCoreConfigAndSingboxLifecycle(t *testing.T) {
 	}
 	_ = json.Unmarshal(vlessRec.Body.Bytes(), &vlessResp)
 
-	usrBody, _ := json.Marshal(protocol.UpsertUserRequest{
+	dualUsr, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
 		Email: "dual-user",
 	})
-	usrRec := httptest.NewRecorder()
-	srv.handleUsers(usrRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", bytes.NewReader(usrBody)))
-	if usrRec.Code != http.StatusCreated {
-		t.Fatalf("create user failed: %d %s", usrRec.Code, usrRec.Body.String())
+	if err != nil {
+		t.Fatalf("create user failed: %v", err)
 	}
-	var dualUsrResp struct {
-		User protocol.UserSpec `json:"user"`
-	}
-	_ = json.Unmarshal(usrRec.Body.Bytes(), &dualUsrResp)
 	testBindUsersToSource(t, srv, "prof-dual", protocol.ProfileSelfHostedSource{
 		Enabled:    true,
 		Mode:       protocol.SelfHostedModeManual,
 		InboundIDs: []string{hy2Resp.Inbound.ID, vlessResp.Inbound.ID},
-	}, dualUsrResp.User.ID)
+	}, dualUsr.ID)
 	getDualRec := httptest.NewRecorder()
-	srv.handleUserSubroutes(getDualRec, httptest.NewRequest(http.MethodGet, "/api/v1/users/"+dualUsrResp.User.ID, nil))
+	srv.handleUsers(getDualRec, httptest.NewRequest(http.MethodGet, "/api/v1/users", nil))
 	if !strings.Contains(getDualRec.Body.String(), "hysteria2://") {
 		t.Fatalf("expected hysteria2:// link in user response: %s", getDualRec.Body.String())
 	}
 
 	hbResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
-		ID:               "dual-1",
-		AppliedVersion:   0,
-		XrayInstalled:    true,
-		XrayRunning:      true,
-		SingboxInstalled: true,
-		SingboxRunning:   true,
+		ID:             "dual-1",
+		AppliedVersion: 0,
+		Cores: map[string]protocol.CoreRuntimeStatus{
+			"xray":     {Installed: true, Running: true},
+			"sing-box": {Installed: true, Running: true},
+		},
 	})
 	if !hbResp.NeedsUpdate {
 		t.Fatalf("expected NeedsUpdate=true")
@@ -508,22 +501,17 @@ func TestToggleConfigPreviewAndStateBackupRestore(t *testing.T) {
 		t.Fatal("expected created inbound to be enabled")
 	}
 
-	bkUserRec := httptest.NewRecorder()
-	srv.handleUsers(bkUserRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(`{
-		"email":"bk-user"
-	}`)))
-	if bkUserRec.Code != http.StatusCreated {
-		t.Fatalf("create bk-user failed: %d %s", bkUserRec.Code, bkUserRec.Body.String())
+	bkUsr, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email: "bk-user",
+	})
+	if err != nil {
+		t.Fatalf("create bk-user failed: %v", err)
 	}
-	var bkUsrResp struct {
-		User protocol.UserSpec `json:"user"`
-	}
-	_ = json.Unmarshal(bkUserRec.Body.Bytes(), &bkUsrResp)
 	testBindUsersToSource(t, srv, "prof-bk", protocol.ProfileSelfHostedSource{
 		Enabled:    true,
 		Mode:       protocol.SelfHostedModeManual,
 		InboundIDs: []string{createPayload.Inbound.ID},
-	}, bkUsrResp.User.ID)
+	}, bkUsr.ID)
 
 	// Toggle inbound OFF with empty body (flips enabled)
 	toggleRec := httptest.NewRecorder()
@@ -767,18 +755,7 @@ func TestCloudflareConfigIsolationAndCertPush(t *testing.T) {
 	})
 
 	// Install wildcard cert on Master and push to all online workers
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(77),
-		Subject:      pkix.Name{CommonName: "*.example.com"},
-		DNSNames:     []string{"*.example.com"},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(80 * 24 * time.Hour),
-	}
-	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	keyDER, _ := x509.MarshalECPrivateKey(key)
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+	certPEM, keyPEM := generateTestCertPEM(t, 80*24*time.Hour, "*.example.com")
 	if _, err := srv.certStore.InstallCertPEM("*.example.com", certPEM, keyPEM); err != nil {
 		t.Fatalf("InstallCertPEM: %v", err)
 	}
@@ -843,24 +820,19 @@ func TestShareHostPortAndRelaySafetyGuards(t *testing.T) {
 	if abResp.Inbound.RelayLandingInboundID == "" || abResp.Inbound.RelayLandingInboundID != abResp.Relay.LandingInboundID {
 		t.Fatalf("expected RelayLandingInboundID stored, got %+v", abResp.Inbound)
 	}
-	abUserRec := httptest.NewRecorder()
-	srv.handleUsers(abUserRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(`{
-		"email":"relay-user"
-	}`)))
-	if abUserRec.Code != http.StatusCreated {
-		t.Fatalf("create relay-user failed: (%d) %s", abUserRec.Code, abUserRec.Body.String())
+	abUsr, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email: "relay-user",
+	})
+	if err != nil {
+		t.Fatalf("create relay-user failed: %v", err)
 	}
-	var abUsrResp struct {
-		User protocol.UserSpec `json:"user"`
-	}
-	_ = json.Unmarshal(abUserRec.Body.Bytes(), &abUsrResp)
 	testBindUsersToSource(t, srv, "prof-relay", protocol.ProfileSelfHostedSource{
 		Enabled:    true,
 		Mode:       protocol.SelfHostedModeManual,
 		InboundIDs: []string{abResp.Inbound.ID},
-	}, abUsrResp.User.ID)
+	}, abUsr.ID)
 	getABRec := httptest.NewRecorder()
-	srv.handleUserSubroutes(getABRec, httptest.NewRequest(http.MethodGet, "/api/v1/users/"+abUsrResp.User.ID, nil))
+	srv.handleUsers(getABRec, httptest.NewRequest(http.MethodGet, "/api/v1/users", nil))
 	if !strings.Contains(getABRec.Body.String(), "@cdn.a.example.com:443?") {
 		t.Fatalf("expected shareHost/sharePort override in user shareLink, got (%d) %s", getABRec.Code, getABRec.Body.String())
 	}
@@ -920,11 +892,12 @@ func TestSingboxRemoteCommandsAndLogsMetadata(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
-		ID:               "sb-01",
-		Name:             "SB-Node",
-		PublicHost:       "203.0.113.10",
-		SingboxInstalled: true,
-		SingboxVersion:   "v1.11.4",
+		ID:         "sb-01",
+		Name:       "SB-Node",
+		PublicHost: "203.0.113.10",
+		Cores: map[string]protocol.CoreRuntimeStatus{
+			"sing-box": {Installed: true, Version: "v1.11.4"},
+		},
 	})
 
 	for _, action := range []string{"restart_singbox", "upgrade_singbox"} {
@@ -936,10 +909,10 @@ func TestSingboxRemoteCommandsAndLogsMetadata(t *testing.T) {
 	}
 
 	hbResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
-		ID:               "sb-01",
-		SingboxInstalled: true,
-		SingboxRunning:   true,
-		SingboxVersion:   "v1.11.4",
+		ID: "sb-01",
+		Cores: map[string]protocol.CoreRuntimeStatus{
+			"sing-box": {Installed: true, Running: true, Version: "v1.11.4"},
+		},
 	})
 	if len(hbResp.Commands) != 2 || hbResp.Commands[0].Action != "restart_singbox" || hbResp.Commands[1].Action != "upgrade_singbox" {
 		t.Fatalf("expected sing-box commands queued, got %+v", hbResp.Commands)
@@ -947,7 +920,7 @@ func TestSingboxRemoteCommandsAndLogsMetadata(t *testing.T) {
 
 	logsRec := httptest.NewRecorder()
 	srv.handleWorkerSubroutes(logsRec, httptest.NewRequest(http.MethodGet, "/api/v1/workers/sb-01/logs", nil))
-	if logsRec.Code != http.StatusOK || !strings.Contains(logsRec.Body.String(), `"singboxRunning":true`) || !strings.Contains(logsRec.Body.String(), `"singboxVersion":"v1.11.4"`) {
+	if logsRec.Code != http.StatusOK || !strings.Contains(logsRec.Body.String(), `"sing-box":{"installed":true,"running":true,"version":"v1.11.4"}`) {
 		t.Fatalf("expected sing-box metadata in logs endpoint, got (%d): %s", logsRec.Code, logsRec.Body.String())
 	}
 }
@@ -1026,25 +999,20 @@ func TestPortConflictMonthlyResetBatchOpsOnlineUsersAndIPStrategy(t *testing.T) 
 	}
 
 	// 2. Online user tracking & hydration
-	uRec := httptest.NewRecorder()
-	srv.handleUsers(uRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(`{
-		"email":"ops-user"
-	}`)))
-	if uRec.Code != http.StatusCreated {
-		t.Fatalf("create user failed: %d %s", uRec.Code, uRec.Body.String())
+	opsUsr, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email: "ops-user",
+	})
+	if err != nil {
+		t.Fatalf("create user failed: %v", err)
 	}
-	var opsUsrResp struct {
-		User protocol.UserSpec `json:"user"`
-	}
-	_ = json.Unmarshal(uRec.Body.Bytes(), &opsUsrResp)
 	testBindUsersToSource(t, srv, "prof-ops", protocol.ProfileSelfHostedSource{
 		Enabled:    true,
 		Mode:       protocol.SelfHostedModeManual,
 		InboundIDs: []string{tcpCreated.Inbound.ID, hy2Created.Inbound.ID},
-	}, opsUsrResp.User.ID)
+	}, opsUsr.ID)
 	testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID:          "ops-1",
-		OnlineUsers: map[string]int{"ops-user": 2},
+		OnlineUsers: map[string]int{opsUsr.EffectiveTelemetryKey(): 2},
 	})
 
 	wksRec := httptest.NewRecorder()
@@ -1160,10 +1128,12 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 	t.Cleanup(func() { _ = srv.Close() })
 
 	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
-		ID:               "adv-1",
-		Name:             "Adv-Node",
-		PublicHost:       "203.0.113.88",
-		SingboxInstalled: true,
+		ID:         "adv-1",
+		Name:       "Adv-Node",
+		PublicHost: "203.0.113.88",
+		Cores: map[string]protocol.CoreRuntimeStatus{
+			"sing-box": {Installed: true},
+		},
 	})
 
 	// 1. Two SniMux inbounds on TCP 443 with disjoint SNIs (VLESS REALITY + AnyTLS) -> OK
@@ -1213,20 +1183,15 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 	}
 	_ = json.Unmarshal(hy2HopRec.Body.Bytes(), &hy2HopResp)
 
-	advUserRec := httptest.NewRecorder()
-	srv.handleUsers(advUserRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(`{
-		"email":"adv-user"
-	}`)))
-	if advUserRec.Code != http.StatusCreated {
-		t.Fatalf("create adv user failed: %d %s", advUserRec.Code, advUserRec.Body.String())
+	advUsr, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email: "adv-user",
+	})
+	if err != nil {
+		t.Fatalf("create adv user failed: %v", err)
 	}
-	var advUsrResp struct {
-		User protocol.UserSpec `json:"user"`
-	}
-	_ = json.Unmarshal(advUserRec.Body.Bytes(), &advUsrResp)
-	testBindUsersToAllInbounds(t, srv, advUsrResp.User.ID)
+	testBindUsersToAllInbounds(t, srv, advUsr.ID)
 	getAdvRec := httptest.NewRecorder()
-	srv.handleUserSubroutes(getAdvRec, httptest.NewRequest(http.MethodGet, "/api/v1/users/"+advUsrResp.User.ID, nil))
+	srv.handleUsers(getAdvRec, httptest.NewRequest(http.MethodGet, "/api/v1/users", nil))
 	if !strings.Contains(getAdvRec.Body.String(), "anytls://") || !strings.Contains(getAdvRec.Body.String(), "mport=20000-30000") {
 		t.Fatalf("expected anytls:// and mport=20000-30000 in user links: %s", getAdvRec.Body.String())
 	}
@@ -1240,13 +1205,15 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 				"vless-443": {Up: 1024, Down: 2048},
 			},
 		},
-		NetDiag: &protocol.NetDiagReport{
-			TestedAt: "2026-11-30T14:00:00Z",
-			Results: []protocol.NetDiagItem{
-				{Name: "广东电信", Carrier: "CT", Target: "gd.189.cn:443", AvgMs: 38, Route: "电信 CN2 GIA"},
-			},
+	})
+	srv.mu.Lock()
+	srv.recordWorkerNetDiagLocked(srv.state.Workers["adv-1"], &protocol.NetDiagReport{
+		TestedAt: "2026-11-30T14:00:00Z",
+		Results: []protocol.NetDiagItem{
+			{Name: "广东电信", Carrier: "CT", Target: "gd.189.cn:443", AvgMs: 38, Route: "电信 CN2 GIA"},
 		},
 	})
+	srv.mu.Unlock()
 	if len(hbResp.SniMux) != 1 || len(hbResp.SniMux[0].Routes) != 2 {
 		t.Fatalf("expected 1 SniMux config with 2 SNI routes, got %+v", hbResp.SniMux)
 	}
@@ -1380,7 +1347,7 @@ func TestStandardStateImportAndGlobalUserSharedQuota(t *testing.T) {
 	testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID: "wk-1",
 		Traffic: &protocol.TrafficReport{
-			Users: map[string]protocol.TrafficCounter{user.Email: {Up: 200, Down: 400}},
+			Users: map[string]protocol.TrafficCounter{user.EffectiveTelemetryKey(): {Up: 200, Down: 400}},
 		},
 	})
 	if user.Enable || !user.QuotaDisabled {
@@ -1399,43 +1366,34 @@ func TestGlobalOutboundsRoutingProfilesTemplatesAndAutoGrant(t *testing.T) {
 	t.Cleanup(func() { _ = srv.Close() })
 
 	for _, wk := range []protocol.WorkerRegisterRequest{
-		{ID: "wk-hk", Name: "HK-01", PublicHost: "198.51.100.11", SingboxInstalled: true},
-		{ID: "wk-jp", Name: "JP-01", PublicHost: "198.51.100.12", SingboxInstalled: true},
+		{ID: "wk-hk", Name: "HK-01", PublicHost: "198.51.100.11", Cores: map[string]protocol.CoreRuntimeStatus{"sing-box": {Installed: true}}},
+		{ID: "wk-jp", Name: "JP-01", PublicHost: "198.51.100.12", Cores: map[string]protocol.CoreRuntimeStatus{"sing-box": {Installed: true}}},
 	} {
 		testRegisterWorker(t, srv, wk)
 	}
 
 	// 1. Create users bound via ProfileAuthBinding: all-inbounds profile + hysteria2-only profile
-	allUserRec := httptest.NewRecorder()
-	srv.handleUsers(allUserRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(`{
-		"email":"vip-all","totalGB":5000
-	}`)))
-	if allUserRec.Code != http.StatusCreated {
-		t.Fatalf("create all-scope user failed: %d %s", allUserRec.Code, allUserRec.Body.String())
+	allUsr, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email:   "vip-all",
+		TotalGB: 5000,
+	})
+	if err != nil {
+		t.Fatalf("create all-scope user failed: %v", err)
 	}
-	var allUsrResp struct {
-		User protocol.UserSpec `json:"user"`
-	}
-	_ = json.Unmarshal(allUserRec.Body.Bytes(), &allUsrResp)
 
-	hy2UserRec := httptest.NewRecorder()
-	srv.handleUsers(hy2UserRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(`{
-		"email":"hy2-only"
-	}`)))
-	if hy2UserRec.Code != http.StatusCreated {
-		t.Fatalf("create protocol-scope user failed: %d %s", hy2UserRec.Code, hy2UserRec.Body.String())
+	hy2Usr, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email: "hy2-only",
+	})
+	if err != nil {
+		t.Fatalf("create protocol-scope user failed: %v", err)
 	}
-	var hy2UsrResp struct {
-		User protocol.UserSpec `json:"user"`
-	}
-	_ = json.Unmarshal(hy2UserRec.Body.Bytes(), &hy2UsrResp)
 
-	testBindUsersToAllInbounds(t, srv, allUsrResp.User.ID)
+	testBindUsersToAllInbounds(t, srv, allUsr.ID)
 	testBindUsersToSource(t, srv, "prof-hy2", protocol.ProfileSelfHostedSource{
 		Enabled:   true,
 		Mode:      protocol.SelfHostedModeSelector,
 		Protocols: []string{"hysteria2"},
-	}, hy2UsrResp.User.ID)
+	}, hy2Usr.ID)
 
 	// 2. Deploy inbound templates onto both hosts
 	tmplRec := httptest.NewRecorder()
@@ -1735,18 +1693,7 @@ func TestMasterCertUploadRenewDeleteAndAutoRenewBehavior(t *testing.T) {
 		PublicHost: "198.51.100.2",
 	})
 
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(88),
-		Subject:      pkix.Name{CommonName: "*.example.com"},
-		DNSNames:     []string{"*.example.com", "example.com"},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(10 * 24 * time.Hour),
-	}
-	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	keyDER, _ := x509.MarshalECPrivateKey(key)
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+	certPEM, keyPEM := generateTestCertPEM(t, 10*24*time.Hour, "*.example.com", "example.com")
 
 	// 1. Custom PEM upload auto-detects primary domain & pushes to online workers
 	uploadPayload, _ := json.Marshal(map[string]any{
@@ -2517,18 +2464,7 @@ func TestDurableCertSyncPushAllWorkerDeletePruneAndSANMatch(t *testing.T) {
 	}
 	srv.mu.Unlock()
 
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(777),
-		Subject:      pkix.Name{CommonName: "san.example.com"},
-		DNSNames:     []string{"san.example.com", "alt.example.com", "*.sub.example.com"},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(60 * 24 * time.Hour),
-	}
-	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	keyDER, _ := x509.MarshalECPrivateKey(key)
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+	certPEM, keyPEM := generateTestCertPEM(t, 60*24*time.Hour, "san.example.com", "alt.example.com", "*.sub.example.com")
 
 	if _, err := srv.certStore.InstallCertPEM("san.example.com", certPEM, keyPEM); err != nil {
 		t.Fatalf("InstallCertPEM: %v", err)

@@ -6,9 +6,9 @@ import (
 )
 
 func TestEffectiveTelemetryKeyHelpers(t *testing.T) {
-	uLegacy := UserSpec{ID: "usr-1", Email: "alice@example.com"}
-	if got := uLegacy.EffectiveTelemetryKey(); got != "alice@example.com" {
-		t.Fatalf("legacy user telemetry key: got %q, want alice@example.com", got)
+	uDefault := UserSpec{ID: "usr-1", Email: "alice@example.com"}
+	if got := uDefault.EffectiveTelemetryKey(); got != "usr-1" {
+		t.Fatalf("default user telemetry key: got %q, want usr-1", got)
 	}
 
 	uNew := UserSpec{ID: "usr-2", TelemetryKey: "usr-2", Email: "renamed@example.com"}

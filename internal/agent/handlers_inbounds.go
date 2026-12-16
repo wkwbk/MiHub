@@ -688,48 +688,13 @@ func (s *MasterServer) handleRealityScan(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
-	mode := strings.ToLower(strings.TrimSpace(req.Mode))
-	if mode == "" {
-		if strings.TrimSpace(req.Target) != "" && len(req.Targets) == 0 {
-			mode = "single"
-		} else {
-			mode = "discover"
-		}
-	}
-
-	allowPrivate := s.getOutboundPolicy().AllowPrivate
-	if mode == "single" {
-		res, err := realityscan.ScanRealityTarget(r.Context(), req.Target, req.SNI, req.Xver, allowPrivate)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		out := map[string]any{
-			"success":    true,
-			"mode":       "single",
-			"result":     res,
-			"results":    []protocol.RealityScanResult{res},
-			"executedOn": "master",
-		}
-		if fallbackReason != "" {
-			out["fallbackReason"] = fallbackReason
-		}
-		writeJSON(w, http.StatusOK, out)
+	out, scanErr := realityscan.ExecuteScan(r.Context(), req, s.getOutboundPolicy().AllowPrivate)
+	if scanErr != nil {
+		writeError(w, http.StatusBadRequest, scanErr.Error())
 		return
 	}
-
-	inputs := req.Targets
-	if len(inputs) == 0 && strings.TrimSpace(req.Target) != "" {
-		inputs = []string{req.Target}
-	}
-	results, filteredCloudflare := realityscan.ScanRealityCandidatesWithStats(r.Context(), inputs, allowPrivate)
-	out := map[string]any{
-		"success":            true,
-		"mode":               "discover",
-		"results":            results,
-		"filteredCloudflare": filteredCloudflare,
-		"executedOn":         "master",
-	}
+	out["success"] = true
+	out["executedOn"] = "master"
 	if fallbackReason != "" {
 		out["fallbackReason"] = fallbackReason
 	}

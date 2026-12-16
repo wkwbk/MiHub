@@ -1,12 +1,23 @@
 package protocol
 
-import "time"
+import (
+	"maps"
+	"time"
+)
 
 // CoreRuntimeStatus reports installation and runtime status for a single proxy core on a Worker.
 type CoreRuntimeStatus struct {
 	Installed bool   `json:"installed"`
 	Running   bool   `json:"running"`
 	Version   string `json:"version,omitempty"`
+}
+
+// CloneCores returns a shallow copy of a worker's core status map.
+func CloneCores(src map[string]CoreRuntimeStatus) map[string]CoreRuntimeStatus {
+	if len(src) == 0 {
+		return nil
+	}
+	return maps.Clone(src)
 }
 
 // WorkerDDNSConfig configures automatic public IP DDNS synchronization for a Worker host.
@@ -39,12 +50,6 @@ type WorkerInfo struct {
 	OSDistro          string                       `json:"osDistro,omitempty"`
 	Arch              string                       `json:"arch"`
 	Version           string                       `json:"version"`
-	XrayInstalled     bool                         `json:"xrayInstalled"`
-	XrayRunning       bool                         `json:"xrayRunning"`
-	XrayVersion       string                       `json:"xrayVersion,omitempty"`
-	SingboxInstalled  bool                         `json:"singboxInstalled"`
-	SingboxRunning    bool                         `json:"singboxRunning"`
-	SingboxVersion    string                       `json:"singboxVersion,omitempty"`
 	Cores             map[string]CoreRuntimeStatus `json:"cores,omitempty"`
 	DryRun            bool                         `json:"dryRun"`
 	ConfigVersion     int64                        `json:"configVersion"`
@@ -66,6 +71,11 @@ type WorkerInfo struct {
 	DialInsecureTLS   bool                         `json:"dialInsecureTls,omitempty"`
 	WSConnected       bool                         `json:"wsConnected,omitempty"`
 	DialLastError     string                       `json:"dialLastError,omitempty"`
+}
+
+// CoreStatus returns the runtime status for the named core ("xray" or "sing-box").
+func (w WorkerInfo) CoreStatus(name string) CoreRuntimeStatus {
+	return w.Cores[name]
 }
 
 // UpsertDialWorkerRequest creates or updates a Master-dialed Worker host.
@@ -886,20 +896,17 @@ type RealityScanResult struct {
 
 // WorkerRegisterRequest is sent by a Worker Agent when starting up.
 type WorkerRegisterRequest struct {
-	ID               string `json:"id"`
-	Name             string `json:"name"`
-	Region           string `json:"region,omitempty"`
-	PublicHost       string `json:"publicHost"`
-	OS               string `json:"os"`
-	OSDistro         string `json:"osDistro,omitempty"`
-	Arch             string `json:"arch"`
-	Version          string `json:"version"`
-	AppliedVersion   int64  `json:"appliedVersion,omitempty"`
-	XrayInstalled    bool   `json:"xrayInstalled"`
-	XrayVersion      string `json:"xrayVersion,omitempty"`
-	SingboxInstalled bool   `json:"singboxInstalled"`
-	SingboxVersion   string `json:"singboxVersion,omitempty"`
-	DryRun           bool   `json:"dryRun"`
+	ID             string                       `json:"id"`
+	Name           string                       `json:"name"`
+	Region         string                       `json:"region,omitempty"`
+	PublicHost     string                       `json:"publicHost"`
+	OS             string                       `json:"os"`
+	OSDistro       string                       `json:"osDistro,omitempty"`
+	Arch           string                       `json:"arch"`
+	Version        string                       `json:"version"`
+	AppliedVersion int64                        `json:"appliedVersion,omitempty"`
+	Cores          map[string]CoreRuntimeStatus `json:"cores,omitempty"`
+	DryRun         bool                         `json:"dryRun"`
 }
 
 // TrafficCounter stores uplink and downlink byte counts.
@@ -953,32 +960,24 @@ type ProfileAuthBinding struct {
 
 // WorkerHeartbeatRequest is sent periodically by a Worker Agent.
 type WorkerHeartbeatRequest struct {
-	ID               string              `json:"id"`
-	AppliedVersion   int64               `json:"appliedVersion"`
-	XrayInstalled    bool                `json:"xrayInstalled"`
-	XrayRunning      bool                `json:"xrayRunning"`
-	XrayVersion      string              `json:"xrayVersion,omitempty"`
-	SingboxInstalled bool                `json:"singboxInstalled"`
-	SingboxRunning   bool                `json:"singboxRunning"`
-	SingboxVersion   string              `json:"singboxVersion,omitempty"`
-	DryRun           bool                `json:"dryRun"`
-	LastError        string              `json:"lastError,omitempty"`
-	Traffic          *TrafficReport      `json:"traffic,omitempty"`
-	OnlineUsers      map[string]int      `json:"onlineUsers,omitempty"`
-	OnlineUserIPs    map[string][]string `json:"onlineUserIps,omitempty"`
-	Metrics          *HostMetrics        `json:"metrics,omitempty"`
-	Certs            []CertInfo          `json:"certs,omitempty"`
-	NetDiag            *NetDiagReport      `json:"netDiag,omitempty"`
-	ReportedPublicIPv4 string              `json:"reportedPublicIpv4,omitempty"`
-	ReportedPublicIPv6 string              `json:"reportedPublicIpv6,omitempty"`
+	ID                 string                       `json:"id"`
+	AppliedVersion     int64                        `json:"appliedVersion"`
+	Cores              map[string]CoreRuntimeStatus `json:"cores,omitempty"`
+	DryRun             bool                         `json:"dryRun"`
+	LastError          string                       `json:"lastError,omitempty"`
+	Traffic            *TrafficReport               `json:"traffic,omitempty"`
+	OnlineUsers        map[string]int               `json:"onlineUsers,omitempty"`
+	OnlineUserIPs      map[string][]string          `json:"onlineUserIps,omitempty"`
+	Metrics            *HostMetrics                 `json:"metrics,omitempty"`
+	Certs              []CertInfo                   `json:"certs,omitempty"`
+	ReportedPublicIPv4 string                       `json:"reportedPublicIpv4,omitempty"`
+	ReportedPublicIPv6 string                       `json:"reportedPublicIpv6,omitempty"`
 }
 
 // WorkerLogsUploadRequest pushes buffered logs from Worker to Master on demand.
 type WorkerLogsUploadRequest struct {
-	ID            string   `json:"id"`
-	Lines         []string `json:"lines"`
-	TotalBuffered int      `json:"totalBuffered,omitempty"`
-	Truncated     bool     `json:"truncated,omitempty"`
+	ID    string   `json:"id"`
+	Lines []string `json:"lines"`
 }
 
 // PortHopRule maps a UDP range expression (e.g. "20000-30000") to a Hysteria2 listen port.

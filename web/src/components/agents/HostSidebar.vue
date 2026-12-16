@@ -323,7 +323,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
     },
   ];
 
-  if (wk.singboxRunning || wk.singboxInstalled) {
+  if (wk.cores?.['sing-box']?.running || wk.cores?.['sing-box']?.installed) {
     items.push({
       label: t('agents.telemetry.restartSingbox'),
       icon: RotateCcw,

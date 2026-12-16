@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -38,15 +39,10 @@ type WorkerDiagnosticSnapshot struct {
 	Version           string                  `json:"version"`
 	Online            bool                    `json:"online"`
 	LastSeen          time.Time               `json:"lastSeen"`
-	ConfigVersion     int64                   `json:"configVersion"`
-	AppliedVersion    int64                   `json:"appliedVersion"`
-	XrayInstalled     bool                    `json:"xrayInstalled"`
-	XrayRunning       bool                    `json:"xrayRunning"`
-	XrayVersion       string                  `json:"xrayVersion,omitempty"`
-	SingboxInstalled  bool                    `json:"singboxInstalled"`
-	SingboxRunning    bool                    `json:"singboxRunning"`
-	SingboxVersion    string                  `json:"singboxVersion,omitempty"`
-	DryRun            bool                    `json:"dryRun"`
+	ConfigVersion     int64                                 `json:"configVersion"`
+	AppliedVersion    int64                                 `json:"appliedVersion"`
+	Cores             map[string]protocol.CoreRuntimeStatus `json:"cores,omitempty"`
+	DryRun            bool                                  `json:"dryRun"`
 	LastError         string                  `json:"lastError,omitempty"`
 	LastCommandResult *protocol.CommandResult `json:"lastCommandResult,omitempty"`
 	Metrics           *protocol.HostMetrics   `json:"metrics,omitempty"`
@@ -58,9 +54,8 @@ func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	s.mu.RLock()
 	totalWorkers := len(s.state.Workers)
 	onlineWorkers := 0
-	now := time.Now()
 	for _, wk := range s.state.Workers {
-		if s.isWorkerOnlineLocked(wk.ID, wk, now) {
+		if s.isWorkerOnlineLocked(wk.ID) {
 			onlineWorkers++
 		}
 	}
@@ -114,17 +109,13 @@ func sanitizeWorkerResponse(wk *protocol.WorkerInfo, configVer int64, inboundsCo
 	cp.WSConnected = wsConnected
 	cp.ConfigVersion = configVer
 	cp.InboundsCount = inboundsCount
-	cp.Cores = map[string]protocol.CoreRuntimeStatus{
-		cores.CoreXray: {
-			Installed: cp.XrayInstalled,
-			Running:   cp.XrayRunning,
-			Version:   cp.XrayVersion,
-		},
-		cores.CoreSingbox: {
-			Installed: cp.SingboxInstalled,
-			Running:   cp.SingboxRunning,
-			Version:   cp.SingboxVersion,
-		},
+	if len(wk.Cores) > 0 {
+		cp.Cores = maps.Clone(wk.Cores)
+	} else {
+		cp.Cores = map[string]protocol.CoreRuntimeStatus{
+			cores.CoreXray:    {},
+			cores.CoreSingbox: {},
+		}
 	}
 	if cp.Online {
 		onlineCount := 0
@@ -529,8 +520,7 @@ func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request
 			inboundsCount++
 		}
 	}
-	now := time.Now()
-	online := s.isWorkerOnlineLocked(workerID, wk, now)
+	online := s.isWorkerOnlineLocked(workerID)
 	wsConn := s.hub != nil && s.hub.hasSession(workerID)
 	isDial := strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial")
 	cp := sanitizeWorkerResponse(wk, s.state.Versions[workerID], inboundsCount, online, wsConn, s.workerOnlineUsers[workerID])
@@ -987,7 +977,7 @@ func (s *MasterServer) handleWorkerLogs(w http.ResponseWriter, r *http.Request, 
 	}
 	s.workerLogsWantedUntil[workerID] = now.Add(workerLogDemandWindow)
 
-	isOnline := s.isWorkerOnlineLocked(workerID, wk, now)
+	isOnline := s.isWorkerOnlineLocked(workerID)
 	updatedAt := s.workerLogsUpdatedAt[workerID]
 	needWait := isOnline && (forceRefresh || len(s.workerLogs[workerID]) == 0 || updatedAt.IsZero() || now.Sub(updatedAt) > workerLogFreshThreshold)
 	var waitCh chan struct{}
@@ -1033,10 +1023,7 @@ func (s *MasterServer) handleWorkerLogs(w http.ResponseWriter, r *http.Request, 
 		logsUpdatedAt = &tCopy
 	}
 	lastSeen := wk.LastSeen
-	xrayRunning := wk.XrayRunning
-	xrayVersion := wk.XrayVersion
-	singboxRunning := wk.SingboxRunning
-	singboxVersion := wk.SingboxVersion
+	coresSnap := protocol.CloneCores(wk.Cores)
 	lastError := wk.LastError
 	lastCmd := wk.LastCommandResult
 	s.mu.RUnlock()
@@ -1048,10 +1035,7 @@ func (s *MasterServer) handleWorkerLogs(w http.ResponseWriter, r *http.Request, 
 		"lineCount":         len(lines),
 		"onDemandRequested": needWait,
 		"lastSeen":          lastSeen,
-		"xrayRunning":       xrayRunning,
-		"xrayVersion":       xrayVersion,
-		"singboxRunning":    singboxRunning,
-		"singboxVersion":    singboxVersion,
+		"cores":             coresSnap,
 		"lastError":         lastError,
 		"lastCommandResult": lastCmd,
 	}
@@ -1066,7 +1050,6 @@ func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	now := time.Now().UTC()
 	out := make([]WorkerDiagnosticSnapshot, 0, len(s.state.Workers))
 	for _, wk := range s.state.Workers {
 		if wk == nil {
@@ -1104,16 +1087,11 @@ func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
 			OSDistro:          wk.OSDistro,
 			Arch:              wk.Arch,
 			Version:           wk.Version,
-			Online:            s.isWorkerOnlineLocked(wk.ID, wk, now),
+			Online:            s.isWorkerOnlineLocked(wk.ID),
 			LastSeen:          wk.LastSeen,
 			ConfigVersion:     cfgVer,
 			AppliedVersion:    wk.AppliedVersion,
-			XrayInstalled:     wk.XrayInstalled,
-			XrayRunning:       wk.XrayRunning,
-			XrayVersion:       wk.XrayVersion,
-			SingboxInstalled:  wk.SingboxInstalled,
-			SingboxRunning:    wk.SingboxRunning,
-			SingboxVersion:    wk.SingboxVersion,
+			Cores:             protocol.CloneCores(wk.Cores),
 			DryRun:            wk.DryRun,
 			LastError:         logging.ScrubText(wk.LastError, false, 500),
 			LastCommandResult: cmdCopy,

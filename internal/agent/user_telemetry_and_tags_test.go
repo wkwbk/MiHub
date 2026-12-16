@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -23,41 +24,26 @@ func TestUserTelemetryKeyImmutabilityAndWorkerInboundTags(t *testing.T) {
 	srv.registerPanelHandlers(mux, nil)
 
 	// 1. Create normal user -> immutable TelemetryKey equals ID; renaming Email preserves TelemetryKey.
-	createUserBody, _ := json.Marshal(map[string]any{"email": "bob@example.com", "enable": true})
-	createUserRec := httptest.NewRecorder()
-	mux.ServeHTTP(createUserRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", bytes.NewReader(createUserBody)))
-	if createUserRec.Code != http.StatusCreated {
-		t.Fatalf("create user failed: %d %s", createUserRec.Code, createUserRec.Body.String())
+	en := true
+	createdBob, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{Email: "bob@example.com", Enable: &en})
+	if err != nil {
+		t.Fatalf("CreateMemberUser failed: %v", err)
 	}
-	var createUserResp struct {
-		User protocol.UserSpec `json:"user"`
-	}
-	_ = json.Unmarshal(createUserRec.Body.Bytes(), &createUserResp)
-	bobID := createUserResp.User.ID
-	if createUserResp.User.TelemetryKey != bobID {
-		t.Fatalf("expected new user TelemetryKey=%q, got %q", bobID, createUserResp.User.TelemetryKey)
+	bobID := createdBob.ID
+	if createdBob.TelemetryKey != bobID {
+		t.Fatalf("expected new user TelemetryKey=%q, got %q", bobID, createdBob.TelemetryKey)
 	}
 
-	renameBody, _ := json.Marshal(map[string]any{"email": "bob-renamed@example.com"})
-	renameRec := httptest.NewRecorder()
-	mux.ServeHTTP(renameRec, httptest.NewRequest(http.MethodPut, "/api/v1/users/"+bobID, bytes.NewReader(renameBody)))
-	if renameRec.Code != http.StatusOK {
-		t.Fatalf("rename user failed: %d %s", renameRec.Code, renameRec.Body.String())
+	renamedBob, found, err := srv.UpdateMemberUser(context.Background(), bobID, protocol.UpsertUserRequest{Email: "bob-renamed@example.com"})
+	if err != nil || !found {
+		t.Fatalf("UpdateMemberUser failed (found=%v): %v", found, err)
 	}
-	var renameResp struct {
-		User protocol.UserSpec `json:"user"`
-	}
-	_ = json.Unmarshal(renameRec.Body.Bytes(), &renameResp)
-	if renameResp.User.TelemetryKey != bobID {
-		t.Fatalf("expected TelemetryKey preserved across email rename, got %q want %q", renameResp.User.TelemetryKey, bobID)
+	if renamedBob.TelemetryKey != bobID {
+		t.Fatalf("expected TelemetryKey preserved across email rename, got %q want %q", renamedBob.TelemetryKey, bobID)
 	}
 
-	// Batch delete deletes bob cleanly.
-	batchBody, _ := json.Marshal(map[string]any{"action": "delete", "ids": []string{bobID}})
-	batchRec := httptest.NewRecorder()
-	mux.ServeHTTP(batchRec, httptest.NewRequest(http.MethodPost, "/api/v1/users/batch", bytes.NewReader(batchBody)))
-	if batchRec.Code != http.StatusOK {
-		t.Fatalf("expected 200 on batch delete, got %d %s", batchRec.Code, batchRec.Body.String())
+	if deleted, err := srv.DeleteMemberUser(context.Background(), bobID); err != nil || !deleted {
+		t.Fatalf("DeleteMemberUser failed (deleted=%v): %v", deleted, err)
 	}
 	if _, ok := srv.GetUserSnapshot(bobID); ok {
 		t.Fatalf("normal user bob should have been deleted")

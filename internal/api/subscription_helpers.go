@@ -89,18 +89,17 @@ func resolveMultiSocksOptions(profile, settingsMain map[string]any, searchParams
 	cfg := &subscription.MultiSocksConfig{}
 	if settingsMain != nil {
 		applyDefaultMultiSocksFields(cfg, settingsMain)
-		applyFlatMultiSocksFields(cfg, settingsMain)
 	}
 	if profile != nil {
 		applyFlatMultiSocksFields(cfg, profile)
 	}
 
 	switch strings.ToLower(strings.TrimSpace(searchParams["mode"])) {
-	case "multi-socks", "multisocks":
+	case "multi-socks":
 		cfg.Enabled = true
 		cfg.Lite = false
 		cfg.ExplicitByQuery = true
-	case "multi-socks-lite", "multisocks-lite":
+	case "multi-socks-lite":
 		cfg.Enabled = true
 		cfg.Lite = true
 		cfg.ExplicitByQuery = true
@@ -121,7 +120,7 @@ func resolveMultiSocksOptions(profile, settingsMain map[string]any, searchParams
 	if b, ok := parseOptionalBoolStr(searchParams["lite"]); ok {
 		cfg.Lite = b
 	}
-	for _, key := range []string{"socks_port", "start_port", "startport"} {
+	for _, key := range []string{"socks_port", "start_port"} {
 		if raw := strings.TrimSpace(searchParams[key]); raw != "" {
 			if n, err := strconv.Atoi(raw); err == nil && n > 0 && n <= 65535 {
 				cfg.StartPort = n
@@ -210,7 +209,7 @@ func resolveEffectiveInterval(profile, settingsMain map[string]any) (headerHours
 
 	val, found := tryRead(profile, "interval", "profileUpdateInterval")
 	if !found {
-		val, found = tryRead(settingsMain, "profileUpdateInterval", "interval")
+		val, found = tryRead(settingsMain, "profileUpdateInterval")
 	}
 	if !found {
 		return 24, 86400, false

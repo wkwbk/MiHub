@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { formatCoreVersion } from '../constants.js';
-import type { WorkerCommandAction, WorkerCommandResult, WorkerInfo, WorkerLogsMeta } from '../types.js';
+import type { CoreRuntimeStatus, WorkerCommandAction, WorkerCommandResult, WorkerInfo, WorkerLogsMeta } from '../types.js';
 
 const props = defineProps<{
   logsShow: boolean;
@@ -52,10 +52,7 @@ async function refreshWorkerLogs(seq?: number, forceRefresh = false) {
     const res = await fetchAgentWorkerLogs<{
       success: boolean;
       lines?: string[];
-      xrayRunning?: boolean;
-      xrayVersion?: string;
-      singboxRunning?: boolean;
-      singboxVersion?: string;
+      cores?: Record<string, CoreRuntimeStatus>;
       lastError?: string;
       lastCommandResult?: WorkerCommandResult;
       error?: string;
@@ -64,10 +61,7 @@ async function refreshWorkerLogs(seq?: number, forceRefresh = false) {
     if (res.success) {
       logsLines.value = Array.isArray(res.lines) ? res.lines : [];
       logsMeta.value = {
-        xrayRunning: res.xrayRunning,
-        xrayVersion: res.xrayVersion,
-        singboxRunning: res.singboxRunning,
-        singboxVersion: res.singboxVersion,
+        cores: res.cores,
         lastError: res.lastError,
         lastCommandResult: res.lastCommandResult,
       };
@@ -131,24 +125,24 @@ function submitUpgrade() {
             <p class="text-xs text-fg-muted mt-0.5 font-mono">
               <span v-if="logsLoading && !logsLoaded">{{ t('agents.modals.workerLogs.detectingStatus') }}</span>
               <template v-else>
-                <span :title="logsMeta.xrayVersion || ''">
+                <span :title="logsMeta.cores?.xray?.version || ''">
                   Xray:
                   {{
-                    logsMeta.xrayRunning
+                    logsMeta.cores?.xray?.running
                       ? t('agents.modals.workerLogs.running')
                       : t('agents.modals.workerLogs.stopped')
-                  }}<span v-if="formatCoreVersion(logsMeta.xrayVersion)">
-                    ({{ formatCoreVersion(logsMeta.xrayVersion) }})
+                  }}<span v-if="formatCoreVersion(logsMeta.cores?.xray?.version)">
+                    ({{ formatCoreVersion(logsMeta.cores?.xray?.version) }})
                   </span>
                 </span>
-                <span :title="logsMeta.singboxVersion || ''">
+                <span :title="logsMeta.cores?.['sing-box']?.version || ''">
                   · sing-box:
                   {{
-                    logsMeta.singboxRunning
+                    logsMeta.cores?.['sing-box']?.running
                       ? t('agents.modals.workerLogs.running')
                       : t('agents.modals.workerLogs.standby')
-                  }}<span v-if="formatCoreVersion(logsMeta.singboxVersion)">
-                    ({{ formatCoreVersion(logsMeta.singboxVersion) }})
+                  }}<span v-if="formatCoreVersion(logsMeta.cores?.['sing-box']?.version)">
+                    ({{ formatCoreVersion(logsMeta.cores?.['sing-box']?.version) }})
                   </span>
                 </span>
               </template>

@@ -315,7 +315,7 @@ describe('Phase 4 Dual-Mode Progressive Frontend UI', () => {
   it('InboundListTab displays inbound tags and referencedProfiles reverse lookup count', () => {
     const wrapper = mount(InboundListTab, {
       props: {
-        workers: [{ id: 'wk-1', name: 'JP-1', publicHost: '1.2.3.4', os: 'linux', arch: 'amd64', version: '1.0', xrayInstalled: true, xrayRunning: true, dryRun: false, configVersion: 1, appliedVersion: 1, inboundsCount: 1, online: true, lastSeen: '' }],
+        workers: [{ id: 'wk-1', name: 'JP-1', publicHost: '1.2.3.4', os: 'linux', arch: 'amd64', version: '1.0', cores: { xray: { installed: true, running: true } }, dryRun: false, configVersion: 1, appliedVersion: 1, inboundsCount: 1, online: true, lastSeen: '' }],
         inbounds: [
           {
             id: 'ib-1',

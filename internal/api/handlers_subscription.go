@@ -222,16 +222,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		}
 	}
 
-	subName := trimmedStr(settingsMain, "fileName")
-	if subName == "" {
-		subName = "MiHub"
-	}
-	if profile != nil && trimmedStr(profile, "name") != "" {
-		subName = trimmedStr(profile, "name")
-	}
-	if share != nil && share.DisplayName != "" {
-		subName = share.DisplayName
-	}
+	subName := resolveSubscriptionDisplayName(settingsMain, profile, share)
 	siteTitle := trimmedStr(settingsMain, "subPortalTitle")
 	if siteTitle == "" {
 		siteTitle = subName
@@ -255,9 +246,6 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		}
 		if share.Passcode != "" {
 			candidateKey := strings.TrimSpace(searchParams["key"])
-			if candidateKey == "" {
-				candidateKey = strings.TrimSpace(searchParams["passcode"])
-			}
 			if candidateKey == "" {
 				candidateKey = strings.TrimSpace(r.Header.Get("X-Share-Key"))
 			}
@@ -417,7 +405,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 				if !explicitZero {
 					w.Header().Set("Profile-Update-Interval", strconv.Itoa(headerHours))
 				}
-				w.Header().Set("X-MiHub-Mode", "external-redirect-v2")
+				w.Header().Set("X-MiHub-Mode", "external-redirect")
 				w.Header().Set("X-MiHub-Share-Grace", "HIT")
 				w.Header().Set("Cache-Control", "no-store, no-cache")
 				w.Header().Set("CDN-Cache-Control", "no-store")
@@ -481,7 +469,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			if !explicitZero {
 				w.Header().Set("Profile-Update-Interval", strconv.Itoa(headerHours))
 			}
-			w.Header().Set("X-MiHub-Mode", "external-redirect-v2")
+			w.Header().Set("X-MiHub-Mode", "external-redirect")
 			w.Header().Set("Cache-Control", "no-store, no-cache")
 			w.Header().Set("CDN-Cache-Control", "no-store")
 			w.Header().Set("Surrogate-Control", "no-store")
@@ -604,60 +592,8 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	start := time.Now()
 	pipeline := rt.collectAndBuildSubscriptionWithIdentity(r.Context(), profile, effectiveSettings, searchParams, forceRefresh, identity)
 
-	if share != nil && !share.HideTrafficInfo {
-		var shareExpSec int64
-		if share.ExpiresAt != nil {
-			shareExpSec = *share.ExpiresAt / 1000
-		} else if share.ExpireMode == "after_first_use" && share.FirstUsedAt == nil && share.ExpireDurationSec > 0 {
-			shareExpSec = (time.Now().UnixMilli() + share.ExpireDurationSec*1000) / 1000
-		}
-		if shareExpSec > 0 {
-			if pipeline.AggregatedUserInfo == nil {
-				pipeline.AggregatedUserInfo = make(map[string]int64)
-			}
-			if curExp := pipeline.AggregatedUserInfo["expire"]; curExp <= 0 || shareExpSec < curExp {
-				pipeline.AggregatedUserInfo["expire"] = shareExpSec
-			}
-		}
-	}
-
-	userInfoHdr := ""
-	if (share == nil || !share.HideTrafficInfo) && len(pipeline.AggregatedUserInfo) > 0 {
-		userInfoHdr = subscription.FormatUserInfoHeader(pipeline.AggregatedUserInfo)
-	}
-
-	isChinaClient := resolveIsChinaClient(r, searchParams)
-	tplSrc, tplText, tplHeaders := rt.resolveTemplateSource(r.Context(), plan, profile, settingsMain)
-	bOpts := rt.buildGeneratorOptions(r.Context(), profile, settingsMain, targetFormat, ua, searchParams, subName, plan, multiSocks, pipeline, tplSrc, tplText, isChinaClient, intervalSec)
-
-	combinedList := strings.Join(pipeline.Nodes, "\n")
-	if (targetFormat == "base64" || targetFormat == "nodes") && strings.EqualFold(searchParams["node-order"], "manual-region") {
-		compact := bOpts.CompactNames == nil || *bOpts.CompactNames
-		combinedList = subscription.SortShadowrocketNodeList(combinedList, bOpts.PreferredProxyKeys, compact)
-	}
-
-	rendered := subscription.RenderOutput(subscription.RenderOutputOptions{
-		TargetFormat:     targetFormat,
-		CombinedNodeList: combinedList,
-		SubName:          subName,
-		Config:           settingsMain,
-		BuiltinOptions:   bOpts,
-		TemplateSource:   tplSrc,
-		TemplateText:     tplText,
-		ManagedConfigUrl: buildFullRequestURL(r),
-		UserInfoHeader:   userInfoHdr,
-	})
-
-	listRequested := plan.List
-	if b, ok := parseOptionalBoolStr(searchParams["list"]); ok {
-		listRequested = b
-	}
-	if listRequested && !isRawNodeTarget(targetFormat) {
-		if extracted := subscription.ExtractProxySectionFromBuiltin(rendered.Content, targetFormat); extracted != "" {
-			rendered.Content = extracted
-			rendered.ContentType = "text/plain; charset=utf-8"
-		}
-	}
+	userInfoHdr := applyShareExpiryToUserInfo(&pipeline, share, time.Now().UnixMilli())
+	rendered, tplHeaders := rt.renderPreparedSubscriptionOutput(r, profile, settingsMain, targetFormat, ua, searchParams, subName, plan, multiSocks, pipeline, intervalSec, buildFullRequestURL(r), userInfoHdr)
 
 	if share != nil && r.Method != http.MethodHead && !verifiedShareCallback && !pipeline.IsExpired {
 		failedSources := 0
@@ -916,98 +852,35 @@ func anonymizeLogToken(raw string) string {
 	return fmt.Sprintf("tok_%08x", h)
 }
 
-type accessLogLightLimiter struct {
+type slidingFingerprintLimiter struct {
 	mu      sync.Mutex
 	seen    map[string]time.Time
 	minHits []time.Time
 }
 
-func newAccessLogLightLimiter() *accessLogLightLimiter {
-	return &accessLogLightLimiter{
-		seen: make(map[string]time.Time),
-	}
+func newSlidingFingerprintLimiter() *slidingFingerprintLimiter {
+	return &slidingFingerprintLimiter{seen: make(map[string]time.Time)}
 }
 
-func (l *accessLogLightLimiter) Allow(mode, fingerprint string, isError bool) bool {
-	if l == nil || strings.ToLower(strings.TrimSpace(mode)) == "full" {
-		return true
-	}
-	now := time.Now()
-	cooldown := 5 * time.Minute
-	if isError {
-		cooldown = 1 * time.Minute
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	if prev, ok := l.seen[fingerprint]; ok && now.Sub(prev) < cooldown {
-		return false
-	}
-	if len(l.seen) > 256 {
-		for k, ts := range l.seen {
-			if now.Sub(ts) >= 5*time.Minute {
-				delete(l.seen, k)
-			}
-		}
-		if len(l.seen) >= 4096 {
-			clear(l.seen)
-		}
-	}
-	cutoff := now.Add(-1 * time.Minute)
-	kept := l.minHits[:0]
-	for _, ts := range l.minHits {
-		if ts.After(cutoff) {
-			kept = append(kept, ts)
-		}
-	}
-	l.minHits = kept
-	if len(l.minHits) >= 12 {
-		return false
-	}
-	l.seen[fingerprint] = now
-	l.minHits = append(l.minHits, now)
-	return true
-}
-
-type blockedAccessLogLimiter struct {
-	mu      sync.Mutex
-	seen    map[string]time.Time
-	minHits []time.Time
-}
-
-func newBlockedAccessLogLimiter() *blockedAccessLogLimiter {
-	return &blockedAccessLogLimiter{
-		seen: make(map[string]time.Time),
-	}
-}
-
-func (l *blockedAccessLogLimiter) Allow(mode, fingerprint string) bool {
+func (l *slidingFingerprintLimiter) AllowAt(fp string, cooldown time.Duration, maxPerMin int, now time.Time) bool {
 	if l == nil {
 		return true
 	}
-	now := time.Now()
-	cooldown := 2 * time.Minute
-	maxPerMin := 12
-	if strings.EqualFold(strings.TrimSpace(mode), "full") {
-		cooldown = 10 * time.Second
-		maxPerMin = 30
-	}
-
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if prev, ok := l.seen[fingerprint]; ok && now.Sub(prev) < cooldown {
-		return false
-	}
 	if len(l.seen) > 256 {
-		for k, ts := range l.seen {
-			if now.Sub(ts) >= 2*time.Minute {
+		for k, exp := range l.seen {
+			if !now.Before(exp) {
 				delete(l.seen, k)
 			}
 		}
 		if len(l.seen) >= 4096 {
 			clear(l.seen)
 		}
+	}
+	if exp, ok := l.seen[fp]; ok && now.Before(exp) {
+		return false
 	}
 	cutoff := now.Add(-1 * time.Minute)
 	kept := l.minHits[:0]
@@ -1017,10 +890,29 @@ func (l *blockedAccessLogLimiter) Allow(mode, fingerprint string) bool {
 		}
 	}
 	l.minHits = kept
-	if len(l.minHits) >= maxPerMin {
+	if maxPerMin > 0 && len(l.minHits) >= maxPerMin {
 		return false
 	}
-	l.seen[fingerprint] = now
+	l.seen[fp] = now.Add(cooldown)
 	l.minHits = append(l.minHits, now)
 	return true
+}
+
+func allowAccessLogLight(l *slidingFingerprintLimiter, mode, fp string, isError bool) bool {
+	if strings.EqualFold(strings.TrimSpace(mode), "full") {
+		return true
+	}
+	cooldown := 5 * time.Minute
+	if isError {
+		cooldown = time.Minute
+	}
+	return l.AllowAt(fp, cooldown, 12, time.Now())
+}
+
+func allowBlockedAccessLog(l *slidingFingerprintLimiter, mode, fp string) bool {
+	cooldown, maxPerMin := 2*time.Minute, 12
+	if strings.EqualFold(strings.TrimSpace(mode), "full") {
+		cooldown, maxPerMin = 10*time.Second, 30
+	}
+	return l.AllowAt(fp, cooldown, maxPerMin, time.Now())
 }

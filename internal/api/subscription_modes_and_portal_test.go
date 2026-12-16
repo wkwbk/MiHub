@@ -244,8 +244,8 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 		t.Fatalf("external redirect req failed: %v", err)
 	}
 	_ = extResp.Body.Close()
-	if extResp.StatusCode != http.StatusFound || extResp.Header.Get("X-MiHub-Mode") != "external-redirect-v2" {
-		t.Fatalf("expected 302 external-redirect-v2, got status=%d mode=%q", extResp.StatusCode, extResp.Header.Get("X-MiHub-Mode"))
+	if extResp.StatusCode != http.StatusFound || extResp.Header.Get("X-MiHub-Mode") != "external-redirect" {
+		t.Fatalf("expected 302 external-redirect, got status=%d mode=%q", extResp.StatusCode, extResp.Header.Get("X-MiHub-Mode"))
 	}
 	loc, err := url.Parse(extResp.Header.Get("Location"))
 	if err != nil || loc.Host != "subconverter.example.com" || !strings.Contains(loc.Query().Get("url"), "callback_token=external") {

@@ -151,7 +151,7 @@ func (rt *Router) recordSubscriptionAccessAsync(
 				persistMode = "light"
 			}
 			fpKey := fmt.Sprintf("%s|%s|%s|%s", clientIP, profileID, targetFormat, accessStatus)
-			if rt.accessLogLimiter.Allow(persistMode, fpKey, accessStatus == "error") {
+			if allowAccessLogLight(rt.accessLogLimiter, persistMode, fpKey, accessStatus == "error") {
 				geoCountry := strings.TrimSpace(geo.CountryCode)
 				if geoCountry == "" {
 					geoCountry = strings.TrimSpace(geo.Country)
@@ -375,7 +375,7 @@ func (rt *Router) recordBlockedSubscriptionAccessAsync(
 			persistMode = "light"
 		}
 		fpKey := fmt.Sprintf("blocked|%s|%s|%s|%s", clientIP, profileID, shareID, reason)
-		if rt.blockedLogLimiter != nil && !rt.blockedLogLimiter.Allow(persistMode, fpKey) {
+		if rt.blockedLogLimiter != nil && !allowBlockedAccessLog(rt.blockedLogLimiter, persistMode, fpKey) {
 			return
 		}
 

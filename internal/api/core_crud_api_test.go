@@ -11,56 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
-	"github.com/wkwbk/MiHub/internal/app"
 )
-
-func startTestMaster(t *testing.T) *app.MasterApp {
-	t.Helper()
-	instance := app.New(app.Options{
-		DataDir:       t.TempDir(),
-		ListenAddr:    "127.0.0.1:0",
-		AuthMode:      app.AuthModeDual,
-		DesktopToken:  "test-desktop-token",
-		WorkerToken:   "test-worker-token",
-		AdminPassword: "test-admin-password",
-	})
-	if err := instance.Start(context.Background()); err != nil {
-		t.Fatalf("app.Start: %v", err)
-	}
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = instance.Shutdown(ctx)
-	})
-	return instance
-}
-
-func doAdminJSON(t *testing.T, baseURL, method, path string, body any, headers ...[2]string) (int, map[string]any) {
-	t.Helper()
-	var buf bytes.Buffer
-	if body != nil {
-		if err := json.NewEncoder(&buf).Encode(body); err != nil {
-			t.Fatalf("encode request body: %v", err)
-		}
-	}
-	req, err := http.NewRequest(method, baseURL+path, &buf)
-	if err != nil {
-		t.Fatalf("NewRequest %s %s: %v", method, path, err)
-	}
-	req.Header.Set("Authorization", "Bearer test-desktop-token")
-	req.Header.Set("Content-Type", "application/json")
-	for _, kv := range headers {
-		req.Header.Set(kv[0], kv[1])
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("Do %s %s: %v", method, path, err)
-	}
-	defer resp.Body.Close()
-	out := make(map[string]any)
-	_ = json.NewDecoder(resp.Body).Decode(&out)
-	return resp.StatusCode, out
-}
 
 func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 	inst := startTestMaster(t)
@@ -320,13 +271,13 @@ func TestBatch1AgentSingleTransactionNodeSync(t *testing.T) {
 	}
 	ibID := ibRes["inbound"].(map[string]any)["id"].(string)
 
-	// 3. Create an enabled User via /api/agent/users
-	code, usrRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users", map[string]any{
+	// 3. Create an enabled User via /api/members
+	code, usrRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
 		"email":  "alice",
 		"enable": true,
 	})
 	if code != http.StatusCreated {
-		t.Fatalf("create agent user failed: %d %+v", code, usrRes)
+		t.Fatalf("create member user failed: %d %+v", code, usrRes)
 	}
 
 	// Phase 3 cutover: agent inbounds/users must NOT pollute manual nodes in /api/data resources.

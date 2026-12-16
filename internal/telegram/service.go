@@ -59,18 +59,39 @@ var telegramBotCommands = []telegramBotCommand{
 	{Command: "help", Description: "帮助说明"},
 }
 
+// AnyIDToString normalizes string or numeric Telegram chat/user IDs into a trimmed string.
+func AnyIDToString(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case float64:
+		return fmt.Sprintf("%.0f", x)
+	case int64:
+		return fmt.Sprintf("%d", x)
+	case int:
+		return fmt.Sprintf("%d", x)
+	case json.Number:
+		return strings.TrimSpace(x.String())
+	default:
+		return ""
+	}
+}
+
+// CoreStatus summarizes installation and runtime state for one proxy core.
+type CoreStatus struct {
+	Installed bool
+	Running   bool
+}
+
 // WorkerSummary describes an Agent Worker host for Telegram operational commands.
 type WorkerSummary struct {
-	ID               string
-	Name             string
-	Region           string
-	PublicHost       string
-	Online           bool
-	XrayInstalled    bool
-	XrayRunning      bool
-	SingboxInstalled bool
-	SingboxRunning   bool
-	LastError        string
+	ID         string
+	Name       string
+	Region     string
+	PublicHost string
+	Online     bool
+	Cores      map[string]CoreStatus
+	LastError  string
 }
 
 // CertSummary describes a Master-managed or Worker-local certificate for /certs.
@@ -1285,15 +1306,15 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 				if wk.Region != "" {
 					meta = append(meta, wk.Region)
 				}
-				if wk.XrayInstalled {
-					if wk.XrayRunning {
+				if xr := wk.Cores["xray"]; xr.Installed {
+					if xr.Running {
 						meta = append(meta, "Xray✓")
 					} else {
 						meta = append(meta, "Xray✗")
 					}
 				}
-				if wk.SingboxInstalled {
-					if wk.SingboxRunning {
+				if sb := wk.Cores["sing-box"]; sb.Installed {
+					if sb.Running {
 						meta = append(meta, "sing-box✓")
 					} else {
 						meta = append(meta, "sing-box✗")

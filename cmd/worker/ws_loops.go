@@ -305,40 +305,12 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 					break
 				}
 				scanCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-				mode := strings.ToLower(strings.TrimSpace(req.Mode))
-				if mode == "" {
-					if strings.TrimSpace(req.Target) != "" && len(req.Targets) == 0 {
-						mode = "single"
-					} else {
-						mode = "discover"
-					}
-				}
-				var outPayload map[string]any
-				if mode == "single" {
-					r, err := realityscan.ScanRealityTarget(scanCtx, req.Target, req.SNI, req.Xver, false)
-					cancel()
-					if err != nil {
-						res.OK = false
-						res.Message = err.Error()
-						break
-					}
-					outPayload = map[string]any{
-						"mode":    "single",
-						"result":  r,
-						"results": []protocol.RealityScanResult{r},
-					}
-				} else {
-					inputs := req.Targets
-					if len(inputs) == 0 && strings.TrimSpace(req.Target) != "" {
-						inputs = []string{req.Target}
-					}
-					results, filteredCF := realityscan.ScanRealityCandidatesWithStats(scanCtx, inputs, false)
-					cancel()
-					outPayload = map[string]any{
-						"mode":               "discover",
-						"results":            results,
-						"filteredCloudflare": filteredCF,
-					}
+				outPayload, scanErr := realityscan.ExecuteScan(scanCtx, req, false)
+				cancel()
+				if scanErr != nil {
+					res.OK = false
+					res.Message = scanErr.Error()
+					break
 				}
 				if rawData, err := json.Marshal(outPayload); err != nil {
 					res.OK = false
@@ -350,9 +322,6 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 				}
 			case "kick_user":
 				targetEmail := strings.TrimSpace(c.Payload)
-				if targetEmail == "" {
-					targetEmail = strings.TrimSpace(c.Email)
-				}
 				closedCount := 0
 				var kickErr error
 				if targetEmail != "" && w.sbSupervisor != nil {

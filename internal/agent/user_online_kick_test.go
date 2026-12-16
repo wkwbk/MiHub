@@ -1,10 +1,6 @@
 package agent
 
 import (
-	"bytes"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +33,7 @@ func TestUserHydrateOnlineIPsKickAndAutoDisable(t *testing.T) {
 	}
 	srv.state.Users["usr-1"] = &protocol.UserSpec{
 		ID:           "usr-1",
+		TelemetryKey: "usr-1",
 		Email:        "alice@example.com",
 		Enable:       true,
 		MaxOnlineIPs: 1,
@@ -44,7 +41,7 @@ func TestUserHydrateOnlineIPsKickAndAutoDisable(t *testing.T) {
 		CreatedAt:    now.UTC().Format(time.RFC3339),
 	}
 	srv.workerOnlineUserIPs["wk-1"] = map[string][]string{
-		"alice@example.com": {"203.0.113.2", "198.51.100.1"},
+		"usr-1": {"203.0.113.2", "198.51.100.1"},
 	}
 	srv.mu.Unlock()
 	testBindUsersToAllInbounds(t, srv, "usr-1")
@@ -58,38 +55,31 @@ func TestUserHydrateOnlineIPsKickAndAutoDisable(t *testing.T) {
 	}
 
 	// Kick without disable clears online IPs and queues kick_user command.
-	recKick := httptest.NewRecorder()
-	srv.handleUserSubroutes(recKick, httptest.NewRequest(http.MethodPost, "/api/v1/users/usr-1/kick", bytes.NewReader([]byte(`{}`))))
-	if recKick.Code != http.StatusOK {
-		t.Fatalf("kick status=%d body=%s", recKick.Code, recKick.Body.String())
+	kicked := srv.KickMemberOnOnlineWorkers("usr-1", nil)
+	if kicked != 1 {
+		t.Fatalf("kicked=%d want 1", kicked)
 	}
-	var kickResp struct {
-		Success       bool              `json:"success"`
-		User          protocol.UserSpec `json:"user"`
-		KickedWorkers int               `json:"kickedWorkers"`
-	}
-	if err := json.Unmarshal(recKick.Body.Bytes(), &kickResp); err != nil || !kickResp.Success || kickResp.KickedWorkers != 1 {
-		t.Fatalf("unexpected kick response: %s", recKick.Body.String())
-	}
-	if kickResp.User.Online || len(kickResp.User.OnlineIPs) != 0 || !kickResp.User.Enable {
-		t.Fatalf("expected online IPs cleared and user still enabled, got %+v", kickResp.User)
+	srv.mu.Lock()
+	afterKick := srv.hydrateUserLocked(srv.state.Users["usr-1"], now)
+	if afterKick.Online || len(afterKick.OnlineIPs) != 0 || !afterKick.Enable {
+		srv.mu.Unlock()
+		t.Fatalf("expected online IPs cleared and user still enabled, got %+v", afterKick)
 	}
 
-	srv.mu.Lock()
 	cmds, _ := srv.drainWorkerCommandsLocked("wk-1")
-	if len(cmds) != 1 || cmds[0].Action != "kick_user" || cmds[0].Payload != "alice@example.com" {
+	if len(cmds) != 1 || cmds[0].Action != "kick_user" || cmds[0].Payload != "usr-1" {
 		srv.mu.Unlock()
 		t.Fatalf("expected kick_user command, got %+v", cmds)
 	}
 
 	// Simulate two consecutive over-limit heartbeats -> MaxIPAction="disable" disables user & queues kick_user.
 	srv.workerOnlineUserIPs["wk-1"] = map[string][]string{
-		"alice@example.com": {"198.51.100.1", "203.0.113.2"},
+		"usr-1": {"198.51.100.1", "203.0.113.2"},
 	}
 	hbReq := &protocol.WorkerHeartbeatRequest{
 		ID: "wk-1",
 		OnlineUserIPs: map[string][]string{
-			"alice@example.com": {"198.51.100.1", "203.0.113.2"},
+			"usr-1": {"198.51.100.1", "203.0.113.2"},
 		},
 	}
 	var alerts []heartbeatPendingAlert

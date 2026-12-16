@@ -87,10 +87,8 @@ func TestWorkerOnDemandLogPullProtocolOverWS(t *testing.T) {
 	}
 	uploadLines = append(uploadLines, "auth Authorization: Bearer very-secret-worker-jwt")
 	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgLogs, protocol.WorkerLogsUploadRequest{
-		ID:            "wk-log-1",
-		Lines:         uploadLines,
-		TotalBuffered: len(uploadLines),
-		Truncated:     false,
+		ID:    "wk-log-1",
+		Lines: uploadLines,
 	}); err != nil {
 		t.Fatalf("send WSMsgLogs: %v", err)
 	}

@@ -622,7 +622,7 @@ func (s *MasterServer) markDirtyTablesLocked(mask uint32) {
 	s.dirtyTables |= mask
 }
 
-func (s *MasterServer) isWorkerOnlineLocked(workerID string, _ *protocol.WorkerInfo, _ time.Time) bool {
+func (s *MasterServer) isWorkerOnlineLocked(workerID string) bool {
 	return s.hub != nil && s.hub.hasSession(workerID)
 }
 
@@ -635,12 +635,12 @@ func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) pr
 		cp.MaxIPAction = "alert"
 	}
 
-	if u.EffectiveTelemetryKey() != "" || strings.TrimSpace(u.Email) != "" {
+	if u.EffectiveTelemetryKey() != "" {
 		workerSeen := make(map[string]bool)
 		var onlineWorkers []string
 		ipSet := make(map[string]struct{})
 		for wkID, wk := range s.state.Workers {
-			if !s.isWorkerOnlineLocked(wkID, wk, now) {
+			if !s.isWorkerOnlineLocked(wkID) {
 				continue
 			}
 			ips := lookupOnlineIPsByUser(s.workerOnlineUserIPs[wkID], u)

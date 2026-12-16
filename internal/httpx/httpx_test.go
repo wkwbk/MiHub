@@ -67,19 +67,28 @@ func TestReadAndWriteJSONHelpers(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("decode WriteStandardError: %v", err)
 	}
-	if payload["code"] != "INTERNAL_ERROR" || payload["error"] != "bad input" || payload["message"] != "bad input" || payload["success"] != false {
+	if payload["code"] != "INTERNAL_ERROR" || payload["error"] != "bad input" || payload["success"] != false {
 		t.Fatalf("unexpected WriteStandardError payload: %+v", payload)
 	}
+	if _, hasMsg := payload["message"]; hasMsg {
+		t.Fatalf("unexpected duplicate message key in WriteStandardError: %+v", payload)
+	}
+	if _, hasDetails := payload["details"]; hasDetails {
+		t.Fatalf("unexpected nil details key in WriteStandardError: %+v", payload)
+	}
 
-	// WriteFailMessage emits both error and message consistently.
+	// WriteFailMessage emits canonical success=false and error.
 	rec = httptest.NewRecorder()
 	WriteFailMessage(rec, http.StatusConflict, "conflict")
 	var failPayload map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &failPayload); err != nil {
 		t.Fatalf("decode WriteFailMessage: %v", err)
 	}
-	if failPayload["success"] != false || failPayload["error"] != "conflict" || failPayload["message"] != "conflict" {
+	if failPayload["success"] != false || failPayload["error"] != "conflict" {
 		t.Fatalf("unexpected WriteFailMessage payload: %+v", failPayload)
+	}
+	if _, hasMsg := failPayload["message"]; hasMsg {
+		t.Fatalf("unexpected duplicate message key in WriteFailMessage: %+v", failPayload)
 	}
 
 	if got := MaskSecret("abcdefghij", 4, 4, "****"); got != "abcd****ghij" {

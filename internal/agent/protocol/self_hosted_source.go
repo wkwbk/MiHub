@@ -19,25 +19,18 @@ const (
 	HostOverrideModeDirectOnly   = "direct_only"
 )
 
-// EffectiveTelemetryKey returns the immutable telemetry tracking key for a user.
-// Falls back to Email (for legacy records) and finally ID.
+// EffectiveTelemetryKey returns the immutable telemetry tracking key for a user, defaulting to ID.
 func (u UserSpec) EffectiveTelemetryKey() string {
 	if k := strings.TrimSpace(u.TelemetryKey); k != "" {
 		return k
 	}
-	if e := strings.TrimSpace(u.Email); e != "" {
-		return e
-	}
 	return strings.TrimSpace(u.ID)
 }
 
-// EffectiveTelemetryKey returns the immutable telemetry tracking key for a materialized inbound client.
+// EffectiveTelemetryKey returns the immutable telemetry tracking key for a materialized inbound client, defaulting to ID.
 func (c ClientSpec) EffectiveTelemetryKey() string {
 	if k := strings.TrimSpace(c.TelemetryKey); k != "" {
 		return k
-	}
-	if e := strings.TrimSpace(c.Email); e != "" {
-		return e
 	}
 	return strings.TrimSpace(c.ID)
 }

@@ -30,9 +30,9 @@ func TestHeartbeatTelemetryThrottledAndFlushedOnClose(t *testing.T) {
 	testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID:             "wk-hb",
 		AppliedVersion: 1,
-		XrayInstalled:  true,
-		XrayRunning:    true,
-		XrayVersion:    "25.1.1",
+		Cores: map[string]protocol.CoreRuntimeStatus{
+			"xray": {Installed: true, Running: true, Version: "25.1.1"},
+		},
 		Metrics: &protocol.HostMetrics{
 			CPUPercent:    12.5,
 			MemUsedBytes:  1024 * 1024 * 256,
@@ -61,7 +61,7 @@ func TestHeartbeatTelemetryThrottledAndFlushedOnClose(t *testing.T) {
 	srv2.mu.RLock()
 	wk := srv2.state.Workers["wk-hb"]
 	srv2.mu.RUnlock()
-	if wk == nil || !wk.XrayRunning || wk.XrayVersion != "25.1.1" || wk.Metrics == nil || wk.Metrics.CPUPercent != 12.5 {
+	if wk == nil || !wk.CoreStatus("xray").Running || wk.CoreStatus("xray").Version != "25.1.1" || wk.Metrics == nil || wk.Metrics.CPUPercent != 12.5 {
 		t.Fatalf("expected flushed worker telemetry after reopen, got %+v", wk)
 	}
 }

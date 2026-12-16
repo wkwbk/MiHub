@@ -1,11 +1,7 @@
 package agent
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -294,39 +290,23 @@ func TestUserManagementAllowsFullLifecycleOnDemotedAndNormalUsers(t *testing.T) 
 	_ = srv.saveStateLocked()
 	srv.mu.Unlock()
 
-	mux := http.NewServeMux()
-	srv.registerPanelHandlers(mux, nil)
-
-	// 1. PUT enable:false -> 200
-	putBody, _ := json.Marshal(map[string]any{"email": "life1@local", "enable": false})
-	putRec := httptest.NewRecorder()
-	mux.ServeHTTP(putRec, httptest.NewRequest(http.MethodPut, "/api/v1/users/usr-life-1", bytes.NewReader(putBody)))
-	if putRec.Code != http.StatusOK {
-		t.Fatalf("expected 200 updating user via PUT, got %d %s", putRec.Code, putRec.Body.String())
+	// 1. UpdateMemberUser enable:false -> ok
+	enFalse := false
+	if _, found, err := srv.UpdateMemberUser(context.Background(), "usr-life-1", protocol.UpsertUserRequest{Email: "life1@local", Enable: &enFalse}); err != nil || !found {
+		t.Fatalf("expected UpdateMemberUser to succeed, found=%v err=%v", found, err)
 	}
 
-	// 2. POST toggle enabled:true -> 200
-	togBody, _ := json.Marshal(map[string]any{"enabled": true})
-	togRec := httptest.NewRecorder()
-	mux.ServeHTTP(togRec, httptest.NewRequest(http.MethodPost, "/api/v1/users/usr-life-1/toggle", bytes.NewReader(togBody)))
-	if togRec.Code != http.StatusOK {
-		t.Fatalf("expected 200 toggling user, got %d %s", togRec.Code, togRec.Body.String())
+	// 2. SetMemberEnabled true -> ok
+	if _, found, err := srv.SetMemberEnabled(context.Background(), "usr-life-1", true); err != nil || !found {
+		t.Fatalf("expected SetMemberEnabled(true) to succeed, found=%v err=%v", found, err)
 	}
 
-	// 3. POST kick disable:true -> 200
-	kickBody, _ := json.Marshal(map[string]any{"disable": true})
-	kickRec := httptest.NewRecorder()
-	mux.ServeHTTP(kickRec, httptest.NewRequest(http.MethodPost, "/api/v1/users/usr-life-1/kick", bytes.NewReader(kickBody)))
-	if kickRec.Code != http.StatusOK {
-		t.Fatalf("expected 200 kicking+disabling user, got %d %s", kickRec.Code, kickRec.Body.String())
+	// 3. Kick + disable via SetMemberEnabled false
+	if _, found, err := srv.SetMemberEnabled(context.Background(), "usr-life-1", false); err != nil || !found {
+		t.Fatalf("expected SetMemberEnabled(false) to succeed, found=%v err=%v", found, err)
 	}
-
-	// 4. POST batch disable -> 200
-	batchBody, _ := json.Marshal(map[string]any{"action": "disable", "ids": []string{u.ID, "usr-life-1"}})
-	batchRec := httptest.NewRecorder()
-	mux.ServeHTTP(batchRec, httptest.NewRequest(http.MethodPost, "/api/v1/users/batch", bytes.NewReader(batchBody)))
-	if batchRec.Code != http.StatusOK {
-		t.Fatalf("expected 200 batch-disabling users, got %d %s", batchRec.Code, batchRec.Body.String())
+	if _, found, err := srv.SetMemberEnabled(context.Background(), u.ID, false); err != nil || !found {
+		t.Fatalf("expected SetMemberEnabled(u.ID, false) to succeed, found=%v err=%v", found, err)
 	}
 
 	gotUser, ok := srv.GetUserSnapshot("usr-life-1")

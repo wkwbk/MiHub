@@ -51,15 +51,7 @@ func TestProbeCoresEndpoints(t *testing.T) {
 		t.Fatalf("unexpected status payload: %+v", stResp)
 	}
 
-	// 2. Legacy PUT /api/v1/probe/cores/settings is removed (404)
-	settingsBody := bytes.NewBufferString(`{"githubProxy":"https://gh-proxy.example.com/","githubToken":"secret-tok"}`)
-	setRec := httptest.NewRecorder()
-	srv.ServeInProcessPanel(setRec, httptest.NewRequest(http.MethodPut, "/api/v1/probe/cores/settings", settingsBody))
-	if setRec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for removed legacy core settings endpoint, got %d %s", setRec.Code, setRec.Body.String())
-	}
-
-	// 3. POST /api/v1/probe/cores/activate
+	// 2. POST /api/v1/probe/cores/activate
 	actRec := httptest.NewRecorder()
 	srv.ServeInProcessPanel(actRec, httptest.NewRequest(http.MethodPost, "/api/v1/probe/cores/activate", bytes.NewBufferString(`{"engine":"xray","version":"v25.3.6"}`)))
 	if actRec.Code != http.StatusOK {

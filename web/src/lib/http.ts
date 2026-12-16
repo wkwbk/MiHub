@@ -72,7 +72,6 @@ function notifyUnauthorized(status: number, url: string, data: unknown): void {
 function buildHttpError(status: number, data: unknown): APIError {
   const errorData = asErrorData(data);
   const message =
-    (typeof errorData?.message === 'string' && errorData.message) ||
     (typeof errorData?.error === 'string' && errorData.error) ||
     `HTTP ${status}`;
   return new APIError(message, status, errorData);

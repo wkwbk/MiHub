@@ -5,78 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"time"
 )
-
-func jsonValueEqual(a, b any) bool {
-	switch av := a.(type) {
-	case nil:
-		return b == nil
-	case bool:
-		bv, ok := b.(bool)
-		return ok && av == bv
-	case string:
-		bv, ok := b.(string)
-		return ok && av == bv
-	case float64:
-		bv, ok := b.(float64)
-		return ok && av == bv
-	case int:
-		bv, ok := b.(int)
-		return ok && av == bv
-	case int64:
-		bv, ok := b.(int64)
-		return ok && av == bv
-	case []any:
-		bv, ok := b.([]any)
-		if !ok || len(av) != len(bv) {
-			return false
-		}
-		for i := range av {
-			if !jsonValueEqual(av[i], bv[i]) {
-				return false
-			}
-		}
-		return true
-	case map[string]any:
-		bv, ok := b.(map[string]any)
-		if !ok || len(av) != len(bv) {
-			return false
-		}
-		for k, v := range av {
-			ov, exists := bv[k]
-			if !exists || !jsonValueEqual(v, ov) {
-				return false
-			}
-		}
-		return true
-	case []string:
-		bv, ok := b.([]string)
-		if !ok || len(av) != len(bv) {
-			return false
-		}
-		for i := range av {
-			if av[i] != bv[i] {
-				return false
-			}
-		}
-		return true
-	case map[string]string:
-		bv, ok := b.(map[string]string)
-		if !ok || len(av) != len(bv) {
-			return false
-		}
-		for k, v := range av {
-			if ov, exists := bv[k]; !exists || v != ov {
-				return false
-			}
-		}
-		return true
-	default:
-		return false
-	}
-}
 
 // XrayClientDiffOp describes a single incremental user mutation against Xray HandlerService.
 type XrayClientDiffOp struct {
@@ -103,7 +35,7 @@ func ComputeXrayClientDiff(oldJSON, newJSON string) ([]XrayClientDiffOp, bool) {
 	if !okOld || !okNew {
 		return nil, false
 	}
-	if len(oldInbounds) != len(newInbounds) || !jsonValueEqual(oldDoc, newDoc) {
+	if len(oldInbounds) != len(newInbounds) || !reflect.DeepEqual(oldDoc, newDoc) {
 		return nil, false
 	}
 
@@ -138,7 +70,7 @@ func ComputeXrayClientDiff(oldJSON, newJSON string) ([]XrayClientDiffOp, bool) {
 				})
 				continue
 			}
-			if !jsonValueEqual(oldClient, newClient) {
+			if !reflect.DeepEqual(oldClient, newClient) {
 				ops = append(ops,
 					XrayClientDiffOp{
 						Action:   "remove",

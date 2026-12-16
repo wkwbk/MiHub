@@ -86,26 +86,9 @@ export function getProtocolCapability(coreId: string, protocol: string): CorePro
 }
 
 export function getWorkerCoreStatus(worker: WorkerInfo | null, coreId: string): CoreRuntimeStatus | null {
-  if (!worker) return null;
+  if (!worker?.cores) return null;
   const norm = normalizeCoreId(coreId);
-  if (worker.cores && worker.cores[norm]) {
-    return worker.cores[norm];
-  }
-  if (norm === 'xray') {
-    return {
-      installed: Boolean(worker.xrayInstalled),
-      running: Boolean(worker.xrayRunning),
-      version: worker.xrayVersion,
-    };
-  }
-  if (norm === 'sing-box') {
-    return {
-      installed: Boolean(worker.singboxInstalled),
-      running: Boolean(worker.singboxRunning),
-      version: worker.singboxVersion,
-    };
-  }
-  return null;
+  return worker.cores[norm] || null;
 }
 
 export function formatCoreDisplayName(coreId?: string, protocol?: string): string {

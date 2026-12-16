@@ -129,7 +129,7 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 	}
 
 	for workerID, wk := range s.state.Workers {
-		isOnline := s.isWorkerOnlineLocked(workerID, wk, now)
+		isOnline := s.isWorkerOnlineLocked(workerID)
 		if wasOnline, seen := s.workerWasOnline[workerID]; seen && wasOnline && !isOnline {
 			if wk.LastSeen.IsZero() || now.Sub(wk.LastSeen) > 30*time.Second {
 				alerts = append(alerts, pendingAlert{
@@ -337,13 +337,12 @@ func (s *MasterServer) hydrateOnlineStateLocked(ib *protocol.InboundSpec, now ti
 		return
 	}
 	ib.OnlineCount = 0
-	wk, exists := s.state.Workers[ib.WorkerID]
-	workerOnline := exists && s.isWorkerOnlineLocked(ib.WorkerID, wk, now)
+	_, exists := s.state.Workers[ib.WorkerID]
+	workerOnline := exists && s.isWorkerOnlineLocked(ib.WorkerID)
 	onlineMap := s.workerOnlineUsers[ib.WorkerID]
 	for i := range ib.Clients {
 		key := ib.Clients[i].EffectiveTelemetryKey()
-		email := strings.TrimSpace(ib.Clients[i].Email)
-		isOnline := workerOnline && ((key != "" && onlineMap[key] > 0) || (email != "" && email != key && onlineMap[email] > 0))
+		isOnline := workerOnline && key != "" && onlineMap[key] > 0
 		ib.Clients[i].Online = isOnline
 		if isOnline {
 			ib.OnlineCount++

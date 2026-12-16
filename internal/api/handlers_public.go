@@ -201,9 +201,6 @@ func (rt *Router) handlePublicProfiles(w http.ResponseWriter, r *http.Request) {
 		subs, _ := p["subscriptions"].([]any)
 		manualNodes, _ := p["manualNodes"].([]any)
 		desc := strVal(p, "description")
-		if desc == "" {
-			desc = strVal(p, "desc")
-		}
 		linkID := repo.ProfileLinkID(p)
 		publicList = append(publicList, map[string]any{
 			"id":                linkID,

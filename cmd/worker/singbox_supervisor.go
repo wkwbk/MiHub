@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/selfsigned"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
@@ -19,50 +18,29 @@ import (
 // SingboxSupervisor manages on-demand lifecycle of the sing-box process (started only when Hysteria2/TUIC inbounds exist).
 type SingboxSupervisor struct {
 	processRuntime
-	bin          string
-	configPath   string
-	certsDir     string
-	masterBase   string
-	workerToken  string
-	dryRun       bool
-	logs         *sysmon.RingLog
-	running      bool
-	startupGrace time.Duration
-	validateFn   func(binPath, cfgPath string) error
-	commandFn    func(ctx context.Context, binPath string, args ...string) *exec.Cmd
+	certsDir string
 }
 
-func (s *SingboxSupervisor) procBinding() processBinding {
-	return processBinding{
-		bin:          &s.bin,
-		configPath:   s.configPath,
-		dryRun:       s.dryRun,
-		logs:         s.logs,
-		running:      &s.running,
-		startupGrace: s.startupGrace,
-		validateFn:   s.validateFn,
-		commandFn:    s.commandFn,
-		coreName:     "sing-box",
-		processLabel: "sing-box",
-		writeLabel:   "sing-box",
-		validateArgs: func(cfgPath string) []string {
-			return []string{"check", "-c", cfgPath}
+func newSingboxSupervisor(bin, configPath, certsDir, masterBase, workerToken string, dryRun bool, logs *sysmon.RingLog) *SingboxSupervisor {
+	return &SingboxSupervisor{
+		processRuntime: processRuntime{
+			bin:          bin,
+			configPath:   configPath,
+			masterBase:   masterBase,
+			workerToken:  workerToken,
+			dryRun:       dryRun,
+			logs:         logs,
+			coreName:     "sing-box",
+			processLabel: "sing-box",
+			writeLabel:   "sing-box",
+			validateArgs: func(cfgPath string) []string {
+				return []string{"check", "-c", cfgPath}
+			},
+			emptyBinMsg: "sing-box binary path is empty; config saved only",
+			stopLogMsg:  "[worker] stopped sing-box",
 		},
-		emptyBinMsg: "sing-box binary path is empty; config saved only",
-		stopLogMsg:  "[worker] stopped sing-box",
+		certsDir: certsDir,
 	}
-}
-
-func (s *SingboxSupervisor) lastGoodPath() string {
-	return s.processRuntime.lastGoodPath(s.procBinding())
-}
-
-func (s *SingboxSupervisor) currentBin() string {
-	return s.processRuntime.currentBin(s.procBinding())
-}
-
-func (s *SingboxSupervisor) Installed() (bool, string) {
-	return s.processRuntime.installed(s.procBinding())
 }
 
 // ApplyConfig writes sing-box config (resolving local self-signed certs if needed), validates it,
@@ -71,11 +49,10 @@ func (s *SingboxSupervisor) ApplyConfig(configJSON string) error {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
 
-	b := s.procBinding()
 	trimmed := strings.TrimSpace(configJSON)
 	if trimmed == "" {
 		s.mu.Lock()
-		s.stopLocked(b)
+		s.stopLocked()
 		s.lastError = ""
 		s.mu.Unlock()
 		_ = os.Remove(s.configPath)
@@ -102,7 +79,7 @@ func (s *SingboxSupervisor) ApplyConfig(configJSON string) error {
 		}
 	}
 
-	return s.applyValidatedConfig(b, resolved)
+	return s.applyValidatedConfig(resolved)
 }
 
 // PreflightConfig resolves local self-signed certs and validates sing-box config without mutating the running process.
@@ -120,7 +97,7 @@ func (s *SingboxSupervisor) PreflightConfig(configJSON string) error {
 		appendLogLine(s.logs, "[worker] sing-box self-signed cert setup failed: "+err.Error())
 		return err
 	}
-	return s.preflightConfig(s.procBinding(), resolved)
+	return s.preflightConfig(resolved)
 }
 
 func (s *SingboxSupervisor) Restart() error {
@@ -132,27 +109,7 @@ func (s *SingboxSupervisor) Restart() error {
 	if _, err := os.Stat(s.configPath); err != nil {
 		return nil // No active sing-box config; nothing to reload
 	}
-	return s.startLocked(s.procBinding(), true)
-}
-
-func (s *SingboxSupervisor) Stop() {
-	s.processRuntime.stop(s.procBinding())
-}
-
-func (s *SingboxSupervisor) Status() (running bool, lastError string) {
-	return s.processRuntime.status(s.procBinding())
-}
-
-func (s *SingboxSupervisor) UptimeSec() uint64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.running || s.startedAt.IsZero() {
-		return 0
-	}
-	if d := time.Since(s.startedAt); d > 0 {
-		return uint64(d.Seconds())
-	}
-	return 0
+	return s.startLocked(true)
 }
 
 func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix string) (string, error) {
@@ -238,7 +195,7 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 	}
 
 	s.applyMu.Lock()
-	swapErr := s.swapBinaryAndRestart(s.procBinding(), tmpBin, targetPath, "replace sing-box binary failed", "upgraded sing-box but failed restart")
+	swapErr := s.swapBinaryAndRestart(tmpBin, targetPath, "replace sing-box binary failed", "upgraded sing-box but failed restart")
 	s.applyMu.Unlock()
 	if swapErr != nil {
 		return "", swapErr

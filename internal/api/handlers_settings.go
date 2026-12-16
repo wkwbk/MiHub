@@ -915,7 +915,6 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 				"success":       false,
 				"code":          "VERSION_CONFLICT",
 				"error":         "系统设置已被其他会话修改，请刷新后重试",
-				"message":       "系统设置已被其他会话修改，请刷新后重试",
 				"configVersion": curVer,
 				"data":          latestRedacted,
 			})

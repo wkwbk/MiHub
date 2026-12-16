@@ -18,6 +18,20 @@ func (s *MasterServer) handleCoreCapabilities(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusOK, cores.Catalog())
 }
 
+func writeProbeCoreStatus(w http.ResponseWriter, st probe.CoresStatusResponse, installedVer string) {
+	resp := map[string]any{
+		"success":        true,
+		"engines":        st.Engines,
+		"githubProxy":    st.GitHubProxy,
+		"hasGithubToken": st.HasGitHubToken,
+		"envGithubToken": st.EnvGitHubToken,
+	}
+	if installedVer != "" {
+		resp["version"] = installedVer
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 func (s *MasterServer) handleProbeCores(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -27,14 +41,7 @@ func (s *MasterServer) handleProbeCores(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusServiceUnavailable, "core manager unavailable")
 		return
 	}
-	st := s.coreMgr.Status()
-	writeJSON(w, http.StatusOK, map[string]any{
-		"success":        true,
-		"engines":        st.Engines,
-		"githubProxy":    st.GitHubProxy,
-		"hasGithubToken": st.HasGitHubToken,
-		"envGithubToken": st.EnvGitHubToken,
-	})
+	writeProbeCoreStatus(w, s.coreMgr.Status(), "")
 }
 
 func (s *MasterServer) handleProbeCoreSubroutes(w http.ResponseWriter, r *http.Request) {
@@ -97,15 +104,7 @@ func (s *MasterServer) handleProbeCoreSubroutes(w http.ResponseWriter, r *http.R
 			return
 		}
 		s.invalidateProbeCoresCache()
-		st := s.coreMgr.Status()
-		writeJSON(w, http.StatusOK, map[string]any{
-			"success":        true,
-			"version":        installedVer,
-			"engines":        st.Engines,
-			"githubProxy":    st.GitHubProxy,
-			"hasGithubToken": st.HasGitHubToken,
-			"envGithubToken": st.EnvGitHubToken,
-		})
+		writeProbeCoreStatus(w, s.coreMgr.Status(), installedVer)
 
 	case "activate":
 		if r.Method != http.MethodPost {
@@ -124,14 +123,7 @@ func (s *MasterServer) handleProbeCoreSubroutes(w http.ResponseWriter, r *http.R
 			return
 		}
 		s.invalidateProbeCoresCache()
-		st := s.coreMgr.Status()
-		writeJSON(w, http.StatusOK, map[string]any{
-			"success":        true,
-			"engines":        st.Engines,
-			"githubProxy":    st.GitHubProxy,
-			"hasGithubToken": st.HasGitHubToken,
-			"envGithubToken": st.EnvGitHubToken,
-		})
+		writeProbeCoreStatus(w, s.coreMgr.Status(), "")
 
 	case "uninstall":
 		if r.Method != http.MethodPost {
@@ -150,14 +142,7 @@ func (s *MasterServer) handleProbeCoreSubroutes(w http.ResponseWriter, r *http.R
 			return
 		}
 		s.invalidateProbeCoresCache()
-		st := s.coreMgr.Status()
-		writeJSON(w, http.StatusOK, map[string]any{
-			"success":        true,
-			"engines":        st.Engines,
-			"githubProxy":    st.GitHubProxy,
-			"hasGithubToken": st.HasGitHubToken,
-			"envGithubToken": st.EnvGitHubToken,
-		})
+		writeProbeCoreStatus(w, s.coreMgr.Status(), "")
 
 	default:
 		writeError(w, http.StatusNotFound, "unknown probe core endpoint")

@@ -179,13 +179,42 @@ func normalizeLegacyPayloadToV3(raw map[string]any) (*BackupPayload, error) {
 		delete(parsed.Data.Settings, obKey)
 	}
 
-	// Collect legacy scopes and referenced user IDs before stripping legacy user fields.
+	// Collect legacy scopes and normalize legacy state maps.
 	legacyScopes := make(map[string]legacyUserScope)
 	var usersMap map[string]any
 	if parsed.Data.AgentMasterState != nil {
 		if stateMap, ok := parsed.Data.AgentMasterState["state"].(map[string]any); ok && stateMap != nil {
 			if um, ok := stateMap["users"].(map[string]any); ok && um != nil {
 				usersMap = um
+			}
+			if wm, ok := stateMap["workers"].(map[string]any); ok && wm != nil {
+				for _, rawW := range wm {
+					wMap, ok := rawW.(map[string]any)
+					if !ok || wMap == nil {
+						continue
+					}
+					if _, hasCores := wMap["cores"]; !hasCores {
+						boolField := func(k string) bool {
+							b, _ := wMap[k].(bool)
+							return b
+						}
+						wMap["cores"] = map[string]any{
+							"xray": map[string]any{
+								"installed": boolField("xrayInstalled"),
+								"running":   boolField("xrayRunning"),
+								"version":   strField(wMap, "xrayVersion"),
+							},
+							"sing-box": map[string]any{
+								"installed": boolField("singboxInstalled"),
+								"running":   boolField("singboxRunning"),
+								"version":   strField(wMap, "singboxVersion"),
+							},
+						}
+					}
+					for _, legacyKey := range []string{"xrayInstalled", "xrayRunning", "xrayVersion", "singboxInstalled", "singboxRunning", "singboxVersion"} {
+						delete(wMap, legacyKey)
+					}
+				}
 			}
 		}
 	}
@@ -247,11 +276,7 @@ func normalizeLegacyPayloadToV3(raw map[string]any) (*BackupPayload, error) {
 			InboundIDs:       toStringSliceAny(um["inboundIds"]),
 		}
 		if strField(um, "telemetryKey") == "" {
-			tk := strField(um, "email")
-			if tk == "" {
-				tk = uid
-			}
-			um["telemetryKey"] = tk
+			um["telemetryKey"] = uid
 		}
 		for _, legacyField := range []string{"authMode", "inboundScope", "allowedWorkerIds", "allowedProtocols", "inboundIds", "subSync", "isOwner"} {
 			delete(um, legacyField)

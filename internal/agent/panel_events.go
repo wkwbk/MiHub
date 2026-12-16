@@ -229,14 +229,13 @@ func (s *MasterServer) publishPanelEvent(mask uint32) {
 
 func (s *MasterServer) buildWorkersSnapshot() (list []protocol.WorkerInfo, onlineCount int, totalCount int) {
 	s.mu.RLock()
-	now := time.Now()
 	counts := make(map[string]int)
 	for _, ib := range s.state.Inbounds {
 		counts[ib.WorkerID]++
 	}
 	list = make([]protocol.WorkerInfo, 0, len(s.state.Workers))
 	for _, wk := range s.state.Workers {
-		online := s.isWorkerOnlineLocked(wk.ID, wk, now)
+		online := s.isWorkerOnlineLocked(wk.ID)
 		if online {
 			onlineCount++
 		}

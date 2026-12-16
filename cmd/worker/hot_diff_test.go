@@ -47,23 +47,18 @@ func TestComputeXrayClientDiffAndZeroRestartApply(t *testing.T) {
 		t.Fatalf("write oldCfg: %v", err)
 	}
 	var hotCalled int
-	sup := &XraySupervisor{
-		xrayBin:    "sh", // resolvable cross-platform placeholder? Better test with validateFn/commandFn or existing go binary
-		configPath: cfgPath,
-		xrayAPI:    "127.0.0.1:10085",
-		running:    true,
-		logs:       sysmon.NewRingLog(50),
-		hotDiffFn: func(binPath, apiAddr string, gotOps []XrayClientDiffOp) error {
-			hotCalled++
-			if len(gotOps) != 1 || gotOps[0].Email != "bob@test" {
-				t.Fatalf("unexpected hotOps: %+v", gotOps)
-			}
-			return nil
-		},
+	sup := newXraySupervisor("sh", cfgPath, "127.0.0.1:10085", "", "", false, sysmon.NewRingLog(50))
+	sup.running = true
+	sup.hotDiffFn = func(binPath, apiAddr string, gotOps []XrayClientDiffOp) error {
+		hotCalled++
+		if len(gotOps) != 1 || gotOps[0].Email != "bob@test" {
+			t.Fatalf("unexpected hotOps: %+v", gotOps)
+		}
+		return nil
 	}
 	// Provide own executable as resolveBinary target so LookPath always succeeds
 	exe, _ := os.Executable()
-	sup.xrayBin = exe
+	sup.bin = exe
 
 	if err := sup.ApplyConfig(newCfgClientChange); err != nil {
 		t.Fatalf("ApplyConfig hot diff failed: %v", err)

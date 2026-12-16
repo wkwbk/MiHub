@@ -18,6 +18,14 @@ import (
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
+func pruneWorkerMap[V any](m map[string]V, workers map[string]*protocol.WorkerInfo) {
+	for wid := range m {
+		if _, exists := workers[wid]; !exists {
+			delete(m, wid)
+		}
+	}
+}
+
 type certFileBackup struct {
 	FullchainPEM string `json:"fullchainPem"`
 	PrivkeyPEM   string `json:"privkeyPem"`
@@ -207,45 +215,7 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 		return nil, fmt.Errorf("invalid backup JSON: missing state fields")
 	}
 
-	if imported.Workers == nil {
-		imported.Workers = make(map[string]*protocol.WorkerInfo)
-	}
-	if imported.Inbounds == nil {
-		imported.Inbounds = make(map[string]*protocol.InboundSpec)
-	}
-	if imported.Users == nil {
-		imported.Users = make(map[string]*protocol.UserSpec)
-	}
-	if imported.Hosts == nil {
-		imported.Hosts = make(map[string]*protocol.HostOverrideSpec)
-	}
-	if imported.GlobalOutbounds == nil {
-		imported.GlobalOutbounds = make(map[string]*protocol.GlobalOutboundSpec)
-	}
-	if imported.RoutingProfiles == nil {
-		imported.RoutingProfiles = make(map[string]*protocol.RoutingProfileSpec)
-	}
-	if imported.Balancers == nil {
-		imported.Balancers = make(map[string]*protocol.BalancerSpec)
-	}
-	if imported.WorkerDefaultOutbound == nil {
-		imported.WorkerDefaultOutbound = make(map[string]string)
-	}
-	if imported.Versions == nil {
-		imported.Versions = make(map[string]int64)
-	}
-	if imported.Outbounds == nil {
-		imported.Outbounds = make(map[string][]protocol.OutboundSpec)
-	}
-	if imported.Rules == nil {
-		imported.Rules = make(map[string][]protocol.RoutingRuleSpec)
-	}
-	if imported.DNSProviders == nil {
-		imported.DNSProviders = make(map[string]*dnsProviderRecord)
-	}
-	if imported.ManagedCerts == nil {
-		imported.ManagedCerts = make(map[string]*managedCertRecord)
-	}
+	imported = s.ensureNonNilStateMapsLocked(imported)
 
 	s.mu.Lock()
 	for id, wk := range imported.Workers {
@@ -355,26 +325,10 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 			delete(s.workerLogsUpdatedAt, wid)
 		}
 	}
-	for wid := range s.workerLogsWantedUntil {
-		if _, exists := s.state.Workers[wid]; !exists {
-			delete(s.workerLogsWantedUntil, wid)
-		}
-	}
-	for wid := range s.workerLogsWaiters {
-		if _, exists := s.state.Workers[wid]; !exists {
-			delete(s.workerLogsWaiters, wid)
-		}
-	}
-	for wid := range s.pendingCommands {
-		if _, exists := s.state.Workers[wid]; !exists {
-			delete(s.pendingCommands, wid)
-		}
-	}
-	for wid := range s.pendingCertSyncDomains {
-		if _, exists := s.state.Workers[wid]; !exists {
-			delete(s.pendingCertSyncDomains, wid)
-		}
-	}
+	pruneWorkerMap(s.workerLogsWantedUntil, s.state.Workers)
+	pruneWorkerMap(s.workerLogsWaiters, s.state.Workers)
+	pruneWorkerMap(s.pendingCommands, s.state.Workers)
+	pruneWorkerMap(s.pendingCertSyncDomains, s.state.Workers)
 	if len(payload.PendingCertSyncs) > 0 {
 		restoredPending := make(map[string][]string, len(payload.PendingCertSyncs))
 		for wid, domains := range payload.PendingCertSyncs {
@@ -385,26 +339,10 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 		}
 		s.pendingCertSyncDomains = restoredPending
 	}
-	for wid := range s.workerOnlineUsers {
-		if _, exists := s.state.Workers[wid]; !exists {
-			delete(s.workerOnlineUsers, wid)
-		}
-	}
-	for wid := range s.workerOnlineUserIPs {
-		if _, exists := s.state.Workers[wid]; !exists {
-			delete(s.workerOnlineUserIPs, wid)
-		}
-	}
-	for wid := range s.workerWasOnline {
-		if _, exists := s.state.Workers[wid]; !exists {
-			delete(s.workerWasOnline, wid)
-		}
-	}
-	for wid := range s.metricsHistory {
-		if _, exists := s.state.Workers[wid]; !exists {
-			delete(s.metricsHistory, wid)
-		}
-	}
+	pruneWorkerMap(s.workerOnlineUsers, s.state.Workers)
+	pruneWorkerMap(s.workerOnlineUserIPs, s.state.Workers)
+	pruneWorkerMap(s.workerWasOnline, s.state.Workers)
+	pruneWorkerMap(s.metricsHistory, s.state.Workers)
 	hubCancels, staleSessions := s.hub.pruneMissing(func(wid string) bool {
 		_, exists := s.state.Workers[wid]
 		return exists
@@ -530,16 +468,13 @@ func (s *MasterServer) addPendingCertSyncDomainLocked(workerID, domain string) {
 
 // WorkerSummarySnapshot is a lightweight status summary of an Agent Worker for Telegram/API diagnostics.
 type WorkerSummarySnapshot struct {
-	ID               string
-	Name             string
-	Region           string
-	PublicHost       string
-	Online           bool
-	XrayInstalled    bool
-	XrayRunning      bool
-	SingboxInstalled bool
-	SingboxRunning   bool
-	LastError        string
+	ID         string
+	Name       string
+	Region     string
+	PublicHost string
+	Online     bool
+	Cores      map[string]protocol.CoreRuntimeStatus
+	LastError  string
 }
 
 // CertSummarySnapshot summarizes a Master-managed or Worker-local TLS certificate.
@@ -556,7 +491,6 @@ func (s *MasterServer) ListWorkerSummaries() []WorkerSummarySnapshot {
 	if s == nil {
 		return nil
 	}
-	now := time.Now()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := make([]WorkerSummarySnapshot, 0, len(s.state.Workers))
@@ -565,16 +499,13 @@ func (s *MasterServer) ListWorkerSummaries() []WorkerSummarySnapshot {
 			continue
 		}
 		out = append(out, WorkerSummarySnapshot{
-			ID:               wid,
-			Name:             wk.Name,
-			Region:           wk.Region,
-			PublicHost:       wk.PublicHost,
-			Online:           s.isWorkerOnlineLocked(wid, wk, now),
-			XrayInstalled:    wk.XrayInstalled,
-			XrayRunning:      wk.XrayRunning,
-			SingboxInstalled: wk.SingboxInstalled,
-			SingboxRunning:   wk.SingboxRunning,
-			LastError:        strings.TrimSpace(wk.LastError),
+			ID:         wid,
+			Name:       wk.Name,
+			Region:     wk.Region,
+			PublicHost: wk.PublicHost,
+			Online:     s.isWorkerOnlineLocked(wid),
+			Cores:      protocol.CloneCores(wk.Cores),
+			LastError:  strings.TrimSpace(wk.LastError),
 		})
 	}
 	slices.SortFunc(out, func(a, b WorkerSummarySnapshot) int {
@@ -643,7 +574,6 @@ func (s *MasterServer) DispatchRestartCommand(workerQuery, core string) (string,
 	if q == "" {
 		return "", "", fmt.Errorf("请指定主机名称或 ID")
 	}
-	now := time.Now()
 	s.mu.Lock()
 	var matchedID string
 	var matchedWk *protocol.WorkerInfo
@@ -677,7 +607,7 @@ func (s *MasterServer) DispatchRestartCommand(workerQuery, core string) (string,
 	if wName == "" {
 		wName = matchedID
 	}
-	if !s.isWorkerOnlineLocked(matchedID, matchedWk, now) {
+	if !s.isWorkerOnlineLocked(matchedID) {
 		s.mu.Unlock()
 		return wName, "", fmt.Errorf("主机 %s 当前离线，无法下发重启命令", wName)
 	}
@@ -687,7 +617,9 @@ func (s *MasterServer) DispatchRestartCommand(workerQuery, core string) (string,
 	case "singbox", "sing-box", "sb":
 		action = "restart_singbox"
 	case "xray", "":
-		if normCore == "" && !matchedWk.XrayInstalled && !matchedWk.XrayRunning && (matchedWk.SingboxInstalled || matchedWk.SingboxRunning) {
+		xr := matchedWk.CoreStatus("xray")
+		sb := matchedWk.CoreStatus("sing-box")
+		if normCore == "" && !xr.Installed && !xr.Running && (sb.Installed || sb.Running) {
 			action = "restart_singbox"
 		}
 	default:

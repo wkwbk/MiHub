@@ -154,24 +154,8 @@ func runWorkerMain() error {
 
 	certStore := certstore.New(*certsDir)
 	certIssuer := acmehttp.NewIssuer(certStore, *acmeHTTPAddr)
-	supervisor := &XraySupervisor{
-		xrayBin:     *xrayBin,
-		configPath:  *configPath,
-		xrayAPI:     *xrayAPI,
-		masterBase:  httpMasterBase,
-		workerToken: *token,
-		dryRun:      *dryRun,
-		logs:        ringLog,
-	}
-	sbSupervisor := &SingboxSupervisor{
-		bin:         *singboxBin,
-		configPath:  *singboxConfigPath,
-		certsDir:    *certsDir,
-		masterBase:  httpMasterBase,
-		workerToken: *token,
-		dryRun:      *dryRun,
-		logs:        ringLog,
-	}
+	supervisor := newXraySupervisor(*xrayBin, *configPath, *xrayAPI, httpMasterBase, *token, *dryRun, ringLog)
+	sbSupervisor := newSingboxSupervisor(*singboxBin, *singboxConfigPath, *certsDir, httpMasterBase, *token, *dryRun, ringLog)
 	sampler := sysmon.NewSampler()
 	deltaBuf := stats.NewDeltaBuffer()
 	sbTracker := stats.NewSingboxTracker(*singboxAPI)

@@ -211,27 +211,15 @@ func (s *MasterServer) inboundReferencingProfilesLocked(wk *protocol.WorkerInfo,
 	return out
 }
 
-// buildMemberKeyIndexLocked maps immutable TelemetryKey (primary) and non-conflicting legacy Email -> *UserSpec.
+// buildMemberKeyIndexLocked maps immutable TelemetryKey -> *UserSpec.
 func (s *MasterServer) buildMemberKeyIndexLocked() map[string]*protocol.UserSpec {
-	idx := make(map[string]*protocol.UserSpec, len(s.state.Users)*2)
-	// Pass 1: primary immutable TelemetryKey
+	idx := make(map[string]*protocol.UserSpec, len(s.state.Users))
 	for _, u := range s.state.Users {
 		if u == nil {
 			continue
 		}
 		if k := u.EffectiveTelemetryKey(); k != "" {
 			idx[k] = u
-		}
-	}
-	// Pass 2: fallback legacy Email (only when it does not collide with another user's TelemetryKey)
-	for _, u := range s.state.Users {
-		if u == nil {
-			continue
-		}
-		if e := strings.TrimSpace(u.Email); e != "" {
-			if _, exists := idx[e]; !exists {
-				idx[e] = u
-			}
 		}
 	}
 	return idx
@@ -241,39 +229,14 @@ func lookupOnlineCountByUser(m map[string]int, u *protocol.UserSpec) int {
 	if len(m) == 0 || u == nil {
 		return 0
 	}
-	key := u.EffectiveTelemetryKey()
-	if cnt, ok := m[key]; ok {
-		return cnt
-	}
-	if email := strings.TrimSpace(u.Email); email != "" && email != key {
-		if cnt, ok := m[email]; ok {
-			return cnt
-		}
-	}
-	return 0
+	return m[u.EffectiveTelemetryKey()]
 }
 
 func lookupOnlineIPsByUser(m map[string][]string, u *protocol.UserSpec) []string {
 	if len(m) == 0 || u == nil {
 		return nil
 	}
-	key := u.EffectiveTelemetryKey()
-	ipsKey := m[key]
-	email := strings.TrimSpace(u.Email)
-	if email == "" || email == key {
-		return ipsKey
-	}
-	ipsEmail := m[email]
-	if len(ipsKey) == 0 {
-		return ipsEmail
-	}
-	if len(ipsEmail) == 0 {
-		return ipsKey
-	}
-	merged := make([]string, 0, len(ipsKey)+len(ipsEmail))
-	merged = append(merged, ipsKey...)
-	merged = append(merged, ipsEmail...)
-	return merged
+	return m[u.EffectiveTelemetryKey()]
 }
 
 func (s *MasterServer) clearOnlineUserKeysLocked(workerID string, u *protocol.UserSpec) {
@@ -281,18 +244,11 @@ func (s *MasterServer) clearOnlineUserKeysLocked(workerID string, u *protocol.Us
 		return
 	}
 	key := u.EffectiveTelemetryKey()
-	email := strings.TrimSpace(u.Email)
 	if s.workerOnlineUsers[workerID] != nil {
 		delete(s.workerOnlineUsers[workerID], key)
-		if email != "" {
-			delete(s.workerOnlineUsers[workerID], email)
-		}
 	}
 	if s.workerOnlineUserIPs[workerID] != nil {
 		delete(s.workerOnlineUserIPs[workerID], key)
-		if email != "" {
-			delete(s.workerOnlineUserIPs[workerID], email)
-		}
 	}
 }
 
@@ -355,24 +311,35 @@ func (s *MasterServer) KickMemberOnOnlineWorkers(memberID string, workerIDs []st
 			}
 		}
 	}
+	kicked := s.kickUserOnWorkersLocked(u, targets, "kick-member", now)
+	s.mu.Unlock()
+	return kicked
+}
+
+func (s *MasterServer) kickUserOnWorkersLocked(u *protocol.UserSpec, workerIDs map[string]struct{}, idPrefix string, now time.Time) int {
+	if u == nil || len(workerIDs) == 0 {
+		return 0
+	}
+	targetKey := u.EffectiveTelemetryKey()
+	if targetKey == "" {
+		return 0
+	}
+	ts := strings.ReplaceAll(now.UTC().Format("20060102150405.000000"), ".", "")
 	kicked := 0
-	for wkID := range targets {
-		s.clearOnlineUserKeysLocked(wkID, u)
-		wk := s.state.Workers[wkID]
-		if !s.isWorkerOnlineLocked(wkID, wk, now) {
+	for wid := range workerIDs {
+		s.clearOnlineUserKeysLocked(wid, u)
+		if !s.isWorkerOnlineLocked(wid) {
 			continue
 		}
-		s.enqueuePendingCommandLocked(wkID, protocol.WorkerCommand{
-			ID:        "kick-member-" + strings.ReplaceAll(now.UTC().Format("20060102150405.000000"), ".", "") + "-" + wkID,
+		s.enqueuePendingCommandLocked(wid, protocol.WorkerCommand{
+			ID:        idPrefix + "-" + ts + "-" + wid,
 			Action:    "kick_user",
-			Email:     targetKey,
 			Payload:   targetKey,
 			CreatedAt: now.UTC(),
 		})
-		s.signalWorkerSessionLocked(wkID)
+		s.signalWorkerSessionLocked(wid)
 		kicked++
 	}
-	s.mu.Unlock()
 	return kicked
 }
 
@@ -434,20 +401,7 @@ func (s *MasterServer) UpdateMemberUser(ctx context.Context, memberID string, re
 		s.bumpWorkersLocked(affected, nowMs)
 	}
 	if wasEnabled && !updated.Enable {
-		targetKey := updated.EffectiveTelemetryKey()
-		for wid := range affected {
-			s.clearOnlineUserKeysLocked(wid, updated)
-			if wk := s.state.Workers[wid]; s.isWorkerOnlineLocked(wid, wk, now) {
-				s.enqueuePendingCommandLocked(wid, protocol.WorkerCommand{
-					ID:        "kick-disable-" + strings.ReplaceAll(now.UTC().Format("20060102150405.000000"), ".", "") + "-" + wid,
-					Action:    "kick_user",
-					Email:     targetKey,
-					Payload:   targetKey,
-					CreatedAt: now.UTC(),
-				})
-				s.signalWorkerSessionLocked(wid)
-			}
-		}
+		s.kickUserOnWorkersLocked(updated, affected, "kick-disable", now)
 	}
 	hydrated := s.hydrateUserLocked(updated, now)
 	s.markDirtyTablesLocked(tableUsers)
@@ -484,20 +438,7 @@ func (s *MasterServer) SetMemberEnabled(ctx context.Context, memberID string, en
 		s.bumpWorkersLocked(affected, nowMs)
 	}
 	if wasEnabled && !updated.Enable {
-		targetKey := updated.EffectiveTelemetryKey()
-		for wid := range affected {
-			s.clearOnlineUserKeysLocked(wid, &updated)
-			if wk := s.state.Workers[wid]; s.isWorkerOnlineLocked(wid, wk, now) {
-				s.enqueuePendingCommandLocked(wid, protocol.WorkerCommand{
-					ID:        "kick-disable-" + strings.ReplaceAll(now.UTC().Format("20060102150405.000000"), ".", "") + "-" + wid,
-					Action:    "kick_user",
-					Email:     targetKey,
-					Payload:   targetKey,
-					CreatedAt: now.UTC(),
-				})
-				s.signalWorkerSessionLocked(wid)
-			}
-		}
+		s.kickUserOnWorkersLocked(&updated, affected, "kick-disable", now)
 	}
 	hydrated := s.hydrateUserLocked(&updated, now)
 	s.markDirtyTablesLocked(tableUsers)
@@ -523,22 +464,9 @@ func (s *MasterServer) DeleteMemberUser(ctx context.Context, memberID string) (f
 	now := time.Now()
 	nowMs := now.UnixMilli()
 	affected := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(u))
-	targetKey := u.EffectiveTelemetryKey()
 	delete(s.state.Users, memberID)
 	delete(s.ipLimitStrikes, memberID)
-	for wid := range affected {
-		s.clearOnlineUserKeysLocked(wid, u)
-		if wk := s.state.Workers[wid]; s.isWorkerOnlineLocked(wid, wk, now) {
-			s.enqueuePendingCommandLocked(wid, protocol.WorkerCommand{
-				ID:        "kick-del-" + strings.ReplaceAll(now.UTC().Format("20060102150405.000000"), ".", "") + "-" + wid,
-				Action:    "kick_user",
-				Email:     targetKey,
-				Payload:   targetKey,
-				CreatedAt: now.UTC(),
-			})
-			s.signalWorkerSessionLocked(wid)
-		}
-	}
+	s.kickUserOnWorkersLocked(u, affected, "kick-del", now)
 	if len(affected) > 0 {
 		s.bumpWorkersLocked(affected, nowMs)
 	}

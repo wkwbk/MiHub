@@ -120,7 +120,7 @@ func (r *GuestbookRepo) Delete(ctx context.Context, id string) error {
 	})
 }
 
-// ReplaceAllInTx replaces all guestbook entries inside an existing transaction (used by v2 restore).
+// ReplaceAllInTx replaces all guestbook entries inside an existing transaction (used by backup restore).
 func (r *GuestbookRepo) ReplaceAllInTx(txCtx context.Context, tx *sql.Tx, msgs []map[string]any) error {
 	if _, err := tx.ExecContext(txCtx, `DELETE FROM guestbook`); err != nil {
 		return err

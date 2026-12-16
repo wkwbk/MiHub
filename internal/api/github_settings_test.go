@@ -70,16 +70,7 @@ func TestGlobalGitHubSettingsAndIntegration(t *testing.T) {
 		t.Fatalf("CoreManager did not pick up global github settings: %+v", coreStatus)
 	}
 
-	// 4. Legacy /api/agent/probe/cores/settings is removed (404).
-	code, _ = doAdminJSON(t, base, http.MethodPut, "/api/agent/probe/cores/settings", map[string]any{
-		"githubProxy": "https://legacy.example.com/",
-		"githubToken": "legacy-tok",
-	})
-	if code != http.StatusNotFound {
-		t.Fatalf("expected 404 for removed legacy core settings endpoint, got %d", code)
-	}
-
-	// 5. /api/github/release uses global github.token.
+	// 4. /api/github/release uses global github.token.
 	code, relResp := doAdminJSON(t, base, http.MethodGet, "/api/github/release?repo=wkwbk/MiHub", nil)
 	if code != http.StatusOK || relResp["tag_name"] != "v1.2.3" {
 		t.Fatalf("GET /api/github/release failed: %d %+v", code, relResp)

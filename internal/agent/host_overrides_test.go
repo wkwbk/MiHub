@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -52,19 +53,13 @@ func TestHostOverridesMultiAddressAndUserHydration(t *testing.T) {
 	}
 	_ = json.Unmarshal(ibRec.Body.Bytes(), &ibResp)
 
-	usrBody, _ := json.Marshal(protocol.UpsertUserRequest{
+	usr, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
 		Email: "alice",
 	})
-	usrRec := httptest.NewRecorder()
-	srv.handleUsers(usrRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", bytes.NewReader(usrBody)))
-	if usrRec.Code != http.StatusCreated {
-		t.Fatalf("create user failed: %s", usrRec.Body.String())
+	if err != nil {
+		t.Fatalf("create user failed: %v", err)
 	}
-	var usrResp struct {
-		User protocol.UserSpec `json:"user"`
-	}
-	_ = json.Unmarshal(usrRec.Body.Bytes(), &usrResp)
-	testBindUsersToAllInbounds(t, srv, usrResp.User.ID)
+	testBindUsersToAllInbounds(t, srv, usr.ID)
 
 	// Create Host override with 2 CF preferred IPs + SNI/Fingerprint overrides
 	hostBody, _ := json.Marshal(protocol.UpsertHostOverrideRequest{

@@ -182,7 +182,7 @@ func TestV2BackupSecretPreservationAndDryRun(t *testing.T) {
 	}
 }
 
-func TestV2ExportRestoreWithGuestbookAgentStateAndHotBackup(t *testing.T) {
+func TestExportRestoreWithGuestbookAgentStateAndHotBackup(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _, _, data, gb, master := setupBackupService(t)
 
@@ -225,7 +225,7 @@ func TestV2ExportRestoreWithGuestbookAgentStateAndHotBackup(t *testing.T) {
 		IncludeAgentState: &inc,
 	})
 	if err != nil {
-		t.Fatalf("Export v2: %v", err)
+		t.Fatalf("Export v3: %v", err)
 	}
 	if exported.Version != 3 || len(exported.Data.Guestbook) != 1 || len(exported.Data.AgentMasterState) == 0 {
 		t.Fatalf("unexpected v3 export payload: version=%d gb=%d agentKeys=%d", exported.Version, len(exported.Data.Guestbook), len(exported.Data.AgentMasterState))
@@ -239,7 +239,7 @@ func TestV2ExportRestoreWithGuestbookAgentStateAndHotBackup(t *testing.T) {
 
 	res, err := svc2.Restore(ctx, rawObj, backup.RestoreOptions{Scope: "dataAndSettings"})
 	if err != nil {
-		t.Fatalf("Restore v2 failed: %v", err)
+		t.Fatalf("Restore v3 failed: %v", err)
 	}
 	restoredInfo, _ := res["restored"].(map[string]any)
 	if restoredInfo["agentMasterState"] != true {

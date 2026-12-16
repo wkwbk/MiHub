@@ -35,20 +35,22 @@ const selectedWorker = computed(() => workers.value.find((w) => w.id === selecte
 
 const coreBadges = computed(() => {
   const items: Array<{ key: string; name: string; version: string; running: boolean }> = [];
-  if (meta.value.xrayVersion) {
+  const xray = meta.value.cores?.xray;
+  if (xray?.version) {
     items.push({
       key: 'xray',
       name: 'Xray',
-      version: meta.value.xrayVersion,
-      running: Boolean(meta.value.xrayRunning),
+      version: xray.version,
+      running: Boolean(xray.running),
     });
   }
-  if (meta.value.singboxVersion) {
+  const singbox = meta.value.cores?.['sing-box'];
+  if (singbox?.version) {
     items.push({
       key: 'sing-box',
       name: 'sing-box',
-      version: meta.value.singboxVersion,
-      running: Boolean(meta.value.singboxRunning),
+      version: singbox.version,
+      running: Boolean(singbox.running),
     });
   }
   return items;
@@ -89,10 +91,7 @@ async function loadSelectedWorkerLogs(refresh = false): Promise<void> {
       success?: boolean;
       lines?: string[];
       logsUpdatedAt?: string;
-      xrayRunning?: boolean;
-      xrayVersion?: string;
-      singboxRunning?: boolean;
-      singboxVersion?: string;
+      cores?: Record<string, { installed?: boolean; running?: boolean; version?: string }>;
       lastError?: string;
       lastCommandResult?: WorkerCommandResult;
       error?: string;
@@ -101,10 +100,12 @@ async function loadSelectedWorkerLogs(refresh = false): Promise<void> {
       lines.value = Array.isArray(res.lines) ? res.lines : [];
       logsUpdatedAt.value = typeof res.logsUpdatedAt === 'string' ? res.logsUpdatedAt : '';
       meta.value = {
-        xrayRunning: res.xrayRunning,
-        xrayVersion: res.xrayVersion,
-        singboxRunning: res.singboxRunning,
-        singboxVersion: res.singboxVersion,
+        cores: res.cores
+          ? {
+              ...(res.cores.xray ? { xray: { installed: Boolean(res.cores.xray.installed), running: Boolean(res.cores.xray.running), version: res.cores.xray.version } } : {}),
+              ...(res.cores['sing-box'] ? { 'sing-box': { installed: Boolean(res.cores['sing-box'].installed), running: Boolean(res.cores['sing-box'].running), version: res.cores['sing-box'].version } } : {}),
+            }
+          : undefined,
         lastError: res.lastError,
         lastCommandResult: res.lastCommandResult,
       };

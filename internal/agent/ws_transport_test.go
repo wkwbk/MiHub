@@ -4,17 +4,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/subtle"
 	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/json"
-	"encoding/pem"
 	"io"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -27,27 +20,6 @@ import (
 	"github.com/coder/websocket"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
-
-func TestLegacyHTTPWorkerEndpointsRemoved(t *testing.T) {
-	srv, err := NewMasterServer("tok", "", t.TempDir())
-	if err != nil {
-		t.Fatalf("NewMasterServer: %v", err)
-	}
-	defer srv.Close()
-
-	workerMux := http.NewServeMux()
-	srv.RegisterWorkerRoutes(workerMux)
-
-	for _, p := range []string{"/api/v1/worker/register", "/api/v1/worker/heartbeat", "/api/v1/worker/logs"} {
-		req := httptest.NewRequest(http.MethodPost, p, strings.NewReader(`{"id":"wk-1"}`))
-		req.Header.Set("Authorization", "Bearer tok")
-		rec := httptest.NewRecorder()
-		workerMux.ServeHTTP(rec, req)
-		if rec.Code != http.StatusNotFound {
-			t.Fatalf("expected removed endpoint %s to return 404, got %d", p, rec.Code)
-		}
-	}
-}
 
 func TestPullWorkerWSRealtimePushLifecycle(t *testing.T) {
 	srv, err := NewMasterServer("pull-secret", "", t.TempDir())
@@ -90,7 +62,7 @@ func TestPullWorkerWSRealtimePushLifecycle(t *testing.T) {
 		Arch:           "amd64",
 		Version:        "1.0.0",
 		AppliedVersion: 0,
-		XrayInstalled:  true,
+		Cores:          map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true}},
 	}); err != nil {
 		t.Fatalf("write register: %v", err)
 	}
@@ -151,17 +123,15 @@ func TestPullWorkerWSRealtimePushLifecycle(t *testing.T) {
 		t.Fatalf("write config_ack after inbound create: %v", err)
 	}
 
-	usrBody := `{"email":"pull-alice@example.com","enable":true}`
-	usrRec := httptest.NewRecorder()
-	panelMux.ServeHTTP(usrRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(usrBody)))
-	if usrRec.Code != http.StatusCreated {
-		t.Fatalf("create user failed: %d %s", usrRec.Code, usrRec.Body.String())
+	en := true
+	pullUsr, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email:  "pull-alice@example.com",
+		Enable: &en,
+	})
+	if err != nil {
+		t.Fatalf("create user failed: %v", err)
 	}
-	var pullUsrResp struct {
-		User protocol.UserSpec `json:"user"`
-	}
-	_ = json.Unmarshal(usrRec.Body.Bytes(), &pullUsrResp)
-	testBindUsersToAllInbounds(t, srv, pullUsrResp.User.ID)
+	testBindUsersToAllInbounds(t, srv, pullUsr.ID)
 
 	pushEnv, err := protocol.ReadWSMessage(ctx, conn)
 	if err != nil || pushEnv.Type != protocol.WSMsgConfigPush {
@@ -300,7 +270,7 @@ func newMockDialWorkerPeer(t *testing.T, wsPath, token string, useTLS bool) *moc
 			OS:            "linux",
 			Arch:          "amd64",
 			Version:       "1.2.3",
-			XrayInstalled: true,
+			Cores:         map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true}},
 		}); err != nil {
 			return
 		}
@@ -341,20 +311,7 @@ func newMockDialWorkerPeer(t *testing.T, wsPath, token string, useTLS bool) *moc
 	})
 	if useTLS {
 		srv := httptest.NewUnstartedServer(handler)
-		key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		tmpl := &x509.Certificate{
-			SerialNumber: big.NewInt(1),
-			Subject:      pkix.Name{CommonName: "127.0.0.1"},
-			IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
-			NotBefore:    time.Now().Add(-time.Hour),
-			NotAfter:     time.Now().Add(24 * time.Hour),
-			KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
-			ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		}
-		der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-		keyDER, _ := x509.MarshalECPrivateKey(key)
-		certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
-		keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+		certPEM, keyPEM := generateTestCertPEM(t, 24*time.Hour, "127.0.0.1")
 		cert, err := tls.X509KeyPair(certPEM, keyPEM)
 		if err != nil {
 			t.Fatalf("X509KeyPair: %v", err)
@@ -535,17 +492,15 @@ func TestDialWorkerWSEndToEndProxyTLSAndRestart(t *testing.T) {
 		t.Fatalf("timed out waiting for inbound config_push over Dial WS")
 	}
 
-	usrBody := `{"email":"dial-alice@example.com","enable":true}`
-	usrRec := httptest.NewRecorder()
-	panelMux.ServeHTTP(usrRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(usrBody)))
-	if usrRec.Code != http.StatusCreated {
-		t.Fatalf("create user failed: %d %s", usrRec.Code, usrRec.Body.String())
+	enDial := true
+	dialUsr, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email:  "dial-alice@example.com",
+		Enable: &enDial,
+	})
+	if err != nil {
+		t.Fatalf("create user failed: %v", err)
 	}
-	var dialUsrResp struct {
-		User protocol.UserSpec `json:"user"`
-	}
-	_ = json.Unmarshal(usrRec.Body.Bytes(), &dialUsrResp)
-	testBindUsersToAllInbounds(t, srv, dialUsrResp.User.ID)
+	testBindUsersToAllInbounds(t, srv, dialUsr.ID)
 	select {
 	case p := <-peer1.receivedPush:
 		if p.ConfigVersion < 3 || !strings.Contains(p.XrayConfig, `"port": 20443`) {

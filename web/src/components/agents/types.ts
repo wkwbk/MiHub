@@ -272,12 +272,6 @@ export interface WorkerInfo {
   osDistro?: string;
   arch: string;
   version: string;
-  xrayInstalled: boolean;
-  xrayRunning: boolean;
-  xrayVersion?: string;
-  singboxInstalled?: boolean;
-  singboxRunning?: boolean;
-  singboxVersion?: string;
   cores?: Record<string, CoreRuntimeStatus>;
   dryRun: boolean;
   configVersion: number;
@@ -858,10 +852,7 @@ export interface ConfigPreviewData {
 }
 
 export interface WorkerLogsMeta {
-  xrayRunning?: boolean;
-  xrayVersion?: string;
-  singboxRunning?: boolean;
-  singboxVersion?: string;
+  cores?: Record<string, CoreRuntimeStatus>;
   lastError?: string;
   lastCommandResult?: WorkerCommandResult;
 }

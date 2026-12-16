@@ -150,12 +150,8 @@ func parseMemberUpsertRequestFromMap(body map[string]any, existing *protocol.Use
 	}
 	if v, ok := body["email"]; ok && v != nil {
 		req.Email = strings.TrimSpace(fmt.Sprint(v))
-	} else if v, ok := body["name"]; ok && v != nil && strings.TrimSpace(req.Email) == "" {
-		req.Email = strings.TrimSpace(fmt.Sprint(v))
 	}
 	if v, ok := body["note"]; ok && v != nil {
-		req.Note = strings.TrimSpace(fmt.Sprint(v))
-	} else if v, ok := body["remark"]; ok && v != nil && existing == nil {
 		req.Note = strings.TrimSpace(fmt.Sprint(v))
 	}
 	if v, ok := body["uuid"]; ok && v != nil {
@@ -171,12 +167,6 @@ func parseMemberUpsertRequestFromMap(body map[string]any, existing *protocol.Use
 		b, isBool := v.(bool)
 		if !isBool {
 			return req, fmt.Errorf("enable 必须为布尔值")
-		}
-		req.Enable = &b
-	} else if v, ok := body["enabled"]; ok && v != nil {
-		b, isBool := v.(bool)
-		if !isBool {
-			return req, fmt.Errorf("enabled 必须为布尔值")
 		}
 		req.Enable = &b
 	}

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -172,7 +173,7 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 		t.Fatalf("GET /api/analytics/geo failed: %d", code)
 	}
 	geoRaw, _ := json.Marshal(geoRes["data"])
-	if !bytesContains(geoRaw, `"US"`) || !bytesContains(geoRaw, `"JP"`) || !bytesContains(geoRaw, `"Tokyo"`) {
+	if !bytes.Contains(geoRaw, []byte(`"US"`)) || !bytes.Contains(geoRaw, []byte(`"JP"`)) || !bytes.Contains(geoRaw, []byte(`"Tokyo"`)) {
 		t.Fatalf("expected US, JP, Tokyo in geo response, got %s", string(geoRaw))
 	}
 
@@ -203,17 +204,4 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 	if emptyOv["totalVisits"].(float64) != 0 {
 		t.Fatalf("expected 0 visits after clear, got %+v", emptyOv)
 	}
-}
-
-func bytesContains(b []byte, sub string) bool {
-	return len(sub) == 0 || (len(b) >= len(sub) && stringContains(string(b), sub))
-}
-
-func stringContains(s, sub string) bool {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
 }

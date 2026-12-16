@@ -46,24 +46,8 @@ func newTestWorkerRuntime(t *testing.T, cfg workerRuntimeConfig) *workerRuntime 
 	}
 	cfg.DryRun = true
 
-	sup := &XraySupervisor{
-		xrayBin:     "xray",
-		configPath:  filepath.Join(tmp, "xray-config.json"),
-		xrayAPI:     cfg.XrayAPI,
-		masterBase:  cfg.HTTPMasterBase,
-		workerToken: cfg.Token,
-		dryRun:      true,
-		logs:        ringLog,
-	}
-	sbSup := &SingboxSupervisor{
-		bin:         "sing-box",
-		configPath:  filepath.Join(tmp, "singbox-config.json"),
-		certsDir:    filepath.Join(tmp, "certs"),
-		masterBase:  cfg.HTTPMasterBase,
-		workerToken: cfg.Token,
-		dryRun:      true,
-		logs:        ringLog,
-	}
+	sup := newXraySupervisor("xray", filepath.Join(tmp, "xray-config.json"), cfg.XrayAPI, cfg.HTTPMasterBase, cfg.Token, true, ringLog)
+	sbSup := newSingboxSupervisor("sing-box", filepath.Join(tmp, "singbox-config.json"), filepath.Join(tmp, "certs"), cfg.HTTPMasterBase, cfg.Token, true, ringLog)
 	certStore := certstore.New(filepath.Join(tmp, "certs"))
 	certIssuer := acmehttp.NewIssuer(certStore, ":0")
 	return newWorkerRuntime(

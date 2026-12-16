@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/auth"
@@ -330,46 +329,6 @@ func (rt *Router) handleLogs(w http.ResponseWriter, r *http.Request) {
 // Error Reports: POST /api/system/error-report (public, rate-limited + deduped)
 // =========================================================================
 
-type errorReportLimiter struct {
-	mu           sync.Mutex
-	fingerprints map[string]time.Time
-	windowHits   []time.Time
-}
-
-func newErrorReportLimiter() *errorReportLimiter {
-	return &errorReportLimiter{
-		fingerprints: make(map[string]time.Time),
-	}
-}
-
-func (l *errorReportLimiter) Allow(fp string, now time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	for k, exp := range l.fingerprints {
-		if now.After(exp) {
-			delete(l.fingerprints, k)
-		}
-	}
-	if exp, exists := l.fingerprints[fp]; exists && now.Before(exp) {
-		return false
-	}
-	cutoff := now.Add(-60 * time.Second)
-	kept := l.windowHits[:0]
-	for _, ts := range l.windowHits {
-		if ts.After(cutoff) {
-			kept = append(kept, ts)
-		}
-	}
-	l.windowHits = kept
-	if len(l.windowHits) >= 6 {
-		return false
-	}
-	l.fingerprints[fp] = now.Add(10 * time.Minute)
-	l.windowHits = append(l.windowHits, now)
-	return true
-}
-
 func clampStr(s string, maxRunes int) string {
 	r := []rune(s)
 	if len(r) > maxRunes {
@@ -401,7 +360,7 @@ func (rt *Router) handleSystemErrorReport(w http.ResponseWriter, r *http.Request
 	origin := clampStr(strings.TrimSpace(r.Header.Get("Origin")), 200)
 	fp := strings.Join([]string{clampStr(ctxStr, 120), clampStr(msg, 160), clampStr(errURL, 200), clampStr(origin, 120)}, "|")
 
-	if rt.errLimiter != nil && !rt.errLimiter.Allow(fp, time.Now()) {
+	if rt.errLimiter != nil && !rt.errLimiter.AllowAt(fp, 10*time.Minute, 6, time.Now()) {
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "skipped": true})
 		return
 	}

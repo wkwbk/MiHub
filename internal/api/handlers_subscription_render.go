@@ -150,9 +150,6 @@ func (rt *Router) buildGeneratorOptions(
 
 	dnsMode := strings.TrimSpace(searchParams["dns-mode"])
 	if dnsMode == "" {
-		dnsMode = strings.TrimSpace(searchParams["dnsmode"])
-	}
-	if dnsMode == "" {
 		dnsMode = trimmedStr(settingsMain, "dnsMode")
 	}
 	if dnsMode == "" {
@@ -258,15 +255,7 @@ func (rt *Router) resolveTemplateSource(ctx context.Context, plan subscription.T
 	}
 }
 
-func (rt *Router) writePortalHTML(
-	w http.ResponseWriter,
-	r *http.Request,
-	profile, settingsMain map[string]any,
-	searchParams map[string]string,
-	pipeline builtSubscriptionPipeline,
-	share *repo.ProfileShare,
-	shareStatusReason string,
-) {
+func resolveSubscriptionDisplayName(settingsMain, profile map[string]any, share *repo.ProfileShare) string {
 	subName := trimmedStr(settingsMain, "fileName")
 	if subName == "" {
 		subName = "MiHub"
@@ -277,6 +266,94 @@ func (rt *Router) writePortalHTML(
 	if share != nil && share.DisplayName != "" {
 		subName = share.DisplayName
 	}
+	return subName
+}
+
+func applyShareExpiryToUserInfo(pipeline *builtSubscriptionPipeline, share *repo.ProfileShare, nowMs int64) string {
+	if share != nil && share.HideTrafficInfo {
+		return ""
+	}
+	if share != nil {
+		var shareExpSec int64
+		if share.ExpiresAt != nil {
+			shareExpSec = *share.ExpiresAt / 1000
+		} else if share.ExpireMode == "after_first_use" && share.FirstUsedAt == nil && share.ExpireDurationSec > 0 {
+			shareExpSec = (nowMs + share.ExpireDurationSec*1000) / 1000
+		}
+		if shareExpSec > 0 {
+			if pipeline.AggregatedUserInfo == nil {
+				pipeline.AggregatedUserInfo = make(map[string]int64)
+			}
+			if curExp := pipeline.AggregatedUserInfo["expire"]; curExp <= 0 || shareExpSec < curExp {
+				pipeline.AggregatedUserInfo["expire"] = shareExpSec
+			}
+		}
+	}
+	if len(pipeline.AggregatedUserInfo) > 0 {
+		return subscription.FormatUserInfoHeader(pipeline.AggregatedUserInfo)
+	}
+	return ""
+}
+
+func (rt *Router) renderPreparedSubscriptionOutput(
+	r *http.Request,
+	profile, settingsMain map[string]any,
+	targetFormat string,
+	ua string,
+	searchParams map[string]string,
+	subName string,
+	plan subscription.TransformPlan,
+	multiSocks *subscription.MultiSocksConfig,
+	pipeline builtSubscriptionPipeline,
+	intervalSec int,
+	managedConfigURL string,
+	userInfoHdr string,
+) (subscription.RenderOutputResult, map[string]string) {
+	isChinaClient := resolveIsChinaClient(r, searchParams)
+	tplSrc, tplText, tplHeaders := rt.resolveTemplateSource(r.Context(), plan, profile, settingsMain)
+	bOpts := rt.buildGeneratorOptions(r.Context(), profile, settingsMain, targetFormat, ua, searchParams, subName, plan, multiSocks, pipeline, tplSrc, tplText, isChinaClient, intervalSec)
+
+	combinedList := strings.Join(pipeline.Nodes, "\n")
+	if (targetFormat == "base64" || targetFormat == "nodes") && strings.EqualFold(searchParams["node-order"], "manual-region") {
+		compact := bOpts.CompactNames == nil || *bOpts.CompactNames
+		combinedList = subscription.SortShadowrocketNodeList(combinedList, bOpts.PreferredProxyKeys, compact)
+	}
+
+	rendered := subscription.RenderOutput(subscription.RenderOutputOptions{
+		TargetFormat:     targetFormat,
+		CombinedNodeList: combinedList,
+		SubName:          subName,
+		Config:           settingsMain,
+		BuiltinOptions:   bOpts,
+		TemplateSource:   tplSrc,
+		TemplateText:     tplText,
+		ManagedConfigUrl: managedConfigURL,
+		UserInfoHeader:   userInfoHdr,
+	})
+
+	listRequested := plan.List
+	if b, ok := parseOptionalBoolStr(searchParams["list"]); ok {
+		listRequested = b
+	}
+	if listRequested && !isRawNodeTarget(targetFormat) {
+		if extracted := subscription.ExtractProxySectionFromBuiltin(rendered.Content, targetFormat); extracted != "" {
+			rendered.Content = extracted
+			rendered.ContentType = "text/plain; charset=utf-8"
+		}
+	}
+	return rendered, tplHeaders
+}
+
+func (rt *Router) writePortalHTML(
+	w http.ResponseWriter,
+	r *http.Request,
+	profile, settingsMain map[string]any,
+	searchParams map[string]string,
+	pipeline builtSubscriptionPipeline,
+	share *repo.ProfileShare,
+	shareStatusReason string,
+) {
+	subName := resolveSubscriptionDisplayName(settingsMain, profile, share)
 	siteTitle := trimmedStr(settingsMain, "subPortalTitle")
 	if siteTitle == "" {
 		siteTitle = subName
