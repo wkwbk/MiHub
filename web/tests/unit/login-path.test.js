@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveSafeLoginRedirect } from '@/utils/login-path.js';
+import { resolveSafeLoginRedirect } from '@/utils/panel-path.js';
 import {
   getPathRootSegment,
   isReservedPanelPath,

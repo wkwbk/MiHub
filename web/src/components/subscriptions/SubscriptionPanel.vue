@@ -1,15 +1,17 @@
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { Loader2, Plus, Search, Upload, X } from '@lucide/vue';
 import Card from '@/components/subscriptions/Card.vue';
-import BulkOperations from '@/components/nodes/ManualNodePanel/BulkOperations.vue';
+import BulkOperationsBar from '@/components/shared/BulkOperationsBar.vue';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import SortingBanner from '@/components/shared/SortingBanner.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import { useLazyModals } from '@/composables/useLazyModal.js';
+import { useListPagination } from '@/composables/useListPagination.js';
+import { useSelectionMode } from '@/composables/useSelectionMode.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { DEFAULT_LIST_PAGE_SIZE, normalizeListPageSize } from '@/constants/pagination.js';
 import { useI18n } from '@/i18n/index.js';
@@ -44,9 +46,11 @@ const handleSyncPanelData = async () => {
 const props = withDefaults(
   defineProps<{
     subscriptions?: PanelSubscription[];
+    paginatedSubscriptions?: PanelSubscription[];
     tags?: string[];
     activeTagFilters?: string[];
     currentPage?: number;
+    totalPages?: number;
     itemsPerPage?: number;
     isSorting?: boolean;
     searchable?: boolean;
@@ -60,9 +64,11 @@ const props = withDefaults(
   }>(),
   {
     subscriptions: () => [],
+    paginatedSubscriptions: undefined,
     tags: undefined,
     activeTagFilters: undefined,
     currentPage: undefined,
+    totalPages: undefined,
     itemsPerPage: undefined,
     isSorting: false,
     searchable: false,
@@ -101,24 +107,6 @@ const emit = defineEmits<{
   'update:itemsPerPage': [itemsPerPage: number];
 }>();
 
-const isSelectionMode = ref(false);
-const selectedSubscriptionIds = ref(new Set<string>());
-
-const toggleSelectionMode = () => {
-  isSelectionMode.value = !isSelectionMode.value;
-  selectedSubscriptionIds.value.clear();
-};
-
-const toggleSubscriptionSelection = (subId: string) => {
-  if (selectedSubscriptionIds.value.has(subId)) {
-    selectedSubscriptionIds.value.delete(subId);
-  } else {
-    selectedSubscriptionIds.value.add(subId);
-  }
-};
-
-const selectedCount = computed(() => selectedSubscriptionIds.value.size);
-
 const handleBatchTag = () => {
   if (selectedSubscriptionIds.value.size === 0) return;
   emit('open-batch-tag-modal', Array.from(selectedSubscriptionIds.value));
@@ -127,8 +115,7 @@ const handleBatchTag = () => {
 const handleBatchDelete = () => {
   if (selectedSubscriptionIds.value.size === 0) return;
   emit('batch-delete-subscriptions', Array.from(selectedSubscriptionIds.value));
-  selectedSubscriptionIds.value.clear();
-  isSelectionMode.value = false;
+  clearSelection();
 };
 
 const showBatchRenameModal = ref(false);
@@ -242,61 +229,51 @@ const handleApplyDetectedName = (subscription: PanelSubscription, name: string) 
 const refreshingCount = computed(() => props.subscriptions.filter((sub) => sub.isUpdating).length);
 
 const listStartRef = ref<HTMLElement | null>(null);
-const localCurrentPage = ref(1);
-const localItemsPerPage = ref(DEFAULT_LIST_PAGE_SIZE);
+const isControlledPagination = computed(() => props.paginatedSubscriptions !== undefined);
+const localPagination = useListPagination(matchedSubscriptions, {
+  defaultPageSize: props.itemsPerPage ?? DEFAULT_LIST_PAGE_SIZE,
+  resetDeps: [() => props.searchQuery, () => props.statusFilter, currentTagFilters],
+});
 
 const effectiveItemsPerPage = computed(() =>
-  props.itemsPerPage !== undefined
+  isControlledPagination.value
     ? normalizeListPageSize(props.itemsPerPage, DEFAULT_LIST_PAGE_SIZE)
-    : localItemsPerPage.value,
+    : localPagination.itemsPerPage.value,
 );
 
-const totalPages = computed(() => {
-  if (effectiveItemsPerPage.value === -1) return 1;
-  const total = Math.ceil(matchedSubscriptions.value.length / effectiveItemsPerPage.value);
-  return total > 0 ? total : 1;
-});
-
-watch(
-  () => props.currentPage,
-  (nextPage) => {
-    if (nextPage === undefined) return;
-    const parsed = parseInt(String(nextPage), 10);
-    if (!Number.isNaN(parsed)) {
-      localCurrentPage.value = Math.min(Math.max(parsed, 1), totalPages.value);
-    }
-  },
-  { immediate: true },
+const totalPages = computed(() =>
+  isControlledPagination.value ? Math.max(1, props.totalPages ?? 1) : localPagination.totalPages.value,
 );
 
-const effectiveCurrentPage = computed(() => Math.min(Math.max(localCurrentPage.value, 1), totalPages.value));
+const effectiveCurrentPage = computed(() =>
+  isControlledPagination.value
+    ? Math.min(Math.max(props.currentPage ?? 1, 1), totalPages.value)
+    : localPagination.currentPage.value,
+);
 
-const visibleSubscriptions = computed(() => {
-  if (effectiveItemsPerPage.value === -1) return matchedSubscriptions.value;
-  const start = (effectiveCurrentPage.value - 1) * effectiveItemsPerPage.value;
-  const end = start + effectiveItemsPerPage.value;
-  return matchedSubscriptions.value.slice(start, end);
-});
+const visibleSubscriptions = computed(() =>
+  isControlledPagination.value ? props.paginatedSubscriptions! : localPagination.paginatedItems.value,
+);
 
-const isAllSelected = computed(() => {
-  if (visibleSubscriptions.value.length === 0) return false;
-  return visibleSubscriptions.value.every((sub) => selectedSubscriptionIds.value.has(sub.id));
-});
-
-const toggleSelectAll = () => {
-  if (isAllSelected.value) {
-    visibleSubscriptions.value.forEach((sub) => selectedSubscriptionIds.value.delete(sub.id));
-  } else {
-    visibleSubscriptions.value.forEach((sub) => selectedSubscriptionIds.value.add(sub.id));
-  }
-};
+const {
+  isSelectionMode,
+  selectedIds: selectedSubscriptionIds,
+  selectedCount,
+  isAllSelected,
+  toggleSelectionMode,
+  clearSelection,
+  toggleSelection: toggleSubscriptionSelection,
+  toggleSelectAll,
+} = useSelectionMode(visibleSubscriptions);
 
 const handleChangePage = (page: string | number) => {
   const parsed = parseInt(String(page), 10);
   if (Number.isNaN(parsed)) return;
   const clamped = Math.min(Math.max(parsed, 1), totalPages.value);
   if (clamped === effectiveCurrentPage.value) return;
-  localCurrentPage.value = clamped;
+  if (!isControlledPagination.value) {
+    localPagination.changePage(clamped);
+  }
   emit('changePage', clamped);
   nextTick(() => {
     scrollToPaginationStart(listStartRef.value);
@@ -305,21 +282,12 @@ const handleChangePage = (page: string | number) => {
 
 const handleItemsPerPageChange = (value: unknown) => {
   const normalized = normalizeListPageSize(value, DEFAULT_LIST_PAGE_SIZE);
-  localItemsPerPage.value = normalized;
-  localCurrentPage.value = 1;
+  if (!isControlledPagination.value) {
+    localPagination.itemsPerPage.value = normalized;
+  }
   emit('update:itemsPerPage', normalized);
   emit('changePage', 1);
 };
-
-watch([() => props.searchQuery, () => props.statusFilter, currentTagFilters, effectiveItemsPerPage], () => {
-  localCurrentPage.value = 1;
-});
-
-watch(totalPages, (nextTotal) => {
-  if (localCurrentPage.value > nextTotal) {
-    localCurrentPage.value = nextTotal;
-  }
-});
 </script>
 
 <template>
@@ -531,16 +499,11 @@ watch(totalPages, (nextTotal) => {
         </button>
       </div>
     </div>
-    <BulkOperations
+    <BulkOperationsBar
       :is-all-selected="isAllSelected"
       :is-selection-mode="isSelectionMode"
       :selected-count="selectedCount"
-      @exit="
-        () => {
-          selectedSubscriptionIds.clear();
-          isSelectionMode = false;
-        }
-      "
+      @exit="clearSelection"
       @toggle-select-all="toggleSelectAll"
       @batch-tag="handleBatchTag"
       @batch-rename="openBatchRenameModal('selected')"
@@ -580,12 +543,7 @@ watch(totalPages, (nextTotal) => {
         </template>
       </draggable>
     </div>
-    <div
-      v-else-if="matchedSubscriptions.length > 0"
-      ref="listStartRef"
-      :class="{ 'pb-48': isSelectionMode }"
-      class="space-y-4"
-    >
+    <div v-else-if="visibleSubscriptions.length > 0" ref="listStartRef" :class="{ 'pb-48': isSelectionMode }" class="space-y-4">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div
           v-for="(subscription, index) in visibleSubscriptions"
@@ -614,7 +572,7 @@ watch(totalPages, (nextTotal) => {
         :items-per-page="effectiveItemsPerPage"
         :show-items-per-page="true"
         :show-total-items="true"
-        :total-items="matchedSubscriptions.length"
+        :total-items="visibleCount"
         :total-pages="totalPages"
         variant="panel"
         @change-page="handleChangePage"

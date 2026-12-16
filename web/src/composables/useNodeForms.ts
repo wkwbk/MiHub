@@ -1,12 +1,8 @@
 import { getActivePinia } from 'pinia';
-import { ref, watch } from 'vue';
+import { ref } from 'vue';
 import { useToastStore } from '@/stores/useToastStore.js';
-import {
-  type MutationResult,
-  type RecordConflictBannerModel,
-  type RecordPatchOptions,
-  useDataStore,
-} from '@/stores/useDataStore.js';
+import { type MutationResult, type RecordPatchOptions, useDataStore } from '@/stores/useDataStore.js';
+import { type RecordConflictState, useRecordConflict } from '@/composables/useRecordConflict.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { cleanNodeUrl } from '@/core/node/node-cleaner.js';
 import { extractNodeName } from '@/core/node/node-name.js';
@@ -20,9 +16,7 @@ export interface UseNodeFormsOptions {
   updateNode: (node: StoreResourceItem, options?: RecordPatchOptions) => Promise<MutationResult<StoreResourceItem>>;
 }
 
-export interface NodeConflictState extends RecordConflictBannerModel {
-  current?: StoreResourceItem;
-}
+export type NodeConflictState = RecordConflictState<StoreResourceItem>;
 
 const isDev = import.meta.env.DEV;
 
@@ -33,16 +27,18 @@ export function useNodeForms({ addNode, updateNode }: UseNodeFormsOptions) {
   const isNew = ref(false);
   const isSaving = ref(false);
   const editingNode = ref<StoreResourceItem | null>(null);
-  const conflictState = ref<NodeConflictState | null>(null);
-
-  watch(showModal, (visible) => {
-    if (!visible) {
-      conflictState.value = null;
-    }
+  const {
+    conflictState,
+    clearConflict,
+    handleConflict,
+    consumeConflictRecord,
+  } = useRecordConflict<StoreResourceItem>({
+    showModal,
+    syncFromServer: (record) => dataStore?.syncSubscriptionFromServer(record),
   });
 
   const openAdd = (): void => {
-    conflictState.value = null;
+    clearConflict();
     isNew.value = true;
     editingNode.value = {
       id: generateNodeId(),
@@ -64,7 +60,7 @@ export function useNodeForms({ addNode, updateNode }: UseNodeFormsOptions) {
     if (isDev) {
       console.debug('UseNodeForms: openEdit called with', node);
     }
-    conflictState.value = null;
+    clearConflict();
     isNew.value = false;
     const cloned = JSON.parse(JSON.stringify(node)) as StoreResourceItem;
     cloned.tags = getItemTags(cloned);
@@ -97,24 +93,7 @@ export function useNodeForms({ addNode, updateNode }: UseNodeFormsOptions) {
     const expectedConfigVersion =
       editingNode.value.configVersion !== undefined ? Math.max(1, Number(editingNode.value.configVersion) || 1) : 1;
 
-    // 剥离 sortIndex、测速与订阅运行态、版本字段，避免覆盖并发重排或测速结果
-    const {
-      sortIndex: _omitSortIndex,
-      configVersion: _omitConfigVersion,
-      createdAt: _omitCreatedAt,
-      updatedAt: _omitUpdatedAt,
-      probe: _omitProbe,
-      network: _omitNetwork,
-      nodeCount: _omitNodeCount,
-      lastGoodNodeCount: _omitLastGood,
-      userInfo: _omitUserInfo,
-      detectedName: _omitDetectedName,
-      lastError: _omitLastError,
-      lastUpdate: _omitLastUpdate,
-      isUpdating: _omitUpdating,
-      targetProfileIds,
-      ...editableNodeFields
-    } = editingNode.value;
+    const { targetProfileIds, ...editableNodeFields } = editingNode.value;
 
     const selectedProfileIds = Array.isArray(targetProfileIds)
       ? targetProfileIds.filter((id): id is string => typeof id === 'string' && Boolean(id.trim()))
@@ -142,20 +121,7 @@ export function useNodeForms({ addNode, updateNode }: UseNodeFormsOptions) {
               },
         );
         if (!result.ok && result.conflict) {
-          if (result.conflict.current && dataStore) {
-            dataStore.syncSubscriptionFromServer(result.conflict.current);
-          }
-          const serverVer = Math.max(
-            expectedConfigVersion + 1,
-            Number(result.conflict.current?.configVersion) || expectedConfigVersion + 1,
-          );
-          conflictState.value = {
-            current: result.conflict.current,
-            localVersion: expectedConfigVersion,
-            serverVersion: serverVer,
-            message: result.conflict.message,
-          };
-          showToast(t('store.recordConflictTitle'), 'warning');
+          handleConflict(result.conflict, expectedConfigVersion);
           return false;
         }
       }
@@ -168,7 +134,7 @@ export function useNodeForms({ addNode, updateNode }: UseNodeFormsOptions) {
             showToast(t('manualNodes.assignProfilesPartialFailed'), 'warning');
           }
         }
-        conflictState.value = null;
+        clearConflict();
         showModal.value = false;
         return true;
       }
@@ -179,17 +145,12 @@ export function useNodeForms({ addNode, updateNode }: UseNodeFormsOptions) {
   };
 
   const reloadFromConflict = (): void => {
-    const serverCurrent = conflictState.value?.current;
-    if (!serverCurrent) {
-      conflictState.value = null;
-      return;
-    }
+    const serverCurrent = consumeConflictRecord();
+    if (!serverCurrent) return;
     editingNode.value = {
       ...JSON.parse(JSON.stringify(serverCurrent)),
       tags: getItemTags(serverCurrent),
     };
-    conflictState.value = null;
-    showToast(t('store.reloadedLatestRecord'), 'info');
   };
 
   const forceSaveFromConflict = async (): Promise<boolean> => {

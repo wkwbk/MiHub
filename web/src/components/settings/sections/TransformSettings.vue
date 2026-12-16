@@ -12,27 +12,16 @@ import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
 const { t } = useI18n();
 
-const props = defineProps<{
-  settings: AppSettingsConfig;
-}>();
-
-const emit = defineEmits<{
-  'update:settings': [value: AppSettingsConfig];
-}>();
-
-const settingsModel = computed<AppSettingsConfig>({
-  get: () => props.settings,
-  set: (value: AppSettingsConfig) => emit('update:settings', value),
-});
+const settingsModel = defineModel<AppSettingsConfig>('settings', { required: true });
 
 const showAdvanced = ref(false);
 
 const activeBadges = computed(() => {
   const badges: string[] = [];
-  if (props.settings?.dnsMode === 'polluted' || String(props.settings?.customDnsOverride || '').trim()) {
+  if (settingsModel.value?.dnsMode === 'polluted' || String(settingsModel.value?.customDnsOverride || '').trim()) {
     badges.push('DNS');
   }
-  const advanced = normalizeAdvancedBaseConfig(props.settings?.advancedBaseConfig);
+  const advanced = normalizeAdvancedBaseConfig(settingsModel.value?.advancedBaseConfig);
   if (advanced.enableClashApi) {
     badges.push('Clash API');
   }
@@ -40,7 +29,7 @@ const activeBadges = computed(() => {
   if (String(base.singbox || '').trim() || String(base.clash || '').trim() || String(base.surge || '').trim()) {
     badges.push('Base');
   }
-  if (props.settings?.defaultMultiSocksEnabled) {
+  if (settingsModel.value?.defaultMultiSocksEnabled) {
     badges.push('SOCKS5');
   }
   return badges;

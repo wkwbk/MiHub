@@ -8,10 +8,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import TagInput from '@/components/ui/TagInput.vue';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
-import FormatDetector from '@/components/modals/ImportModal/FormatDetector.vue';
-import ImportForm from '@/components/modals/ImportModal/ImportForm.vue';
 import FileImport from '@/components/modals/ImportModal/FileImport.vue';
-import ParseResult from '@/components/modals/ImportModal/ParseResult.vue';
 import { useManualNodes } from '@/composables/useManualNodes.js';
 import { extractSubscriptionTagNames } from '@/composables/useSubscriptionBulkImport.js';
 import { isManualNodeEntry } from '@/composables/manual-nodes/filters.js';
@@ -475,19 +472,83 @@ const importSubscriptionUrl = async () => {
           </div>
 
           <template v-if="activeTab === 'url'">
-            <FormatDetector />
-            <ImportForm
-              :is-loading="isProcessing"
-              :subscription-url="subscriptionUrl"
-              @submit="importSubscriptionUrl"
-              @update:subscription-url="subscriptionUrl = $event"
-            />
-            <ParseResult
-              :error-message="errorMessage"
-              :is-loading="isProcessing"
-              :parse-status="parseStatus"
-              :success-message="successMessage"
-            />
+            <div class="bg-transparent border border-line rounded-md p-3">
+              <h4 class="text-xs font-semibold text-fg mb-2 flex items-center gap-2">
+                <span class="h-1.5 w-1.5 rounded-full bg-zinc-400"></span>
+                {{ t('formatDetector.heading') }}
+              </h4>
+              <ul class="text-xs text-fg-muted space-y-1">
+                <li>
+                  • <strong class="font-mono text-fg">{{ t('formatDetector.base64') }}</strong>：{{
+                    t('formatDetector.base64Desc')
+                  }}
+                </li>
+                <li>
+                  • <strong class="font-mono text-fg">{{ t('formatDetector.clash') }}</strong>：{{
+                    t('formatDetector.clashDesc')
+                  }}
+                </li>
+                <li>
+                  • <strong class="font-mono text-fg">{{ t('formatDetector.singbox') }}</strong>：{{
+                    t('formatDetector.singboxDesc')
+                  }}
+                </li>
+                <li>
+                  • <strong class="font-mono text-fg">{{ t('formatDetector.surge') }}</strong>：{{
+                    t('formatDetector.surgeDesc')
+                  }}
+                </li>
+                <li>
+                  • <strong class="font-mono text-fg">{{ t('formatDetector.quantumultx') }}</strong>：{{
+                    t('formatDetector.quantumultxDesc')
+                  }}
+                </li>
+                <li>
+                  • <strong class="font-mono text-fg">{{ t('formatDetector.plainText') }}</strong>：{{
+                    t('formatDetector.plainTextDesc')
+                  }}
+                </li>
+                <li>
+                  • <strong class="text-fg">{{ t('formatDetector.protocols') }}</strong>：<span class="font-mono"
+                    >VMess、VLESS、Trojan、Shadowsocks、ShadowsocksR、Hysteria、TUIC、SOCKS5、HTTP</span
+                  >
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-fg-muted mb-2" for="subscription-url">
+                {{ t('importNodes.subscriptionUrl') }}
+              </label>
+              <input
+                id="subscription-url"
+                v-model="subscriptionUrl"
+                :disabled="isProcessing"
+                class="w-full px-3 py-2 text-sm font-mono border border-line rounded-md bg-inset text-fg focus-visible:outline-hidden focus:border-line-strong disabled:opacity-50"
+                placeholder="https://example.com/subscription-link"
+                type="url"
+                @keyup.enter="importSubscriptionUrl"
+              />
+            </div>
+
+            <div class="text-xs text-fg-subtle">
+              <p>{{ t('importNodes.importHint') }}</p>
+            </div>
+
+            <div v-if="isProcessing || parseStatus || errorMessage || successMessage" class="space-y-2">
+              <div v-if="isProcessing" class="flex items-center space-x-2 text-xs text-fg-muted">
+                <div class="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-line-strong"></div>
+                <span>{{ parseStatus || t('importNodes.processing') }}</span>
+              </div>
+              <div v-if="successMessage" class="flex items-center space-x-2 text-xs text-fg-muted">
+                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                <span>{{ successMessage }}</span>
+              </div>
+              <div v-if="errorMessage" class="flex items-center space-x-2 text-xs text-red-500">
+                <span class="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0"></span>
+                <span>{{ errorMessage }}</span>
+              </div>
+            </div>
           </template>
 
           <div v-else-if="activeTab === 'text'" class="relative group space-y-1.5">

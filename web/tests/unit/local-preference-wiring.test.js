@@ -24,8 +24,7 @@ const BARE_ACCESS = /(?:localStorage|sessionStorage)\s*\.\s*(getItem|setItem|rem
  * 新增文件时必须显式加进来 —— 这个「麻烦」正是守卫的意义。
  */
 const STORAGE_OWNERS = [
-  'src/utils/local-preference.ts', // localStorage：偏好读写 + 回读校验
-  'src/utils/session-preference.ts', // sessionStorage：会话偏好读写 + 回读校验
+  'src/utils/local-preference.ts', // localStorage & sessionStorage：偏好读写 + 回读校验
   'src/utils/chunk-reload.ts', // sessionStorage：chunk 重载循环保护（需原子读写）
 ];
 
@@ -93,8 +92,7 @@ describe('Web Storage 访问接线守卫', () => {
 
   it('写入路径必须回读校验，才能识别「不抛错也不落盘」的静默丢失', () => {
     const helperSource = readFileSync(LOCAL_PREFERENCE, 'utf-8');
-    const writeBody = helperSource.slice(helperSource.indexOf('export function writePreference'));
-    expect(writeBody).toMatch(/localStorage\.getItem\(key\)\s*===\s*serialized/);
+    expect(helperSource).toMatch(/storage\.getItem\(key\)\s*===\s*serialized/);
   });
 
   it('chunk 重载助手在写标记失败时不得放行重载（否则无限刷新）', () => {

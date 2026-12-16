@@ -1,82 +1,27 @@
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, inject } from 'vue';
 import { Globe, Loader2, Plus, Search, X, Zap } from '@lucide/vue';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
+import { MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
+import { handleHorizontalWheelScroll } from '@/utils/desktop.js';
 import { bindElementRef } from '@/utils/template-ref.js';
 import { useI18n } from '@/i18n/index.js';
-import type { NodeAttributeFilters, NodeAttributeOptions } from '@/composables/manual-nodes/filters.js';
-import type { PingMode } from '@/composables/useManualNodes.js';
 
 const { t } = useI18n();
-
-const props = withDefaults(
-  defineProps<{
-    manualNodesCount?: number;
-    filteredNodesCount?: number;
-    searchTerm?: string;
-    activeTagFilters?: string[];
-    manualNodeTags?: string[];
-    isSorting?: boolean;
-    isSelectionMode?: boolean;
-    isPingingAll?: boolean;
-    isInspectingNodes?: boolean;
-    isRefreshingData?: boolean;
-    pingMode?: PingMode | string;
-    attrFilters?: NodeAttributeFilters;
-    attributeOptions?: NodeAttributeOptions;
-  }>(),
-  {
-    manualNodesCount: 0,
-    filteredNodesCount: 0,
-    searchTerm: '',
-    activeTagFilters: () => [],
-    manualNodeTags: () => [],
-    isSorting: false,
-    isSelectionMode: false,
-    isPingingAll: false,
-    isInspectingNodes: false,
-    isRefreshingData: false,
-    pingMode: 'local',
-    attrFilters: () => ({ protocol: '', country: '', network: '' }),
-    attributeOptions: () => ({ protocols: [], countries: [], networks: [] }),
-  },
-);
-
-const emit = defineEmits<{
-  'update:searchTerm': [value: string];
-  'set-tag-filters': [filters: string[]];
-  'toggle-protocol-filter': [protocol: string];
-  'toggle-country-filter': [country: string];
-  'toggle-network-filter': [network: string];
-  'clear-attr-filters': [];
-  add: [];
-  import: [];
-  export: [];
-  'batch-rename': [];
-  'auto-sort': [];
-  deduplicate: [];
-  'toggle-sort': [];
-  'delete-all': [];
-  'toggle-selection-mode': [];
-  'ping-all': [];
-  'inspect-all': [];
-  'sort-by-latency': [];
-  'manage-tags': [];
-  refresh: [];
-}>();
+const ctx = inject(MANUAL_NODE_PANEL_CTX)!;
 
 const pingModeLabel = computed(() => {
-  if (props.pingMode === 'agent') return t('manualNodes.pingModeAgent');
+  if (ctx.pingMode === 'agent') return t('manualNodes.pingModeAgent');
   return t('manualNodes.pingModeTcping');
 });
 
 const hasAttrOptions = computed(() => {
-  const opts = props.attributeOptions;
+  const opts = ctx.attributeOptions;
   return Boolean(
     opts &&
     ((opts.protocols && opts.protocols.length > 0) ||
@@ -86,7 +31,7 @@ const hasAttrOptions = computed(() => {
 });
 
 const hasActiveAttrFilters = computed(() =>
-  Boolean(props.attrFilters?.protocol || props.attrFilters?.country || props.attrFilters?.network),
+  Boolean(ctx.attrFilters?.protocol || ctx.attrFilters?.country || ctx.attrFilters?.network),
 );
 
 const networkLabel = (net: string): string => {
@@ -96,17 +41,9 @@ const networkLabel = (net: string): string => {
   return net;
 };
 
-const handleAttrWheel = (e: WheelEvent): void => {
-  const el = e.currentTarget as HTMLElement | null;
-  if (el && el.scrollWidth > el.clientWidth && e.deltaY !== 0) {
-    e.preventDefault();
-    el.scrollLeft += e.deltaY;
-  }
-};
-
 const searchModel = computed({
-  get: () => props.searchTerm,
-  set: (val: string) => emit('update:searchTerm', val),
+  get: () => ctx.searchTerm,
+  set: (val: string) => ctx.updateSearchTerm(val),
 });
 
 const {
@@ -115,9 +52,10 @@ const {
   updateScrollFade: updateAttrScrollFade,
 } = useHorizontalScrollFade({
   deps: () => [
-    props.attributeOptions?.protocols?.length,
-    props.attributeOptions?.networks?.length,
-    props.attributeOptions?.countries?.length,
+    ctx.attributeOptions?.protocols?.length,
+    ctx.attributeOptions?.networks?.length,
+    ctx.attributeOptions?.countries?.length,
+    hasAttrOptions.value,
     hasActiveAttrFilters.value,
   ],
 });
@@ -134,7 +72,7 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
           </h2>
           <span
             class="rounded-md border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted"
-            >{{ manualNodesCount }}</span
+            >{{ ctx.manualNodesCount }}</span
           >
         </div>
         <p :title="t('manualNodes.subtitle')" class="mt-1 truncate text-xs text-fg-muted">
@@ -146,13 +84,13 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
         data-testid="manual-node-toolbar-actions"
       >
         <button
-          :disabled="isInspectingNodes || manualNodesCount === 0"
+          :disabled="ctx.isInspectingNodes || ctx.manualNodesCount === 0"
           class="inline-flex h-8 w-8 sm:w-auto sm:px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent shadow-none"
           data-testid="inspect-all-nodes-btn"
           type="button"
-          @click="emit('inspect-all')"
+          @click="ctx.inspectAll()"
         >
-          <Loader2 v-if="isInspectingNodes" aria-hidden="true" class="h-3.5 w-3.5 shrink-0 animate-spin text-sky-500" />
+          <Loader2 v-if="ctx.isInspectingNodes" aria-hidden="true" class="h-3.5 w-3.5 shrink-0 animate-spin text-sky-500" />
           <Globe v-else aria-hidden="true" class="h-3.5 w-3.5 shrink-0 text-sky-500" stroke-width="1.75" />
           <span class="hidden sm:inline">{{ t('actions.inspectAll') }}</span>
         </button>
@@ -160,13 +98,13 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
           <Tooltip>
             <TooltipTrigger as-child>
               <button
-                :disabled="isPingingAll"
+                :disabled="ctx.isPingingAll"
                 class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent shadow-none"
                 type="button"
-                @click="emit('ping-all')"
+                @click="ctx.openPing()"
               >
                 <Loader2
-                  v-if="isPingingAll"
+                  v-if="ctx.isPingingAll"
                   aria-hidden="true"
                   class="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-500"
                 />
@@ -181,7 +119,7 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
         </TooltipProvider>
         <button
           class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-transparent bg-accent text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 shadow-none cursor-pointer"
-          @click="emit('add')"
+          @click="ctx.add()"
         >
           <Plus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
           {{ t('actions.add') }}
@@ -189,58 +127,58 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
         <MoreActionsMenu :aria-label="t('actions.bulkActions')" menu-width-class="w-48">
           <template #menu>
             <DropdownMenuItem
-              :class="isSelectionMode ? 'text-fg font-semibold' : ''"
-              @select="emit('toggle-selection-mode')"
+              :class="ctx.isSelectionMode ? 'text-fg font-semibold' : ''"
+              @select="ctx.toggleSelectionMode()"
             >
-              {{ isSelectionMode ? t('actions.exitBatch') : t('actions.bulkActions') }}
+              {{ ctx.isSelectionMode ? t('actions.exitBatch') : t('actions.bulkActions') }}
             </DropdownMenuItem>
-            <DropdownMenuItem @select="emit('import')">
+            <DropdownMenuItem @select="ctx.importNodes()">
               {{ t('actions.importSubscription') }}
             </DropdownMenuItem>
             <DropdownMenuItem
-              :disabled="manualNodesCount === 0"
+              :disabled="ctx.manualNodesCount === 0"
               data-testid="export-manual-nodes-btn"
-              @select="emit('export')"
+              @select="ctx.openExport()"
             >
               {{ t('actions.exportNodes') }}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              :disabled="manualNodesCount === 0"
+              :disabled="ctx.manualNodesCount === 0"
               data-testid="batch-rename-manual-nodes-btn"
-              @select="emit('batch-rename')"
+              @select="ctx.openBatchRename()"
             >
               {{ t('actions.batchRename') }}
             </DropdownMenuItem>
             <DropdownMenuItem
-              v-if="manualNodeTags.length > 0"
+              v-if="ctx.tags.length > 0"
               data-testid="manage-manual-node-tags"
-              @select="emit('manage-tags')"
+              @select="ctx.manageTags()"
             >
               {{ t('actions.manageTags') }}
             </DropdownMenuItem>
-            <DropdownMenuItem @select="emit('deduplicate')">
+            <DropdownMenuItem @select="ctx.deduplicate()">
               {{ t('actions.deduplicate') }}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem @select="emit('auto-sort')">
+            <DropdownMenuItem @select="ctx.autoSort()">
               {{ t('actions.autoSort') }}
             </DropdownMenuItem>
-            <DropdownMenuItem @select="emit('sort-by-latency')">
+            <DropdownMenuItem @select="ctx.sortByLatency()">
               {{ t('actions.sortByLatency') }}
             </DropdownMenuItem>
-            <DropdownMenuItem @select="emit('toggle-sort')">
-              {{ isSorting ? t('actions.finishSort') : t('actions.manualSort') }}
+            <DropdownMenuItem @select="ctx.toggleSort()">
+              {{ ctx.isSorting ? t('actions.finishSort') : t('actions.manualSort') }}
             </DropdownMenuItem>
             <DropdownMenuItem
-              :disabled="isRefreshingData"
+              :disabled="ctx.isRefreshingData"
               data-testid="sync-manual-nodes-btn"
-              @select="emit('refresh')"
+              @select="ctx.refresh()"
             >
               {{ t('actions.syncData') }}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" @select="emit('delete-all')">
+            <DropdownMenuItem variant="destructive" @select="ctx.deleteAll()">
               {{ t('actions.clearAll') }}
             </DropdownMenuItem>
           </template>
@@ -256,14 +194,14 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
       <input
         v-model="searchModel"
         :aria-label="t('manualNodes.searchLabel')"
-        :disabled="isSorting"
+        :disabled="ctx.isSorting"
         :placeholder="t('manualNodes.searchPlaceholder')"
         class="w-full rounded-md border border-line bg-transparent py-2 pl-9 pr-24 text-xs text-fg outline-none transition focus:border-line-strong disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-fg-subtle"
         type="text"
       />
-      <div v-if="searchTerm" class="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
+      <div v-if="ctx.searchTerm" class="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
         <span class="pointer-events-none text-xs font-mono text-fg-muted">
-          {{ filteredNodesCount }}/{{ manualNodesCount }}
+          {{ ctx.filteredNodesCount }}/{{ ctx.manualNodesCount }}
         </span>
         <button
           :aria-label="t('actions.clearSearch')"
@@ -277,27 +215,27 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
     </div>
 
     <div
-      v-if="manualNodeTags.length > 0 || activeTagFilters.length > 0"
+      v-if="ctx.tags.length > 0 || ctx.activeTagFilters.length > 0"
       class="mt-3 flex w-full min-w-0 items-center gap-1.5 md:hidden"
       data-testid="manual-node-mobile-tags"
     >
       <TagFilterBar
-        :active-filters="activeTagFilters"
-        :tags="manualNodeTags"
+        :active-filters="ctx.activeTagFilters"
+        :tags="ctx.tags"
         test-id-prefix="manual-node-mobile-tag"
-        @update:active-filters="emit('set-tag-filters', $event)"
+        @update:active-filters="ctx.setTagFilters($event)"
       />
     </div>
 
     <div
-      v-if="manualNodeTags.length > 0 || activeTagFilters.length > 0"
+      v-if="ctx.tags.length > 0 || ctx.activeTagFilters.length > 0"
       class="hidden md:flex w-full min-w-0 items-center gap-1.5 mt-3"
     >
       <TagFilterBar
-        :active-filters="activeTagFilters"
-        :tags="manualNodeTags"
+        :active-filters="ctx.activeTagFilters"
+        :tags="ctx.tags"
         test-id-prefix="manual-node-tag"
-        @update:active-filters="emit('set-tag-filters', $event)"
+        @update:active-filters="ctx.setTagFilters($event)"
       />
     </div>
 
@@ -307,21 +245,21 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
       :class="attrScrollFadeClass"
       class="mt-2.5 flex w-full min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar"
       data-testid="manual-node-attr-filters"
-      @wheel="handleAttrWheel"
+      @wheel="handleHorizontalWheelScroll"
       @scroll.passive="updateAttrScrollFade"
     >
       <button
-        v-for="item in attributeOptions.protocols"
+        v-for="item in ctx.attributeOptions.protocols"
         :key="`proto-${item.value}`"
         :class="
-          attrFilters?.protocol === item.value
+          ctx.attrFilters?.protocol === item.value
             ? 'bg-active text-fg border-line-strong font-semibold'
             : 'bg-transparent text-fg-muted border-line hover:text-fg hover:bg-hover'
         "
         class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs leading-4 font-medium rounded-md transition-colors border shrink-0 whitespace-nowrap cursor-pointer"
         data-testid="attr-filter-protocol"
         type="button"
-        @click="emit('toggle-protocol-filter', item.value)"
+        @click="ctx.toggleProtocolFilter(item.value)"
       >
         <span class="font-mono">{{ item.label }}</span>
         <span class="font-mono text-xs leading-none text-fg-subtle">{{ item.count }}</span>
@@ -329,25 +267,25 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
 
       <span
         v-if="
-          attributeOptions.protocols?.length > 0 &&
-          (attributeOptions.networks?.length > 0 || attributeOptions.countries?.length > 0)
+          ctx.attributeOptions.protocols?.length > 0 &&
+          (ctx.attributeOptions.networks?.length > 0 || ctx.attributeOptions.countries?.length > 0)
         "
         aria-hidden="true"
         class="mx-0.5 h-4 w-px shrink-0 bg-line"
       ></span>
 
       <button
-        v-for="item in attributeOptions.networks"
+        v-for="item in ctx.attributeOptions.networks"
         :key="`net-${item.value}`"
         :class="
-          attrFilters?.network === item.value
+          ctx.attrFilters?.network === item.value
             ? 'bg-active text-fg border-line-strong font-semibold'
             : 'bg-transparent text-fg-muted border-line hover:text-fg hover:bg-hover'
         "
         class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs leading-4 font-medium rounded-md transition-colors border shrink-0 whitespace-nowrap cursor-pointer"
         data-testid="attr-filter-network"
         type="button"
-        @click="emit('toggle-network-filter', item.value)"
+        @click="ctx.toggleNetworkFilter(item.value)"
       >
         <span
           :class="{
@@ -362,23 +300,23 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
       </button>
 
       <span
-        v-if="attributeOptions.networks?.length > 0 && attributeOptions.countries?.length > 0"
+        v-if="ctx.attributeOptions.networks?.length > 0 && ctx.attributeOptions.countries?.length > 0"
         aria-hidden="true"
         class="mx-0.5 h-4 w-px shrink-0 bg-line"
       ></span>
 
       <button
-        v-for="item in attributeOptions.countries"
+        v-for="item in ctx.attributeOptions.countries"
         :key="`country-${item.value}`"
         :class="
-          attrFilters?.country === item.value
+          ctx.attrFilters?.country === item.value
             ? 'bg-active text-fg border-line-strong font-semibold'
             : 'bg-transparent text-fg-muted border-line hover:text-fg hover:bg-hover'
         "
         class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs leading-4 font-medium rounded-md transition-colors border shrink-0 whitespace-nowrap cursor-pointer"
         data-testid="attr-filter-country"
         type="button"
-        @click="emit('toggle-country-filter', item.value)"
+        @click="ctx.toggleCountryFilter(item.value)"
       >
         <CountryFlag :code="item.value" decorative size="xs" />
         <span>{{ item.label }}</span>
@@ -390,7 +328,7 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
         class="inline-flex items-center gap-1 px-2.5 py-1 text-xs leading-4 font-medium rounded-md border border-transparent text-fg-subtle transition-colors hover:bg-hover hover:text-fg shrink-0 whitespace-nowrap cursor-pointer"
         data-testid="clear-attr-filters-btn"
         type="button"
-        @click="emit('clear-attr-filters')"
+        @click="ctx.clearAttrFilters()"
       >
         <X class="h-3.5 w-3.5" />
         {{ t('manualNodes.clearAttrFilters') }}

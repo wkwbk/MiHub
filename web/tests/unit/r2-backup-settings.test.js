@@ -95,13 +95,13 @@ describe('R2BackupSettings governance & TanStack Query integration', () => {
   it('validates Account ID / endpoint and bucket before calling testR2Connection', async () => {
     const { wrapper } = mountR2({ accountId: '', endpoint: '', bucket: '' });
 
-    await findButtonByText(wrapper, i18n.t('settings.r2TestConnection')).trigger('click');
+    await findButtonByText(wrapper, i18n.t('settings.remoteBackup.testConnection')).trigger('click');
     await flushPromises();
     expect(testR2Connection).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith(i18n.t('settings.r2MissingEndpointOrAccount'), 'error');
 
     const { wrapper: wrapperNoBucket } = mountR2({ accountId: 'abcdef123456', bucket: '' });
-    await findButtonByText(wrapperNoBucket, i18n.t('settings.r2TestConnection')).trigger('click');
+    await findButtonByText(wrapperNoBucket, i18n.t('settings.remoteBackup.testConnection')).trigger('click');
     await flushPromises();
     expect(testR2Connection).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith(i18n.t('settings.r2MissingBucket'), 'error');
@@ -116,7 +116,7 @@ describe('R2BackupSettings governance & TanStack Query integration', () => {
       secretAccessKey: 'sk',
     });
 
-    await findButtonByText(wrapper, i18n.t('settings.r2TestConnection')).trigger('click');
+    await findButtonByText(wrapper, i18n.t('settings.remoteBackup.testConnection')).trigger('click');
     await flushPromises();
 
     expect(testR2Connection).toHaveBeenCalledTimes(1);
@@ -137,7 +137,7 @@ describe('R2BackupSettings governance & TanStack Query integration', () => {
     expect(initialSettings.r2Backup.accountId).toBe('acct-1');
     expect(wrapper.props('settings').r2Backup.accountId).toBe('acct-2');
 
-    await findButtonByText(wrapper, i18n.t('settings.r2RunBackup')).trigger('click');
+    await findButtonByText(wrapper, i18n.t('settings.remoteBackup.runBackup')).trigger('click');
     await flushPromises();
 
     expect(runR2Backup).toHaveBeenCalledWith({
@@ -153,7 +153,7 @@ describe('R2BackupSettings governance & TanStack Query integration', () => {
     const { wrapper } = mountR2({ enabled: false });
     expect(wrapper.findAll('input')).toHaveLength(0);
 
-    await wrapper.find(`button[aria-label="${i18n.t('settings.r2Enable')}"]`).trigger('click');
+    await wrapper.find(`button[aria-label="${i18n.t('settings.remoteBackup.enable', { provider: 'Cloudflare R2' })}"]`).trigger('click');
     await flushPromises();
     expect(wrapper.props('settings').r2Backup.enabled).toBe(true);
     expect(wrapper.findAll('input').length).toBeGreaterThan(0);
@@ -176,16 +176,16 @@ describe('R2BackupSettings governance & TanStack Query integration', () => {
     });
 
     const { wrapper } = mountR2({ backupScope: 'dataOnly' });
-    const includeSettingsSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.r2IncludeSettings')}"]`);
-    const includeAgentSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.r2IncludeAgentState')}"]`);
-    const includeSqliteSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.r2IncludeSqliteBackup')}"]`);
+    const includeSettingsSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.remoteBackup.includeSettings')}"]`);
+    const includeAgentSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.remoteBackup.includeAgentState')}"]`);
+    const includeSqliteSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.remoteBackup.includeSqliteBackup')}"]`);
 
     await includeSettingsSwitch.trigger('click');
     await includeAgentSwitch.trigger('click');
     await includeSqliteSwitch.trigger('click');
     await flushPromises();
 
-    await findButtonByText(wrapper, i18n.t('settings.r2RunBackup')).trigger('click');
+    await findButtonByText(wrapper, i18n.t('settings.remoteBackup.runBackup')).trigger('click');
     await flushPromises();
     expect(runR2Backup).toHaveBeenCalledWith({
       scope: 'dataAndSettings',
@@ -193,7 +193,7 @@ describe('R2BackupSettings governance & TanStack Query integration', () => {
       includeSqliteBackup: true,
     });
 
-    await findButtonByText(wrapper, i18n.t('settings.r2BackupSqliteNow')).trigger('click');
+    await findButtonByText(wrapper, i18n.t('settings.remoteBackup.backupSqliteNow')).trigger('click');
     await flushPromises();
     expect(runR2SqliteBackup).toHaveBeenCalledTimes(1);
     expect(wrapper.props('settings').r2Backup.lastBackupFile).toBe('MiHub/mihub-backup-2026-12-03-04.db.gz');
@@ -232,7 +232,7 @@ describe('R2BackupSettings governance & TanStack Query integration', () => {
     try {
       const { wrapper, queryClient } = mountR2({ accountId: 'acct-1', bucket: 'bkt-1' });
 
-      await findButtonByText(wrapper, i18n.t('settings.r2LoadRemote')).trigger('click');
+      await findButtonByText(wrapper, i18n.t('settings.remoteBackup.loadRemote')).trigger('click');
       await vi.waitFor(() => {
         expect(wrapper.text()).toContain('mihub-backup-2026-12-03.json');
         expect(wrapper.text()).toContain('mihub-backup-2026-12-03.db.gz');
@@ -240,10 +240,12 @@ describe('R2BackupSettings governance & TanStack Query integration', () => {
       expect(wrapper.text()).toContain('2.0 KB');
       expect(wrapper.text()).toContain('4.0 KB');
       // Only JSON file has Restore button; SQLite file has Download + Delete only.
-      const restoreButtons = wrapper.findAll('button').filter((b) => b.text().trim() === i18n.t('settings.r2Restore'));
+      const restoreButtons = wrapper
+        .findAll('button')
+        .filter((b) => b.text().trim() === i18n.t('settings.remoteBackup.restore'));
       const downloadButtons = wrapper
         .findAll('button')
-        .filter((b) => b.text().trim() === i18n.t('settings.r2Download'));
+        .filter((b) => b.text().trim() === i18n.t('settings.remoteBackup.download'));
       expect(restoreButtons).toHaveLength(1);
       expect(downloadButtons).toHaveLength(2);
 
@@ -252,7 +254,7 @@ describe('R2BackupSettings governance & TanStack Query integration', () => {
       expect(downloadR2Backup).toHaveBeenCalledWith('MiHub/mihub-backup-2026-12-03.db.gz');
       expect(clickSpy).toHaveBeenCalledTimes(1);
 
-      await findButtonByText(wrapper, i18n.t('settings.r2Delete')).trigger('click');
+      await findButtonByText(wrapper, i18n.t('settings.remoteBackup.delete')).trigger('click');
       await flushPromises();
       expect(deleteR2Backup).toHaveBeenCalledWith('MiHub/mihub-backup-2026-12-03.json');
       expect(wrapper.text()).not.toContain('mihub-backup-2026-12-03.json');
@@ -261,7 +263,7 @@ describe('R2BackupSettings governance & TanStack Query integration', () => {
       queryClient.setQueryData(QUERY_KEYS.r2RemoteFiles, remoteList);
       queryClient.setQueryData(QUERY_KEYS.appData, { resources: [{ id: 'old' }] });
       await flushPromises();
-      await findButtonByText(wrapper, i18n.t('settings.r2Restore')).trigger('click');
+      await findButtonByText(wrapper, i18n.t('settings.remoteBackup.restore')).trigger('click');
       await flushPromises();
       expect(restoreR2Backup).toHaveBeenCalledWith('MiHub/mihub-backup-2026-12-03.json');
       expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeUndefined();

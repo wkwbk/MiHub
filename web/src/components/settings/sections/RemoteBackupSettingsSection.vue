@@ -16,7 +16,28 @@ import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile } from '@/utils/import-file.js';
-import { formatBackupFileSize, formatBackupTimestamp, isSqliteBackupFile } from '@/utils/backup-format.js';
+
+function formatBackupTimestamp(iso?: string | null): string {
+  const raw = typeof iso === 'string' ? iso.trim() : '';
+  if (!raw) return '';
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+function formatBackupFileSize(bytes?: number): string {
+  if (typeof bytes !== 'number' || Number.isNaN(bytes) || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function isSqliteBackupFile(file: { kind?: string; name?: string; path?: string }): boolean {
+  if (file.kind === 'sqlite') return true;
+  const candidate = (file.name || file.path || '').toLowerCase();
+  return candidate.endsWith('.db.gz');
+}
 
 export interface RemoteBackupCommonConfig {
   enabled?: boolean;
@@ -35,7 +56,8 @@ export interface RemoteBackupCommonConfig {
 const props = defineProps<{
   settings: AppSettingsConfig;
   config: RemoteBackupCommonConfig;
-  i18nPrefix: 'webdav' | 'r2';
+  provider: string;
+  descKey: string;
   cronTarget: 'webdav' | 'r2';
   validateTest: () => string | null;
   isTesting: boolean;
@@ -56,9 +78,6 @@ const { showToast } = useToastStore();
 const { t } = useI18n();
 const queryClient = resolveComponentQueryClient();
 const syncPersistedSettings = inject(SETTINGS_SERVER_SYNC_KEY, null);
-
-const tk = (suffix: string, params?: Record<string, unknown>): string =>
-  params ? t(`settings.${props.i18nPrefix}${suffix}`, params) : t(`settings.${props.i18nPrefix}${suffix}`);
 
 const isBackingUp = computed(() => props.runBackupMutation.isPending.value);
 const isBackingUpSqlite = computed(() => props.runSqliteBackupMutation.isPending.value);
@@ -99,11 +118,12 @@ const testConnection = async (): Promise<void> => {
 
   try {
     const result = await props.runTestConnection();
-    showToast(String(result.message || tk('TestSuccess')), 'success');
+    showToast(String(result.message || t('settings.remoteBackup.testSuccess', { provider: props.provider })), 'success');
   } catch (error: unknown) {
     showToast(
-      tk('TestFailedWithMessage', {
-        message: extractErrorMessage(error, tk('TestFailed')),
+      t('settings.remoteBackup.testFailedWithMessage', {
+        provider: props.provider,
+        message: extractErrorMessage(error, t('settings.remoteBackup.testFailed')),
       }),
       'error',
     );
@@ -113,7 +133,7 @@ const testConnection = async (): Promise<void> => {
 const runBackup = async (): Promise<void> => {
   if (isBackingUp.value) return;
   const confirmed = await confirmAction({
-    message: tk('RunBackupConfirm'),
+    message: t('settings.remoteBackup.runBackupConfirm', { provider: props.provider }),
   });
   if (!confirmed) return;
 
@@ -125,11 +145,12 @@ const runBackup = async (): Promise<void> => {
       includeSqliteBackup: Boolean(props.config.includeSqliteBackup),
     });
     applySuccessMetadata(result);
-    showToast(tk('BackupSuccess'), 'success');
+    showToast(t('settings.remoteBackup.backupSuccess', { provider: props.provider }), 'success');
   } catch (error: unknown) {
     showToast(
-      tk('BackupFailedWithMessage', {
-        message: extractErrorMessage(error, tk('BackupFailed')),
+      t('settings.remoteBackup.backupFailedWithMessage', {
+        provider: props.provider,
+        message: extractErrorMessage(error, t('settings.remoteBackup.backupFailed')),
       }),
       'error',
     );
@@ -139,18 +160,19 @@ const runBackup = async (): Promise<void> => {
 const runSqliteBackup = async (): Promise<void> => {
   if (isBackingUpSqlite.value) return;
   const confirmed = await confirmAction({
-    message: tk('SqliteBackupConfirm'),
+    message: t('settings.remoteBackup.sqliteBackupConfirm', { provider: props.provider }),
   });
   if (!confirmed) return;
 
   try {
     const result = await props.runSqliteBackupMutation.mutateAsync();
     applySuccessMetadata(result);
-    showToast(tk('SqliteBackupSuccess'), 'success');
+    showToast(t('settings.remoteBackup.sqliteBackupSuccess', { provider: props.provider }), 'success');
   } catch (error: unknown) {
     showToast(
-      tk('SqliteBackupFailedWithMessage', {
-        message: extractErrorMessage(error, tk('SqliteBackupFailed')),
+      t('settings.remoteBackup.sqliteBackupFailedWithMessage', {
+        provider: props.provider,
+        message: extractErrorMessage(error, t('settings.remoteBackup.sqliteBackupFailed')),
       }),
       'error',
     );
@@ -165,11 +187,12 @@ const loadRemoteFiles = async (): Promise<void> => {
       throw result.error;
     }
     const files = result.data || [];
-    showToast(tk('LoadRemoteSuccess', { count: files.length }), 'success');
+    showToast(t('settings.remoteBackup.loadRemoteSuccess', { count: files.length, provider: props.provider }), 'success');
   } catch (error: unknown) {
     showToast(
-      tk('LoadRemoteFailedWithMessage', {
-        message: extractErrorMessage(error, tk('LoadRemoteFailed')),
+      t('settings.remoteBackup.loadRemoteFailedWithMessage', {
+        provider: props.provider,
+        message: extractErrorMessage(error, t('settings.remoteBackup.loadRemoteFailed')),
       }),
       'error',
     );
@@ -179,7 +202,7 @@ const loadRemoteFiles = async (): Promise<void> => {
 const restoreRemoteFile = async (file: RemoteBackupFile): Promise<void> => {
   if (!file?.path || isRestoring.value) return;
   const confirmed = await confirmAction({
-    message: tk('RestoreRemoteConfirm', { name: file.name || file.path }),
+    message: t('settings.remoteBackup.restoreRemoteConfirm', { name: file.name || file.path, provider: props.provider }),
     variant: 'danger',
   });
   if (!confirmed) return;
@@ -187,12 +210,13 @@ const restoreRemoteFile = async (file: RemoteBackupFile): Promise<void> => {
   try {
     await props.restoreRemoteMutation.mutateAsync(file.path);
     clearAppDataQueryCache(queryClient);
-    showToast(tk('RestoreRemoteSuccessReload'), 'success');
+    showToast(t('settings.remoteBackup.restoreRemoteSuccessReload'), 'success');
     setTimeout(() => window.location.reload(), 800);
   } catch (error: unknown) {
     showToast(
-      tk('RestoreRemoteFailedWithMessage', {
-        message: extractErrorMessage(error, tk('RestoreFailed')),
+      t('settings.remoteBackup.restoreRemoteFailedWithMessage', {
+        provider: props.provider,
+        message: extractErrorMessage(error, t('settings.remoteBackup.restoreFailed')),
       }),
       'error',
     );
@@ -204,11 +228,12 @@ const downloadRemoteFile = async (file: RemoteBackupFile): Promise<void> => {
   try {
     const { blob, filename } = await props.downloadRemoteMutation.mutateAsync(file.path);
     downloadBlobFile(blob, filename || file.name || 'mihub-backup');
-    showToast(tk('DownloadSuccess'), 'success');
+    showToast(t('settings.remoteBackup.downloadSuccess', { provider: props.provider }), 'success');
   } catch (error: unknown) {
     showToast(
-      tk('DownloadFailedWithMessage', {
-        message: extractErrorMessage(error, tk('DownloadFailed')),
+      t('settings.remoteBackup.downloadFailedWithMessage', {
+        provider: props.provider,
+        message: extractErrorMessage(error, t('settings.remoteBackup.downloadFailed')),
       }),
       'error',
     );
@@ -218,18 +243,19 @@ const downloadRemoteFile = async (file: RemoteBackupFile): Promise<void> => {
 const deleteRemoteFile = async (file: RemoteBackupFile): Promise<void> => {
   if (!file?.path || isDeleting.value) return;
   const confirmed = await confirmAction({
-    message: tk('DeleteConfirm', { name: file.name || file.path }),
+    message: t('settings.remoteBackup.deleteConfirm', { name: file.name || file.path, provider: props.provider }),
     variant: 'danger',
   });
   if (!confirmed) return;
 
   try {
     await props.deleteRemoteMutation.mutateAsync(file.path);
-    showToast(tk('DeleteSuccess'), 'success');
+    showToast(t('settings.remoteBackup.deleteSuccess', { provider: props.provider }), 'success');
   } catch (error: unknown) {
     showToast(
-      tk('DeleteFailedWithMessage', {
-        message: extractErrorMessage(error, tk('DeleteFailed')),
+      t('settings.remoteBackup.deleteFailedWithMessage', {
+        provider: props.provider,
+        message: extractErrorMessage(error, t('settings.remoteBackup.deleteFailed')),
       }),
       'error',
     );
@@ -247,7 +273,10 @@ const copyCronHint = async (): Promise<void> => {
       ? `${window.location.origin}/cron/backup?target=${props.cronTarget}&secret=<YOUR_CRON_SECRET>`
       : `${window.location.origin}/cron/backup?target=${props.cronTarget}`;
   const copied = await copyTextToClipboard(text);
-  showToast(copied ? tk('CronCopied') : tk('CronCopyFailed'), copied ? 'success' : 'error');
+  showToast(
+    copied ? t('settings.remoteBackup.cronCopied', { provider: props.provider }) : t('settings.remoteBackup.cronCopyFailed'),
+    copied ? 'success' : 'error',
+  );
 };
 </script>
 
@@ -256,12 +285,12 @@ const copyCronHint = async (): Promise<void> => {
     <div class="setting-switch-card">
       <div class="flex items-center gap-1.5 min-w-0">
         <span class="text-xs font-medium text-fg">
-          {{ tk('Enable') }}
+          {{ t('settings.remoteBackup.enable', { provider }) }}
         </span>
-        <SettingHelpTip :content="tk('Desc')" />
+        <SettingHelpTip :content="t(descKey)" />
       </div>
       <Switch
-        :aria-label="tk('Enable')"
+        :aria-label="t('settings.remoteBackup.enable', { provider })"
         :model-value="Boolean(config.enabled)"
         class="shrink-0"
         @update:model-value="emit('update-config', { enabled: Boolean($event) })"
@@ -275,20 +304,20 @@ const copyCronHint = async (): Promise<void> => {
         <div class="space-y-3">
           <div class="flex items-center gap-1.5">
             <h4 class="text-xs font-semibold text-fg">
-              {{ tk('BackupScope') }}
+              {{ t('settings.remoteBackup.backupScope') }}
             </h4>
-            <SettingHelpTip :content="tk('SecurityHint')" tone="warning" />
+            <SettingHelpTip :content="t('settings.remoteBackup.securityHint')" tone="warning" />
           </div>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div class="setting-switch-card">
               <div class="flex items-center gap-1.5 min-w-0">
                 <span class="text-xs font-medium text-fg">
-                  {{ tk('IncludeSettings') }}
+                  {{ t('settings.remoteBackup.includeSettings') }}
                 </span>
-                <SettingHelpTip :content="tk('IncludeSettingsDesc')" />
+                <SettingHelpTip :content="t('settings.remoteBackup.includeSettingsDesc')" />
               </div>
               <Switch
-                :aria-label="tk('IncludeSettings')"
+                :aria-label="t('settings.remoteBackup.includeSettings')"
                 :model-value="config.backupScope === 'dataAndSettings'"
                 class="shrink-0"
                 @update:model-value="emit('update-config', { backupScope: $event ? 'dataAndSettings' : 'dataOnly' })"
@@ -297,12 +326,12 @@ const copyCronHint = async (): Promise<void> => {
             <div class="setting-switch-card">
               <div class="flex items-center gap-1.5 min-w-0">
                 <span class="text-xs font-medium text-fg">
-                  {{ tk('IncludeAgentState') }}
+                  {{ t('settings.remoteBackup.includeAgentState') }}
                 </span>
-                <SettingHelpTip :content="tk('IncludeAgentStateDesc')" />
+                <SettingHelpTip :content="t('settings.remoteBackup.includeAgentStateDesc')" />
               </div>
               <Switch
-                :aria-label="tk('IncludeAgentState')"
+                :aria-label="t('settings.remoteBackup.includeAgentState')"
                 :model-value="Boolean(config.includeAgentState)"
                 class="shrink-0"
                 @update:model-value="emit('update-config', { includeAgentState: Boolean($event) })"
@@ -311,12 +340,12 @@ const copyCronHint = async (): Promise<void> => {
             <div class="setting-switch-card">
               <div class="flex items-center gap-1.5 min-w-0">
                 <span class="text-xs font-medium text-fg">
-                  {{ tk('IncludeSqliteBackup') }}
+                  {{ t('settings.remoteBackup.includeSqliteBackup') }}
                 </span>
-                <SettingHelpTip :content="tk('IncludeSqliteBackupDesc')" />
+                <SettingHelpTip :content="t('settings.remoteBackup.includeSqliteBackupDesc')" />
               </div>
               <Switch
-                :aria-label="tk('IncludeSqliteBackup')"
+                :aria-label="t('settings.remoteBackup.includeSqliteBackup')"
                 :model-value="Boolean(config.includeSqliteBackup)"
                 class="shrink-0"
                 @update:model-value="emit('update-config', { includeSqliteBackup: Boolean($event) })"
@@ -328,14 +357,14 @@ const copyCronHint = async (): Promise<void> => {
         <div class="space-y-3 pt-5 border-t border-line">
           <div class="flex items-center gap-1.5">
             <h4 class="text-xs font-semibold text-fg">
-              {{ tk('RequestAutoBackup') }}
+              {{ t('settings.remoteBackup.requestAutoBackup') }}
             </h4>
-            <SettingHelpTip :content="tk('AutoBackupHint')" />
+            <SettingHelpTip :content="t('settings.remoteBackup.autoBackupHint', { provider })" />
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
             <div class="setting-switch-card">
               <span class="text-xs font-medium text-fg-muted">
-                {{ tk('EnableAutoBackup') }}
+                {{ t('settings.remoteBackup.enableAutoBackup') }}
               </span>
               <Switch
                 :model-value="Boolean(config.autoBackup)"
@@ -355,10 +384,10 @@ const copyCronHint = async (): Promise<void> => {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="hourly">{{ tk('IntervalHourly') }}</SelectItem>
-                  <SelectItem value="daily">{{ tk('IntervalDaily') }}</SelectItem>
-                  <SelectItem value="weekly">{{ tk('IntervalWeekly') }}</SelectItem>
-                  <SelectItem value="monthly">{{ tk('IntervalMonthly') }}</SelectItem>
+                  <SelectItem value="hourly">{{ t('settings.remoteBackup.intervalHourly') }}</SelectItem>
+                  <SelectItem value="daily">{{ t('settings.remoteBackup.intervalDaily') }}</SelectItem>
+                  <SelectItem value="weekly">{{ t('settings.remoteBackup.intervalWeekly') }}</SelectItem>
+                  <SelectItem value="monthly">{{ t('settings.remoteBackup.intervalMonthly') }}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -369,14 +398,16 @@ const copyCronHint = async (): Promise<void> => {
       <div class="pt-5 border-t border-line space-y-4 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h4 class="text-xs font-semibold text-fg">
-            {{ tk('RecentStatus') }}
+            {{ t('settings.remoteBackup.recentStatus') }}
           </h4>
           <div class="flex flex-wrap items-center gap-2">
             <Button :disabled="isBackingUp" size="sm" type="button" variant="primary" @click="runBackup">
-              {{ isBackingUp ? tk('BackingUp') : tk('RunBackup') }}
+              {{ isBackingUp ? t('settings.remoteBackup.backingUp') : t('settings.remoteBackup.runBackup') }}
             </Button>
             <Button :disabled="isBackingUpSqlite" size="sm" type="button" variant="secondary" @click="runSqliteBackup">
-              {{ isBackingUpSqlite ? tk('BackingUpSqlite') : tk('BackupSqliteNow') }}
+              {{
+                isBackingUpSqlite ? t('settings.remoteBackup.backingUpSqlite') : t('settings.remoteBackup.backupSqliteNow')
+              }}
             </Button>
             <Button
               :disabled="isLoadingRemoteFiles"
@@ -385,41 +416,44 @@ const copyCronHint = async (): Promise<void> => {
               variant="secondary"
               @click="loadRemoteFiles"
             >
-              {{ isLoadingRemoteFiles ? tk('LoadingRemote') : tk('LoadRemote') }}
+              {{ isLoadingRemoteFiles ? t('settings.remoteBackup.loadingRemote') : t('settings.remoteBackup.loadRemote') }}
             </Button>
             <span aria-hidden="true" class="hidden sm:block h-4 w-px bg-line mx-0.5" />
             <Button :disabled="isTesting" size="sm" type="button" variant="outline" @click="testConnection">
-              {{ isTesting ? tk('Testing') : tk('TestConnection') }}
+              {{ isTesting ? t('settings.remoteBackup.testing') : t('settings.remoteBackup.testConnection') }}
             </Button>
             <Button size="sm" type="button" variant="outline" @click="copyCronHint">
-              {{ tk('CopyCron') }}
+              {{ t('settings.remoteBackup.copyCron') }}
             </Button>
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
-            <span class="block text-xs text-fg-muted">{{ tk('LastChecked') }}</span>
+            <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastChecked') }}</span>
             <span :title="config.lastCheckedAt || ''" class="block font-mono text-xs text-fg truncate">
-              {{ formatBackupTimestamp(config.lastCheckedAt) || tk('NotChecked') }}
+              {{ formatBackupTimestamp(config.lastCheckedAt) || t('settings.remoteBackup.notChecked') }}
             </span>
           </div>
           <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
-            <span class="block text-xs text-fg-muted">{{ tk('LastBackup') }}</span>
+            <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastBackup') }}</span>
             <span :title="config.lastBackupAt || ''" class="block font-mono text-xs text-fg truncate">
-              {{ formatBackupTimestamp(config.lastBackupAt) || tk('NotBackedUp') }}
+              {{ formatBackupTimestamp(config.lastBackupAt) || t('settings.remoteBackup.notBackedUp') }}
             </span>
           </div>
           <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
-            <span class="block text-xs text-fg-muted">{{ tk('LastResult') }}</span>
+            <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastResult') }}</span>
             <span class="block font-mono text-xs text-fg truncate">
-              {{ config.lastBackupStatus || tk('None') }}
+              {{ config.lastBackupStatus || t('settings.remoteBackup.none') }}
             </span>
           </div>
           <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
-            <span class="block text-xs text-fg-muted">{{ tk('LastFile') }}</span>
-            <span :title="config.lastBackupFile || tk('None')" class="block font-mono text-xs text-fg truncate">
-              {{ config.lastBackupFile || tk('None') }}
+            <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastFile') }}</span>
+            <span
+              :title="config.lastBackupFile || t('settings.remoteBackup.none')"
+              class="block font-mono text-xs text-fg truncate"
+            >
+              {{ config.lastBackupFile || t('settings.remoteBackup.none') }}
             </span>
           </div>
         </div>
@@ -427,7 +461,7 @@ const copyCronHint = async (): Promise<void> => {
 
       <div v-if="remoteFiles.length" class="pt-6 border-t border-line">
         <h4 class="text-xs font-semibold text-fg mb-3">
-          {{ tk('RemoteFiles') }}
+          {{ t('settings.remoteBackup.remoteFiles') }}
         </h4>
         <div class="divide-y divide-line-subtle max-h-56 overflow-y-auto">
           <div v-for="file in remoteFiles" :key="file.path" class="flex items-center justify-between gap-3 py-2.5">
@@ -441,7 +475,7 @@ const copyCronHint = async (): Promise<void> => {
                   "
                   class="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide shrink-0"
                 >
-                  {{ isSqliteBackupFile(file) ? tk('FileTypeSqlite') : tk('FileTypeJson') }}
+                  {{ isSqliteBackupFile(file) ? t('settings.remoteBackup.fileTypeSqlite') : t('settings.remoteBackup.fileTypeJson') }}
                 </span>
                 <span class="text-xs font-mono text-fg-muted break-all">{{ file.name || file.path }}</span>
               </div>
@@ -453,8 +487,12 @@ const copyCronHint = async (): Promise<void> => {
                 <span v-if="file.lastModified" :title="file.lastModified" class="font-mono">
                   {{ formatBackupTimestamp(file.lastModified) }}
                 </span>
-                <span v-if="isSqliteBackupFile(file)" :title="tk('SqliteRestoreHint')" class="text-fg-muted">
-                  {{ tk('SqliteRestoreHint') }}
+                <span
+                  v-if="isSqliteBackupFile(file)"
+                  :title="t('settings.remoteBackup.sqliteRestoreHint')"
+                  class="text-fg-muted"
+                >
+                  {{ t('settings.remoteBackup.sqliteRestoreHint') }}
                 </span>
               </div>
             </div>
@@ -467,7 +505,7 @@ const copyCronHint = async (): Promise<void> => {
                 variant="secondary"
                 @click="restoreRemoteFile(file)"
               >
-                {{ tk('Restore') }}
+                {{ t('settings.remoteBackup.restore') }}
               </Button>
               <Button
                 :disabled="isDownloading"
@@ -476,7 +514,7 @@ const copyCronHint = async (): Promise<void> => {
                 variant="secondary"
                 @click="downloadRemoteFile(file)"
               >
-                {{ tk('Download') }}
+                {{ t('settings.remoteBackup.download') }}
               </Button>
               <Button
                 :disabled="isDeleting"
@@ -485,7 +523,7 @@ const copyCronHint = async (): Promise<void> => {
                 variant="secondary"
                 @click="deleteRemoteFile(file)"
               >
-                {{ tk('Delete') }}
+                {{ t('settings.remoteBackup.delete') }}
               </Button>
             </div>
           </div>

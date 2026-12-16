@@ -3,7 +3,6 @@ import { createPinia, setActivePinia } from 'pinia';
 import { defineComponent, isReactive } from 'vue';
 import { QueryClient } from '@tanstack/vue-query';
 import { APIError, api } from '@/lib/http.js';
-import { saveSettings } from '@/lib/api.js';
 import { bindPiniaQueryClient } from '@/lib/query-client.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
@@ -20,8 +19,8 @@ describe('Batch 1 audit regressions', () => {
     vi.restoreAllMocks();
   });
 
-  it('saveSettings preserves code and data on 409 VERSION_CONFLICT for OCC auto-recovery', async () => {
-    const serverLatest = { FileName: 'ServerLatest', configVersion: 7 };
+  it('dataStore.saveSettings recovers latest settings on 409 VERSION_CONFLICT', async () => {
+    const serverLatest = { fileName: 'ServerLatest', configVersion: 7 };
     vi.spyOn(api, 'patch').mockRejectedValueOnce(
       new APIError('Version conflict', 409, {
         success: false,
@@ -30,11 +29,13 @@ describe('Batch 1 audit regressions', () => {
       }),
     );
 
-    const res = await saveSettings({ FileName: 'LocalEdit', configVersion: 5 });
-    expect(res.success).toBe(false);
-    expect(res.status).toBe(409);
-    expect(res.code).toBe('VERSION_CONFLICT');
-    expect(res.data).toMatchObject({ code: 'VERSION_CONFLICT', data: serverLatest });
+    const dataStore = useDataStore();
+    const settingsStore = useSettingsStore();
+    settingsStore.updateConfig({ fileName: 'LocalEdit', configVersion: 5 });
+
+    await expect(dataStore.saveSettings({ fileName: 'LocalEdit' }, { silent: true })).rejects.toThrow('Version conflict');
+    expect(settingsStore.config.fileName).toBe('ServerLatest');
+    expect(settingsStore.config.configVersion).toBe(7);
   });
 
   it('clearCachedData resets settingsStore.config to DEFAULT_SETTINGS instead of empty object', () => {

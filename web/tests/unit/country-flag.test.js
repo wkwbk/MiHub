@@ -5,6 +5,10 @@ import { mount } from '@vue/test-utils';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import SortEditor from '@/components/operators/components/SortEditor.vue';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
+import {
+  createManualNodePanelContext,
+  MANUAL_NODE_PANEL_CTX,
+} from '@/components/nodes/ManualNodePanel/context.js';
 import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-display.js';
 import { countryCodeToFlagEmoji } from '@/utils/country-flag.js';
 import { createI18n } from '@/i18n/index.js';
@@ -72,18 +76,20 @@ describe('country flag emoji & polyfill font setup', () => {
     expect(sortWrapper.findAll('[data-testid="country-flag"]').map((el) => el.text())).toEqual(['🇭🇰', '🇨🇳', '🇯🇵']);
 
     const actionsWrapper = mount(NodeActions, {
-      props: {
-        attributeOptions: {
-          protocols: [],
-          networks: [],
-          countries: [
-            { value: 'US', label: '美国', count: 3 },
-            { value: 'HK', label: '香港', count: 2 },
-          ],
-        },
-      },
       global: {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        provide: {
+          [MANUAL_NODE_PANEL_CTX]: createManualNodePanelContext({
+            attributeOptions: {
+              protocols: [],
+              networks: [],
+              countries: [
+                { value: 'US', label: '美国', count: 3 },
+                { value: 'HK', label: '香港', count: 2 },
+              ],
+            },
+          }),
+        },
       },
     });
     const countryButtons = actionsWrapper.findAll('[data-testid="attr-filter-country"]');

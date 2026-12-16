@@ -97,7 +97,7 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
   it('validates endpoint with HttpUrlStringSchema before calling testConnection mutation', async () => {
     const { wrapper } = mountWebdav({ endpoint: 'ftp://invalid.example/dav' });
 
-    await findButtonByText(wrapper, i18n.t('settings.webdavTestConnection')).trigger('click');
+    await findButtonByText(wrapper, i18n.t('settings.remoteBackup.testConnection')).trigger('click');
     await flushPromises();
 
     expect(testWebdavConnection).not.toHaveBeenCalled();
@@ -108,7 +108,7 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
     testWebdavConnection.mockRejectedValueOnce({ data: { error: '认证失败 401' } });
     const { wrapper } = mountWebdav({ endpoint: 'https://dav.example.com/dav' });
 
-    await findButtonByText(wrapper, i18n.t('settings.webdavTestConnection')).trigger('click');
+    await findButtonByText(wrapper, i18n.t('settings.remoteBackup.testConnection')).trigger('click');
     await flushPromises();
 
     expect(testWebdavConnection).toHaveBeenCalledTimes(1);
@@ -130,7 +130,7 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
     expect(initialSettings.webdavBackup.endpoint).toBe('https://dav.example.com/dav');
     expect(wrapper.props('settings').webdavBackup.endpoint).toBe('https://dav2.example.com/dav');
 
-    await findButtonByText(wrapper, i18n.t('settings.webdavRunBackup')).trigger('click');
+    await findButtonByText(wrapper, i18n.t('settings.remoteBackup.runBackup')).trigger('click');
     await flushPromises();
 
     expect(runWebdavBackup).toHaveBeenCalledWith({
@@ -146,7 +146,7 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
     const { wrapper } = mountWebdav({ enabled: false });
     expect(wrapper.findAll('input')).toHaveLength(0);
 
-    await wrapper.find(`button[aria-label="${i18n.t('settings.webdavEnable')}"]`).trigger('click');
+    await wrapper.find(`button[aria-label="${i18n.t('settings.remoteBackup.enable', { provider: 'WebDAV' })}"]`).trigger('click');
     await flushPromises();
     expect(wrapper.props('settings').webdavBackup.enabled).toBe(true);
     expect(wrapper.findAll('input').length).toBeGreaterThan(0);
@@ -169,16 +169,16 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
     });
 
     const { wrapper } = mountWebdav({ backupScope: 'dataOnly', includeAgentState: false });
-    const includeSettingsSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.webdavIncludeSettings')}"]`);
-    const includeAgentSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.webdavIncludeAgentState')}"]`);
-    const includeSqliteSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.webdavIncludeSqliteBackup')}"]`);
+    const includeSettingsSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.remoteBackup.includeSettings')}"]`);
+    const includeAgentSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.remoteBackup.includeAgentState')}"]`);
+    const includeSqliteSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.remoteBackup.includeSqliteBackup')}"]`);
 
     await includeSettingsSwitch.trigger('click');
     await includeAgentSwitch.trigger('click');
     await includeSqliteSwitch.trigger('click');
     await flushPromises();
 
-    await findButtonByText(wrapper, i18n.t('settings.webdavRunBackup')).trigger('click');
+    await findButtonByText(wrapper, i18n.t('settings.remoteBackup.runBackup')).trigger('click');
     await flushPromises();
     expect(runWebdavBackup).toHaveBeenCalledWith({
       scope: 'dataAndSettings',
@@ -186,7 +186,7 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
       includeSqliteBackup: true,
     });
 
-    await findButtonByText(wrapper, i18n.t('settings.webdavBackupSqliteNow')).trigger('click');
+    await findButtonByText(wrapper, i18n.t('settings.remoteBackup.backupSqliteNow')).trigger('click');
     await flushPromises();
     expect(runWebdavSqliteBackup).toHaveBeenCalledTimes(1);
     expect(wrapper.props('settings').webdavBackup.lastBackupFile).toBe('/MiHub/mihub-backup-2026-12-03-04.db.gz');
@@ -221,7 +221,7 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
     try {
       const { wrapper, queryClient } = mountWebdav({ endpoint: 'https://dav.example.com/dav' });
 
-      await findButtonByText(wrapper, i18n.t('settings.webdavLoadRemote')).trigger('click');
+      await findButtonByText(wrapper, i18n.t('settings.remoteBackup.loadRemote')).trigger('click');
       await vi.waitFor(() => {
         expect(wrapper.text()).toContain('mihub-backup-2026-12-03.json');
         expect(wrapper.text()).toContain('mihub-backup-2026-12-03.db.gz');
@@ -229,10 +229,10 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
 
       const restoreButtons = wrapper
         .findAll('button')
-        .filter((b) => b.text().trim() === i18n.t('settings.webdavRestore'));
+        .filter((b) => b.text().trim() === i18n.t('settings.remoteBackup.restore'));
       const downloadButtons = wrapper
         .findAll('button')
-        .filter((b) => b.text().trim() === i18n.t('settings.webdavDownload'));
+        .filter((b) => b.text().trim() === i18n.t('settings.remoteBackup.download'));
       expect(restoreButtons).toHaveLength(1);
       expect(downloadButtons).toHaveLength(2);
 
@@ -241,7 +241,7 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
       expect(downloadWebdavBackup).toHaveBeenCalledWith('/MiHub/mihub-backup-2026-12-03.db.gz');
       expect(clickSpy).toHaveBeenCalledTimes(1);
 
-      await findButtonByText(wrapper, i18n.t('settings.webdavDelete')).trigger('click');
+      await findButtonByText(wrapper, i18n.t('settings.remoteBackup.delete')).trigger('click');
       await flushPromises();
       expect(deleteWebdavBackup).toHaveBeenCalledWith('/MiHub/mihub-backup-2026-12-03.json');
       expect(wrapper.text()).not.toContain('mihub-backup-2026-12-03.json');
@@ -250,7 +250,7 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
       queryClient.setQueryData(QUERY_KEYS.webdavRemoteFiles, remoteList);
       queryClient.setQueryData(QUERY_KEYS.appData, { resources: [{ id: 'old' }] });
       await flushPromises();
-      await findButtonByText(wrapper, i18n.t('settings.webdavRestore')).trigger('click');
+      await findButtonByText(wrapper, i18n.t('settings.remoteBackup.restore')).trigger('click');
       await flushPromises();
       expect(restoreWebdavBackup).toHaveBeenCalledWith('/MiHub/mihub-backup-2026-12-03.json');
       expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeUndefined();

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, inject } from 'vue';
 import ManualNodePanel from '@/components/nodes/ManualNodePanel.vue';
+import {
+  createManualNodePanelContext,
+  MANUAL_NODE_PANEL_CTX,
+} from '@/components/nodes/ManualNodePanel/context.js';
 import { sortNodesByLatencyList } from '@/composables/manual-nodes/sorting.js';
 import { createI18n } from '@/i18n/index.js';
 
@@ -13,19 +17,16 @@ const nodes = [
 
 const NodeTableProbe = defineComponent({
   name: 'NodeTable',
-  props: {
-    draggableManualNodes: { type: Array, default: () => [] },
-  },
-  emits: ['update:draggableManualNodes', 'sort-end'],
-  setup(props, { emit }) {
+  setup() {
+    const ctx = inject(MANUAL_NODE_PANEL_CTX);
     return () =>
       h('div', { 'data-testid': 'node-table-probe' }, [
-        h('span', { 'data-testid': 'sortable-ids' }, props.draggableManualNodes.map((node) => node.id).join(',')),
+        h('span', { 'data-testid': 'sortable-ids' }, ctx.draggableManualNodes.map((node) => node.id).join(',')),
         h(
           'button',
           {
             'data-testid': 'reverse-sortable',
-            onClick: () => emit('update:draggableManualNodes', [...props.draggableManualNodes].reverse()),
+            onClick: () => ctx.reorder([...ctx.draggableManualNodes].reverse()),
           },
           'reverse',
         ),
@@ -35,23 +36,26 @@ const NodeTableProbe = defineComponent({
 
 describe('manual node sorting filters', () => {
   it('uses the active multi-tag intersection subset as draggable nodes while sorting', async () => {
+    const ctx = createManualNodePanelContext({
+      manualNodes: nodes,
+      paginatedManualNodes: nodes.filter((node) => node.tags.includes('A')),
+      currentPage: 1,
+      totalPages: 1,
+      isSorting: true,
+      searchTerm: '',
+      tags: ['A', 'B', 'X'],
+      activeTagFilters: ['A'],
+      itemsPerPage: 24,
+    });
     const wrapper = mount(ManualNodePanel, {
-      props: {
-        manualNodes: nodes,
-        paginatedManualNodes: nodes.filter((node) => node.tags.includes('A')),
-        currentPage: 1,
-        totalPages: 1,
-        isSorting: true,
-        searchTerm: '',
-        tags: ['A', 'B', 'X'],
-        activeTagFilters: ['A'],
-        itemsPerPage: 24,
-      },
       global: {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        provide: {
+          [MANUAL_NODE_PANEL_CTX]: ctx,
+        },
         stubs: {
           NodeActions: true,
-          BulkOperations: true,
+          BulkOperationsBar: true,
           NodeDetailModal: true,
           NodeTable: NodeTableProbe,
         },
@@ -60,7 +64,8 @@ describe('manual node sorting filters', () => {
 
     expect(wrapper.get('[data-testid="sortable-ids"]').text()).toBe('a1,a2');
 
-    await wrapper.setProps({ activeTagFilters: ['A', 'X'] });
+    ctx.activeTagFilters = ['A', 'X'];
+    await wrapper.vm.$nextTick();
     expect(wrapper.get('[data-testid="sortable-ids"]').text()).toBe('a1');
   });
 

@@ -13,7 +13,7 @@ import { configureUnauthorizedHandler } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { isCriticalAssetPath, isLocalHost, isSameOriginUrl } from '@/utils/url-origin.js';
 import { isChunkLoadError, shouldReloadForChunkError } from '@/utils/chunk-reload.js';
-import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
+import { readSessionPreference, writeSessionPreference } from '@/utils/local-preference.js';
 
 // 全局错误处理
 if (typeof window !== 'undefined') {

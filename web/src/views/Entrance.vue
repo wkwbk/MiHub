@@ -8,12 +8,12 @@
 import { computed, defineAsyncComponent, markRaw, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSessionStore } from '@/stores/useSessionStore.js';
-import { resolveSafeLoginRedirect } from '@/utils/login-path.js';
 import {
   DEFAULT_PANEL_BASE_PATH,
   getPanelBasePath,
   getPanelDashboardPath,
   getPanelLoginPath,
+  resolveSafeLoginRedirect,
 } from '@/utils/panel-path.js';
 
 const Login = defineAsyncComponent(() => import('@/views/LoginView.vue'));

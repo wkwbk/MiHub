@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, provide, ref, watch } from 'vue';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { type TagBatchMode, useManualNodes } from '@/composables/useManualNodes.js';
 import type { DedupPlan } from '@/composables/manual-nodes/dedup.js';
@@ -7,6 +7,10 @@ import { useSortingMode } from '@/composables/useSortingMode.js';
 import { useNodeForms } from '@/composables/useNodeForms.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import ManualNodePanel from '@/components/nodes/ManualNodePanel.vue';
+import {
+  createManualNodePanelContext,
+  MANUAL_NODE_PANEL_CTX,
+} from '@/components/nodes/ManualNodePanel/context.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
@@ -229,63 +233,74 @@ const lazyModals = useLazyModals({
   tagManagement: showTagManagementModal,
   import: showSubscriptionImportModal,
 });
+
+provide(
+  MANUAL_NODE_PANEL_CTX,
+  createManualNodePanelContext({
+    manualNodes: manualNodes as unknown as typeof manualNodes.value,
+    paginatedManualNodes: paginatedManualNodes as unknown as typeof paginatedManualNodes.value,
+    currentPage: manualNodesCurrentPage as unknown as number,
+    totalPages: manualNodesTotalPages as unknown as number,
+    itemsPerPage: manualNodesPerPage as unknown as number,
+    isSorting: isSortingNodes as unknown as boolean,
+    searchTerm: searchTerm as unknown as string,
+    tags: manualNodeTags as unknown as string[],
+    activeTagFilters: activeTagFilters as unknown as string[],
+    attrFilters: attrFilters as unknown as typeof attrFilters.value,
+    pingResults: pingResults as unknown as typeof pingResults.value,
+    pingingNodes: pingingNodes as unknown as Set<string>,
+    isPingingAll: isPingingAll as unknown as boolean,
+    nodeInspectMap: nodeInspectMap as unknown as typeof nodeInspectMap.value,
+    isInspectingNodes: isInspectingNodes as unknown as boolean,
+    isRefreshingData: computed(() => dataStore.isRefreshing) as unknown as boolean,
+    pingMode: pingMode as unknown as string,
+    agentProbeMode: agentProbeMode as unknown as typeof agentProbeMode.value,
+    agentProbeSettings: agentProbeSettings as unknown as typeof agentProbeSettings.value,
+    availableProbeCores: availableProbeCores as unknown as string[] | null,
+    add: handleAddNode,
+    deleteNode: handleDeleteNodeWithCleanup,
+    editNode: (id) => handleEditNode(manualNodes.value.find((n) => n.id === id)),
+    changePage: changeManualNodesPage,
+    updateSearchTerm: handleSearchTermUpdate,
+    toggleSort: () => {
+      isSortingNodes.value = !isSortingNodes.value;
+    },
+    autoSort: handleAutoSortNodes,
+    deduplicate: handleDeduplicateNodes,
+    importNodes: () => {
+      showSubscriptionImportModal.value = true;
+    },
+    deleteAll: handleDeleteAllNodesWithCleanup,
+    reorder: reorderManualNodes,
+    updateItemsPerPage: (val) => {
+      manualNodesPerPage.value = val;
+    },
+    setTagFilters,
+    toggleTagFilter,
+    toggleProtocolFilter,
+    toggleCountryFilter,
+    toggleNetworkFilter,
+    clearAttrFilters,
+    openBatchTagModal: handleOpenBatchTagModal,
+    batchDeleteNodes: handleBatchDeleteRequest,
+    batchRenameNodes,
+    pingNode: pingNodeId,
+    pingAll: pingAllNodes,
+    inspectAll: () => void inspectNodes(manualNodes.value, { force: true }),
+    updatePingMode: setPingMode,
+    updateAgentProbeMode: setAgentProbeMode,
+    updateAgentProbeSettings,
+    refreshProbeCores: () => void refreshProbeCores(true),
+    sortByLatency: handleSortByLatency,
+    manageTags: handleOpenTagManagement,
+    refresh: handleRefreshData,
+  }),
+);
 </script>
 
 <template>
   <div class="w-full space-y-3">
-    <ManualNodePanel
-      :active-tag-filters="activeTagFilters"
-      :agent-probe-mode="agentProbeMode"
-      :agent-probe-settings="agentProbeSettings"
-      :attr-filters="attrFilters"
-      :available-probe-cores="availableProbeCores"
-      :current-page="manualNodesCurrentPage"
-      :is-inspecting-nodes="isInspectingNodes"
-      :is-pinging-all="isPingingAll"
-      :is-refreshing-data="dataStore.isRefreshing"
-      :is-sorting="isSortingNodes"
-      :items-per-page="manualNodesPerPage"
-      :manual-nodes="manualNodes"
-      :node-inspect-map="nodeInspectMap"
-      :paginated-manual-nodes="paginatedManualNodes"
-      :ping-mode="pingMode"
-      :ping-results="pingResults"
-      :pinging-nodes="pingingNodes"
-      :search-term="searchTerm"
-      :tags="manualNodeTags"
-      :total-pages="manualNodesTotalPages"
-      @add="handleAddNode"
-      @deduplicate="handleDeduplicateNodes"
-      @delete="handleDeleteNodeWithCleanup"
-      @edit="(id) => handleEditNode(manualNodes.find((n) => n.id === id))"
-      @import="showSubscriptionImportModal = true"
-      @ping="pingNodeId"
-      @reorder="reorderManualNodes"
-      @inspect-all="inspectNodes(manualNodes, { force: true })"
-      @update:items-per-page="(val) => (manualNodesPerPage = val)"
-      @update:ping-mode="setPingMode"
-      @update:agent-probe-mode="setAgentProbeMode"
-      @update:agent-probe-settings="updateAgentProbeSettings"
-      @change-page="changeManualNodesPage"
-      @update:search-term="handleSearchTermUpdate"
-      @toggle-sort="isSortingNodes = !isSortingNodes"
-      @auto-sort="handleAutoSortNodes"
-      @delete-all="handleDeleteAllNodesWithCleanup"
-      @set-tag-filters="setTagFilters"
-      @toggle-tag-filter="toggleTagFilter"
-      @toggle-protocol-filter="toggleProtocolFilter"
-      @toggle-country-filter="toggleCountryFilter"
-      @toggle-network-filter="toggleNetworkFilter"
-      @clear-attr-filters="clearAttrFilters"
-      @batch-delete-nodes="handleBatchDeleteRequest"
-      @batch-rename-nodes="batchRenameNodes"
-      @open-batch-tag-modal="handleOpenBatchTagModal"
-      @manage-tags="handleOpenTagManagement"
-      @ping-all="pingAllNodes"
-      @refresh="handleRefreshData"
-      @refresh-probe-cores="refreshProbeCores(true)"
-      @sort-by-latency="handleSortByLatency"
-    />
+    <ManualNodePanel />
 
     <ManualNodeEditModal
       v-if="lazyModals.node"

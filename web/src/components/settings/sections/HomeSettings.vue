@@ -14,44 +14,33 @@ import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
 const { t } = useI18n();
 
-const props = defineProps<{
-  settings: AppSettingsConfig;
-}>();
-
-const emit = defineEmits<{
-  'update:settings': [value: AppSettingsConfig];
-}>();
-
-const settingsModel = computed<AppSettingsConfig>({
-  get: () => props.settings,
-  set: (val: AppSettingsConfig) => emit('update:settings', val),
-});
+const settingsModel = defineModel<AppSettingsConfig>('settings', { required: true });
 
 const patchSettings = (patch: Partial<AppSettingsConfig>): void => {
-  emit('update:settings', {
-    ...props.settings,
+  settingsModel.value = {
+    ...settingsModel.value,
     ...patch,
-  });
+  };
 };
 
 const heroTitle1 = computed({
-  get: () => (typeof props.settings.heroTitle1 === 'string' ? props.settings.heroTitle1 : ''),
+  get: () => (typeof settingsModel.value.heroTitle1 === 'string' ? settingsModel.value.heroTitle1 : ''),
   set: (val: string) => patchSettings({ heroTitle1: val }),
 });
 
 const heroTitle2 = computed({
-  get: () => (typeof props.settings.heroTitle2 === 'string' ? props.settings.heroTitle2 : ''),
+  get: () => (typeof settingsModel.value.heroTitle2 === 'string' ? settingsModel.value.heroTitle2 : ''),
   set: (val: string) => patchSettings({ heroTitle2: val }),
 });
 
 const heroDescription = computed({
-  get: () => (typeof props.settings.heroDescription === 'string' ? props.settings.heroDescription : ''),
+  get: () => (typeof settingsModel.value.heroDescription === 'string' ? settingsModel.value.heroDescription : ''),
   set: (val: string) => patchSettings({ heroDescription: val }),
 });
 </script>
 
 <template>
-  <div v-if="settings" class="space-y-4">
+  <div v-if="settingsModel" class="space-y-4">
     <SettingCard :description="t('settings.homeHeroDesc')" :title="t('settings.homeHeroTitle')">
       <template #icon>
         <Home class="h-4 w-4" />

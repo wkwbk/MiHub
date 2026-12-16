@@ -1,102 +1,116 @@
 /**
- * 本机偏好（localStorage）的统一读写入口。
+ * 本机偏好（localStorage）与会话偏好（sessionStorage）的统一受控读写入口。
  *
- * 只用「纯本机偏好」：不进后端数据、不影响导出/备份。
+ * 1. 隐私模式/禁用站点数据时，访问 Web Storage 本身即可能抛出 SecurityError；
+ * 2. 写入后必须回读校验，识别「不抛错也不落盘」的静默丢失；
+ * 3. 写操作返回布尔值，方便调用方感知失败。
  *
- * 为什么不让调用方直接用裸 localStorage —— 两个坑都在这里统一处理：
- *
- * 1. **写入后必须回读校验**。Safari 无痕模式与部分隐私扩展下 `setItem` 不抛错却也不落盘，
- *    只判断「有没有抛异常」会把静默丢失当成成功，表现为「刷新后设置就没了」。
- * 2. **写操作返回布尔值**。调用方才能在失败时提示用户 ——
- *    「点了没反应」是这类缺陷里最难排查的表现。
+ * 注意：需要「读取 -> 判断 -> 写入」原子语义的场景（如 chunk-reload）必须在一个 try 内完成，不走本模块拼装。
  */
 
-/** localStorage 是否可用（隐私模式下光是访问它就可能抛错） */
-export function canUseLocalStorage(): boolean {
-  try {
-    return typeof localStorage !== 'undefined' && localStorage !== null;
-  } catch {
-    return false;
-  }
+interface RawStorageAccessor {
+  canUse: () => boolean;
+  readRaw: (key: string) => string | null;
+  writeRaw: (key: string, value: unknown) => boolean;
+  remove: (key: string) => boolean;
 }
 
-/**
- * 读取并 JSON 解析一个偏好值。
- */
+function createRawStoragePreference(getStorage: () => Storage | undefined | null, tag: string): RawStorageAccessor {
+  const resolveStorage = (): Storage | null => {
+    try {
+      const storage = getStorage();
+      return storage !== undefined && storage !== null ? storage : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const canUse = (): boolean => resolveStorage() !== null;
+
+  const readRaw = (key: string): string | null => {
+    try {
+      const storage = resolveStorage();
+      return storage ? storage.getItem(key) : null;
+    } catch (error) {
+      console.warn(`[${tag}] Failed to read "${key}":`, error);
+      return null;
+    }
+  };
+
+  const writeRaw = (key: string, value: unknown): boolean => {
+    try {
+      const storage = resolveStorage();
+      if (!storage) return false;
+      const serialized = String(value);
+      storage.setItem(key, serialized);
+      return storage.getItem(key) === serialized;
+    } catch (error) {
+      console.warn(`[${tag}] Failed to write "${key}":`, error);
+      return false;
+    }
+  };
+
+  const remove = (key: string): boolean => {
+    try {
+      const storage = resolveStorage();
+      if (!storage) return false;
+      storage.removeItem(key);
+      return storage.getItem(key) === null;
+    } catch (error) {
+      console.warn(`[${tag}] Failed to remove "${key}":`, error);
+      return false;
+    }
+  };
+
+  return { canUse, readRaw, writeRaw, remove };
+}
+
+const localAccessor = createRawStoragePreference(
+  () => (typeof localStorage !== 'undefined' ? localStorage : undefined),
+  'LocalPreference',
+);
+const sessionAccessor = createRawStoragePreference(
+  () => (typeof sessionStorage !== 'undefined' ? sessionStorage : undefined),
+  'SessionPreference',
+);
+
+export function canUseLocalStorage(): boolean {
+  return localAccessor.canUse();
+}
+
 export function readPreference<T>(key: string, validate: (value: unknown) => T | undefined, fallback: T): T {
   try {
-    if (!canUseLocalStorage()) return fallback;
-    const raw = localStorage.getItem(key);
+    const raw = localAccessor.readRaw(key);
     if (raw === null) return fallback;
     const normalized = validate(JSON.parse(raw) as unknown);
     return normalized === undefined ? fallback : normalized;
   } catch (error) {
-    console.warn(`[LocalPreference] Failed to read "${key}":`, error);
+    console.warn(`[LocalPreference] Failed to parse "${key}":`, error);
     return fallback;
   }
 }
 
-/**
- * 写入偏好（JSON 序列化）并回读校验。
- */
 export function writePreference(key: string, value: unknown): boolean {
   try {
-    if (!canUseLocalStorage()) return false;
-    const serialized = JSON.stringify(value);
-    localStorage.setItem(key, serialized);
-    return localStorage.getItem(key) === serialized;
+    return localAccessor.writeRaw(key, JSON.stringify(value));
   } catch (error) {
-    console.warn(`[LocalPreference] Failed to write "${key}":`, error);
+    console.warn(`[LocalPreference] Failed to serialize "${key}":`, error);
     return false;
   }
 }
 
-/**
- * 写入原始字符串偏好（不做 JSON 序列化）。
- * 用于纯字符串键（如 `'true'` / `'1'` 标记），保持原样存储。
- */
 export function writeRawPreference(key: string, value: unknown): boolean {
-  try {
-    if (!canUseLocalStorage()) return false;
-    const serialized = String(value);
-    localStorage.setItem(key, serialized);
-    return localStorage.getItem(key) === serialized;
-  } catch (error) {
-    console.warn(`[LocalPreference] Failed to write "${key}":`, error);
-    return false;
-  }
+  return localAccessor.writeRaw(key, value);
 }
 
-/**
- * 读取原始字符串偏好。
- */
 export function readRawPreference(key: string): string | null {
-  try {
-    if (!canUseLocalStorage()) return null;
-    return localStorage.getItem(key);
-  } catch (error) {
-    console.warn(`[LocalPreference] Failed to read "${key}":`, error);
-    return null;
-  }
+  return localAccessor.readRaw(key);
 }
 
-/**
- * 删除偏好并回读校验。
- */
 export function removePreference(key: string): boolean {
-  try {
-    if (!canUseLocalStorage()) return false;
-    localStorage.removeItem(key);
-    return localStorage.getItem(key) === null;
-  } catch (error) {
-    console.warn(`[LocalPreference] Failed to remove "${key}":`, error);
-    return false;
-  }
+  return localAccessor.remove(key);
 }
 
-/**
- * 清空当前站点所有本机偏好（用于恢复出厂设置）
- */
 export function clearAllPreferences(): boolean {
   try {
     if (!canUseLocalStorage()) return false;
@@ -106,4 +120,20 @@ export function clearAllPreferences(): boolean {
     console.warn('[LocalPreference] Failed to clear all preferences:', error);
     return false;
   }
+}
+
+export function canUseSessionStorage(): boolean {
+  return sessionAccessor.canUse();
+}
+
+export function readSessionPreference(key: string): string | null {
+  return sessionAccessor.readRaw(key);
+}
+
+export function writeSessionPreference(key: string, value: unknown): boolean {
+  return sessionAccessor.writeRaw(key, value);
+}
+
+export function removeSessionPreference(key: string): boolean {
+  return sessionAccessor.remove(key);
 }

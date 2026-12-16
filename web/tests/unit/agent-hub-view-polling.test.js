@@ -4,7 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from '@/i18n/index.js';
 import { useAgentStore } from '@/stores/useAgentStore.js';
-import { notifySessionCleared } from '@/utils/data-stale-bus.js';
+import { useDataStore } from '@/stores/useDataStore.js';
 import AgentHubView from '@/views/AgentHubView.vue';
 
 const requestMock = vi.hoisted(() => vi.fn());
@@ -280,7 +280,7 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     wrapper.unmount();
     expect(es.closed).toBe(false);
 
-    notifySessionCleared();
+    useDataStore().clearCachedData();
     expect(es.closed).toBe(true);
   });
 
@@ -349,7 +349,7 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     expect(activeBeforeUnmount.aborted).toBe(true);
     expect(es.closed).toBe(false);
 
-    notifySessionCleared();
+    useDataStore().clearCachedData();
     expect(es.closed).toBe(true);
   });
 

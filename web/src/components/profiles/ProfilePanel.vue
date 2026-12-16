@@ -3,13 +3,14 @@ import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref }
 import type { ProfileConfig } from '@/core/types.js';
 import { Loader2, Plus, Search, X } from '@lucide/vue';
 import ProfileCard from '@/components/profiles/ProfileCard.vue';
-import BulkOperations from '@/components/nodes/ManualNodePanel/BulkOperations.vue';
+import BulkOperationsBar from '@/components/shared/BulkOperationsBar.vue';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import SortingBanner from '@/components/shared/SortingBanner.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import { useLazyModals } from '@/composables/useLazyModal.js';
+import { useSelectionMode } from '@/composables/useSelectionMode.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
 import { useI18n } from '@/i18n/index.js';
@@ -94,24 +95,6 @@ const emit = defineEmits<{
   'update:itemsPerPage': [itemsPerPage: number];
 }>();
 
-const isSelectionMode = ref(false);
-const selectedProfileIds = ref(new Set<string>());
-
-const toggleSelectionMode = () => {
-  isSelectionMode.value = !isSelectionMode.value;
-  selectedProfileIds.value.clear();
-};
-
-const toggleProfileSelection = (profileId: string) => {
-  if (selectedProfileIds.value.has(profileId)) {
-    selectedProfileIds.value.delete(profileId);
-  } else {
-    selectedProfileIds.value.add(profileId);
-  }
-};
-
-const selectedCount = computed(() => selectedProfileIds.value.size);
-
 const handleBatchTag = () => {
   if (selectedProfileIds.value.size === 0) return;
   emit('open-batch-tag-modal', Array.from(selectedProfileIds.value));
@@ -120,8 +103,7 @@ const handleBatchTag = () => {
 const handleBatchDelete = () => {
   if (selectedProfileIds.value.size === 0) return;
   emit('batch-delete-profiles', Array.from(selectedProfileIds.value));
-  selectedProfileIds.value.clear();
-  isSelectionMode.value = false;
+  clearSelection();
 };
 
 const showBatchRenameModal = ref(false);
@@ -212,18 +194,16 @@ const displayProfiles = computed(() => {
   return props.profiles || [];
 });
 
-const isAllSelected = computed(() => {
-  if (displayProfiles.value.length === 0) return false;
-  return displayProfiles.value.every((profile) => selectedProfileIds.value.has(profile.id));
-});
-
-const toggleSelectAll = () => {
-  if (isAllSelected.value) {
-    displayProfiles.value.forEach((profile) => selectedProfileIds.value.delete(profile.id));
-  } else {
-    displayProfiles.value.forEach((profile) => selectedProfileIds.value.add(profile.id));
-  }
-};
+const {
+  isSelectionMode,
+  selectedIds: selectedProfileIds,
+  selectedCount,
+  isAllSelected,
+  toggleSelectionMode,
+  clearSelection,
+  toggleSelection: toggleProfileSelection,
+  toggleSelectAll,
+} = useSelectionMode(displayProfiles);
 
 const listStartRef = ref<HTMLElement | null>(null);
 
@@ -402,16 +382,11 @@ const draggableProfiles = computed({
         </div>
       </div>
     </div>
-    <BulkOperations
+    <BulkOperationsBar
       :is-all-selected="isAllSelected"
       :is-selection-mode="isSelectionMode"
       :selected-count="selectedCount"
-      @exit="
-        () => {
-          selectedProfileIds.clear();
-          isSelectionMode = false;
-        }
-      "
+      @exit="clearSelection"
       @toggle-select-all="toggleSelectAll"
       @batch-tag="handleBatchTag"
       @batch-rename="openBatchRenameModal('selected')"

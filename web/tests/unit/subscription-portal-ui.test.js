@@ -4,7 +4,8 @@ import { nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import SubscriptionPortalView from '@/views/SubscriptionPortalView.vue';
 import PortalMultiSocksTable from '@/components/portal/PortalMultiSocksTable.vue';
-import PortalCustomPageSettings from '@/components/settings/sections/PortalCustomPageSettings.vue';
+import CustomPageEditorSection from '@/components/settings/sections/custom-page/CustomPageEditorSection.vue';
+import { PORTAL_CUSTOM_PAGE_EDITOR_CONFIG } from '@/components/settings/sections/custom-page/useCustomPageEditor.js';
 import { readBootstrappedPortalData } from '@/utils/portal-bootstrap.js';
 import { setLocale } from '@/i18n/index.js';
 
@@ -186,10 +187,11 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
     expect(multiSocksSlot.findAll('[data-testid="portal-socks-row"]')).toHaveLength(3);
   });
 
-  it('allows configuring custom portal page in PortalCustomPageSettings with template and live preview sanitization', async () => {
-    const wrapper = mount(PortalCustomPageSettings, {
+  it('allows configuring custom portal page in CustomPageEditorSection with template and live preview sanitization', async () => {
+    const wrapper = mount(CustomPageEditorSection, {
       attachTo: document.body,
       props: {
+        config: PORTAL_CUSTOM_PAGE_EDITOR_CONFIG,
         settings: {
           subPortalTitle: '自定义预览门户',
           subPortalNotice: '预览公告',

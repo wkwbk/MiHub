@@ -198,7 +198,7 @@ describe('UX Overhaul components & IA verification', () => {
     expect(wrapper.find('[data-testid="self-hosted-no-workers-hint"]').isVisible()).toBe(true);
   });
 
-  it('NodeSourcesView renders airports/nodes tabs cleanly without top self-hosted banner and normalizes legacy ?tab=sources', async () => {
+  it('NodeSourcesView renders airports/nodes tabs cleanly without top self-hosted banner', async () => {
     fetchAgentWorkersMock.mockResolvedValue({
       success: true,
       workers: [{ id: 'w1', name: 'SG-1', online: true }],
@@ -208,8 +208,7 @@ describe('UX Overhaul components & IA verification', () => {
       inbounds: [{ id: 'ib1', workerId: 'w1', enabled: true }],
     });
 
-    const router = await createTestRouter('/panel/sources?tab=sources');
-    const replaceSpy = vi.spyOn(router, 'replace');
+    const router = await createTestRouter('/panel/sources');
     const wrapper = mountWithRouter(NodeSourcesView, router);
     await flushPromises();
 
@@ -217,7 +216,6 @@ describe('UX Overhaul components & IA verification', () => {
     expect(wrapper.find('[data-testid="stub-airports"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="node-sources-self-hosted-bar"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="node-sources-go-hosts"]').exists()).toBe(false);
-    expect(replaceSpy).toHaveBeenCalled();
 
     await wrapper.get('[data-testid="node-sources-tab-nodes"]').trigger('mousedown', { button: 0 });
     await wrapper.get('[data-testid="node-sources-tab-nodes"]').trigger('click');
@@ -364,7 +362,6 @@ describe('UX Overhaul components & IA verification', () => {
   it('SelfHostedSourceSelector toggles between mode="all" and flat server checkboxes emitting mode="selector" + workerIds', async () => {
     const wrapper = mount(SelfHostedSourceSelector, {
       props: {
-        headless: true,
         modelValue: { enabled: true, mode: 'all' },
         workers: [
           { id: 'wk-kr', name: '韩国 OCI', region: 'KR', group: 'Prod', online: true },
@@ -426,13 +423,13 @@ describe('UX Overhaul components & IA verification', () => {
         online: true,
       }));
     const sixWrapper = mount(SelfHostedSourceSelector, {
-      props: { headless: true, modelValue: { enabled: true, mode: 'selector' }, workers: makeWorkers(6), inbounds: [] },
+      props: { modelValue: { enabled: true, mode: 'selector' }, workers: makeWorkers(6), inbounds: [] },
       global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
     });
     expect(sixWrapper.find('[data-testid="self-hosted-worker-search"]').exists()).toBe(false);
 
     const sevenWrapper = mount(SelfHostedSourceSelector, {
-      props: { headless: true, modelValue: { enabled: true, mode: 'selector' }, workers: makeWorkers(7), inbounds: [] },
+      props: { modelValue: { enabled: true, mode: 'selector' }, workers: makeWorkers(7), inbounds: [] },
       global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
     });
     expect(sevenWrapper.find('[data-testid="self-hosted-worker-search"]').exists()).toBe(true);
@@ -441,7 +438,6 @@ describe('UX Overhaul components & IA verification', () => {
   it('SelfHostedSourceSelector auto-expands advanced panel when existing filter rules or manual mode are present', async () => {
     const withFilters = mount(SelfHostedSourceSelector, {
       props: {
-        headless: true,
         modelValue: {
           enabled: true,
           mode: 'selector',
@@ -460,7 +456,6 @@ describe('UX Overhaul components & IA verification', () => {
 
     const withManual = mount(SelfHostedSourceSelector, {
       props: {
-        headless: true,
         modelValue: {
           enabled: true,
           mode: 'manual',
@@ -529,7 +524,7 @@ describe('UX Overhaul components & IA verification', () => {
     expect(saved?.selfHostedSource).not.toHaveProperty('workerRegions');
   });
 
-  it('DashboardView embeds LogsCenterView inside logs tab using logTab query without clobbering tab=logs', async () => {
+  it('DashboardView embeds LogsCenterView inside logs tab while preserving ?tab=logs', async () => {
     const router = await createTestRouter('/panel/dashboard');
     const wrapper = mountWithRouter(DashboardView, router, {
       stubs: {
@@ -565,14 +560,12 @@ describe('UX Overhaul components & IA verification', () => {
     expect(embeddedTablist.classes()).toContain('overflow-x-auto');
     expect(embeddedSubbar.find('[data-testid="export-diagnostics-bundle-btn"]').exists()).toBe(true);
 
-    // Switching embedded logs sub-tab uses ?logTab= and preserves ?tab=logs
-    await wrapper.get('[data-testid="logs-tab-audit"]').trigger('mousedown', { button: 0 });
+    // Switching embedded logs sub-tab preserves ?tab=logs and switches logs panel
     await wrapper.get('[data-testid="logs-tab-audit"]').trigger('click');
     await vi.dynamicImportSettled();
     await flushPromises();
     await nextTick();
     expect(router.currentRoute.value.query.tab).toBe('logs');
-    expect(router.currentRoute.value.query.logTab).toBe('audit');
     expect(wrapper.find('[data-testid="stub-audit-logs"]').exists()).toBe(true);
   });
 });

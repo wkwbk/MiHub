@@ -4,9 +4,9 @@ import router from '@/router';
 import { fetchInitialData, fetchPublicConfig, login as apiLogin, logoutSession } from '@/lib/api.js';
 import { handleError } from '@/utils/error-handler.js';
 import { useDataStore } from '@/stores/useDataStore.js';
-import type { AppSettingsConfig, RawAppDataPayload } from '@/queries/useAppDataQueries.js';
+import { useSettingsStore } from '@/stores/useSettingsStore.js';
+import type { RawAppDataPayload } from '@/queries/useAppDataQueries.js';
 import { t } from '@/i18n/index.js';
-import { resolveSafeLoginRedirect } from '@/utils/login-path.js';
 import {
   DEFAULT_PANEL_BASE_PATH,
   getPanelBasePath,
@@ -17,6 +17,7 @@ import {
   normalizePanelBasePath,
   panelBasePathRef,
   readBootstrappedAppConfig,
+  resolveSafeLoginRedirect,
   setPanelBasePath,
 } from '@/utils/panel-path.js';
 
@@ -66,7 +67,6 @@ export const useSessionStore = defineStore('session', () => {
   const sessionState = ref<SessionState>('loading');
   const isLoggingOut = ref(false);
   const initialData = shallowRef<RawAppDataPayload | null>(null);
-  const subscriptionConfig = ref<Partial<AppSettingsConfig>>({});
   const defaultPublicConfig: PublicConfig = Object.freeze({
     enablePublicPage: true,
     isLoginPath: false,
@@ -108,7 +108,7 @@ export const useSessionStore = defineStore('session', () => {
   const hasLoadedPublicConfig = ref(false);
 
   const panelBasePath = computed(() => {
-    const configPath = subscriptionConfig.value?.panelBasePath;
+    const configPath = useSettingsStore().config?.panelBasePath;
     if (typeof configPath === 'string' && configPath.trim()) {
       return normalizePanelBasePath(configPath);
     }
@@ -171,7 +171,7 @@ export const useSessionStore = defineStore('session', () => {
       const payload = dataResult.data as RawAppDataPayload;
       initialData.value = payload;
       if (payload?.config) {
-        subscriptionConfig.value = payload.config;
+        useSettingsStore().setConfig(payload.config);
         const rawConfigPath = payload.config.panelBasePath;
         if (rawConfigPath !== undefined) {
           const resolvedBase = setPanelBasePath(rawConfigPath);
@@ -255,7 +255,7 @@ export const useSessionStore = defineStore('session', () => {
 
   const loginPath = computed(() => {
     if (publicConfig.value?.hasCustomPanelPath) {
-      const ownPath = subscriptionConfig.value?.panelBasePath;
+      const ownPath = useSettingsStore().config?.panelBasePath;
       if (typeof ownPath === 'string' && isCustomPanelBasePath(ownPath)) {
         return getPanelLoginPath(ownPath);
       }
@@ -289,7 +289,6 @@ export const useSessionStore = defineStore('session', () => {
     syncVerifiedCustomPanelPath();
     sessionState.value = 'loggedOut';
     initialData.value = null;
-    subscriptionConfig.value = {};
     useDataStore().clearCachedData();
     return true;
   }
@@ -328,7 +327,6 @@ export const useSessionStore = defineStore('session', () => {
       try {
         sessionState.value = 'loggedOut';
         initialData.value = null;
-        subscriptionConfig.value = {};
 
         const dataStore = useDataStore();
         dataStore.clearCachedData();
@@ -353,7 +351,6 @@ export const useSessionStore = defineStore('session', () => {
     initialData,
     publicConfig,
     verifiedPanelBasePath,
-    subscriptionConfig,
     applyPanelBasePath,
     checkSession,
     handleUnauthorized,

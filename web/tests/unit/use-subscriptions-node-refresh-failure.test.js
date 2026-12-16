@@ -18,9 +18,20 @@ const mocks = vi.hoisted(() => ({
   handleError: vi.fn(),
 }));
 
-vi.mock('pinia', () => ({
-  storeToRefs: () => ({
-    subscriptions: mocks.subscriptionsRef,
+vi.mock('pinia', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    storeToRefs: () => ({
+      subscriptions: mocks.subscriptionsRef,
+    }),
+  };
+});
+
+vi.mock('@/stores/useSettingsStore.js', () => ({
+  useSettingsStore: () => ({
+    config: {},
+    updateConfig: vi.fn(),
   }),
 }));
 

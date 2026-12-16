@@ -38,6 +38,7 @@ const isSortingSubs = useSortingMode();
 const showBatchTagModal = ref(false);
 const batchTagIds = ref<string[]>([]);
 const showTagManagementModal = ref(false);
+const activeStatusFilter = ref('');
 
 const {
   subscriptions,
@@ -51,6 +52,8 @@ const {
   searchQuery: subscriptionSearchQuery,
   subscriptionsCurrentPage,
   subscriptionsPerPage,
+  subscriptionsTotalPages,
+  paginatedSubscriptions,
   changeSubscriptionsPage,
   toggleSubscription,
   addSubscription,
@@ -67,7 +70,7 @@ const {
   isRefreshing,
   refreshError,
   lastRefreshAt,
-} = useSubscriptions();
+} = useSubscriptions({ statusFilter: activeStatusFilter });
 
 const {
   showModal: showSubModal,
@@ -206,7 +209,6 @@ const lazyModals = useLazyModals({
   batchTag: showBatchTagModal,
 });
 
-const activeStatusFilter = ref('');
 const STATUS_FILTER_LABEL_KEYS: Record<string, string> = {
   disabled: 'subscriptions.filterStatusDisabled',
   error: 'subscriptions.filterStatusError',
@@ -267,17 +269,19 @@ const visibleSubscriptions = computed(() =>
     <SubscriptionPanel
       :active-tag-filters="activeTagFilters"
       :current-page="subscriptionsCurrentPage"
-      :filtered-count="activeStatusFilter ? undefined : filteredSubscriptions.length"
+      :filtered-count="filteredSubscriptions.length"
       :is-refreshing="isRefreshing"
       :is-sorting="isSortingSubs"
       :items-per-page="subscriptionsPerPage"
       :last-refresh-at="lastRefreshAt"
+      :paginated-subscriptions="paginatedSubscriptions"
       :refresh-error="refreshError"
       :search-query="subscriptionSearchQuery"
       :status-filter="activeStatusFilter"
       :status-filter-label="statusFilterLabel"
       :subscriptions="visibleSubscriptions"
       :tags="subscriptionTags"
+      :total-pages="subscriptionsTotalPages"
       searchable
       @add="handleAddSubscription"
       @applyDetectedName="handleApplyDetectedName"

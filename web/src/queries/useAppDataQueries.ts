@@ -1,10 +1,5 @@
-import {
-  type QueryClient,
-  useMutation,
-  type UseMutationOptions,
-  useQuery,
-  type UseQueryOptions,
-} from '@tanstack/vue-query';
+import type { QueryClient } from '@tanstack/vue-query';
+import { isRecord } from '@/core/utils/guards.js';
 import type {
   AdvancedBaseConfig,
   CustomVisualRulesConfig,
@@ -19,7 +14,7 @@ import type {
 } from '@/core/types.js';
 import { api } from '@/lib/http.js';
 import { type ApiResult, fetchSettings } from '@/lib/api.js';
-import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
+import { QUERY_KEYS } from '@/lib/query-client.js';
 import { TIMING } from '@/constants/timing.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
@@ -132,35 +127,11 @@ export interface SaveSettingsResponse {
   data?: Partial<AppSettingsConfig>;
 }
 
-export interface UseAppDataQueryOptions extends Omit<
-  UseQueryOptions<AppDataSnapshot | null, Error, AppDataSnapshot | null, typeof QUERY_KEYS.appData>,
-  'queryKey' | 'queryFn'
-> {
-  queryClient?: QueryClient;
-}
-
-export interface SaveSettingsMutationVariables {
-  settings: Partial<AppSettingsConfig>;
-  preferencesOnly?: boolean;
-  currentConfig?: Partial<AppSettingsConfig>;
-}
-
-export interface UseSaveSettingsMutationOptions extends Omit<
-  UseMutationOptions<SaveSettingsResponse, Error, SaveSettingsMutationVariables>,
-  'mutationFn'
-> {
-  queryClient?: QueryClient;
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
 function normalizeAppDataSnapshot(
   rawData: RawAppDataPayload | null | undefined,
   fallbackConfig: Partial<AppSettingsConfig> | null = null,
 ): AppDataSnapshot | null {
-  if (!isPlainRecord(rawData)) return null;
+  if (!isRecord(rawData)) return null;
 
   const rawResources = Array.isArray(rawData.resources) ? rawData.resources : [];
   const rawProfiles = Array.isArray(rawData.profiles) ? rawData.profiles : [];
@@ -171,9 +142,9 @@ function normalizeAppDataSnapshot(
   }));
   const ruleTemplates = Array.isArray(rawData.ruleTemplates) ? rawData.ruleTemplates : [];
   const config = (
-    isPlainRecord(rawData.config)
+    isRecord(rawData.config)
       ? { ...DEFAULT_SETTINGS, ...rawData.config }
-      : isPlainRecord(fallbackConfig)
+      : isRecord(fallbackConfig)
         ? { ...DEFAULT_SETTINGS, ...fallbackConfig }
         : { ...DEFAULT_SETTINGS }
   ) as AppSettingsConfig;
@@ -193,7 +164,7 @@ async function fetchNormalizedAppData(): Promise<AppDataSnapshot | null> {
 
 async function fetchAppDataPayload(): Promise<RawAppDataPayload> {
   const data: unknown = await api.get(API_ENDPOINTS.DATA);
-  if (isPlainRecord(data) && data.authenticated === false) {
+  if (isRecord(data) && data.authenticated === false) {
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       window.dispatchEvent(new CustomEvent('mihub:unauthorized', { detail: { url: API_ENDPOINTS.DATA } }));
     }
@@ -203,10 +174,10 @@ async function fetchAppDataPayload(): Promise<RawAppDataPayload> {
     authError.status = 401;
     throw authError;
   }
-  if (isPlainRecord(data) && typeof data.error === 'string' && data.error) {
+  if (isRecord(data) && typeof data.error === 'string' && data.error) {
     throw new Error(data.error);
   }
-  return (isPlainRecord(data) ? data : {}) as RawAppDataPayload;
+  return (isRecord(data) ? data : {}) as RawAppDataPayload;
 }
 
 export function hydrateAppDataInQueryClient(
@@ -313,19 +284,17 @@ export async function saveSettingsWithQueryClient(
       payload,
       preferencesOnly ? { headers: { 'X-MiHub-Save-Scope': 'preferences' } } : {},
     );
-    const result = (isPlainRecord(rawResult) ? rawResult : {}) as SaveSettingsResponse;
+    const result = (isRecord(rawResult) ? rawResult : {}) as SaveSettingsResponse;
     if (!result.success) {
       throw new Error(result.message || 'Failed to save settings');
     }
     const mergedPatch: Partial<AppSettingsConfig> = {
       ...newSettings,
-      ...(isPlainRecord(result.data) ? (result.data as Partial<AppSettingsConfig>) : {}),
+      ...(isRecord(result.data) ? (result.data as Partial<AppSettingsConfig>) : {}),
       ...(typeof result.configVersion === 'number' ? { configVersion: result.configVersion } : {}),
     };
     const latestSettings = queryClient.getQueryData<Record<string, unknown>>(QUERY_KEYS.settings) ?? cachedSettings;
-    if (latestSettings) {
-      queryClient.setQueryData(QUERY_KEYS.settings, { ...latestSettings, ...mergedPatch });
-    }
+    queryClient.setQueryData(QUERY_KEYS.settings, { ...latestSettings, ...mergedPatch });
     const latestSnapshot = queryClient.getQueryData<AppDataSnapshot>(QUERY_KEYS.appData) ?? previousSnapshot;
     if (latestSnapshot) {
       queryClient.setQueryData(QUERY_KEYS.appData, {
@@ -346,12 +315,12 @@ export async function saveSettingsWithQueryClient(
         queryClient.setQueryData(QUERY_KEYS.appData, previousSnapshot);
       }
     }
-    const errRecord = isPlainRecord(error) ? error : null;
-    const errPayload = errRecord && isPlainRecord(errRecord.data) ? errRecord.data : null;
+    const errRecord = isRecord(error) ? error : null;
+    const errPayload = errRecord && isRecord(errRecord.data) ? errRecord.data : null;
     const isConflict =
       errRecord?.status === 409 || errPayload?.code === 'VERSION_CONFLICT' || errRecord?.code === 'VERSION_CONFLICT';
     if (isConflict) {
-      if (errPayload && isPlainRecord(errPayload.data)) {
+      if (errPayload && isRecord(errPayload.data)) {
         syncSettingsSnapshotToCache(queryClient, errPayload.data as Partial<AppSettingsConfig>);
       }
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.settings });
@@ -383,7 +352,7 @@ export async function fetchSettingsWithQueryClient(
     });
     return { success: true, data };
   } catch (error: unknown) {
-    if (isPlainRecord(error) && error.success === false && typeof error.error === 'string') {
+    if (isRecord(error) && error.success === false && typeof error.error === 'string') {
       return {
         success: false,
         error: error.error,
@@ -436,7 +405,7 @@ export async function fetchRuleTemplatesWithQueryClient(
     staleTime: force ? 0 : TIMING.CACHE_TTL_MS,
     queryFn: async (): Promise<RuleTemplateItem[]> => {
       const response: unknown = await api.get(API_ENDPOINTS.RULE_TEMPLATES);
-      const data = isPlainRecord(response) ? response.data : undefined;
+      const data = isRecord(response) ? response.data : undefined;
       return Array.isArray(data) ? (data as RuleTemplateItem[]) : [];
     },
   });
@@ -455,7 +424,7 @@ export async function saveRuleTemplatesWithQueryClient(
   templates: RuleTemplateItem[],
 ): Promise<RuleTemplateItem[]> {
   const rawResult: unknown = await api.post(API_ENDPOINTS.RULE_TEMPLATES, { templates });
-  const result = isPlainRecord(rawResult) ? rawResult : {};
+  const result = isRecord(rawResult) ? rawResult : {};
   if (!result.success) {
     throw new Error(typeof result.message === 'string' ? result.message : 'Failed to save rule templates');
   }
@@ -475,31 +444,4 @@ export function clearAppDataQueryCache(queryClient?: QueryClient | null): void {
   if (queryClient) {
     queryClient.clear();
   }
-}
-
-/**
- * 声明式 TanStack Vue Query Hooks（供视图或组件直接使用）
- */
-export function useAppDataQuery(options: UseAppDataQueryOptions = {}) {
-  const queryClient = options.queryClient || resolveComponentQueryClient();
-  return useQuery(
-    {
-      queryKey: QUERY_KEYS.appData,
-      queryFn: fetchNormalizedAppData,
-      ...options,
-    },
-    queryClient,
-  );
-}
-
-export function useSaveSettingsMutation(options: UseSaveSettingsMutationOptions = {}) {
-  const queryClient = options.queryClient || resolveComponentQueryClient();
-  return useMutation(
-    {
-      mutationFn: ({ settings, preferencesOnly = false, currentConfig = {} }: SaveSettingsMutationVariables) =>
-        saveSettingsWithQueryClient(queryClient, settings, { preferencesOnly, currentConfig }),
-      ...options,
-    },
-    queryClient,
-  );
 }

@@ -146,8 +146,6 @@ describe('MiHub i18n contract', () => {
       'resourceBatchRename.presets.',
       'subscriptions.ruleTag.',
       'operators.',
-      'settings.webdav',
-      'settings.r2',
     ];
     const srcCorpus = [];
     const collectSrc = (dir) => {

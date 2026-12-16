@@ -7,7 +7,6 @@ import type {
   ProfileConfig,
   ProfileExternalBackend,
   ProfileSelfHostedSource,
-  ProfileSelfHostedSourceMode,
   ProfileSubscriptionRef,
   SmartPreset,
   SubscriptionItem,
@@ -17,7 +16,11 @@ import { ArrowRight, Boxes, ChevronDown, CloudDownload, Folder, Layers, Loader2,
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
-import { countLocalMatchedInbounds, hasAdvancedSelfHostedFilters } from '@/core/domain/self-hosted-source.js';
+import {
+  countLocalMatchedInbounds,
+  hasAdvancedSelfHostedFilters,
+  normalizeSelfHostedMode,
+} from '@/core/domain/self-hosted-source.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
 import type { RecordConflictBannerModel } from '@/stores/useDataStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
@@ -142,13 +145,6 @@ function navigateFromModal(subPath: string, query?: Record<string, string>): voi
   if (router && typeof router.push === 'function') {
     void router.push(query ? { path, query } : { path });
   }
-}
-
-function normalizeSelfHostedMode(rawMode: unknown, rawEnabled?: unknown): ProfileSelfHostedSourceMode {
-  if (rawMode === 'selector' || rawMode === 'filter') return 'selector';
-  if (rawMode === 'manual') return 'manual';
-  if (rawMode === 'all') return 'all';
-  return rawEnabled === true ? 'all' : 'selector';
 }
 
 function createDefaultSelfHostedSource(): ProfileSelfHostedSource {
@@ -508,16 +504,11 @@ watch(
       profileCopy.subProfiles = Array.isArray(profileCopy.subProfiles) ? profileCopy.subProfiles : [];
       if (profileCopy.selfHostedSource && typeof profileCopy.selfHostedSource === 'object') {
         const rawSh = profileCopy.selfHostedSource as ProfileSelfHostedSource;
-        const normalizedRegions = Array.isArray(rawSh.regions)
-          ? rawSh.regions
-          : Array.isArray(rawSh.workerRegions)
-            ? rawSh.workerRegions
-            : [];
         profileCopy.selfHostedSource = {
           ...createDefaultSelfHostedSource(),
           ...rawSh,
           mode: normalizeSelfHostedMode(rawSh.mode, rawSh.enabled),
-          regions: normalizedRegions,
+          regions: Array.isArray(rawSh.regions) ? rawSh.regions : [],
           includeClientless: rawSh.includeClientless !== false,
         };
       } else {
@@ -717,15 +708,10 @@ function buildPreparedProfile(): EditableProfile {
     if (!sh.enabled) {
       profileToSave.selfHostedSource = { enabled: false, mode: normalizedMode };
     } else {
-      const normalizedRegions = Array.isArray(sh.regions)
-        ? sh.regions
-        : Array.isArray(sh.workerRegions)
-          ? sh.workerRegions
-          : [];
       profileToSave.selfHostedSource = {
         enabled: true,
         mode: normalizedMode,
-        regions: normalizedRegions,
+        regions: Array.isArray(sh.regions) ? sh.regions : [],
         workerTags: Array.isArray(sh.workerTags) ? sh.workerTags : [],
         workerIds: Array.isArray(sh.workerIds) ? sh.workerIds : [],
         protocols: Array.isArray(sh.protocols) ? sh.protocols : [],
@@ -979,7 +965,6 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
               </button>
               <div v-show="expandedResourceSections.selfHosted" class="border-t border-line p-3.5 bg-inset/15">
                 <SelfHostedSourceSelector
-                  :headless="true"
                   :inbounds="agentInbounds"
                   :model-value="localProfile.selfHostedSource"
                   :workers="agentWorkers"

@@ -13,7 +13,7 @@ import {
   useWebdavRunBackupMutation,
   useWebdavRunSqliteBackupMutation,
   useWebdavTestMutation,
-} from '@/queries/useWebdavBackupQueries.js';
+} from '@/queries/useRemoteBackupQueries.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import SecretInput from '@/components/settings/SecretInput.vue';
@@ -74,7 +74,8 @@ const validateTest = (): string | null => {
     :settings="settings"
     :validate-test="validateTest"
     cron-target="webdav"
-    i18n-prefix="webdav"
+    desc-key="settings.webdavDesc"
+    provider="WebDAV"
     @update-config="updateWebdav"
   >
     <template #credentials>
@@ -115,7 +116,7 @@ const validateTest = (): string | null => {
           @update:model-value="updateWebdav({ password: String($event ?? '') })"
         />
         <div>
-          <Label class="mb-1.5">{{ t('settings.webdavFilenameTemplate') }}</Label>
+          <Label class="mb-1.5">{{ t('settings.remoteBackup.filenameTemplate') }}</Label>
           <Input
             :model-value="webdavConfig.filenameTemplate"
             placeholder="mihub-backup-{datetime}.json"
@@ -123,7 +124,7 @@ const validateTest = (): string | null => {
           />
         </div>
         <div>
-          <Label class="mb-1.5">{{ t('settings.webdavRetentionCount') }}</Label>
+          <Label class="mb-1.5">{{ t('settings.remoteBackup.retentionCount') }}</Label>
           <Input
             :model-value="webdavConfig.retentionCount"
             max="100"

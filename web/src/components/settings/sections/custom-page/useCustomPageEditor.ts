@@ -1,8 +1,12 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { getActivePinia } from 'pinia';
 import type { CustomPageConfig, PortalCustomPageConfig } from '@/core/types.js';
+import { CUSTOM_PAGE_TEMPLATES } from '@/constants/custom-page-templates.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
+import { PORTAL_PAGE_TEMPLATES } from '@/constants/portal-page-templates.js';
+import { buildCustomPageAiPrompt } from '@/utils/custom-page-ai-prompt.js';
 import { parseCustomPageSource } from '@/utils/custom-page-source.js';
+import { buildPortalCustomPageAiPrompt } from '@/utils/portal-page-ai-prompt.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { pickLocalFile } from '@/utils/import-file.js';
 import { useI18n } from '@/i18n/index.js';
@@ -54,6 +58,94 @@ export interface CustomPageEditorProps {
   isActive: boolean;
   config: CustomPageEditorConfig;
 }
+
+export const PUBLIC_CUSTOM_PAGE_EDITOR_CONFIG: CustomPageEditorConfig = {
+  mode: 'public',
+  testIdPrefix: 'custom-page',
+  titleKey: 'settings.customPageTitle',
+  descKey: 'settings.customPageDesc',
+  enableLabelKey: 'settings.customPageEnable',
+  fullscreenTitleKey: 'settings.customPageFullscreenTitle',
+  templates: CUSTOM_PAGE_TEMPLATES,
+  showTemplateThumbnail: true,
+  placeholderChips: [
+    'profiles',
+    'announcements',
+    'hero',
+    'guestbook',
+    'theme_toggle',
+    'node_count',
+    'profile_count',
+    'version',
+  ],
+  placeholderDocGroups: [
+    {
+      titleKey: 'settings.customPageComponentPlaceholders',
+      items: [
+        { key: 'profiles', hintKey: 'settings.customPageProfilesHint' },
+        { key: 'announcements', hintKey: 'settings.customPageAnnouncementsHint' },
+        { key: 'hero', hintKey: 'settings.customPageHeroHint' },
+        { key: 'guestbook', hintKey: 'settings.customPageGuestbookHint' },
+      ],
+    },
+    {
+      titleKey: 'settings.customPageDataPlaceholders',
+      items: [
+        { key: 'version', hintKey: 'settings.customPageVersionHint' },
+        { key: 'node_count', hintKey: 'settings.customPageNodeCountHint' },
+        { key: 'profile_count', hintKey: 'settings.customPageProfileCountHint' },
+        { key: 'title', hintKey: 'settings.customPageTitleHint' },
+        { key: 'description', hintKey: 'settings.customPageDescriptionHint' },
+      ],
+    },
+  ],
+  buildAiPrompt: buildCustomPageAiPrompt,
+};
+
+export const PORTAL_CUSTOM_PAGE_EDITOR_CONFIG: CustomPageEditorConfig = {
+  mode: 'portal',
+  testIdPrefix: 'portal-custom-page',
+  titleKey: 'settings.portalCustomPageTitle',
+  descKey: 'settings.portalCustomPageDesc',
+  enableLabelKey: 'settings.portalCustomPageEnable',
+  fullscreenTitleKey: 'settings.portalCustomPageFullscreenTitle',
+  templates: PORTAL_PAGE_TEMPLATES,
+  showTemplateThumbnail: false,
+  placeholderChips: [
+    'overview',
+    'quick_import',
+    'multi_socks',
+    'theme_toggle',
+    'title',
+    'sub_name',
+    'remaining_traffic',
+    'expire_time',
+    'node_count',
+    'version',
+  ],
+  placeholderDocGroups: [
+    {
+      titleKey: 'settings.customPageComponentPlaceholders',
+      items: [
+        { key: 'overview', hintKey: 'settings.portalCustomPageOverviewHint' },
+        { key: 'quick_import', hintKey: 'settings.portalCustomPageQuickImportHint' },
+        { key: 'multi_socks', hintKey: 'settings.portalCustomPageMultiSocksHint' },
+        { key: 'theme_toggle', hintKey: 'settings.portalCustomPageThemeToggleHint' },
+      ],
+    },
+    {
+      titleKey: 'settings.customPageDataPlaceholders',
+      items: [
+        { key: 'title', hintKey: 'settings.portalCustomPageTitleHint' },
+        { key: 'sub_name', hintKey: 'settings.portalCustomPageSubNameHint' },
+        { key: 'remaining_traffic', hintKey: 'settings.portalCustomPageTrafficHint' },
+        { key: 'expire_time', hintKey: 'settings.portalCustomPageExpireHint' },
+        { key: 'node_count', hintKey: 'settings.portalCustomPageNodeCountHint' },
+      ],
+    },
+  ],
+  buildAiPrompt: buildPortalCustomPageAiPrompt,
+};
 
 export const LAYOUT_SWITCH_ROWS = [
   {

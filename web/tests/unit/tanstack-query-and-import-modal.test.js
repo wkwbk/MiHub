@@ -7,7 +7,11 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from '@/i18n/index.js';
 import { createAppQueryClient, QUERY_KEYS } from '@/lib/query-client.js';
-import { syncAppDataSnapshotToCache, useAppDataQuery, useSaveSettingsMutation } from '@/queries/useAppDataQueries.js';
+import {
+  fetchAppDataWithQueryClient,
+  saveSettingsWithQueryClient,
+  syncAppDataSnapshotToCache,
+} from '@/queries/useAppDataQueries.js';
 import ImportModal from '@/components/modals/ImportModal.vue';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 
@@ -61,7 +65,7 @@ describe('Stage 5: TanStack Query Integration, Store Naming & Unified ImportModa
     }
   });
 
-  it('mounts VueQueryPlugin and handles caching, optimistic updates, and rollbacks via useAppDataQueries', async () => {
+  it('handles caching, optimistic updates, and rollbacks via useAppDataQueries', async () => {
     const queryClient = createAppQueryClient();
     const pinia = createPinia();
     setActivePinia(pinia);
@@ -73,40 +77,16 @@ describe('Stage 5: TanStack Query Integration, Store Naming & Unified ImportModa
       config: { siteName: 'Before', profileToken: 'sub' },
     });
 
-    let appDataQuery;
-    let saveSettingsMutation;
-
-    const Harness = defineComponent({
-      setup() {
-        appDataQuery = useAppDataQuery();
-        saveSettingsMutation = useSaveSettingsMutation();
-        return () => h('div', appDataQuery.data.value?.resources?.[0]?.name || 'loading');
-      },
-    });
-
-    mount(Harness, {
-      global: {
-        plugins: [pinia, [VueQueryPlugin, { queryClient }]],
-      },
-    });
-
-    await flushPromises();
+    const first = await fetchAppDataWithQueryClient(queryClient);
     expect(apiGetMock).toHaveBeenCalledTimes(1);
-    expect(appDataQuery.data.value?.resources?.[0]?.name).toBe('Airport 1');
+    expect(first.fromCache).toBe(false);
+    expect(first.data?.resources?.[0]?.name).toBe('Airport 1');
 
-    // Second query observer reuses cached QueryClient data with 0 extra HTTP requests
-    const SecondConsumer = defineComponent({
-      setup() {
-        const q = useAppDataQuery();
-        return () => h('div', q.data.value?.resources?.[0]?.name || '');
-      },
-    });
-    const secondWrapper = mount(SecondConsumer, {
-      global: { plugins: [pinia, [VueQueryPlugin, { queryClient }]] },
-    });
-    await flushPromises();
+    // Second fetch within staleTime reuses cached QueryClient data with 0 extra HTTP requests
+    const second = await fetchAppDataWithQueryClient(queryClient);
     expect(apiGetMock).toHaveBeenCalledTimes(1);
-    expect(secondWrapper.text()).toBe('Airport 1');
+    expect(second.fromCache).toBe(true);
+    expect(second.data?.resources?.[0]?.name).toBe('Airport 1');
 
     // Fine-grained resource updates synchronize into QueryClient and sessionStorage snapshot cache
     syncAppDataSnapshotToCache(queryClient, {
@@ -117,8 +97,7 @@ describe('Stage 5: TanStack Query Integration, Store Naming & Unified ImportModa
 
     // Settings save passes preferences header and rolls back on failure via PATCH /api/settings
     apiPatchMock.mockResolvedValueOnce({ success: true });
-    await saveSettingsMutation.mutateAsync({
-      settings: { siteName: 'After' },
+    await saveSettingsWithQueryClient(queryClient, { siteName: 'After' }, {
       preferencesOnly: true,
       currentConfig: syncedSnapshot.config,
     });
@@ -133,8 +112,7 @@ describe('Stage 5: TanStack Query Integration, Store Naming & Unified ImportModa
 
     apiPatchMock.mockRejectedValueOnce(new MockAPIError('Failed settings', 500));
     await expect(
-      saveSettingsMutation.mutateAsync({
-        settings: { siteName: 'Broken' },
+      saveSettingsWithQueryClient(queryClient, { siteName: 'Broken' }, {
         currentConfig: updatedCache.config,
       }),
     ).rejects.toThrow('Failed settings');

@@ -9,7 +9,7 @@ import {
   readSessionPreference,
   removeSessionPreference,
   writeSessionPreference,
-} from '@/utils/session-preference.js';
+} from '@/utils/local-preference.js';
 
 function createSessionStorageStub(initial = {}) {
   const store = new Map(Object.entries(initial));

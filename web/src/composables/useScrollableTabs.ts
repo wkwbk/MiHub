@@ -1,82 +1,70 @@
-import { nextTick, onMounted, onUnmounted, ref, type Ref, watch } from 'vue';
+import { nextTick, onMounted, ref, watch, type Ref } from 'vue';
+import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 
 export function useScrollableTabs(activeTab: Ref<string>) {
   const wrapperRef = ref<HTMLElement | null>(null);
-  const canScrollLeft = ref(false);
-  const canScrollRight = ref(false);
+  const { scrollRef, canScrollLeft, canScrollRight, scrollFadeClass, updateScrollFade } = useHorizontalScrollFade({
+    threshold: 4,
+  });
 
-  let resizeObserver: ResizeObserver | null = null;
-  let observedScrollEl: HTMLElement | null = null;
-
-  function getScrollEl(): HTMLElement | null {
-    return wrapperRef.value?.querySelector<HTMLElement>('[data-slot="tabs-list"]') || null;
-  }
-
-  function updateScrollHints() {
-    const el = getScrollEl();
-    if (!el) {
-      canScrollLeft.value = false;
-      canScrollRight.value = false;
-      return;
+  function syncScrollEl(): HTMLElement | null {
+    const el =
+      wrapperRef.value?.querySelector<HTMLElement>('[data-slot="tabs-list"]') ??
+      wrapperRef.value?.querySelector<HTMLElement>('[role="tablist"]') ??
+      null;
+    if (scrollRef.value !== el) {
+      scrollRef.value = el;
     }
-    const maxScroll = el.scrollWidth - el.clientWidth;
-    canScrollLeft.value = maxScroll > 2 && el.scrollLeft > 4;
-    canScrollRight.value = maxScroll > 2 && el.scrollLeft < maxScroll - 4;
+    return el;
   }
 
-  function centerActiveTab(smooth = true) {
-    const el = getScrollEl();
-    if (!el) return;
-    const activeEl = el.querySelector<HTMLElement>('[data-state="active"]');
-    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
-      activeEl.scrollIntoView({
-        behavior: smooth ? 'smooth' : 'auto',
-        inline: 'center',
-        block: 'nearest',
-      });
+  function centerActiveTab(behavior: ScrollBehavior = 'smooth'): void {
+    const el = syncScrollEl();
+    if (!el || el.scrollWidth <= el.clientWidth + 4) return;
+    const activeEl = el.querySelector<HTMLElement>('[aria-selected="true"], [data-state="active"]');
+    if (!activeEl) return;
+
+    const elRect = el.getBoundingClientRect();
+    const tabRect = activeEl.getBoundingClientRect();
+    const currentCenterOffset = tabRect.left - elRect.left + tabRect.width / 2;
+    const targetScrollLeft = el.scrollLeft + (currentCenterOffset - el.clientWidth / 2);
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const clamped = Math.max(0, Math.min(maxScroll, targetScrollLeft));
+    if (typeof el.scrollTo === 'function') {
+      el.scrollTo({ left: clamped, behavior });
+    } else {
+      el.scrollLeft = clamped;
     }
-    updateScrollHints();
+    updateScrollFade();
   }
+
+  onMounted(() => {
+    void nextTick(() => {
+      syncScrollEl();
+      centerActiveTab('auto');
+      updateScrollFade();
+    });
+  });
+
+  watch(wrapperRef, () => {
+    void nextTick(() => {
+      syncScrollEl();
+      updateScrollFade();
+    });
+  });
 
   watch(activeTab, () => {
     void nextTick(() => {
-      centerActiveTab(true);
+      centerActiveTab('smooth');
     });
-  });
-
-  onMounted(() => {
-    const el = getScrollEl();
-    observedScrollEl = el;
-    el?.addEventListener('scroll', updateScrollHints, { passive: true });
-    if (typeof window !== 'undefined') {
-      window.addEventListener('resize', updateScrollHints);
-    }
-    if (el && typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => {
-        updateScrollHints();
-      });
-      resizeObserver.observe(el);
-    }
-    void nextTick(() => {
-      centerActiveTab(false);
-    });
-  });
-
-  onUnmounted(() => {
-    observedScrollEl?.removeEventListener('scroll', updateScrollHints);
-    observedScrollEl = null;
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('resize', updateScrollHints);
-    }
-    resizeObserver?.disconnect();
-    resizeObserver = null;
   });
 
   return {
     wrapperRef,
     canScrollLeft,
     canScrollRight,
-    updateScrollHints,
+    scrollFadeClass,
+    updateScrollHints: updateScrollFade,
     centerActiveTab,
   };
 }

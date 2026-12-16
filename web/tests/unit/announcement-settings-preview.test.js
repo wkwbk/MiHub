@@ -27,7 +27,7 @@ describe('AnnouncementSettings 实时预览', () => {
         stubs: {
           Select: true,
           Switch: true,
-          SectionHeader: true,
+          SettingCard: { template: '<section><slot /></section>' },
         },
         plugins: [i18n],
       },
@@ -59,7 +59,7 @@ describe('AnnouncementSettings 实时预览', () => {
         stubs: {
           Select: true,
           Switch: true,
-          SectionHeader: true,
+          SettingCard: { template: '<section><slot /></section>' },
         },
         plugins: [i18n],
       },

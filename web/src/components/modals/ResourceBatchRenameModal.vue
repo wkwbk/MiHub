@@ -99,30 +99,36 @@ function handleConfirm(plan: unknown): void {
 <template>
   <BaseBatchRenameModal
     :build-plan="buildPlan"
-    :close-label="t('actions.close')"
+    :copy="{
+      title: modalTitle,
+      subtitle: t('resourceBatchRename.subtitle'),
+      closeLabel: t('actions.close'),
+      presetI18nPrefix: 'resourceBatchRename.presets',
+      linesHint: t('resourceBatchRename.linesHint'),
+      lineCountMismatchText: (m) => t('resourceBatchRename.lineCountMismatch', m),
+      previewTitle: (c) => t('resourceBatchRename.previewTitle', c),
+      noChangesPreviewText: t('resourceBatchRename.noChangesPreview'),
+    }"
     :filtered-count="filteredItems.length"
     :get-line-names="getLineNames"
     :has-active-filters="hasActiveFilters"
     :initial-scope="initialScope"
-    :line-count-mismatch-text="(m) => t('resourceBatchRename.lineCountMismatch', m)"
-    :lines-hint="t('resourceBatchRename.linesHint')"
-    :no-changes-preview-text="t('resourceBatchRename.noChangesPreview')"
-    :preview-title="(c) => t('resourceBatchRename.previewTitle', c)"
+    :options="{
+      dialogSize: '2xl',
+      syncLinesMode: 'when-in-lines',
+      skipEmptyLinesCopy: true,
+      trimLinesForNames: true,
+    }"
     :selected-count="selectedCount"
     :show="show"
-    :subtitle="t('resourceBatchRename.subtitle')"
-    :template-presets="RESOURCE_RENAME_TEMPLATE_PRESETS"
-    :template-vars="RESOURCE_RENAME_TEMPLATE_VARS"
+    :template-config="{
+      defaultTemplate: '{name}-{index:2}',
+      vars: RESOURCE_RENAME_TEMPLATE_VARS,
+      presets: RESOURCE_RENAME_TEMPLATE_PRESETS,
+      inlineIndexStart: true,
+    }"
     :test-ids="testIds"
-    :title="modalTitle"
     :total-count="items.length"
-    default-template="{name}-{index:2}"
-    dialog-size="2xl"
-    inline-index-start
-    preset-i18n-prefix="resourceBatchRename.presets"
-    skip-empty-lines-copy
-    sync-lines-mode="when-in-lines"
-    trim-lines-for-names
     @confirm="handleConfirm"
     @update:show="emit('update:show', $event)"
   />

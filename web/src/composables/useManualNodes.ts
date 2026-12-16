@@ -6,9 +6,10 @@ import {
   type RecordPatchOptions,
   useDataStore,
 } from '@/stores/useDataStore.js';
+import { isRecord } from '@/core/utils/guards.js';
 import { useAgentStore } from '@/stores/useAgentStore.js';
-import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
+import { useResourceTags, type TagBatchMode, type TagBatchUpdatePayload } from '@/composables/useResourceTags.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import type { NodeNetworkRuntime, NodeProbeRuntime } from '@/core/types.js';
 import { cleanNodeUrl } from '@/core/node/node-cleaner.js';
@@ -36,18 +37,7 @@ import {
 import { useListPagination } from '@/composables/useListPagination.js';
 import { buildDedupPlan as buildDedupPlanCore, type DedupPlan } from '@/composables/manual-nodes/dedup.js';
 import { buildAutoSortedSubscriptions, sortNodesByLatencyList } from '@/composables/manual-nodes/sorting.js';
-import {
-  applyItemTags,
-  collectTags,
-  computeBatchUpdatedTags,
-  getItemTags,
-  normalizeActiveTagFilters,
-  normalizeTagList,
-  normalizeTagName,
-  removeTagFromList,
-  renameTagInList,
-  toggleTagFilterValue,
-} from '@/utils/tags.js';
+import { applyItemTags, getItemTags, normalizeTagList } from '@/utils/tags.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import { t } from '@/i18n/index.js';
@@ -102,15 +92,7 @@ export interface PingResult {
   testedAt?: string;
 }
 
-export type TagBatchMode = 'append' | 'add' | 'replace' | 'remove' | 'clear';
-
-export type TagBatchUpdatePayload =
-  | string
-  | string[]
-  | {
-      mode?: TagBatchMode;
-      tags?: string | string[];
-    };
+export type { TagBatchMode, TagBatchUpdatePayload };
 
 function normalizeTcpingToRuntime(entry: TcpingEntry | undefined, fallbackTestedAt?: string): NodeProbeRuntime {
   if (!entry) {
@@ -138,7 +120,6 @@ export function useManualNodes() {
   const { showToast } = useToastStore();
   const dataStore = useDataStore();
   const agentStore = useAgentStore();
-  const settingsStore = useSettingsStore();
   const { subscriptions: allSubscriptions } = storeToRefs(dataStore);
   const { availableProbeCores, isLoadingProbeCores } = storeToRefs(agentStore);
 
@@ -147,7 +128,21 @@ export function useManualNodes() {
   });
 
   const searchTerm = ref('');
-  const activeTagFilters = ref<string[]>([]);
+  const {
+    activeTagFilters,
+    tags: manualNodeTags,
+    setTagFilters,
+    toggleTagFilter,
+    renameTag,
+    deleteTag,
+    reorderTags,
+    batchUpdateTags,
+  } = useResourceTags({
+    items: manualNodes,
+    tagOrderKey: 'manualNodeTagOrder',
+    batchUpdateTagsRecord: (updates) => dataStore.batchUpdateNodeTagsRecord(updates),
+    batchTagsUpdatedKey: 'manualNodes.batchTagsUpdated',
+  });
   const attrFilters = ref<Required<NodeAttributeFilters>>({ protocol: '', country: '', network: '' });
 
   // --- 节点网络与测速状态（由 SQLite 持久化字段 node.network / node.probe 直接派生） ---
@@ -183,9 +178,7 @@ export function useManualNodes() {
     readPreference<AgentProbeSettings>(
       AGENT_PROBE_SETTINGS_PREF_KEY,
       (val) =>
-        val && typeof val === 'object' && !Array.isArray(val)
-          ? normalizeAgentProbeSettings(val as Partial<AgentProbeSettings>)
-          : undefined,
+        isRecord(val) ? normalizeAgentProbeSettings(val as Partial<AgentProbeSettings>) : undefined,
       { ...DEFAULT_AGENT_PROBE_SETTINGS },
     ),
   );
@@ -247,50 +240,6 @@ export function useManualNodes() {
 
   const enabledManualNodes = computed(() => manualNodes.value.filter((n) => n.enabled));
 
-  function setTagFilters(filters: unknown): void {
-    activeTagFilters.value = normalizeActiveTagFilters(filters);
-  }
-
-  function toggleTagFilter(tag: string | null | undefined): void {
-    activeTagFilters.value = toggleTagFilterValue(activeTagFilters.value, tag);
-  }
-
-  async function batchUpdateTags(
-    nodeIds: string[],
-    payload: TagBatchUpdatePayload,
-  ): Promise<MutationResult<StoreResourceItem[]>> {
-    if (!nodeIds || nodeIds.length === 0) {
-      return { ok: true, data: [] };
-    }
-
-    let mode: TagBatchMode = 'replace';
-    let inputTags: unknown = payload;
-    if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
-      mode = payload.mode || 'append';
-      inputTags = payload.tags;
-    }
-
-    const idsSet = new Set(nodeIds);
-    const matchedNodes = manualNodes.value.filter((n) => idsSet.has(n.id));
-    const updates = matchedNodes
-      .map((n) => {
-        const { nextTags, changed } = computeBatchUpdatedTags(getItemTags(n), inputTags, mode);
-        if (!changed) return null;
-        return { id: n.id, tags: nextTags };
-      })
-      .filter((item): item is { id: string; tags: string[] } => item !== null);
-
-    if (updates.length === 0) {
-      return { ok: true, data: [] };
-    }
-
-    const res = await dataStore.batchUpdateNodeTagsRecord(updates);
-    if (res.ok) {
-      showToast(t('manualNodes.batchTagsUpdated', { count: updates.length }), 'success');
-    }
-    return res;
-  }
-
   async function batchDeleteNodes(nodeIds: string[]) {
     if (!nodeIds || nodeIds.length === 0) {
       return { ok: true, data: { deletedIds: [], updatedProfiles: [] } };
@@ -351,17 +300,7 @@ export function useManualNodes() {
       },
       updatedNode.tags,
     );
-    const {
-      id: _id,
-      sortIndex: _sortIndex,
-      configVersion: _configVersion,
-      createdAt: _createdAt,
-      updatedAt: _updatedAt,
-      probe: _probe,
-      network: _network,
-      ...patchFields
-    } = normalizedNode as StoreResourceItem;
-    return await dataStore.updateNodeRecord(normalizedNode.id, patchFields, options);
+    return await dataStore.updateNodeRecord(normalizedNode.id, normalizedNode, options);
   }
 
   async function deleteNode(nodeId: string) {
@@ -483,110 +422,6 @@ export function useManualNodes() {
       orderedManualNodes.map((n) => n.id),
       mergedList,
     );
-  }
-
-  const getStoredTagOrder = (): string[] => {
-    const tagOrder = settingsStore.config.manualNodeTagOrder;
-    return Array.isArray(tagOrder) ? tagOrder : [];
-  };
-
-  const manualNodeTags = computed<string[]>(() => {
-    return collectTags(manualNodes.value, getStoredTagOrder());
-  });
-
-  async function renameTag(oldName: string, newName: string): Promise<boolean> {
-    const normalizedOldName = normalizeTagName(oldName);
-    const normalizedNewName = normalizeTagName(newName);
-    if (!normalizedOldName || !normalizedNewName || normalizedOldName === normalizedNewName) {
-      return false;
-    }
-
-    const updates: Array<{ id: string; tags: string[] }> = [];
-    manualNodes.value.forEach((node) => {
-      const { nextTags, changed: itemChanged } = renameTagInList(
-        getItemTags(node),
-        normalizedOldName,
-        normalizedNewName,
-      );
-      if (itemChanged) {
-        updates.push({ id: node.id, tags: nextTags });
-      }
-    });
-
-    if (updates.length > 0) {
-      const res = await dataStore.batchUpdateNodeTagsRecord(updates);
-      if (!res.ok) return false;
-    }
-
-    const customOrder = getStoredTagOrder();
-    if (customOrder.includes(normalizedOldName)) {
-      const nextOrder = normalizeTagList(
-        customOrder.map((tag) => (tag === normalizedOldName ? normalizedNewName : tag)),
-      );
-      settingsStore.updateConfig({
-        manualNodeTagOrder: nextOrder,
-      });
-      if (typeof dataStore.saveSettings === 'function') {
-        dataStore
-          .saveSettings({ manualNodeTagOrder: nextOrder }, { silent: true, preferencesOnly: true })
-          .catch(() => {});
-      }
-    }
-
-    if (activeTagFilters.value.includes(normalizedOldName)) {
-      activeTagFilters.value = normalizeTagList(
-        activeTagFilters.value.map((tag) => (tag === normalizedOldName ? normalizedNewName : tag)),
-      );
-    }
-    return true;
-  }
-
-  async function deleteTag(tagName: string): Promise<boolean> {
-    const normalizedTagName = normalizeTagName(tagName);
-    if (!normalizedTagName) return false;
-
-    const updates: Array<{ id: string; tags: string[] }> = [];
-    manualNodes.value.forEach((node) => {
-      const { nextTags, changed: itemChanged } = removeTagFromList(getItemTags(node), normalizedTagName);
-      if (itemChanged) {
-        updates.push({ id: node.id, tags: nextTags });
-      }
-    });
-
-    if (updates.length > 0) {
-      const res = await dataStore.batchUpdateNodeTagsRecord(updates);
-      if (!res.ok) return false;
-    }
-
-    const customOrder = getStoredTagOrder();
-    const nextOrder = customOrder.filter((tag) => tag !== normalizedTagName);
-    if (nextOrder.length !== customOrder.length) {
-      settingsStore.updateConfig({
-        manualNodeTagOrder: nextOrder,
-      });
-      if (typeof dataStore.saveSettings === 'function') {
-        dataStore
-          .saveSettings({ manualNodeTagOrder: nextOrder }, { silent: true, preferencesOnly: true })
-          .catch(() => {});
-      }
-    }
-
-    if (activeTagFilters.value.includes(normalizedTagName)) {
-      activeTagFilters.value = activeTagFilters.value.filter((tag) => tag !== normalizedTagName);
-    }
-    return true;
-  }
-
-  function reorderTags(newOrder: string[]): void {
-    const normalizedOrder = normalizeTagList(newOrder);
-    settingsStore.updateConfig({
-      manualNodeTagOrder: normalizedOrder,
-    });
-    if (typeof dataStore.saveSettings === 'function') {
-      dataStore
-        .saveSettings({ manualNodeTagOrder: normalizedOrder }, { silent: true, preferencesOnly: true })
-        .catch(() => {});
-    }
   }
 
   function setPingMode(mode: string): void {

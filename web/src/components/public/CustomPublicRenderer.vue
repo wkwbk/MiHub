@@ -11,7 +11,7 @@ import {
   sanitizeCustomPageHtml,
 } from '@/utils/custom-page-source.js';
 import { useI18n } from '@/i18n/index.js';
-import { APP_VERSION } from '@/config/version.js';
+import { APP_VERSION } from '@/stores/useVersionStore.js';
 
 const route = useRoute();
 const themeStore = useThemeStore();

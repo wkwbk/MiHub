@@ -1,17 +1,16 @@
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, defineAsyncComponent, inject, nextTick, onMounted, onUnmounted, provide, reactive, ref, toRefs } from 'vue';
 import type { ManualNodeItem } from '@/core/types.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import BulkOperations from '@/components/nodes/ManualNodePanel/BulkOperations.vue';
+import BulkOperationsBar from '@/components/shared/BulkOperationsBar.vue';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
 import NodeTable from '@/components/nodes/ManualNodePanel/NodeTable.vue';
+import { MANUAL_NODE_PANEL_CTX, type ManualNodePanelContext } from '@/components/nodes/ManualNodePanel/context.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
+import { useSelectionMode } from '@/composables/useSelectionMode.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
-import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
-import { useManualNodeSearchPagination } from '@/composables/manual-nodes/useManualNodeSearchPagination.js';
-import { collectNodeAttributeOptions, type NodeInspectMap } from '@/composables/manual-nodes/filters.js';
+import { collectNodeAttributeOptions, filterManualNodes } from '@/composables/manual-nodes/filters.js';
 import type { NodeExportScope } from '@/composables/manual-nodes/export.js';
-import type { AgentProbeMode, AgentProbeSettings, PingResult } from '@/composables/useManualNodes.js';
 import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
 
 const loadNodeDetailModal = () => import('@/components/modals/NodeDetailModal.vue');
@@ -26,193 +25,68 @@ const ManualNodeBatchRenameModal = defineAsyncComponent(loadManualNodeBatchRenam
 const ManualNodePingModal = defineAsyncComponent(loadManualNodePingModal);
 const CoreManagerModal = defineAsyncComponent(loadCoreManagerModal);
 
-interface NodeAttrFilters {
-  protocol: string;
-  country: string;
-  network: string;
-}
+const viewCtx = inject(MANUAL_NODE_PANEL_CTX)!;
 
-const props = withDefaults(
-  defineProps<{
-    manualNodes?: ManualNodeItem[];
-    paginatedManualNodes?: ManualNodeItem[];
-    currentPage?: number;
-    totalPages?: number;
-    isSorting?: boolean;
-    searchTerm?: string;
-    tags?: string[];
-    activeTagFilters?: string[];
-    itemsPerPage?: number;
-    pingResults?: Record<string, PingResult>;
-    pingingNodes?: Set<string>;
-    isPingingAll?: boolean;
-    nodeInspectMap?: NodeInspectMap;
-    isInspectingNodes?: boolean;
-    isRefreshingData?: boolean;
-    pingMode?: string;
-    agentProbeMode?: AgentProbeMode;
-    agentProbeSettings?: Partial<AgentProbeSettings>;
-    availableProbeCores?: string[] | null;
-    attrFilters?: NodeAttrFilters;
-  }>(),
-  {
-    manualNodes: () => [],
-    paginatedManualNodes: undefined,
-    currentPage: undefined,
-    totalPages: undefined,
-    isSorting: false,
-    searchTerm: '',
-    tags: () => [],
-    activeTagFilters: () => [],
-    itemsPerPage: DEFAULT_LIST_PAGE_SIZE,
-    pingResults: () => ({}),
-    pingingNodes: () => new Set<string>(),
-    isPingingAll: false,
-    nodeInspectMap: () => ({}),
-    isInspectingNodes: false,
-    isRefreshingData: false,
-    pingMode: 'local',
-    agentProbeMode: 'geo',
-    agentProbeSettings: undefined,
-    availableProbeCores: null,
-    attrFilters: () => ({ protocol: '', country: '', network: '' }),
-  },
+const attributeOptions = computed(() => collectNodeAttributeOptions(viewCtx.manualNodes, viewCtx.nodeInspectMap));
+const filteredNodes = computed(() =>
+  filterManualNodes(
+    viewCtx.manualNodes,
+    viewCtx.searchTerm || '',
+    viewCtx.activeTagFilters || [],
+    viewCtx.attrFilters || null,
+    viewCtx.nodeInspectMap || null,
+  ),
 );
-
-const emit = defineEmits<{
-  add: [];
-  delete: [id: string];
-  edit: [id: string];
-  changePage: [page: number];
-  'update:searchTerm': [value: string];
-  toggleSort: [];
-  autoSort: [];
-  deduplicate: [];
-  import: [];
-  deleteAll: [];
-  reorder: [nodes: ManualNodeItem[]];
-  'update:itemsPerPage': [itemsPerPage: number];
-  'set-tag-filters': [filters: string[]];
-  'toggle-tag-filter': [tag: string];
-  'toggle-protocol-filter': [protocol: string];
-  'toggle-country-filter': [country: string];
-  'toggle-network-filter': [network: string];
-  'clear-attr-filters': [];
-  'open-batch-tag-modal': [ids: string[]];
-  'batch-delete-nodes': [ids: string[]];
-  'batch-rename-nodes': [updates: NodeRenameUpdate[]];
-  ping: [id: string];
-  'ping-all': [targetIds?: string[] | null];
-  'inspect-all': [];
-  'update:pingMode': [mode: string];
-  'update:agentProbeMode': [mode: AgentProbeMode];
-  'update:agentProbeSettings': [patch: Partial<AgentProbeSettings>];
-  'refresh-probe-cores': [];
-  'sort-by-latency': [];
-  'manage-tags': [];
-  refresh: [];
-}>();
-
-const isSelectionMode = ref(false);
-const selectedNodeIds = ref(new Set<string>());
-
-const attributeOptions = computed(() => collectNodeAttributeOptions(props.manualNodes, props.nodeInspectMap));
+const paginatedNodes = computed(() => viewCtx.paginatedManualNodes ?? filteredNodes.value);
 
 const {
-  localSearchTerm,
-  filteredNodes,
-  paginatedNodes,
-  currentSearchPage,
-  totalSearchPages,
-  useLocalPagination,
-  handlePageChange,
-} = useManualNodeSearchPagination({
-  manualNodes: computed(() => props.manualNodes),
-  paginatedManualNodes: computed(() => props.paginatedManualNodes || []),
-  initialSearchTerm: computed(() => props.searchTerm || ''),
-  activeTagFilters: computed(() => props.activeTagFilters),
-  attrFilters: computed(() => props.attrFilters),
-  nodeInspectMap: computed(() => props.nodeInspectMap),
-  itemsPerPage: computed(() => props.itemsPerPage),
-  onBasePageChange: (page: number) => emit('changePage', page),
-  onSearchTermChange: (value: string) => emit('update:searchTerm', value),
-});
-
-const toggleSelectionMode = () => {
-  isSelectionMode.value = !isSelectionMode.value;
-  selectedNodeIds.value.clear();
-};
-
-const toggleNodeSelection = (nodeId: string) => {
-  if (selectedNodeIds.value.has(nodeId)) {
-    selectedNodeIds.value.delete(nodeId);
-  } else {
-    selectedNodeIds.value.add(nodeId);
-  }
-};
-
-const isAllSelected = computed(() => {
-  if (paginatedNodes.value.length === 0) return false;
-  return paginatedNodes.value.every((node: ManualNodeItem) => selectedNodeIds.value.has(node.id));
-});
-
-const selectedCount = computed(() => selectedNodeIds.value.size);
-
-const toggleSelectAll = () => {
-  if (isAllSelected.value) {
-    paginatedNodes.value.forEach((node: ManualNodeItem) => selectedNodeIds.value.delete(node.id));
-  } else {
-    paginatedNodes.value.forEach((node: ManualNodeItem) => selectedNodeIds.value.add(node.id));
-  }
-};
+  isSelectionMode,
+  selectedIds: selectedNodeIds,
+  selectedCount,
+  isAllSelected,
+  toggleSelectionMode,
+  clearSelection,
+  toggleSelection: toggleNodeSelection,
+  toggleSelectAll,
+} = useSelectionMode(paginatedNodes);
 
 const handleBatchTag = () => {
   if (selectedNodeIds.value.size === 0) return;
-  emit('open-batch-tag-modal', Array.from(selectedNodeIds.value));
+  viewCtx.openBatchTagModal(Array.from(selectedNodeIds.value));
 };
 
 const handleBatchDelete = () => {
   if (selectedNodeIds.value.size === 0) return;
-  emit('batch-delete-nodes', Array.from(selectedNodeIds.value));
-  selectedNodeIds.value.clear();
-  isSelectionMode.value = false;
+  viewCtx.batchDeleteNodes(Array.from(selectedNodeIds.value));
+  clearSelection();
 };
 
 const draggableManualNodes = computed({
-  get: () => (props.isSorting ? [...filteredNodes.value] : [...props.manualNodes]),
-  set: (val: ManualNodeItem[]) => emit('reorder', val),
+  get: () => (viewCtx.isSorting ? [...filteredNodes.value] : [...viewCtx.manualNodes]),
+  set: (val: ManualNodeItem[]) => viewCtx.reorder(val),
 });
 
-const handleDelete = (id: string) => emit('delete', id);
-const handleEdit = (id: string) => emit('edit', id);
 const detailNode = ref<ManualNodeItem | null>(null);
 const showDetailModal = ref(false);
 const handleDetail = (node: ManualNodeItem) => {
   detailNode.value = node;
   showDetailModal.value = true;
 };
-const handleAdd = () => emit('add');
-const handleChangePage = (page: number) => handlePageChange(page);
-const handleSearchTermUpdate = (value: string) => {
-  localSearchTerm.value = value || '';
-};
+
 const handleToggleSort = () => {
-  emit('toggleSort');
+  viewCtx.toggleSort();
   nextTick(() => {
-    if (!props.isSorting && !props.searchTerm) {
-      emit('changePage', 1);
+    if (!viewCtx.isSorting && !viewCtx.searchTerm) {
+      viewCtx.changePage(1);
     }
   });
 };
+
 const handleSortEnd = () => {
-  if (!props.searchTerm) {
-    emit('changePage', 1);
+  if (!viewCtx.searchTerm) {
+    viewCtx.changePage(1);
   }
 };
-const handleAutoSort = () => emit('autoSort');
-const handleDeduplicate = () => emit('deduplicate');
-const handleImport = () => emit('import');
-const handleDeleteAll = () => emit('deleteAll');
 
 const showExportModal = ref(false);
 const exportInitialScope = ref<NodeExportScope>('all');
@@ -250,7 +124,7 @@ const handleCoreManagerVisibility = (open: boolean) => {
   showCoreManagerModal.value = open;
   if (!open && reopenPingModalAfterCoreManager.value) {
     reopenPingModalAfterCoreManager.value = false;
-    emit('refresh-probe-cores');
+    viewCtx.refreshProbeCores();
     showPingModal.value = true;
   }
 };
@@ -262,11 +136,11 @@ const handleCoreManagerFlash = (message: string, isError = false) => {
 
 const hasActiveFilters = computed(() =>
   Boolean(
-    localSearchTerm.value.trim() ||
-    (props.activeTagFilters && props.activeTagFilters.length > 0) ||
-    props.attrFilters?.protocol ||
-    props.attrFilters?.country ||
-    props.attrFilters?.network,
+    (viewCtx.searchTerm || '').trim() ||
+    (viewCtx.activeTagFilters && viewCtx.activeTagFilters.length > 0) ||
+    viewCtx.attrFilters?.protocol ||
+    viewCtx.attrFilters?.country ||
+    viewCtx.attrFilters?.network,
   ),
 );
 
@@ -287,59 +161,44 @@ const openBatchRenameModal = (preferredScope?: NodeExportScope) => {
 };
 
 const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
-  emit('batch-rename-nodes', updates);
+  viewCtx.batchRenameNodes(updates);
   showBatchRenameModal.value = false;
 };
+
+const panelCtx = reactive({
+  ...toRefs(viewCtx),
+  manualNodesCount: computed(() => viewCtx.manualNodes.length),
+  filteredNodesCount: computed(() => filteredNodes.value.length),
+  filteredNodes,
+  paginatedNodes,
+  attributeOptions,
+  isSelectionMode,
+  selectedNodeIds,
+  draggableManualNodes,
+  toggleSelectionMode,
+  toggleSelectNode: toggleNodeSelection,
+  toggleSort: handleToggleSort,
+  sortEnd: handleSortEnd,
+  detail: handleDetail,
+  openExport: () => openExportModal(),
+  openBatchRename: () => openBatchRenameModal(),
+  openPing: () => {
+    showPingModal.value = true;
+  },
+}) as unknown as ManualNodePanelContext;
+
+provide(MANUAL_NODE_PANEL_CTX, panelCtx);
 </script>
 
 <template>
   <div>
-    <NodeActions
-      :active-tag-filters="activeTagFilters"
-      :attr-filters="attrFilters"
-      :attribute-options="attributeOptions"
-      :filtered-nodes-count="filteredNodes.length"
-      :is-inspecting-nodes="isInspectingNodes"
-      :is-pinging-all="isPingingAll"
-      :is-refreshing-data="isRefreshingData"
-      :is-selection-mode="isSelectionMode"
-      :is-sorting="isSorting"
-      :manual-node-tags="tags"
-      :manual-nodes-count="manualNodes.length"
-      :ping-mode="pingMode"
-      :search-term="localSearchTerm"
-      @add="handleAdd"
-      @deduplicate="handleDeduplicate"
-      @export="openExportModal()"
-      @import="handleImport"
-      @clear-attr-filters="emit('clear-attr-filters')"
-      @batch-rename="openBatchRenameModal()"
-      @update:search-term="handleSearchTermUpdate"
-      @set-tag-filters="emit('set-tag-filters', $event)"
-      @toggle-country-filter="emit('toggle-country-filter', $event)"
-      @toggle-network-filter="emit('toggle-network-filter', $event)"
-      @toggle-protocol-filter="emit('toggle-protocol-filter', $event)"
-      @auto-sort="handleAutoSort"
-      @toggle-sort="handleToggleSort"
-      @delete-all="handleDeleteAll"
-      @toggle-selection-mode="toggleSelectionMode"
-      @ping-all="showPingModal = true"
-      @inspect-all="emit('inspect-all')"
-      @sort-by-latency="emit('sort-by-latency')"
-      @manage-tags="emit('manage-tags')"
-      @refresh="emit('refresh')"
-    />
+    <NodeActions />
 
-    <BulkOperations
+    <BulkOperationsBar
       :is-all-selected="isAllSelected"
       :is-selection-mode="isSelectionMode"
       :selected-count="selectedCount"
-      @exit="
-        () => {
-          selectedNodeIds.clear();
-          isSelectionMode = false;
-        }
-      "
+      @exit="clearSelection"
       @toggle-select-all="toggleSelectAll"
       @batch-tag="handleBatchTag"
       @batch-rename="openBatchRenameModal('selected')"
@@ -347,47 +206,12 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
       @batch-delete="handleBatchDelete"
     />
 
-    <NodeTable
-      v-model:draggable-manual-nodes="draggableManualNodes"
-      :attr-filters="attrFilters"
-      :base-page="props.currentPage"
-      :base-total-pages="props.totalPages"
-      :filtered-nodes="filteredNodes"
-      :is-selection-mode="isSelectionMode"
-      :is-sorting="isSorting"
-      :items-per-page="itemsPerPage"
-      :local-search-term="localSearchTerm"
-      :manual-nodes="manualNodes"
-      :node-inspect-map="nodeInspectMap"
-      :paginated-nodes="paginatedNodes"
-      :ping-results="pingResults"
-      :pinging-nodes="pingingNodes"
-      :search-page="currentSearchPage"
-      :search-total-pages="totalSearchPages"
-      :selected-node-ids="selectedNodeIds"
-      :use-local-pagination="useLocalPagination"
-      @delete="handleDelete"
-      @detail="handleDetail"
-      @edit="handleEdit"
-      @ping="emit('ping', $event)"
-      @clear-attr-filters="emit('clear-attr-filters')"
-      @update:items-per-page="emit('update:itemsPerPage', $event)"
-      @toggle-select="toggleNodeSelection"
-      @sort-end="handleSortEnd"
-      @change-page="handleChangePage"
-      @toggle-tag-filter="emit('toggle-tag-filter', $event)"
-      @toggle-protocol-filter="emit('toggle-protocol-filter', $event)"
-      @toggle-country-filter="emit('toggle-country-filter', $event)"
-      @toggle-network-filter="emit('toggle-network-filter', $event)"
-      @clear-search="handleSearchTermUpdate('')"
-      @add="handleAdd"
-      @toggle-sort="handleToggleSort"
-    />
+    <NodeTable />
 
     <NodeDetailModal
       v-if="lazyModals.detail"
       v-model:show="showDetailModal"
-      :inspect-info="detailNode ? nodeInspectMap[detailNode.id] : undefined"
+      :inspect-info="detailNode ? viewCtx.nodeInspectMap[detailNode.id] : undefined"
       :node="detailNode!"
     />
 
@@ -397,7 +221,7 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
       :filtered-nodes="filteredNodes"
       :has-active-filters="hasActiveFilters"
       :initial-scope="exportInitialScope"
-      :manual-nodes="manualNodes"
+      :manual-nodes="viewCtx.manualNodes"
       :selected-node-ids="selectedNodeIds"
     />
 
@@ -407,8 +231,8 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
       :filtered-nodes="filteredNodes"
       :has-active-filters="hasActiveFilters"
       :initial-scope="renameInitialScope"
-      :manual-nodes="manualNodes"
-      :node-inspect-map="nodeInspectMap"
+      :manual-nodes="viewCtx.manualNodes"
+      :node-inspect-map="viewCtx.nodeInspectMap"
       :selected-node-ids="selectedNodeIds"
       @confirm="handleBatchRenameConfirm"
     />
@@ -416,27 +240,27 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
     <ManualNodePingModal
       v-if="lazyModals.ping"
       v-model:show="showPingModal"
-      :agent-probe-mode="agentProbeMode"
-      :agent-probe-settings="agentProbeSettings"
-      :available-probe-cores="availableProbeCores"
+      :agent-probe-mode="viewCtx.agentProbeMode"
+      :agent-probe-settings="viewCtx.agentProbeSettings"
+      :available-probe-cores="viewCtx.availableProbeCores"
       :filtered-nodes="filteredNodes"
       :has-active-filters="hasActiveFilters"
-      :is-pinging-all="isPingingAll"
-      :manual-nodes="manualNodes"
-      :ping-mode="pingMode"
+      :is-pinging-all="viewCtx.isPingingAll"
+      :manual-nodes="viewCtx.manualNodes"
+      :ping-mode="viewCtx.pingMode"
       :selected-node-ids="selectedNodeIds"
-      @confirm="(ids) => emit('ping-all', ids)"
-      @update:ping-mode="emit('update:pingMode', $event)"
-      @update:agent-probe-mode="emit('update:agentProbeMode', $event)"
-      @update:agent-probe-settings="emit('update:agentProbeSettings', $event)"
-      @refresh-probe-cores="emit('refresh-probe-cores')"
+      @confirm="(ids) => viewCtx.pingAll(ids)"
+      @update:ping-mode="viewCtx.updatePingMode"
+      @update:agent-probe-mode="viewCtx.updateAgentProbeMode"
+      @update:agent-probe-settings="viewCtx.updateAgentProbeSettings"
+      @refresh-probe-cores="viewCtx.refreshProbeCores"
       @open-core-manager="handleOpenCoreManager"
     />
 
     <CoreManagerModal
       v-if="lazyModals.coreManager"
       :show="showCoreManagerModal"
-      @changed="emit('refresh-probe-cores')"
+      @changed="viewCtx.refreshProbeCores"
       @flash="handleCoreManagerFlash"
       @update:show="handleCoreManagerVisibility"
     />

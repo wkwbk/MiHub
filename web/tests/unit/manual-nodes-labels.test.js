@@ -2,25 +2,31 @@ import { describe, expect, it } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { NODE_SOURCES_TABS } from '@/constants/navigation.js';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
+import {
+  createManualNodePanelContext,
+  MANUAL_NODE_PANEL_CTX,
+} from '@/components/nodes/ManualNodePanel/context.js';
 import ManualNodePingModal from '@/components/modals/ManualNodePingModal.vue';
 import { Select } from '@/components/ui/select/index.js';
 import { createI18n } from '@/i18n/index.js';
 
 describe('manual nodes labels', () => {
-  const mountNodeActions = (props = {}) =>
+  const mountNodeActions = (overrides = {}) =>
     mount(NodeActions, {
-      props: {
-        manualNodesCount: 89,
-        filteredNodesCount: 89,
-        searchTerm: '',
-        activeTagFilters: [],
-        manualNodeTags: [],
-        isSorting: false,
-        isSelectionMode: false,
-        ...props,
-      },
       global: {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        provide: {
+          [MANUAL_NODE_PANEL_CTX]: createManualNodePanelContext({
+            manualNodesCount: 89,
+            filteredNodesCount: 89,
+            searchTerm: '',
+            activeTagFilters: [],
+            tags: [],
+            isSorting: false,
+            isSelectionMode: false,
+            ...overrides,
+          }),
+        },
       },
     });
 
@@ -37,7 +43,7 @@ describe('manual nodes labels', () => {
       manualNodesCount: 24,
       filteredNodesCount: 0,
       searchTerm: '测试',
-      manualNodeTags: ['香港', '日本'],
+      tags: ['香港', '日本'],
     });
     const tagScroller = wrapper.get('[data-testid="manual-node-mobile-tags"]');
     const mobileTagTabs = wrapper.get('[data-testid="manual-node-mobile-tag-tabs"]');
@@ -59,7 +65,7 @@ describe('manual nodes labels', () => {
 
   it('hides tag filter bars when there are no tags and no active filters', () => {
     const wrapper = mountNodeActions({
-      manualNodeTags: [],
+      tags: [],
       activeTagFilters: [],
     });
 

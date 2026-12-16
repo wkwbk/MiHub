@@ -4,7 +4,7 @@ import { VueQueryPlugin } from '@tanstack/vue-query';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindPiniaQueryClient, createAppQueryClient, QUERY_KEYS } from '@/lib/query-client.js';
-import { fetchAppDataWithQueryClient, useAppDataQuery } from '@/queries/useAppDataQueries.js';
+import { fetchAppDataWithQueryClient } from '@/queries/useAppDataQueries.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 
 const { showToast } = vi.hoisted(() => ({ showToast: vi.fn() }));
@@ -280,25 +280,11 @@ describe('useDataStore 并发控制与 TanStack Query 双源一致性', () => {
         config: { siteName: 'After' },
       });
 
-    const Consumer = defineComponent({
-      setup() {
-        const query = useAppDataQuery();
-        return () => h('div', query.data.value?.config?.siteName || '');
-      },
-    });
-
-    const wrapper = mount(Consumer, {
-      global: {
-        plugins: [pinia, [VueQueryPlugin, { queryClient }]],
-      },
-    });
-
-    await flushPromises();
+    const first = await fetchAppDataWithQueryClient(queryClient);
     expect(apiGetMock).toHaveBeenCalledTimes(1);
-    expect(wrapper.text()).toBe('Before');
+    expect(first.data?.config?.siteName).toBe('Before');
 
     const result = await fetchAppDataWithQueryClient(queryClient, { forceRefresh: true });
-    await flushPromises();
 
     expect(apiGetMock).toHaveBeenCalledTimes(2);
     expect(result.fromCache).toBe(false);
@@ -312,8 +298,5 @@ describe('useDataStore 并发控制与 TanStack Query 双源一致性', () => {
 
     const cached = queryClient.getQueryData(QUERY_KEYS.appData);
     expect(cached).toEqual(result.data);
-    expect(wrapper.text()).toBe('After');
-
-    wrapper.unmount();
   });
 });

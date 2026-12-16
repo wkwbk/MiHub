@@ -1,4 +1,4 @@
-import { computed, getCurrentInstance, onUnmounted, ref } from 'vue';
+import { computed, getCurrentInstance, onUnmounted, ref, type Ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import {
   type MutationResult,
@@ -9,7 +9,7 @@ import {
 } from '@/stores/useDataStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import type { TagBatchMode, TagBatchUpdatePayload } from '@/composables/useManualNodes.js';
+import { useResourceTags } from '@/composables/useResourceTags.js';
 import { batchUpdateNodes, fetchNodeCount } from '@/lib/api.js';
 import { handleError } from '@/utils/error-handler.js';
 import { TIMING } from '@/constants/timing.js';
@@ -17,19 +17,10 @@ import { confirmAction } from '@/composables/useConfirm.js';
 import { t } from '@/i18n/index.js';
 import { isAutoUpdateEnabled } from '@/core/domain/auto-update.js';
 import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
+import { matchesSubscriptionStatus } from '@/utils/dashboard-deeplink.js';
 import { useListPagination } from '@/composables/useListPagination.js';
 import { filterSubscriptions } from '@/utils/subscription-filter.js';
-import {
-  applyItemTags,
-  collectTags,
-  computeBatchUpdatedTags,
-  getItemTags,
-  normalizeActiveTagFilters,
-  normalizeTagList,
-  normalizeTagName,
-  removeTagFromList,
-  renameTagInList,
-} from '@/utils/tags.js';
+import { applyItemTags, getItemTags } from '@/utils/tags.js';
 
 interface NodeCountPayload {
   count?: number;
@@ -68,7 +59,7 @@ interface BatchUpdateResponseShape {
   message?: string;
 }
 
-export function useSubscriptions() {
+export function useSubscriptions(options: { statusFilter?: Ref<string> } = {}) {
   const { showToast } = useToastStore();
   const dataStore = useDataStore();
   const { subscriptions: allSubscriptions } = storeToRefs(dataStore);
@@ -108,98 +99,30 @@ export function useSubscriptions() {
   });
 
   const searchQuery = ref('');
-  const activeTagFilters = ref<string[]>([]);
   const refreshError = ref(false);
   const lastRefreshAt = ref<string | null>(null);
   const isRefreshing = ref(false);
 
-  const getSubscriptionTagOrder = (): string[] => dataStore.settings?.subscriptionTagOrder || [];
-  const setSubscriptionTagOrder = (nextOrder: string[]): void => {
-    if (dataStore.settings && typeof dataStore.settings === 'object') {
-      dataStore.settings.subscriptionTagOrder = nextOrder;
-    }
-    if (typeof dataStore.saveSettings === 'function') {
-      dataStore
-        .saveSettings({ subscriptionTagOrder: nextOrder }, { silent: true, preferencesOnly: true })
-        .catch(() => {});
-    }
-  };
-
-  const subscriptionTags = computed<string[]>(() => {
-    return collectTags(subscriptions.value, getSubscriptionTagOrder());
+  const {
+    activeTagFilters,
+    tags: subscriptionTags,
+    setTagFilters,
+    renameTag: renameSubscriptionTag,
+    deleteTag: deleteSubscriptionTag,
+    reorderTags: reorderSubscriptionTags,
+    batchUpdateTags: batchUpdateSubscriptionTags,
+  } = useResourceTags({
+    items: subscriptions,
+    tagOrderKey: 'subscriptionTagOrder',
+    batchUpdateTagsRecord: (updates) => dataStore.batchUpdateSubscriptionTagsRecord(updates),
+    batchTagsUpdatedKey: 'subscriptions.batchTagsUpdated',
   });
 
-  function setTagFilters(filters: unknown): void {
-    activeTagFilters.value = normalizeActiveTagFilters(filters);
-  }
-
-  async function renameSubscriptionTag(oldName: string, newName: string): Promise<boolean> {
-    const normalizedOld = normalizeTagName(oldName);
-    const normalizedNew = normalizeTagName(newName);
-    if (!normalizedOld || !normalizedNew || normalizedOld === normalizedNew) return false;
-
-    const updates: Array<{ id: string; tags: string[] }> = [];
-    subscriptions.value.forEach((sub) => {
-      const { nextTags, changed: itemChanged } = renameTagInList(getItemTags(sub), normalizedOld, normalizedNew);
-      if (itemChanged) {
-        updates.push({ id: sub.id, tags: nextTags });
-      }
-    });
-
-    if (updates.length > 0) {
-      const res = await dataStore.batchUpdateSubscriptionTagsRecord(updates);
-      if (!res.ok) return false;
-    }
-
-    const customOrder = getSubscriptionTagOrder();
-    if (customOrder.includes(normalizedOld)) {
-      const nextOrder = normalizeTagList(customOrder.map((tag) => (tag === normalizedOld ? normalizedNew : tag)));
-      setSubscriptionTagOrder(nextOrder);
-    }
-
-    if (activeTagFilters.value.includes(normalizedOld)) {
-      activeTagFilters.value = normalizeTagList(
-        activeTagFilters.value.map((tag) => (tag === normalizedOld ? normalizedNew : tag)),
-      );
-    }
-    return true;
-  }
-
-  async function deleteSubscriptionTag(tagName: string): Promise<boolean> {
-    const normalized = normalizeTagName(tagName);
-    if (!normalized) return false;
-
-    const updates: Array<{ id: string; tags: string[] }> = [];
-    subscriptions.value.forEach((sub) => {
-      const { nextTags, changed: itemChanged } = removeTagFromList(getItemTags(sub), normalized);
-      if (itemChanged) {
-        updates.push({ id: sub.id, tags: nextTags });
-      }
-    });
-
-    if (updates.length > 0) {
-      const res = await dataStore.batchUpdateSubscriptionTagsRecord(updates);
-      if (!res.ok) return false;
-    }
-
-    const customOrder = getSubscriptionTagOrder();
-    const nextOrder = customOrder.filter((tag) => tag !== normalized);
-    if (nextOrder.length !== customOrder.length) {
-      setSubscriptionTagOrder(nextOrder);
-    }
-
-    if (activeTagFilters.value.includes(normalized)) {
-      activeTagFilters.value = activeTagFilters.value.filter((tag) => tag !== normalized);
-    }
-    return true;
-  }
-
-  function reorderSubscriptionTags(newOrder: string[]): void {
-    setSubscriptionTagOrder(normalizeTagList(newOrder));
-  }
-
   const filteredSubscriptions = computed<StoreResourceItem[]>(() => {
-    return filterSubscriptions(subscriptions.value, searchQuery.value, activeTagFilters.value);
+    const base = options.statusFilter?.value
+      ? subscriptions.value.filter((sub) => matchesSubscriptionStatus(sub, options.statusFilter!.value))
+      : subscriptions.value;
+    return filterSubscriptions(base, searchQuery.value, activeTagFilters.value);
   });
 
   const {
@@ -210,7 +133,7 @@ export function useSubscriptions() {
     changePage: changeSubscriptionsPage,
   } = useListPagination(filteredSubscriptions, {
     storageKey: 'subscriptionsPPS',
-    resetDeps: [searchQuery, activeTagFilters],
+    resetDeps: options.statusFilter ? [searchQuery, activeTagFilters, options.statusFilter] : [searchQuery, activeTagFilters],
   });
 
   const enabledSubscriptions = computed(() => subscriptions.value.filter((s) => s.enabled));
@@ -468,23 +391,7 @@ export function useSubscriptions() {
     const urlChanged = Boolean(originalSub && originalSub.url !== updatedSub.url);
     const rawTags = updatedSub.tags !== undefined ? updatedSub.tags : getItemTags(updatedSub);
     const normalized = applyItemTags(updatedSub, rawTags);
-    const {
-      id: _id,
-      sortIndex: _sortIndex,
-      configVersion: _configVersion,
-      createdAt: _createdAt,
-      updatedAt: _updatedAt,
-      isUpdating: _isUpdating,
-      nodeCount: _nodeCount,
-      lastGoodNodeCount: _lastGood,
-      userInfo: _userInfo,
-      detectedName: _detectedName,
-      lastError: _lastError,
-      lastUpdate: _lastUpdate,
-      ...patchFields
-    } = normalized;
-
-    const res = await dataStore.updateSubscriptionRecord(normalized.id, patchFields, recordOptions);
+    const res = await dataStore.updateSubscriptionRecord(normalized.id, normalized, recordOptions);
     if (res.ok && urlChanged) {
       dataStore.applySubscriptionRuntimeUpdate(normalized.id, { nodeCount: 0 });
       if (!skipInitialFetch) {
@@ -505,42 +412,6 @@ export function useSubscriptions() {
     });
     if (!confirmed) return null;
     return await dataStore.deleteSubscriptionRecord(subId);
-  }
-
-  async function batchUpdateSubscriptionTags(
-    subIds: string[],
-    payload: TagBatchUpdatePayload,
-  ): Promise<MutationResult<StoreResourceItem[]>> {
-    if (!subIds || subIds.length === 0) {
-      return { ok: true, data: [] };
-    }
-
-    let mode: TagBatchMode = 'replace';
-    let inputTags: unknown = payload;
-    if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
-      mode = payload.mode || 'append';
-      inputTags = payload.tags;
-    }
-
-    const idsSet = new Set(subIds);
-    const updates = subscriptions.value
-      .filter((s) => idsSet.has(s.id))
-      .map((s) => {
-        const { nextTags, changed } = computeBatchUpdatedTags(getItemTags(s), inputTags, mode);
-        if (!changed) return null;
-        return { id: s.id, tags: nextTags };
-      })
-      .filter((item): item is { id: string; tags: string[] } => item !== null);
-
-    if (updates.length === 0) {
-      return { ok: true, data: [] };
-    }
-
-    const res = await dataStore.batchUpdateSubscriptionTagsRecord(updates);
-    if (res.ok) {
-      showToast(t('subscriptions.batchTagsUpdated', { count: updates.length }), 'success');
-    }
-    return res;
   }
 
   async function batchRenameSubscriptions(

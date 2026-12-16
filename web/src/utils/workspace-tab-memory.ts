@@ -1,5 +1,5 @@
 import { SETTINGS_ACTIVE_TAB_STORAGE_KEY } from '@/utils/dashboard-deeplink.js';
-import { removeSessionPreference } from '@/utils/session-preference.js';
+import { removeSessionPreference } from '@/utils/local-preference.js';
 
 export const DASHBOARD_ACTIVE_TAB_STORAGE_KEY = 'mihub_dashboard_active_tab';
 export const SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY = 'mihub_subscription_hub_active_tab';

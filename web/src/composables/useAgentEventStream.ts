@@ -1,8 +1,9 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue';
+import { getActivePinia } from 'pinia';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import type { LiveStreamStatus } from '@/composables/useLiveStreamIndicator.js';
 import type { AgentPanelStreamEvent } from '@/stores/useAgentStore.js';
-import { notifyAppDataStale } from '@/utils/data-stale-bus.js';
+import { useDataStore } from '@/stores/useDataStore.js';
 
 export type AgentStreamStatus = LiveStreamStatus;
 
@@ -163,7 +164,9 @@ export function useAgentEventStream(options: UseAgentEventStreamOptions) {
           streamStatus.value = 'connected';
           options.onWorkersPayload(payload);
           if (payload.resourcesChanged) {
-            notifyAppDataStale();
+            if (getActivePinia()) {
+              useDataStore().markDataStale();
+            }
             options.onResourcesChanged();
           }
         }

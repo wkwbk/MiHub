@@ -7,6 +7,10 @@ import { useSubscriptions } from '@/composables/useSubscriptions.js';
 import { createI18n } from '@/i18n/index.js';
 import SubscriptionEditModal from '@/components/modals/SubscriptionEditModal.vue';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
+import {
+  createManualNodePanelContext,
+  MANUAL_NODE_PANEL_CTX,
+} from '@/components/nodes/ManualNodePanel/context.js';
 
 const { mockTcpingNodes, mockFetchNodeCount, mockShowToast } = vi.hoisted(() => ({
   mockTcpingNodes: vi.fn(),
@@ -81,10 +85,10 @@ describe('button reentry guards', () => {
 
   it('disables ping-all button in NodeActions while isPingingAll is true', () => {
     const wrapper = mount(NodeActions, {
-      props: {
-        isPingingAll: true,
-      },
       global: {
+        provide: {
+          [MANUAL_NODE_PANEL_CTX]: createManualNodePanelContext({ isPingingAll: true }),
+        },
         stubs: {
           MoreActionsMenu: true,
           TagFilterBar: true,

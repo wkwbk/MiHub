@@ -135,7 +135,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(dataStore.ruleTemplates).toHaveLength(1);
     expect(dataStore.hasDataLoaded).toBe(true);
     expect(settingsStore.config.siteName).toBe('SecretPanel');
-    expect(sessionStore.subscriptionConfig.panelBasePath).toBe('/admin-secret');
+    expect(settingsStore.config.panelBasePath).toBe('/admin-secret');
     expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
     expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeDefined();
     expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeDefined();
@@ -153,7 +153,6 @@ describe('logout and 401 full memory and query cache cleanup', () => {
 
     expect(sessionStore.sessionState).toBe('loggedOut');
     expect(sessionStore.initialData).toBeNull();
-    expect(sessionStore.subscriptionConfig).toEqual({});
     expect(dataStore.subscriptions).toEqual([]);
     expect(dataStore.profiles).toEqual([]);
     expect(dataStore.ruleTemplates).toEqual([]);
@@ -187,7 +186,6 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(handled).toBe(true);
     expect(sessionStore.sessionState).toBe('loggedOut');
     expect(sessionStore.initialData).toBeNull();
-    expect(sessionStore.subscriptionConfig).toEqual({});
     expect(dataStore.subscriptions).toEqual([]);
     expect(dataStore.profiles).toEqual([]);
     expect(dataStore.lastUpdated).toBeNull();

@@ -14,10 +14,8 @@ import { isValidHttpUrlString } from '@/core/utils/url-validators.js';
 import { computed, inject, reactive, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { useSettingsStore } from '@/stores/useSettingsStore.js';
-import { resolveComponentQueryClient } from '@/lib/query-client.js';
+import { useDataStore } from '@/stores/useDataStore.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
-import { syncSettingsSnapshotToCache } from '@/queries/useAppDataQueries.js';
 import { rotateMyToken } from '@/lib/api.js';
 import { useI18n } from '@/i18n/index.js';
 import {
@@ -44,7 +42,6 @@ const emit = defineEmits<{
 
 const { showToast } = useToastStore();
 const { t } = useI18n();
-const capturedQueryClient = getActivePinia() ? resolveComponentQueryClient() : null;
 const syncPersistedSettings = inject(SETTINGS_SERVER_SYNC_KEY, null);
 
 const hasInvalidTokenChars = (value: string) => /[\s/?#]/.test(value);
@@ -133,8 +130,7 @@ const handleRotateTokenNow = async () => {
         };
         patchSettings(rotatedPatch);
         if (getActivePinia()) {
-          useSettingsStore().updateConfig(rotatedPatch);
-          syncSettingsSnapshotToCache(capturedQueryClient || resolveComponentQueryClient(), rotatedPatch);
+          useDataStore().applySettingsSnapshot(rotatedPatch);
         }
       }
       showToast(

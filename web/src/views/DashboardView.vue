@@ -1,20 +1,18 @@
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, markRaw, onMounted, ref } from 'vue';
 import { BarChart3, FileText, LayoutDashboard, Plus, RefreshCw, ScrollText, Upload, Wrench, X } from '@lucide/vue';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useAgentStore } from '@/stores/useAgentStore.js';
 import { fetchAgentCerts, fetchAgentWorkers } from '@/lib/agent-api.js';
 import type { ManagedCertInfo, WorkerInfo } from '@/components/agents/types.js';
 import { useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
+import { useWorkspaceTabs } from '@/composables/useWorkspaceTabs.js';
 import { storeToRefs } from 'pinia';
-import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
-import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
-import { bindElementRef } from '@/utils/template-ref.js';
+import WorkspaceTabsTopBar from '@/components/layout/WorkspaceTabsTopBar.vue';
 import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue';
 import RightPanel from '@/components/profiles/RightPanel.vue';
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { useProfiles } from '@/composables/useProfiles.js';
 import { useManualNodes } from '@/composables/useManualNodes.js';
 import { formatBytes } from '@/core/utils/format-utils.js';
@@ -31,8 +29,6 @@ import { useI18n } from '@/i18n/index.js';
 import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { prefetchLoader } from '@/utils/prefetch.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
-import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
-import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
 import { DASHBOARD_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
 const loadAnalyticsPanel = () => import('@/components/analytics/DashboardAnalyticsPanel.vue');
@@ -93,114 +89,32 @@ const {
 
 const { manualNodes, addNodesFromBulk, batchRenameNodes } = useManualNodes();
 
-const route = useRoute();
 const router = useRouter();
-
 type DashboardTab = 'overview' | 'analytics' | 'logs';
 
-function resolveDashboardTab(raw: unknown): DashboardTab | null {
-  if (typeof raw !== 'string') return null;
-  const normalized = raw.trim().toLowerCase();
-  if (normalized === 'overview' || normalized === 'analytics' || normalized === 'logs') {
-    return normalized;
-  }
-  return null;
-}
+const dashboardTabs = computed(() => [
+  { id: 'overview' as const, labelKey: 'dashboard.tabs.overview', icon: markRaw(LayoutDashboard) },
+  { id: 'analytics' as const, labelKey: 'dashboard.tabs.analytics', icon: markRaw(BarChart3) },
+  { id: 'logs' as const, labelKey: 'dashboard.tabs.logs', icon: markRaw(ScrollText) },
+]);
 
-function normalizeTab(raw: unknown): DashboardTab {
-  return resolveDashboardTab(raw) ?? 'overview';
-}
-
-function resolveInitialTab(): DashboardTab {
-  const queryTab = resolveDashboardTab(route?.query?.tab);
-  if (queryTab) return queryTab;
-
-  const rememberedTab = resolveDashboardTab(readSessionPreference(DASHBOARD_ACTIVE_TAB_STORAGE_KEY));
-  if (rememberedTab) return rememberedTab;
-
-  return 'overview';
-}
-
-const activeTab = ref<DashboardTab>(resolveInitialTab());
 const {
-  wrapperRef: tabsWrapperRef,
+  activeTab,
+  setTabsWrapperRef,
   canScrollLeft: tabsCanScrollLeft,
   canScrollRight: tabsCanScrollRight,
-} = useScrollableTabs(activeTab);
-const setTabsWrapperRef = bindElementRef(tabsWrapperRef);
-
-function syncTabToRoute(tab: DashboardTab): void {
-  if (!router || typeof router.replace !== 'function' || !route) return;
-  const currentQueryTab = resolveDashboardTab(route.query?.tab) || 'overview';
-  if (currentQueryTab === tab && (tab !== 'overview' || (!route.query?.profileId && !route.query?.logTab))) {
-    return;
-  }
-
-  const nextQuery = { ...route.query };
-  if (tab === 'overview') {
-    delete nextQuery.tab;
-    delete nextQuery.profileId;
-    delete nextQuery.logTab;
-  } else if (tab === 'analytics') {
-    nextQuery.tab = 'analytics';
-    delete nextQuery.logTab;
-  } else {
-    nextQuery.tab = 'logs';
-    delete nextQuery.profileId;
-  }
-  Promise.resolve(router.replace({ query: nextQuery })).catch(() => {});
-}
-
-function syncTabOnEnter(): void {
-  const queryTab = resolveDashboardTab(route?.query?.tab);
-  if (queryTab) {
-    activeTab.value = queryTab;
-    writeSessionPreference(DASHBOARD_ACTIVE_TAB_STORAGE_KEY, queryTab);
-    return;
-  }
-
-  if (activeTab.value !== 'overview') {
-    syncTabToRoute(activeTab.value);
-  }
-}
-
-onMounted(() => {
-  syncTabOnEnter();
-});
-
-watch(
-  () => route?.query?.tab,
-  (newRawTab, oldRawTab) => {
-    const nextTab = resolveDashboardTab(newRawTab);
-    if (nextTab) {
-      if (nextTab !== activeTab.value) {
-        activeTab.value = nextTab;
-      }
-      writeSessionPreference(DASHBOARD_ACTIVE_TAB_STORAGE_KEY, nextTab);
-      return;
-    }
-
-    if (oldRawTab !== undefined && newRawTab === undefined) {
-      activeTab.value = 'overview';
-      writeSessionPreference(DASHBOARD_ACTIVE_TAB_STORAGE_KEY, 'overview');
-    }
+  handleTabChange,
+  prefetchTab,
+} = useWorkspaceTabs<DashboardTab>({
+  tabs: ['overview', 'analytics', 'logs'],
+  defaultTab: 'overview',
+  storageKey: DASHBOARD_ACTIVE_TAB_STORAGE_KEY,
+  loaders: {
+    analytics: loadAnalyticsPanel,
+    logs: loadLogsCenterView,
   },
-);
-
-function handleTabChange(next: string | number): void {
-  const resolved = normalizeTab(String(next));
-  activeTab.value = resolved;
-  writeSessionPreference(DASHBOARD_ACTIVE_TAB_STORAGE_KEY, resolved);
-  syncTabToRoute(resolved);
-
-  const desktopContainer =
-    typeof document !== 'undefined' ? document.querySelector<HTMLElement>('[data-desktop-scroll-container]') : null;
-  if (desktopContainer && desktopContainer.scrollTop > 120) {
-    scrollPrimaryContainerToTop('auto');
-  } else if (typeof window !== 'undefined' && window.scrollY > 120) {
-    window.scrollTo?.({ top: 0, behavior: 'auto' });
-  }
-}
+  clearQueryKeysOnSwitch: (tab) => (tab === 'analytics' ? [] : ['profileId']),
+});
 
 const formattedTotalRemainingTraffic = computed(() => formatBytes(trafficVal.value));
 
@@ -437,69 +351,21 @@ const lazyModals = useLazyModals({
 
 <template>
   <div class="w-full">
-    <WorkspaceTopBar data-testid="dashboard-topbar">
-      <div :ref="setTabsWrapperRef" class="relative min-w-0 max-w-full flex-1 -mb-px">
-        <Tabs :model-value="activeTab" orientation="horizontal" @update:model-value="handleTabChange">
-          <TabsList
-            :aria-label="t('dashboard.navLabel')"
-            as="nav"
-            class="flex flex-nowrap justify-start"
-            data-testid="dashboard-tablist"
-            variant="underline"
-          >
-            <TabsTrigger
-              :title="t('dashboard.tabs.overview')"
-              class="group shrink-0 px-2 sm:px-2.5"
-              data-testid="dashboard-tab-overview"
-              value="overview"
-              variant="underline"
-            >
-              <LayoutDashboard class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
-              <span class="truncate">{{ t('dashboard.tabs.overview') }}</span>
-            </TabsTrigger>
-            <TabsTrigger
-              :title="t('dashboard.tabs.analytics')"
-              class="group shrink-0 px-2 sm:px-2.5"
-              data-testid="dashboard-tab-analytics"
-              value="analytics"
-              variant="underline"
-              @focus="prefetchLoader(loadAnalyticsPanel)"
-              @mouseenter="prefetchLoader(loadAnalyticsPanel)"
-            >
-              <BarChart3 class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
-              <span class="truncate">{{ t('dashboard.tabs.analytics') }}</span>
-            </TabsTrigger>
-            <TabsTrigger
-              :title="t('dashboard.tabs.logs')"
-              class="group shrink-0 px-2 sm:px-2.5"
-              data-testid="dashboard-tab-logs"
-              value="logs"
-              variant="underline"
-              @focus="prefetchLoader(loadLogsCenterView)"
-              @mouseenter="prefetchLoader(loadLogsCenterView)"
-            >
-              <ScrollText class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
-              <span class="truncate">{{ t('dashboard.tabs.logs') }}</span>
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-
-        <div
-          v-if="tabsCanScrollLeft"
-          aria-hidden="true"
-          class="pointer-events-none lg:hidden absolute inset-y-0 left-0 w-6 app-chrome-fade-left"
-        />
-        <div
-          v-if="tabsCanScrollRight"
-          aria-hidden="true"
-          class="pointer-events-none lg:hidden absolute inset-y-0 right-0 w-7 app-chrome-fade-right"
-        />
-      </div>
-    </WorkspaceTopBar>
+    <WorkspaceTabsTopBar
+      :active-tab="activeTab"
+      :nav-label="t('dashboard.navLabel')"
+      :can-scroll-left="tabsCanScrollLeft"
+      :can-scroll-right="tabsCanScrollRight"
+      :on-prefetch-tab="prefetchTab"
+      :on-tab-change="handleTabChange"
+      :set-tabs-wrapper-ref="setTabsWrapperRef"
+      :tabs="dashboardTabs"
+      test-id-prefix="dashboard"
+    />
 
     <div class="app-page-container app-page-top">
       <DashboardAnalyticsPanel v-if="activeTab === 'analytics'" />
-      <LogsCenterView v-else-if="activeTab === 'logs'" :embedded="true" />
+      <LogsCenterView v-else-if="activeTab === 'logs'" />
       <div v-else class="space-y-4 text-fg">
         <div v-if="isLoading">
           <DashboardSkeleton />

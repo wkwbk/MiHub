@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 import { ChevronUp } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 
 const { t } = useI18n();
 
@@ -13,10 +14,7 @@ const handleScroll = (): void => {
 };
 
 const scrollToTop = (): void => {
-  window.scrollTo({
-    top: 0,
-    behavior: 'smooth',
-  });
+  scrollPrimaryContainerToTop('smooth');
 };
 
 onMounted(() => {

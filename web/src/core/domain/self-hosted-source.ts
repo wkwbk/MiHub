@@ -1,9 +1,19 @@
 import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
-import type { ProfileSelfHostedSource } from '@/core/types.js';
+import type { ProfileSelfHostedSource, ProfileSelfHostedSourceMode } from '@/core/types.js';
 
 function cleanList(items?: string[] | null): string[] {
   if (!Array.isArray(items)) return [];
   return items.map((v) => String(v || '').trim().toLowerCase()).filter(Boolean);
+}
+
+/**
+ * Normalizes a persisted or UI self-hosted source mode, folding legacy `'filter'` to `'selector'`.
+ */
+export function normalizeSelfHostedMode(rawMode: unknown, rawEnabled?: unknown): ProfileSelfHostedSourceMode {
+  if (rawMode === 'selector' || rawMode === 'filter') return 'selector';
+  if (rawMode === 'manual') return 'manual';
+  if (rawMode === 'all') return 'all';
+  return rawEnabled === true ? 'all' : 'selector';
 }
 
 /**
@@ -12,7 +22,7 @@ function cleanList(items?: string[] | null): string[] {
 export function hasAdvancedSelfHostedFilters(source?: ProfileSelfHostedSource | null): boolean {
   if (!source) return false;
   if (source.mode === 'manual' && cleanList(source.inboundIds).length > 0) return true;
-  if (cleanList(source.regions ?? source.workerRegions).length > 0) return true;
+  if (cleanList(source.regions).length > 0) return true;
   if (cleanList(source.workerTags).length > 0) return true;
   if (cleanList(source.protocols).length > 0) return true;
   if (cleanList(source.cores).length > 0) return true;
@@ -52,7 +62,7 @@ export function countLocalMatchedInbounds(
   const manualIds = new Set(cleanList(source.inboundIds));
   const excludeIds = new Set(cleanList(source.excludeInboundIds));
   const workerIds = new Set(cleanList(source.workerIds));
-  const regions = new Set(cleanList(source.regions ?? source.workerRegions));
+  const regions = new Set(cleanList(source.regions));
   const workerTags = cleanList(source.workerTags);
   const protocols = new Set(cleanList(source.protocols));
   const cores = new Set(cleanList(source.cores));

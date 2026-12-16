@@ -87,7 +87,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     ]);
   });
 
-  it('renders 用户 / 订阅组 tabs in order, defaults to users, normalizes legacy ?tab=members, and redirects legacy source/node tabs to /panel/sources', async () => {
+  it('renders 用户 / 订阅组 tabs in order and defaults to users', async () => {
     const router = await createTestRouter('/panel/subscriptions');
     const wrapper = mount(SubscriptionHubView, {
       global: {
@@ -113,37 +113,6 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     await flushPromises();
     expect(router.currentRoute.value.query.tab).toBeUndefined();
     expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('users');
-
-    const legacyMembersRouter = await createTestRouter('/panel/subscriptions?tab=members');
-    const legacyMembersWrapper = mount(SubscriptionHubView, {
-      global: {
-        plugins: [pinia, legacyMembersRouter, createI18n({ initialLocale: 'zh-CN' })],
-      },
-    });
-    await flushPromises();
-    expect(legacyMembersRouter.currentRoute.value.path).toBe('/panel/subscriptions');
-    expect(legacyMembersRouter.currentRoute.value.query.tab).toBe('users');
-    expect(legacyMembersWrapper.get('[data-testid="subscription-hub-tab-users"]').attributes('data-state')).toBe('active');
-
-    const legacySourcesRouter = await createTestRouter('/panel/subscriptions?tab=sources');
-    const legacySourcesWrapper = mount(SubscriptionHubView, {
-      global: {
-        plugins: [pinia, legacySourcesRouter, createI18n({ initialLocale: 'zh-CN' })],
-      },
-    });
-    await flushPromises();
-    expect(legacySourcesRouter.currentRoute.value.path).toBe('/panel/sources');
-    expect(legacySourcesRouter.currentRoute.value.query.tab).toBe('airports');
-
-    const legacyNodesRouter = await createTestRouter('/panel/subscriptions?tab=nodes');
-    const legacyNodesWrapper = mount(SubscriptionHubView, {
-      global: {
-        plugins: [pinia, legacyNodesRouter, createI18n({ initialLocale: 'zh-CN' })],
-      },
-    });
-    await flushPromises();
-    expect(legacyNodesRouter.currentRoute.value.path).toBe('/panel/sources');
-    expect(legacyNodesRouter.currentRoute.value.query.tab).toBe('nodes');
   });
 
   it('renders 机场订阅 / 独立节点 tabs in NodeSourcesView and keeps nav highlight on 外部节点', async () => {
@@ -215,7 +184,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
   });
 
   it('removes standalone analytics and logs buttons from NavActionGroup when logged in', async () => {
-    const router = await createTestRouter('/panel/logs');
+    const router = await createTestRouter('/panel/dashboard?tab=logs');
     const wrapper = mount(NavActionGroup, {
       props: { isLoggedIn: true },
       global: {

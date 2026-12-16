@@ -11,6 +11,10 @@ import { useManualNodes } from '@/composables/useManualNodes.js';
 import AgentHubView from '@/views/AgentHubView.vue';
 import DashboardView from '@/views/DashboardView.vue';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
+import {
+  createManualNodePanelContext,
+  MANUAL_NODE_PANEL_CTX,
+} from '@/components/nodes/ManualNodePanel/context.js';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
 import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
 
@@ -507,13 +511,17 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
     dashWrapper.unmount();
 
     // 2. NodeActions 同步数据菜单项
+    const refreshSpy = vi.fn();
     const nodeActionsWrapper = mount(NodeActions, {
-      props: {
-        manualNodesCount: 1,
-        filteredNodesCount: 1,
-      },
       global: {
         plugins: [i18n],
+        provide: {
+          [MANUAL_NODE_PANEL_CTX]: createManualNodePanelContext({
+            manualNodesCount: 1,
+            filteredNodesCount: 1,
+            refresh: refreshSpy,
+          }),
+        },
         stubs: {
           TooltipProvider: PassThroughStub,
           Tooltip: PassThroughStub,
@@ -532,7 +540,7 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
       },
     });
     await nodeActionsWrapper.get('[data-testid="sync-manual-nodes-btn"]').trigger('click');
-    expect(nodeActionsWrapper.emitted('refresh')).toHaveLength(1);
+    expect(refreshSpy).toHaveBeenCalledTimes(1);
     nodeActionsWrapper.unmount();
 
     // 3. ProfilePanel 同步数据菜单项
@@ -545,7 +553,7 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
         plugins: [i18n],
         stubs: {
           ProfileCard: true,
-          BulkOperations: true,
+          BulkOperationsBar: true,
           ResourceBatchRenameModal: true,
           ResourceExportModal: true,
           PanelPagination: true,
@@ -572,7 +580,7 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
         plugins: [i18n],
         stubs: {
           Card: true,
-          BulkOperations: true,
+          BulkOperationsBar: true,
           ResourceBatchRenameModal: true,
           ResourceExportModal: true,
           PanelPagination: true,

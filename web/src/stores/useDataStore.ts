@@ -1,15 +1,15 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, type Ref } from 'vue';
 import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
+import { isRecord } from '@/core/utils/guards.js';
 import type { NodeNetworkRuntime, NodeProbeRuntime } from '@/core/types.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
-import { useSessionStore } from '@/stores/useSessionStore.js';
+import { useAgentStore } from '@/stores/useAgentStore.js';
 import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { TIMING } from '@/constants/timing.js';
 import { resolvePiniaQueryClient } from '@/lib/query-client.js';
-import { getAppDataStaleVersion, notifySessionCleared } from '@/utils/data-stale-bus.js';
 import { clearRememberedWorkspaceTabs } from '@/utils/workspace-tab-memory.js';
 import {
   type AppDataSnapshot,
@@ -20,11 +20,13 @@ import {
   hydrateAppDataInQueryClient,
   type RawAppDataPayload,
   type RuleTemplateItem,
+  type SaveSettingsResponse,
   saveRuleTemplatesWithQueryClient,
   saveSettingsWithQueryClient,
   type StoreProfileConfig,
   type StoreResourceItem,
   syncAppDataSnapshotToCache,
+  syncSettingsSnapshotToCache,
 } from '@/queries/useAppDataQueries.js';
 import {
   pruneInvalidProfileReferences,
@@ -160,11 +162,7 @@ const RESOURCE_NON_PATCH_KEYS = [
   'network',
 ] as const;
 
-const PROFILE_NON_PATCH_KEYS = [...COMMON_NON_PATCH_KEYS] as const;
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
+const PROFILE_NON_PATCH_KEYS = [...COMMON_NON_PATCH_KEYS, 'shareCount'] as const;
 
 function resolveNormalizedConfigVersion(entity: { configVersion?: unknown }): number {
   const candidate = Number(entity.configVersion);
@@ -225,7 +223,7 @@ function buildPatchRequestBody(
 function extractVersionConflict<T>(error: unknown): MutationConflict<T> | null {
   if (!error || typeof error !== 'object') return null;
   const errObj = error as { status?: unknown; data?: unknown; message?: unknown };
-  if (errObj.status !== 409 || !isPlainRecord(errObj.data)) return null;
+  if (errObj.status !== 409 || !isRecord(errObj.data)) return null;
   const code = typeof errObj.data.code === 'string' ? errObj.data.code : undefined;
   if (code !== 'VERSION_CONFLICT') return null;
   const message =
@@ -238,7 +236,7 @@ function extractVersionConflict<T>(error: unknown): MutationConflict<T> | null {
 }
 
 function unwrapApiData<T>(response: unknown): T {
-  if (isPlainRecord(response) && 'success' in response) {
+  if (isRecord(response) && 'success' in response) {
     if (response.success === false) {
       throw new Error(typeof response.error === 'string' ? response.error : t('store.saveFailed'));
     }
@@ -280,7 +278,6 @@ interface CollectionAdapter<T extends { id: string; tags?: string[] }> {
 export const useDataStore = defineStore('data', () => {
   const { showToast } = useToastStore();
   const settingsStore = useSettingsStore();
-  const sessionStore = useSessionStore();
 
   const subscriptions = shallowRef<StoreResourceItem[]>([]);
   const profiles = shallowRef<StoreProfileConfig[]>([]);
@@ -292,9 +289,10 @@ export const useDataStore = defineStore('data', () => {
   const lastUpdated = ref<Date | null>(null);
   const lastFetchedAt = ref(0);
   const manualDirty = ref(false);
-  const syncedStaleVersion = ref(getAppDataStaleVersion());
+  const staleVersion = ref(0);
+  const syncedStaleVersion = ref(0);
   const hasDataLoaded = computed(() => !!lastUpdated.value);
-  const isStale = computed(() => manualDirty.value || getAppDataStaleVersion() !== syncedStaleVersion.value);
+  const isStale = computed(() => manualDirty.value || staleVersion.value !== syncedStaleVersion.value);
   let backgroundRefreshPromise: Promise<boolean> | null = null;
   const hasLoadedRuleTemplates = ref(false);
   const isLoadingRuleTemplates = ref(false);
@@ -344,9 +342,13 @@ export const useDataStore = defineStore('data', () => {
     manualDirty.value = true;
   }
 
+  function markDataStale(): void {
+    staleVersion.value += 1;
+  }
+
   function applyNormalizedSnapshot(
     snapshot: AppDataSnapshot | null | undefined,
-    staleVersionAtStart = getAppDataStaleVersion(),
+    staleVersionAtStart = staleVersion.value,
   ): boolean {
     if (!snapshot) return false;
     subscriptions.value = snapshot.resources;
@@ -366,7 +368,7 @@ export const useDataStore = defineStore('data', () => {
   function hydrateFromData(data: RawAppDataPayload | null | undefined): boolean {
     if (!data) return false;
     try {
-      const staleVersionAtStart = getAppDataStaleVersion();
+      const staleVersionAtStart = staleVersion.value;
       const snapshot = hydrateAppDataInQueryClient(resolvePiniaQueryClient(), data, settingsStore.config);
       return applyNormalizedSnapshot(snapshot, staleVersionAtStart);
     } catch (error: unknown) {
@@ -388,7 +390,7 @@ export const useDataStore = defineStore('data', () => {
     }
 
     const runFetch = async (): Promise<boolean> => {
-      const staleVersionAtStart = getAppDataStaleVersion();
+      const staleVersionAtStart = staleVersion.value;
       if (isBackground) {
         isRefreshing.value = true;
       } else {
@@ -886,111 +888,75 @@ export const useDataStore = defineStore('data', () => {
     );
   }
 
-  async function batchRenameNodesRecord(
-    updates: NodeRenameUpdate[],
+  async function batchRenameRecords<T extends { id: string; name?: string; tags?: string[] }, U extends { id: string }>(
+    adapter: CollectionAdapter<T>,
+    endpoint: string,
+    updates: U[],
+    capturePrev: (item: T) => Partial<T>,
+    applyUpdate: (item: T, update: U) => T,
     options: { silent?: boolean } = {},
-  ): Promise<MutationResult<StoreResourceItem[]>> {
+  ): Promise<MutationResult<T[]>> {
     if (!Array.isArray(updates) || updates.length === 0) {
       return { ok: true, data: [] };
     }
-    const prevMap = new Map(subscriptions.value.map((item) => [item.id, { name: item.name, url: item.url }]));
-    const updateMap = new Map(updates.map((u) => [u.id, { name: u.name, url: u.url }]));
+    const prevMap = new Map(adapter.listRef.value.map((item) => [item.id, capturePrev(item)]));
+    const updateMap = new Map(updates.map((u) => [u.id, u]));
 
-    subscriptions.value = subscriptions.value.map((item) => {
+    adapter.listRef.value = adapter.listRef.value.map((item) => {
       const next = updateMap.get(item.id);
-      return next ? normalizeResourceItem({ ...item, name: next.name, url: next.url }) : item;
+      return next ? adapter.normalize(applyUpdate(item, next)) : item;
     });
 
     return await runMutation(
       async () => {
-        const response = await api.post(API_ENDPOINTS.NODES_BATCH_RENAME, { updates });
-        const updatedList = (unwrapApiData<StoreResourceItem[]>(response) || []).map(normalizeResourceItem);
+        const response = await api.post(endpoint, { updates });
+        const updatedList = (unwrapApiData<T[]>(response) || []).map(adapter.normalize);
         const updatedById = new Map(updatedList.map((item) => [item.id, item]));
-        subscriptions.value = subscriptions.value.map((item) => updatedById.get(item.id) || item);
+        adapter.listRef.value = adapter.listRef.value.map((item) => updatedById.get(item.id) || item);
         return updatedList;
       },
       {
         silent: options.silent,
         onRollback: () => {
-          subscriptions.value = subscriptions.value.map((item) => {
+          adapter.listRef.value = adapter.listRef.value.map((item) => {
             if (!updateMap.has(item.id)) return item;
             const prev = prevMap.get(item.id);
-            return prev ? normalizeResourceItem({ ...item, name: prev.name, url: prev.url }) : item;
+            return prev ? adapter.normalize({ ...item, ...prev }) : item;
           });
         },
       },
     );
   }
 
-  async function batchRenameSubscriptionsRecord(
-    updates: ResourceRenameUpdate[],
-    options: { silent?: boolean } = {},
-  ): Promise<MutationResult<StoreResourceItem[]>> {
-    if (!Array.isArray(updates) || updates.length === 0) {
-      return { ok: true, data: [] };
-    }
-    const prevMap = new Map(subscriptions.value.map((item) => [item.id, item.name]));
-    const updateMap = new Map(updates.map((u) => [u.id, u.name]));
-
-    subscriptions.value = subscriptions.value.map((item) => {
-      const nextName = updateMap.get(item.id);
-      return nextName !== undefined ? normalizeResourceItem({ ...item, name: nextName }) : item;
-    });
-
-    return await runMutation(
-      async () => {
-        const response = await api.post(API_ENDPOINTS.SUBSCRIPTIONS_BATCH_RENAME, { updates });
-        const updatedList = (unwrapApiData<StoreResourceItem[]>(response) || []).map(normalizeResourceItem);
-        const updatedById = new Map(updatedList.map((item) => [item.id, item]));
-        subscriptions.value = subscriptions.value.map((item) => updatedById.get(item.id) || item);
-        return updatedList;
-      },
-      {
-        silent: options.silent,
-        onRollback: () => {
-          subscriptions.value = subscriptions.value.map((item) => {
-            if (!updateMap.has(item.id)) return item;
-            return normalizeResourceItem({ ...item, name: prevMap.get(item.id) ?? item.name });
-          });
-        },
-      },
+  const batchRenameNodesRecord = (updates: NodeRenameUpdate[], options?: { silent?: boolean }) =>
+    batchRenameRecords(
+      getResourceAdapter('node'),
+      API_ENDPOINTS.NODES_BATCH_RENAME,
+      updates,
+      (item) => ({ name: item.name, url: item.url }),
+      (item, u) => ({ ...item, name: u.name, url: u.url }),
+      options,
     );
-  }
 
-  async function batchRenameProfilesRecord(
-    updates: ResourceRenameUpdate[],
-    options: { silent?: boolean } = {},
-  ): Promise<MutationResult<StoreProfileConfig[]>> {
-    if (!Array.isArray(updates) || updates.length === 0) {
-      return { ok: true, data: [] };
-    }
-    const prevMap = new Map(profiles.value.map((item) => [item.id, item.name]));
-    const updateMap = new Map(updates.map((u) => [u.id, u.name]));
-
-    profiles.value = profiles.value.map((item) => {
-      const nextName = updateMap.get(item.id);
-      return nextName !== undefined ? normalizeProfileItem({ ...item, name: nextName }) : item;
-    });
-
-    return await runMutation(
-      async () => {
-        const response = await api.post(API_ENDPOINTS.PROFILES_BATCH_RENAME, { updates });
-        const updatedList = (unwrapApiData<StoreProfileConfig[]>(response) || []).map(normalizeProfileItem);
-        const updatedById = new Map(updatedList.map((item) => [item.id, item]));
-        profiles.value = profiles.value.map((item) => updatedById.get(item.id) || item);
-        return updatedList;
-      },
-      {
-        silent: options.silent,
-        onRollback: () => {
-          profiles.value = profiles.value.map((item) => {
-            if (!updateMap.has(item.id)) return item;
-            return normalizeProfileItem({ ...item, name: prevMap.get(item.id) ?? item.name });
-          });
-        },
-      },
+  const batchRenameSubscriptionsRecord = (updates: ResourceRenameUpdate[], options?: { silent?: boolean }) =>
+    batchRenameRecords(
+      getResourceAdapter('subscription'),
+      API_ENDPOINTS.SUBSCRIPTIONS_BATCH_RENAME,
+      updates,
+      (item) => ({ name: item.name }),
+      (item, u) => ({ ...item, name: u.name }),
+      options,
     );
-  }
+
+  const batchRenameProfilesRecord = (updates: ResourceRenameUpdate[], options?: { silent?: boolean }) =>
+    batchRenameRecords(
+      profileAdapter,
+      API_ENDPOINTS.PROFILES_BATCH_RENAME,
+      updates,
+      (item) => ({ name: item.name }),
+      (item, u) => ({ ...item, name: u.name }),
+      options,
+    );
 
   async function reorderRecords<T extends { id: string; tags?: string[] }>(
     adapter: CollectionAdapter<T>,
@@ -1069,18 +1035,15 @@ export const useDataStore = defineStore('data', () => {
 
   // --- Settings & Rule Templates ---
 
-  function applySettingsPatchToStores(patch: Partial<AppSettingsConfig>): void {
+  function applySettingsSnapshot(patch: Partial<AppSettingsConfig>): void {
     settingsStore.updateConfig(patch);
-    sessionStore.subscriptionConfig = {
-      ...sessionStore.subscriptionConfig,
-      ...patch,
-    };
+    syncSettingsSnapshotToCache(resolvePiniaQueryClient(), patch);
   }
 
   async function saveSettings(
     newSettings: Partial<AppSettingsConfig>,
     options: { silent?: boolean; preferencesOnly?: boolean; force?: boolean } = {},
-  ): Promise<boolean> {
+  ): Promise<SaveSettingsResponse> {
     const { silent = false, preferencesOnly = false, force = false } = options;
     try {
       const res = await saveSettingsWithQueryClient(resolvePiniaQueryClient(), newSettings, {
@@ -1090,17 +1053,17 @@ export const useDataStore = defineStore('data', () => {
       });
       const updatedPatch: Partial<AppSettingsConfig> = {
         ...newSettings,
-        ...(isPlainRecord(res.data) ? (res.data as Partial<AppSettingsConfig>) : {}),
+        ...(isRecord(res.data) ? (res.data as Partial<AppSettingsConfig>) : {}),
         ...(typeof res.configVersion === 'number' ? { configVersion: res.configVersion } : {}),
       };
-      applySettingsPatchToStores(updatedPatch);
+      settingsStore.updateConfig(updatedPatch);
       if (!silent) showToast(t('store.settingsUpdated'), 'success');
-      return true;
+      return res;
     } catch (error: unknown) {
-      const errRec = isPlainRecord(error) ? error : null;
-      const errData = errRec && isPlainRecord(errRec.data) ? errRec.data : null;
-      if ((errRec?.status === 409 || errData?.code === 'VERSION_CONFLICT') && errData && isPlainRecord(errData.data)) {
-        applySettingsPatchToStores(errData.data as Partial<AppSettingsConfig>);
+      const errRec = isRecord(error) ? error : null;
+      const errData = errRec && isRecord(errRec.data) ? errRec.data : null;
+      if ((errRec?.status === 409 || errData?.code === 'VERSION_CONFLICT') && errData && isRecord(errData.data)) {
+        settingsStore.updateConfig(errData.data as Partial<AppSettingsConfig>);
       }
       console.error('Failed to save settings:', error);
       if (!silent) {
@@ -1168,7 +1131,7 @@ export const useDataStore = defineStore('data', () => {
     lastUpdated.value = null;
     lastFetchedAt.value = 0;
     manualDirty.value = false;
-    syncedStaleVersion.value = getAppDataStaleVersion();
+    syncedStaleVersion.value = staleVersion.value;
     backgroundRefreshPromise = null;
     settingsStore.setConfig(null);
     mutationChains.clear();
@@ -1179,7 +1142,7 @@ export const useDataStore = defineStore('data', () => {
     inFlightDeletePromises.clear();
     clearAppDataQueryCache(resolvePiniaQueryClient());
     clearRememberedWorkspaceTabs();
-    notifySessionCleared();
+    useAgentStore().clearCachedData();
   }
 
   // --- Local Helpers (kept for synchronous cache seeding and internal optimistic updates) ---
@@ -1269,7 +1232,9 @@ export const useDataStore = defineStore('data', () => {
 
     fetchData,
     markStale,
+    markDataStale,
     refreshIfStale,
+    applySettingsSnapshot,
     saveSettings,
     fetchRuleTemplates,
     ensureRuleTemplatesLoaded,

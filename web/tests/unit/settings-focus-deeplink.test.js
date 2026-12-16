@@ -45,8 +45,8 @@ function mountView() {
     global: {
       plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
       stubs: {
-        SettingsLayout: {
-          template: '<div><slot name="sidebar" /><slot /><slot name="footer" /></div>',
+        WorkspaceTopBar: {
+          template: '<div><slot /><slot name="actions" /></div>',
         },
         SettingsSidebar: true,
         BasicSettings: true,

@@ -153,21 +153,14 @@ const SAMPLE_ENTRIES = [
   },
 ];
 
-async function mountLogsView(initialRoute = '/panel/logs', { skipFlush = false } = {}) {
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [{ path: '/panel/logs', name: 'LogsCenter', component: LogsCenterView }],
-  });
-  await router.push(initialRoute);
-  await router.isReady();
-
+async function mountLogsView({ skipFlush = false } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
 
   const wrapper = mount(LogsCenterView, {
     global: {
-      plugins: [createPinia(), router, createI18n({ initialLocale: 'zh-CN' }), [VueQueryPlugin, { queryClient }]],
+      plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' }), [VueQueryPlugin, { queryClient }]],
       stubs: {
         Select: SelectStub,
         SelectContent: PassThroughStub,
@@ -175,16 +168,13 @@ async function mountLogsView(initialRoute = '/panel/logs', { skipFlush = false }
         SelectTrigger: PassThroughStub,
         SelectValue: PassThroughStub,
         Switch: SwitchStub,
-        Tabs: TabsStub,
-        TabsList: PassThroughStub,
-        TabsTrigger: TabsTriggerStub,
       },
     },
   });
   if (!skipFlush) {
     await flushPromises();
   }
-  return { wrapper, router };
+  return { wrapper };
 }
 
 beforeEach(() => {
@@ -380,19 +370,18 @@ describe('LogsCenterView', () => {
     wrapper.unmount();
   });
 
-  it('enables workspace subnav shell on the LogsCenter route and renders unified topbar & mobile filter grid', async () => {
+  it('renders single embedded subbar and mobile filter grid without standalone /logs route', async () => {
     const logsRoute = buildPanelRoutes('/panel').find((r) => r.name === 'LogsCenter');
-    expect(logsRoute?.meta?.hasWorkspaceSubnav).toBe(true);
+    expect(logsRoute).toBeUndefined();
 
     const { wrapper } = await mountLogsView();
 
-    const topbar = wrapper.get('[data-testid="logs-topbar"]');
-    const tablist = wrapper.get('[data-testid="logs-tablist"]');
-    const actions = wrapper.get('[data-testid="logs-topbar-actions"]');
+    const subbar = wrapper.get('[data-testid="logs-embedded-subbar"]');
+    const tablist = wrapper.get('[data-testid="logs-embedded-tablist"]');
     const exportBtn = wrapper.get('[data-testid="export-diagnostics-bundle-btn"]');
-    expect(topbar.element.contains(tablist.element)).toBe(true);
-    expect(topbar.element.contains(actions.element)).toBe(true);
-    expect(actions.element.contains(exportBtn.element)).toBe(true);
+    expect(wrapper.find('[data-testid="logs-topbar"]').exists()).toBe(false);
+    expect(subbar.element.contains(tablist.element)).toBe(true);
+    expect(subbar.element.contains(exportBtn.element)).toBe(true);
 
     const filterBar = wrapper.get('[data-testid="system-logs-filter-bar"]');
     const selectGrid = filterBar.find('.grid.grid-cols-2');
@@ -457,7 +446,7 @@ describe('LogsCenterView', () => {
           }),
       );
 
-      const { wrapper } = await mountLogsView('/panel/logs', { skipFlush: true });
+      const { wrapper } = await mountLogsView({ skipFlush: true });
       await nextTick();
 
       const statusEl = () => wrapper.get('[data-testid="system-logs-stream-status"]');

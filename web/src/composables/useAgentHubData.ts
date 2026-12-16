@@ -161,65 +161,110 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
     }
   }
 
+  const SECONDARY_DOMAINS: AgentRefreshDomain[] = ['users', 'hosts', 'outbounds', 'routing', 'balancers', 'observatory'];
+  const ALL_REFRESH_DOMAINS: AgentRefreshDomain[] = ['workers', 'inbounds', ...SECONDARY_DOMAINS, 'health'];
+
+  const DOMAIN_SPECS: Record<
+    Exclude<AgentRefreshDomain, 'workerOutbounds'>,
+    {
+      fetch: (signal?: AbortSignal) => Promise<unknown>;
+      apply: (res: unknown) => void;
+    }
+  > = {
+    workers: {
+      fetch: (signal) => fetchAgentWorkers<{ success: boolean; workers?: WorkerInfo[]; tags?: string[] }>(signal),
+      apply: (raw) => {
+        const res = raw as { workers?: WorkerInfo[]; tags?: string[] };
+        options.workers.value = Array.isArray(res.workers) ? res.workers : [];
+        if (Array.isArray(res.tags)) options.workerTags.value = res.tags;
+        options.agentStore.syncSelectedWorker(options.workers.value);
+      },
+    },
+    inbounds: {
+      fetch: (signal) => fetchAgentInbounds<{ success: boolean; inbounds?: InboundSpec[] }>(signal),
+      apply: (raw) => {
+        const res = raw as { inbounds?: InboundSpec[] };
+        options.inbounds.value = Array.isArray(res.inbounds) ? res.inbounds : [];
+      },
+    },
+    users: {
+      fetch: (signal) => fetchAgentUsers<{ success: boolean; users?: UserSpec[] }>(signal).catch(() => null),
+      apply: (raw) => {
+        const res = raw as { users?: UserSpec[] };
+        if (Array.isArray(res.users)) options.users.value = res.users;
+      },
+    },
+    hosts: {
+      fetch: (signal) => fetchAgentHosts<{ success: boolean; hosts?: HostOverrideSpec[] }>(signal).catch(() => null),
+      apply: (raw) => {
+        const res = raw as { hosts?: HostOverrideSpec[] };
+        if (Array.isArray(res.hosts)) options.hostOverrides.value = res.hosts;
+      },
+    },
+    outbounds: {
+      fetch: (signal) =>
+        fetchAgentOutbounds<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>(signal).catch(() => null),
+      apply: (raw) => {
+        const res = raw as { outbounds?: GlobalOutboundSpec[] };
+        if (Array.isArray(res.outbounds)) options.globalOutbounds.value = res.outbounds;
+      },
+    },
+    routing: {
+      fetch: (signal) =>
+        fetchAgentRoutingProfiles<{ success: boolean; profiles?: RoutingProfileSpec[] }>(signal).catch(() => null),
+      apply: (raw) => {
+        const res = raw as { profiles?: RoutingProfileSpec[] };
+        if (Array.isArray(res.profiles)) options.routingProfiles.value = res.profiles;
+      },
+    },
+    balancers: {
+      fetch: (signal) => fetchAgentBalancers<{ success: boolean; balancers?: BalancerSpec[] }>(signal).catch(() => null),
+      apply: (raw) => {
+        const res = raw as { balancers?: BalancerSpec[] };
+        if (Array.isArray(res.balancers)) options.balancers.value = res.balancers;
+      },
+    },
+    observatory: {
+      fetch: () => fetchAgentObservatory<{ success: boolean; observatory?: ObservatoryConfig }>().catch(() => null),
+      apply: (raw) => {
+        const res = raw as { observatory?: ObservatoryConfig };
+        if (res.observatory) options.observatory.value = res.observatory;
+      },
+    },
+    health: {
+      fetch: () => fetchAgentHealth<HealthInfo>().catch(() => null),
+      apply: (raw) => {
+        options.health.value = raw as HealthInfo;
+      },
+    },
+  };
+
+  async function fetchAndApplyDomains(
+    domains: ReadonlyArray<Exclude<AgentRefreshDomain, 'workerOutbounds'>>,
+    signal?: AbortSignal,
+    isStale?: () => boolean,
+  ) {
+    if (domains.length === 0) return;
+    const results = await Promise.all(domains.map((domain) => DOMAIN_SPECS[domain].fetch(signal)));
+    if (signal?.aborted || options.isUnmounted() || isStale?.()) return;
+    domains.forEach((domain, idx) => {
+      const res = results[idx];
+      if (res) DOMAIN_SPECS[domain].apply(res);
+    });
+  }
+
   async function loadSecondaryResources(
     signal?: AbortSignal,
     skipDomains: ReadonlySet<AgentRefreshDomain> = new Set(),
   ) {
     try {
-      const needUsers = !skipDomains.has('users');
-      const needHosts = !skipDomains.has('hosts');
-      const needOutbounds = !skipDomains.has('outbounds');
-      const needRouting = !skipDomains.has('routing');
-      const needBalancers = !skipDomains.has('balancers');
-      const needObservatory = !skipDomains.has('observatory');
-
-      const [uRes, hostRes, gobRes, rpRes, balRes, obsRes] = await Promise.all([
-        needUsers
-          ? fetchAgentUsers<{ success: boolean; users?: UserSpec[] }>(signal).catch(() => ({
-              success: false,
-              users: undefined,
-            }))
-          : Promise.resolve({ success: false, users: undefined }),
-        needHosts
-          ? fetchAgentHosts<{ success: boolean; hosts?: HostOverrideSpec[] }>(signal).catch(() => ({
-              success: false,
-              hosts: undefined,
-            }))
-          : Promise.resolve({ success: false, hosts: undefined }),
-        needOutbounds
-          ? fetchAgentOutbounds<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>(signal).catch(() => ({
-              success: false,
-              outbounds: undefined,
-            }))
-          : Promise.resolve({ success: false, outbounds: undefined }),
-        needRouting
-          ? fetchAgentRoutingProfiles<{ success: boolean; profiles?: RoutingProfileSpec[] }>(signal).catch(() => ({
-              success: false,
-              profiles: undefined,
-            }))
-          : Promise.resolve({ success: false, profiles: undefined }),
-        needBalancers
-          ? fetchAgentBalancers<{ success: boolean; balancers?: BalancerSpec[] }>(signal).catch(() => ({
-              success: false,
-              balancers: undefined,
-            }))
-          : Promise.resolve({ success: false, balancers: undefined }),
-        needObservatory
-          ? fetchAgentObservatory<{ success: boolean; observatory?: ObservatoryConfig }>().catch(() => ({
-              success: false,
-              observatory: undefined,
-            }))
-          : Promise.resolve({ success: false, observatory: undefined }),
-      ]);
-
-      if (signal?.aborted || options.isUnmounted()) return;
-      if (Array.isArray(uRes.users)) options.users.value = uRes.users;
-      if (Array.isArray(hostRes.hosts)) options.hostOverrides.value = hostRes.hosts;
-      if (Array.isArray(gobRes.outbounds)) options.globalOutbounds.value = gobRes.outbounds;
-      if (Array.isArray(rpRes.profiles)) options.routingProfiles.value = rpRes.profiles;
-      if (Array.isArray(balRes.balancers)) options.balancers.value = balRes.balancers;
-      if (obsRes.observatory) options.observatory.value = obsRes.observatory;
-      options.secondaryLoaded.value = true;
+      const target = SECONDARY_DOMAINS.filter((domain) => !skipDomains.has(domain)) as Array<
+        Exclude<AgentRefreshDomain, 'workerOutbounds'>
+      >;
+      await fetchAndApplyDomains(target, signal);
+      if (!signal?.aborted && !options.isUnmounted()) {
+        options.secondaryLoaded.value = true;
+      }
     } catch {
       // Background secondary hydration is best-effort
     }
@@ -240,108 +285,16 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
     }
 
     try {
-      const workersPromise = want.has('workers')
-        ? fetchAgentWorkers<{ success: boolean; workers?: WorkerInfo[]; tags?: string[] }>(signal)
-        : Promise.resolve(null);
-      const inboundsPromise = want.has('inbounds')
-        ? fetchAgentInbounds<{ success: boolean; inbounds?: InboundSpec[] }>(signal)
-        : Promise.resolve(null);
-      const usersPromise = want.has('users')
-        ? fetchAgentUsers<{ success: boolean; users?: UserSpec[] }>(signal).catch(() => ({
-            success: false,
-            users: undefined,
-          }))
-        : Promise.resolve(null);
-      const hostsPromise = want.has('hosts')
-        ? fetchAgentHosts<{ success: boolean; hosts?: HostOverrideSpec[] }>(signal).catch(() => ({
-            success: false,
-            hosts: undefined,
-          }))
-        : Promise.resolve(null);
-      const outboundsPromise = want.has('outbounds')
-        ? fetchAgentOutbounds<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>(signal).catch(() => ({
-            success: false,
-            outbounds: undefined,
-          }))
-        : Promise.resolve(null);
-      const routingPromise = want.has('routing')
-        ? fetchAgentRoutingProfiles<{ success: boolean; profiles?: RoutingProfileSpec[] }>(signal).catch(() => ({
-            success: false,
-            profiles: undefined,
-          }))
-        : Promise.resolve(null);
-      const balancersPromise = want.has('balancers')
-        ? fetchAgentBalancers<{ success: boolean; balancers?: BalancerSpec[] }>(signal).catch(() => ({
-            success: false,
-            balancers: undefined,
-          }))
-        : Promise.resolve(null);
-      const observatoryPromise = want.has('observatory')
-        ? fetchAgentObservatory<{ success: boolean; observatory?: ObservatoryConfig }>().catch(() => ({
-            success: false,
-            observatory: undefined,
-          }))
-        : Promise.resolve(null);
-      const healthPromise = want.has('health')
-        ? fetchAgentHealth<HealthInfo>().catch(() => null)
-        : Promise.resolve(null);
-
-      const [wRes, iRes, uRes, hostRes, gobRes, rpRes, balRes, obsRes, hRes] = await Promise.all([
-        workersPromise,
-        inboundsPromise,
-        usersPromise,
-        hostsPromise,
-        outboundsPromise,
-        routingPromise,
-        balancersPromise,
-        observatoryPromise,
-        healthPromise,
-      ]);
-
+      const tableDomains = domains.filter(
+        (d): d is Exclude<AgentRefreshDomain, 'workerOutbounds'> => d !== 'workerOutbounds',
+      );
+      await fetchAndApplyDomains(tableDomains, signal);
       if (signal?.aborted || options.isUnmounted()) {
         return;
       }
-
-      if (hRes) options.health.value = hRes;
-      if (wRes) {
-        options.workers.value = Array.isArray(wRes.workers) ? wRes.workers : [];
-        if (Array.isArray(wRes.tags)) {
-          options.workerTags.value = wRes.tags;
-        }
-        options.agentStore.syncSelectedWorker(options.workers.value);
-      }
-      if (iRes) {
-        options.inbounds.value = Array.isArray(iRes.inbounds) ? iRes.inbounds : [];
-      }
-      if (uRes && Array.isArray(uRes.users)) {
-        options.users.value = uRes.users;
-      }
-      if (hostRes && Array.isArray(hostRes.hosts)) {
-        options.hostOverrides.value = hostRes.hosts;
-      }
-      if (gobRes && Array.isArray(gobRes.outbounds)) {
-        options.globalOutbounds.value = gobRes.outbounds;
-      }
-      if (rpRes && Array.isArray(rpRes.profiles)) {
-        options.routingProfiles.value = rpRes.profiles;
-      }
-      if (balRes && Array.isArray(balRes.balancers)) {
-        options.balancers.value = balRes.balancers;
-      }
-      if (obsRes && obsRes.observatory) {
-        options.observatory.value = obsRes.observatory;
-      }
-      if (
-        want.has('users') &&
-        want.has('hosts') &&
-        want.has('outbounds') &&
-        want.has('routing') &&
-        want.has('balancers') &&
-        want.has('observatory')
-      ) {
+      if (SECONDARY_DOMAINS.every((d) => want.has(d))) {
         options.secondaryLoaded.value = true;
       }
-
       if (want.has('workerOutbounds') && options.hostDetailOpen.value && options.selectedWorker.value) {
         await loadWorkerNetworkConfig(options.selectedWorker.value.id);
       }
@@ -359,17 +312,7 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
   }
 
   async function refreshAll() {
-    const domains: AgentRefreshDomain[] = [
-      'workers',
-      'inbounds',
-      'users',
-      'hosts',
-      'outbounds',
-      'routing',
-      'balancers',
-      'observatory',
-      'health',
-    ];
+    const domains: AgentRefreshDomain[] = [...ALL_REFRESH_DOMAINS];
     if (options.hostDetailOpen.value) {
       domains.push('workerOutbounds');
     }
@@ -397,76 +340,17 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
     const { signal } = controller;
     resourceRefreshAbortController = controller;
     const tab = options.activeMainTab.value;
-    try {
-      const emptyResult = <T extends Record<string, unknown>>(fallback: T): Promise<T> => Promise.resolve(fallback);
-      const needInbounds = tab === 'hosts' || tab === 'inbounds' || tab === 'endpoints';
-      const inboundsReq = needInbounds
-        ? fetchAgentInbounds<{ success: boolean; inbounds?: InboundSpec[] }>(signal)
-        : emptyResult<{ success: boolean; inbounds?: InboundSpec[] }>({ success: false });
-      const hostsReq =
-        tab === 'endpoints'
-          ? fetchAgentHosts<{ success: boolean; hosts?: HostOverrideSpec[] }>(signal).catch(() => ({
-              success: false,
-              hosts: undefined,
-            }))
-          : emptyResult<{ success: boolean; hosts?: HostOverrideSpec[] }>({ success: false, hosts: undefined });
-      const outboundsReq =
-        tab === 'outbounds'
-          ? fetchAgentOutbounds<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>(signal).catch(() => ({
-              success: false,
-              outbounds: undefined,
-            }))
-          : emptyResult<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>({
-              success: false,
-              outbounds: undefined,
-            });
-      const routingReq =
-        tab === 'routing'
-          ? fetchAgentRoutingProfiles<{ success: boolean; profiles?: RoutingProfileSpec[] }>(signal).catch(() => ({
-              success: false,
-              profiles: undefined,
-            }))
-          : emptyResult<{ success: boolean; profiles?: RoutingProfileSpec[] }>({
-              success: false,
-              profiles: undefined,
-            });
-      const balancersReq =
-        tab === 'routing'
-          ? fetchAgentBalancers<{ success: boolean; balancers?: BalancerSpec[] }>(signal).catch(() => ({
-              success: false,
-              balancers: undefined,
-            }))
-          : emptyResult<{ success: boolean; balancers?: BalancerSpec[] }>({
-              success: false,
-              balancers: undefined,
-            });
+    const tabDomains: Array<Exclude<AgentRefreshDomain, 'workerOutbounds'>> = [];
+    if (tab === 'hosts' || tab === 'inbounds' || tab === 'endpoints') tabDomains.push('inbounds');
+    if (tab === 'endpoints') tabDomains.push('hosts');
+    if (tab === 'outbounds') tabDomains.push('outbounds');
+    if (tab === 'routing') tabDomains.push('routing', 'balancers');
 
-      const [iRes, hostRes, gobRes, rpRes, balRes] = await Promise.all([
-        inboundsReq,
-        hostsReq,
-        outboundsReq,
-        routingReq,
-        balancersReq,
-      ]);
-      if (signal.aborted || resourceRefreshAbortController !== controller) {
-        return;
+    try {
+      await fetchAndApplyDomains(tabDomains, signal, () => resourceRefreshAbortController !== controller);
+      if (!signal.aborted && resourceRefreshAbortController === controller) {
+        options.agentStore.markResourcesFresh?.();
       }
-      if (Array.isArray(iRes.inbounds)) {
-        options.inbounds.value = iRes.inbounds;
-      }
-      if (Array.isArray(hostRes.hosts)) {
-        options.hostOverrides.value = hostRes.hosts;
-      }
-      if (Array.isArray(gobRes.outbounds)) {
-        options.globalOutbounds.value = gobRes.outbounds;
-      }
-      if (Array.isArray(rpRes.profiles)) {
-        options.routingProfiles.value = rpRes.profiles;
-      }
-      if (Array.isArray(balRes.balancers)) {
-        options.balancers.value = balRes.balancers;
-      }
-      options.agentStore.markResourcesFresh?.();
     } catch {
       // Silent background refresh avoids overwriting active flash banners
     } finally {

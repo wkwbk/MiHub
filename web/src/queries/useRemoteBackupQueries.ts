@@ -5,9 +5,27 @@ import {
   useQuery,
   type UseQueryOptions,
 } from '@tanstack/vue-query';
-import type { RemoteBackupFile } from '@/core/types.js';
-import type { RemoteBackupActionResponse, RemoteBackupListResponse, RemoteRunBackupParams } from '@/lib/api.js';
-import { resolveComponentQueryClient } from '@/lib/query-client.js';
+import type { R2BackupConfig, RemoteBackupFile, WebdavBackupConfig } from '@/core/types.js';
+import {
+  deleteR2Backup,
+  deleteWebdavBackup,
+  downloadR2Backup,
+  downloadWebdavBackup,
+  listR2Backups,
+  listWebdavBackups,
+  type RemoteBackupActionResponse,
+  type RemoteBackupListResponse,
+  type RemoteRunBackupParams,
+  restoreR2Backup,
+  restoreWebdavBackup,
+  runR2Backup,
+  runR2SqliteBackup,
+  runWebdavBackup,
+  runWebdavSqliteBackup,
+  testR2Connection,
+  testWebdavConnection,
+} from '@/lib/api.js';
+import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 import { t } from '@/i18n/index.js';
 
 export type UseRemoteFilesQueryOptions<TQueryKey extends readonly unknown[]> = Omit<
@@ -61,7 +79,6 @@ export interface UseRemoteRestoreMutationOptions extends Omit<
 
 export interface RemoteBackupQuerySpec<TConfig, TQueryKey extends readonly unknown[]> {
   queryKey: TQueryKey;
-  i18nPrefix: 'webdav' | 'r2';
   api: {
     listBackups: () => Promise<RemoteBackupListResponse>;
     testConnection: (config: Partial<TConfig>) => Promise<RemoteBackupActionResponse>;
@@ -76,8 +93,8 @@ export interface RemoteBackupQuerySpec<TConfig, TQueryKey extends readonly unkno
 export function createRemoteBackupQueries<TConfig, const TQueryKey extends readonly unknown[]>(
   spec: RemoteBackupQuerySpec<TConfig, TQueryKey>,
 ) {
-  const errMsg = (suffix: string, result: { message?: unknown; error?: unknown } | null | undefined) =>
-    String(result?.message || result?.error || t(`settings.${spec.i18nPrefix}${suffix}`));
+  const errMsg = (fallback: string, result: { message?: unknown; error?: unknown } | null | undefined) =>
+    String(result?.message || result?.error || fallback);
 
   function useRemoteFilesQuery(options: UseRemoteFilesQueryOptions<TQueryKey> = {}) {
     const queryClient = options.queryClient || resolveComponentQueryClient();
@@ -88,7 +105,7 @@ export function createRemoteBackupQueries<TConfig, const TQueryKey extends reado
         queryFn: async (): Promise<RemoteBackupFile[]> => {
           const result = await spec.api.listBackups();
           if (!result?.success) {
-            throw new Error(errMsg('LoadRemoteFailed', result));
+            throw new Error(errMsg(t('settings.remoteBackup.loadRemoteFailed'), result));
           }
           return Array.isArray(result.data) ? result.data : [];
         },
@@ -105,7 +122,7 @@ export function createRemoteBackupQueries<TConfig, const TQueryKey extends reado
         mutationFn: async (config: Partial<TConfig>): Promise<RemoteBackupActionResponse> => {
           const result = await spec.api.testConnection(config);
           if (!result?.success) {
-            throw new Error(errMsg('TestFailed', result));
+            throw new Error(errMsg(t('settings.remoteBackup.testFailed'), result));
           }
           return result;
         },
@@ -123,7 +140,7 @@ export function createRemoteBackupQueries<TConfig, const TQueryKey extends reado
         mutationFn: async (params: string | RemoteRunBackupParams): Promise<RemoteBackupActionResponse> => {
           const result = await spec.api.runBackup(params);
           if (!result?.success) {
-            throw new Error(errMsg('BackupFailed', result));
+            throw new Error(errMsg(t('settings.remoteBackup.backupFailed'), result));
           }
           return result;
         },
@@ -145,7 +162,7 @@ export function createRemoteBackupQueries<TConfig, const TQueryKey extends reado
         mutationFn: async (): Promise<RemoteBackupActionResponse> => {
           const result = await spec.api.runSqliteBackup();
           if (!result?.success) {
-            throw new Error(errMsg('SqliteBackupFailed', result));
+            throw new Error(errMsg(t('settings.remoteBackup.sqliteBackupFailed'), result));
           }
           return result;
         },
@@ -180,7 +197,7 @@ export function createRemoteBackupQueries<TConfig, const TQueryKey extends reado
         mutationFn: async (filePath: string): Promise<RemoteBackupActionResponse> => {
           const result = await spec.api.deleteBackup(filePath);
           if (!result?.success) {
-            throw new Error(errMsg('DeleteFailed', result));
+            throw new Error(errMsg(t('settings.remoteBackup.deleteFailed'), result));
           }
           return result;
         },
@@ -189,7 +206,6 @@ export function createRemoteBackupQueries<TConfig, const TQueryKey extends reado
           queryClient.setQueryData<RemoteBackupFile[]>(spec.queryKey, (prev) =>
             Array.isArray(prev) ? prev.filter((item) => item.path !== variables) : prev,
           );
-          await queryClient.invalidateQueries({ queryKey: spec.queryKey });
           await onSuccess?.(data, variables);
         },
       },
@@ -204,7 +220,7 @@ export function createRemoteBackupQueries<TConfig, const TQueryKey extends reado
         mutationFn: async (filePath: string): Promise<RemoteBackupActionResponse> => {
           const result = await spec.api.restoreBackup(filePath);
           if (!result?.success) {
-            throw new Error(errMsg('RestoreFailed', result));
+            throw new Error(errMsg(t('settings.remoteBackup.restoreFailed'), result));
           }
           return result;
         },
@@ -224,3 +240,46 @@ export function createRemoteBackupQueries<TConfig, const TQueryKey extends reado
     useRestoreRemoteMutation,
   };
 }
+
+// Delegate through arrow wrappers so Vitest mocks on `@/lib/api.js` are resolved dynamically at call time.
+const webdavQueries = createRemoteBackupQueries<WebdavBackupConfig, typeof QUERY_KEYS.webdavRemoteFiles>({
+  queryKey: QUERY_KEYS.webdavRemoteFiles,
+  api: {
+    listBackups: () => listWebdavBackups(),
+    testConnection: (cfg) => testWebdavConnection(cfg),
+    runBackup: (params) => runWebdavBackup(params),
+    runSqliteBackup: () => runWebdavSqliteBackup(),
+    downloadBackup: (file) => downloadWebdavBackup(file),
+    deleteBackup: (file) => deleteWebdavBackup(file),
+    restoreBackup: (file) => restoreWebdavBackup(file),
+  },
+});
+
+export const useWebdavRemoteFilesQuery = webdavQueries.useRemoteFilesQuery;
+export const useWebdavTestMutation = webdavQueries.useTestMutation;
+export const useWebdavRunBackupMutation = webdavQueries.useRunBackupMutation;
+export const useWebdavRunSqliteBackupMutation = webdavQueries.useRunSqliteBackupMutation;
+export const useWebdavDownloadRemoteMutation = webdavQueries.useDownloadRemoteMutation;
+export const useWebdavDeleteRemoteMutation = webdavQueries.useDeleteRemoteMutation;
+export const useWebdavRestoreRemoteMutation = webdavQueries.useRestoreRemoteMutation;
+
+const r2Queries = createRemoteBackupQueries<R2BackupConfig, typeof QUERY_KEYS.r2RemoteFiles>({
+  queryKey: QUERY_KEYS.r2RemoteFiles,
+  api: {
+    listBackups: () => listR2Backups(),
+    testConnection: (cfg) => testR2Connection(cfg),
+    runBackup: (params) => runR2Backup(params),
+    runSqliteBackup: () => runR2SqliteBackup(),
+    downloadBackup: (file) => downloadR2Backup(file),
+    deleteBackup: (file) => deleteR2Backup(file),
+    restoreBackup: (file) => restoreR2Backup(file),
+  },
+});
+
+export const useR2RemoteFilesQuery = r2Queries.useRemoteFilesQuery;
+export const useR2TestMutation = r2Queries.useTestMutation;
+export const useR2RunBackupMutation = r2Queries.useRunBackupMutation;
+export const useR2RunSqliteBackupMutation = r2Queries.useRunSqliteBackupMutation;
+export const useR2DownloadRemoteMutation = r2Queries.useDownloadRemoteMutation;
+export const useR2DeleteRemoteMutation = r2Queries.useDeleteRemoteMutation;
+export const useR2RestoreRemoteMutation = r2Queries.useRestoreRemoteMutation;

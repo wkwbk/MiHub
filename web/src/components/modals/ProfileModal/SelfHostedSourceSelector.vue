@@ -9,7 +9,6 @@ import {
   Loader2,
   RefreshCw,
   Search,
-  Server,
   SlidersHorizontal,
   Wifi,
   WifiOff,
@@ -17,13 +16,12 @@ import {
 import type {
   ProfileSelfHostedHostOverrideMode,
   ProfileSelfHostedSource,
-  ProfileSelfHostedSourceMode,
   ProfileSelfHostedTagMatchMode,
   SelfHostedSourcePreviewResult,
 } from '@/core/types.js';
 import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
 import { previewSelfHostedSource } from '@/lib/api.js';
-import { deriveSelfHostedEnabled } from '@/core/domain/self-hosted-source.js';
+import { deriveSelfHostedEnabled, normalizeSelfHostedMode } from '@/core/domain/self-hosted-source.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -34,13 +32,11 @@ const props = withDefaults(
     modelValue?: ProfileSelfHostedSource | null;
     workers?: WorkerInfo[];
     inbounds?: InboundSpec[];
-    headless?: boolean;
   }>(),
   {
     modelValue: null,
     workers: () => [],
     inbounds: () => [],
-    headless: false,
   },
 );
 
@@ -50,29 +46,17 @@ const emit = defineEmits<{
   'go-hosts': [];
 }>();
 
-function normalizeMode(rawMode: unknown, rawEnabled?: unknown): ProfileSelfHostedSourceMode {
-  if (rawMode === 'selector' || rawMode === 'filter') return 'selector';
-  if (rawMode === 'manual') return 'manual';
-  if (rawMode === 'all') return 'all';
-  return rawEnabled === true ? 'all' : 'selector';
-}
-
 function normalizeSource(raw?: ProfileSelfHostedSource | null): ProfileSelfHostedSource {
-  const mode = normalizeMode(raw?.mode, raw?.enabled);
+  const mode = normalizeSelfHostedMode(raw?.mode, raw?.enabled);
   const tagMatchMode: ProfileSelfHostedTagMatchMode = raw?.tagMatchMode === 'all' ? 'all' : 'any';
   const hostOverrideMode: ProfileSelfHostedHostOverrideMode =
     raw?.hostOverrideMode === 'override_only' || raw?.hostOverrideMode === 'direct_only'
       ? raw.hostOverrideMode
       : 'both';
-  const normalizedRegions = Array.isArray(raw?.regions)
-    ? [...raw.regions]
-    : Array.isArray(raw?.workerRegions)
-      ? [...raw.workerRegions]
-      : [];
   return {
     enabled: Boolean(raw?.enabled),
     mode,
-    regions: normalizedRegions,
+    regions: Array.isArray(raw?.regions) ? [...raw.regions] : [],
     workerTags: Array.isArray(raw?.workerTags) ? [...raw.workerTags] : [],
     workerIds: Array.isArray(raw?.workerIds) ? [...raw.workerIds] : [],
     protocols: Array.isArray(raw?.protocols) ? [...raw.protocols] : [],
@@ -164,7 +148,6 @@ function patchSource(patch: Partial<ProfileSelfHostedSource>) {
   if (!('enabled' in patch)) {
     next.enabled = deriveSelfHostedEnabled(next);
   }
-  delete next.workerRegions;
   emit('update:modelValue', next);
 }
 
@@ -383,31 +366,6 @@ onUnmounted(() => {
 
 <template>
   <div class="space-y-3.5 text-xs" data-testid="self-hosted-source-selector">
-    <!-- Standalone Header Bar (hidden when embedded in ProfileModal accordion header) -->
-    <div
-      v-if="!headless"
-      class="flex items-start justify-between gap-3 rounded-md border border-line bg-inset/40 p-3.5"
-    >
-      <div class="flex items-start gap-2.5 min-w-0">
-        <div class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-fg">
-          <Server class="h-3.5 w-3.5" />
-        </div>
-        <div class="min-w-0">
-          <div class="font-semibold text-fg">自建节点</div>
-          <p class="mt-0.5 text-[11px] text-fg-muted leading-relaxed">
-            勾选服务器后，该服务器上新建或修改的入站会自动同步到此订阅组。
-          </p>
-        </div>
-      </div>
-      <Switch
-        :model-value="source.enabled"
-        aria-label="自建节点"
-        class="shrink-0 mt-0.5"
-        data-testid="self-hosted-source-enable-switch"
-        @update:model-value="patchSource({ enabled: Boolean($event) })"
-      />
-    </div>
-
       <!-- 0 Servers Empty Prompt -->
       <div
         v-if="(workers || []).length === 0"

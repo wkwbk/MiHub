@@ -1,9 +1,8 @@
 import { defineStore } from 'pinia';
-import { ref, shallowRef, watch } from 'vue';
+import { ref, shallowRef } from 'vue';
 import { useAgentEventStream, type AgentStreamStatus } from '@/composables/useAgentEventStream.js';
 import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import { fetchAgentConfig, fetchProbeCores } from '@/lib/agent-api.js';
-import { useSessionClearVersion } from '@/utils/data-stale-bus.js';
 import type {
   AgentConfig,
   BalancerSpec,
@@ -301,14 +300,6 @@ export const useAgentStore = defineStore('agent', () => {
     configInFlight = null;
     probeCoresInFlight = null;
   }
-
-  watch(
-    useSessionClearVersion(),
-    () => {
-      clearCachedData();
-    },
-    { flush: 'sync' },
-  );
 
   return {
     endpoint,

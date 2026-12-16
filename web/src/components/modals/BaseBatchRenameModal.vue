@@ -48,61 +48,60 @@ export interface BatchRenameBuildContext {
   linesText: string;
 }
 
+export interface BatchRenameCopyConfig {
+  title: string;
+  subtitle: string;
+  closeLabel: string;
+  presetI18nPrefix: string;
+  linesHint: string;
+  lineCountMismatchText: (mismatch: { expected: number; actual: number }) => string;
+  previewTitle: (counts: { changed: number; total: number }) => string;
+  noChangesPreviewText: string;
+  moreItemsText?: (count: number) => string;
+  unnamedLabel?: string;
+}
+
+export interface BatchRenameTemplateConfig {
+  defaultTemplate: string;
+  placeholder?: string;
+  vars: readonly string[];
+  presets: readonly BatchRenamePresetOption[];
+  inlineIndexStart?: boolean;
+}
+
+export interface BatchRenameModalOptions {
+  dialogSize?: '2xl' | '4xl';
+  preferFilteredWhenIdle?: boolean;
+  syncLinesMode?: 'always-on-scope' | 'when-in-lines';
+  showIndexColumn?: boolean;
+  showCountBadge?: boolean;
+  previewLimit?: number;
+  trimLinesForNames?: boolean;
+  skipEmptyLinesCopy?: boolean;
+  showCopyFailedToast?: boolean;
+  triggerClass?: string;
+}
+
 const props = withDefaults(
   defineProps<{
     show?: boolean;
-    title: string;
-    subtitle: string;
-    closeLabel: string;
-    dialogSize?: '2xl' | '4xl';
     totalCount: number;
     filteredCount: number;
     selectedCount: number;
     hasActiveFilters?: boolean;
     initialScope?: ResourceScope;
-    preferFilteredWhenIdle?: boolean;
-    syncLinesMode?: 'always-on-scope' | 'when-in-lines';
-    defaultTemplate: string;
-    templatePlaceholder?: string;
-    templateVars: readonly string[];
-    templatePresets: readonly BatchRenamePresetOption[];
-    presetI18nPrefix: string;
-    inlineIndexStart?: boolean;
-    linesHint: string;
-    lineCountMismatchText: (mismatch: { expected: number; actual: number }) => string;
-    previewTitle: (counts: { changed: number; total: number }) => string;
-    noChangesPreviewText: string;
-    moreItemsText?: (count: number) => string;
-    unnamedLabel?: string;
-    showIndexColumn?: boolean;
-    showCountBadge?: boolean;
-    previewLimit?: number;
-    trimLinesForNames?: boolean;
-    skipEmptyLinesCopy?: boolean;
-    showCopyFailedToast?: boolean;
-    triggerClass?: string;
+    copy: BatchRenameCopyConfig;
+    templateConfig: BatchRenameTemplateConfig;
+    options?: BatchRenameModalOptions;
     testIds: BatchRenameTestIds;
     getLineNames: (scope: ResourceScope) => string[];
     buildPlan: (ctx: BatchRenameBuildContext) => BatchRenamePlanBase<BatchRenamePreviewBase>;
   }>(),
   {
     show: false,
-    dialogSize: '2xl',
     hasActiveFilters: false,
     initialScope: 'selected',
-    preferFilteredWhenIdle: false,
-    syncLinesMode: 'when-in-lines',
-    templatePlaceholder: '',
-    inlineIndexStart: false,
-    moreItemsText: undefined,
-    unnamedLabel: '',
-    showIndexColumn: false,
-    showCountBadge: false,
-    previewLimit: 0,
-    trimLinesForNames: false,
-    skipEmptyLinesCopy: false,
-    showCopyFailedToast: false,
-    triggerClass: '',
+    options: () => ({}),
   },
 );
 
@@ -127,7 +126,7 @@ const prefixText = ref('');
 const suffixText = ref('');
 
 // Template mode state
-const templateStr = ref(props.defaultTemplate);
+const templateStr = ref(props.templateConfig.defaultTemplate);
 const indexStart = ref(1);
 
 // Lines mode state
@@ -166,7 +165,7 @@ const modeTabs = computed<Array<{ key: BatchRenameMode; label: string }>>(() => 
 
 function getLinesContent(): string {
   const names = props.getLineNames(scope.value);
-  return (props.trimLinesForNames ? names.map((name) => String(name || '').trim()) : names).join('\n');
+  return (props.options?.trimLinesForNames ? names.map((name) => String(name || '').trim()) : names).join('\n');
 }
 
 function resetLinesFromScope(): void {
@@ -180,7 +179,7 @@ function resolveInitialScope(): ResourceScope {
   if (props.initialScope === 'filtered' && props.hasActiveFilters) {
     return 'filtered';
   }
-  if (props.preferFilteredWhenIdle) {
+  if (props.options?.preferFilteredWhenIdle) {
     if (props.hasActiveFilters && props.initialScope !== 'all') {
       return 'filtered';
     }
@@ -205,7 +204,7 @@ watch(
 watch(
   () => [scope.value, mode.value] as const,
   ([currentScope, currentMode], [prevScope, prevMode]) => {
-    if (props.syncLinesMode === 'always-on-scope') {
+    if ((props.options?.syncLinesMode ?? 'when-in-lines') === 'always-on-scope') {
       if (props.show && currentScope !== prevScope) {
         resetLinesFromScope();
       }
@@ -232,19 +231,21 @@ const plan = computed(() =>
     },
     template: {
       template: templateStr.value,
-      indexStart: Number(indexStart.value) || (props.inlineIndexStart ? Number(indexStart.value) : 1),
+      indexStart: Number(indexStart.value) || (props.templateConfig.inlineIndexStart ? Number(indexStart.value) : 1),
     },
     linesText: linesText.value,
   }),
 );
 
 const previewItems = computed(() => {
+  const limit = props.options?.previewLimit ?? 0;
   const base = onlyChanged.value ? plan.value.items.filter((item) => item.changed) : plan.value.items;
-  return props.previewLimit > 0 ? base.slice(0, props.previewLimit) : base;
+  return limit > 0 ? base.slice(0, limit) : base;
 });
 
 const overflowPreviewCount = computed(() => {
-  if (props.previewLimit <= 0) return 0;
+  const limit = props.options?.previewLimit ?? 0;
+  if (limit <= 0) return 0;
   const total = onlyChanged.value ? plan.value.changedCount : plan.value.totalCount;
   return Math.max(0, total - previewItems.value.length);
 });
@@ -264,7 +265,7 @@ const linesTextareaAttrs = computed(() => {
 
 async function handleCopyLines(): Promise<void> {
   const content = getLinesContent();
-  if (props.skipEmptyLinesCopy && !content) return;
+  if (props.options?.skipEmptyLinesCopy && !content) return;
   const ok = await copyTextToClipboard(content);
   if (ok) {
     copiedLines.value = true;
@@ -273,9 +274,9 @@ async function handleCopyLines(): Promise<void> {
       () => {
         copiedLines.value = false;
       },
-      props.showCopyFailedToast ? 1500 : 1800,
+      props.options?.showCopyFailedToast ? 1500 : 1800,
     );
-  } else if (props.showCopyFailedToast) {
+  } else if (props.options?.showCopyFailedToast) {
     showToast(t('notices.copyFailed'), 'error');
   }
 }
@@ -292,19 +293,19 @@ function updateIndexStart(val: number): void {
 
 <template>
   <Dialog :open="show" @update:open="emit('update:show', $event)">
-    <DialogContent :aria-describedby="undefined" :size="dialogSize">
+    <DialogContent :aria-describedby="undefined" :size="options?.dialogSize ?? '2xl'">
       <DialogHeader>
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0 flex-1">
             <DialogTitle class="tracking-tight">
-              {{ title }}
+              {{ copy.title }}
             </DialogTitle>
             <p class="mt-0.5 text-xs text-fg-muted">
-              {{ subtitle }}
+              {{ copy.subtitle }}
             </p>
           </div>
           <button
-            :aria-label="closeLabel"
+            :aria-label="copy.closeLabel"
             class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-line hover:bg-hover hover:text-fg"
             type="button"
             @click="emit('update:show', false)"
@@ -330,7 +331,7 @@ function updateIndexStart(val: number): void {
                 <TabsTrigger
                   v-for="tab in modeTabs"
                   :key="tab.key"
-                  :class="triggerClass"
+                  :class="options?.triggerClass ?? ''"
                   :value="tab.key"
                   variant="modal"
                 >
@@ -431,7 +432,7 @@ function updateIndexStart(val: number): void {
             v-else-if="mode === 'template'"
             class="space-y-3.5 rounded-md border border-line bg-inset/30 p-3.5 sm:p-4"
           >
-            <div v-if="inlineIndexStart" class="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <div v-if="templateConfig.inlineIndexStart" class="grid grid-cols-1 gap-3 sm:grid-cols-4">
               <div class="sm:col-span-3">
                 <label class="mb-1.5 block text-xs font-medium text-fg-muted">{{
                   t('batchRename.templateLabel')
@@ -439,7 +440,7 @@ function updateIndexStart(val: number): void {
                 <input
                   v-model="templateStr"
                   :data-testid="testIds.templateInput"
-                  :placeholder="templatePlaceholder"
+                  :placeholder="templateConfig.placeholder ?? ''"
                   class="h-9 w-full rounded-md border border-line bg-surface px-3 font-mono text-xs text-fg outline-none transition-colors focus:border-line-strong"
                   type="text"
                 />
@@ -461,7 +462,7 @@ function updateIndexStart(val: number): void {
               <input
                 v-model="templateStr"
                 :data-testid="testIds.templateInput"
-                :placeholder="templatePlaceholder"
+                :placeholder="templateConfig.placeholder ?? ''"
                 class="h-9 w-full rounded-md border border-line bg-inset px-3 font-mono text-xs text-fg outline-none transition-colors focus:border-line-strong placeholder:text-fg-subtle"
                 type="text"
               />
@@ -474,7 +475,7 @@ function updateIndexStart(val: number): void {
                 </span>
                 <div class="flex flex-wrap gap-1.5">
                   <button
-                    v-for="tag in templateVars"
+                    v-for="tag in templateConfig.vars"
                     :key="tag"
                     class="rounded border border-line bg-inset/80 px-2 py-0.5 font-mono text-xs text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
                     type="button"
@@ -491,7 +492,7 @@ function updateIndexStart(val: number): void {
                 </span>
                 <div class="flex flex-wrap gap-1.5">
                   <button
-                    v-for="preset in templatePresets"
+                    v-for="preset in templateConfig.presets"
                     :key="preset.key"
                     :class="
                       templateStr === preset.template
@@ -503,7 +504,7 @@ function updateIndexStart(val: number): void {
                     type="button"
                     @click="templateStr = preset.template"
                   >
-                    {{ t(`${presetI18nPrefix}.${preset.key}`) }}
+                    {{ t(`${copy.presetI18nPrefix}.${preset.key}`) }}
                   </button>
                 </div>
               </div>
@@ -515,7 +516,7 @@ function updateIndexStart(val: number): void {
           <!-- 模式 3: 逐行编辑 -->
           <div v-else class="space-y-3 rounded-md border border-line bg-inset/30 p-3.5 sm:p-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs text-fg-muted">{{ linesHint }}</span>
+              <span class="text-xs text-fg-muted">{{ copy.linesHint }}</span>
               <div class="flex items-center gap-2">
                 <button
                   class="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-xs text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
@@ -548,7 +549,7 @@ function updateIndexStart(val: number): void {
               v-if="plan.lineCountMismatch"
               class="rounded-md border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-status-warning"
             >
-              {{ lineCountMismatchText(plan.lineCountMismatch) }}
+              {{ copy.lineCountMismatchText(plan.lineCountMismatch) }}
             </div>
           </div>
 
@@ -568,10 +569,10 @@ function updateIndexStart(val: number): void {
             >
               <div class="flex items-center gap-2 text-xs">
                 <span class="font-semibold text-fg-muted">
-                  {{ previewTitle({ changed: plan.changedCount, total: plan.totalCount }) }}
+                  {{ copy.previewTitle({ changed: plan.changedCount, total: plan.totalCount }) }}
                 </span>
                 <span
-                  v-if="showCountBadge"
+                  v-if="options?.showCountBadge"
                   :class="
                     plan.changedCount > 0
                       ? 'border-emerald-500/30 bg-emerald-500/10 text-status-success'
@@ -591,19 +592,19 @@ function updateIndexStart(val: number): void {
             </div>
 
             <div v-if="previewItems.length === 0" class="px-4 py-8 text-center text-xs text-fg-subtle">
-              {{ noChangesPreviewText }}
+              {{ copy.noChangesPreviewText }}
             </div>
 
             <template v-else>
               <div
                 :class="
-                  showIndexColumn
+                  options?.showIndexColumn
                     ? 'grid-cols-[2.25rem_minmax(0,1fr)_1.25rem_minmax(0,1fr)] px-3'
                     : 'grid-cols-[minmax(0,1fr)_20px_minmax(0,1fr)] px-3.5'
                 "
                 class="grid items-center gap-2 border-b border-line bg-surface/20 py-1.5 text-[11px] font-medium text-fg-subtle"
               >
-                <span v-if="showIndexColumn" class="text-center font-mono">#</span>
+                <span v-if="options?.showIndexColumn" class="text-center font-mono">#</span>
                 <span>{{ t('batchRename.colOldName') }}</span>
                 <span></span>
                 <span>{{ t('batchRename.colNewName') }}</span>
@@ -617,17 +618,17 @@ function updateIndexStart(val: number): void {
                   :key="item.id"
                   :class="[
                     item.changed ? 'bg-emerald-500/4' : '',
-                    showIndexColumn
+                    options?.showIndexColumn
                       ? 'grid-cols-[2.25rem_minmax(0,1fr)_1.25rem_minmax(0,1fr)] px-3'
                       : 'grid-cols-[minmax(0,1fr)_20px_minmax(0,1fr)] px-3.5',
                   ]"
                   class="grid items-center gap-2 py-2 text-xs transition-colors"
                 >
-                  <span v-if="showIndexColumn" class="text-center font-mono text-[11px] text-fg-subtle">
+                  <span v-if="options?.showIndexColumn" class="text-center font-mono text-[11px] text-fg-subtle">
                     {{ String(idx + 1).padStart(2, '0') }}
                   </span>
-                  <span :title="item.oldName || unnamedLabel" class="truncate text-fg-muted">
-                    {{ item.oldName || unnamedLabel }}
+                  <span :title="item.oldName || copy.unnamedLabel || ''" class="truncate text-fg-muted">
+                    {{ item.oldName || copy.unnamedLabel || '' }}
                   </span>
                   <ArrowRight
                     :class="item.changed ? 'text-status-success' : 'text-fg-subtle/60'"
@@ -635,17 +636,17 @@ function updateIndexStart(val: number): void {
                   />
                   <span
                     :class="item.changed ? 'font-medium text-status-success' : 'text-fg-subtle'"
-                    :title="item.newName || unnamedLabel"
+                    :title="item.newName || copy.unnamedLabel || ''"
                     class="truncate"
                   >
-                    {{ item.newName || unnamedLabel }}
+                    {{ item.newName || copy.unnamedLabel || '' }}
                   </span>
                 </div>
                 <div
-                  v-if="overflowPreviewCount > 0 && moreItemsText"
+                  v-if="overflowPreviewCount > 0 && copy.moreItemsText"
                   class="px-3 py-2 text-center font-mono text-xs text-fg-subtle"
                 >
-                  {{ moreItemsText(overflowPreviewCount) }}
+                  {{ copy.moreItemsText(overflowPreviewCount) }}
                 </div>
               </div>
             </template>

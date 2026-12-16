@@ -5,8 +5,7 @@ import { storeToRefs } from 'pinia';
 import { mainNavItems } from '@/constants/navigation.js';
 import { prefetchRoute } from '@/router/index.js';
 import { useI18n } from '@/i18n/index.js';
-import { useVersionStore } from '@/stores/useVersionStore.js';
-import { APP_VERSION } from '@/config/version.js';
+import { useVersionStore, APP_VERSION } from '@/stores/useVersionStore.js';
 
 const props = withDefaults(
   defineProps<{

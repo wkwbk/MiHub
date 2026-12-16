@@ -62,8 +62,9 @@ export function useProfileSharesQuery(
       const next = updater(prev);
       queryClient.setQueryData(QUERY_KEYS.profileShares(pid), next);
       syncProfileShareCountLocal(pid, next.length);
+    } else {
+      await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profileShares(pid) });
     }
-    await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profileShares(pid) });
     await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.appData });
   };
 

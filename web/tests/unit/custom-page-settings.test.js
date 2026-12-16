@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
-import CustomPageSettings from '@/components/settings/sections/CustomPageSettings.vue';
+import CustomPageEditorSection from '@/components/settings/sections/custom-page/CustomPageEditorSection.vue';
+import { PUBLIC_CUSTOM_PAGE_EDITOR_CONFIG } from '@/components/settings/sections/custom-page/useCustomPageEditor.js';
 
 const { pickLocalFileMock } = vi.hoisted(() => ({
   pickLocalFileMock: vi.fn(),
@@ -34,9 +35,10 @@ const buildSettings = (settings = {}) => ({
 });
 
 const mountSettings = (settings = {}, extraProps = {}) => {
-  const wrapper = mount(CustomPageSettings, {
+  const wrapper = mount(CustomPageEditorSection, {
     attachTo: document.body,
     props: {
+      config: PUBLIC_CUSTOM_PAGE_EDITOR_CONFIG,
       settings: buildSettings(settings),
       ...extraProps,
       'onUpdate:settings': (next) => wrapper.setProps({ settings: next }),

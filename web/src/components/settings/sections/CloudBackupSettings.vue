@@ -7,23 +7,17 @@ import WebdavBackupSettings from '@/components/settings/sections/WebdavBackupSet
 import R2BackupSettings from '@/components/settings/sections/R2BackupSettings.vue';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
-const props = defineProps<{
-  settings: AppSettingsConfig;
-}>();
-
-const emit = defineEmits<{
-  'update:settings': [value: AppSettingsConfig];
-}>();
+const settingsModel = defineModel<AppSettingsConfig>('settings', { required: true });
 
 const { t } = useI18n();
 const initialTab: 'webdav' | 'r2' =
-  !props.settings?.webdavBackup?.enabled && Boolean(props.settings?.r2Backup?.enabled) ? 'r2' : 'webdav';
+  !settingsModel.value?.webdavBackup?.enabled && Boolean(settingsModel.value?.r2Backup?.enabled) ? 'r2' : 'webdav';
 const activeTab = ref<'webdav' | 'r2'>(initialTab);
 const r2Mounted = ref(initialTab === 'r2');
 const userSelectedTab = ref(false);
 
 watch(
-  () => [Boolean(props.settings?.webdavBackup?.enabled), Boolean(props.settings?.r2Backup?.enabled)],
+  () => [Boolean(settingsModel.value?.webdavBackup?.enabled), Boolean(settingsModel.value?.r2Backup?.enabled)],
   ([wdEnabled, r2Enabled]) => {
     if (!userSelectedTab.value && !wdEnabled && r2Enabled) {
       activeTab.value = 'r2';
@@ -42,22 +36,17 @@ function handleTabChange(val: string): void {
   }
 }
 
-const settingsModel = computed<AppSettingsConfig>({
-  get: () => props.settings,
-  set: (value: AppSettingsConfig) => emit('update:settings', value),
-});
-
 const backupTabs = computed<TabbedSettingCardTab[]>(() => [
   {
     value: 'webdav',
     label: t('settings.cloudBackupTabWebdav'),
-    enabled: Boolean(props.settings?.webdavBackup?.enabled),
+    enabled: Boolean(settingsModel.value?.webdavBackup?.enabled),
     testId: 'cloud-backup-subtab-webdav',
   },
   {
     value: 'r2',
     label: t('settings.cloudBackupTabR2'),
-    enabled: Boolean(props.settings?.r2Backup?.enabled),
+    enabled: Boolean(settingsModel.value?.r2Backup?.enabled),
     testId: 'cloud-backup-subtab-r2',
   },
 ]);

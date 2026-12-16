@@ -3,21 +3,34 @@ import { createPinia, setActivePinia } from 'pinia';
 import { useSettingsLogic } from '@/composables/useSettingsLogic.js';
 import { bindPiniaQueryClient, createAppQueryClient, QUERY_KEYS } from '@/lib/query-client.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
-import { useSessionStore } from '@/stores/useSessionStore.js';
 import { DEFAULT_PANEL_BASE_PATH, setPanelBasePath } from '@/utils/panel-path.js';
 
-const { fetchSettings, saveSettings, resetSettings, showToast } = vi.hoisted(() => ({
+const { fetchSettings, apiPatch, resetSettings, showToast } = vi.hoisted(() => ({
   fetchSettings: vi.fn(),
-  saveSettings: vi.fn(),
+  apiPatch: vi.fn(),
   resetSettings: vi.fn(),
   showToast: vi.fn(),
 }));
 
-vi.mock('@/lib/api.js', () => ({
-  fetchSettings,
-  saveSettings,
-  resetSettings,
-}));
+vi.mock('@/lib/http.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      patch: apiPatch,
+    },
+  };
+});
+
+vi.mock('@/lib/api.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    fetchSettings,
+    resetSettings,
+  };
+});
 
 vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast }),
@@ -30,11 +43,17 @@ vi.mock('@/composables/useBackupLogic.js', () => ({
 }));
 
 describe('useSettingsLogic externalApi normalization', () => {
+  let queryClient;
+
   beforeEach(() => {
     fetchSettings.mockReset();
-    saveSettings.mockReset();
+    apiPatch.mockReset();
     resetSettings.mockReset();
     showToast.mockReset();
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    queryClient = createAppQueryClient();
+    bindPiniaQueryClient(pinia, queryClient);
   });
 
   afterEach(() => {
@@ -58,7 +77,7 @@ describe('useSettingsLogic externalApi normalization', () => {
   });
 
   it('updates state and caches without reloading the page after saving settings', async () => {
-    saveSettings.mockResolvedValue({
+    apiPatch.mockResolvedValue({
       success: true,
       data: {
         storageType: 'sqlite',
@@ -70,11 +89,6 @@ describe('useSettingsLogic externalApi normalization', () => {
     const originalReload = window.location.reload;
     window.location.reload = reload;
 
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    const queryClient = createAppQueryClient();
-    bindPiniaQueryClient(pinia, queryClient);
-
     try {
       const { settings, handleSave } = useSettingsLogic();
       settings.value.fileName = 'MiHub-Updated';
@@ -83,7 +97,7 @@ describe('useSettingsLogic externalApi normalization', () => {
       expect(reload).not.toHaveBeenCalled();
       expect(showToast).toHaveBeenCalledWith(expect.any(String), 'success');
       expect(useSettingsStore().config.fileName).toBe('MiHub-Updated');
-      expect(useSessionStore().subscriptionConfig.panelBasePath).toBe('/secret-portal');
+      expect(useSettingsStore().config.panelBasePath).toBe('/secret-portal');
       expect(queryClient.getQueryData(QUERY_KEYS.settings)?.fileName).toBe('MiHub-Updated');
     } finally {
       window.location.reload = originalReload;
@@ -91,11 +105,6 @@ describe('useSettingsLogic externalApi normalization', () => {
   });
 
   it('reuses cached settings across repeated loadSettings calls when Pinia is active', async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    const queryClient = createAppQueryClient();
-    bindPiniaQueryClient(pinia, queryClient);
-
     fetchSettings.mockResolvedValue({
       success: true,
       data: {
@@ -119,7 +128,7 @@ describe('useSettingsLogic externalApi normalization', () => {
   });
 
   it('normalizes blank token names before saving', async () => {
-    saveSettings.mockResolvedValue({ success: true });
+    apiPatch.mockResolvedValue({ success: true });
     const originalReload = window.location.reload;
     window.location.reload = vi.fn();
 
@@ -133,8 +142,8 @@ describe('useSettingsLogic externalApi normalization', () => {
       const result = await handleSave();
 
       expect(result).toBe(true);
-      expect(saveSettings).toHaveBeenCalledTimes(1);
-      expect(saveSettings.mock.calls[0][0].externalApi).toEqual({
+      expect(apiPatch).toHaveBeenCalledTimes(1);
+      expect(apiPatch.mock.calls[0][1].externalApi).toEqual({
         enabled: true,
         tokens: [{ name: 'token-1', token: 'abc123' }],
       });
@@ -172,7 +181,7 @@ describe('useSettingsLogic externalApi normalization', () => {
         disguise: { pageType: 'default', redirectUrl: '' },
       },
     });
-    saveSettings.mockResolvedValue({
+    apiPatch.mockResolvedValue({
       success: true,
       data: {
         storageType: 'sqlite',
@@ -187,7 +196,7 @@ describe('useSettingsLogic externalApi normalization', () => {
     // Clean immediately after load; handleSave should no-op
     expect(hasChanges.value).toBe(false);
     expect(await handleSave()).toBe(false);
-    expect(saveSettings).not.toHaveBeenCalled();
+    expect(apiPatch).not.toHaveBeenCalled();
 
     // Editing a setting marks dirty
     settings.value = { ...settings.value, fileName: 'MiHub-Edited' };
@@ -208,7 +217,7 @@ describe('useSettingsLogic externalApi normalization', () => {
     disguiseConfig.value = { pageType: 'redirect', redirectUrl: 'https://example.com' };
     expect(hasChanges.value).toBe(true);
     expect(await handleSave()).toBe(true);
-    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(apiPatch).toHaveBeenCalledTimes(1);
     expect(hasChanges.value).toBe(false);
   });
 });

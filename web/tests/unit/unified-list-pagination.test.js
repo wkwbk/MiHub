@@ -3,10 +3,10 @@ import { createPinia, setActivePinia } from 'pinia';
 import { computed, ref } from 'vue';
 import { mount } from '@vue/test-utils';
 import { DEFAULT_LIST_PAGE_SIZE, LIST_PAGE_SIZE_OPTIONS } from '@/constants/pagination.js';
-import { useManualNodes } from '@/composables/useManualNodes.js';
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
 import { useProfiles } from '@/composables/useProfiles.js';
-import { useManualNodeSearchPagination } from '@/composables/manual-nodes/useManualNodeSearchPagination.js';
+import { useManualNodes } from '@/composables/useManualNodes.js';
+import { filterManualNodes } from '@/composables/manual-nodes/filters.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
@@ -90,39 +90,36 @@ describe('Unified list pagination across nodes, subscriptions, and profiles', ()
     expect(localStorage.getItem('profilesPPS')).toBe('-1');
   });
 
-  it('keeps manual node search pagination synced with itemsPerPage instead of hardcoding 24', () => {
-    const nodes = ref(
+  it('keeps manual node pagination synced with itemsPerPage instead of hardcoding 24', () => {
+    const store = useDataStore();
+    store.overwriteSubscriptions(
       Array.from({ length: 30 }, (_, i) => ({
         id: `n-${i + 1}`,
         name: `HK Node ${i + 1}`,
         url: `ss://hk-${i + 1}`,
+        enabled: true,
       })),
     );
-    const itemsPerPage = ref(12);
-    const search = useManualNodeSearchPagination({
-      manualNodes: nodes,
-      paginatedManualNodes: computed(() => nodes.value.slice(0, itemsPerPage.value)),
-      initialSearchTerm: ref('HK'),
-      activeTagFilters: ref([]),
-      itemsPerPage,
-    });
+    const manual = useManualNodes();
+    manual.searchTerm.value = 'HK';
+    manual.manualNodesPerPage.value = 12;
 
-    expect(search.totalSearchPages.value).toBe(3);
-    expect(search.paginatedNodes.value).toHaveLength(12);
+    expect(manual.manualNodesTotalPages.value).toBe(3);
+    expect(manual.paginatedManualNodes.value).toHaveLength(12);
 
-    itemsPerPage.value = -1;
-    expect(search.totalSearchPages.value).toBe(1);
-    expect(search.paginatedNodes.value).toHaveLength(30);
+    manual.manualNodesPerPage.value = -1;
+    expect(manual.manualNodesTotalPages.value).toBe(1);
+    expect(manual.paginatedManualNodes.value).toHaveLength(30);
   });
 
-  it('matches manual nodes in useManualNodeSearchPagination by domain, host:port, IPv4, IPv6, VMess, and SS base64 while ignoring query noise', () => {
+  it('matches manual nodes in filterManualNodes by domain, host:port, IPv4, IPv6, VMess, and SS base64 while ignoring query noise', () => {
     const vmessPayload = Buffer.from(
       JSON.stringify({ v: '2', ps: 'VMessNode', add: 'vmess-edge.example.com', port: '8443', id: 'uuid' }),
       'utf8',
     ).toString('base64');
     const ssBase64 = Buffer.from('aes-256-gcm:secretpass@ss-edge.example.org:8388', 'utf8').toString('base64');
 
-    const nodes = ref([
+    const nodes = [
       {
         id: 'n-vless',
         name: 'HK-Line',
@@ -153,42 +150,17 @@ describe('Unified list pagination across nodes, subscriptions, and profiles', ()
         url: `ss://${ssBase64}#SS-Base64`,
         enabled: true,
       },
-    ]);
+    ];
 
-    const searchTerm = ref('');
-    const search = useManualNodeSearchPagination({
-      manualNodes: nodes,
-      paginatedManualNodes: computed(() => nodes.value),
-      initialSearchTerm: searchTerm,
-      activeTagFilters: ref([]),
-    });
-
-    search.localSearchTerm.value = 'hk-node.example.com';
-    expect(search.filteredNodes.value.map((n) => n.id)).toEqual(['n-vless']);
-
-    search.localSearchTerm.value = 'hk-node.example.com:443';
-    expect(search.filteredNodes.value.map((n) => n.id)).toEqual(['n-vless']);
-
-    search.localSearchTerm.value = '198.51.100.25';
-    expect(search.filteredNodes.value.map((n) => n.id)).toEqual(['n-ipv4']);
-
-    search.localSearchTerm.value = '2001:db8::99';
-    expect(search.filteredNodes.value.map((n) => n.id)).toEqual(['n-ipv6']);
-
-    search.localSearchTerm.value = '[2001:db8::99]:443';
-    expect(search.filteredNodes.value.map((n) => n.id)).toEqual(['n-ipv6']);
-
-    search.localSearchTerm.value = 'vmess-edge.example.com';
-    expect(search.filteredNodes.value.map((n) => n.id)).toEqual(['n-vmess']);
-
-    search.localSearchTerm.value = 'ss-edge.example.org';
-    expect(search.filteredNodes.value.map((n) => n.id)).toEqual(['n-ss']);
-
-    search.localSearchTerm.value = 'noise.sni.example';
-    expect(search.filteredNodes.value).toEqual([]);
-
-    search.localSearchTerm.value = 'noise.host.example';
-    expect(search.filteredNodes.value).toEqual([]);
+    expect(filterManualNodes(nodes, 'hk-node.example.com', []).map((n) => n.id)).toEqual(['n-vless']);
+    expect(filterManualNodes(nodes, 'hk-node.example.com:443', []).map((n) => n.id)).toEqual(['n-vless']);
+    expect(filterManualNodes(nodes, '198.51.100.25', []).map((n) => n.id)).toEqual(['n-ipv4']);
+    expect(filterManualNodes(nodes, '2001:db8::99', []).map((n) => n.id)).toEqual(['n-ipv6']);
+    expect(filterManualNodes(nodes, '[2001:db8::99]:443', []).map((n) => n.id)).toEqual(['n-ipv6']);
+    expect(filterManualNodes(nodes, 'vmess-edge.example.com', []).map((n) => n.id)).toEqual(['n-vmess']);
+    expect(filterManualNodes(nodes, 'ss-edge.example.org', []).map((n) => n.id)).toEqual(['n-ss']);
+    expect(filterManualNodes(nodes, 'noise.sni.example', [])).toEqual([]);
+    expect(filterManualNodes(nodes, 'noise.host.example', [])).toEqual([]);
   });
 
   it('uses generic item total text in PanelPagination and shows selector when total exceeds 12', () => {

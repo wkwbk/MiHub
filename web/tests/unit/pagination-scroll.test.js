@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import NodeTable from '@/components/nodes/ManualNodePanel/NodeTable.vue';
+import {
+  createManualNodePanelContext,
+  MANUAL_NODE_PANEL_CTX,
+} from '@/components/nodes/ManualNodePanel/context.js';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
 import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
 import LogModal from '@/components/modals/LogModal.vue';
@@ -159,18 +163,22 @@ describe('Pagination auto-scroll integration', () => {
     const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     Object.defineProperty(window, 'scrollY', { value: 500, configurable: true });
 
+    const changePageSpy = vi.fn();
     const wrapper = mount(NodeTable, {
       attachTo: document.body,
-      props: {
-        manualNodes: [{ id: 'n1', name: 'Node 1', url: 'ss://a' }],
-        paginatedNodes: [{ id: 'n1', name: 'Node 1', url: 'ss://a' }],
-        filteredNodes: [{ id: 'n1', name: 'Node 1', url: 'ss://a' }],
-        selectedNodeIds: new Set(),
-        basePage: 1,
-        baseTotalPages: 3,
-      },
       global: {
         plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
+        provide: {
+          [MANUAL_NODE_PANEL_CTX]: createManualNodePanelContext({
+            manualNodes: [{ id: 'n1', name: 'Node 1', url: 'ss://a' }],
+            paginatedNodes: [{ id: 'n1', name: 'Node 1', url: 'ss://a' }],
+            filteredNodes: [{ id: 'n1', name: 'Node 1', url: 'ss://a' }],
+            selectedNodeIds: new Set(),
+            currentPage: 1,
+            totalPages: 3,
+            changePage: changePageSpy,
+          }),
+        },
         stubs: {
           ManualNodeCard: { template: '<div class="node-card-stub"></div>' },
           draggable: {
@@ -194,7 +202,7 @@ describe('Pagination auto-scroll integration', () => {
     await nextBtn.trigger('click');
     await nextTick();
 
-    expect(wrapper.emitted('change-page')).toEqual([[2]]);
+    expect(changePageSpy).toHaveBeenCalledWith(2);
     expect(scrollToSpy).toHaveBeenCalledWith({ top: 284, behavior: 'smooth' });
 
     wrapper.unmount();

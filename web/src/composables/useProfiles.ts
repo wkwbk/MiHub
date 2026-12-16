@@ -1,16 +1,15 @@
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import {
   type MutationResult,
-  type RecordConflictBannerModel,
   type ResourceRenameUpdate,
   useDataStore,
 } from '@/stores/useDataStore.js';
-import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type { ProfileSelfHostedSource } from '@/core/types.js';
 import type { StoreProfileConfig } from '@/queries/useAppDataQueries.js';
-import type { TagBatchMode, TagBatchUpdatePayload } from '@/composables/useManualNodes.js';
+import { useResourceTags } from '@/composables/useResourceTags.js';
+import { type RecordConflictState, useRecordConflict } from '@/composables/useRecordConflict.js';
 import { generateProfileId } from '@/core/utils/id.js';
 import {
   ensureProfileLinkId,
@@ -21,18 +20,7 @@ import {
 } from '@/core/domain/profile-link.js';
 import { normalizeOptionalListenOverride, parseOptionalInteger } from '@/core/domain/multi-socks.js';
 import { useListPagination } from '@/composables/useListPagination.js';
-import {
-  collectTags,
-  computeBatchUpdatedTags,
-  getItemTags,
-  matchesTagFilter,
-  normalizeActiveTagFilters,
-  normalizeTagList,
-  normalizeTagName,
-  removeTagFromList,
-  renameTagInList,
-  toggleTagFilterValue,
-} from '@/utils/tags.js';
+import { getItemTags, matchesTagFilter, normalizeTagList } from '@/utils/tags.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { t } from '@/i18n/index.js';
 
@@ -92,122 +80,48 @@ export interface EditableProfile {
   [key: string]: unknown;
 }
 
-export interface ProfileConflictState extends RecordConflictBannerModel {
-  current?: StoreProfileConfig;
-}
+export type ProfileConflictState = RecordConflictState<StoreProfileConfig>;
 
 export function useProfiles() {
   const { showToast } = useToastStore();
   const dataStore = useDataStore();
-  const settingsStore = useSettingsStore();
   const { profiles } = storeToRefs(dataStore);
 
   const isNewProfile = ref(false);
   const editingProfile = ref<EditableProfile | null>(null);
   const openedShortLink = ref('');
-  const profileConflict = ref<ProfileConflictState | null>(null);
   const showProfileModal = ref(false);
   const showDeleteProfilesModal = ref(false);
 
-  watch(showProfileModal, (visible) => {
-    if (!visible) {
-      profileConflict.value = null;
+  const {
+    conflictState: profileConflict,
+    clearConflict: clearProfileConflict,
+    handleConflict: handleProfileConflict,
+    consumeConflictRecord: consumeProfileConflictRecord,
+  } = useRecordConflict<StoreProfileConfig>({
+    showModal: showProfileModal,
+    syncFromServer: (record) => dataStore.syncProfileFromServer(record),
+    onReset: () => {
       openedShortLink.value = '';
-    }
+    },
   });
 
   const searchQuery = ref('');
-  const activeTagFilters = ref<string[]>([]);
-
-  const profileTags = computed<string[]>(() => {
-    const customOrder = settingsStore.config.profileTagOrder || [];
-    return collectTags(profiles.value, customOrder);
+  const {
+    activeTagFilters,
+    tags: profileTags,
+    setTagFilters,
+    toggleTagFilter,
+    renameTag: renameProfileTag,
+    deleteTag: deleteProfileTag,
+    reorderTags: reorderProfileTags,
+    batchUpdateTags: batchUpdateProfileTags,
+  } = useResourceTags({
+    items: profiles,
+    tagOrderKey: 'profileTagOrder',
+    batchUpdateTagsRecord: (updates) => dataStore.batchUpdateProfileTagsRecord(updates),
+    batchTagsUpdatedKey: 'profiles.batchTagsUpdated',
   });
-
-  function setTagFilters(filters: unknown): void {
-    activeTagFilters.value = normalizeActiveTagFilters(filters);
-  }
-
-  function toggleTagFilter(tag: string | null | undefined): void {
-    activeTagFilters.value = toggleTagFilterValue(activeTagFilters.value, tag);
-  }
-
-  async function renameProfileTag(oldName: string, newName: string): Promise<boolean> {
-    const normalizedOld = normalizeTagName(oldName);
-    const normalizedNew = normalizeTagName(newName);
-    if (!normalizedOld || !normalizedNew || normalizedOld === normalizedNew) return false;
-
-    const tagUpdates: Array<{ id: string; tags: string[] }> = [];
-    profiles.value.forEach((profile) => {
-      const { nextTags, changed: itemChanged } = renameTagInList(getItemTags(profile), normalizedOld, normalizedNew);
-      if (itemChanged) {
-        tagUpdates.push({ id: profile.id, tags: nextTags });
-      }
-    });
-
-    if (tagUpdates.length > 0) {
-      const res = await dataStore.batchUpdateProfileTagsRecord(tagUpdates);
-      if (!res.ok) return false;
-    }
-
-    const customOrder = settingsStore.config.profileTagOrder || [];
-    if (customOrder.includes(normalizedOld)) {
-      const nextOrder = normalizeTagList(customOrder.map((tag) => (tag === normalizedOld ? normalizedNew : tag)));
-      settingsStore.updateConfig({ profileTagOrder: nextOrder });
-      if (typeof dataStore.saveSettings === 'function') {
-        dataStore.saveSettings({ profileTagOrder: nextOrder }, { silent: true, preferencesOnly: true }).catch(() => {});
-      }
-    }
-
-    if (activeTagFilters.value.includes(normalizedOld)) {
-      activeTagFilters.value = normalizeTagList(
-        activeTagFilters.value.map((tag) => (tag === normalizedOld ? normalizedNew : tag)),
-      );
-    }
-    return true;
-  }
-
-  async function deleteProfileTag(tagName: string): Promise<boolean> {
-    const normalized = normalizeTagName(tagName);
-    if (!normalized) return false;
-
-    const tagUpdates: Array<{ id: string; tags: string[] }> = [];
-    profiles.value.forEach((profile) => {
-      const { nextTags, changed: itemChanged } = removeTagFromList(getItemTags(profile), normalized);
-      if (itemChanged) {
-        tagUpdates.push({ id: profile.id, tags: nextTags });
-      }
-    });
-
-    if (tagUpdates.length > 0) {
-      const res = await dataStore.batchUpdateProfileTagsRecord(tagUpdates);
-      if (!res.ok) return false;
-    }
-
-    const customOrder = settingsStore.config.profileTagOrder || [];
-    const nextOrder = customOrder.filter((tag) => tag !== normalized);
-    if (nextOrder.length !== customOrder.length) {
-      settingsStore.updateConfig({ profileTagOrder: nextOrder });
-      if (typeof dataStore.saveSettings === 'function') {
-        dataStore.saveSettings({ profileTagOrder: nextOrder }, { silent: true, preferencesOnly: true }).catch(() => {});
-      }
-    }
-
-    if (activeTagFilters.value.includes(normalized)) {
-      activeTagFilters.value = activeTagFilters.value.filter((tag) => tag !== normalized);
-    }
-    return true;
-  }
-
-  function reorderProfileTags(newOrder: string[]): void {
-    const normalizedOrder = normalizeTagList(newOrder);
-    settingsStore.updateConfig({ profileTagOrder: normalizedOrder });
-    if (typeof dataStore.saveSettings === 'function') {
-      dataStore
-        .saveSettings({ profileTagOrder: normalizedOrder }, { silent: true, preferencesOnly: true })
-        .catch(() => {});
-    }
-  }
 
   const filteredProfiles = computed<StoreProfileConfig[]>(() => {
     const tagMatched = profiles.value.filter((profile) => matchesTagFilter(profile, activeTagFilters.value));
@@ -263,7 +177,7 @@ export function useProfiles() {
   };
 
   const handleAddProfile = (): void => {
-    profileConflict.value = null;
+    clearProfileConflict();
     openedShortLink.value = '';
     isNewProfile.value = true;
     editingProfile.value = {
@@ -298,7 +212,7 @@ export function useProfiles() {
   const handleEditProfile = (profileId: string): void => {
     const profile = profiles.value.find((p) => p.id === profileId);
     if (profile) {
-      profileConflict.value = null;
+      clearProfileConflict();
       isNewProfile.value = false;
       openedShortLink.value = String(profile.shortLink || '').trim();
       editingProfile.value = cloneProfileForEdit(profile);
@@ -353,18 +267,7 @@ export function useProfiles() {
           : normalizeOptionalListenOverride(profileData.multiSocksListen),
     }) as StoreProfileConfig;
 
-    const {
-      id: _id,
-      sortIndex: _sortIndex,
-      downloadCount: _downloadCount,
-      configVersion: _configVersion,
-      createdAt: _createdAt,
-      updatedAt: _updatedAt,
-      shareCount: _shareCount,
-      ...rawEditableFields
-    } = normalizedProfile;
-
-    const editableFields: Partial<StoreProfileConfig> = { ...rawEditableFields };
+    const editableFields: Partial<StoreProfileConfig> = { ...normalizedProfile };
     if (!isNewProfile.value) {
       const formShortLink = String(editableFields.shortLink || '').trim();
       const latestStoreShortLink = String(existingProfile?.shortLink || '').trim();
@@ -396,26 +299,13 @@ export function useProfiles() {
               },
         );
         if (!result.ok && result.conflict) {
-          if (result.conflict.current) {
-            dataStore.syncProfileFromServer(result.conflict.current);
-          }
-          const serverVer = Math.max(
-            expectedConfigVersion + 1,
-            Number(result.conflict.current?.configVersion) || expectedConfigVersion + 1,
-          );
-          profileConflict.value = {
-            current: result.conflict.current,
-            localVersion: expectedConfigVersion,
-            serverVersion: serverVer,
-            message: result.conflict.message,
-          };
-          showToast(t('store.recordConflictTitle'), 'warning');
+          handleProfileConflict(result.conflict, expectedConfigVersion);
           return false;
         }
       }
 
       if (result.ok) {
-        profileConflict.value = null;
+        clearProfileConflict();
         showProfileModal.value = false;
         return true;
       }
@@ -426,15 +316,10 @@ export function useProfiles() {
   };
 
   const reloadProfileFromConflict = (): void => {
-    const serverCurrent = profileConflict.value?.current;
-    if (!serverCurrent) {
-      profileConflict.value = null;
-      return;
-    }
+    const serverCurrent = consumeProfileConflictRecord();
+    if (!serverCurrent) return;
     openedShortLink.value = String(serverCurrent.shortLink || '').trim();
     editingProfile.value = cloneProfileForEdit(serverCurrent);
-    profileConflict.value = null;
-    showToast(t('store.reloadedLatestRecord'), 'info');
   };
 
   const handleForceSaveProfile = async (profileData: EditableProfile | null | undefined): Promise<boolean> => {
@@ -452,34 +337,6 @@ export function useProfiles() {
     });
     if (!confirmed) return;
     await dataStore.deleteProfileRecord(profileId);
-  };
-
-  const batchUpdateProfileTags = async (profileIds: string[], payload: TagBatchUpdatePayload): Promise<void> => {
-    if (!profileIds || profileIds.length === 0) return;
-
-    let mode: TagBatchMode = 'replace';
-    let inputTags: unknown = payload;
-    if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
-      mode = payload.mode || 'append';
-      inputTags = payload.tags;
-    }
-
-    const idsSet = new Set(profileIds);
-    const tagUpdates: Array<{ id: string; tags: string[] }> = [];
-    profiles.value.forEach((profile) => {
-      if (!idsSet.has(profile.id)) return;
-      const { nextTags, changed } = computeBatchUpdatedTags(getItemTags(profile), inputTags, mode);
-      if (changed) {
-        tagUpdates.push({ id: profile.id, tags: nextTags });
-      }
-    });
-
-    if (tagUpdates.length > 0) {
-      const res = await dataStore.batchUpdateProfileTagsRecord(tagUpdates);
-      if (res.ok) {
-        showToast(t('profiles.batchTagsUpdated', { count: tagUpdates.length }), 'success');
-      }
-    }
   };
 
   const batchRenameProfiles = async (

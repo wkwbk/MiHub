@@ -19,7 +19,7 @@ import MySubscriptionsView from '@/views/MySubscriptionsView.vue';
 const {
   mockRequest,
   mockFetchSettings,
-  mockSaveSettings,
+  mockApiPatch,
   mockResetSettings,
   mockRotateMyToken,
   mockRunWebdavBackup,
@@ -30,7 +30,7 @@ const {
 } = vi.hoisted(() => ({
   mockRequest: vi.fn(),
   mockFetchSettings: vi.fn(),
-  mockSaveSettings: vi.fn(),
+  mockApiPatch: vi.fn(),
   mockResetSettings: vi.fn(),
   mockRotateMyToken: vi.fn(),
   mockRunWebdavBackup: vi.fn(),
@@ -62,7 +62,7 @@ vi.mock('@/lib/http.js', () => ({
   api: {
     get: vi.fn(),
     post: vi.fn(),
-    patch: vi.fn(),
+    patch: (...args) => mockApiPatch(...args),
     put: vi.fn(),
     del: vi.fn(),
   },
@@ -73,7 +73,6 @@ vi.mock('@/lib/api.js', async (importOriginal) => {
   return {
     ...actual,
     fetchSettings: (...args) => mockFetchSettings(...args),
-    saveSettings: (...args) => mockSaveSettings(...args),
     resetSettings: (...args) => mockResetSettings(...args),
     rotateMyToken: (...args) => mockRotateMyToken(...args),
     runWebdavBackup: (...args) => mockRunWebdavBackup(...args),
@@ -133,7 +132,7 @@ describe('Settings OCC atomic sync and UI wiring refactors', () => {
   beforeEach(() => {
     mockRequest.mockReset();
     mockFetchSettings.mockReset();
-    mockSaveSettings.mockReset();
+    mockApiPatch.mockReset();
     mockResetSettings.mockReset();
     mockRotateMyToken.mockReset();
     mockRunWebdavBackup.mockReset();
@@ -170,7 +169,7 @@ describe('Settings OCC atomic sync and UI wiring refactors', () => {
       webdavBackup: { ...DEFAULT_SETTINGS.webdavBackup, enabled: true, retentionCount: 5 },
     };
     mockFetchSettings.mockResolvedValue({ success: true, data: serverSettings });
-    mockSaveSettings.mockResolvedValue({
+    mockApiPatch.mockResolvedValue({
       success: true,
       data: { ...serverSettings, configVersion: 10, webdavBackup: { ...serverSettings.webdavBackup, retentionCount: 12 } },
     });
@@ -234,11 +233,13 @@ describe('Settings OCC atomic sync and UI wiring refactors', () => {
     expect(wrapper.vm.settings.webdavBackup.lastBackupFile).toBe('bak.json');
 
     await wrapper.vm.handleSave();
-    expect(mockSaveSettings).toHaveBeenCalledWith(
+    expect(mockApiPatch).toHaveBeenCalledWith(
+      '/api/settings',
       expect.objectContaining({
         configVersion: 9,
         webdavBackup: expect.objectContaining({ retentionCount: 12 }),
       }),
+      {},
     );
   });
 

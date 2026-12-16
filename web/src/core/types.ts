@@ -374,8 +374,6 @@ export interface ProfileSelfHostedSource {
   enabled: boolean;
   mode: ProfileSelfHostedSourceMode;
   regions?: string[];
-  /** @deprecated Legacy alias read-only compatibility; use `regions`. */
-  workerRegions?: string[];
   workerTags?: string[];
   workerIds?: string[];
   protocols?: string[];

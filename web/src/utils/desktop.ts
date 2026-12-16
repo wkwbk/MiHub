@@ -39,6 +39,24 @@ export function scrollPrimaryContainerToTop(behavior: ScrollBehavior = 'smooth')
   }
 }
 
+export function scrollPrimaryContainerToTopIfScrolled(threshold = 120): void {
+  const desktopContainer =
+    typeof document !== 'undefined' ? document.querySelector<HTMLElement>('[data-desktop-scroll-container]') : null;
+  if (desktopContainer && desktopContainer.scrollTop > threshold) {
+    scrollPrimaryContainerToTop('auto');
+  } else if (typeof window !== 'undefined' && window.scrollY > threshold) {
+    window.scrollTo?.({ top: 0, behavior: 'auto' });
+  }
+}
+
+export function handleHorizontalWheelScroll(e: WheelEvent): void {
+  const el = e.currentTarget as HTMLElement | null;
+  if (el && el.scrollWidth > el.clientWidth && e.deltaY !== 0) {
+    e.preventDefault();
+    el.scrollLeft += e.deltaY;
+  }
+}
+
 /**
  * Installs native-like interaction guards when running inside the MyGo desktop shell:
  * - Blocks browser-centric shortcuts (F5/Ctrl+R reload, Ctrl+P print, Ctrl+S save, zoom, Alt+Arrow history)

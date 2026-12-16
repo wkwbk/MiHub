@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
 import { storeToRefs } from 'pinia';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import {
   ArrowLeft,
   Check,
@@ -39,13 +39,11 @@ import HostOverviewCard from '@/components/agents/HostOverviewCard.vue';
 import { HIDE_IP_STORAGE_KEY } from '@/components/agents/constants.js';
 import { useAgentHubData, type AgentRefreshDomain } from '@/composables/useAgentHubData.js';
 import { useLiveStreamIndicator } from '@/composables/useLiveStreamIndicator.js';
-import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
-import { bindElementRef } from '@/utils/template-ref.js';
+import { useWorkspaceTabs } from '@/composables/useWorkspaceTabs.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { prefetchLoader, scheduleIdlePrefetch } from '@/utils/prefetch.js';
-import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
-import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
+import { readRawPreference, writeRawPreference, writeSessionPreference } from '@/utils/local-preference.js';
 import { AGENT_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 import { useAgentStore, type AgentMainTab } from '@/stores/useAgentStore.js';
@@ -138,54 +136,21 @@ const {
 const { indicator: streamIndicator } = useLiveStreamIndicator(liveEnabled, streamStatus, { isPageVisible });
 const manualRefreshing = ref(false);
 
-const route = useRoute();
 const router = useRouter();
-
-const VALID_AGENT_MAIN_TABS: readonly AgentMainTab[] = [
-  'hosts',
-  'inbounds',
-  'endpoints',
-  'outbounds',
-  'routing',
-  'domains',
-];
-
-function resolveAgentMainTab(raw: unknown): AgentMainTab | null {
-  if (typeof raw !== 'string') return null;
-  const normalized = raw.trim().toLowerCase() as AgentMainTab;
-  return (VALID_AGENT_MAIN_TABS as readonly string[]).includes(normalized) ? normalized : null;
-}
-
-function syncMainTabToRoute(tab: AgentMainTab): void {
-  if (!router || typeof router.replace !== 'function' || !route) return;
-  const currentQueryTab = resolveAgentMainTab(route.query?.tab) || 'hosts';
-  if (currentQueryTab === tab) return;
-
-  const nextQuery = { ...route.query };
-  if (tab === 'hosts') {
-    delete nextQuery.tab;
-  } else {
-    nextQuery.tab = tab;
-  }
-  Promise.resolve(router.replace({ query: nextQuery })).catch(() => {});
-}
-
-const initialQueryTab = resolveAgentMainTab(route?.query?.tab);
-const initialRememberedTab = resolveAgentMainTab(readSessionPreference(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY));
-const initialStoreTab = resolveAgentMainTab(activeMainTab.value);
-const resolvedInitialTab: AgentMainTab = initialQueryTab ?? initialRememberedTab ?? initialStoreTab ?? 'hosts';
-if (activeMainTab.value !== resolvedInitialTab) {
-  activeMainTab.value = resolvedInitialTab;
-}
 
 const orderedWorkerIds = ref<string[]>([]);
 const {
-  wrapperRef: mainTabsWrapperRef,
+  setTabsWrapperRef: setMainTabsWrapperRef,
   canScrollLeft: tabsCanScrollLeft,
   canScrollRight: tabsCanScrollRight,
   updateScrollHints: updateTabsScrollHints,
-} = useScrollableTabs(activeMainTab);
-const setMainTabsWrapperRef = bindElementRef(mainTabsWrapperRef);
+  syncTabToRoute: syncMainTabToRoute,
+} = useWorkspaceTabs<AgentMainTab>({
+  tabs: ['hosts', 'inbounds', 'endpoints', 'outbounds', 'routing', 'domains'],
+  defaultTab: 'hosts',
+  storageKey: AGENT_HUB_ACTIVE_TAB_STORAGE_KEY,
+  activeTabRef: activeMainTab,
+});
 const inboundFilterWorkerId = ref('');
 
 const mainTabs = computed<Array<{ id: AgentMainTab; label: string; icon: Component; count?: number }>>(() => [
@@ -347,25 +312,6 @@ watch(activeMainTab, (tab) => {
     void silentRefreshResources(true);
   }
 });
-
-watch(
-  () => route?.query?.tab,
-  (newRawTab, oldRawTab) => {
-    const nextTab = resolveAgentMainTab(newRawTab);
-    if (nextTab) {
-      if (nextTab !== activeMainTab.value) {
-        activeMainTab.value = nextTab;
-      }
-      writeSessionPreference(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, nextTab);
-      return;
-    }
-
-    if (oldRawTab !== undefined && newRawTab === undefined) {
-      activeMainTab.value = 'hosts';
-      writeSessionPreference(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, 'hosts');
-    }
-  },
-);
 const probeCoreSummary = computed(() => {
   const map = health.value?.probeCores;
   if (map) {
@@ -741,16 +687,8 @@ onMounted(async () => {
     onVisibilityResumed: triggerSilentRefreshIfIdle,
   });
 
-  if (typeof route?.query?.tab === 'string' && route.query.tab.trim().toLowerCase() === 'users') {
-    void router.replace({ path: buildPanelPath('/subscriptions'), query: { tab: 'members' } });
-    return;
-  }
-
-  if (initialQueryTab) {
-    writeSessionPreference(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, initialQueryTab);
-  } else if (activeMainTab.value !== 'hosts') {
+  if (activeMainTab.value !== 'hosts') {
     writeSessionPreference(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, activeMainTab.value);
-    syncMainTabToRoute(activeMainTab.value);
   }
 
   if (initialLoaded.value) {

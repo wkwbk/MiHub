@@ -40,7 +40,6 @@ import { fetchAgentInbounds, fetchAgentWorkers } from '@/lib/agent-api.js';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { normalizeSubPath } from '@/core/domain/reserved-paths.js';
-import { notifyAppDataStale } from '@/utils/data-stale-bus.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
@@ -284,7 +283,7 @@ async function submitMemberDialog() {
       );
     }
     memberDialogOpen.value = false;
-    notifyAppDataStale();
+    dataStore.markDataStale();
     await loadAll(true);
   } catch (err) {
     showToast(err instanceof Error ? err.message : '保存用户失败', 'error');
@@ -307,7 +306,7 @@ async function confirmAttachProfile(item: GlobalMemberItem) {
     showToast('已关联到所选订阅组', 'success');
     attachingMemberId.value = null;
     selectedAttachProfileId.value = '';
-    notifyAppDataStale();
+    dataStore.markDataStale();
     await loadAll(true);
   } catch (err) {
     showToast(err instanceof Error ? err.message : '关联订阅组失败', 'error');
@@ -386,7 +385,7 @@ async function handleDelete(item: GlobalMemberItem) {
   try {
     await deleteMember(item.member.id);
     showToast(`已彻底删除用户 ${item.member.email}`, 'success');
-    notifyAppDataStale();
+    dataStore.markDataStale();
     await loadAll(true);
   } catch (err) {
     showToast(err instanceof Error ? err.message : '删除用户失败', 'error');

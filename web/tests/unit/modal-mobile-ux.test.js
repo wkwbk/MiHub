@@ -15,6 +15,10 @@ import GuestbookModal from '@/components/modals/GuestbookModal.vue';
 import ProfileCard from '@/components/profiles/ProfileCard.vue';
 import PublicProfileCard from '@/components/public/ProfileCard.vue';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
+import {
+  createManualNodePanelContext,
+  MANUAL_NODE_PANEL_CTX,
+} from '@/components/nodes/ManualNodePanel/context.js';
 import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
 
@@ -435,9 +439,11 @@ describe('modal mobile UX regressions', () => {
     const i18n = createI18n({ initialLocale: 'zh-CN' });
 
     const nodeActionsWrapper = mount(NodeActions, {
-      props: { manualNodesCount: 3 },
       global: {
         plugins: [createPinia(), i18n],
+        provide: {
+          [MANUAL_NODE_PANEL_CTX]: createManualNodePanelContext({ manualNodesCount: 3 }),
+        },
         stubs: { Teleport: true },
       },
     });

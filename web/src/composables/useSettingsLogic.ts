@@ -1,8 +1,9 @@
 import { computed, getCurrentInstance, provide, ref } from 'vue';
 import { getActivePinia } from 'pinia';
 import router from '@/router';
+import { isRecord } from '@/core/utils/guards.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { useSettingsStore } from '@/stores/useSettingsStore.js';
+import { useDataStore } from '@/stores/useDataStore.js';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import {
   buildPanelPath,
@@ -25,10 +26,9 @@ import {
   clearAppDataQueryCache,
   fetchSettingsWithQueryClient,
   type SaveSettingsResponse,
-  syncSettingsSnapshotToCache,
 } from '@/queries/useAppDataQueries.js';
 import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
-import { fetchSettings, resetSettings, saveSettings } from '@/lib/api.js';
+import { fetchSettings, resetSettings } from '@/lib/api.js';
 import { useBackupLogic } from '@/composables/useBackupLogic.js';
 import { setLocale, t } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
@@ -45,15 +45,11 @@ export interface DisguiseConfig {
 
 export { SETTINGS_SERVER_SYNC_KEY, type PersistedSettingsPatch, type SyncPersistedSettingsFn };
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
 function clonePlain<T>(value: T): T {
   if (Array.isArray(value)) {
     return value.map((item) => clonePlain(item)) as unknown as T;
   }
-  if (isPlainObject(value)) {
+  if (isRecord(value)) {
     const out: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value)) {
       out[key] = clonePlain(entry);
@@ -68,7 +64,7 @@ function mergeSettingsPatch(base: AppSettingsConfig, patch: PersistedSettingsPat
   for (const [key, val] of Object.entries(patch)) {
     if (val === undefined) continue;
     const prevVal = next[key];
-    if (isPlainObject(val) && isPlainObject(prevVal)) {
+    if (isRecord(val) && isRecord(prevVal)) {
       next[key] = {
         ...prevVal,
         ...clonePlain(val),
@@ -253,17 +249,9 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
   );
 
   const syncStoreSnapshots = (patch: Partial<AppSettingsConfig>) => {
-    const queryClient = getActiveQueryClient();
     if (getActivePinia()) {
-      const settingsStore = useSettingsStore();
-      const sessionStore = useSessionStore();
-      settingsStore.updateConfig(patch);
-      sessionStore.subscriptionConfig = {
-        ...sessionStore.subscriptionConfig,
-        ...patch,
-      };
-      syncSettingsSnapshotToCache(queryClient, patch);
-      return sessionStore;
+      useDataStore().applySettingsSnapshot(patch);
+      return useSessionStore();
     }
     return null;
   };
@@ -443,59 +431,51 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
       };
 
       const prevBasePath = getPanelBasePath();
-      const result = (await saveSettings(settingsToSave)) as SaveSettingsResponse & ApiFailureShape;
-      if (result.success) {
-        const savedData = (
-          result.data && typeof result.data === 'object' ? result.data : settingsToSave
-        ) as Partial<AppSettingsConfig>;
-        applyLoadedSettings(savedData);
+      const dataStore = useDataStore();
+      const result = (await dataStore.saveSettings(settingsToSave, { silent: true })) as SaveSettingsResponse;
+      const savedData = (
+        isRecord(result.data) ? result.data : settingsToSave
+      ) as Partial<AppSettingsConfig>;
+      applyLoadedSettings(savedData);
 
-        const sessionStore = syncStoreSnapshots(savedData);
-        if (sessionStore && savedData.panelBasePath !== undefined) {
-          const nextBasePath = sessionStore.applyPanelBasePath
-            ? sessionStore.applyPanelBasePath(savedData.panelBasePath)
-            : normalizePanelBasePath(savedData.panelBasePath);
-          if (
-            nextBasePath !== prevBasePath &&
-            typeof router?.replace === 'function' &&
-            router.currentRoute?.value?.path &&
-            isWithinPanelBasePath(router.currentRoute.value.path, prevBasePath)
-          ) {
-            const subPath = extractPanelSubPath(router.currentRoute.value.path, prevBasePath);
-            await router
-              .replace({
-                path: buildPanelPath(subPath, nextBasePath),
-                query: router.currentRoute.value.query,
-                hash: router.currentRoute.value.hash,
-              })
-              .catch(() => {});
-          }
+      const sessionStore = useSessionStore();
+      if (savedData.panelBasePath !== undefined) {
+        const nextBasePath = sessionStore.applyPanelBasePath
+          ? sessionStore.applyPanelBasePath(savedData.panelBasePath)
+          : normalizePanelBasePath(savedData.panelBasePath);
+        if (
+          nextBasePath !== prevBasePath &&
+          typeof router?.replace === 'function' &&
+          router.currentRoute?.value?.path &&
+          isWithinPanelBasePath(router.currentRoute.value.path, prevBasePath)
+        ) {
+          const subPath = extractPanelSubPath(router.currentRoute.value.path, prevBasePath);
+          await router
+            .replace({
+              path: buildPanelPath(subPath, nextBasePath),
+              query: router.currentRoute.value.query,
+              hash: router.currentRoute.value.hash,
+            })
+            .catch(() => {});
         }
-
-        showToast(t('store.settingsUpdated'), 'success');
-        notifyShortLinkSync(result, showToast);
-        return true;
-      } else {
-        const isConflict = result.status === 409 || result.code === 'VERSION_CONFLICT';
-        if (isConflict) {
-          const conflictBody =
-            result.data && typeof result.data === 'object' ? (result.data as Record<string, unknown>) : null;
-          const latestServerData =
-            conflictBody && conflictBody.data && typeof conflictBody.data === 'object'
-              ? (conflictBody.data as Partial<AppSettingsConfig>)
-              : (conflictBody as Partial<AppSettingsConfig> | null);
-          if (latestServerData) {
-            applyLoadedSettings(latestServerData);
-            syncStoreSnapshots(latestServerData);
-          }
-          const queryClient = getActiveQueryClient();
-          if (queryClient) {
-            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.settings });
-          }
-        }
-        throw new Error(result.error || result.message || t('settings.saveFailed'));
       }
+
+      showToast(t('store.settingsUpdated'), 'success');
+      notifyShortLinkSync(result, showToast);
+      return true;
     } catch (error: unknown) {
+      const errRec = isRecord(error) ? error : null;
+      const errData = errRec && isRecord(errRec.data) ? errRec.data : null;
+      const isConflict =
+        errRec?.status === 409 || errData?.code === 'VERSION_CONFLICT' || errRec?.code === 'VERSION_CONFLICT';
+      if (isConflict) {
+        const latestServerData = (
+          errData && isRecord(errData.data) ? errData.data : errData
+        ) as Partial<AppSettingsConfig> | null;
+        if (latestServerData) {
+          applyLoadedSettings(latestServerData);
+        }
+      }
       showToast(extractErrorMessage(error, t('settings.saveFailed')), 'error');
       return false;
     } finally {

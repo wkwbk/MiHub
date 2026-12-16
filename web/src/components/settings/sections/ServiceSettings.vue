@@ -1,5 +1,4 @@
 <script lang="ts" setup>
-import { computed } from 'vue';
 import ShortLinkCard from '@/components/settings/sections/ServiceSettings/ShortLinkCard.vue';
 import TurnstileCard from '@/components/settings/sections/ServiceSettings/TurnstileCard.vue';
 import NotificationChannelsCard from '@/components/settings/sections/ServiceSettings/NotificationChannelsCard.vue';
@@ -9,9 +8,8 @@ import GitHubCard from '@/components/settings/sections/ServiceSettings/GitHubCar
 import CronCard from '@/components/settings/sections/ServiceSettings/CronCard.vue';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
-    settings: AppSettingsConfig;
     highlightedFocusId?: string;
   }>(),
   {
@@ -19,14 +17,7 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{
-  'update:settings': [value: AppSettingsConfig];
-}>();
-
-const settingsModel = computed<AppSettingsConfig>({
-  get: () => props.settings,
-  set: (value: AppSettingsConfig) => emit('update:settings', value),
-});
+const settingsModel = defineModel<AppSettingsConfig>('settings', { required: true });
 </script>
 
 <template>

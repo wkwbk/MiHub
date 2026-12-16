@@ -315,23 +315,21 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     expect(sessionStorage.getItem(DASHBOARD_ACTIVE_TAB_STORAGE_KEY)).toBe('overview');
   });
 
-  it('LogsCenterView remembers audit tab in sessionStorage, restores it with router.replace, and respects explicit ?tab=errors', async () => {
-    const router1 = await createTestRouter('/panel/logs');
+  it('LogsCenterView remembers audit tab in sessionStorage across remounts', async () => {
+    const router1 = await createTestRouter('/panel/dashboard?tab=logs');
     const wrapper1 = mountView(LogsCenterView, router1, {
       SystemLogsPanel: true,
     });
     await flushPromises();
 
-    await wrapper1.get('[data-testid="logs-tab-audit"]').trigger('mousedown', { button: 0 });
+    await wrapper1.get('[data-testid="logs-tab-audit"]').trigger('click');
     await flushPromises();
     expect(sessionStorage.getItem(LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY)).toBe('audit');
-    expect(router1.currentRoute.value.query.tab).toBe('audit');
     expect(wrapper1.find('[data-testid="stub-audit-logs"]').exists()).toBe(true);
     wrapper1.unmount();
 
-    // Re-enter /panel/logs without query -> restores audit
-    const router2 = await createTestRouter('/panel/logs');
-    const replaceSpy = vi.spyOn(router2, 'replace');
+    // Remount -> restores audit from sessionStorage
+    const router2 = await createTestRouter('/panel/dashboard?tab=logs');
     const wrapper2 = mountView(LogsCenterView, router2, {
       SystemLogsPanel: true,
     });
@@ -339,20 +337,7 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
 
     expect(wrapper2.get('[data-testid="logs-tab-audit"]').attributes('data-state')).toBe('active');
     expect(wrapper2.find('[data-testid="stub-audit-logs"]').exists()).toBe(true);
-    expect(replaceSpy).toHaveBeenCalledWith({ query: { tab: 'audit' } });
-    expect(router2.currentRoute.value.query.tab).toBe('audit');
     wrapper2.unmount();
-
-    // Explicit ?tab=errors overrides remembered audit tab
-    const router3 = await createTestRouter('/panel/logs?tab=errors');
-    const wrapper3 = mountView(LogsCenterView, router3, {
-      SystemLogsPanel: true,
-    });
-    await flushPromises();
-
-    expect(wrapper3.get('[data-testid="logs-tab-errors"]').attributes('data-state')).toBe('active');
-    expect(wrapper3.find('[data-testid="stub-error-reports"]').exists()).toBe(true);
-    expect(sessionStorage.getItem(LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY)).toBe('errors');
   });
 
   it('AgentHubView syncs tab to ?tab= and sessionStorage, restores domains tab (mounted) on refresh/re-enter, and respects explicit ?tab=inbounds', async () => {
@@ -419,7 +404,7 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     expect(sessionStorage.getItem(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('inbounds');
   });
 
-  it('SubscriptionHubView remembers users/profiles tab in sessionStorage, restores via router.replace, and respects explicit ?tab=users and legacy ?tab=members', async () => {
+  it('SubscriptionHubView remembers users/profiles tab in sessionStorage, restores via router.replace, and respects explicit ?tab=users', async () => {
     const router1 = await createTestRouter('/panel/subscriptions');
     const wrapper1 = mountView(SubscriptionHubView, router1);
     await flushPromises();
@@ -454,19 +439,9 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     expect(wrapper3.get('[data-testid="subscription-hub-tab-users"]').attributes('data-state')).toBe('active');
     expect(wrapper3.find('[data-testid="stub-members"]').exists()).toBe(true);
     expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('users');
-    wrapper3.unmount();
-
-    // Legacy ?tab=members normalizes to ?tab=users
-    const router4 = await createTestRouter('/panel/subscriptions?tab=members');
-    const wrapper4 = mountView(SubscriptionHubView, router4);
-    await flushPromises();
-
-    expect(wrapper4.get('[data-testid="subscription-hub-tab-users"]').attributes('data-state')).toBe('active');
-    expect(router4.currentRoute.value.query.tab).toBe('users');
-    expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('users');
   });
 
-  it('NodeSourcesView remembers airports/nodes tab in sessionStorage, restores via router.replace, and normalizes legacy ?tab=sources', async () => {
+  it('NodeSourcesView remembers airports/nodes tab in sessionStorage and restores via router.replace', async () => {
     const router1 = await createTestRouter('/panel/sources');
     const wrapper1 = mountView(NodeSourcesView, router1);
     await flushPromises();
@@ -491,16 +466,5 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     expect(wrapper2.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
     expect(replaceSpy).toHaveBeenCalledWith({ query: { tab: 'nodes' } });
     expect(router2.currentRoute.value.query.tab).toBe('nodes');
-    wrapper2.unmount();
-
-    // Legacy ?tab=sources normalizes to canonical airports tab
-    const router3 = await createTestRouter('/panel/sources?tab=sources');
-    const wrapper3 = mountView(NodeSourcesView, router3);
-    await flushPromises();
-
-    expect(wrapper3.get('[data-testid="node-sources-tab-airports"]').attributes('data-state')).toBe('active');
-    expect(wrapper3.find('[data-testid="stub-subscription-groups"]').exists()).toBe(true);
-    expect(sessionStorage.getItem(NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY)).toBe('airports');
-    expect(router3.currentRoute.value.query.tab).toBeUndefined();
   });
 });

@@ -4,7 +4,7 @@ import { Eye, Monitor, Moon, Smartphone, Sun } from '@lucide/vue';
 import type { AnnouncementConfig } from '@/core/types.js';
 import { useI18n } from '@/i18n/index.js';
 import { buildCustomPagePreviewSrcdoc, buildPortalCustomPagePreviewSrcdoc } from '@/utils/custom-page-preview.js';
-import { APP_VERSION } from '@/config/version.js';
+import { APP_VERSION } from '@/stores/useVersionStore.js';
 
 const props = withDefaults(
   defineProps<{

@@ -453,16 +453,6 @@ export async function fetchPublicConfig(): Promise<ApiResult<Record<string, unkn
   }
 }
 
-export async function saveSettings(
-  settings: Record<string, unknown>,
-): Promise<Record<string, unknown> | ApiFailureResult> {
-  try {
-    return await api.patch<Record<string, unknown>>(API_ENDPOINTS.SETTINGS, settings);
-  } catch (error) {
-    return handleApiError(error, 'saveSettings');
-  }
-}
-
 /**
  * 恢复出厂设置（仅限设置项，不删除节点和订阅组）
  * @returns 重置结果

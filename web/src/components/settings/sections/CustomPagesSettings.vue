@@ -3,13 +3,15 @@ import { computed, ref } from 'vue';
 import { Code2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import TabbedSettingCard, { type TabbedSettingCardTab } from '@/components/settings/TabbedSettingCard.vue';
-import CustomPageSettings from '@/components/settings/sections/CustomPageSettings.vue';
-import PortalCustomPageSettings from '@/components/settings/sections/PortalCustomPageSettings.vue';
+import CustomPageEditorSection from '@/components/settings/sections/custom-page/CustomPageEditorSection.vue';
+import {
+  PORTAL_CUSTOM_PAGE_EDITOR_CONFIG,
+  PUBLIC_CUSTOM_PAGE_EDITOR_CONFIG,
+} from '@/components/settings/sections/custom-page/useCustomPageEditor.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
-    settings: AppSettingsConfig;
     isSaving?: boolean;
     saveDisabled?: boolean;
     isActive?: boolean;
@@ -21,8 +23,9 @@ const props = withDefaults(
   },
 );
 
+const settingsModel = defineModel<AppSettingsConfig>('settings', { required: true });
+
 const emit = defineEmits<{
-  'update:settings': [value: AppSettingsConfig];
   save: [];
 }>();
 
@@ -39,22 +42,17 @@ function handleSubTabChange(val: string): void {
   }
 }
 
-const settingsModel = computed<AppSettingsConfig>({
-  get: () => props.settings,
-  set: (value: AppSettingsConfig) => emit('update:settings', value),
-});
-
 const pageTabs = computed<TabbedSettingCardTab[]>(() => [
   {
     value: 'public',
     label: t('settings.customPagesTabPublic'),
-    enabled: Boolean(props.settings?.customPage?.enabled),
+    enabled: Boolean(settingsModel.value?.customPage?.enabled),
     testId: 'custom-page-subtab-public',
   },
   {
     value: 'portal',
     label: t('settings.customPagesTabPortal'),
-    enabled: Boolean(props.settings?.portalCustomPage?.enabled),
+    enabled: Boolean(settingsModel.value?.portalCustomPage?.enabled),
     testId: 'custom-page-subtab-portal',
   },
 ]);
@@ -73,19 +71,21 @@ const pageTabs = computed<TabbedSettingCardTab[]>(() => [
       <Code2 class="h-4 w-4" />
     </template>
 
-    <CustomPageSettings
+    <CustomPageEditorSection
       v-show="subTab === 'public'"
       v-model:settings="settingsModel"
+      :config="PUBLIC_CUSTOM_PAGE_EDITOR_CONFIG"
       :is-active="isActive && subTab === 'public'"
       :is-saving="isSaving"
       :save-disabled="saveDisabled"
       @save="emit('save')"
     />
 
-    <PortalCustomPageSettings
+    <CustomPageEditorSection
       v-if="portalMounted"
       v-show="subTab === 'portal'"
       v-model:settings="settingsModel"
+      :config="PORTAL_CUSTOM_PAGE_EDITOR_CONFIG"
       :is-active="isActive && subTab === 'portal'"
       :is-saving="isSaving"
       :save-disabled="saveDisabled"

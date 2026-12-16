@@ -6,79 +6,67 @@ export interface PruneProfilesResult<T extends Partial<ProfileConfig> = ProfileC
   modified: boolean;
 }
 
-export function removeProfileRefsFromProfiles<T extends Partial<ProfileConfig> = ProfileConfig>(
+function removeRefsFromProfileField<
+  T extends Partial<ProfileConfig>,
+  K extends 'subProfiles' | 'manualNodes' | 'subscriptions',
+>(
+  profiles: T[],
+  ids: string | string[],
+  field: K,
+  getEntryId: (entry: NonNullable<T[K]>[number]) => string,
+): PruneProfilesResult<T> {
+  const idsToRemove = Array.isArray(ids) ? new Set(ids) : new Set([ids]);
+  if (idsToRemove.size === 0 || !Array.isArray(profiles) || profiles.length === 0) {
+    return { profiles, modified: false };
+  }
+
+  let modified = false;
+  const nextProfiles = profiles.map((profile) => {
+    const list = profile?.[field];
+    if (!Array.isArray(list) || list.length === 0) return profile;
+    const filtered = list.filter((entry) => !idsToRemove.has(getEntryId(entry)));
+    if (filtered.length === list.length) return profile;
+    modified = true;
+    return { ...profile, [field]: filtered };
+  });
+
+  return { profiles: modified ? nextProfiles : profiles, modified };
+}
+
+export const removeProfileRefsFromProfiles = <T extends Partial<ProfileConfig> = ProfileConfig>(
   profiles: T[] = [],
   profileIds: string | string[] = [],
-): PruneProfilesResult<T> {
-  const idsToRemove = Array.isArray(profileIds) ? new Set(profileIds) : new Set([profileIds]);
-  if (idsToRemove.size === 0 || !Array.isArray(profiles) || profiles.length === 0) {
-    return { profiles, modified: false };
-  }
+): PruneProfilesResult<T> => removeRefsFromProfileField(profiles, profileIds, 'subProfiles', (id) => id);
 
-  let modified = false;
-  const nextProfiles = profiles.map((profile) => {
-    if (!Array.isArray(profile?.subProfiles) || profile.subProfiles.length === 0) {
-      return profile;
-    }
-    const filtered = profile.subProfiles.filter((id) => !idsToRemove.has(id));
-    if (filtered.length !== profile.subProfiles.length) {
-      modified = true;
-      return { ...profile, subProfiles: filtered };
-    }
-    return profile;
-  });
-
-  return { profiles: modified ? nextProfiles : profiles, modified };
-}
-
-export function removeManualNodeRefsFromProfiles<T extends Partial<ProfileConfig> = ProfileConfig>(
+export const removeManualNodeRefsFromProfiles = <T extends Partial<ProfileConfig> = ProfileConfig>(
   profiles: T[] = [],
   nodeIds: string | string[] = [],
-): PruneProfilesResult<T> {
-  const idsToRemove = Array.isArray(nodeIds) ? new Set(nodeIds) : new Set([nodeIds]);
-  if (idsToRemove.size === 0 || !Array.isArray(profiles) || profiles.length === 0) {
-    return { profiles, modified: false };
-  }
+): PruneProfilesResult<T> => removeRefsFromProfileField(profiles, nodeIds, 'manualNodes', (id) => id);
 
-  let modified = false;
-  const nextProfiles = profiles.map((profile) => {
-    if (!Array.isArray(profile?.manualNodes) || profile.manualNodes.length === 0) {
-      return profile;
-    }
-    const filtered = profile.manualNodes.filter((id) => !idsToRemove.has(id));
-    if (filtered.length !== profile.manualNodes.length) {
-      modified = true;
-      return { ...profile, manualNodes: filtered };
-    }
-    return profile;
-  });
-
-  return { profiles: modified ? nextProfiles : profiles, modified };
-}
-
-export function removeSubscriptionRefsFromProfiles<T extends Partial<ProfileConfig> = ProfileConfig>(
+export const removeSubscriptionRefsFromProfiles = <T extends Partial<ProfileConfig> = ProfileConfig>(
   profiles: T[] = [],
   subIds: string | string[] = [],
-): PruneProfilesResult<T> {
-  const idsToRemove = Array.isArray(subIds) ? new Set(subIds) : new Set([subIds]);
-  if (idsToRemove.size === 0 || !Array.isArray(profiles) || profiles.length === 0) {
-    return { profiles, modified: false };
+): PruneProfilesResult<T> =>
+  removeRefsFromProfileField(profiles, subIds, 'subscriptions', (entry) => getProfileSubscriptionId(entry));
+
+function dedupValidEntries<TItem>(
+  list: TItem[] | undefined,
+  validIds: Set<string>,
+  getId: (entry: TItem) => string,
+): { next: TItem[]; changed: boolean } {
+  if (!Array.isArray(list) || list.length === 0) {
+    return { next: list as TItem[], changed: false };
   }
-
-  let modified = false;
-  const nextProfiles = profiles.map((profile) => {
-    if (!Array.isArray(profile?.subscriptions) || profile.subscriptions.length === 0) {
-      return profile;
+  const seenIds = new Set<string>();
+  const filtered = list.filter((entry) => {
+    const id = getId(entry);
+    if (id && validIds.has(id) && !seenIds.has(id)) {
+      seenIds.add(id);
+      return true;
     }
-    const filtered = profile.subscriptions.filter((entry) => !idsToRemove.has(getProfileSubscriptionId(entry)));
-    if (filtered.length !== profile.subscriptions.length) {
-      modified = true;
-      return { ...profile, subscriptions: filtered };
-    }
-    return profile;
+    return false;
   });
-
-  return { profiles: modified ? nextProfiles : profiles, modified };
+  return { next: filtered, changed: filtered.length !== list.length };
 }
 
 /**
@@ -101,38 +89,16 @@ export function pruneInvalidProfileReferences<T extends Partial<ProfileConfig> =
 
   const nextProfiles = profiles.map((profile) => {
     let nextProfile = profile;
-
-    if (Array.isArray(profile?.manualNodes) && profile.manualNodes.length > 0) {
-      const seenIds = new Set<string>();
-      const filteredManualNodes = profile.manualNodes.filter((id) => {
-        if (validIds.has(id) && !seenIds.has(id)) {
-          seenIds.add(id);
-          return true;
-        }
-        return false;
-      });
-      if (filteredManualNodes.length !== profile.manualNodes.length) {
-        modified = true;
-        nextProfile = { ...nextProfile, manualNodes: filteredManualNodes };
-      }
+    const nodeRes = dedupValidEntries(profile?.manualNodes, validIds, (id) => id);
+    if (nodeRes.changed) {
+      modified = true;
+      nextProfile = { ...nextProfile, manualNodes: nodeRes.next };
     }
-
-    if (Array.isArray(profile?.subscriptions) && profile.subscriptions.length > 0) {
-      const seenIds = new Set<string>();
-      const filteredSubscriptions = profile.subscriptions.filter((entry) => {
-        const subId = getProfileSubscriptionId(entry);
-        if (subId && validIds.has(subId) && !seenIds.has(subId)) {
-          seenIds.add(subId);
-          return true;
-        }
-        return false;
-      });
-      if (filteredSubscriptions.length !== profile.subscriptions.length) {
-        modified = true;
-        nextProfile = { ...nextProfile, subscriptions: filteredSubscriptions };
-      }
+    const subRes = dedupValidEntries(profile?.subscriptions, validIds, (entry) => getProfileSubscriptionId(entry));
+    if (subRes.changed) {
+      modified = true;
+      nextProfile = { ...nextProfile, subscriptions: subRes.next };
     }
-
     return nextProfile;
   });
 

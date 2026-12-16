@@ -28,8 +28,9 @@ import {
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { normalizeSubPath } from '@/core/domain/reserved-paths.js';
+import { getActivePinia } from 'pinia';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { notifyAppDataStale } from '@/utils/data-stale-bus.js';
+import { useDataStore } from '@/stores/useDataStore.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Input } from '@/components/ui/input/index.js';
@@ -228,7 +229,9 @@ async function handleSubmit() {
     }
     showAddPanel.value = false;
     resetForm();
-    notifyAppDataStale();
+    if (getActivePinia()) {
+      useDataStore().markDataStale();
+    }
     emit('changed');
     await loadMembers();
   } catch (err) {
@@ -245,7 +248,9 @@ async function handleToggleEnable(item: ProfileMemberItem) {
     const next = !item.member.enable;
     await updateProfileMember(profileId.value, item.memberId, { enable: next });
     showToast(next ? '已启用用户并恢复节点权限' : '已停用用户并踢下线', 'success');
-    notifyAppDataStale();
+    if (getActivePinia()) {
+      useDataStore().markDataStale();
+    }
     emit('changed');
     await loadMembers();
   } catch (err) {
@@ -297,7 +302,9 @@ async function handleRemove(item: ProfileMemberItem) {
       showToast('已从该订阅组移出用户', 'success');
     }
     deleteUserOnRemove.value = false;
-    notifyAppDataStale();
+    if (getActivePinia()) {
+      useDataStore().markDataStale();
+    }
     emit('changed');
     await loadMembers();
   } catch (err) {

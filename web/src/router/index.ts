@@ -4,11 +4,10 @@ import { isChunkLoadError, shouldReloadForChunkError } from '@/utils/chunk-reloa
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import type { PrefetchLoader } from '@/utils/prefetch.js';
 import { prefetchLoader } from '@/utils/prefetch.js';
-import { readSessionPreference } from '@/utils/session-preference.js';
+import { readSessionPreference } from '@/utils/local-preference.js';
 import {
   AGENT_HUB_ACTIVE_TAB_STORAGE_KEY,
   DASHBOARD_ACTIVE_TAB_STORAGE_KEY,
-  LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY,
   NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY,
   SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY,
 } from '@/utils/workspace-tab-memory.js';
@@ -62,13 +61,11 @@ const ROUTE_PREFETCH_SUB_LOADERS: Record<string, PrefetchLoader> = {
   '/subscriptions': SubscriptionHubView,
   '/sources': NodeSourcesView,
   '/hosts': AgentHubView,
-  '/logs': LogsCenterView,
   '/settings': SettingsView,
 };
 
 const SUBSCRIPTION_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
   users: () => import('@/views/MembersView.vue'),
-  members: () => import('@/views/MembersView.vue'),
   profiles: () => import('@/views/MySubscriptionsView.vue'),
 };
 
@@ -84,13 +81,6 @@ const DASHBOARD_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
 
 const AGENT_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
   domains: () => import('@/components/agents/DomainsCertsTab.vue'),
-};
-
-const LOGS_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
-  workers: () => import('@/components/log-center/WorkerLogsPanel.vue'),
-  access: () => import('@/components/log-center/AccessLogsPanel.vue'),
-  audit: () => import('@/components/log-center/AuditLogsPanel.vue'),
-  errors: () => import('@/components/log-center/ErrorReportsPanel.vue'),
 };
 
 const ROUTE_REMEMBERED_TAB_PREFETCHERS: Record<
@@ -112,10 +102,6 @@ const ROUTE_REMEMBERED_TAB_PREFETCHERS: Record<
   '/hosts': {
     storageKey: AGENT_HUB_ACTIVE_TAB_STORAGE_KEY,
     loaders: AGENT_TAB_PREFETCH_LOADERS,
-  },
-  '/logs': {
-    storageKey: LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY,
-    loaders: LOGS_TAB_PREFETCH_LOADERS,
   },
 };
 
@@ -191,12 +177,6 @@ export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
       meta: { titleKey: 'pageTitles.agents', requiresAuth: true, hasWorkspaceSubnav: true },
     },
     {
-      path: `${cleanBase}/logs`,
-      name: 'LogsCenter',
-      component: LogsCenterView,
-      meta: { titleKey: 'pageTitles.logs', requiresAuth: true, hasWorkspaceSubnav: true },
-    },
-    {
       path: `${cleanBase}/settings`,
       name: 'Settings',
       component: SettingsView,
@@ -217,7 +197,6 @@ const MANAGED_PANEL_ROUTE_NAMES = [
   'SubscriptionHub',
   'NodeSources',
   'AgentHub',
-  'LogsCenter',
   'Settings',
   'PanelLogin',
   'Entrance',

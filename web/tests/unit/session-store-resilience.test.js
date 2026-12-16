@@ -148,6 +148,7 @@ describe('session store resilience', () => {
   it('keeps custom panel path verified and flags isLoggingOut while logout navigates to home', async () => {
     const router = (await import('@/router')).default;
     const { useSessionStore } = await import('@/stores/useSessionStore.js');
+    const { useSettingsStore } = await import('@/stores/useSettingsStore.js');
     const store = useSessionStore();
 
     store.sessionState = 'loggedIn';
@@ -157,7 +158,7 @@ describe('session store resilience', () => {
       hasCustomPanelPath: true,
       isLoginPath: false,
     };
-    store.subscriptionConfig = { panelBasePath: '/secret-admin' };
+    useSettingsStore().updateConfig({ panelBasePath: '/secret-admin' });
     apiMocks.apiGet.mockResolvedValue({ success: true });
 
     let isLoggingOutDuringPush = false;
@@ -190,6 +191,7 @@ describe('session store resilience', () => {
 
   it('marks custom panel path as verified on unauthorized session expiry', async () => {
     const { useSessionStore } = await import('@/stores/useSessionStore.js');
+    const { useSettingsStore } = await import('@/stores/useSettingsStore.js');
     const store = useSessionStore();
 
     store.sessionState = 'loggedIn';
@@ -199,7 +201,7 @@ describe('session store resilience', () => {
       hasCustomPanelPath: true,
       isLoginPath: false,
     };
-    store.subscriptionConfig = { panelBasePath: 'secret-admin' };
+    useSettingsStore().updateConfig({ panelBasePath: 'secret-admin' });
 
     const changed = await store.handleUnauthorized();
 

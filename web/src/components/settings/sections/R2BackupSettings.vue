@@ -13,7 +13,7 @@ import {
   useR2RunBackupMutation,
   useR2RunSqliteBackupMutation,
   useR2TestMutation,
-} from '@/queries/useR2BackupQueries.js';
+} from '@/queries/useRemoteBackupQueries.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import SecretInput from '@/components/settings/SecretInput.vue';
@@ -82,7 +82,8 @@ const validateTest = (): string | null => {
     :settings="settings"
     :validate-test="validateTest"
     cron-target="r2"
-    i18n-prefix="r2"
+    desc-key="settings.r2Desc"
+    provider="Cloudflare R2"
     @update-config="updateR2"
   >
     <template #credentials>
@@ -151,7 +152,7 @@ const validateTest = (): string | null => {
             />
           </div>
           <div>
-            <Label class="mb-1.5">{{ t('settings.r2FilenameTemplate') }}</Label>
+            <Label class="mb-1.5">{{ t('settings.remoteBackup.filenameTemplate') }}</Label>
             <Input
               :model-value="r2Config.filenameTemplate"
               placeholder="mihub-backup-{datetime}.json"
@@ -159,7 +160,7 @@ const validateTest = (): string | null => {
             />
           </div>
           <div>
-            <Label class="mb-1.5">{{ t('settings.r2RetentionCount') }}</Label>
+            <Label class="mb-1.5">{{ t('settings.remoteBackup.retentionCount') }}</Label>
             <Input
               :model-value="r2Config.retentionCount"
               max="100"

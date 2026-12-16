@@ -1,9 +1,11 @@
 <script lang="ts" setup>
 import type { Component } from 'vue';
-import { computed, markRaw, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, markRaw, ref, toRef } from 'vue';
 import { Check, FileText, Globe, Home, LayoutGrid, Server, Settings, SlidersHorizontal, Zap } from '@lucide/vue';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 import { useI18n } from '@/i18n/index.js';
 
 interface SidebarTab {
@@ -95,21 +97,13 @@ const tabGroups: SidebarGroup[] = [
 
 const flatTabs = computed(() => tabGroups.flatMap((group) => group.tabs));
 
-const mobileScrollRef = ref<{ $el?: HTMLElement } | HTMLElement | null>(null);
 const isMobileMenuOpen = ref(false);
-const canScrollLeft = ref(false);
-const canScrollRight = ref(false);
-
-let resizeObserver: ResizeObserver | null = null;
-
-function getMobileScrollEl(): HTMLElement | null {
-  const target = mobileScrollRef.value;
-  if (!target) return null;
-  if (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) {
-    return target;
-  }
-  return '$el' in target ? (target.$el ?? null) : null;
-}
+const {
+  wrapperRef,
+  canScrollLeft,
+  canScrollRight,
+} = useScrollableTabs(toRef(props, 'activeTab'));
+const setWrapperRef = bindElementRef(wrapperRef);
 
 function selectTab(tabId: string) {
   isMobileMenuOpen.value = false;
@@ -117,60 +111,12 @@ function selectTab(tabId: string) {
     emit('update:activeTab', tabId);
   }
 }
-
-function updateScrollIndicators() {
-  const el = getMobileScrollEl();
-  if (!el) return;
-  const maxScrollLeft = el.scrollWidth - el.clientWidth;
-  canScrollLeft.value = el.scrollLeft > 4;
-  canScrollRight.value = maxScrollLeft - el.scrollLeft > 4;
-}
-
-function centerActiveMobileTab(behavior: ScrollBehavior = 'smooth') {
-  const container = getMobileScrollEl();
-  if (!container) return;
-  const target = container.querySelector<HTMLElement>(`[data-mobile-tab="${props.activeTab}"]`);
-  if (!target) return;
-
-  const targetCenter = target.offsetLeft - (container.clientWidth - target.offsetWidth) / 2;
-  const nextLeft = Math.max(0, Math.min(targetCenter, container.scrollWidth - container.clientWidth));
-  if (typeof container.scrollTo === 'function') {
-    container.scrollTo({ left: nextLeft, behavior });
-  } else {
-    container.scrollLeft = nextLeft;
-  }
-  updateScrollIndicators();
-}
-
-watch(
-  () => props.activeTab,
-  () => {
-    nextTick(() => centerActiveMobileTab('smooth'));
-  },
-);
-
-onMounted(() => {
-  nextTick(() => {
-    centerActiveMobileTab('auto');
-    updateScrollIndicators();
-  });
-
-  const scrollEl = getMobileScrollEl();
-  if (typeof ResizeObserver !== 'undefined' && scrollEl) {
-    resizeObserver = new ResizeObserver(() => updateScrollIndicators());
-    resizeObserver.observe(scrollEl);
-  }
-});
-
-onUnmounted(() => {
-  resizeObserver?.disconnect?.();
-});
 </script>
 
 <template>
   <!-- 统一单行下划线标签栏（网页端与桌面客户端一致，移动端提供横向滚动与分类速查浮层） -->
   <div class="flex items-center gap-1.5">
-    <div class="relative flex-1 min-w-0 -mb-px">
+    <div :ref="setWrapperRef" class="relative flex-1 min-w-0 -mb-px">
       <div
         v-show="canScrollLeft"
         aria-hidden="true"
@@ -179,13 +125,11 @@ onUnmounted(() => {
 
       <Tabs :model-value="activeTab" orientation="horizontal" @update:model-value="(val) => selectTab(String(val))">
         <TabsList
-          ref="mobileScrollRef"
           :aria-label="t('settings.navLabel')"
           as="nav"
           class="flex flex-nowrap justify-start"
           data-testid="settings-tablist"
           variant="underline"
-          @scroll.passive="updateScrollIndicators"
         >
           <TabsTrigger
             v-for="tab in flatTabs"

@@ -17,6 +17,10 @@ import PublicProfilesView from '@/views/PublicProfilesView.vue';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
 import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
 import NodeTable from '@/components/nodes/ManualNodePanel/NodeTable.vue';
+import {
+  createManualNodePanelContext,
+  MANUAL_NODE_PANEL_CTX,
+} from '@/components/nodes/ManualNodePanel/context.js';
 import EmptyState from '@/components/ui/EmptyState.vue';
 
 const { mockRequest, mockApiGet, mockPush, mockShowToast } = vi.hoisted(() => ({
@@ -81,6 +85,7 @@ function mountWithPlugins(Component, options = {}) {
     props: options.props || {},
     global: {
       plugins: [pinia, createI18n({ initialLocale: options.locale || 'zh-CN' })],
+      provide: options.provide,
       stubs: {
         Teleport: true,
         ...options.stubs,
@@ -614,7 +619,12 @@ describe('Async initial load no-flash guards', () => {
 
     const { wrapper: nodeWrapper } = mountWithPlugins(NodeTable, {
       pinia,
-      props: { manualNodes: [], selectedNodeIds: new Set() },
+      provide: {
+        [MANUAL_NODE_PANEL_CTX]: createManualNodePanelContext({
+          manualNodes: [],
+          selectedNodeIds: new Set(),
+        }),
+      },
       stubs: { draggable: true },
     });
     expect(nodeWrapper.find('[data-testid="node-table-initial-loading"]').exists()).toBe(true);

@@ -1,7 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import { reactive, ref } from 'vue';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from '@/i18n/index.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
+import SettingsView from '@/views/SettingsView.vue';
 
 function createDeferred() {
   let resolve;
@@ -15,6 +18,33 @@ function createDeferred() {
 
 const basicDeferred = createDeferred();
 const homeDeferred = createDeferred();
+const route = reactive({ query: {}, path: '/panel/settings' });
+
+const logicState = {
+  settings: ref({ ...DEFAULT_SETTINGS }),
+  disguiseConfig: ref({ pageType: 'default', redirectUrl: '' }),
+  isLoading: ref(true),
+  isSaving: ref(false),
+  hasWhitespace: ref(false),
+  hasChanges: ref(false),
+  loadSettings: vi.fn(),
+  handleSave: vi.fn(),
+  handleReset: vi.fn(),
+  exportBackup: vi.fn(),
+};
+
+vi.mock('vue-router', async () => {
+  const actual = await vi.importActual('vue-router');
+  return {
+    ...actual,
+    useRoute: () => route,
+    useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  };
+});
+
+vi.mock('@/composables/useSettingsLogic.js', () => ({
+  useSettingsLogic: () => logicState,
+}));
 
 vi.mock('@/components/settings/sections/BasicSettings.vue', async () => {
   await basicDeferred.promise;
@@ -36,21 +66,19 @@ vi.mock('@/components/settings/sections/HomeSettings.vue', async () => {
   };
 });
 
-import SettingsContent from '@/components/settings/SettingsContent.vue';
+function mountSettingsView({ tab = 'basic', isLoading = true, hasChanges = false } = {}) {
+  route.query = tab === 'basic' ? {} : { tab };
+  logicState.isLoading.value = isLoading;
+  logicState.isSaving.value = false;
+  logicState.hasWhitespace.value = false;
+  logicState.hasChanges.value = hasChanges;
 
-function mountSettingsContent(props = {}) {
-  return mount(SettingsContent, {
-    props: {
-      activeTab: 'basic',
-      settings: { ...DEFAULT_SETTINGS },
-      isLoading: true,
-      ...props,
-    },
+  return mount(SettingsView, {
     global: {
-      plugins: [createI18n({ initialLocale: 'zh-CN' })],
+      plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
       stubs: {
-        SettingsLayout: {
-          template: '<div><slot name="sidebar" /><slot /><slot name="footer" /></div>',
+        WorkspaceTopBar: {
+          template: '<div><slot /><slot name="actions" /></div>',
         },
         SettingsSidebar: true,
       },
@@ -58,48 +86,48 @@ function mountSettingsContent(props = {}) {
   });
 }
 
-describe('SettingsContent loading transition', () => {
+describe('SettingsView loading transition', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    route.query = {};
+    logicState.handleSave.mockClear();
+    logicState.loadSettings.mockClear();
+  });
+
   it('keeps the loading card visible after API loading finishes until the active section chunk resolves', async () => {
-    const wrapper = mountSettingsContent({ activeTab: 'basic', isLoading: true });
+    const wrapper = mountSettingsView({ tab: 'basic', isLoading: true });
 
-    // Initial API loading state
     expect(wrapper.find('[data-testid="settings-loading-card"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="basic-section-content"]').exists()).toBe(false);
 
-    // API finishes before BasicSettings async chunk resolves
-    await wrapper.setProps({ isLoading: false });
+    logicState.isLoading.value = false;
+    await flushPromises();
 
-    // Loading card must stay visible (no blank-background gap)
     expect(wrapper.find('[data-testid="settings-loading-card"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="basic-section-content"]').exists()).toBe(false);
 
-    // Resolve the BasicSettings chunk
     basicDeferred.resolve();
     await flushPromises();
 
-    // Atomic swap: loading card disappears and section content is rendered
     expect(wrapper.find('[data-testid="settings-loading-card"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="basic-section-content"]').exists()).toBe(true);
-    expect(wrapper.emitted('content-ready')?.[0]).toEqual(['basic']);
 
-    // Switching to an unloaded tab shows loading card without unmounting previously visited tab
-    await wrapper.setProps({ activeTab: 'home' });
+    route.query = { tab: 'home' };
+    await flushPromises();
     expect(wrapper.find('[data-testid="settings-loading-card"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="basic-section-content"]').exists()).toBe(true);
 
-    // Resolve HomeSettings chunk
     homeDeferred.resolve();
     await flushPromises();
 
     expect(wrapper.find('[data-testid="settings-loading-card"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="home-section-content"]').exists()).toBe(true);
-    expect(wrapper.emitted('content-ready')?.[1]).toEqual(['home']);
 
     wrapper.unmount();
   });
 
   it('disables the save button and blocks save shortcut when there are no changes', async () => {
-    const wrapper = mountSettingsContent({ activeTab: 'basic', isLoading: false, hasChanges: false });
+    const wrapper = mountSettingsView({ tab: 'basic', isLoading: false, hasChanges: false });
     await flushPromises();
 
     const saveBtn = wrapper.find('[data-testid="settings-save-button"]');
@@ -107,17 +135,17 @@ describe('SettingsContent loading transition', () => {
 
     await saveBtn.trigger('click');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }));
-    expect(wrapper.emitted('save')).toBeUndefined();
+    expect(logicState.handleSave).not.toHaveBeenCalled();
 
-    // Enabling changes unlocks the save button
-    await wrapper.setProps({ hasChanges: true });
+    logicState.hasChanges.value = true;
+    await flushPromises();
     expect(saveBtn.attributes('disabled')).toBeUndefined();
 
     await saveBtn.trigger('click');
-    expect(wrapper.emitted('save')).toHaveLength(1);
+    expect(logicState.handleSave).toHaveBeenCalledTimes(1);
 
-    // Reverting changes disables the save button again
-    await wrapper.setProps({ hasChanges: false });
+    logicState.hasChanges.value = false;
+    await flushPromises();
     expect(saveBtn.attributes('disabled')).toBeDefined();
 
     wrapper.unmount();

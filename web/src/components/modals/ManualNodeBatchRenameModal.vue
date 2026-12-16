@@ -117,36 +117,42 @@ function handleConfirm(plan: unknown): void {
 <template>
   <BaseBatchRenameModal
     :build-plan="buildPlan"
-    :close-label="t('nodeDetail.close')"
+    :copy="{
+      title: t('batchRename.title'),
+      subtitle: t('batchRename.subtitle'),
+      closeLabel: t('nodeDetail.close'),
+      presetI18nPrefix: 'batchRename.presets',
+      linesHint: t('batchRename.linesHint'),
+      lineCountMismatchText: (m) => t('batchRename.lineCountMismatch', m),
+      previewTitle: (c) => t('batchRename.previewTitle', c),
+      noChangesPreviewText: t('batchRename.noChangesPreview'),
+      moreItemsText: (count) => t('manualNodes.moreNodes', { count }),
+      unnamedLabel: t('manualNodes.unnamed'),
+    }"
     :filtered-count="filteredNodes.length"
     :get-line-names="getLineNames"
     :has-active-filters="hasActiveFilters"
     :initial-scope="initialScope"
-    :line-count-mismatch-text="(m) => t('batchRename.lineCountMismatch', m)"
-    :lines-hint="t('batchRename.linesHint')"
-    :more-items-text="(count) => t('manualNodes.moreNodes', { count })"
-    :no-changes-preview-text="t('batchRename.noChangesPreview')"
-    :preview-limit="100"
-    :preview-title="(c) => t('batchRename.previewTitle', c)"
+    :options="{
+      dialogSize: '4xl',
+      preferFilteredWhenIdle: true,
+      syncLinesMode: 'always-on-scope',
+      showCopyFailedToast: true,
+      showCountBadge: true,
+      showIndexColumn: true,
+      previewLimit: 100,
+      triggerClass: 'px-3 py-1.5',
+    }"
     :selected-count="selectedCount"
     :show="show"
-    :subtitle="t('batchRename.subtitle')"
-    :template-presets="BATCH_RENAME_TEMPLATE_PRESETS"
-    :template-vars="BATCH_RENAME_TEMPLATE_VARS"
+    :template-config="{
+      defaultTemplate: '{emoji}{region}-{PROTOCOL}-{index:2}',
+      placeholder: '{emoji}{region}-{PROTOCOL}-{index:2}',
+      vars: BATCH_RENAME_TEMPLATE_VARS,
+      presets: BATCH_RENAME_TEMPLATE_PRESETS,
+    }"
     :test-ids="testIds"
-    :title="t('batchRename.title')"
     :total-count="manualNodes.length"
-    :unnamed-label="t('manualNodes.unnamed')"
-    default-template="{emoji}{region}-{PROTOCOL}-{index:2}"
-    dialog-size="4xl"
-    prefer-filtered-when-idle
-    preset-i18n-prefix="batchRename.presets"
-    show-copy-failed-toast
-    show-count-badge
-    show-index-column
-    sync-lines-mode="always-on-scope"
-    template-placeholder="{emoji}{region}-{PROTOCOL}-{index:2}"
-    trigger-class="px-3 py-1.5"
     @confirm="handleConfirm"
     @update:show="emit('update:show', $event)"
   >
