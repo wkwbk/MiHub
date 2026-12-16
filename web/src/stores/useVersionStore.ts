@@ -30,11 +30,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.0-rc.5)
-  const localChangelog = `🚀 **MiHub v1.6.0-rc.5：全栈代码深度精简、契约收口与工程规范加固（预览版）**
-- **五批次全栈深度精简与内部历史兼容清零**：系统性清理后端（\`api\` / \`agent\` / \`repo\` / \`subscription\` / \`telegram\` / \`backup\`）与前端（Store / Composable / Modal / Settings / i18n）死代码、冗余开关、废弃 \`users\` 域及自定义页 \`iframe\` 模式，全栈净减逾 1.1 万行代码；历史备份转换继续统一由 \`internal/backup/legacy_compat.go\` 承载。
-- **单源节点解析收口（SSOT）与跨端 API 契约统一**：以 Go 后端作为节点解析与算子唯一事实来源（SSOT）并与 Golden Fixture 回归对齐；前后端错误体统一收口为标准 \`error\` 字段、修复设置保存偶发吞错、统一 \`/api/node-count\`（\`customUserAgent\` / \`nodeCount\`）与访问日志结构，并收口多 DNS 服务商命名与原子乐观锁（OCC）同步。
-- **工程质量与测试体系全面加固**：补齐全仓 \`gofmt\`、Prettier 与 \`oxlint --deny-warnings\` 零警告检查，精简去重前后端单元测试并保持全量构建与单测稳定通过。`;
+  // 当前版本本地更新日志 (v1.6.0)
+  const localChangelog = `🚀 **MiHub v1.6.0：以用户为中心的动态节点聚合、多 DNS/DDNS 与全量加密备份（正式版）**
+- **以用户为中心的自建节点动态聚合与成员独立分发**：彻底解耦自建入站与独立节点库并废除默认 \`usr_owner\` 账号概念；订阅组四类来源卡片（自建节点 / 机场订阅 / 独立节点 / 嵌套订阅组）统一折叠交互与统计徽标，支持跨订阅组成员独立链接、节点凭据、配额/到期/在线 IP 限制及授权 Diff 实时下发。
+- **主机标签体系、多 DNS 服务商 / DDNS 与原子乐观锁（OCC）**：服务器分组全面升级为「主机标签（Host Tags）」筛选体系；支持多 DNS 服务商（Cloudflare / 阿里云 / DNSPod 等）配置与 DDNS 联动，强制后端设置与资源保存原子乐观锁校验并优化 TLS 证书列表展示。
+- **全量无过滤 v3 加密备份与纯净初始 Schema**：新增 Argon2id + AES-256-GCM 密码加密全量导出与原子事务恢复（覆盖全部持久化表、设置、凭据、证书 PEM 与流量历史），历史 v1/v2 备份转换统一收口至 \`internal/backup/legacy_compat.go\` 并收敛为纯净初始数据库 Schema。
+- **Go 单源节点解析（SSOT）、契约统一与全仓工程加固**：确立 Go 后端作为节点解析与算子唯一事实来源并与 Golden Fixture 对齐；完成五批次全栈内部历史兼容清零与错误体/API 契约收口，并落实全仓 \`gofmt\`、Prettier 与 \`oxlint --deny-warnings\` 零警告检查。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
