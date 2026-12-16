@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.0-rc.4)
-  const localChangelog = `🚀 **MiHub v1.6.0-rc.4：原生架构净化、订阅来源交互统一与全量加密备份（预览版）**
-- **运行态历史兼容彻底净化与数据库 Schema 收口**：合并 \`0002_dual_mode_profiles.sql\` 至纯净初始 \`0001_init.sql\`（\`schema_version = 1\`），删除运行态 \`legacyBoundMemberId\`、\`UserSpec.AuthMode\` / \`InboundScope\`、\`usr_owner\` 残留及启动期迁移器，用户入站授权唯一化为所关联的启用订阅组。
-- **「编辑订阅组 → 节点来源」四张卡片交互统一**：移除「自建节点」外层总开关与禁用标签，四张来源卡片统一为折叠手风琴交互与一致的统计徽标（\`暂无服务器\` / \`已选 X / 共 N 台\` / \`全部服务器 · 共 N 台\` / \`规则筛选 · 命中 M 入站\`），勾选或清空服务器与高级筛选条件时自动推导启用状态并实时同步顶部汇总条。
-- **全量无过滤 v3 备份 + Bitwarden 式密码加密 + 旧备份兼容收口**：全量导出与原子事务恢复全部持久化表、系统设置、管理员凭据、API Token、TLS 证书 PEM、用户/订阅组/分享/短链与成员流量历史；支持 Argon2id + AES-256-GCM 加密信封导出（默认推荐）与明文风险提示，导入时自动识别加密文件并要求输入密码（错误密码返回 400 且不破坏原库）；v1/v2 历史备份转换统一收口至 \`internal/backup/legacy_compat.go\`。`;
+  // 当前版本本地更新日志 (v1.6.0-rc.5)
+  const localChangelog = `🚀 **MiHub v1.6.0-rc.5：全栈代码深度精简、契约收口与工程规范加固（预览版）**
+- **五批次全栈深度精简与内部历史兼容清零**：系统性清理后端（\`api\` / \`agent\` / \`repo\` / \`subscription\` / \`telegram\` / \`backup\`）与前端（Store / Composable / Modal / Settings / i18n）死代码、冗余开关、废弃 \`users\` 域及自定义页 \`iframe\` 模式，全栈净减逾 1.1 万行代码；历史备份转换继续统一由 \`internal/backup/legacy_compat.go\` 承载。
+- **单源节点解析收口（SSOT）与跨端 API 契约统一**：以 Go 后端作为节点解析与算子唯一事实来源（SSOT）并与 Golden Fixture 回归对齐；前后端错误体统一收口为标准 \`error\` 字段、修复设置保存偶发吞错、统一 \`/api/node-count\`（\`customUserAgent\` / \`nodeCount\`）与访问日志结构，并收口多 DNS 服务商命名与原子乐观锁（OCC）同步。
+- **工程质量与测试体系全面加固**：补齐全仓 \`gofmt\`、Prettier 与 \`oxlint --deny-warnings\` 零警告检查，精简去重前后端单元测试并保持全量构建与单测稳定通过。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
