@@ -8,7 +8,6 @@ import { Textarea } from '@/components/ui/textarea/index.js';
 import ResourceCollectionCard from '@/components/settings/ResourceCollectionCard.vue';
 import {
   CLIENT_PLATFORMS,
-  DEFAULT_PUBLIC_CLIENTS_CONFIG,
   normalizePublicClientsConfig,
   resolvePublicClientIcon,
 } from '@/core/domain/default-public-clients.js';
@@ -111,7 +110,6 @@ const getPlatformClass = (platform: string): string => {
 <template>
   <ResourceCollectionCard
     :create-new-item="createNewItem"
-    :default-config="DEFAULT_PUBLIC_CLIENTS_CONFIG"
     :description="t('settings.clientManagerDesc')"
     :endpoint="API_ENDPOINTS.CLIENTS"
     :filter-item="filterItem"

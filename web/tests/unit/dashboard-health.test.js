@@ -165,4 +165,31 @@ describe('dashboard health helpers', () => {
     // Nothing is dropped: every generated id survives.
     expect(items.length).toBe(new Set(items.map((item) => item.id)).size);
   });
+
+  it('surfaces Agent Hub health items for offline workers, core errors, expiring certs, and backup errors', () => {
+    const items = getDashboardHealthItems({
+      subscriptions: [{ id: 's1', enabled: true, nodeCount: 2 }],
+      profiles: [{ id: 'p1', enabled: true }],
+      settings: { myToken: 'tok-123' },
+      workers: [
+        { id: 'w-off', name: 'Node-Offline', online: false },
+        { id: 'w-err', name: 'Node-Err', online: true, lastError: 'xray start failed' },
+      ],
+      managedCerts: [
+        { domain: 'expiring.example.com', daysLeft: 5 },
+        { domain: 'healthy.example.com', daysLeft: 60 },
+      ],
+      backupFailedTargets: ['WebDAV'],
+    });
+
+    expect(items.map((i) => i.id)).toEqual(
+      expect.arrayContaining(['agent-offline-workers', 'agent-core-errors', 'agent-expiring-certs', 'backup-errors']),
+    );
+    const agentRoutes = items.filter((i) => i.id.startsWith('agent-')).map((i) => i.actionRoute);
+    expect(agentRoutes.length).toBe(3);
+    for (const r of agentRoutes) {
+      expect(r).toContain('/hosts');
+      expect(r).not.toContain('/agents');
+    }
+  });
 });

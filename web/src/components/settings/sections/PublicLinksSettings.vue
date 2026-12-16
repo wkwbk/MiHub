@@ -9,7 +9,6 @@ import ResourceCollectionCard from '@/components/settings/ResourceCollectionCard
 import { normalizeWebsiteUrl } from '@/utils/url-origin.js';
 import { isValidHttpUrlString as isValidHttpUrl } from '@/core/utils/url-validators.js';
 import {
-  DEFAULT_PUBLIC_LINKS_CONFIG,
   normalizePublicLinksConfig,
   PUBLIC_LINK_CATEGORIES,
   resolvePublicLinkIcon,
@@ -100,7 +99,6 @@ const validateAndBuildItem = (
 <template>
   <ResourceCollectionCard
     :create-new-item="createNewItem"
-    :default-config="DEFAULT_PUBLIC_LINKS_CONFIG"
     :description="t('publicLinks.managerDesc')"
     :endpoint="API_ENDPOINTS.PUBLIC_LINKS"
     :filter-item="filterItem"

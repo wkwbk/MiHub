@@ -3,12 +3,37 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import ProfileModal from '@/components/modals/ProfileModal.vue';
-import { createI18n } from '@/i18n/index.js';
+import ProfileCard from '@/components/profiles/ProfileCard.vue';
+import { createI18n, setLocale } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
+import { TeleportStub } from '../helpers/stubs.js';
+
+const { mockFetchAgentWorkers, mockFetchAgentInbounds, mockPreviewSelfHostedSource } = vi.hoisted(() => ({
+  mockFetchAgentWorkers: vi.fn(),
+  mockFetchAgentInbounds: vi.fn(),
+  mockPreviewSelfHostedSource: vi.fn(),
+}));
 
 vi.mock('@/composables/useManualNodes.js', () => ({
   useManualNodes: () => ({ manualNodeGroups: computed(() => []) }),
 }));
+
+vi.mock('@/lib/agent-api.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    fetchAgentWorkers: (...args) => mockFetchAgentWorkers(...args),
+    fetchAgentInbounds: (...args) => mockFetchAgentInbounds(...args),
+  };
+});
+
+vi.mock('@/lib/api.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    previewSelfHostedSource: (...args) => mockPreviewSelfHostedSource(...args),
+  };
+});
 
 const activateTab = async (tabButton) => {
   await tabButton.trigger('mousedown', { button: 0, ctrlKey: false });
@@ -28,6 +53,14 @@ describe('ProfileModal 4-tab editor', () => {
   beforeEach(() => {
     pinia = createPinia();
     setActivePinia(pinia);
+    setLocale('zh-CN');
+    mockFetchAgentWorkers.mockResolvedValue({ success: true, workers: [] });
+    mockFetchAgentInbounds.mockResolvedValue({ success: true, inbounds: [] });
+    mockPreviewSelfHostedSource.mockResolvedValue({
+      matchedWorkers: [],
+      matchedInbounds: [],
+      summary: { totalWorkers: 1, onlineWorkers: 1, offlineWorkers: 0, totalInbounds: 1, skippedOfflineInbounds: 0, estimatedNodeCount: 1 },
+    });
   });
 
   afterEach(() => {
@@ -217,5 +250,196 @@ describe('ProfileModal 4-tab editor', () => {
     await flushPromises();
 
     expect(wrapper.get('[data-testid="profile-tab-basic"]').attributes('data-state')).toBe('active');
+  });
+
+  it('unifies resource accordions, syncs self-hosted badge text, and auto-derives selfHostedSource.enabled', async () => {
+    mockFetchAgentWorkers.mockResolvedValue({
+      success: true,
+      workers: [
+        { id: 'wk-1', name: 'Tokyo-1', online: true, region: 'JP', tags: ['edge'] },
+        { id: 'wk-2', name: 'SG-1', online: true, region: 'SG', tags: ['core'] },
+      ],
+    });
+    mockFetchAgentInbounds.mockResolvedValue({
+      success: true,
+      inbounds: [
+        { id: 'ib-1', workerId: 'wk-1', tag: 'vless-443', remark: 'JP-VLESS', protocol: 'vless', enabled: true },
+        { id: 'ib-2', workerId: 'wk-2', tag: 'hy2-8443', remark: 'SG-HY2', protocol: 'hysteria2', enabled: true },
+      ],
+    });
+
+    wrapper = mount(ProfileModal, {
+      props: {
+        show: true,
+        isNew: true,
+        profile: null,
+        allManualNodes: [{ id: 'mn-1', name: 'Node 1', url: 'vless://...', enabled: true }],
+        allSubscriptions: [{ id: 'sub-1', name: 'Airport 1', url: 'https://example.com', enabled: true }],
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' }), pinia],
+        stubs: {
+          Teleport: TeleportStub,
+          TransformSchemeEditor: true,
+          OperatorChain: true,
+          DatePicker: true,
+          TagInput: true,
+          Draggable: true,
+          ConfirmPopover: { template: '<div><slot name="trigger" :toggle="() => {}" /></div>' },
+        },
+      },
+    });
+    await flushPromises();
+
+    await activateTab(wrapper.get('[data-testid="profile-tab-resources"]'));
+
+    expect(wrapper.find('[data-testid="self-hosted-source-enable-switch"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="profile-source-toggle-self-hosted"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="profile-source-toggle-subscriptions"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="profile-source-toggle-nodes"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('已选 0 / 共 2 台');
+    expect(wrapper.get('[data-testid="profile-resources-summary"]').text()).toContain('暂未选择任何节点来源');
+
+    await wrapper.get('[data-testid="profile-source-toggle-self-hosted"]').trigger('click');
+    await flushPromises();
+
+    await wrapper.get('[data-testid="self-hosted-worker-checkbox-wk-1"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('已选 1 / 共 2 台');
+    expect(wrapper.get('[data-testid="profile-resources-summary"]').text()).toContain('自建节点');
+
+    await wrapper.get('[data-testid="self-hosted-worker-checkbox-wk-1"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('已选 0 / 共 2 台');
+
+    await wrapper.get('[data-testid="self-hosted-all-servers-toggle"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('全部服务器 · 共 2 台');
+
+    await wrapper.get('[data-testid="self-hosted-all-servers-toggle"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('已选 0 / 共 2 台');
+
+    await wrapper.get('[data-testid="self-hosted-advanced-toggle"]').trigger('click');
+    await flushPromises();
+    await wrapper.findAll('button').find((btn) => btn.text().trim().toLowerCase() === 'vless').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('规则筛选 · 命中 1 入站');
+  });
+
+  it('flattens resource selection without 2nd-level tabs, shows empty quick-jumps, and preserves selector state on save', async () => {
+    wrapper = mount(ProfileModal, {
+      props: { show: true, isNew: true, profile: null, allManualNodes: [], allSubscriptions: [] },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' }), pinia],
+        stubs: {
+          Teleport: TeleportStub,
+          TransformSchemeEditor: true,
+          OperatorChain: true,
+          DatePicker: true,
+          TagInput: true,
+          Draggable: true,
+          ConfirmPopover: { template: '<div><slot name="trigger" :toggle="() => {}" /></div>' },
+        },
+      },
+    });
+    await flushPromises();
+
+    await activateTab(wrapper.get('[data-testid="profile-tab-resources"]'));
+    expect(wrapper.find('[aria-label="资源标签页"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid^="profile-resource-tab-"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="profile-source-goto-airports"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="profile-source-goto-nodes"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('暂无服务器');
+
+    await wrapper.get('[data-testid="profile-source-toggle-self-hosted"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="self-hosted-no-workers-hint"]').isVisible()).toBe(true);
+    wrapper.unmount();
+
+    wrapper = mount(ProfileModal, {
+      props: {
+        show: true,
+        isNew: false,
+        profile: {
+          id: 'prof-sel',
+          name: 'Selector Profile',
+          linkId: 'sel-prof',
+          enabled: true,
+          subscriptions: [],
+          manualNodes: [],
+          subProfiles: [],
+          selfHostedSource: { enabled: true, mode: 'selector', workerIds: ['wk-1'], regions: ['KR'] },
+        },
+        allManualNodes: [],
+        allSubscriptions: [],
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' }), pinia],
+        stubs: {
+          Teleport: TeleportStub,
+          TransformSchemeEditor: true,
+          OperatorChain: true,
+          DatePicker: true,
+          TagInput: true,
+          Draggable: true,
+          ConfirmPopover: { template: '<div><slot name="trigger" :toggle="() => {}" /></div>' },
+        },
+      },
+    });
+    await flushPromises();
+
+    await wrapper.get('[data-testid="profile-modal-confirm"]').trigger('click');
+    await flushPromises();
+    const saved = wrapper.emitted('save')?.[0]?.[0];
+    expect(saved?.selfHostedSource).toMatchObject({
+      enabled: true,
+      mode: 'selector',
+      workerIds: ['wk-1'],
+      regions: ['KR'],
+    });
+    expect(saved?.selfHostedSource).not.toHaveProperty('workerRegions');
+  });
+});
+
+describe('ProfileCard switches', () => {
+  it('emits updated enabled and isPublic states when switches are toggled', async () => {
+    const profile = {
+      id: 'p1',
+      name: 'BIDC',
+      enabled: true,
+      isPublic: false,
+      subscriptions: [],
+      manualNodes: [],
+      subProfiles: [],
+    };
+    const wrapper = mount(ProfileCard, {
+      props: { profile },
+      global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
+    });
+
+    await wrapper.get('[data-testid="profile-enabled-switch"]').trigger('click');
+    await wrapper.get('[data-testid="profile-public-switch"]').trigger('click');
+
+    expect(wrapper.emitted('change')).toEqual([[{ ...profile, enabled: false }], [{ ...profile, isPublic: true }]]);
+  });
+
+  it('keeps personal minimalist layout when memberCount=0 and shows member + self-hosted badges when active', () => {
+    const pinia = createPinia();
+    const base = { enabled: true, isPublic: false, downloadCount: 3, subscriptions: ['s1'], manualNodes: ['n1'], subProfiles: [], selfHostedSource: { enabled: true, mode: 'all' }, selfHostedNodeCount: 4 };
+    const personal = mount(ProfileCard, {
+      props: { profile: { ...base, id: 'p-personal', name: '自用订阅', memberCount: 0 } },
+      global: { plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })] },
+    });
+    expect(personal.find('[data-testid="profile-member-count-badge"]').exists()).toBe(false);
+    expect(personal.get('[data-testid="profile-self-hosted-badge"]').text()).toContain('自建 4');
+    personal.unmount();
+
+    const team = mount(ProfileCard, {
+      props: { profile: { ...base, id: 'p-team', name: '家庭共享', memberCount: 3 } },
+      global: { plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })] },
+    });
+    expect(team.get('[data-testid="profile-member-count-badge"]').text()).toContain('用户 3');
+    team.unmount();
   });
 });

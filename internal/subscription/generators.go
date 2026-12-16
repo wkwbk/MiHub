@@ -33,19 +33,22 @@ func cleanNodeIRControlChars(ir *core.NodeIR) {
 	ir.Server = CleanControlChars(ir.Server)
 }
 
+// IsClashUnsupportedURL reports whether the proxy URL scheme lacks Clash/Mihomo proxy support.
+func IsClashUnsupportedURL(rawURL string) bool {
+	low := strings.ToLower(strings.TrimSpace(rawURL))
+	for _, prefix := range clashUnsupportedPrefixes {
+		if strings.HasPrefix(low, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func parseClashNodeIRs(nodeList string, opts BuiltinGeneratorOptions) []*core.NodeIR {
 	rawLines := ParseNodeURLLines(nodeList, true)
 	urls := make([]string, 0, len(rawLines))
 	for _, u := range rawLines {
-		low := strings.ToLower(u)
-		supported := true
-		for _, prefix := range clashUnsupportedPrefixes {
-			if strings.HasPrefix(low, prefix) {
-				supported = false
-				break
-			}
-		}
-		if supported {
+		if !IsClashUnsupportedURL(u) {
 			urls = append(urls, u)
 		}
 	}

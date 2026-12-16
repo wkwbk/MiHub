@@ -415,3 +415,107 @@ func TestBatch3BackupAndWebdavHTTPEndpoints(t *testing.T) {
 		t.Fatalf("invalid gunzipped sqlite db (len=%d err=%v)", len(sqliteRaw), err)
 	}
 }
+
+func TestToolsParseNodeAndExportClashHTTPEndpoints(t *testing.T) {
+	inst := startBatch3App(t)
+	base := inst.BaseURL()
+	adminH := map[string]string{"Authorization": "Bearer test-desktop-token"}
+
+	vlessURL := "vless://11111111-1111-4111-8111-111111111111@cdn.example.com:443?encryption=none&security=tls&type=ws&host=ws.example.com&path=%2Fws#NodeOne"
+	// 1. Admin parse-node
+	resp, body := doReqWithHeaders(t, http.MethodPost, base+"/api/tools/parse-node", adminH, map[string]any{
+		"url":  vlessURL,
+		"name": "Custom Node",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("parse-node failed: %d %s", resp.StatusCode, string(body))
+	}
+	var parseResp struct {
+		Success bool `json:"success"`
+		Data    struct {
+			Parsed   bool           `json:"parsed"`
+			Name     string         `json:"name"`
+			Protocol string         `json:"protocol"`
+			Server   string         `json:"server"`
+			Port     int            `json:"port"`
+			Proxy    map[string]any `json:"proxy"`
+			YAML     string         `json:"yaml"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &parseResp); err != nil || !parseResp.Success || !parseResp.Data.Parsed {
+		t.Fatalf("unexpected parse-node response: %s", string(body))
+	}
+	if parseResp.Data.Name != "Custom Node" || parseResp.Data.Protocol != "VLESS" || parseResp.Data.Server != "cdn.example.com" || parseResp.Data.Port != 443 {
+		t.Fatalf("unexpected parsed node metadata: %+v", parseResp.Data)
+	}
+	if !strings.Contains(parseResp.Data.YAML, "type: vless") || parseResp.Data.Proxy["type"] != "vless" {
+		t.Fatalf("expected vless YAML/proxy payload, got yaml=%q proxy=%v", parseResp.Data.YAML, parseResp.Data.Proxy)
+	}
+
+	// 2. Unsupported scheme returns parsed=false gracefully (even for unauthenticated caller when public page enabled)
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/tools/parse-node", nil, map[string]any{
+		"url": "naive+https://user:pass@naive.example.com:443#NaiveNode",
+	})
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"parsed":false`) {
+		t.Fatalf("expected parsed=false for unsupported naive+https, got %d %s", resp.StatusCode, string(body))
+	}
+
+	// 3. When enablePublicPage is false, unauthenticated parse-node returns 404 while admin still succeeds
+	resp, _ = doReqWithHeaders(t, http.MethodPost, base+"/api/settings", adminH, map[string]any{
+		"enablePublicPage": false,
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("disable public page failed: %d", resp.StatusCode)
+	}
+	resp, _ = doReqWithHeaders(t, http.MethodPost, base+"/api/tools/parse-node", nil, map[string]any{
+		"url": vlessURL,
+	})
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 when public page disabled, got %d", resp.StatusCode)
+	}
+	resp, _ = doReqWithHeaders(t, http.MethodPost, base+"/api/tools/parse-node", adminH, map[string]any{
+		"url": vlessURL,
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin parse-node should still succeed when public page disabled, got %d", resp.StatusCode)
+	}
+
+	// 4. export-clash requires admin auth
+	resp, _ = doReqWithHeaders(t, http.MethodPost, base+"/api/tools/export-clash", nil, map[string]any{
+		"nodes": []map[string]any{{"name": "A", "url": vlessURL}},
+	})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated export-clash, got %d", resp.StatusCode)
+	}
+
+	// 5. export-clash exports valid YAML, deduplicates names, and reports skipped unsupported nodes
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/tools/export-clash", adminH, map[string]any{
+		"syncNodeName": true,
+		"nodes": []map[string]any{
+			{"name": "HK", "url": vlessURL},
+			{"name": "HK", "url": "trojan://secret@hk2.example.com:443?sni=hk2.example.com#HK2"},
+			{"name": "NaiveSkip", "url": "naive+https://user:pass@naive.example.com:443#NaiveSkip"},
+		},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("export-clash failed: %d %s", resp.StatusCode, string(body))
+	}
+	var expClash struct {
+		Success bool `json:"success"`
+		Data    struct {
+			YAML          string   `json:"yaml"`
+			ExportedCount int      `json:"exportedCount"`
+			SkippedCount  int      `json:"skippedCount"`
+			SkippedNames  []string `json:"skippedNames"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &expClash); err != nil || !expClash.Success {
+		t.Fatalf("unexpected export-clash response: %s", string(body))
+	}
+	if expClash.Data.ExportedCount != 2 || expClash.Data.SkippedCount != 1 || len(expClash.Data.SkippedNames) != 1 || expClash.Data.SkippedNames[0] != "NaiveSkip" {
+		t.Fatalf("unexpected counts/skipped: %+v", expClash.Data)
+	}
+	if !strings.Contains(expClash.Data.YAML, "proxies:") || !strings.Contains(expClash.Data.YAML, "name: HK 2") {
+		t.Fatalf("expected proxies YAML with deduplicated name HK 2, got:\n%s", expClash.Data.YAML)
+	}
+}

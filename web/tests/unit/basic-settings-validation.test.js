@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, reactive } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import BasicSettings from '@/components/settings/sections/BasicSettings.vue';
+import GlobalSettings from '@/components/settings/sections/GlobalSettings.vue';
+import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { createI18n } from '@/i18n/index.js';
+import { PASSIVE_SELECT_STUBS } from '../helpers/stubs.js';
 
 const showToast = vi.fn();
 
@@ -179,5 +182,38 @@ describe('BasicSettings validation feedback', () => {
     expect(input.attributes('placeholder')).toBe('默认: /panel');
     expect(input.element.parentElement?.querySelector('span')?.textContent?.trim()).not.toBe('/');
     expect(wrapper.text()).toContain('入口 /LISIR · 仪表盘 /LISIR/dashboard');
+  });
+
+  it('GlobalSettings renders and updates defaultPrefixSettings.prependTagName', async () => {
+    let model = {
+      ...structuredClone(DEFAULT_SETTINGS),
+      defaultPrefixSettings: {
+        ...DEFAULT_SETTINGS.defaultPrefixSettings,
+        prependTagName: false,
+      },
+    };
+    const wrapper = mount(GlobalSettings, {
+      props: {
+        settings: model,
+        'onUpdate:settings': (next) => {
+          model = next;
+          wrapper.setProps({ settings: next });
+        },
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        stubs: {
+          ...PASSIVE_SELECT_STUBS,
+          OperatorChain: true,
+        },
+      },
+    });
+
+    expect(wrapper.text()).toContain('订阅标签名附加前缀开关');
+    const selects = wrapper.findAllComponents(PASSIVE_SELECT_STUBS.Select);
+    expect(selects.length).toBeGreaterThanOrEqual(4);
+    await selects[2].vm.$emit('update:modelValue', 'true');
+    await nextTick();
+    expect(model.defaultPrefixSettings.prependTagName).toBe(true);
   });
 });

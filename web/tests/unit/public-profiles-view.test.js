@@ -380,15 +380,30 @@ describe('PublicProfilesView hero loading state', () => {
 
   it('renders public navigation links (speedtest, IP tools, server providers) and filters by category', async () => {
     localStorage.clear();
-    api.get.mockImplementation((url) =>
-      url === '/api/public/profiles'
-        ? Promise.resolve({
-            success: true,
-            data: [{ id: '1', name: 'Demo', enabled: true }],
-            config: { defaultLocale: 'zh-CN' },
-          })
-        : Promise.resolve({ success: true, data: [] }),
-    );
+    api.get.mockImplementation((url) => {
+      if (url === '/api/public/profiles') {
+        return Promise.resolve({
+          success: true,
+          data: [{ id: '1', name: 'Demo', enabled: true }],
+          config: { defaultLocale: 'zh-CN' },
+        });
+      }
+      if (url === '/api/public/links') {
+        return Promise.resolve({
+          success: true,
+          data: {
+            enabled: true,
+            items: [
+              { id: 'speedtest', name: 'Speedtest', category: 'speedtest', url: 'https://speedtest.net', enabled: true },
+              { id: 'ping0', name: 'PING0', category: 'ip', url: 'https://ping0.cc', enabled: true },
+              { id: 'dmit', name: 'DMIT', category: 'provider', url: 'https://www.dmit.io', enabled: true },
+              { id: 'racknerd', name: 'RackNerd', category: 'provider', url: 'https://www.racknerd.com', enabled: true },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({ success: true, data: [] });
+    });
 
     wrapper = mount(PublicProfilesView, {
       global: {
@@ -516,7 +531,7 @@ describe('PublicProfilesView hero loading state', () => {
       if (url === '/api/clients') {
         return Promise.resolve({
           success: true,
-          data: mockClients,
+          data: { enabled: true, items: mockClients },
         });
       }
       return Promise.resolve({ success: true, data: [] });

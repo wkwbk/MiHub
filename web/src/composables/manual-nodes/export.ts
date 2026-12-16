@@ -1,6 +1,6 @@
-import type { ClashProxy, ManualNodeItem } from '@/core/types.js';
+import type { ManualNodeItem } from '@/core/types.js';
 import { applyManualNodeName, cleanNodeUrl } from '@/core/node/node-cleaner.js';
-import { urlToClashProxy } from '@/core/protocols/url-to-clash.js';
+import { exportNodesClashApi } from '@/lib/api.js';
 import { utf8ToBase64 } from '@/core/utils/base64.js';
 import { getItemTags } from '@/utils/tags.js';
 import { resolveScopedResources, type ResourceScope } from '@/composables/common/batch-rename-core.js';
@@ -78,27 +78,6 @@ function finalizeNodePreview(content: string): { previewContent: string; isTrunc
   return truncateExportPreview(content, { maxChars: PREVIEW_MAX_CHARS, maxLines: PREVIEW_MAX_LINES });
 }
 
-function ensureUniqueProxyName(baseName: string, usedNames: Set<string>): string {
-  const normalizedBase = baseName.trim() || 'Node';
-  if (!usedNames.has(normalizedBase)) {
-    usedNames.add(normalizedBase);
-    return normalizedBase;
-  }
-  let suffix = 2;
-  let candidate = `${normalizedBase} ${suffix}`;
-  while (usedNames.has(candidate)) {
-    suffix += 1;
-    candidate = `${normalizedBase} ${suffix}`;
-  }
-  usedNames.add(candidate);
-  return candidate;
-}
-
-async function dumpClashYaml(proxies: Array<Omit<ClashProxy, 'metadata'>>): Promise<string> {
-  const yaml = await import('js-yaml');
-  return yaml.dump({ proxies }, { lineWidth: -1, noRefs: true }).trim();
-}
-
 export async function buildNodesExportPayload(
   nodes: ManualNodeItem[],
   options: NodeExportOptions,
@@ -147,38 +126,34 @@ export async function buildNodesExportPayload(
   }
 
   if (format === 'clash') {
-    const proxies: Array<Omit<ClashProxy, 'metadata'>> = [];
-    const usedNames = new Set<string>();
-    const skippedNames: string[] = [];
+    const clashNodes = list
+      .map((node) => ({
+        name: String(node?.name || '').trim(),
+        url: formatExportNodeUrl(node, { syncNodeName, readableFragment: false }),
+      }))
+      .filter((item) => Boolean(item.url));
 
-    for (const node of list) {
-      const url = formatExportNodeUrl(node, { syncNodeName, readableFragment: false });
-      if (!url) continue;
-      let parsed: ClashProxy | null = null;
-      try {
-        parsed = urlToClashProxy(url);
-      } catch {
-        parsed = null;
-      }
-      if (!parsed) {
-        skippedNames.push(node.name || url.slice(0, 32));
-        continue;
-      }
-      const { metadata: _metadata, ...cleanProxy } = parsed;
-      const desiredName = (syncNodeName && node.name ? node.name : cleanProxy.name) || 'Node';
-      cleanProxy.name = ensureUniqueProxyName(desiredName, usedNames);
-      proxies.push(cleanProxy);
+    let content = '';
+    let exportedCount = 0;
+    let skippedCount = 0;
+    let skippedNames: string[] = [];
+
+    if (clashNodes.length > 0) {
+      const res = await exportNodesClashApi({ nodes: clashNodes, syncNodeName });
+      content = String(res?.yaml || '').trim();
+      exportedCount = Number(res?.exportedCount || 0);
+      skippedCount = Number(res?.skippedCount || 0);
+      skippedNames = Array.isArray(res?.skippedNames) ? res.skippedNames : [];
     }
 
-    const content = proxies.length > 0 ? await dumpClashYaml(proxies) : '';
     const { previewContent, isTruncated } = finalizeNodePreview(content);
     return {
       format,
       content,
       previewContent,
       isTruncated,
-      exportedCount: proxies.length,
-      skippedCount: skippedNames.length,
+      exportedCount,
+      skippedCount,
       skippedNames,
       byteSize: computeUtf8ByteSize(content),
       mimeType: 'text/yaml;charset=utf-8',

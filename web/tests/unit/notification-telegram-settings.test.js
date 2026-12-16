@@ -199,4 +199,39 @@ describe('Unified NotificationChannelsCard & TelegramBotCard', () => {
     });
     expect(wrapper.text()).toContain('Long Polling 模式已启用');
   });
+
+  it('configures Agent alert chatId override and tests notification channel via NotificationChannelsCard', async () => {
+    mockTestNotificationChannel.mockResolvedValue({ success: true, message: '测试成功，消息已发送。' });
+
+    const wrapper = mountCard(NotificationChannelsCard, {
+      notifications: {
+        ...structuredClone(DEFAULT_SETTINGS.notifications),
+        telegram: { enabled: true, botToken: '123:abc', chatId: '10001', hasBotToken: true },
+        agentAlerts: {
+          enabled: false,
+          telegramChatIdOverride: '',
+          events: { workerOffline: true, coreError: true, certExpiring: true, quotaWarning: true, maxIpAlert: true },
+        },
+      },
+    });
+    await flushPromises();
+
+    await wrapper.get('[data-testid="notify-events-tab-agent"]').trigger('mousedown', { button: 0, ctrlKey: false });
+    await flushPromises();
+    await wrapper.get('[data-testid="notify-agent-enable-switch"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('#agent-alert-chat-override').setValue('-100123456');
+    await flushPromises();
+    await wrapper.get('[data-testid="notify-test-agent-chat-btn"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.props('settings').notifications.agentAlerts.enabled).toBe(true);
+    expect(wrapper.props('settings').notifications.agentAlerts.telegramChatIdOverride).toBe('-100123456');
+    expect(mockTestNotificationChannel).toHaveBeenCalledWith({
+      channel: 'telegram',
+      botToken: '123:abc',
+      chatId: '-100123456',
+    });
+    expect(wrapper.text()).toContain('测试成功，消息已发送。');
+  });
 });

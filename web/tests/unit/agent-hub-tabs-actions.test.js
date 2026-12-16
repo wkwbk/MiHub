@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { createI18n } from '@/i18n/index.js';
+import { flushPromises } from '@vue/test-utils';
 import InboundListTab from '@/components/agents/InboundListTab.vue';
+import { mountWithPlugins } from '../helpers/mount.js';
+import { PASSIVE_SELECT_STUBS, SwitchStub } from '../helpers/stubs.js';
 
 const requestMock = vi.hoisted(() => vi.fn());
 const copyTextMock = vi.hoisted(() => vi.fn());
@@ -16,22 +17,7 @@ vi.mock('@/utils/clipboard.js', () => ({
   copyTextToClipboard: (...args) => copyTextMock(...args),
 }));
 
-const SelectStub = {
-  props: ['modelValue'],
-  emits: ['update:modelValue'],
-  template: '<div class="select-stub"><slot /></div>',
-};
-
-const PassThroughStub = {
-  template: '<div><slot /></div>',
-};
-
-const SwitchStub = {
-  props: ['modelValue', 'disabled'],
-  emits: ['update:modelValue'],
-  template:
-    '<button type="button" role="switch" :aria-checked="Boolean(modelValue)" :disabled="disabled" @click="$emit(\'update:modelValue\', !modelValue)" />',
-};
+const SelectStub = PASSIVE_SELECT_STUBS.Select;
 
 const MoreActionsMenuStub = {
   template: '<div class="more-actions-stub"><slot name="menu" :close="() => {}" /></div>',
@@ -110,24 +96,10 @@ describe('InboundListTab 核心交互与操作测试', () => {
   });
 
   it('InboundListTab 支持按主机/协议/关键词筛选，并正确执行启停、批量操作、重置流量与删除', async () => {
-    const wrapper = mount(InboundListTab, {
-      props: {
-        inbounds: INBOUNDS,
-        workers: WORKERS,
-        filterWorkerId: '',
-      },
-      global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-        stubs: {
-          Select: SelectStub,
-          SelectTrigger: PassThroughStub,
-          SelectValue: PassThroughStub,
-          SelectContent: PassThroughStub,
-          SelectItem: PassThroughStub,
-          Switch: SwitchStub,
-          MoreActionsMenu: MoreActionsMenuStub,
-        },
-      },
+    const { wrapper } = mountWithPlugins(InboundListTab, {
+      pinia: false,
+      props: { inbounds: INBOUNDS, workers: WORKERS, filterWorkerId: '' },
+      stubs: { ...PASSIVE_SELECT_STUBS, Switch: SwitchStub, MoreActionsMenu: MoreActionsMenuStub },
     });
 
     expect(wrapper.findAll('tbody tr')).toHaveLength(2);
@@ -187,5 +159,28 @@ describe('InboundListTab 核心交互与操作测试', () => {
     await delBtn.trigger('click');
     await flushPromises();
     expect(requestMock).toHaveBeenCalledWith('/api/agent/inbounds/ib-1', { method: 'DELETE' });
+  });
+
+  it('displays inbound tags and referencedProfiles reverse lookup count', () => {
+    const { wrapper } = mountWithPlugins(InboundListTab, {
+      props: {
+        workers: WORKERS,
+        inbounds: [
+          {
+            ...INBOUNDS[0],
+            tags: ['cn2', 'streaming'],
+            referencedProfiles: [
+              { id: 'prof-1', name: '主力订阅' },
+              { id: 'prof-2', name: '家人共享' },
+            ],
+          },
+        ],
+      },
+      stubs: { MoreActionsMenu: MoreActionsMenuStub },
+    });
+
+    expect(wrapper.text()).toContain('cn2');
+    expect(wrapper.text()).toContain('streaming');
+    expect(wrapper.get('[data-testid="inbound-referenced-profiles-trigger"]').text()).toContain('被 2 个订阅组引用');
   });
 });

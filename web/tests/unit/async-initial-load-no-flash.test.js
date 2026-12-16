@@ -22,6 +22,8 @@ import {
   MANUAL_NODE_PANEL_CTX,
 } from '@/components/nodes/ManualNodePanel/context.js';
 import EmptyState from '@/components/ui/EmptyState.vue';
+import { mountWithPlugins as baseMountWithPlugins } from '../helpers/mount.js';
+import { TeleportStub } from '../helpers/stubs.js';
 
 const { mockRequest, mockApiGet, mockPush, mockShowToast } = vi.hoisted(() => ({
   mockRequest: vi.fn(),
@@ -79,34 +81,18 @@ function createDeferred() {
 
 
 function mountWithPlugins(Component, options = {}) {
-  const pinia = options.pinia || createPinia();
-  setActivePinia(pinia);
-  const wrapper = mount(Component, {
-    props: options.props || {},
-    global: {
-      plugins: [pinia, createI18n({ initialLocale: options.locale || 'zh-CN' })],
-      provide: options.provide,
-      stubs: {
-        Teleport: true,
-        ...options.stubs,
-      },
-    },
+  return baseMountWithPlugins(Component, {
+    ...options,
+    stubs: { Teleport: TeleportStub, ...options.stubs },
   });
-  return { wrapper, pinia };
 }
 
 function mountDialogWithPlugins(Component, options = {}) {
-  const pinia = options.pinia || createPinia();
-  setActivePinia(pinia);
-  const wrapper = mount(Component, {
+  const mounted = baseMountWithPlugins(Component, {
     attachTo: document.body,
-    props: options.props || {},
-    global: {
-      plugins: [pinia, createI18n({ initialLocale: options.locale || 'zh-CN' })],
-      stubs: options.stubs,
-    },
+    ...options,
   });
-  return { wrapper, body: new DOMWrapper(document.body), pinia };
+  return { ...mounted, body: new DOMWrapper(document.body) };
 }
 
 describe('Async initial load no-flash guards', () => {

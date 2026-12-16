@@ -24,6 +24,10 @@ vi.mock('@/stores/useToastStore.js', () => ({
   }),
 }));
 
+vi.mock('@/lib/api.js', () => ({
+  parseNodeDetailApi: vi.fn().mockResolvedValue({ parsed: false }),
+}));
+
 describe('single node actions and QR code', () => {
   beforeEach(() => {
     toCanvasMock.mockClear();

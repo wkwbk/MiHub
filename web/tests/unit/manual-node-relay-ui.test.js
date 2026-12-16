@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from '@/i18n/index.js';
 import ManualNodeCard from '@/components/nodes/ManualNodeCard.vue';
 import NodeDetailModal from '@/components/modals/NodeDetailModal.vue';
+
+vi.mock('@/lib/api.js', () => ({
+  parseNodeDetailApi: vi.fn().mockResolvedValue({ parsed: false }),
+}));
 
 describe('manual node relay UI rendering', () => {
   const relayNode = {

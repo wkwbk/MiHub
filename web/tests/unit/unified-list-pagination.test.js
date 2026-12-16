@@ -6,6 +6,7 @@ import { DEFAULT_LIST_PAGE_SIZE, LIST_PAGE_SIZE_OPTIONS } from '@/constants/pagi
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
 import { useProfiles } from '@/composables/useProfiles.js';
 import { useManualNodes } from '@/composables/useManualNodes.js';
+import { useListPagination } from '@/composables/useListPagination.js';
 import { filterManualNodes } from '@/composables/manual-nodes/filters.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
@@ -241,5 +242,16 @@ describe('Unified list pagination across nodes, subscriptions, and profiles', ()
     await wrapper.vm.$nextTick();
 
     expect(wrapper.emitted('update:itemsPerPage')).toEqual([[-1]]);
+  });
+
+  it('clamps paginatedItems immediately on the same tick when list shrinks', () => {
+    const items = ref(Array.from({ length: 25 }, (_, i) => i + 1));
+    const { paginatedItems, changePage } = useListPagination(items, { defaultPageSize: 10 });
+
+    changePage(3);
+    expect(paginatedItems.value).toEqual([21, 22, 23, 24, 25]);
+
+    items.value = [1, 2];
+    expect(paginatedItems.value).toEqual([1, 2]);
   });
 });

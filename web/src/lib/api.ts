@@ -1104,6 +1104,52 @@ export async function simulateSubscription(
   return await api.post<SubscriptionSimulateResponse>(API_ENDPOINTS.TOOLS_SUBSCRIPTION_SIMULATE, payload);
 }
 
+export interface ParsedNodeDetailPayload {
+  parsed: boolean;
+  name?: string;
+  protocol?: string;
+  server?: string;
+  port?: string | number;
+  proxy?: Record<string, unknown> | null;
+  yaml?: string;
+}
+
+export async function parseNodeDetailApi(payload: {
+  url: string;
+  name?: string;
+}): Promise<ParsedNodeDetailPayload | null> {
+  const res = await api.post<{ success?: boolean; data?: ParsedNodeDetailPayload }>(
+    API_ENDPOINTS.TOOLS_PARSE_NODE,
+    payload,
+  );
+  return res?.data ?? null;
+}
+
+export interface ExportClashResultPayload {
+  yaml: string;
+  exportedCount: number;
+  skippedCount: number;
+  skippedNames: string[];
+}
+
+export async function exportNodesClashApi(payload: {
+  nodes: Array<{ name?: string; url: string }>;
+  syncNodeName?: boolean;
+}): Promise<ExportClashResultPayload> {
+  const res = await api.post<{ success?: boolean; data?: ExportClashResultPayload }>(
+    API_ENDPOINTS.TOOLS_EXPORT_CLASH,
+    payload,
+  );
+  return (
+    res?.data ?? {
+      yaml: '',
+      exportedCount: 0,
+      skippedCount: 0,
+      skippedNames: [],
+    }
+  );
+}
+
 export function isApiError(error: unknown): error is APIError {
   return isApiErrorInstance(error);
 }

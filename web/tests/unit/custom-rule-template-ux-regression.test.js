@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import TransformSelector from '@/components/forms/TransformSelector.vue';
 import RuleTemplateManager from '@/components/settings/sections/ServiceSettings/RuleTemplateManager.vue';
+import VisualTransformCard from '@/components/settings/sections/ServiceSettings/VisualTransformCard.vue';
+import { Select } from '@/components/ui/select/index.js';
 import { useDataStore } from '@/stores/useDataStore.js';
-import { setLocale } from '@/i18n/index.js';
+import { createI18n, setLocale } from '@/i18n/index.js';
+import { ButtonStub, CheckboxStub, NATIVE_SELECT_STUBS } from '../helpers/stubs.js';
 
 // happy-dom 的 navigator.language 是 en-US，i18n 单例会据此选英文；
 // 下面断言的是中文文案，所以先把语言钉死，否则断言随运行环境漂移。
@@ -148,5 +151,60 @@ describe('Custom rule template UX regressions', () => {
     expect(textareaValue).toContain('custom_proxy_group=🚀 节点选择`select`');
     expect(textareaValue).toContain('enable_rule_generator=true');
     expect(textareaValue).toContain('overwrite_original_rules=true');
+  });
+
+  it('VisualTransformCard exposes ruleSet input and rule reordering controls', async () => {
+    const wrapper = mountWithStore(VisualTransformCard, {
+      props: {
+        smartPreset: 'balanced',
+        customVisualRules: {
+          customRules: [
+            { name: 'Rule A', action: 'proxy', domainSuffix: ['a.com'], ruleSet: ['openai'] },
+            { name: 'Rule B', action: 'direct', domainSuffix: ['b.com'], ruleSet: [] },
+          ],
+        },
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        stubs: { ...NATIVE_SELECT_STUBS, Checkbox: CheckboxStub, Button: ButtonStub },
+      },
+    });
+    await flushPromises();
+
+    const rsInputs = wrapper.findAll('[data-testid="custom-rule-ruleset-input"]');
+    expect(rsInputs).toHaveLength(2);
+    expect(rsInputs[0].element.value).toBe('openai');
+
+    await rsInputs[1].setValue('netflix, google');
+    const emitted1 = wrapper.emitted('update:customVisualRules')?.slice(-1)[0][0];
+    expect(emitted1.customRules[1].ruleSet).toEqual(['netflix', 'google']);
+
+    const moveUpBtns = wrapper.findAll('[data-testid="move-custom-rule-up"]');
+    await moveUpBtns[1].trigger('click');
+    const emitted2 = wrapper.emitted('update:customVisualRules')?.slice(-1)[0][0];
+    expect(emitted2.customRules[0].name).toBe('Rule B');
+    expect(emitted2.customRules[1].name).toBe('Rule A');
+  });
+
+  it('RuleTemplateManager allows creating and switching to Clash YAML template type', async () => {
+    const wrapper = mountWithStore(RuleTemplateManager, {
+      global: {
+        plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
+        stubs: { Teleport: true, Checkbox: CheckboxStub },
+      },
+    });
+    await flushPromises();
+
+    await wrapper.get('[data-testid="empty-create-rule-template"]').trigger('click');
+    await flushPromises();
+
+    const typeSelect = wrapper
+      .findAllComponents(Select)
+      .find((s) => s.find('[data-testid="rule-template-type-select"]').exists());
+    await typeSelect.vm.$emit('update:modelValue', 'yaml');
+    await flushPromises();
+
+    expect(wrapper.find('textarea').element.value).toContain('proxy-groups:');
+    expect(wrapper.find('textarea').element.value).toContain('<%proxies%>');
   });
 });

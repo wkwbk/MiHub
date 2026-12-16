@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
-import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
-import { createMemoryHistory, createRouter } from 'vue-router';
-import { createI18n } from '@/i18n/index.js';
 import { buildPanelRoutes } from '@/router/index.js';
+import { nextTick } from 'vue';
+import { flushPromises } from '@vue/test-utils';
 import { getClientInfo } from '@/lib/utils.js';
 import LogsCenterView from '@/views/LogsCenterView.vue';
+import SystemLogsPanel from '@/components/log-center/SystemLogsPanel.vue';
+import AuditLogsPanel from '@/components/log-center/AuditLogsPanel.vue';
+import { mountWithPlugins } from '../helpers/mount.js';
+import { PASSIVE_SELECT_STUBS, PassThroughStub, SwitchStub } from '../helpers/stubs.js';
 
 const fetchSystemLogsMock = vi.hoisted(() => vi.fn());
 const clearSystemLogsMock = vi.hoisted(() => vi.fn());
@@ -94,39 +95,7 @@ class MockWebSocket {
   }
 }
 
-const SelectStub = {
-  props: ['modelValue', 'disabled'],
-  emits: ['update:modelValue'],
-  template: '<div class="select-stub" :data-value="modelValue"><slot /></div>',
-};
-
-const SwitchStub = {
-  props: ['modelValue', 'disabled'],
-  emits: ['update:modelValue'],
-  template:
-    '<button type="button" role="switch" :aria-checked="Boolean(modelValue)" @click="$emit(\'update:modelValue\', !modelValue)" />',
-};
-
-const PassThroughStub = {
-  template: '<div><slot /></div>',
-};
-
-const TabsStub = {
-  props: ['modelValue'],
-  emits: ['update:modelValue'],
-  provide() {
-    return {
-      tabsEmit: (val) => this.$emit('update:modelValue', val),
-    };
-  },
-  template: '<div class="tabs-stub"><slot /></div>',
-};
-
-const TabsTriggerStub = {
-  props: ['value'],
-  inject: ['tabsEmit'],
-  template: '<button type="button" :data-tab-value="value" @click="tabsEmit(value)"><slot /></button>',
-};
+const SelectStub = PASSIVE_SELECT_STUBS.Select;
 
 const SAMPLE_ENTRIES = [
   {
@@ -154,22 +123,9 @@ const SAMPLE_ENTRIES = [
 ];
 
 async function mountLogsView({ skipFlush = false } = {}) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-
-  const wrapper = mount(LogsCenterView, {
-    global: {
-      plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' }), [VueQueryPlugin, { queryClient }]],
-      stubs: {
-        Select: SelectStub,
-        SelectContent: PassThroughStub,
-        SelectItem: PassThroughStub,
-        SelectTrigger: PassThroughStub,
-        SelectValue: PassThroughStub,
-        Switch: SwitchStub,
-      },
-    },
+  const { wrapper } = mountWithPlugins(LogsCenterView, {
+    queryClient: true,
+    stubs: { ...PASSIVE_SELECT_STUBS, Switch: SwitchStub },
   });
   if (!skipFlush) {
     await flushPromises();
@@ -179,7 +135,6 @@ async function mountLogsView({ skipFlush = false } = {}) {
 
 beforeEach(() => {
   sessionStorage.clear();
-  setActivePinia(createPinia());
   MockWebSocket.instances = [];
   vi.stubGlobal('WebSocket', MockWebSocket);
   fetchSystemLogsMock.mockResolvedValue({
@@ -614,6 +569,124 @@ describe('LogsCenterView', () => {
     await nextTick();
     expect(wrapper.find('[data-testid="copy-reqid-chain-btn"]').exists()).toBe(true);
 
+    wrapper.unmount();
+  });
+
+  it('slices SystemLogsPanel rows to 150 initially, coalesces WS bursts in RAF, and cancels RAF on unmount', async () => {
+    const initialEntries = Array.from({ length: 220 }, (_, idx) => {
+      const seq = 220 - idx;
+      return {
+        seq,
+        time: '2026-12-13T10:00:00Z',
+        level: 'INFO',
+        module: 'api',
+        message: `msg-${seq}`,
+        attrs: {},
+      };
+    });
+
+    fetchSystemLogsMock.mockResolvedValue({
+      entries: initialEntries,
+      total: 220,
+      hasMore: false,
+      level: 'info',
+      format: 'text',
+      logHttpAll: false,
+      bufferSize: 220,
+      bufferCap: 2000,
+      files: [{ name: 'master.log', size: 100, modTime: '2026-12-13T10:00:00Z', current: true }],
+    });
+
+    const rafQueue = [];
+    let nextRafId = 1;
+    const rafMock = vi.fn((cb) => {
+      const id = nextRafId++;
+      rafQueue.push({ id, cb });
+      return id;
+    });
+    const cancelRafMock = vi.fn((id) => {
+      const idx = rafQueue.findIndex((item) => item.id === id);
+      if (idx !== -1) rafQueue.splice(idx, 1);
+    });
+
+    vi.stubGlobal('WebSocket', MockWebSocket);
+    vi.stubGlobal('requestAnimationFrame', rafMock);
+    vi.stubGlobal('cancelAnimationFrame', cancelRafMock);
+
+    const { wrapper } = mountWithPlugins(SystemLogsPanel, {
+      stubs: { ...PASSIVE_SELECT_STUBS, Switch: SwitchStub },
+    });
+    await flushPromises();
+
+    expect(wrapper.findAll('[data-testid="system-log-row"]').length).toBe(150);
+    const showMoreBtn = wrapper.find('[data-testid="system-logs-show-more"]');
+    expect(showMoreBtn.exists()).toBe(true);
+
+    await showMoreBtn.trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid="system-log-row"]').length).toBe(220);
+    expect(wrapper.find('[data-testid="system-logs-show-more"]').exists()).toBe(false);
+
+    expect(MockWebSocket.instances.length).toBe(1);
+    const es = MockWebSocket.instances[0];
+    es.emit('ready', { level: 'info' });
+    for (const seq of [221, 222, 222, 223]) {
+      es.emit('log', {
+        seq,
+        time: '2026-12-13T10:01:00Z',
+        level: 'INFO',
+        module: 'api',
+        message: `msg-${seq}`,
+        attrs: {},
+      });
+    }
+    await flushPromises();
+
+    expect(rafMock).toHaveBeenCalledTimes(1);
+    expect(wrapper.findAll('[data-testid="system-log-row"]').length).toBe(221);
+
+    rafQueue.shift().cb();
+    await flushPromises();
+    const rowsAfterFlush = wrapper.findAll('[data-testid="system-log-row"]');
+    expect(rowsAfterFlush.length).toBe(223);
+    expect(rowsAfterFlush[0].text()).toContain('msg-223');
+    expect(rowsAfterFlush[1].text()).toContain('msg-222');
+    expect(rowsAfterFlush[2].text()).toContain('msg-221');
+
+    es.emit('log', { seq: 224, time: '2026-12-13T10:02:00Z', level: 'INFO', module: 'api', message: 'msg-224', attrs: {} });
+    const pendingId = rafQueue[0].id;
+    wrapper.unmount();
+    expect(cancelRafMock).toHaveBeenCalledWith(pendingId);
+    expect(es.closed).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it('AuditLogsPanel exposes profile_shares, profile_members, and members filter categories', async () => {
+    fetchAuditLogsMock.mockResolvedValue({
+      success: true,
+      total: 3,
+      entries: [
+        { id: '1', category: 'profile_shares', action: 'share.create', actor: 'admin', status: 'success', timestamp: 1700000001000 },
+        { id: '2', category: 'profile_members', action: 'profile_member.add', actor: 'admin', status: 'success', timestamp: 1700000002000 },
+        { id: '3', category: 'members', action: 'member.kick', actor: 'admin', status: 'success', timestamp: 1700000003000 },
+      ],
+    });
+
+    const { wrapper } = mountWithPlugins(AuditLogsPanel, {
+      pinia: false,
+      stubs: PASSIVE_SELECT_STUBS,
+    });
+    await flushPromises();
+
+    const categoryValues = wrapper.findAll('[data-value]').map((el) => el.attributes('data-value'));
+    expect(categoryValues).toEqual(expect.arrayContaining(['profile_shares', 'profile_members', 'members']));
+
+    await wrapper.findComponent(PASSIVE_SELECT_STUBS.Select).vm.$emit('update:modelValue', 'profile_members');
+    await nextTick();
+
+    const rows = wrapper.findAll('[data-testid="audit-log-row"]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].text()).toContain('profile_member.add');
     wrapper.unmount();
   });
 });

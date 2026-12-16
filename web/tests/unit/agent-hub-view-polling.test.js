@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
-import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { createI18n } from '@/i18n/index.js';
+import { nextTick } from 'vue';
+import { flushPromises } from '@vue/test-utils';
 import { useAgentStore } from '@/stores/useAgentStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import AgentHubView from '@/views/AgentHubView.vue';
+import { mountWithPlugins } from '../helpers/mount.js';
+import { DIALOG_STUBS, OVERLAY_STUBS, TABS_STUBS } from '../helpers/stubs.js';
 
 const requestMock = vi.hoisted(() => vi.fn());
 const showToastMock = vi.hoisted(() => vi.fn());
@@ -72,20 +73,7 @@ class FakeWebSocket {
   }
 }
 
-const PassThroughStub = {
-  template: '<div><slot /></div>',
-};
-
-const TabsStub = {
-  props: ['modelValue'],
-  emits: ['update:modelValue'],
-  template: '<div class="tabs-stub"><slot /></div>',
-};
-
-const TabsTriggerStub = {
-  props: ['value'],
-  template: '<button type="button" :data-tab="value"><slot /></button>',
-};
+const TabsStub = TABS_STUBS.Tabs;
 
 const HostSidebarStub = {
   props: ['workers', 'hideIp', 'loading', 'commandBusyWorker'],
@@ -147,52 +135,34 @@ function defaultRequestRouter(url) {
 }
 
 function mountAgentHub() {
-  return mount(AgentHubView, {
-    global: {
-      plugins: [createI18n({ initialLocale: 'zh-CN' })],
-      stubs: {
-        TooltipProvider: PassThroughStub,
-        Tooltip: PassThroughStub,
-        TooltipTrigger: PassThroughStub,
-        TooltipContent: PassThroughStub,
-        DropdownMenu: PassThroughStub,
-        DropdownMenuTrigger: PassThroughStub,
-        DropdownMenuContent: PassThroughStub,
-        DropdownMenuItem: PassThroughStub,
-        Popover: PassThroughStub,
-        PopoverTrigger: PassThroughStub,
-        PopoverContent: PassThroughStub,
-        Tabs: TabsStub,
-        TabsList: PassThroughStub,
-        TabsTrigger: TabsTriggerStub,
-        Dialog: PassThroughStub,
-        DialogContent: PassThroughStub,
-        DialogHeader: PassThroughStub,
-        DialogTitle: PassThroughStub,
-        DialogFooter: PassThroughStub,
-        Button: true,
-        QRCodeModal: true,
-        HostSidebar: HostSidebarStub,
-        HostTelemetryBar: true,
-        HostOverviewCard: true,
-        InboundListTab: true,
-        HostOverridesTab: true,
-        GlobalOutboundsTab: true,
-        RoutingProfilesTab: true,
-        InboundEditorModal: true,
-        InboundTemplateModal: true,
-        HostOverrideModal: true,
-        GlobalOutboundModal: true,
-        RoutingProfileEditorModal: true,
-        BalancerEditorModal: true,
-        OnboardHostModal: true,
-        WorkerLogsModal: true,
-        MasterOpsModals: true,
-        DomainsCertsTab: true,
-        NetDiagModal: true,
-      },
+  return mountWithPlugins(AgentHubView, {
+    pinia: false,
+    stubs: {
+      ...OVERLAY_STUBS,
+      ...TABS_STUBS,
+      ...DIALOG_STUBS,
+      Button: true,
+      QRCodeModal: true,
+      HostSidebar: HostSidebarStub,
+      HostTelemetryBar: true,
+      HostOverviewCard: true,
+      InboundListTab: true,
+      HostOverridesTab: true,
+      GlobalOutboundsTab: true,
+      RoutingProfilesTab: true,
+      InboundEditorModal: true,
+      InboundTemplateModal: true,
+      HostOverrideModal: true,
+      GlobalOutboundModal: true,
+      RoutingProfileEditorModal: true,
+      BalancerEditorModal: true,
+      OnboardHostModal: true,
+      WorkerLogsModal: true,
+      MasterOpsModals: true,
+      DomainsCertsTab: true,
+      NetDiagModal: true,
     },
-  });
+  }).wrapper;
 }
 
 describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
@@ -631,7 +601,7 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     await flushPromises();
 
     const store = useAgentStore();
-    await wrapper.find('[data-tab="inbounds"]').trigger('click');
+    await wrapper.find('[data-value="inbounds"]').trigger('click');
     await flushPromises();
     store.users = [{ id: 'u-1', email: 'alice@example.com', up: 30, down: 40, enable: true }];
 

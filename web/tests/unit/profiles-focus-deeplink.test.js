@@ -1,19 +1,17 @@
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { reactive } from 'vue';
+import { nextTick, reactive } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MySubscriptionsView from '@/views/MySubscriptionsView.vue';
 import { createI18n } from '@/i18n/index.js';
 import { useDataStore } from '@/stores/useDataStore.js';
+import { mountWithPlugins } from '../helpers/mount.js';
 
 vi.mock('@/components/modals/LogModal.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('@/components/modals/ProfileModal.vue', () => ({
   default: { template: '<div />' },
 }));
 vi.mock('@/components/modals/NodePreview/NodePreviewModal.vue', () => ({
-  default: { template: '<div />' },
-}));
-vi.mock('@/components/profiles/ProfilePanel.vue', () => ({
   default: { template: '<div />' },
 }));
 vi.mock('@/utils/network-error.js', () => ({
@@ -101,5 +99,51 @@ describe('MySubscriptionsView 深链 focus (?focus=profiles)', () => {
 
     // mytoken belongs to the settings page, not the subscriptions page.
     expect(scrollSpy).not.toHaveBeenCalled();
+  });
+
+  it('clears filters, switches page, highlights ProfileCard, and scrolls for ?focus=<profileId>', async () => {
+    localStorage.setItem('profilesPPS', '6');
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const dataStore = useDataStore();
+    dataStore.profiles = Array.from({ length: 10 }, (_, idx) => ({
+      id: `prof-${idx + 1}`,
+      name: `Profile ${idx + 1}`,
+      enabled: true,
+      isPublic: true,
+      downloadCount: 0,
+      subscriptions: [],
+      manualNodes: [],
+      subProfiles: [],
+      tags: idx === 8 ? ['VIP'] : ['General'],
+    }));
+
+    route.query = { focus: 'prof-9' };
+    const { wrapper } = mountWithPlugins(MySubscriptionsView, {
+      pinia,
+      stubs: { Modal: true, LogModal: true, ProfileModal: true, NodePreviewModal: true, QRCodeModal: true, CopyLinkModal: true },
+    });
+
+    await flushPromises();
+    await nextTick();
+    await flushPromises();
+
+    const targetCard = wrapper.find('[data-profile-id="prof-9"]');
+    expect(targetCard.exists()).toBe(true);
+    expect(targetCard.classes()).toContain('ring-2');
+    expect(scrollSpy).toHaveBeenCalled();
+
+    await wrapper.get('[data-testid="profile-search"]').setValue('Profile 9');
+    await nextTick();
+    expect(wrapper.find('[data-profile-id="prof-2"]').exists()).toBe(false);
+
+    route.query = { focus: 'prof-2' };
+    await flushPromises();
+    await nextTick();
+    await flushPromises();
+
+    expect(wrapper.find('[data-profile-id="prof-2"]').exists()).toBe(true);
+    expect(wrapper.find('[data-profile-id="prof-2"]').classes()).toContain('ring-2');
+    localStorage.removeItem('profilesPPS');
   });
 });

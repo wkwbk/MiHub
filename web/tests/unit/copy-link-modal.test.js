@@ -3,6 +3,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import CopyLinkModal from '@/components/modals/CopyLinkModal.vue';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
+import { mountWithPlugins } from '../helpers/mount.js';
+import { TeleportStub } from '../helpers/stubs.js';
 
 describe('CopyLinkModal', () => {
   afterEach(() => {
@@ -148,5 +150,50 @@ describe('CopyLinkModal', () => {
     await nodesRow.trigger('click');
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText.mock.calls[0][0]).toMatch(/\/share-token\/daily\?nodes$/);
+  });
+
+  it('closes cleanly from the header close button without rendering a footer', async () => {
+    const { wrapper } = mountWithPlugins(CopyLinkModal, {
+      props: {
+        show: true,
+        token: 'share-token',
+        profile: { id: 'p1', linkId: 'daily', name: '日常使用' },
+      },
+      stubs: { Teleport: TeleportStub },
+    });
+
+    const closeBtn = wrapper.find('.modal-chrome-header button[aria-label="关闭"]');
+    expect(closeBtn.exists()).toBe(true);
+    expect(wrapper.find('.modal-chrome-footer').exists()).toBe(false);
+
+    await closeBtn.trigger('click');
+    expect(wrapper.emitted('update:show')?.[0]).toEqual([false]);
+  });
+
+  it('shows self-hosted bare-link warning and emits open-shares on quick switch', async () => {
+    const { wrapper } = mountWithPlugins(CopyLinkModal, {
+      attachTo: document.body,
+      props: {
+        show: true,
+        profile: {
+          id: 'prof-sh',
+          name: '自建主力',
+          linkId: 'sh-main',
+          enabled: true,
+          isPublic: false,
+          selfHostedSource: { enabled: true, mode: 'all' },
+        },
+        token: 'sub',
+      },
+      stubs: { Teleport: TeleportStub },
+    });
+
+    const notice = wrapper.find('[data-testid="copy-link-self-hosted-notice"]');
+    expect(notice.exists()).toBe(true);
+    expect(notice.text()).toContain('如需包含自建节点，请通过「关联用户」复制用户专属链接');
+    await wrapper.get('[data-testid="copy-link-switch-to-users-btn"]').trigger('click');
+    expect(wrapper.emitted('open-shares')).toBeTruthy();
+    wrapper.unmount();
+    document.body.innerHTML = '';
   });
 });

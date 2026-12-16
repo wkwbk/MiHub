@@ -414,6 +414,8 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/members", RequireAdmin(opts.Auth, rt.handleMembersRouter))
 	mux.HandleFunc("/api/members/", RequireAdmin(opts.Auth, rt.handleMembersRouter))
 	mux.HandleFunc("/api/tools/subscription-simulate", RequireAdmin(opts.Auth, rt.handleSubscriptionSimulate))
+	mux.HandleFunc("/api/tools/parse-node", rt.handleToolsParseNode)
+	mux.HandleFunc("/api/tools/export-clash", RequireAdmin(opts.Auth, rt.handleToolsExportClash))
 	mux.HandleFunc("/api/settings/reset", RequireAdmin(opts.Auth, rt.handleSettingsReset))
 	mux.HandleFunc("/api/settings/rotate-token", RequireAdmin(opts.Auth, rt.handleSettingsRotateToken))
 	mux.HandleFunc("/api/settings", RequireAdmin(opts.Auth, rt.handleSettings))

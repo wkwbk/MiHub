@@ -4,11 +4,23 @@ import { VueQueryPlugin } from '@tanstack/vue-query';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindPiniaQueryClient, createAppQueryClient, QUERY_KEYS } from '@/lib/query-client.js';
-import { fetchAppDataWithQueryClient } from '@/queries/useAppDataQueries.js';
+import {
+  fetchAppDataWithQueryClient,
+  saveSettingsWithQueryClient,
+  syncAppDataSnapshotToCache,
+} from '@/queries/useAppDataQueries.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 
-const { showToast } = vi.hoisted(() => ({ showToast: vi.fn() }));
-const { apiGetMock, apiPostMock, apiPatchMock, apiDelMock } = vi.hoisted(() => ({
+const { showToast, MockAPIError, apiGetMock, apiPostMock, apiPatchMock, apiDelMock } = vi.hoisted(() => ({
+  showToast: vi.fn(),
+  MockAPIError: class APIError extends Error {
+    constructor(message, status = 500, data = null) {
+      super(message);
+      this.name = 'APIError';
+      this.status = status;
+      this.data = data;
+    }
+  },
   apiGetMock: vi.fn(),
   apiPostMock: vi.fn(),
   apiPatchMock: vi.fn(),
@@ -27,7 +39,7 @@ vi.mock('@/lib/http.js', () => ({
     del: apiDelMock,
     patch: apiPatchMock,
   },
-  APIError: class APIError extends Error {},
+  APIError: MockAPIError,
 }));
 
 function createDeferred() {
@@ -298,5 +310,69 @@ describe('useDataStore 并发控制与 TanStack Query 双源一致性', () => {
 
     const cached = queryClient.getQueryData(QUERY_KEYS.appData);
     expect(cached).toEqual(result.data);
+  });
+
+  it('applySubscriptionRuntimeUpdatesBatch updates multiple subscriptions in one pass', () => {
+    const dataStore = useDataStore();
+    dataStore.overwriteSubscriptions([
+      { id: 'sub-1', name: 'Sub 1', url: 'https://a.example/sub', enabled: true, nodeCount: 0 },
+      { id: 'sub-2', name: 'Sub 2', url: 'https://b.example/sub', enabled: true, nodeCount: 0 },
+    ]);
+
+    dataStore.applySubscriptionRuntimeUpdatesBatch({
+      'sub-1': { nodeCount: 15, lastError: null },
+      'sub-2': { nodeCount: 0, lastError: 'timeout' },
+    });
+
+    expect(dataStore.subscriptions[0].nodeCount).toBe(15);
+    expect(dataStore.subscriptions[0].lastError).toBeNull();
+    expect(dataStore.subscriptions[1].lastError).toBe('timeout');
+  });
+
+  it('handles caching, preferencesOnly header, and rollbacks via useAppDataQueries', async () => {
+    sessionStorage.clear();
+    localStorage.clear();
+    apiGetMock.mockResolvedValueOnce({
+      resources: [{ id: 's1', name: 'Airport 1', url: 'https://a.example.com/sub', enabled: true }],
+      profiles: [{ id: 'p1', name: 'Default', subscriptions: ['s1'], manualNodes: [] }],
+      ruleTemplates: [],
+      config: { siteName: 'Before', profileToken: 'sub' },
+    });
+
+    const first = await fetchAppDataWithQueryClient(queryClient);
+    expect(apiGetMock).toHaveBeenCalledTimes(1);
+    expect(first.fromCache).toBe(false);
+
+    const second = await fetchAppDataWithQueryClient(queryClient);
+    expect(apiGetMock).toHaveBeenCalledTimes(1);
+    expect(second.fromCache).toBe(true);
+
+    syncAppDataSnapshotToCache(queryClient, {
+      resources: [{ id: 's1', name: 'Synced Airport 1', url: 'https://a.example.com/sub', enabled: true, tags: [] }],
+    });
+    const syncedSnapshot = queryClient.getQueryData(QUERY_KEYS.appData);
+    expect(syncedSnapshot.resources[0].name).toBe('Synced Airport 1');
+
+    apiPatchMock.mockResolvedValueOnce({ success: true });
+    await saveSettingsWithQueryClient(queryClient, { siteName: 'After' }, {
+      preferencesOnly: true,
+      currentConfig: syncedSnapshot.config,
+    });
+    expect(apiPatchMock).toHaveBeenLastCalledWith(
+      '/api/settings',
+      { siteName: 'After' },
+      { headers: { 'X-MiHub-Save-Scope': 'preferences' } },
+    );
+
+    const updatedCache = queryClient.getQueryData(QUERY_KEYS.appData);
+    expect(updatedCache.config.siteName).toBe('After');
+
+    apiPatchMock.mockRejectedValueOnce(new MockAPIError('Failed settings', 500));
+    await expect(
+      saveSettingsWithQueryClient(queryClient, { siteName: 'Broken' }, {
+        currentConfig: updatedCache.config,
+      }),
+    ).rejects.toThrow('Failed settings');
+    expect(queryClient.getQueryData(QUERY_KEYS.appData).config.siteName).toBe('After');
   });
 });

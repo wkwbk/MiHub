@@ -5,6 +5,13 @@ import { createPinia, setActivePinia } from 'pinia';
 import SubscriptionPortalView from '@/views/SubscriptionPortalView.vue';
 import PortalMultiSocksTable from '@/components/portal/PortalMultiSocksTable.vue';
 import CustomPageEditorSection from '@/components/settings/sections/custom-page/CustomPageEditorSection.vue';
+import PortalQuickImportCard from '@/components/portal/PortalQuickImportCard.vue';
+import {
+  buildClientDeepLink,
+  CLIENT_IMPORT_CATALOG,
+  detectDevicePlatform,
+  isClientAllowedByShare,
+} from '@/core/domain/client-import.js';
 import { PORTAL_CUSTOM_PAGE_EDITOR_CONFIG } from '@/components/settings/sections/custom-page/useCustomPageEditor.js';
 import { readBootstrappedPortalData } from '@/utils/portal-bootstrap.js';
 import { setLocale } from '@/i18n/index.js';
@@ -393,5 +400,77 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
     expect(wrapper.find('[data-testid="portal-share-burn-badge"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="portal-share-uses-badge"]').text()).toContain('1 / 1');
     expect(wrapper.text()).toContain('已隐藏');
+  });
+
+  it('client-import catalog provides 18 clients, deep links, platform detection, and share client filtering', () => {
+    expect(CLIENT_IMPORT_CATALOG).toHaveLength(18);
+    expect(detectDevicePlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)')).toBe('ios');
+    expect(detectDevicePlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('windows');
+
+    const clashLink = buildClientDeepLink('clash-verge-rev', 'https://panel.example.com/sub/vip', 'VIP Sub');
+    expect(clashLink).toContain('clash://install-config?url=');
+    expect(decodeURIComponent(clashLink)).toContain('target=clash');
+
+    const sbLink = buildClientDeepLink('sing-box', 'https://panel.example.com/sub/vip', 'VIP Sub');
+    expect(sbLink).toContain('sing-box://import-remote-profile?url=');
+    expect(decodeURIComponent(sbLink)).toContain('target=singbox');
+
+    const shadowrocketClient = CLIENT_IMPORT_CATALOG.find((c) => c.id === 'shadowrocket');
+    const vergeClient = CLIENT_IMPORT_CATALOG.find((c) => c.id === 'clash-verge-rev');
+    expect(isClientAllowedByShare(vergeClient, ['clash'], '')).toBe(true);
+    expect(isClientAllowedByShare(shadowrocketClient, ['clash'], '')).toBe(false);
+    expect(isClientAllowedByShare(vergeClient, [], 'singbox')).toBe(false);
+  });
+
+  it('PortalQuickImportCard expands 18 clients, enforces allowedClients, and disables actions when expired', async () => {
+    const portalData = buildSamplePortalData({
+      multiSocks: { enabled: false, listen: '127.0.0.1', startPort: 42001, maxPorts: 100, hasAuth: false, totalRealNodes: 0, bindings: [] },
+      shareInfo: {
+        isShare: true,
+        burnAfterRead: false,
+        maxUses: 0,
+        usedCount: 0,
+        remainingUses: null,
+        expireMode: 'never',
+        expireDurationSec: 0,
+        pendingActivation: false,
+        status: 'active',
+        statusReason: '',
+        hideTrafficInfo: false,
+        lockedTarget: '',
+        allowedClients: ['clash'],
+        graceSeconds: 0,
+      },
+    });
+
+    const wrapper = mount(PortalQuickImportCard, { props: { portalData } });
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="portal-import-clash-verge"]').attributes('href')).toContain('clash://install-config');
+    expect(wrapper.get('[data-testid="portal-import-mihomo"]').attributes('href')).toContain('mihomo://install-config');
+    expect(wrapper.get('[data-testid="portal-import-shadowrocket"]').classes()).toContain('pointer-events-none');
+    expect(wrapper.find('[data-testid="portal-client-policy-hint"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="portal-more-clients-toggle"]').trigger('click');
+    await flushPromises();
+    for (const c of CLIENT_IMPORT_CATALOG) {
+      expect(wrapper.find(`[data-testid="portal-client-${c.id}"]`).exists()).toBe(true);
+    }
+    expect(wrapper.get('[data-testid="portal-client-shadowrocket"]').attributes('aria-disabled')).toBe('true');
+    expect(wrapper.get('[data-testid="portal-client-flclash"]').attributes('aria-disabled')).toBe('false');
+    wrapper.unmount();
+
+    const expired = mount(PortalQuickImportCard, {
+      props: { portalData: buildSamplePortalData({ isExpired: true, expireText: '2026-01-01', expireStatus: '已到期' }) },
+    });
+    await flushPromises();
+    expect(expired.find('[data-testid="portal-expired-banner"]').exists()).toBe(true);
+    expect(expired.get('[data-testid="portal-copy-sub-url-btn"]').attributes('disabled')).toBeDefined();
+    expect(expired.get('[data-testid="portal-import-clash-verge"]').attributes('aria-disabled')).toBe('true');
+    await expired.get('[data-testid="portal-more-clients-toggle"]').trigger('click');
+    await flushPromises();
+    expect(expired.get('[data-testid="portal-client-flclash"]').attributes('aria-disabled')).toBe('true');
+    expect(expired.get('[data-testid="portal-copy-sr-config-btn"]').attributes('disabled')).toBeDefined();
+    expired.unmount();
   });
 });

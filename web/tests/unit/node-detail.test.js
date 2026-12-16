@@ -1,12 +1,39 @@
-import { describe, expect, it } from 'vitest';
-import { parseNodeDetail } from '../../src/utils/node-detail.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DOMWrapper, flushPromises } from '@vue/test-utils';
+import NodeDetailModal from '@/components/modals/NodeDetailModal.vue';
+import { buildFallbackNodeDetail, buildNodeDetailFromProxy, fetchNodeDetail } from '../../src/utils/node-detail.js';
+import { mountWithPlugins } from '../helpers/mount.js';
 
-describe('parseNodeDetail', () => {
-  it('parses VLESS Reality link into structured sections, YAML, and JSON', () => {
+const { parseNodeDetailApiMock } = vi.hoisted(() => ({
+  parseNodeDetailApiMock: vi.fn(),
+}));
+
+vi.mock('@/lib/api.js', () => ({
+  parseNodeDetailApi: (...args) => parseNodeDetailApiMock(...args),
+}));
+
+describe('node-detail (backend SSOT + local fallback)', () => {
+  beforeEach(() => {
+    parseNodeDetailApiMock.mockReset();
+  });
+
+  it('builds structured sections, YAML, and JSON from backend proxy payload', () => {
     const url =
       'vless://11111111-2222-3333-4444-555555555555@example.com:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.cloudflare.com&fp=chrome&pbk=testPublicKey123&sid=abcd1234&type=tcp#US-Reality';
+    const proxy = {
+      name: 'US-Reality',
+      type: 'vless',
+      server: 'example.com',
+      port: 443,
+      uuid: '11111111-2222-3333-4444-555555555555',
+      flow: 'xtls-rprx-vision',
+      network: 'ws',
+      'ws-opts': { path: '/ws-path' },
+      'reality-opts': { 'public-key': 'testPublicKey123', 'short-id': 'abcd1234' },
+    };
+    const yaml = 'name: US-Reality\ntype: vless\nserver: example.com\nport: 443';
 
-    const detail = parseNodeDetail({ name: 'US-Reality', url });
+    const detail = buildNodeDetailFromProxy({ name: 'US-Reality', url }, proxy, yaml);
 
     expect(detail.parsed).toBe(true);
     expect(detail.protocol).toBe('VLESS');
@@ -15,9 +42,7 @@ describe('parseNodeDetail', () => {
     expect(detail.rawUrl).toBe(url);
 
     const sectionIds = detail.sections.map((s) => s.id);
-    expect(sectionIds).toContain('basic');
-    expect(sectionIds).toContain('auth');
-    expect(sectionIds).toContain('security');
+    expect(sectionIds).toEqual(['basic', 'auth', 'transport', 'security']);
 
     const authSection = detail.sections.find((s) => s.id === 'auth');
     expect(
@@ -32,79 +57,67 @@ describe('parseNodeDetail', () => {
     expect(securitySection.items.some((i) => i.key === 'reality-opts.short-id' && i.display === 'abcd1234')).toBe(true);
 
     expect(detail.formattedYaml).toContain('type: vless');
-    expect(detail.formattedYaml).toContain('public-key: testPublicKey123');
     expect(JSON.parse(detail.formattedJson).server).toBe('example.com');
   });
 
-  it('parses VMess WebSocket TLS link', () => {
-    const vmessJson = JSON.stringify({
-      v: '2',
-      ps: 'HK-WS',
-      add: 'hk.example.com',
-      port: '443',
-      id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
-      aid: '0',
-      net: 'ws',
-      type: 'none',
-      host: 'cdn.example.com',
-      path: '/ws-path',
-      tls: 'tls',
-      sni: 'cdn.example.com',
-    });
-    const url = `vmess://${Buffer.from(vmessJson, 'utf-8').toString('base64')}`;
-
-    const detail = parseNodeDetail({ name: 'HK-WS', url });
-
-    expect(detail.parsed).toBe(true);
-    expect(detail.protocol).toBe('VMESS');
-    expect(detail.server).toBe('hk.example.com');
-    expect(detail.port).toBe(443);
-
-    const transportSection = detail.sections.find((s) => s.id === 'transport');
-    expect(transportSection).toBeTruthy();
-    expect(transportSection.items.some((i) => i.key === 'network' && i.display === 'ws')).toBe(true);
-    expect(transportSection.items.some((i) => i.key === 'ws-opts.path' && i.display === '/ws-path')).toBe(true);
-  });
-
-  it('falls back gracefully for unsupported protocols', () => {
+  it('fetches node detail from /api/tools/parse-node and falls back gracefully on unsupported or error', async () => {
     const url = 'naive+https://user:pass@naive.example.com:8443#NaiveNode';
-    const detail = parseNodeDetail({ name: 'NaiveNode', url });
+    parseNodeDetailApiMock.mockResolvedValueOnce({ parsed: false });
 
-    expect(detail.parsed).toBe(false);
-    expect(detail.protocol).toBe('NAIVE+HTTPS');
-    expect(detail.server).toBe('naive.example.com');
-    expect(detail.port).toBe('8443');
-    expect(detail.rawUrl).toBe(url);
-    expect(detail.sections.length).toBe(1);
+    const unsupported = await fetchNodeDetail({ name: 'NaiveNode', url });
+    expect(parseNodeDetailApiMock).toHaveBeenCalledWith({ url, name: 'NaiveNode' });
+    expect(unsupported.parsed).toBe(false);
+    expect(unsupported.protocol).toBe('NAIVE+HTTPS');
+    expect(unsupported.server).toBe('naive.example.com');
+    expect(unsupported.port).toBe('8443');
+    expect(unsupported.rawUrl).toBe(url);
+    expect(unsupported.sections.length).toBe(1);
+
+    parseNodeDetailApiMock.mockRejectedValueOnce(new Error('network offline'));
+    const failed = await fetchNodeDetail({ name: 'NaiveNode', url });
+    expect(failed.parsed).toBe(false);
+    expect(failed.server).toBe('naive.example.com');
   });
 
-  it('handles null or empty node safely', () => {
-    const detail = parseNodeDetail(null);
+  it('handles null or empty node safely via buildFallbackNodeDetail', () => {
+    const detail = buildFallbackNodeDetail(null);
     expect(detail.parsed).toBe(false);
     expect(detail.sections).toEqual([]);
     expect(detail.rawUrl).toBe('');
   });
 
-  it('renders valid Mihomo YAML for WireGuard (string ip/ipv6, pre-shared-key) and omits invalid fp=unsafe', async () => {
-    const { formatNodeDetailYaml } = await import('../../src/utils/node-detail.js');
-    const wgUrl =
-      'wireguard://privKey=@8.6.112.175:903?publickey=pubKey=&address=172.16.0.2/32,fd00::2/128&presharedkey=psk123&mtu=1280#WG-Preview';
-    const wgDetail = parseNodeDetail({ name: 'WG-Preview', url: wgUrl });
-    expect(wgDetail.parsed).toBe(true);
-    expect(wgDetail.formattedYaml).toContain('ip: 172.16.0.2');
-    expect(wgDetail.formattedYaml).toContain('ipv6: "fd00::2"');
-    expect(wgDetail.formattedYaml).toContain('pre-shared-key: psk123');
-    expect(wgDetail.formattedYaml).not.toContain('preshared-key:');
-    expect(wgDetail.formattedYaml).not.toContain('- 172.16.0.2/32');
+  it('renders 4 detail tabs in NodeDetailModal after backend parse, emits update:show on close, and hides footer on null node', async () => {
+    parseNodeDetailApiMock.mockResolvedValueOnce({
+      parsed: true,
+      proxy: { name: 'AHKA', type: 'hysteria2', server: 'no.ahka.ijg.cc', port: 35584, password: 'secret' },
+      yaml: 'name: AHKA\ntype: hysteria2\nserver: no.ahka.ijg.cc\nport: 35584',
+    });
 
-    const fullYaml = await formatNodeDetailYaml(JSON.parse(wgDetail.formattedJson));
-    expect(fullYaml).toContain('ip: 172.16.0.2');
-    expect(fullYaml).not.toContain('- 172.16.0.2/32');
+    const { wrapper } = mountWithPlugins(NodeDetailModal, {
+      attachTo: document.body,
+      props: {
+        show: true,
+        node: { name: 'AHKA|中转|BIDB|HY2', url: 'hysteria2://secret@no.ahka.ijg.cc:35584#AHKA' },
+      },
+    });
 
-    const unsafeUrl =
-      'vless://11111111-2222-3333-4444-555555555555@172.64.149.88:443?type=ws&security=tls&sni=top-e4s.pages.dev&fp=unsafe#UnsafeFP';
-    const unsafeDetail = parseNodeDetail({ name: 'UnsafeFP', url: unsafeUrl });
-    expect(unsafeDetail.parsed).toBe(true);
-    expect(unsafeDetail.formattedYaml).not.toContain('client-fingerprint');
+    await flushPromises();
+    const body = new DOMWrapper(document.body);
+    const closeButtons = body.findAll('button[aria-label="关闭"]');
+    expect(closeButtons).toHaveLength(1);
+    expect(closeButtons[0].element.closest('.modal-chrome-header')).not.toBeNull();
+
+    const footer = body.find('.modal-chrome-footer');
+    expect(footer.exists()).toBe(true);
+    expect(footer.findAll('button')).toHaveLength(1);
+    expect(body.get('[data-testid="node-detail-tabs"]').findAll('button[role="tab"]')).toHaveLength(4);
+
+    await closeButtons[0].trigger('click');
+    expect(wrapper.emitted('update:show')?.[0]).toEqual([false]);
+
+    await wrapper.setProps({ node: null });
+    await flushPromises();
+    expect(body.find('.modal-chrome-footer').exists()).toBe(false);
+    document.body.innerHTML = '';
   });
 });

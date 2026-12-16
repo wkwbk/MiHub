@@ -1,8 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import { flushPromises, mount } from '@vue/test-utils';
-import { createI18n } from '@/i18n/index.js';
+import { flushPromises } from '@vue/test-utils';
 import InboundEditorModal from '@/components/agents/modals/InboundEditorModal.vue';
+import { mountWithPlugins } from '../helpers/mount.js';
+import {
+  ButtonStub,
+  DIALOG_STUBS,
+  PASSIVE_SELECT_STUBS,
+  PassThroughStub,
+  SwitchStub,
+  TABS_STUBS,
+} from '../helpers/stubs.js';
 
 const requestMock = vi.hoisted(() => vi.fn());
 
@@ -10,50 +18,9 @@ vi.mock('@/lib/http.js', () => ({
   request: (...args) => requestMock(...args),
 }));
 
-const PassThroughStub = {
-  template: '<div><slot /></div>',
-};
-
-const ButtonStub = {
-  props: ['disabled', 'type', 'variant'],
-  emits: ['click'],
-  template:
-    '<button :type="type || \'button\'" :disabled="disabled" @click="$emit(\'click\', $event)"><slot /></button>',
-};
-
-const SelectStub = {
-  props: ['modelValue', 'disabled'],
-  emits: ['update:modelValue'],
-  template: '<div class="select-stub" :data-value="modelValue"><slot /></div>',
-};
-
-const SelectTriggerStub = {
-  props: ['size'],
-  template: '<div class="select-trigger-stub"><slot /></div>',
-};
-
-const SelectItemStub = {
-  props: ['value'],
-  template: '<div class="select-item-stub" :data-value="value"><slot /></div>',
-};
-
-const SwitchStub = {
-  props: ['modelValue', 'disabled'],
-  emits: ['update:modelValue'],
-  template:
-    '<button type="button" role="switch" :aria-checked="Boolean(modelValue)" :disabled="disabled" @click="$emit(\'update:modelValue\', !modelValue)" />',
-};
-
-const TabsStub = {
-  props: ['modelValue'],
-  emits: ['update:modelValue'],
-  template: '<div class="tabs-stub"><slot /></div>',
-};
-
-const TabsTriggerStub = {
-  props: ['value'],
-  template: '<button type="button" class="tab-trigger-stub" :data-tab="value"><slot /></button>',
-};
+const SelectStub = PASSIVE_SELECT_STUBS.Select;
+const SelectItemStub = PASSIVE_SELECT_STUBS.SelectItem;
+const TabsStub = TABS_STUBS.Tabs;
 
 const BASE_WORKERS = [
   {
@@ -74,34 +41,22 @@ const BASE_WORKERS = [
 ];
 
 function mountInboundModal(props) {
-  return mount(InboundEditorModal, {
+  return mountWithPlugins(InboundEditorModal, {
+    pinia: false,
     props,
-    global: {
-      plugins: [createI18n({ initialLocale: 'zh-CN' })],
-      stubs: {
-        Dialog: PassThroughStub,
-        DialogContent: PassThroughStub,
-        DialogHeader: PassThroughStub,
-        DialogTitle: PassThroughStub,
-        DialogFooter: PassThroughStub,
-        Tabs: TabsStub,
-        TabsList: PassThroughStub,
-        TabsTrigger: TabsTriggerStub,
-        Select: SelectStub,
-        SelectGroup: PassThroughStub,
-        SelectLabel: PassThroughStub,
-        SelectTrigger: SelectTriggerStub,
-        SelectValue: PassThroughStub,
-        SelectContent: PassThroughStub,
-        SelectItem: SelectItemStub,
-        Switch: SwitchStub,
-        Button: ButtonStub,
-        InboundFallbacksEditor: true,
-        InboundSockoptSection: true,
-        RealityScannerModal: true,
-      },
+    stubs: {
+      ...DIALOG_STUBS,
+      ...TABS_STUBS,
+      ...PASSIVE_SELECT_STUBS,
+      SelectGroup: PassThroughStub,
+      SelectLabel: PassThroughStub,
+      Switch: SwitchStub,
+      Button: ButtonStub,
+      InboundFallbacksEditor: true,
+      InboundSockoptSection: true,
+      RealityScannerModal: true,
     },
-  });
+  }).wrapper;
 }
 
 async function clickSave(wrapper) {

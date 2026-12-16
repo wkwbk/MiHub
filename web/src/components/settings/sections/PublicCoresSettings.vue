@@ -9,7 +9,6 @@ import ResourceCollectionCard from '@/components/settings/ResourceCollectionCard
 import { normalizeWebsiteUrl } from '@/utils/url-origin.js';
 import { isValidHttpUrlString as isValidHttpUrl } from '@/core/utils/url-validators.js';
 import {
-  DEFAULT_PUBLIC_CORES_CONFIG,
   normalizeCoreTags,
   normalizePublicCoresConfig,
   PUBLIC_CORE_CATEGORIES,
@@ -108,7 +107,6 @@ const validateAndBuildItem = (
 <template>
   <ResourceCollectionCard
     :create-new-item="createNewItem"
-    :default-config="DEFAULT_PUBLIC_CORES_CONFIG"
     :description="t('publicCores.managerDesc')"
     :endpoint="API_ENDPOINTS.PUBLIC_CORES"
     :filter-item="filterItem"

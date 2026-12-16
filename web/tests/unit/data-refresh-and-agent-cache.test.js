@@ -17,6 +17,8 @@ import {
 } from '@/components/nodes/ManualNodePanel/context.js';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
 import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
+import { mountWithPlugins } from '../helpers/mount.js';
+import { DIALOG_STUBS, OVERLAY_STUBS, PassThroughStub, TABS_STUBS } from '../helpers/stubs.js';
 
 const requestMock = vi.hoisted(() => vi.fn());
 const apiGetMock = vi.hoisted(() => vi.fn());
@@ -108,20 +110,7 @@ class FakeWebSocket {
   }
 }
 
-const PassThroughStub = {
-  template: '<div><slot /></div>',
-};
-
-const TabsStub = {
-  props: ['modelValue'],
-  emits: ['update:modelValue'],
-  template: '<div class="tabs-stub"><slot /></div>',
-};
-
-const TabsTriggerStub = {
-  props: ['value'],
-  template: '<button type="button" :data-tab="value"><slot /></button>',
-};
+const TabsStub = TABS_STUBS.Tabs;
 
 const InboundListTabStub = {
   props: ['inbounds', 'workers', 'filterWorkerId'],
@@ -192,53 +181,35 @@ function defaultAgentRouter(url) {
 }
 
 function mountAgentHub() {
-  return mount(AgentHubView, {
-    global: {
-      plugins: [createI18n({ initialLocale: 'zh-CN' })],
-      stubs: {
-        TooltipProvider: PassThroughStub,
-        Tooltip: PassThroughStub,
-        TooltipTrigger: PassThroughStub,
-        TooltipContent: PassThroughStub,
-        DropdownMenu: PassThroughStub,
-        DropdownMenuTrigger: PassThroughStub,
-        DropdownMenuContent: PassThroughStub,
-        DropdownMenuItem: PassThroughStub,
-        Popover: PassThroughStub,
-        PopoverTrigger: PassThroughStub,
-        PopoverContent: PassThroughStub,
-        Tabs: TabsStub,
-        TabsList: PassThroughStub,
-        TabsTrigger: TabsTriggerStub,
-        Dialog: PassThroughStub,
-        DialogContent: PassThroughStub,
-        DialogHeader: PassThroughStub,
-        DialogTitle: PassThroughStub,
-        DialogFooter: PassThroughStub,
-        Button: true,
-        QRCodeModal: true,
-        HostSidebar: true,
-        HostTelemetryBar: true,
-        HostOverviewCard: true,
-        InboundListTab: InboundListTabStub,
-        HostOverridesTab: true,
-        GlobalOutboundsTab: true,
-        RoutingProfilesTab: true,
-        InboundEditorModal: true,
-        InboundTemplateModal: true,
-        HostOverrideModal: true,
-        GlobalOutboundModal: true,
-        RoutingProfileEditorModal: true,
-        BalancerEditorModal: true,
-        CoreManagerModal: true,
-        OnboardHostModal: true,
-        WorkerLogsModal: true,
-        MasterOpsModals: true,
-        DomainsCertsTab: true,
-        NetDiagModal: true,
-      },
+  return mountWithPlugins(AgentHubView, {
+    pinia: false,
+    stubs: {
+      ...OVERLAY_STUBS,
+      ...TABS_STUBS,
+      ...DIALOG_STUBS,
+      Button: true,
+      QRCodeModal: true,
+      HostSidebar: true,
+      HostTelemetryBar: true,
+      HostOverviewCard: true,
+      InboundListTab: InboundListTabStub,
+      HostOverridesTab: true,
+      GlobalOutboundsTab: true,
+      RoutingProfilesTab: true,
+      InboundEditorModal: true,
+      InboundTemplateModal: true,
+      HostOverrideModal: true,
+      GlobalOutboundModal: true,
+      RoutingProfileEditorModal: true,
+      BalancerEditorModal: true,
+      CoreManagerModal: true,
+      OnboardHostModal: true,
+      WorkerLogsModal: true,
+      MasterOpsModals: true,
+      DomainsCertsTab: true,
+      NetDiagModal: true,
     },
-  });
+  }).wrapper;
 }
 
 describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {

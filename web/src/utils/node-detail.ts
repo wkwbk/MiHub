@@ -1,6 +1,6 @@
 import type { ClashProxy } from '@/core/types.js';
-import { urlToClashProxy } from '@/core/protocols/url-to-clash.js';
 import { detectNodeProtocol } from '@/core/protocols/constants.js';
+import { parseNodeDetailApi } from '@/lib/api.js';
 import { extractHostAndPort } from '@/lib/utils.js';
 
 import { isRecord } from '@/core/utils/guards.js';
@@ -253,136 +253,11 @@ function flattenEntries(prefix: string, value: unknown, target: NodeDetailItem[]
   });
 }
 
-function formatYamlScalar(value: unknown): string {
-  if (value === null) return 'null';
-  if (typeof value === 'boolean' || typeof value === 'number') return String(value);
-  const str = String(value);
-  if (
-    str === '' ||
-    /^(?:true|false|null|~|yes|no|on|off)$/i.test(str) ||
-    /^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(str) ||
-    /[:#{}[\],&*?|>!%@`'"\\\r\n]/.test(str) ||
-    /^\s|\s$/.test(str)
-  ) {
-    return JSON.stringify(str);
-  }
-  return str;
-}
-
-function formatSimpleYaml(value: unknown, indent = 0): string {
-  const prefix = ' '.repeat(indent);
-  if (Array.isArray(value)) {
-    if (value.length === 0) return '[]';
-    return value
-      .map((item) => {
-        if (isRecord(item) || Array.isArray(item)) {
-          const nested = formatSimpleYaml(item, indent + 2);
-          return `${prefix}-\n${nested}`;
-        }
-        return `${prefix}- ${formatYamlScalar(item)}`;
-      })
-      .join('\n');
-  }
-  if (isRecord(value)) {
-    const entries = Object.entries(value).filter(([, v]) => v !== undefined);
-    if (entries.length === 0) return '{}';
-    return entries
-      .map(([k, v]) => {
-        const keyStr = formatYamlScalar(k);
-        if (isRecord(v) || Array.isArray(v)) {
-          const nested = formatSimpleYaml(v, indent + 2);
-          if ((Array.isArray(v) && v.length === 0) || (isRecord(v) && Object.keys(v).length === 0)) {
-            return `${prefix}${keyStr}: ${nested}`;
-          }
-          return `${prefix}${keyStr}:\n${nested}`;
-        }
-        return `${prefix}${keyStr}: ${formatYamlScalar(v)}`;
-      })
-      .join('\n');
-  }
-  return `${prefix}${formatYamlScalar(value)}`;
-}
-
-/**
- * 按需动态加载 js-yaml 生成完整规范的 YAML（用于节点详情弹窗切换 YAML 标签页）
- */
-export async function formatNodeDetailYaml(proxy: Omit<ClashProxy, 'metadata'> | null): Promise<string> {
-  if (!proxy) return '';
-  try {
-    const yaml = await import('js-yaml');
-    return yaml.dump(proxy, { lineWidth: -1, noRefs: true }).trim();
-  } catch {
-    return formatSimpleYaml(proxy);
-  }
-}
-
-/**
- * 解析节点详情配置，复用后端 urlToClashProxy 解析器
- */
-export function parseNodeDetail(node: { url?: string; name?: string } | string | null | undefined): NodeDetailResult {
+export function buildFallbackNodeDetail(
+  node: { url?: string; name?: string } | string | null | undefined,
+): NodeDetailResult {
   const rawUrl = typeof node === 'string' ? node.trim() : String(node?.url || '').trim();
   const fallbackName = typeof node === 'object' && node ? String(node.name || '').trim() : '';
-
-  let parsedProxy: ClashProxy | null = null;
-  if (rawUrl) {
-    try {
-      parsedProxy = urlToClashProxy(rawUrl);
-    } catch {
-      parsedProxy = null;
-    }
-  }
-
-  if (parsedProxy && typeof parsedProxy === 'object') {
-    const { metadata: _metadata, ...cleanProxy } = parsedProxy;
-    const basicItems: NodeDetailItem[] = [];
-    const authItems: NodeDetailItem[] = [];
-    const transportItems: NodeDetailItem[] = [];
-    const securityItems: NodeDetailItem[] = [];
-    const extraItems: NodeDetailItem[] = [];
-
-    for (const [key, value] of Object.entries(cleanProxy)) {
-      if (BASIC_KEYS.has(key)) {
-        flattenEntries(key, value, basicItems);
-      } else if (AUTH_KEYS.has(key)) {
-        flattenEntries(key, value, authItems);
-      } else if (TRANSPORT_KEYS.has(key)) {
-        flattenEntries(key, value, transportItems);
-      } else if (SECURITY_KEYS.has(key)) {
-        flattenEntries(key, value, securityItems);
-      } else {
-        flattenEntries(key, value, extraItems);
-      }
-    }
-
-    const sections: NodeDetailSection[] = [
-      { id: 'basic', items: basicItems },
-      { id: 'auth', items: authItems },
-      { id: 'transport', items: transportItems },
-      { id: 'security', items: securityItems },
-      { id: 'extra', items: extraItems },
-    ].filter((section) => section.items.length > 0);
-
-    let formattedYaml = '';
-    try {
-      formattedYaml = formatSimpleYaml(cleanProxy).trim();
-    } catch {
-      formattedYaml = '';
-    }
-
-    return {
-      parsed: true,
-      name: fallbackName || cleanProxy.name || '',
-      protocol: String(cleanProxy.type || resolveDetailProtocol(rawUrl)).toUpperCase(),
-      server: cleanProxy.server || '',
-      port: cleanProxy.port ?? '',
-      proxy: cleanProxy,
-      sections,
-      rawUrl,
-      formattedYaml,
-      formattedJson: JSON.stringify(cleanProxy, null, 2),
-    };
-  }
-
   const hostAndPort = rawUrl ? extractHostAndPort(rawUrl) : { host: '', port: '' };
   const protocol = resolveDetailProtocol(rawUrl);
   const basicItems: NodeDetailItem[] = [];
@@ -411,4 +286,81 @@ export function parseNodeDetail(node: { url?: string; name?: string } | string |
     formattedYaml: '',
     formattedJson: '',
   };
+}
+
+export function buildNodeDetailFromProxy(
+  node: { url?: string; name?: string } | string | null | undefined,
+  parsedProxy: ClashProxy | Record<string, unknown> | null | undefined,
+  formattedYaml = '',
+): NodeDetailResult {
+  const rawUrl = typeof node === 'string' ? node.trim() : String(node?.url || '').trim();
+  const fallbackName = typeof node === 'object' && node ? String(node.name || '').trim() : '';
+
+  if (parsedProxy && isRecord(parsedProxy)) {
+    const { metadata: _metadata, ...cleanProxy } = parsedProxy as ClashProxy;
+    const basicItems: NodeDetailItem[] = [];
+    const authItems: NodeDetailItem[] = [];
+    const transportItems: NodeDetailItem[] = [];
+    const securityItems: NodeDetailItem[] = [];
+    const extraItems: NodeDetailItem[] = [];
+
+    for (const [key, value] of Object.entries(cleanProxy)) {
+      if (BASIC_KEYS.has(key)) {
+        flattenEntries(key, value, basicItems);
+      } else if (AUTH_KEYS.has(key)) {
+        flattenEntries(key, value, authItems);
+      } else if (TRANSPORT_KEYS.has(key)) {
+        flattenEntries(key, value, transportItems);
+      } else if (SECURITY_KEYS.has(key)) {
+        flattenEntries(key, value, securityItems);
+      } else {
+        flattenEntries(key, value, extraItems);
+      }
+    }
+
+    const sections: NodeDetailSection[] = [
+      { id: 'basic', items: basicItems },
+      { id: 'auth', items: authItems },
+      { id: 'transport', items: transportItems },
+      { id: 'security', items: securityItems },
+      { id: 'extra', items: extraItems },
+    ].filter((section) => section.items.length > 0);
+
+    return {
+      parsed: true,
+      name: fallbackName || String(cleanProxy.name || ''),
+      protocol: String(cleanProxy.type || resolveDetailProtocol(rawUrl)).toUpperCase(),
+      server: String(cleanProxy.server || ''),
+      port: (cleanProxy.port as string | number | undefined) ?? '',
+      proxy: cleanProxy,
+      sections,
+      rawUrl,
+      formattedYaml: formattedYaml.trim(),
+      formattedJson: JSON.stringify(cleanProxy, null, 2),
+    };
+  }
+
+  return buildFallbackNodeDetail(node);
+}
+
+/**
+ * 调用后端 SSOT 接口解析节点详情及规范 Clash YAML
+ */
+export async function fetchNodeDetail(
+  node: { url?: string; name?: string } | string | null | undefined,
+): Promise<NodeDetailResult> {
+  const rawUrl = typeof node === 'string' ? node.trim() : String(node?.url || '').trim();
+  const name = typeof node === 'object' && node ? String(node.name || '').trim() : '';
+  if (!rawUrl) {
+    return buildFallbackNodeDetail(node);
+  }
+  try {
+    const res = await parseNodeDetailApi({ url: rawUrl, ...(name ? { name } : {}) });
+    if (res?.parsed && res.proxy) {
+      return buildNodeDetailFromProxy(node, res.proxy, res.yaml || '');
+    }
+  } catch {
+    // 解析请求失败或网络异常时优雅降级到基础 URI 信息
+  }
+  return buildFallbackNodeDetail(node);
 }

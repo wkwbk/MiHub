@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
+import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -90,5 +91,16 @@ describe('Data store settings cache', () => {
     expect(settingsStore.config.siteName).toBe('new site');
     expect(settingsStore.config.enablePublicPage).toBe(true);
     expect(settingsStore.config.templateConfig).toBe('https://example.com/new.ini');
+  });
+
+  it('clearCachedData resets settingsStore.config to DEFAULT_SETTINGS instead of empty object', () => {
+    const dataStore = createStore();
+    const settingsStore = useSettingsStore();
+    settingsStore.updateConfig({ fileName: 'CustomName' });
+
+    dataStore.clearCachedData();
+
+    expect(settingsStore.config.fileName).toBe(DEFAULT_SETTINGS.fileName);
+    expect(settingsStore.config.customPage).toBeDefined();
   });
 });

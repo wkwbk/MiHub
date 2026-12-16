@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import LogModal from '@/components/modals/LogModal.vue';
+import { Select } from '@/components/ui/select/index.js';
 import { createI18n } from '@/i18n/index.js';
 import { appQueryClient } from '@/lib/query-client.js';
 
@@ -132,5 +133,30 @@ describe('LogModal scoped clear', () => {
 
     expect(confirmActionMock).not.toHaveBeenCalled();
     expect(apiDel).not.toHaveBeenCalled();
+  });
+
+  it('filters access logs by shareId via logs-share-filter and renders share badges', async () => {
+    apiGet.mockResolvedValue({
+      data: [
+        { id: 'l-main', profileId: 'p1', profileName: 'VIP', timestamp: Date.now(), status: 'success', clientIp: '1.1.1.1', userAgent: 'Clash' },
+        { id: 'l-sh1', profileId: 'p1', profileName: 'VIP', shareId: 'shr_1', shareRemark: 'Alice-Phone', timestamp: Date.now() - 1000, status: 'success', clientIp: '2.2.2.2', userAgent: 'Shadowrocket' },
+      ],
+    });
+
+    const wrapper = mountLogModal();
+    await wrapper.setProps({ show: true });
+    await flushPromises();
+
+    expect(wrapper.findAll('[data-testid="log-share-badge"]')).toHaveLength(1);
+    const select = wrapper.findAllComponents(Select).find((s) => s.find('[data-testid="logs-share-filter"]').exists());
+    await select.vm.$emit('update:modelValue', 'shr_1');
+    await flushPromises();
+
+    expect(wrapper.findAll('li')).toHaveLength(1);
+    expect(wrapper.text()).toContain('Alice-Phone');
+
+    await select.vm.$emit('update:modelValue', '__main__');
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid="log-share-badge"]')).toHaveLength(0);
   });
 });

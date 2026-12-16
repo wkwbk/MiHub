@@ -467,4 +467,26 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     expect(replaceSpy).toHaveBeenCalledWith({ query: { tab: 'nodes' } });
     expect(router2.currentRoute.value.query.tab).toBe('nodes');
   });
+
+  it('DashboardView embeds LogsCenterView inside logs tab while preserving ?tab=logs across subtab switches', async () => {
+    const router = await createTestRouter('/panel/dashboard');
+    const wrapper = mountView(DashboardView, router);
+    await flushPromises();
+
+    await wrapper.get('[data-testid="dashboard-tab-logs"]').trigger('mousedown', { button: 0 });
+    await wrapper.get('[data-testid="dashboard-tab-logs"]').trigger('click');
+    await vi.dynamicImportSettled();
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="dashboard-tab-logs"]').attributes('data-state')).toBe('active');
+    expect(router.currentRoute.value.query.tab).toBe('logs');
+    expect(wrapper.find('[data-testid="logs-embedded-subbar"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="export-diagnostics-bundle-btn"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="logs-tab-audit"]').trigger('click');
+    await vi.dynamicImportSettled();
+    await flushPromises();
+    expect(router.currentRoute.value.query.tab).toBe('logs');
+    expect(wrapper.find('[data-testid="stub-audit-logs"]').exists()).toBe(true);
+  });
 });

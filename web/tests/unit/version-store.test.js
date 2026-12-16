@@ -104,4 +104,18 @@ describe('useVersionStore', () => {
     expect(fetchGithubLatestRelease).toHaveBeenCalledTimes(2);
     expect(fetchGithubLatestRelease).toHaveBeenLastCalledWith('wkwbk/MiHub', { force: true });
   });
+
+  it('does not cache failed release checks', async () => {
+    fetchGithubLatestRelease
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce({ tag_name: 'v9.9.9', body: 'notes' });
+
+    const store = useVersionStore();
+    await store.checkVersion(true);
+    expect(store.latestRelease).toBeNull();
+
+    await store.checkVersion(true);
+    expect(fetchGithubLatestRelease).toHaveBeenCalledTimes(2);
+    expect(store.latestRelease?.tag_name).toBe('v9.9.9');
+  });
 });

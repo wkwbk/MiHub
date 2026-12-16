@@ -4,10 +4,17 @@ import { nextTick } from 'vue';
 import { createI18n } from '@/i18n/index.js';
 import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
 
-const requestMock = vi.hoisted(() => vi.fn());
+const { requestMock, confirmActionMock } = vi.hoisted(() => ({
+  requestMock: vi.fn(),
+  confirmActionMock: vi.fn(),
+}));
 
 vi.mock('@/lib/http.js', () => ({
   request: (...args) => requestMock(...args),
+}));
+
+vi.mock('@/composables/useConfirm.js', () => ({
+  confirmAction: (...args) => confirmActionMock(...args),
 }));
 
 function createDeferred() {
@@ -278,5 +285,52 @@ describe('HostTelemetryBar metrics-history watcher & abort behavior', () => {
     expect(text).toContain('34.26');
     expect(text).toContain('26.39%');
     expect(text).toContain('1.26%');
+  });
+
+  it('triggers manual DDNS sync and disables IPv6 DDNS via PUT /ddns', async () => {
+    confirmActionMock.mockResolvedValue(true);
+    requestMock.mockImplementation(async (url) => {
+      if (url.includes('/metrics-history')) return { success: true, samples: [] };
+      if (url.includes('/ddns/sync')) return { success: true, ddns: { enabled: true, recordName: 'home.example.com', lastSyncedIp: '203.0.113.77' } };
+      return { success: true, ddns: { enabled: false } };
+    });
+
+    wrapper = mountTelemetryBar(
+      makeWorker({
+        ddns: {
+          enabled: true,
+          providerId: 'dp-1',
+          zoneId: 'example.com',
+          recordName: 'v6.example.com',
+          ttl: 600,
+          lastSyncedIpv6: '2001:db8::1',
+        },
+      }),
+    );
+    await flushPromises();
+
+    const badge = wrapper.get('[data-testid="worker-ddns-badge"]');
+    expect(badge.text()).toContain('2001:db8::1');
+
+    await wrapper.get('[data-testid="worker-ddns-sync-btn"]').trigger('click');
+    await flushPromises();
+    expect(requestMock).toHaveBeenCalledWith('/api/agent/workers/w-1/ddns/sync', expect.objectContaining({ method: 'POST' }));
+    expect(wrapper.emitted('ddns-synced')).toHaveLength(1);
+
+    await wrapper.get('[data-testid="worker-ddns-disable-btn"]').trigger('click');
+    await flushPromises();
+    expect(confirmActionMock).toHaveBeenCalledTimes(1);
+    expect(requestMock).toHaveBeenCalledWith('/api/agent/workers/w-1/ddns', {
+      method: 'PUT',
+      body: JSON.stringify({
+        enabled: false,
+        providerId: 'dp-1',
+        zoneId: 'example.com',
+        recordName: 'v6.example.com',
+        ttl: 600,
+        lastSyncedIpv6: '2001:db8::1',
+      }),
+    });
+    expect(wrapper.emitted('ddns-synced')).toHaveLength(2);
   });
 });

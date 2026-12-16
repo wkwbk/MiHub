@@ -106,4 +106,35 @@ describe('RealityScannerModal Cloudflare exclusion', () => {
 
     expect(wrapper.text()).toContain('已自动排除全部 2 个 Cloudflare 网站或托管在 Cloudflare 上的目标');
   });
+
+  it('forwards workerId and displays execution source badge', async () => {
+    scanMock.mockResolvedValue({
+      success: true,
+      executedOn: 'worker',
+      results: [{ target: 'www.apple.com', feasible: true, latencyMs: 12, certChainBytes: 4200, certValid: true }],
+      filteredCloudflare: 0,
+    });
+
+    const wrapper = mount(RealityScannerModal, {
+      attachTo: document.body,
+      props: { show: true, workerId: 'wk-tokyo' },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        stubs: {
+          Dialog: PassThroughStub,
+          DialogContent: PassThroughStub,
+          DialogHeader: PassThroughStub,
+          DialogTitle: PassThroughStub,
+          DialogFooter: PassThroughStub,
+          Teleport: true,
+        },
+      },
+    });
+    await flushPromises();
+
+    expect(scanMock).toHaveBeenCalledWith(expect.objectContaining({ workerId: 'wk-tokyo' }));
+    expect(wrapper.get('[data-testid="reality-scan-executed-on"]').text()).toContain('Worker');
+    wrapper.unmount();
+    document.body.innerHTML = '';
+  });
 });

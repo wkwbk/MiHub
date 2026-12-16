@@ -3,7 +3,6 @@ import { nextTick } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { readFile } from 'node:fs/promises';
 import { createI18n } from '@/i18n/index.js';
 import NavActionGroup from '@/components/layout/NavActionGroup.vue';
 import VersionUpdateNotice from '@/components/layout/VersionUpdateNotice.vue';
@@ -38,15 +37,7 @@ describe('VersionUpdateNotice top-right bell popover', () => {
     resetOverlayStack();
   });
 
-  it('removes page-flow VersionUpdateNotice banners from App.vue and WorkspaceTopBar.vue while preserving fallthrough attrs', async () => {
-    const [appSource, workspaceTopBarSource] = await Promise.all([
-      readFile('src/App.vue', 'utf8'),
-      readFile('src/components/layout/WorkspaceTopBar.vue', 'utf8'),
-    ]);
-
-    expect(appSource).not.toContain('VersionUpdateNotice');
-    expect(workspaceTopBarSource).not.toContain('VersionUpdateNotice');
-
+  it('does not render page-flow VersionUpdateNotice inside WorkspaceTopBar while preserving fallthrough attrs', async () => {
     const versionStore = useVersionStore();
     versionStore.latestRelease = {
       tag_name: 'v9.9.9',

@@ -114,6 +114,8 @@ export const API_ENDPOINTS = {
   GITHUB_RELEASE: '/api/github/release',
   RELEASES_BATCH: '/api/releases/batch',
   TOOLS_SUBSCRIPTION_SIMULATE: '/api/tools/subscription-simulate',
+  TOOLS_PARSE_NODE: '/api/tools/parse-node',
+  TOOLS_EXPORT_CLASH: '/api/tools/export-clash',
 
   // Agent 控制面
   AGENT_CONFIG: '/api/agent/config',

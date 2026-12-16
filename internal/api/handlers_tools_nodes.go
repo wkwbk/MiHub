@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -1091,5 +1092,173 @@ func (rt *Router) handleNodesInspect(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"results": results,
 		"count":   len(results),
+	})
+}
+
+func ensureUniqueExportProxyName(baseName string, used map[string]struct{}) string {
+	trimmed := strings.TrimSpace(baseName)
+	if trimmed == "" {
+		trimmed = "Node"
+	}
+	if _, exists := used[trimmed]; !exists {
+		used[trimmed] = struct{}{}
+		return trimmed
+	}
+	for suffix := 2; ; suffix++ {
+		candidate := fmt.Sprintf("%s %d", trimmed, suffix)
+		if _, exists := used[candidate]; !exists {
+			used[candidate] = struct{}{}
+			return candidate
+		}
+	}
+}
+
+// POST /api/tools/parse-node (admin session or public when public page is enabled)
+func (rt *Router) handleToolsParseNode(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	isAdmin := rt.auth != nil && rt.auth.AuthenticateRequest(r.Context(), r).Authenticated
+	if !isAdmin {
+		if _, allowed := rt.checkPublicAPIAccess(w, r); !allowed {
+			return
+		}
+		if ok, retry := rt.previewLimiter.Allow(clientIPSimple(r), time.Now()); !ok {
+			w.Header().Set("Cache-Control", "no-store, no-cache")
+			w.Header().Set("Retry-After", strconv.Itoa(retry))
+			w.Header().Set("X-MiHub-Rate-Limit", "public-preview")
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{
+				"error":      "Too many preview requests. Please try again later.",
+				"retryAfter": retry,
+			})
+			return
+		}
+	}
+
+	body, err := readJSONWithLimit(w, r, maxAuthBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "Invalid JSON format")
+		return
+	}
+	rawURL := trimmedStr(body, "url")
+	if rawURL == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "URL is required"})
+		return
+	}
+	fallbackName := trimmedStr(body, "name")
+
+	if subscription.IsClashUnsupportedURL(rawURL) {
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"parsed": false}})
+		return
+	}
+	ir := core.ParseURLToNodeIR(rawURL, core.ParseNodeIROptions{Validate: core.BoolPtr(false)})
+	if ir == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"parsed": false}})
+		return
+	}
+	proxyMap := core.NodeIRToClashProxy(ir, core.ClashProxyOptions{StripMetadata: true})
+	if proxyMap == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"parsed": false}})
+		return
+	}
+	if fallbackName != "" {
+		proxyMap["name"] = fallbackName
+	}
+	om := subscription.ClashProxyToOrderedMap(proxyMap)
+	yamlStr, _ := subscription.MarshalYAML(om, subscription.YAMLMarshalOpts{})
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"data": map[string]any{
+			"parsed":   true,
+			"name":     strVal(proxyMap, "name"),
+			"protocol": strings.ToUpper(strVal(proxyMap, "type")),
+			"server":   strVal(proxyMap, "server"),
+			"port":     proxyMap["port"],
+			"proxy":    om,
+			"yaml":     strings.TrimSpace(subscription.CleanControlChars(yamlStr)),
+		},
+	})
+}
+
+// POST /api/tools/export-clash (admin, 5MB limit)
+func (rt *Router) handleToolsExportClash(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "Invalid JSON format")
+		return
+	}
+
+	syncNodeName := true
+	if rawSync, exists := body["syncNodeName"]; exists {
+		syncNodeName = toBoolFlag(rawSync)
+	}
+	rawNodes, _ := body["nodes"].([]any)
+
+	proxies := make([]*subscription.OrderedMap, 0, len(rawNodes))
+	usedNames := make(map[string]struct{}, len(rawNodes))
+	skippedNames := make([]string, 0)
+
+	for _, el := range rawNodes {
+		item, ok := el.(map[string]any)
+		if !ok {
+			continue
+		}
+		rawURL := trimmedStr(item, "url")
+		if rawURL == "" {
+			continue
+		}
+		nodeName := trimmedStr(item, "name")
+		skipLabel := nodeName
+		if skipLabel == "" {
+			if len(rawURL) > 32 {
+				skipLabel = rawURL[:32]
+			} else {
+				skipLabel = rawURL
+			}
+		}
+
+		if subscription.IsClashUnsupportedURL(rawURL) {
+			skippedNames = append(skippedNames, skipLabel)
+			continue
+		}
+		ir := core.ParseURLToNodeIR(rawURL, core.ParseNodeIROptions{Validate: core.BoolPtr(false)})
+		if ir == nil {
+			skippedNames = append(skippedNames, skipLabel)
+			continue
+		}
+		proxyMap := core.NodeIRToClashProxy(ir, core.ClashProxyOptions{StripMetadata: true})
+		if proxyMap == nil {
+			skippedNames = append(skippedNames, skipLabel)
+			continue
+		}
+		desiredName := strVal(proxyMap, "name")
+		if syncNodeName && nodeName != "" {
+			desiredName = nodeName
+		}
+		proxyMap["name"] = ensureUniqueExportProxyName(desiredName, usedNames)
+		proxies = append(proxies, subscription.ClashProxyToOrderedMap(proxyMap))
+	}
+
+	yamlStr := ""
+	if len(proxies) > 0 {
+		cfg := subscription.NewOrderedMap(subscription.OrderedKV{Key: "proxies", Value: proxies})
+		rendered, _ := subscription.MarshalYAML(cfg, subscription.YAMLMarshalOpts{})
+		yamlStr = strings.TrimSpace(subscription.CleanControlChars(rendered))
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"data": map[string]any{
+			"yaml":          yamlStr,
+			"exportedCount": len(proxies),
+			"skippedCount":  len(skippedNames),
+			"skippedNames":  skippedNames,
+		},
 	})
 }

@@ -143,4 +143,17 @@ describe('useThemeStore', () => {
 
     expect(document.documentElement.classList.contains('theme-switching')).toBe(false);
   });
+
+  it('falls back to prefers-color-scheme when stored theme is invalid', () => {
+    localStorage.setItem('theme', 'invalid-theme');
+    window.matchMedia = vi.fn().mockImplementation((query) => ({
+      matches: query === '(prefers-color-scheme: dark)',
+    }));
+
+    const store = useThemeStore();
+    store.initTheme();
+
+    expect(store.theme).toBe('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+  });
 });

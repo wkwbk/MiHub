@@ -6,10 +6,15 @@ import { base64ToUtf8, utf8ToBase64 } from '@/core/utils/base64.js';
 import { buildExportFilename, buildNodesExportPayload, resolveExportNodes } from '@/composables/manual-nodes/export.js';
 import ManualNodeExportModal from '@/components/modals/ManualNodeExportModal.vue';
 
-const { copyMock, downloadTextMock, toastMock } = vi.hoisted(() => ({
+const { copyMock, downloadTextMock, toastMock, exportNodesClashApiMock } = vi.hoisted(() => ({
   copyMock: vi.fn().mockResolvedValue(true),
   downloadTextMock: vi.fn(),
   toastMock: vi.fn(),
+  exportNodesClashApiMock: vi.fn(),
+}));
+
+vi.mock('@/lib/api.js', () => ({
+  exportNodesClashApi: (...args) => exportNodesClashApiMock(...args),
 }));
 
 vi.mock('@/utils/clipboard.js', () => ({
@@ -165,10 +170,24 @@ describe('manual node export', () => {
     expect(decoded).toContain(`#${encodeURIComponent('香港 专线 01')}`);
   });
 
-  it('exports Clash YAML with unique proxy names and skips unsupported protocols', async () => {
+  it('exports Clash YAML via backend SSOT API and surfaces skipped unsupported protocols', async () => {
+    exportNodesClashApiMock.mockResolvedValueOnce({
+      yaml: 'proxies:\n  - name: 香港 专线 01\n  - name: Duplicate Name Node\n  - name: Duplicate Name Node 2',
+      exportedCount: 3,
+      skippedCount: 1,
+      skippedNames: ['日本 Naive'],
+    });
+
     const res = await buildNodesExportPayload([sampleNodes[0], sampleNodes[2], sampleNodes[3], sampleNodes[4]], {
       format: 'clash',
       syncNodeName: true,
+    });
+    expect(exportNodesClashApiMock).toHaveBeenCalledWith({
+      syncNodeName: true,
+      nodes: expect.arrayContaining([
+        expect.objectContaining({ name: '香港 专线 01' }),
+        expect.objectContaining({ name: '日本 Naive' }),
+      ]),
     });
     expect(res.exportedCount).toBe(3);
     expect(res.skippedCount).toBe(1);
@@ -176,7 +195,7 @@ describe('manual node export', () => {
     expect(res.extension).toBe('yaml');
     expect(res.content).toContain('proxies:');
     expect(res.content).toContain('name: Duplicate Name Node\n');
-    expect(res.content).toContain('name: Duplicate Name Node 2\n');
+    expect(res.content).toContain('name: Duplicate Name Node 2');
   });
 
   it('exports structured JSON with node metadata and notes', async () => {

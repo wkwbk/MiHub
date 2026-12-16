@@ -3,6 +3,7 @@ import { createPinia } from 'pinia';
 import { describe, expect, it } from 'vitest';
 import StatCards from '@/components/dashboard/StatCards.vue';
 import RightPanel from '@/components/profiles/RightPanel.vue';
+import EmptyState from '@/components/ui/EmptyState.vue';
 import { createI18n } from '@/i18n/index.js';
 
 const routerLinkStub = {
@@ -170,5 +171,24 @@ describe('dashboard UI components', () => {
     await nodesFormatBtn.trigger('click');
     const input = wrapper.find('input');
     expect(input.element.value).toMatch(/\/share-token\/main-token\?nodes$/);
+  });
+
+  it('EmptyState renders primaryActionLabel CTA when provided and falls back to refresh button otherwise', async () => {
+    const ctaWrapper = mount(EmptyState, {
+      props: { title: '暂无订阅组', description: '创建一个订阅组来整合节点。', primaryActionLabel: '创建订阅组' },
+      global: { plugins: [createI18n({ initialLocale: 'zh-CN' })] },
+    });
+    const primaryBtn = ctaWrapper.get('[data-testid="empty-state-primary-action"]');
+    expect(primaryBtn.text()).toContain('创建订阅组');
+    await primaryBtn.trigger('click');
+    expect(ctaWrapper.emitted('primary-action')).toHaveLength(1);
+
+    const fallbackWrapper = mount(EmptyState, {
+      props: { title: '暂无数据', description: '尝试刷新。' },
+      global: { plugins: [createI18n({ initialLocale: 'zh-CN' })] },
+    });
+    expect(fallbackWrapper.find('[data-testid="empty-state-primary-action"]').exists()).toBe(false);
+    await fallbackWrapper.get('button').trigger('click');
+    expect(fallbackWrapper.emitted('refresh')).toHaveLength(1);
   });
 });

@@ -4,7 +4,7 @@ import { Check, Copy, Download, QrCode, X } from '@lucide/vue';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
-import { formatNodeDetailYaml, parseNodeDetail } from '@/utils/node-detail.js';
+import { buildFallbackNodeDetail, fetchNodeDetail, type NodeDetailResult } from '@/utils/node-detail.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -49,26 +49,34 @@ const { t } = useI18n();
 
 const activeTab = ref<'structured' | 'yaml' | 'json' | 'qrcode'>('structured');
 const copiedKey = ref('');
-const lazyYaml = ref('');
+const remoteDetail = ref<NodeDetailResult | null>(null);
+const isLoadingDetail = ref(false);
 const qrCanvasRef = ref<HTMLCanvasElement | null>(null);
-let yamlLoadSeq = 0;
+let detailLoadSeq = 0;
 let qrLoadSeq = 0;
 
-const detail = computed(() => parseNodeDetail(props.node));
-const displayedYaml = computed(() => lazyYaml.value || detail.value.formattedYaml);
+const detail = computed(() => remoteDetail.value ?? buildFallbackNodeDetail(props.node));
+const displayedYaml = computed(() => detail.value.formattedYaml);
 
 watch(
-  [activeTab, () => props.show, () => detail.value.proxy],
-  async ([tab, visible, proxy]) => {
-    const seq = ++yamlLoadSeq;
-    if (!visible || !proxy) {
-      lazyYaml.value = '';
+  [() => props.show, () => props.node],
+  async ([visible, node]) => {
+    const seq = ++detailLoadSeq;
+    remoteDetail.value = null;
+    if (!visible || !node) {
+      isLoadingDetail.value = false;
       return;
     }
-    if (tab !== 'yaml') return;
-    const formatted = await formatNodeDetailYaml(proxy);
-    if (seq === yamlLoadSeq) {
-      lazyYaml.value = formatted;
+    isLoadingDetail.value = true;
+    try {
+      const resolved = await fetchNodeDetail(node);
+      if (seq === detailLoadSeq) {
+        remoteDetail.value = resolved;
+      }
+    } finally {
+      if (seq === detailLoadSeq) {
+        isLoadingDetail.value = false;
+      }
     }
   },
   { immediate: true },
@@ -338,7 +346,7 @@ const closeModal = (): void => {
           </Tabs>
 
           <div
-            v-if="!detail.parsed"
+            v-if="!detail.parsed && !isLoadingDetail"
             class="rounded-md border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-300"
           >
             {{ t('nodeDetail.unsupportedNotice') }}

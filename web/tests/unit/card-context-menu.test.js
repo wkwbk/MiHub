@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { defineComponent, nextTick, isReactive } from 'vue';
 import { createI18n } from '@/i18n/index.js';
 import ProfileCard from '@/components/profiles/ProfileCard.vue';
 import HostSidebar from '@/components/agents/HostSidebar.vue';
-import { closeContextMenu, useContextMenuState } from '@/composables/useContextMenu.js';
+import { closeContextMenu, openContextMenu, useContextMenuState } from '@/composables/useContextMenu.js';
 
 function getActionItems(state) {
   return state.items.filter((item) => item.type !== 'separator');
@@ -229,5 +229,21 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     expect(state.open).toBe(true);
     expect(state.x).toBe(200);
     expect(state.y).toBe(220);
+  });
+
+  it('marks component icons as raw so Vue does not proxy components', () => {
+    const FakeIcon = defineComponent({ name: 'FakeIcon', render: () => null });
+    const evt = new MouseEvent('contextmenu', { clientX: 10, clientY: 20 });
+
+    openContextMenu(evt, [{ label: 'Test', icon: FakeIcon, action: () => {} }]);
+    const state = useContextMenuState();
+
+    expect(state.open).toBe(true);
+    expect(state.items).toHaveLength(1);
+    const first = state.items[0];
+    expect(first.type).not.toBe('separator');
+    if (first.type !== 'separator') {
+      expect(isReactive(first.icon)).toBe(false);
+    }
   });
 });

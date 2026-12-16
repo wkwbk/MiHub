@@ -53,7 +53,6 @@ const props = withDefaults(
     title: string;
     description?: string;
     endpoint: string;
-    defaultConfig: object;
     normalizeConfig: (raw: unknown) => CollectionConfig<TItem>;
     tabs?: CollectionTab[];
     filterItem: (item: TItem, tab: string) => boolean;
@@ -79,7 +78,7 @@ const props = withDefaults(
 const { t } = useI18n();
 const { showToast } = useToastStore();
 
-const config = ref<CollectionConfig<TItem>>(props.normalizeConfig(props.defaultConfig));
+const config = ref<CollectionConfig<TItem>>(props.normalizeConfig({ enabled: true, items: [] }));
 const isExpanded = ref(false);
 const hasLoaded = ref(false);
 const loading = ref(false);

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import PanelTlsSettingsCard from '@/components/settings/sections/PanelTlsSettingsCard.vue';
+import { Select } from '@/components/ui/select/index.js';
 import { createI18n } from '@/i18n/index.js';
 
 const { requestMock, showToastMock } = vi.hoisted(() => ({
@@ -209,5 +210,96 @@ describe('PanelTlsSettingsCard.vue', () => {
     expect(desktopWrapper.find('[data-testid="panel-tls-restart-btn"]').exists()).toBe(false);
     expect(desktopWrapper.find('[data-testid="panel-tls-save-btn"]').exists()).toBe(false);
     desktopWrapper.unmount();
+  });
+
+  it('selects Master managed cert and submits managedCertDomain', async () => {
+    requestMock.mockImplementation(async (url, opts) => {
+      if (url === '/api/system/tls' && (!opts || opts.method !== 'PUT')) {
+        return {
+          success: true,
+          tls: {
+            enabled: false,
+            active: false,
+            source: 'none',
+            managedByEnv: false,
+            disabledByEnv: false,
+            desktopMode: false,
+            listenAddr: '0.0.0.0:18080',
+            certFile: '',
+            keyFile: '',
+            restartRequired: false,
+          },
+          managedCerts: [
+            {
+              domain: 'panel.example.com',
+              daysLeft: 80,
+              certFile: '/data/certs/panel.example.com/fullchain.pem',
+              keyFile: '/data/certs/panel.example.com/privkey.pem',
+            },
+          ],
+        };
+      }
+      if (url === '/api/system/tls/test') {
+        return {
+          success: true,
+          certInfo: {
+            subject: 'panel.example.com',
+            issuer: 'ZeroSSL',
+            notBefore: '2026-01-01T00:00:00Z',
+            notAfter: '2026-04-01T00:00:00Z',
+            daysLeft: 80,
+            fingerprintSha256: 'AA:BB',
+          },
+        };
+      }
+      if (url === '/api/system/tls' && opts?.method === 'PUT') {
+        return {
+          success: true,
+          restartRequired: true,
+          tls: {
+            enabled: true,
+            active: false,
+            source: 'db',
+            managedByEnv: false,
+            disabledByEnv: false,
+            desktopMode: false,
+            listenAddr: '0.0.0.0:18080',
+            certFile: '/data/certs/panel.example.com/fullchain.pem',
+            keyFile: '/data/certs/panel.example.com/privkey.pem',
+            restartRequired: true,
+          },
+        };
+      }
+      return { success: true };
+    });
+
+    const wrapper = mountCard('zh-CN');
+    await flushPromises();
+
+    const selectComp = wrapper
+      .findAllComponents(Select)
+      .find((s) => s.find('[data-testid="panel-tls-managed-cert-select"]').exists());
+    await selectComp.vm.$emit('update:modelValue', 'panel.example.com');
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="panel-tls-cert-input"]').element.value).toBe(
+      '/data/certs/panel.example.com/fullchain.pem',
+    );
+
+    await wrapper.get('[data-testid="panel-tls-verify-btn"]').trigger('click');
+    await flushPromises();
+    const testCall = requestMock.mock.calls.find(([u]) => u === '/api/system/tls/test');
+    expect(JSON.parse(testCall[1].body).managedCertDomain).toBe('panel.example.com');
+
+    await wrapper.get('[data-testid="panel-tls-save-btn"]').trigger('click');
+    await flushPromises();
+    const saveCall = requestMock.mock.calls.find(([u, o]) => u === '/api/system/tls' && o?.method === 'PUT');
+    expect(JSON.parse(saveCall[1].body)).toEqual({
+      enabled: true,
+      certFile: '/data/certs/panel.example.com/fullchain.pem',
+      keyFile: '/data/certs/panel.example.com/privkey.pem',
+      managedCertDomain: 'panel.example.com',
+    });
+    wrapper.unmount();
   });
 });

@@ -118,4 +118,14 @@ describe('shouldReloadForChunkError', () => {
 
     expect(shouldReloadForChunkError()).toBe(false);
   });
+
+  it('returns false when sessionStorage.setItem silently fails without throwing', () => {
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+    });
+
+    expect(shouldReloadForChunkError()).toBe(false);
+  });
 });

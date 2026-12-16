@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
-import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { createPinia, getActivePinia, setActivePinia } from 'pinia';
-import { createI18n } from '@/i18n/index.js';
+import { nextTick } from 'vue';
+import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import DomainsCertsTab from '@/components/agents/DomainsCertsTab.vue';
 import AgentHubView from '@/views/AgentHubView.vue';
 import { useAgentStore } from '@/stores/useAgentStore.js';
 import { resetOverlayStack } from '@/components/ui/overlay-stack.js';
+import { mountWithPlugins } from '../helpers/mount.js';
+import { OVERLAY_STUBS } from '../helpers/stubs.js';
 
 const { mockRequest, mockPush, mockShowToast, mockConfirmAction } = vi.hoisted(() => ({
   mockRequest: vi.fn(),
@@ -60,7 +61,12 @@ class FakeWebSocket {
   close() {}
 }
 
-const PassThroughStub = { template: '<div><slot /></div>' };
+const mountDomainsTab = (workers = SAMPLE_WORKERS) =>
+  mountWithPlugins(DomainsCertsTab, {
+    pinia: false,
+    attachTo: document.body,
+    props: { workers },
+  }).wrapper;
 
 const InboundListTabStub = {
   props: ['inbounds', 'workers', 'filterWorkerId'],
@@ -358,13 +364,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
   });
 
   it('默认展示 TLS 证书列表并支持来源筛选、SAN 展示与上次续期报错回显，不再常驻表单', async () => {
-    const wrapper = mount(DomainsCertsTab, {
-      props: { workers: SAMPLE_WORKERS },
-      attachTo: document.body,
-      global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-      },
-    });
+    const wrapper = mountDomainsTab();
 
     await flushPromises();
     await nextTick();
@@ -391,13 +391,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
   });
 
   it('支持通过添加证书弹窗完成多域名 SAN DNS 验证、HTTP 验证与自定义 PEM 上传', async () => {
-    const wrapper = mount(DomainsCertsTab, {
-      props: { workers: SAMPLE_WORKERS },
-      attachTo: document.body,
-      global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-      },
-    });
+    const wrapper = mountDomainsTab();
 
     await flushPromises();
     await nextTick();
@@ -478,13 +472,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
   });
 
   it('支持证书分发弹窗、立即续期、确认删除与 DNS 解析列表弹窗交互', async () => {
-    const wrapper = mount(DomainsCertsTab, {
-      props: { workers: SAMPLE_WORKERS },
-      attachTo: document.body,
-      global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-      },
-    });
+    const wrapper = mountDomainsTab();
 
     await flushPromises();
     await nextTick();
@@ -547,13 +535,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
   });
 
   it('支持多 Cloudflare 凭据管理、弹窗内嵌管理并按凭据签发与切换 DNS 解析', async () => {
-    const wrapper = mount(DomainsCertsTab, {
-      props: { workers: SAMPLE_WORKERS },
-      attachTo: document.body,
-      global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-      },
-    });
+    const wrapper = mountDomainsTab();
 
     await flushPromises();
     await nextTick();
@@ -670,13 +652,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
   it('未配置 CF 凭据时可在当前页及签发弹窗内叠加添加 Cloudflare 凭据（无需跳转系统设置）', async () => {
     mockRequest.mockImplementation(createDefaultRouter({ hasCfToken: false, certs: [] }));
 
-    const wrapper = mount(DomainsCertsTab, {
-      props: { workers: [] },
-      attachTo: document.body,
-      global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-      },
-    });
+    const wrapper = mountDomainsTab([]);
 
     await flushPromises();
     await nextTick();
@@ -733,48 +709,32 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
   });
 
   it('AgentHubView 将域名与证书渲染为独立顶栏 Tab，支持懒加载、切页保活与从入站弹窗跳转至 certs 子 Tab', async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    const agentStore = useAgentStore();
-
-    const wrapper = mount(AgentHubView, {
+    const { wrapper } = mountWithPlugins(AgentHubView, {
       attachTo: document.body,
-      global: {
-        plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })],
-        stubs: {
-          TooltipProvider: PassThroughStub,
-          Tooltip: PassThroughStub,
-          TooltipTrigger: PassThroughStub,
-          TooltipContent: PassThroughStub,
-          DropdownMenu: PassThroughStub,
-          DropdownMenuTrigger: PassThroughStub,
-          DropdownMenuContent: PassThroughStub,
-          DropdownMenuItem: PassThroughStub,
-          Popover: PassThroughStub,
-          PopoverTrigger: PassThroughStub,
-          PopoverContent: PassThroughStub,
-          HostSidebar: true,
-          HostTelemetryBar: true,
-          HostOverviewCard: true,
-          InboundListTab: InboundListTabStub,
-          HostOverridesTab: true,
-          GlobalOutboundsTab: true,
-          RoutingProfilesTab: true,
-          InboundEditorModal: InboundEditorModalStub,
-          InboundTemplateModal: true,
-          HostOverrideModal: true,
-          GlobalOutboundModal: true,
-          RoutingProfileEditorModal: true,
-          BalancerEditorModal: true,
-          CoreManagerModal: true,
-          OnboardHostModal: true,
-          WorkerLogsModal: true,
-          MasterOpsModals: true,
-          NetDiagModal: true,
-          QRCodeModal: true,
-        },
+      stubs: {
+        ...OVERLAY_STUBS,
+        HostSidebar: true,
+        HostTelemetryBar: true,
+        HostOverviewCard: true,
+        InboundListTab: InboundListTabStub,
+        HostOverridesTab: true,
+        GlobalOutboundsTab: true,
+        RoutingProfilesTab: true,
+        InboundEditorModal: InboundEditorModalStub,
+        InboundTemplateModal: true,
+        HostOverrideModal: true,
+        GlobalOutboundModal: true,
+        RoutingProfileEditorModal: true,
+        BalancerEditorModal: true,
+        CoreManagerModal: true,
+        OnboardHostModal: true,
+        WorkerLogsModal: true,
+        MasterOpsModals: true,
+        NetDiagModal: true,
+        QRCodeModal: true,
       },
     });
+    const agentStore = useAgentStore();
 
     await flushPromises();
     await nextTick();
@@ -831,13 +791,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     ];
     mockRequest.mockImplementation(createDefaultRouter({ dnsRecords: sampleDnsRecords }));
 
-    const wrapper = mount(DomainsCertsTab, {
-      props: { workers: SAMPLE_WORKERS },
-      attachTo: document.body,
-      global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-      },
-    });
+    const wrapper = mountDomainsTab();
 
     await flushPromises();
     await nextTick();
@@ -962,13 +916,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     ];
     mockRequest.mockImplementation(createDefaultRouter({ dnsRecords: sampleDnsRecords }));
 
-    const wrapper = mount(DomainsCertsTab, {
-      props: { workers: SAMPLE_WORKERS },
-      attachTo: document.body,
-      global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-      },
-    });
+    const wrapper = mountDomainsTab();
 
     await flushPromises();
     await nextTick();
@@ -1098,13 +1046,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     ];
     mockRequest.mockImplementation(createDefaultRouter({ dnsRecords: sampleDnsRecords }));
 
-    const wrapper = mount(DomainsCertsTab, {
-      props: { workers: SAMPLE_WORKERS },
-      attachTo: document.body,
-      global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-      },
-    });
+    const wrapper = mountDomainsTab();
 
     await flushPromises();
     await nextTick();
@@ -1215,13 +1157,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
   });
 
   it('支持证书密钥类型选择（ECDSA P-384 / RSA 2048）、列表算法徽标展示与节点续期透传', async () => {
-    const wrapper = mount(DomainsCertsTab, {
-      props: { workers: SAMPLE_WORKERS },
-      attachTo: document.body,
-      global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-      },
-    });
+    const wrapper = mountDomainsTab();
 
     await flushPromises();
     await nextTick();
@@ -1356,13 +1292,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
       }),
     );
 
-    const wrapper = mount(DomainsCertsTab, {
-      props: { workers: [] },
-      attachTo: document.body,
-      global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-      },
-    });
+    const wrapper = mountDomainsTab([]);
 
     await flushPromises();
     await nextTick();

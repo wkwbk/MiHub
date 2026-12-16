@@ -135,14 +135,7 @@ export default defineConfig({
               priority: 25,
             },
 
-            // 6. 懒加载协议解析器与 IR 转换模块（按需进入手动节点/订阅页再加载）
-            {
-              name: 'core-parsers',
-              test: /[\\/]src[\\/]core[\\/](protocols|ir)[\\/]/,
-              priority: 20,
-            },
-
-            // 7. 核心应用共享模块（排除懒加载路由/弹窗专用的重型工具与领域模块）
+            // 6. 核心应用共享模块（排除懒加载路由/弹窗专用的重型工具与领域模块）
             {
               name: 'app-core',
               test(id) {
@@ -159,10 +152,7 @@ export default defineConfig({
                 }
                 if (
                   normalized.includes('/src/core/') &&
-                  !normalized.includes('/src/core/protocols/') &&
-                  !normalized.includes('/src/core/ir/') &&
                   !normalized.includes('/src/core/node/') &&
-                  !normalized.includes('/src/core/domain/default-public-') &&
                   !normalized.includes('/src/core/domain/public-release') &&
                   !normalized.includes('/src/core/domain/visual-rules-catalog')
                 ) {
