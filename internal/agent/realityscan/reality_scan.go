@@ -627,13 +627,7 @@ func ParseRealityCandidateInputs(inputs []string) []string {
 	return out
 }
 
-// ScanRealityCandidates concurrently probes candidate domains/IPs/CIDRs, excludes Cloudflare and Cloudflare-hosted targets, and sorts feasible & fastest targets first.
-func ScanRealityCandidates(ctx context.Context, inputs []string, allowPrivate bool) []protocol.RealityScanResult {
-	results, _ := ScanRealityCandidatesWithStats(ctx, inputs, allowPrivate)
-	return results
-}
-
-// ScanRealityCandidatesWithStats behaves like ScanRealityCandidates and also returns how many Cloudflare/Cloudflare-hosted targets were excluded.
+// ScanRealityCandidatesWithStats concurrently probes candidate domains/IPs/CIDRs, excludes Cloudflare and Cloudflare-hosted targets, and sorts feasible & fastest targets first.
 func ScanRealityCandidatesWithStats(ctx context.Context, inputs []string, allowPrivate bool) ([]protocol.RealityScanResult, int) {
 	targets := ParseRealityCandidateInputs(inputs)
 	rawResults := make([]protocol.RealityScanResult, len(targets))

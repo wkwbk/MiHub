@@ -76,7 +76,6 @@ import DashboardView from '@/views/DashboardView.vue';
 
 describe('defineAsyncPanel & async workspace tab loading states', () => {
   let pinia;
-  const mountedWrappers = [];
 
   beforeEach(() => {
     sessionStorage.clear();
@@ -86,9 +85,6 @@ describe('defineAsyncPanel & async workspace tab loading states', () => {
   });
 
   afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
     sessionStorage.clear();
     localStorage.clear();
   });
@@ -107,7 +103,6 @@ describe('defineAsyncPanel & async workspace tab loading states', () => {
         stubs,
       },
     });
-    mountedWrappers.push(wrapper);
     return wrapper;
   }
 

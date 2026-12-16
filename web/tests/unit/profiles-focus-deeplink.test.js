@@ -45,10 +45,6 @@ vi.mock('@/components/modals/TagManagementModal.vue', () => ({
 }));
 
 const scrollSpy = vi.fn();
-const mountedWrappers = [];
-afterEach(() => {
-  mountedWrappers.splice(0).forEach((wrapper) => wrapper.unmount());
-});
 
 function mountView() {
   const wrapper = mount(MySubscriptionsView, {
@@ -65,7 +61,6 @@ function mountView() {
       },
     },
   });
-  mountedWrappers.push(wrapper);
   return wrapper;
 }
 

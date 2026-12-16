@@ -80,7 +80,6 @@ const props = withDefaults(
     trimLinesForNames?: boolean;
     skipEmptyLinesCopy?: boolean;
     showCopyFailedToast?: boolean;
-    isApplying?: boolean;
     triggerClass?: string;
     testIds: BatchRenameTestIds;
     getLineNames: (scope: ResourceScope) => string[];
@@ -103,7 +102,6 @@ const props = withDefaults(
     trimLinesForNames: false,
     skipEmptyLinesCopy: false,
     showCopyFailedToast: false,
-    isApplying: false,
     triggerClass: '',
   },
 );
@@ -257,7 +255,7 @@ const errorMessage = computed(() => {
   return '';
 });
 
-const canApply = computed(() => !props.isApplying && !plan.value.error && plan.value.changedCount > 0);
+const canApply = computed(() => !plan.value.error && plan.value.changedCount > 0);
 
 const linesTextareaAttrs = computed(() => {
   const attr = props.testIds.linesTextareaAttr || 'data-testid';

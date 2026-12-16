@@ -14,14 +14,12 @@ const props = withDefaults(
   defineProps<{
     title: string;
     description?: string;
-    tone?: string;
     modelValue: string;
     tabs: TabbedSettingCardTab[];
     tabsTestId?: string;
   }>(),
   {
     description: '',
-    tone: 'indigo',
     tabsTestId: undefined,
   },
 );
@@ -43,7 +41,7 @@ const gridColsClass = computed(() => {
 </script>
 
 <template>
-  <SettingCard :description="description" :title="title" :tone="tone">
+  <SettingCard :description="description" :title="title">
     <template v-if="$slots.icon" #icon>
       <slot name="icon" />
     </template>

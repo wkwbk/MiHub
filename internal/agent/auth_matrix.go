@@ -211,31 +211,6 @@ func (s *MasterServer) inboundReferencingProfilesLocked(wk *protocol.WorkerInfo,
 	return out
 }
 
-// InboundReferencingProfiles returns the list of active Profile IDs whose selfHostedSource (directly or via subProfiles)
-// matches the given inboundID under InboundMatchAuth. Useful for UI reverse-reference inspection.
-func (s *MasterServer) InboundReferencingProfiles(inboundID string) []string {
-	inboundID = strings.TrimSpace(inboundID)
-	if inboundID == "" {
-		return nil
-	}
-	nowMs := time.Now().UnixMilli()
-	s.mu.RLock()
-	ib := s.state.Inbounds[inboundID]
-	if ib == nil {
-		s.mu.RUnlock()
-		return nil
-	}
-	wk := s.state.Workers[ib.WorkerID]
-	refs := s.inboundReferencingProfilesLocked(wk, ib, nowMs)
-	s.mu.RUnlock()
-	out := make([]string, 0, len(refs))
-	for _, ref := range refs {
-		out = append(out, ref.ID)
-	}
-	slices.Sort(out)
-	return out
-}
-
 // buildMemberKeyIndexLocked maps immutable TelemetryKey (primary) and non-conflicting legacy Email -> *UserSpec.
 func (s *MasterServer) buildMemberKeyIndexLocked() map[string]*protocol.UserSpec {
 	idx := make(map[string]*protocol.UserSpec, len(s.state.Users)*2)

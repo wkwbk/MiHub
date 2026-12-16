@@ -742,6 +742,25 @@ func (s *MasterServer) handleWorkerSubroutes(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+func (s *MasterServer) probeRuntimeBins() (coreBin, xrayBin, dataDir string) {
+	s.mu.RLock()
+	coreBin = s.probeCoreBin
+	dataDir = s.dataDir
+	s.mu.RUnlock()
+	xrayBin = s.getProbeXrayBin()
+	return coreBin, xrayBin, dataDir
+}
+
+func primaryProbeCoreEngine(cores map[string]probe.CoreInfo) string {
+	if c, ok := cores[probe.EngineSingBox]; ok && c.Engine != "" {
+		return c.Engine
+	}
+	if c, ok := cores[probe.EngineXray]; ok {
+		return c.Engine
+	}
+	return ""
+}
+
 func (s *MasterServer) detectProbeCoresCached() map[string]probe.CoreInfo {
 	now := time.Now()
 	s.probeCoresMu.Lock()
@@ -752,14 +771,7 @@ func (s *MasterServer) detectProbeCoresCached() map[string]probe.CoreInfo {
 	}
 	s.probeCoresMu.Unlock()
 
-	s.mu.RLock()
-	coreBin := s.probeCoreBin
-	s.mu.RUnlock()
-	xrayBin := s.getProbeXrayBin()
-	s.mu.RLock()
-	dataDir := s.dataDir
-	s.mu.RUnlock()
-
+	coreBin, xrayBin, dataDir := s.probeRuntimeBins()
 	detected := probe.DetectAllCores(probe.DetectOptions{
 		ExplicitBin:     coreBin,
 		ExplicitXrayBin: xrayBin,

@@ -51,16 +51,12 @@ const expectNoChineseOrKeys = (text) => {
 };
 
 describe('NodePreviewModal English translations', () => {
-  const mountedWrappers = [];
 
   beforeEach(() => {
     toastMock.mockClear();
   });
 
   afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
     document.body.innerHTML = '';
   });
 
@@ -85,7 +81,6 @@ describe('NodePreviewModal English translations', () => {
         },
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     const body = new DOMWrapper(document.body);
@@ -133,7 +128,6 @@ describe('NodePreviewModal English translations', () => {
         },
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     const body = new DOMWrapper(document.body);

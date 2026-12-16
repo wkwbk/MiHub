@@ -122,7 +122,6 @@ const validateAndBuildItem = (
     :title="t('publicCores.managerTitle')"
     :validate-and-build-item="validateAndBuildItem"
     fallback-emoji="⚙️"
-    tone="emerald"
   >
     <template #icon>
       <Cpu class="h-4 w-4" />

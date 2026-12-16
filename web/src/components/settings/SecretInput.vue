@@ -18,7 +18,6 @@ const props = withDefaults(
     statusTestId?: string;
     clearable?: boolean;
     clearing?: boolean;
-    clearDisabled?: boolean;
     clearTestId?: string;
     inputTestId?: string;
     autocomplete?: string;
@@ -35,7 +34,6 @@ const props = withDefaults(
     statusTestId: undefined,
     clearable: false,
     clearing: false,
-    clearDisabled: false,
     clearTestId: undefined,
     inputTestId: undefined,
     autocomplete: 'off',
@@ -90,7 +88,6 @@ const resolvedStatusText = computed(() => {
               : 'border-line bg-transparent text-fg-muted hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger'
           "
           :data-testid="clearTestId"
-          :disabled="clearDisabled"
           class="inline-flex h-5 shrink-0 items-center rounded-md border px-2 text-[11px] font-medium leading-none transition-colors disabled:opacity-50"
           type="button"
           @click="$emit('toggle-clear')"

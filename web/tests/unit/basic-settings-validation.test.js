@@ -10,7 +10,6 @@ vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast }),
 }));
 
-const mountedWrappers = [];
 
 const mountBasicSettings = (settings, mountOptions = {}) => {
   const wrapper = mount(BasicSettings, {
@@ -36,20 +35,12 @@ const mountBasicSettings = (settings, mountOptions = {}) => {
       },
     },
   });
-  mountedWrappers.push(wrapper);
   return wrapper;
 };
 
 describe('BasicSettings validation feedback', () => {
   beforeEach(() => {
     showToast.mockReset();
-  });
-
-  afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
-    document.body.innerHTML = '';
   });
 
   it('keeps reserved paths in the field and shows inline error state while allowing /sub and /panel', async () => {

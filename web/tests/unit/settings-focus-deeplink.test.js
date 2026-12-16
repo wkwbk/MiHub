@@ -29,7 +29,6 @@ vi.mock('@/composables/useSettingsLogic.js', () => ({
     handleSave: vi.fn(),
     handleReset: vi.fn(),
     exportBackup: vi.fn(),
-    importBackup: vi.fn(),
   }),
 }));
 

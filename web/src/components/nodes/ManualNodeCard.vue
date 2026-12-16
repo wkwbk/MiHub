@@ -52,7 +52,6 @@ const emit = defineEmits<{
   'filter-country': [countryCode: string];
   'filter-network': [networkType: string];
   ping: [];
-  'open-agent': [];
 }>();
 const { t } = useI18n();
 const { showToast } = useToastStore();

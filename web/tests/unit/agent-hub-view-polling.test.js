@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -89,7 +88,7 @@ const TabsTriggerStub = {
 };
 
 const HostSidebarStub = {
-  props: ['workers', 'selectedWorkerId', 'hideIp', 'loading', 'commandBusyWorker'],
+  props: ['workers', 'hideIp', 'loading', 'commandBusyWorker'],
   emits: ['select', 'onboard', 'toggle-hide-ip', 'update:ordered-ids', 'restart', 'reconnect'],
   template: '<div data-testid="host-sidebar-stub" />',
 };

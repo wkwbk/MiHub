@@ -52,7 +52,6 @@ const emit = defineEmits<{
   'input-url': [event: Event];
   'reload-conflict': [];
   'force-save-conflict': [];
-  'open-agent': [];
 }>();
 
 const editingNodeTargetProfileIds = computed<string[]>({

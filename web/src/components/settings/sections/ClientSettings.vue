@@ -124,7 +124,6 @@ const getPlatformClass = (platform: string): string => {
     :title="t('settings.clientManagerTitle')"
     :validate-and-build-item="validateAndBuildItem"
     fallback-emoji="💻"
-    tone="blue"
   >
     <template #icon>
       <Monitor class="h-4 w-4" />

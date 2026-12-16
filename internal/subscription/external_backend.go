@@ -265,8 +265,6 @@ func ResolveEffectiveTransformPlan(profile, settingsMain map[string]any, searchP
 				mergedCVRMap[k] = v
 			}
 		}
-	} else if profilePreset != "" {
-		delete(mergedCVRMap, "selectedRules")
 	}
 	var cvr CustomVisualRulesConfig
 	if len(mergedCVRMap) > 0 {

@@ -29,7 +29,6 @@ const props = withDefaults(
     initialScope?: NodeExportScope;
     hasActiveFilters?: boolean;
     nodeInspectMap?: NodeInspectMap;
-    isApplying?: boolean;
   }>(),
   {
     show: false,
@@ -39,7 +38,6 @@ const props = withDefaults(
     initialScope: 'all',
     hasActiveFilters: false,
     nodeInspectMap: () => ({}),
-    isApplying: false,
   },
 );
 
@@ -124,7 +122,6 @@ function handleConfirm(plan: unknown): void {
     :get-line-names="getLineNames"
     :has-active-filters="hasActiveFilters"
     :initial-scope="initialScope"
-    :is-applying="isApplying"
     :line-count-mismatch-text="(m) => t('batchRename.lineCountMismatch', m)"
     :lines-hint="t('batchRename.linesHint')"
     :more-items-text="(count) => t('manualNodes.moreNodes', { count })"

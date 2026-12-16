@@ -81,7 +81,6 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
   it('sorts offline and high-load hosts first by default, uses official Select dropdown, and emits ordered IDs', async () => {
     wrapper = mountSidebar({
       workers: sampleWorkers,
-      selectedWorkerId: 'w-us-ok',
       hideIp: false,
     });
     await flushPromises();
@@ -119,7 +118,6 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
     wrapper = mountSidebar({
       workers: sampleWorkers,
       tags: ['中转', '落地', '美西'],
-      selectedWorkerId: 'w-us-ok',
       hideIp: false,
     });
     await flushPromises();
@@ -172,7 +170,6 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
     wrapper = mountSidebar({
       workers: sampleWorkers.map((wk) => ({ ...wk, tags: [] })),
       tags: [],
-      selectedWorkerId: 'w-us-ok',
       hideIp: false,
     });
 
@@ -195,7 +192,6 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
           configVersion: 1,
         },
       ],
-      selectedWorkerId: 'w-us-ok',
       hideIp: false,
     });
     await flushPromises();
@@ -236,7 +232,6 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
           },
         },
       ],
-      selectedWorkerId: 'w-fmt',
       hideIp: false,
     });
     await flushPromises();
@@ -255,7 +250,6 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
   it('blurs public IP with CSS instead of replacing it with asterisks when hideIp is enabled', () => {
     wrapper = mountSidebar({
       workers: sampleWorkers,
-      selectedWorkerId: 'w-us-ok',
       hideIp: true,
     });
 
@@ -267,7 +261,6 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
   it('switches between 2-column card grid and wide row list view', async () => {
     wrapper = mountSidebar({
       workers: sampleWorkers,
-      selectedWorkerId: 'w-us-ok',
       hideIp: false,
     });
     await flushPromises();
@@ -287,7 +280,6 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
   it('uses uniform space-y-4 / gap-4 spacing across toolbar and host cards on all viewports', async () => {
     wrapper = mountSidebar({
       workers: sampleWorkers,
-      selectedWorkerId: 'w-us-ok',
       hideIp: false,
     });
     await flushPromises();
@@ -352,7 +344,6 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
 
     wrapper = mountSidebar({
       workers,
-      selectedWorkerId: 'w-online',
       hideIp: false,
     });
     await flushPromises();

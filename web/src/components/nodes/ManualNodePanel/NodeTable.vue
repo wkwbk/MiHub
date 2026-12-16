@@ -39,7 +39,6 @@ const props = withDefaults(
     nodeInspectMap?: NodeInspectMap;
     attrFilters?: { protocol?: string; country?: string; network?: string };
     useLocalPagination?: boolean;
-    compactGrid?: boolean;
   }>(),
   {
     manualNodes: () => [],
@@ -59,7 +58,6 @@ const props = withDefaults(
     nodeInspectMap: () => ({}),
     attrFilters: () => ({ protocol: '', country: '', network: '' }),
     useLocalPagination: false,
-    compactGrid: false,
   },
 );
 
@@ -81,7 +79,6 @@ const emit = defineEmits<{
   add: [];
   'clear-search': [];
   'toggle-sort': [];
-  'open-agent': [];
 }>();
 
 const draggableModel = computed({
@@ -157,13 +154,8 @@ const handleDragEnd = (evt: DragEndEvent) => {
       />
       <draggable
         v-model="draggableModel"
-        :class="
-          compactGrid
-            ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-2'
-            : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-3'
-        "
         animation="300"
-        class="grid auto-rows-fr gap-4"
+        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-3 auto-rows-fr gap-4"
         ghost-class="opacity-50"
         item-key="id"
         tag="div"
@@ -192,12 +184,7 @@ const handleDragEnd = (evt: DragEndEvent) => {
 
     <div
       v-else
-      :class="
-        compactGrid
-          ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-2'
-          : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-3'
-      "
-      class="grid auto-rows-fr gap-4"
+      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-3 auto-rows-fr gap-4"
     >
       <div
         v-for="(node, index) in paginatedNodes"
@@ -215,7 +202,6 @@ const handleDragEnd = (evt: DragEndEvent) => {
           @delete="emit('delete', node.id)"
           @detail="emit('detail', node)"
           @edit="emit('edit', node.id)"
-          @open-agent="emit('open-agent')"
           @ping="emit('ping', node.id)"
           @toggle-select="emit('toggle-select', node.id)"
           @filter-tag="emit('toggle-tag-filter', $event)"

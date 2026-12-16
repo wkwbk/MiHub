@@ -6,18 +6,10 @@ import {
   restoreLocalBackup,
 } from '@/lib/api.js';
 import { t } from '@/i18n/index.js';
-import { confirmAction } from '@/composables/useConfirm.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
-import { downloadBlobFile, downloadJsonFile, pickAndReadJsonFile } from '@/utils/import-file.js';
+import { downloadBlobFile, downloadJsonFile } from '@/utils/import-file.js';
 
 export type BackupScope = 'full' | 'dataOnly' | 'dataAndSettings';
-
-interface BackupFilePayload {
-  scope?: string;
-  encrypted?: boolean;
-
-  [key: string]: unknown;
-}
 
 /**
  * 备份和恢复逻辑 composable
@@ -87,33 +79,8 @@ export function useBackupLogic() {
     }
   };
 
-  /**
-   * 快速导入明文备份（用于兼容外部直接调用）。
-   */
-  const importBackup = async (): Promise<void> => {
-    try {
-      const picked = await pickAndReadJsonFile<BackupFilePayload>('application/json');
-      if (!picked) return;
-
-      const data = picked.data;
-      const scope = data?.scope || 'full';
-      const scopeLabel = scope === 'dataOnly' ? t('backup.scopeDataOnly') : t('backup.scopeDataAndSettings');
-      const message = t('backup.restoreConfirm', { scope: scopeLabel });
-      const confirmed = await confirmAction({ message, variant: 'danger' });
-      if (!confirmed) return;
-
-      await restoreBackupPayload(data, { scope });
-    } catch (err: unknown) {
-      showToast(
-        t('backup.importFailedWithMessage', { message: extractErrorMessage(err, t('backup.restoreFailed')) }),
-        'error',
-      );
-    }
-  };
-
   return {
     exportBackup,
-    importBackup,
     restoreBackupPayload,
     downloadSqliteBackup,
   };

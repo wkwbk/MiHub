@@ -25,7 +25,6 @@ const props = withDefaults(
     agentProbeMode?: AgentProbeMode;
     agentProbeSettings?: Partial<AgentProbeSettings>;
     availableProbeCores?: string[] | null;
-    isLoadingProbeCores?: boolean;
     manualNodes?: ManualNodeItem[];
     filteredNodes?: ManualNodeItem[];
     selectedNodeIds?: Set<string>;
@@ -38,7 +37,6 @@ const props = withDefaults(
     agentProbeMode: 'geo',
     agentProbeSettings: () => ({ ...DEFAULT_AGENT_PROBE_SETTINGS }),
     availableProbeCores: null,
-    isLoadingProbeCores: false,
     manualNodes: () => [],
     filteredNodes: () => [],
     selectedNodeIds: () => new Set<string>(),

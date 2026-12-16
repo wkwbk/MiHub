@@ -299,11 +299,12 @@ class ErrorHandler {
     if (/storage|保存失败|save failed/i.test(message)) {
       return t('errors.saveFailed');
     }
-    if (context?.includes('subscription')) {
-      return t('errors.subscriptionFailed');
-    }
-    if (context?.includes('batch')) {
+    const ctxLower = context?.toLowerCase();
+    if (ctxLower?.includes('batch')) {
       return t('errors.batchFailed');
+    }
+    if (ctxLower?.includes('subscription')) {
+      return t('errors.subscriptionFailed');
     }
 
     return t('errors.generic');
@@ -341,21 +342,6 @@ class ErrorHandler {
       // 监控服务失败，避免无限递归
       console.warn('[Error Monitoring Failed]', e);
     }
-  }
-
-  /**
-   * 获取错误统计信息
-   */
-  getErrorStats(): {
-    totalErrors: number;
-    uniqueErrors: number;
-    recentErrors: StoredErrorInfo[];
-  } {
-    return {
-      totalErrors: Array.from(this.errorCounts.values()).reduce((sum, count) => sum + count, 0),
-      uniqueErrors: this.errorCounts.size,
-      recentErrors: Array.from(this.lastErrors.values()),
-    };
   }
 
   /**

@@ -165,7 +165,6 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     wrapper = mount(HostSidebar, {
       props: {
         workers: [onlineDialWorker, offlineWorker],
-        selectedWorkerId: '',
         hideIp: false,
       },
       global: {

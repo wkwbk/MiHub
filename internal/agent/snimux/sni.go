@@ -40,45 +40,6 @@ func extractClientHelloSNIBuf(r io.Reader, scratch []byte) (sni string, peeked [
 	return parsedSNI, scratch[:total], parseErr
 }
 
-// ExtractClientHelloSNI reads the initial TLS ClientHello record from r, returning the lowercased
-// Server Name Indication (SNI) if present, along with ALL peeked bytes so the caller can replay
-// the untouched handshake stream to either the matched target or the fallback upstream.
-func ExtractClientHelloSNI(r io.Reader) (sni string, peeked []byte, err error) {
-	var hdr [5]byte
-	n, err := io.ReadFull(r, hdr[:])
-	if err != nil {
-		if n == 0 {
-			return "", nil, err
-		}
-		out := make([]byte, n)
-		copy(out, hdr[:n])
-		return "", out, err
-	}
-
-	// Record type 0x16 = Handshake
-	if hdr[0] != 0x16 {
-		out := make([]byte, 5)
-		copy(out, hdr[:])
-		return "", out, fmt.Errorf("not a TLS handshake record (type=0x%02x)", hdr[0])
-	}
-	recLen := int(binary.BigEndian.Uint16(hdr[3:5]))
-	if recLen <= 0 || recLen > maxTLSRecordLen {
-		out := make([]byte, 5)
-		copy(out, hdr[:])
-		return "", out, fmt.Errorf("invalid TLS record length %d", recLen)
-	}
-
-	buf := make([]byte, 5+recLen)
-	copy(buf[:5], hdr[:])
-	bn, err := io.ReadFull(r, buf[5:])
-	if err != nil {
-		return "", buf[:5+bn], err
-	}
-
-	parsedSNI, parseErr := parseClientHelloSNI(buf[5:])
-	return parsedSNI, buf, parseErr
-}
-
 func parseClientHelloSNI(b []byte) (string, error) {
 	// Handshake header: 1 byte msg_type (0x01 = ClientHello) + 3 bytes length
 	if len(b) < 4 {

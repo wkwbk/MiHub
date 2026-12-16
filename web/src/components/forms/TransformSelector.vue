@@ -65,7 +65,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:modelValue': [value: string];
-  'select-asset': [asset: TransformAsset | null];
 }>();
 const dataStore = useDataStore();
 const { ruleTemplates } = storeToRefs(dataStore) as { ruleTemplates: Ref<RuleTemplateRecord[]> };
@@ -146,7 +145,6 @@ watch(
     if (props.excludeBuiltinAssets && String(newVal || '').startsWith('builtin:')) {
       selectedUrl.value = '';
       isCustom.value = false;
-      emit('select-asset', null);
       return;
     }
 
@@ -156,7 +154,6 @@ watch(
     if (found) {
       selectedUrl.value = newVal;
       isCustom.value = false;
-      emit('select-asset', found);
     } else if (
       !props.excludeBuiltinAssets &&
       String(newVal || '')
@@ -165,15 +162,12 @@ watch(
     ) {
       selectedUrl.value = '';
       isCustom.value = false;
-      emit('select-asset', null);
     } else if (newVal && String(newVal).trim() !== '') {
       selectedUrl.value = 'custom';
       isCustom.value = true;
-      emit('select-asset', null);
     } else {
       selectedUrl.value = '';
       isCustom.value = false;
-      emit('select-asset', null);
     }
   },
   { immediate: true },
@@ -186,21 +180,18 @@ watch(customTemplateAssets, () => {
   if (found) {
     selectedUrl.value = current;
     isCustom.value = false;
-    emit('select-asset', found);
   }
 });
 
 const handleSelectChange = (val: string) => {
   if (val === 'custom') {
     isCustom.value = true;
-    emit('select-asset', null);
     emit('update:modelValue', '');
     return;
   }
 
   isCustom.value = false;
   selectedUrl.value = val;
-  emit('select-asset', assets.value.find((item) => item.url === val) || null);
   emit('update:modelValue', val);
 };
 
@@ -244,7 +235,6 @@ const handleCustomInput = (e: Event) => {
 const switchToSelect = () => {
   isCustom.value = false;
   selectedUrl.value = '';
-  emit('select-asset', null);
   emit('update:modelValue', '');
 };
 

@@ -16,7 +16,6 @@ vi.mock('@/lib/api.js', () => ({
   setupTelegramPushBot: (...args) => mockSetupTelegramPushBot(...args),
 }));
 
-const mountedWrappers = [];
 
 function mountCard(Component, settings) {
   const pinia = createPinia();
@@ -33,7 +32,6 @@ function mountCard(Component, settings) {
       },
     },
   });
-  mountedWrappers.push(wrapper);
   return wrapper;
 }
 
@@ -41,12 +39,6 @@ describe('Unified NotificationChannelsCard & TelegramBotCard', () => {
   beforeEach(() => {
     mockTestNotificationChannel.mockReset();
     mockSetupTelegramPushBot.mockReset();
-  });
-
-  afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
   });
 
   it('toggles channels, clears/undoes secrets, tests TG & Webhook, and switches panel/agent tabs', async () => {

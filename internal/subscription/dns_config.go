@@ -189,7 +189,7 @@ func ResolveDnsPolicy(raw string, modeOverride string) (mode string, domestic, f
 }
 
 // ResolveSafeDnsConfig constructs the ordered Clash DNS OrderedMap.
-func ResolveSafeDnsConfig(rawOverride, mode, proxyGroup string, subPolicies []SubscriptionDnsPolicyEntry) *OrderedMap {
+func ResolveSafeDnsConfig(rawOverride, mode, proxyGroup string) *OrderedMap {
 	if proxyGroup == "" {
 		proxyGroup = DNSProxyGroup
 	}
@@ -253,13 +253,6 @@ func ResolveSafeDnsConfig(rawOverride, mode, proxyGroup string, subPolicies []Su
 		OrderedKV{"geosite:private", append([]string(nil), domestic...)},
 		OrderedKV{"geosite:cn", append([]string(nil), domestic...)},
 	)
-	for _, sp := range subPolicies {
-		if len(sp.DomainFilters) > 0 && len(sp.Servers) > 0 {
-			for _, dom := range sp.DomainFilters {
-				nsPolicy.Set(dom, sp.Servers)
-			}
-		}
-	}
 	nsPolicy.Set("geosite:geolocation-!cn", append([]string(nil), foreignProxied...))
 
 	dns := NewOrderedMap(

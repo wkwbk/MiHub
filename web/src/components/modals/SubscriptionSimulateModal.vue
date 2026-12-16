@@ -17,7 +17,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 const props = defineProps<{
   show: boolean;
   profile: ProfileConfig | null;
-  shareId?: string;
 }>();
 
 const emit = defineEmits<{
@@ -120,7 +119,6 @@ async function runSimulation(): Promise<void> {
   try {
     const res = await simulateSubscription({
       ...(props.profile?.id ? { profileId: props.profile.id } : {}),
-      ...(props.shareId ? { shareId: props.shareId } : {}),
       ...(selectedMemberId.value ? { memberId: selectedMemberId.value } : {}),
       userAgent: customUa.value.trim(),
       ...(explicitTarget.value ? { target: explicitTarget.value } : {}),

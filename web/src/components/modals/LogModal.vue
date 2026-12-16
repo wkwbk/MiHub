@@ -55,15 +55,11 @@ const props = withDefaults(
     show?: boolean;
     filterProfileId?: string;
     filterProfileName?: string;
-    filterShareId?: string;
-    filterShareRemark?: string;
   }>(),
   {
     show: false,
     filterProfileId: '',
     filterProfileName: '',
-    filterShareId: '',
-    filterShareRemark: '',
   },
 );
 
@@ -161,10 +157,6 @@ const filteredLogs = computed(() => {
     result = result.filter((log) => log.shareId === shareKey);
   }
 
-  if (props.filterShareRemark) {
-    const kw = props.filterShareRemark.toLowerCase();
-    result = result.filter((log) => (log.shareRemark || '').toLowerCase().includes(kw));
-  }
   if (selectedStatusFilter.value === 'allowed') {
     result = result.filter((log) => (log.status || 'success').toLowerCase() !== 'blocked');
   } else if (selectedStatusFilter.value === 'blocked') {
@@ -270,7 +262,7 @@ watch(
   (newVal) => {
     if (newVal) {
       currentPage.value = 1;
-      selectedShareFilter.value = props.filterShareId || '';
+      selectedShareFilter.value = '';
       selectedStatusFilter.value = '';
     }
   },

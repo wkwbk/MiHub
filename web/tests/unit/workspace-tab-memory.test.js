@@ -224,7 +224,6 @@ vi.mock('@/views/MembersView.vue', () => ({
 
 describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', () => {
   let pinia;
-  const mountedWrappers = [];
 
   beforeEach(() => {
     sessionStorage.clear();
@@ -239,9 +238,6 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
   });
 
   afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
     sessionStorage.clear();
     localStorage.clear();
   });
@@ -268,7 +264,6 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
         },
       },
     });
-    mountedWrappers.push(wrapper);
     return wrapper;
   }
 

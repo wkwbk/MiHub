@@ -250,7 +250,7 @@ func GenerateBuiltinClashConfig(nodeList string, opts BuiltinGeneratorOptions) s
 
 	proxyGroups = filterUnusedDNSProxyGroup(proxyGroups, opts)
 
-	dnsConfig := ResolveSafeDnsConfig(opts.CustomDnsOverride, opts.DnsMode, DNSProxyGroup, opts.SubscriptionDnsPolicies)
+	dnsConfig := ResolveSafeDnsConfig(opts.CustomDnsOverride, opts.DnsMode, DNSProxyGroup)
 	geoxOM := NewOrderedMap()
 	for _, kv := range GeoxUrls {
 		geoxOM.Set(kv[0], kv[1])

@@ -1135,7 +1135,6 @@ onUnmounted(() => {
           :command-busy-worker="commandBusyWorker"
           :hide-ip="hidePublicIp"
           :loading="!initialLoaded"
-          :selected-worker-id="selectedWorker?.id || ''"
           :tags="workerTags"
           :workers="workers"
           @delete="openDeleteWorkerModal"

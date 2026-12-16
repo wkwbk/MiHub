@@ -356,7 +356,7 @@ func RenderClashFromTemplateModel(model *UnifiedTemplateModel, opts BuiltinGener
 		extraTop = append(extraTop, OrderedKV{"listeners", listeners})
 	}
 
-	dnsCfg := ResolveSafeDnsConfig(model.Settings.CustomDnsOverride, model.Settings.DnsMode, DNSProxyGroup, opts.SubscriptionDnsPolicies)
+	dnsCfg := ResolveSafeDnsConfig(model.Settings.CustomDnsOverride, model.Settings.DnsMode, DNSProxyGroup)
 	cfg := CreateBaseClashConfig(dnsCfg, publicProxies, proxyGroups, ruleProviders, rules, model.Settings.ManagedConfigUrl, extraTop...)
 	y, _ := MarshalYAML(cfg, YAMLMarshalOpts{})
 	return y
@@ -452,7 +452,7 @@ func RenderClashYamlProfileTemplate(templateText, nodeList string, opts BuiltinG
 			}
 		}
 	}
-	safeDNS := ResolveSafeDnsConfig(rawDNS, opts.DnsMode, DNSProxyGroup, opts.SubscriptionDnsPolicies)
+	safeDNS := ResolveSafeDnsConfig(rawDNS, opts.DnsMode, DNSProxyGroup)
 
 	om := projectMapByKeyOrder(parsed, nil)
 	om.Set("allow-lan", allowLan)

@@ -3,15 +3,12 @@ package subscription
 import (
 	"fmt"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/core"
 	"gopkg.in/yaml.v3"
 )
-
-var suffixConfRe = regexp.MustCompile(`(?i)\.conf$`)
 
 func normalizeTargetFormat(targetFormat string) string {
 	n := strings.ToLower(strings.TrimSpace(targetFormat))
@@ -171,7 +168,7 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 	}
 
 	if shouldApplyTemplate && templateText != "" {
-		if (norm == "clash" || norm == "shadowrocket") && opts.TemplateFormat != "ini" && IsClashYamlProfileTemplate(templateText) {
+		if (norm == "clash" || norm == "shadowrocket") && IsClashYamlProfileTemplate(templateText) {
 			renderedYaml := RenderClashYamlProfileTemplate(templateText, opts.CombinedNodeList, bOpts)
 			if renderedYaml != "" {
 				if norm == "shadowrocket" {
@@ -186,7 +183,7 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 				}
 				headers["X-MiHub-Template-Mode"] = "clash-yaml-profile"
 			}
-		} else if (IsIniTemplateSource(opts.TemplateSource, builtinEntry) || opts.TemplateFormat == "ini") && !IsClashYamlProfileTemplate(templateText) {
+		} else if IsIniTemplateSource(opts.TemplateSource, builtinEntry) && !IsClashYamlProfileTemplate(templateText) {
 			isCustomOrRemote := opts.TemplateSource.Kind == "custom" || opts.TemplateSource.Kind == "remote"
 			renderOpts := bOpts
 			if renderOpts.FileName == "" {
@@ -250,17 +247,9 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 		contentType = contentTypeForFormat(norm)
 	}
 
-	res := RenderOutputResult{
+	return RenderOutputResult{
 		Content:     finalContent,
 		ContentType: contentType,
 		Headers:     headers,
 	}
-	if norm == "shadowrocket" {
-		sub := opts.SubName
-		if sub == "" {
-			sub = "MiHub-Shadowrocket"
-		}
-		res.FileName = suffixConfRe.ReplaceAllString(sub, "") + ".conf"
-	}
-	return res
 }

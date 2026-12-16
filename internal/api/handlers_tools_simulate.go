@@ -187,7 +187,7 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 		effectiveSettings["enableTrafficNode"] = false
 	}
 
-	identity := resolveRequestIdentity(profile, share)
+	identity := resolveRequestIdentity(share)
 	if explicitMid := strings.TrimSpace(req.MemberID); explicitMid != "" {
 		identity = subscriptionRequestIdentity{
 			MemberID:      explicitMid,
@@ -253,11 +253,10 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 	origin := resolvePublicOrRequestOrigin(r, rt.publicURL)
 	simSubURL := ""
 	if origin != "" {
+		subPathSeg := normalizeSubPathSegment(settingsMain["profileToken"], "sub")
 		if share != nil {
-			subPathSeg := normalizeSubPathSegment(settingsMain["profileToken"], "sub")
 			simSubURL = origin + "/" + subPathSeg + "/" + share.Token
 		} else if profile != nil {
-			subPathSeg := normalizeSubPathSegment(settingsMain["profileToken"], "sub")
 			linkID := trimmedStr(profile, "linkId")
 			if linkID == "" {
 				linkID = trimmedStr(profile, "id")
@@ -266,7 +265,7 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 		} else {
 			myTok := trimmedStr(settingsMain, "myToken")
 			if myTok != "" {
-				simSubURL = origin + "/" + myTok
+				simSubURL = origin + "/" + subPathSeg + "/" + myTok
 			}
 		}
 	}

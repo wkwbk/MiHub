@@ -21,11 +21,9 @@ const props = withDefaults(
     title: string;
     tabs: BreakdownTab[];
     modelValue?: string;
-    maxVisible?: number;
   }>(),
   {
     modelValue: undefined,
-    maxVisible: 6,
   },
 );
 
@@ -70,8 +68,8 @@ function selectTab(key: string): void {
 
 const activeTab = computed(() => props.tabs.find((tab) => tab.key === activeKey.value) || props.tabs[0]);
 const activeItems = computed(() => activeTab.value?.items || []);
-const visibleItems = computed(() => activeItems.value.slice(0, props.maxVisible));
-const hasMore = computed(() => activeItems.value.length > props.maxVisible);
+const visibleItems = computed(() => activeItems.value.slice(0, 6));
+const hasMore = computed(() => activeItems.value.length > 6);
 const totalCount = computed(() => activeItems.value.reduce((sum, it) => sum + (it.count || 0), 0));
 
 const filteredModalItems = computed(() => {

@@ -114,7 +114,6 @@ const validateAndBuildItem = (
     :title="t('publicLinks.managerTitle')"
     :validate-and-build-item="validateAndBuildItem"
     fallback-emoji="🌐"
-    tone="blue"
   >
     <template #icon>
       <Compass class="h-4 w-4" />

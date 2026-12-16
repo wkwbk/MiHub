@@ -25,17 +25,6 @@ export function wouldCreateCycle(
     if (p && p.id) profileMap.set(p.id, p);
   });
 
-  const targetProfile = profileMap.get(targetProfileId);
-  const targetIds = new Set<string>([targetProfileId]);
-  if (targetProfile?.id) {
-    targetIds.add(targetProfile.id);
-  }
-
-  const candidateProfile = profileMap.get(candidateId);
-  if (candidateProfile?.id && targetIds.has(candidateProfile.id)) {
-    return true;
-  }
-
   // 从 candidate 出发进行 BFS/DFS 遍历，查看其依赖链路上是否包含 target Profile
   const visited = new Set<string>();
   const queue: string[] = [candidateId];
@@ -43,14 +32,14 @@ export function wouldCreateCycle(
   while (queue.length > 0) {
     const currId = queue.shift();
     if (!currId) continue;
-    if (targetIds.has(currId)) return true;
+    if (currId === targetProfileId) return true;
     if (visited.has(currId)) continue;
     visited.add(currId);
 
     const curr = profileMap.get(currId);
     if (curr && Array.isArray(curr.subProfiles)) {
       for (const nextId of curr.subProfiles) {
-        if (targetIds.has(nextId)) return true;
+        if (nextId === targetProfileId) return true;
         if (!visited.has(nextId)) {
           queue.push(nextId);
         }

@@ -35,7 +35,7 @@ import {
 } from '@/composables/manual-nodes/filters.js';
 import { useListPagination } from '@/composables/useListPagination.js';
 import { buildDedupPlan as buildDedupPlanCore, type DedupPlan } from '@/composables/manual-nodes/dedup.js';
-import { buildAutoSortedSubscriptions } from '@/composables/manual-nodes/sorting.js';
+import { buildAutoSortedSubscriptions, sortNodesByLatencyList } from '@/composables/manual-nodes/sorting.js';
 import {
   applyItemTags,
   collectTags,
@@ -450,18 +450,7 @@ export function useManualNodes() {
     );
     if (!hasAnyLatency) return false;
 
-    const nodes = [...manualNodes.value];
-    const latencyOf = (node: StoreResourceItem): number => {
-      const r = results[node.id];
-      return r && r.status === 'ok' && Number.isFinite(r.latency) ? r.latency : Infinity;
-    };
-
-    nodes.sort((a, b) => {
-      const la = latencyOf(a);
-      const lb = latencyOf(b);
-      if (la !== lb) return la - lb;
-      return (a.name || '').localeCompare(b.name || '', 'zh-CN');
-    });
+    const nodes = sortNodesByLatencyList(manualNodes.value, results);
 
     const otherItems = (allSubscriptions.value || []).filter((item) => !nodes.some((n) => n.id === item.id));
     const res = await dataStore.reorderNodesRecord(

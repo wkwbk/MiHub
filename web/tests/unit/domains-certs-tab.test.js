@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
@@ -84,7 +83,6 @@ const activateTab = async (tabButtonOrEl) => {
   await nextTick();
 };
 
-const mountedWrappers = [];
 
 const SAMPLE_WORKERS = [
   {
@@ -349,15 +347,11 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
   });
 
   afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
     if (getActivePinia()) {
       useAgentStore().stopEventStream();
     }
     resetOverlayStack();
     sessionStorage.clear();
-    document.body.innerHTML = '';
     globalThis.WebSocket = originalWebSocket;
     vi.restoreAllMocks();
     vi.clearAllMocks();
@@ -371,7 +365,6 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     await nextTick();
@@ -405,7 +398,6 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     await nextTick();
@@ -493,7 +485,6 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     await nextTick();
@@ -563,7 +554,6 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     await nextTick();
@@ -687,7 +677,6 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     await nextTick();
@@ -786,7 +775,6 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         },
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     await nextTick();
@@ -850,7 +838,6 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     await nextTick();
@@ -982,7 +969,6 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     await nextTick();
@@ -1119,7 +1105,6 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     await nextTick();
@@ -1237,7 +1222,6 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     await nextTick();
@@ -1379,7 +1363,6 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     await nextTick();

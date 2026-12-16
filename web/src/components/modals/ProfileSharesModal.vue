@@ -81,13 +81,11 @@ const props = withDefaults(
     show?: boolean;
     profile?: ProfileConfig | null;
     profileToken?: string | null;
-    initialTab?: 'members' | 'temporary';
   }>(),
   {
     show: false,
     profile: null,
     profileToken: '',
-    initialTab: undefined,
   },
 );
 
@@ -115,9 +113,6 @@ const hasSelfHostedSource = computed(() => Boolean(props.profile?.selfHostedSour
 const activeModalTab = ref<'members' | 'temporary'>('temporary');
 
 function resolveDefaultModalTab(): 'members' | 'temporary' {
-  if (props.initialTab === 'members' || props.initialTab === 'temporary') {
-    return props.initialTab;
-  }
   if (hasSelfHostedSource.value || Number(props.profile?.memberCount || 0) > 0) {
     return 'members';
   }
@@ -125,7 +120,7 @@ function resolveDefaultModalTab(): 'members' | 'temporary' {
 }
 
 watch(
-  () => [props.show, props.profile?.id, props.initialTab] as const,
+  () => [props.show, props.profile?.id] as const,
   ([open]) => {
     if (open) {
       activeModalTab.value = resolveDefaultModalTab();

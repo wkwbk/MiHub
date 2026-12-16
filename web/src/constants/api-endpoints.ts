@@ -125,7 +125,6 @@ export const API_ENDPOINTS = {
   AGENT_INBOUNDS_BATCH: '/api/agent/inbounds/batch',
   AGENT_INBOUNDS_DEPLOY_TEMPLATE: '/api/agent/inbounds/deploy-template',
   AGENT_USERS: '/api/agent/users',
-  AGENT_USERS_BATCH: '/api/agent/users/batch',
   AGENT_HOSTS: '/api/agent/hosts',
   AGENT_OUTBOUNDS: '/api/agent/outbounds',
   AGENT_OUTBOUNDS_TEST: '/api/agent/outbounds/test',
@@ -167,11 +166,6 @@ export const AGENT_PATHS = {
   inbound: (id: string) => `${API_ENDPOINTS.AGENT_INBOUNDS}/${encodeURIComponent(id)}`,
   inboundToggle: (id: string) => `${API_ENDPOINTS.AGENT_INBOUNDS}/${encodeURIComponent(id)}/toggle`,
   inboundResetTraffic: (id: string) => `${API_ENDPOINTS.AGENT_INBOUNDS}/${encodeURIComponent(id)}/reset-traffic`,
-
-  user: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}`,
-  userToggle: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}/toggle`,
-  userResetTraffic: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}/reset-traffic`,
-  userKick: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}/kick`,
 
   host: (id: string) => `${API_ENDPOINTS.AGENT_HOSTS}/${encodeURIComponent(id)}`,
   hostToggle: (id: string) => `${API_ENDPOINTS.AGENT_HOSTS}/${encodeURIComponent(id)}/toggle`,

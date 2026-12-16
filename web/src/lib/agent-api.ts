@@ -20,7 +20,6 @@ import type {
   OutboundTestResult,
   ProbeCoreRelease,
   ProbeCoresStatus,
-  ProbeResult,
   RealityScanResult,
   RouteTestRequest,
   RouteTestResponse,
@@ -233,43 +232,6 @@ export function deployAgentInboundTemplate<
 // Users
 export function fetchAgentUsers<T = AgentSuccessResponse & { users?: UserSpec[] }>(signal?: AbortSignal): Promise<T> {
   return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_USERS, signal);
-}
-
-export function saveAgentUser<T = AgentSuccessResponse & { user?: UserSpec }>(
-  editId: string | undefined | null,
-  payload: unknown,
-): Promise<T> {
-  return saveResource<T>(API_ENDPOINTS.AGENT_USERS, editId ? AGENT_PATHS.user(editId) : null, payload);
-}
-
-export function toggleAgentUser<T = AgentSuccessResponse & { user?: UserSpec }>(
-  id: string,
-  enabled: boolean,
-): Promise<T> {
-  return postJSON<T>(AGENT_PATHS.userToggle(id), { enabled });
-}
-
-export function resetAgentUserTraffic<T = AgentSuccessResponse>(id: string, payload: unknown): Promise<T> {
-  return postJSON<T>(AGENT_PATHS.userResetTraffic(id), payload);
-}
-
-export function kickAgentUser<T = AgentSuccessResponse>(id: string, payload: { disable?: boolean } = {}): Promise<T> {
-  return postJSON<T>(AGENT_PATHS.userKick(id), payload);
-}
-
-export function deleteAgentUser<T = AgentSuccessResponse>(id: string): Promise<T> {
-  return request<T>(AGENT_PATHS.user(id), { method: 'DELETE' });
-}
-
-export function batchAgentUsers<
-  T = AgentSuccessResponse & {
-    action?: string;
-    updatedUsers?: UserSpec[];
-    deletedIds?: string[];
-    affectedInbounds?: number;
-  },
->(payload: unknown): Promise<T> {
-  return postJSON<T>(API_ENDPOINTS.AGENT_USERS_BATCH, payload);
 }
 
 // Host Overrides
@@ -570,12 +532,6 @@ export function deleteAgentCert<T = AgentSuccessResponse>(domain: string): Promi
 }
 
 // Probe & Xray Tools
-export function probeAgentTargets<T = AgentSuccessResponse & { results?: ProbeResult[] }>(
-  payload: unknown,
-): Promise<T> {
-  return postJSON<T>(API_ENDPOINTS.AGENT_PROBE, payload);
-}
-
 export function fetchProbeCores<T = ProbeCoresStatus>(): Promise<T> {
   return request<T>(API_ENDPOINTS.AGENT_PROBE_CORES);
 }

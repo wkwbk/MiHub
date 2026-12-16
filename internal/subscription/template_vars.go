@@ -192,11 +192,3 @@ func NewScalarTemplateExpander(vars TemplateVariableValues) func(string) string 
 		return getReplacer().Replace(text)
 	}
 }
-
-// ExpandScalarTemplateVars replaces all 15 template placeholders (snake_case & camelCase) inside a string.
-func ExpandScalarTemplateVars(text string, vars TemplateVariableValues) string {
-	if !strings.Contains(text, "<%") {
-		return text
-	}
-	return NewScalarTemplateReplacer(vars).Replace(text)
-}

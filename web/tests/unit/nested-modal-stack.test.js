@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { defineComponent, nextTick, ref } from 'vue';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
@@ -15,14 +14,12 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { resetOverlayStack } from '@/components/ui/overlay-stack.js';
 
-const mountedWrappers = [];
 
 const mountWithCleanup = (component, options = {}) => {
   const wrapper = mount(component, {
     attachTo: document.body,
     ...options,
   });
-  mountedWrappers.push(wrapper);
   return wrapper;
 };
 
@@ -46,11 +43,7 @@ const pressEscape = async (target = document) => {
 };
 
 afterEach(() => {
-  while (mountedWrappers.length > 0) {
-    mountedWrappers.pop()?.unmount();
-  }
   resetOverlayStack();
-  document.body.innerHTML = '';
 });
 
 describe('nested modal & overlay stacking', () => {

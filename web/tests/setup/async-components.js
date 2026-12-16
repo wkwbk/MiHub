@@ -1,6 +1,14 @@
 import { enableAutoUnmount } from '@vue/test-utils';
 import { afterAll, afterEach } from 'vitest';
 
+// Vitest 以 LIFO 顺序执行 afterEach：先注册 body 清理，再注册 enableAutoUnmount，
+// 确保所有 Vue 组件先完成安全 unmount，再清理 document.body 中的残留 DOM。
+afterEach(() => {
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.innerHTML = '';
+  }
+});
+
 // 每个用例后自动卸载挂载的组件，避免残留组件继续触发 defineAsyncComponent 的懒加载。
 enableAutoUnmount(afterEach);
 

@@ -554,10 +554,6 @@ func isBoundAgentUserInactive(u protocol.UserSpec, nowMs int64) (inactive bool, 
 	return !u.Enable || expired || exhausted, expired || exhausted
 }
 
-func (rt *Router) isProfileOrBoundUserExpired(profile map[string]any) bool {
-	return isProfileExpired(profile)
-}
-
 type subscriptionRequestIdentity struct {
 	MemberID      string
 	IsMemberShare bool // true when scoped to a concrete user
@@ -565,19 +561,12 @@ type subscriptionRequestIdentity struct {
 	ShareKind     string
 }
 
-func shareKindOrEmpty(share *repo.ProfileShare) string {
-	if share == nil {
-		return ""
-	}
-	return share.ShareKind
-}
-
 // resolveRequestIdentity determines the effective proxy identity for a subscription request.
 // Priority:
 //   1. share != nil && share.MemberID != "" -> user-scoped share
 //   2. share != nil && share.MemberID == "" -> anonymous temporary share (never injects hidden user credentials)
 //   3. otherwise -> anonymous bare profile link / global myToken
-func resolveRequestIdentity(_ map[string]any, share *repo.ProfileShare) subscriptionRequestIdentity {
+func resolveRequestIdentity(share *repo.ProfileShare) subscriptionRequestIdentity {
 	if share != nil {
 		if mid := strings.TrimSpace(share.MemberID); mid != "" {
 			return subscriptionRequestIdentity{
@@ -642,7 +631,7 @@ func (rt *Router) collectAndBuildSubscription(
 		settingsMain,
 		searchParams,
 		forceRefresh,
-		resolveRequestIdentity(profile, nil),
+		resolveRequestIdentity(nil),
 	)
 }
 

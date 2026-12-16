@@ -525,7 +525,6 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 			writeError(w, http.StatusConflict, fmt.Sprintf("该入站正被跨机中转入口 [%s] 作为落地节点引用，请先解除对应中转后再删除", strings.Join(deps, ", ")))
 			return
 		}
-		deletedClients := append([]protocol.ClientSpec(nil), ib.Clients...)
 		delete(s.state.Inbounds, inboundID)
 		s.pruneInboundsFromHostsLocked([]string{inboundID})
 		workerID := ib.WorkerID
@@ -541,10 +540,9 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 
 		logging.L(r.Context(), "api").InfoContext(r.Context(), "inbound deleted", "op", "inbound.delete", "inbound_id", inboundID, "worker_id", workerID, "version", ver)
 		writeJSON(w, http.StatusOK, map[string]any{
-			"success":        true,
-			"deletedId":      inboundID,
-			"deletedClients": deletedClients,
-			"configVersion":  ver,
+			"success":       true,
+			"deletedId":     inboundID,
+			"configVersion": ver,
 		})
 
 	default:
@@ -775,16 +773,12 @@ func (s *MasterServer) handleProbe(w http.ResponseWriter, r *http.Request) {
 	}
 	timeout := time.Duration(req.TimeoutMs) * time.Millisecond
 	speedTimeout := time.Duration(req.SpeedTimeoutMs) * time.Millisecond
-	xrayBin := s.getProbeXrayBin()
-	cores := probe.DetectAllCores(probe.DetectOptions{
-		ExplicitBin:     s.probeCoreBin,
-		ExplicitXrayBin: xrayBin,
-		DataDir:         s.dataDir,
-	})
+	coresMap := s.detectProbeCoresCached()
+	coreBin, xrayBin, dataDir := s.probeRuntimeBins()
 	results := probe.RunWithOptions(r.Context(), req.Targets, probe.Options{
-		CoreBin:      s.probeCoreBin,
+		CoreBin:      coreBin,
 		XrayBin:      xrayBin,
-		DataDir:      s.dataDir,
+		DataDir:      dataDir,
 		Engine:       req.Engine,
 		Mode:         req.Mode,
 		TestURL:      req.TestURL,
@@ -803,11 +797,7 @@ func (s *MasterServer) handleProbe(w http.ResponseWriter, r *http.Request) {
 	}
 	probeCoreSummary := strings.Join(usedEngines, " + ")
 	if probeCoreSummary == "" {
-		if c, ok := cores[probe.EngineSingBox]; ok {
-			probeCoreSummary = c.Engine
-		} else if c, ok := cores[probe.EngineXray]; ok {
-			probeCoreSummary = c.Engine
-		}
+		probeCoreSummary = primaryProbeCoreEngine(coresMap)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":   true,
@@ -957,7 +947,7 @@ func (s *MasterServer) handleInboundsBatch(w http.ResponseWriter, r *http.Reques
 		s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, nowMs)
 	}
 	if len(affectedWorkers) > 0 {
-		s.markDirtyTablesLocked(tableInbounds | tableUsers | tableHosts | tableWorkerState)
+		s.markDirtyTablesLocked(tableInbounds | tableHosts | tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}

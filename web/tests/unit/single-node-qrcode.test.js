@@ -92,7 +92,6 @@ describe('single node actions and QR code', () => {
     const sharedProps = {
       nodes: [previewNode],
       parseNodeInfo: (n) => n,
-      getProtocolStyle: () => '',
     };
 
     const listWrapper = mount(NodeList, {

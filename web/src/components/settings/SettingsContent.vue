@@ -112,7 +112,6 @@ const props = withDefaults(
       | ((options?: BackupScope | LocalBackupExportParams) => Promise<void>)
       | ((options?: BackupScope | LocalBackupExportParams) => unknown)
       | null;
-    importBackup?: (() => void) | (() => unknown) | null;
     handleReset?: (() => Promise<void>) | (() => unknown) | null;
   }>(),
   {
@@ -124,7 +123,6 @@ const props = withDefaults(
     highlightedFocusId: '',
     layoutClass: 'h-full',
     exportBackup: null,
-    importBackup: null,
     handleReset: null,
   },
 );
@@ -353,7 +351,6 @@ onUnmounted(() => {
           v-model:settings="settingsModel"
           :exportBackup="exportBackup ?? undefined"
           :handleReset="handleReset ?? undefined"
-          :importBackup="importBackup ?? undefined"
         />
       </div>
     </div>

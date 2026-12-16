@@ -53,9 +53,7 @@ const props = withDefaults(
     agentProbeMode?: AgentProbeMode;
     agentProbeSettings?: Partial<AgentProbeSettings>;
     availableProbeCores?: string[] | null;
-    isLoadingProbeCores?: boolean;
     attrFilters?: NodeAttrFilters;
-    compactGrid?: boolean;
   }>(),
   {
     manualNodes: () => [],
@@ -77,9 +75,7 @@ const props = withDefaults(
     agentProbeMode: 'geo',
     agentProbeSettings: undefined,
     availableProbeCores: null,
-    isLoadingProbeCores: false,
     attrFilters: () => ({ protocol: '', country: '', network: '' }),
-    compactGrid: false,
   },
 );
 
@@ -115,7 +111,6 @@ const emit = defineEmits<{
   'sort-by-latency': [];
   'manage-tags': [];
   refresh: [];
-  'open-agent': [];
 }>();
 
 const isSelectionMode = ref(false);
@@ -357,7 +352,6 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
       :attr-filters="attrFilters"
       :base-page="props.currentPage"
       :base-total-pages="props.totalPages"
-      :compact-grid="compactGrid"
       :filtered-nodes="filteredNodes"
       :is-selection-mode="isSelectionMode"
       :is-sorting="isSorting"
@@ -375,7 +369,6 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
       @delete="handleDelete"
       @detail="handleDetail"
       @edit="handleEdit"
-      @open-agent="emit('open-agent')"
       @ping="emit('ping', $event)"
       @clear-attr-filters="emit('clear-attr-filters')"
       @update:items-per-page="emit('update:itemsPerPage', $event)"
@@ -428,7 +421,6 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
       :available-probe-cores="availableProbeCores"
       :filtered-nodes="filteredNodes"
       :has-active-filters="hasActiveFilters"
-      :is-loading-probe-cores="isLoadingProbeCores"
       :is-pinging-all="isPingingAll"
       :manual-nodes="manualNodes"
       :ping-mode="pingMode"

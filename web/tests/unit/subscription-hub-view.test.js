@@ -47,7 +47,6 @@ vi.mock('@/views/MembersView.vue', () => ({
 
 describe('SubscriptionHubView and reorganized main navigation', () => {
   let pinia;
-  const mountedWrappers = [];
 
   beforeEach(() => {
     sessionStorage.clear();
@@ -57,9 +56,6 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
   });
 
   afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
     sessionStorage.clear();
     localStorage.clear();
   });
@@ -98,7 +94,6 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
         plugins: [pinia, router, createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
     await flushPromises();
 
     const tabs = wrapper.findAll('[data-testid^="subscription-hub-tab-"]');
@@ -125,7 +120,6 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
         plugins: [pinia, legacyMembersRouter, createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(legacyMembersWrapper);
     await flushPromises();
     expect(legacyMembersRouter.currentRoute.value.path).toBe('/panel/subscriptions');
     expect(legacyMembersRouter.currentRoute.value.query.tab).toBe('users');
@@ -137,7 +131,6 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
         plugins: [pinia, legacySourcesRouter, createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(legacySourcesWrapper);
     await flushPromises();
     expect(legacySourcesRouter.currentRoute.value.path).toBe('/panel/sources');
     expect(legacySourcesRouter.currentRoute.value.query.tab).toBe('airports');
@@ -148,7 +141,6 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
         plugins: [pinia, legacyNodesRouter, createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(legacyNodesWrapper);
     await flushPromises();
     expect(legacyNodesRouter.currentRoute.value.path).toBe('/panel/sources');
     expect(legacyNodesRouter.currentRoute.value.query.tab).toBe('nodes');
@@ -161,7 +153,6 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
         plugins: [pinia, router, createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
     await flushPromises();
 
     const tabs = wrapper.findAll('[data-testid^="node-sources-tab-"]');
@@ -186,14 +177,12 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
         plugins: [pinia, router, createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(navBar);
 
     const desktopSidebar = mount(DesktopSidebar, {
       global: {
         plugins: [pinia, router, createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(desktopSidebar);
 
     const isNavItemActive = (wrapper, label) =>
       wrapper
@@ -233,7 +222,6 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
         plugins: [pinia, router, createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     expect(wrapper.find('[data-testid="nav-analytics-btn"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="nav-logs-btn"]').exists()).toBe(false);

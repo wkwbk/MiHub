@@ -18,12 +18,10 @@ const props = withDefaults(
   defineProps<{
     config?: Partial<AppSettingsConfig> | null;
     profiles?: ProfileConfig[];
-    compact?: boolean;
   }>(),
   {
     config: () => ({}),
     profiles: () => [],
-    compact: false,
   },
 );
 
@@ -253,10 +251,9 @@ onUnmounted(() => {
 
 <template>
   <div>
-    <div :class="compact ? 'p-4' : 'p-5'" class="bg-surface rounded-md border border-line card-shadow">
+    <div class="bg-surface rounded-md border border-line card-shadow p-5">
       <h3
-        :class="compact ? 'text-sm' : 'text-base'"
-        class="font-semibold text-fg pb-4 mb-4 border-b border-line flex items-center gap-2 list-item-animation"
+        class="text-base font-semibold text-fg pb-4 mb-4 border-b border-line flex items-center gap-2 list-item-animation"
         style="--delay-index: 0"
       >
         <span :class="isLinkValid ? 'bg-emerald-500' : 'bg-amber-500'" class="h-1.5 w-1.5 rounded-full shrink-0"></span>

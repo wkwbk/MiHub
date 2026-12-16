@@ -22,13 +22,6 @@ const DialogHarness = defineComponent({
   `,
 });
 
-const mountedWrappers = [];
-
-function trackWrapper(wrapper) {
-  mountedWrappers.push(wrapper);
-  return wrapper;
-}
-
 const flushAsync = async () => {
   await flushPromises();
   await nextTick();
@@ -45,10 +38,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  while (mountedWrappers.length > 0) {
-    const wrapper = mountedWrappers.pop();
-    wrapper.unmount();
-  }
   document.body.innerHTML = '';
 });
 
@@ -57,12 +46,10 @@ describe('modal scroll lock', () => {
     document.body.style.overflow = 'auto';
     document.body.style.paddingRight = '4px';
 
-    const wrapper = trackWrapper(
-      mount(DialogHarness, {
-        props: { show: false },
-        attachTo: document.body,
-      }),
-    );
+    const wrapper = mount(DialogHarness, {
+      props: { show: false },
+      attachTo: document.body,
+    });
 
     expect(document.body.style.overflow).toBe('auto');
 
@@ -79,18 +66,14 @@ describe('modal scroll lock', () => {
   });
 
   it('keeps scroll locked for stacked modals until all modals close', async () => {
-    const firstModal = trackWrapper(
-      mount(DialogHarness, {
-        props: { show: true },
-        attachTo: document.body,
-      }),
-    );
-    const secondModal = trackWrapper(
-      mount(DialogHarness, {
-        props: { show: true, title: 'Nested' },
-        attachTo: document.body,
-      }),
-    );
+    const firstModal = mount(DialogHarness, {
+      props: { show: true },
+      attachTo: document.body,
+    });
+    const secondModal = mount(DialogHarness, {
+      props: { show: true, title: 'Nested' },
+      attachTo: document.body,
+    });
 
     await flushAsync();
     expect(document.body.style.overflow).toBe('hidden');
@@ -105,12 +88,10 @@ describe('modal scroll lock', () => {
   });
 
   it('releases scroll lock when an open modal unmounts', async () => {
-    const wrapper = trackWrapper(
-      mount(DialogHarness, {
-        props: { show: true },
-        attachTo: document.body,
-      }),
-    );
+    const wrapper = mount(DialogHarness, {
+      props: { show: true },
+      attachTo: document.body,
+    });
 
     await flushAsync();
     expect(document.body.style.overflow).toBe('hidden');
@@ -121,15 +102,13 @@ describe('modal scroll lock', () => {
   });
 
   it('locks and unlocks scroll for QRCodeOverlay', async () => {
-    const wrapper = trackWrapper(
-      mount(QRCodeOverlay, {
-        props: {
-          isExpanded: false,
-          profile: { id: 'p1', name: 'Demo' },
-        },
-        attachTo: document.body,
-      }),
-    );
+    const wrapper = mount(QRCodeOverlay, {
+      props: {
+        isExpanded: false,
+        profile: { id: 'p1', name: 'Demo' },
+      },
+      attachTo: document.body,
+    });
 
     expect(document.body.style.overflow).toBe('');
 

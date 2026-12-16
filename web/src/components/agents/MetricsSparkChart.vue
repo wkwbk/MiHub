@@ -18,7 +18,6 @@ const props = withDefaults(
     fixedMax?: number;
     minCeiling?: number;
     avgValue?: number | null;
-    avgColor?: string;
     showGrid?: boolean;
     formatValue?: (val: number) => string;
   }>(),
@@ -27,7 +26,6 @@ const props = withDefaults(
     fixedMax: undefined,
     minCeiling: 1,
     avgValue: null,
-    avgColor: '',
     showGrid: false,
     formatValue: (val: number) => String(Math.round(val * 100) / 100),
   },
@@ -250,7 +248,7 @@ const hoverItems = computed(() => {
       <!-- Dashed average line -->
       <line
         v-if="avgLineY !== null && pointCount > 0"
-        :stroke="avgColor || series[0]?.color || 'var(--fg-subtle)'"
+        :stroke="series[0]?.color || 'var(--fg-subtle)'"
         :x2="VIEW_W"
         :y1="avgLineY"
         :y2="avgLineY"

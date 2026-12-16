@@ -1,7 +1,5 @@
 <script lang="ts" setup>
 import { defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
-import { buildPanelPath } from '@/utils/panel-path.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { type TagBatchMode, useManualNodes } from '@/composables/useManualNodes.js';
 import type { DedupPlan } from '@/composables/manual-nodes/dedup.js';
@@ -42,7 +40,6 @@ onUnmounted(() => {
 });
 
 const dataStore = useDataStore();
-const router = useRouter();
 const { showToast } = useToastStore();
 const { t } = useI18n();
 
@@ -95,7 +92,6 @@ const {
   agentProbeSettings,
   updateAgentProbeSettings,
   availableProbeCores,
-  isLoadingProbeCores,
   ensureProbeCoresLoaded,
   refreshProbeCores,
   inspectNodes,
@@ -245,7 +241,6 @@ const lazyModals = useLazyModals({
       :available-probe-cores="availableProbeCores"
       :current-page="manualNodesCurrentPage"
       :is-inspecting-nodes="isInspectingNodes"
-      :is-loading-probe-cores="isLoadingProbeCores"
       :is-pinging-all="isPingingAll"
       :is-refreshing-data="dataStore.isRefreshing"
       :is-sorting="isSortingNodes"
@@ -276,7 +271,6 @@ const lazyModals = useLazyModals({
       @toggle-sort="isSortingNodes = !isSortingNodes"
       @auto-sort="handleAutoSortNodes"
       @delete-all="handleDeleteAllNodesWithCleanup"
-      @open-agent="router.push(buildPanelPath('/hosts'))"
       @set-tag-filters="setTagFilters"
       @toggle-tag-filter="toggleTagFilter"
       @toggle-protocol-filter="toggleProtocolFilter"
@@ -304,10 +298,6 @@ const lazyModals = useLazyModals({
       @confirm="handleSaveNode"
       @force-save-conflict="forceSaveNodeConflict"
       @input-url="handleNodeUrlInput"
-      @open-agent="
-        showNodeModal = false;
-        router.push(buildPanelPath('/hosts'));
-      "
       @reload-conflict="reloadNodeConflict"
     />
     <ManualNodeDedupModal

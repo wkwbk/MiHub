@@ -139,7 +139,6 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	if err != nil {
 		return nil, err
 	}
-	subs = filterPureResources(subs)
 	profiles, err := s.data.ListProfiles(ctx)
 	if err != nil {
 		return nil, err
@@ -216,8 +215,6 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 				case repo.SettingsKeyMain, repo.SettingsKeyAuth, repo.SettingsKeyPanelTLS,
 					repo.SettingsKeyRuleTemplates, repo.SettingsKeyClients,
 					repo.SettingsKeyPublicCores, repo.SettingsKeyPublicLinks:
-					continue
-				case "migration_dual_mode_v2", "migration_legacy_owner_v3":
 					continue
 				default:
 					extra[k] = v
@@ -298,8 +295,6 @@ func NormalizePayload(raw any) (*BackupPayload, error) {
 	}
 	if parsed.Data.Subscriptions == nil {
 		parsed.Data.Subscriptions = []map[string]any{}
-	} else {
-		parsed.Data.Subscriptions = filterPureResources(parsed.Data.Subscriptions)
 	}
 	if parsed.Data.Profiles == nil {
 		parsed.Data.Profiles = []map[string]any{}
@@ -399,9 +394,8 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 	willRestoreSettings := scope != "dataOnly" && (payload.Data.Settings != nil || payload.Data.AuthSettings != nil || payload.Data.PanelTLSSettings != nil || len(payload.Data.ExtraSettings) > 0)
 	willRestoreAgent := (opts.RestoreAgentState == nil || *opts.RestoreAgentState) && len(payload.Data.AgentMasterState) > 0
 
-	purePayloadSubs := filterPureResources(payload.Data.Subscriptions)
 	if opts.DryRun {
-		subDiff := computeCollectionDiff(existingSubs, purePayloadSubs, true)
+		subDiff := computeCollectionDiff(existingSubs, payload.Data.Subscriptions, true)
 		profDiff := computeCollectionDiff(existingProfs, payload.Data.Profiles, false)
 		return map[string]any{
 			"success": true,
@@ -409,7 +403,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 			"message": "预检完成（未写入任何数据）",
 			"scope":   scope,
 			"restored": map[string]any{
-				"subscriptions":    len(purePayloadSubs),
+				"subscriptions":    len(payload.Data.Subscriptions),
 				"profiles":         len(payload.Data.Profiles),
 				"profileMembers":   len(payload.Data.ProfileMembers),
 				"profileShares":    len(payload.Data.ProfileShares),
@@ -439,9 +433,9 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		}
 	}
 
-	incomingSubs := make([]map[string]any, 0, len(purePayloadSubs))
-	incomingSubIDs := make(map[string]struct{}, len(purePayloadSubs))
-	for _, it := range purePayloadSubs {
+	incomingSubs := make([]map[string]any, 0, len(payload.Data.Subscriptions))
+	incomingSubIDs := make(map[string]struct{}, len(payload.Data.Subscriptions))
+	for _, it := range payload.Data.Subscriptions {
 		cp := stripOneVersion(it)
 		id, _ := cp["id"].(string)
 		if strings.TrimSpace(id) == "" {
@@ -587,9 +581,6 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				if restoredMain == nil {
 					restoredMain = map[string]any{}
 				}
-				for _, obKey := range obsoleteMigrationSettingKeys {
-					delete(restoredMain, obKey)
-				}
 				if err := s.settings.PutJSONInTx(txCtx, tx, repo.SettingsKeyMain, restoredMain); err != nil {
 					return err
 				}
@@ -617,9 +608,6 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 			}
 			for k, rawVal := range payload.Data.ExtraSettings {
 				if k == "" || len(rawVal) == 0 || !json.Valid(rawVal) {
-					continue
-				}
-				if k == "migration_dual_mode_v2" || k == "migration_legacy_owner_v3" {
 					continue
 				}
 				if _, execErr := tx.ExecContext(

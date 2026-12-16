@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { computed, nextTick } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -102,7 +101,6 @@ vi.mock('@/views/ManualNodesView.vue', () => ({
 
 describe('UX Overhaul components & IA verification', () => {
   let pinia;
-  const mountedWrappers = [];
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -117,12 +115,8 @@ describe('UX Overhaul components & IA verification', () => {
   });
 
   afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
     sessionStorage.clear();
     localStorage.clear();
-    document.body.innerHTML = '';
   });
 
   async function createTestRouter(initialPath) {
@@ -148,7 +142,6 @@ describe('UX Overhaul components & IA verification', () => {
         stubs,
       },
     });
-    mountedWrappers.push(wrapper);
     return wrapper;
   }
 
@@ -256,7 +249,6 @@ describe('UX Overhaul components & IA verification', () => {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(ctaWrapper);
 
     const primaryBtn = ctaWrapper.get('[data-testid="empty-state-primary-action"]');
     expect(primaryBtn.text()).toContain('创建订阅组');
@@ -273,7 +265,6 @@ describe('UX Overhaul components & IA verification', () => {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(fallbackWrapper);
 
     expect(fallbackWrapper.find('[data-testid="empty-state-primary-action"]').exists()).toBe(false);
     const refreshBtn = fallbackWrapper.get('button');
@@ -335,7 +326,6 @@ describe('UX Overhaul components & IA verification', () => {
       }),
     );
     emptyProfilesWrapper.unmount();
-    document.body.innerHTML = '';
 
     // 2. Existing user bound to a profile renders one-click copy link and QR actions directly on the card
     apiGetMock.mockResolvedValueOnce({
@@ -388,7 +378,6 @@ describe('UX Overhaul components & IA verification', () => {
       },
       global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
     });
-    mountedWrappers.push(wrapper);
 
     // Starts in mode="all": flat worker list hidden, advanced collapsed
     expect(wrapper.find('[data-testid="self-hosted-worker-list"]').exists()).toBe(false);
@@ -440,14 +429,12 @@ describe('UX Overhaul components & IA verification', () => {
       props: { headless: true, modelValue: { enabled: true, mode: 'selector' }, workers: makeWorkers(6), inbounds: [] },
       global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
     });
-    mountedWrappers.push(sixWrapper);
     expect(sixWrapper.find('[data-testid="self-hosted-worker-search"]').exists()).toBe(false);
 
     const sevenWrapper = mount(SelfHostedSourceSelector, {
       props: { headless: true, modelValue: { enabled: true, mode: 'selector' }, workers: makeWorkers(7), inbounds: [] },
       global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
     });
-    mountedWrappers.push(sevenWrapper);
     expect(sevenWrapper.find('[data-testid="self-hosted-worker-search"]').exists()).toBe(true);
   });
 
@@ -466,7 +453,6 @@ describe('UX Overhaul components & IA verification', () => {
       },
       global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
     });
-    mountedWrappers.push(withFilters);
 
     expect(withFilters.find('[data-testid="self-hosted-advanced-panel"]').exists()).toBe(true);
     expect(withFilters.get('[data-testid="self-hosted-advanced-badge"]').text()).toContain('已配置 2 项');
@@ -485,7 +471,6 @@ describe('UX Overhaul components & IA verification', () => {
       },
       global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
     });
-    mountedWrappers.push(withManual);
 
     expect(withManual.find('[data-testid="self-hosted-advanced-panel"]').exists()).toBe(true);
     expect(withManual.find('[data-testid="self-hosted-manual-panel"]').exists()).toBe(true);

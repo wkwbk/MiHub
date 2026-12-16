@@ -26,7 +26,6 @@ export const CUSTOM_PAGE_DOMPURIFY_CONFIG = {
 
 export const CUSTOM_PAGE_COMPONENT_PLACEHOLDERS = [
   'profiles',
-  'announcement',
   'announcements',
   'hero',
   'guestbook',
@@ -36,20 +35,9 @@ export const CUSTOM_PAGE_COMPONENT_PLACEHOLDERS = [
 export const PORTAL_PAGE_COMPONENT_PLACEHOLDERS = [
   'overview',
   'quick_import',
-  'quickImport',
   'multi_socks',
-  'multiSocksTable',
   'theme_toggle',
 ] as const;
-
-export const CUSTOM_PAGE_SLOT_ALIASES: Record<string, string> = {
-  announcement: 'announcements',
-};
-
-export const PORTAL_PAGE_SLOT_ALIASES: Record<string, string> = {
-  quickImport: 'quick_import',
-  multiSocksTable: 'multi_socks',
-};
 
 export function sanitizeCustomPageCss(cssText: string | null | undefined): string {
   const raw = typeof cssText === 'string' ? cssText : '';
@@ -83,12 +71,10 @@ export function renderCustomPageHtml(
   textVars: Record<string, string | number>,
   options: {
     componentPlaceholders?: readonly string[];
-    slotAliases?: Record<string, string>;
   } = {},
 ): string {
   let html = parsedHtml || '';
   const componentPlaceholders = options.componentPlaceholders ?? CUSTOM_PAGE_COMPONENT_PLACEHOLDERS;
-  const slotAliases = options.slotAliases ?? CUSTOM_PAGE_SLOT_ALIASES;
 
   for (const [key, val] of Object.entries(textVars)) {
     const regex = new RegExp(`{{\\s*${key}\\s*}}`, 'gi');
@@ -96,9 +82,8 @@ export function renderCustomPageHtml(
   }
 
   componentPlaceholders.forEach((p) => {
-    const slotName = slotAliases[p] ?? p;
     const regex = new RegExp(`{{\\s*${p}\\s*}}`, 'gi');
-    html = html.replace(regex, `<div data-slot="${slotName}"></div>`);
+    html = html.replace(regex, `<div data-slot="${p}"></div>`);
   });
 
   return sanitizeCustomPageHtml(html);

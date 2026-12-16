@@ -103,8 +103,6 @@ func BuildMultiSocksBindings(nodes []*core.NodeIR, cfg *MultiSocksConfig) []Mult
 			Port:      port,
 			Listen:    listen,
 			Protocol:  "socks5",
-			Node:      n,
-			Proxy:     pName,
 			ProxyName: pName,
 			Region:    reg,
 		}

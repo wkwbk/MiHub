@@ -18,14 +18,6 @@ func NewDataRepo(database *db.DB) *DataRepo {
 	return &DataRepo{db: database}
 }
 
-// DB exposes the underlying SQLite handle for transactional maintenance hooks.
-func (r *DataRepo) DB() *db.DB {
-	if r == nil {
-		return nil
-	}
-	return r.db
-}
-
 // WithTx executes fn inside an immediate SQLite write transaction on the underlying DB.
 func (r *DataRepo) WithTx(ctx context.Context, fn func(ctx context.Context, tx *sql.Tx) error) error {
 	return r.db.WithTx(ctx, fn)

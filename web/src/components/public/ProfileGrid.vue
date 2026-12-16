@@ -8,11 +8,9 @@ const props = withDefaults(
   defineProps<{
     profiles?: PublicProfileItem[];
     isQrExpanded: (id: string) => boolean;
-    profileToken?: string;
   }>(),
   {
     profiles: () => [],
-    profileToken: 'sub',
   },
 );
 

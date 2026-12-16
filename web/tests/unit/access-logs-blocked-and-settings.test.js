@@ -30,14 +30,6 @@ vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast: showToastMock }),
 }));
 
-const mountedWrappers = [];
-
-afterEach(() => {
-  while (mountedWrappers.length > 0) {
-    mountedWrappers.pop()?.unmount();
-  }
-  document.body.innerHTML = '';
-});
 
 describe('formatRejectReason', () => {
   it('formats known, share_denied, unknown, and empty reasons', () => {
@@ -86,7 +78,6 @@ describe('BasicSettings access log retention & blocked access controls', () => {
         },
       },
     });
-    mountedWrappers.push(wrapper);
     await wrapper.vm.$nextTick();
 
     expect(wrapper.find('[data-testid="record-blocked-sub-access-switch"]').exists()).toBe(true);
@@ -188,7 +179,6 @@ describe('AccessLogsPanel blocked visualization & pagination', () => {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
     await flushPromises();
 
     expect(wrapper.get('[data-testid="access-summary-total"]').text()).toContain('58');
@@ -257,7 +247,6 @@ describe('LogModal blocked status support', () => {
         stubs: { Teleport: true },
       },
     });
-    mountedWrappers.push(wrapper);
 
     await wrapper.setProps({ show: true });
     await flushPromises();

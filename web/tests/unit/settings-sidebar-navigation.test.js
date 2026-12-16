@@ -68,11 +68,9 @@ vi.mock('@/composables/useSettingsLogic.js', () => ({
     handleSave: vi.fn(),
     handleReset: vi.fn(),
     exportBackup: vi.fn(),
-    importBackup: vi.fn(),
   }),
 }));
 
-const mountedWrappers = [];
 
 function mountSettingsView() {
   const wrapper = mount(SettingsView, {
@@ -90,7 +88,6 @@ function mountSettingsView() {
       },
     },
   });
-  mountedWrappers.push(wrapper);
   return wrapper;
 }
 
@@ -104,9 +101,6 @@ describe('Settings navigation persistence & responsive sidebar UX', () => {
   });
 
   afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop().unmount();
-    }
     sessionStorage.clear();
   });
 
@@ -258,7 +252,6 @@ describe('Settings navigation persistence & responsive sidebar UX', () => {
           plugins: [createI18n({ initialLocale: 'en-US' })],
         },
       });
-      mountedWrappers.push(wrapper);
 
       // English copy check (no Chinese or raw keys)
       expect(wrapper.text()).toContain('Basic');

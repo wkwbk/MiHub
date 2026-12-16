@@ -15,7 +15,6 @@ vi.mock('@/utils/import-file.js', async (importOriginal) => {
   };
 });
 
-const mountedWrappers = [];
 
 const buildSettings = (settings = {}) => ({
   ...settings,
@@ -43,15 +42,10 @@ const mountSettings = (settings = {}, extraProps = {}) => {
       'onUpdate:settings': (next) => wrapper.setProps({ settings: next }),
     },
   });
-  mountedWrappers.push(wrapper);
   return wrapper;
 };
 
 afterEach(() => {
-  while (mountedWrappers.length > 0) {
-    mountedWrappers.pop()?.unmount();
-  }
-  document.body.innerHTML = '';
   pickLocalFileMock.mockReset();
   vi.useRealTimers();
   vi.restoreAllMocks();

@@ -541,7 +541,6 @@ onUnmounted(() => {
         <ProfileGrid
           v-else
           :is-qr-expanded="isQRExpanded"
-          :profile-token="config.profileToken || 'sub'"
           :profiles="publicProfiles"
           @preview="handlePreview"
           @quick-import="handleQuickImport"
@@ -648,7 +647,6 @@ onUnmounted(() => {
           <div v-else-if="publicProfiles.length > 0">
             <ProfileGrid
               :is-qr-expanded="isQRExpanded"
-              :profile-token="config.profileToken || 'sub'"
               :profiles="publicProfiles"
               @preview="handlePreview"
               @quick-import="handleQuickImport"

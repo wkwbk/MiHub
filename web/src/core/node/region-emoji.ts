@@ -1,5 +1,5 @@
 /**
- * 地区 Emoji 映射表（前后端共享纯数据模块）
+ * 地区 Emoji 映射表
  */
 export const REGION_EMOJI: Record<string, string> = {
   香港: '🇭🇰',

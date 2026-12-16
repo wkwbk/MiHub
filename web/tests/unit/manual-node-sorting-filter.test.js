@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
 import ManualNodePanel from '@/components/nodes/ManualNodePanel.vue';
+import { sortNodesByLatencyList } from '@/composables/manual-nodes/sorting.js';
 import { createI18n } from '@/i18n/index.js';
 
 const nodes = [
@@ -61,5 +62,21 @@ describe('manual node sorting filters', () => {
 
     await wrapper.setProps({ activeTagFilters: ['A', 'X'] });
     expect(wrapper.get('[data-testid="sortable-ids"]').text()).toBe('a1');
+  });
+
+  it('orders nodes by latency ascending, pushes failed/untested last, and falls back to name', () => {
+    const N = (id, name) => ({ id, name });
+    const list = [N('a', 'A'), N('b', 'B'), N('c', 'C'), N('d', 'D')];
+    const results = {
+      a: { status: 'error', latency: -1 },
+      b: { status: 'ok', latency: 80 },
+      c: { status: 'ok', latency: 200 },
+    };
+    expect(sortNodesByLatencyList(list, results).map((n) => n.id)).toEqual(['b', 'c', 'a', 'd']);
+
+    const tied = [N('x', 'Zulu'), N('y', 'Alpha')];
+    const tiedRes = { x: { status: 'ok', latency: 100 }, y: { status: 'ok', latency: 100 } };
+    expect(sortNodesByLatencyList(tied, tiedRes).map((n) => n.name)).toEqual(['Alpha', 'Zulu']);
+    expect(list.map((n) => n.id)).toEqual(['a', 'b', 'c', 'd']);
   });
 });

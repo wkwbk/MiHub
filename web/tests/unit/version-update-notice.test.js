@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { nextTick } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -12,11 +11,9 @@ import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import { resetOverlayStack } from '@/components/ui/overlay-stack.js';
 import { useVersionStore } from '@/stores/useVersionStore.js';
 
-const mountedWrappers = [];
 
 function trackMount(component, options = {}) {
   const wrapper = mount(component, options);
-  mountedWrappers.push(wrapper);
   return wrapper;
 }
 
@@ -38,11 +35,7 @@ describe('VersionUpdateNotice top-right bell popover', () => {
   });
 
   afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
     resetOverlayStack();
-    document.body.innerHTML = '';
   });
 
   it('removes page-flow VersionUpdateNotice banners from App.vue and WorkspaceTopBar.vue while preserving fallthrough attrs', async () => {

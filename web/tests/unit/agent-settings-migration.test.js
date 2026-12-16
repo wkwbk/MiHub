@@ -65,7 +65,6 @@ vi.mock('@/utils/import-file.js', async (importOriginal) => {
   };
 });
 
-const mountedWrappers = [];
 
 function mountWithPlugins(Component, props = {}) {
   const pinia = createPinia();
@@ -79,7 +78,6 @@ function mountWithPlugins(Component, props = {}) {
       },
     },
   });
-  mountedWrappers.push(wrapper);
   return wrapper;
 }
 
@@ -92,9 +90,6 @@ describe('Agent Hub settings migration into Settings', () => {
   });
 
   afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
     document.body.innerHTML = '';
   });
 
@@ -242,7 +237,6 @@ describe('Agent Hub settings migration into Settings', () => {
         externalApi: { enabled: false, tokens: [] },
       },
       exportBackup: vi.fn(),
-      importBackup: vi.fn(),
       handleReset: vi.fn(),
     });
 
@@ -270,7 +264,6 @@ describe('Agent Hub settings migration into Settings', () => {
         externalApi: { enabled: false, tokens: [] },
       },
       exportBackup,
-      importBackup: vi.fn(),
       handleReset: vi.fn(),
     });
 

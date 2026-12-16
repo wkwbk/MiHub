@@ -1,6 +1,6 @@
 /**
  * Default public proxy cores (Xray-core, sing-box, Mihomo, Hysteria 2, etc.).
- * 共享单一数据源，供前端 src/ 与后端共同复用。
+ * 公开页默认核心下载目录。
  */
 
 import { isRecord } from '../utils/guards.js';

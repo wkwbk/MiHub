@@ -22,17 +22,12 @@ const DialogHarness = defineComponent({
   `,
 });
 
-let mountedWrappers = [];
-
 const dispatchBubbled = async (element, type) => {
   element.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
   await nextTick();
 };
 
 afterEach(() => {
-  while (mountedWrappers.length > 0) {
-    mountedWrappers.pop()?.unmount();
-  }
   document.body.innerHTML = '';
 });
 
@@ -42,7 +37,6 @@ describe('modal backdrop dismiss behavior', () => {
       props: { show: true },
       attachTo: document.body,
     });
-    mountedWrappers.push(wrapper);
 
     await nextTick();
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -70,7 +64,6 @@ describe('modal backdrop dismiss behavior', () => {
       },
       attachTo: document.body,
     });
-    mountedWrappers.push(wrapper);
 
     await nextTick();
     await new Promise((resolve) => setTimeout(resolve, 10));

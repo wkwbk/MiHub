@@ -5,11 +5,9 @@ const { t } = useI18n();
 
 withDefaults(
   defineProps<{
-    href?: string;
     className?: string | unknown[] | Record<string, unknown>;
   }>(),
   {
-    href: 'https://github.com/wkwbk/MiHub',
     className: '',
   },
 );
@@ -19,7 +17,7 @@ withDefaults(
   <a
     :aria-label="t('nav.githubRepo')"
     :class="className"
-    :href="href"
+    href="https://github.com/wkwbk/MiHub"
     rel="noopener noreferrer"
     target="_blank"
     title="GitHub"

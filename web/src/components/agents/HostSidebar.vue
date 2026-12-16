@@ -60,7 +60,6 @@ const props = withDefaults(
   defineProps<{
     workers: WorkerInfo[];
     tags?: string[];
-    selectedWorkerId: string;
     hideIp: boolean;
     loading?: boolean;
     commandBusyWorker?: string;

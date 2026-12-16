@@ -54,10 +54,6 @@ function getTokenState(settings: Partial<SettingsConfig> = {}): 'stable' | 'miss
   return token ? 'stable' : 'missing';
 }
 
-function getTrafficState(sub: Partial<SubscriptionItem>, now: number): 'expired' | 'low' | null {
-  return getSubscriptionTrafficState(sub, now);
-}
-
 export function shouldShowFullGuide({
   subscriptions = [],
   profiles = [],
@@ -88,8 +84,8 @@ export function getDashboardHealthItems({
   const tokenState = getTokenState(settings);
   const resolvedTotalNodes = totalNodesCount ?? subscriptions.reduce((sum, sub) => sum + Number(sub.nodeCount || 0), 0);
   const errorSubscriptions = subscriptions.filter((sub) => Boolean(sub.lastError));
-  const expiredSubscriptions = subscriptions.filter((sub) => getTrafficState(sub, now) === 'expired');
-  const lowTrafficSubscriptions = subscriptions.filter((sub) => getTrafficState(sub, now) === 'low');
+  const expiredSubscriptions = subscriptions.filter((sub) => getSubscriptionTrafficState(sub, now) === 'expired');
+  const lowTrafficSubscriptions = subscriptions.filter((sub) => getSubscriptionTrafficState(sub, now) === 'low');
 
   if (subscriptions.length === 0) {
     items.push({
@@ -131,7 +127,7 @@ export function getDashboardHealthItems({
       descriptionKey: 'dashboard.healthItems.noActiveProfiles.description',
       actionLabelKey: 'dashboard.healthItems.noActiveProfiles.action',
       actionRoute: buildPanelPath('/subscriptions'),
-      actionQuery: { tab: 'profiles', status: 'profiles-disabled' },
+      actionQuery: { tab: 'profiles' },
     });
   }
 

@@ -216,17 +216,6 @@ func (r *DataRepo) DeleteProfileMemberInTx(txCtx context.Context, tx *sql.Tx, pr
 	return n > 0, nil
 }
 
-// DeleteProfileMember removes a single (profileID, memberID) binding.
-func (r *DataRepo) DeleteProfileMember(ctx context.Context, profileID, memberID string) (bool, error) {
-	var deleted bool
-	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		var txErr error
-		deleted, txErr = r.DeleteProfileMemberInTx(txCtx, tx, profileID, memberID)
-		return txErr
-	})
-	return deleted, err
-}
-
 // DeleteProfileMembersByMemberIDInTx removes all profile bindings for memberID inside a transaction.
 func (r *DataRepo) DeleteProfileMembersByMemberIDInTx(txCtx context.Context, tx *sql.Tx, memberID string) (int64, error) {
 	res, err := tx.ExecContext(txCtx, `DELETE FROM profile_members WHERE member_id = ?`, strings.TrimSpace(memberID))
@@ -235,17 +224,6 @@ func (r *DataRepo) DeleteProfileMembersByMemberIDInTx(txCtx context.Context, tx 
 	}
 	n, _ := res.RowsAffected()
 	return n, nil
-}
-
-// DeleteProfileMembersByMemberID removes all profile bindings for memberID.
-func (r *DataRepo) DeleteProfileMembersByMemberID(ctx context.Context, memberID string) (int64, error) {
-	var deleted int64
-	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		var txErr error
-		deleted, txErr = r.DeleteProfileMembersByMemberIDInTx(txCtx, tx, memberID)
-		return txErr
-	})
-	return deleted, err
 }
 
 // ReplaceAllProfileMembersInTx clears and replaces all profile_members bindings inside a transaction (for backup restore).

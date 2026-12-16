@@ -781,15 +781,6 @@ func (s *MasterServer) setWorkerTokenCtx(ctx context.Context, workerID, token st
 	return nil
 }
 
-// SetWorkerToken sets or clears (when empty) a dedicated per-worker authentication token.
-func (s *MasterServer) SetWorkerToken(workerID, token string) error {
-	cleanID := strings.TrimSpace(workerID)
-	if cleanID == "" {
-		return fmt.Errorf("worker id is required")
-	}
-	return s.setWorkerTokenCtx(context.Background(), cleanID, token)
-}
-
 func (s *MasterServer) handleWorkerToken(w http.ResponseWriter, r *http.Request, workerID string) {
 	switch r.Method {
 	case http.MethodPost:

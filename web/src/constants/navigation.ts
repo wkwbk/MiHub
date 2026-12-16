@@ -1,6 +1,6 @@
 import { computed, markRaw, type Component } from 'vue';
 import { Boxes, Cpu, Layers, LayoutDashboard, Settings } from '@lucide/vue';
-import { buildPanelPath, DEFAULT_PANEL_BASE_PATH, panelBasePathRef } from '@/utils/panel-path.js';
+import { buildPanelPath, panelBasePathRef } from '@/utils/panel-path.js';
 
 export type SubscriptionHubTab = 'users' | 'profiles';
 
@@ -83,5 +83,3 @@ export function getMainNavItems(basePath: string = panelBasePathRef.value) {
 }
 
 export const mainNavItems = computed(() => getMainNavItems(panelBasePathRef.value));
-
-export const MAIN_NAV_ITEMS = getMainNavItems(DEFAULT_PANEL_BASE_PATH);

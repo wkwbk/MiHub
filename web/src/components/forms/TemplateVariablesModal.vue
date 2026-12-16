@@ -21,11 +21,9 @@ interface TemplateVariableGroup {
 withDefaults(
   defineProps<{
     show?: boolean;
-    zIndex?: string | number;
   }>(),
   {
     show: false,
-    zIndex: 'var(--z-modal)',
   },
 );
 
@@ -124,7 +122,7 @@ onUnmounted(() => {
 
 <template>
   <Dialog :open="show" @update:open="emit('update:show', $event)">
-    <DialogContent :aria-describedby="undefined" :z-index="zIndex" size="2xl">
+    <DialogContent :aria-describedby="undefined" size="2xl">
       <DialogHeader>
         <div class="flex items-center gap-2.5">
           <div class="flex h-7 w-7 items-center justify-center rounded-md border border-line bg-inset text-fg-muted">

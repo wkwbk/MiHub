@@ -8,7 +8,6 @@ import { useI18n } from '@/i18n/index.js';
 import {
   parseCustomPageSource,
   PORTAL_PAGE_COMPONENT_PLACEHOLDERS,
-  PORTAL_PAGE_SLOT_ALIASES,
   renderCustomPageHtml,
   sanitizeCustomPageCss,
 } from '@/utils/custom-page-source.js';
@@ -70,7 +69,6 @@ const renderedHtml = computed(() => {
 
   return renderCustomPageHtml(parsedSource.value.html || '', textVars, {
     componentPlaceholders: PORTAL_PAGE_COMPONENT_PLACEHOLDERS,
-    slotAliases: PORTAL_PAGE_SLOT_ALIASES,
   });
 });
 

@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
@@ -44,16 +43,9 @@ function buildInbounds(count = 120, workers = []) {
 }
 
 describe('AgentHub 列表 O(1) 查找与虚拟滚动优化', () => {
-  const mountedWrappers = [];
 
   beforeEach(() => {
     setActivePinia(createPinia());
-  });
-
-  afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
   });
 
   it('InboundListTab 在大量入站下启用虚拟列表限制 DOM 行数，并支持按主机名搜索与选择', async () => {
@@ -68,7 +60,6 @@ describe('AgentHub 列表 O(1) 查找与虚拟滚动优化', () => {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     const scrollContainer = wrapper.get('[data-testid="inbound-table-scroll-container"]');
     expect(scrollContainer.classes()).toContain('overflow-auto');

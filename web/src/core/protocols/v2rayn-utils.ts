@@ -1,5 +1,5 @@
 /**
- * v2rayN 专有分享格式（v2rayn://）工具模块（前后端共享）
+ * v2rayN 专有分享格式（v2rayn://）工具模块
  *
  * 链接结构: v2rayn://<协议>/<URL-Safe Base64(JSON 序列化的 ProfileItem)>
  * 节点名称存放在 JSON 的 Remarks 字段（不在 # 片段中），因此改名、加前缀、

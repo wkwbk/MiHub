@@ -1,5 +1,5 @@
 /**
- * 可视化分流规则目录与预设定义（前后端共享）
+ * 可视化分流规则目录与预设定义
  */
 
 import type { AdvancedBaseConfig, CustomVisualRule, NormalizedCustomVisualRules } from '../types.js';
@@ -13,12 +13,9 @@ export interface VisualRuleCategory {
   labelEn: string;
   groupName: string;
   defaultAction: 'proxy' | 'direct' | 'reject';
-  geosite: readonly string[];
   geoip?: readonly string[];
   domains?: readonly string[];
   ipCidrs?: readonly string[];
-  clashProvider?: string;
-  surgeList?: string;
 }
 
 export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.freeze([
@@ -29,9 +26,6 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'Ad Block',
     groupName: '🛑 广告拦截',
     defaultAction: 'reject',
-    geosite: ['category-ads-all'],
-    clashProvider: 'ACL4SSR/Clash/BanAD.list',
-    surgeList: 'ACL4SSR/Clash/BanAD.list',
   },
   {
     id: 'ai_services',
@@ -40,7 +34,6 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'AI Services',
     groupName: '💬 AI 服务',
     defaultAction: 'proxy',
-    geosite: ['openai', 'anthropic', 'google-gemini'],
     domains: [
       'chatgpt.com',
       'openai.com',
@@ -51,8 +44,6 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
       'x.ai',
       'grok.com',
     ],
-    clashProvider: 'ACL4SSR/Clash/Providers/Ruleset/OpenAi.yaml',
-    surgeList: 'ACL4SSR/Clash/Ruleset/OpenAi.list',
   },
   {
     id: 'bilibili',
@@ -61,9 +52,6 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'Bilibili',
     groupName: '📺 哔哩哔哩',
     defaultAction: 'direct',
-    geosite: ['bilibili'],
-    clashProvider: 'ACL4SSR/Clash/Providers/Ruleset/Bilibili.yaml',
-    surgeList: 'ACL4SSR/Clash/Ruleset/Bilibili.list',
   },
   {
     id: 'youtube',
@@ -72,9 +60,6 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'YouTube',
     groupName: '📹 油管视频',
     defaultAction: 'proxy',
-    geosite: ['youtube'],
-    clashProvider: 'ACL4SSR/Clash/Providers/Ruleset/YouTube.yaml',
-    surgeList: 'ACL4SSR/Clash/Ruleset/YouTube.list',
   },
   {
     id: 'google',
@@ -83,9 +68,6 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'Google',
     groupName: '🔍 谷歌服务',
     defaultAction: 'proxy',
-    geosite: ['google'],
-    clashProvider: 'ACL4SSR/Clash/Providers/Ruleset/Google.yaml',
-    surgeList: 'ACL4SSR/Clash/Ruleset/Google.list',
   },
   {
     id: 'private',
@@ -94,12 +76,9 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'Private',
     groupName: '🏠 私有网络',
     defaultAction: 'direct',
-    geosite: ['private'],
     geoip: ['private'],
     domains: ['localhost', 'local'],
     ipCidrs: ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'],
-    clashProvider: 'ACL4SSR/Clash/LocalAreaNetwork.list',
-    surgeList: 'ACL4SSR/Clash/LocalAreaNetwork.list',
   },
   {
     id: 'cn_services',
@@ -108,10 +87,7 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'CN Services',
     groupName: '🔒 国内服务',
     defaultAction: 'direct',
-    geosite: ['cn'],
     geoip: ['cn'],
-    clashProvider: 'ACL4SSR/Clash/ChinaDomain.list',
-    surgeList: 'ACL4SSR/Clash/ChinaDomain.list',
   },
   {
     id: 'telegram',
@@ -120,10 +96,7 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'Telegram',
     groupName: '📲 电报消息',
     defaultAction: 'proxy',
-    geosite: ['telegram'],
     geoip: ['telegram'],
-    clashProvider: 'ACL4SSR/Clash/Providers/Ruleset/Telegram.yaml',
-    surgeList: 'ACL4SSR/Clash/Ruleset/Telegram.list',
   },
   {
     id: 'github',
@@ -132,10 +105,7 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'GitHub',
     groupName: '🐱 Github',
     defaultAction: 'proxy',
-    geosite: ['github'],
     domains: ['github.com', 'githubusercontent.com', 'githubassets.com'],
-    clashProvider: 'ACL4SSR/Clash/Providers/Ruleset/Github.yaml',
-    surgeList: 'ACL4SSR/Clash/Ruleset/Github.list',
   },
   {
     id: 'microsoft',
@@ -144,9 +114,6 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'Microsoft',
     groupName: 'Ⓜ️ 微软服务',
     defaultAction: 'direct',
-    geosite: ['microsoft'],
-    clashProvider: 'ACL4SSR/Clash/Providers/Ruleset/Microsoft.yaml',
-    surgeList: 'ACL4SSR/Clash/Ruleset/Microsoft.list',
   },
   {
     id: 'apple',
@@ -155,9 +122,6 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'Apple',
     groupName: '🍏 苹果服务',
     defaultAction: 'direct',
-    geosite: ['apple'],
-    clashProvider: 'ACL4SSR/Clash/Providers/Ruleset/Apple.yaml',
-    surgeList: 'ACL4SSR/Clash/Ruleset/Apple.list',
   },
   {
     id: 'social_media',
@@ -166,10 +130,7 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'Social Media',
     groupName: '🌐 社交媒体',
     defaultAction: 'proxy',
-    geosite: ['twitter', 'facebook', 'instagram', 'tiktok'],
     domains: ['x.com', 'twitter.com', 'facebook.com', 'instagram.com', 'reddit.com', 'discord.com'],
-    clashProvider: 'ACL4SSR/Clash/Providers/ProxyGFWlist.yaml',
-    surgeList: 'ACL4SSR/Clash/ProxyGFWlist.list',
   },
   {
     id: 'streaming',
@@ -178,9 +139,6 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'Streaming',
     groupName: '🎬 流媒体',
     defaultAction: 'proxy',
-    geosite: ['netflix', 'disney', 'spotify'],
-    clashProvider: 'ACL4SSR/Clash/Providers/Ruleset/Netflix.yaml',
-    surgeList: 'ACL4SSR/Clash/Ruleset/Netflix.list',
   },
   {
     id: 'gaming',
@@ -189,9 +147,6 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'Gaming',
     groupName: '🎮 游戏平台',
     defaultAction: 'direct',
-    geosite: ['steam', 'epicgames'],
-    clashProvider: 'ACL4SSR/Clash/Providers/Ruleset/SteamCN.yaml',
-    surgeList: 'ACL4SSR/Clash/Ruleset/SteamCN.list',
   },
   {
     id: 'education',
@@ -200,7 +155,6 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'Education',
     groupName: '📚 教育资源',
     defaultAction: 'direct',
-    geosite: ['category-scholar-!cn', 'category-scholar-cn'],
     domains: ['coursera.org', 'edx.org', 'arxiv.org', 'ieee.org', 'scholar.google.com'],
   },
   {
@@ -210,7 +164,6 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'Finance',
     groupName: '💰 金融服务',
     defaultAction: 'proxy',
-    geosite: ['paypal'],
     domains: ['paypal.com', 'stripe.com', 'wise.com', 'binance.com', 'okx.com'],
   },
   {
@@ -220,7 +173,6 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'Cloud Services',
     groupName: '☁️ 云服务',
     defaultAction: 'proxy',
-    geosite: ['cloudflare', 'aws'],
     domains: ['cloudflare.com', 'amazonaws.com', 'digitalocean.com', 'vercel.com'],
   },
   {
@@ -230,9 +182,6 @@ export const VISUAL_RULE_CATEGORIES: readonly VisualRuleCategory[] = Object.free
     labelEn: 'Non-CN',
     groupName: '🌍 非中国',
     defaultAction: 'proxy',
-    geosite: ['geolocation-!cn'],
-    clashProvider: 'ACL4SSR/Clash/Providers/ProxyLite.yaml',
-    surgeList: 'ACL4SSR/Clash/ProxyLite.list',
   },
 ]);
 

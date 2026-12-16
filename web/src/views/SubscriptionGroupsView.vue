@@ -84,7 +84,6 @@ const {
 
 const { showModal: showBulkImportModal, handleSubscriptionBulkImport } = useSubscriptionBulkImport({
   addSubscriptionsFromBulk,
-  updateSubscription,
 });
 
 const openBulkImportModal = () => {

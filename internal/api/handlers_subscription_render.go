@@ -177,11 +177,6 @@ func (rt *Router) buildGeneratorOptions(
 	if targetNorm == "" {
 		targetNorm = strings.ToLower(strings.TrimSpace(subscription.DetermineTargetFormat(ua, searchParams)))
 	}
-	if targetNorm == "" || (searchParams["target"] == "" && searchParams["flag"] == "" && searchParams["client"] != "") {
-		if clientNorm := strings.ToLower(strings.TrimSpace(searchParams["client"])); clientNorm != "" && targetNorm == "" {
-			targetNorm = clientNorm
-		}
-	}
 	if targetNorm == "shadowrocket" && tplSrc.Kind == "custom" && subscription.UsesShadowrocketRuleBundle(tplText) {
 		policy := rt.getOutboundPolicy()
 		ruleBundle = subscription.LoadShadowrocketRuleBundle(ctx, rt.cache, isChinaClient, policy, "")
@@ -351,7 +346,6 @@ func (rt *Router) writePortalHTML(
 				"port":        b.Port,
 				"listen":      b.Listen,
 				"protocol":    b.Protocol,
-				"proxy":       b.Proxy,
 				"proxyName":   b.ProxyName,
 				"region":      b.Region,
 				"countryCode": b.CountryCode,

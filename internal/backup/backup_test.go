@@ -897,11 +897,10 @@ func TestBackupExportAndRestoreProfileShortLinks(t *testing.T) {
 	}
 }
 
-func TestV2BackupStripsLegacyAgentNodesAndRoundTripsProfileMembers(t *testing.T) {
+func TestBackupRoundTripsProfileMembersAndClearsCaches(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _, _, data, _, _ := setupBackupService(t)
 
-	// Seed a pure manual node plus a stray legacy agent:* row in nodes table.
 	if err := data.PutResource(ctx, map[string]any{
 		"id":      "manual-pure-1",
 		"name":    "Pure Manual",
@@ -909,15 +908,6 @@ func TestV2BackupStripsLegacyAgentNodesAndRoundTripsProfileMembers(t *testing.T)
 		"enabled": true,
 	}); err != nil {
 		t.Fatalf("PutResource manual: %v", err)
-	}
-	if err := data.PutResource(ctx, map[string]any{
-		"id":      "agent:ib-1:usr-old",
-		"name":    "Legacy Agent Node",
-		"url":     "vless://22222222-2222-2222-2222-222222222222@1.1.1.1:443#Legacy",
-		"source":  "agent",
-		"enabled": true,
-	}); err != nil {
-		t.Fatalf("PutResource legacy agent: %v", err)
 	}
 	if err := data.PutProfile(ctx, map[string]any{
 		"id":      "prof-dm-1",
@@ -944,13 +934,13 @@ func TestV2BackupStripsLegacyAgentNodesAndRoundTripsProfileMembers(t *testing.T)
 		t.Fatalf("UpsertProfileMember: %v", err)
 	}
 
-	// Export must exclude agent:* nodes and include profileMembers + member share fields.
+	// Export must include profileMembers + member share fields.
 	exported, err := svc.Export(ctx, backup.ExportOptions{Scope: "dataOnly"})
 	if err != nil {
 		t.Fatalf("Export: %v", err)
 	}
 	if len(exported.Data.Subscriptions) != 1 || exported.Data.Subscriptions[0]["id"] != "manual-pure-1" {
-		t.Fatalf("expected exported subscriptions to strip agent:* rows, got %+v", exported.Data.Subscriptions)
+		t.Fatalf("expected 1 exported subscription, got %+v", exported.Data.Subscriptions)
 	}
 	if len(exported.Data.ProfileMembers) != 1 || exported.Data.ProfileMembers[0].MemberID != "usr-alice" {
 		t.Fatalf("expected 1 exported profileMember, got %+v", exported.Data.ProfileMembers)
@@ -971,14 +961,6 @@ func TestV2BackupStripsLegacyAgentNodesAndRoundTripsProfileMembers(t *testing.T)
 	rawBytes, _ := json.Marshal(exported)
 	var exportedMap map[string]any
 	_ = json.Unmarshal(rawBytes, &exportedMap)
-	// Inject a legacy agent:* record into incoming payload to verify Restore strips it as well.
-	dataMap := exportedMap["data"].(map[string]any)
-	dataMap["subscriptions"] = append(dataMap["subscriptions"].([]any), map[string]any{
-		"id":      "agent:ib-9:usr-9",
-		"name":    "Injected Legacy Agent Node",
-		"url":     "vless://33333333-3333-3333-3333-333333333333@9.9.9.9:443#Injected",
-		"enabled": true,
-	})
 
 	if _, err := svc2.Restore(ctx, exportedMap, backup.RestoreOptions{Scope: "dataOnly"}); err != nil {
 		t.Fatalf("Restore: %v", err)

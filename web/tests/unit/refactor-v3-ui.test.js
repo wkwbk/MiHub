@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { computed } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -218,7 +217,6 @@ describe('Native Refactor V3 UI', () => {
       props: {
         settings: { ...DEFAULT_SETTINGS, storageType: 'sqlite' },
         exportBackup: vi.fn(),
-        importBackup: vi.fn(),
         handleReset: vi.fn(),
       },
       global: {

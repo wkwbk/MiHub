@@ -1190,16 +1190,6 @@ export const useDataStore = defineStore('data', () => {
   const overwriteSubscriptions = (items: StoreResourceItem[]): void => {
     subscriptions.value = items;
   };
-  const updateSubscription = (id: string, updates: Partial<StoreResourceItem>): void => {
-    const index = subscriptions.value.findIndex((s) => s.id === id);
-    if (index === -1) return;
-    const next = [...subscriptions.value];
-    next[index] = { ...next[index], ...updates };
-    subscriptions.value = next;
-  };
-  const addProfile = (profile: StoreProfileConfig): void => {
-    profiles.value = [profile, ...profiles.value];
-  };
   const overwriteProfiles = (items: StoreProfileConfig[]): void => {
     profiles.value = items;
   };
@@ -1306,7 +1296,6 @@ export const useDataStore = defineStore('data', () => {
     createNodesBatch: (items: Array<Partial<StoreResourceItem>>, options?: { silent?: boolean }) =>
       createResourcesBatch('node', items, options),
     updateNodeRecord: nodeActions.updateRecord,
-    patchNode: nodeActions.patch,
     deleteNodeRecord: nodeActions.deleteRecord,
     batchDeleteNodesRecord: nodeActions.batchDelete,
     batchUpdateNodeTagsRecord: nodeActions.batchUpdateTags,
@@ -1327,8 +1316,6 @@ export const useDataStore = defineStore('data', () => {
     // 纯本地状态同步辅助方法
     addSubscription,
     overwriteSubscriptions,
-    updateSubscription,
-    addProfile,
     overwriteProfiles,
     updateProfile,
   };

@@ -24,16 +24,14 @@ type MultiSocksConfig struct {
 
 // MultiSocksBinding pairs a node with a local SOCKS listener port.
 type MultiSocksBinding struct {
-	Port        int          `json:"port"`
-	Listen      string       `json:"listen,omitempty"`
-	Protocol    string       `json:"protocol,omitempty"`
-	Node        *core.NodeIR `json:"node"`
-	Proxy       string       `json:"proxy"`
-	ProxyName   string       `json:"proxyName,omitempty"`
-	Region      string       `json:"region,omitempty"`
-	CountryCode string       `json:"countryCode,omitempty"`
-	Username    string       `json:"username,omitempty"`
-	Password    string       `json:"password,omitempty"`
+	Port        int    `json:"port"`
+	Listen      string `json:"listen,omitempty"`
+	Protocol    string `json:"protocol,omitempty"`
+	ProxyName   string `json:"proxyName,omitempty"`
+	Region      string `json:"region,omitempty"`
+	CountryCode string `json:"countryCode,omitempty"`
+	Username    string `json:"username,omitempty"`
+	Password    string `json:"password,omitempty"`
 }
 
 // CustomVisualRule defines a user-defined routing rule entry.
@@ -101,29 +99,20 @@ type RegionOverrideRule struct {
 	Flags   string `json:"flags,omitempty"`
 }
 
-// SubscriptionDnsPolicyEntry specifies per-subscription DNS routing policy.
-type SubscriptionDnsPolicyEntry struct {
-	Mode          string   `json:"mode,omitempty"`
-	Servers       []string `json:"servers,omitempty"`
-	ProxyGroup    string   `json:"proxyGroup,omitempty"`
-	DomainFilters []string `json:"domainFilters,omitempty"`
-}
-
 // BuiltinGeneratorOptions unifies all options accepted by builtin generators and renderers.
 type BuiltinGeneratorOptions struct {
-	InjectSmartGroups       *bool                         `json:"injectSmartGroups,omitempty"`
-	SmartPreset             string                        `json:"smartPreset,omitempty"`
-	EnableRelay             bool                          `json:"enableRelay,omitempty"`
-	CustomVisualRules       *CustomVisualRulesConfig      `json:"customVisualRules,omitempty"`
-	AdvancedBaseConfig      *AdvancedBaseConfig           `json:"advancedBaseConfig,omitempty"`
-	UserAgent               string                        `json:"userAgent,omitempty"`
-	HiddifyCompatible       bool                          `json:"hiddifyCompatible,omitempty"`
-	SearchParams            map[string]string             `json:"searchParams,omitempty"`
-	IsMeta                  *bool                         `json:"isMeta,omitempty"`
-	CustomDnsOverride       string                        `json:"customDnsOverride,omitempty"`
-	DnsMode                 string                        `json:"dnsMode,omitempty"`
-	SubscriptionDnsPolicies []SubscriptionDnsPolicyEntry  `json:"subscriptionDnsPolicies,omitempty"`
-	ManagedConfigUrl        string                        `json:"managedConfigUrl,omitempty"`
+	InjectSmartGroups  *bool                    `json:"injectSmartGroups,omitempty"`
+	SmartPreset        string                   `json:"smartPreset,omitempty"`
+	EnableRelay        bool                     `json:"enableRelay,omitempty"`
+	CustomVisualRules  *CustomVisualRulesConfig `json:"customVisualRules,omitempty"`
+	AdvancedBaseConfig *AdvancedBaseConfig      `json:"advancedBaseConfig,omitempty"`
+	UserAgent          string                   `json:"userAgent,omitempty"`
+	HiddifyCompatible  bool                     `json:"hiddifyCompatible,omitempty"`
+	SearchParams       map[string]string        `json:"searchParams,omitempty"`
+	IsMeta             *bool                    `json:"isMeta,omitempty"`
+	CustomDnsOverride  string                   `json:"customDnsOverride,omitempty"`
+	DnsMode            string                   `json:"dnsMode,omitempty"`
+	ManagedConfigUrl   string                   `json:"managedConfigUrl,omitempty"`
 	Interval                int                           `json:"interval,omitempty"`
 	FileName                string                        `json:"fileName,omitempty"`
 	IsChinaClient           bool                          `json:"isChinaClient,omitempty"`
@@ -218,7 +207,6 @@ type RenderOutputOptions struct {
 	BuiltinOptions   BuiltinGeneratorOptions
 	TemplateSource   TemplateSourceDescriptor
 	TemplateText     string // pre-loaded content for custom/remote templates
-	TemplateFormat   string // optional format hint ("ini", etc.)
 	ManagedConfigUrl string
 	UserInfoHeader   string
 }
@@ -228,7 +216,6 @@ type RenderOutputResult struct {
 	Content     string            `json:"content"`
 	ContentType string            `json:"contentType"`
 	Headers     map[string]string `json:"headers"`
-	FileName    string            `json:"fileName,omitempty"`
 }
 
 // ShadowrocketRuleBundleEntry describes one rule bundle entry injected into Shadowrocket custom templates.

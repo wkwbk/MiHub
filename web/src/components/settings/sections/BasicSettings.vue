@@ -489,7 +489,6 @@ function handleAccessLogRetentionDaysBlur(): void {
     <SettingCard
       :description="t('settings.generalSettingsDesc')"
       :title="t('settings.generalSettingsTitle')"
-      tone="amber"
     >
       <template #icon>
         <Settings class="h-4 w-4" />
@@ -537,7 +536,6 @@ function handleAccessLogRetentionDaysBlur(): void {
     <SettingCard
       :description="t('settings.subscriptionConfigDesc')"
       :title="t('settings.subscriptionConfigTitle')"
-      tone="indigo"
     >
       <template #icon>
         <Info class="h-4 w-4" />
@@ -684,7 +682,6 @@ function handleAccessLogRetentionDaysBlur(): void {
     <SettingCard
       :description="t('settings.featureControlDesc')"
       :title="t('settings.featureControlTitle')"
-      tone="green"
     >
       <template #icon>
         <SlidersHorizontal class="h-4 w-4" />
@@ -944,7 +941,7 @@ function handleAccessLogRetentionDaysBlur(): void {
     </SettingCard>
 
     <!-- Web 访问控制 -->
-    <SettingCard :description="t('settings.webAccessDesc')" :title="t('settings.webAccessTitle')" tone="blue">
+    <SettingCard :description="t('settings.webAccessDesc')" :title="t('settings.webAccessTitle')">
       <template #icon>
         <Globe class="h-4 w-4" />
       </template>

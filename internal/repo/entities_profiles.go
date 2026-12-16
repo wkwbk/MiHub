@@ -298,12 +298,6 @@ func (r *DataRepo) PruneManualNodeRefsFromProfiles(ctx context.Context, deletedI
 	return r.pruneProfileRefs(ctx, deletedIDs, "manualNodes", false)
 }
 
-// PruneManualNodeRefsFromProfilesInTx removes deleted manual node IDs from all profiles inside an existing transaction.
-func (r *DataRepo) PruneManualNodeRefsFromProfilesInTx(txCtx context.Context, tx *sql.Tx, deletedIDs []string) error {
-	_, err := r.pruneProfileRefsInTx(txCtx, tx, deletedIDs, "manualNodes", false)
-	return err
-}
-
 // PruneSubProfileRefsFromProfiles removes deleted profile IDs from other profiles' subProfiles.
 func (r *DataRepo) PruneSubProfileRefsFromProfiles(ctx context.Context, deletedTokens []string) ([]map[string]any, error) {
 	return r.pruneProfileRefs(ctx, deletedTokens, "subProfiles", false)
@@ -336,13 +330,6 @@ func (r *DataRepo) pruneProfileRefsInTx(txCtx context.Context, tx *sql.Tx, delet
 		}
 	}
 	if len(delSet) == 0 {
-		return []map[string]any{}, nil
-	}
-	var tableCount int
-	if err := tx.QueryRowContext(txCtx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'profiles'`).Scan(&tableCount); err != nil {
-		return nil, err
-	}
-	if tableCount == 0 {
 		return []map[string]any{}, nil
 	}
 	rows, err := tx.QueryContext(txCtx, `SELECT id, data, config_version FROM profiles ORDER BY rowid ASC`)

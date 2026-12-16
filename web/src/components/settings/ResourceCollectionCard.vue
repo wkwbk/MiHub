@@ -52,7 +52,6 @@ const props = withDefaults(
   defineProps<{
     title: string;
     description?: string;
-    tone?: string;
     endpoint: string;
     defaultConfig: object;
     normalizeConfig: (raw: unknown) => CollectionConfig<TItem>;
@@ -69,7 +68,6 @@ const props = withDefaults(
   }>(),
   {
     description: '',
-    tone: 'blue',
     tabs: () => [],
     fallbackEmoji: '🌐',
     iconPlaceholder: '',
@@ -370,7 +368,6 @@ const handleReset = async () => {
     :description="description"
     :no-margin="!isExpanded || (!loading && (!hasLoaded || !config.enabled))"
     :title="title"
-    :tone="tone"
   >
     <template #icon>
       <slot name="icon" />

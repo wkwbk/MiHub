@@ -31,7 +31,6 @@ import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 const props = defineProps<{
   settings: AppSettingsConfig;
   exportBackup?: ((options?: BackupScope | LocalBackupExportParams) => unknown) | undefined;
-  importBackup?: (() => unknown) | undefined;
   handleReset?: (() => unknown) | undefined;
 }>();
 

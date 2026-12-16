@@ -1,6 +1,6 @@
 /**
  * Default public navigation links (Speed test, IP/Network tools, Server providers).
- * 共享单一数据源，供前端 src/ 与后端共同复用。
+ * 公开页默认推荐链接目录。
  */
 
 import { isRecord } from '../utils/guards.js';

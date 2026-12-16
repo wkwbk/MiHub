@@ -13,16 +13,9 @@ vi.mock('@/lib/http.js', () => ({
 }));
 
 describe('mobile responsive layout regressions', () => {
-  const mountedWrappers = [];
 
   beforeEach(() => {
     setActivePinia(createPinia());
-  });
-
-  afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
   });
 
   it('stacks InboundListTab filter selects in a 2-col grid and avoids flex-1 min-w-0 crushing siblings', () => {
@@ -36,7 +29,6 @@ describe('mobile responsive layout regressions', () => {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     const toolbar = wrapper.get('[data-testid="inbound-toolbar"]');
     expect(toolbar.classes()).toEqual(expect.arrayContaining(['flex', 'flex-col', 'lg:flex-row']));
@@ -73,7 +65,6 @@ describe('mobile responsive layout regressions', () => {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     const subtabs = wrapper.get('[data-testid="routing-subtabs"]');
     expect(subtabs.classes()).toEqual(expect.arrayContaining(['overflow-x-auto', 'no-scrollbar', 'max-w-full']));
@@ -107,7 +98,6 @@ describe('mobile responsive layout regressions', () => {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     const body = new DOMWrapper(document.body);

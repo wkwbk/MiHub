@@ -5,12 +5,10 @@ withDefaults(
   defineProps<{
     title: string;
     description?: string;
-    tone?: string;
     noMargin?: boolean;
   }>(),
   {
     description: '',
-    tone: 'indigo',
     noMargin: false,
   },
 );

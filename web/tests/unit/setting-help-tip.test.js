@@ -11,13 +11,8 @@ vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast: vi.fn() }),
 }));
 
-const mountedWrappers = [];
 
 afterEach(() => {
-  while (mountedWrappers.length > 0) {
-    mountedWrappers.pop()?.unmount();
-  }
-  document.body.innerHTML = '';
   vi.restoreAllMocks();
 });
 
@@ -34,7 +29,6 @@ describe('SettingHelpTip component & WebDAV decluttered layout', () => {
         plugins: [createI18n({ initialLocale: 'en-US' })],
       },
     });
-    mountedWrappers.push(infoWrapper);
 
     expect(document.body.textContent).not.toContain('Detailed explanation text');
 
@@ -57,7 +51,6 @@ describe('SettingHelpTip component & WebDAV decluttered layout', () => {
         plugins: [createI18n({ initialLocale: 'en-US' })],
       },
     });
-    mountedWrappers.push(warningWrapper);
 
     await warningWrapper.get('[data-testid="help-tip-warning"]').trigger('click');
     await flushPromises();
@@ -88,7 +81,6 @@ describe('SettingHelpTip component & WebDAV decluttered layout', () => {
         plugins: [createI18n({ initialLocale: 'en-US' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     await wrapper.get('[data-testid="help-tip-scroll"]').trigger('click');
     await flushPromises();
@@ -158,7 +150,6 @@ describe('SettingHelpTip component & WebDAV decluttered layout', () => {
         },
       },
     });
-    mountedWrappers.push(wrapper);
     await flushPromises();
 
     expect(wrapper.find('.callout-warning').exists()).toBe(false);

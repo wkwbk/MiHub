@@ -10,7 +10,6 @@ import { t } from '@/i18n/index.js';
 
 export interface UseSubscriptionBulkImportOptions {
   addSubscriptionsFromBulk?: (subs: StoreResourceItem[]) => unknown | Promise<unknown>;
-  updateSubscription?: (sub: StoreResourceItem) => void;
 }
 
 function isBatchOutcomeOk(result: unknown): boolean {

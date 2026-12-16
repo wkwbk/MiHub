@@ -1263,17 +1263,6 @@ func (r *DataRepo) DeleteProfileSharesByMemberIDInTx(txCtx context.Context, tx *
 	return ids, nil
 }
 
-// DeleteProfileSharesByMemberID removes all shares (and their tracked IPs) linked to memberID.
-func (r *DataRepo) DeleteProfileSharesByMemberID(ctx context.Context, memberID string) ([]string, error) {
-	var deleted []string
-	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		var txErr error
-		deleted, txErr = r.DeleteProfileSharesByMemberIDInTx(txCtx, tx, memberID)
-		return txErr
-	})
-	return deleted, err
-}
-
 // ListAllProfileShareIPs exports all tracked share IP window rows ordered deterministically.
 func (r *DataRepo) ListAllProfileShareIPs(ctx context.Context) ([]ProfileShareIPRecord, error) {
 	rows, err := r.db.Reader.QueryContext(

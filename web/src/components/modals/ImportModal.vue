@@ -44,7 +44,6 @@ const props = withDefaults(
     batchRenameNodes?:
       ((updates: NodeRenameUpdate[], options?: { silent?: boolean }) => unknown | Promise<unknown>) | null;
     tags?: string[] | null;
-    initialTab?: string;
   }>(),
   {
     show: false,
@@ -52,7 +51,6 @@ const props = withDefaults(
     addNodesFromBulk: null,
     batchRenameNodes: null,
     tags: null,
-    initialTab: '',
   },
 );
 
@@ -63,7 +61,6 @@ const emit = defineEmits<{
 }>();
 
 const resolveDefaultTab = () => {
-  if (props.initialTab) return props.initialTab;
   if (props.mode === 'nodes') return 'url';
   return 'text';
 };

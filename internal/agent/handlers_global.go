@@ -353,20 +353,12 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		s.mu.RUnlock()
 
 		slices.SortFunc(specs, func(a, b protocol.OutboundSpec) int { return cmp.Compare(a.Tag, b.Tag) })
-		xrayBin := s.getProbeXrayBin()
-		cores := probe.DetectAllCores(probe.DetectOptions{
-			ExplicitBin:     s.probeCoreBin,
-			ExplicitXrayBin: xrayBin,
-			DataDir:         s.dataDir,
-		})
-		core := cores[probe.EngineSingBox]
-		if core.Engine == "" {
-			core = cores[probe.EngineXray]
-		}
-		results := probe.TestOutbounds(r.Context(), s.probeCoreBin, specs, probe.Options{
-			CoreBin: s.probeCoreBin,
+		coresMap := s.detectProbeCoresCached()
+		coreBin, xrayBin, dataDir := s.probeRuntimeBins()
+		results := probe.TestOutbounds(r.Context(), coreBin, specs, probe.Options{
+			CoreBin: coreBin,
 			XrayBin: xrayBin,
-			DataDir: s.dataDir,
+			DataDir: dataDir,
 			TestURL: req.TestURL,
 			Timeout: time.Duration(req.TimeoutMs) * time.Millisecond,
 		})
@@ -384,7 +376,7 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":   true,
-			"probeCore": core.Engine,
+			"probeCore": primaryProbeCoreEngine(coresMap),
 			"results":   results,
 		})
 		return

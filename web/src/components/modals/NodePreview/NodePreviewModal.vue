@@ -739,11 +739,6 @@ const loadNodes = async () => {
   }
 };
 
-// 获取协议类型的显示样式
-const getProtocolStyle = () => {
-  return 'bg-transparent text-fg-muted border border-line font-mono';
-};
-
 const parsedNodeInfoCache = new WeakMap<PreviewNodeItem, ParsedNodeInfo>();
 
 // 解析节点信息
@@ -992,7 +987,6 @@ const goToPage = (page: number) => {
               <NodeList
                 v-if="effectiveViewMode === 'list'"
                 :allow-ping="allowPing"
-                :get-protocol-style="getProtocolStyle"
                 :node-enabled-map="nodeEnabledMap"
                 :node-ping-map="nodePingMap"
                 :nodes="paginatedNodes"
@@ -1010,7 +1004,6 @@ const goToPage = (page: number) => {
               <NodeCard
                 v-else
                 :allow-ping="allowPing"
-                :get-protocol-style="getProtocolStyle"
                 :node-enabled-map="nodeEnabledMap"
                 :node-ping-map="nodePingMap"
                 :nodes="paginatedNodes"

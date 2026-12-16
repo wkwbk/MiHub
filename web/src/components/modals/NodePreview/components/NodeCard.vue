@@ -38,7 +38,6 @@ const props = withDefaults(
   defineProps<{
     nodes?: PreviewNodeItem[];
     parseNodeInfo: (node: PreviewNodeItem) => ParsedNodeInfo;
-    getProtocolStyle: (protocol?: string) => string;
     selectionMode?: boolean;
     selectedUrls?: Set<string>;
     showNodeSwitch?: boolean;

@@ -249,7 +249,6 @@ describe('settings page English translations', () => {
           externalApi: { enabled: true, tokens: [{ name: 'default', token: 'secret' }] },
         },
         exportBackup: vi.fn(),
-        importBackup: vi.fn(),
         handleReset: vi.fn(),
       },
       ...englishMountOptions(),

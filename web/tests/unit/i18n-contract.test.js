@@ -36,9 +36,9 @@ describe('MiHub i18n contract', () => {
   });
 
   it('translates dashboard header strings used by the traditional dashboard', () => {
-    expect(t('dashboard.totalRemainingTraffic', { traffic: '12 GB' }, 'zh-CN')).toBe('剩余总流量: 12 GB');
+    expect(t('dashboard.title', {}, 'zh-CN')).toBe('仪表盘');
     expect(t('dashboard.health.title', {}, 'zh-CN')).not.toBe('dashboard.health.title');
-    expect(t('dashboard.totalRemainingTraffic', { traffic: '12 GB' }, 'en-US')).toBe('Remaining traffic: 12 GB');
+    expect(t('dashboard.title', {}, 'en-US')).toBe('Dashboard');
     expect(t('dashboard.health.title', {}, 'en-US')).not.toBe('dashboard.health.title');
   });
 
@@ -135,5 +135,36 @@ describe('MiHub i18n contract', () => {
     };
     walk('src');
     expect(missing).toEqual([]);
+
+    // Parity & orphan-key guard: every locale leaf key must exist in both languages and be referenced in src/.
+    expect([...zhKeys].filter((k) => !enKeys.has(k))).toEqual([]);
+    expect([...enKeys].filter((k) => !zhKeys.has(k))).toEqual([]);
+
+    const dynamicPrefixes = [
+      'logsCenter.system.modules.',
+      'batchRename.presets.',
+      'resourceBatchRename.presets.',
+      'subscriptions.ruleTag.',
+      'operators.',
+      'settings.webdav',
+      'settings.r2',
+    ];
+    const srcCorpus = [];
+    const collectSrc = (dir) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) {
+          if (!full.endsWith(path.join('i18n', 'locales'))) collectSrc(full);
+        } else if (/\.(vue|ts|js)$/.test(ent.name)) {
+          srcCorpus.push(fs.readFileSync(full, 'utf8'));
+        }
+      }
+    };
+    collectSrc('src');
+    const corpus = srcCorpus.join('\n');
+    const orphans = [...zhKeys].filter(
+      (k) => !corpus.includes(k) && !dynamicPrefixes.some((p) => k.startsWith(p)),
+    );
+    expect(orphans).toEqual([]);
   });
 });

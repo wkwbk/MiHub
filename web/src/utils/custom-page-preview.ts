@@ -3,7 +3,6 @@ import {
   escapeCustomPageText,
   parseCustomPageSource,
   PORTAL_PAGE_COMPONENT_PLACEHOLDERS,
-  PORTAL_PAGE_SLOT_ALIASES,
   renderCustomPageHtml,
 } from '@/utils/custom-page-source.js';
 
@@ -448,7 +447,6 @@ export function buildPortalCustomPagePreviewSrcdoc(options: PortalCustomPagePrev
     },
     {
       componentPlaceholders: PORTAL_PAGE_COMPONENT_PLACEHOLDERS,
-      slotAliases: PORTAL_PAGE_SLOT_ALIASES,
     },
   );
 

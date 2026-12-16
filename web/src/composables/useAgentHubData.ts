@@ -403,7 +403,6 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
       const inboundsReq = needInbounds
         ? fetchAgentInbounds<{ success: boolean; inbounds?: InboundSpec[] }>(signal)
         : emptyResult<{ success: boolean; inbounds?: InboundSpec[] }>({ success: false });
-      const usersReq = emptyResult<{ success: boolean; users?: UserSpec[] }>({ success: false, users: undefined });
       const hostsReq =
         tab === 'endpoints'
           ? fetchAgentHosts<{ success: boolean; hosts?: HostOverrideSpec[] }>(signal).catch(() => ({
@@ -442,9 +441,8 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
               balancers: undefined,
             });
 
-      const [iRes, uRes, hostRes, gobRes, rpRes, balRes] = await Promise.all([
+      const [iRes, hostRes, gobRes, rpRes, balRes] = await Promise.all([
         inboundsReq,
-        usersReq,
         hostsReq,
         outboundsReq,
         routingReq,
@@ -455,9 +453,6 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
       }
       if (Array.isArray(iRes.inbounds)) {
         options.inbounds.value = iRes.inbounds;
-      }
-      if (Array.isArray(uRes.users)) {
-        options.users.value = uRes.users;
       }
       if (Array.isArray(hostRes.hosts)) {
         options.hostOverrides.value = hostRes.hosts;

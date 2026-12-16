@@ -58,13 +58,8 @@ vi.mock('echarts/core', () => ({
   })),
 }));
 
-const mountedWrappers = [];
 
 afterEach(() => {
-  while (mountedWrappers.length > 0) {
-    mountedWrappers.pop()?.unmount();
-  }
-  document.body.innerHTML = '';
   sessionStorage.clear();
 });
 
@@ -116,7 +111,6 @@ describe('AnalyticsBreakdownCard', () => {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     expect(wrapper.text()).toContain('🇨🇳');
     expect(wrapper.text()).toContain('12');
@@ -143,7 +137,6 @@ describe('AnalyticsBreakdownCard', () => {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     expect(wrapper.text()).toContain('Client-1');
     expect(wrapper.text()).toContain('Client-6');
@@ -289,7 +282,6 @@ describe('DashboardAnalyticsPanel', () => {
         plugins: [pinia, router, createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
     await flushPromises();
 
     expect(wrapper.get('[data-testid="kpi-realtime"]').text()).toBe('4');
@@ -324,7 +316,6 @@ describe('DashboardAnalyticsPanel', () => {
         },
       },
     });
-    mountedWrappers.push(wrapper);
     await flushPromises();
 
     expect(wrapper.get('[data-testid="dashboard-tab-overview"]').attributes('data-state')).toBe('active');
@@ -362,7 +353,6 @@ describe('DashboardAnalyticsPanel', () => {
         },
       },
     });
-    mountedWrappers.push(wrapper);
     await vi.waitFor(() => {
       expect(
         apiGet.mock.calls.some(
@@ -388,7 +378,6 @@ describe('DashboardAnalyticsPanel', () => {
         plugins: [pinia, router, createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
     expect(wrapper.find('[data-testid="nav-analytics-btn"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="nav-logs-btn"]').exists()).toBe(false);
   });

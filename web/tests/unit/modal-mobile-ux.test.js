@@ -62,18 +62,11 @@ vi.mock('@/lib/http.js', () => ({
 }));
 
 describe('modal mobile UX regressions', () => {
-  const mountedWrappers = [];
 
   beforeEach(() => {
     toCanvasMock.mockClear();
     toastMock.mockClear();
     setActivePinia(createPinia());
-  });
-
-  afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
   });
 
   it('keeps NodeDetailModal to a single header close button and non-wrapping scrollable tabs', async () => {
@@ -90,7 +83,6 @@ describe('modal mobile UX regressions', () => {
         plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     const body = new DOMWrapper(document.body);
@@ -149,7 +141,6 @@ describe('modal mobile UX regressions', () => {
         },
       },
     });
-    mountedWrappers.push(wrapper);
 
     await flushPromises();
     const body = new DOMWrapper(document.body);
@@ -271,7 +262,6 @@ describe('modal mobile UX regressions', () => {
       props: {
         nodes: [previewNode],
         parseNodeInfo: (n) => n,
-        getProtocolStyle: () => '',
         allowPing: true,
         showNodeSwitch: true,
       },
@@ -320,7 +310,6 @@ describe('modal mobile UX regressions', () => {
       props: {
         nodes: [previewNode],
         parseNodeInfo: (n) => n,
-        getProtocolStyle: () => '',
         allowPing: true,
         showNodeSwitch: true,
       },

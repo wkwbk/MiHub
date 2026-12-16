@@ -116,7 +116,6 @@ function removeRegionOverride(index: number): void {
     <SettingCard
       :description="t('settings.globalNodeSettingsDesc')"
       :title="t('settings.globalNodeSettingsTitle')"
-      tone="blue"
     >
       <template #icon>
         <List class="h-4 w-4" />
@@ -151,7 +150,6 @@ function removeRegionOverride(index: number): void {
     <SettingCard
       :description="t('settings.regionOverridesDesc')"
       :title="t('settings.regionOverridesTitle')"
-      tone="purple"
     >
       <template #icon>
         <Map class="h-4 w-4" />
@@ -208,7 +206,6 @@ function removeRegionOverride(index: number): void {
     <SettingCard
       :description="t('settings.globalDefaultOperatorsDesc')"
       :title="t('settings.globalDefaultOperatorsTitle')"
-      tone="green"
     >
       <template #icon>
         <SlidersHorizontal class="h-4 w-4" />

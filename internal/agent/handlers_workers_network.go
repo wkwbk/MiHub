@@ -75,7 +75,6 @@ func (s *MasterServer) handleWorkerConfigPreview(w http.ResponseWriter, r *http.
 		"configVersion": ver,
 		"xrayConfig":    coreConfigs[cores.CoreXray],
 		"singboxConfig": coreConfigs[cores.CoreSingbox],
-		"coreConfigs":   coreConfigs,
 	})
 }
 
@@ -135,20 +134,12 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 				}
 				targets = append(targets, ob)
 			}
-			xrayBin := s.getProbeXrayBin()
-			cores := probe.DetectAllCores(probe.DetectOptions{
-				ExplicitBin:     s.probeCoreBin,
-				ExplicitXrayBin: xrayBin,
-				DataDir:         s.dataDir,
-			})
-			core := cores[probe.EngineSingBox]
-			if core.Engine == "" {
-				core = cores[probe.EngineXray]
-			}
-			results := probe.TestOutbounds(r.Context(), s.probeCoreBin, targets, probe.Options{
-				CoreBin: s.probeCoreBin,
+			coresMap := s.detectProbeCoresCached()
+			coreBin, xrayBin, dataDir := s.probeRuntimeBins()
+			results := probe.TestOutbounds(r.Context(), coreBin, targets, probe.Options{
+				CoreBin: coreBin,
 				XrayBin: xrayBin,
-				DataDir: s.dataDir,
+				DataDir: dataDir,
 				TestURL: req.TestURL,
 				Timeout: time.Duration(req.TimeoutMs) * time.Millisecond,
 			})
@@ -164,7 +155,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 
 			writeJSON(w, http.StatusOK, map[string]any{
 				"success":   true,
-				"probeCore": core.Engine,
+				"probeCore": primaryProbeCoreEngine(coresMap),
 				"results":   results,
 			})
 			return

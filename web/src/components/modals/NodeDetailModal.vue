@@ -33,13 +33,11 @@ const props = withDefaults(
     show?: boolean;
     node?: { url?: string; name?: string } | string | null;
     inspectInfo?: NodeInspectInfo | null;
-    zIndex?: string | number;
   }>(),
   {
     show: false,
     node: null,
     inspectInfo: null,
-    zIndex: 'var(--z-modal)',
   },
 );
 
@@ -286,7 +284,7 @@ const closeModal = (): void => {
 
 <template>
   <Dialog :open="show" @update:open="emit('update:show', $event)">
-    <DialogContent :aria-describedby="undefined" :z-index="zIndex" size="2xl">
+    <DialogContent :aria-describedby="undefined" size="2xl">
       <DialogHeader>
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0 flex-1">

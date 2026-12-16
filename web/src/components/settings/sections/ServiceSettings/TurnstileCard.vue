@@ -45,7 +45,7 @@ function updateField<K extends keyof TurnstileConfig>(key: K, value: TurnstileCo
 </script>
 
 <template>
-  <SettingCard :description="t('settings.turnstileDesc')" :title="t('settings.turnstileTitle')" tone="blue">
+  <SettingCard :description="t('settings.turnstileDesc')" :title="t('settings.turnstileTitle')">
     <template #icon>
       <ShieldCheck class="h-4 w-4" />
     </template>

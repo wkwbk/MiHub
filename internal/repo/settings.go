@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/wkwbk/MiHub/internal/db"
 )
@@ -301,24 +300,4 @@ func (r *SettingsRepo) ListAllRaw(ctx context.Context) (map[string]json.RawMessa
 		return nil, fmt.Errorf("settings list all rows: %w", err)
 	}
 	return out, nil
-}
-
-// DeleteKeysExceptInTx removes settings rows whose keys are not present in keepKeys.
-func (r *SettingsRepo) DeleteKeysExceptInTx(txCtx context.Context, tx *sql.Tx, keepKeys []string) error {
-	if len(keepKeys) == 0 {
-		_, err := tx.ExecContext(txCtx, `DELETE FROM settings`)
-		return err
-	}
-	placeholders := make([]string, len(keepKeys))
-	args := make([]any, len(keepKeys))
-	for i, k := range keepKeys {
-		placeholders[i] = "?"
-		args[i] = k
-	}
-	_, err := tx.ExecContext(
-		txCtx,
-		fmt.Sprintf(`DELETE FROM settings WHERE key NOT IN (%s)`, strings.Join(placeholders, ",")),
-		args...,
-	)
-	return err
 }

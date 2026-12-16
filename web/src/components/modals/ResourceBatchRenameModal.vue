@@ -25,7 +25,6 @@ const props = withDefaults(
     selectedIds?: Set<string>;
     initialScope?: ResourceScope;
     hasActiveFilters?: boolean;
-    isApplying?: boolean;
   }>(),
   {
     show: false,
@@ -34,7 +33,6 @@ const props = withDefaults(
     selectedIds: () => new Set<string>(),
     initialScope: 'selected',
     hasActiveFilters: false,
-    isApplying: false,
   },
 );
 
@@ -106,7 +104,6 @@ function handleConfirm(plan: unknown): void {
     :get-line-names="getLineNames"
     :has-active-filters="hasActiveFilters"
     :initial-scope="initialScope"
-    :is-applying="isApplying"
     :line-count-mismatch-text="(m) => t('resourceBatchRename.lineCountMismatch', m)"
     :lines-hint="t('resourceBatchRename.linesHint')"
     :no-changes-preview-text="t('resourceBatchRename.noChangesPreview')"

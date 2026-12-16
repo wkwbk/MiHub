@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { computed, nextTick } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';

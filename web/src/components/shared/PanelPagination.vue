@@ -12,10 +12,8 @@ const props = withDefaults(
     totalPages?: number;
     totalItems?: number;
     itemsPerPage?: number;
-    itemsPerPageOptions?: number[];
     showItemsPerPage?: boolean;
     showTotalItems?: boolean;
-    hideWhenSinglePage?: boolean;
   }>(),
   {
     variant: 'simple',
@@ -23,10 +21,8 @@ const props = withDefaults(
     totalPages: 1,
     totalItems: 0,
     itemsPerPage: DEFAULT_LIST_PAGE_SIZE,
-    itemsPerPageOptions: () => [...LIST_PAGE_SIZE_OPTIONS],
     showItemsPerPage: false,
     showTotalItems: false,
-    hideWhenSinglePage: true,
   },
 );
 
@@ -40,13 +36,11 @@ const { t } = useI18n();
 const isPanelVariant = computed(() => props.variant === 'panel');
 
 const minPositivePageSize = computed(() => {
-  const positive = props.itemsPerPageOptions.filter((option) => Number.isFinite(option) && option > 0);
+  const positive = LIST_PAGE_SIZE_OPTIONS.filter((option) => Number.isFinite(option) && option > 0);
   return positive.length > 0 ? Math.min(...positive) : DEFAULT_LIST_PAGE_SIZE;
 });
 
 const shouldShow = computed(() => {
-  if (!props.hideWhenSinglePage) return true;
-
   if (isPanelVariant.value) {
     return (
       props.totalPages > 1 ||
@@ -110,7 +104,7 @@ function handleItemsPerPageChange(value: string | number) {
               <SelectValue />
             </SelectTrigger>
             <SelectContent :style="{ minWidth: 'max(var(--reka-select-trigger-width), 96px)' }">
-              <SelectItem v-for="option in itemsPerPageOptions" :key="option" :value="String(option)">
+              <SelectItem v-for="option in LIST_PAGE_SIZE_OPTIONS" :key="option" :value="String(option)">
                 {{ option === -1 ? t('common.all') : String(option) }}
               </SelectItem>
             </SelectContent>

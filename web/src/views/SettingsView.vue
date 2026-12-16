@@ -24,7 +24,6 @@ const {
   handleSave,
   handleReset,
   exportBackup,
-  importBackup,
 } = useSettingsLogic({ initialLoading: true });
 
 const route = useRoute();
@@ -197,7 +196,6 @@ function handleDisguiseConfigUpdate(nextDisguise: DisguiseConfig): void {
       :has-changes="hasChanges"
       :has-whitespace="hasWhitespace"
       :highlighted-focus-id="highlightedFocusId"
-      :import-backup="importBackup"
       :is-loading="isLoading"
       :is-saving="isSaving"
       :settings="settings"

@@ -342,7 +342,7 @@ func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bo
 func (c *workerCLI) runInstallPreflightHints(ctx context.Context, opts workerInstallOptions) {
 	if !opts.DryRun && opts.Mode != "listen" && strings.TrimSpace(opts.MasterURL) != "" {
 		base := strings.TrimRight(strings.TrimSpace(opts.MasterURL), "/")
-		healthURL := base + "/healthz"
+		healthURL := base + "/api/health"
 		tr := &http.Transport{}
 		if opts.TLSInsecure {
 			tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}

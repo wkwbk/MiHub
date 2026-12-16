@@ -1,5 +1,5 @@
 import { BUILTIN_CORE_CATALOG } from './modals/inbound-editor/coreCapabilities.js';
-import type { ClientSpec, WorkerMetrics } from './types.js';
+import type { WorkerMetrics } from './types.js';
 
 export const BYTES_PER_GB = 1024 * 1024 * 1024;
 const MASKED_IP_TEXT = '•••.•••.•••.•••';
@@ -175,10 +175,6 @@ export const SECURITY_OPTIONS = [
 
 export const XHTTP_MODE_OPTIONS = XHTTP_MODES.map((m) => ({ value: m, label: m }));
 export const FINGERPRINT_OPTIONS = FINGERPRINTS.map((fp) => ({ value: fp, label: fp }));
-export const FLOW_OPTIONS = [
-  { value: '', label: '无' },
-  { value: 'xtls-rprx-vision', label: 'xtls-rprx-vision' },
-];
 
 export function toDatetimeLocal(ms: number): string {
   if (!ms || ms <= 0) return '';
@@ -191,12 +187,6 @@ export function fromDatetimeLocal(val: string): number {
   if (!val || !val.trim()) return 0;
   const t = new Date(val).getTime();
   return Number.isFinite(t) && t > 0 ? t : 0;
-}
-
-export function getUsagePercent(c: Pick<ClientSpec, 'totalGB' | 'up' | 'down'>): number {
-  if (!c.totalGB || c.totalGB <= 0) return 0;
-  const used = (c.up || 0) + (c.down || 0);
-  return Math.min(100, Math.round((used / c.totalGB) * 100));
 }
 
 export function formatRate(bytesPerSec?: number): string {
@@ -259,35 +249,6 @@ export function formatCoreVersion(raw?: string): string {
     return `v${match[1]}`;
   }
   return firstLine;
-}
-
-export function isQuotaExceeded(c: Pick<ClientSpec, 'totalGB' | 'up' | 'down'>): boolean {
-  return Boolean(c.totalGB && c.totalGB > 0 && (c.up || 0) + (c.down || 0) >= c.totalGB);
-}
-
-export function getExpiryBadge(ms: number): { label: string; cls: string } {
-  if (!ms || ms <= 0) {
-    return { label: '永不过期', cls: 'bg-hover text-fg-muted border border-line' };
-  }
-  const diffMs = ms - Date.now();
-  if (diffMs <= 0) {
-    return { label: '已过期', cls: 'bg-status-danger-bg text-status-danger border border-status-danger-border' };
-  }
-  const days = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
-  if (days <= 3) {
-    return {
-      label: `剩 ${days} 天`,
-      cls: 'bg-status-warning-bg text-status-warning border border-status-warning-border',
-    };
-  }
-  return {
-    label: `剩 ${days} 天`,
-    cls: 'bg-status-success-bg text-status-success border border-status-success-border',
-  };
-}
-
-export function isClientExpired(c: Pick<ClientSpec, 'expiryTime'>): boolean {
-  return Boolean(c.expiryTime && c.expiryTime > 0 && c.expiryTime <= Date.now());
 }
 
 export function splitCommaList(raw: string): string[] {

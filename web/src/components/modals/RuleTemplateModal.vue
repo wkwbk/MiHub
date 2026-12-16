@@ -8,11 +8,9 @@ import { useI18n } from '@/i18n/index.js';
 withDefaults(
   defineProps<{
     show?: boolean;
-    zIndex?: string | number;
   }>(),
   {
     show: false,
-    zIndex: 'var(--z-modal)',
   },
 );
 
@@ -44,7 +42,7 @@ async function handleConfirmSave() {
 
 <template>
   <Dialog :open="show" @update:open="emit('update:show', $event)">
-    <DialogContent :aria-describedby="undefined" :z-index="zIndex" size="5xl">
+    <DialogContent :aria-describedby="undefined" size="5xl">
       <DialogHeader>
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="min-w-0">

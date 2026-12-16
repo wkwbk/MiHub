@@ -237,7 +237,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		siteTitle = subName
 	}
 
-	identity := resolveRequestIdentity(profile, share)
+	identity := resolveRequestIdentity(share)
 	memberInactive := rt.isRequestMemberInactive(identity)
 
 	var shareGraceKey string
@@ -394,7 +394,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	headerHours, intervalSec, explicitZero := resolveEffectiveInterval(profile, settingsMain)
 
 	var extRedirectWarn string
-	if !memberInactive && !rt.isProfileOrBoundUserExpired(profile) && plan.Mode == "external" && !hasCallbackToken && !isRawNodeTarget(targetFormat) {
+	if !memberInactive && !isProfileExpired(profile) && plan.Mode == "external" && !hasCallbackToken && !isRawNodeTarget(targetFormat) {
 		if share != nil && shareGraceHit && cachedShareGrace != nil && cachedShareGrace.External {
 			cbReqURL := buildFullRequestURL(r)
 			if nonce := rt.issueShareExtCallbackNonce(r.Context(), share.ID); nonce != "" {
@@ -526,7 +526,6 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	forceRefresh := searchParams["refresh"] == "1" || searchParams["refresh"] == "true" || searchParams["nocache"] == "1" || searchParams["debug"] == "1"
 	minIntervalMinutes := resolveFetchMinIntervalMinutes(profile, settingsMain)
 	limitMode := resolveFetchLimitMode(profile, settingsMain)
-	cooldownHit := false
 	respCacheKey := ""
 	var cooldownDur time.Duration
 	skipCooldownForLimitedShare := share != nil && (share.EffectiveMaxUses() > 0 ||
@@ -577,7 +576,6 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 					Headers     map[string]string `json:"headers"`
 				}
 				if foundResp, rErr := rt.cache.GetJSON(r.Context(), respCacheKey, &cachedResp); rErr == nil && foundResp && cachedResp.Content != "" {
-					cooldownHit = true
 					for hk, hv := range cachedResp.Headers {
 						if hv != "" {
 							w.Header().Set(hk, hv)
@@ -599,10 +597,8 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 				}
 			}
 		}
-		if !cooldownHit {
-			expMs := time.Now().Add(cooldownDur).UnixMilli()
-			_ = rt.cache.PutJSON(r.Context(), guardKey, map[string]any{"ts": time.Now().UnixMilli()}, &expMs)
-		}
+		expMs := time.Now().Add(cooldownDur).UnixMilli()
+		_ = rt.cache.PutJSON(r.Context(), guardKey, map[string]any{"ts": time.Now().UnixMilli()}, &expMs)
 	}
 
 	start := time.Now()
@@ -714,10 +710,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	w.Header().Set("Content-Disposition", buildContentDisposition(subName, targetFormat, match.filename))
 	w.Header().Set("X-MiHub-Mode", "builtin-"+targetFormat)
 	w.Header().Set("Cache-Control", "private, no-cache")
-	if cooldownHit {
-		w.Header().Set("X-MiHub-Rate-Limit", "cache")
-	}
-	if pipeline.ServedCache || cooldownHit {
+	if pipeline.ServedCache {
 		w.Header().Set("X-Cache-Status", "HIT")
 	} else {
 		w.Header().Set("X-Cache-Status", "MISS")
@@ -749,7 +742,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			Headers:     savedHeaders,
 		}, &expMs)
 	}
-	if !cooldownHit && !memberInactive && !pipeline.IsExpired && respCacheKey != "" && limitMode == "cache" && rt.cache != nil && cooldownDur > 0 {
+	if !memberInactive && !pipeline.IsExpired && respCacheKey != "" && limitMode == "cache" && rt.cache != nil && cooldownDur > 0 {
 		expMs := time.Now().Add(cooldownDur).UnixMilli()
 		_ = rt.cache.PutJSON(r.Context(), respCacheKey, map[string]any{
 			"content":     rendered.Content,
@@ -765,11 +758,6 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write([]byte(rendered.Content))
-	}
-
-	// Suppress duplicate DB writes, access logs, and Telegram/Webhook notifications during cooldown.
-	if cooldownHit {
-		return
 	}
 
 	// Best-effort download counter (never increments config_version).

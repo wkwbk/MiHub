@@ -349,13 +349,6 @@ func NewRouter(opts RouterOptions) *Router {
 				rt.SyncAgentNotifyFromSettings(ctx, settings)
 				_, _ = rt.SyncMasterProfileBindings(ctx)
 			}
-			if rt.cache != nil {
-				_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
-				_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixSubResp)
-				_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixSubFetchGuard)
-				_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixShareGrace)
-				_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixPublicPreview)
-			}
 		})
 	}
 

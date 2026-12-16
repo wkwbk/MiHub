@@ -97,13 +97,6 @@ export interface MetricsSample {
   udp: number;
 }
 
-export interface PanelRuntimeStats {
-  memAllocBytes: number;
-  memSysBytes: number;
-  goroutines: number;
-  uptimeSec: number;
-}
-
 export interface WorkerCommandResult {
   id: string;
   action: string;
@@ -839,20 +832,6 @@ export interface ProbeResult {
   org?: string;
   speedMbps?: number;
   error?: string;
-}
-
-export interface EditableClient {
-  id?: string;
-  email: string;
-  uuid: string;
-  password: string;
-  flow: string;
-  enable: boolean;
-  expiryLocal: string;
-  totalGBInput: number;
-  resetDay: number;
-  maxOnlineIps: number;
-  shareLink?: string;
 }
 
 export type WorkerCommandAction =

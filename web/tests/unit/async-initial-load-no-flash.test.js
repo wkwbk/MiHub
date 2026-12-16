@@ -73,7 +73,6 @@ function createDeferred() {
   return { promise, resolve, reject };
 }
 
-const mountedWrappers = [];
 
 function mountWithPlugins(Component, options = {}) {
   const pinia = options.pinia || createPinia();
@@ -88,7 +87,6 @@ function mountWithPlugins(Component, options = {}) {
       },
     },
   });
-  mountedWrappers.push(wrapper);
   return { wrapper, pinia };
 }
 
@@ -103,7 +101,6 @@ function mountDialogWithPlugins(Component, options = {}) {
       stubs: options.stubs,
     },
   });
-  mountedWrappers.push(wrapper);
   return { wrapper, body: new DOMWrapper(document.body), pinia };
 }
 
@@ -118,9 +115,6 @@ describe('Async initial load no-flash guards', () => {
 
   afterEach(async () => {
     await vi.dynamicImportSettled();
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
     appQueryClient.clear();
     document.body.innerHTML = '';
     vi.clearAllMocks();

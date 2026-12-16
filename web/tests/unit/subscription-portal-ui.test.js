@@ -8,7 +8,6 @@ import PortalCustomPageSettings from '@/components/settings/sections/PortalCusto
 import { readBootstrappedPortalData } from '@/utils/portal-bootstrap.js';
 import { setLocale } from '@/i18n/index.js';
 
-const mountedWrappers = [];
 
 function buildSamplePortalData(overrides = {}) {
   return {
@@ -75,9 +74,6 @@ function buildSamplePortalData(overrides = {}) {
 }
 
 afterEach(() => {
-  while (mountedWrappers.length > 0) {
-    mountedWrappers.pop()?.unmount();
-  }
   const injected = document.getElementById('__MIHUB_PORTAL_DATA__');
   if (injected) injected.remove();
   vi.restoreAllMocks();
@@ -109,7 +105,6 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
       attachTo: document.body,
       props: { portalData },
     });
-    mountedWrappers.push(wrapper);
 
     expect(wrapper.find('[data-testid="portal-header"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="portal-title"]').text()).toBe('VIP 专线门户');
@@ -164,7 +159,6 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
       attachTo: document.body,
       props: { portalData },
     });
-    mountedWrappers.push(wrapper);
     await flushPromises();
     await nextTick();
     await flushPromises();
@@ -213,7 +207,6 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
         'onUpdate:settings': (next) => wrapper.setProps({ settings: next }),
       },
     });
-    mountedWrappers.push(wrapper);
 
     const iframe = wrapper.find('[data-testid="custom-page-preview-iframe"]');
     expect(iframe.exists()).toBe(true);
@@ -253,7 +246,6 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
       global: { plugins: [pinia] },
       props: { portalData },
     });
-    mountedWrappers.push(wrapper);
 
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     await wrapper.find('[data-testid="portal-theme-toggle"]').trigger('click');
@@ -299,7 +291,6 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
       attachTo: document.body,
       props: { portalData },
     });
-    mountedWrappers.push(wrapper);
     await nextTick();
 
     const container = wrapper.find('[data-testid="portal-socks-scroll-container"]');
@@ -361,7 +352,6 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
       attachTo: document.body,
       props: { portalData },
     });
-    mountedWrappers.push(wrapper);
 
     expect(wrapper.find('[data-testid="portal-passcode-gate"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="portal-passcode-input"]').exists()).toBe(true);
@@ -397,7 +387,6 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
       attachTo: document.body,
       props: { portalData },
     });
-    mountedWrappers.push(wrapper);
 
     expect(wrapper.find('[data-testid="portal-share-burn-badge"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="portal-share-uses-badge"]').text()).toContain('1 / 1');

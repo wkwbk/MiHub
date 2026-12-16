@@ -142,56 +142,13 @@ func syncNetDiagHistoryInTx(txCtx context.Context, tx *sql.Tx, item netDiagHisto
 			return err
 		}
 	}
-	if len(desired) <= 200 {
-		placeholders := strings.TrimRight(strings.Repeat("?,", len(desired)), ",")
-		_, err := tx.ExecContext(
-			txCtx,
-			fmt.Sprintf(`DELETE FROM agent_netdiag_history WHERE worker_id = ? AND tested_at NOT IN (%s)`, placeholders),
-			keepArgs...,
-		)
-		return err
-	}
-	rows, err := tx.QueryContext(txCtx, `SELECT tested_at FROM agent_netdiag_history WHERE worker_id = ?`, item.workerID)
-	if err != nil {
-		return err
-	}
-	var stale []string
-	for rows.Next() {
-		var ts string
-		if scanErr := rows.Scan(&ts); scanErr != nil {
-			rows.Close()
-			return scanErr
-		}
-		if _, ok := desired[ts]; !ok {
-			stale = append(stale, ts)
-		}
-	}
-	if rowsErr := rows.Err(); rowsErr != nil {
-		rows.Close()
-		return rowsErr
-	}
-	rows.Close()
-	for start := 0; start < len(stale); start += 200 {
-		end := start + 200
-		if end > len(stale) {
-			end = len(stale)
-		}
-		chunk := stale[start:end]
-		placeholders := strings.TrimRight(strings.Repeat("?,", len(chunk)), ",")
-		args := make([]any, 0, len(chunk)+1)
-		args = append(args, item.workerID)
-		for _, ts := range chunk {
-			args = append(args, ts)
-		}
-		if _, err := tx.ExecContext(
-			txCtx,
-			fmt.Sprintf(`DELETE FROM agent_netdiag_history WHERE worker_id = ? AND tested_at IN (%s)`, placeholders),
-			args...,
-		); err != nil {
-			return err
-		}
-	}
-	return nil
+	placeholders := strings.TrimRight(strings.Repeat("?,", len(desired)), ",")
+	_, err := tx.ExecContext(
+		txCtx,
+		fmt.Sprintf(`DELETE FROM agent_netdiag_history WHERE worker_id = ? AND tested_at NOT IN (%s)`, placeholders),
+		keepArgs...,
+	)
+	return err
 }
 
 func updatePersistedTrafficBucketEntry(dst map[string]map[string]protocol.TrafficCounter, item trafficHistoryFlushItem) {

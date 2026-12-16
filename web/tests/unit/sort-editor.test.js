@@ -4,14 +4,6 @@ import { flushPromises, mount } from '@vue/test-utils';
 import SortEditor from '../../src/components/operators/components/SortEditor.vue';
 import { createI18n } from '../../src/i18n/index.js';
 
-const mountedWrappers = [];
-
-afterEach(() => {
-  while (mountedWrappers.length > 0) {
-    mountedWrappers.pop()?.unmount();
-  }
-  document.body.innerHTML = '';
-});
 
 const mountSortEditor = (modelValue = { keys: [] }, locale = 'zh-CN', { controlled = false } = {}) => {
   const props = { modelValue };
@@ -34,7 +26,6 @@ const mountSortEditor = (modelValue = { keys: [] }, locale = 'zh-CN', { controll
       },
     },
   });
-  mountedWrappers.push(wrapper);
   return wrapper;
 };
 

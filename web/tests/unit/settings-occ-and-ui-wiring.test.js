@@ -97,7 +97,6 @@ vi.mock('@/composables/useConfirm.js', () => ({
 vi.mock('@/composables/useBackupLogic.js', () => ({
   useBackupLogic: () => ({
     exportBackup: vi.fn(),
-    importBackup: vi.fn(),
   }),
 }));
 

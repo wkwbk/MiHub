@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
@@ -99,7 +98,6 @@ const INBOUNDS = [
 ];
 
 describe('InboundListTab 核心交互与操作测试', () => {
-  const mountedWrappers = [];
 
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -110,9 +108,6 @@ describe('InboundListTab 核心交互与操作测试', () => {
   });
 
   afterEach(() => {
-    while (mountedWrappers.length > 0) {
-      mountedWrappers.pop()?.unmount();
-    }
     vi.clearAllMocks();
   });
 
@@ -136,7 +131,6 @@ describe('InboundListTab 核心交互与操作测试', () => {
         },
       },
     });
-    mountedWrappers.push(wrapper);
 
     expect(wrapper.findAll('tbody tr')).toHaveLength(2);
 

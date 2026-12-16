@@ -19,12 +19,10 @@ const props = withDefaults(
   defineProps<{
     show?: boolean;
     tags?: string[];
-    allowReorder?: boolean;
   }>(),
   {
     show: false,
     tags: () => [],
-    allowReorder: true,
   },
 );
 
@@ -112,7 +110,7 @@ const handleDragEnd = () => {
   emit('reorder', newOrder);
 };
 
-const isDraggable = computed(() => props.allowReorder && localTags.value.length > 1);
+const isDraggable = computed(() => localTags.value.length > 1);
 </script>
 
 <template>

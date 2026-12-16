@@ -42,3 +42,19 @@ export function buildAutoSortedSubscriptions(
 
   return [...nodes, ...subs];
 }
+
+export function sortNodesByLatencyList<T extends { id: string; name?: string }>(
+  manualNodes: readonly T[],
+  results: Record<string, { status?: string; latency?: number }> = {},
+): T[] {
+  const latencyOf = (node: T): number => {
+    const r = results[node.id];
+    return r && r.status === 'ok' && Number.isFinite(r.latency) ? (r.latency as number) : Infinity;
+  };
+  return [...manualNodes].sort((a, b) => {
+    const la = latencyOf(a);
+    const lb = latencyOf(b);
+    if (la !== lb) return la - lb;
+    return (a.name || '').localeCompare(b.name || '', 'zh-CN');
+  });
+}

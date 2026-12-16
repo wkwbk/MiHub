@@ -177,7 +177,7 @@ func tgGetBoundProfileID(tgCfg map[string]any, userID string) string {
 			return v
 		}
 	}
-	return httpx.TrimmedStr(tgCfg, "boundProfileId")
+	return ""
 }
 
 func tgSetBoundProfileID(settingsMain, tgCfg map[string]any, userID, profileID string) {
@@ -190,12 +190,8 @@ func tgSetBoundProfileID(settingsMain, tgCfg map[string]any, userID, profileID s
 	}
 	if profileID == "" {
 		delete(bp, userID)
-		if httpx.TrimmedStr(tgCfg, "boundProfileId") != "" {
-			delete(tgCfg, "boundProfileId")
-		}
 	} else {
 		bp[userID] = profileID
-		tgCfg["autoBind"] = true
 	}
 	tgCfg["boundProfiles"] = bp
 	settingsMain["telegramPushConfig"] = tgCfg

@@ -229,7 +229,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
   };
 
   // 使用备份 composable
-  const { exportBackup, importBackup } = useBackupLogic();
+  const { exportBackup } = useBackupLogic();
 
   // ========== 状态定义 ==========
   const initialCachedSettings = getActiveQueryClient()?.getQueryData<Partial<AppSettingsConfig>>(QUERY_KEYS.settings);
@@ -561,6 +561,5 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
     handleReset,
     syncPersistedSettings,
     exportBackup,
-    importBackup,
   };
 }

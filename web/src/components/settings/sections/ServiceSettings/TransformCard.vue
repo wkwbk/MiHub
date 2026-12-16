@@ -70,7 +70,6 @@ const commonSwitches = computed(() => [
       :tabs="modeTabs"
       :title="t('settings.transformRulesTitle')"
       tabs-test-id="transform-mode-tabs"
-      tone="purple"
       @update:model-value="(val) => setTransformMode(val as TransformMode)"
     >
       <template #icon>

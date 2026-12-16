@@ -24,8 +24,6 @@ import { useEverOpened } from '@/composables/useLazyModal.js';
 
 const DesktopTitleBar = defineAsyncComponent(() => import('@/components/layout/DesktopTitleBar.vue'));
 const DesktopSidebar = defineAsyncComponent(() => import('@/components/layout/DesktopSidebar.vue'));
-const Login = defineAsyncComponent(() => import('@/views/LoginView.vue'));
-const NotFound = defineAsyncComponent(() => import('@/views/NotFound.vue'));
 const SubscriptionPortalView = defineAsyncComponent(() => import('@/views/SubscriptionPortalView.vue'));
 const Toast = defineAsyncComponent(() => import('@/components/ui/Toast.vue'));
 const Footer = defineAsyncComponent(() => import('@/components/layout/Footer.vue'));
@@ -44,7 +42,7 @@ const { initTheme } = themeStore;
 
 const sessionStore = useSessionStore();
 const { sessionState, isLoggingOut, loginPath, panelBasePath } = storeToRefs(sessionStore);
-const { checkSession, login, logout } = sessionStore;
+const { checkSession, logout } = sessionStore;
 
 const toastStore = useToastStore();
 
@@ -120,10 +118,6 @@ const shouldCenterMain = computed(
     sessionState.value !== 'loading' &&
     (!isPublicRoute.value || route.name === 'Entrance' || route.name === 'PanelLogin'),
 );
-
-const loginComponent = computed(() => {
-  return sessionStore.publicConfig?.hasCustomPanelPath ? NotFound : Login;
-});
 
 const APP_DATA_ROUTE_NAMES = new Set(['Dashboard', 'SubscriptionHub']);
 
@@ -375,14 +369,6 @@ const isCustomPageFullWidth = computed(() => {
                   </RouteErrorBoundary>
                 </router-view>
               </template>
-
-              <template v-else>
-                <component
-                  :is="loginComponent"
-                  :login="login"
-                  :show-back-home="sessionStore.publicConfig?.enablePublicPage !== false"
-                />
-              </template>
             </main>
           </div>
         </div>
@@ -427,17 +413,6 @@ const isCustomPageFullWidth = computed(() => {
 
 .route-fade-enter-from,
 .route-fade-leave-to {
-  opacity: 0;
-}
-
-.slide-fade-enter-active,
-.slide-fade-leave-active {
-  transition: all 0.3s ease;
-}
-
-.slide-fade-enter-from,
-.slide-fade-leave-to {
-  transform: translateY(-10px);
   opacity: 0;
 }
 
