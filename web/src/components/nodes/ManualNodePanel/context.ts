@@ -8,7 +8,6 @@ import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
 export interface ManualNodePanelContext {
   manualNodes: ManualNodeItem[];
   manualNodesCount: number;
-  paginatedManualNodes: ManualNodeItem[] | undefined;
   paginatedNodes: ManualNodeItem[];
   filteredNodes: ManualNodeItem[];
   filteredNodesCount: number;
@@ -84,12 +83,11 @@ export function createManualNodePanelContext(
 ): ManualNodePanelContext {
   const manualNodes = overrides.manualNodes ?? [];
   const filteredNodes = overrides.filteredNodes ?? manualNodes;
-  const paginatedNodes = overrides.paginatedNodes ?? overrides.paginatedManualNodes ?? filteredNodes;
+  const paginatedNodes = overrides.paginatedNodes ?? filteredNodes;
 
   return reactive({
     manualNodes,
     manualNodesCount: overrides.manualNodesCount ?? manualNodes.length,
-    paginatedManualNodes: overrides.paginatedManualNodes,
     paginatedNodes,
     filteredNodes,
     filteredNodesCount: overrides.filteredNodesCount ?? filteredNodes.length,

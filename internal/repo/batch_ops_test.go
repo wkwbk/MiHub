@@ -83,7 +83,7 @@ func TestBatchOpsChunkingJSON1AndAuditNormalization(t *testing.T) {
 		}
 	}
 
-	// 2. Verify chunked DeleteProfilesByIDsInTx across >200 profiles + short links + shares + node cache.
+	// 2. Verify chunked DeleteProfilesByIDsInTx across >200 profiles.
 	const profCount = 250
 	profiles := make([]map[string]any, 0, profCount)
 	for i := 0; i < profCount; i++ {
@@ -100,26 +100,17 @@ func TestBatchOpsChunkingJSON1AndAuditNormalization(t *testing.T) {
 	if err := dataRepo.PutManyProfiles(ctx, profiles); err != nil {
 		t.Fatalf("PutManyProfiles: %v", err)
 	}
-	cacheRepo := NewCacheRepo(database)
-	for _, p := range profiles {
-		if err := cacheRepo.PutJSON(ctx, "node_cache_profile_"+p["id"].(string), map[string]any{"ok": true}, nil); err != nil {
-			t.Fatalf("PutJSON cache: %v", err)
-		}
-	}
 	if err := database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		return dataRepo.DeleteProfilesByIDsInTx(txCtx, tx, profiles, true)
+		return dataRepo.DeleteProfilesByIDsInTx(txCtx, tx, profiles)
 	}); err != nil {
 		t.Fatalf("DeleteProfilesByIDsInTx: %v", err)
 	}
-	var remainingProfiles, remainingCache int
+	var remainingProfiles int
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM profiles`).Scan(&remainingProfiles); err != nil {
 		t.Fatalf("count remaining profiles: %v", err)
 	}
-	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM cache WHERE key LIKE 'node_cache_profile_%'`).Scan(&remainingCache); err != nil {
-		t.Fatalf("count remaining caches: %v", err)
-	}
-	if remainingProfiles != 0 || remainingCache != 0 {
-		t.Fatalf("expected all profiles and caches deleted, got profiles=%d caches=%d", remainingProfiles, remainingCache)
+	if remainingProfiles != 0 {
+		t.Fatalf("expected all profiles deleted, got profiles=%d", remainingProfiles)
 	}
 
 	// 3. Verify AuditLogRepo.Append normalizes to lowercase and List exact filters match case-insensitively.

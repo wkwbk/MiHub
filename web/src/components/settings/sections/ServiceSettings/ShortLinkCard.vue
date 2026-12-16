@@ -67,7 +67,7 @@ async function handleTestConnection() {
     } else {
       testResult.value = {
         success: false,
-        message: result?.message || result?.error || t('settings.shortLinkTestFailed'),
+        message: result?.error || t('settings.shortLinkTestFailed'),
       };
     }
   } catch (error: unknown) {

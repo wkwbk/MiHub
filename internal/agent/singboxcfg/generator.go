@@ -21,7 +21,7 @@ const (
 func IsSingboxInbound(ib protocol.InboundSpec) bool {
 	core := strings.ToLower(strings.TrimSpace(ib.Core))
 	if core != "" {
-		return core == "sing-box" || core == "singbox"
+		return core == "sing-box"
 	}
 	return protocol.IsSingboxProtocol(ib.Protocol)
 }

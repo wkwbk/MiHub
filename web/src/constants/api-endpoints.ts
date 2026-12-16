@@ -126,7 +126,6 @@ export const API_ENDPOINTS = {
   AGENT_INBOUNDS: '/api/agent/inbounds',
   AGENT_INBOUNDS_BATCH: '/api/agent/inbounds/batch',
   AGENT_INBOUNDS_DEPLOY_TEMPLATE: '/api/agent/inbounds/deploy-template',
-  AGENT_USERS: '/api/agent/users',
   AGENT_HOSTS: '/api/agent/hosts',
   AGENT_OUTBOUNDS: '/api/agent/outbounds',
   AGENT_OUTBOUNDS_TEST: '/api/agent/outbounds/test',

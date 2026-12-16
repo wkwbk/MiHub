@@ -43,9 +43,6 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 		wk.ReportedPublicHost = reportedHost
 	}
 	if !preserveMasterMetadata {
-		if strings.TrimSpace(wk.ConnectionMode) == "" {
-			wk.ConnectionMode = "pull"
-		}
 		if strings.TrimSpace(req.Name) != "" {
 			wk.Name = strings.TrimSpace(req.Name)
 		} else if wk.Name == "" {

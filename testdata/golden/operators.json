@@ -376,8 +376,6 @@
         "trojan://pass@shared.example.com:443#HK-Trojan-PRO-",
         "vmess://eyJ2IjoiMiIsInBzIjoiSlAtVm1lc3MtU1RELSIsImFkZCI6ImpwMi5leGFtcGxlLmNvbSIsInBvcnQiOiI0NDMiLCJpZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMyIsImFpZCI6IjAiLCJuZXQiOiJ3cyIsInRscyI6InRscyJ9",
         "hy2://pass@jp10.example.com:443#JP-Hy2-STD-",
-        "ss://YWVzLTI1Ni1nY206cGFzcw@us.example.com:8388#US-Ss-STD-",
-        "socks5://u:p@sg.example.com:1080#SG-Socks5-STD-",
         "trojan://pass@tw.example.com:443#TW-Trojan-STD-"
       ]
     },

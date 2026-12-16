@@ -30,9 +30,6 @@ func maskSecretToken(token string) string {
 
 func normalizeDNSProviderType(raw string) (string, error) {
 	pType := strings.ToLower(strings.TrimSpace(raw))
-	if pType == "" {
-		return dnsProviderTypeCloudflare, nil
-	}
 	switch pType {
 	case dnsProviderTypeCloudflare, dnsProviderTypeAliyun, dnsProviderTypeDNSPod:
 		return pType, nil
@@ -61,9 +58,6 @@ func dnsProviderHasCredentials(rec *dnsProviderRecord) bool {
 
 func dnsProviderToInfo(rec *dnsProviderRecord) protocol.DNSProviderInfo {
 	pType := strings.ToLower(strings.TrimSpace(rec.Type))
-	if pType == "" {
-		pType = dnsProviderTypeCloudflare
-	}
 	tok := strings.TrimSpace(rec.Config.APIToken)
 	akID := strings.TrimSpace(rec.Config.AccessKeyID)
 	hasTok := dnsProviderHasCredentials(rec)
@@ -286,7 +280,7 @@ func (s *MasterServer) resolveCloudflareTokenLocked(providerID string, fallbackT
 	if pid != "" {
 		if s.state.DNSProviders != nil {
 			if rec := s.state.DNSProviders[pid]; rec != nil {
-				if rec.Type != "" && rec.Type != dnsProviderTypeCloudflare {
+				if rec.Type != dnsProviderTypeCloudflare {
 					return "", "", "", http.StatusBadRequest, fmt.Errorf("BIND 导入/导出仅支持 Cloudflare DNS 凭据")
 				}
 				tok := strings.TrimSpace(rec.Config.APIToken)
@@ -305,7 +299,7 @@ func (s *MasterServer) resolveCloudflareTokenLocked(providerID string, fallbackT
 		recs := sortedDNSProviderRecords(s.state.DNSProviders)
 		for _, rec := range recs {
 			if rec.IsDefault && dnsProviderHasCredentials(rec) {
-				if rec.Type != "" && rec.Type != dnsProviderTypeCloudflare {
+				if rec.Type != dnsProviderTypeCloudflare {
 					return "", "", "", http.StatusBadRequest, fmt.Errorf("当前默认 DNS 凭据不支持 BIND 导入/导出，请切换至 Cloudflare 凭据")
 				}
 				if tok := strings.TrimSpace(rec.Config.APIToken); tok != "" {
@@ -314,7 +308,7 @@ func (s *MasterServer) resolveCloudflareTokenLocked(providerID string, fallbackT
 			}
 		}
 		for _, rec := range recs {
-			if rec.Type == "" || rec.Type == dnsProviderTypeCloudflare {
+			if rec.Type == dnsProviderTypeCloudflare {
 				if tok := strings.TrimSpace(rec.Config.APIToken); tok != "" {
 					return rec.ID, rec.Name, tok, http.StatusOK, nil
 				}

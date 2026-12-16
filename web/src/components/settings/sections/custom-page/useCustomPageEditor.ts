@@ -228,10 +228,8 @@ export function useCustomPageEditor(
     const merged: CustomPageConfig = {
       ...DEFAULT_SETTINGS.customPage,
       ...props.settings?.customPage,
+      type: 'html',
     };
-    merged.type = 'html';
-    merged.allowExternalStylesheets = false;
-    merged.allowScripts = false;
     return merged;
   });
 
@@ -258,8 +256,6 @@ export function useCustomPageEditor(
         ...(pageModel.value as CustomPageConfig),
         ...(patch as Partial<CustomPageConfig>),
         type: 'html',
-        allowExternalStylesheets: false,
-        allowScripts: false,
       },
     });
   }

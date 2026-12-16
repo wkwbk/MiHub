@@ -1295,14 +1295,6 @@ func TestStandardStateImportAndGlobalUserSharedQuota(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 
-	// Legacy flat-root payload without "state" wrapper must be rejected.
-	legacyFlat := `{"workers":{"wk-1":{"id":"wk-1","name":"HK-1","publicHost":"198.51.100.1"}}}`
-	badRec := httptest.NewRecorder()
-	srv.handleStateImport(badRec, httptest.NewRequest(http.MethodPost, "/api/v1/state/import", strings.NewReader(legacyFlat)))
-	if badRec.Code != http.StatusBadRequest {
-		t.Fatalf("expected unwrapped legacy payload rejected with 400, got %d: %s", badRec.Code, badRec.Body.String())
-	}
-
 	standardPayload := `{
 		"state": {
 			"workers": {
@@ -1754,7 +1746,7 @@ func TestMasterCertUploadRenewDeleteAndAutoRenewBehavior(t *testing.T) {
 		Domain:    "sub.example.com",
 		Domains:   []string{"sub.example.com"},
 		Method:    "dns-01",
-		AutoRenew: boolPtr(true),
+		AutoRenew: true,
 	}
 	srv.mu.Unlock()
 	renewFailRec := httptest.NewRecorder()
@@ -1785,7 +1777,7 @@ func TestMasterCertUploadRenewDeleteAndAutoRenewBehavior(t *testing.T) {
 	}
 }
 
-func TestDNSProvidersMultiCloudflareCRUDMigrationAndCertBinding(t *testing.T) {
+func TestDNSProvidersMultiProviderCRUDAndCertBinding(t *testing.T) {
 	const tokenA = "cf-secret-account-alpha-9999"
 	const tokenB = "cf-secret-account-beta-8888"
 
@@ -1992,7 +1984,7 @@ func TestDNSProvidersMultiCloudflareCRUDMigrationAndCertBinding(t *testing.T) {
 		t.Fatalf("expected persisted primary provider %s, got %+v", idA, listRes1.Providers)
 	}
 
-	// 2. Reject non-Cloudflare provider type, add second Cloudflare credential & test it
+	// 2. Reject unsupported provider type, add second Cloudflare credential & test it
 	badTypeRec := httptest.NewRecorder()
 	srv2.handleDNSProviders(badTypeRec, httptest.NewRequest(http.MethodPost, "/api/v1/dns-providers", strings.NewReader(`{"name":"Ali","type":"alidns","apiToken":"x"}`)))
 	if badTypeRec.Code != http.StatusBadRequest {

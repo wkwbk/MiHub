@@ -62,9 +62,6 @@ func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 			subItem[field] = v
 		}
 	}
-	if ua := trimmedStr(body, "userAgent"); ua != "" && trimmedStr(subItem, "customUserAgent") == "" {
-		subItem["customUserAgent"] = ua
-	}
 
 	policy := rt.getOutboundPolicy()
 	fetchOpts := subscription.FetchSubscriptionOptions{
@@ -108,7 +105,6 @@ func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	dataOut := map[string]any{
-		"count":        res.RealNodeCount,
 		"nodeCount":    res.RealNodeCount,
 		"userInfo":     res.UserInfo,
 		"detectedName": res.DetectedName,

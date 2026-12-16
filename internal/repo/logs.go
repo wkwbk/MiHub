@@ -204,10 +204,8 @@ func (r *AccessLogRepo) Clear(ctx context.Context, profileID, profileName string
 		case pid != "":
 			_, err := tx.ExecContext(
 				txCtx,
-				`DELETE FROM access_logs
-				 WHERE json_extract(data, '$.profileId') = ?
-				    OR (json_extract(data, '$.profileId') IS NULL AND ? != '' AND json_extract(data, '$.profileName') = ?)`,
-				pid, pname, pname,
+				`DELETE FROM access_logs WHERE json_extract(data, '$.profileId') = ?`,
+				pid,
 			)
 			return err
 		case pname != "":

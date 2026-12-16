@@ -144,9 +144,6 @@ function defaultAgentRouter(url) {
   if (url === '/api/agent/inbounds') {
     return Promise.resolve({ success: true, inbounds: [{ id: 'ib-1', workerId: 'w-1', remark: 'Test', port: 443 }] });
   }
-  if (url === '/api/agent/users') {
-    return Promise.resolve({ success: true, users: [{ id: 'u-1', email: 'u1@example.com' }] });
-  }
   if (url === '/api/agent/hosts') {
     return Promise.resolve({ success: true, hosts: [] });
   }

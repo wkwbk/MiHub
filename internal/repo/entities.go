@@ -287,9 +287,6 @@ func SanitizeCustomHeaders(raw any) map[string]string {
 		for _, el := range v {
 			if m, ok := el.(map[string]any); ok && m != nil {
 				name, _ := m["name"].(string)
-				if strings.TrimSpace(name) == "" {
-					name, _ = m["key"].(string)
-				}
 				if strings.TrimSpace(name) != "" {
 					src[name] = m["value"]
 				}
@@ -435,11 +432,11 @@ func HydrateEntity(id, rawJSON string, cfgVer sql.NullInt64) (map[string]any, er
 	if existingID, _ := item["id"].(string); strings.TrimSpace(existingID) == "" {
 		item["id"] = id
 	}
-	var dbVer any
+	ver := int64(1)
 	if cfgVer.Valid && cfgVer.Int64 >= 1 {
-		dbVer = cfgVer.Int64
+		ver = cfgVer.Int64
 	}
-	item["configVersion"] = NormalizeConfigVersion(dbVer, item["configVersion"])
+	item["configVersion"] = ver
 	return item, nil
 }
 

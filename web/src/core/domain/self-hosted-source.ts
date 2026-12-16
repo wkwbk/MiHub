@@ -7,12 +7,10 @@ function cleanList(items?: string[] | null): string[] {
 }
 
 /**
- * Normalizes a persisted or UI self-hosted source mode, folding legacy `'filter'` to `'selector'`.
+ * Normalizes a persisted or UI self-hosted source mode.
  */
 export function normalizeSelfHostedMode(rawMode: unknown, rawEnabled?: unknown): ProfileSelfHostedSourceMode {
-  if (rawMode === 'selector' || rawMode === 'filter') return 'selector';
-  if (rawMode === 'manual') return 'manual';
-  if (rawMode === 'all') return 'all';
+  if (rawMode === 'selector' || rawMode === 'manual' || rawMode === 'all') return rawMode;
   return rawEnabled === true ? 'all' : 'selector';
 }
 

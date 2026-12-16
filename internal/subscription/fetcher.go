@@ -87,7 +87,7 @@ type FetchSubscriptionResult struct {
 }
 
 // GetProcessedUserAgent resolves the User-Agent string for fetching an upstream subscription.
-func GetProcessedUserAgent(baseUA, _ string) string {
+func GetProcessedUserAgent(baseUA string) string {
 	ua := strings.TrimSpace(baseUA)
 	if ua == "" {
 		return "v2rayN/7.23"
@@ -327,7 +327,7 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 		if baseUA == "" {
 			baseUA = "v2rayN/7.23"
 		}
-		effectiveUA = GetProcessedUserAgent(baseUA, rawURL)
+		effectiveUA = GetProcessedUserAgent(baseUA)
 	}
 
 	targetFetchURL := rawURL

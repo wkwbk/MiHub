@@ -71,12 +71,9 @@ export function configureErrorMonitoring({ endpoint, headers }: ErrorMonitoringO
 export function extractErrorMessage(error: unknown, fallback = ''): string {
   if (error instanceof Error) {
     if (error.message) return error.message;
-    const errWithData = error as { data?: { error?: unknown; message?: unknown } };
+    const errWithData = error as { data?: { error?: unknown } };
     if (typeof errWithData.data?.error === 'string' && errWithData.data.error) {
       return errWithData.data.error;
-    }
-    if (typeof errWithData.data?.message === 'string' && errWithData.data.message) {
-      return errWithData.data.message;
     }
     return fallback;
   }
@@ -88,9 +85,8 @@ export function extractErrorMessage(error: unknown, fallback = ''): string {
   if (typeof error === 'object' && error !== null) {
     const record = error as Record<string, unknown>;
     const data = record.data && typeof record.data === 'object' ? (record.data as Record<string, unknown>) : null;
-    if (data) {
-      if (typeof data.error === 'string' && data.error) return data.error;
-      if (typeof data.message === 'string' && data.message) return data.message;
+    if (data && typeof data.error === 'string' && data.error) {
+      return data.error;
     }
     if (typeof record.message === 'string' && record.message) return record.message;
     if (typeof record.error === 'string' && record.error) return record.error;

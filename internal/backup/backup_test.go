@@ -49,22 +49,12 @@ func setupBackupService(t *testing.T) (*backup.Service, *db.DB, *repo.SettingsRe
 	return svc, database, settings, cache, data, gb, master
 }
 
-func TestV2BackupSecretPreservationAndDryRun(t *testing.T) {
+func TestV3BackupRestoreAndDryRun(t *testing.T) {
 	ctx := context.Background()
 	svc, database, settings, cache, data, _, _ := setupBackupService(t)
 
-	// Target already has 2FA secret, WebDAV password, and an existing sub that will be replaced.
 	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
 		"fileName": "OldName",
-		"twoFactor": map[string]any{
-			"enabled": true,
-			"secret":  "TARGET-2FA-SECRET-DO-NOT-OVERWRITE",
-		},
-		"webdavBackup": map[string]any{
-			"enabled":  true,
-			"endpoint": "https://dav.target.example",
-			"password": "target-secret-password",
-		},
 	}); err != nil {
 		t.Fatalf("PutJSON settings: %v", err)
 	}
@@ -77,9 +67,9 @@ func TestV2BackupSecretPreservationAndDryRun(t *testing.T) {
 		t.Fatalf("PutResource: %v", err)
 	}
 
-	// Standard v2 MiHub backup payload containing mixed remote subs + manual nodes + leaked sensitive keys.
-	v2Payload := map[string]any{
-		"version": 2,
+	// Standard v3 MiHub backup payload containing mixed remote subs + manual nodes + settings.
+	v3Payload := map[string]any{
+		"version": 3,
 		"app":     "MiHub",
 		"type":    "mihub-backup",
 		"scope":   "dataAndSettings",
@@ -111,12 +101,8 @@ func TestV2BackupSecretPreservationAndDryRun(t *testing.T) {
 				map[string]any{"id": "tpl-1", "name": "ACL4SSR"},
 			},
 			"settings": map[string]any{
-				"fileName":      "MigratedSub",
-				"myToken":       "migrated-tok",
-				"adminPassword": "should-be-stripped",
-				"cookieSecret":  "should-be-stripped",
-				"twoFactor":     map[string]any{"enabled": false, "secret": "STALE-2FA"},
-				"webdavBackup":  map[string]any{"password": "STALE-WD-PASSWORD"},
+				"fileName": "RestoredSub",
+				"myToken":  "restored-tok",
 			},
 			"clients": map[string]any{
 				"enabled": true,
@@ -126,7 +112,7 @@ func TestV2BackupSecretPreservationAndDryRun(t *testing.T) {
 	}
 
 	// 1. Dry-run preview must compute diff without modifying database rows.
-	dryRes, err := svc.Restore(ctx, v2Payload, backup.RestoreOptions{DryRun: true})
+	dryRes, err := svc.Restore(ctx, v3Payload, backup.RestoreOptions{DryRun: true})
 	if err != nil {
 		t.Fatalf("dryRun restore failed: %v", err)
 	}
@@ -147,7 +133,7 @@ func TestV2BackupSecretPreservationAndDryRun(t *testing.T) {
 	}
 
 	// 2. Real atomic restore.
-	res, err := svc.Restore(ctx, v2Payload, backup.RestoreOptions{})
+	res, err := svc.Restore(ctx, v3Payload, backup.RestoreOptions{})
 	if err != nil {
 		t.Fatalf("real restore failed: %v", err)
 	}
@@ -172,13 +158,13 @@ func TestV2BackupSecretPreservationAndDryRun(t *testing.T) {
 		t.Fatalf("expected pre-restore snapshot in cache, found=%v err=%v", found, err)
 	}
 
-	// Verify target secrets preserved when incoming legacy v2 backup omitted them, and incoming main settings applied unfiltered.
+	// Verify incoming main settings applied.
 	afterSettings, _, err := settings.GetMap(ctx, repo.SettingsKeyMain)
 	if err != nil {
 		t.Fatalf("GetMap after restore: %v", err)
 	}
-	if afterSettings["fileName"] != "MigratedSub" {
-		t.Fatalf("expected fileName=MigratedSub, got %#v", afterSettings["fileName"])
+	if afterSettings["fileName"] != "RestoredSub" || afterSettings["myToken"] != "restored-tok" {
+		t.Fatalf("expected restored settings, got %#v", afterSettings)
 	}
 }
 
@@ -410,7 +396,7 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 
 	// Verify non-mihub-backup-* filenames are ignored by ListWebdavBackups.
 	mu.Lock()
-	files["/MiHub/other-backup-2025-12-31_00-00-00.json"] = []byte(`{"version":2,"type":"mihub-backup","data":{}}`)
+	files["/MiHub/other-backup-2025-12-31_00-00-00.json"] = []byte(`{"version":3,"type":"mihub-backup","data":{}}`)
 	mu.Unlock()
 	entriesWithOther, err := svc.ListWebdavBackups(ctx)
 	if err != nil || len(entriesWithOther) != 2 {
@@ -418,28 +404,17 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 	}
 
 	norm, err := backup.NormalizePayload(map[string]any{
-		"version": 2,
+		"version": backup.CurrentVersion,
 		"app":     "MiHub",
 		"type":    "mihub-backup",
 		"scope":   "dataOnly",
 		"data":    map[string]any{},
 	})
-	if err != nil || norm == nil {
+	if err != nil || norm == nil || norm.Version != backup.CurrentVersion {
 		t.Fatalf("NormalizePayload(%q) failed: %v", "mihub-backup", err)
 	}
-	for _, badType := range []string{"legacy-backup", "misub-backup"} {
-		if _, err := backup.NormalizePayload(map[string]any{
-			"version": 2,
-			"app":     "MiHub",
-			"type":    badType,
-			"scope":   "dataOnly",
-			"data":    map[string]any{},
-		}); err == nil {
-			t.Fatalf("expected NormalizePayload to reject unrecognized backup type %q", badType)
-		}
-	}
 	if _, err := backup.NormalizePayload(map[string]any{
-		"version": 2,
+		"version": backup.CurrentVersion,
 		"app":     "MiHub",
 		"type":    "mihub-backup",
 		"scope":   "dataOnly",
@@ -485,18 +460,6 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 		}
 		if _, err := backup.NormalizePayload(raw); err == nil {
 			t.Fatalf("expected NormalizePayload to reject unsupported version %v", badVer)
-		}
-	}
-	for _, validVer := range []int{1, 2, 3} {
-		got, err := backup.NormalizePayload(map[string]any{
-			"version": validVer,
-			"app":     "MiHub",
-			"type":    "mihub-backup",
-			"scope":   "dataOnly",
-			"data":    map[string]any{},
-		})
-		if err != nil || got == nil || got.Version != backup.CurrentVersion {
-			t.Fatalf("expected NormalizePayload to accept version=%d -> v%d, got got=%+v err=%v", validVer, backup.CurrentVersion, got, err)
 		}
 	}
 }
@@ -797,14 +760,14 @@ func TestWebdavSecretsAndSQLiteSnapshotLifecycle(t *testing.T) {
 	}
 }
 
-func TestRestorePreservesGitHubSettingsAndRunsAfterRestoreHook(t *testing.T) {
+func TestRestoreRunsAfterRestoreHookWithV3Settings(t *testing.T) {
 	ctx := context.Background()
 	svc, _, settings, _, _, _, _ := setupBackupService(t)
 
 	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
 		"fileName": "Target",
 		"github": map[string]any{
-			"token": "ghp_target_keep",
+			"token": "ghp_target_old",
 			"proxy": "https://mirror.example.com/",
 		},
 	}); err != nil {
@@ -819,7 +782,7 @@ func TestRestorePreservesGitHubSettingsAndRunsAfterRestoreHook(t *testing.T) {
 	})
 
 	payload := map[string]any{
-		"version": 2,
+		"version": backup.CurrentVersion,
 		"app":     "MiHub",
 		"type":    "mihub-backup",
 		"scope":   "dataAndSettings",

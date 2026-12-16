@@ -364,7 +364,7 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
     const { wrapper: section } = mountWithPlugins(DnsRecordsSection, {
       pinia: false,
       props: {
-        hasCfToken: true,
+        hasDnsProviders: true,
         loadingZones: false,
         loadingRecords: false,
         records: [sampleRec],

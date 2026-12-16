@@ -31,7 +31,6 @@ interface AccessLogItem {
   userAgent?: string;
   timestamp?: string | number;
   clientIp?: string;
-  ip?: string;
   durationMs?: number;
   nodeCount?: number;
   geoInfo?: {
@@ -41,12 +40,8 @@ interface AccessLogItem {
     asn?: string | number;
   };
   details?: {
-    duration?: number;
-    totalNodes?: number;
     sourceCount?: number;
     successCount?: number;
-    rejectReason?: string;
-    httpStatus?: number;
   };
 }
 
@@ -457,7 +452,7 @@ watch(
                       <div class="flex">
                         <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.duration') }}:</span>
                         <span class="font-mono text-fg-muted"
-                          >{{ log.details?.duration ?? log.durationMs ?? 0 }} ms</span
+                          >{{ log.durationMs ?? 0 }} ms</span
                         >
                       </div>
                       <div class="flex col-span-1 sm:col-span-2">
@@ -465,9 +460,9 @@ watch(
                         <span class="font-mono text-fg-muted truncate">
                           {{
                             t('logs.nodeSummary', {
-                              total: log.details?.totalNodes ?? log.nodeCount ?? 0,
+                              total: log.nodeCount ?? 0,
                               sources: log.details?.sourceCount ?? 0,
-                              success: log.details?.successCount ?? log.nodeCount ?? 0,
+                              success: log.details?.successCount ?? 0,
                             })
                           }}
                         </span>

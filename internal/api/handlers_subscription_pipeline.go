@@ -177,16 +177,12 @@ func (rt *Router) recordSubscriptionAccessAsync(
 					"persistenceMode": persistMode,
 					"profileId":       profileID,
 					"profileName":     subName,
-					"target":          targetFormat,
 					"format":          targetFormat,
 					"nodeCount":       nodeCount,
 					"durationMs":      durationMs,
 					"userAgent":       clientUA,
 					"clientIp":        clientIP,
-					"ip":              clientIP,
 					"details": map[string]any{
-						"duration":     durationMs,
-						"totalNodes":   nodeCount,
 						"sourceCount":  sourceCount,
 						"successCount": succSources,
 						"failCount":    failedSources,
@@ -418,15 +414,9 @@ func (rt *Router) recordBlockedSubscriptionAccessAsync(
 			"persistenceMode": persistMode,
 			"profileId":       profileID,
 			"profileName":     profileName,
-			"target":          targetFormat,
 			"format":          targetFormat,
 			"userAgent":       clientUA,
 			"clientIp":        clientIP,
-			"ip":              clientIP,
-			"details": map[string]any{
-				"rejectReason": reason,
-				"httpStatus":   httpStatus,
-			},
 		}
 		if shareID != "" {
 			entry["shareId"] = shareID

@@ -79,7 +79,6 @@ function mergeSettingsPatch(base: AppSettingsConfig, patch: PersistedSettingsPat
 interface ApiFailureShape {
   success?: boolean;
   error?: string;
-  message?: string;
 }
 
 function normalizeExternalApiConfig(value: unknown): ExternalApiConfig {
@@ -351,7 +350,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
         }
       } else {
         showToast(
-          t('settings.loadFailedWithMessage', { message: result.error || result.message || t('settings.loadFailed') }),
+          t('settings.loadFailedWithMessage', { message: result.error || t('settings.loadFailed') }),
           'error',
         );
         applyLoadedSettings(DEFAULT_SETTINGS as Partial<AppSettingsConfig>);
@@ -466,15 +465,9 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
     } catch (error: unknown) {
       const errRec = isRecord(error) ? error : null;
       const errData = errRec && isRecord(errRec.data) ? errRec.data : null;
-      const isConflict =
-        errRec?.status === 409 || errData?.code === 'VERSION_CONFLICT' || errRec?.code === 'VERSION_CONFLICT';
-      if (isConflict) {
-        const latestServerData = (
-          errData && isRecord(errData.data) ? errData.data : errData
-        ) as Partial<AppSettingsConfig> | null;
-        if (latestServerData) {
-          applyLoadedSettings(latestServerData);
-        }
+      const isConflict = errRec?.status === 409 || errData?.code === 'VERSION_CONFLICT';
+      if (isConflict && errData && isRecord(errData.data)) {
+        applyLoadedSettings(errData.data as Partial<AppSettingsConfig>);
       }
       showToast(extractErrorMessage(error, t('settings.saveFailed')), 'error');
       return false;
@@ -517,7 +510,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
       } else {
         showToast(
           t('settings.resetFailedWithMessage', {
-            message: result.error || result.message || t('settings.resetRequestFailed'),
+            message: result.error || t('settings.resetRequestFailed'),
           }),
           'error',
         );

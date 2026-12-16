@@ -483,7 +483,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 			return err
 		}
 		// 2. Delete removed profiles & upsert incoming profiles
-		if err := s.data.DeleteProfilesByIDsInTx(txCtx, tx, deleteProfs, false); err != nil {
+		if err := s.data.DeleteProfilesByIDsInTx(txCtx, tx, deleteProfs); err != nil {
 			return err
 		}
 		if err := s.data.PutManyProfilesInTx(txCtx, tx, incomingProfs); err != nil {

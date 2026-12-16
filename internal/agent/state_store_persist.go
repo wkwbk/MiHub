@@ -355,10 +355,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			if err != nil {
 				return false, err
 			}
-			autoRenewInt := 0
-			if rec.autoRenewEnabled() {
-				autoRenewInt = 1
-			}
+			autoRenewInt := boolToInt(rec.AutoRenew)
 			autoSyncInt := boolToInt(rec.AutoSyncNewWorkers)
 			d := dh.digestStrings(rec.Email, rec.Method, string(targetsJSON), rec.UpdatedAt, string(sanJSON), strconv.Itoa(autoRenewInt), rec.LastError, rec.DNSProviderID, strconv.Itoa(autoSyncInt))
 			nextDigests["agent_managed_certs"][domain] = d

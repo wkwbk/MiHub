@@ -9,19 +9,11 @@ import type { SubscriptionItem } from '../types.js';
  * 规范化停用节点 URL 列表（去空白、去重）
  */
 export function normalizeDisabledNodes(raw: unknown): string[] {
-  let list: unknown = raw;
-  if (typeof raw === 'string') {
-    try {
-      list = JSON.parse(raw);
-    } catch {
-      list = [];
-    }
-  }
-  if (!Array.isArray(list)) return [];
+  if (!Array.isArray(raw)) return [];
 
   const seen = new Set<string>();
   const normalized: string[] = [];
-  for (const item of list) {
+  for (const item of raw) {
     const value = typeof item === 'string' ? item.trim() : '';
     if (!value || seen.has(value)) continue;
     seen.add(value);

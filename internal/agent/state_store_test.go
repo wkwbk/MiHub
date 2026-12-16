@@ -85,7 +85,7 @@ func TestIncrementalStateStoreDiffPersistence(t *testing.T) {
 	srv.state.Balancers["b1"] = &protocol.BalancerSpec{ID: "b1", Tag: "bal1", Enabled: true}
 	srv.state.Versions["w1"] = 3
 	srv.state.WorkerDefaultOutbound["w1"] = "direct"
-	srv.state.ManagedCerts["a.example.com"] = &managedCertRecord{Domain: "a.example.com", Email: "admin@example.com", Method: "dns", TargetWorkerIDs: []string{"w1"}, UpdatedAt: "2026-01-01T00:00:00Z"}
+	srv.state.ManagedCerts["a.example.com"] = &managedCertRecord{Domain: "a.example.com", Email: "admin@example.com", Method: "dns", AutoRenew: true, TargetWorkerIDs: []string{"w1"}, UpdatedAt: "2026-01-01T00:00:00Z"}
 	srv.state.Observatory = &protocol.ObservatoryConfig{SubjectSelector: []string{"proxy"}}
 	srv.state.DNSProviders["cf-default"] = &dnsProviderRecord{
 		ID:        "cf-default",
@@ -355,7 +355,6 @@ func TestInboundQuotaExpiryDeactivationAndProfilePrune(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = database.Close() })
 
-	dataRepo := repo.NewDataRepo(database)
 	srv, err := NewMasterServerWithDB(database, "wk-tok", "", dir)
 	if err != nil {
 		t.Fatalf("NewMasterServerWithDB: %v", err)
@@ -408,23 +407,6 @@ func TestInboundQuotaExpiryDeactivationAndProfilePrune(t *testing.T) {
 	}
 	srv.mu.Unlock()
 
-	if err := dataRepo.PutProfile(ctx, map[string]any{
-		"id":          "prof-1",
-		"name":        "Profile 1",
-		"linkId":      "prof1",
-		"manualNodes": []string{"agent:ib-quota:u1", "agent:ib-exp:u1", "manual-keep"},
-	}); err != nil {
-		t.Fatalf("PutProfile: %v", err)
-	}
-
-	nodes, err := dataRepo.ListResources(ctx)
-	if err != nil {
-		t.Fatalf("ListResources: %v", err)
-	}
-	if len(nodes) != 0 {
-		t.Fatalf("Phase 3 cutover: expected 0 agent:* rows written into nodes table, got %d", len(nodes))
-	}
-
 	// 1. Exhaust ib-quota via worker telemetry -> bumps worker version and deactivates inbound
 	if err := srv.processWorkerTelemetry(&protocol.WorkerHeartbeatRequest{
 		ID: "wk-1",
@@ -463,10 +445,6 @@ func TestInboundQuotaExpiryDeactivationAndProfilePrune(t *testing.T) {
 	if ibExpEnabled {
 		t.Fatalf("expected ib-exp disabled after expiry")
 	}
-	nodes, _ = dataRepo.ListResources(ctx)
-	if len(nodes) != 0 {
-		t.Fatalf("expected 0 agent:* nodes in manual nodes table, got %+v", nodes)
-	}
 }
 
 func TestSyncedAgentNodeMetadataWireguardAndUserSnapshots(t *testing.T) {
@@ -479,11 +457,6 @@ func TestSyncedAgentNodeMetadataWireguardAndUserSnapshots(t *testing.T) {
 
 	ctx := context.Background()
 	dataRepo := repo.NewDataRepo(srv.store)
-	if _, err := srv.store.Writer.ExecContext(ctx, `
-		CREATE TABLE IF NOT EXISTS resources (id TEXT PRIMARY KEY, type TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, sort_index REAL NOT NULL DEFAULT 0, config_version INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL, created_at DATETIME, updated_at DATETIME);
-	`); err != nil {
-		t.Fatalf("create resources table: %v", err)
-	}
 
 	srv.mu.Lock()
 	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{ID: "wk-1", Name: "Node-1", PublicHost: "edge.example.com", Online: true}
@@ -559,7 +532,7 @@ func TestSyncedAgentNodeMetadataWireguardAndUserSnapshots(t *testing.T) {
 		t.Fatalf("ListResources: %v", err)
 	}
 	if len(resources) != 0 {
-		t.Fatalf("Phase 3 cutover: manual nodes table must stay clean (0 agent:* rows), got %+v", resources)
+		t.Fatalf("manual nodes table must stay clean, got %+v", resources)
 	}
 	// WireGuard & VLESS are resolved dynamically via ResolveProfileNodesForMember without polluting nodes table.
 	dynRes, err := srv.ResolveProfileNodesForMember(ctx, protocol.ProfileSelfHostedSource{
@@ -593,14 +566,6 @@ func TestNaturalInboundExpiryDisablesAndPrunesSyncedNodes(t *testing.T) {
 	}
 	defer srv.Close()
 
-	ctx := context.Background()
-	dataRepo := repo.NewDataRepo(srv.store)
-	if _, err := srv.store.Writer.ExecContext(ctx, `
-		CREATE TABLE IF NOT EXISTS resources (id TEXT PRIMARY KEY, type TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, sort_index REAL NOT NULL DEFAULT 0, config_version INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL, created_at DATETIME, updated_at DATETIME);
-		CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, sort_index REAL NOT NULL DEFAULT 0, config_version INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL, created_at DATETIME, updated_at DATETIME);
-	`); err != nil {
-		t.Fatalf("create tables: %v", err)
-	}
 	srv.SetOnNodesSynced(func(context.Context) {})
 
 	baseNow := time.Now()
@@ -630,18 +595,6 @@ func TestNaturalInboundExpiryDisablesAndPrunesSyncedNodes(t *testing.T) {
 	}
 	verBefore := srv.state.Versions["wk-1"]
 	srv.mu.Unlock()
-
-	if err := dataRepo.PutProfile(ctx, map[string]any{
-		"id":          "prof-exp",
-		"name":        "Profile",
-		"manualNodes": []string{"agent:ib-exp:u1", "manual-keep"},
-	}); err != nil {
-		t.Fatalf("PutProfile: %v", err)
-	}
-	initialNodes, err := dataRepo.ListResources(ctx)
-	if err != nil || len(initialNodes) != 0 {
-		t.Fatalf("Phase 3 cutover: expected 0 agent:* rows in nodes table, got err=%v nodes=%+v", err, initialNodes)
-	}
 
 	// Advance wall clock without mutating any struct field directly.
 	srv.mu.Lock()

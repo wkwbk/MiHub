@@ -9,8 +9,6 @@ import { t } from '@/i18n/index.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile, downloadJsonFile } from '@/utils/import-file.js';
 
-export type BackupScope = 'full' | 'dataOnly' | 'dataAndSettings';
-
 /**
  * 备份和恢复逻辑 composable
  *
@@ -22,13 +20,12 @@ export function useBackupLogic() {
   /**
    * 导出全量备份（默认导出加密 JSON，可选明文 JSON 与是否附带访问日志）。
    */
-  const exportBackup = async (options: BackupScope | LocalBackupExportParams = { scope: 'full' }): Promise<boolean> => {
+  const exportBackup = async (options: LocalBackupExportParams = { scope: 'full' }): Promise<boolean> => {
     try {
-      const params: LocalBackupExportParams =
-        typeof options === 'string' ? { scope: options } : { scope: 'full', ...options };
+      const params: LocalBackupExportParams = { scope: 'full', ...options };
       const result = await exportLocalBackup(params);
       if (!result?.success || !result.exportData) {
-        throw new Error(result?.error || result?.message || t('backup.exportFailed'));
+        throw new Error(result?.error || t('backup.exportFailed'));
       }
       const timestamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
       const prefix = result.encrypted || result.exportData.encrypted ? 'mihub-backup-encrypted' : 'mihub-backup';
@@ -54,7 +51,7 @@ export function useBackupLogic() {
   ): Promise<void> => {
     const result = await restoreLocalBackup(payload, options);
     if (!result?.success) {
-      throw new Error(result?.error || result?.message || t('backup.restoreFailed'));
+      throw new Error(result?.error || t('backup.restoreFailed'));
     }
     showToast(t('backup.restoreSuccess'), 'success');
     setTimeout(() => window.location.reload(), 800);

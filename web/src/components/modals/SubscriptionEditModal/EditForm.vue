@@ -101,7 +101,7 @@ const testProxyConnectivity = async (): Promise<void> => {
       },
     );
     if (res.success) {
-      showToast(t('subscriptions.proxyTestSuccess', { count: res.data.count }), 'success');
+      showToast(t('subscriptions.proxyTestSuccess', { count: res.data.nodeCount }), 'success');
     } else {
       showToast(t('subscriptions.proxyTestFailed', { message: res.error }), 'error');
     }

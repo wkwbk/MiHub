@@ -13,12 +13,13 @@ import {
   normalizeTagName,
   removeTagFromList,
   renameTagInList,
+  type TagBatchMode,
   toggleTagFilterValue,
 } from '@/utils/tags.js';
 import { t } from '@/i18n/index.js';
 
 export type TagOrderSettingKey = 'manualNodeTagOrder' | 'subscriptionTagOrder' | 'profileTagOrder';
-export type TagBatchMode = 'append' | 'add' | 'replace' | 'remove' | 'clear';
+export type { TagBatchMode };
 
 export type TagBatchUpdatePayload =
   | string

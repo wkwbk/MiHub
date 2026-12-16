@@ -107,9 +107,6 @@ function defaultRequestRouter(url) {
   if (url === '/api/agent/inbounds') {
     return Promise.resolve({ success: true, inbounds: [] });
   }
-  if (url === '/api/agent/users') {
-    return Promise.resolve({ success: true, users: [] });
-  }
   if (url === '/api/agent/hosts') {
     return Promise.resolve({ success: true, hosts: [] });
   }
@@ -580,18 +577,12 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     wrapper.unmount();
   });
 
-  it('WS 推送常规流量计数时仅在内存中增量更新 inbounds/users，不触发任何 HTTP 全量刷新', async () => {
+  it('WS 推送常规流量计数时仅在内存中增量更新 inbounds，不触发任何 HTTP 全量刷新', async () => {
     requestMock.mockImplementation((url, options) => {
       if (url === '/api/agent/inbounds') {
         return Promise.resolve({
           success: true,
           inbounds: [{ id: 'ib-1', workerId: 'w-1', tag: 'vless-1', protocol: 'vless', port: 443, up: 10, down: 20, enable: true }],
-        });
-      }
-      if (url === '/api/agent/users') {
-        return Promise.resolve({
-          success: true,
-          users: [{ id: 'u-1', email: 'alice@example.com', up: 30, down: 40, enable: true }],
         });
       }
       return defaultRequestRouter(url, options);
@@ -603,10 +594,8 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     const store = useAgentStore();
     await wrapper.find('[data-value="inbounds"]').trigger('click');
     await flushPromises();
-    store.users = [{ id: 'u-1', email: 'alice@example.com', up: 30, down: 40, enable: true }];
 
     expect(store.inbounds).toHaveLength(1);
-    expect(store.users).toHaveLength(1);
 
     const ws = FakeWebSocket.instances[0];
     ws.emit('ready', {
@@ -626,15 +615,12 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
       resourcesChanged: false,
       workers: [{ id: 'w-1', name: 'Node-1', publicHost: '1.1.1.1', online: true, wsConnected: true }],
       inboundTraffic: { 'ib-1': { up: 1024, down: 2048 } },
-      userTraffic: { 'u-1': { up: 512, down: 4096 } },
     });
     await flushPromises();
 
     expect(requestMock).not.toHaveBeenCalled();
     expect(store.inbounds[0].up).toBe(1024);
     expect(store.inbounds[0].down).toBe(2048);
-    expect(store.users[0].up).toBe(512);
-    expect(store.users[0].down).toBe(4096);
     expect(store.resourcesDirty).toBe(false);
 
     wrapper.unmount();

@@ -201,9 +201,17 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 		CertFiles        map[string]certFileBackup `json:"certFiles"`
 		AcmeAccountPEM   string                    `json:"acmeAccountPem"`
 	}
+	var rawMeta struct {
+		State struct {
+			ManagedCerts map[string]struct {
+				AutoRenew *bool `json:"autoRenew"`
+			} `json:"managedCerts"`
+		} `json:"state"`
+	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return nil, err
 	}
+	_ = json.Unmarshal(raw, &rawMeta)
 	if payload.State == nil {
 		return nil, fmt.Errorf("invalid backup JSON: missing state object")
 	}
@@ -222,6 +230,9 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 		if wk == nil {
 			continue
 		}
+		if strings.TrimSpace(wk.ConnectionMode) == "" {
+			wk.ConnectionMode = "pull"
+		}
 		wk.HasToken = false
 		wk.WSConnected = false
 		prev := s.state.Workers[id]
@@ -235,6 +246,14 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 			if strings.TrimSpace(wk.DialProxy) == "" || wk.DialProxy == protocol.RedactProxyURL(prev.DialProxy) {
 				wk.DialProxy = prev.DialProxy
 			}
+		}
+	}
+	for domain, mc := range imported.ManagedCerts {
+		if mc == nil {
+			continue
+		}
+		if rawCert, ok := rawMeta.State.ManagedCerts[domain]; ok && rawCert.AutoRenew == nil {
+			mc.AutoRenew = mc.Method != "custom"
 		}
 	}
 	for _, ib := range imported.Inbounds {

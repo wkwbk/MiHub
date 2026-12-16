@@ -295,13 +295,7 @@ func paginateSlice[T any](items []T, page, pageSize int) ([]T, map[string]any) {
 
 func toExtSubscriptionDTO(item map[string]any) map[string]any {
 	ua := strVal(item, "customUserAgent")
-	if ua == "" {
-		ua = strVal(item, "userAgent")
-	}
 	proxy := strVal(item, "fetchProxy")
-	if proxy == "" {
-		proxy = strVal(item, "proxy")
-	}
 	nc, _ := repo.ToInt64(item["nodeCount"])
 	si, _ := repo.ToFloat64(item["sortIndex"])
 	enabled := true
@@ -349,9 +343,6 @@ func toExtManualNodeDTO(item map[string]any) map[string]any {
 		enabled = b
 	}
 	remarks := strVal(item, "remarks")
-	if remarks == "" {
-		remarks = strVal(item, "remark")
-	}
 	return map[string]any{
 		"id":        strVal(item, "id"),
 		"type":      "manual_node",
@@ -382,9 +373,6 @@ func (rt *Router) toExtProfileDTO(ctx context.Context, item map[string]any, memb
 		target = "clash"
 	}
 	desc := strVal(item, "description")
-	if desc == "" {
-		desc = strVal(item, "desc")
-	}
 	subIDs := extractProfileSubIDs(item["subscriptions"])
 	mnIDs := toStringSlice(item["manualNodes"])
 	if mnIDs == nil {
@@ -604,7 +592,7 @@ func (rt *Router) extValidateSubscription(w http.ResponseWriter, r *http.Request
 	}
 	ua = repo.SanitizeCustomUserAgent(ua)
 	if ua == "" {
-		ua = subscription.GetProcessedUserAgent("MiHub-External-Validate/1.0", rawURL)
+		ua = subscription.GetProcessedUserAgent("MiHub-External-Validate/1.0")
 	}
 	proxy := trimmedStr(body, "fetchProxy")
 	if proxy == "" {

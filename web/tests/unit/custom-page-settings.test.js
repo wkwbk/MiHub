@@ -25,8 +25,6 @@ const buildSettings = (settings = {}) => ({
     content: '',
     css: '',
     useDefaultLayout: true,
-    allowExternalStylesheets: true,
-    allowScripts: true,
     hideBranding: false,
     hideHeader: false,
     hideFooter: false,
@@ -91,20 +89,6 @@ describe('CustomPageSettings safety messaging & compact configuration', () => {
     expect(hideBranding).toBe(true);
     expect(hideHeader).toBe(true);
     expect(hideFooter).toBe(true);
-  });
-
-  it('keeps legacy script and external stylesheet flags disabled when applying templates', async () => {
-    const wrapper = mountSettings({
-      customPage: {
-        allowExternalStylesheets: true,
-        allowScripts: true,
-      },
-    });
-
-    await wrapper.find('[data-testid="custom-page-template"]').trigger('click');
-
-    expect(wrapper.props('settings').customPage.allowExternalStylesheets).toBe(false);
-    expect(wrapper.props('settings').customPage.allowScripts).toBe(false);
   });
 
   it('keeps only the Dark Editorial Zine template without external site attribution and applies scoped, script-free HTML/CSS', async () => {
@@ -303,7 +287,5 @@ describe('CustomPageSettings live preview, fullscreen workbench, AI prompt, and 
     expect(updated.content).not.toContain('<script');
     expect(updated.css).toContain('.custom-page-body { background: #111; }');
     expect(updated.css).toContain('.hero-card { color: #fff; }');
-    expect(updated.allowScripts).toBe(false);
-    expect(updated.allowExternalStylesheets).toBe(false);
   });
 });

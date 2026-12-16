@@ -76,9 +76,9 @@ describe('getUserFriendlyMessage 判定顺序', () => {
 });
 
 describe('extractErrorMessage', () => {
-  it('优先提取接口返回体中的 data.error 或 data.message', () => {
+  it('优先提取接口返回体中的 data.error，忽略非标准 message 字段', () => {
     expect(extractErrorMessage({ data: { error: '服务端拒绝' }, message: 'HTTP 400' })).toBe('服务端拒绝');
-    expect(extractErrorMessage({ data: { message: '参数无效' }, message: 'HTTP 422' })).toBe('参数无效');
+    expect(extractErrorMessage({ data: { message: 'legacy' }, message: 'HTTP 422' })).toBe('HTTP 422');
   });
 
   it('支持标准 Error 实例与纯字符串', () => {

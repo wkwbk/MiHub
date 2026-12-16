@@ -178,7 +178,7 @@ const handleCreateShortLink = async () => {
     });
 
     if (!result?.success || !result.shortUrl) {
-      showToast(result?.message || result?.error || t('copyLink.shortLinkFailed'), 'error');
+      showToast(result?.error || t('copyLink.shortLinkFailed'), 'error');
       return;
     }
 

@@ -27,7 +27,7 @@ const emit = defineEmits<{
   'update:show': [value: boolean];
   saved: [inboundId: string | undefined, message: string];
   'refresh-workers': [];
-  'open-cloudflare-certs': [];
+  'open-dns-certs': [];
   flash: [message: string, isError?: boolean];
 }>();
 
@@ -204,7 +204,7 @@ const {
                 :supports-sni-mux="currentCap.supportsSniMux"
                 @select-tls-cert="handleTlsCertSelect"
                 @issue-worker-cert="issueWorkerCert"
-                @open-cloudflare-certs="emit('open-cloudflare-certs')"
+                @open-dns-certs="emit('open-dns-certs')"
                 @scan-reality-target="scanSingleRealityTarget"
                 @open-reality-scanner="showScannerModal = true"
                 @generate-reality-keys="generateRealityKeys"

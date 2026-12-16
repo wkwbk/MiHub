@@ -65,22 +65,6 @@ func loadOperatorsFixture(t *testing.T) operatorsFixture {
 func TestGoldenOperatorCases(t *testing.T) {
 	fixture := loadOperatorsFixture(t)
 
-	// TS historical bug whitelist:
-	// In TS packages/core/src/operators/operator-runner.ts `opScript` passes `{ action: 'filter', expression: '...' }`
-	// to `matchesDslCondition`, which ignores `step.expression` (and TS `expression-dsl.ts` also lacked unary `!`).
-	// As a result, TS failed to filter out `US-Expired-Test` and `SG-Socks` before renaming all 7 nodes.
-	// Go fixes both `MatchesDslCondition` (honors `Expression`) and `EvaluateDslExpression` (unary `!`),
-	// yielding the 5 filtered and renamed nodes below.
-	opWhitelist := map[string][]string{
-		"op-script-dsl-and-disabled-op": {
-			"vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-Vless-PRO-",
-			"trojan://pass@shared.example.com:443#HK-Trojan-PRO-",
-			"vmess://eyJ2IjoiMiIsInBzIjoiSlAtVm1lc3MtU1RELSIsImFkZCI6ImpwMi5leGFtcGxlLmNvbSIsInBvcnQiOiI0NDMiLCJpZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMyIsImFpZCI6IjAiLCJuZXQiOiJ3cyIsInRscyI6InRscyJ9",
-			"hy2://pass@jp10.example.com:443#JP-Hy2-STD-",
-			"trojan://pass@tw.example.com:443#TW-Trojan-STD-",
-		},
-	}
-
 	for _, tc := range fixture.OperatorChainCases {
 		t.Run("op/"+tc.ID, func(t *testing.T) {
 			got := core.RunOperatorChain(tc.InputNodes, tc.Operators, &core.OperatorContext{
@@ -89,12 +73,8 @@ func TestGoldenOperatorCases(t *testing.T) {
 				UserAgent:         tc.Context.UserAgent,
 				NodeMetadataByURL: tc.Context.NodeMetadataByURL,
 			})
-			want := tc.Expected
-			if wl, ok := opWhitelist[tc.ID]; ok {
-				want = wl
-			}
-			if !reflect.DeepEqual(got, want) {
-				t.Errorf("operatorChain %s mismatch:\ngot:  %#v\nwant: %#v", tc.ID, got, want)
+			if !reflect.DeepEqual(got, tc.Expected) {
+				t.Errorf("operatorChain %s mismatch:\ngot:  %#v\nwant: %#v", tc.ID, got, tc.Expected)
 			}
 		})
 	}

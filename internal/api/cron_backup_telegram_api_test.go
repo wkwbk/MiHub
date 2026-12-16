@@ -776,8 +776,8 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 		t.Fatalf("unexpected access log geoInfo: %+v", geoMap)
 	}
 	detailsMap, _ := entry["details"].(map[string]any)
-	if detailsMap == nil || detailsMap["duration"] == nil || detailsMap["totalNodes"] == nil {
-		t.Fatalf("unexpected access log details: %+v", detailsMap)
+	if entry["durationMs"] == nil || entry["nodeCount"] == nil || detailsMap == nil || detailsMap["sourceCount"] == nil {
+		t.Fatalf("unexpected access log timing/node metrics: entry=%+v details=%+v", entry, detailsMap)
 	}
 
 	// Per-profile notifyOnAccess=false should mute pull notifications even when global subscriptionAccess is enabled.

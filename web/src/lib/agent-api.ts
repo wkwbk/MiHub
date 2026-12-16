@@ -2,8 +2,8 @@ import { AGENT_PATHS, API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import type {
   AgentConfig,
   BalancerSpec,
-  CloudflareDnsRecord,
-  CloudflareZone,
+  DnsRecord,
+  DnsZone,
   ConfigPreviewData,
   CoreCatalogResponse,
   DnsProviderInfo,
@@ -24,7 +24,6 @@ import type {
   RouteTestRequest,
   RouteTestResponse,
   RoutingProfileSpec,
-  UserSpec,
   WorkerDDNSConfig,
   WorkerInfo,
   WorkerLogsMeta,
@@ -229,11 +228,6 @@ export function deployAgentInboundTemplate<
   return postJSON<T>(API_ENDPOINTS.AGENT_INBOUNDS_DEPLOY_TEMPLATE, payload);
 }
 
-// Users
-export function fetchAgentUsers<T = AgentSuccessResponse & { users?: UserSpec[] }>(signal?: AbortSignal): Promise<T> {
-  return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_USERS, signal);
-}
-
 // Host Overrides
 export function fetchAgentHosts<T = AgentSuccessResponse & { hosts?: HostOverrideSpec[] }>(
   signal?: AbortSignal,
@@ -396,19 +390,19 @@ export function testAgentDnsProvider<
   return postJSON<T>(AGENT_PATHS.dnsProviderTest(id), {});
 }
 
-export function fetchAgentCloudflareZones<
-  T = AgentSuccessResponse & { providerType?: string; zones?: CloudflareZone[] },
+export function fetchAgentDnsZones<
+  T = AgentSuccessResponse & { providerType?: string; zones?: DnsZone[] },
 >(providerId?: string): Promise<T> {
   return request<T>(withProviderQuery(API_ENDPOINTS.AGENT_DNS_ZONES, providerId));
 }
 
 export function fetchAgentCloudflareDns<
-  T = AgentSuccessResponse & { providerType?: string; records?: CloudflareDnsRecord[] },
+  T = AgentSuccessResponse & { providerType?: string; records?: DnsRecord[] },
 >(zoneId: string, providerId?: string): Promise<T> {
   return request<T>(withProviderQuery(AGENT_PATHS.cloudflareZoneDns(zoneId), providerId));
 }
 
-export function saveAgentCloudflareDns<T = AgentSuccessResponse & { record?: CloudflareDnsRecord }>(
+export function saveAgentCloudflareDns<T = AgentSuccessResponse & { record?: DnsRecord }>(
   zoneId: string,
   recordId: string | undefined | null,
   payload: unknown,
@@ -462,7 +456,7 @@ export interface CloudflareUpsertDnsPayload {
 export function upsertAgentCloudflareDns<
   T = AgentSuccessResponse & {
     action?: string;
-    record?: CloudflareDnsRecord;
+    record?: DnsRecord;
     workerUpdated?: boolean;
     publicHost?: string;
   },

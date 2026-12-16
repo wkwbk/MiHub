@@ -76,9 +76,9 @@ const InboundListTabStub = {
 
 const InboundEditorModalStub = {
   props: ['show', 'workers'],
-  emits: ['update:show', 'flash', 'saved', 'refresh-workers', 'open-cloudflare-certs'],
+  emits: ['update:show', 'flash', 'saved', 'refresh-workers', 'open-dns-certs'],
   template:
-    '<button v-if="show" data-testid="trigger-open-cf-certs" @click="$emit(\'open-cloudflare-certs\')">Open Certs</button>',
+    '<button v-if="show" data-testid="trigger-open-cf-certs" @click="$emit(\'open-dns-certs\')">Open Certs</button>',
 };
 
 const activateTab = async (tabButtonOrEl) => {
@@ -145,11 +145,11 @@ const SAMPLE_CERTS = [
   },
 ];
 
-function createDefaultRouter({ hasCfToken = true, providers, certs = SAMPLE_CERTS, dnsRecords } = {}) {
+function createDefaultRouter({ hasDnsProviders = true, providers, certs = SAMPLE_CERTS, dnsRecords } = {}) {
   const dnsRecordList = Array.isArray(dnsRecords) ? dnsRecords.map((r) => ({ ...r })) : null;
   const providerList = (
     providers ??
-    (hasCfToken
+    (hasDnsProviders
       ? [
           {
             id: 'cf-1',
@@ -174,7 +174,6 @@ function createDefaultRouter({ hasCfToken = true, providers, certs = SAMPLE_CERT
       return Promise.resolve({ success: true, workers: SAMPLE_WORKERS });
     }
     if (url === '/api/agent/inbounds') return Promise.resolve({ success: true, inbounds: [] });
-    if (url === '/api/agent/users') return Promise.resolve({ success: true, users: [] });
     if (url === '/api/agent/hosts') return Promise.resolve({ success: true, hosts: [] });
     if (url === '/api/agent/outbounds') return Promise.resolve({ success: true, outbounds: [] });
     if (url === '/api/agent/routing-profiles') return Promise.resolve({ success: true, profiles: [] });
@@ -650,7 +649,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
   });
 
   it('未配置 CF 凭据时可在当前页及签发弹窗内叠加添加 Cloudflare 凭据（无需跳转系统设置）', async () => {
-    mockRequest.mockImplementation(createDefaultRouter({ hasCfToken: false, certs: [] }));
+    mockRequest.mockImplementation(createDefaultRouter({ hasDnsProviders: false, certs: [] }));
 
     const wrapper = mountDomainsTab([]);
 
@@ -694,7 +693,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await nextTick();
 
     // 2. 删除回到空状态后切换到 DNS 解析子 Tab，仅保留就地「添加 Cloudflare 凭据」按钮，无系统设置跳转按钮
-    mockRequest.mockImplementation(createDefaultRouter({ hasCfToken: false, certs: [] }));
+    mockRequest.mockImplementation(createDefaultRouter({ hasDnsProviders: false, certs: [] }));
     await wrapper.vm.refresh();
     await flushPromises();
     await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
@@ -767,7 +766,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     expect(agentStore.activeMainTab).toBe('domains');
     expect(mockRequest.mock.calls.filter(([u]) => u === '/api/agent/dns-providers')).toHaveLength(1);
 
-    // 从入站编辑器触发 open-cloudflare-certs 时，直接切换到 domains 主 Tab + certs 子 Tab
+    // 从入站编辑器触发 open-dns-certs 时，直接切换到 domains 主 Tab + certs 子 Tab
     await activateTab(inboundsTabBtn);
     await wrapper.get('[data-testid="trigger-create-inbound"]').trigger('click');
     await flushPromises();

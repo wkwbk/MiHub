@@ -294,34 +294,6 @@ export interface WorkerInfo {
   dialLastError?: string;
 }
 
-export interface ClientHostLink {
-  hostId: string;
-  remark: string;
-  address: string;
-  port: number;
-  tags?: string[];
-  shareLink: string;
-}
-
-export interface ClientSpec {
-  id?: string;
-  email: string;
-  uuid?: string;
-  password?: string;
-  flow?: string;
-  enable: boolean;
-  expiryTime: number;
-  totalGB: number;
-  resetDay?: number;
-  lastResetAt?: number;
-  maxOnlineIps?: number;
-  quotaDisabled?: boolean;
-  online?: boolean;
-  up?: number;
-  down?: number;
-  shareLink?: string;
-  hostLinks?: ClientHostLink[];
-}
 
 export interface TCPSettings {
   acceptProxyProtocol?: boolean;
@@ -552,20 +524,6 @@ export type ProtocolName =
   | string;
 export type InboundModalTab = 'basic' | 'network' | 'advanced';
 
-export interface UserInboundLink {
-  inboundId: string;
-  workerId: string;
-  workerName: string;
-  remark: string;
-  core?: string;
-  protocol: ProtocolName;
-  port: number;
-  enabled: boolean;
-  hostOverrideId?: string;
-  hostRemark?: string;
-  tags?: string[];
-  shareLink?: string;
-}
 
 export interface UserSpec {
   id: string;
@@ -588,7 +546,6 @@ export interface UserSpec {
   onlineIps?: string[];
   up?: number;
   down?: number;
-  links?: UserInboundLink[];
   createdAt: string;
   updatedAt?: string;
 }
@@ -768,7 +725,6 @@ export interface InboundSpec {
   httpSettings?: HTTPInboundSettings;
   tunnelSettings?: TunnelInboundSettings;
   protocolSettings?: Record<string, unknown>;
-  clients: ClientSpec[];
   up?: number;
   down?: number;
   onlineCount?: number;
@@ -857,13 +813,13 @@ export interface WorkerLogsMeta {
   lastCommandResult?: WorkerCommandResult;
 }
 
-export interface CloudflareZone {
+export interface DnsZone {
   id: string;
   name: string;
   status: string;
 }
 
-export interface CloudflareDnsRecord {
+export interface DnsRecord {
   id?: string;
   type: 'A' | 'AAAA' | 'CNAME' | 'TXT' | string;
   name: string;

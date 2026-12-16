@@ -238,7 +238,7 @@ provide(
   MANUAL_NODE_PANEL_CTX,
   createManualNodePanelContext({
     manualNodes: manualNodes as unknown as typeof manualNodes.value,
-    paginatedManualNodes: paginatedManualNodes as unknown as typeof paginatedManualNodes.value,
+    paginatedNodes: paginatedManualNodes as unknown as typeof paginatedManualNodes.value,
     currentPage: manualNodesCurrentPage as unknown as number,
     totalPages: manualNodesTotalPages as unknown as number,
     itemsPerPage: manualNodesPerPage as unknown as number,

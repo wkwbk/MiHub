@@ -1,5 +1,4 @@
 export interface ApiErrorData {
-  message?: string;
   error?: string;
   code?: string;
 

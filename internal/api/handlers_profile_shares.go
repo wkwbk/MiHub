@@ -355,15 +355,12 @@ func (rt *Router) handleProfileShareIPKick(w http.ResponseWriter, r *http.Reques
 		writeFailMessage(w, http.StatusNotFound, "分享链接不存在")
 		return
 	}
-	ipKey := strings.TrimSpace(r.URL.Query().Get("ip"))
-	if ipKey == "" {
-		if body, bErr := readJSONWithLimit(w, r, maxSmallBodyBytes); bErr == nil && body != nil {
-			ipKey = trimmedStr(body, "ipKey")
-			if ipKey == "" {
-				ipKey = trimmedStr(body, "ip")
-			}
-		}
+	body, err := readJSONWithLimit(w, r, maxSmallBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求数据格式错误")
+		return
 	}
+	ipKey := trimmedStr(body, "ipKey")
 	if ipKey == "" {
 		writeFailMessage(w, http.StatusBadRequest, "请指定要踢出的 IP 地址")
 		return

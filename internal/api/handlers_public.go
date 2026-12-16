@@ -54,13 +54,11 @@ func (rt *Router) handlePublicConfig(w http.ResponseWriter, r *http.Request) {
 		"hasCustomPanelPath": hasCustomPanelPath,
 		"turnstile":          auth.PublicTurnstile(settingsMain, rt.auth.TurnstileEnv()),
 		"customPage": map[string]any{
-			"enabled":                  toBoolFlag(customPageRaw["enabled"]),
-			"useDefaultLayout":         parseBoolOrDefault(customPageRaw, "useDefaultLayout", true),
-			"allowExternalStylesheets": toBoolFlag(customPageRaw["allowExternalStylesheets"]),
-			"allowScripts":             toBoolFlag(customPageRaw["allowScripts"]),
-			"hideBranding":             toBoolFlag(customPageRaw["hideBranding"]),
-			"hideHeader":               toBoolFlag(customPageRaw["hideHeader"]),
-			"hideFooter":               toBoolFlag(customPageRaw["hideFooter"]),
+			"enabled":          toBoolFlag(customPageRaw["enabled"]),
+			"useDefaultLayout": parseBoolOrDefault(customPageRaw, "useDefaultLayout", true),
+			"hideBranding":     toBoolFlag(customPageRaw["hideBranding"]),
+			"hideHeader":       toBoolFlag(customPageRaw["hideHeader"]),
+			"hideFooter":       toBoolFlag(customPageRaw["hideFooter"]),
 		},
 	}
 	if exposePanelBase {
@@ -258,10 +256,6 @@ func (rt *Router) handlePublicProfiles(w http.ResponseWriter, r *http.Request) {
 	tsCfg := auth.PublicTurnstile(settingsMain, rt.auth.TurnstileEnv())
 
 	rawCP, _ := settingsMain["customPage"].(map[string]any)
-	cpType := trimmedStr(rawCP, "type")
-	if cpType == "" {
-		cpType = "html"
-	}
 	defaultLocale := trimmedStr(settingsMain, "defaultLocale")
 	if defaultLocale == "" {
 		defaultLocale = "zh-CN"
@@ -285,23 +279,14 @@ func (rt *Router) handlePublicProfiles(w http.ResponseWriter, r *http.Request) {
 				"turnstile":      tsCfg,
 			},
 			"customPage": map[string]any{
-				"enabled":                  rawCP != nil && toBoolFlag(rawCP["enabled"]),
-				"type":                     cpType,
-				"content":                  strVal(rawCP, "content"),
-				"css":                      strVal(rawCP, "css"),
-				"iframeUrl":                strVal(rawCP, "iframeUrl"),
-				"iframeHeight":             strVal(rawCP, "iframeHeight"),
-				"iframeFullWidth":          rawCP != nil && toBoolFlag(rawCP["iframeFullWidth"]),
-				"iframeAllowFullscreen":    rawCP != nil && toBoolFlag(rawCP["iframeAllowFullscreen"]),
-				"iframePaddingY":           strVal(rawCP, "iframePaddingY"),
-				"iframeRadius":             strVal(rawCP, "iframeRadius"),
-				"iframeShadow":             rawCP != nil && toBoolFlag(rawCP["iframeShadow"]),
-				"useDefaultLayout":         parseBoolOrDefault(rawCP, "useDefaultLayout", true),
-				"allowExternalStylesheets": rawCP != nil && toBoolFlag(rawCP["allowExternalStylesheets"]),
-				"allowScripts":             rawCP != nil && toBoolFlag(rawCP["allowScripts"]),
-				"hideBranding":             rawCP != nil && toBoolFlag(rawCP["hideBranding"]),
-				"hideHeader":               rawCP != nil && toBoolFlag(rawCP["hideHeader"]),
-				"hideFooter":               rawCP != nil && toBoolFlag(rawCP["hideFooter"]),
+				"enabled":          rawCP != nil && toBoolFlag(rawCP["enabled"]),
+				"type":             "html",
+				"content":          strVal(rawCP, "content"),
+				"css":              strVal(rawCP, "css"),
+				"useDefaultLayout": parseBoolOrDefault(rawCP, "useDefaultLayout", true),
+				"hideBranding":     rawCP != nil && toBoolFlag(rawCP["hideBranding"]),
+				"hideHeader":       rawCP != nil && toBoolFlag(rawCP["hideHeader"]),
+				"hideFooter":       rawCP != nil && toBoolFlag(rawCP["hideFooter"]),
 			},
 			"defaultLocale": defaultLocale,
 		},

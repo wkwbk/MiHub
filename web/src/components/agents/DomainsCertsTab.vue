@@ -23,7 +23,7 @@ import {
   exportAgentCloudflareDns,
   fetchAgentCerts,
   fetchAgentCloudflareDns,
-  fetchAgentCloudflareZones,
+  fetchAgentDnsZones,
   fetchAgentDnsProviders,
   issueAgentWorkerCert,
   patchAgentCert,
@@ -57,7 +57,7 @@ import {
   type UnifiedCertRow,
 } from './domains-certs/types.js';
 import { PROXYABLE_DNS_TYPES, useDnsRecordsTable } from './composables/useDnsRecordsTable.js';
-import type { CloudflareDnsRecord, CloudflareZone, DnsProviderInfo, ManagedCertInfo, WorkerInfo } from './types.js';
+import type { DnsRecord, DnsZone, DnsProviderInfo, ManagedCertInfo, WorkerInfo } from './types.js';
 
 const props = withDefaults(
   defineProps<{
@@ -101,7 +101,7 @@ function setActiveTab(target: DomainsSubTab) {
 
 const dnsProviders = ref<DnsProviderInfo[]>([]);
 const selectedProviderId = ref('');
-const hasCfToken = computed(() => dnsProviders.value.length > 0);
+const hasDnsProviders = computed(() => dnsProviders.value.length > 0);
 const loadingInitial = ref(true);
 const statusLoaded = ref(false);
 const certsLoaded = ref(false);
@@ -111,10 +111,10 @@ let unmounted = false;
 let delayedWorkerRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 
 // DNS records state
-const zones = ref<CloudflareZone[]>([]);
+const zones = ref<DnsZone[]>([]);
 const selectedZoneId = ref('');
 const loadingZones = ref(false);
-const records = ref<CloudflareDnsRecord[]>([]);
+const records = ref<DnsRecord[]>([]);
 const loadingRecords = ref(false);
 const busyRecordId = ref('');
 const batchBusy = ref(false);
@@ -167,7 +167,7 @@ const certPushTarget = ref<ManagedCertInfo | null>(null);
 
 const dnsModalOpen = ref(false);
 const dnsModalMode = ref<'quick-bind' | 'record'>('record');
-const editingDnsRecord = ref<CloudflareDnsRecord | null>(null);
+const editingDnsRecord = ref<DnsRecord | null>(null);
 const quickBindWorkerId = ref('');
 const handledQuickBindSeq = ref(0);
 
@@ -338,7 +338,7 @@ async function loadDnsProviders(seq: number = loadSeq): Promise<boolean> {
 
 async function loadZones(seq?: number) {
   const targetSeq = typeof seq === 'number' ? seq : loadSeq;
-  if (!hasCfToken.value) {
+  if (!hasDnsProviders.value) {
     if (targetSeq === loadSeq && !unmounted) {
       zones.value = [];
       records.value = [];
@@ -348,7 +348,7 @@ async function loadZones(seq?: number) {
   const providerId = activeProviderId.value;
   loadingZones.value = true;
   try {
-    const res = await fetchAgentCloudflareZones<{ success: boolean; zones?: CloudflareZone[]; error?: string }>(
+    const res = await fetchAgentDnsZones<{ success: boolean; zones?: DnsZone[]; error?: string }>(
       providerId,
     );
     if (targetSeq !== loadSeq || unmounted || providerId !== activeProviderId.value) return;
@@ -376,7 +376,7 @@ async function loadRecords(zoneId: string, seq?: number) {
   const targetSeq = typeof seq === 'number' ? seq : loadSeq;
   const reqSeq = ++recordsLoadSeq;
   const providerId = activeProviderId.value;
-  if (!zoneId || !hasCfToken.value) {
+  if (!zoneId || !hasDnsProviders.value) {
     if (targetSeq === loadSeq && reqSeq === recordsLoadSeq && !unmounted && selectedZoneId.value === zoneId) {
       records.value = [];
       clearDnsSelection();
@@ -388,7 +388,7 @@ async function loadRecords(zoneId: string, seq?: number) {
   }
   loadingRecords.value = true;
   try {
-    const res = await fetchAgentCloudflareDns<{ success: boolean; records?: CloudflareDnsRecord[]; error?: string }>(
+    const res = await fetchAgentCloudflareDns<{ success: boolean; records?: DnsRecord[]; error?: string }>(
       zoneId,
       providerId,
     );
@@ -564,7 +564,7 @@ function openPushModal(cert?: ManagedCertInfo) {
 }
 
 function openQuickBindModal(workerId = '') {
-  if (!hasCfToken.value) {
+  if (!hasDnsProviders.value) {
     dnsProvidersModalOpen.value = true;
     emit('flash', t('agents.modals.cloudflare.missingTokenDnsHint'), true);
     return;
@@ -581,7 +581,7 @@ function openCreateRecordModal() {
   dnsModalOpen.value = true;
 }
 
-function openEditRecordModal(rec: CloudflareDnsRecord) {
+function openEditRecordModal(rec: DnsRecord) {
   editingDnsRecord.value = rec;
   dnsModalMode.value = 'record';
   dnsModalOpen.value = true;
@@ -728,12 +728,12 @@ async function handleReissueWorkerCert(row: UnifiedCertRow) {
   }
 }
 
-async function toggleRecordProxied(rec: CloudflareDnsRecord, nextProxied: boolean) {
+async function toggleRecordProxied(rec: DnsRecord, nextProxied: boolean) {
   const zoneId = selectedZoneId.value;
   if (!zoneId || !rec.id || rec.type === 'TXT') return;
   busyRecordId.value = rec.id;
   try {
-    const res = await saveAgentCloudflareDns<{ success: boolean; record?: CloudflareDnsRecord; error?: string }>(
+    const res = await saveAgentCloudflareDns<{ success: boolean; record?: DnsRecord; error?: string }>(
       zoneId,
       rec.id,
       {
@@ -768,7 +768,7 @@ async function toggleRecordProxied(rec: CloudflareDnsRecord, nextProxied: boolea
   }
 }
 
-async function deleteDnsRecord(rec: CloudflareDnsRecord) {
+async function deleteDnsRecord(rec: DnsRecord) {
   const zoneId = selectedZoneId.value;
   if (!zoneId || !rec.id) return;
   busyRecordId.value = rec.id;
@@ -966,7 +966,7 @@ function handleTopRefresh() {
     emit('refresh-workers');
     return;
   }
-  if (hasCfToken.value) {
+  if (hasDnsProviders.value) {
     void loadZones();
   } else {
     void initTab();
@@ -1101,7 +1101,7 @@ function handleTopRefresh() {
 
         <!-- SUB-TAB TOOLBAR: DNS Records -->
         <template v-else>
-          <div v-if="!hasCfToken" class="flex flex-wrap items-center justify-between gap-3">
+          <div v-if="!hasDnsProviders" class="flex flex-wrap items-center justify-between gap-3">
             <span class="text-fg-muted">{{ t('agents.modals.cloudflare.missingTokenDnsHint') }}</span>
             <button
               class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
@@ -1202,7 +1202,7 @@ function handleTopRefresh() {
           </div>
 
           <div
-            v-if="hasCfToken && records.length > 0"
+            v-if="hasDnsProviders && records.length > 0"
             class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 pt-2.5 border-t border-line/70"
           >
             <div class="relative w-full lg:w-64">
@@ -1397,7 +1397,7 @@ function handleTopRefresh() {
       :filtered-dns-records="filteredDnsRecords"
       :format-dns-timestamp="formatDnsTimestamp"
       :get-dns-aria-sort="getDnsAriaSort"
-      :has-cf-token="hasCfToken"
+      :has-dns-providers="hasDnsProviders"
       :hide-ip="hideIp"
       :is-cloudflare-provider="isCloudflareProvider"
       :is-dns-row-selected="isDnsRowSelected"
@@ -1425,7 +1425,6 @@ function handleTopRefresh() {
     <CertEditorModal
       v-model:show="certEditorOpen"
       :dns-providers="dnsProviders"
-      :has-cf-token="hasCfToken"
       :hide-ip="hideIp"
       :mode="certEditorMode"
       :replace-domain="certReplaceDomain"

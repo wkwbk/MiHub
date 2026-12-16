@@ -8,14 +8,14 @@ import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { pickLocalFile } from '@/utils/import-file.js';
-import type { CloudflareZone } from '../types.js';
+import type { DnsZone } from '../types.js';
 
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 
 const props = withDefaults(
   defineProps<{
     show: boolean;
-    zone: CloudflareZone | null;
+    zone: DnsZone | null;
     providerId?: string;
   }>(),
   {

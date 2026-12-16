@@ -200,23 +200,14 @@ func DefaultSettings() map[string]any {
 			"updatedAt":   nil,
 		},
 		"customPage": map[string]any{
-			"enabled":                  false,
-			"type":                     "html",
-			"content":                  "",
-			"css":                      "",
-			"iframeUrl":                "",
-			"iframeHeight":             "100vh",
-			"iframeFullWidth":          true,
-			"iframeAllowFullscreen":    true,
-			"iframePaddingY":           "0px",
-			"iframeRadius":             "0px",
-			"iframeShadow":             false,
-			"useDefaultLayout":         true,
-			"allowExternalStylesheets": false,
-			"allowScripts":             false,
-			"hideBranding":             false,
-			"hideHeader":               false,
-			"hideFooter":               false,
+			"enabled":          false,
+			"type":             "html",
+			"content":          "",
+			"css":              "",
+			"useDefaultLayout": true,
+			"hideBranding":     false,
+			"hideHeader":       false,
+			"hideFooter":       false,
 		},
 	}
 }
@@ -588,29 +579,20 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if v, exists := incoming["customPage"]; exists {
 		rawCP, _ := v.(map[string]any)
-		cpType := "html"
-		if rawCP != nil {
-			switch strings.TrimSpace(strVal(rawCP, "type")) {
-			case "iframe-srcdoc", "iframe-url":
-				cpType = strings.TrimSpace(strVal(rawCP, "type"))
-			}
+		useDefault := true
+		if rawCP != nil && rawCP["useDefaultLayout"] != nil {
+			useDefault = toBoolFlag(rawCP["useDefaultLayout"])
 		}
-		iframeURL := ""
-		if rawCP != nil {
-			iframeURL = strings.TrimSpace(strVal(rawCP, "iframeUrl"))
+		incoming["customPage"] = map[string]any{
+			"enabled":          rawCP != nil && toBoolFlag(rawCP["enabled"]),
+			"type":             "html",
+			"content":          strVal(rawCP, "content"),
+			"css":              strVal(rawCP, "css"),
+			"useDefaultLayout": useDefault,
+			"hideBranding":     rawCP != nil && toBoolFlag(rawCP["hideBranding"]),
+			"hideHeader":       rawCP != nil && toBoolFlag(rawCP["hideHeader"]),
+			"hideFooter":       rawCP != nil && toBoolFlag(rawCP["hideFooter"]),
 		}
-		if cpType == "iframe-url" && iframeURL != "" && !repo.IsValidHTTPURL(iframeURL) {
-			writeFailMessage(w, http.StatusBadRequest, "自定义页面 iframe URL 格式无效")
-			return
-		}
-		cpOut := DefaultSettings()["customPage"].(map[string]any)
-		for k, val := range rawCP {
-			cpOut[k] = val
-		}
-		cpOut["enabled"] = rawCP != nil && toBoolFlag(rawCP["enabled"])
-		cpOut["type"] = cpType
-		cpOut["iframeUrl"] = iframeURL
-		incoming["customPage"] = cpOut
 	}
 	if v, exists := incoming["portalCustomPage"]; exists {
 		rawPP, _ := v.(map[string]any)

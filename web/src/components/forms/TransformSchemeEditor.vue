@@ -357,7 +357,7 @@ async function handleTestBackend(): Promise<void> {
     if (String(externalRecord.value.url || DEFAULT_SUBCONVERTER_BACKEND) !== backend) return;
     backendTestStatus.value = {
       success: Boolean(result?.success || ('available' in result && result.available)),
-      message: result?.message || result?.error || t('settings.transformBackendTestFailed'),
+      message: ('message' in result && result.message) || result?.error || t('settings.transformBackendTestFailed'),
       endpoint: 'endpoint' in result && typeof result.endpoint === 'string' ? result.endpoint : '',
       elapsedMs: 'elapsedMs' in result && typeof result.elapsedMs === 'number' ? result.elapsedMs : undefined,
     };

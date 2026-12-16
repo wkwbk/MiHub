@@ -120,7 +120,6 @@ export interface RawAppDataPayload {
 export interface SaveSettingsResponse {
   success?: boolean;
   status?: number;
-  message?: string;
   error?: string;
   code?: string;
   configVersion?: number;
@@ -286,7 +285,7 @@ export async function saveSettingsWithQueryClient(
     );
     const result = (isRecord(rawResult) ? rawResult : {}) as SaveSettingsResponse;
     if (!result.success) {
-      throw new Error(result.message || 'Failed to save settings');
+      throw new Error(result.error || 'Failed to save settings');
     }
     const mergedPatch: Partial<AppSettingsConfig> = {
       ...newSettings,
@@ -317,8 +316,7 @@ export async function saveSettingsWithQueryClient(
     }
     const errRecord = isRecord(error) ? error : null;
     const errPayload = errRecord && isRecord(errRecord.data) ? errRecord.data : null;
-    const isConflict =
-      errRecord?.status === 409 || errPayload?.code === 'VERSION_CONFLICT' || errRecord?.code === 'VERSION_CONFLICT';
+    const isConflict = errRecord?.status === 409 || errPayload?.code === 'VERSION_CONFLICT';
     if (isConflict) {
       if (errPayload && isRecord(errPayload.data)) {
         syncSettingsSnapshotToCache(queryClient, errPayload.data as Partial<AppSettingsConfig>);
@@ -357,7 +355,6 @@ export async function fetchSettingsWithQueryClient(
         success: false,
         error: error.error,
         errorType: typeof error.errorType === 'string' ? error.errorType : 'unknown',
-        ...(typeof error.message === 'string' ? { message: error.message } : {}),
         ...(typeof error.status === 'number' || error.status === null ? { status: error.status } : {}),
         ...(typeof error.code === 'string' ? { code: error.code } : {}),
         ...('data' in error ? { data: error.data } : {}),
@@ -426,7 +423,7 @@ export async function saveRuleTemplatesWithQueryClient(
   const rawResult: unknown = await api.post(API_ENDPOINTS.RULE_TEMPLATES, { templates });
   const result = isRecord(rawResult) ? rawResult : {};
   if (!result.success) {
-    throw new Error(typeof result.message === 'string' ? result.message : 'Failed to save rule templates');
+    throw new Error(typeof result.error === 'string' ? result.error : 'Failed to save rule templates');
   }
   const savedList = Array.isArray(result.data) ? (result.data as RuleTemplateItem[]) : [];
   queryClient.setQueryData(QUERY_KEYS.ruleTemplates, savedList);

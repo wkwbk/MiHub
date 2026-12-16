@@ -65,7 +65,7 @@ type WorkerInfo struct {
 	NetDiag           *NetDiagReport               `json:"netDiag,omitempty"`
 	Token             string                       `json:"token,omitempty"`
 	HasToken          bool                         `json:"hasToken,omitempty"`
-	ConnectionMode    string                       `json:"connectionMode,omitempty"` // "" | "pull" | "dial"
+	ConnectionMode    string                       `json:"connectionMode,omitempty"` // "pull" | "dial"
 	DialEndpoint      string                       `json:"dialEndpoint,omitempty"`
 	DialProxy         string                       `json:"dialProxy,omitempty"`
 	DialInsecureTLS   bool                         `json:"dialInsecureTls,omitempty"`

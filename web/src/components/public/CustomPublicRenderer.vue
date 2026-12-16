@@ -8,7 +8,6 @@ import {
   parseCustomPageSource,
   renderCustomPageHtml,
   sanitizeCustomPageCss,
-  sanitizeCustomPageHtml,
 } from '@/utils/custom-page-source.js';
 import { useI18n } from '@/i18n/index.js';
 import { APP_VERSION } from '@/stores/useVersionStore.js';
@@ -50,39 +49,6 @@ const removeStyles = () => {
 // 处理占位符
 // 我们将 {{placeholder}} 替换为 <div data-slot="placeholder"></div>
 // 然后在模板中使用 Teleport 将真正的组件传送到这些位置
-const customPageConfig = computed<Partial<CustomPageConfig>>(() => props.config?.customPage || {});
-const customPageType = computed(() => customPageConfig.value.type || 'html');
-const isIframeMode = computed(() => ['iframe-srcdoc', 'iframe-url'].includes(customPageType.value));
-const iframeSandbox = 'allow-forms allow-popups allow-popups-to-escape-sandbox';
-const iframeSrcdoc = computed(() =>
-  customPageType.value === 'iframe-srcdoc' ? sanitizeCustomPageHtml(props.content || '') : undefined,
-);
-const safeIframeUrl = (value: unknown) => {
-  try {
-    const url = new URL(String(value || ''), window.location.origin);
-    return ['http:', 'https:'].includes(url.protocol) ? url.toString() : '';
-  } catch {
-    return '';
-  }
-};
-const iframeSrc = computed(() =>
-  customPageType.value === 'iframe-url' ? safeIframeUrl(customPageConfig.value.iframeUrl) : undefined,
-);
-const iframeAllowFullscreen = computed(() =>
-  customPageConfig.value.iframeAllowFullscreen === true ? true : undefined,
-);
-const iframeHostStyle = computed(() => ({
-  paddingTop: customPageConfig.value.iframePaddingY || undefined,
-  paddingBottom: customPageConfig.value.iframePaddingY || undefined,
-  width: customPageConfig.value.iframeFullWidth === true ? '100%' : undefined,
-}));
-const iframeStyle = computed(() => ({
-  width: '100%',
-  height: customPageConfig.value.iframeHeight || undefined,
-  borderRadius: customPageConfig.value.iframeRadius || undefined,
-}));
-const iframeUsesDefaultViewportHeight = computed(() => !customPageConfig.value.iframeHeight);
-
 const parsedSource = computed(() => parseCustomPageSource(props.content, props.css));
 
 const renderedHtml = computed(() => {
@@ -146,68 +112,39 @@ watch(
 
 <template>
   <div class="custom-public-renderer">
-    <div v-if="isIframeMode" :style="iframeHostStyle" class="iframe-host">
-      <iframe
-        v-if="customPageType === 'iframe-srcdoc'"
-        :allowfullscreen="iframeAllowFullscreen"
-        :class="{
-          'iframe-shadow': customPageConfig.iframeShadow === true,
-          'iframe-immersive-default': iframeUsesDefaultViewportHeight,
-        }"
-        :sandbox="iframeSandbox"
-        :srcdoc="iframeSrcdoc"
-        :style="iframeStyle"
-        class="custom-page-iframe"
-      ></iframe>
-      <iframe
-        v-else
-        :allowfullscreen="iframeAllowFullscreen"
-        :class="{
-          'iframe-shadow': customPageConfig.iframeShadow === true,
-          'iframe-immersive-default': iframeUsesDefaultViewportHeight,
-        }"
-        :sandbox="iframeSandbox"
-        :src="iframeSrc"
-        :style="iframeStyle"
-        class="custom-page-iframe"
-      ></iframe>
-    </div>
+    <!-- 渲染用户 HTML -->
+    <div class="custom-html-container" v-html="renderedHtml"></div>
 
-    <template v-else>
-      <!-- 渲染用户 HTML -->
-      <div class="custom-html-container" v-html="renderedHtml"></div>
+    <!-- 使用 Teleport 将原始组件插槽传送到对应的占位符 div 中 -->
+    <!-- 仅在 isReady 为 true 时挂载，确保 data-slot 节点已存在于 DOM -->
+    <template v-if="isReady">
+      <Teleport v-if="hasSlot('profiles')" :disabled="disableTeleport" to='[data-slot="profiles"]'>
+        <slot name="profiles"></slot>
+      </Teleport>
 
-      <!-- 使用 Teleport 将原始组件插槽传送到对应的占位符 div 中 -->
-      <!-- 仅在 isReady 为 true 时挂载，确保 data-slot 节点已存在于 DOM -->
-      <template v-if="isReady">
-        <Teleport v-if="hasSlot('profiles')" :disabled="disableTeleport" to='[data-slot="profiles"]'>
-          <slot name="profiles"></slot>
-        </Teleport>
+      <Teleport v-if="hasSlot('announcements')" :disabled="disableTeleport" to='[data-slot="announcements"]'>
+        <slot name="announcements"></slot>
+      </Teleport>
 
-        <Teleport v-if="hasSlot('announcements')" :disabled="disableTeleport" to='[data-slot="announcements"]'>
-          <slot name="announcements"></slot>
-        </Teleport>
+      <Teleport v-if="hasSlot('hero')" :disabled="disableTeleport" to='[data-slot="hero"]'>
+        <slot name="hero"></slot>
+      </Teleport>
 
-        <Teleport v-if="hasSlot('hero')" :disabled="disableTeleport" to='[data-slot="hero"]'>
-          <slot name="hero"></slot>
-        </Teleport>
+      <Teleport v-if="hasSlot('guestbook')" :disabled="disableTeleport" to='[data-slot="guestbook"]'>
+        <slot name="guestbook"></slot>
+      </Teleport>
 
-        <Teleport v-if="hasSlot('guestbook')" :disabled="disableTeleport" to='[data-slot="guestbook"]'>
-          <slot name="guestbook"></slot>
-        </Teleport>
-
-        <Teleport v-if="hasSlot('theme_toggle')" :disabled="disableTeleport" to='[data-slot="theme_toggle"]'>
-          <button
-            :aria-label="themeStore.theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')"
-            :title="themeStore.theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')"
-            class="theme-toggle-btn p-2 rounded-md border border-line bg-surface shadow-none transition-colors hover:bg-hover text-fg"
-            @click="themeStore.toggleTheme"
-          >
-            <Sun v-if="themeStore.theme === 'dark'" class="w-4 h-4" />
-            <Moon v-else class="w-4 h-4" />
-          </button>
-        </Teleport>
-      </template>
+      <Teleport v-if="hasSlot('theme_toggle')" :disabled="disableTeleport" to='[data-slot="theme_toggle"]'>
+        <button
+          :aria-label="themeStore.theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')"
+          :title="themeStore.theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')"
+          class="theme-toggle-btn p-2 rounded-md border border-line bg-surface shadow-none transition-colors hover:bg-hover text-fg"
+          @click="themeStore.toggleTheme"
+        >
+          <Sun v-if="themeStore.theme === 'dark'" class="w-4 h-4" />
+          <Moon v-else class="w-4 h-4" />
+        </button>
+      </Teleport>
     </template>
   </div>
 </template>
@@ -220,25 +157,8 @@ watch(
 }
 
 .custom-html-container {
-  min-height: inherit;
-}
-
-.custom-html-container,
-.iframe-host {
   width: 100%;
-}
-
-.custom-page-iframe {
-  display: block;
-  border: 0;
-}
-
-.custom-page-iframe.iframe-immersive-default {
-  height: 100dvh;
-}
-
-.iframe-shadow {
-  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.16);
+  min-height: inherit;
 }
 
 /* 空插槽不占高度，避免禁用公告或留言板时留出空白间距 */

@@ -23,7 +23,6 @@ export type ApiErrorType = 'auth' | 'server' | 'timeout' | 'network' | 'validati
 export interface ApiFailureResult {
   success: false;
   error: string;
-  message?: string;
   errorType: ApiErrorType | string;
   status?: number | null;
   code?: string;
@@ -38,7 +37,7 @@ export interface ApiSuccessResult<T = Record<string, unknown>> {
 export type ApiResult<T = Record<string, unknown>> = ApiSuccessResult<T> | ApiFailureResult;
 
 export interface NodeCountPayload {
-  count?: number;
+  nodeCount?: number;
   userInfo?: SubscriptionUserInfo;
 
   [key: string]: unknown;
@@ -389,7 +388,7 @@ export async function fetchNodeCount(
       url: string;
       fetchProxy?: string;
       plusAsSpace?: boolean;
-      userAgent?: string;
+      customUserAgent?: string;
       customHeaders?: Record<string, string>;
       subscriptionId?: string;
       persist?: boolean;
@@ -407,7 +406,7 @@ export async function fetchNodeCount(
       payload.plusAsSpace = true;
     }
     if (userAgent) {
-      payload.userAgent = userAgent;
+      payload.customUserAgent = userAgent;
     }
     if (options.customHeaders && Object.keys(options.customHeaders).length > 0) {
       payload.customHeaders = options.customHeaders;
@@ -422,7 +421,7 @@ export async function fetchNodeCount(
       return normalizeApiFailure(data, t('settings.updateNodeInfoFailed'));
     }
 
-    return { success: true, data: data.data as NodeCountPayload }; // data 包含 { count, userInfo }
+    return { success: true, data: data.data as NodeCountPayload }; // data 包含 { nodeCount, userInfo }
   } catch (error) {
     return handleApiError(error, 'fetchNodeCount');
   }
@@ -589,9 +588,8 @@ function createRemoteBackupApi<TConfig>(configKey: 'webdavBackup' | 'r2Backup', 
     async testConnection(config: Partial<TConfig>): Promise<RemoteBackupActionResponse> {
       return await api.post<RemoteBackupActionResponse>(endpoints.test, { [configKey]: config });
     },
-    async runBackup(params: string | RemoteRunBackupParams): Promise<RemoteBackupActionResponse> {
-      const payload = typeof params === 'string' ? { scope: params } : params;
-      return await api.post<RemoteBackupActionResponse>(endpoints.run, payload);
+    async runBackup(params: RemoteRunBackupParams): Promise<RemoteBackupActionResponse> {
+      return await api.post<RemoteBackupActionResponse>(endpoints.run, params);
     },
     async runSqliteBackup(): Promise<RemoteBackupActionResponse> {
       return await api.post<RemoteBackupActionResponse>(endpoints.sqlite, {});
@@ -654,10 +652,9 @@ export const {
 } = r2Api;
 
 export async function exportLocalBackup(
-  params: string | LocalBackupExportParams = { scope: 'full' },
+  params: LocalBackupExportParams = { scope: 'full' },
 ): Promise<BackupExportResponse | null> {
-  const payload = typeof params === 'string' ? { scope: params } : params;
-  return await api.post<BackupExportResponse | null>(API_ENDPOINTS.BACKUP_EXPORT, payload);
+  return await api.post<BackupExportResponse | null>(API_ENDPOINTS.BACKUP_EXPORT, params);
 }
 
 export async function downloadLocalSqliteBackup(): Promise<{ blob: Blob; filename: string }> {
@@ -666,9 +663,9 @@ export async function downloadLocalSqliteBackup(): Promise<{ blob: Blob; filenam
 
 export async function restoreLocalBackup(
   payload: unknown,
-  options: string | { scope?: string; password?: string; dryRun?: boolean } = {},
+  options: { scope?: string; password?: string; dryRun?: boolean } = {},
 ): Promise<BackupRestoreResponse | null> {
-  const opts = typeof options === 'string' ? { scope: options } : options || {};
+  const opts = options || {};
   return await api.post<BackupRestoreResponse | null>(API_ENDPOINTS.BACKUP_RESTORE, {
     payload,
     ...(opts.scope ? { scope: opts.scope } : {}),

@@ -66,7 +66,7 @@ async function handleDefaultOutboundSelect(tag: string) {
   try {
     const res = await updateAgentWorkerOutbound<{ success: boolean; outbounds?: OutboundSpec[]; error?: string }>(
       props.worker.id,
-      ob.id || ob.tag,
+      ob.id,
       { isDefault: true },
     );
     if (res.success && Array.isArray(res.outbounds)) {

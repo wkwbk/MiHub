@@ -20,7 +20,7 @@ import AdminPasswordCard from '@/components/settings/sections/AdminPasswordCard.
 import PanelTlsSettingsCard from '@/components/settings/sections/PanelTlsSettingsCard.vue';
 import TwoFactorSettingsCard from '@/components/settings/sections/TwoFactorSettingsCard.vue';
 import { useI18n } from '@/i18n/index.js';
-import { type BackupScope, useBackupLogic } from '@/composables/useBackupLogic.js';
+import { useBackupLogic } from '@/composables/useBackupLogic.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile, downloadJsonFile, pickAndReadJsonFile, pickLocalFile } from '@/utils/import-file.js';
@@ -30,7 +30,7 @@ import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
 const props = defineProps<{
   settings: AppSettingsConfig;
-  exportBackup?: ((options?: BackupScope | LocalBackupExportParams) => unknown) | undefined;
+  exportBackup?: ((options?: LocalBackupExportParams) => unknown) | undefined;
   handleReset?: (() => unknown) | undefined;
 }>();
 

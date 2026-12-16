@@ -483,7 +483,7 @@ func (s *Service) HandleTelegramSetup(w http.ResponseWriter, r *http.Request) {
 		"commands": telegramBotCommands,
 	})
 
-	pollingEnabled := isTelegramPollingEnabled(settingsMain, tgCfg)
+	pollingEnabled := isTelegramPollingEnabled(tgCfg)
 	if rawPolling, hasPolling := body["pollingMode"]; hasPolling && rawPolling != nil {
 		pollingEnabled = httpx.ToBoolFlag(rawPolling)
 	}
@@ -663,14 +663,8 @@ func (s *Service) HandleTelegramWebhook(w http.ResponseWriter, r *http.Request) 
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-func isTelegramPollingEnabled(settingsMain, tgCfg map[string]any) bool {
-	if tgCfg != nil && httpx.ToBoolFlag(tgCfg["pollingMode"]) {
-		return true
-	}
-	if settingsMain != nil && httpx.ToBoolFlag(settingsMain["telegramBotPolling"]) {
-		return true
-	}
-	return false
+func isTelegramPollingEnabled(tgCfg map[string]any) bool {
+	return tgCfg != nil && httpx.ToBoolFlag(tgCfg["pollingMode"])
 }
 
 func (s *Service) processTelegramUpdate(r *http.Request, body, settingsMain, tgCfg map[string]any, botToken string) {
@@ -747,7 +741,7 @@ func (s *Service) PollOnce(ctx context.Context, offset int64, timeoutSec int) (i
 		return offset, err
 	}
 	tgCfg, _ := settingsMain["telegramPushConfig"].(map[string]any)
-	if tgCfg == nil || !httpx.ToBoolFlag(tgCfg["enabled"]) || !isTelegramPollingEnabled(settingsMain, tgCfg) {
+	if tgCfg == nil || !httpx.ToBoolFlag(tgCfg["enabled"]) || !isTelegramPollingEnabled(tgCfg) {
 		return offset, nil
 	}
 	botToken := resolveInteractiveBotToken(settingsMain, tgCfg, nil)
@@ -804,7 +798,7 @@ func (s *Service) StartPolling(ctx context.Context) {
 			}
 		}
 		tgCfg, _ := settingsMain["telegramPushConfig"].(map[string]any)
-		enabled := tgCfg != nil && httpx.ToBoolFlag(tgCfg["enabled"]) && isTelegramPollingEnabled(settingsMain, tgCfg)
+		enabled := tgCfg != nil && httpx.ToBoolFlag(tgCfg["enabled"]) && isTelegramPollingEnabled(tgCfg)
 		botToken := resolveInteractiveBotToken(settingsMain, tgCfg, nil)
 		if !enabled || botToken == "" {
 			deletedForToken = ""

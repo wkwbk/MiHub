@@ -12,7 +12,7 @@ export interface TaggableItem {
   tags?: unknown;
 }
 
-export type TagBatchMode = 'append' | 'add' | 'replace' | 'remove' | 'clear';
+export type TagBatchMode = 'append' | 'replace' | 'remove' | 'clear';
 
 export interface TagListChangeResult {
   nextTags: string[];

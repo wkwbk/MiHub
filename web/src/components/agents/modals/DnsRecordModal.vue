@@ -8,18 +8,18 @@ import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { formatPublicHost } from '../constants.js';
-import type { CloudflareDnsRecord, CloudflareZone, WorkerInfo } from '../types.js';
+import type { DnsRecord, DnsZone, WorkerInfo } from '../types.js';
 
 const props = withDefaults(
   defineProps<{
     show: boolean;
     mode?: 'quick-bind' | 'record';
-    zone: CloudflareZone | null;
+    zone: DnsZone | null;
     providerId?: string;
     workers: WorkerInfo[];
     hideIp?: boolean;
     isCloudflareProvider?: boolean;
-    editingRecord?: CloudflareDnsRecord | null;
+    editingRecord?: DnsRecord | null;
     initialWorkerId?: string;
   }>(),
   {
@@ -232,7 +232,7 @@ async function submitRecord() {
   try {
     const cleanComment = recordForm.comment.replace(/[\r\n]+/g, ' ').trim();
     const isEdit = Boolean(props.editingRecord?.id);
-    const payload: CloudflareDnsRecord = {
+    const payload: DnsRecord = {
       type: recordForm.type,
       name: recordForm.name.trim(),
       content: recordForm.content.trim(),

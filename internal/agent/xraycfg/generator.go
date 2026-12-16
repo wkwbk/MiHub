@@ -221,7 +221,7 @@ func RenderXrayConfigFull(
 		}
 		proto := strings.ToLower(strings.TrimSpace(ib.Protocol))
 		core := strings.ToLower(strings.TrimSpace(ib.Core))
-		if core != "" && core != "xray" && core != "xray-core" {
+		if core != "" && core != "xray" {
 			continue
 		}
 		if core == "" && protocol.IsSingboxProtocol(proto) {

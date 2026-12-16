@@ -163,7 +163,7 @@ func (rt *Router) handleSystemTLS(w http.ResponseWriter, r *http.Request) {
 			"tls":          status,
 			"managedCerts": managedCerts,
 		})
-	case http.MethodPut, http.MethodPost:
+	case http.MethodPut:
 		var req panelTLSRequest
 		if !decodeSystemJSON(w, r, &req) {
 			return

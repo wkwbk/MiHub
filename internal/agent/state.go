@@ -52,24 +52,13 @@ type managedCertRecord struct {
 	Domain             string   `json:"domain"`
 	Domains            []string `json:"domains,omitempty"`
 	Email              string   `json:"email,omitempty"`
-	KeyType            string   `json:"keyType,omitempty"`
 	Method             string   `json:"method,omitempty"`
 	DNSProviderID      string   `json:"dnsProviderId,omitempty"`
-	AutoRenew          *bool    `json:"autoRenew,omitempty"`
+	AutoRenew          bool     `json:"autoRenew"`
 	AutoSyncNewWorkers bool     `json:"autoSyncNewWorkers,omitempty"`
 	LastError          string   `json:"lastError,omitempty"`
 	UpdatedAt          string   `json:"updatedAt,omitempty"`
 	TargetWorkerIDs    []string `json:"targetWorkerIds,omitempty"`
-}
-
-func (r *managedCertRecord) autoRenewEnabled() bool {
-	if r == nil {
-		return false
-	}
-	if r.AutoRenew != nil {
-		return *r.AutoRenew
-	}
-	return r.Method != "custom"
 }
 
 type persistedState struct {

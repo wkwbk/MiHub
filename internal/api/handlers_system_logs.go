@@ -164,7 +164,7 @@ func (rt *Router) handleSystemLogsWS(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleSystemLogsLevel(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPut && r.Method != http.MethodPost {
+	if r.Method != http.MethodPut {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
 		return
 	}

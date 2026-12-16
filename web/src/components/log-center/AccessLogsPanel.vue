@@ -27,7 +27,6 @@ interface AccessLogRecord {
   userAgent?: string;
   timestamp?: string | number;
   clientIp?: string;
-  ip?: string;
   format?: string;
   domain?: string;
   geoInfo?: {
@@ -37,12 +36,8 @@ interface AccessLogRecord {
     asn?: string;
   };
   details?: {
-    duration?: number;
-    totalNodes?: number;
     sourceCount?: number;
     successCount?: number;
-    rejectReason?: string;
-    httpStatus?: number;
   };
 
   [key: string]: unknown;
@@ -138,7 +133,6 @@ const filteredLogs = computed(() => {
       item.shareRemark,
       item.shareId,
       item.clientIp,
-      item.ip,
       item.userAgent,
       item.format,
       item.domain,
@@ -473,8 +467,8 @@ async function handleClear(): Promise<void> {
             >
               {{ item.geoInfo.city || item.geoInfo.country }}
             </span>
-            <span v-if="item.details?.totalNodes !== undefined" class="text-xs text-fg-subtle shrink-0 ml-0.5">
-              {{ t('logsCenter.access.nodesCount', { count: item.details.totalNodes }) }}
+            <span v-if="item.nodeCount !== undefined" class="text-xs text-fg-subtle shrink-0 ml-0.5">
+              {{ t('logsCenter.access.nodesCount', { count: item.nodeCount }) }}
             </span>
           </div>
 

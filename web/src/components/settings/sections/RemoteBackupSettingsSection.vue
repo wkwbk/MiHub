@@ -63,7 +63,7 @@ const props = defineProps<{
   isTesting: boolean;
   runTestConnection: () => Promise<RemoteBackupActionResponse>;
   remoteFilesQuery: UseQueryReturnType<RemoteBackupFile[], Error>;
-  runBackupMutation: UseMutationReturnType<RemoteBackupActionResponse, Error, string | RemoteRunBackupParams, unknown>;
+  runBackupMutation: UseMutationReturnType<RemoteBackupActionResponse, Error, RemoteRunBackupParams, unknown>;
   runSqliteBackupMutation: UseMutationReturnType<RemoteBackupActionResponse, Error, void, unknown>;
   restoreRemoteMutation: UseMutationReturnType<RemoteBackupActionResponse, Error, string, unknown>;
   downloadRemoteMutation: UseMutationReturnType<{ blob: Blob; filename: string }, Error, string, unknown>;

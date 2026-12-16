@@ -206,7 +206,7 @@ const handleGenerateShortLink = async () => {
     });
 
     if (!result?.success || !result.shortUrl) {
-      showToast(result?.message || result?.error || t('dashboard.linkCard.shortLinkFailed'), 'error');
+      showToast(result?.error || t('dashboard.linkCard.shortLinkFailed'), 'error');
       return;
     }
 

@@ -46,9 +46,9 @@ export interface UseRemoteRunBackupMutationOptions {
   queryClient?: QueryClient;
   onSuccess?: (
     data: RemoteBackupActionResponse,
-    variables: string | RemoteRunBackupParams,
+    variables: RemoteRunBackupParams,
   ) => unknown | Promise<unknown>;
-  onError?: (error: Error, variables: string | RemoteRunBackupParams) => unknown | Promise<unknown>;
+  onError?: (error: Error, variables: RemoteRunBackupParams) => unknown | Promise<unknown>;
 }
 
 export interface UseRemoteRunSqliteBackupMutationOptions {
@@ -82,7 +82,7 @@ export interface RemoteBackupQuerySpec<TConfig, TQueryKey extends readonly unkno
   api: {
     listBackups: () => Promise<RemoteBackupListResponse>;
     testConnection: (config: Partial<TConfig>) => Promise<RemoteBackupActionResponse>;
-    runBackup: (params: string | RemoteRunBackupParams) => Promise<RemoteBackupActionResponse>;
+    runBackup: (params: RemoteRunBackupParams) => Promise<RemoteBackupActionResponse>;
     runSqliteBackup: () => Promise<RemoteBackupActionResponse>;
     downloadBackup: (file: string) => Promise<{ blob: Blob; filename: string }>;
     deleteBackup: (file: string) => Promise<RemoteBackupActionResponse>;
@@ -93,8 +93,8 @@ export interface RemoteBackupQuerySpec<TConfig, TQueryKey extends readonly unkno
 export function createRemoteBackupQueries<TConfig, const TQueryKey extends readonly unknown[]>(
   spec: RemoteBackupQuerySpec<TConfig, TQueryKey>,
 ) {
-  const errMsg = (fallback: string, result: { message?: unknown; error?: unknown } | null | undefined) =>
-    String(result?.message || result?.error || fallback);
+  const errMsg = (fallback: string, result: { error?: unknown } | null | undefined) =>
+    String(result?.error || fallback);
 
   function useRemoteFilesQuery(options: UseRemoteFilesQueryOptions<TQueryKey> = {}) {
     const queryClient = options.queryClient || resolveComponentQueryClient();
@@ -137,7 +137,7 @@ export function createRemoteBackupQueries<TConfig, const TQueryKey extends reado
     const queryClient = customClient || resolveComponentQueryClient();
     return useMutation(
       {
-        mutationFn: async (params: string | RemoteRunBackupParams): Promise<RemoteBackupActionResponse> => {
+        mutationFn: async (params: RemoteRunBackupParams): Promise<RemoteBackupActionResponse> => {
           const result = await spec.api.runBackup(params);
           if (!result?.success) {
             throw new Error(errMsg(t('settings.remoteBackup.backupFailed'), result));

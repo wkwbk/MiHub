@@ -287,7 +287,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		list := s.ensureDefaultOutboundsLocked(workerID)
 		idx := -1
 		for i := range list {
-			if list[i].ID == outboundID || list[i].Tag == outboundID {
+			if list[i].ID == outboundID {
 				idx = i
 				break
 			}
@@ -296,7 +296,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 			// Check if the caller is selecting a compiled global outbound as this worker's default outbound.
 			var matchedGlobal *protocol.GlobalOutboundSpec
 			for _, gob := range s.state.GlobalOutbounds {
-				if globalOutboundMatchesWorker(gob, workerID) && (gob.ID == outboundID || gob.Tag == outboundID) {
+				if globalOutboundMatchesWorker(gob, workerID) && gob.ID == outboundID {
 					matchedGlobal = gob
 					break
 				}
@@ -397,7 +397,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		list := s.ensureDefaultOutboundsLocked(workerID)
 		idx := -1
 		for i := range list {
-			if list[i].ID == outboundID || list[i].Tag == outboundID {
+			if list[i].ID == outboundID {
 				idx = i
 				break
 			}
@@ -570,7 +570,6 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 	case http.MethodPut:
 		var req struct {
 			Rules []protocol.RoutingRuleSpec `json:"rules"`
-			Rule  *protocol.RoutingRuleSpec  `json:"rule"`
 		}
 		if !decodeJSON(w, r, &req) {
 			return
@@ -585,18 +584,6 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		rules := append([]protocol.RoutingRuleSpec(nil), s.state.Rules[workerID]...)
 		if req.Rules != nil {
 			rules = slices.Clone(req.Rules)
-		} else if req.Rule != nil {
-			targetID := ruleID
-			if targetID == "" {
-				targetID = req.Rule.ID
-			}
-			for i := range rules {
-				if rules[i].ID == targetID {
-					rules[i] = *req.Rule
-					rules[i].ID = targetID
-					break
-				}
-			}
 		}
 		s.state.Rules[workerID] = rules
 		s.state.Versions[workerID]++

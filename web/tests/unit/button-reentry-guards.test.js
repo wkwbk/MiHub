@@ -128,7 +128,7 @@ describe('button reentry guards', () => {
     expect(duplicateResult).toBe(false);
     expect(mockFetchNodeCount).toHaveBeenCalledTimes(1);
 
-    resolveFetch({ success: true, data: { count: 10, userInfo: null } });
+    resolveFetch({ success: true, data: { nodeCount: 10, userInfo: null } });
     await firstCall;
   });
 

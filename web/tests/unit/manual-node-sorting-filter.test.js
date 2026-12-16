@@ -38,7 +38,7 @@ describe('manual node sorting filters', () => {
   it('uses the active multi-tag intersection subset as draggable nodes while sorting', async () => {
     const ctx = createManualNodePanelContext({
       manualNodes: nodes,
-      paginatedManualNodes: nodes.filter((node) => node.tags.includes('A')),
+      paginatedNodes: nodes.filter((node) => node.tags.includes('A')),
       currentPage: 1,
       totalPages: 1,
       isSorting: true,

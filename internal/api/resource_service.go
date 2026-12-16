@@ -869,18 +869,6 @@ func (rt *Router) deleteProfile(ctx context.Context, id string, opts profileMuta
 // Shared batch helpers
 // =========================================================================
 
-func parseOrReuseJSONBody(w http.ResponseWriter, r *http.Request, preParsed map[string]any, maxBytes int64) (map[string]any, bool) {
-	if preParsed != nil {
-		return preParsed, true
-	}
-	body, err := readJSONWithLimit(w, r, maxBytes)
-	if err != nil {
-		writeBodyReadFail(w, err, "请求数据格式错误")
-		return nil, false
-	}
-	return body, true
-}
-
 func toggleEnabledItems(items []map[string]any, targetAll bool, idSet map[string]struct{}, enableVal bool, now string) []map[string]any {
 	changed := make([]map[string]any, 0)
 	for _, item := range items {

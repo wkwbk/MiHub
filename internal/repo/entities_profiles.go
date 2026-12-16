@@ -156,22 +156,20 @@ func (r *DataRepo) CompareAndSwapProfile(ctx context.Context, id string, expecte
 	return updated, latest, nil
 }
 
-// DeleteProfilesByIDs removes profiles and clears their profile node caches.
+// DeleteProfilesByIDs removes profiles and their dependent short links, shares, and members.
 func (r *DataRepo) DeleteProfilesByIDs(ctx context.Context, profiles []map[string]any) error {
 	if len(profiles) == 0 {
 		return nil
 	}
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		return r.DeleteProfilesByIDsInTx(txCtx, tx, profiles, true)
+		return r.DeleteProfilesByIDsInTx(txCtx, tx, profiles)
 	})
 }
 
-// DeleteProfilesByIDsInTx removes profiles (and optionally their profile node caches) within an existing transaction.
-func (r *DataRepo) DeleteProfilesByIDsInTx(txCtx context.Context, tx *sql.Tx, profiles []map[string]any, clearNodeCache bool) error {
+// DeleteProfilesByIDsInTx removes profiles and their dependent rows within an existing transaction.
+func (r *DataRepo) DeleteProfilesByIDsInTx(txCtx context.Context, tx *sql.Tx, profiles []map[string]any) error {
 	uniqueIDs := make([]string, 0, len(profiles))
 	seenIDs := make(map[string]struct{}, len(profiles))
-	cacheKeys := make([]string, 0, len(profiles)*2)
-	seenCache := make(map[string]struct{}, len(profiles)*2)
 	for _, p := range profiles {
 		if p == nil {
 			continue
@@ -181,17 +179,6 @@ func (r *DataRepo) DeleteProfilesByIDsInTx(txCtx context.Context, tx *sql.Tx, pr
 			if _, ok := seenIDs[id]; !ok {
 				seenIDs[id] = struct{}{}
 				uniqueIDs = append(uniqueIDs, id)
-			}
-		}
-		if clearNodeCache {
-			for _, keyName := range []string{"id", "linkId"} {
-				if val, _ := p[keyName].(string); strings.TrimSpace(val) != "" {
-					k := "node_cache_profile_" + strings.TrimSpace(val)
-					if _, ok := seenCache[k]; !ok {
-						seenCache[k] = struct{}{}
-						cacheKeys = append(cacheKeys, k)
-					}
-				}
 			}
 		}
 	}
@@ -211,12 +198,6 @@ func (r *DataRepo) DeleteProfilesByIDsInTx(txCtx context.Context, tx *sql.Tx, pr
 		}
 		if _, err := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM profile_members WHERE profile_id IN (%s)`, ph), args...); err != nil {
 			return err
-		}
-	}
-	if clearNodeCache {
-		for _, chunk := range chunkStrings(cacheKeys, defaultSQLInChunkSize) {
-			ph, args := sqlInClause(nil, chunk)
-			_, _ = tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM cache WHERE key IN (%s)`, ph), args...)
 		}
 	}
 	return nil

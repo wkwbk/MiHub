@@ -382,7 +382,7 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		gob.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 		if !gob.Enabled {
 			for wkID, defTag := range s.state.WorkerDefaultOutbound {
-				if defTag == gob.Tag || defTag == gob.ID {
+				if defTag == gob.Tag {
 					s.state.WorkerDefaultOutbound[wkID] = "direct"
 				}
 			}
@@ -437,7 +437,7 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		s.state.GlobalOutbounds[outboundID] = updated
 		if !updated.Enabled {
 			for wkID, defTag := range s.state.WorkerDefaultOutbound {
-				if defTag == oldTag || defTag == updated.Tag || defTag == updated.ID {
+				if defTag == oldTag || defTag == updated.Tag {
 					s.state.WorkerDefaultOutbound[wkID] = "direct"
 				}
 			}
@@ -470,7 +470,7 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		}
 		affected := s.targetWorkersForScopeLocked(gob.ApplyAllWorkers, gob.WorkerIDs)
 		for wkID, defTag := range s.state.WorkerDefaultOutbound {
-			if defTag == gob.Tag || defTag == gob.ID {
+			if defTag == gob.Tag {
 				s.state.WorkerDefaultOutbound[wkID] = "direct"
 			}
 		}

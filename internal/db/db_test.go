@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -17,14 +16,6 @@ func TestResolvePath(t *testing.T) {
 	emptyDir := t.TempDir()
 	if got, want := db.ResolvePath(emptyDir), filepath.Join(emptyDir, db.DefaultFilename); got != want {
 		t.Fatalf("empty dir: got %q, want %q", got, want)
-	}
-
-	otherFileDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(otherFileDir, "legacy.db"), []byte{}, 0o600); err != nil {
-		t.Fatalf("write other db: %v", err)
-	}
-	if got, want := db.ResolvePath(otherFileDir), filepath.Join(otherFileDir, db.DefaultFilename); got != want {
-		t.Fatalf("dir with unrelated db: got %q, want %q", got, want)
 	}
 }
 
@@ -303,8 +294,8 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	}
 
 	profileCols := getTableColumns("profiles")
-	if !profileCols["link_id"] || profileCols["custom_id"] {
-		t.Fatalf("unexpected profiles columns: link_id=%v custom_id=%v", profileCols["link_id"], profileCols["custom_id"])
+	if !profileCols["link_id"] {
+		t.Fatalf("expected profiles.link_id column to exist")
 	}
 	settingsCols := getTableColumns("settings")
 	if !settingsCols["config_version"] {
@@ -335,12 +326,6 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 			t.Fatalf("expected index %s to not exist, got count=%d", name, cnt)
 		}
 	}
-
-	assertIndexExists("idx_agent_traffic_history_worker_id", false)
-	assertIndexExists("idx_agent_netdiag_history_worker_id", false)
-	assertIndexExists("idx_profiles_custom_id", false)
-	assertIndexExists("idx_profiles_custom_id_nocase", false)
-	assertIndexExists("idx_profiles_link_id", false)
 
 	expectedIndexes := []string{
 		"idx_subscriptions_updated_at",

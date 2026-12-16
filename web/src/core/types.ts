@@ -768,19 +768,10 @@ export interface TelegramPushConfig {
 
 export interface CustomPageConfig {
   enabled: boolean;
-  type: string;
+  type: 'html' | string;
   content: string;
   css: string;
-  iframeUrl?: string;
-  iframeHeight?: string;
-  iframeFullWidth?: boolean;
-  iframeAllowFullscreen?: boolean;
-  iframePaddingY?: string;
-  iframeRadius?: string;
-  iframeShadow?: boolean;
   useDefaultLayout: boolean;
-  allowExternalStylesheets: boolean;
-  allowScripts: boolean;
   hideBranding: boolean;
   hideHeader: boolean;
   hideFooter: boolean;
@@ -893,7 +884,6 @@ export interface SettingsConfig {
   dnsMode?: 'clean' | 'polluted';
   customPage?: CustomPageConfig;
   portalCustomPage?: PortalCustomPageConfig;
-  hero?: HeroConfig;
   heroTitle1?: string;
   heroTitle2?: string;
   heroDescription?: string;

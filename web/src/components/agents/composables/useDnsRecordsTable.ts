@@ -1,6 +1,6 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import { readPreference, writePreference } from '@/utils/local-preference.js';
-import type { CloudflareDnsRecord } from '../types.js';
+import type { DnsRecord } from '../types.js';
 
 export type DnsTypeFilter = 'all' | 'A' | 'AAAA' | 'CNAME' | 'TXT';
 export type DnsProxyFilter = 'all' | 'proxied' | 'dns-only';
@@ -29,14 +29,14 @@ function parseDnsVisibleColumns(raw: unknown): DnsVisibleColumns | undefined {
   };
 }
 
-function getDnsProxyRank(rec: CloudflareDnsRecord): number {
+function getDnsProxyRank(rec: DnsRecord): number {
   if ((rec.type || '').toUpperCase() === 'TXT') return -1;
   return rec.proxied ? 2 : 1;
 }
 
 export function compareDnsRecords(
-  a: CloudflareDnsRecord,
-  b: CloudflareDnsRecord,
+  a: DnsRecord,
+  b: DnsRecord,
   key: DnsSortKey,
   dir: 'asc' | 'desc',
 ): number {
@@ -82,7 +82,7 @@ export function formatDnsTimestamp(iso?: string): string {
   return `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
 }
 
-export function useDnsRecordsTable(records: Ref<CloudflareDnsRecord[]>, batchBusy: Ref<boolean>) {
+export function useDnsRecordsTable(records: Ref<DnsRecord[]>, batchBusy: Ref<boolean>) {
   const selectedDnsIds = ref<string[]>([]);
   const lastClickedDnsIndex = ref<number | null>(null);
   const dnsSearchQuery = ref('');
@@ -214,7 +214,7 @@ export function useDnsRecordsTable(records: Ref<CloudflareDnsRecord[]>, batchBus
     }
   }
 
-  function isDnsRowSelected(rec: CloudflareDnsRecord): boolean {
+  function isDnsRowSelected(rec: DnsRecord): boolean {
     return Boolean(rec.id && selectedDnsIdSet.value.has(rec.id));
   }
 
@@ -223,7 +223,7 @@ export function useDnsRecordsTable(records: Ref<CloudflareDnsRecord[]>, batchBus
     lastClickedDnsIndex.value = null;
   }
 
-  function toggleDnsSelection(index: number, rec: CloudflareDnsRecord, shiftKey: boolean) {
+  function toggleDnsSelection(index: number, rec: DnsRecord, shiftKey: boolean) {
     const rowId = String(rec.id || '');
     if (!rowId) return;
 
@@ -257,7 +257,7 @@ export function useDnsRecordsTable(records: Ref<CloudflareDnsRecord[]>, batchBus
     lastClickedDnsIndex.value = index;
   }
 
-  function handleDnsRowClick(index: number, rec: CloudflareDnsRecord, event: MouseEvent) {
+  function handleDnsRowClick(index: number, rec: DnsRecord, event: MouseEvent) {
     if (!event.shiftKey || batchBusy.value) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest('button, a, input, select, [role="switch"], [role="checkbox"]')) return;

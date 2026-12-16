@@ -236,3 +236,65 @@ func TestLegacyCompatRetainsUsrOwnerWithTrafficAsNormalMember(t *testing.T) {
 		t.Fatalf("expected isOwner stripped when demoting usr_owner to normal member")
 	}
 }
+
+func TestLegacyCompatVersionAcceptanceAndTypeRejection(t *testing.T) {
+	for _, validVer := range []int{1, 2} {
+		got, err := NormalizePayload(map[string]any{
+			"version": validVer,
+			"app":     "MiHub",
+			"type":    "mihub-backup",
+			"scope":   "dataOnly",
+			"data":    map[string]any{},
+		})
+		if err != nil || got == nil || got.Version != CurrentVersion {
+			t.Fatalf("expected NormalizePayload to accept legacy version=%d -> v%d, got got=%+v err=%v", validVer, CurrentVersion, got, err)
+		}
+	}
+	for _, badType := range []string{"legacy-backup", "misub-backup"} {
+		if _, err := NormalizePayload(map[string]any{
+			"version": 2,
+			"app":     "MiHub",
+			"type":    badType,
+			"scope":   "dataOnly",
+			"data":    map[string]any{},
+		}); err == nil {
+			t.Fatalf("expected NormalizePayload to reject unrecognized backup type %q", badType)
+		}
+	}
+
+	// Verify missing connectionMode / autoRenew in legacy agent state are normalized on v1/v2 upgrade.
+	raw := map[string]any{
+		"version": 2,
+		"app":     "MiHub",
+		"type":    "mihub-backup",
+		"data": map[string]any{
+			"agentMasterState": map[string]any{
+				"state": map[string]any{
+					"workers": map[string]any{
+						"wk_legacy": map[string]any{"id": "wk_legacy", "name": "Legacy Worker"},
+					},
+					"managedCerts": map[string]any{
+						"dns.example.com":    map[string]any{"domain": "dns.example.com", "method": "dns-01"},
+						"custom.example.com": map[string]any{"domain": "custom.example.com", "method": "custom"},
+					},
+				},
+			},
+		},
+	}
+	upgraded, err := NormalizePayload(raw)
+	if err != nil {
+		t.Fatalf("NormalizePayload: %v", err)
+	}
+	stateMap := upgraded.Data.AgentMasterState["state"].(map[string]any)
+	wkMap := stateMap["workers"].(map[string]any)["wk_legacy"].(map[string]any)
+	if wkMap["connectionMode"] != "pull" {
+		t.Fatalf("expected legacy worker connectionMode defaulted to pull, got %#v", wkMap["connectionMode"])
+	}
+	certsMap := stateMap["managedCerts"].(map[string]any)
+	if certsMap["dns.example.com"].(map[string]any)["autoRenew"] != true {
+		t.Fatalf("expected dns-01 cert autoRenew defaulted to true, got %#v", certsMap["dns.example.com"])
+	}
+	if certsMap["custom.example.com"].(map[string]any)["autoRenew"] != false {
+		t.Fatalf("expected custom cert autoRenew defaulted to false, got %#v", certsMap["custom.example.com"])
+	}
+}

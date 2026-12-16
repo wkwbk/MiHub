@@ -31,54 +31,6 @@ func (c *captureResponseWriter) Write(p []byte) (int, error) {
 	return c.body.Write(p)
 }
 
-func buildAgentProbeMap(m map[string]any, mode, now, fallbackCore string, existingNode map[string]any) (map[string]any, bool) {
-	itemOK, _ := m["ok"].(bool)
-	probeMode := trimmedStr(m, "probeMode")
-	status := "error"
-	if itemOK {
-		status = "ok"
-	} else if probeMode == "unsupported" {
-		status = "unsupported"
-	}
-	latency := int64(-1)
-	if itemOK {
-		if lat, hasLat := repo.ToInt64(m["latencyMs"]); hasLat {
-			if lat < 1 {
-				lat = 1
-			}
-			latency = lat
-		} else {
-			latency = 1
-		}
-	}
-	probeMap := map[string]any{
-		"status":   status,
-		"latency":  latency,
-		"mode":     mode,
-		"testedAt": now,
-	}
-	if !itemOK {
-		if errMsg := trimmedStr(m, "error"); errMsg != "" {
-			probeMap["message"] = errMsg
-		}
-	}
-	if probeMode != "" {
-		probeMap["probeMode"] = probeMode
-	}
-	coreEngine := trimmedStr(m, "coreEngine")
-	if coreEngine == "" {
-		coreEngine = fallbackCore
-	}
-	if coreEngine != "" {
-		probeMap["coreEngine"] = coreEngine
-	}
-	if spd, okSpd := m["speedMbps"].(float64); okSpd && spd > 0 {
-		probeMap["speedMbps"] = spd
-	}
-	applyProbeUptimeCounters(existingNode, probeMap, itemOK)
-	return probeMap, itemOK
-}
-
 func isAgentAuthTopologyRoute(method, subPath string) bool {
 	if method != http.MethodPost && method != http.MethodPut && method != http.MethodPatch && method != http.MethodDelete {
 		return false

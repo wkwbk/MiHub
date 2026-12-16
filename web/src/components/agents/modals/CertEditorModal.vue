@@ -22,14 +22,12 @@ const props = withDefaults(
     replaceDomain?: string;
     workers: WorkerInfo[];
     dnsProviders?: DnsProviderInfo[];
-    hasCfToken?: boolean;
     hideIp?: boolean;
   }>(),
   {
     mode: 'auto',
     replaceDomain: '',
     dnsProviders: () => [],
-    hasCfToken: false,
     hideIp: false,
   },
 );
@@ -72,7 +70,7 @@ const onlineWorkerOptions = computed(() =>
 
 const showPushSelector = computed(() => activeMode.value === 'custom' || challengeMethod.value === 'dns');
 
-const hasConfiguredProvider = computed(() => props.dnsProviders.length > 0 || Boolean(props.hasCfToken));
+const hasConfiguredProvider = computed(() => props.dnsProviders.length > 0);
 
 const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(() => [
   { value: 'ecdsa256', label: t('agents.modals.cloudflare.keyTypeEcdsa256') },

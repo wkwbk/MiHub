@@ -28,7 +28,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:show': [value: boolean];
   deployed: [message: string];
-  'open-cloudflare-certs': [];
+  'open-dns-certs': [];
   flash: [message: string, isError?: boolean];
 }>();
 
@@ -455,7 +455,7 @@ async function deployTemplates() {
               <button
                 class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-surface text-[11px] font-medium text-fg hover:bg-hover transition-colors shrink-0"
                 type="button"
-                @click="emit('open-cloudflare-certs')"
+                @click="emit('open-dns-certs')"
               >
                 <ShieldCheck class="h-3.5 w-3.5" />
                 {{ t('agents.modals.inboundTemplate.goIssueCerts') }}

@@ -102,9 +102,6 @@ func sanitizeWorkerResponse(wk *protocol.WorkerInfo, configVer int64, inboundsCo
 	}
 	cp.HasToken = strings.TrimSpace(wk.Token) != ""
 	cp.Token = ""
-	if strings.TrimSpace(cp.ConnectionMode) == "" {
-		cp.ConnectionMode = "pull"
-	}
 	cp.Online = online
 	cp.WSConnected = wsConnected
 	cp.ConfigVersion = configVer
@@ -1076,9 +1073,6 @@ func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
 			metricsCopy = &m
 		}
 		cfgVer := s.state.Versions[wk.ID]
-		if cfgVer == 0 {
-			cfgVer = wk.ConfigVersion
-		}
 		out = append(out, WorkerDiagnosticSnapshot{
 			ID:                wk.ID,
 			Name:              wk.Name,

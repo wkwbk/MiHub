@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/core"
 )
@@ -136,14 +137,11 @@ func DetectEngineWithOptions(engine string, opts DetectOptions) CoreInfo {
 }
 
 func normalizeEngineName(engine string) string {
-	switch strings.ToLower(strings.TrimSpace(engine)) {
-	case "sing-box", "singbox":
-		return EngineSingBox
-	case "xray", "xray-core":
-		return EngineXray
-	default:
-		return ""
+	norm := cores.NormalizeCoreID(engine)
+	if norm == EngineSingBox || norm == EngineXray {
+		return norm
 	}
+	return ""
 }
 
 func engineBinaryName(engine, goos string) string {

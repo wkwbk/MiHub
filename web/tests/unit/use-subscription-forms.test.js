@@ -67,7 +67,7 @@ describe('useSubscriptionForms', () => {
   });
 
   it('#496 勾选保存时不立即拉取时剥离临时开关字段并跳过新建与改链自动拉取', async () => {
-    mockFetchNodeCount.mockResolvedValue({ success: true, data: { count: 10, userInfo: null } });
+    mockFetchNodeCount.mockResolvedValue({ success: true, data: { nodeCount: 10, userInfo: null } });
 
     const dataStore = useDataStore();
     dataStore.overwriteSubscriptions([]);
@@ -128,7 +128,7 @@ describe('useSubscriptionForms', () => {
   });
 
   it('#496 未勾选跳过立即拉取时保持新建自动拉取回归行为', async () => {
-    mockFetchNodeCount.mockResolvedValue({ success: true, data: { count: 12, userInfo: null } });
+    mockFetchNodeCount.mockResolvedValue({ success: true, data: { nodeCount: 12, userInfo: null } });
 
     const dataStore = useDataStore();
     dataStore.overwriteSubscriptions([]);

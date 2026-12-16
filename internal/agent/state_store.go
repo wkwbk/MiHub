@@ -247,14 +247,13 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		_ = json.Unmarshal([]byte(targetsJSON), &targets)
 		var domains []string
 		_ = json.Unmarshal([]byte(sanJSON), &domains)
-		autoRenewVal := autoRenewInt != 0
 		nextState.ManagedCerts[domain] = &managedCertRecord{
 			Domain:             domain,
 			Domains:            domains,
 			Email:              email,
 			Method:             method,
 			DNSProviderID:      dnsProviderID,
-			AutoRenew:          &autoRenewVal,
+			AutoRenew:          autoRenewInt != 0,
 			AutoSyncNewWorkers: autoSyncInt != 0,
 			LastError:          lastError,
 			UpdatedAt:          updatedAt,

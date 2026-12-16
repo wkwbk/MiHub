@@ -185,7 +185,7 @@ describe('useSubscriptions manual node refresh failures', () => {
     // Simulate store replacing the object reference mid-flight
     mocks.subscriptionsRef.value = [{ ...mocks.subscriptionsRef.value[0], name: 'Replaced Ref' }];
 
-    resolveFetch({ success: true, data: { count: 12 } });
+    resolveFetch({ success: true, data: { nodeCount: 12 } });
     await expect(updatePromise).resolves.toBe(true);
     expect(subscriptions.value[0].isUpdating).toBe(false);
     expect(subscriptions.value[0].nodeCount).toBe(12);
@@ -205,7 +205,6 @@ describe('useSubscriptions manual node refresh failures', () => {
     mocks.fetchNodeCount.mockResolvedValue({
       success: true,
       data: {
-        count: 20,
         nodeCount: 20,
         lastUpdate: '2026-12-08T00:00:00.000Z',
         nodeCacheUpdatedAt: '2026-12-08T00:00:00.000Z',

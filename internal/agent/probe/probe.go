@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/netutil"
@@ -359,15 +360,10 @@ func formatProxyFeatureLabel(p *ParsedProxy) string {
 	return scheme
 }
 
-func missingCoreErrorMessage(p *ParsedProxy, requestedEngine string, cores map[string]CoreInfo) string {
-	req := strings.ToLower(strings.TrimSpace(requestedEngine))
-	if req == "singbox" {
-		req = EngineSingBox
-	} else if req == "xray-core" {
-		req = EngineXray
-	}
+func missingCoreErrorMessage(p *ParsedProxy, requestedEngine string, coreMap map[string]CoreInfo) string {
+	req := cores.NormalizeCoreID(requestedEngine)
 	if req == EngineSingBox || req == EngineXray {
-		if _, installed := cores[req]; !installed {
+		if _, installed := coreMap[req]; !installed {
 			return fmt.Sprintf("未安装指定内核 %s", req)
 		}
 		return fmt.Sprintf("内核 %s 不支持 %s，请切换为 %s 内核", req, formatProxyFeatureLabel(p), requiredCoreLabel(p))
@@ -399,35 +395,31 @@ func unsupportedProbeResult(t protocol.ProbeTarget, parsed *ParsedProxy, errMsg 
 	return res
 }
 
-func selectEngineForProxy(p *ParsedProxy, requestedEngine string, cores map[string]CoreInfo) (CoreInfo, bool) {
-	if p == nil || len(cores) == 0 {
+func selectEngineForProxy(p *ParsedProxy, requestedEngine string, coreMap map[string]CoreInfo) (CoreInfo, bool) {
+	if p == nil || len(coreMap) == 0 {
 		return CoreInfo{}, false
 	}
-	req := strings.ToLower(strings.TrimSpace(requestedEngine))
-	if req == EngineSingBox || req == "singbox" {
-		c, ok := cores[EngineSingBox]
-		return c, ok && engineSupportsProxy(EngineSingBox, p)
-	}
-	if req == EngineXray || req == "xray-core" {
-		c, ok := cores[EngineXray]
-		return c, ok && engineSupportsProxy(EngineXray, p)
+	req := cores.NormalizeCoreID(requestedEngine)
+	if req == EngineSingBox || req == EngineXray {
+		c, ok := coreMap[req]
+		return c, ok && engineSupportsProxy(req, p)
 	}
 
 	// Auto routing by protocol/transport/TLS feature support.
 	netType := strings.ToLower(strings.TrimSpace(p.Network))
 	if netType == "xhttp" || netType == "splithttp" || netType == "kcp" || strings.TrimSpace(p.ECH) != "" {
-		c, ok := cores[EngineXray]
+		c, ok := coreMap[EngineXray]
 		return c, ok && engineSupportsProxy(EngineXray, p)
 	}
 	switch p.Scheme {
 	case "tuic", "anytls":
-		c, ok := cores[EngineSingBox]
+		c, ok := coreMap[EngineSingBox]
 		return c, ok && engineSupportsProxy(EngineSingBox, p)
 	default:
-		if c, ok := cores[EngineSingBox]; ok && engineSupportsProxy(EngineSingBox, p) {
+		if c, ok := coreMap[EngineSingBox]; ok && engineSupportsProxy(EngineSingBox, p) {
 			return c, true
 		}
-		c, ok := cores[EngineXray]
+		c, ok := coreMap[EngineXray]
 		return c, ok && engineSupportsProxy(EngineXray, p)
 	}
 }

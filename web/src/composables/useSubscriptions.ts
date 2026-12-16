@@ -23,7 +23,7 @@ import { filterSubscriptions } from '@/utils/subscription-filter.js';
 import { applyItemTags, getItemTags } from '@/utils/tags.js';
 
 interface NodeCountPayload {
-  count?: number;
+  nodeCount?: number;
   userInfo?: StoreResourceItem['userInfo'];
   detectedName?: string;
   lastUpdate?: string | null;
@@ -56,7 +56,6 @@ interface BatchUpdateResponseShape {
   success?: boolean;
   results?: BatchUpdateResultItem[];
   error?: string;
-  message?: string;
 }
 
 export function useSubscriptions(options: { statusFilter?: Ref<string> } = {}) {
@@ -310,7 +309,7 @@ export function useSubscriptions(options: { statusFilter?: Ref<string> } = {}) {
       }
 
       const data = result.data || {};
-      const nextCount = data.count || 0;
+      const nextCount = data.nodeCount || 0;
       const shouldPreserveCached =
         subToUpdate.enableNodeCache === true && nextCount <= 0 && (subToUpdate.nodeCount ?? 0) > 0;
       dataStore.applySubscriptionRuntimeUpdate(subToUpdate.id, {
@@ -607,7 +606,7 @@ export function useSubscriptions(options: { statusFilter?: Ref<string> } = {}) {
 
         finalizeRefreshSummary(successCount, subsToUpdate.length);
       } else {
-        const failureReason = result?.error || result?.message || t('subscriptions.unknownError');
+        const failureReason = result?.error || t('subscriptions.unknownError');
         console.warn('[Subscriptions] Batch update failed, falling back to sequential update:', failureReason);
         await runSequentialFallbackUpdate(subsToUpdate);
       }

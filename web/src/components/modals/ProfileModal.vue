@@ -730,9 +730,6 @@ function buildPreparedProfile(): EditableProfile {
       };
     }
   }
-  delete profileToSave.agentUserId;
-  delete profileToSave.agentAutoSync;
-
   return profileToSave as EditableProfile;
 }
 

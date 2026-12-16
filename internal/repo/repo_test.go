@@ -183,7 +183,7 @@ func TestCacheLockAndPruningRepos(t *testing.T) {
 
 	// Protective cache preservation vs normal cache clearing
 	_ = cache.PutJSON(ctx, "node_cache_subscription_keep", map[string]any{"nodeCount": 5}, nil)
-	_ = cache.PutJSON(ctx, "node_cache_profile_drop", map[string]any{"nodeCount": 5}, nil)
+	_ = cache.PutJSON(ctx, "node_cache_subscription_drop", map[string]any{"nodeCount": 5}, nil)
 	preserve := map[string]struct{}{"node_cache_subscription_keep": {}}
 	deleted, err := cache.DeleteNodeCaches(ctx, preserve)
 	if err != nil || deleted != 1 {

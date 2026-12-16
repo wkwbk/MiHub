@@ -33,7 +33,7 @@ describe('fetchNodeCount feedback normalization', () => {
       success: false,
       error: 'HTTP 403: Forbidden',
       errorType: 'server',
-      count: 0,
+      nodeCount: 0,
       userInfo: null,
     });
 

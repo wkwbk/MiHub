@@ -104,7 +104,7 @@ func toBoolDefault(v any, def bool) bool {
 }
 
 // ResolveAddFlagEmoji determines the effective addFlagEmoji setting from global config.
-func ResolveAddFlagEmoji(_ map[string]any, settingsMain map[string]any) *bool {
+func ResolveAddFlagEmoji(settingsMain map[string]any) *bool {
 	if settingsMain != nil {
 		if b, ok := settingsMain["enableFlagEmoji"].(bool); ok {
 			return &b
@@ -156,7 +156,7 @@ func ResolveEffectiveTransformPlan(profile, settingsMain map[string]any, searchP
 	}
 
 	enableEmoji := true
-	if resolved := ResolveAddFlagEmoji(profile, settingsMain); resolved != nil {
+	if resolved := ResolveAddFlagEmoji(settingsMain); resolved != nil {
 		enableEmoji = *resolved
 	}
 	if q := parseQueryBoolParam(searchParams, "emoji"); q != nil {

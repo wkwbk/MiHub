@@ -58,10 +58,7 @@ export function getTransportDescriptor(network: string): TransportDescriptor | n
 }
 
 export function normalizeCoreId(raw?: string): string {
-  const s = (raw || '').trim().toLowerCase();
-  if (s === 'singbox' || s === 'sing_box') return 'sing-box';
-  if (s === 'xray-core' || s === 'xray_core') return 'xray';
-  return s;
+  return (raw || '').trim().toLowerCase();
 }
 
 export function getCoreDescriptor(coreId: string): CoreDescriptor {

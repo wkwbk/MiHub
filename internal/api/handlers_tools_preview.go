@@ -254,12 +254,7 @@ func (rt *Router) handleProfilePreviewSelfHostedSource(w http.ResponseWriter, r 
 		return
 	}
 
-	rawSrc := body["selfHostedSource"]
-	if rawSrc == nil {
-		// Allow posting ProfileSelfHostedSource fields directly at top level as convenience.
-		rawSrc = body
-	}
-	src, ok, parseErr := protocol.ParseProfileSelfHostedSource(rawSrc)
+	src, ok, parseErr := protocol.ParseProfileSelfHostedSource(body["selfHostedSource"])
 	if parseErr != nil {
 		writeFailMessage(w, http.StatusBadRequest, parseErr.Error())
 		return

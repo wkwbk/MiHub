@@ -1,4 +1,4 @@
-import type { CertKeyType, CloudflareDnsRecord, ManagedCertInfo } from '../types.js';
+import type { CertKeyType, DnsRecord, ManagedCertInfo } from '../types.js';
 
 export type DomainsSubTab = 'dns' | 'certs';
 export type CertKind = 'dns' | 'custom' | 'worker';
@@ -25,7 +25,7 @@ export interface UnifiedCertRow {
   rawManagedCert?: ManagedCertInfo;
 }
 
-export function isIpRecord(rec: CloudflareDnsRecord): boolean {
+export function isIpRecord(rec: DnsRecord): boolean {
   return rec.type === 'A' || rec.type === 'AAAA';
 }
 

@@ -14,7 +14,6 @@ import type {
   OutboundSpec,
   ProbeCoresStatus,
   RoutingProfileSpec,
-  UserSpec,
   WorkerInfo,
 } from '@/components/agents/types.js';
 
@@ -34,7 +33,6 @@ export interface AgentPanelStreamEvent {
   workersOnline?: number;
   workersTotal?: number;
   inboundTraffic?: Record<string, AgentPanelTrafficCounter>;
-  userTraffic?: Record<string, AgentPanelTrafficCounter>;
   resourcesChanged?: boolean;
 }
 
@@ -91,7 +89,6 @@ export const useAgentStore = defineStore('agent', () => {
   const workers = shallowRef<WorkerInfo[]>([]);
   const workerTags = ref<string[]>([]);
   const inbounds = shallowRef<InboundSpec[]>([]);
-  const users = shallowRef<UserSpec[]>([]);
   const hostOverrides = shallowRef<HostOverrideSpec[]>([]);
   const globalOutbounds = shallowRef<GlobalOutboundSpec[]>([]);
   const routingProfiles = shallowRef<RoutingProfileSpec[]>([]);
@@ -136,10 +133,6 @@ export const useAgentStore = defineStore('agent', () => {
     const nextInbounds = applyTrafficPatch(inbounds.value, payload.inboundTraffic);
     if (nextInbounds) {
       inbounds.value = nextInbounds;
-    }
-    const nextUsers = applyTrafficPatch(users.value, payload.userTraffic);
-    if (nextUsers) {
-      users.value = nextUsers;
     }
     if (!Array.isArray(payload.workers)) {
       return;
@@ -273,7 +266,6 @@ export const useAgentStore = defineStore('agent', () => {
     workers.value = [];
     workerTags.value = [];
     inbounds.value = [];
-    users.value = [];
     hostOverrides.value = [];
     globalOutbounds.value = [];
     routingProfiles.value = [];
@@ -311,7 +303,6 @@ export const useAgentStore = defineStore('agent', () => {
     workers,
     workerTags,
     inbounds,
-    users,
     hostOverrides,
     globalOutbounds,
     routingProfiles,

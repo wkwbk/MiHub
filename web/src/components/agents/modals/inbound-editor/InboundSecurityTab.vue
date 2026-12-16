@@ -32,7 +32,7 @@ const emit = defineEmits<{
   'update:issue-cert-email': [value: string];
   'update:issue-cert-key-type': [value: CertKeyType];
   'issue-worker-cert': [];
-  'open-cloudflare-certs': [];
+  'open-dns-certs': [];
   'scan-reality-target': [];
   'open-reality-scanner': [];
   'generate-reality-keys': [];
@@ -132,7 +132,7 @@ const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(()
               <button
                 class="text-sky-600 dark:text-sky-400 hover:underline"
                 type="button"
-                @click="emit('open-cloudflare-certs')"
+                @click="emit('open-dns-certs')"
               >
                 {{ t('agents.modals.inboundEditor.cfWildcardLink') }}
               </button>

@@ -36,7 +36,7 @@ var (
 		editableFields: []string{
 			"name", "url", "enabled", "autoUpdate", "exclude", "include",
 			"customUserAgent", "customHeaders", "fetchProxy", "plusAsSpace",
-			"tags", "notes", "remarks", "remark", "note", "description", "website",
+			"tags", "notes", "website",
 			"operators", "disabledNodes", "enableNodeCache",
 			"excludeTraffic", "colorTag", "sortIndex",
 		},
@@ -48,13 +48,13 @@ var (
 		notFoundMsg:   "手动节点不存在",
 		invalidURLMsg: "请输入有效的代理节点链接",
 		editableFields: []string{
-			"name", "url", "enabled", "tags", "notes", "remarks", "remark", "note",
+			"name", "url", "enabled", "tags", "notes", "remarks",
 			"colorTag", "protocol", "source", "sortIndex",
 		},
 		runtimeFields: []string{"probe", "network"},
 	}
 	profileEditableFields = []string{
-		"name", "description", "desc", "remark", "linkId", "shortLink",
+		"name", "description", "linkId", "shortLink",
 		"enabled", "isPublic", "notifyOnAccess", "subscriptions", "manualNodes", "subProfiles",
 		"tags", "transformMode", "smartPreset", "customVisualRules", "templateConfig",
 		"externalBackend", "enableUdp", "skipCertVerify", "enableRelay", "target",
@@ -62,7 +62,7 @@ var (
 		"expiresAt", "fetchMinInterval", "fetchLimitMode", "portalMode",
 		"portalRedirectUrl", "portalNotice", "multiSocksEnabled", "multiSocksLite",
 		"multiSocksStartPort", "multiSocksListen", "multiSocksUsername",
-		"multiSocksPassword", "multiSocksMaxPorts", "interval", "profileUpdateInterval",
+		"multiSocksPassword", "multiSocksMaxPorts", "interval",
 		"regionOverrides", "preferMrsRules", "exclude", "include",
 		"dnsMode", "customDnsOverride", "sortIndex",
 		"selfHostedSource",
@@ -101,25 +101,25 @@ func (rt *Router) dispatchResourceCRUD(w http.ResponseWriter, r *http.Request, c
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	case "/batch-delete":
 		if r.Method == http.MethodPost {
-			rt.handleResourceBatchDelete(w, r, cfg, nil)
+			rt.handleResourceBatchDelete(w, r, cfg)
 			return
 		}
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	case "/batch-tags":
 		if r.Method == http.MethodPost {
-			rt.handleResourceBatchTags(w, r, cfg, nil)
+			rt.handleResourceBatchTags(w, r, cfg)
 			return
 		}
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	case "/batch-rename":
 		if r.Method == http.MethodPost {
-			rt.handleResourceBatchRename(w, r, cfg, nil)
+			rt.handleResourceBatchRename(w, r, cfg)
 			return
 		}
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	case "/reorder":
 		if r.Method == http.MethodPost {
-			rt.handleResourceReorder(w, r, cfg, nil)
+			rt.handleResourceReorder(w, r, cfg)
 			return
 		}
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
@@ -294,22 +294,15 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 			"success": true,
 			"data":    rt.enrichProfilesPayload(r.Context(), changed),
 		})
-	case "delete":
-		rt.handleResourceBatchDelete(w, r, cfg, body)
-	case "tags":
-		rt.handleResourceBatchTags(w, r, cfg, body)
-	case "rename":
-		rt.handleResourceBatchRename(w, r, cfg, body)
-	case "reorder":
-		rt.handleResourceReorder(w, r, cfg, body)
 	default:
 		writeFailMessage(w, http.StatusBadRequest, "不支持的批量操作")
 	}
 }
 
-func (rt *Router) handleResourceBatchDelete(w http.ResponseWriter, r *http.Request, cfg resourceConfig, preParsed map[string]any) {
-	body, ok := parseOrReuseJSONBody(w, r, preParsed, maxNormalBodyBytes)
-	if !ok {
+func (rt *Router) handleResourceBatchDelete(w http.ResponseWriter, r *http.Request, cfg resourceConfig) {
+	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
 	peers, err := rt.listPeersByKind(r.Context(), cfg)
@@ -360,9 +353,10 @@ func (rt *Router) handleResourceBatchDelete(w http.ResponseWriter, r *http.Reque
 	})
 }
 
-func (rt *Router) handleResourceBatchTags(w http.ResponseWriter, r *http.Request, cfg resourceConfig, preParsed map[string]any) {
-	body, ok := parseOrReuseJSONBody(w, r, preParsed, maxLargeBodyBytes)
-	if !ok {
+func (rt *Router) handleResourceBatchTags(w http.ResponseWriter, r *http.Request, cfg resourceConfig) {
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
 	updatesRaw, ok := body["updates"].([]any)
@@ -390,9 +384,10 @@ func (rt *Router) handleResourceBatchTags(w http.ResponseWriter, r *http.Request
 	})
 }
 
-func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Request, cfg resourceConfig, preParsed map[string]any) {
-	body, ok := parseOrReuseJSONBody(w, r, preParsed, maxLargeBodyBytes)
-	if !ok {
+func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Request, cfg resourceConfig) {
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
 	updatesRaw, ok := body["updates"].([]any)
@@ -455,9 +450,10 @@ func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Reque
 	})
 }
 
-func (rt *Router) handleResourceReorder(w http.ResponseWriter, r *http.Request, cfg resourceConfig, preParsed map[string]any) {
-	body, ok := parseOrReuseJSONBody(w, r, preParsed, maxNormalBodyBytes)
-	if !ok {
+func (rt *Router) handleResourceReorder(w http.ResponseWriter, r *http.Request, cfg resourceConfig) {
+	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
 	orderedIDs := toStringSlice(body["orderedIds"])
@@ -523,13 +519,13 @@ func (rt *Router) handleProfilesRouter(w http.ResponseWriter, r *http.Request) {
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	case "/batch-delete":
 		if r.Method == http.MethodPost {
-			rt.handleProfileBatchDelete(w, r, nil)
+			rt.handleProfileBatchDelete(w, r)
 			return
 		}
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	case "/batch-tags":
 		if r.Method == http.MethodPost {
-			rt.handleProfileBatchTags(w, r, nil)
+			rt.handleProfileBatchTags(w, r)
 			return
 		}
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
@@ -541,7 +537,7 @@ func (rt *Router) handleProfilesRouter(w http.ResponseWriter, r *http.Request) {
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	case "/reorder":
 		if r.Method == http.MethodPost {
-			rt.handleProfileReorder(w, r, nil)
+			rt.handleProfileReorder(w, r)
 			return
 		}
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
@@ -820,20 +816,15 @@ func (rt *Router) handleProfileBatch(w http.ResponseWriter, r *http.Request) {
 			"success": true,
 			"data":    rt.enrichProfilesPayload(r.Context(), changed),
 		})
-	case "delete":
-		rt.handleProfileBatchDelete(w, r, body)
-	case "tags":
-		rt.handleProfileBatchTags(w, r, body)
-	case "reorder":
-		rt.handleProfileReorder(w, r, body)
 	default:
 		writeFailMessage(w, http.StatusBadRequest, "不支持的批量操作")
 	}
 }
 
-func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Request, preParsed map[string]any) {
-	body, ok := parseOrReuseJSONBody(w, r, preParsed, maxNormalBodyBytes)
-	if !ok {
+func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Request) {
+	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
 	all, err := rt.data.ListProfiles(r.Context())
@@ -888,9 +879,10 @@ func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, resp)
 }
 
-func (rt *Router) handleProfileBatchTags(w http.ResponseWriter, r *http.Request, preParsed map[string]any) {
-	body, ok := parseOrReuseJSONBody(w, r, preParsed, maxLargeBodyBytes)
-	if !ok {
+func (rt *Router) handleProfileBatchTags(w http.ResponseWriter, r *http.Request) {
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
 	updatesRaw, ok := body["updates"].([]any)
@@ -962,9 +954,10 @@ func (rt *Router) handleProfileBatchRename(w http.ResponseWriter, r *http.Reques
 	})
 }
 
-func (rt *Router) handleProfileReorder(w http.ResponseWriter, r *http.Request, preParsed map[string]any) {
-	body, ok := parseOrReuseJSONBody(w, r, preParsed, maxNormalBodyBytes)
-	if !ok {
+func (rt *Router) handleProfileReorder(w http.ResponseWriter, r *http.Request) {
+	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
 	orderedIDs := toStringSlice(body["orderedIds"])

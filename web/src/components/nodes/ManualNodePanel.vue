@@ -37,7 +37,7 @@ const filteredNodes = computed(() =>
     viewCtx.nodeInspectMap || null,
   ),
 );
-const paginatedNodes = computed(() => viewCtx.paginatedManualNodes ?? filteredNodes.value);
+const paginatedNodes = computed(() => viewCtx.paginatedNodes ?? filteredNodes.value);
 
 const {
   isSelectionMode,

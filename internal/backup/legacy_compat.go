@@ -214,6 +214,20 @@ func normalizeLegacyPayloadToV3(raw map[string]any) (*BackupPayload, error) {
 					for _, legacyKey := range []string{"xrayInstalled", "xrayRunning", "xrayVersion", "singboxInstalled", "singboxRunning", "singboxVersion"} {
 						delete(wMap, legacyKey)
 					}
+					if strField(wMap, "connectionMode") == "" {
+						wMap["connectionMode"] = "pull"
+					}
+				}
+			}
+			if cm, ok := stateMap["managedCerts"].(map[string]any); ok && cm != nil {
+				for _, rawCert := range cm {
+					cMap, ok := rawCert.(map[string]any)
+					if !ok || cMap == nil {
+						continue
+					}
+					if _, hasAutoRenew := cMap["autoRenew"]; !hasAutoRenew || cMap["autoRenew"] == nil {
+						cMap["autoRenew"] = strField(cMap, "method") != "custom"
+					}
 				}
 			}
 		}

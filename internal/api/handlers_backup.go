@@ -242,7 +242,7 @@ func serveRemoteBackupList(w http.ResponseWriter, r *http.Request, listFn func()
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"success": false,
-			"message": err.Error(),
+			"error":   err.Error(),
 			"data":    []any{},
 		})
 		return

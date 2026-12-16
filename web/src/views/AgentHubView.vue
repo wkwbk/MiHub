@@ -120,7 +120,6 @@ const {
   activeMainTab,
   activeDomainsSubTab,
   inbounds,
-  users,
   hostOverrides,
   globalOutbounds,
   routingProfiles,
@@ -357,7 +356,6 @@ const {
   workers,
   workerTags,
   inbounds,
-  users,
   hostOverrides,
   globalOutbounds,
   routingProfiles,
@@ -442,7 +440,7 @@ function openDeployTemplate(workerId?: string) {
 
 async function handleTemplateDeployed(message: string) {
   setFlash(message);
-  await refreshDomains(['workers', 'inbounds', 'users']);
+  await refreshDomains(['workers', 'inbounds']);
 }
 
 function openCreateGlobalOutbound() {
@@ -1283,7 +1281,7 @@ onUnmounted(() => {
       @flash="setFlash"
       @saved="handleInboundSaved"
       @refresh-workers="refreshDomains(['workers', 'inbounds'])"
-      @open-cloudflare-certs="
+      @open-dns-certs="
         inboundModalOpen = false;
         openDomainsTab('certs');
       "
@@ -1296,7 +1294,7 @@ onUnmounted(() => {
       :workers="workers"
       @deployed="handleTemplateDeployed"
       @flash="setFlash"
-      @open-cloudflare-certs="
+      @open-dns-certs="
         templateModalOpen = false;
         openDomainsTab('certs');
       "

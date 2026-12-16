@@ -52,8 +52,6 @@ async function mountApp({ path, sessionState }) {
     customPage: {
       enabled: true,
       useDefaultLayout: false,
-      allowExternalStylesheets: false,
-      allowScripts: false,
       hideBranding: true,
       hideHeader: true,
       hideFooter: true,

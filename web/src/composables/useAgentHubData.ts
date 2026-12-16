@@ -7,7 +7,6 @@ import {
   fetchAgentObservatory,
   fetchAgentOutbounds,
   fetchAgentRoutingProfiles,
-  fetchAgentUsers,
   fetchAgentWorkerOutbounds,
   fetchAgentWorkers,
 } from '@/lib/agent-api.js';
@@ -21,14 +20,12 @@ import type {
   ObservatoryConfig,
   OutboundSpec,
   RoutingProfileSpec,
-  UserSpec,
   WorkerInfo,
 } from '@/components/agents/types.js';
 
 export type AgentRefreshDomain =
   | 'workers'
   | 'inbounds'
-  | 'users'
   | 'hosts'
   | 'outbounds'
   | 'routing'
@@ -61,7 +58,6 @@ export interface UseAgentHubDataOptions {
   workers: Ref<WorkerInfo[]>;
   workerTags: Ref<string[]>;
   inbounds: Ref<InboundSpec[]>;
-  users: Ref<UserSpec[]>;
   hostOverrides: Ref<HostOverrideSpec[]>;
   globalOutbounds: Ref<GlobalOutboundSpec[]>;
   routingProfiles: Ref<RoutingProfileSpec[]>;
@@ -161,7 +157,7 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
     }
   }
 
-  const SECONDARY_DOMAINS: AgentRefreshDomain[] = ['users', 'hosts', 'outbounds', 'routing', 'balancers', 'observatory'];
+  const SECONDARY_DOMAINS: AgentRefreshDomain[] = ['hosts', 'outbounds', 'routing', 'balancers', 'observatory'];
   const ALL_REFRESH_DOMAINS: AgentRefreshDomain[] = ['workers', 'inbounds', ...SECONDARY_DOMAINS, 'health'];
 
   const DOMAIN_SPECS: Record<
@@ -185,13 +181,6 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
       apply: (raw) => {
         const res = raw as { inbounds?: InboundSpec[] };
         options.inbounds.value = Array.isArray(res.inbounds) ? res.inbounds : [];
-      },
-    },
-    users: {
-      fetch: (signal) => fetchAgentUsers<{ success: boolean; users?: UserSpec[] }>(signal).catch(() => null),
-      apply: (raw) => {
-        const res = raw as { users?: UserSpec[] };
-        if (Array.isArray(res.users)) options.users.value = res.users;
       },
     },
     hosts: {

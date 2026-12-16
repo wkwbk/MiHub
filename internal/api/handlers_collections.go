@@ -95,7 +95,7 @@ func resolveRuleTemplateType(item map[string]any, content string) (string, bool)
 	isYaml := subscription.IsClashYamlProfileTemplate(content)
 
 	switch declared {
-	case "yaml", "clash-yaml":
+	case "yaml":
 		return "yaml", isYaml
 	case "ini":
 		if isIni {

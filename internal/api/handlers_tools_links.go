@@ -137,10 +137,7 @@ func (rt *Router) handleShortlinkTest(w http.ResponseWriter, r *http.Request) {
 	}
 	settingsMain, _, _ := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	savedSL, _ := settingsMain["shortLink"].(map[string]any)
-	incoming := body
-	if sub, ok := body["shortLink"].(map[string]any); ok {
-		incoming = sub
-	}
+	incoming, _ := body["shortLink"].(map[string]any)
 	rawAPI := trimmedStr(incoming, "apiUrl")
 	if rawAPI == "" {
 		rawAPI = trimmedStr(savedSL, "apiUrl")

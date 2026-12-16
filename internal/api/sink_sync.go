@@ -106,16 +106,6 @@ func extractSlugFromShortURL(shortURL, apiURL string) string {
 	return strings.TrimSpace(rest)
 }
 
-func profileIdentifiers(p map[string]any) []string {
-	if p == nil {
-		return nil
-	}
-	if linkID := trimmedStr(p, "linkId"); linkID != "" {
-		return []string{linkID}
-	}
-	return nil
-}
-
 func effectiveProfileIdentifier(p map[string]any) string {
 	if p == nil {
 		return ""
@@ -398,7 +388,7 @@ func (rt *Router) syncSinkOnProfilesDeleted(ctx context.Context, profiles []map[
 	summary := &shortLinkSyncSummary{Enabled: true}
 
 	slugsToDelete := make(map[string]struct{})
-	allIdentifiers := make([]string, 0, len(profiles)*3)
+	allIdentifiers := make([]string, 0, len(profiles))
 	commentTargets := make(map[string]struct{}, len(profiles))
 
 	for _, p := range profiles {
@@ -406,7 +396,9 @@ func (rt *Router) syncSinkOnProfilesDeleted(ctx context.Context, profiles []map[
 		if pid != "" {
 			commentTargets[profileShortLinkComment(pid)] = struct{}{}
 		}
-		allIdentifiers = append(allIdentifiers, profileIdentifiers(p)...)
+		if id := effectiveProfileIdentifier(p); id != "" {
+			allIdentifiers = append(allIdentifiers, id)
+		}
 		if slug := extractSlugFromShortURL(strVal(p, "shortLink"), cfg.APIURL); slug != "" {
 			slugsToDelete[slug] = struct{}{}
 		}
@@ -474,7 +466,13 @@ func (rt *Router) syncSinkOnProfileUpdated(ctx context.Context, before, after ma
 	}
 	commentTag := profileShortLinkComment(profileID)
 
-	candidateIDs := append(profileIdentifiers(before), profileIdentifiers(after)...)
+	candidateIDs := make([]string, 0, 2)
+	if id := effectiveProfileIdentifier(before); id != "" {
+		candidateIDs = append(candidateIDs, id)
+	}
+	if id := effectiveProfileIdentifier(after); id != "" {
+		candidateIDs = append(candidateIDs, id)
+	}
 	summary := &shortLinkSyncSummary{Enabled: true}
 
 	type syncTarget struct {
@@ -583,9 +581,11 @@ func (rt *Router) syncSinkOnSettingsUpdated(ctx context.Context, oldSettings, ne
 	summary := &shortLinkSyncSummary{Enabled: true}
 
 	profiles, _ := rt.data.ListProfiles(ctx)
-	profileIDs := make([]string, 0, len(profiles)*3)
+	profileIDs := make([]string, 0, len(profiles))
 	for _, p := range profiles {
-		profileIDs = append(profileIDs, profileIdentifiers(p)...)
+		if id := effectiveProfileIdentifier(p); id != "" {
+			profileIDs = append(profileIDs, id)
+		}
 	}
 
 	type syncTarget struct {

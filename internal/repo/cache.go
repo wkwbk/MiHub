@@ -439,7 +439,7 @@ func (r *CacheRepo) DeleteNodeCaches(ctx context.Context, preserveKeys map[strin
 	return affected, err
 }
 
-// DeleteOrphanNodeCaches deletes node_cache_subscription_<id> and node_cache_profile_<id> keys whose ID is not in validIDs.
+// DeleteOrphanNodeCaches deletes node_cache_subscription_<id> keys whose ID is not in validIDs.
 func (r *CacheRepo) DeleteOrphanNodeCaches(ctx context.Context, validIDs map[string]struct{}) (int64, error) {
 	var affected int64
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
@@ -454,15 +454,10 @@ func (r *CacheRepo) DeleteOrphanNodeCaches(ctx context.Context, validIDs map[str
 				_ = rows.Close()
 				return err
 			}
-			var targetID string
-			switch {
-			case strings.HasPrefix(k, "node_cache_subscription_"):
-				targetID = strings.TrimPrefix(k, "node_cache_subscription_")
-			case strings.HasPrefix(k, "node_cache_profile_"):
-				targetID = strings.TrimPrefix(k, "node_cache_profile_")
-			default:
+			if !strings.HasPrefix(k, "node_cache_subscription_") {
 				continue
 			}
+			targetID := strings.TrimPrefix(k, "node_cache_subscription_")
 			if _, ok := validIDs[targetID]; !ok {
 				toDelete = append(toDelete, k)
 			}

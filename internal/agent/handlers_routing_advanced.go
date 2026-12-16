@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
@@ -426,12 +427,9 @@ func (s *MasterServer) handleRoutingTest(w http.ResponseWriter, r *http.Request)
 	}
 	s.mu.Unlock()
 
-	targetCore := strings.ToLower(strings.TrimSpace(req.Core))
+	targetCore := cores.NormalizeCoreID(req.Core)
 	switch targetCore {
-	case "sing-box", "singbox":
-		targetCore = "sing-box"
-	case "xray":
-		targetCore = "xray"
+	case cores.CoreSingbox, cores.CoreXray:
 	default:
 		targetCore = ""
 		if inTag := strings.ToLower(strings.TrimSpace(req.InboundTag)); inTag != "" {

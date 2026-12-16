@@ -11,15 +11,15 @@ import {
 } from '@/components/ui/dropdown-menu/index.js';
 import { BLURRED_IP_CLASS } from '../constants.js';
 import type { DnsSortKey, DnsVisibleColumns } from '../composables/useDnsRecordsTable.js';
-import type { CloudflareDnsRecord } from '../types.js';
+import type { DnsRecord } from '../types.js';
 import { isIpRecord } from './types.js';
 
 defineProps<{
-  hasCfToken: boolean;
+  hasDnsProviders: boolean;
   loadingZones: boolean;
   loadingRecords: boolean;
-  records: CloudflareDnsRecord[];
-  filteredDnsRecords: CloudflareDnsRecord[];
+  records: DnsRecord[];
+  filteredDnsRecords: DnsRecord[];
   selectedDnsIds: string[];
   selectableDnsIds: string[];
   allDnsSelected: boolean;
@@ -33,7 +33,7 @@ defineProps<{
   dnsSortDir: 'asc' | 'desc';
   dnsVisibleColumns: DnsVisibleColumns;
   getDnsAriaSort: (key: DnsSortKey) => 'ascending' | 'descending' | 'none';
-  isDnsRowSelected: (rec: CloudflareDnsRecord) => boolean;
+  isDnsRowSelected: (rec: DnsRecord) => boolean;
   formatDnsTimestamp: (iso?: string) => string;
 }>();
 
@@ -45,18 +45,18 @@ const emit = defineEmits<{
   'clear-selection': [];
   'toggle-select-all': [];
   'toggle-sort': [key: DnsSortKey];
-  'row-click': [idx: number, rec: CloudflareDnsRecord, e: MouseEvent];
-  'toggle-row-selection': [idx: number, rec: CloudflareDnsRecord, shiftKey: boolean];
-  'toggle-record-proxied': [rec: CloudflareDnsRecord, nextProxied: boolean];
-  'edit-record': [rec: CloudflareDnsRecord];
-  'delete-record': [rec: CloudflareDnsRecord];
+  'row-click': [idx: number, rec: DnsRecord, e: MouseEvent];
+  'toggle-row-selection': [idx: number, rec: DnsRecord, shiftKey: boolean];
+  'toggle-record-proxied': [rec: DnsRecord, nextProxied: boolean];
+  'edit-record': [rec: DnsRecord];
+  'delete-record': [rec: DnsRecord];
 }>();
 
 const { t } = useI18n();
 </script>
 
 <template>
-  <div v-if="hasCfToken" class="space-y-3">
+  <div v-if="hasDnsProviders" class="space-y-3">
     <div
       v-if="(loadingZones || loadingRecords) && records.length === 0"
       class="rounded-md border border-line bg-surface card-shadow p-4 text-fg-muted"

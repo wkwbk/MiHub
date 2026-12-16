@@ -34,8 +34,6 @@ interface TurnstilePublicConfig {
 interface CustomPagePublicConfig {
   enabled: boolean;
   useDefaultLayout: boolean;
-  allowExternalStylesheets: boolean;
-  allowScripts: boolean;
   hideBranding: boolean;
   hideHeader: boolean;
   hideFooter: boolean;
@@ -79,8 +77,6 @@ export const useSessionStore = defineStore('session', () => {
     customPage: {
       enabled: false,
       useDefaultLayout: true,
-      allowExternalStylesheets: false,
-      allowScripts: false,
       hideBranding: false,
       hideHeader: false,
       hideFooter: false,

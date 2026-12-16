@@ -132,28 +132,11 @@ func TestGoldenURICases(t *testing.T) {
 		})
 	}
 
-	// TS historical bug whitelist:
-	// In TS packages/core/src/protocols/surge-parser.ts, `parseSurgeLine` matched `anytls=` via regex
-	// before inspecting rhs `params[0]`, routing QuanX line
-	// `anytls=any.example.com:443, password=anypass, sni=any.example.com, tag=QX-AnyTLS`
-	// into `parseSurgeAnytls` and mangling it to `anytls://tag%3DQX-AnyTLS@password=anypass:sni=any.example.com#anytls`.
-	// Go fixes `ParseSurgeLine` so QX lines route cleanly to `ParseQuantumultXLine` and emit the valid URI.
-	extractionWhitelist := map[string][]string{
-		"extract-quanx-ini": {
-			"ss://YWVzLTI1Ni1nY206c2VjcmV0@ss.example.com:8388#QX-SS",
-			"anytls://anypass@any.example.com:443?sni=any.example.com#QX-AnyTLS",
-		},
-	}
-
 	for _, tc := range fixture.NonUriExtractions {
 		t.Run("extract/"+tc.ID, func(t *testing.T) {
 			got := core.ExtractValidNodes(tc.Input)
-			want := tc.ExpectedURLs
-			if wl, ok := extractionWhitelist[tc.ID]; ok {
-				want = wl
-			}
-			if !reflect.DeepEqual(got, want) {
-				t.Errorf("extractUrls mismatch for %s:\ngot:  %#v\nwant: %#v", tc.ID, got, want)
+			if !reflect.DeepEqual(got, tc.ExpectedURLs) {
+				t.Errorf("extractUrls mismatch for %s:\ngot:  %#v\nwant: %#v", tc.ID, got, tc.ExpectedURLs)
 			}
 		})
 	}
