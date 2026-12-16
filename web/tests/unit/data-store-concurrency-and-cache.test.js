@@ -1,6 +1,5 @@
-import { defineComponent, h } from 'vue';
-import { flushPromises, mount } from '@vue/test-utils';
-import { VueQueryPlugin } from '@tanstack/vue-query';
+import { h } from 'vue';
+import { flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindPiniaQueryClient, createAppQueryClient, QUERY_KEYS } from '@/lib/query-client.js';

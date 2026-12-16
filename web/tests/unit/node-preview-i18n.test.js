@@ -64,7 +64,7 @@ describe('NodePreviewModal English translations', () => {
     const pinia = createPinia();
     setActivePinia(pinia);
 
-    const wrapper = mount(NodePreviewModal, {
+    mount(NodePreviewModal, {
       attachTo: document.body,
       props: {
         show: true,
@@ -111,7 +111,7 @@ describe('NodePreviewModal English translations', () => {
     setActivePinia(pinia);
     const dataStore = useDataStore();
 
-    const wrapper = mount(NodePreviewModal, {
+    mount(NodePreviewModal, {
       attachTo: document.body,
       props: {
         show: true,

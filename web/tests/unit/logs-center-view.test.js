@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPinia, setActivePinia } from 'pinia';
 import { buildPanelRoutes } from '@/router/index.js';
 import { nextTick } from 'vue';
 import { flushPromises } from '@vue/test-utils';
@@ -8,7 +7,7 @@ import LogsCenterView from '@/views/LogsCenterView.vue';
 import SystemLogsPanel from '@/components/log-center/SystemLogsPanel.vue';
 import AuditLogsPanel from '@/components/log-center/AuditLogsPanel.vue';
 import { mountWithPlugins } from '../helpers/mount.js';
-import { PASSIVE_SELECT_STUBS, PassThroughStub, SwitchStub } from '../helpers/stubs.js';
+import { PASSIVE_SELECT_STUBS, SwitchStub } from '../helpers/stubs.js';
 
 const fetchSystemLogsMock = vi.hoisted(() => vi.fn());
 const clearSystemLogsMock = vi.hoisted(() => vi.fn());
@@ -94,8 +93,6 @@ class MockWebSocket {
     this.closed = true;
   }
 }
-
-const SelectStub = PASSIVE_SELECT_STUBS.Select;
 
 const SAMPLE_ENTRIES = [
   {

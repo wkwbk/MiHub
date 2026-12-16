@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
+import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { createI18n } from '@/i18n/index.js';
 import { appQueryClient } from '@/lib/query-client.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import DomainsCertsTab from '@/components/agents/DomainsCertsTab.vue';

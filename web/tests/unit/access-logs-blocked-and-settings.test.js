@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import BasicSettings from '@/components/settings/sections/BasicSettings.vue';
 import AccessLogsPanel from '@/components/log-center/AccessLogsPanel.vue';

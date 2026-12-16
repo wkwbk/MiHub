@@ -1,5 +1,5 @@
 import { nextTick } from 'vue';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import SortEditor from '../../src/components/operators/components/SortEditor.vue';
 import { createI18n } from '../../src/i18n/index.js';

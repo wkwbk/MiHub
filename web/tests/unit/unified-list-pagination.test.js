@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import { mount } from '@vue/test-utils';
 import { DEFAULT_LIST_PAGE_SIZE, LIST_PAGE_SIZE_OPTIONS } from '@/constants/pagination.js';
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
