@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import NodePreviewModal from '@/components/modals/NodePreview/NodePreviewModal.vue';
+import NodeCard from '@/components/modals/NodePreview/components/NodeCard.vue';
 import { createI18n } from '@/i18n/index.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 
@@ -101,7 +102,6 @@ describe('NodePreviewModal English translations', () => {
         plugins: [pinia, createI18n({ initialLocale: 'en-US' })],
         stubs: {
           NodeFilters: true,
-          NodeList: true,
           NodeCard: true,
           PanelPagination: true,
         },
@@ -148,7 +148,6 @@ describe('NodePreviewModal English translations', () => {
         plugins: [pinia, createI18n({ initialLocale: 'en-US' })],
         stubs: {
           NodeFilters: true,
-          NodeList: true,
           NodeCard: true,
           PanelPagination: true,
         },
@@ -189,7 +188,6 @@ describe('NodePreviewModal English translations', () => {
         plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })],
         stubs: {
           NodeFilters: true,
-          NodeList: true,
           NodeCard: true,
           PanelPagination: true,
         },
@@ -342,5 +340,125 @@ describe('NodePreviewModal English translations', () => {
     expect(body.text()).toContain('全部启用');
     expect(toastMock).toHaveBeenCalledWith('测速完成，已自动停用 1 个失败节点', 'info');
     patchSubSpy.mockRestore();
+  });
+
+  it('renders unified NodeCard layout with fallback region badge, route/IP line, top-right ping pill, and node switch', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+
+    const previewNode = {
+      url: 'vless://11111111-2222-3333-4444-555555555555@relay.example.com:443#Demo-Relay',
+      name: 'Demo Relay',
+      protocol: 'vless',
+      server: 'relay.example.com',
+      port: 443,
+      region: '香港',
+      enabled: true,
+    };
+
+    const unprobedWrapper = mount(NodeCard, {
+      props: {
+        nodes: [previewNode],
+        parseNodeInfo: (n) => n,
+        allowPing: true,
+        showNodeSwitch: true,
+      },
+      global: {
+        plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+
+    const regionBadge = unprobedWrapper.get('[data-testid="preview-node-region-badge"]');
+    expect(regionBadge.text()).toContain('香港');
+    expect(regionBadge.get('[data-testid="country-flag"]').text()).toBe('🇭🇰');
+    expect(regionBadge.classes()).toContain('border-dashed');
+    expect(regionBadge.attributes('title')).toContain('按名称识别');
+    await regionBadge.trigger('click');
+    expect(unprobedWrapper.emitted('filter-region')?.[0]).toEqual(['香港']);
+
+    const protocolBadge = unprobedWrapper.get('[data-testid="preview-node-protocol-badge"]');
+    await protocolBadge.trigger('click');
+    expect(unprobedWrapper.emitted('filter-protocol')?.[0]).toEqual(['vless']);
+
+    const switchEl = unprobedWrapper.find('[role="switch"]');
+    expect(switchEl.exists()).toBe(true);
+    unprobedWrapper.unmount();
+
+    const otherRegionWrapper = mount(NodeCard, {
+      props: {
+        nodes: [{ ...previewNode, url: 'vless://1111@other.example.com:443#Other', region: '其他' }],
+        parseNodeInfo: (n) => n,
+      },
+      global: {
+        plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    const otherBadge = otherRegionWrapper.get('[data-testid="preview-node-region-badge"]');
+    expect(otherBadge.text()).toBe('其他');
+    expect(otherBadge.classes()).toContain('border-dashed');
+    expect(otherBadge.find('[data-testid="country-flag"]').exists()).toBe(false);
+    otherRegionWrapper.unmount();
+
+    const probedWrapper = mount(NodeCard, {
+      props: {
+        nodes: [previewNode],
+        parseNodeInfo: (n) => n,
+        allowPing: true,
+        showNodeSwitch: true,
+        nodePingMap: {
+          [previewNode.url]: {
+            status: 'ok',
+            latency: 92,
+            mode: 'agent',
+            speedMbps: 40,
+            country: 'SG',
+            exitIp: '149.18.1.2',
+          },
+        },
+        nodeInspectMap: {
+          [previewNode.url]: {
+            id: previewNode.url,
+            ip: '223.5.5.5',
+            isDomain: true,
+            countryCode: 'CN',
+            country: '中国',
+            flag: '🇨🇳',
+            asn: 'AS4134',
+            org: 'ChinaNet',
+            exitIp: '149.18.1.2',
+            exitCountryCode: 'SG',
+            exitCountry: '新加坡',
+            exitFlag: '🇸🇬',
+            exitAsn: 'AS13335',
+            exitOrg: 'Cloudflare',
+            networkType: 'relay',
+            isRelay: true,
+            effectiveCountryCode: 'SG',
+          },
+        },
+      },
+      global: {
+        plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+
+    expect(probedWrapper.find('[data-testid="preview-node-region-badge"]').exists()).toBe(false);
+    const countryBadge = probedWrapper.get('[data-testid="preview-node-country-badge"]');
+    expect(countryBadge.get('[data-testid="country-flag"]').text()).toBe('🇸🇬');
+    expect(countryBadge.text()).toContain('新加坡');
+    expect(probedWrapper.get('[data-testid="preview-node-network-badge"]').text()).toBe('中转');
+
+    const ipLine = probedWrapper.get('[data-testid="preview-node-resolved-ip"]');
+    expect(ipLine.text()).toContain('223.5.5.5');
+    expect(ipLine.text()).toContain('149.18.1.2');
+    expect(ipLine.find('[data-testid="preview-node-ip-arrow"]').exists()).toBe(true);
+
+    const pingPill = probedWrapper.get('[data-testid="preview-node-ping-pill"]');
+    expect(pingPill.text()).toContain('92ms');
+    expect(pingPill.text()).toContain('5.00MB/s');
+
+    expect(probedWrapper.find('[data-testid="node-client-compatibility"]').exists()).toBe(true);
+    expect(probedWrapper.find('[role="switch"]').exists()).toBe(true);
+    probedWrapper.unmount();
   });
 });

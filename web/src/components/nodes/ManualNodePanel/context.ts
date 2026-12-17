@@ -26,6 +26,7 @@ export interface ManualNodePanelContext {
   pingResults: Record<string, PingResult>;
   pingingNodes: Set<string>;
   isPingingAll: boolean;
+  probeProgress: { done: number; total: number };
   nodeInspectMap: NodeInspectMap;
   isInspectingNodes: boolean;
   isRefreshingData: boolean;
@@ -68,6 +69,7 @@ export interface ManualNodePanelContext {
   inspectNode: (id: string) => void;
   speedTestNode: (id: string) => void;
   pingAll: (targetIds?: string[] | null, options?: { preset?: NodeProbePreset; refreshEntry?: boolean }) => void;
+  stopProbing: () => void;
   inspectAll: () => void;
   updatePingMode: (mode: string) => void;
   updateProbePreset: (preset: NodeProbePreset) => void;
@@ -110,6 +112,7 @@ export function createManualNodePanelContext(overrides: Partial<ManualNodePanelC
     pingResults: {},
     pingingNodes: new Set<string>(),
     isPingingAll: false,
+    probeProgress: { done: 0, total: 0 },
     nodeInspectMap: {},
     isInspectingNodes: false,
     isRefreshingData: false,
@@ -152,6 +155,7 @@ export function createManualNodePanelContext(overrides: Partial<ManualNodePanelC
     inspectNode: noop,
     speedTestNode: noop,
     pingAll: noop,
+    stopProbing: noop,
     inspectAll: noop,
     updatePingMode: noop,
     updateProbePreset: noop,

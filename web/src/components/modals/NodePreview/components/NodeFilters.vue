@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { Layers, LayoutGrid, List, Search, Zap } from '@lucide/vue';
+import { Layers, Search, Zap } from '@lucide/vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
@@ -12,7 +12,6 @@ const props = withDefaults(
     searchQuery?: string;
     protocolFilter?: string;
     regionFilter?: string;
-    viewMode?: string;
     showProcessed?: boolean;
     availableProtocols?: string[];
     availableRegions?: string[];
@@ -23,7 +22,6 @@ const props = withDefaults(
     searchQuery: '',
     protocolFilter: 'all',
     regionFilter: 'all',
-    viewMode: 'list',
     showProcessed: false,
     availableProtocols: () => [],
     availableRegions: () => [],
@@ -36,7 +34,6 @@ const emit = defineEmits<{
   'update:searchQuery': [value: string];
   'update:protocolFilter': [value: string];
   'update:regionFilter': [value: string];
-  'update:viewMode': [value: string];
   'update:showProcessed': [value: boolean];
 }>();
 
@@ -63,7 +60,14 @@ const isProcessedToggleVisible = computed(() => {
 <template>
   <!-- 响应式网格布局 -->
   <div class="rounded-md border border-line bg-inset p-3.5 shadow-none sm:p-4">
-    <div class="flex flex-col gap-3 lg:grid lg:grid-cols-4 lg:items-end sm:gap-4">
+    <div
+      :class="
+        isProcessedToggleVisible
+          ? 'lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]'
+          : 'lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]'
+      "
+      class="flex flex-col gap-3 lg:grid lg:items-end sm:gap-4"
+    >
       <!-- 搜索 (移动端置顶) -->
       <div class="w-full">
         <label class="block text-xs uppercase font-medium text-fg-subtle mb-1.5 tracking-wider">
@@ -138,64 +142,26 @@ const isProcessedToggleVisible = computed(() => {
         </div>
       </div>
 
-      <!-- 视图切换 & 规则处理 (Desktop Combined) -->
-      <div class="hidden lg:flex gap-6">
-        <!-- 视图切换 -->
-        <div>
-          <label class="block text-xs uppercase font-medium text-fg-subtle mb-1.5 tracking-wider">
-            {{ t('nodePreview.layoutLabel') }}
-          </label>
-          <div class="inline-flex items-center gap-0.5 border border-line rounded-md bg-inset p-0.5">
-            <button
-              :aria-label="t('common.listView')"
-              :class="
-                viewMode === 'list'
-                  ? 'border-line-strong bg-active text-fg'
-                  : 'border-transparent bg-transparent text-fg-subtle hover:bg-hover hover:text-fg'
-              "
-              :title="t('common.listView')"
-              class="flex h-8 w-8 items-center justify-center rounded border text-sm font-medium transition-colors"
-              @click="emit('update:viewMode', 'list')"
-            >
-              <List class="w-4 h-4" />
-            </button>
-            <button
-              :aria-label="t('common.cardView')"
-              :class="
-                viewMode === 'card'
-                  ? 'border-line-strong bg-active text-fg'
-                  : 'border-transparent bg-transparent text-fg-subtle hover:bg-hover hover:text-fg'
-              "
-              :title="t('common.cardView')"
-              class="flex h-8 w-8 items-center justify-center rounded border text-sm font-medium transition-colors"
-              @click="emit('update:viewMode', 'card')"
-            >
-              <LayoutGrid class="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        <!-- 规则处理 -->
-        <div v-if="isProcessedToggleVisible">
-          <label class="block text-xs uppercase font-medium text-fg-subtle mb-1.5 tracking-wider">
-            {{ t('nodePreview.optimizationLabel') }}
-          </label>
-          <div class="flex items-center gap-2">
-            <button
-              :aria-label="t('nodePreview.toggleRawName')"
-              :class="
-                showProcessed
-                  ? 'bg-active text-fg border-line-strong'
-                  : 'bg-transparent text-fg-subtle border-line hover:text-fg'
-              "
-              :title="t('nodePreview.toggleRawName')"
-              class="flex h-9.5 w-9.5 items-center justify-center rounded-md border text-sm font-medium transition-colors"
-              @click="emit('update:showProcessed', !showProcessed)"
-            >
-              <Zap v-if="showProcessed" class="w-4 h-4" />
-              <Layers v-else class="w-4 h-4" />
-            </button>
-          </div>
+      <!-- 规则处理 (Desktop Combined) -->
+      <div v-if="isProcessedToggleVisible" class="hidden lg:block">
+        <label class="block text-xs uppercase font-medium text-fg-subtle mb-1.5 tracking-wider">
+          {{ t('nodePreview.optimizationLabel') }}
+        </label>
+        <div class="flex items-center gap-2">
+          <button
+            :aria-label="t('nodePreview.toggleRawName')"
+            :class="
+              showProcessed
+                ? 'bg-active text-fg border-line-strong'
+                : 'bg-transparent text-fg-subtle border-line hover:text-fg'
+            "
+            :title="t('nodePreview.toggleRawName')"
+            class="flex h-9.5 w-9.5 items-center justify-center rounded-md border text-sm font-medium transition-colors"
+            @click="emit('update:showProcessed', !showProcessed)"
+          >
+            <Zap v-if="showProcessed" class="w-4 h-4" />
+            <Layers v-else class="w-4 h-4" />
+          </button>
         </div>
       </div>
     </div>

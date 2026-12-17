@@ -4,7 +4,6 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from '@/i18n/index.js';
 import { renderQrCodeToCanvas, sanitizeQrFilename } from '@/utils/qrcode.js';
 import ManualNodeCard from '@/components/nodes/ManualNodeCard.vue';
-import NodeList from '@/components/modals/NodePreview/components/NodeList.vue';
 import NodeCard from '@/components/modals/NodePreview/components/NodeCard.vue';
 import NodeDetailModal from '@/components/modals/NodeDetailModal.vue';
 
@@ -83,7 +82,7 @@ describe('single node actions and QR code', () => {
     expect(wrapper.emitted('detail')).toHaveLength(1);
   });
 
-  it('renders detail button without standalone copy or QR buttons in NodeList and NodeCard', async () => {
+  it('renders detail button without standalone copy or QR buttons in NodeCard', async () => {
     const previewNode = {
       url: 'vless://11111111-2222-3333-4444-555555555555@example.com:443#PreviewHK',
       name: 'Preview HK',
@@ -93,27 +92,16 @@ describe('single node actions and QR code', () => {
       region: '香港',
     };
 
-    const sharedProps = {
-      nodes: [previewNode],
-      parseNodeInfo: (n) => n,
-    };
-
-    const listWrapper = mount(NodeList, {
-      props: sharedProps,
-      global: { plugins: [createI18n({ initialLocale: 'zh-CN' })] },
-    });
-    expect(listWrapper.findAll('button[aria-label]').map((b) => b.attributes('aria-label'))).toEqual(['查看详情']);
-    await listWrapper.get('button[aria-label="查看详情"]').trigger('click');
-    expect(listWrapper.emitted('detail')?.[0]).toEqual([previewNode]);
-
     const cardWrapper = mount(NodeCard, {
-      props: sharedProps,
+      props: {
+        nodes: [previewNode],
+        parseNodeInfo: (n) => n,
+      },
       global: { plugins: [createI18n({ initialLocale: 'zh-CN' })] },
     });
-    expect(cardWrapper.findAll('button[aria-label]').map((b) => b.attributes('aria-label'))).toEqual([
-      '查看详情',
-      '查看详情',
-    ]);
+    expect(cardWrapper.findAll('button[aria-label]').map((b) => b.attributes('aria-label'))).toEqual(['查看详情']);
+    await cardWrapper.get('button[aria-label="查看详情"]').trigger('click');
+    expect(cardWrapper.emitted('detail')?.[0]).toEqual([previewNode]);
   });
 
   it('consolidates QR Code tab and single copy-link button inside NodeDetailModal', async () => {

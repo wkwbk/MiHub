@@ -94,6 +94,7 @@ export function useManualNodes() {
     return map;
   });
   const isInspectingNodes = ref(false);
+  const probeProgress = ref<{ done: number; total: number }>({ done: 0, total: 0 });
   let inspectController: AbortController | null = null;
   let pingAllController: AbortController | null = null;
   if (getCurrentInstance()) {
@@ -385,20 +386,33 @@ export function useManualNodes() {
     inspectController?.abort();
     const controller = new AbortController();
     inspectController = controller;
+    if (!silent) {
+      probeProgress.value = { done: 0, total: toQuery.length };
+    }
 
     try {
-      const { networks, resolvedCount } = await executeInspectBatch(toQuery, {
+      const { resolvedCount } = await executeInspectBatch(toQuery, {
         forceRefresh: force,
         persist: true,
         signal: controller.signal,
+        onChunk: (chunkNetworks, chunkCount) => {
+          if (Object.keys(chunkNetworks).length > 0) {
+            const runtimePatches: Record<string, { network: NodeNetworkRuntime }> = {};
+            for (const [id, network] of Object.entries(chunkNetworks)) {
+              runtimePatches[id] = { network };
+            }
+            dataStore.patchNodesRuntime(runtimePatches);
+          }
+          if (!silent) {
+            probeProgress.value = {
+              done: Math.min(toQuery.length, probeProgress.value.done + chunkCount),
+              total: toQuery.length,
+            };
+          }
+        },
       });
 
       if (controller.signal.aborted) return;
-      const runtimePatches: Record<string, { network: NodeNetworkRuntime }> = {};
-      for (const [id, network] of Object.entries(networks)) {
-        runtimePatches[id] = { network };
-      }
-      dataStore.patchNodesRuntime(runtimePatches);
 
       if (!silent) {
         if (resolvedCount === 0) {
@@ -422,6 +436,9 @@ export function useManualNodes() {
     } finally {
       if (inspectController === controller) {
         inspectController = null;
+      }
+      if (!silent) {
+        probeProgress.value = { done: 0, total: 0 };
       }
       isInspectingNodes.value = false;
     }
@@ -672,9 +689,15 @@ export function useManualNodes() {
             : 20;
         let okCount = 0;
         let testedCount = 0;
+        probeProgress.value = { done: 0, total: agentTargets.length };
 
         for (let i = 0; i < agentTargets.length; i += chunkSize) {
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted) {
+            const remIds = agentTargets.slice(i).map((item) => item.id);
+            clearTransientPings(remIds);
+            remIds.forEach((id) => pingingNodes.value.delete(id));
+            return;
+          }
           const chunk = agentTargets.slice(i, i + chunkSize);
           try {
             const chunkMap = await probeNodesViaAgent(
@@ -683,16 +706,24 @@ export function useManualNodes() {
               controller.signal,
               refreshEntry,
             );
-            if (controller.signal.aborted) return;
+            if (controller.signal.aborted) {
+              const remIds = agentTargets.slice(i).map((item) => item.id);
+              clearTransientPings(remIds);
+              remIds.forEach((id) => pingingNodes.value.delete(id));
+              return;
+            }
             clearTransientPings(chunk.map((item) => item.id));
             for (const item of chunk) {
               if (chunkMap[item.id]?.status === 'ok') okCount++;
               testedCount++;
               pingingNodes.value.delete(item.id);
             }
+            probeProgress.value = { done: Math.min(agentTargets.length, testedCount), total: agentTargets.length };
           } catch (err: unknown) {
             if (controller.signal.aborted || isAbortError(err)) {
-              clearTransientPings(agentTargets.slice(i).map((item) => item.id));
+              const remIds = agentTargets.slice(i).map((item) => item.id);
+              clearTransientPings(remIds);
+              remIds.forEach((id) => pingingNodes.value.delete(id));
               return;
             }
             const errMsg = extractErrorMessage(err, t('manualNodes.pingAgentFailed'));
@@ -740,10 +771,14 @@ export function useManualNodes() {
         }
       }
       setTransientPings(loadingUpdates);
+      probeProgress.value = { done: nodesToTest.length - batchTargets.length, total: nodesToTest.length };
 
       const CHUNK_SIZE = 20;
       for (let i = 0; i < batchTargets.length; i += CHUNK_SIZE) {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          clearTransientPings(batchTargets.slice(i).map((item) => item.id));
+          return;
+        }
         const chunk = batchTargets.slice(i, i + CHUNK_SIZE);
         try {
           const { results, networks, testedAt } = await tcpingNodes(chunk, 3000, true, {
@@ -751,7 +786,10 @@ export function useManualNodes() {
             includeEntry: true,
             refreshEntry,
           });
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted) {
+            clearTransientPings(batchTargets.slice(i).map((item) => item.id));
+            return;
+          }
           clearTransientPings(chunk.map((item) => item.id));
           const runtimePatches: Record<string, { probe: NodeProbeRuntime; network?: NodeNetworkRuntime }> = {};
           for (const item of chunk) {
@@ -775,6 +813,10 @@ export function useManualNodes() {
           }
           setTransientPings(errUpdates);
         }
+        probeProgress.value = {
+          done: Math.min(nodesToTest.length, probeProgress.value.done + chunk.length),
+          total: nodesToTest.length,
+        };
       }
       if (!controller.signal.aborted) {
         showToast(t('manualNodes.pingCompleted', { count: nodesToTest.length }), 'success');
@@ -784,8 +826,24 @@ export function useManualNodes() {
         pingAllController = null;
       }
       nodesToTest.forEach((id) => pingingNodes.value.delete(id));
+      probeProgress.value = { done: 0, total: 0 };
       isPingingAll.value = false;
     }
+  }
+
+  function stopProbing(): void {
+    pingAllController?.abort();
+    inspectController?.abort();
+    const loadingIds = Object.entries(transientPingResults.value)
+      .filter(([, result]) => result.status === 'loading')
+      .map(([id]) => id);
+    if (loadingIds.length > 0) {
+      clearTransientPings(loadingIds);
+      for (const id of loadingIds) {
+        pingingNodes.value.delete(id);
+      }
+    }
+    probeProgress.value = { done: 0, total: 0 };
   }
 
   return {
@@ -842,6 +900,8 @@ export function useManualNodes() {
     pingResults,
     pingingNodes,
     isPingingAll,
+    probeProgress,
+    stopProbing,
     pingNodeId,
     pingAllNodes,
   };

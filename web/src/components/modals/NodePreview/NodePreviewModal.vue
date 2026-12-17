@@ -13,6 +13,7 @@ import {
   executeInspectBatch,
   isAbortError,
   type NodeProbePreset,
+  type PingResult,
   useProbePreferences,
 } from '@/composables/useNodeProbe.js';
 import type { NodeInspectInfo } from '@/composables/manual-nodes/filters.js';
@@ -27,7 +28,6 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import NodeFilters from '@/components/modals/NodePreview/components/NodeFilters.vue';
-import NodeList from '@/components/modals/NodePreview/components/NodeList.vue';
 import NodeCard from '@/components/modals/NodePreview/components/NodeCard.vue';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import NodeDetailModal from '@/components/modals/NodeDetailModal.vue';
@@ -61,18 +61,6 @@ interface ParsedNodeInfo {
   region?: string;
 }
 
-interface PingState {
-  status: string;
-  latency?: number;
-  mode?: string;
-  message?: string;
-  speedMbps?: number;
-  probeMode?: string;
-  coreEngine?: string;
-  country?: string;
-  exitIp?: string;
-}
-
 const isDev = import.meta.env.DEV;
 const { t } = useI18n();
 
@@ -100,11 +88,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:show': [value: boolean];
 }>();
-const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1440);
-
-const handleResize = () => {
-  viewportWidth.value = window.innerWidth;
-};
 
 // 响应式数据
 const loading = ref(Boolean(props.show));
@@ -113,17 +96,7 @@ const allNodes = shallowRef<PreviewNodeItem[]>([]); // 存储所有节点
 let loadSeq = 0;
 const currentPage = ref(1);
 const pageSize = ref(24);
-const viewMode = ref('list'); // 'list' 或 'card'
 const showProcessed = ref(true); // 是否显示处理后的节点名称（默认显示处理后结果）
-
-// 响应式视图模式 - 移动端强制卡片视图
-const effectiveViewMode = computed(() => {
-  const isSmallScreen = viewportWidth.value < 1024;
-  if (isSmallScreen) {
-    return 'card'; // 移动端和中小屏强制使用卡片视图
-  }
-  return viewMode.value;
-});
 
 // 筛选条件
 const protocolFilter = ref('all');
@@ -176,8 +149,9 @@ const canManageSubscriptionNodes = computed(
 );
 const allowPing = computed(() => !isPublicPreview.value);
 const isAgentUnavailable = computed(() => availableProbeCores.value !== null && availableProbeCores.value.length === 0);
+const hasProbeCores = computed(() => Array.isArray(availableProbeCores.value) && availableProbeCores.value.length > 0);
 const nodeEnabledMap = ref<Record<string, boolean>>({});
-const nodePingMap = ref<Record<string, PingState>>({});
+const nodePingMap = ref<Record<string, PingResult>>({});
 const nodeInspectMap = ref<Record<string, NodeInspectInfo>>({});
 const isTestingLatency = ref(false);
 const probeProgress = ref({ done: 0, total: 0 });
@@ -329,21 +303,58 @@ const toPingState = (
     coreEngine?: string;
   },
   network?: NodeInspectInfo,
-): PingState => ({
-  status: probe.status,
-  latency: probe.latency,
-  mode: probe.mode,
-  ...(probe.message ? { message: probe.message } : {}),
-  ...(typeof probe.speedMbps === 'number' && probe.speedMbps > 0 ? { speedMbps: probe.speedMbps } : {}),
-  ...(probe.probeMode ? { probeMode: probe.probeMode } : {}),
-  ...(probe.coreEngine ? { coreEngine: probe.coreEngine } : {}),
-  ...(network?.exitCountryCode ? { country: network.exitCountryCode } : {}),
-  ...(network?.exitIp ? { exitIp: network.exitIp } : {}),
-});
+): PingResult => {
+  const rawStatus = probe.status;
+  const status: PingResult['status'] =
+    rawStatus === 'ok' || rawStatus === 'timeout' || rawStatus === 'unsupported' || rawStatus === 'loading'
+      ? rawStatus
+      : 'error';
+  return {
+    status,
+    latency: probe.latency,
+    mode: probe.mode === 'agent' ? 'agent' : 'tcping',
+    ...(probe.message ? { message: probe.message } : {}),
+    ...(typeof probe.speedMbps === 'number' && probe.speedMbps > 0 ? { speedMbps: probe.speedMbps } : {}),
+    ...(probe.probeMode ? { probeMode: probe.probeMode as PingResult['probeMode'] } : {}),
+    ...(probe.coreEngine ? { coreEngine: probe.coreEngine } : {}),
+    ...(network?.exitCountryCode ? { country: network.exitCountryCode } : {}),
+    ...(network?.exitIp ? { exitIp: network.exitIp } : {}),
+    testedAt: new Date().toISOString(),
+  };
+};
 
-const testSingleNode = async (node: PreviewNodeItem) => {
+const toTcpingState = (entry?: { status?: string; latency?: number; message?: string; testedAt?: string }): PingResult => {
+  const rawStatus = entry?.status || 'error';
+  const status: PingResult['status'] =
+    rawStatus === 'ok' || rawStatus === 'timeout' || rawStatus === 'unsupported' || rawStatus === 'loading'
+      ? rawStatus
+      : 'error';
+  return {
+    status,
+    latency: typeof entry?.latency === 'number' ? entry.latency : -1,
+    mode: 'tcping',
+    ...(entry?.message ? { message: entry.message } : {}),
+    testedAt: entry?.testedAt || new Date().toISOString(),
+  };
+};
+
+const handleToggleProtocolFilter = (proto: string) => {
+  const normalized = String(proto || '').trim().toLowerCase();
+  if (!normalized) return;
+  const matched = availableProtocols.value.find((p) => p.toLowerCase() === normalized) || proto;
+  protocolFilter.value = protocolFilter.value.toLowerCase() === matched.toLowerCase() ? 'all' : matched;
+};
+
+const handleToggleRegionFilter = (region: string) => {
+  const target = String(region || '').trim();
+  if (!target) return;
+  const matched = availableRegions.value.find((r) => r === target) || target;
+  regionFilter.value = regionFilter.value === matched ? 'all' : matched;
+};
+
+const testSingleNode = async (node: PreviewNodeItem, presetOverride?: NodeProbePreset) => {
   if (!node?.url || !allowPing.value) return;
-  const preset = probePreset.value;
+  const preset = presetOverride ?? probePreset.value;
 
   if (preset === 'inspect') {
     try {
@@ -372,7 +383,7 @@ const testSingleNode = async (node: PreviewNodeItem) => {
       ...nodePingMap.value,
       [node.url]: { status: 'loading', latency: 0, mode: 'agent' },
     };
-    let result: PingState;
+    let result: PingResult;
     try {
       const { probes, networks } = await executeAgentProbeChunk(
         [{ id: node.url, name: String(node.name || ''), url: node.url }],
@@ -388,11 +399,13 @@ const testSingleNode = async (node: PreviewNodeItem) => {
         nodeInspectMap.value = { ...nodeInspectMap.value, [node.url]: net };
       }
       const probe = probes[node.url];
-      result = probe ? toPingState(probe, net) : { status: 'error', latency: -1, mode: 'agent' };
+      result = probe
+        ? toPingState(probe, net)
+        : { status: 'error', latency: -1, mode: 'agent', testedAt: new Date().toISOString() };
     } catch (err: unknown) {
       const msg = extractErrorMessage(err, t('manualNodes.pingAgentFailed'));
       showToast(msg, 'warning');
-      result = { status: 'error', latency: -1, mode: 'agent', message: msg };
+      result = { status: 'error', latency: -1, mode: 'agent', message: msg, testedAt: new Date().toISOString() };
     }
 
     nodePingMap.value = {
@@ -434,9 +447,9 @@ const testSingleNode = async (node: PreviewNodeItem) => {
     [node.url]: { status: 'loading', latency: 0, mode: 'tcping' },
   };
 
-  let result: PingState;
+  let result: PingResult;
   try {
-    const { results, networks } = await tcpingNodes(
+    const { results, networks, testedAt } = await tcpingNodes(
       [{ id: node.url, host, port, url: node.url }],
       3000,
       false,
@@ -449,9 +462,9 @@ const testSingleNode = async (node: PreviewNodeItem) => {
       };
     }
     const entry = results[node.url];
-    result = entry ? { ...entry, status: entry.status || 'error' } : { status: 'error', latency: -1, mode: 'tcping' };
+    result = toTcpingState(entry ? { ...entry, testedAt: entry.testedAt || testedAt } : undefined);
   } catch {
-    result = { status: 'error', latency: -1, mode: 'tcping' };
+    result = toTcpingState();
   }
 
   nodePingMap.value = {
@@ -519,7 +532,7 @@ const testFilteredNodes = async () => {
     }
 
     if (preset === 'standard' || preset === 'speed') {
-      const loadingUpdates: Record<string, PingState> = {};
+      const loadingUpdates: Record<string, PingResult> = {};
       candidates.forEach((n) => {
         loadingUpdates[n.url] = { status: 'loading', latency: 0, mode: 'agent' };
       });
@@ -555,11 +568,13 @@ const testFilteredNodes = async () => {
               ...(networks as Record<string, NodeInspectInfo>),
             };
           }
-          const nextPing: Record<string, PingState> = {};
+          const nextPing: Record<string, PingResult> = {};
           for (const item of chunk) {
             const probe = probes[item.url];
             const net = networks[item.url] as NodeInspectInfo | undefined;
-            nextPing[item.url] = probe ? toPingState(probe, net) : { status: 'error', latency: -1, mode: 'agent' };
+            nextPing[item.url] = probe
+              ? toPingState(probe, net)
+              : { status: 'error', latency: -1, mode: 'agent', testedAt: new Date().toISOString() };
             if (nextPing[item.url].status === 'ok') okCount += 1;
           }
           nodePingMap.value = { ...nodePingMap.value, ...nextPing };
@@ -569,9 +584,10 @@ const testFilteredNodes = async () => {
             return;
           }
           const msg = extractErrorMessage(err, t('manualNodes.pingAgentFailed'));
-          const failUpdates: Record<string, PingState> = {};
+          const failUpdates: Record<string, PingResult> = {};
+          const now = new Date().toISOString();
           for (let j = i; j < candidates.length; j++) {
-            failUpdates[candidates[j].url] = { status: 'error', latency: -1, mode: 'agent', message: msg };
+            failUpdates[candidates[j].url] = { status: 'error', latency: -1, mode: 'agent', message: msg, testedAt: now };
           }
           nodePingMap.value = { ...nodePingMap.value, ...failUpdates };
           showToast(msg, 'error');
@@ -617,16 +633,17 @@ const testFilteredNodes = async () => {
         } else {
           nodePingMap.value = {
             ...nodePingMap.value,
-            [node.url]: { status: 'error', latency: -1, mode: 'tcping' },
+            [node.url]: toTcpingState(),
           };
         }
       }
     }
 
     if (udpNodes.length > 0) {
-      const udpUpdates: Record<string, PingState> = {};
+      const udpUpdates: Record<string, PingResult> = {};
+      const now = new Date().toISOString();
       udpNodes.forEach((n) => {
-        udpUpdates[n.url] = { status: 'unsupported', latency: -1, mode: 'tcping' };
+        udpUpdates[n.url] = { status: 'unsupported', latency: -1, mode: 'tcping', testedAt: now };
       });
       nodePingMap.value = { ...nodePingMap.value, ...udpUpdates };
     }
@@ -636,7 +653,7 @@ const testFilteredNodes = async () => {
     };
 
     if (testable.length > 0) {
-      const loadingUpdates: Record<string, PingState> = {};
+      const loadingUpdates: Record<string, PingResult> = {};
       testable.forEach(({ node }) => {
         loadingUpdates[node.url] = { status: 'loading', latency: 0, mode: 'tcping' };
       });
@@ -650,7 +667,7 @@ const testFilteredNodes = async () => {
         }
         const chunk = testable.slice(i, i + CHUNK_SIZE);
         try {
-          const { results, networks } = await tcpingNodes(
+          const { results, networks, testedAt } = await tcpingNodes(
             chunk.map((item) => ({ id: item.node.url, host: item.host, port: item.port, url: item.node.url })),
             3000,
             false,
@@ -666,12 +683,10 @@ const testFilteredNodes = async () => {
               ...(networks as Record<string, NodeInspectInfo>),
             };
           }
-          const nextResults: Record<string, PingState> = {};
+          const nextResults: Record<string, PingResult> = {};
           chunk.forEach(({ node }) => {
             const entry = results[node.url];
-            nextResults[node.url] = entry
-              ? { ...entry, status: entry.status || 'error' }
-              : { status: 'error', latency: -1, mode: 'tcping' };
+            nextResults[node.url] = toTcpingState(entry ? { ...entry, testedAt: entry.testedAt || testedAt } : undefined);
           });
           nodePingMap.value = { ...nodePingMap.value, ...nextResults };
         } catch (err: unknown) {
@@ -679,9 +694,9 @@ const testFilteredNodes = async () => {
             clearLoadingPingStates(testable.slice(i).map((item) => item.node.url));
             return;
           }
-          const nextResults: Record<string, PingState> = {};
+          const nextResults: Record<string, PingResult> = {};
           chunk.forEach(({ node }) => {
-            nextResults[node.url] = { status: 'error', latency: -1, mode: 'tcping' };
+            nextResults[node.url] = toTcpingState();
           });
           nodePingMap.value = { ...nodePingMap.value, ...nextResults };
         }
@@ -882,7 +897,6 @@ watch(
 );
 
 onMounted(() => {
-  window.addEventListener('resize', handleResize);
   if (props.show) {
     if (allowPing.value) {
       void ensureProbeCoresLoaded();
@@ -892,7 +906,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  window.removeEventListener('resize', handleResize);
   probeController?.abort();
   void flushDisabledNodesSave();
 });
@@ -1196,12 +1209,10 @@ const goToPage = (page: number) => {
           :region-filter="regionFilter"
           :search-query="searchQuery"
           :show-processed="showProcessed"
-          :view-mode="viewMode"
           class="mb-4"
           @update:search-query="searchQuery = $event"
           @update:protocol-filter="protocolFilter = $event"
           @update:region-filter="regionFilter = $event"
-          @update:view-mode="viewMode = $event"
           @update:show-processed="showProcessed = $event"
         />
 
@@ -1332,30 +1343,11 @@ const goToPage = (page: number) => {
               </div>
             </div>
 
-            <!-- 节点列表/卡片视图 -->
+            <!-- 节点卡片视图 -->
             <div v-else class="flex h-full flex-col">
-              <!-- 简洁列表视图 (仅大屏桌面端) -->
-              <NodeList
-                v-if="effectiveViewMode === 'list'"
-                :allow-ping="allowPing"
-                :node-enabled-map="nodeEnabledMap"
-                :node-inspect-map="nodeInspectMap"
-                :node-ping-map="nodePingMap"
-                :nodes="paginatedNodes"
-                :parse-node-info="parseNodeInfo"
-                :selected-urls="selectedUrls"
-                :selection-mode="pickingMode"
-                :show-node-switch="canManageSubscriptionNodes"
-                @detail="openNodeDetail"
-                @ping="testSingleNode"
-                @toggle-enabled="handleToggleNodeEnabled"
-                @toggle-select="toggleNodeSelection"
-              />
-
-              <!-- 卡片视图 container -->
               <NodeCard
-                v-else
                 :allow-ping="allowPing"
+                :has-probe-cores="hasProbeCores"
                 :node-enabled-map="nodeEnabledMap"
                 :node-inspect-map="nodeInspectMap"
                 :node-ping-map="nodePingMap"
@@ -1365,7 +1357,11 @@ const goToPage = (page: number) => {
                 :selection-mode="pickingMode"
                 :show-node-switch="canManageSubscriptionNodes"
                 @detail="openNodeDetail"
+                @filter-protocol="handleToggleProtocolFilter"
+                @filter-region="handleToggleRegionFilter"
+                @inspect="(node) => testSingleNode(node, 'inspect')"
                 @ping="testSingleNode"
+                @speed-test="(node) => testSingleNode(node, 'speed')"
                 @toggle-enabled="handleToggleNodeEnabled"
                 @toggle-select="toggleNodeSelection"
               />

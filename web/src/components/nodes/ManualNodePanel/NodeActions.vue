@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, inject } from 'vue';
-import { Loader2, Plus, Search, X, Zap } from '@lucide/vue';
+import { Loader2, Plus, Search, Square, X, Zap } from '@lucide/vue';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
@@ -27,6 +27,14 @@ const activePresetLabel = computed(() => {
       return t('manualNodes.probePresetTcpingShort');
   }
 });
+
+const isProbing = computed(() => ctx.isPingingAll || ctx.isInspectingNodes);
+
+const checkButtonLabel = computed(() =>
+  isProbing.value && ctx.probeProgress.total > 0
+    ? t('nodePreview.testingProgress', { done: ctx.probeProgress.done, total: ctx.probeProgress.total })
+    : t('actions.nodeCheck'),
+);
 
 const hasAttrOptions = computed(() => {
   const opts = ctx.attributeOptions;
@@ -95,19 +103,15 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
           <Tooltip>
             <TooltipTrigger as-child>
               <button
-                :disabled="ctx.isPingingAll || ctx.isInspectingNodes || ctx.manualNodesCount === 0"
+                :disabled="isProbing || ctx.manualNodesCount === 0"
                 class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent shadow-none"
                 data-testid="node-check-btn"
                 type="button"
                 @click="ctx.openPing()"
               >
-                <Loader2
-                  v-if="ctx.isPingingAll || ctx.isInspectingNodes"
-                  aria-hidden="true"
-                  class="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-500"
-                />
+                <Loader2 v-if="isProbing" aria-hidden="true" class="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-500" />
                 <Zap v-else aria-hidden="true" class="h-3.5 w-3.5 shrink-0 text-emerald-500" stroke-width="1.75" />
-                {{ t('actions.nodeCheck') }}
+                {{ checkButtonLabel }}
               </button>
             </TooltipTrigger>
             <TooltipContent>
@@ -115,6 +119,16 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
+        <button
+          v-if="isProbing"
+          class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg shadow-none cursor-pointer"
+          data-testid="manual-node-stop-probe-btn"
+          type="button"
+          @click="ctx.stopProbing()"
+        >
+          <Square aria-hidden="true" class="h-3 w-3 fill-current" />
+          {{ t('nodePreview.stopTesting') }}
+        </button>
         <button
           class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-transparent bg-accent text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 shadow-none cursor-pointer"
           @click="ctx.add()"

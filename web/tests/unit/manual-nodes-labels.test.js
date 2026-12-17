@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { NODE_SOURCES_TABS } from '@/constants/navigation.js';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
@@ -209,5 +209,23 @@ describe('manual nodes labels', () => {
       [{ speedConcurrency: 4 }],
       [{ speedTimeoutSec: 20 }],
     ]);
+  });
+
+  it('shows live probe progress counter and stop button in NodeActions while probing', async () => {
+    const stopProbing = vi.fn();
+    const wrapper = mountNodeActions({
+      isPingingAll: true,
+      probeProgress: { done: 3, total: 10 },
+      stopProbing,
+    });
+
+    const checkBtn = wrapper.get('[data-testid="node-check-btn"]');
+    expect(checkBtn.text()).toContain('检测中 3/10');
+    expect(checkBtn.attributes('disabled')).toBeDefined();
+
+    const stopBtn = wrapper.get('[data-testid="manual-node-stop-probe-btn"]');
+    expect(stopBtn.text()).toContain('停止');
+    await stopBtn.trigger('click');
+    expect(stopProbing).toHaveBeenCalledTimes(1);
   });
 });
