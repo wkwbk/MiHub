@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { NodeIR, SubscriptionItem } from '@/core/types.js';
-import { Gauge, Loader2, Square, X } from '@lucide/vue';
+import { X } from '@lucide/vue';
 import { checkAdminSession, fetchNodePreview, isUnauthorizedApiError } from '@/lib/api.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
@@ -25,8 +25,8 @@ import { tcpingNodes } from '@/utils/ping.js';
 import { getDisabledNodeSet, normalizeDisabledNodes } from '@/core/domain/disabled-nodes.js';
 import { parseNodeInfo as parseCoreNodeInfo } from '@/core/node/geo-utils.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import NodeProbeControls from '@/components/nodes/NodeProbeControls.vue';
 import NodeFilters from '@/components/modals/NodePreview/components/NodeFilters.vue';
 import NodeCard from '@/components/modals/NodePreview/components/NodeCard.vue';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
@@ -139,8 +139,13 @@ const clearSelection = () => {
 const { showToast } = useToastStore();
 const dataStore = useDataStore();
 const { addNodesFromBulk } = useManualNodes();
-const { probePreset, setProbePreset, agentProbeSettings, availableProbeCores, ensureProbeCoresLoaded } =
-  useProbePreferences();
+const {
+  probePreset,
+  setProbePreset,
+  agentProbeSettings,
+  availableProbeCores,
+  ensureProbeCoresLoaded,
+} = useProbePreferences();
 
 // 单订阅节点开关 & 延迟测速状态
 const isPublicPreview = computed(() => props.apiEndpoint === API_ENDPOINTS.PUBLIC_PREVIEW);
@@ -299,6 +304,7 @@ const toPingState = (
     mode: string;
     message?: string;
     speedMbps?: number;
+    speedError?: string;
     probeMode?: string;
     coreEngine?: string;
   },
@@ -315,6 +321,7 @@ const toPingState = (
     mode: probe.mode === 'agent' ? 'agent' : 'tcping',
     ...(probe.message ? { message: probe.message } : {}),
     ...(typeof probe.speedMbps === 'number' && probe.speedMbps > 0 ? { speedMbps: probe.speedMbps } : {}),
+    ...(probe.speedError ? { speedError: probe.speedError } : {}),
     ...(probe.probeMode ? { probeMode: probe.probeMode as PingResult['probeMode'] } : {}),
     ...(probe.coreEngine ? { coreEngine: probe.coreEngine } : {}),
     ...(network?.exitCountryCode ? { country: network.exitCountryCode } : {}),
@@ -1222,58 +1229,19 @@ const goToPage = (page: number) => {
           class="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-line bg-inset/60 px-3.5 py-2.5 text-xs"
         >
           <div class="flex flex-wrap items-center gap-2">
-            <Select
-              :disabled="isTestingLatency"
-              :model-value="probePreset"
-              @update:model-value="setProbePreset($event as NodeProbePreset)"
-            >
-              <SelectTrigger
-                class="h-8 w-auto min-w-28 bg-surface text-xs"
-                data-testid="preview-probe-preset-select"
-                size="sm"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="inspect">{{ t('manualNodes.probePresetInspectShort') }}</SelectItem>
-                <SelectItem value="tcping">{{ t('manualNodes.probePresetTcpingShort') }}</SelectItem>
-                <SelectItem :disabled="isAgentUnavailable" value="standard">
-                  {{ t('manualNodes.probePresetStandardShort') }}
-                </SelectItem>
-                <SelectItem :disabled="isAgentUnavailable" value="speed">
-                  {{ t('manualNodes.probePresetSpeedShort') }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-
-            <button
-              :disabled="isTestingLatency || filteredNodes.length === 0"
-              class="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-elevated-card px-2.5 font-medium text-fg hover:bg-hover disabled:opacity-50 transition-colors cursor-pointer"
-              data-testid="preview-test-latency-btn"
-              type="button"
-              @click="testFilteredNodes"
-            >
-              <Loader2 v-if="isTestingLatency" class="h-3.5 w-3.5 animate-spin" />
-              <Gauge v-else class="h-3.5 w-3.5" />
-              <span>{{
-                isTestingLatency
-                  ? probeProgress.total > 0
-                    ? t('nodePreview.testingProgress', { done: probeProgress.done, total: probeProgress.total })
-                    : t('nodePreview.testingLatency')
-                  : t('nodePreview.testFilteredLatency')
-              }}</span>
-            </button>
-
-            <button
-              v-if="isTestingLatency"
-              class="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-line bg-surface px-2.5 font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-              data-testid="preview-stop-probe-btn"
-              type="button"
-              @click="stopTesting"
-            >
-              <Square class="h-3 w-3 fill-current" />
-              <span>{{ t('nodePreview.stopTesting') }}</span>
-            </button>
+            <NodeProbeControls
+              :disabled="filteredNodes.length === 0"
+              :is-agent-unavailable="isAgentUnavailable"
+              :is-probing="isTestingLatency"
+              :preset="probePreset"
+              :progress="probeProgress"
+              run-test-id="preview-test-latency-btn"
+              select-test-id="preview-probe-preset-select"
+              stop-test-id="preview-stop-probe-btn"
+              @run="testFilteredNodes"
+              @stop="stopTesting"
+              @update:preset="setProbePreset"
+            />
 
             <button
               v-if="canManageSubscriptionNodes && failedFilteredUrls.length > 0"

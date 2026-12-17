@@ -419,7 +419,11 @@ const pingTooltip = computed(() => {
         `${engineLabel}: ${r.latency}ms`,
         r.country ? `落地 ${r.country}` : '',
         r.exitIp || '',
-        r.speedMbps ? formatSpeedMBs(r.speedMbps) : '',
+        r.speedMbps
+          ? formatSpeedMBs(r.speedMbps)
+          : r.speedError
+            ? t('manualNodes.speedTestFailedReason', { reason: r.speedError })
+            : '',
         timeLabel,
       ]
         .filter(Boolean)

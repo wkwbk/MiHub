@@ -1,11 +1,11 @@
 <script lang="ts" setup>
 import { computed, inject } from 'vue';
-import { Loader2, Plus, Search, Square, X, Zap } from '@lucide/vue';
+import { Plus, Search, X } from '@lucide/vue';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
+import NodeProbeControls from '@/components/nodes/NodeProbeControls.vue';
 import { MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 import { handleHorizontalWheelScroll } from '@/utils/desktop.js';
@@ -15,26 +15,7 @@ import { useI18n } from '@/i18n/index.js';
 const { t } = useI18n();
 const ctx = inject(MANUAL_NODE_PANEL_CTX)!;
 
-const activePresetLabel = computed(() => {
-  switch (ctx.probePreset) {
-    case 'inspect':
-      return t('manualNodes.probePresetInspectShort');
-    case 'standard':
-      return t('manualNodes.probePresetStandardShort');
-    case 'speed':
-      return t('manualNodes.probePresetSpeedShort');
-    default:
-      return t('manualNodes.probePresetTcpingShort');
-  }
-});
-
 const isProbing = computed(() => ctx.isPingingAll || ctx.isInspectingNodes);
-
-const checkButtonLabel = computed(() =>
-  isProbing.value && ctx.probeProgress.total > 0
-    ? t('nodePreview.testingProgress', { done: ctx.probeProgress.done, total: ctx.probeProgress.total })
-    : t('actions.nodeCheck'),
-);
 
 const hasAttrOptions = computed(() => {
   const opts = ctx.attributeOptions;
@@ -99,36 +80,19 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
         class="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-nowrap lg:shrink-0"
         data-testid="manual-node-toolbar-actions"
       >
-        <TooltipProvider :delay-duration="250">
-          <Tooltip>
-            <TooltipTrigger as-child>
-              <button
-                :disabled="isProbing || ctx.manualNodesCount === 0"
-                class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent shadow-none"
-                data-testid="node-check-btn"
-                type="button"
-                @click="ctx.openPing()"
-              >
-                <Loader2 v-if="isProbing" aria-hidden="true" class="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-500" />
-                <Zap v-else aria-hidden="true" class="h-3.5 w-3.5 shrink-0 text-emerald-500" stroke-width="1.75" />
-                {{ checkButtonLabel }}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {{ t('manualNodes.probePresetTooltip', { preset: activePresetLabel }) }}
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-        <button
-          v-if="isProbing"
-          class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg shadow-none cursor-pointer"
-          data-testid="manual-node-stop-probe-btn"
-          type="button"
-          @click="ctx.stopProbing()"
-        >
-          <Square aria-hidden="true" class="h-3 w-3 fill-current" />
-          {{ t('nodePreview.stopTesting') }}
-        </button>
+        <NodeProbeControls
+          :disabled="ctx.manualNodesCount === 0"
+          :is-agent-unavailable="ctx.availableProbeCores !== null && ctx.availableProbeCores.length === 0"
+          :is-probing="isProbing"
+          :preset="ctx.probePreset"
+          :progress="ctx.probeProgress"
+          run-test-id="node-check-btn"
+          select-test-id="manual-node-probe-preset-select"
+          stop-test-id="manual-node-stop-probe-btn"
+          @run="ctx.runProbe()"
+          @stop="ctx.stopProbing()"
+          @update:preset="ctx.updateProbePreset($event)"
+        />
         <button
           class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-transparent bg-accent text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 shadow-none cursor-pointer"
           @click="ctx.add()"

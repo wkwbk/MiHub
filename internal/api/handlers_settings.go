@@ -209,6 +209,13 @@ func DefaultSettings() map[string]any {
 			"hideHeader":       false,
 			"hideFooter":       false,
 		},
+		"nodeProbeConfig": map[string]any{
+			"preset":           "standard",
+			"testUrl":          "https://www.gstatic.com/generate_204",
+			"downloadUrl":      "https://speed.cloudflare.com/__down?bytes=25000000",
+			"speedConcurrency": 2,
+			"speedTimeoutSec":  10,
+		},
 	}
 }
 
@@ -612,6 +619,57 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 			"hideHeader":       rawPP != nil && toBoolFlag(rawPP["hideHeader"]),
 			"hideFooter":       rawPP != nil && toBoolFlag(rawPP["hideFooter"]),
 		}
+	}
+	if v, exists := incoming["nodeProbeConfig"]; exists {
+		rawNPC, _ := v.(map[string]any)
+		defNPC := DefaultSettings()["nodeProbeConfig"].(map[string]any)
+		prevNPC, _ := oldSettings["nodeProbeConfig"].(map[string]any)
+		nextNPC := cloneMap(defNPC)
+		for k, pv := range prevNPC {
+			nextNPC[k] = pv
+		}
+		if rawNPC != nil {
+			if pRaw, ok := rawNPC["preset"]; ok && pRaw != nil {
+				preset := strings.ToLower(strings.TrimSpace(fmt.Sprint(pRaw)))
+				if preset != "inspect" && preset != "tcping" && preset != "standard" && preset != "speed" {
+					writeFailMessage(w, http.StatusBadRequest, "节点检测方案仅支持 inspect、tcping、standard 或 speed")
+					return
+				}
+				nextNPC["preset"] = preset
+			}
+			for _, urlField := range []string{"testUrl", "downloadUrl"} {
+				if uRaw, ok := rawNPC[urlField]; ok && uRaw != nil {
+					trimmed := strings.TrimSpace(fmt.Sprint(uRaw))
+					if trimmed == "" {
+						nextNPC[urlField] = defNPC[urlField]
+					} else {
+						u, err := url.Parse(trimmed)
+						if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+							writeFailMessage(w, http.StatusBadRequest, fmt.Sprintf("%s 必须为有效的 HTTP/HTTPS 地址", urlField))
+							return
+						}
+						nextNPC[urlField] = trimmed
+					}
+				}
+			}
+			if cRaw, ok := rawNPC["speedConcurrency"]; ok && cRaw != nil {
+				n, okNum := repo.ToInt64(cRaw)
+				if !okNum || n < 1 || n > 10 {
+					writeFailMessage(w, http.StatusBadRequest, "下载测速并发数必须为 1 到 10 之间的整数")
+					return
+				}
+				nextNPC["speedConcurrency"] = n
+			}
+			if tRaw, ok := rawNPC["speedTimeoutSec"]; ok && tRaw != nil {
+				n, okNum := repo.ToInt64(tRaw)
+				if !okNum || n < 3 || n > 30 {
+					writeFailMessage(w, http.StatusBadRequest, "单节点测速超时必须为 3 到 30 秒之间的整数")
+					return
+				}
+				nextNPC["speedTimeoutSec"] = n
+			}
+		}
+		incoming["nodeProbeConfig"] = nextNPC
 	}
 	preferencesOnly := r.Header.Get("X-MiHub-Save-Scope") == "preferences"
 	oldNotif := telegram.ResolveNotificationSettings(oldSettings)

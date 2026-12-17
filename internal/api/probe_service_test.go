@@ -152,6 +152,7 @@ func newTestProbeRouter(t *testing.T, dohURL, ipAPIURL string) (*Router, *repo.D
 
 	dataRepo := repo.NewDataRepo(database)
 	cacheRepo := repo.NewCacheRepo(database)
+	settingsRepo := repo.NewSettingsRepo(database)
 	probeSvc := newProbeService(cacheRepo, netutil.OutboundPolicy{AllowPrivate: true})
 	probeSvc.ConfigureTestNetwork(NetworkTestConfig{
 		Outbound:           netutil.OutboundPolicy{AllowPrivate: true},
@@ -160,9 +161,10 @@ func newTestProbeRouter(t *testing.T, dohURL, ipAPIURL string) (*Router, *repo.D
 		IPAPIEndpoint:      ipAPIURL,
 	})
 	return &Router{
-		data:  dataRepo,
-		cache: cacheRepo,
-		probe: probeSvc,
+		data:     dataRepo,
+		cache:    cacheRepo,
+		settings: settingsRepo,
+		probe:    probeSvc,
 	}, dataRepo
 }
 
@@ -488,5 +490,107 @@ func TestEphemeralProbeTargetsReturnNetworksWithoutDBWrite(t *testing.T) {
 	}
 	if stored, _ := dataRepo.GetNodesByIDs(context.Background(), []string{ephemeralURL, tcpID}); len(stored) != 0 {
 		t.Fatalf("expected no DB rows created for ephemeral targets, got %+v", stored)
+	}
+}
+
+func TestNodeProbeConfigPersistenceAndSpeedErrorPassthrough(t *testing.T) {
+	rt, _ := newTestProbeRouter(t, "", "")
+
+	// 1. Save valid nodeProbeConfig with preferences scope
+	saveBody, _ := json.Marshal(map[string]any{
+		"nodeProbeConfig": map[string]any{
+			"preset":           "speed",
+			"testUrl":          "https://cp.cloudflare.com/generate_204",
+			"downloadUrl":      "https://cachefly.cachefly.net/10mb.test",
+			"speedConcurrency": 4,
+			"speedTimeoutSec":  15,
+		},
+	})
+	reqSave := httptest.NewRequest(http.MethodPost, "/api/settings", bytes.NewReader(saveBody))
+	reqSave.Header.Set("X-MiHub-Save-Scope", "preferences")
+	recSave := httptest.NewRecorder()
+	rt.handleSettingsSave(recSave, reqSave)
+	if recSave.Code != http.StatusOK {
+		t.Fatalf("expected 200 saving nodeProbeConfig, got %d: %s", recSave.Code, recSave.Body.String())
+	}
+
+	var saveResp map[string]any
+	if err := json.Unmarshal(recSave.Body.Bytes(), &saveResp); err != nil {
+		t.Fatalf("decode save response: %v", err)
+	}
+	dataMap, _ := saveResp["data"].(map[string]any)
+	npc, _ := dataMap["nodeProbeConfig"].(map[string]any)
+	if npc["preset"] != "speed" || npc["downloadUrl"] != "https://cachefly.cachefly.net/10mb.test" {
+		t.Fatalf("unexpected persisted nodeProbeConfig: %+v", npc)
+	}
+
+	// 2. Reject invalid preset and non-HTTP downloadUrl
+	badBody, _ := json.Marshal(map[string]any{
+		"nodeProbeConfig": map[string]any{
+			"preset": "invalid-tier",
+		},
+	})
+	reqBad := httptest.NewRequest(http.MethodPost, "/api/settings", bytes.NewReader(badBody))
+	recBad := httptest.NewRecorder()
+	rt.handleSettingsSave(recBad, reqBad)
+	if recBad.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid preset, got %d: %s", recBad.Code, recBad.Body.String())
+	}
+
+	badURLBody, _ := json.Marshal(map[string]any{
+		"nodeProbeConfig": map[string]any{
+			"downloadUrl": "ftp://example.com/file.bin",
+		},
+	})
+	reqBadURL := httptest.NewRequest(http.MethodPost, "/api/settings", bytes.NewReader(badURLBody))
+	recBadURL := httptest.NewRecorder()
+	rt.handleSettingsSave(recBadURL, reqBadURL)
+	if recBadURL.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid downloadUrl scheme, got %d: %s", recBadURL.Code, recBadURL.Body.String())
+	}
+
+	// 3. Preserve speedError from agent probe response in probes map
+	targetURL := "vless://uuid@speed-err.example.com:443#SpeedErr"
+	rt.agentProbeTestHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success":   true,
+			"probeCore": "sing-box",
+			"results": []map[string]any{
+				{
+					"id":         targetURL,
+					"url":        targetURL,
+					"ok":         true,
+					"latencyMs":  289,
+					"probeMode":  "core",
+					"coreEngine": "sing-box",
+					"speedMbps":  0,
+					"speedError": "HTTP 403",
+				},
+			},
+		})
+	})
+
+	probeBody, _ := json.Marshal(map[string]any{
+		"targets": []map[string]any{{"id": targetURL, "url": targetURL}},
+		"mode":    "speed",
+		"persist": false,
+	})
+	reqProbe := httptest.NewRequest(http.MethodPost, "/api/agent/probe", bytes.NewReader(probeBody))
+	cloned := reqProbe.Clone(reqProbe.Context())
+	cloned.URL.Path = "/api/v1/probe"
+	recProbe := httptest.NewRecorder()
+	rt.handleAgentProbeControlPlane(recProbe, reqProbe, cloned)
+	if recProbe.Code != http.StatusOK {
+		t.Fatalf("expected 200 from probe control plane, got %d: %s", recProbe.Code, recProbe.Body.String())
+	}
+
+	var probeResp map[string]any
+	if err := json.Unmarshal(recProbe.Body.Bytes(), &probeResp); err != nil {
+		t.Fatalf("decode probe response: %v", err)
+	}
+	probes, _ := probeResp["probes"].(map[string]any)
+	entry, _ := probes[targetURL].(map[string]any)
+	if entry["speedError"] != "HTTP 403" {
+		t.Fatalf("expected speedError='HTTP 403' in probes response, got %+v", entry)
 	}
 }

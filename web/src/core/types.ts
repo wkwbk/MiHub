@@ -306,6 +306,16 @@ export interface ResourceItem {
   [key: string]: unknown;
 }
 
+export type NodeProbePreset = 'inspect' | 'tcping' | 'standard' | 'speed';
+
+export interface NodeProbeConfig {
+  preset: NodeProbePreset;
+  testUrl: string;
+  downloadUrl: string;
+  speedConcurrency: number;
+  speedTimeoutSec: number;
+}
+
 export interface NodeProbeRuntime {
   status: 'ok' | 'timeout' | 'error' | 'unsupported';
   latency: number;
@@ -313,6 +323,7 @@ export interface NodeProbeRuntime {
   probeMode?: 'core' | 'tcp-fallback' | 'unsupported';
   coreEngine?: string;
   speedMbps?: number;
+  speedError?: string;
   message?: string;
   testedAt?: string;
 }
@@ -885,6 +896,7 @@ export interface SettingsConfig {
   dnsMode?: 'clean' | 'polluted';
   customPage?: CustomPageConfig;
   portalCustomPage?: PortalCustomPageConfig;
+  nodeProbeConfig?: NodeProbeConfig;
   heroTitle1?: string;
   heroTitle2?: string;
   heroDescription?: string;

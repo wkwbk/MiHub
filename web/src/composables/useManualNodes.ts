@@ -106,7 +106,6 @@ export function useManualNodes() {
   const {
     probePreset,
     setProbePreset,
-    refreshEntryDns,
     pingMode,
     setPingMode,
     agentProbeMode,
@@ -493,6 +492,7 @@ export function useManualNodes() {
         ...(p.probeMode ? { probeMode: p.probeMode } : {}),
         ...(p.coreEngine ? { coreEngine: p.coreEngine } : {}),
         ...(typeof p.speedMbps === 'number' && p.speedMbps > 0 ? { speedMbps: p.speedMbps } : {}),
+        ...(p.speedError ? { speedError: p.speedError } : {}),
         ...(p.testedAt ? { testedAt: p.testedAt } : {}),
         ...(node.network?.exitCountryCode ? { country: node.network.exitCountryCode } : {}),
         ...(node.network?.exitIp ? { exitIp: node.network.exitIp } : {}),
@@ -555,7 +555,7 @@ export function useManualNodes() {
     const effectivePingMode: PingMode = useAgent ? 'agent' : 'tcping';
     const effectiveAgentMode: AgentProbeMode =
       effectivePreset === 'speed' ? 'speed' : options?.preset ? 'geo' : agentProbeMode.value;
-    const refreshEntry = Boolean(options?.refreshEntry ?? refreshEntryDns.value);
+    const refreshEntry = Boolean(options?.refreshEntry);
 
     const { host, port } = extractHostAndPort(node.url);
     if (!host || !port) {
@@ -611,7 +611,7 @@ export function useManualNodes() {
         const network = networks?.[nodeId];
         dataStore.patchNodesRuntime({
           [nodeId]: {
-            probe: normalizeTcpingToRuntime(results[nodeId], testedAt),
+            probe: normalizeTcpingToRuntime(results[nodeId], testedAt || new Date().toISOString()),
             ...(network ? { network } : {}),
           },
         });
@@ -635,7 +635,7 @@ export function useManualNodes() {
   ): Promise<void> {
     if (isPingingAll.value) return;
     const effectivePreset: NodeProbePreset = options?.preset ?? probePreset.value;
-    const refreshEntry = Boolean(options?.refreshEntry ?? refreshEntryDns.value);
+    const refreshEntry = Boolean(options?.refreshEntry);
 
     if (effectivePreset === 'inspect') {
       const targetNodes = Array.isArray(targetIds)
@@ -795,7 +795,7 @@ export function useManualNodes() {
           for (const item of chunk) {
             const network = networks?.[item.id];
             runtimePatches[item.id] = {
-              probe: normalizeTcpingToRuntime(results[item.id], testedAt),
+              probe: normalizeTcpingToRuntime(results[item.id], testedAt || new Date().toISOString()),
               ...(network ? { network } : {}),
             };
             pingingNodes.value.delete(item.id);
@@ -884,7 +884,6 @@ export function useManualNodes() {
     isInspectingNodes,
     probePreset,
     setProbePreset,
-    refreshEntryDns,
     pingMode,
     setPingMode,
     agentProbeMode,

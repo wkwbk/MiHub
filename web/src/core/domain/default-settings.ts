@@ -3,6 +3,7 @@ import type {
   CustomVisualRulesConfig,
   ExternalApiToken,
   ExternalBackendConfig,
+  NodeProbeConfig,
   NotificationsConfig,
   OperatorRule,
   RegionOverrideRule,
@@ -31,6 +32,15 @@ export const DEFAULT_ADVANCED_BASE_CONFIG: Readonly<AdvancedBaseConfig> = Object
 export const DEFAULT_SUBCONVERTER_BACKEND = 'subapi.cmliussss.net';
 
 export const DEFAULT_PROBE_URL = 'https://www.gstatic.com/generate_204';
+export const DEFAULT_PROBE_DOWNLOAD_URL = 'https://speed.cloudflare.com/__down?bytes=25000000';
+
+export const DEFAULT_NODE_PROBE_CONFIG: Readonly<NodeProbeConfig> = Object.freeze({
+  preset: 'standard',
+  testUrl: DEFAULT_PROBE_URL,
+  downloadUrl: DEFAULT_PROBE_DOWNLOAD_URL,
+  speedConcurrency: 2,
+  speedTimeoutSec: 10,
+});
 
 export const DEFAULT_SHARED_SETTINGS = {
   fileName: 'MiHub',
@@ -227,6 +237,7 @@ export const DEFAULT_SHARED_SETTINGS = {
     enableForGuestbook: true,
     enableForLogin: false,
   },
+  nodeProbeConfig: { ...DEFAULT_NODE_PROBE_CONFIG },
 };
 
 export function normalizeNotificationsConfig(raw?: Partial<NotificationsConfig> | null): NotificationsConfig {

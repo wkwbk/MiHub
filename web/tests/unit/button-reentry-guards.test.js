@@ -64,11 +64,11 @@ describe('button reentry guards', () => {
     const { pingAllNodes, isPingingAll } = useManualNodes();
 
     expect(isPingingAll.value).toBe(false);
-    const firstRun = pingAllNodes();
+    const firstRun = pingAllNodes(null, { preset: 'tcping' });
     expect(isPingingAll.value).toBe(true);
 
     // Second click while first run is in-flight must be ignored
-    const secondRun = pingAllNodes();
+    const secondRun = pingAllNodes(null, { preset: 'tcping' });
     await secondRun;
 
     expect(mockTcpingNodes).toHaveBeenCalledTimes(1);

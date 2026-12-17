@@ -303,6 +303,9 @@ func (rt *Router) handleAgentProbeControlPlane(w http.ResponseWriter, r *http.Re
 					if spd, okSpd := m["speedMbps"].(float64); okSpd && spd > 0 {
 						probeMap["speedMbps"] = spd
 					}
+					if spdErr := trimmedStr(m, "speedError"); spdErr != "" {
+						probeMap["speedError"] = spdErr
+					}
 					if nodeMap != nil {
 						applyProbeUptimeCounters(nodeMap, probeMap, itemOK)
 					}

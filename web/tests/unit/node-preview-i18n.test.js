@@ -339,6 +339,8 @@ describe('NodePreviewModal English translations', () => {
     expect(body.text()).toContain('已启用 1/2');
     expect(body.text()).toContain('全部启用');
     expect(toastMock).toHaveBeenCalledWith('测速完成，已自动停用 1 个失败节点', 'info');
+    expect(body.find('[data-testid="preview-probe-settings-btn"]').exists()).toBe(false);
+
     patchSubSpy.mockRestore();
   });
 
@@ -460,5 +462,29 @@ describe('NodePreviewModal English translations', () => {
     expect(probedWrapper.find('[data-testid="node-client-compatibility"]').exists()).toBe(true);
     expect(probedWrapper.find('[role="switch"]').exists()).toBe(true);
     probedWrapper.unmount();
+
+    const speedErrorWrapper = mount(NodeCard, {
+      props: {
+        nodes: [previewNode],
+        parseNodeInfo: (n) => n,
+        nodePingMap: {
+          [previewNode.url]: {
+            status: 'ok',
+            latency: 289,
+            mode: 'agent',
+            coreEngine: 'sing-box',
+            probeMode: 'core',
+            speedError: 'HTTP 403',
+          },
+        },
+      },
+      global: {
+        plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    expect(speedErrorWrapper.get('[data-testid="preview-node-ping-pill"]').attributes('title')).toContain(
+      '测速失败: HTTP 403',
+    );
+    speedErrorWrapper.unmount();
   });
 });

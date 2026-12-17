@@ -7,6 +7,8 @@ import {
 } from '@/composables/manual-nodes/filters.js';
 import { useManualNodes } from '@/composables/useManualNodes.js';
 import { useDataStore } from '@/stores/useDataStore.js';
+import { useSettingsStore } from '@/stores/useSettingsStore.js';
+import { DEFAULT_NODE_PROBE_CONFIG } from '@/core/domain/default-settings.js';
 import { getCountrySearchAliases } from '@/constants/manual-node-country-aliases.js';
 import { extractHostAndPort } from '@/lib/utils.js';
 
@@ -250,7 +252,10 @@ describe('manual node dynamic attribute filtering', () => {
   });
 
   it('falls back from agent mode to tcping and blocks switching to agent when no probe cores are installed', async () => {
-    localStorage.setItem('mihub_manual_nodes_ping_mode', 'agent');
+    const settingsStore = useSettingsStore();
+    settingsStore.updateConfig({
+      nodeProbeConfig: { ...DEFAULT_NODE_PROBE_CONFIG, preset: 'standard' },
+    });
     const dataStore = useDataStore();
     dataStore.overwriteSubscriptions(nodes);
 
@@ -426,12 +431,24 @@ describe('manual node dynamic attribute filtering', () => {
     expect(getCountrySearchAliases('usa')).toContain('美国');
   });
 
-  it('auto-selects standard L3 preset when cores become ready without explicit saved preference and syncs preset switching', async () => {
+  it('defaults to standard L3 preset in settingsStore and preserves explicit preset choice across core refresh', async () => {
     const dataStore = useDataStore();
+    const settingsStore = useSettingsStore();
     dataStore.overwriteSubscriptions(nodes);
 
     const { probePreset, pingMode, agentProbeMode, setProbePreset, refreshProbeCores } = useManualNodes();
+    expect(probePreset.value).toBe('standard');
+    expect(pingMode.value).toBe('agent');
+    expect(agentProbeMode.value).toBe('geo');
+
+    setProbePreset('speed');
+    expect(probePreset.value).toBe('speed');
+    expect(agentProbeMode.value).toBe('speed');
+    expect(settingsStore.config.nodeProbeConfig?.preset).toBe('speed');
+
+    setProbePreset('tcping');
     expect(probePreset.value).toBe('tcping');
+    expect(pingMode.value).toBe('tcping');
 
     mockRequest.mockResolvedValueOnce({
       success: true,
@@ -441,13 +458,7 @@ describe('manual node dynamic attribute filtering', () => {
     });
     const detected = await refreshProbeCores();
     expect(detected).toEqual(['sing-box']);
-    expect(probePreset.value).toBe('standard');
-    expect(pingMode.value).toBe('agent');
-    expect(agentProbeMode.value).toBe('geo');
-
-    setProbePreset('speed');
-    expect(probePreset.value).toBe('speed');
-    expect(agentProbeMode.value).toBe('speed');
+    expect(probePreset.value).toBe('tcping');
 
     setProbePreset('inspect');
     expect(probePreset.value).toBe('inspect');

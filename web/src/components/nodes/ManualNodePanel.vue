@@ -12,7 +12,6 @@ import {
   toRefs,
 } from 'vue';
 import type { ManualNodeItem } from '@/core/types.js';
-import { useToastStore } from '@/stores/useToastStore.js';
 import BulkOperationsBar from '@/components/shared/BulkOperationsBar.vue';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
 import NodeTable from '@/components/nodes/ManualNodePanel/NodeTable.vue';
@@ -27,14 +26,10 @@ import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
 const loadNodeDetailModal = () => import('@/components/modals/NodeDetailModal.vue');
 const loadManualNodeExportModal = () => import('@/components/modals/ManualNodeExportModal.vue');
 const loadManualNodeBatchRenameModal = () => import('@/components/modals/ManualNodeBatchRenameModal.vue');
-const loadManualNodePingModal = () => import('@/components/modals/ManualNodePingModal.vue');
-const loadCoreManagerModal = () => import('@/components/agents/modals/CoreManagerModal.vue');
 
 const NodeDetailModal = defineAsyncComponent(loadNodeDetailModal);
 const ManualNodeExportModal = defineAsyncComponent(loadManualNodeExportModal);
 const ManualNodeBatchRenameModal = defineAsyncComponent(loadManualNodeBatchRenameModal);
-const ManualNodePingModal = defineAsyncComponent(loadManualNodePingModal);
-const CoreManagerModal = defineAsyncComponent(loadCoreManagerModal);
 
 const viewCtx = inject(MANUAL_NODE_PANEL_CTX)!;
 
@@ -103,20 +98,14 @@ const showExportModal = ref(false);
 const exportInitialScope = ref<NodeExportScope>('all');
 const showBatchRenameModal = ref(false);
 const renameInitialScope = ref<NodeExportScope>('all');
-const showPingModal = ref(false);
-const showCoreManagerModal = ref(false);
 const lazyModals = useLazyModals({
   detail: showDetailModal,
-  ping: showPingModal,
-  coreManager: showCoreManagerModal,
 });
-const reopenPingModalAfterCoreManager = ref(false);
 
 let cancelModalPrefetch: () => void = () => {};
 onMounted(() => {
   cancelModalPrefetch = scheduleIdlePrefetch([
     loadNodeDetailModal,
-    loadManualNodePingModal,
     loadManualNodeExportModal,
     loadManualNodeBatchRenameModal,
   ]);
@@ -124,26 +113,6 @@ onMounted(() => {
 onUnmounted(() => {
   cancelModalPrefetch();
 });
-
-const handleOpenCoreManager = () => {
-  reopenPingModalAfterCoreManager.value = true;
-  showPingModal.value = false;
-  showCoreManagerModal.value = true;
-};
-
-const handleCoreManagerVisibility = (open: boolean) => {
-  showCoreManagerModal.value = open;
-  if (!open && reopenPingModalAfterCoreManager.value) {
-    reopenPingModalAfterCoreManager.value = false;
-    viewCtx.refreshProbeCores();
-    showPingModal.value = true;
-  }
-};
-
-const handleCoreManagerFlash = (message: string, isError = false) => {
-  const { showToast } = useToastStore();
-  showToast(message, isError ? 'error' : 'success');
-};
 
 const hasActiveFilters = computed(() =>
   Boolean(
@@ -176,6 +145,18 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
   showBatchRenameModal.value = false;
 };
 
+const runProbe = () => {
+  if (selectedNodeIds.value.size > 0) {
+    viewCtx.pingAll(Array.from(selectedNodeIds.value));
+    return;
+  }
+  if (hasActiveFilters.value) {
+    viewCtx.pingAll(filteredNodes.value.filter((n) => n.enabled !== false).map((n) => n.id));
+    return;
+  }
+  viewCtx.pingAll(null);
+};
+
 const panelCtx = reactive({
   ...toRefs(viewCtx),
   manualNodesCount: computed(() => viewCtx.manualNodes.length),
@@ -193,9 +174,7 @@ const panelCtx = reactive({
   detail: handleDetail,
   openExport: () => openExportModal(),
   openBatchRename: () => openBatchRenameModal(),
-  openPing: () => {
-    showPingModal.value = true;
-  },
+  runProbe,
 }) as unknown as ManualNodePanelContext;
 
 provide(MANUAL_NODE_PANEL_CTX, panelCtx);
@@ -246,39 +225,6 @@ provide(MANUAL_NODE_PANEL_CTX, panelCtx);
       :node-inspect-map="viewCtx.nodeInspectMap"
       :selected-node-ids="selectedNodeIds"
       @confirm="handleBatchRenameConfirm"
-    />
-
-    <ManualNodePingModal
-      v-if="lazyModals.ping"
-      v-model:show="showPingModal"
-      :agent-probe-mode="viewCtx.agentProbeMode"
-      :agent-probe-settings="viewCtx.agentProbeSettings"
-      :available-probe-cores="viewCtx.availableProbeCores"
-      :filtered-nodes="filteredNodes"
-      :has-active-filters="hasActiveFilters"
-      :is-inspecting-nodes="viewCtx.isInspectingNodes"
-      :is-pinging-all="viewCtx.isPingingAll"
-      :manual-nodes="viewCtx.manualNodes"
-      :ping-mode="viewCtx.pingMode"
-      :probe-preset="viewCtx.probePreset"
-      :refresh-entry-dns="viewCtx.refreshEntryDns"
-      :selected-node-ids="selectedNodeIds"
-      @confirm="({ targetIds, preset, refreshEntry }) => viewCtx.pingAll(targetIds, { preset, refreshEntry })"
-      @update:ping-mode="viewCtx.updatePingMode"
-      @update:probe-preset="viewCtx.updateProbePreset"
-      @update:refresh-entry-dns="viewCtx.updateRefreshEntryDns"
-      @update:agent-probe-mode="viewCtx.updateAgentProbeMode"
-      @update:agent-probe-settings="viewCtx.updateAgentProbeSettings"
-      @refresh-probe-cores="viewCtx.refreshProbeCores"
-      @open-core-manager="handleOpenCoreManager"
-    />
-
-    <CoreManagerModal
-      v-if="lazyModals.coreManager"
-      :show="showCoreManagerModal"
-      @changed="viewCtx.refreshProbeCores"
-      @flash="handleCoreManagerFlash"
-      @update:show="handleCoreManagerVisibility"
     />
   </div>
 </template>

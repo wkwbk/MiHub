@@ -1127,5 +1127,6 @@ type ProbeResult struct {
 	ASN        string  `json:"asn,omitempty"`
 	Org        string  `json:"org,omitempty"`
 	SpeedMbps  float64 `json:"speedMbps,omitempty"`
+	SpeedError string  `json:"speedError,omitempty"`
 	Error      string  `json:"error,omitempty"`
 }

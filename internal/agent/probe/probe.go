@@ -723,17 +723,27 @@ func probeViaLocalProxy(
 			Transport: transport,
 		}
 		dlReq, err := http.NewRequestWithContext(dlCtx, http.MethodGet, cfg.downloadURL, nil)
-		if err == nil {
+		if err != nil {
+			res.SpeedError = err.Error()
+		} else {
 			dlResp, err := speedClient.Do(dlReq)
-			if err == nil {
+			if err != nil {
+				res.SpeedError = err.Error()
+			} else {
 				if dlResp.StatusCode >= 200 && dlResp.StatusCode < 400 {
 					dlStart := time.Now()
-					n, _ := io.Copy(io.Discard, io.LimitReader(dlResp.Body, maxDownloadBytes))
+					n, copyErr := io.Copy(io.Discard, io.LimitReader(dlResp.Body, maxDownloadBytes))
 					elapsed := time.Since(dlStart).Seconds()
-					if elapsed > 0 && n > 0 {
+					if n > 0 && elapsed > 0 {
 						mbps := (float64(n) * 8.0) / (elapsed * 1_000_000.0)
 						res.SpeedMbps = float64(int(mbps*100)) / 100
+					} else if copyErr != nil {
+						res.SpeedError = copyErr.Error()
+					} else {
+						res.SpeedError = "empty response"
 					}
+				} else {
+					res.SpeedError = fmt.Sprintf("HTTP %d", dlResp.StatusCode)
 				}
 				_ = dlResp.Body.Close()
 			}
