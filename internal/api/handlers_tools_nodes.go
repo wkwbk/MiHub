@@ -947,6 +947,7 @@ func (rt *Router) handleNodesTcping(w http.ResponseWriter, r *http.Request) {
 	}
 
 	tasks := make([]tcpingTarget, 0, len(rawTargets))
+	taskURLs := make(map[string]string, len(rawTargets))
 	for _, el := range rawTargets {
 		m, ok := el.(map[string]any)
 		if !ok {
@@ -954,12 +955,13 @@ func (rt *Router) handleNodesTcping(w http.ResponseWriter, r *http.Request) {
 		}
 		id := trimmedStr(m, "id")
 		host := trimmedStr(m, "host")
+		rawURL := trimmedStr(m, "url")
 		var port int
 		if p, ok := repo.ToInt64(m["port"]); ok {
 			port = int(p)
 		}
-		if (host == "" || port <= 0) && trimmedStr(m, "url") != "" {
-			if ir := core.ParseURLToNodeIRRaw(trimmedStr(m, "url")); ir != nil {
+		if (host == "" || port <= 0) && rawURL != "" {
+			if ir := core.ParseURLToNodeIRRaw(rawURL); ir != nil {
 				if host == "" {
 					host = ir.Server
 				}
@@ -971,6 +973,9 @@ func (rt *Router) handleNodesTcping(w http.ResponseWriter, r *http.Request) {
 		if id == "" {
 			continue
 		}
+		if rawURL != "" && taskURLs[id] == "" {
+			taskURLs[id] = rawURL
+		}
 		tasks = append(tasks, tcpingTarget{ID: id, Host: strings.Trim(host, "[]"), Port: port})
 	}
 
@@ -979,7 +984,7 @@ func (rt *Router) handleNodesTcping(w http.ResponseWriter, r *http.Request) {
 
 	var existingNodes map[string]map[string]any
 	var entryInputs []inspectNodeInput
-	if (includeEntry || refreshEntry) && rt.probe != nil && rt.data != nil && len(tasks) > 0 {
+	if (includeEntry || refreshEntry) && rt.probe != nil && len(tasks) > 0 {
 		taskIDs := make([]string, 0, len(tasks))
 		seenIDs := make(map[string]struct{}, len(tasks))
 		for _, task := range tasks {
@@ -993,21 +998,27 @@ func (rt *Router) handleNodesTcping(w http.ResponseWriter, r *http.Request) {
 			taskIDs = append(taskIDs, task.ID)
 		}
 		if len(taskIDs) > 0 {
-			existingNodes, _ = rt.data.GetNodesByIDs(r.Context(), taskIDs)
+			if rt.data != nil {
+				existingNodes, _ = rt.data.GetNodesByIDs(r.Context(), taskIDs)
+			}
 			for _, id := range taskIDs {
-				nodeMap := existingNodes[id]
-				if nodeMap == nil {
+				if nodeMap := existingNodes[id]; nodeMap != nil {
+					prevNet, _ := nodeMap["network"].(map[string]any)
+					if !refreshEntry && mapStr(prevNet, "ip") != "" {
+						continue
+					}
+					rawURL := trimmedStr(nodeMap, "url")
+					if rawURL == "" {
+						rawURL = taskURLs[id]
+					}
+					if rawURL != "" {
+						entryInputs = append(entryInputs, inspectNodeInput{ID: id, URL: rawURL})
+					}
 					continue
 				}
-				prevNet, _ := nodeMap["network"].(map[string]any)
-				if !refreshEntry && mapStr(prevNet, "ip") != "" {
-					continue
+				if rawURL := taskURLs[id]; rawURL != "" {
+					entryInputs = append(entryInputs, inspectNodeInput{ID: id, URL: rawURL})
 				}
-				rawURL := trimmedStr(nodeMap, "url")
-				if rawURL == "" {
-					continue
-				}
-				entryInputs = append(entryInputs, inspectNodeInput{ID: id, URL: rawURL})
 			}
 		}
 	}

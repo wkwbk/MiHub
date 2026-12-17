@@ -18,6 +18,7 @@ export interface TcpingTarget {
   id: string;
   host: string;
   port: number | string;
+  url?: string;
 }
 
 export interface TcpingEntry {

@@ -3,8 +3,15 @@ import { computed } from 'vue';
 import type { NodeIR } from '@/core/types.js';
 import { Check, Gauge, Info, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import {
+  getEffectiveCountryInfo,
+  type NodeInspectInfo,
+} from '@/composables/manual-nodes/filters.js';
+import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-display.js';
+import { formatSpeedMBs } from '@/utils/ping.js';
 import { useVirtualList } from '@/composables/useVirtualList.js';
 import { bindElementRef } from '@/utils/template-ref.js';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { Switch } from '@/components/ui/switch/index.js';
 
 interface PreviewNodeItem {
@@ -32,6 +39,12 @@ interface PingState {
   status: string;
   latency?: number;
   mode?: string;
+  message?: string;
+  speedMbps?: number;
+  probeMode?: string;
+  coreEngine?: string;
+  country?: string;
+  exitIp?: string;
 }
 
 const { t } = useI18n();
@@ -46,6 +59,7 @@ const props = withDefaults(
     allowPing?: boolean;
     nodeEnabledMap?: Record<string, boolean>;
     nodePingMap?: Record<string, PingState>;
+    nodeInspectMap?: Record<string, NodeInspectInfo>;
   }>(),
   {
     nodes: () => [],
@@ -55,6 +69,7 @@ const props = withDefaults(
     allowPing: false,
     nodeEnabledMap: () => ({}),
     nodePingMap: () => ({}),
+    nodeInspectMap: () => ({}),
   },
 );
 
@@ -65,15 +80,66 @@ const emit = defineEmits<{
   ping: [node: PreviewNodeItem];
 }>();
 
+function resolveRoutePresentation(inspect: NodeInspectInfo | null) {
+  if (!inspect) return { effCountry: null, countryLabel: '', routeBadge: null, routeTitle: '' };
+  const effCountry = getEffectiveCountryInfo(inspect);
+  const countryLabel = effCountry
+    ? formatInspectCountryDisplay(effCountry).name || effCountry.countryCode
+    : '';
+  let routeBadge: { label: string; className: string } | null = null;
+  if (inspect.isRelay || inspect.networkType === 'relay') {
+    routeBadge = { label: t('manualNodes.badgeRelay'), className: 'border-amber-500/40 bg-amber-500/10 text-amber-500' };
+  } else if (inspect.networkType === 'cdn') {
+    routeBadge = {
+      label: inspect.cdnProvider === 'Cloudflare' ? 'CF CDN' : t('manualNodes.badgeCdn'),
+      className: 'border-sky-500/40 bg-sky-500/10 text-status-info',
+    };
+  } else if (inspect.networkType === 'direct') {
+    routeBadge = {
+      label: t('manualNodes.badgeDirect'),
+      className: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-500',
+    };
+  }
+  const routeTitle = [
+    inspect.ip ? `${t('manualNodes.entryLabel')}: ${inspect.ip}${inspect.countryCode ? ` (${inspect.countryCode})` : ''}` : '',
+    inspect.exitIp ? `${t('manualNodes.exitLabel')}: ${inspect.exitIp}${inspect.exitCountryCode ? ` (${inspect.exitCountryCode})` : ''}` : '',
+  ]
+    .filter(Boolean)
+    .join(' → ');
+  return { effCountry, countryLabel, routeBadge, routeTitle };
+}
+
 const rows = computed(() =>
-  (props.nodes || []).map((node, index) => ({
-    node,
-    index,
-    info: props.parseNodeInfo(node),
-    ping: props.nodePingMap[node.url] || null,
-    enabled: props.nodeEnabledMap[node.url] ?? node.enabled !== false,
-  })),
+  (props.nodes || []).map((node, index) => {
+    const inspect = props.nodeInspectMap[node.url] || null;
+    const route = resolveRoutePresentation(inspect);
+    return {
+      node,
+      index,
+      info: props.parseNodeInfo(node),
+      ping: props.nodePingMap[node.url] || null,
+      inspect,
+      ...route,
+      enabled: props.nodeEnabledMap[node.url] ?? node.enabled !== false,
+    };
+  }),
 );
+
+const formatPingTitle = (ping: PingState | null) => {
+  if (!ping) return t('nodePreview.testSingleNode');
+  if (ping.status === 'ok') {
+    return [
+      ping.mode === 'agent' ? t('manualNodes.probePresetStandardShort') : t('manualNodes.pingModeTcping'),
+      `${ping.latency}ms`,
+      ping.speedMbps && ping.speedMbps > 0 ? formatSpeedMBs(ping.speedMbps) : '',
+      ping.country || '',
+      ping.exitIp || '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  return ping.message || t('nodePreview.testSingleNode');
+};
 
 const { containerRef, isVirtualized, visibleItems, topSpacerHeight, bottomSpacerHeight, handleScroll } = useVirtualList(
   {
@@ -232,12 +298,29 @@ const getProtocolDot = (protocol?: string) => {
                 </div>
 
                 <!-- 地区 (桌面端) -->
-                <div class="col-span-2 hidden sm:flex justify-center">
+                <div class="col-span-2 hidden sm:flex items-center justify-center gap-1 min-w-0">
                   <span
+                    v-if="row.effCountry"
+                    :title="row.routeTitle || row.countryLabel"
+                    class="inline-flex h-5 max-w-full items-center gap-1 rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted"
+                  >
+                    <CountryFlag :code="row.effCountry.countryCode" decorative size="xs" />
+                    <span class="truncate">{{ row.countryLabel }}</span>
+                  </span>
+                  <span
+                    v-else
                     :title="row.info.region"
                     class="inline-flex h-5 max-w-full items-center rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted"
                   >
                     <span class="truncate">{{ row.info.region }}</span>
+                  </span>
+                  <span
+                    v-if="row.routeBadge"
+                    :class="row.routeBadge.className"
+                    :title="row.routeTitle || row.routeBadge.label"
+                    class="inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 text-[11px] font-medium leading-none"
+                  >
+                    {{ row.routeBadge.label }}
                   </span>
                 </div>
 
@@ -250,14 +333,21 @@ const getProtocolDot = (protocol?: string) => {
                     v-if="!selectionMode && allowPing"
                     :aria-label="t('nodePreview.testSingleNode')"
                     :class="[formatPingClass(row.ping), row.ping && row.ping.status !== 'loading' ? 'px-2' : 'w-7']"
-                    :title="t('nodePreview.testSingleNode')"
+                    :title="formatPingTitle(row.ping)"
                     class="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border font-mono text-xs leading-none transition-colors"
                     type="button"
                     @click.stop="emit('ping', row.node)"
                   >
                     <Loader2 v-if="row.ping?.status === 'loading'" class="h-3.5 w-3.5 animate-spin" />
-                    <span v-else-if="row.ping?.status === 'ok'">{{ row.ping.latency }}ms</span>
-                    <span v-else-if="row.ping?.status === 'unsupported'">UDP</span>
+                    <template v-else-if="row.ping?.status === 'ok'">
+                      <span>{{ row.ping.latency }}ms</span>
+                      <span v-if="row.ping.speedMbps && row.ping.speedMbps > 0" class="ml-1 text-sky-500">
+                        {{ formatSpeedMBs(row.ping.speedMbps, true) }}
+                      </span>
+                    </template>
+                    <span v-else-if="row.ping?.status === 'unsupported'">{{
+                      row.ping.mode === 'agent' ? t('manualNodes.pingUnsupportedCoreShort') : 'UDP'
+                    }}</span>
                     <span v-else-if="row.ping?.status === 'timeout'">{{ t('nodePreview.pingTimeout') }}</span>
                     <span v-else-if="row.ping?.status === 'error'">{{ t('nodePreview.pingFailed') }}</span>
                     <Gauge v-else class="h-3.5 w-3.5" />

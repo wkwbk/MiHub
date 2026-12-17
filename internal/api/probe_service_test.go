@@ -373,3 +373,120 @@ func TestHandleNodesTcpingWithIncludeEntry(t *testing.T) {
 		t.Fatalf("expected both probe and network persisted for n-tcp, got probe=%+v net=%+v", storedProbe, storedNet)
 	}
 }
+
+func TestEphemeralProbeTargetsReturnNetworksWithoutDBWrite(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen: %v", err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+	tcpPort := ln.Addr().(*net.TCPAddr).Port
+
+	dohSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"Answer": []map[string]any{{"type": 1, "data": "223.5.5.5"}},
+		})
+	}))
+	defer dohSrv.Close()
+
+	ipAPISrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode([]map[string]any{
+			{"status": "success", "query": "223.5.5.5", "countryCode": "CN", "country": "China", "as": "AS37963 Alibaba", "org": "Alibaba", "isp": "Alibaba"},
+		})
+	}))
+	defer ipAPISrv.Close()
+
+	rt, dataRepo := newTestProbeRouter(t, dohSrv.URL, ipAPISrv.URL)
+	ephemeralURL := "hysteria2://secret@ephemeral.example.com:443#PreviewNode"
+
+	// 1. POST /api/agent/probe for ephemeral target with persist=false, includeEntry=true
+	rt.agentProbeTestHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success":   true,
+			"probeCore": "sing-box",
+			"results": []map[string]any{
+				{
+					"id":         ephemeralURL,
+					"ok":         true,
+					"latencyMs":  95,
+					"probeMode":  "core",
+					"coreEngine": "sing-box",
+					"exitIp":     "149.18.1.2",
+					"country":    "SG",
+					"asn":        "AS45102",
+					"org":        "Alibaba SG",
+				},
+			},
+		})
+	})
+
+	agentBody, _ := json.Marshal(map[string]any{
+		"targets":      []map[string]any{{"id": ephemeralURL, "name": "PreviewNode", "url": ephemeralURL}},
+		"mode":         "geo",
+		"includeEntry": true,
+		"persist":      false,
+	})
+	reqAgent := httptest.NewRequest(http.MethodPost, "/api/agent/probe", bytes.NewReader(agentBody))
+	clonedAgent := reqAgent.Clone(reqAgent.Context())
+	clonedAgent.URL.Path = "/api/v1/probe"
+	recAgent := httptest.NewRecorder()
+	rt.handleAgentProbeControlPlane(recAgent, reqAgent, clonedAgent)
+	if recAgent.Code != http.StatusOK {
+		t.Fatalf("expected 200 from ephemeral agent probe, got %d: %s", recAgent.Code, recAgent.Body.String())
+	}
+
+	var agentResp map[string]any
+	if err := json.Unmarshal(recAgent.Body.Bytes(), &agentResp); err != nil {
+		t.Fatalf("decode agent response: %v", err)
+	}
+	probesMap, _ := agentResp["probes"].(map[string]any)
+	probeEntry, _ := probesMap[ephemeralURL].(map[string]any)
+	if probeEntry["status"] != "ok" || probeEntry["latency"].(float64) != 95 {
+		t.Fatalf("expected ephemeral probe entry, got %+v", probeEntry)
+	}
+	netMap, _ := agentResp["networks"].(map[string]any)
+	netEntry, _ := netMap[ephemeralURL].(map[string]any)
+	if netEntry["ip"] != "223.5.5.5" || netEntry["exitIp"] != "149.18.1.2" || netEntry["isRelay"] != true {
+		t.Fatalf("expected merged ephemeral entry+exit relay classification, got %+v", netEntry)
+	}
+
+	// 2. POST /api/nodes/tcping for ephemeral target with includeEntry=true, persist=false
+	tcpID := "preview-tcp-1"
+	tcpBody, _ := json.Marshal(map[string]any{
+		"targets":      []map[string]any{{"id": tcpID, "host": "127.0.0.1", "port": tcpPort, "url": ephemeralURL}},
+		"timeoutMs":    2000,
+		"persist":      false,
+		"includeEntry": true,
+	})
+	reqTCP := httptest.NewRequest(http.MethodPost, "/api/nodes/tcping", bytes.NewReader(tcpBody))
+	recTCP := httptest.NewRecorder()
+	rt.handleNodesTcping(recTCP, reqTCP)
+	if recTCP.Code != http.StatusOK {
+		t.Fatalf("expected 200 from ephemeral tcping, got %d: %s", recTCP.Code, recTCP.Body.String())
+	}
+
+	var tcpResp map[string]any
+	if err := json.Unmarshal(recTCP.Body.Bytes(), &tcpResp); err != nil {
+		t.Fatalf("decode tcping response: %v", err)
+	}
+	if tcpResp["persistedCount"].(float64) != 0 {
+		t.Fatalf("expected persistedCount=0 for persist=false, got %v", tcpResp["persistedCount"])
+	}
+	tcpNets, _ := tcpResp["networks"].(map[string]any)
+	tcpNet, _ := tcpNets[tcpID].(map[string]any)
+	if tcpNet["ip"] != "223.5.5.5" || tcpNet["isRelay"] != true {
+		t.Fatalf("expected ephemeral entry network in tcping response, got %+v", tcpNet)
+	}
+	if stored, _ := dataRepo.GetNodesByIDs(context.Background(), []string{ephemeralURL, tcpID}); len(stored) != 0 {
+		t.Fatalf("expected no DB rows created for ephemeral targets, got %+v", stored)
+	}
+}

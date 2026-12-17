@@ -1,13 +1,21 @@
 <script lang="ts" setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { NodeIR, SubscriptionItem } from '@/core/types.js';
-import { Gauge, Loader2, X } from '@lucide/vue';
+import { Gauge, Loader2, Square, X } from '@lucide/vue';
 import { checkAdminSession, fetchNodePreview, isUnauthorizedApiError } from '@/lib/api.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useManualNodes } from '@/composables/useManualNodes.js';
+import {
+  executeAgentProbeChunk,
+  executeInspectBatch,
+  isAbortError,
+  type NodeProbePreset,
+  useProbePreferences,
+} from '@/composables/useNodeProbe.js';
+import type { NodeInspectInfo } from '@/composables/manual-nodes/filters.js';
 import { useI18n } from '@/i18n/index.js';
 import { isNetworkErrorMessage } from '@/utils/network-error.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
@@ -16,6 +24,7 @@ import { tcpingNodes } from '@/utils/ping.js';
 import { getDisabledNodeSet, normalizeDisabledNodes } from '@/core/domain/disabled-nodes.js';
 import { parseNodeInfo as parseCoreNodeInfo } from '@/core/node/geo-utils.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import NodeFilters from '@/components/modals/NodePreview/components/NodeFilters.vue';
 import NodeList from '@/components/modals/NodePreview/components/NodeList.vue';
@@ -57,6 +66,11 @@ interface PingState {
   latency?: number;
   mode?: string;
   message?: string;
+  speedMbps?: number;
+  probeMode?: string;
+  coreEngine?: string;
+  country?: string;
+  exitIp?: string;
 }
 
 const isDev = import.meta.env.DEV;
@@ -152,6 +166,8 @@ const clearSelection = () => {
 const { showToast } = useToastStore();
 const dataStore = useDataStore();
 const { addNodesFromBulk } = useManualNodes();
+const { probePreset, setProbePreset, agentProbeSettings, availableProbeCores, ensureProbeCoresLoaded } =
+  useProbePreferences();
 
 // 单订阅节点开关 & 延迟测速状态
 const isPublicPreview = computed(() => props.apiEndpoint === API_ENDPOINTS.PUBLIC_PREVIEW);
@@ -159,10 +175,14 @@ const canManageSubscriptionNodes = computed(
   () => Boolean(props.subscriptionId) && !props.profileId && !isPublicPreview.value,
 );
 const allowPing = computed(() => !isPublicPreview.value);
+const isAgentUnavailable = computed(() => availableProbeCores.value !== null && availableProbeCores.value.length === 0);
 const nodeEnabledMap = ref<Record<string, boolean>>({});
 const nodePingMap = ref<Record<string, PingState>>({});
+const nodeInspectMap = ref<Record<string, NodeInspectInfo>>({});
 const isTestingLatency = ref(false);
+const probeProgress = ref({ done: 0, total: 0 });
 const autoDisableFailed = ref(false);
+let probeController: AbortController | null = null;
 let saveDisabledTimer: ReturnType<typeof setTimeout> | null = null;
 let hasPendingDisabledSave = false;
 let pendingDisabledSubId: string | null = null;
@@ -182,9 +202,8 @@ const enabledCount = computed(() => Math.max(0, allNodes.value.length - disabled
 const failedFilteredUrls = computed(() =>
   filteredNodes.value
     .filter((node) => {
-      if (isUdpOnlyProtocol(node.url)) return false;
       const ping = nodePingMap.value[node.url];
-      return ping && (ping.status === 'timeout' || ping.status === 'error');
+      return ping && ping.status !== 'unsupported' && (ping.status === 'timeout' || ping.status === 'error');
     })
     .map((node) => node.url),
 );
@@ -281,8 +300,117 @@ const enableAllNodes = () => {
   showToast(t('nodePreview.enabledAllNodes'), 'success');
 };
 
+const stopTesting = () => {
+  probeController?.abort();
+};
+
+const clearLoadingPingStates = (urls: string[]) => {
+  const next = { ...nodePingMap.value };
+  let changed = false;
+  for (const url of urls) {
+    if (next[url]?.status === 'loading') {
+      delete next[url];
+      changed = true;
+    }
+  }
+  if (changed) {
+    nodePingMap.value = next;
+  }
+};
+
+const toPingState = (
+  probe: {
+    status: string;
+    latency: number;
+    mode: string;
+    message?: string;
+    speedMbps?: number;
+    probeMode?: string;
+    coreEngine?: string;
+  },
+  network?: NodeInspectInfo,
+): PingState => ({
+  status: probe.status,
+  latency: probe.latency,
+  mode: probe.mode,
+  ...(probe.message ? { message: probe.message } : {}),
+  ...(typeof probe.speedMbps === 'number' && probe.speedMbps > 0 ? { speedMbps: probe.speedMbps } : {}),
+  ...(probe.probeMode ? { probeMode: probe.probeMode } : {}),
+  ...(probe.coreEngine ? { coreEngine: probe.coreEngine } : {}),
+  ...(network?.exitCountryCode ? { country: network.exitCountryCode } : {}),
+  ...(network?.exitIp ? { exitIp: network.exitIp } : {}),
+});
+
 const testSingleNode = async (node: PreviewNodeItem) => {
   if (!node?.url || !allowPing.value) return;
+  const preset = probePreset.value;
+
+  if (preset === 'inspect') {
+    try {
+      const { networks } = await executeInspectBatch([{ id: node.url, url: node.url }], {
+        forceRefresh: true,
+        persist: false,
+      });
+      if (networks[node.url]) {
+        nodeInspectMap.value = {
+          ...nodeInspectMap.value,
+          [node.url]: networks[node.url] as NodeInspectInfo,
+        };
+      }
+    } catch (err: unknown) {
+      showToast(extractErrorMessage(err, t('manualNodes.inspectFailed')), 'error');
+    }
+    return;
+  }
+
+  if (preset === 'standard' || preset === 'speed') {
+    if (isAgentUnavailable.value) {
+      showToast(t('manualNodes.pingAgentCoreMissing'), 'warning');
+      return;
+    }
+    nodePingMap.value = {
+      ...nodePingMap.value,
+      [node.url]: { status: 'loading', latency: 0, mode: 'agent' },
+    };
+    let result: PingState;
+    try {
+      const { probes, networks } = await executeAgentProbeChunk(
+        [{ id: node.url, name: String(node.name || ''), url: node.url }],
+        {
+          mode: preset === 'speed' ? 'speed' : 'geo',
+          settings: agentProbeSettings.value,
+          includeEntry: true,
+          persist: false,
+        },
+      );
+      const net = networks[node.url] as NodeInspectInfo | undefined;
+      if (net) {
+        nodeInspectMap.value = { ...nodeInspectMap.value, [node.url]: net };
+      }
+      const probe = probes[node.url];
+      result = probe ? toPingState(probe, net) : { status: 'error', latency: -1, mode: 'agent' };
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, t('manualNodes.pingAgentFailed'));
+      showToast(msg, 'warning');
+      result = { status: 'error', latency: -1, mode: 'agent', message: msg };
+    }
+
+    nodePingMap.value = {
+      ...nodePingMap.value,
+      [node.url]: result,
+    };
+
+    if (
+      autoDisableFailed.value &&
+      canManageSubscriptionNodes.value &&
+      (result.status === 'timeout' || result.status === 'error')
+    ) {
+      setBatchNodesEnabled([node.url], false);
+    }
+    return;
+  }
+
+  // L2: TCPing (+ concurrent entry IP backfill)
   if (isUdpOnlyProtocol(node.url)) {
     nodePingMap.value = {
       ...nodePingMap.value,
@@ -308,7 +436,18 @@ const testSingleNode = async (node: PreviewNodeItem) => {
 
   let result: PingState;
   try {
-    const { results } = await tcpingNodes([{ id: node.url, host, port }], 3000, false);
+    const { results, networks } = await tcpingNodes(
+      [{ id: node.url, host, port, url: node.url }],
+      3000,
+      false,
+      { includeEntry: true },
+    );
+    if (networks?.[node.url]) {
+      nodeInspectMap.value = {
+        ...nodeInspectMap.value,
+        [node.url]: networks[node.url] as NodeInspectInfo,
+      };
+    }
     const entry = results[node.url];
     result = entry ? { ...entry, status: entry.status || 'error' } : { status: 'error', latency: -1, mode: 'tcping' };
   } catch {
@@ -332,10 +471,137 @@ const testSingleNode = async (node: PreviewNodeItem) => {
 
 const testFilteredNodes = async () => {
   if (isTestingLatency.value || !allowPing.value || filteredNodes.value.length === 0) return;
+  const preset = probePreset.value;
+  if ((preset === 'standard' || preset === 'speed') && isAgentUnavailable.value) {
+    showToast(t('manualNodes.pingAgentCoreMissing'), 'warning');
+    return;
+  }
+
   isTestingLatency.value = true;
+  probeController?.abort();
+  const controller = new AbortController();
+  probeController = controller;
+  const candidates = filteredNodes.value.filter((n) => Boolean(n?.url));
+  probeProgress.value = { done: 0, total: candidates.length };
 
   try {
-    const candidates = [...filteredNodes.value];
+    if (preset === 'inspect') {
+      const targets = candidates.map((n) => ({ id: n.url, url: n.url }));
+      const { resolvedCount } = await executeInspectBatch(targets, {
+        forceRefresh: true,
+        persist: false,
+        signal: controller.signal,
+        chunkSize: 50,
+        onChunk: (chunkNetworks, chunkCount) => {
+          nodeInspectMap.value = {
+            ...nodeInspectMap.value,
+            ...(chunkNetworks as Record<string, NodeInspectInfo>),
+          };
+          probeProgress.value = {
+            done: Math.min(targets.length, probeProgress.value.done + chunkCount),
+            total: targets.length,
+          };
+        },
+      });
+      if (!controller.signal.aborted) {
+        if (resolvedCount === 0) {
+          showToast(t('manualNodes.inspectFailed'), 'error');
+        } else if (resolvedCount < targets.length) {
+          showToast(
+            t('manualNodes.inspectPartial', { resolved: resolvedCount, total: targets.length }),
+            'warning',
+          );
+        } else {
+          showToast(t('manualNodes.inspectCompleted', { count: resolvedCount }), 'success');
+        }
+      }
+      return;
+    }
+
+    if (preset === 'standard' || preset === 'speed') {
+      const loadingUpdates: Record<string, PingState> = {};
+      candidates.forEach((n) => {
+        loadingUpdates[n.url] = { status: 'loading', latency: 0, mode: 'agent' };
+      });
+      nodePingMap.value = { ...nodePingMap.value, ...loadingUpdates };
+
+      const chunkSize =
+        preset === 'speed' ? Math.min(10, Math.max(agentProbeSettings.value.speedConcurrency * 2, 2)) : 20;
+      const agentMode = preset === 'speed' ? 'speed' : 'geo';
+      let okCount = 0;
+
+      for (let i = 0; i < candidates.length; i += chunkSize) {
+        if (controller.signal.aborted) {
+          clearLoadingPingStates(candidates.slice(i).map((n) => n.url));
+          return;
+        }
+        const chunk = candidates.slice(i, i + chunkSize);
+        const targets = chunk.map((n) => ({ id: n.url, name: String(n.name || ''), url: n.url }));
+        try {
+          const { probes, networks } = await executeAgentProbeChunk(targets, {
+            mode: agentMode,
+            settings: agentProbeSettings.value,
+            includeEntry: true,
+            persist: false,
+            signal: controller.signal,
+          });
+          if (controller.signal.aborted) {
+            clearLoadingPingStates(candidates.slice(i).map((n) => n.url));
+            return;
+          }
+          if (Object.keys(networks).length > 0) {
+            nodeInspectMap.value = {
+              ...nodeInspectMap.value,
+              ...(networks as Record<string, NodeInspectInfo>),
+            };
+          }
+          const nextPing: Record<string, PingState> = {};
+          for (const item of chunk) {
+            const probe = probes[item.url];
+            const net = networks[item.url] as NodeInspectInfo | undefined;
+            nextPing[item.url] = probe ? toPingState(probe, net) : { status: 'error', latency: -1, mode: 'agent' };
+            if (nextPing[item.url].status === 'ok') okCount += 1;
+          }
+          nodePingMap.value = { ...nodePingMap.value, ...nextPing };
+        } catch (err: unknown) {
+          if (controller.signal.aborted || isAbortError(err)) {
+            clearLoadingPingStates(candidates.slice(i).map((n) => n.url));
+            return;
+          }
+          const msg = extractErrorMessage(err, t('manualNodes.pingAgentFailed'));
+          const failUpdates: Record<string, PingState> = {};
+          for (let j = i; j < candidates.length; j++) {
+            failUpdates[candidates[j].url] = { status: 'error', latency: -1, mode: 'agent', message: msg };
+          }
+          nodePingMap.value = { ...nodePingMap.value, ...failUpdates };
+          showToast(msg, 'error');
+          return;
+        }
+        probeProgress.value = {
+          done: Math.min(candidates.length, probeProgress.value.done + chunk.length),
+          total: candidates.length,
+        };
+      }
+
+      if (!controller.signal.aborted) {
+        if (autoDisableFailed.value && canManageSubscriptionNodes.value) {
+          const toDisable = candidates
+            .filter((node) => {
+              const ping = nodePingMap.value[node.url];
+              return ping && (ping.status === 'timeout' || ping.status === 'error');
+            })
+            .map((node) => node.url);
+          if (toDisable.length > 0) {
+            setBatchNodesEnabled(toDisable, false);
+            showToast(t('nodePreview.autoDisabledFailedCount', { count: toDisable.length }), 'info');
+          }
+        }
+        showToast(t('manualNodes.pingAgentCompleted', { ok: okCount, total: candidates.length }), 'success');
+      }
+      return;
+    }
+
+    // L2: TCPing (+ concurrent entry IP backfill)
     const udpNodes: PreviewNodeItem[] = [];
     const testable: Array<{ node: PreviewNodeItem; host: string; port: number }> = [];
 
@@ -364,6 +630,10 @@ const testFilteredNodes = async () => {
       });
       nodePingMap.value = { ...nodePingMap.value, ...udpUpdates };
     }
+    probeProgress.value = {
+      done: candidates.length - testable.length,
+      total: candidates.length,
+    };
 
     if (testable.length > 0) {
       const loadingUpdates: Record<string, PingState> = {};
@@ -374,13 +644,28 @@ const testFilteredNodes = async () => {
 
       const CHUNK_SIZE = 15;
       for (let i = 0; i < testable.length; i += CHUNK_SIZE) {
+        if (controller.signal.aborted) {
+          clearLoadingPingStates(testable.slice(i).map((item) => item.node.url));
+          return;
+        }
         const chunk = testable.slice(i, i + CHUNK_SIZE);
         try {
-          const { results } = await tcpingNodes(
-            chunk.map((item) => ({ id: item.node.url, host: item.host, port: item.port })),
+          const { results, networks } = await tcpingNodes(
+            chunk.map((item) => ({ id: item.node.url, host: item.host, port: item.port, url: item.node.url })),
             3000,
             false,
+            { signal: controller.signal, includeEntry: true },
           );
+          if (controller.signal.aborted) {
+            clearLoadingPingStates(testable.slice(i).map((item) => item.node.url));
+            return;
+          }
+          if (networks && Object.keys(networks).length > 0) {
+            nodeInspectMap.value = {
+              ...nodeInspectMap.value,
+              ...(networks as Record<string, NodeInspectInfo>),
+            };
+          }
           const nextResults: Record<string, PingState> = {};
           chunk.forEach(({ node }) => {
             const entry = results[node.url];
@@ -389,17 +674,25 @@ const testFilteredNodes = async () => {
               : { status: 'error', latency: -1, mode: 'tcping' };
           });
           nodePingMap.value = { ...nodePingMap.value, ...nextResults };
-        } catch {
+        } catch (err: unknown) {
+          if (controller.signal.aborted || isAbortError(err)) {
+            clearLoadingPingStates(testable.slice(i).map((item) => item.node.url));
+            return;
+          }
           const nextResults: Record<string, PingState> = {};
           chunk.forEach(({ node }) => {
             nextResults[node.url] = { status: 'error', latency: -1, mode: 'tcping' };
           });
           nodePingMap.value = { ...nodePingMap.value, ...nextResults };
         }
+        probeProgress.value = {
+          done: Math.min(candidates.length, probeProgress.value.done + chunk.length),
+          total: candidates.length,
+        };
       }
     }
 
-    if (autoDisableFailed.value && canManageSubscriptionNodes.value) {
+    if (!controller.signal.aborted && autoDisableFailed.value && canManageSubscriptionNodes.value) {
       const toDisable = testable
         .filter(({ node }) => {
           const ping = nodePingMap.value[node.url];
@@ -411,7 +704,14 @@ const testFilteredNodes = async () => {
         showToast(t('nodePreview.autoDisabledFailedCount', { count: toDisable.length }), 'info');
       }
     }
+  } catch (err: unknown) {
+    if (!controller.signal.aborted && !isAbortError(err)) {
+      showToast(extractErrorMessage(err, t('manualNodes.pingAgentFailed')), 'error');
+    }
   } finally {
+    if (probeController === controller) {
+      probeController = null;
+    }
     isTestingLatency.value = false;
   }
 };
@@ -535,6 +835,8 @@ const filteredTotalCount = computed(() => {
 
 const resetState = () => {
   loadSeq += 1;
+  probeController?.abort();
+  probeController = null;
   loading.value = false;
   currentPage.value = 1;
   protocolFilter.value = 'all';
@@ -551,6 +853,8 @@ const resetState = () => {
   selectedUrls.value.clear();
   nodeEnabledMap.value = {};
   nodePingMap.value = {};
+  nodeInspectMap.value = {};
+  probeProgress.value = { done: 0, total: 0 };
   isTestingLatency.value = false;
 };
 
@@ -564,6 +868,9 @@ watch(
   () => props.show,
   (newVal) => {
     if (newVal) {
+      if (allowPing.value) {
+        void ensureProbeCoresLoaded();
+      }
       loadNodes();
     } else {
       void flushDisabledNodesSave();
@@ -577,12 +884,16 @@ watch(
 onMounted(() => {
   window.addEventListener('resize', handleResize);
   if (props.show) {
+    if (allowPing.value) {
+      void ensureProbeCoresLoaded();
+    }
     loadNodes();
   }
 });
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize);
+  probeController?.abort();
   void flushDisabledNodesSave();
 });
 
@@ -652,6 +963,7 @@ const loadNodes = async () => {
     });
     nodeEnabledMap.value = nextEnabledMap;
     nodePingMap.value = {};
+    nodeInspectMap.value = {};
     const nextProtocolStats: Record<string, number> =
       data.stats?.protocols && Object.keys(data.stats.protocols).length > 0 ? { ...data.stats.protocols } : {};
     const nextRegionStats: Record<string, number> =
@@ -899,9 +1211,33 @@ const goToPage = (page: number) => {
           class="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-line bg-inset/60 px-3.5 py-2.5 text-xs"
         >
           <div class="flex flex-wrap items-center gap-2">
+            <Select
+              :disabled="isTestingLatency"
+              :model-value="probePreset"
+              @update:model-value="setProbePreset($event as NodeProbePreset)"
+            >
+              <SelectTrigger
+                class="h-8 w-auto min-w-28 bg-surface text-xs"
+                data-testid="preview-probe-preset-select"
+                size="sm"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="inspect">{{ t('manualNodes.probePresetInspectShort') }}</SelectItem>
+                <SelectItem value="tcping">{{ t('manualNodes.probePresetTcpingShort') }}</SelectItem>
+                <SelectItem :disabled="isAgentUnavailable" value="standard">
+                  {{ t('manualNodes.probePresetStandardShort') }}
+                </SelectItem>
+                <SelectItem :disabled="isAgentUnavailable" value="speed">
+                  {{ t('manualNodes.probePresetSpeedShort') }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+
             <button
               :disabled="isTestingLatency || filteredNodes.length === 0"
-              class="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-elevated-card px-2.5 font-medium text-fg hover:bg-hover disabled:opacity-50 transition-colors"
+              class="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-elevated-card px-2.5 font-medium text-fg hover:bg-hover disabled:opacity-50 transition-colors cursor-pointer"
               data-testid="preview-test-latency-btn"
               type="button"
               @click="testFilteredNodes"
@@ -909,8 +1245,23 @@ const goToPage = (page: number) => {
               <Loader2 v-if="isTestingLatency" class="h-3.5 w-3.5 animate-spin" />
               <Gauge v-else class="h-3.5 w-3.5" />
               <span>{{
-                isTestingLatency ? t('nodePreview.testingLatency') : t('nodePreview.testFilteredLatency')
+                isTestingLatency
+                  ? probeProgress.total > 0
+                    ? t('nodePreview.testingProgress', { done: probeProgress.done, total: probeProgress.total })
+                    : t('nodePreview.testingLatency')
+                  : t('nodePreview.testFilteredLatency')
               }}</span>
+            </button>
+
+            <button
+              v-if="isTestingLatency"
+              class="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-line bg-surface px-2.5 font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+              data-testid="preview-stop-probe-btn"
+              type="button"
+              @click="stopTesting"
+            >
+              <Square class="h-3 w-3 fill-current" />
+              <span>{{ t('nodePreview.stopTesting') }}</span>
             </button>
 
             <button
@@ -988,6 +1339,7 @@ const goToPage = (page: number) => {
                 v-if="effectiveViewMode === 'list'"
                 :allow-ping="allowPing"
                 :node-enabled-map="nodeEnabledMap"
+                :node-inspect-map="nodeInspectMap"
                 :node-ping-map="nodePingMap"
                 :nodes="paginatedNodes"
                 :parse-node-info="parseNodeInfo"
@@ -1005,6 +1357,7 @@ const goToPage = (page: number) => {
                 v-else
                 :allow-ping="allowPing"
                 :node-enabled-map="nodeEnabledMap"
+                :node-inspect-map="nodeInspectMap"
                 :node-ping-map="nodePingMap"
                 :nodes="paginatedNodes"
                 :parse-node-info="parseNodeInfo"
@@ -1073,5 +1426,9 @@ const goToPage = (page: number) => {
     </DialogContent>
   </Dialog>
 
-  <NodeDetailModal v-model:show="showDetailModal" :node="detailNode!" />
+  <NodeDetailModal
+    v-model:show="showDetailModal"
+    :inspect-info="detailNode ? nodeInspectMap[detailNode.url] : undefined"
+    :node="detailNode!"
+  />
 </template>

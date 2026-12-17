@@ -637,6 +637,8 @@ export default {
     columnAction: '操作',
     testFilteredLatency: '测速当前列表',
     testingLatency: '测速中...',
+    testingProgress: '检测中 {done}/{total}',
+    stopTesting: '停止',
     testSingleNode: '测试该节点延迟',
     pingTimeout: '超时',
     pingFailed: '失败',

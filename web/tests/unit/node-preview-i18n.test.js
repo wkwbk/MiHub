@@ -6,11 +6,37 @@ import { createI18n } from '@/i18n/index.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 
 const toastMock = vi.hoisted(() => vi.fn());
+const mockApiPost = vi.hoisted(() => vi.fn());
+const mockRequest = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/http.js', () => ({
   APIError: class APIError extends Error {},
   api: {
-    post: vi.fn(async (url, body) => {
+    post: mockApiPost,
+  },
+  request: mockRequest,
+}));
+
+vi.mock('@/stores/useToastStore.js', () => ({
+  useToastStore: () => ({
+    showToast: toastMock,
+  }),
+}));
+
+const expectNoChineseOrKeys = (text) => {
+  expect(text).not.toMatch(/[\u4e00-\u9fff]/);
+  expect(text).not.toMatch(/\b(nodePreview|common|actions)\./);
+};
+
+describe('NodePreviewModal English translations', () => {
+  let wrapper = null;
+
+  beforeEach(() => {
+    localStorage.clear();
+    toastMock.mockClear();
+    mockApiPost.mockReset();
+    mockRequest.mockReset();
+    mockApiPost.mockImplementation(async (url, body) => {
       if (url === '/api/nodes/batch') {
         return {
           success: true,
@@ -35,27 +61,28 @@ vi.mock('@/lib/http.js', () => ({
           regions: { 'Hong Kong': 1 },
         },
       };
-    }),
-  },
-}));
-
-vi.mock('@/stores/useToastStore.js', () => ({
-  useToastStore: () => ({
-    showToast: toastMock,
-  }),
-}));
-
-const expectNoChineseOrKeys = (text) => {
-  expect(text).not.toMatch(/[\u4e00-\u9fff]/);
-  expect(text).not.toMatch(/\b(nodePreview|common|actions)\./);
-};
-
-describe('NodePreviewModal English translations', () => {
-  beforeEach(() => {
-    toastMock.mockClear();
+    });
+    mockRequest.mockImplementation(async (url) => {
+      if (url === '/api/agent/probe/cores') {
+        return {
+          success: true,
+          engines: {
+            'sing-box': {
+              engine: 'sing-box',
+              detected: { Engine: 'sing-box', Path: '/usr/bin/sing-box', Source: 'env' },
+            },
+          },
+        };
+      }
+      return { success: true };
+    });
   });
 
   afterEach(() => {
+    if (wrapper) {
+      wrapper.unmount();
+      wrapper = null;
+    }
     document.body.innerHTML = '';
   });
 
@@ -63,7 +90,7 @@ describe('NodePreviewModal English translations', () => {
     const pinia = createPinia();
     setActivePinia(pinia);
 
-    mount(NodePreviewModal, {
+    wrapper = mount(NodePreviewModal, {
       attachTo: document.body,
       props: {
         show: true,
@@ -110,7 +137,7 @@ describe('NodePreviewModal English translations', () => {
     setActivePinia(pinia);
     const dataStore = useDataStore();
 
-    mount(NodePreviewModal, {
+    wrapper = mount(NodePreviewModal, {
       attachTo: document.body,
       props: {
         show: true,
@@ -151,7 +178,7 @@ describe('NodePreviewModal English translations', () => {
     const pinia = createPinia();
     setActivePinia(pinia);
 
-    mount(NodePreviewModal, {
+    wrapper = mount(NodePreviewModal, {
       attachTo: document.body,
       props: {
         show: true,
@@ -185,5 +212,135 @@ describe('NodePreviewModal English translations', () => {
     await exitPickButton.trigger('click');
     await flushPromises();
     expect(body.find('.modal-chrome-footer').exists()).toBe(false);
+  });
+
+  it('supports L3 standard probe with ephemeral entry/exit merge and auto-disables failed UDP nodes', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const dataStore = useDataStore();
+    dataStore.overwriteSubscriptions([
+      {
+        id: 'sub-1',
+        name: 'Airport',
+        url: 'https://example.com/sub',
+        enabled: true,
+        disabledNodes: [],
+      },
+    ]);
+    const patchSubSpy = vi.spyOn(dataStore, 'patchSubscription').mockResolvedValue({ ok: true });
+
+    const hy2FailUrl = 'hysteria2://pw@hy2-fail.example.com:443#HY2-Fail';
+    const vlessOkUrl = 'vless://uuid@relay.example.com:443#VLESS-OK';
+
+    mockApiPost.mockResolvedValueOnce({
+      success: true,
+      nodes: [
+        {
+          id: 'n-hy2',
+          name: 'HY2-Fail',
+          url: hy2FailUrl,
+          type: 'hysteria2',
+          server: 'hy2-fail.example.com',
+          port: 443,
+          region: '香港',
+        },
+        {
+          id: 'n-vless',
+          name: 'VLESS-OK',
+          url: vlessOkUrl,
+          type: 'vless',
+          server: 'relay.example.com',
+          port: 443,
+          region: '美国',
+        },
+      ],
+      stats: { protocols: { hysteria2: 1, vless: 1 }, regions: { 香港: 1, 美国: 1 } },
+    });
+
+    mockRequest.mockImplementation(async (url, opts) => {
+      if (url === '/api/agent/probe/cores') {
+        return {
+          success: true,
+          engines: {
+            'sing-box': {
+              engine: 'sing-box',
+              detected: { Engine: 'sing-box', Path: '/usr/bin/sing-box', Source: 'env' },
+            },
+          },
+        };
+      }
+      if (url === '/api/agent/probe') {
+        const parsedBody = JSON.parse(opts.body);
+        expect(parsedBody).toMatchObject({
+          mode: 'geo',
+          persist: false,
+          includeEntry: true,
+        });
+        return {
+          success: true,
+          probeCore: 'sing-box',
+          results: [
+            { id: hy2FailUrl, url: hy2FailUrl, ok: false, latencyMs: -1, probeMode: 'core', error: 'timeout' },
+            { id: vlessOkUrl, url: vlessOkUrl, ok: true, latencyMs: 88, probeMode: 'core', exitIp: '149.18.1.2', country: 'SG' },
+          ],
+          probes: {
+            [hy2FailUrl]: { status: 'error', latency: -1, mode: 'agent', message: 'timeout' },
+            [vlessOkUrl]: { status: 'ok', latency: 88, mode: 'agent', probeMode: 'core', coreEngine: 'sing-box' },
+          },
+          networks: {
+            [vlessOkUrl]: {
+              ip: '223.5.5.5',
+              countryCode: 'CN',
+              exitIp: '149.18.1.2',
+              exitCountryCode: 'SG',
+              exitCountry: '新加坡',
+              effectiveCountryCode: 'SG',
+              isRelay: true,
+              networkType: 'relay',
+            },
+          },
+        };
+      }
+      return { success: true };
+    });
+
+    wrapper = mount(NodePreviewModal, {
+      attachTo: document.body,
+      props: {
+        show: true,
+        subscriptionId: 'sub-1',
+        subscriptionName: 'Airport',
+      },
+      global: {
+        plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })],
+        stubs: {
+          NodeFilters: true,
+          PanelPagination: true,
+        },
+      },
+    });
+
+    await flushPromises();
+    const body = new DOMWrapper(document.body);
+    expect(body.find('[data-testid="preview-probe-preset-select"]').exists()).toBe(true);
+
+    // Enable "auto-disable failed" switch in control bar
+    const autoDisableSwitch = body.find('[role="switch"]');
+    expect(autoDisableSwitch.exists()).toBe(true);
+    await autoDisableSwitch.trigger('click');
+    await flushPromises();
+
+    // Run L3 standard probe
+    await body.find('[data-testid="preview-test-latency-btn"]').trigger('click');
+    await flushPromises();
+
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/probe', expect.objectContaining({ method: 'POST' }));
+    expect(body.text()).toContain('88ms');
+    expect(body.text()).toContain('新加坡');
+    expect(body.text()).toContain('中转');
+    expect(body.text()).toContain('已启用 1/2');
+    expect(body.text()).toContain('全部启用');
+    expect(toastMock).toHaveBeenCalledWith('测速完成，已自动停用 1 个失败节点', 'info');
+    patchSubSpy.mockRestore();
   });
 });

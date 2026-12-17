@@ -640,6 +640,8 @@ export default {
     columnAction: 'Action',
     testFilteredLatency: 'Test filtered latency',
     testingLatency: 'Testing...',
+    testingProgress: 'Testing {done}/{total}',
+    stopTesting: 'Stop',
     testSingleNode: 'Test node latency',
     pingTimeout: 'Timeout',
     pingFailed: 'Failed',
