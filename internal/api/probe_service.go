@@ -66,6 +66,14 @@ var (
 	}
 )
 
+const dohEndpointCooldownTTL = 5 * time.Minute
+
+var defaultDoHEndpoints = []string{
+	"https://cloudflare-dns.com/dns-query",
+	"https://doh.pub/dns-query",
+	"https://dns.alidns.com/resolve",
+}
+
 type probeService struct {
 	mu                 sync.RWMutex
 	cache              *repo.CacheRepo
@@ -73,6 +81,9 @@ type probeService struct {
 	outbound           netutil.OutboundPolicy
 	allowPrivateTcping bool
 	dohEndpoint        string
+	dohEndpoints       []string
+	dohCooldown        map[string]time.Time
+	systemLookupIP     func(ctx context.Context, network, host string) ([]net.IP, error)
 }
 
 type tcpingTarget struct {
@@ -88,8 +99,10 @@ type inspectNodeInput struct {
 
 func newProbeService(cache *repo.CacheRepo, outbound netutil.OutboundPolicy) *probeService {
 	s := &probeService{
-		cache:    cache,
-		outbound: outbound,
+		cache:          cache,
+		outbound:       outbound,
+		dohCooldown:    make(map[string]time.Time),
+		systemLookupIP: net.DefaultResolver.LookupIP,
 	}
 	s.rebuildGeoClient(geoip.FetchConfig{
 		AllowPrivate: outbound.AllowPrivate,
@@ -117,6 +130,8 @@ func (s *probeService) ConfigureTestNetwork(cfg NetworkTestConfig) {
 	s.outbound = cfg.Outbound
 	s.allowPrivateTcping = cfg.AllowPrivateTcping
 	s.dohEndpoint = cfg.DoHEndpoint
+	s.dohEndpoints = nil
+	s.dohCooldown = make(map[string]time.Time)
 	s.rebuildGeoClient(geoip.FetchConfig{
 		AllowPrivate: cfg.Outbound.AllowPrivate,
 		Transport:    cfg.Outbound.Transport,
@@ -323,7 +338,8 @@ func (s *probeService) resolveDomainDoH(ctx context.Context, domain string, forc
 			return cached.IP
 		}
 	}
-	resolvedIP := s.queryCloudflareDoH(ctx, domain)
+
+	resolvedIP := s.resolveDomainMultiDoH(ctx, domain)
 	if resolvedIP != "" && s.cache != nil {
 		expMs := time.Now().Add(6 * time.Hour).UnixMilli()
 		_ = s.cache.PutJSON(ctx, cacheKey, map[string]any{"ip": resolvedIP}, &expMs)
@@ -361,28 +377,107 @@ func (s *probeService) LookupCachedClientGeo(ctx context.Context, ip, cfCountry 
 	return geo.LookupCachedClient(ctx, ip, cfCountry)
 }
 
-func (s *probeService) queryCloudflareDoH(ctx context.Context, domain string) string {
+func (s *probeService) selectDoHCandidates() (endpoints []string, allowCooldown bool, allowSystemFallback bool, outbound netutil.OutboundPolicy, lookupFn func(context.Context, string, string) ([]net.IP, error)) {
 	s.mu.RLock()
-	dohEndpoint := s.dohEndpoint
-	outbound := s.outbound
-	s.mu.RUnlock()
-	base := "https://cloudflare-dns.com/dns-query"
-	if dohEndpoint != "" {
-		base = dohEndpoint
+	defer s.mu.RUnlock()
+	outbound = s.outbound
+	lookupFn = s.systemLookupIP
+
+	if s.dohEndpoint != "" {
+		return []string{s.dohEndpoint}, false, false, outbound, nil
 	}
-	u := base + "?name=" + url.QueryEscape(domain) + "&type=A"
+	if len(s.dohEndpoints) > 0 {
+		candidates := s.filterCooldownEndpointsLocked(s.dohEndpoints)
+		return candidates, true, lookupFn != nil, outbound, lookupFn
+	}
+	candidates := s.filterCooldownEndpointsLocked(defaultDoHEndpoints)
+	if lookupFn == nil {
+		lookupFn = net.DefaultResolver.LookupIP
+	}
+	return candidates, true, true, outbound, lookupFn
+}
+
+func (s *probeService) filterCooldownEndpointsLocked(candidates []string) []string {
+	if len(s.dohCooldown) == 0 {
+		return candidates
+	}
+	now := time.Now()
+	active := make([]string, 0, len(candidates))
+	for _, ep := range candidates {
+		if until, ok := s.dohCooldown[ep]; ok && now.Before(until) {
+			continue
+		}
+		active = append(active, ep)
+	}
+	if len(active) > 0 {
+		return active
+	}
+	return candidates
+}
+
+func (s *probeService) markDoHCooldown(endpoint string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dohCooldown == nil {
+		s.dohCooldown = make(map[string]time.Time)
+	}
+	s.dohCooldown[endpoint] = time.Now().Add(dohEndpointCooldownTTL)
+}
+
+func (s *probeService) resolveDomainMultiDoH(ctx context.Context, domain string) string {
+	endpoints, allowCooldown, allowSystemFallback, outbound, lookupFn := s.selectDoHCandidates()
+	for _, endpoint := range endpoints {
+		if ctx.Err() != nil {
+			return ""
+		}
+		ip, networkErr := queryDoHEndpoint(ctx, endpoint, domain, "A", outbound)
+		if networkErr {
+			if allowCooldown {
+				s.markDoHCooldown(endpoint)
+			}
+			continue
+		}
+		if ip != "" {
+			return ip
+		}
+		ip6, networkErr6 := queryDoHEndpoint(ctx, endpoint, domain, "AAAA", outbound)
+		if networkErr6 {
+			if allowCooldown {
+				s.markDoHCooldown(endpoint)
+			}
+			continue
+		}
+		if ip6 != "" {
+			return ip6
+		}
+	}
+	if allowSystemFallback && lookupFn != nil && ctx.Err() == nil {
+		return lookupSystemDNS(ctx, domain, outbound.AllowPrivate, lookupFn)
+	}
+	return ""
+}
+
+func queryDoHEndpoint(ctx context.Context, endpoint, domain, recordType string, outbound netutil.OutboundPolicy) (ip string, networkErr bool) {
+	sep := "?"
+	if strings.Contains(endpoint, "?") {
+		sep = "&"
+	}
+	u := endpoint + sep + "name=" + url.QueryEscape(domain) + "&type=" + url.QueryEscape(recordType)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	req.Header.Set("Accept", "application/dns-json")
 	resp, err := netutil.SafeFetch(ctx, req, outbound.ApplyToFetch(netutil.FetchOptions{
-		Timeout: 5 * time.Second,
+		Timeout: 3 * time.Second,
 	}))
 	if err != nil {
-		return ""
+		return "", true
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", true
+	}
 	var parsed struct {
 		Answer []struct {
 			Type int    `json:"type"`
@@ -390,14 +485,56 @@ func (s *probeService) queryCloudflareDoH(ctx context.Context, domain string) st
 		} `json:"Answer"`
 	}
 	if json.NewDecoder(io.LimitReader(resp.Body, 256<<10)).Decode(&parsed) != nil {
-		return ""
+		return "", true
+	}
+	wantType := 1
+	if strings.EqualFold(recordType, "AAAA") {
+		wantType = 28
 	}
 	for _, ans := range parsed.Answer {
-		if ans.Type == 1 && net.ParseIP(ans.Data) != nil {
-			return ans.Data
+		if ans.Type != wantType {
+			continue
+		}
+		parsedIP := net.ParseIP(strings.TrimSpace(ans.Data))
+		if parsedIP == nil {
+			continue
+		}
+		if !outbound.AllowPrivate && netutil.IsPrivateOrReservedIP(parsedIP) {
+			continue
+		}
+		return parsedIP.String(), false
+	}
+	return "", false
+}
+
+func lookupSystemDNS(
+	ctx context.Context,
+	domain string,
+	allowPrivate bool,
+	lookupFn func(ctx context.Context, network, host string) ([]net.IP, error),
+) string {
+	sysCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	ips, err := lookupFn(sysCtx, "ip", domain)
+	if err != nil || len(ips) == 0 {
+		return ""
+	}
+	var fallbackV6 string
+	for _, ip := range ips {
+		if ip == nil {
+			continue
+		}
+		if !allowPrivate && netutil.IsPrivateOrReservedIP(ip) {
+			continue
+		}
+		if ip.To4() != nil {
+			return ip.String()
+		}
+		if fallbackV6 == "" {
+			fallbackV6 = ip.String()
 		}
 	}
-	return ""
+	return fallbackV6
 }
 
 func detectCDNProvider(ip, asn, org, isp string) string {

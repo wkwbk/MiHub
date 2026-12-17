@@ -405,17 +405,20 @@ const lastUpdateInfo = computed(() => {
 
 <template>
   <div
-    :class="[
-      isSelectionMode && isSelected ? 'border-line-strong bg-active' : 'border-line bg-surface',
-      {
-        'opacity-60': !subscription.enabled && !isSelectionMode,
-        'cursor-pointer': isSelectionMode,
-      },
-    ]"
-    class="group relative flex h-full flex-col overflow-hidden rounded-md border card-shadow p-3.5 hover:-translate-y-0.5 hover:z-10 transition-all duration-200"
+    :class="{ 'cursor-pointer': isSelectionMode }"
+    class="group relative h-full hover:z-10"
     @click="isSelectionMode ? emit('toggle-select') : null"
     @contextmenu="handleCardContextMenu"
   >
+    <div
+      :class="[
+        isSelectionMode && isSelected ? 'border-line-strong bg-active' : 'border-line bg-surface',
+        {
+          'opacity-60': !subscription.enabled && !isSelectionMode,
+        },
+      ]"
+      class="relative flex h-full flex-col overflow-hidden rounded-md border card-shadow p-3.5 group-hover:-translate-y-0.5 transition-all duration-200"
+    >
     <div class="relative z-10 flex flex-col h-full">
       <div class="flex items-start justify-between gap-2">
         <div class="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
@@ -768,6 +771,7 @@ const lastUpdateInfo = computed(() => {
         </a>
         <span v-if="noteWithoutUrl" class="truncate" data-testid="subscription-notes">{{ noteWithoutUrl }}</span>
       </div>
+    </div>
     </div>
   </div>
 </template>

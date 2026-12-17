@@ -485,6 +485,7 @@ export function useManualNodes() {
     try {
       const CHUNK_SIZE = 100;
       const runtimePatches: Record<string, { network: NodeNetworkRuntime }> = {};
+      let resolvedCount = 0;
 
       for (let i = 0; i < toQuery.length; i += CHUNK_SIZE) {
         if (controller.signal.aborted) break;
@@ -505,6 +506,9 @@ export function useManualNodes() {
           if (info) {
             const { id: _id, __url: _url, ...cleanInfo } = info;
             runtimePatches[item.id] = { network: cleanInfo as NodeNetworkRuntime };
+            if (typeof info.ip === 'string' && info.ip.trim() !== '') {
+              resolvedCount += 1;
+            }
           }
         }
       }
@@ -513,7 +517,16 @@ export function useManualNodes() {
       dataStore.patchNodesRuntime(runtimePatches);
 
       if (!silent) {
-        showToast(t('manualNodes.inspectCompleted', { count: toQuery.length }), 'success');
+        if (resolvedCount === 0) {
+          showToast(t('manualNodes.inspectFailed'), 'error');
+        } else if (resolvedCount < toQuery.length) {
+          showToast(
+            t('manualNodes.inspectPartial', { resolved: resolvedCount, total: toQuery.length }),
+            'warning',
+          );
+        } else {
+          showToast(t('manualNodes.inspectCompleted', { count: resolvedCount }), 'success');
+        }
       }
     } catch (error: unknown) {
       if (controller.signal.aborted || isAbortError(error)) {

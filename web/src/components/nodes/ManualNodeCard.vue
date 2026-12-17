@@ -453,17 +453,20 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
 
 <template>
   <div
-    :class="[
-      isSelectionMode && isSelected ? 'border-line-strong bg-active' : 'border-line bg-surface',
-      {
-        'opacity-50': !node.enabled && !isSelectionMode,
-        'cursor-pointer': isSelectionMode,
-      },
-    ]"
-    class="group relative flex h-full flex-col justify-between rounded-md border card-shadow p-3 hover:-translate-y-0.5 hover:z-10 transition-all duration-200 min-h-24"
+    :class="{ 'cursor-pointer': isSelectionMode }"
+    class="group relative h-full hover:z-10"
     @click="isSelectionMode ? emit('toggle-select') : null"
     @contextmenu="handleCardContextMenu"
   >
+    <div
+      :class="[
+        isSelectionMode && isSelected ? 'border-line-strong bg-active' : 'border-line bg-surface',
+        {
+          'opacity-50': !node.enabled && !isSelectionMode,
+        },
+      ]"
+      class="relative flex h-full flex-col justify-between rounded-md border card-shadow p-3 group-hover:-translate-y-0.5 transition-all duration-200 min-h-24"
+    >
     <div class="flex items-center justify-between gap-2">
       <div class="flex min-w-0 flex-1 items-center gap-1.5">
         <div v-if="isSelectionMode" class="shrink-0 mr-0.5">
@@ -670,6 +673,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
           <Trash2 class="h-3.5 w-3.5" />
         </button>
       </div>
+    </div>
     </div>
   </div>
 </template>

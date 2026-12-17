@@ -346,6 +346,7 @@ export default {
     pingStarted: '开始检测 {count} 个节点的延迟...',
     pingCompleted: '已完成 {count} 个节点的延迟检测',
     inspectCompleted: '已解析 {count} 个节点的 IP 与网络信息',
+    inspectPartial: '已解析 {resolved}/{total} 个节点，其余节点域名解析失败',
     inspectFailed: '解析节点 IP 信息失败',
     udpPingUnsupported: 'UDP 协议暂不支持 TCPing',
     pingUnsupportedCoreShort: '缺内核',

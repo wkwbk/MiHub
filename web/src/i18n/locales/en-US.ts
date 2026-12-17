@@ -348,6 +348,7 @@ export default {
     pingStarted: 'Testing {count} nodes...',
     pingCompleted: 'Tested {count} nodes',
     inspectCompleted: 'Resolved IP & network info for {count} nodes',
+    inspectPartial: 'Resolved {resolved}/{total} nodes; remaining domains failed to resolve',
     inspectFailed: 'Failed to resolve node IP info',
     udpPingUnsupported: 'UDP-only protocols are not supported by TCPing',
     pingUnsupportedCoreShort: 'No Core',

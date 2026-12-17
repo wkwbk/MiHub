@@ -629,17 +629,16 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
         class="grid grid-cols-1 @[880px]:grid-cols-2 gap-4"
         data-testid="host-sidebar-cards-grid"
       >
-        <button
-          v-for="wk in filteredWorkers"
-          :key="wk.id"
-          :class="wk.online ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-surface/65'"
-          :data-online="wk.online ? 'true' : 'false'"
-          class="group w-full text-left rounded-md border card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-3 transition-all duration-200 cursor-pointer flex flex-col @[520px]:flex-row @[520px]:items-stretch gap-3 overflow-hidden"
-          data-testid="host-sidebar-item"
-          type="button"
-          @click="emit('select', wk.id)"
-          @contextmenu="handleHostContextMenu($event, wk)"
-        >
+        <div v-for="wk in filteredWorkers" :key="wk.id" class="group relative h-full hover:z-10">
+          <button
+            :class="wk.online ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-surface/65'"
+            :data-online="wk.online ? 'true' : 'false'"
+            class="w-full h-full text-left rounded-md border card-shadow group-hover:-translate-y-0.5 px-3.5 py-3 transition-all duration-200 cursor-pointer flex flex-col @[520px]:flex-row @[520px]:items-stretch gap-3 overflow-hidden"
+            data-testid="host-sidebar-item"
+            type="button"
+            @click="emit('select', wk.id)"
+            @contextmenu="handleHostContextMenu($event, wk)"
+          >
           <!-- Left Identity Block -->
           <div class="@[520px]:w-41 shrink-0 min-w-0 flex flex-col justify-center space-y-1">
             <div class="flex items-center gap-1.5 min-w-0">
@@ -810,22 +809,22 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               </div>
             </div>
           </div>
-        </button>
+          </button>
+        </div>
       </div>
 
       <!-- Mode B: 1-Column Nezha-Inspired Wide Row List (Container-Responsive) -->
       <div v-else-if="viewMode === 'list'" class="space-y-2.5" data-testid="host-sidebar-list-rows">
-        <button
-          v-for="wk in filteredWorkers"
-          :key="wk.id"
-          :class="wk.online ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-surface/65'"
-          :data-online="wk.online ? 'true' : 'false'"
-          class="group w-full text-left rounded-md border card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-2.5 transition-all duration-200 cursor-pointer grid grid-cols-1 @[700px]:grid-cols-[minmax(140px,1.35fr)_minmax(72px,0.75fr)_repeat(3,minmax(58px,0.72fr))_repeat(2,minmax(68px,0.8fr))_16px] @[960px]:grid-cols-[minmax(160px,1.4fr)_minmax(78px,0.75fr)_minmax(74px,0.75fr)_repeat(3,minmax(62px,0.72fr))_repeat(4,minmax(70px,0.82fr))_16px] items-center gap-x-2.5 @[960px]:gap-x-3 gap-y-2 overflow-hidden"
-          data-testid="host-sidebar-item"
-          type="button"
-          @click="emit('select', wk.id)"
-          @contextmenu="handleHostContextMenu($event, wk)"
-        >
+        <div v-for="wk in filteredWorkers" :key="wk.id" class="group relative hover:z-10">
+          <button
+            :class="wk.online ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-surface/65'"
+            :data-online="wk.online ? 'true' : 'false'"
+            class="w-full text-left rounded-md border card-shadow group-hover:-translate-y-0.5 px-3.5 py-2.5 transition-all duration-200 cursor-pointer grid grid-cols-1 @[700px]:grid-cols-[minmax(140px,1.35fr)_minmax(72px,0.75fr)_repeat(3,minmax(58px,0.72fr))_repeat(2,minmax(68px,0.8fr))_16px] @[960px]:grid-cols-[minmax(160px,1.4fr)_minmax(78px,0.75fr)_minmax(74px,0.75fr)_repeat(3,minmax(62px,0.72fr))_repeat(4,minmax(70px,0.82fr))_16px] items-center gap-x-2.5 @[960px]:gap-x-3 gap-y-2 overflow-hidden"
+            data-testid="host-sidebar-item"
+            type="button"
+            @click="emit('select', wk.id)"
+            @contextmenu="handleHostContextMenu($event, wk)"
+          >
           <!-- Identity -->
           <div class="min-w-0 space-y-0.5">
             <div class="flex items-center gap-1.5 min-w-0">
@@ -1078,7 +1077,8 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           <ChevronRight
             class="hidden @[700px]:block h-3.5 w-3.5 text-fg-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-fg justify-self-end"
           />
-        </button>
+          </button>
+        </div>
       </div>
     </div>
   </section>

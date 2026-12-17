@@ -1027,7 +1027,8 @@ const editorialZineTemplate = {
 }
 
 .cp-ed [data-slot="profiles"] .bg-surface:hover,
-.cp-ed [data-slot="profiles"] .group:hover {
+.cp-ed [data-slot="profiles"] .group:hover,
+.cp-ed [data-slot="profiles"] .group:hover .bg-surface {
   border-color: var(--ed-gold) !important;
 }
 

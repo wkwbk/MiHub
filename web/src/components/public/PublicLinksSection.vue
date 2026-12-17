@@ -92,8 +92,11 @@ const getLinkHostname = (rawUrl: string): string => {
         <div
           v-for="link in displayedPublicLinks"
           :key="link.id || link.name"
-          class="group relative flex h-full flex-col bg-surface card-shadow rounded-md p-5 hover:-translate-y-1 hover:z-10 border border-line transition-all duration-200"
+          class="group relative h-full hover:z-10"
         >
+          <div
+            class="relative flex h-full flex-col bg-surface card-shadow rounded-md p-5 group-hover:-translate-y-1 border border-line transition-all duration-200"
+          >
           <div class="flex items-start gap-4 pb-4">
             <div
               class="h-10 w-10 rounded-md flex items-center justify-center text-xl shadow-none bg-transparent border border-line shrink-0 overflow-hidden"
@@ -149,6 +152,7 @@ const getLinkHostname = (rawUrl: string): string => {
               {{ t('publicProfiles.visitSite') }}
               <ArrowRight class="w-3.5 h-3.5 transform group-hover/link:translate-x-0.5 transition-transform" />
             </a>
+          </div>
           </div>
         </div>
       </div>

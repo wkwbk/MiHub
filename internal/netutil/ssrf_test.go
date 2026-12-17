@@ -550,3 +550,48 @@ func TestSafeFetchDisableRedirectsSchemeValidationAndTotalTimeout(t *testing.T) 
 		t.Fatal("expected total timeout across multi-hop redirects")
 	}
 }
+
+func TestResolveSafeIPsOrderingAndSSRF(t *testing.T) {
+	mockLookup := func(_ context.Context, _, _ string) ([]net.IP, error) {
+		return []net.IP{
+			net.ParseIP("2606:4700::6810:f8f9"),
+			net.ParseIP("104.16.248.249"),
+			net.ParseIP("2606:4700::6810:f9f9"),
+			net.ParseIP("104.16.249.249"),
+		}, nil
+	}
+
+	ips, err := resolveSafeIPsWithLookup(context.Background(), "tcp", "cloudflare-dns.com", DialOptions{}, mockLookup)
+	if err != nil {
+		t.Fatalf("expected dual-stack public IPs to succeed, got %v", err)
+	}
+	if len(ips) != 4 {
+		t.Fatalf("expected 4 IPs, got %d", len(ips))
+	}
+	if ips[0].String() != "104.16.248.249" || ips[1].String() != "104.16.249.249" {
+		t.Fatalf("expected IPv4 addresses ordered first, got %v", ips)
+	}
+	if ips[2].String() != "2606:4700::6810:f8f9" || ips[3].String() != "2606:4700::6810:f9f9" {
+		t.Fatalf("expected IPv6 addresses ordered after IPv4, got %v", ips)
+	}
+
+	// Non-dual-stack network preserves original order.
+	ipsV6Only, err := resolveSafeIPsWithLookup(context.Background(), "tcp6", "cloudflare-dns.com", DialOptions{}, mockLookup)
+	if err != nil {
+		t.Fatalf("expected tcp6 resolution to succeed, got %v", err)
+	}
+	if ipsV6Only[0].String() != "2606:4700::6810:f8f9" {
+		t.Fatalf("expected original order for tcp6, got %v", ipsV6Only)
+	}
+
+	// If any resolved IP is private, the whole lookup must fail with ErrPrivateIP.
+	mixedLookup := func(_ context.Context, _, _ string) ([]net.IP, error) {
+		return []net.IP{
+			net.ParseIP("1.1.1.1"),
+			net.ParseIP("192.168.1.10"),
+		}, nil
+	}
+	if _, err := resolveSafeIPsWithLookup(context.Background(), "tcp", "mixed.example.com", DialOptions{}, mixedLookup); !errors.Is(err, ErrPrivateIP) {
+		t.Fatalf("expected ErrPrivateIP when any resolved IP is private, got %v", err)
+	}
+}

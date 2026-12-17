@@ -46,8 +46,56 @@ func ipNetworkForDial(network string) string {
 	}
 }
 
+func isDualStackNetwork(network string) bool {
+	switch strings.ToLower(strings.TrimSpace(network)) {
+	case "", "tcp", "ip":
+		return true
+	default:
+		return false
+	}
+}
+
+func orderIPsIPv4First(ips []net.IP) []net.IP {
+	if len(ips) <= 1 {
+		return ips
+	}
+	v4 := make([]net.IP, 0, len(ips))
+	v6 := make([]net.IP, 0, len(ips))
+	for _, ip := range ips {
+		if ip.To4() != nil {
+			v4 = append(v4, ip)
+		} else {
+			v6 = append(v6, ip)
+		}
+	}
+	ordered := make([]net.IP, 0, len(ips))
+	ordered = append(ordered, v4...)
+	ordered = append(ordered, v6...)
+	return ordered
+}
+
 // ResolveSafeIP validates host against SSRF rules (and optional ExtraIPCheck), resolving DNS if needed.
 func ResolveSafeIP(ctx context.Context, network, host string, opts DialOptions) (net.IP, error) {
+	ips, err := resolveSafeIPs(ctx, network, host, opts)
+	if err != nil {
+		if len(ips) > 0 {
+			return ips[0], err
+		}
+		return nil, err
+	}
+	return ips[0], nil
+}
+
+func resolveSafeIPs(ctx context.Context, network, host string, opts DialOptions) ([]net.IP, error) {
+	return resolveSafeIPsWithLookup(ctx, network, host, opts, net.DefaultResolver.LookupIP)
+}
+
+func resolveSafeIPsWithLookup(
+	ctx context.Context,
+	network, host string,
+	opts DialOptions,
+	lookupFn func(ctx context.Context, network, host string) ([]net.IP, error),
+) ([]net.IP, error) {
 	cleanHost := strings.Trim(strings.TrimSpace(host), "[]")
 	if !opts.AllowPrivate && IsUnsafeHostname(cleanHost) {
 		return nil, fmt.Errorf("%w: %s", ErrBlockedDestination, cleanHost)
@@ -55,15 +103,15 @@ func ResolveSafeIP(ctx context.Context, network, host string, opts DialOptions) 
 	if ip := net.ParseIP(cleanHost); ip != nil {
 		if opts.ExtraIPCheck != nil {
 			if err := opts.ExtraIPCheck(ip); err != nil {
-				return ip, err
+				return []net.IP{ip}, err
 			}
 		}
 		if !opts.AllowPrivate && IsPrivateOrReservedIP(ip) {
-			return ip, fmt.Errorf("%w: %s", ErrPrivateIP, cleanHost)
+			return []net.IP{ip}, fmt.Errorf("%w: %s", ErrPrivateIP, cleanHost)
 		}
-		return ip, nil
+		return []net.IP{ip}, nil
 	}
-	ips, err := net.DefaultResolver.LookupIP(ctx, ipNetworkForDial(network), cleanHost)
+	ips, err := lookupFn(ctx, ipNetworkForDial(network), cleanHost)
 	if err != nil {
 		return nil, fmt.Errorf("%w for %s: %w", ErrDNSResolutionFailed, cleanHost, err)
 	}
@@ -73,17 +121,20 @@ func ResolveSafeIP(ctx context.Context, network, host string, opts DialOptions) 
 	for _, ip := range ips {
 		if opts.ExtraIPCheck != nil {
 			if err := opts.ExtraIPCheck(ip); err != nil {
-				return ip, err
+				return []net.IP{ip}, err
 			}
 		}
 		if !opts.AllowPrivate && IsPrivateOrReservedIP(ip) {
-			return ip, fmt.Errorf("%w: DNS resolved %s to %s", ErrPrivateIP, cleanHost, ip.String())
+			return []net.IP{ip}, fmt.Errorf("%w: DNS resolved %s to %s", ErrPrivateIP, cleanHost, ip.String())
 		}
 	}
-	return ips[0], nil
+	if isDualStackNetwork(network) {
+		return orderIPsIPv4First(ips), nil
+	}
+	return ips, nil
 }
 
-// SafeDialContext resolves addr with SSRF protection and connects using the validated IP.
+// SafeDialContext resolves addr with SSRF protection and connects using validated IPs (IPv4-preferred, up to 4 candidates).
 func SafeDialContext(ctx context.Context, network, addr string, opts DialOptions) (net.Conn, error) {
 	if strings.TrimSpace(network) == "" {
 		network = "tcp"
@@ -107,11 +158,26 @@ func SafeDialContext(ctx context.Context, network, addr string, opts DialOptions
 	if err != nil {
 		return nil, err
 	}
-	ip, err := ResolveSafeIP(ctx, network, host, opts)
+	ips, err := resolveSafeIPs(ctx, network, host, opts)
 	if err != nil {
 		return nil, err
 	}
-	return dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+	limit := min(len(ips), 4)
+	var lastErr error
+	for i := 0; i < limit; i++ {
+		if ctx.Err() != nil {
+			if lastErr != nil {
+				return nil, lastErr
+			}
+			return nil, ctx.Err()
+		}
+		conn, dialErr := dialer.DialContext(ctx, network, net.JoinHostPort(ips[i].String(), port))
+		if dialErr == nil {
+			return conn, nil
+		}
+		lastErr = dialErr
+	}
+	return nil, lastErr
 }
 
 var (

@@ -112,22 +112,25 @@ function handleCardContextMenu(event: MouseEvent): void {
 
 <template>
   <div
-    :class="[
-      isSelectionMode && isSelected
-        ? 'border-line-strong bg-active'
-        : isHighlighted
-          ? 'border-line-strong bg-surface ring-2 ring-accent'
-          : 'border-line bg-surface',
-      {
-        'opacity-60': !isEnabled && !isSelectionMode,
-        'cursor-pointer': isSelectionMode,
-      },
-    ]"
-    :data-profile-id="profile.id"
-    class="group flex h-full flex-col rounded-md border card-shadow p-3.5 hover:-translate-y-0.5 hover:z-10 transition-all duration-200"
+    :class="{ 'cursor-pointer': isSelectionMode }"
+    class="group relative h-full hover:z-10"
     @click="isSelectionMode ? emit('toggle-select') : null"
     @contextmenu="handleCardContextMenu"
   >
+    <div
+      :class="[
+        isSelectionMode && isSelected
+          ? 'border-line-strong bg-active'
+          : isHighlighted
+            ? 'border-line-strong bg-surface ring-2 ring-accent'
+            : 'border-line bg-surface',
+        {
+          'opacity-60': !isEnabled && !isSelectionMode,
+        },
+      ]"
+      :data-profile-id="profile.id"
+      class="flex h-full flex-col rounded-md border card-shadow p-3.5 group-hover:-translate-y-0.5 transition-all duration-200"
+    >
     <div class="flex items-center justify-between gap-2">
       <div class="flex min-w-0 flex-1 items-center gap-2">
         <div v-if="isSelectionMode" class="shrink-0">
@@ -378,6 +381,7 @@ function handleCardContextMenu(event: MouseEvent): void {
           {{ t('actions.viewLog') }}
         </button>
       </div>
+    </div>
     </div>
   </div>
 </template>

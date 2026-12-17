@@ -32,9 +32,10 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div
-    class="group relative flex h-full flex-col rounded-md border border-line bg-surface card-shadow p-5 transition-all duration-200 hover:-translate-y-1 hover:z-10"
-  >
+  <div class="group relative h-full hover:z-10">
+    <div
+      class="relative flex h-full flex-col rounded-md border border-line bg-surface card-shadow p-5 transition-all duration-200 group-hover:-translate-y-1"
+    >
     <div class="flex items-start justify-between mb-3">
       <div class="flex items-center gap-2.5 min-w-0">
         <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"></span>
@@ -113,5 +114,6 @@ const emit = defineEmits<{
       @download="emit('download-qr', profile)"
       @register-canvas="(id, el) => emit('register-canvas', id, el)"
     />
+    </div>
   </div>
 </template>
