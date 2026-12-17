@@ -28,7 +28,6 @@ type RouterOptions struct {
 	Cache          *repo.CacheRepo
 	Data           *repo.DataRepo
 	Guestbook      *repo.GuestbookRepo
-	AccessLogs     *repo.AccessLogRepo
 	Analytics      *repo.AnalyticsRepo
 	AuditLogs      *repo.AuditLogRepo
 	ErrorReports   *repo.ErrorReportRepo
@@ -72,7 +71,6 @@ type Router struct {
 	cache             *repo.CacheRepo
 	data              *repo.DataRepo
 	guestbook         *repo.GuestbookRepo
-	accessLogs        *repo.AccessLogRepo
 	analytics         *repo.AnalyticsRepo
 	auditLogs         *repo.AuditLogRepo
 	errorReports      *repo.ErrorReportRepo
@@ -288,7 +286,6 @@ func NewRouter(opts RouterOptions) *Router {
 		cache:             opts.Cache,
 		data:              opts.Data,
 		guestbook:         opts.Guestbook,
-		accessLogs:        opts.AccessLogs,
 		analytics:         opts.Analytics,
 		auditLogs:         opts.AuditLogs,
 		errorReports:      opts.ErrorReports,

@@ -61,8 +61,8 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 2 {
-		t.Fatalf("expected 2 migrations, got %d", migCount)
+	if migCount != 3 {
+		t.Fatalf("expected 3 migrations, got %d", migCount)
 	}
 
 	// Verify native 0001_init.sql tables and columns exist.
@@ -184,16 +184,16 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	if err := database.Reader.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&userVer); err != nil {
 		t.Fatalf("query user_version: %v", err)
 	}
-	if userVer != 2 {
-		t.Fatalf("expected user_version=2, got %d", userVer)
+	if userVer != 3 {
+		t.Fatalf("expected user_version=3, got %d", userVer)
 	}
 
 	var migCount int
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 2 {
-		t.Fatalf("expected 2 migrations, got %d", migCount)
+	if migCount != 3 {
+		t.Fatalf("expected 3 migrations, got %d", migCount)
 	}
 
 	// Verify native 0001_init.sql and 0002_analytics_source_details.sql tables and columns exist.
@@ -241,9 +241,15 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	wantMigs := []migEntry{
 		{ver: 1, name: "0001_init.sql"},
 		{ver: 2, name: "0002_analytics_source_details.sql"},
+		{ver: 3, name: "0003_drop_access_logs.sql"},
 	}
-	if len(migEntries) != len(wantMigs) || migEntries[0] != wantMigs[0] || migEntries[1] != wantMigs[1] {
-		t.Fatalf("expected migrations %+v, got %+v", wantMigs, migEntries)
+	if len(migEntries) != len(wantMigs) {
+		t.Fatalf("expected %d migrations, got %+v", len(wantMigs), migEntries)
+	}
+	for i := range wantMigs {
+		if migEntries[i] != wantMigs[i] {
+			t.Fatalf("expected migration[%d]=%+v, got %+v", i, wantMigs[i], migEntries[i])
+		}
 	}
 
 	assertTableExists := func(name string) {
@@ -269,7 +275,6 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		"guestbook",
 		"settings",
 		"cache",
-		"access_logs",
 		"error_reports",
 		"agent_workers",
 		"agent_inbounds",
@@ -335,6 +340,14 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		}
 	}
 
+	var legacyAccessLogsCnt int
+	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'access_logs'`).Scan(&legacyAccessLogsCnt); err != nil {
+		t.Fatalf("check dropped access_logs table: %v", err)
+	}
+	if legacyAccessLogsCnt != 0 {
+		t.Fatalf("expected legacy access_logs table to be dropped, got count=%d", legacyAccessLogsCnt)
+	}
+
 	assertIndexExists := func(name string, want bool) {
 		t.Helper()
 		var cnt int
@@ -364,7 +377,6 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		"idx_settings_updated_at",
 		"idx_cache_expires_at",
 		"idx_cache_updated_at",
-		"idx_access_logs_timestamp",
 		"idx_error_reports_timestamp",
 		"idx_agent_inbounds_worker_id",
 		"idx_agent_workers_last_seen",

@@ -702,7 +702,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			_, _ = rt.data.IncrementProfileDownloadCount(context.Background(), id)
 		}
 	}
-	enableAccessLog := toBoolFlag(settingsMain["enableAccessLog"]) && (rt.accessLogs != nil || rt.analytics != nil) && !shouldSkipInternalAccessUA(ua)
+	enableAccessLog := toBoolFlag(settingsMain["enableAccessLog"]) && rt.analytics != nil && !shouldSkipInternalAccessUA(ua)
 	profileNotifyEnabled := true
 	if profile != nil {
 		if b, ok := profile["notifyOnAccess"].(bool); ok {

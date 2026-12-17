@@ -21,7 +21,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-func setupCronTestEnv(t *testing.T) (*cron.Scheduler, *db.DB, *repo.SettingsRepo, *repo.CacheRepo, *repo.DataRepo, *repo.AccessLogRepo, *repo.ErrorReportRepo) {
+func setupCronTestEnv(t *testing.T) (*cron.Scheduler, *db.DB, *repo.SettingsRepo, *repo.CacheRepo, *repo.DataRepo, *repo.AnalyticsRepo, *repo.ErrorReportRepo) {
 	t.Helper()
 	database, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "mihub.db"))
 	if err != nil {
@@ -32,7 +32,7 @@ func setupCronTestEnv(t *testing.T) (*cron.Scheduler, *db.DB, *repo.SettingsRepo
 	settings := repo.NewSettingsRepo(database)
 	cache := repo.NewCacheRepo(database)
 	data := repo.NewDataRepo(database)
-	logs := repo.NewAccessLogRepo(database)
+	analytics := repo.NewAnalyticsRepo(database)
 	errs := repo.NewErrorReportRepo(database)
 
 	sched := cron.NewScheduler(cron.Deps{
@@ -40,10 +40,10 @@ func setupCronTestEnv(t *testing.T) (*cron.Scheduler, *db.DB, *repo.SettingsRepo
 		Settings:     settings,
 		Cache:        cache,
 		Data:         data,
-		AccessLogs:   logs,
+		Analytics:    analytics,
 		ErrorReports: errs,
 	})
-	return sched, database, settings, cache, data, logs, errs
+	return sched, database, settings, cache, data, analytics, errs
 }
 
 func TestShouldRunSlot(t *testing.T) {
@@ -93,7 +93,7 @@ func TestShouldRunSubscriptionsInterval(t *testing.T) {
 
 func TestRunMaintenancePruneOptimizeAndThrottle(t *testing.T) {
 	ctx := context.Background()
-	sched, database, _, cache, _, _, _ := setupCronTestEnv(t)
+	sched, database, _, cache, _, analytics, _ := setupCronTestEnv(t)
 
 	nowMs := time.Now().UnixMilli()
 	expiredAt := nowMs - 60_000
@@ -105,17 +105,29 @@ func TestRunMaintenancePruneOptimizeAndThrottle(t *testing.T) {
 		t.Fatalf("PutJSON live: %v", err)
 	}
 
-	// Seed 205 recent access logs + 1 stale (>30d) access log, and 105 error reports directly via SQL.
+	// Seed 5 recent + 1 stale (>30d) analytics events, and 105 error reports.
 	staleTS := time.Now().Add(-35 * 24 * time.Hour).UnixMilli()
+	seedEvents := make([]repo.AnalyticsEvent, 0, 6)
+	seedEvents = append(seedEvents, repo.AnalyticsEvent{
+		ID:         "stale_ev",
+		TsMs:       staleTS,
+		AccessType: "profile",
+		Outcome:    "allowed",
+		HTTPStatus: 200,
+	})
+	for i := 0; i < 5; i++ {
+		seedEvents = append(seedEvents, repo.AnalyticsEvent{
+			ID:         fmt.Sprintf("ev_%d", i),
+			TsMs:       nowMs + int64(i),
+			AccessType: "profile",
+			Outcome:    "allowed",
+			HTTPStatus: 200,
+		})
+	}
+	if err := analytics.InsertBatch(ctx, seedEvents); err != nil {
+		t.Fatalf("seed analytics: %v", err)
+	}
 	if err := database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(txCtx, `INSERT INTO access_logs (id, timestamp, data) VALUES ('stale_log', ?, '{}')`, staleTS); err != nil {
-			return err
-		}
-		for i := 0; i < 205; i++ {
-			if _, err := tx.ExecContext(txCtx, `INSERT INTO access_logs (id, timestamp, data) VALUES (?, ?, '{}')`, fmt.Sprintf("log_%d", i), nowMs+int64(i)); err != nil {
-				return err
-			}
-		}
 		for i := 0; i < 105; i++ {
 			if _, err := tx.ExecContext(txCtx, `INSERT INTO error_reports (id, timestamp, data) VALUES (?, ?, '{}')`, fmt.Sprintf("err_%d", i), nowMs+int64(i)); err != nil {
 				return err
@@ -123,7 +135,7 @@ func TestRunMaintenancePruneOptimizeAndThrottle(t *testing.T) {
 		}
 		return nil
 	}); err != nil {
-		t.Fatalf("seed logs/errors: %v", err)
+		t.Fatalf("seed errors: %v", err)
 	}
 
 	res, err := sched.RunMaintenance(ctx, false)
@@ -140,11 +152,11 @@ func TestRunMaintenancePruneOptimizeAndThrottle(t *testing.T) {
 		t.Fatalf("expected live_1 preserved")
 	}
 
-	var logCnt, errCnt int
-	_ = database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM access_logs`).Scan(&logCnt)
+	var evCnt, errCnt int
+	_ = database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM sub_access_events`).Scan(&evCnt)
 	_ = database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM error_reports`).Scan(&errCnt)
-	if logCnt != 200 {
-		t.Fatalf("expected access_logs pruned to 200, got %d", logCnt)
+	if evCnt != 5 {
+		t.Fatalf("expected sub_access_events pruned stale row leaving 5, got %d", evCnt)
 	}
 	if errCnt != 100 {
 		t.Fatalf("expected error_reports pruned to 100, got %d", errCnt)
@@ -369,10 +381,9 @@ func TestRunBackupDualTargetsAndPartialFailureIsolation(t *testing.T) {
 
 func TestRunMaintenanceUsesConfiguredAccessLogRetention(t *testing.T) {
 	ctx := context.Background()
-	sched, database, settings, _, _, _, _ := setupCronTestEnv(t)
+	sched, database, settings, _, _, analytics, _ := setupCronTestEnv(t)
 
 	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
-		"accessLogMaxEntries":    250,
 		"accessLogRetentionDays": 7,
 	}); err != nil {
 		t.Fatalf("PutJSON settings: %v", err)
@@ -380,31 +391,36 @@ func TestRunMaintenanceUsesConfiguredAccessLogRetention(t *testing.T) {
 
 	recentBase := time.Now().UnixMilli()
 	staleTS := time.Now().Add(-10 * 24 * time.Hour).UnixMilli()
-	if err := database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		for i := 0; i < 240; i++ {
-			id := fmt.Sprintf("cfg_log_%d", i)
-			ts := recentBase + int64(i)
-			if _, err := tx.ExecContext(txCtx, `INSERT INTO access_logs (id, timestamp, data) VALUES (?, ?, ?)`, id, ts, `{"id":"`+id+`"}`); err != nil {
-				return err
-			}
-		}
-		if _, err := tx.ExecContext(txCtx, `INSERT INTO access_logs (id, timestamp, data) VALUES (?, ?, ?)`, "stale_log_1", staleTS, `{"id":"stale_log_1"}`); err != nil {
-			return err
-		}
-		return nil
-	}); err != nil {
-		t.Fatalf("seed access_logs: %v", err)
+	events := make([]repo.AnalyticsEvent, 0, 11)
+	for i := 0; i < 10; i++ {
+		events = append(events, repo.AnalyticsEvent{
+			ID:         fmt.Sprintf("cfg_ev_%d", i),
+			TsMs:       recentBase + int64(i),
+			AccessType: "profile",
+			Outcome:    "allowed",
+			HTTPStatus: 200,
+		})
+	}
+	events = append(events, repo.AnalyticsEvent{
+		ID:         "stale_ev_1",
+		TsMs:       staleTS,
+		AccessType: "profile",
+		Outcome:    "allowed",
+		HTTPStatus: 200,
+	})
+	if err := analytics.InsertBatch(ctx, events); err != nil {
+		t.Fatalf("seed sub_access_events: %v", err)
 	}
 
 	if _, err := sched.RunMaintenance(ctx, true); err != nil {
 		t.Fatalf("RunMaintenance: %v", err)
 	}
 
-	var logCnt int
-	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM access_logs`).Scan(&logCnt); err != nil {
-		t.Fatalf("count access_logs: %v", err)
+	var evCnt int
+	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM sub_access_events`).Scan(&evCnt); err != nil {
+		t.Fatalf("count sub_access_events: %v", err)
 	}
-	if logCnt != 240 {
-		t.Fatalf("expected all 240 recent logs retained (with stale pruned), got %d", logCnt)
+	if evCnt != 10 {
+		t.Fatalf("expected all 10 recent events retained (with stale pruned), got %d", evCnt)
 	}
 }

@@ -177,7 +177,6 @@ func TestCacheLockAndPruningRepos(t *testing.T) {
 	ctx := context.Background()
 	database := openTestDB(t)
 	cache := repo.NewCacheRepo(database)
-	logs := repo.NewAccessLogRepo(database)
 	errs := repo.NewErrorReportRepo(database)
 	gb := repo.NewGuestbookRepo(database)
 
@@ -203,21 +202,8 @@ func TestCacheLockAndPruningRepos(t *testing.T) {
 		t.Fatalf("expected second lock acquire to be rejected: %v %v", acq2, err)
 	}
 
-	// AccessLog 200 cap + ErrorReport 100 cap
+	// ErrorReport 100 cap
 	baseTS := time.Now().UnixMilli()
-	for i := 0; i < 205; i++ {
-		if err := logs.Append(ctx, map[string]any{
-			"id":        fmt.Sprintf("l-%03d", i),
-			"timestamp": baseTS + int64(i),
-			"profileId": "p1",
-		}); err != nil {
-			t.Fatalf("logs.Append: %v", err)
-		}
-	}
-	recentLogs, err := logs.ListRecent(ctx, 300, 30*24*time.Hour)
-	if err != nil || len(recentLogs) != 200 {
-		t.Fatalf("expected 200 pruned access logs, got %d (err=%v)", len(recentLogs), err)
-	}
 
 	for i := 0; i < 105; i++ {
 		if err := errs.Append(ctx, map[string]any{

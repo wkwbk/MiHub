@@ -33,7 +33,6 @@ type Service struct {
 	cache          *repo.CacheRepo
 	data           *repo.DataRepo
 	guestbook      *repo.GuestbookRepo
-	accessLogs     *repo.AccessLogRepo
 	analytics      *repo.AnalyticsRepo
 	agent          AgentStateSyncer
 	afterRestore   func(ctx context.Context, settings map[string]any)
@@ -49,21 +48,18 @@ func NewService(
 	guestbook *repo.GuestbookRepo,
 	agent AgentStateSyncer,
 ) *Service {
-	var accessLogs *repo.AccessLogRepo
 	var analytics *repo.AnalyticsRepo
 	if database != nil {
-		accessLogs = repo.NewAccessLogRepo(database)
 		analytics = repo.NewAnalyticsRepo(database)
 	}
 	return &Service{
-		db:         database,
-		settings:   settings,
-		cache:      cache,
-		data:       data,
-		guestbook:  guestbook,
-		accessLogs: accessLogs,
-		analytics:  analytics,
-		agent:      agent,
+		db:        database,
+		settings:  settings,
+		cache:     cache,
+		data:      data,
+		guestbook: guestbook,
+		analytics: analytics,
+		agent:     agent,
 	}
 }
 
@@ -236,16 +232,9 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 		}
 	}
 
-	if opts.IncludeAccessLogs {
-		if s.analytics != nil {
-			if events, err := s.analytics.ListAll(ctx); err == nil && events != nil {
-				dataBlock.AnalyticsEvents = events
-			}
-		}
-		if s.accessLogs != nil {
-			if logs, err := s.accessLogs.ListAll(ctx); err == nil && len(logs) > 0 {
-				dataBlock.AccessLogs = logs
-			}
+	if opts.IncludeAccessLogs && s.analytics != nil {
+		if events, err := s.analytics.ListAll(ctx); err == nil && events != nil {
+			dataBlock.AnalyticsEvents = events
 		}
 	}
 
@@ -579,14 +568,9 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				return err
 			}
 		}
-		// 9. Optional access_logs & analytics_events
+		// 9. Optional analytics_events (legacy payload.Data.AccessLogs is silently ignored)
 		if payload.Data.AnalyticsEvents != nil && s.analytics != nil {
 			if err := s.analytics.ReplaceAllInTx(txCtx, tx, payload.Data.AnalyticsEvents); err != nil {
-				return err
-			}
-		}
-		if payload.Data.AccessLogs != nil && s.accessLogs != nil {
-			if err := s.accessLogs.ReplaceAllInTx(txCtx, tx, payload.Data.AccessLogs); err != nil {
 				return err
 			}
 		}

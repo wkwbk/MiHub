@@ -249,7 +249,6 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	cacheRepo := repo.NewCacheRepo(database)
 	dataRepo := repo.NewDataRepo(database)
 	guestbookRepo := repo.NewGuestbookRepo(database)
-	accessLogRepo := repo.NewAccessLogRepo(database)
 	analyticsRepo := repo.NewAnalyticsRepo(database)
 	auditLogRepo := repo.NewAuditLogRepo(database)
 	errorReportRepo := repo.NewErrorReportRepo(database)
@@ -363,7 +362,6 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		Settings:       settingsRepo,
 		Cache:          cacheRepo,
 		Data:           dataRepo,
-		AccessLogs:     accessLogRepo,
 		Analytics:      analyticsRepo,
 		AuditLogs:      auditLogRepo,
 		ErrorReports:   errorReportRepo,
@@ -380,7 +378,6 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		Cache:          cacheRepo,
 		Data:           dataRepo,
 		Guestbook:      guestbookRepo,
-		AccessLogs:     accessLogRepo,
 		Analytics:      analyticsRepo,
 		AuditLogs:      auditLogRepo,
 		ErrorReports:   errorReportRepo,

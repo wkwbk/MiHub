@@ -39,7 +39,6 @@ type Deps struct {
 	Settings       *repo.SettingsRepo
 	Cache          *repo.CacheRepo
 	Data           *repo.DataRepo
-	AccessLogs     *repo.AccessLogRepo
 	Analytics      *repo.AnalyticsRepo
 	AuditLogs      *repo.AuditLogRepo
 	ErrorReports   *repo.ErrorReportRepo
@@ -817,17 +816,8 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 	}
 
 	var settingsMain map[string]any
-	if s.deps.Settings != nil && (s.deps.AccessLogs != nil || s.deps.Analytics != nil) {
+	if s.deps.Settings != nil && s.deps.Analytics != nil {
 		settingsMain, _, _ = s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
-	}
-
-	var logsPruned int64
-	if s.deps.AccessLogs != nil {
-		maxRows, maxAge := repo.ResolveAccessLogRetention(settingsMain)
-		logsPruned, err = s.deps.AccessLogs.Prune(ctx, maxRows, maxAge)
-		if err != nil {
-			return nil, err
-		}
 	}
 
 	var analyticsPruned int64
@@ -869,7 +859,6 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 		"forced":            force,
 		"expiredCachePurge": expiredDeleted,
 		"orphanCachePurge":  orphanDeleted,
-		"accessLogsPruned":  logsPruned,
 		"analyticsPruned":   analyticsPruned,
 		"errorReportsPrune": reportsPruned,
 		"auditLogsPruned":   auditPruned,

@@ -994,17 +994,6 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
-	if rt.accessLogs != nil {
-		oldMax, oldAge := repo.ResolveAccessLogRetention(oldSettings)
-		newMax, newAge := repo.ResolveAccessLogRetention(finalSettings)
-		if newMax < oldMax || newAge < oldAge {
-			rt.submitAsyncTask(func(ctx context.Context) {
-				pruneCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-				defer cancel()
-				_, _ = rt.accessLogs.Prune(pruneCtx, newMax, newAge)
-			})
-		}
-	}
 
 	changedKeys := make([]string, 0, len(incoming))
 	for k := range incoming {

@@ -357,88 +357,59 @@ func (rt *Router) handleLogs(w http.ResponseWriter, r *http.Request) {
 		filterShareRemark := strings.TrimSpace(q.Get("shareRemark"))
 		filterStatus := strings.ToLower(strings.TrimSpace(q.Get("status")))
 
-		if rt.analytics != nil {
-			rt.FlushAnalytics(r.Context())
-			_, maxAge := repo.ResolveAnalyticsRetention(settingsMain)
-			limit := repo.DefaultMaxAccessLogs
-			if rawLimit := strings.TrimSpace(q.Get("limit")); rawLimit != "" {
-				if n, convErr := strconv.Atoi(rawLimit); convErr == nil && n > 0 {
-					if n > 1000 {
-						n = 1000
-					}
-					limit = n
-				}
-			}
-			mappedOutcome := ""
-			switch filterStatus {
-			case "success":
-				mappedOutcome = "allowed"
-			case "partial", "blocked", "error":
-				mappedOutcome = filterStatus
-			}
-			minTsMs := time.Now().Add(-maxAge).UnixMilli()
-			pageRes, err := rt.analytics.QueryEvents(
-				r.Context(),
-				repo.AnalyticsQuery{
-					Range:   "all",
-					ShareID: filterShareID,
-					Outcome: mappedOutcome,
-				},
-				repo.AnalyticsEventsQueryOptions{
-					ShareRemark: filterShareRemark,
-					MinTsMs:     minTsMs,
-					Page:        1,
-					PageSize:    limit,
-				},
-			)
-			if err != nil {
-				rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "logs.list", err, "Failed to load access logs", "INTERNAL_ERROR")
-				return
-			}
-			logs := make([]map[string]any, 0, len(pageRes.Items))
-			for _, ev := range pageRes.Items {
-				item := analyticsEventToLegacyLogMap(ev)
-				if filterStatus != "" && !strings.EqualFold(trimmedStr(item, "status"), filterStatus) {
-					continue
-				}
-				logs = append(logs, item)
-			}
+		if rt.analytics == nil {
 			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
 			writeJSON(w, http.StatusOK, map[string]any{
 				"success": true,
-				"data":    logs,
+				"data":    []map[string]any{},
 			})
 			return
 		}
 
-		maxRows, maxAge := repo.ResolveAccessLogRetention(settingsMain)
-		limit := maxRows
+		rt.FlushAnalytics(r.Context())
+		_, maxAge := repo.ResolveAnalyticsRetention(settingsMain)
+		limit := 200
 		if rawLimit := strings.TrimSpace(q.Get("limit")); rawLimit != "" {
-			if n, convErr := strconv.Atoi(rawLimit); convErr == nil && n > 0 && n < limit {
+			if n, convErr := strconv.Atoi(rawLimit); convErr == nil && n > 0 {
+				if n > 1000 {
+					n = 1000
+				}
 				limit = n
 			}
 		}
-		logs, err := rt.accessLogs.ListRecent(r.Context(), limit, maxAge)
+		mappedOutcome := ""
+		switch filterStatus {
+		case "success":
+			mappedOutcome = "allowed"
+		case "partial", "blocked", "error":
+			mappedOutcome = filterStatus
+		}
+		minTsMs := time.Now().Add(-maxAge).UnixMilli()
+		pageRes, err := rt.analytics.QueryEvents(
+			r.Context(),
+			repo.AnalyticsQuery{
+				Range:   "all",
+				ShareID: filterShareID,
+				Outcome: mappedOutcome,
+			},
+			repo.AnalyticsEventsQueryOptions{
+				ShareRemark: filterShareRemark,
+				MinTsMs:     minTsMs,
+				Page:        1,
+				PageSize:    limit,
+			},
+		)
 		if err != nil {
 			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "logs.list", err, "Failed to load access logs", "INTERNAL_ERROR")
 			return
 		}
-		filterShareRemarkLower := strings.ToLower(filterShareRemark)
-		if filterShareID != "" || filterShareRemarkLower != "" || filterStatus != "" {
-			filtered := make([]map[string]any, 0, len(logs))
-			for _, item := range logs {
-				if filterShareID != "" && trimmedStr(item, "shareId") != filterShareID {
-					continue
-				}
-				if filterShareRemarkLower != "" && !strings.Contains(strings.ToLower(trimmedStr(item, "shareRemark")), filterShareRemarkLower) {
-					continue
-				}
-				if filterStatus != "" && !strings.EqualFold(trimmedStr(item, "status"), filterStatus) {
-					continue
-				}
-				filtered = append(filtered, item)
+		logs := make([]map[string]any, 0, len(pageRes.Items))
+		for _, ev := range pageRes.Items {
+			item := analyticsEventToLegacyLogMap(ev)
+			if filterStatus != "" && !strings.EqualFold(trimmedStr(item, "status"), filterStatus) {
+				continue
 			}
-			logs = filtered
+			logs = append(logs, item)
 		}
 		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -453,12 +424,6 @@ func (rt *Router) handleLogs(w http.ResponseWriter, r *http.Request) {
 		profileName := strings.TrimSpace(q.Get("profileName"))
 		if rt.analytics != nil {
 			if err := rt.analytics.ClearScoped(r.Context(), profileID, profileName); err != nil {
-				rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "logs.clear", err, "Failed to clear access logs", "INTERNAL_ERROR")
-				return
-			}
-		}
-		if rt.accessLogs != nil {
-			if err := rt.accessLogs.Clear(r.Context(), profileID, profileName); err != nil {
 				rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "logs.clear", err, "Failed to clear access logs", "INTERNAL_ERROR")
 				return
 			}

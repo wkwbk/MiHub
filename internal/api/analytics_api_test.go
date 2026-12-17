@@ -27,7 +27,6 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 	settingsRepo := repo.NewSettingsRepo(database)
 	cacheRepo := repo.NewCacheRepo(database)
 	dataRepo := repo.NewDataRepo(database)
-	accessLogRepo := repo.NewAccessLogRepo(database)
 	analyticsRepo := repo.NewAnalyticsRepo(database)
 
 	const desktopToken = "analytics-e2e-token"
@@ -41,9 +40,8 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 		Auth:       authSvc,
 		Settings:   settingsRepo,
 		Cache:      cacheRepo,
-		Data:       dataRepo,
-		AccessLogs: accessLogRepo,
-		Analytics:  analyticsRepo,
+		Data:      dataRepo,
+		Analytics: analyticsRepo,
 	})
 
 	geoSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -68,7 +66,7 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 	srv := httptest.NewServer(rt)
 	defer srv.Close()
 
-	h := &accessLogTestHarness{srv: srv, rt: rt, data: dataRepo, accessLogs: accessLogRepo, desktopToken: desktopToken}
+	h := &accessLogTestHarness{srv: srv, rt: rt, data: dataRepo, analytics: analyticsRepo, desktopToken: desktopToken}
 
 	code, _ := h.doAdminJSON(t, http.MethodPost, "/api/settings", map[string]any{
 		"profileToken":             "sub",

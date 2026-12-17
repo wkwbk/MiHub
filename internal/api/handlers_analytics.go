@@ -157,9 +157,6 @@ func (rt *Router) handleAnalyticsRoot(w http.ResponseWriter, r *http.Request) {
 		rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "analytics.clear", err, "Failed to clear analytics", "INTERNAL_ERROR")
 		return
 	}
-	if rt.accessLogs != nil {
-		_ = rt.accessLogs.Clear(r.Context(), profileID, profileName)
-	}
 	if resetCounts {
 		if err := rt.resetScopedDownloadCounts(r.Context(), profileID, profileName); err != nil {
 			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "analytics.reset_counts", err, "Failed to reset download counts", "INTERNAL_ERROR")

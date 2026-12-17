@@ -24,7 +24,6 @@ type accessLogTestHarness struct {
 	srv          *httptest.Server
 	rt           *Router
 	data         *repo.DataRepo
-	accessLogs   *repo.AccessLogRepo
 	analytics    *repo.AnalyticsRepo
 	desktopToken string
 }
@@ -43,7 +42,6 @@ func newAccessLogTestHarness(t *testing.T) *accessLogTestHarness {
 	cacheRepo := repo.NewCacheRepo(database)
 	dataRepo := repo.NewDataRepo(database)
 	guestbookRepo := repo.NewGuestbookRepo(database)
-	accessLogRepo := repo.NewAccessLogRepo(database)
 	analyticsRepo := repo.NewAnalyticsRepo(database)
 	errorReportRepo := repo.NewErrorReportRepo(database)
 
@@ -61,7 +59,6 @@ func newAccessLogTestHarness(t *testing.T) *accessLogTestHarness {
 		Cache:        cacheRepo,
 		Data:         dataRepo,
 		Guestbook:    guestbookRepo,
-		AccessLogs:   accessLogRepo,
 		Analytics:    analyticsRepo,
 		ErrorReports: errorReportRepo,
 	})
@@ -73,7 +70,6 @@ func newAccessLogTestHarness(t *testing.T) *accessLogTestHarness {
 		srv:          srv,
 		rt:           rt,
 		data:         dataRepo,
-		accessLogs:   accessLogRepo,
 		analytics:    analyticsRepo,
 		desktopToken: desktopToken,
 	}
