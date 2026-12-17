@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import { getActivePinia } from 'pinia';
 import { X } from '@lucide/vue';
 import { Toaster } from 'vue-sonner';
+import { useI18n } from '@/i18n/index.js';
 import { useThemeStore } from '@/stores/useThemeStore.js';
 import { isDesktopApp } from '@/utils/desktop.js';
 import { TIMING } from '@/constants/timing.js';
@@ -41,6 +42,8 @@ const mobileOffset = computed(() => {
   };
 });
 
+const { t } = useI18n();
+
 const activePinia = getActivePinia();
 const themeStore = activePinia ? useThemeStore(activePinia) : null;
 const resolvedTheme = computed<'light' | 'dark'>(() => {
@@ -51,7 +54,8 @@ const resolvedTheme = computed<'light' | 'dark'>(() => {
   return 'light';
 });
 
-const toastOptions = {
+const toastOptions = computed(() => ({
+  closeButtonAriaLabel: t('common.toastClose'),
   classes: {
     toast: 'mihub-toast toast-surface',
     title: 'mihub-toast-title select-text',
@@ -59,7 +63,7 @@ const toastOptions = {
     closeButton: 'mihub-toast-close',
     icon: 'mihub-toast-icon',
   },
-};
+}));
 </script>
 
 <template>
