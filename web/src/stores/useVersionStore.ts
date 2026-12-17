@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.5)
-  const localChangelog = `✨ **MiHub v1.6.5：节点检测配置全局持久化、v2rayN 风格可编辑下拉与全站检测入口统一**
-- **节点检测与测速配置服务端持久化**：将默认检测方案、真连接测试地址、测速文件地址、下载并发数与超时时间统一持久化至数据库 \`settings.nodeProbeConfig\`，彻底移除旧版浏览器本地缓存，支持多端与云备份同步；测速下载失败时透出明确 \`speedError\` 原因，不做隐式测速源回退。
-- **全局设置统一配置入口与 v2rayN 风格可编辑下拉**：在「全局设置」新增「节点检测与测速配置」卡片与内核管理入口，提供可自由输入也可下拉点选预设 URL 的 \`EditableSelect\` 控件（修复重复点击下拉按钮先关后开的问题）。
-- **全站检测入口彻底统一**：抽离共享内联 \`NodeProbeControls\` 组件，独立节点与节点预览弹窗共用同一套 \`[方案下拉] + [节点检测/进度] + [停止]\` 交互，移除冗余的独立节点检测大弹窗与预览设置浮层。`;
+  // 当前版本本地更新日志 (v1.6.6)
+  const localChangelog = `✨ **MiHub v1.6.6：订阅访问日志统一收口至数据大屏、移除历史持久化限制与 Toast/滚动体验优化**
+- **订阅访问日志统一收口至数据大屏**：移除冗余的「运行日志 → 订阅访问日志」子 Tab 与 CF KV 时代残留的持久化模式/200 条上限设置，并新增数据库迁移彻底清理旧 \`access_logs\` 表；保留被拒绝访问防刷限流与本地 GeoIP 缓存。
+- **数据大屏明细与弹窗全面升级**：数据大屏底部访问明细支持关键词防抖搜索、拦截原因分布快捷筛选、\`partial\`/\`error\` 状态过滤、上游源拉取明细与分页，清空统计同步重置订阅组下载计数；单订阅日志弹窗同步切换至同一套 \`/api/analytics/events\` 接口。
+- **交互与通知体验优化**：全站 Toast 提示统一至右下角显示，移除 Web 端右下角回到顶部悬浮按钮，点击当前激活工作区 Tab 支持平滑滚回顶部。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
