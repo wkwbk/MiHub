@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
+import { toast } from 'vue-sonner';
 import Toast from '@/components/ui/Toast.vue';
 import { useToastStore } from '@/stores/useToastStore.js';
 
@@ -12,12 +13,14 @@ const readZIndexToken = (css, token) => {
   return match ? Number(match[1]) : NaN;
 };
 
-describe('Toast layering above modals', () => {
+describe('Toast layering and vue-sonner integration', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
   });
 
   afterEach(() => {
+    toast.dismiss();
+    document.documentElement.classList.remove('desktop-app');
     document.body.innerHTML = '';
   });
 
@@ -33,63 +36,80 @@ describe('Toast layering above modals', () => {
     expect(zToast).toBeGreaterThan(zConfirm);
   });
 
-  it('teleports toast container to document.body with var(--z-toast)', async () => {
-    const host = document.createElement('div');
-    document.body.appendChild(host);
-
-    const wrapper = mount(Toast, {
-      attachTo: host,
-    });
-
-    const toastStore = useToastStore();
-    toastStore.showToast('Saved', 'success');
-    await nextTick();
-
-    const toastItem = document.body.querySelector('[role="status"]');
-    expect(toastItem).not.toBeNull();
-    expect(host.contains(toastItem)).toBe(false);
-
-    const container = toastItem.closest('.fixed');
-    expect(container).not.toBeNull();
-    expect(container.parentElement).toBe(document.body);
-    expect(container.style.zIndex).toBe('var(--z-toast)');
-
-    wrapper.unmount();
-  });
-
-  it('renders toast stack without shadow clipping and uses toast-surface', async () => {
-    const host = document.createElement('div');
-    document.body.appendChild(host);
-
-    const wrapper = mount(Toast, {
-      attachTo: host,
-    });
-
-    const toastStore = useToastStore();
-    toastStore.showToast('Saved', 'success');
-    await nextTick();
-
-    const toastItem = document.body.querySelector('[role="status"]');
-    expect(toastItem).not.toBeNull();
-    expect(toastItem.classList.contains('toast-surface')).toBe(true);
-    expect(toastItem.classList.contains('popover-surface')).toBe(false);
-
-    const container = toastItem.closest('.fixed');
-    expect(container).not.toBeNull();
-    expect(container.classList.contains('overflow-visible')).toBe(true);
-    expect(container.classList.contains('overflow-hidden')).toBe(false);
-    expect(container.classList.contains('pr-1')).toBe(false);
-
-    wrapper.unmount();
-  });
-
-  it('defines unified --toast-offset-top for web and desktop-app titlebar', () => {
+  it('styles vue-sonner toaster with MiHub radius, surface tokens, z-index, and desktop no-drag', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/assets/main.css'), 'utf8');
     expect(css).toMatch(/--toast-offset-top:\s*calc\(var\(--chrome-nav-height,\s*3\.5rem\)/);
-    expect(css).toMatch(/html\.desktop-app\s*\{[\s\S]*?--toast-offset-top:\s*calc\(max\(3rem,\s*var\(--mygo-titlebar-height,\s*3rem\)\)/);
+    expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?z-index:\s*var\(--z-toast\);/);
+    expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?--normal-bg:\s*var\(--surface-popover\);/);
+    expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?--border-radius:\s*var\(--radius\);/);
+    expect(css).toMatch(/html\.desktop-app \[data-sonner-toast\][\s\S]*?--app-region:\s*no-drag;/);
   });
 
-  it('positions toast container with var(--toast-offset-top) instead of top-20/md:top-4', async () => {
+  it('teleports Sonner toaster to document.body and renders toasts from useToastStore', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const wrapper = mount(Toast, {
+      attachTo: host,
+    });
+
+    const toaster = document.body.querySelector('[data-sonner-toaster]');
+    expect(toaster).not.toBeNull();
+    expect(host.contains(toaster)).toBe(false);
+    expect(toaster.style.zIndex).toBe('var(--z-toast)');
+
+    const toastStore = useToastStore();
+    const id = toastStore.showToast('Saved', 'success');
+    await flushPromises();
+    await nextTick();
+
+    expect(toastStore.toasts).toHaveLength(1);
+    const renderedToast = document.body.querySelector('[data-sonner-toast]');
+    expect(renderedToast).not.toBeNull();
+    expect(renderedToast.textContent).toContain('Saved');
+    expect(renderedToast.classList.contains('mihub-toast')).toBe(true);
+    expect(renderedToast.classList.contains('toast-surface')).toBe(true);
+
+    toastStore.removeToast(id);
+    expect(toastStore.toasts).toHaveLength(0);
+    await flushPromises();
+
+    wrapper.unmount();
+  });
+
+  it('uses top-right with dynamic top offset on Web and bottom-right on desktop app', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const webWrapper = mount(Toast, {
+      attachTo: host,
+    });
+    await nextTick();
+
+    const webToaster = document.body.querySelector('[data-sonner-toaster]');
+    expect(webToaster.getAttribute('data-y-position')).toBe('top');
+    expect(webToaster.getAttribute('data-x-position')).toBe('right');
+    expect(webToaster.style.getPropertyValue('--offset-top')).toBe('var(--toast-offset-top)');
+
+    await webWrapper.setProps({ hasTopBar: false });
+    await nextTick();
+    expect(webToaster.style.getPropertyValue('--offset-top')).toContain('1rem');
+    webWrapper.unmount();
+
+    document.documentElement.classList.add('desktop-app');
+    const desktopWrapper = mount(Toast, {
+      attachTo: host,
+    });
+    await nextTick();
+
+    const desktopToaster = document.body.querySelector('[data-sonner-toaster]');
+    expect(desktopToaster.getAttribute('data-y-position')).toBe('bottom');
+    expect(desktopToaster.getAttribute('data-x-position')).toBe('right');
+    expect(desktopToaster.style.getPropertyValue('--offset-bottom')).toBe('16px');
+    desktopWrapper.unmount();
+  });
+
+  it('supports multiple toasts and clearAll via useToastStore', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
 
@@ -98,15 +118,19 @@ describe('Toast layering above modals', () => {
     });
 
     const toastStore = useToastStore();
-    toastStore.showToast('Saved', 'success');
+    toastStore.showToast('T1', 'info');
+    toastStore.showToast('T2', 'success');
+    toastStore.showToast('T3', 'warning');
+    toastStore.showToast('T4', 'error');
+    await flushPromises();
     await nextTick();
 
-    const toastItem = document.body.querySelector('[role="status"]');
-    const container = toastItem.closest('.fixed');
-    expect(container).not.toBeNull();
-    expect(container.style.top).toBe('var(--toast-offset-top)');
-    expect(container.classList.contains('md:top-4')).toBe(false);
-    expect(container.classList.contains('top-20')).toBe(false);
+    expect(toastStore.toasts).toHaveLength(4);
+    expect(document.body.querySelectorAll('[data-sonner-toast]')).toHaveLength(4);
+
+    toastStore.clearAll();
+    expect(toastStore.toasts).toHaveLength(0);
+    await flushPromises();
 
     wrapper.unmount();
   });

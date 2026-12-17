@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -209,7 +210,7 @@ func (m *CoreManager) resolveGitHubConfig() (savedToken, effectiveToken, proxy s
 
 func isSafeVersionName(v string) bool {
 	trimmed := strings.TrimSpace(v)
-	if trimmed == "" || strings.Contains(trimmed, "..") || strings.ContainsAny(trimmed, "/\\") {
+	if trimmed == "" || strings.HasPrefix(trimmed, ".") || strings.Contains(trimmed, "..") || strings.ContainsAny(trimmed, "/\\") {
 		return false
 	}
 	return safeVersionRe.MatchString(trimmed)
@@ -254,7 +255,7 @@ func (m *CoreManager) listInstalledVersionsLocked(engine string) []string {
 	binName := engineBinaryName(engine, m.targetGOOSLocked())
 	versions := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		if !entry.IsDir() || !isSafeVersionName(entry.Name()) {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || !isSafeVersionName(entry.Name()) {
 			continue
 		}
 		if isExistingRegularFile(filepath.Join(baseDir, entry.Name(), binName)) {
@@ -399,6 +400,61 @@ func readBinaryVersion(binPath, engine string) string {
 	return ver
 }
 
+func isRetryableSmokeCheckError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrPermission) || isTransientExecOSError(err) {
+		return true
+	}
+	lower := strings.ToLower(err.Error())
+	for _, needle := range []string{
+		"being used by another process",
+		"sharing violation",
+		"lock violation",
+		"access is denied",
+		"text file busy",
+		"timed out",
+	} {
+		if strings.Contains(lower, needle) {
+			return true
+		}
+	}
+	return false
+}
+
+func isLikelyAntivirusInterference(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrPermission) || isAntivirusOSError(err) {
+		return true
+	}
+	lower := strings.ToLower(err.Error())
+	for _, needle := range []string{
+		"being used by another process",
+		"sharing violation",
+		"access is denied",
+		"virus",
+		"timed out",
+	} {
+		if strings.Contains(lower, needle) {
+			return true
+		}
+	}
+	return false
+}
+
+func formatSmokeCheckError(eng, binDir, goos string, err error) error {
+	if err == nil {
+		return fmt.Errorf("downloaded %s binary failed `version` smoke check", eng)
+	}
+	if goos == "windows" && isLikelyAntivirusInterference(err) {
+		return fmt.Errorf("downloaded %s binary failed `version` smoke check: %w（可能被 Windows Defender 或安全软件扫描/拦截，请稍后重试或将 %s 加入白名单）", eng, err, binDir)
+	}
+	return fmt.Errorf("downloaded %s binary failed `version` smoke check: %w", eng, err)
+}
+
 func smokeCheckBinaryVersionWith(
 	ctx context.Context,
 	binPath, engine string,
@@ -426,6 +482,9 @@ func smokeCheckBinaryVersionWith(
 		}
 		if ctx.Err() != nil {
 			return "", ctx.Err()
+		}
+		if !isRetryableSmokeCheckError(lastErr) {
+			return "", lastErr
 		}
 		if attempt < attempts {
 			var delay time.Duration
@@ -713,7 +772,11 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 	rawURL := fmt.Sprintf("%s/%s/releases/download/%s/%s", strings.TrimRight(m.githubWebURL, "/"), repo, url.PathEscape(tag), assetName)
 	dlURL := releaseutil.ApplyGitHubProxyPrefix(rawURL, githubProxy)
 
-	tmpDir, err := os.MkdirTemp("", "mihub-core-dl-*")
+	engineBaseDir := filepath.Join(m.dataDir, "bin", eng)
+	if err := os.MkdirAll(engineBaseDir, 0o755); err != nil {
+		return "", err
+	}
+	tmpDir, err := os.MkdirTemp(engineBaseDir, ".staging-*")
 	if err != nil {
 		return "", err
 	}
@@ -725,9 +788,14 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 		return "", fmt.Errorf("download %s %s failed: %w", eng, tag, err)
 	}
 
-	if eng == EngineXray {
+	switch eng {
+	case EngineXray:
 		dgstURL := releaseutil.ApplyGitHubProxyPrefix(rawURL+".dgst", githubProxy)
 		if err := m.verifyXrayDigest(ctx, dgstURL, archivePath, token, githubProxy == ""); err != nil {
+			return "", err
+		}
+	case EngineSingBox:
+		if err := m.verifySingboxDigest(ctx, repo, tag, assetName, archivePath, token); err != nil {
 			return "", err
 		}
 	}
@@ -749,18 +817,15 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 	}
 	verOut, smokeErr := smokeCheckBinaryVersion(ctx, tmpBin, eng)
 	if smokeErr != nil || verOut == "" {
-		if smokeErr != nil {
-			return "", fmt.Errorf("downloaded %s binary failed `version` smoke check: %w", eng, smokeErr)
-		}
-		return "", fmt.Errorf("downloaded %s binary failed `version` smoke check", eng)
+		return "", formatSmokeCheckError(eng, filepath.Join(m.dataDir, "bin"), goos, smokeErr)
 	}
 
-	dstDir := filepath.Join(m.dataDir, "bin", eng, tag)
+	dstDir := filepath.Join(engineBaseDir, tag)
 	if err := os.MkdirAll(dstDir, 0o755); err != nil {
 		return "", err
 	}
 	dstBin := filepath.Join(dstDir, wantBin)
-	if err := releaseutil.AtomicInstallFile(tmpBin, dstBin, 0o755); err != nil {
+	if err := installStagedBinary(tmpBin, dstBin, goos); err != nil {
 		return "", err
 	}
 
@@ -944,6 +1009,53 @@ func (m *CoreManager) verifyXrayDigest(ctx context.Context, dgstURL, archivePath
 		return err
 	}
 	return nil
+}
+
+func (m *CoreManager) verifySingboxDigest(ctx context.Context, repo, tag, assetName, archivePath, token string) error {
+	apiURL := fmt.Sprintf("%s/repos/%s/releases/tags/%s", strings.TrimRight(m.apiBaseURL, "/"), repo, url.PathEscape(tag))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "MiHub-CoreMgr/1.0")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rel, err := releaseutil.FetchGitHubRelease(ctx, m.httpClient, req)
+	if err != nil {
+		return nil
+	}
+	var expected string
+	for _, a := range rel.Assets {
+		if strings.EqualFold(strings.TrimSpace(a.Name), assetName) {
+			expected = releaseutil.ParseGitHubAssetDigest(a.Digest)
+			break
+		}
+	}
+	if expected == "" {
+		return nil
+	}
+	if err := releaseutil.VerifyFileSHA256(archivePath, expected); err != nil {
+		return fmt.Errorf("verify %s SHA2-256 failed: %w", assetName, err)
+	}
+	return nil
+}
+
+func installStagedBinary(srcPath, dstPath, goos string) error {
+	if err := os.MkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
+		return err
+	}
+	_ = os.Chmod(srcPath, 0o755)
+	if err := os.Rename(srcPath, dstPath); err == nil {
+		return nil
+	}
+	if goos == "windows" && isExistingRegularFile(dstPath) {
+		if err := releaseutil.ReplaceExecutableFile(srcPath, dstPath, goos); err == nil {
+			return nil
+		}
+	}
+	return releaseutil.AtomicInstallFile(srcPath, dstPath, 0o755)
 }
 
 func coreReleaseAsset(engine, version, goos, goarch string) (asset string, isZip bool, err error) {

@@ -1,162 +1,86 @@
 <script lang="ts" setup>
+import 'vue-sonner/style.css';
+import { computed } from 'vue';
+import { getActivePinia } from 'pinia';
 import { X } from '@lucide/vue';
-import { type ToastType, useToastStore } from '@/stores/useToastStore.js';
-import { useI18n } from '@/i18n/index.js';
+import { Toaster } from 'vue-sonner';
+import { useThemeStore } from '@/stores/useThemeStore.js';
+import { isDesktopApp } from '@/utils/desktop.js';
+import { TIMING } from '@/constants/timing.js';
 
-const toastStore = useToastStore();
-const { t } = useI18n();
+const props = withDefaults(
+  defineProps<{
+    hasTopBar?: boolean;
+  }>(),
+  {
+    hasTopBar: true,
+  },
+);
 
-const getToastRole = (type: ToastType): 'alert' | 'status' => (type === 'error' ? 'alert' : 'status');
-const getToastAriaLive = (type: ToastType): 'assertive' | 'polite' => (type === 'error' ? 'assertive' : 'polite');
+const isDesktop = computed(() => isDesktopApp());
+const toasterPosition = computed(() => (isDesktop.value ? 'bottom-right' : 'top-right'));
 
-// 🆕 增强的 Toast 配置
-const getToastConfig = (type: ToastType): { dot: string } => {
-  const configs: Record<ToastType, { dot: string }> = {
-    success: {
-      dot: 'bg-emerald-500',
-    },
-    error: {
-      dot: 'bg-red-500',
-    },
-    info: {
-      dot: 'bg-sky-500',
-    },
-    warning: {
-      dot: 'bg-amber-500',
-    },
+const toasterOffset = computed(() => {
+  if (isDesktop.value) {
+    return { bottom: '16px', right: '16px' };
+  }
+  return {
+    top: props.hasTopBar ? 'var(--toast-offset-top)' : 'calc(1rem + env(safe-area-inset-top, 0px))',
+    right: '16px',
   };
-  return configs[type] || configs.info;
-};
+});
 
-const handleClose = (id: string): void => {
-  toastStore.removeToast(id);
+const mobileOffset = computed(() => {
+  if (isDesktop.value) {
+    return { bottom: '16px', right: '16px', left: '16px' };
+  }
+  return {
+    top: props.hasTopBar ? 'var(--toast-offset-top)' : '16px',
+    right: '16px',
+    left: '16px',
+  };
+});
+
+const activePinia = getActivePinia();
+const themeStore = activePinia ? useThemeStore(activePinia) : null;
+const resolvedTheme = computed<'light' | 'dark'>(() => {
+  if (themeStore) return themeStore.theme;
+  if (typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
+    return 'dark';
+  }
+  return 'light';
+});
+
+const toastOptions = {
+  classes: {
+    toast: 'mihub-toast toast-surface',
+    title: 'mihub-toast-title select-text',
+    description: 'mihub-toast-desc select-text',
+    closeButton: 'mihub-toast-close',
+    icon: 'mihub-toast-icon',
+  },
 };
 </script>
 
 <template>
   <Teleport to="body">
-    <div
-      :style="{ zIndex: 'var(--z-toast)', top: 'var(--toast-offset-top)' }"
-      class="fixed flex flex-col items-end gap-2.5 pointer-events-none right-4 left-4 md:left-auto overflow-visible"
+    <Toaster
+      :close-button="true"
+      :duration="TIMING.TOAST_DURATION_MS"
+      :gap="10"
+      :mobile-offset="mobileOffset"
+      :offset="toasterOffset"
+      :position="toasterPosition"
+      :style="{ zIndex: 'var(--z-toast)' }"
+      :theme="resolvedTheme"
+      :toast-options="toastOptions"
+      :visible-toasts="TIMING.TOAST_MAX_VISIBLE"
+      class="mihub-toaster"
+      close-button-position="top-right"
     >
-      <TransitionGroup name="toast">
-        <div
-          v-for="toast in toastStore.toasts"
-          :key="toast.id"
-          :aria-live="getToastAriaLive(toast.type)"
-          :role="getToastRole(toast.type)"
-          aria-atomic="true"
-          class="toast-container toast-surface pointer-events-auto w-full sm:w-auto sm:min-w-80 max-w-md rounded-md overflow-hidden transition-all duration-200 relative"
-        >
-          <!-- Toast 内容 -->
-          <div class="relative p-3.5 pl-4">
-            <!-- 关闭按钮 -->
-            <button
-              :aria-label="t('common.toastClose')"
-              class="toast-close-btn absolute top-2 right-2 flex items-center justify-center rounded-md text-fg-subtle hover:text-fg hover:bg-hover transition-colors focus-visible:outline-none w-6 h-6 touch-target"
-              @click="handleClose(toast.id)"
-            >
-              <X class="w-3.5 h-3.5 shrink-0" />
-            </button>
-
-            <!-- 圆点和消息 -->
-            <div class="flex items-center gap-2.5 pr-7">
-              <span :class="getToastConfig(toast.type).dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
-
-              <!-- 消息内容 -->
-              <div class="flex-1 min-w-0">
-                <p class="text-xs font-medium text-fg leading-relaxed wrap-break-word">
-                  {{ toast.message }}
-                </p>
-              </div>
-            </div>
-
-            <!-- 进度条 -->
-            <div class="absolute bottom-0 left-0 right-0 h-px bg-line">
-              <div
-                :style="{ animationDuration: `${toast.duration}ms` }"
-                class="h-full bg-fg-subtle ease-linear progress-bar"
-              ></div>
-            </div>
-          </div>
-        </div>
-      </TransitionGroup>
-    </div>
+      <template #close-icon>
+        <X class="w-3.5 h-3.5 shrink-0" />
+      </template>
+    </Toaster>
   </Teleport>
 </template>
-
-<style scoped>
-/* Toast 列表动画 */
-.toast-move,
-.toast-enter-active,
-.toast-leave-active {
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  width: 100%;
-}
-
-.toast-enter-from,
-.toast-leave-to {
-  opacity: 0;
-  transform: translateX(16px) scale(0.98);
-}
-
-.toast-leave-active {
-  position: absolute;
-  /* 确保退出时也是绝对定位，以便腾出空间给后续元素上移 */
-  right: 0;
-  left: 0;
-}
-
-@media (min-width: 640px) {
-  .toast-leave-active {
-    left: auto;
-  }
-}
-
-/* 进度条动画 */
-.progress-bar {
-  animation-name: shrink;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-}
-
-@keyframes shrink {
-  from {
-    width: 100%;
-  }
-  to {
-    width: 0%;
-  }
-}
-
-/* 微光效果 */
-.toast-container::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -100%;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
-  animation: shimmer 0.6s ease-out 0.2s;
-  pointer-events: none;
-}
-
-@keyframes shimmer {
-  0% {
-    left: -100%;
-  }
-  100% {
-    left: 100%;
-  }
-}
-
-/* 移动端优化：粗指针设备下把关闭按钮贴边，避免放大热区后遮挡内容
-       （44px 尺寸由全局 .touch-target 提供，此处只做位移补偿） */
-@media (pointer: coarse) {
-  .toast-close-btn {
-    top: 4px;
-    right: 4px;
-  }
-}
-</style>

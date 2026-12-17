@@ -2,6 +2,8 @@ package probe
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -300,5 +302,144 @@ func TestSmokeCheckBinaryVersionRespectsContextCancel(t *testing.T) {
 	}
 	if attempts != 1 {
 		t.Fatalf("expected immediate stop on cancel after 1 attempt, got %d", attempts)
+	}
+}
+
+func TestSmokeCheckBinaryVersionFailsFastOnDeterministicError(t *testing.T) {
+	wantErr := errors.New("exec format error")
+	var attempts int
+	_, err := smokeCheckBinaryVersionWith(
+		context.Background(),
+		"xray.exe",
+		EngineXray,
+		3,
+		time.Second,
+		[]time.Duration{time.Second},
+		func(_ context.Context, _ string, _ string, _ time.Duration) (string, error) {
+			attempts++
+			return "", wantErr
+		},
+	)
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("expected deterministic error %v, got %v", wantErr, err)
+	}
+	if attempts != 1 {
+		t.Fatalf("expected deterministic error to fail fast in 1 attempt, got %d", attempts)
+	}
+}
+
+func TestFormatSmokeCheckErrorWindowsAntivirusHint(t *testing.T) {
+	binDir := filepath.Join("C:", "MiHub", "bin")
+	winErr := formatSmokeCheckError(EngineXray, binDir, "windows", fmt.Errorf("timed out after 15s: %w", context.DeadlineExceeded))
+	if !strings.Contains(winErr.Error(), "Windows Defender") || !strings.Contains(winErr.Error(), binDir) {
+		t.Fatalf("expected Windows AV whitelist hint with %q, got %q", binDir, winErr.Error())
+	}
+
+	linuxErr := formatSmokeCheckError(EngineXray, "/var/lib/mihub/bin", "linux", fmt.Errorf("timed out after 15s: %w", context.DeadlineExceeded))
+	if strings.Contains(linuxErr.Error(), "Windows Defender") {
+		t.Fatalf("did not expect Windows AV hint on linux, got %q", linuxErr.Error())
+	}
+
+	detErr := formatSmokeCheckError(EngineXray, binDir, "windows", errors.New("exec format error"))
+	if strings.Contains(detErr.Error(), "Windows Defender") {
+		t.Fatalf("did not expect Windows AV hint on deterministic error, got %q", detErr.Error())
+	}
+}
+
+func TestListInstalledVersionsIgnoresStagingDirs(t *testing.T) {
+	dataDir := t.TempDir()
+	mgr := NewCoreManager(dataDir, "", "")
+	mgr.detectOpts.TargetGOOS = "linux"
+
+	for _, relPath := range []string{
+		filepath.Join("bin", EngineXray, ".staging-abc", "xray"),
+		filepath.Join("bin", EngineXray, "v25.3.6", "xray"),
+	} {
+		p := filepath.Join(dataDir, relPath)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", p, err)
+		}
+		if err := os.WriteFile(p, []byte("fake"), 0o755); err != nil {
+			t.Fatalf("write %s: %v", p, err)
+		}
+	}
+
+	if isSafeVersionName(".staging-abc") {
+		t.Fatalf("expected .staging-abc to be rejected by isSafeVersionName")
+	}
+	mgr.mu.RLock()
+	versions := mgr.listInstalledVersionsLocked(EngineXray)
+	mgr.mu.RUnlock()
+	if len(versions) != 1 || versions[0] != "v25.3.6" {
+		t.Fatalf("expected only [v25.3.6], got %+v", versions)
+	}
+}
+
+func TestVerifySingboxDigest(t *testing.T) {
+	payload := []byte("fake-singbox-archive")
+	sum := sha256.Sum256(payload)
+	validHex := hex.EncodeToString(sum[:])
+
+	archive := filepath.Join(t.TempDir(), "sing-box-1.11.0-windows-amd64.zip")
+	if err := os.WriteFile(archive, payload, 0o600); err != nil {
+		t.Fatalf("write archive: %v", err)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/repos/SagerNet/sing-box/releases/tags/v1.11.0":
+			_, _ = fmt.Fprintf(w, `{"tag_name":"v1.11.0","assets":[{"name":"sing-box-1.11.0-windows-amd64.zip","browser_download_url":"https://example.com/ok.zip","digest":"sha256:%s"}]}`, validHex)
+		case "/repos/SagerNet/sing-box/releases/tags/v1.11.1":
+			_, _ = fmt.Fprintf(w, `{"tag_name":"v1.11.1","assets":[{"name":"sing-box-1.11.1-windows-amd64.zip","browser_download_url":"https://example.com/bad.zip","digest":"sha256:%s"}]}`, strings.Repeat("0", 64))
+		case "/repos/SagerNet/sing-box/releases/tags/v1.10.0":
+			_, _ = w.Write([]byte(`{"tag_name":"v1.10.0","assets":[{"name":"sing-box-1.10.0-windows-amd64.zip","browser_download_url":"https://example.com/nodigest.zip"}]}`))
+		default:
+			w.WriteHeader(http.StatusForbidden)
+		}
+	}))
+	defer srv.Close()
+
+	mgr := NewCoreManager(t.TempDir(), "", "")
+	mgr.apiBaseURL = srv.URL
+
+	if err := mgr.verifySingboxDigest(context.Background(), "SagerNet/sing-box", "v1.11.0", "sing-box-1.11.0-windows-amd64.zip", archive, ""); err != nil {
+		t.Fatalf("expected matching sing-box digest to pass, got %v", err)
+	}
+	if err := mgr.verifySingboxDigest(context.Background(), "SagerNet/sing-box", "v1.11.1", "sing-box-1.11.1-windows-amd64.zip", archive, ""); err == nil {
+		t.Fatalf("expected mismatched sing-box digest to fail")
+	}
+	if err := mgr.verifySingboxDigest(context.Background(), "SagerNet/sing-box", "v1.10.0", "sing-box-1.10.0-windows-amd64.zip", archive, ""); err != nil {
+		t.Fatalf("expected missing digest metadata to skip cleanly, got %v", err)
+	}
+	if err := mgr.verifySingboxDigest(context.Background(), "SagerNet/sing-box", "v1.12.0", "sing-box-1.12.0-windows-amd64.zip", archive, ""); err != nil {
+		t.Fatalf("expected API HTTP 403 fallback to skip cleanly, got %v", err)
+	}
+}
+
+func TestInstallStagedBinaryZeroCopyRename(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "bin", EngineXray)
+	staging := filepath.Join(base, ".staging-123")
+	if err := os.MkdirAll(staging, 0o755); err != nil {
+		t.Fatalf("mkdir staging: %v", err)
+	}
+	src := filepath.Join(staging, "xray.exe")
+	if err := os.WriteFile(src, []byte("xray-binary-content"), 0o644); err != nil {
+		t.Fatalf("write staged binary: %v", err)
+	}
+
+	dst := filepath.Join(base, "v26.11.9", "xray.exe")
+	if err := installStagedBinary(src, dst, "windows"); err != nil {
+		t.Fatalf("installStagedBinary failed: %v", err)
+	}
+	if _, err := os.Stat(src); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected staged source %s to be moved, stat err=%v", src, err)
+	}
+	got, err := os.ReadFile(dst)
+	if err != nil {
+		t.Fatalf("read installed binary: %v", err)
+	}
+	if string(got) != "xray-binary-content" {
+		t.Fatalf("unexpected installed content: %q", string(got))
 	}
 }

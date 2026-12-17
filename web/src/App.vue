@@ -105,6 +105,9 @@ const showPublicHeader = computed(() => {
 });
 const isDesktop = isDesktopApp();
 const useDesktopShell = computed(() => isDesktop && !portalData.value && !isCustomPageFullWidth.value);
+const hasTopChromeBar = computed(
+  () => !portalData.value && (useDesktopShell.value || showModernNavBar.value || showPublicHeader.value),
+);
 const showPublicFooter = computed(() => {
   return !shouldHidePublicFooter.value;
 });
@@ -277,7 +280,7 @@ const isCustomPageFullWidth = computed(() => {
     >
       <template v-if="portalData">
         <SubscriptionPortalView :portal-data="portalData" />
-        <Toast />
+        <Toast :has-top-bar="false" />
         <ScrollToTop />
       </template>
 
@@ -373,7 +376,7 @@ const isCustomPageFullWidth = computed(() => {
           </div>
         </div>
 
-        <Toast />
+        <Toast :has-top-bar="hasTopChromeBar" />
         <ConfirmDialog />
         <DesktopContextMenu />
         <VersionChangelogModal
