@@ -30,12 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.3)
-  const localChangelog = `✨ **MiHub v1.6.3：统一节点检测（四档探测）、多 DoH 容灾解析与悬浮卡片防抖修复**
-- **统一「节点检测」四档探测体验**：将顶栏「解析 IP」与「检测延迟」整合为单一「节点检测」入口，提供解析入口 IP、快速连通、标准体检（推荐）、完整测速四档单列单选方案；详细说明收纳至 \`SettingHelpTip\` 信息气泡，单卡右键菜单新增快捷测速与刷新入口 IP。
-- **入口解析与真连接/TCPing 并发编排**：后端 \`/api/agent/probe\` 与 \`/api/nodes/tcping\` 支持并发执行入口解析与连通性探测并原子合并直连/中转/CDN 分类，支持勾选「强制刷新入口 DNS」以应对 DDNS 或中转入口变更。
-- **多 DoH 容灾与系统 DNS 兜底**：修复国内直连 \`cloudflare-dns.com\` 被重置导致域名无法解析的问题，新增 \`doh.pub\` 与 \`dns.alidns.com\` 自动回退与 5 分钟失败冷却、\`AAAA\` 回退、过滤 Fake-IP/私有地址的系统 DNS 兜底、\`SafeDialContext\` IPv4 优先多 IP 拨号，以及更准确的解析结果提示。
-- **全站悬浮卡片底部防抖修复**：将独立节点、机场订阅、订阅组、主机列表、仪表盘统计卡及公开页等 9 处悬浮卡片重构为外层静止容器 + 内层抬升视图，彻底消除鼠标停留在卡片底边时的上下跳动。`;
+  // 当前版本本地更新日志 (v1.6.4)
+  const localChangelog = `✨ **MiHub v1.6.4：节点预览统一四档探测与卡片对齐、批量探测进度与中断控制**
+- **节点预览统一 L1–L4 四档探测**：机场订阅与组合订阅预览弹窗接入共享探测层，支持临时（非入库）节点并发入/出口解析与直连/中转/CDN 分类、实时进度计数、停止中断以及真连接下失败 UDP 节点自动停用。
+- **预览卡片与独立节点完全对齐**：抽离共享 \`NodeDisplayCard\` 组件，移除冗余列表视图，统一展示协议/地区/路由、客户端兼容性、入口→出口 IP 链路与测速胶囊；修复弹窗内卡片投影裁切，并对未探测的按名称识别地区以国旗 + 虚线边框与实测落地结果作出区分。
+- **独立节点检测进度与停止按钮**：独立节点批量检测全档位同步支持工具栏实时进度计数（\`检测中 done/total\`）与一键「停止」中断。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
