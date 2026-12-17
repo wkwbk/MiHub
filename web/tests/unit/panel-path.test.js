@@ -12,6 +12,7 @@ import {
   normalizePanelBasePath,
   PANEL_ADMIN_SUB_ROUTES,
   readBootstrappedAppConfig,
+  resolvePostRestoreReloadUrl,
   setPanelBasePath,
 } from '@/utils/panel-path.js';
 import { isReservedPanelPath, isReservedSubPath } from '@/core/domain/reserved-paths.js';
@@ -125,5 +126,26 @@ describe('panel-path helpers & router contract', () => {
     for (const nav of MAIN_NAV_DEFINITIONS) {
       expect(PANEL_ADMIN_SUB_ROUTES).toContain(nav.subPath);
     }
+  });
+
+  it('resolves post-restore target URL preserving admin subroute, query, and hash', () => {
+    expect(
+      resolvePostRestoreReloadUrl(
+        '/m-restored',
+        { pathname: '/panel/settings', search: '?tab=backup', hash: '#r2' },
+        '/panel',
+      ),
+    ).toBe('/m-restored/settings?tab=backup#r2');
+
+    expect(resolvePostRestoreReloadUrl('/panel', { pathname: '/m-old/settings', search: '', hash: '' }, '/m-old')).toBe(
+      '/panel/settings',
+    );
+
+    expect(
+      resolvePostRestoreReloadUrl('/m-restored', { pathname: '/unknown-path', search: '?a=1', hash: '' }, '/panel'),
+    ).toBe('/m-restored/dashboard?a=1');
+
+    expect(resolvePostRestoreReloadUrl('', { pathname: '/panel/settings' }, '/panel')).toBeNull();
+    expect(resolvePostRestoreReloadUrl(undefined, { pathname: '/panel/settings' }, '/panel')).toBeNull();
   });
 });

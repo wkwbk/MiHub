@@ -89,6 +89,8 @@ export interface RemoteBackupActionResponse {
   sqliteSize?: number;
   kind?: 'json' | 'sqlite';
   configVersion?: number;
+  panelBasePath?: string;
+  sessionRefreshed?: boolean;
 }
 
 export interface RemoteRunBackupParams {
@@ -128,6 +130,8 @@ export interface BackupRestoreResponse {
   success?: boolean;
   message?: string;
   error?: string;
+  panelBasePath?: string;
+  sessionRefreshed?: boolean;
 }
 
 export interface TelegramActionApiResponse {

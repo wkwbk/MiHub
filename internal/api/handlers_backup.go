@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -107,18 +109,77 @@ func (rt *Router) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 		payload = p
 	}
 	password, _ := body["password"].(string)
+	dryRun := toBoolFlag(body["dryRun"])
 	res, err := rt.backup.Restore(r.Context(), payload, backup.RestoreOptions{
 		Scope:    trimmedStr(body, "scope"),
 		Password: password,
-		DryRun:   toBoolFlag(body["dryRun"]),
+		DryRun:   dryRun,
 	})
 	if err != nil {
 		rt.recordAudit(r, "backup", "backup.restore", trimmedStr(body, "scope"), "failure", map[string]any{"reason": err.Error()})
 		writeFailMessage(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	rt.recordAudit(r, "backup", "backup.restore", trimmedStr(body, "scope"), "success", map[string]any{"dryRun": toBoolFlag(body["dryRun"])})
+	rt.recordAudit(r, "backup", "backup.restore", trimmedStr(body, "scope"), "success", map[string]any{"dryRun": dryRun})
+	rt.finalizeBackupRestoreResponse(w, r, res, dryRun)
 	writeJSON(w, http.StatusOK, res)
+}
+
+func replaceSessionCookieHeader(w http.ResponseWriter, cookie *http.Cookie) {
+	existing := w.Header().Values("Set-Cookie")
+	if len(existing) > 0 {
+		prefix := auth.CookieName + "="
+		kept := make([]string, 0, len(existing))
+		for _, raw := range existing {
+			if !strings.HasPrefix(strings.TrimSpace(raw), prefix) {
+				kept = append(kept, raw)
+			}
+		}
+		w.Header().Del("Set-Cookie")
+		for _, raw := range kept {
+			w.Header().Add("Set-Cookie", raw)
+		}
+	}
+	http.SetCookie(w, cookie)
+}
+
+func (rt *Router) finalizeBackupRestoreResponse(w http.ResponseWriter, r *http.Request, res map[string]any, dryRun bool) {
+	w.Header().Set("Cache-Control", "no-store")
+	if dryRun || res == nil {
+		return
+	}
+
+	var settingsMain map[string]any
+	if rt.settings != nil {
+		if loaded, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain); err == nil {
+			settingsMain = loaded
+		}
+	}
+	res["panelBasePath"] = auth.ResolvePanelBasePath(settingsMain)
+
+	if rt.auth == nil {
+		return
+	}
+	prevAuth := authenticateRequestCached(rt.auth, r)
+	if prevAuth.Method != "cookie" {
+		return
+	}
+	// Re-verify the incoming cookie against the post-restore signing key (bypassing request context cache).
+	if freshAuth := rt.auth.AuthenticateRequest(r.Context(), r); freshAuth.Authenticated {
+		return
+	}
+	signingKey, err := rt.auth.SessionSigningKey(r.Context())
+	if err != nil {
+		logging.L(r.Context(), "backup").WarnContext(r.Context(), "refresh session signing key after restore failed", "op", "backup.refresh_session", "err", err.Error())
+		return
+	}
+	sessionToken, err := auth.CreateSignedToken(signingKey, strconv.FormatInt(time.Now().UnixMilli(), 10))
+	if err != nil {
+		logging.L(r.Context(), "backup").WarnContext(r.Context(), "sign refreshed session token after restore failed", "op", "backup.refresh_session", "err", err.Error())
+		return
+	}
+	replaceSessionCookieHeader(w, auth.BuildSessionCookie(sessionToken, auth.IsSecureRequest(r)))
+	res["sessionRefreshed"] = true
 }
 
 func (rt *Router) handleBackupWebdavTest(w http.ResponseWriter, r *http.Request) {
@@ -283,17 +344,19 @@ func (rt *Router) serveRemoteBackupRestore(
 		return
 	}
 	password, _ := body["password"].(string)
+	dryRun := toBoolFlag(body["dryRun"])
 	res, err := rt.backup.Restore(r.Context(), rawPayload, backup.RestoreOptions{
 		Scope:    trimmedStr(body, "scope"),
 		Password: password,
-		DryRun:   toBoolFlag(body["dryRun"]),
+		DryRun:   dryRun,
 	})
 	if err != nil {
 		rt.recordAudit(r, "backup", "backup."+provider+"_restore", filePath, "failure", map[string]any{"reason": err.Error()})
 		writeFailMessage(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	rt.recordAudit(r, "backup", "backup."+provider+"_restore", filePath, "success", map[string]any{"dryRun": toBoolFlag(body["dryRun"])})
+	rt.recordAudit(r, "backup", "backup."+provider+"_restore", filePath, "success", map[string]any{"dryRun": dryRun})
+	rt.finalizeBackupRestoreResponse(w, r, res, dryRun)
 	writeJSON(w, http.StatusOK, res)
 }
 

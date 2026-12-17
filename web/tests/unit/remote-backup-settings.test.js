@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { i18n, setLocale } from '@/i18n/index.js';
 import WebdavBackupSettings from '@/components/settings/sections/WebdavBackupSettings.vue';
@@ -6,6 +6,7 @@ import R2BackupSettings from '@/components/settings/sections/R2BackupSettings.vu
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { QUERY_KEYS } from '@/lib/query-client.js';
 import { downloadDataUrlFile, downloadJsonFile } from '@/utils/import-file.js';
+import { DEFAULT_PANEL_BASE_PATH, setPanelBasePath } from '@/utils/panel-path.js';
 import { mountWithPlugins } from '../helpers/mount.js';
 import { SwitchStub } from '../helpers/stubs.js';
 
@@ -167,6 +168,13 @@ describe('Remote backup settings (WebDAV & Cloudflare R2)', () => {
     Object.values(backupApi).forEach((fn) => fn.mockReset());
     setLocale('zh-CN');
     confirmAction.mockResolvedValue(true);
+    setPanelBasePath(DEFAULT_PANEL_BASE_PATH);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    setPanelBasePath(DEFAULT_PANEL_BASE_PATH);
   });
 
   describe.each(PROVIDERS)('$name', (provider) => {
@@ -369,5 +377,42 @@ describe('Remote backup settings (WebDAV & Cloudflare R2)', () => {
       clickSpy.mockRestore();
       vi.unstubAllGlobals();
     }
+  });
+
+  it('navigates via location.replace when R2 restore changes panelBasePath and reloads when unchanged', async () => {
+    vi.useFakeTimers();
+    const replaceMock = vi.fn();
+    const reloadMock = vi.fn();
+    vi.stubGlobal('location', {
+      pathname: '/panel/settings',
+      search: '?tab=backup',
+      hash: '',
+      replace: replaceMock,
+      reload: reloadMock,
+    });
+
+    const r2Provider = PROVIDERS[1];
+    backupApi.listR2Backups.mockResolvedValue({
+      success: true,
+      data: [{ name: 'backup.json', path: r2Provider.jsonPath, kind: 'json' }],
+    });
+    backupApi.restoreR2Backup
+      .mockResolvedValueOnce({ success: true, panelBasePath: '/m-restored' })
+      .mockResolvedValueOnce({ success: true, panelBasePath: '/panel' });
+
+    const { wrapper } = mountProvider(r2Provider, r2Provider.validConfig);
+    await findButtonByText(wrapper, i18n.t('settings.remoteBackup.loadRemote')).trigger('click');
+    await flushPromises();
+
+    await findButtonByText(wrapper, i18n.t('settings.remoteBackup.restore')).trigger('click');
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(replaceMock).toHaveBeenCalledWith('/m-restored/settings?tab=backup');
+    expect(reloadMock).not.toHaveBeenCalled();
+
+    await findButtonByText(wrapper, i18n.t('settings.remoteBackup.restore')).trigger('click');
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(reloadMock).toHaveBeenCalledTimes(1);
   });
 });

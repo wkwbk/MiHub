@@ -8,6 +8,7 @@ import {
 import { t } from '@/i18n/index.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile, downloadJsonFile } from '@/utils/import-file.js';
+import { reloadAfterBackupRestore } from '@/utils/panel-path.js';
 
 /**
  * 备份和恢复逻辑 composable
@@ -54,7 +55,7 @@ export function useBackupLogic() {
       throw new Error(result?.error || t('backup.restoreFailed'));
     }
     showToast(t('backup.restoreSuccess'), 'success');
-    setTimeout(() => window.location.reload(), 800);
+    setTimeout(() => reloadAfterBackupRestore(result.panelBasePath), 800);
   };
 
   /**

@@ -16,6 +16,7 @@ import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile } from '@/utils/import-file.js';
+import { reloadAfterBackupRestore } from '@/utils/panel-path.js';
 
 function formatBackupTimestamp(iso?: string | null): string {
   const raw = typeof iso === 'string' ? iso.trim() : '';
@@ -217,10 +218,10 @@ const restoreRemoteFile = async (file: RemoteBackupFile): Promise<void> => {
   if (!confirmed) return;
 
   try {
-    await props.restoreRemoteMutation.mutateAsync(file.path);
+    const result = await props.restoreRemoteMutation.mutateAsync(file.path);
     clearAppDataQueryCache(queryClient);
     showToast(t('settings.remoteBackup.restoreRemoteSuccessReload'), 'success');
-    setTimeout(() => window.location.reload(), 800);
+    setTimeout(() => reloadAfterBackupRestore(result?.panelBasePath), 800);
   } catch (error: unknown) {
     showToast(
       t('settings.remoteBackup.restoreRemoteFailedWithMessage', {

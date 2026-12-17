@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import SystemSettings from '@/components/settings/sections/SystemSettings.vue';
+import { useBackupLogic } from '@/composables/useBackupLogic.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { setLocale } from '@/i18n/index.js';
+import { DEFAULT_PANEL_BASE_PATH, setPanelBasePath } from '@/utils/panel-path.js';
 import { mountWithPlugins } from '../helpers/mount.js';
 import { TeleportStub } from '../helpers/stubs.js';
 
@@ -58,6 +60,9 @@ describe('SystemSettings backup restore and migration UX', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    setPanelBasePath(DEFAULT_PANEL_BASE_PATH);
     document.body.innerHTML = '';
   });
 
@@ -180,5 +185,27 @@ describe('SystemSettings backup restore and migration UX', () => {
     expect(mockDownloadLocalSqliteBackup).toHaveBeenCalledTimes(1);
     expect(mockDownloadBlobFile).toHaveBeenCalledWith(expect.any(Blob), 'mihub-backup-2026-12-03.db.gz');
     expect(mockShowToast).toHaveBeenCalledWith('已开始下载 SQLite 全库热备份', 'success');
+  });
+
+  it('redirects via location.replace after local backup restore when panelBasePath changes', async () => {
+    vi.useFakeTimers();
+    const replaceMock = vi.fn();
+    const reloadMock = vi.fn();
+    vi.stubGlobal('location', {
+      pathname: '/panel/settings',
+      search: '',
+      hash: '',
+      replace: replaceMock,
+      reload: reloadMock,
+    });
+    setPanelBasePath('/panel');
+    mockRestoreLocalBackup.mockResolvedValueOnce({ success: true, panelBasePath: '/m-restored' });
+
+    const { restoreBackupPayload } = useBackupLogic();
+    await restoreBackupPayload({ version: 3, type: 'mihub-backup', data: {} }, { scope: 'full' });
+    await vi.advanceTimersByTimeAsync(800);
+
+    expect(replaceMock).toHaveBeenCalledWith('/m-restored/settings');
+    expect(reloadMock).not.toHaveBeenCalled();
   });
 });
