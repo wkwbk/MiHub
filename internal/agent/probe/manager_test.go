@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCoreManagerManagedPrecedenceAndLifecycle(t *testing.T) {
@@ -214,5 +216,89 @@ func TestVerifyXrayDigestFailsClosed(t *testing.T) {
 	}
 	if err := mgr.verifyXrayDigest(context.Background(), srv.URL+"/badformat.dgst", archive, "", false); err == nil {
 		t.Fatalf("expected verifyXrayDigest to fail closed on malformed .dgst")
+	}
+}
+
+func TestParseBinaryVersionOutput(t *testing.T) {
+	if got := parseBinaryVersionOutput("Xray 26.11.9 (Xray, Penetrates Everything.)\r\nCustom", EngineXray); got != "26.11.9" {
+		t.Fatalf("expected Xray version 26.11.9, got %q", got)
+	}
+	if got := parseBinaryVersionOutput("sing-box version 1.11.4\nEnvironment: go1.24", EngineSingBox); got != "1.11.4" {
+		t.Fatalf("expected sing-box version 1.11.4, got %q", got)
+	}
+	if got := parseBinaryVersionOutput("  \r\n ", EngineXray); got != "" {
+		t.Fatalf("expected empty version for blank output, got %q", got)
+	}
+}
+
+func TestSmokeCheckBinaryVersionRetriesTransientFailure(t *testing.T) {
+	var attempts int
+	ver, err := smokeCheckBinaryVersionWith(
+		context.Background(),
+		"xray.exe",
+		EngineXray,
+		3,
+		time.Second,
+		[]time.Duration{0, 0},
+		func(_ context.Context, _ string, _ string, _ time.Duration) (string, error) {
+			attempts++
+			if attempts < 3 {
+				return "", fmt.Errorf("timed out after 15s: signal: killed")
+			}
+			return "26.11.9", nil
+		},
+	)
+	if err != nil {
+		t.Fatalf("expected smoke check to succeed on retry, got err=%v", err)
+	}
+	if attempts != 3 || ver != "26.11.9" {
+		t.Fatalf("expected 3 attempts and version 26.11.9, got attempts=%d ver=%q", attempts, ver)
+	}
+}
+
+func TestSmokeCheckBinaryVersionReturnsUnderlyingError(t *testing.T) {
+	wantErr := errors.New("sharing violation")
+	var attempts int
+	_, err := smokeCheckBinaryVersionWith(
+		context.Background(),
+		"xray.exe",
+		EngineXray,
+		3,
+		time.Second,
+		[]time.Duration{0, 0},
+		func(_ context.Context, _ string, _ string, _ time.Duration) (string, error) {
+			attempts++
+			return "", wantErr
+		},
+	)
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("expected underlying error %v, got %v", wantErr, err)
+	}
+	if attempts != 3 {
+		t.Fatalf("expected 3 attempts, got %d", attempts)
+	}
+}
+
+func TestSmokeCheckBinaryVersionRespectsContextCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var attempts int
+	_, err := smokeCheckBinaryVersionWith(
+		ctx,
+		"xray.exe",
+		EngineXray,
+		3,
+		time.Second,
+		[]time.Duration{5 * time.Second},
+		func(_ context.Context, _ string, _ string, _ time.Duration) (string, error) {
+			attempts++
+			cancel()
+			return "", errors.New("interrupted")
+		},
+	)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+	if attempts != 1 {
+		t.Fatalf("expected immediate stop on cancel after 1 attempt, got %d", attempts)
 	}
 }

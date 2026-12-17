@@ -82,4 +82,32 @@ describe('Toast layering above modals', () => {
 
     wrapper.unmount();
   });
+
+  it('defines unified --toast-offset-top for web and desktop-app titlebar', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/assets/main.css'), 'utf8');
+    expect(css).toMatch(/--toast-offset-top:\s*calc\(var\(--chrome-nav-height,\s*3\.5rem\)/);
+    expect(css).toMatch(/html\.desktop-app\s*\{[\s\S]*?--toast-offset-top:\s*calc\(max\(3rem,\s*var\(--mygo-titlebar-height,\s*3rem\)\)/);
+  });
+
+  it('positions toast container with var(--toast-offset-top) instead of top-20/md:top-4', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const wrapper = mount(Toast, {
+      attachTo: host,
+    });
+
+    const toastStore = useToastStore();
+    toastStore.showToast('Saved', 'success');
+    await nextTick();
+
+    const toastItem = document.body.querySelector('[role="status"]');
+    const container = toastItem.closest('.fixed');
+    expect(container).not.toBeNull();
+    expect(container.style.top).toBe('var(--toast-offset-top)');
+    expect(container.classList.contains('md:top-4')).toBe(false);
+    expect(container.classList.contains('top-20')).toBe(false);
+
+    wrapper.unmount();
+  });
 });

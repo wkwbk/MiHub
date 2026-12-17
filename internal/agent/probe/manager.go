@@ -23,9 +23,12 @@ import (
 )
 
 const (
-	releaseCacheTTL    = 15 * time.Minute
-	maxCoreArchiveLen  = 256 << 20
-	maxDisplayReleases = 10
+	releaseCacheTTL              = 15 * time.Minute
+	maxCoreArchiveLen            = 256 << 20
+	maxDisplayReleases           = 10
+	statusVersionCheckTimeout    = 5 * time.Second
+	installSmokeCheckTimeout     = 15 * time.Second
+	installSmokeCheckMaxAttempts = 3
 )
 
 var safeVersionRe = regexp.MustCompile(`^[a-zA-Z0-9._+-]{1,64}$`)
@@ -332,20 +335,16 @@ func (m *CoreManager) Status() CoresStatusResponse {
 	}
 }
 
-func readBinaryVersion(binPath, engine string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, binPath, "version")
-	applySysProcAttr(cmd)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return ""
-	}
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+func parseBinaryVersionOutput(raw, engine string) string {
+	normalized := strings.ReplaceAll(raw, "\r\n", "\n")
+	lines := strings.Split(strings.TrimSpace(normalized), "\n")
 	if len(lines) == 0 {
 		return ""
 	}
 	first := strings.TrimSpace(lines[0])
+	if first == "" {
+		return ""
+	}
 	fields := strings.Fields(first)
 	if engine == EngineSingBox {
 		for i, f := range fields {
@@ -360,6 +359,105 @@ func readBinaryVersion(binPath, engine string) string {
 		}
 	}
 	return first
+}
+
+func compactOutputSnippet(raw string, maxLen int) string {
+	s := strings.Join(strings.Fields(raw), " ")
+	if maxLen > 0 && len(s) > maxLen {
+		return s[:maxLen] + "..."
+	}
+	return s
+}
+
+func readBinaryVersionOnce(ctx context.Context, binPath, engine string, timeout time.Duration) (string, error) {
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(runCtx, binPath, "version")
+	applySysProcAttr(cmd)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		if runCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
+			return "", fmt.Errorf("timed out after %s: %w", timeout, err)
+		}
+		if snippet := compactOutputSnippet(string(out), 200); snippet != "" {
+			return "", fmt.Errorf("%w (%s)", err, snippet)
+		}
+		return "", err
+	}
+	ver := parseBinaryVersionOutput(string(out), engine)
+	if ver == "" {
+		return "", fmt.Errorf("empty version output")
+	}
+	return ver, nil
+}
+
+func readBinaryVersion(binPath, engine string) string {
+	ver, err := readBinaryVersionOnce(context.Background(), binPath, engine, statusVersionCheckTimeout)
+	if err != nil {
+		return ""
+	}
+	return ver
+}
+
+func smokeCheckBinaryVersionWith(
+	ctx context.Context,
+	binPath, engine string,
+	attempts int,
+	attemptTimeout time.Duration,
+	backoffs []time.Duration,
+	runOnce func(context.Context, string, string, time.Duration) (string, error),
+) (string, error) {
+	if attempts < 1 {
+		attempts = 1
+	}
+	var lastErr error
+	for attempt := 1; attempt <= attempts; attempt++ {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		ver, err := runOnce(ctx, binPath, engine, attemptTimeout)
+		if err == nil && ver != "" {
+			return ver, nil
+		}
+		if err != nil {
+			lastErr = err
+		} else {
+			lastErr = fmt.Errorf("empty version output")
+		}
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if attempt < attempts {
+			var delay time.Duration
+			if len(backoffs) > 0 {
+				idx := attempt - 1
+				if idx >= len(backoffs) {
+					idx = len(backoffs) - 1
+				}
+				delay = backoffs[idx]
+			}
+			if delay > 0 {
+				select {
+				case <-ctx.Done():
+					return "", ctx.Err()
+				case <-time.After(delay):
+				}
+			}
+		}
+	}
+	return "", lastErr
+}
+
+func smokeCheckBinaryVersion(ctx context.Context, binPath, engine string) (string, error) {
+	return smokeCheckBinaryVersionWith(
+		ctx,
+		binPath,
+		engine,
+		installSmokeCheckMaxAttempts,
+		installSmokeCheckTimeout,
+		[]time.Duration{300 * time.Millisecond, 800 * time.Millisecond},
+		readBinaryVersionOnce,
+	)
 }
 
 func isPrereleaseTag(tag string) bool {
@@ -649,8 +747,11 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 	if engId := identifyEngine(tmpBin); engId != eng {
 		return "", fmt.Errorf("downloaded binary failed engine verification (%s)", eng)
 	}
-	verOut := readBinaryVersion(tmpBin, eng)
-	if verOut == "" {
+	verOut, smokeErr := smokeCheckBinaryVersion(ctx, tmpBin, eng)
+	if smokeErr != nil || verOut == "" {
+		if smokeErr != nil {
+			return "", fmt.Errorf("downloaded %s binary failed `version` smoke check: %w", eng, smokeErr)
+		}
 		return "", fmt.Errorf("downloaded %s binary failed `version` smoke check", eng)
 	}
 

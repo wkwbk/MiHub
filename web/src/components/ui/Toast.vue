@@ -36,8 +36,8 @@ const handleClose = (id: string): void => {
 <template>
   <Teleport to="body">
     <div
-      :style="{ zIndex: 'var(--z-toast)' }"
-      class="fixed flex flex-col items-end gap-2.5 pointer-events-none top-20 md:top-4 right-4 left-4 md:left-auto overflow-visible"
+      :style="{ zIndex: 'var(--z-toast)', top: 'var(--toast-offset-top)' }"
+      class="fixed flex flex-col items-end gap-2.5 pointer-events-none right-4 left-4 md:left-auto overflow-visible"
     >
       <TransitionGroup name="toast">
         <div

@@ -121,6 +121,7 @@
   --border-chrome: rgba(0, 0, 0, 0.08);
   --chrome-nav-height: 3.5rem;
   --mobile-bottom-nav-height: calc(4rem + max(env(safe-area-inset-bottom, 0px), 12px));
+  --toast-offset-top: calc(var(--chrome-nav-height, 3.5rem) + 0.75rem + env(safe-area-inset-top, 0px));
 
   --shadow-card: 0 0 13px rgba(0, 0, 0, 0.11);
 
@@ -829,10 +830,19 @@ html.theme-view-transition-sweep::view-transition-new(root) {
    放在无 @layer 顶层，确保高于 Tailwind @layer utilities（如 px-8 / max-w-7xl），
    使标题栏按钮安全区避让与无边框拖拽规则始终生效。
    ============================================ */
+html.desktop-app {
+  --toast-offset-top: calc(max(3rem, var(--mygo-titlebar-height, 3rem)) + 0.75rem);
+}
+
 html.desktop-app,
 html.desktop-app body {
   user-select: none;
   -webkit-user-select: none;
+}
+
+html.desktop-app .toast-container {
+  --app-region: no-drag;
+  -webkit-app-region: no-drag;
 }
 
 html.desktop-app input,
