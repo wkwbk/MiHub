@@ -4,6 +4,8 @@ import { defineComponent, nextTick, isReactive } from 'vue';
 import { createI18n } from '@/i18n/index.js';
 import ProfileCard from '@/components/profiles/ProfileCard.vue';
 import HostSidebar from '@/components/agents/HostSidebar.vue';
+import DesktopContextMenu from '@/components/ui/DesktopContextMenu.vue';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu/index.js';
 import { closeContextMenu, openContextMenu, useContextMenuState } from '@/composables/useContextMenu.js';
 
 function getActionItems(state) {
@@ -175,7 +177,7 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     const cards = wrapper.findAll('[data-testid="host-sidebar-item"]');
     expect(cards).toHaveLength(2);
 
-    // Offline Pull worker is sorted first by default (attention sort)
+    // HK-Off is sorted before JP-Dial alphabetically by default (name sort)
     await cards[0].trigger('contextmenu', { clientX: 50, clientY: 60 });
     expect(state.open).toBe(true);
     const offlineItems = getActionItems(state);
@@ -245,5 +247,59 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     if (first.type !== 'separator') {
       expect(isReactive(first.icon)).toBe(false);
     }
+  });
+
+  it('rounds DesktopContextMenu coordinates and unifies separator border styling across context and dropdown menus', async () => {
+    wrapper = mount(DesktopContextMenu, {
+      attachTo: document.body,
+    });
+
+    const evt = new MouseEvent('contextmenu', { clientX: 123.6, clientY: 245.4 });
+    openContextMenu(evt, [
+      { label: 'Item A', action: () => {} },
+      { type: 'separator' },
+      { label: 'Item B', action: () => {} },
+    ]);
+    await flushPromises();
+    await nextTick();
+
+    const menuEl = document.body.querySelector('[role="menu"]');
+    expect(menuEl).not.toBeNull();
+    expect(menuEl.style.left).toBe('124px');
+    expect(menuEl.style.top).toBe('245px');
+
+    const ctxSeparator = menuEl.querySelector('[role="separator"]');
+    expect(ctxSeparator).not.toBeNull();
+    expect(ctxSeparator.classList.contains('more-menu-separator')).toBe(true);
+
+    wrapper.unmount();
+    closeContextMenu();
+
+    const DropdownProbe = defineComponent({
+      components: { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger },
+      template: `
+        <DropdownMenu :open="true">
+          <DropdownMenuTrigger>Trigger</DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem>One</DropdownMenuItem>
+            <DropdownMenuSeparator data-testid="dd-sep" />
+            <DropdownMenuItem>Two</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      `,
+    });
+
+    wrapper = mount(DropdownProbe, { attachTo: document.body });
+    await flushPromises();
+    await nextTick();
+
+    const ddSep = document.body.querySelector('[data-testid="dd-sep"]');
+    expect(ddSep).not.toBeNull();
+    expect(ddSep.className).toContain('h-0');
+    expect(ddSep.className).toContain('border-0');
+    expect(ddSep.className).toContain('border-t');
+    expect(ddSep.className).toContain('border-border');
+    expect(ddSep.className).not.toContain('h-px');
+    expect(ddSep.className).not.toContain('bg-border');
   });
 });

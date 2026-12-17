@@ -78,40 +78,80 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
     });
   }
 
-  it('sorts offline and high-load hosts first by default, uses official Select dropdown, and emits ordered IDs', async () => {
+  it('sorts hosts by name by default, uses official Select dropdown, and emits ordered IDs', async () => {
+    const sortWorkers = [
+      {
+        id: 'w-zz-off',
+        name: 'ZZ-Offline',
+        region: 'HK',
+        tags: [],
+        publicHost: '3.3.3.3',
+        online: false,
+        inboundsCount: 0,
+        appliedVersion: 1,
+        configVersion: 1,
+        metrics: { cpuPercent: 5, memUsed: 20, memTotal: 100 },
+      },
+      {
+        id: 'w-mm-high',
+        name: 'MM-HighCPU',
+        region: 'JP',
+        tags: [],
+        publicHost: '2.2.2.2',
+        online: true,
+        inboundsCount: 1,
+        appliedVersion: 2,
+        configVersion: 2,
+        metrics: { cpuPercent: 92, memUsed: 40, memTotal: 100 },
+      },
+      {
+        id: 'w-aa-ok',
+        name: 'AA-Normal',
+        region: 'US',
+        tags: [],
+        publicHost: '1.1.1.1',
+        online: true,
+        inboundsCount: 2,
+        appliedVersion: 3,
+        configVersion: 3,
+        metrics: { cpuPercent: 12, memUsed: 30, memTotal: 100 },
+      },
+    ];
+
     wrapper = mountSidebar({
-      workers: sampleWorkers,
+      workers: sortWorkers,
       hideIp: false,
     });
     await flushPromises();
     await nextTick();
 
     expect(wrapper.find('[data-testid="host-sidebar-cards-grid"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="host-sidebar-sort"]').text()).toContain('按名称');
 
     const getOrder = () => wrapper.findAll('[data-testid="host-sidebar-item"]').map((el) => el.text());
 
-    // Default attention sort: Offline > High CPU > Normal
+    // Default name sort: AA-Normal > MM-HighCPU > ZZ-Offline
     const defaultOrder = getOrder();
-    expect(defaultOrder[0]).toContain('HK-Offline');
-    expect(defaultOrder[1]).toContain('JP-HighCPU');
-    expect(defaultOrder[2]).toContain('US-Normal');
-    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([['w-hk-off', 'w-jp-high', 'w-us-ok']]);
+    expect(defaultOrder[0]).toContain('AA-Normal');
+    expect(defaultOrder[1]).toContain('MM-HighCPU');
+    expect(defaultOrder[2]).toContain('ZZ-Offline');
+    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([['w-aa-ok', 'w-mm-high', 'w-zz-off']]);
+
+    // Switch to Attention sort via official Select component
+    await selectSortOption('异常优先');
+    const attentionOrder = getOrder();
+    expect(attentionOrder[0]).toContain('ZZ-Offline');
+    expect(attentionOrder[1]).toContain('MM-HighCPU');
+    expect(attentionOrder[2]).toContain('AA-Normal');
+    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([['w-zz-off', 'w-mm-high', 'w-aa-ok']]);
 
     // Switch to CPU sort via official Select component
     await selectSortOption('按 CPU 占用');
     const cpuOrder = getOrder();
-    expect(cpuOrder[0]).toContain('JP-HighCPU');
-    expect(cpuOrder[1]).toContain('US-Normal');
-    expect(cpuOrder[2]).toContain('HK-Offline');
-    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([['w-jp-high', 'w-us-ok', 'w-hk-off']]);
-
-    // Switch to Name sort via official Select component
-    await selectSortOption('按名称');
-    const nameOrder = getOrder();
-    expect(nameOrder[0]).toContain('HK-Offline');
-    expect(nameOrder[1]).toContain('JP-HighCPU');
-    expect(nameOrder[2]).toContain('US-Normal');
-    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([['w-hk-off', 'w-jp-high', 'w-us-ok']]);
+    expect(cpuOrder[0]).toContain('MM-HighCPU');
+    expect(cpuOrder[1]).toContain('AA-Normal');
+    expect(cpuOrder[2]).toContain('ZZ-Offline');
+    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([['w-mm-high', 'w-aa-ok', 'w-zz-off']]);
   });
 
   it('supports multi-select tag filtering (AND intersection), untagged filtering, tag chips, and manage-tags trigger', async () => {
@@ -383,5 +423,31 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
     assertCardOrListRendering();
     expect(wrapper.find('[data-testid="host-sidebar-item"][data-online="true"]').text()).toContain('Debian 12');
     expect(wrapper.find('[data-testid="host-sidebar-item"][data-online="false"]').text()).toContain('Linux');
+  });
+
+  it('renders batch upgrade button, emits upgrade-all, and disables when offline or busy', async () => {
+    wrapper = mountSidebar({
+      workers: sampleWorkers,
+      hideIp: false,
+      batchUpgradeBusy: false,
+    });
+    await flushPromises();
+    await nextTick();
+
+    const btn = wrapper.find('[data-testid="host-sidebar-batch-upgrade"]');
+    expect(btn.exists()).toBe(true);
+    expect(btn.attributes('disabled')).toBeUndefined();
+
+    await btn.trigger('click');
+    expect(wrapper.emitted('upgrade-all')).toHaveLength(1);
+
+    await wrapper.setProps({ batchUpgradeBusy: true });
+    expect(wrapper.find('[data-testid="host-sidebar-batch-upgrade"]').attributes('disabled')).toBeDefined();
+
+    await wrapper.setProps({
+      batchUpgradeBusy: false,
+      workers: [sampleWorkers[2]],
+    });
+    expect(wrapper.find('[data-testid="host-sidebar-batch-upgrade"]').attributes('disabled')).toBeDefined();
   });
 });

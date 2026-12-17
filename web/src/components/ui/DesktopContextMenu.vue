@@ -17,8 +17,8 @@ async function updatePosition(): Promise<void> {
   const pad = 8;
   const maxX = Math.max(pad, window.innerWidth - rect.width - pad);
   const maxY = Math.max(pad, window.innerHeight - rect.height - pad);
-  posX.value = Math.min(Math.max(pad, state.x), maxX);
-  posY.value = Math.min(Math.max(pad, state.y), maxY);
+  posX.value = Math.round(Math.min(Math.max(pad, state.x), maxX));
+  posY.value = Math.round(Math.min(Math.max(pad, state.y), maxY));
 }
 
 watch(

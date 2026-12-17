@@ -818,8 +818,9 @@ html.theme-view-transition-sweep::view-transition-new(root) {
 
   .more-menu-separator {
     margin: 0.25rem -0.25rem;
-    height: 1px;
-    background-color: var(--border);
+    height: 0;
+    border: 0;
+    border-top: 1px solid var(--border);
   }
 }
 

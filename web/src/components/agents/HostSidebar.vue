@@ -63,11 +63,13 @@ const props = withDefaults(
     hideIp: boolean;
     loading?: boolean;
     commandBusyWorker?: string;
+    batchUpgradeBusy?: boolean;
   }>(),
   {
     tags: () => [],
     loading: false,
     commandBusyWorker: '',
+    batchUpgradeBusy: false,
   },
 );
 
@@ -82,6 +84,7 @@ const emit = defineEmits<{
   netdiag: [worker: WorkerInfo];
   restart: [worker: WorkerInfo, action: 'restart_xray' | 'restart_singbox'];
   upgrade: [worker: WorkerInfo];
+  'upgrade-all': [];
   reconnect: [worker: WorkerInfo];
   'edit-dial': [worker: WorkerInfo];
   'quick-bind-dns': [worker: WorkerInfo];
@@ -92,7 +95,7 @@ const { t } = useI18n();
 const hostSearchQuery = ref('');
 const hostStatusFilter = ref<'all' | 'online' | 'offline'>('all');
 const activeTagFilters = ref<string[]>([]);
-const hostSortBy = ref<HostSortBy>('attention');
+const hostSortBy = ref<HostSortBy>('name');
 const viewMode = ref<HostViewMode>(readSavedViewMode());
 
 function setViewMode(mode: HostViewMode) {
@@ -450,6 +453,22 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             <Eye v-else class="h-3.5 w-3.5" />
           </button>
           <button
+            v-if="workers.length > 0"
+            :disabled="onlineWorkers.length === 0 || Boolean(commandBusyWorker) || batchUpgradeBusy"
+            :title="
+              onlineWorkers.length === 0
+                ? t('agents.sidebar.upgradeAllNoOnline')
+                : t('agents.sidebar.upgradeAllTip', { count: onlineWorkers.length })
+            "
+            class="inline-flex h-8 px-2.5 sm:px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            data-testid="host-sidebar-batch-upgrade"
+            type="button"
+            @click="emit('upgrade-all')"
+          >
+            <Download class="h-3.5 w-3.5" />
+            {{ t('agents.sidebar.upgradeAll') }}
+          </button>
+          <button
             class="inline-flex h-8 px-2.5 sm:px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
             type="button"
             @click="emit('onboard')"
@@ -547,8 +566,8 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 </span>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="attention">{{ t('agents.sidebar.sortAttention') }}</SelectItem>
                 <SelectItem value="name">{{ t('agents.sidebar.sortName') }}</SelectItem>
+                <SelectItem value="attention">{{ t('agents.sidebar.sortAttention') }}</SelectItem>
                 <SelectItem value="region">{{ t('agents.sidebar.sortRegion') }}</SelectItem>
                 <SelectItem value="cpu">{{ t('agents.sidebar.sortCpu') }}</SelectItem>
                 <SelectItem value="mem">{{ t('agents.sidebar.sortMem') }}</SelectItem>

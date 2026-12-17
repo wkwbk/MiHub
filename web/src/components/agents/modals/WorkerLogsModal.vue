@@ -1,13 +1,15 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
-import { Loader2, RefreshCw } from '@lucide/vue';
+import { Loader2, RefreshCw, Wifi } from '@lucide/vue';
 import { fetchAgentWorkerLogs } from '@/lib/agent-api.js';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { formatCoreVersion } from '../constants.js';
 import type {
   CoreRuntimeStatus,
@@ -17,27 +19,39 @@ import type {
   WorkerLogsMeta,
 } from '../types.js';
 
-const props = defineProps<{
-  logsShow: boolean;
-  logsWorker: WorkerInfo | null;
-  upgradeShow: boolean;
-  upgradeWorker: WorkerInfo | null;
-  commandBusy: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    logsShow: boolean;
+    logsWorker: WorkerInfo | null;
+    upgradeShow: boolean;
+    upgradeWorker: WorkerInfo | null;
+    upgradeWorkers?: WorkerInfo[];
+    commandBusy: boolean;
+  }>(),
+  {
+    upgradeWorkers: () => [],
+  },
+);
 
 const emit = defineEmits<{
   'update:logsShow': [value: boolean];
   'update:upgradeShow': [value: boolean];
   'confirm-upgrade': [worker: WorkerInfo, action: WorkerCommandAction, proxyPrefix: string, useMasterProxy: boolean];
+  'confirm-batch-upgrade': [
+    workers: WorkerInfo[],
+    action: WorkerCommandAction,
+    proxyPrefix: string,
+    useMasterProxy: boolean,
+  ];
   flash: [message: string, isError?: boolean];
 }>();
 
 const { t } = useI18n();
 
 const upgradeCoreOptions = computed(() => [
+  { value: 'upgrade_worker', label: t('agents.modals.workerLogs.upgradeWorkerOption') },
   { value: 'upgrade_xray', label: 'Xray-core (VLESS / VMess / Trojan / SS)' },
   { value: 'upgrade_singbox', label: 'sing-box (Hysteria2 / TUIC v5 / AnyTLS)' },
-  { value: 'upgrade_worker', label: t('agents.modals.workerLogs.upgradeWorkerOption') },
   { value: 'update_geodata', label: t('agents.modals.workerLogs.updateGeodataOption') },
 ]);
 
@@ -48,7 +62,45 @@ const logsMeta = ref<WorkerLogsMeta>({});
 let logsSeq = 0;
 const upgradeProxyPrefix = ref('');
 const useMasterProxy = ref(false);
-const upgradeTarget = ref<WorkerCommandAction>('upgrade_xray');
+const upgradeTarget = ref<WorkerCommandAction>('upgrade_worker');
+
+const isBatchUpgrade = computed(() => !props.upgradeWorker);
+const onlineUpgradeWorkers = computed(() => props.upgradeWorkers.filter((w) => w.online));
+const offlineUpgradeWorkersCount = computed(() => props.upgradeWorkers.length - onlineUpgradeWorkers.value.length);
+const selectedUpgradeWorkerIds = ref<string[]>([]);
+const selectedUpgradeWorkers = computed(() =>
+  onlineUpgradeWorkers.value.filter((w) => selectedUpgradeWorkerIds.value.includes(w.id)),
+);
+const allOnlineSelected = computed(
+  () =>
+    onlineUpgradeWorkers.value.length > 0 && selectedUpgradeWorkers.value.length === onlineUpgradeWorkers.value.length,
+);
+
+watch(
+  () => [props.upgradeShow, props.upgradeWorker?.id] as const,
+  ([open, workerId]) => {
+    if (open && !workerId) {
+      selectedUpgradeWorkerIds.value = onlineUpgradeWorkers.value.map((w) => w.id);
+    }
+  },
+  { immediate: true },
+);
+
+function toggleUpgradeWorker(workerId: string) {
+  if (selectedUpgradeWorkerIds.value.includes(workerId)) {
+    selectedUpgradeWorkerIds.value = selectedUpgradeWorkerIds.value.filter((id) => id !== workerId);
+  } else {
+    selectedUpgradeWorkerIds.value = [...selectedUpgradeWorkerIds.value, workerId];
+  }
+}
+
+function toggleSelectAllOnline() {
+  if (allOnlineSelected.value) {
+    selectedUpgradeWorkerIds.value = [];
+  } else {
+    selectedUpgradeWorkerIds.value = onlineUpgradeWorkers.value.map((w) => w.id);
+  }
+}
 
 async function refreshWorkerLogs(seq?: number, forceRefresh = false) {
   if (!props.logsWorker) return;
@@ -113,6 +165,17 @@ async function copyWorkerLogs() {
 }
 
 function submitUpgrade() {
+  if (isBatchUpgrade.value) {
+    if (selectedUpgradeWorkers.value.length === 0) return;
+    emit(
+      'confirm-batch-upgrade',
+      selectedUpgradeWorkers.value,
+      upgradeTarget.value,
+      upgradeProxyPrefix.value,
+      useMasterProxy.value,
+    );
+    return;
+  }
   if (!props.upgradeWorker) return;
   emit('confirm-upgrade', props.upgradeWorker, upgradeTarget.value, upgradeProxyPrefix.value, useMasterProxy.value);
 }
@@ -215,7 +278,11 @@ function submitUpgrade() {
     <DialogContent :aria-describedby="undefined" size="md">
       <DialogHeader>
         <DialogTitle>
-          {{ t('agents.modals.workerLogs.upgradeTitle', { name: upgradeWorker?.name || '' }) }}
+          {{
+            isBatchUpgrade
+              ? t('agents.modals.workerLogs.upgradeAllTitle')
+              : t('agents.modals.workerLogs.upgradeTitle', { name: upgradeWorker?.name || '' })
+          }}
         </DialogTitle>
         <p class="text-xs text-fg-muted mt-0.5">
           {{ t('agents.modals.workerLogs.upgradeSubtitle') }}
@@ -243,6 +310,52 @@ function submitUpgrade() {
               </SelectContent>
             </Select>
           </div>
+          <div v-if="isBatchUpgrade" class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-fg-muted">
+                {{
+                  t('agents.modals.workerLogs.batchTargetsLabel', {
+                    selected: selectedUpgradeWorkers.length,
+                    online: onlineUpgradeWorkers.length,
+                  })
+                }}
+              </span>
+              <button
+                v-if="onlineUpgradeWorkers.length > 0"
+                class="text-[11px] font-medium text-fg-muted hover:text-fg transition-colors cursor-pointer"
+                data-testid="batch-upgrade-toggle-all"
+                type="button"
+                @click="toggleSelectAllOnline"
+              >
+                {{
+                  allOnlineSelected
+                    ? t('agents.modals.workerLogs.deselectAll')
+                    : t('agents.modals.workerLogs.selectAllOnline')
+                }}
+              </button>
+            </div>
+            <div v-if="onlineUpgradeWorkers.length > 0" class="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+              <label
+                v-for="wk in onlineUpgradeWorkers"
+                :key="wk.id"
+                class="inline-flex h-7 items-center gap-1.5 px-2.5 rounded-md border border-line bg-surface cursor-pointer select-none"
+              >
+                <Checkbox
+                  :model-value="selectedUpgradeWorkerIds.includes(wk.id)"
+                  @update:model-value="toggleUpgradeWorker(wk.id)"
+                />
+                <Wifi aria-hidden="true" class="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                <CountryFlag :code="wk.region" size="xs" />
+                <span class="text-fg">{{ wk.name }}</span>
+              </label>
+            </div>
+            <p v-else class="text-[11px] text-fg-muted">
+              {{ t('agents.modals.workerLogs.batchNoOnline') }}
+            </p>
+            <p v-if="offlineUpgradeWorkersCount > 0" class="text-[11px] text-fg-muted">
+              {{ t('agents.modals.workerLogs.batchSkippedOffline', { count: offlineUpgradeWorkersCount }) }}
+            </p>
+          </div>
           <div class="modal-section-card rounded-md px-3.5 py-2.5 flex items-center justify-between gap-4">
             <div class="min-w-0">
               <p class="font-medium text-fg">{{ t('agents.modals.workerLogs.useMasterProxyTitle') }}</p>
@@ -267,9 +380,21 @@ function submitUpgrade() {
         <Button type="button" variant="secondary" @click="emit('update:upgradeShow', false)">
           {{ t('actions.cancel') }}
         </Button>
-        <Button :disabled="commandBusy" type="button" variant="primary" @click="submitUpgrade">
+        <Button
+          :disabled="commandBusy || (isBatchUpgrade && selectedUpgradeWorkers.length === 0)"
+          data-testid="upgrade-dispatch-btn"
+          type="button"
+          variant="primary"
+          @click="submitUpgrade"
+        >
           <Loader2 v-if="commandBusy" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>{{ t('agents.modals.workerLogs.dispatchUpgrade') }}</span>
+          <span>
+            {{
+              isBatchUpgrade
+                ? t('agents.modals.workerLogs.dispatchUpgradeBatch', { count: selectedUpgradeWorkers.length })
+                : t('agents.modals.workerLogs.dispatchUpgrade')
+            }}
+          </span>
         </Button>
       </DialogFooter>
     </DialogContent>

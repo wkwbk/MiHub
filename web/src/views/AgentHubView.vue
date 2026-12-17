@@ -184,6 +184,7 @@ const editingBalancer = ref<BalancerSpec | null>(null);
 const configPreviewModalOpen = ref(false);
 const configPreviewWorker = ref<WorkerInfo | null>(null);
 const commandBusyWorker = ref('');
+const batchCommandBusy = ref(false);
 const upgradeModalOpen = ref(false);
 const upgradeTargetWorker = ref<WorkerInfo | null>(null);
 const logsModalOpen = ref(false);
@@ -530,6 +531,20 @@ watch(workers, (list) => {
   }
 });
 
+function getWorkerCommandLabel(action: WorkerCommandAction): string {
+  const labelMap: Record<WorkerCommandAction, string> = {
+    restart_xray: t('agents.hub.cmdRestartXray'),
+    upgrade_xray: t('agents.hub.cmdUpgradeXray'),
+    restart_singbox: t('agents.hub.cmdRestartSingbox'),
+    upgrade_singbox: t('agents.hub.cmdUpgradeSingbox'),
+    upgrade_worker: t('agents.hub.cmdUpgradeWorker'),
+    update_geodata: t('agents.hub.cmdUpdateGeodata'),
+    run_netdiag: t('agents.hub.cmdRunNetdiag'),
+    retry_config_sync: t('agents.hub.cmdRetryConfigSync'),
+  };
+  return labelMap[action];
+}
+
 async function sendWorkerCommand(
   wk: WorkerInfo,
   action: WorkerCommandAction,
@@ -547,17 +562,7 @@ async function sendWorkerCommand(
       setFlash(res.error || t('agents.hub.commandFailed'), true);
       return;
     }
-    const labelMap: Record<WorkerCommandAction, string> = {
-      restart_xray: t('agents.hub.cmdRestartXray'),
-      upgrade_xray: t('agents.hub.cmdUpgradeXray'),
-      restart_singbox: t('agents.hub.cmdRestartSingbox'),
-      upgrade_singbox: t('agents.hub.cmdUpgradeSingbox'),
-      upgrade_worker: t('agents.hub.cmdUpgradeWorker'),
-      update_geodata: t('agents.hub.cmdUpdateGeodata'),
-      run_netdiag: t('agents.hub.cmdRunNetdiag'),
-      retry_config_sync: t('agents.hub.cmdRetryConfigSync'),
-    };
-    const label = labelMap[action];
+    const label = getWorkerCommandLabel(action);
     if (res.command?.id) {
       pendingWorkerCommands.set(wk.id, { id: res.command.id, workerName: wk.name, actionLabel: label });
     }
@@ -577,6 +582,65 @@ async function sendWorkerCommand(
     setFlash(err instanceof Error ? err.message : String(err), true);
   } finally {
     commandBusyWorker.value = '';
+  }
+}
+
+function openBatchUpgradeModal() {
+  upgradeTargetWorker.value = null;
+  upgradeModalOpen.value = true;
+}
+
+async function sendBatchUpgradeCommand(
+  targetWorkers: WorkerInfo[],
+  action: WorkerCommandAction,
+  proxyPrefix = '',
+  useMasterProxy = false,
+) {
+  const targets = targetWorkers.filter((w) => w.online);
+  if (targets.length === 0 || batchCommandBusy.value) return;
+  batchCommandBusy.value = true;
+  try {
+    const payload = {
+      action,
+      proxyPrefix: useMasterProxy ? undefined : proxyPrefix.trim() || undefined,
+      useMasterProxy: useMasterProxy || undefined,
+    };
+    const label = getWorkerCommandLabel(action);
+    const results = await Promise.allSettled(
+      targets.map((wk) =>
+        sendAgentWorkerCommand<{ success: boolean; error?: string; command?: { id?: string } }>(wk.id, payload),
+      ),
+    );
+    let succeeded = 0;
+    let failed = 0;
+    results.forEach((result, index) => {
+      const wk = targets[index];
+      if (result.status === 'fulfilled' && result.value.success) {
+        succeeded += 1;
+        if (result.value.command?.id) {
+          pendingWorkerCommands.set(wk.id, { id: result.value.command.id, workerName: wk.name, actionLabel: label });
+        }
+      } else {
+        failed += 1;
+      }
+    });
+
+    if (failed === 0) {
+      setFlash(t('agents.hub.batchCommandDispatched', { count: succeeded, action: label }));
+    } else if (succeeded > 0) {
+      setFlash(t('agents.hub.batchCommandPartial', { succeeded, failed, action: label }), true);
+    } else {
+      setFlash(t('agents.hub.batchCommandFailed', { action: label }), true);
+    }
+
+    if (succeeded > 0) {
+      upgradeModalOpen.value = false;
+      if (!isAgentStreamConnected.value) {
+        scheduleDelayedRefresh(2500);
+      }
+    }
+  } finally {
+    batchCommandBusy.value = false;
   }
 }
 
@@ -1069,6 +1133,7 @@ onUnmounted(() => {
       <div v-if="activeMainTab === 'hosts'" class="w-full">
         <HostSidebar
           v-show="!hostDetailOpen"
+          :batch-upgrade-busy="batchCommandBusy"
           :command-busy-worker="commandBusyWorker"
           :hide-ip="hidePublicIp"
           :loading="!initialLoaded"
@@ -1104,6 +1169,7 @@ onUnmounted(() => {
               upgradeModalOpen = true;
             }
           "
+          @upgrade-all="openBatchUpgradeModal"
           @toggle-hide-ip="toggleHidePublicIp"
           @update:ordered-ids="
             (ids) => {
@@ -1387,11 +1453,13 @@ onUnmounted(() => {
       v-if="lazyModals.workerLogs"
       v-model:logs-show="logsModalOpen"
       v-model:upgrade-show="upgradeModalOpen"
-      :command-busy="Boolean(commandBusyWorker)"
+      :command-busy="Boolean(commandBusyWorker) || batchCommandBusy"
       :logs-worker="logsModalWorker"
       :upgrade-worker="upgradeTargetWorker"
+      :upgrade-workers="workers"
       @flash="setFlash"
       @confirm-upgrade="(wk, action, proxy, useMaster) => sendWorkerCommand(wk, action, proxy, useMaster)"
+      @confirm-batch-upgrade="(list, action, proxy, useMaster) => sendBatchUpgradeCommand(list, action, proxy, useMaster)"
     />
     <NetDiagModal
       v-if="lazyModals.netdiag"
