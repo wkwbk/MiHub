@@ -30,11 +30,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.1)
-  const localChangelog = `✨ **MiHub v1.6.1：Worker 声明式同步重构、设置与证书交互统一及弹窗体验优化**
-- **Worker 内核运行时隔离与声明式配置同步**：进程内隔离 Worker \`GOGC\`/\`GOMEMLIMIT\` 并清理下发给 \`xray\`/\`sing-box\` 子进程的 Go 调优环境变量；通过指纹缓存与单飞异步探测解耦 \`Installed()\` 热路径；新增一次性校验 Prepare/Commit 配置事务、内容哈希幂等、持久化恢复及退避重试机制，并在协议与主机侧透出 \`ConfigSyncStatus\` 与手动重试入口。
-- **设置页、外部 API Token 与证书/DNS 管理统一**：统一设置页开关卡片与外观规范，优化外部 API Token 管理、DNS 服务商入口及证书编辑弹窗交互体验。
-- **外部节点与订阅组弹窗体验优化**：将「外部节点」中的「独立节点」移至「机场订阅」之前并设为默认标签页；统一订阅组弹窗「节点来源」四类卡片的顺序、导航图标、单行空态与默认展开策略；修复全局 \`DialogContent\` 在中等宽度窗口下的水平贴边问题，并将订阅组弹窗收敛为 \`4xl\` 比例。`;
+  // 当前版本本地更新日志 (v1.6.2)
+  const localChangelog = `✨ **MiHub v1.6.2：Sonner 堆叠提示气泡、探测内核安装加固、批量升级与备份恢复优化**
+- **全局提示气泡升级为 \`vue-sonner\` 重叠卡组**：保留 MiHub 原有圆角与主题配色，桌面客户端改至右下角停靠彻底避让标题栏与窗口控制按钮，Web 端按顶栏有无动态避让；原生支持多条消息重叠堆叠、悬停展开与暂停计时、手势滑动关闭。
+- **探测内核下载与安装加固**：\`xray\` / \`sing-box\` 下载改为目标目录同级 \`.staging-*\` 暂存并零拷贝原子重命名；补齐 \`sing-box\` 官方 GitHub Release SHA-256 校验；放宽 \`version\` 冒烟检测超时并对 Windows 安全软件占用/超时瞬时错误自动重试，失败时附带白名单指引。
+- **节点批量升级与主机管理体验优化**：新增服务器批量升级弹窗与进度反馈，主机列表优先展示 Worker Agent 并优化名称排序，统一右键与下拉菜单分隔线视觉。
+- **备份恢复会话与路径跳转修复**：还原全量加密备份后自动刷新当前会话 Cookie，并准确跳转至还原后的自定义面板路径。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
