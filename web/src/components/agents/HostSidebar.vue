@@ -206,7 +206,12 @@ function getAttentionScore(wk: WorkerInfo): number {
   const mem = wk.metrics ? getMemPercent(wk.metrics) : 0;
   const peak = Math.max(cpu, mem);
   if (!wk.online) return 1000 + peak;
-  const syncingBonus = wk.appliedVersion !== wk.configVersion ? 200 : 0;
+  const syncingBonus =
+    wk.appliedVersion !== wk.configVersion ||
+    wk.configSync?.state === 'failed' ||
+    wk.configSync?.state === 'retrying'
+      ? 200
+      : 0;
   const highLoadBonus = peak >= 85 ? 100 : 0;
   return syncingBonus + highLoadBonus + peak;
 }
@@ -651,8 +656,16 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             </div>
             <div class="flex items-center gap-2 text-[11px] font-mono text-fg-muted">
               <span>{{ t('agents.sidebar.inboundsCount', { count: wk.inboundsCount }) }}</span>
-              <span v-if="wk.appliedVersion !== wk.configVersion" class="text-amber-500 font-semibold">
-                v{{ wk.appliedVersion }}/v{{ wk.configVersion }}
+              <span
+                v-if="
+                  wk.appliedVersion !== wk.configVersion ||
+                  wk.configSync?.state === 'failed' ||
+                  wk.configSync?.state === 'retrying'
+                "
+                :class="wk.configSync?.state === 'failed' ? 'text-status-danger font-semibold' : 'text-amber-500 font-semibold'"
+                :title="wk.configSync?.error || ''"
+              >
+                v{{ wk.appliedVersion }}/v{{ wk.configSync?.targetVersion || wk.configVersion }}
               </span>
               <span v-else-if="wk.metrics?.uptimeSec" :title="formatDuration(wk.metrics.uptimeSec)" class="truncate">
                 {{ formatCompactUptime(wk.metrics.uptimeSec) }}

@@ -43,14 +43,44 @@ func newSingboxSupervisor(bin, configPath, certsDir, masterBase, workerToken str
 	}
 }
 
-// ApplyConfig writes sing-box config (resolving local self-signed certs if needed), validates it,
-// rolls back to last-known-good on startup crash, or stops sing-box cleanly if configJSON is empty.
-func (s *SingboxSupervisor) ApplyConfig(configJSON string) error {
-	s.applyMu.Lock()
-	defer s.applyMu.Unlock()
-
+func (s *SingboxSupervisor) prepareConfigLocked(configJSON string) (*stagedConfig, error) {
 	trimmed := strings.TrimSpace(configJSON)
 	if trimmed == "" {
+		return &stagedConfig{stopOnly: true}, nil
+	}
+	resolved, err := selfsigned.ResolveInConfig(configJSON, s.certsDir)
+	if err != nil {
+		s.mu.Lock()
+		s.lastError = err.Error()
+		s.mu.Unlock()
+		appendLogLine(s.logs, "[worker] sing-box self-signed cert setup failed: "+err.Error())
+		return nil, err
+	}
+	isRunning, _ := s.Status()
+	if isRunning && !s.dryRun {
+		if oldBytes, readErr := os.ReadFile(s.configPath); readErr == nil && bytes.Equal(oldBytes, []byte(resolved)) {
+			s.mu.Lock()
+			s.lastError = ""
+			s.mu.Unlock()
+			return &stagedConfig{configContent: resolved, unchanged: true}, nil
+		}
+	}
+	tmp, err := s.stageAndValidateConfig(resolved)
+	if err != nil {
+		return nil, err
+	}
+	return &stagedConfig{tmpPath: tmp, configContent: resolved}, nil
+}
+
+func (s *SingboxSupervisor) commitPreparedConfigLocked(sc *stagedConfig) error {
+	if sc == nil || sc.unchanged {
+		s.mu.Lock()
+		s.lastError = ""
+		s.mu.Unlock()
+		return nil
+	}
+	defer sc.Cleanup()
+	if sc.stopOnly {
 		s.mu.Lock()
 		s.stopLocked()
 		s.lastError = ""
@@ -59,45 +89,45 @@ func (s *SingboxSupervisor) ApplyConfig(configJSON string) error {
 		_ = os.Remove(s.lastGoodPath())
 		return nil
 	}
+	tmp := sc.tmpPath
+	sc.tmpPath = ""
+	return s.commitStagedConfig(tmp, sc.configContent)
+}
 
-	resolved, err := selfsigned.ResolveInConfig(configJSON, s.certsDir)
+// PrepareConfig resolves local self-signed certs and validates sing-box config once without mutating the running process.
+func (s *SingboxSupervisor) PrepareConfig(configJSON string) (*stagedConfig, error) {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	return s.prepareConfigLocked(configJSON)
+}
+
+// CommitPreparedConfig commits a previously prepared sing-box config without repeating validation.
+func (s *SingboxSupervisor) CommitPreparedConfig(sc *stagedConfig) error {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	return s.commitPreparedConfigLocked(sc)
+}
+
+// ApplyConfig writes sing-box config (resolving local self-signed certs if needed), validates it,
+// rolls back to last-known-good on startup crash, or stops sing-box cleanly if configJSON is empty.
+func (s *SingboxSupervisor) ApplyConfig(configJSON string) error {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	sc, err := s.prepareConfigLocked(configJSON)
 	if err != nil {
-		s.mu.Lock()
-		s.lastError = err.Error()
-		s.mu.Unlock()
-		appendLogLine(s.logs, "[worker] sing-box self-signed cert setup failed: "+err.Error())
 		return err
 	}
-
-	isRunning, _ := s.Status()
-	if isRunning && !s.dryRun {
-		if oldBytes, readErr := os.ReadFile(s.configPath); readErr == nil && bytes.Equal(oldBytes, []byte(resolved)) {
-			s.mu.Lock()
-			s.lastError = ""
-			s.mu.Unlock()
-			return nil
-		}
-	}
-
-	return s.applyValidatedConfig(resolved)
+	return s.commitPreparedConfigLocked(sc)
 }
 
 // PreflightConfig resolves local self-signed certs and validates sing-box config without mutating the running process.
 func (s *SingboxSupervisor) PreflightConfig(configJSON string) error {
-	s.applyMu.Lock()
-	defer s.applyMu.Unlock()
-	if strings.TrimSpace(configJSON) == "" {
-		return nil
-	}
-	resolved, err := selfsigned.ResolveInConfig(configJSON, s.certsDir)
+	sc, err := s.PrepareConfig(configJSON)
 	if err != nil {
-		s.mu.Lock()
-		s.lastError = err.Error()
-		s.mu.Unlock()
-		appendLogLine(s.logs, "[worker] sing-box self-signed cert setup failed: "+err.Error())
 		return err
 	}
-	return s.preflightConfig(resolved)
+	sc.Cleanup()
+	return nil
 }
 
 func (s *SingboxSupervisor) Restart() error {
@@ -201,7 +231,7 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 		return "", swapErr
 	}
 
-	_, ver := s.Installed()
+	_, ver := s.RefreshVersion(ctx)
 	if ver == "" {
 		ver = tagName
 	}

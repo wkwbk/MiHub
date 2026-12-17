@@ -12,6 +12,63 @@ type CoreRuntimeStatus struct {
 	Version   string `json:"version,omitempty"`
 }
 
+// ConfigSyncState represents the worker's config reconciliation state machine.
+type ConfigSyncState string
+
+const (
+	ConfigSyncStateSynced   ConfigSyncState = "synced"
+	ConfigSyncStateSyncing  ConfigSyncState = "syncing"
+	ConfigSyncStateRetrying ConfigSyncState = "retrying"
+	ConfigSyncStateFailed   ConfigSyncState = "failed"
+)
+
+// ConfigSyncStatus captures orthogonal config synchronization state independently of core runtime errors.
+type ConfigSyncStatus struct {
+	State         ConfigSyncState `json:"state"`
+	TargetVersion int64           `json:"targetVersion,omitempty"`
+	Error         string          `json:"error,omitempty"`
+	Attempt       int             `json:"attempt,omitempty"`
+	NextRetryAt   *time.Time      `json:"nextRetryAt,omitempty"`
+	UpdatedAt     *time.Time      `json:"updatedAt,omitempty"`
+}
+
+// CloneConfigSyncStatus returns a deep copy of src.
+func CloneConfigSyncStatus(src *ConfigSyncStatus) *ConfigSyncStatus {
+	if src == nil {
+		return nil
+	}
+	cp := *src
+	if src.NextRetryAt != nil {
+		t := *src.NextRetryAt
+		cp.NextRetryAt = &t
+	}
+	if src.UpdatedAt != nil {
+		t := *src.UpdatedAt
+		cp.UpdatedAt = &t
+	}
+	return &cp
+}
+
+func timePtrEqual(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(*b)
+}
+
+// ConfigSyncStatusEqual compares two ConfigSyncStatus values for semantic equality.
+func ConfigSyncStatusEqual(a, b *ConfigSyncStatus) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.State == b.State &&
+		a.TargetVersion == b.TargetVersion &&
+		a.Error == b.Error &&
+		a.Attempt == b.Attempt &&
+		timePtrEqual(a.NextRetryAt, b.NextRetryAt) &&
+		timePtrEqual(a.UpdatedAt, b.UpdatedAt)
+}
+
 // CloneCores returns a shallow copy of a worker's core status map.
 func CloneCores(src map[string]CoreRuntimeStatus) map[string]CoreRuntimeStatus {
 	if len(src) == 0 {
@@ -54,6 +111,7 @@ type WorkerInfo struct {
 	DryRun             bool                         `json:"dryRun"`
 	ConfigVersion      int64                        `json:"configVersion"`
 	AppliedVersion     int64                        `json:"appliedVersion"`
+	ConfigSync         *ConfigSyncStatus            `json:"configSync,omitempty"`
 	InboundsCount      int                          `json:"inboundsCount"`
 	Online             bool                         `json:"online"`
 	OnlineUsersCount   int                          `json:"onlineUsersCount,omitempty"`
@@ -905,6 +963,7 @@ type WorkerRegisterRequest struct {
 	Arch           string                       `json:"arch"`
 	Version        string                       `json:"version"`
 	AppliedVersion int64                        `json:"appliedVersion,omitempty"`
+	ConfigSync     *ConfigSyncStatus            `json:"configSync,omitempty"`
 	Cores          map[string]CoreRuntimeStatus `json:"cores,omitempty"`
 	DryRun         bool                         `json:"dryRun"`
 }
@@ -962,6 +1021,7 @@ type ProfileAuthBinding struct {
 type WorkerHeartbeatRequest struct {
 	ID                 string                       `json:"id"`
 	AppliedVersion     int64                        `json:"appliedVersion"`
+	ConfigSync         *ConfigSyncStatus            `json:"configSync,omitempty"`
 	Cores              map[string]CoreRuntimeStatus `json:"cores,omitempty"`
 	DryRun             bool                         `json:"dryRun"`
 	LastError          string                       `json:"lastError,omitempty"`

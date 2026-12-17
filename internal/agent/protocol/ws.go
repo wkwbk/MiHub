@@ -69,11 +69,12 @@ type WorkerConfigPush struct {
 
 // WorkerConfigAck reports the result of applying a pushed configuration on a Worker.
 type WorkerConfigAck struct {
-	ID             string `json:"id,omitempty"`
-	ConfigVersion  int64  `json:"configVersion"`
-	AppliedVersion int64  `json:"appliedVersion"`
-	OK             bool   `json:"ok"`
-	Error          string `json:"error,omitempty"`
+	ID             string            `json:"id,omitempty"`
+	ConfigVersion  int64             `json:"configVersion"`
+	AppliedVersion int64             `json:"appliedVersion"`
+	ConfigSync     *ConfigSyncStatus `json:"configSync,omitempty"`
+	OK             bool              `json:"ok"`
+	Error          string            `json:"error,omitempty"`
 }
 
 // WorkerLogsRequest asks a connected Worker to immediately stream back recent ring logs.

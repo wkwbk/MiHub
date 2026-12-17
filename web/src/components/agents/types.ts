@@ -257,6 +257,17 @@ export interface WorkerDDNSConfig {
   lastError?: string;
 }
 
+export type ConfigSyncState = 'synced' | 'syncing' | 'retrying' | 'failed';
+
+export interface ConfigSyncStatus {
+  state: ConfigSyncState;
+  targetVersion?: number;
+  error?: string;
+  attempt?: number;
+  nextRetryAt?: string;
+  updatedAt?: string;
+}
+
 export interface WorkerInfo {
   id: string;
   name: string;
@@ -276,6 +287,7 @@ export interface WorkerInfo {
   dryRun: boolean;
   configVersion: number;
   appliedVersion: number;
+  configSync?: ConfigSyncStatus;
   inboundsCount: number;
   online: boolean;
   onlineUsersCount?: number;
@@ -789,7 +801,8 @@ export type WorkerCommandAction =
   | 'upgrade_singbox'
   | 'upgrade_worker'
   | 'update_geodata'
-  | 'run_netdiag';
+  | 'run_netdiag'
+  | 'retry_config_sync';
 
 export interface PendingImportSummary {
   filename: string;

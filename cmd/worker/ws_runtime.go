@@ -44,6 +44,7 @@ type workerRuntimeConfig struct {
 	TLSSelfSigned     bool
 	TelemetryInterval time.Duration
 	StatsInterval     time.Duration
+	SyncRetryBase     time.Duration
 	XrayAPI           string
 }
 
@@ -60,11 +61,19 @@ type workerRuntime struct {
 	muxMgr        *snimux.Manager
 	ringLog       *sysmon.RingLog
 
-	verMu             sync.Mutex
-	appliedVersion    int64
-	lastFailedVersion int64
-	latestPush        *protocol.WorkerConfigPush
-	applyMu           sync.Mutex
+	verMu           sync.Mutex
+	appliedVersion  int64
+	appliedHash     string
+	desiredPush     *protocol.WorkerConfigPush
+	desiredHash     string
+	syncState       protocol.ConfigSyncState
+	syncTargetVer   int64
+	syncError       string
+	syncAttempt     int
+	syncNextRetryAt time.Time
+	syncUpdatedAt   time.Time
+	syncPermanent   bool
+	applyMu         sync.Mutex
 
 	onlineIPsMu     sync.Mutex
 	latestOnlineIPs map[string][]string
@@ -114,6 +123,9 @@ func newWorkerRuntime(
 	if cfg.StatsInterval < 3*time.Second {
 		cfg.StatsInterval = 10 * time.Second
 	}
+	if cfg.SyncRetryBase <= 0 {
+		cfg.SyncRetryBase = 5 * time.Second
+	}
 	return &workerRuntime{
 		cfg:              cfg,
 		supervisor:       supervisor,
@@ -126,6 +138,7 @@ func newWorkerRuntime(
 		onlineTracker:    onlineTracker,
 		muxMgr:           muxMgr,
 		ringLog:          ringLog,
+		syncState:        protocol.ConfigSyncStateSynced,
 		cmdQueue:         make(chan protocol.WorkerCommand, 16),
 		wakeResultCh:     make(chan struct{}, 1),
 		wakeNetDiagCh:    make(chan struct{}, 1),
@@ -248,6 +261,137 @@ func (w *workerRuntime) takePendingLogsLimit() int {
 	return lim
 }
 
+func (w *workerRuntime) configSyncSnapshot() *protocol.ConfigSyncStatus {
+	w.verMu.Lock()
+	defer w.verMu.Unlock()
+	state := w.syncState
+	if state == "" {
+		state = protocol.ConfigSyncStateSynced
+	}
+	out := &protocol.ConfigSyncStatus{
+		State:         state,
+		TargetVersion: w.syncTargetVer,
+		Error:         w.syncError,
+		Attempt:       w.syncAttempt,
+	}
+	if !w.syncNextRetryAt.IsZero() {
+		t := w.syncNextRetryAt.UTC()
+		out.NextRetryAt = &t
+	}
+	if !w.syncUpdatedAt.IsZero() {
+		t := w.syncUpdatedAt.UTC()
+		out.UpdatedAt = &t
+	}
+	return out
+}
+
+func (w *workerRuntime) computeSyncRetryDelay(attempt int) time.Duration {
+	const maxSyncBackoff = 5 * time.Minute
+	base := w.cfg.SyncRetryBase
+	if base <= 0 {
+		base = 5 * time.Second
+	}
+	delay := base
+	for i := 1; i < attempt; i++ {
+		if delay >= maxSyncBackoff/2 {
+			return maxSyncBackoff
+		}
+		delay *= 2
+	}
+	if delay > maxSyncBackoff {
+		return maxSyncBackoff
+	}
+	return delay
+}
+
+func (w *workerRuntime) requestConfigRetry() bool {
+	w.verMu.Lock()
+	hasPending := w.desiredPush != nil && (w.appliedVersion != w.desiredPush.ConfigVersion || w.appliedHash != w.desiredHash || w.syncPermanent || w.syncState != protocol.ConfigSyncStateSynced)
+	if hasPending {
+		w.syncPermanent = false
+		w.syncNextRetryAt = time.Time{}
+		w.syncAttempt = 0
+		w.syncState = protocol.ConfigSyncStateSyncing
+		w.syncUpdatedAt = time.Now().UTC()
+	}
+	w.verMu.Unlock()
+	if !hasPending {
+		return false
+	}
+	select {
+	case w.wakeRetryCfgCh <- struct{}{}:
+	default:
+	}
+	return true
+}
+
+func (w *workerRuntime) restorePersistedState() {
+	if w.cfg.DryRun || w.supervisor == nil || w.sbSupervisor == nil {
+		return
+	}
+	st, err := loadPersistedAppliedState(appliedStatePath(w.supervisor.configPath))
+	if err != nil || st == nil || st.Version <= 0 {
+		return
+	}
+	if st.XrayHash == "" && st.SingboxHash == "" {
+		return
+	}
+	if st.XrayHash != "" {
+		curHash, hErr := sha256File(w.supervisor.configPath)
+		if hErr != nil || curHash != st.XrayHash {
+			w.logf("[worker] persisted config state xray hash mismatch; ignoring saved v%d", st.Version)
+			return
+		}
+	}
+	if st.SingboxHash != "" {
+		curHash, hErr := sha256File(w.sbSupervisor.configPath)
+		if hErr != nil || curHash != st.SingboxHash {
+			w.logf("[worker] persisted config state sing-box hash mismatch; ignoring saved v%d", st.Version)
+			return
+		}
+	}
+
+	if w.muxMgr != nil {
+		if err := w.muxMgr.Apply(st.SniMux); err != nil {
+			w.logf("[worker] persisted snimux restore failed for v%d: %v", st.Version, err)
+			return
+		}
+	}
+	if st.XrayHash != "" {
+		if err := w.supervisor.Restart(); err != nil {
+			w.logf("[worker] persisted xray restore failed for v%d: %v", st.Version, err)
+			if w.muxMgr != nil {
+				w.muxMgr.Stop()
+			}
+			return
+		}
+	}
+	if st.SingboxHash != "" {
+		if err := w.sbSupervisor.Restart(); err != nil {
+			w.logf("[worker] persisted sing-box restore failed for v%d: %v", st.Version, err)
+			w.supervisor.Stop()
+			if w.muxMgr != nil {
+				w.muxMgr.Stop()
+			}
+			return
+		}
+	}
+	netutil.SyncPortHopping(st.PortHopping, w.ringLog)
+
+	w.verMu.Lock()
+	w.appliedVersion = st.Version
+	w.appliedHash = st.ConfigHash
+	w.syncState = protocol.ConfigSyncStateSynced
+	w.syncTargetVer = st.Version
+	w.syncError = ""
+	w.syncAttempt = 0
+	w.syncNextRetryAt = time.Time{}
+	w.syncUpdatedAt = time.Now().UTC()
+	w.syncPermanent = false
+	w.verMu.Unlock()
+	w.logf("[worker] restored persisted config v%d", st.Version)
+}
+
 func (w *workerRuntime) buildRegisterPayload() protocol.WorkerRegisterRequest {
 	installed, xrayVer := w.supervisor.Installed()
 	sbInstalled, sbVer := w.sbSupervisor.Installed()
@@ -264,6 +408,7 @@ func (w *workerRuntime) buildRegisterPayload() protocol.WorkerRegisterRequest {
 		Arch:           runtime.GOARCH,
 		Version:        workerVersion,
 		AppliedVersion: applied,
+		ConfigSync:     w.configSyncSnapshot(),
 		Cores: map[string]protocol.CoreRuntimeStatus{
 			"xray":     {Installed: installed, Version: xrayVer},
 			"sing-box": {Installed: sbInstalled, Version: sbVer},
@@ -318,6 +463,7 @@ func (w *workerRuntime) buildTelemetryPayload() (
 	req = protocol.WorkerHeartbeatRequest{
 		ID:             w.cfg.WorkerID,
 		AppliedVersion: applied,
+		ConfigSync:     w.configSyncSnapshot(),
 		Cores: map[string]protocol.CoreRuntimeStatus{
 			"xray":     {Installed: installed, Running: running, Version: xrayVer},
 			"sing-box": {Installed: sbInstalled, Running: sbRunning, Version: sbVer},
@@ -335,62 +481,165 @@ func (w *workerRuntime) buildTelemetryPayload() (
 	return req, pendingTraffic
 }
 
+func (w *workerRuntime) persistCurrentAppliedState(push protocol.WorkerConfigPush, hash string) {
+	if w.cfg.DryRun || w.supervisor == nil || w.sbSupervisor == nil {
+		return
+	}
+	var xrayHash, sbHash string
+	if push.XrayConfig != "" {
+		xrayHash, _ = sha256File(w.supervisor.configPath)
+	}
+	if strings.TrimSpace(push.SingboxConfig) != "" {
+		sbHash, _ = sha256File(w.sbSupervisor.configPath)
+	}
+	st := persistedAppliedState{
+		Version:     push.ConfigVersion,
+		ConfigHash:  hash,
+		XrayHash:    xrayHash,
+		SingboxHash: sbHash,
+		PortHopping: push.PortHopping,
+		SniMux:      push.SniMux,
+		AppliedAt:   time.Now().UTC(),
+	}
+	if err := savePersistedAppliedState(appliedStatePath(w.supervisor.configPath), st); err != nil {
+		w.logf("[worker] warn: persist applied state v%d failed: %v", push.ConfigVersion, err)
+	}
+}
+
 func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol.WorkerConfigAck {
 	w.applyMu.Lock()
 	defer w.applyMu.Unlock()
 
+	hash := hashConfigPush(push)
+
 	w.verMu.Lock()
 	curApplied := w.appliedVersion
-	curFailed := w.lastFailedVersion
+	appliedHash := w.appliedHash
+	desiredHash := w.desiredHash
+	isPermanent := w.syncPermanent
+	prevErr := w.syncError
 	w.verMu.Unlock()
 
-	if push.ConfigVersion == curFailed && curFailed > 0 {
+	if isPermanent && desiredHash == hash {
 		return protocol.WorkerConfigAck{
 			ID:             w.cfg.WorkerID,
 			ConfigVersion:  push.ConfigVersion,
 			AppliedVersion: curApplied,
+			ConfigSync:     w.configSyncSnapshot(),
 			OK:             false,
-			Error:          fmt.Sprintf("config v%d previously failed", push.ConfigVersion),
+			Error:          prevErr,
 		}
 	}
 
 	failAck := func(err error) protocol.WorkerConfigAck {
+		now := time.Now().UTC()
+		transient := isTransientConfigError(err)
 		w.verMu.Lock()
-		w.lastFailedVersion = push.ConfigVersion
+		w.syncAttempt++
+		attempt := w.syncAttempt
+		w.syncTargetVer = push.ConfigVersion
+		w.syncError = err.Error()
+		w.syncUpdatedAt = now
+		var delay time.Duration
+		if transient {
+			delay = w.computeSyncRetryDelay(attempt)
+			w.syncState = protocol.ConfigSyncStateRetrying
+			w.syncNextRetryAt = now.Add(delay)
+			w.syncPermanent = false
+		} else {
+			w.syncState = protocol.ConfigSyncStateFailed
+			w.syncNextRetryAt = time.Time{}
+			w.syncPermanent = true
+		}
 		cur := w.appliedVersion
 		w.verMu.Unlock()
+		if transient {
+			w.logf("[worker] config v%d failed transiently (attempt %d, retry in %s): %v", push.ConfigVersion, attempt, delay.Round(time.Second), err)
+		}
 		return protocol.WorkerConfigAck{
 			ID:             w.cfg.WorkerID,
 			ConfigVersion:  push.ConfigVersion,
 			AppliedVersion: cur,
+			ConfigSync:     w.configSyncSnapshot(),
 			OK:             false,
 			Error:          err.Error(),
 		}
 	}
 
+	if appliedHash != "" && appliedHash == hash {
+		coresHealthy := w.cfg.DryRun
+		if !coresHealthy {
+			xrayOK := push.XrayConfig == ""
+			if !xrayOK && w.supervisor != nil {
+				xrayOK, _ = w.supervisor.Status()
+			}
+			sbOK := strings.TrimSpace(push.SingboxConfig) == ""
+			if !sbOK && w.sbSupervisor != nil {
+				sbOK, _ = w.sbSupervisor.Status()
+			}
+			coresHealthy = xrayOK && sbOK
+		}
+		if coresHealthy {
+			w.persistCurrentAppliedState(push, hash)
+			now := time.Now().UTC()
+			w.verMu.Lock()
+			w.appliedVersion = push.ConfigVersion
+			w.appliedHash = hash
+			w.syncState = protocol.ConfigSyncStateSynced
+			w.syncTargetVer = push.ConfigVersion
+			w.syncError = ""
+			w.syncAttempt = 0
+			w.syncNextRetryAt = time.Time{}
+			w.syncUpdatedAt = now
+			w.syncPermanent = false
+			w.verMu.Unlock()
+			w.logf("[worker] synced config version v%d (content unchanged)", push.ConfigVersion)
+			return protocol.WorkerConfigAck{
+				ID:             w.cfg.WorkerID,
+				ConfigVersion:  push.ConfigVersion,
+				AppliedVersion: push.ConfigVersion,
+				ConfigSync:     w.configSyncSnapshot(),
+				OK:             true,
+			}
+		}
+	}
+
+	w.verMu.Lock()
+	if w.syncState != protocol.ConfigSyncStateSyncing || w.syncTargetVer != push.ConfigVersion {
+		w.syncState = protocol.ConfigSyncStateSyncing
+		w.syncTargetVer = push.ConfigVersion
+		w.syncUpdatedAt = time.Now().UTC()
+	}
+	w.verMu.Unlock()
+
+	var xrayStaged *stagedConfig
 	if push.XrayConfig != "" {
-		if err := w.supervisor.PreflightConfig(push.XrayConfig); err != nil {
+		var err error
+		xrayStaged, err = w.supervisor.PrepareConfig(push.XrayConfig)
+		defer xrayStaged.Cleanup()
+		if err != nil {
 			w.logf("[worker] preflight xray config v%d failed: %v", push.ConfigVersion, err)
 			return failAck(err)
 		}
 	}
-	if strings.TrimSpace(push.SingboxConfig) != "" {
-		if err := w.sbSupervisor.PreflightConfig(push.SingboxConfig); err != nil {
-			w.logf("[worker] preflight sing-box config v%d failed: %v", push.ConfigVersion, err)
-			return failAck(err)
-		}
+
+	sbStaged, err := w.sbSupervisor.PrepareConfig(push.SingboxConfig)
+	defer sbStaged.Cleanup()
+	if err != nil {
+		w.logf("[worker] preflight sing-box config v%d failed: %v", push.ConfigVersion, err)
+		return failAck(err)
 	}
 
 	if !w.cfg.DryRun && w.muxMgr != nil {
 		w.muxMgr.ReleaseRemoved(push.SniMux)
 	}
 	if push.XrayConfig != "" {
-		if err := w.supervisor.ApplyConfig(push.XrayConfig); err != nil {
+		if err := w.supervisor.CommitPreparedConfig(xrayStaged); err != nil {
 			w.logf("[worker] apply xray config v%d failed: %v", push.ConfigVersion, err)
 			return failAck(err)
 		}
 	}
-	if err := w.sbSupervisor.ApplyConfig(push.SingboxConfig); err != nil {
+	if err := w.sbSupervisor.CommitPreparedConfig(sbStaged); err != nil {
 		w.logf("[worker] apply sing-box config v%d failed: %v", push.ConfigVersion, err)
 		return failAck(err)
 	}
@@ -404,9 +653,19 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 		netutil.SyncPortHopping(push.PortHopping, w.ringLog)
 	}
 
+	w.persistCurrentAppliedState(push, hash)
+
+	now := time.Now().UTC()
 	w.verMu.Lock()
-	w.lastFailedVersion = 0
 	w.appliedVersion = push.ConfigVersion
+	w.appliedHash = hash
+	w.syncState = protocol.ConfigSyncStateSynced
+	w.syncTargetVer = push.ConfigVersion
+	w.syncError = ""
+	w.syncAttempt = 0
+	w.syncNextRetryAt = time.Time{}
+	w.syncUpdatedAt = now
+	w.syncPermanent = false
 	w.verMu.Unlock()
 	w.logf("[worker] synced config version v%d", push.ConfigVersion)
 
@@ -414,6 +673,7 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 		ID:             w.cfg.WorkerID,
 		ConfigVersion:  push.ConfigVersion,
 		AppliedVersion: push.ConfigVersion,
+		ConfigSync:     w.configSyncSnapshot(),
 		OK:             true,
 	}
 }
@@ -519,25 +779,65 @@ func (w *workerRuntime) runSession(ctx context.Context, conn *websocket.Conn, on
 	var loopsWG sync.WaitGroup
 	loopsWG.Add(3)
 
-	// Async coalesced config push loop so slow core validation/restarts never stall WS Read/Pong.
+	// Async coalesced config reconciler loop so slow core validation/restarts never stall WS Read/Pong.
 	go func() {
 		defer loopsWG.Done()
+		var retryTimer *time.Timer
+		var retryC <-chan time.Time
+		stopRetryTimer := func() {
+			if retryTimer != nil {
+				retryTimer.Stop()
+				retryTimer = nil
+			}
+			retryC = nil
+		}
+		defer stopRetryTimer()
+
+		armRetryTimer := func() {
+			stopRetryTimer()
+			w.verMu.Lock()
+			shouldRetry := w.desiredPush != nil && !w.syncPermanent && w.syncState == protocol.ConfigSyncStateRetrying
+			nextAt := w.syncNextRetryAt
+			w.verMu.Unlock()
+			if !shouldRetry {
+				return
+			}
+			delay := time.Until(nextAt)
+			if delay < 0 {
+				delay = 0
+			}
+			retryTimer = time.NewTimer(delay)
+			retryC = retryTimer.C
+		}
+
+		enqueueDesired := func() {
+			cfgMu.Lock()
+			if pendingPush == nil {
+				w.verMu.Lock()
+				if w.desiredPush != nil && !w.syncPermanent && (w.appliedVersion != w.desiredPush.ConfigVersion || w.appliedHash != w.desiredHash) {
+					lp := *w.desiredPush
+					pendingPush = &lp
+				}
+				w.verMu.Unlock()
+			}
+			cfgMu.Unlock()
+		}
+
+		armRetryTimer()
+
 		for {
 			select {
 			case <-sessCtx.Done():
 				return
 			case <-cfgWake:
+				stopRetryTimer()
 			case <-w.wakeRetryCfgCh:
-				cfgMu.Lock()
-				if pendingPush == nil {
-					w.verMu.Lock()
-					if w.latestPush != nil && w.appliedVersion != w.latestPush.ConfigVersion {
-						lp := *w.latestPush
-						pendingPush = &lp
-					}
-					w.verMu.Unlock()
-				}
-				cfgMu.Unlock()
+				stopRetryTimer()
+				enqueueDesired()
+			case <-retryC:
+				retryTimer = nil
+				retryC = nil
+				enqueueDesired()
 			}
 			for {
 				cfgMu.Lock()
@@ -553,6 +853,7 @@ func (w *workerRuntime) runSession(ctx context.Context, conn *websocket.Conn, on
 					return
 				}
 			}
+			armRetryTimer()
 		}
 	}()
 
@@ -643,8 +944,22 @@ func (w *workerRuntime) runSession(ctx context.Context, conn *websocket.Conn, on
 				continue
 			}
 			pushCopy := push
+			newHash := hashConfigPush(pushCopy)
 			w.verMu.Lock()
-			w.latestPush = &pushCopy
+			hashChanged := w.desiredHash != newHash
+			w.desiredPush = &pushCopy
+			w.desiredHash = newHash
+			w.syncTargetVer = pushCopy.ConfigVersion
+			if hashChanged {
+				w.syncPermanent = false
+				w.syncNextRetryAt = time.Time{}
+				w.syncAttempt = 0
+				w.syncError = ""
+				if w.appliedHash != newHash {
+					w.syncState = protocol.ConfigSyncStateSyncing
+					w.syncUpdatedAt = time.Now().UTC()
+				}
+			}
 			w.verMu.Unlock()
 			cfgMu.Lock()
 			pendingPush = &pushCopy

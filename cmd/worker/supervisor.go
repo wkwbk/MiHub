@@ -44,6 +44,116 @@ func newXraySupervisor(bin, configPath, xrayAPI, masterBase, workerToken string,
 	}
 }
 
+func (s *XraySupervisor) tryHotDiff(configJSON string) (bool, error) {
+	isRunning, _ := s.Status()
+	// Zero-downtime hot diff path: when Xray is already running and only inbound clients changed,
+	// apply incremental mutations via Xray HandlerService without restarting the core process.
+	if !isRunning || s.dryRun {
+		return false, nil
+	}
+	oldBytes, readErr := os.ReadFile(s.configPath)
+	if readErr != nil {
+		return false, nil
+	}
+	if bytes.Equal(oldBytes, []byte(configJSON)) {
+		s.mu.Lock()
+		s.lastError = ""
+		s.mu.Unlock()
+		return true, nil
+	}
+	ops, canHot := ComputeXrayClientDiff(string(oldBytes), configJSON)
+	if !canHot {
+		return false, nil
+	}
+	s.mu.Lock()
+	binPath, binErr := s.resolveBinaryLocked()
+	s.mu.Unlock()
+	if binErr != nil {
+		return false, nil
+	}
+	if len(ops) == 0 {
+		if wErr := releaseutil.AtomicWriteFile(s.configPath, []byte(configJSON), 0o600); wErr != nil {
+			s.mu.Lock()
+			s.lastError = wErr.Error()
+			s.mu.Unlock()
+			return true, wErr
+		}
+		_ = releaseutil.AtomicInstallFile(s.configPath, s.lastGoodPath(), 0o600)
+		s.mu.Lock()
+		s.lastError = ""
+		s.mu.Unlock()
+		return true, nil
+	}
+	if diffErr := s.applyHotDiff(binPath, ops); diffErr != nil {
+		appendLogLine(s.logs, fmt.Sprintf("[worker] xray hot-diff fallback to full reload: %v", diffErr))
+		return false, nil
+	}
+	if wErr := releaseutil.AtomicWriteFile(s.configPath, []byte(configJSON), 0o600); wErr != nil {
+		s.mu.Lock()
+		s.lastError = wErr.Error()
+		s.mu.Unlock()
+		return true, wErr
+	}
+	_ = releaseutil.AtomicInstallFile(s.configPath, s.lastGoodPath(), 0o600)
+	s.mu.Lock()
+	s.lastError = ""
+	s.mu.Unlock()
+	msg := fmt.Sprintf("hot-updated %d client change(s) without restarting xray-core", len(ops))
+	logWorkerLine(s.logs, "[worker] "+msg)
+	return true, nil
+}
+
+// PrepareConfig stages and validates candidate Xray config once without mutating the running process.
+func (s *XraySupervisor) PrepareConfig(configJSON string) (*stagedConfig, error) {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+
+	if strings.TrimSpace(configJSON) == "" {
+		return &stagedConfig{unchanged: true}, nil
+	}
+	isRunning, _ := s.Status()
+	if isRunning && !s.dryRun {
+		if oldBytes, readErr := os.ReadFile(s.configPath); readErr == nil && bytes.Equal(oldBytes, []byte(configJSON)) {
+			s.mu.Lock()
+			s.lastError = ""
+			s.mu.Unlock()
+			return &stagedConfig{configContent: configJSON, unchanged: true}, nil
+		}
+	}
+	tmp, err := s.stageAndValidateConfig(configJSON)
+	if err != nil {
+		return nil, err
+	}
+	return &stagedConfig{tmpPath: tmp, configContent: configJSON}, nil
+}
+
+// CommitPreparedConfig commits a previously prepared Xray config without repeating validation.
+func (s *XraySupervisor) CommitPreparedConfig(sc *stagedConfig) error {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+
+	if sc == nil || sc.unchanged {
+		s.mu.Lock()
+		s.lastError = ""
+		s.mu.Unlock()
+		return nil
+	}
+	defer sc.Cleanup()
+
+	if err := os.MkdirAll(filepath.Dir(s.configPath), 0o755); err != nil {
+		s.mu.Lock()
+		s.lastError = err.Error()
+		s.mu.Unlock()
+		return err
+	}
+	if handled, err := s.tryHotDiff(sc.configContent); handled {
+		return err
+	}
+	tmp := sc.tmpPath
+	sc.tmpPath = ""
+	return s.commitStagedConfig(tmp, sc.configContent)
+}
+
 func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
@@ -54,69 +164,20 @@ func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 		s.mu.Unlock()
 		return err
 	}
-
-	isRunning, _ := s.Status()
-	// Zero-downtime hot diff path: when Xray is already running and only inbound clients changed,
-	// apply incremental mutations via Xray HandlerService without restarting the core process.
-	if isRunning && !s.dryRun {
-		if oldBytes, readErr := os.ReadFile(s.configPath); readErr == nil {
-			if bytes.Equal(oldBytes, []byte(configJSON)) {
-				s.mu.Lock()
-				s.lastError = ""
-				s.mu.Unlock()
-				return nil
-			}
-			if ops, canHot := ComputeXrayClientDiff(string(oldBytes), configJSON); canHot {
-				s.mu.Lock()
-				binPath, binErr := s.resolveBinaryLocked()
-				s.mu.Unlock()
-				if binErr == nil {
-					if len(ops) == 0 {
-						if wErr := releaseutil.AtomicWriteFile(s.configPath, []byte(configJSON), 0o600); wErr != nil {
-							s.mu.Lock()
-							s.lastError = wErr.Error()
-							s.mu.Unlock()
-							return wErr
-						}
-						_ = releaseutil.AtomicInstallFile(s.configPath, s.lastGoodPath(), 0o600)
-						s.mu.Lock()
-						s.lastError = ""
-						s.mu.Unlock()
-						return nil
-					}
-					if diffErr := s.applyHotDiff(binPath, ops); diffErr == nil {
-						if wErr := releaseutil.AtomicWriteFile(s.configPath, []byte(configJSON), 0o600); wErr != nil {
-							s.mu.Lock()
-							s.lastError = wErr.Error()
-							s.mu.Unlock()
-							return wErr
-						}
-						_ = releaseutil.AtomicInstallFile(s.configPath, s.lastGoodPath(), 0o600)
-						s.mu.Lock()
-						s.lastError = ""
-						s.mu.Unlock()
-						msg := fmt.Sprintf("hot-updated %d client change(s) without restarting xray-core", len(ops))
-						logWorkerLine(s.logs, "[worker] "+msg)
-						return nil
-					} else {
-						appendLogLine(s.logs, fmt.Sprintf("[worker] xray hot-diff fallback to full reload: %v", diffErr))
-					}
-				}
-			}
-		}
+	if handled, err := s.tryHotDiff(configJSON); handled {
+		return err
 	}
-
 	return s.applyValidatedConfig(configJSON)
 }
 
 // PreflightConfig validates candidate Xray config without mutating the running process or saved files.
 func (s *XraySupervisor) PreflightConfig(configJSON string) error {
-	s.applyMu.Lock()
-	defer s.applyMu.Unlock()
-	if strings.TrimSpace(configJSON) == "" {
-		return nil
+	sc, err := s.PrepareConfig(configJSON)
+	if err != nil {
+		return err
 	}
-	return s.preflightConfig(configJSON)
+	sc.Cleanup()
+	return nil
 }
 
 func (s *XraySupervisor) Restart() error {
@@ -264,7 +325,7 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 		return "", swapErr
 	}
 
-	_, ver := s.Installed()
+	_, ver := s.RefreshVersion(ctx)
 	if ver == "" {
 		ver = tagName
 	}

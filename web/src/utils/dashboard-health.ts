@@ -28,6 +28,7 @@ export interface DashboardAgentWorkerHealthInput {
   name?: string;
   online?: boolean;
   lastError?: string;
+  configSync?: { state?: string };
   certs?: Array<{ domain?: string; daysLeft?: number }>;
 }
 
@@ -227,7 +228,9 @@ export function getDashboardHealthItems({
     });
   }
 
-  const coreErrorWorkers = (workers || []).filter((w) => w && w.online !== false && Boolean(w.lastError?.trim()));
+  const coreErrorWorkers = (workers || []).filter(
+    (w) => w && w.online !== false && (Boolean(w.lastError?.trim()) || w.configSync?.state === 'failed'),
+  );
   if (coreErrorWorkers.length > 0) {
     items.push({
       id: 'agent-core-errors',

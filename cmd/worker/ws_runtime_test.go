@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -593,13 +594,17 @@ func TestWorkerSyncCertClearsFailedConfigAndRetries(t *testing.T) {
 		WorkerID:       "wk-sync-retry",
 		WorkerName:     "SyncRetryNode",
 	})
-	rt.verMu.Lock()
-	rt.lastFailedVersion = 2
-	rt.latestPush = &protocol.WorkerConfigPush{
+	push2 := protocol.WorkerConfigPush{
 		ConfigVersion: 2,
 		XrayConfig:    `{"inbounds":[]}`,
 		SingboxConfig: `{"inbounds":[]}`,
 	}
+	rt.verMu.Lock()
+	rt.syncPermanent = true
+	rt.syncState = protocol.ConfigSyncStateFailed
+	rt.syncTargetVer = 2
+	rt.desiredPush = &push2
+	rt.desiredHash = hashConfigPush(push2)
 	rt.verMu.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -690,3 +695,225 @@ func TestWorkerTelemetryAndKickUserOnlineIPsRaceSafe(t *testing.T) {
 	}()
 	wg.Wait()
 }
+
+func TestWorkerReconcilerTransientRetryAndManualRetry(t *testing.T) {
+	ackCh := make(chan protocol.WorkerConfigAck, 16)
+	cmdResCh := make(chan protocol.CommandResult, 4)
+	var valAttempts atomic.Int32
+	var allowV2 atomic.Bool
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+		if err != nil {
+			return
+		}
+		defer conn.CloseNow()
+		ctx := r.Context()
+
+		env, err := protocol.ReadWSMessage(ctx, conn)
+		if err != nil || env.Type != protocol.WSMsgRegister {
+			return
+		}
+		_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
+			OK:            true,
+			WorkerID:      "wk-reconcile",
+			ConfigVersion: 2,
+		})
+		// 1. Push v1 (transient failure first, then auto-retry succeeds).
+		_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigPush, protocol.WorkerConfigPush{
+			ConfigVersion: 1,
+			XrayConfig:    `{"mode":"ok","inbounds":[{"port":11111}]}`,
+		})
+
+		sentV2 := false
+		sentRetryCmd := false
+		for {
+			msg, rErr := protocol.ReadWSMessage(ctx, conn)
+			if rErr != nil {
+				return
+			}
+			switch msg.Type {
+			case protocol.WSMsgConfigAck:
+				var ack protocol.WorkerConfigAck
+				_ = json.Unmarshal(msg.Payload, &ack)
+				ackCh <- ack
+				if ack.ConfigVersion == 1 && ack.OK && !sentV2 {
+					sentV2 = true
+					_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigPush, protocol.WorkerConfigPush{
+						ConfigVersion: 2,
+						XrayConfig:    `{"mode":"ok","inbounds":[{"port":22222}]}`,
+					})
+				} else if ack.ConfigVersion == 2 && !ack.OK && !sentRetryCmd {
+					sentRetryCmd = true
+					allowV2.Store(true)
+					_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgCommand, protocol.WorkerCommand{
+						ID:     "cmd-retry-sync",
+						Action: "retry_config_sync",
+					})
+				}
+			case protocol.WSMsgCommandResult:
+				var res protocol.CommandResult
+				_ = json.Unmarshal(msg.Payload, &res)
+				cmdResCh <- res
+			}
+		}
+	}))
+	defer srv.Close()
+
+	tmp := t.TempDir()
+	ringLog := sysmon.NewRingLog(100)
+	sup := newXraySupervisor(os.Args[0], filepath.Join(tmp, "xray-config.json"), "127.0.0.1:10085", srv.URL, "tok", false, ringLog)
+	sup.startupGrace = 50 * time.Millisecond
+	sup.commandFn = makeHelperCommandFn(t)
+	defer sup.Stop()
+	sbSup := newSingboxSupervisor("sing-box", filepath.Join(tmp, "singbox-config.json"), filepath.Join(tmp, "certs"), srv.URL, "tok", true, ringLog)
+
+	sup.validateFn = func(binPath, cfgPath string) error {
+		n := valAttempts.Add(1)
+		raw, _ := os.ReadFile(cfgPath)
+		if strings.Contains(string(raw), "11111") {
+			if n == 1 {
+				return markTransientConfigError(context.DeadlineExceeded)
+			}
+			return nil
+		}
+		if strings.Contains(string(raw), "22222") && !allowV2.Load() {
+			return os.ErrInvalid
+		}
+		return nil
+	}
+
+	wsURL, _ := protocol.HTTPToWSURL(srv.URL, "/api/v1/worker/ws", true)
+	certStore := certstore.New(filepath.Join(tmp, "certs"))
+	rt := newWorkerRuntime(
+		workerRuntimeConfig{
+			MasterURL:         wsURL,
+			HTTPMasterBase:    srv.URL,
+			Token:             "tok",
+			WorkerID:          "wk-reconcile",
+			WorkerName:        "ReconcileNode",
+			DryRun:            true,
+			TelemetryInterval: 100 * time.Millisecond,
+			StatsInterval:     5 * time.Second,
+			SyncRetryBase:     40 * time.Millisecond,
+		},
+		sup,
+		sbSup,
+		certStore,
+		acmehttp.NewIssuer(certStore, ":0"),
+		sysmon.NewSampler(),
+		stats.NewDeltaBuffer(),
+		stats.NewSingboxTracker("127.0.0.1:10086"),
+		stats.NewOnlineTracker(60*time.Second),
+		snimux.NewManager(ringLog),
+		ringLog,
+		func() {},
+	)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	rt.startBackground(ctx)
+	go func() {
+		conn, _, err := websocket.Dial(ctx, wsURL, nil)
+		if err != nil {
+			return
+		}
+		_ = rt.runSession(ctx, conn, func() {})
+		_ = conn.CloseNow()
+	}()
+
+	var sawRetryingV1, sawSyncedV1, sawFailedV2, sawRetryCmdOK, sawSyncedV2 bool
+	for !(sawRetryingV1 && sawSyncedV1 && sawFailedV2 && sawRetryCmdOK && sawSyncedV2) {
+		select {
+		case ack := <-ackCh:
+			if ack.ConfigVersion == 1 && !ack.OK && ack.ConfigSync != nil && ack.ConfigSync.State == protocol.ConfigSyncStateRetrying {
+				sawRetryingV1 = true
+			}
+			if ack.ConfigVersion == 1 && ack.OK && ack.ConfigSync != nil && ack.ConfigSync.State == protocol.ConfigSyncStateSynced {
+				sawSyncedV1 = true
+			}
+			if ack.ConfigVersion == 2 && !ack.OK && ack.ConfigSync != nil && ack.ConfigSync.State == protocol.ConfigSyncStateFailed {
+				sawFailedV2 = true
+				allowV2.Store(true)
+			}
+			if ack.ConfigVersion == 2 && ack.OK && ack.AppliedVersion == 2 && ack.ConfigSync != nil && ack.ConfigSync.State == protocol.ConfigSyncStateSynced {
+				sawSyncedV2 = true
+			}
+		case res := <-cmdResCh:
+			if res.Action == "retry_config_sync" && res.OK {
+				sawRetryCmdOK = true
+			}
+		case <-ctx.Done():
+			t.Fatalf("timed out (retryingV1=%v syncedV1=%v failedV2=%v retryCmd=%v syncedV2=%v)",
+				sawRetryingV1, sawSyncedV1, sawFailedV2, sawRetryCmdOK, sawSyncedV2)
+		}
+	}
+
+	cancel()
+	rt.waitBackground()
+}
+
+func TestWorkerRestorePersistedState(t *testing.T) {
+	dir := t.TempDir()
+	xrayCfgPath := filepath.Join(dir, "xray-config.json")
+	sbCfgPath := filepath.Join(dir, "singbox-config.json")
+	certsDir := filepath.Join(dir, "certs")
+	ringLog := sysmon.NewRingLog(50)
+
+	newTestRT := func() *workerRuntime {
+		sup := newXraySupervisor(os.Args[0], xrayCfgPath, "127.0.0.1:10085", "", "", false, ringLog)
+		sup.startupGrace = 150 * time.Millisecond
+		sup.commandFn = makeHelperCommandFn(t)
+		sbSup := newSingboxSupervisor(os.Args[0], sbCfgPath, certsDir, "", "", false, ringLog)
+		sbSup.startupGrace = 150 * time.Millisecond
+		sbSup.commandFn = makeHelperCommandFn(t)
+		certStore := certstore.New(certsDir)
+		return newWorkerRuntime(
+			workerRuntimeConfig{WorkerID: "wk-persist", WorkerName: "PersistNode", DryRun: false},
+			sup, sbSup, certStore, acmehttp.NewIssuer(certStore, ":0"),
+			sysmon.NewSampler(), stats.NewDeltaBuffer(), stats.NewSingboxTracker("127.0.0.1:10086"),
+			stats.NewOnlineTracker(60*time.Second), snimux.NewManager(ringLog), ringLog, func() {},
+		)
+	}
+
+	rt1 := newTestRT()
+	defer rt1.supervisor.Stop()
+	defer rt1.sbSupervisor.Stop()
+
+	ack := rt1.applyConfigPush(protocol.WorkerConfigPush{
+		ConfigVersion: 5,
+		XrayConfig:    `{"mode":"ok","inbounds":[]}`,
+	})
+	if !ack.OK || ack.AppliedVersion != 5 {
+		t.Fatalf("expected applyConfigPush v5 OK, got %+v", ack)
+	}
+	rt1.supervisor.Stop()
+
+	// New runtime restores persisted v5 when on-disk config hash matches.
+	rt2 := newTestRT()
+	defer rt2.supervisor.Stop()
+	defer rt2.sbSupervisor.Stop()
+	rt2.restorePersistedState()
+	if rt2.appliedVersion != 5 {
+		t.Fatalf("expected restored appliedVersion=5, got %d", rt2.appliedVersion)
+	}
+	if running, _ := rt2.supervisor.Status(); !running {
+		t.Fatal("expected restored xray supervisor to be running")
+	}
+	rt2.supervisor.Stop()
+
+	// Tampered on-disk config must reject persisted state and fall back to v0.
+	if err := os.WriteFile(xrayCfgPath, []byte(`{"mode":"ok","tampered":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rt3 := newTestRT()
+	defer rt3.supervisor.Stop()
+	defer rt3.sbSupervisor.Stop()
+	rt3.restorePersistedState()
+	if rt3.appliedVersion != 0 {
+		t.Fatalf("expected hash mismatch fallback to appliedVersion=0, got %d", rt3.appliedVersion)
+	}
+}
+
+// Keep unused exec import satisfied if needed in future tests.
+var _ = exec.Command

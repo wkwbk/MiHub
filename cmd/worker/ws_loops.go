@@ -275,8 +275,7 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 						return
 					}
 					w.verMu.Lock()
-					w.lastFailedVersion = 0
-					needReapply = w.latestPush != nil && w.appliedVersion != w.latestPush.ConfigVersion
+					needReapply = w.desiredPush != nil && (w.appliedVersion != w.desiredPush.ConfigVersion || w.appliedHash != w.desiredHash)
 					w.verMu.Unlock()
 					if !needReapply {
 						if rErr := w.supervisor.Restart(); rErr != nil {
@@ -292,10 +291,16 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 					res.Message = fmt.Sprintf("synced %s (%s)", info.Domain, info.CertFile)
 				}()
 				if err == nil && needReapply {
-					select {
-					case w.wakeRetryCfgCh <- struct{}{}:
-					default:
-					}
+					w.requestConfigRetry()
+				}
+			case "retry_config_sync":
+				if w.requestConfigRetry() {
+					res.OK = true
+					res.Message = "config sync retry scheduled"
+					w.logf("[worker] manual config sync retry scheduled")
+				} else {
+					res.OK = true
+					res.Message = "config already synced"
 				}
 			case "reality_scan":
 				var req protocol.RealityScanRequest

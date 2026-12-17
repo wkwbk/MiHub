@@ -555,6 +555,7 @@ async function sendWorkerCommand(
       upgrade_worker: t('agents.hub.cmdUpgradeWorker'),
       update_geodata: t('agents.hub.cmdUpdateGeodata'),
       run_netdiag: t('agents.hub.cmdRunNetdiag'),
+      retry_config_sync: t('agents.hub.cmdRetryConfigSync'),
     };
     const label = labelMap[action];
     if (res.command?.id) {
@@ -1151,6 +1152,7 @@ onUnmounted(() => {
               "
               @reconnect="handleReconnectWorker(selectedWorker)"
               @restart="(action) => sendWorkerCommand(selectedWorker, action)"
+              @retry-sync="sendWorkerCommand(selectedWorker, 'retry_config_sync')"
               @upgrade="
                 upgradeTargetWorker = selectedWorker;
                 upgradeModalOpen = true;

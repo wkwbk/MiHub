@@ -658,6 +658,20 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 		renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, err := renderWorkerHeartbeatConfigs(&snap, nowMs)
 		if err != nil {
 			sess.lastRenderFailedVer.Store(snap.desiredVer)
+			errMsg := "render config failed: " + err.Error()
+			tNow := now.UTC()
+			s.mu.Lock()
+			if wk := s.state.Workers[workerID]; wk != nil {
+				wk.ConfigSync = &protocol.ConfigSyncStatus{
+					State:         protocol.ConfigSyncStateFailed,
+					TargetVersion: snap.desiredVer,
+					Error:         errMsg,
+					UpdatedAt:     &tNow,
+				}
+				s.dirtyWorkers[workerID] = true
+			}
+			s.mu.Unlock()
+			s.publishPanelEvent(panelTopicWorkers)
 			logging.Module("worker").Error("worker ws config render failed", "op", "worker.ws_render_config", "worker_id", workerID, "version", snap.desiredVer, "err", err.Error())
 		} else {
 			err = sess.send(protocol.WSMsgConfigPush, protocol.WorkerConfigPush{
@@ -757,14 +771,26 @@ func (s *MasterServer) handleWorkerWSEnvelope(workerID string, sess *workerSessi
 		if err := json.Unmarshal(env.Payload, &ack); err != nil {
 			return err
 		}
+		now := time.Now().UTC()
 		s.mu.Lock()
 		if wk := s.state.Workers[workerID]; wk != nil {
 			wk.LastSeen = time.Now()
 			wk.AppliedVersion = ack.AppliedVersion
-			if !ack.OK && strings.TrimSpace(ack.Error) != "" {
-				wk.LastError = strings.TrimSpace(ack.Error)
+			if ack.ConfigSync != nil {
+				wk.ConfigSync = protocol.CloneConfigSyncStatus(ack.ConfigSync)
 			} else if ack.OK {
-				wk.LastError = ""
+				wk.ConfigSync = &protocol.ConfigSyncStatus{
+					State:         protocol.ConfigSyncStateSynced,
+					TargetVersion: ack.ConfigVersion,
+					UpdatedAt:     &now,
+				}
+			} else {
+				wk.ConfigSync = &protocol.ConfigSyncStatus{
+					State:         protocol.ConfigSyncStateFailed,
+					TargetVersion: ack.ConfigVersion,
+					Error:         strings.TrimSpace(ack.Error),
+					UpdatedAt:     &now,
+				}
 			}
 			s.dirtyWorkers[workerID] = true
 		}

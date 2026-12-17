@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -61,7 +62,17 @@ func main() {
 	}
 }
 
+func configureWorkerRuntimeLimits() {
+	if strings.TrimSpace(os.Getenv("GOGC")) == "" {
+		debug.SetGCPercent(50)
+	}
+	if strings.TrimSpace(os.Getenv("GOMEMLIMIT")) == "" {
+		debug.SetMemoryLimit(48 << 20)
+	}
+}
+
 func runWorkerMain() error {
+	configureWorkerRuntimeLimits()
 
 	hostname, _ := os.Hostname()
 	masterURL := flag.String("master", envOrDefault("MIHUB_MASTER_URL", "http://127.0.0.1:18080"), "Master Agent base URL (http/https/ws/wss)")
@@ -228,6 +239,7 @@ func runWorkerMain() error {
 	ringLog.AppendLine(fmt.Sprintf("[worker] agent %s starting (mode=%s os=%s arch=%s xrayInstalled=%v singboxInstalled=%v dryRun=%v)",
 		workerVersion, mode, runtime.GOOS, runtime.GOARCH, installed, sbInstalled, *dryRun))
 
+	rt.restorePersistedState()
 	rt.startBackground(ctx)
 
 	var runErr error

@@ -32,8 +32,6 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=%s
-Environment=GOGC=50
-Environment=GOMEMLIMIT=48MiB
 EnvironmentFile=%s/worker.env
 ExecStart=%s
 Restart=always

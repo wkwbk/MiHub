@@ -76,6 +76,9 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 	if req.AppliedVersion > 0 {
 		wk.AppliedVersion = req.AppliedVersion
 	}
+	if req.ConfigSync != nil {
+		wk.ConfigSync = protocol.CloneConfigSyncStatus(req.ConfigSync)
+	}
 	wk.Cores = protocol.CloneCores(req.Cores)
 	wk.DryRun = req.DryRun
 	wk.Online = true
@@ -146,6 +149,7 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 	wasOnline := wk.Online
 	prevMetricsNil := wk.Metrics == nil
 	prevApplied := wk.AppliedVersion
+	prevConfigSync := protocol.CloneConfigSyncStatus(wk.ConfigSync)
 	prevCores := wk.Cores
 	prevDryRun := wk.DryRun
 	prevLastError := wk.LastError
@@ -156,6 +160,16 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 	wk.Online = true
 	s.workerWasOnline[req.ID] = true
 	wk.AppliedVersion = req.AppliedVersion
+	if req.ConfigSync != nil {
+		wk.ConfigSync = protocol.CloneConfigSyncStatus(req.ConfigSync)
+	} else if wk.ConfigSync != nil && req.AppliedVersion >= s.state.Versions[req.ID] {
+		tNow := now.UTC()
+		wk.ConfigSync = &protocol.ConfigSyncStatus{
+			State:         protocol.ConfigSyncStateSynced,
+			TargetVersion: req.AppliedVersion,
+			UpdatedAt:     &tNow,
+		}
+	}
 	if req.Cores != nil {
 		wk.Cores = maps.Clone(req.Cores)
 	}
@@ -224,6 +238,7 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 	return !wasOnline ||
 		(prevMetricsNil && wk.Metrics != nil) ||
 		wk.AppliedVersion != prevApplied ||
+		!protocol.ConfigSyncStatusEqual(prevConfigSync, wk.ConfigSync) ||
 		!maps.Equal(prevCores, wk.Cores) ||
 		wk.DryRun != prevDryRun ||
 		wk.LastError != prevLastError ||

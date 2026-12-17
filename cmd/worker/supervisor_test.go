@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -255,59 +256,182 @@ func TestSupervisorInstalledVersionCaching(t *testing.T) {
 		t.Fatalf("Chtimes t0: %v", err)
 	}
 
-	calls := 0
+	var calls atomic.Int32
 	cmdFn := func(ctx context.Context, _ string, args ...string) *exec.Cmd {
-		calls++
+		calls.Add(1)
 		return makeHelperCommandFn(t)(ctx, "", args...)
 	}
 
 	xSup := newXraySupervisor(tmpBin, "", "", "", "", false, nil)
 	xSup.commandFn = cmdFn
+	defer xSup.Stop()
+
+	// Installed() is non-blocking on the hot path and converges via async probe.
 	ok1, v1 := xSup.Installed()
-	ok2, v2 := xSup.Installed()
-	if !ok1 || !ok2 || v1 != "v26.11.9" || v2 != "v26.11.9" {
-		t.Fatalf("unexpected XraySupervisor Installed results: (%v,%q) (%v,%q)", ok1, v1, ok2, v2)
+	if !ok1 {
+		t.Fatal("expected Installed()=true")
 	}
-	if calls != 1 {
-		t.Fatalf("expected XraySupervisor version cached after 1 fork, got %d forks", calls)
+	if v1 != "" && v1 != "v26.11.9" {
+		t.Fatalf("unexpected initial version %q", v1)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		ok2, v2 := xSup.Installed()
+		if ok2 && v2 == "v26.11.9" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for async xray version probe, got (%v,%q)", ok2, v2)
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	// Subsequent calls hit verified cache without spawning more probes.
+	for i := 0; i < 3; i++ {
+		if ok, ver := xSup.Installed(); !ok || ver != "v26.11.9" {
+			t.Fatalf("expected cached v26.11.9, got (%v,%q)", ok, ver)
+		}
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("expected XraySupervisor version cached after 1 fork, got %d forks", got)
 	}
 
+	// ModTime change invalidates fingerprint and triggers re-probe.
 	t1 := t0.Add(5 * time.Second)
 	if err := os.Chtimes(tmpBin, t1, t1); err != nil {
 		t.Fatalf("Chtimes t1: %v", err)
 	}
-	_, v3 := xSup.Installed()
-	if v3 != "v26.11.9" || calls != 2 {
-		t.Fatalf("expected XraySupervisor cache invalidated on ModTime change (calls=%d, ver=%q)", calls, v3)
+	deadline = time.Now().Add(5 * time.Second)
+	for {
+		_, v3 := xSup.Installed()
+		if v3 == "v26.11.9" && calls.Load() == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expected XraySupervisor cache invalidated on ModTime change (calls=%d, ver=%q)", calls.Load(), v3)
+		}
+		time.Sleep(15 * time.Millisecond)
 	}
 
-	sbCalls := 0
+	var sbCalls atomic.Int32
 	sbSup := newSingboxSupervisor(tmpBin, "", "", "", "", false, nil)
 	sbSup.commandFn = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
-		sbCalls++
+		sbCalls.Add(1)
 		return makeHelperCommandFn(t)(ctx, "", args...)
 	}
-	_, sbV1 := sbSup.Installed()
-	_, sbV2 := sbSup.Installed()
-	if sbV1 != "v26.11.9" || sbV2 != "v26.11.9" || sbCalls != 1 {
-		t.Fatalf("expected SingboxSupervisor version cached after 1 fork, got calls=%d v1=%q v2=%q", sbCalls, sbV1, sbV2)
+	defer sbSup.Stop()
+	deadline = time.Now().Add(5 * time.Second)
+	for {
+		if ok, sbV := sbSup.Installed(); ok && sbV == "v26.11.9" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for SingboxSupervisor async probe")
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if _, sbV2 := sbSup.Installed(); sbV2 != "v26.11.9" || sbCalls.Load() != 1 {
+		t.Fatalf("expected SingboxSupervisor version cached after 1 fork, got calls=%d v2=%q", sbCalls.Load(), sbV2)
 	}
 
-	// Unknown/failed version output must also be cached per (path, modTime) to avoid 3s exec storms.
-	unknownCalls := 0
-	unknownSup := newXraySupervisor(tmpBin, "", "", "", "", false, nil)
-	unknownSup.commandFn = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
-		unknownCalls++
+	// Probe failure must NOT permanently cache "unknown"; it backs off and recovers once probe succeeds.
+	var retryCalls atomic.Int32
+	var shouldSucceed atomic.Bool
+	var fakeClockMu atomic.Int64
+	baseTime := time.Now()
+	fakeClockMu.Store(baseTime.UnixNano())
+
+	retrySup := newXraySupervisor(tmpBin, "", "", "", "", false, sysmon.NewRingLog(20))
+	retrySup.probeBaseBackoff = 5 * time.Second
+	retrySup.nowFn = func() time.Time { return time.Unix(0, fakeClockMu.Load()) }
+	retrySup.commandFn = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+		retryCalls.Add(1)
+		if shouldSucceed.Load() {
+			return makeHelperCommandFn(t)(ctx, "", args...)
+		}
 		return exec.CommandContext(ctx, os.Args[0], "-nonexistent-flag-for-unknown-version")
 	}
-	uOk1, uV1 := unknownSup.Installed()
-	uOk2, uV2 := unknownSup.Installed()
-	if !uOk1 || !uOk2 || uV1 != "unknown" || uV2 != "unknown" || unknownCalls != 1 {
-		t.Fatalf("expected unknown version cached after 1 fork, got ok=(%v,%v) ver=(%q,%q) calls=%d", uOk1, uOk2, uV1, uV2, unknownCalls)
+	defer retrySup.Stop()
+
+	uOk1, uV1 := retrySup.Installed()
+	if !uOk1 || uV1 != "" {
+		t.Fatalf("expected installed=true with empty pending version on first probe, got (%v,%q)", uOk1, uV1)
+	}
+	deadline = time.Now().Add(5 * time.Second)
+	for retryCalls.Load() < 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for failed probe attempt")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	// Wait until probeInFlight clears (probeNextRetry set).
+	deadline = time.Now().Add(5 * time.Second)
+	for {
+		retrySup.mu.Lock()
+		inFlight := retrySup.probeInFlight
+		fails := retrySup.probeFailCount
+		retrySup.mu.Unlock()
+		if !inFlight && fails == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for probe failure state")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	// Calling Installed() inside backoff window must NOT fork again or return "unknown".
+	if ok, ver := retrySup.Installed(); !ok || ver != "" || retryCalls.Load() != 1 {
+		t.Fatalf("expected backoff to suppress immediate re-fork and never return 'unknown', got ok=%v ver=%q calls=%d", ok, ver, retryCalls.Load())
+	}
+
+	// Advance clock past 5s backoff and make command succeed -> automatic self-healing recovery!
+	shouldSucceed.Store(true)
+	fakeClockMu.Store(baseTime.Add(6 * time.Second).UnixNano())
+	deadline = time.Now().Add(5 * time.Second)
+	for {
+		if ok, ver := retrySup.Installed(); ok && ver == "v26.11.9" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("expected async probe to self-heal after backoff")
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if retryCalls.Load() != 2 {
+		t.Fatalf("expected 2 total probe attempts across recovery, got %d", retryCalls.Load())
+	}
+
+	// Passive banner sniffer populates verified version without extra `version` fork and ignores non-banner lines.
+	if got := parseCoreBannerVersion("xray", "2026/12/16 15:56:45 [Warning] core: Xray 26.11.9 started"); got != "" {
+		t.Fatalf("expected non-banner log line ignored, got %q", got)
+	}
+	if got := parseCoreBannerVersion("sing-box", "INFO[0000] sing-box started 1.2.3"); got != "" {
+		t.Fatalf("expected non-banner sing-box log line ignored, got %q", got)
+	}
+	if got := parseCoreBannerVersion("sing-box", "sing-box version 1.14.9"); got != "v1.14.9" {
+		t.Fatalf("expected sing-box banner v1.14.9, got %q", got)
+	}
+
+	var passiveCalls atomic.Int32
+	passiveSup := newXraySupervisor(tmpBin, "", "", "", "", false, nil)
+	passiveSup.commandFn = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+		passiveCalls.Add(1)
+		return makeHelperCommandFn(t)(ctx, "", args...)
+	}
+	defer passiveSup.Stop()
+	sniffer := newBannerVersionSniffer("xray", func(ver string) {
+		passiveSup.observeVersion(tmpBin, ver)
+	})
+	_, _ = sniffer.Write([]byte("Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6\nA unified platform\n"))
+	if ok, ver := passiveSup.Installed(); !ok || ver != "v26.11.9" {
+		t.Fatalf("expected passive sniffer to populate v26.11.9, got (%v,%q)", ok, ver)
+	}
+	if passiveCalls.Load() != 0 {
+		t.Fatalf("expected zero version forks after passive banner capture, got %d", passiveCalls.Load())
 	}
 
 	// Missing binary hits negative cache cleanly without error.
 	missingSup := newXraySupervisor(filepath.Join(t.TempDir(), "nonexistent-core"), "", "", "", "", false, nil)
+	defer missingSup.Stop()
 	if mOk, mV := missingSup.Installed(); mOk || mV != "" {
 		t.Fatalf("expected missing binary false, got (%v,%q)", mOk, mV)
 	}
@@ -462,5 +586,102 @@ func TestApplyConfigValidationDoesNotBlockStatus(t *testing.T) {
 	close(releaseVal)
 	if err := <-applyDone; err == nil {
 		t.Fatal("expected validation error")
+	}
+}
+
+func TestSanitizedChildEnv(t *testing.T) {
+	base := []string{
+		"PATH=/usr/local/bin:/usr/bin",
+		"GOMEMLIMIT=48MiB",
+		"gogc=50",
+		"GODEBUG=gctrace=1",
+		"GOMAXPROCS=1",
+		"XRAY_LOCATION_ASSET=/usr/local/share/xray",
+		"TZ=Asia/Shanghai",
+	}
+	got := sanitizedChildEnv(base)
+	joined := strings.Join(got, "\n")
+	for _, want := range []string{"PATH=/usr/local/bin:/usr/bin", "XRAY_LOCATION_ASSET=/usr/local/share/xray", "TZ=Asia/Shanghai"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("expected %q preserved, got:\n%s", want, joined)
+		}
+	}
+	for _, forbidden := range []string{"GOMEMLIMIT=", "gogc=", "GODEBUG=", "GOMAXPROCS="} {
+		if strings.Contains(joined, forbidden) {
+			t.Fatalf("expected %q stripped, got:\n%s", forbidden, joined)
+		}
+	}
+}
+
+func TestPrepareAndCommitSinglePassValidation(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "xray-config.json")
+	sup := newXraySupervisor(os.Args[0], cfgPath, "", "", "", false, sysmon.NewRingLog(50))
+	sup.startupGrace = 150 * time.Millisecond
+	sup.commandFn = makeHelperCommandFn(t)
+	defer sup.Stop()
+
+	var valCount int
+	sup.validateFn = func(binPath, cfg string) error {
+		valCount++
+		return nil
+	}
+
+	cfg1 := `{"mode":"ok","inbounds":[{"port":10001}]}`
+	sc1, err := sup.PrepareConfig(cfg1)
+	if err != nil {
+		t.Fatalf("PrepareConfig 1: %v", err)
+	}
+	if err := sup.CommitPreparedConfig(sc1); err != nil {
+		t.Fatalf("CommitPreparedConfig 1: %v", err)
+	}
+	if valCount != 1 {
+		t.Fatalf("expected single validation during Prepare+Commit, got %d", valCount)
+	}
+
+	// Identical config while running must skip validation and restart.
+	sc2, err := sup.PrepareConfig(cfg1)
+	if err != nil {
+		t.Fatalf("PrepareConfig 2: %v", err)
+	}
+	if !sc2.unchanged {
+		t.Fatal("expected unchanged=true for identical running config")
+	}
+	if err := sup.CommitPreparedConfig(sc2); err != nil {
+		t.Fatalf("CommitPreparedConfig 2: %v", err)
+	}
+	if valCount != 1 {
+		t.Fatalf("expected 0 extra validations for unchanged config, got %d", valCount)
+	}
+}
+
+func TestValidateConfigTransientClassification(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "xray-config.json")
+	if err := os.WriteFile(cfgPath, []byte(`{"mode":"ok"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Timeout -> transient error with "timed out" message.
+	slowSup := newXraySupervisor(os.Args[0], cfgPath, "", "", "", false, nil)
+	slowSup.validateTimeout = 60 * time.Millisecond
+	slowSup.commandFn = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+		return makeHelperCommandFn(t)(ctx, "", "run", "-c", cfgPath)
+	}
+	err := slowSup.validateConfig(os.Args[0], cfgPath)
+	if err == nil || !isTransientConfigError(err) || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("expected transient timed out error, got %v", err)
+	}
+
+	// Deterministic invalid config exit -> non-transient error.
+	badCfgPath := filepath.Join(dir, "bad.json")
+	if err := os.WriteFile(badCfgPath, []byte(`{"mode":"invalid"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	badSup := newXraySupervisor(os.Args[0], badCfgPath, "", "", "", false, nil)
+	badSup.commandFn = makeHelperCommandFn(t)
+	err2 := badSup.validateConfig(os.Args[0], badCfgPath)
+	if err2 == nil || isTransientConfigError(err2) {
+		t.Fatalf("expected non-transient validation error, got %v (transient=%v)", err2, isTransientConfigError(err2))
 	}
 }

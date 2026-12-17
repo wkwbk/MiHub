@@ -337,4 +337,65 @@ describe('HostTelemetryBar metrics-history watcher & abort behavior', () => {
     });
     expect(wrapper.emitted('ddns-synced')).toHaveLength(2);
   });
+
+  it('renders explicit configSync failed and retrying states and emits retry-sync on click', async () => {
+    requestMock.mockResolvedValue({ samples: [] });
+
+    wrapper = mountTelemetryBar(
+      makeWorker({
+        appliedVersion: 0,
+        configVersion: 1,
+        configSync: {
+          state: 'failed',
+          targetVersion: 1,
+          error: 'invalid inbound port',
+          attempt: 1,
+        },
+      }),
+    );
+    await flushPromises();
+
+    const failedBadge = wrapper.get('[data-testid="worker-sync-badge"]');
+    expect(failedBadge.text()).toContain('配置同步失败 v0/v1');
+    const failedCallout = wrapper.get('[data-testid="worker-sync-callout"]');
+    expect(failedCallout.text()).toContain('invalid inbound port');
+
+    await wrapper.get('[data-testid="worker-retry-sync-btn"]').trigger('click');
+    expect(wrapper.emitted('retry-sync')).toHaveLength(1);
+
+    await wrapper.setProps({
+      worker: makeWorker({
+        appliedVersion: 0,
+        configVersion: 1,
+        configSync: {
+          state: 'retrying',
+          targetVersion: 1,
+          error: 'xray config validation timed out after 30s',
+          attempt: 2,
+        },
+      }),
+    });
+    await flushPromises();
+
+    const retryBadge = wrapper.get('[data-testid="worker-sync-badge"]');
+    expect(retryBadge.text()).toContain('同步重试中 v0/v1');
+    const retryCallout = wrapper.get('[data-testid="worker-sync-callout"]');
+    expect(retryCallout.text()).toContain('第 2 次');
+    expect(retryCallout.text()).toContain('xray config validation timed out after 30s');
+
+    await wrapper.setProps({
+      worker: makeWorker({
+        appliedVersion: 1,
+        configVersion: 1,
+        configSync: {
+          state: 'synced',
+          targetVersion: 1,
+        },
+      }),
+    });
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="worker-sync-badge"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="worker-sync-callout"]').exists()).toBe(false);
+  });
 });

@@ -41,6 +41,7 @@ type WorkerDiagnosticSnapshot struct {
 	LastSeen          time.Time                             `json:"lastSeen"`
 	ConfigVersion     int64                                 `json:"configVersion"`
 	AppliedVersion    int64                                 `json:"appliedVersion"`
+	ConfigSync        *protocol.ConfigSyncStatus            `json:"configSync,omitempty"`
 	Cores             map[string]protocol.CoreRuntimeStatus `json:"cores,omitempty"`
 	DryRun            bool                                  `json:"dryRun"`
 	LastError         string                                `json:"lastError,omitempty"`
@@ -105,6 +106,7 @@ func sanitizeWorkerResponse(wk *protocol.WorkerInfo, configVer int64, inboundsCo
 	cp.Online = online
 	cp.WSConnected = wsConnected
 	cp.ConfigVersion = configVer
+	cp.ConfigSync = protocol.CloneConfigSyncStatus(wk.ConfigSync)
 	cp.InboundsCount = inboundsCount
 	if len(wk.Cores) > 0 {
 		cp.Cores = maps.Clone(wk.Cores)
@@ -847,10 +849,25 @@ func (s *MasterServer) handleWorkerCommand(w http.ResponseWriter, r *http.Reques
 	}
 	action := strings.TrimSpace(req.Action)
 	switch action {
-	case "restart_xray", "upgrade_xray", "restart_singbox", "upgrade_singbox", "upgrade_worker", "update_geodata", "run_netdiag":
+	case "restart_xray", "upgrade_xray", "restart_singbox", "upgrade_singbox", "upgrade_worker", "update_geodata", "run_netdiag", "retry_config_sync":
 	default:
 		writeError(w, http.StatusBadRequest, "unsupported command action")
 		return
+	}
+
+	if action == "retry_config_sync" {
+		s.mu.RLock()
+		var appliedVer int64
+		if wk := s.state.Workers[workerID]; wk != nil {
+			appliedVer = wk.AppliedVersion
+		}
+		s.mu.RUnlock()
+		if sess := s.hub.getSession(workerID); sess != nil {
+			sess.lastRenderFailedVer.Store(0)
+			if sess.lastSentVersion.Load() > appliedVer {
+				sess.lastSentVersion.Store(appliedVer)
+			}
+		}
 	}
 
 	s.enqueueWorkerCommand(w, workerID, protocol.WorkerCommand{
@@ -1073,6 +1090,10 @@ func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
 			metricsCopy = &m
 		}
 		cfgVer := s.state.Versions[wk.ID]
+		syncCopy := protocol.CloneConfigSyncStatus(wk.ConfigSync)
+		if syncCopy != nil && syncCopy.Error != "" {
+			syncCopy.Error = logging.ScrubText(syncCopy.Error, false, 500)
+		}
 		out = append(out, WorkerDiagnosticSnapshot{
 			ID:                wk.ID,
 			Name:              wk.Name,
@@ -1085,6 +1106,7 @@ func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
 			LastSeen:          wk.LastSeen,
 			ConfigVersion:     cfgVer,
 			AppliedVersion:    wk.AppliedVersion,
+			ConfigSync:        syncCopy,
 			Cores:             protocol.CloneCores(wk.Cores),
 			DryRun:            wk.DryRun,
 			LastError:         logging.ScrubText(wk.LastError, false, 500),

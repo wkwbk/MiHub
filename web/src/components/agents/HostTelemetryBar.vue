@@ -49,6 +49,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   restart: [action: 'restart_xray' | 'restart_singbox'];
+  'retry-sync': [];
   upgrade: [];
   logs: [];
   preview: [];
@@ -357,6 +358,20 @@ function singboxStatusText(worker: WorkerInfo): string {
   }
   return t('agents.telemetry.notInstalled');
 }
+
+const syncBadgeState = computed<'synced' | 'syncing' | 'retrying' | 'failed'>(() => {
+  const sync = props.worker.configSync;
+  if (sync?.state === 'failed') return 'failed';
+  if (sync?.state === 'retrying') return 'retrying';
+  if (sync?.state === 'syncing') return 'syncing';
+  if (props.worker.appliedVersion !== props.worker.configVersion) return 'syncing';
+  return 'synced';
+});
+
+const syncTargetVersion = computed(() => {
+  const target = props.worker.configSync?.targetVersion;
+  return typeof target === 'number' && target > 0 ? target : props.worker.configVersion;
+});
 </script>
 
 <template>
@@ -397,10 +412,27 @@ function singboxStatusText(worker: WorkerInfo): string {
             WSS
           </span>
           <span
-            v-if="worker.appliedVersion !== worker.configVersion"
-            class="px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-[10px] font-mono text-status-warning"
+            v-if="syncBadgeState !== 'synced'"
+            :class="
+              syncBadgeState === 'failed'
+                ? 'border-status-danger-border bg-status-danger-bg text-status-danger'
+                : 'border-status-warning-border bg-status-warning-bg text-status-warning'
+            "
+            :title="worker.configSync?.error || ''"
+            class="px-1.5 py-0.5 rounded border text-[10px] font-mono"
+            data-testid="worker-sync-badge"
           >
-            {{ t('agents.telemetry.configSyncing', { applied: worker.appliedVersion, target: worker.configVersion }) }}
+            <template v-if="syncBadgeState === 'failed'">
+              {{ t('agents.telemetry.configSyncFailed', { applied: worker.appliedVersion, target: syncTargetVersion }) }}
+            </template>
+            <template v-else-if="syncBadgeState === 'retrying'">
+              {{
+                t('agents.telemetry.configSyncRetrying', { applied: worker.appliedVersion, target: syncTargetVersion })
+              }}
+            </template>
+            <template v-else>
+              {{ t('agents.telemetry.configSyncing', { applied: worker.appliedVersion, target: syncTargetVersion }) }}
+            </template>
           </span>
           <span
             v-if="worker.online && (worker.onlineUsersCount || 0) > 0"
@@ -520,6 +552,19 @@ function singboxStatusText(worker: WorkerInfo): string {
                 >
                   <RotateCcw />
                   {{ t('agents.telemetry.restartSingbox') }}
+                </button>
+                <button
+                  v-if="syncBadgeState !== 'synced'"
+                  :disabled="!worker.online || commandBusy"
+                  class="more-menu-item"
+                  type="button"
+                  @click="
+                    close();
+                    emit('retry-sync');
+                  "
+                >
+                  <RefreshCw />
+                  {{ t('agents.telemetry.retryConfigSync') }}
                 </button>
                 <button
                   :disabled="!worker.online || commandBusy"
@@ -1125,6 +1170,52 @@ function singboxStatusText(worker: WorkerInfo): string {
       >
         {{ t('agents.telemetry.reconnectNow') }}
       </button>
+    </div>
+
+    <div
+      v-if="worker.configSync && (worker.configSync.state === 'failed' || worker.configSync.state === 'retrying')"
+      :class="worker.configSync.state === 'failed' ? 'callout-danger' : 'callout-warning'"
+      class="flex items-center justify-between gap-2"
+      data-testid="worker-sync-callout"
+    >
+      <span :title="worker.configSync.error || ''" class="truncate font-mono">
+        {{
+          worker.configSync.state === 'failed'
+            ? t('agents.telemetry.configSyncError', { err: worker.configSync.error || t('agents.telemetry.execError') })
+            : t('agents.telemetry.configSyncRetryingDetail', {
+                attempt: worker.configSync.attempt || 1,
+                err: worker.configSync.error || t('agents.telemetry.execError'),
+              })
+        }}
+      </span>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button
+          :disabled="!worker.online || commandBusy"
+          :class="
+            worker.configSync.state === 'failed'
+              ? 'border-status-danger-border text-status-danger hover:bg-status-danger-bg'
+              : 'border-status-warning-border text-status-warning hover:bg-status-warning-bg'
+          "
+          class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border bg-transparent text-xs font-medium transition-colors disabled:opacity-50"
+          data-testid="worker-retry-sync-btn"
+          type="button"
+          @click="emit('retry-sync')"
+        >
+          {{ t('agents.telemetry.retrySyncNow') }}
+        </button>
+        <button
+          :class="
+            worker.configSync.state === 'failed'
+              ? 'border-status-danger-border text-status-danger hover:bg-status-danger-bg'
+              : 'border-status-warning-border text-status-warning hover:bg-status-warning-bg'
+          "
+          class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border bg-transparent text-xs font-medium transition-colors"
+          type="button"
+          @click="emit('logs')"
+        >
+          {{ t('agents.telemetry.viewLogs') }}
+        </button>
+      </div>
     </div>
 
     <div v-if="worker.lastError" class="callout-danger flex items-center justify-between gap-2">

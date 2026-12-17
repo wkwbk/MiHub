@@ -89,6 +89,7 @@ func (s *MasterServer) buildRedactedExportSnapshotLocked() persistedState {
 		cp.WSConnected = false
 		cp.DialLastError = ""
 		cp.DialProxy = protocol.RedactProxyURL(wk.DialProxy)
+		cp.ConfigSync = protocol.CloneConfigSyncStatus(wk.ConfigSync)
 		redactedWorkers[id] = &cp
 	}
 	snapshot.Workers = redactedWorkers
@@ -115,6 +116,7 @@ func (s *MasterServer) buildFullExportSnapshotLocked() persistedState {
 		cp.HasToken = false
 		cp.WSConnected = false
 		cp.DialLastError = ""
+		cp.ConfigSync = protocol.CloneConfigSyncStatus(wk.ConfigSync)
 		fullWorkers[id] = &cp
 	}
 	snapshot.Workers = fullWorkers

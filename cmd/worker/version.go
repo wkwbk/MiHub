@@ -26,3 +26,25 @@ func parseCoreVersion(raw string) string {
 	}
 	return firstLine
 }
+
+// parseCoreBannerVersion extracts a semantic version only when line matches
+// the core's startup banner prefix, preventing arbitrary log lines from being
+// misinterpreted as version strings.
+func parseCoreBannerVersion(coreName, line string) string {
+	trimmed := strings.TrimSpace(line)
+	if trimmed == "" {
+		return ""
+	}
+	lower := strings.ToLower(trimmed)
+	switch coreName {
+	case "xray":
+		if strings.HasPrefix(lower, "xray ") {
+			return parseCoreVersion(trimmed)
+		}
+	case "sing-box":
+		if strings.HasPrefix(lower, "sing-box version ") {
+			return parseCoreVersion(trimmed)
+		}
+	}
+	return ""
+}

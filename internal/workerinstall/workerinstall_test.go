@@ -70,9 +70,14 @@ func TestSystemdIDPurgeAndCLIHelpers(t *testing.T) {
 		t.Fatal("expected ProtectHome=true")
 	}
 	unitRO := RenderWorkerServiceUnit("/etc/mihub-worker", "/usr/local/bin/mihub-worker", true)
-	for _, want := range []string{"ProtectHome=read-only", "Environment=GOGC=50", "Environment=GOMEMLIMIT=48MiB", "TimeoutStopSec=15s"} {
+	for _, want := range []string{"ProtectHome=read-only", "TimeoutStopSec=15s"} {
 		if !strings.Contains(unitRO, want) {
 			t.Fatalf("expected %q in worker unit:\n%s", want, unitRO)
+		}
+	}
+	for _, forbidden := range []string{"Environment=GOGC=", "Environment=GOMEMLIMIT="} {
+		if strings.Contains(unitRO, forbidden) {
+			t.Fatalf("did not expect %q in worker unit:\n%s", forbidden, unitRO)
 		}
 	}
 

@@ -743,3 +743,151 @@ func TestDeleteOnlinePullWorkerWithRevokeBlocksReconnectAndPersists(t *testing.T
 	}
 	_ = okConn.CloseNow()
 }
+
+func TestConfigSyncOrthogonalToLastErrorAndRetryCommand(t *testing.T) {
+	srv, err := NewMasterServer("sync-secret", "", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	defer srv.Close()
+
+	workerMux := http.NewServeMux()
+	srv.RegisterWorkerRoutes(workerMux)
+	workerHTTP := httptest.NewServer(workerMux)
+	defer workerHTTP.Close()
+
+	panelMux := http.NewServeMux()
+	srv.registerPanelHandlers(panelMux, nil)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	conn, _, err := dialTestWorkerWS(ctx, workerHTTP.URL, "sync-secret", "wk-sync-ortho")
+	if err != nil {
+		t.Fatalf("dial worker WS: %v", err)
+	}
+	defer conn.CloseNow()
+
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
+		ID:         "wk-sync-ortho",
+		Name:       "SyncOrtho",
+		PublicHost: "198.51.100.22",
+		Version:    "1.6.0",
+	}); err != nil {
+		t.Fatalf("write register: %v", err)
+	}
+	regEnv, err := protocol.ReadWSMessage(ctx, conn)
+	if err != nil || regEnv.Type != protocol.WSMsgRegisterAck {
+		t.Fatalf("expected register_ack, got %+v err=%v", regEnv, err)
+	}
+	pushEnv, err := protocol.ReadWSMessage(ctx, conn)
+	if err != nil || pushEnv.Type != protocol.WSMsgConfigPush {
+		t.Fatalf("expected config_push, got %+v err=%v", pushEnv, err)
+	}
+
+	retryingSync := &protocol.ConfigSyncStatus{
+		State:         protocol.ConfigSyncStateRetrying,
+		TargetVersion: 1,
+		Error:         "xray config validation timed out after 30s",
+		Attempt:       1,
+	}
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
+		ConfigVersion:  1,
+		AppliedVersion: 0,
+		ConfigSync:     retryingSync,
+		OK:             false,
+		Error:          retryingSync.Error,
+	}); err != nil {
+		t.Fatalf("write retrying config_ack: %v", err)
+	}
+
+	// Empty LastError heartbeat must NOT overwrite ConfigSync, and core LastError must remain orthogonal.
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
+		ID:             "wk-sync-ortho",
+		AppliedVersion: 0,
+		ConfigSync:     retryingSync,
+		LastError:      "core crashed",
+	}); err != nil {
+		t.Fatalf("write telemetry: %v", err)
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		srv.mu.RLock()
+		wk := srv.state.Workers["wk-sync-ortho"]
+		var syncState protocol.ConfigSyncState
+		var syncErr, lastErr string
+		if wk != nil {
+			lastErr = wk.LastError
+			if wk.ConfigSync != nil {
+				syncState = wk.ConfigSync.State
+				syncErr = wk.ConfigSync.Error
+			}
+		}
+		srv.mu.RUnlock()
+		if syncState == protocol.ConfigSyncStateRetrying && syncErr == retryingSync.Error && lastErr == "core crashed" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expected orthogonal ConfigSync and LastError, got sync=(%s,%q) lastErr=%q", syncState, syncErr, lastErr)
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	// POST /api/v1/workers/{id}/command accepts retry_config_sync and pushes it over WS.
+	cmdRec := httptest.NewRecorder()
+	panelMux.ServeHTTP(cmdRec, httptest.NewRequest(http.MethodPost, "/api/v1/workers/wk-sync-ortho/command", strings.NewReader(`{"action":"retry_config_sync"}`)))
+	if cmdRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for retry_config_sync command, got %d %s", cmdRec.Code, cmdRec.Body.String())
+	}
+
+	var sawRetryCmd bool
+	for !sawRetryCmd {
+		env, rErr := protocol.ReadWSMessage(ctx, conn)
+		if rErr != nil {
+			t.Fatalf("read WS message waiting for retry_config_sync: %v", rErr)
+		}
+		if env.Type == protocol.WSMsgCommand {
+			var cmd protocol.WorkerCommand
+			if json.Unmarshal(env.Payload, &cmd) == nil && cmd.Action == "retry_config_sync" {
+				sawRetryCmd = true
+			}
+		}
+	}
+
+	// Successful config_ack updates ConfigSync to synced without clobbering core LastError.
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
+		ConfigVersion:  1,
+		AppliedVersion: 1,
+		ConfigSync: &protocol.ConfigSyncStatus{
+			State:         protocol.ConfigSyncStateSynced,
+			TargetVersion: 1,
+		},
+		OK: true,
+	}); err != nil {
+		t.Fatalf("write synced config_ack: %v", err)
+	}
+	deadline = time.Now().Add(3 * time.Second)
+	for {
+		srv.mu.RLock()
+		wk := srv.state.Workers["wk-sync-ortho"]
+		var syncState protocol.ConfigSyncState
+		var applied int64
+		var lastErr string
+		if wk != nil {
+			applied = wk.AppliedVersion
+			lastErr = wk.LastError
+			if wk.ConfigSync != nil {
+				syncState = wk.ConfigSync.State
+			}
+		}
+		srv.mu.RUnlock()
+		if applied == 1 && syncState == protocol.ConfigSyncStateSynced && lastErr == "core crashed" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expected synced ConfigSync and preserved LastError, got applied=%d state=%s lastErr=%q", applied, syncState, lastErr)
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+}
