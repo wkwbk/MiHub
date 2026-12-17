@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
 import { getActivePinia } from 'pinia';
 import { BarChart3, ChevronDown, ClipboardList, Loader2 } from '@lucide/vue';
@@ -13,37 +13,16 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { getClientInfo } from '@/lib/utils';
 import { resolveComponentQueryClient } from '@/lib/query-client.js';
-import { clearAccessLogsWithQuery, useAccessLogsQuery } from '@/queries/useAccessLogsQuery.js';
+import {
+  type AnalyticsEvent,
+  clearAnalyticsWithQuery,
+  useAnalyticsEventsQuery,
+} from '@/queries/useAnalyticsQueries.js';
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { formatRejectReason } from '@/utils/access-log-format.js';
+import { getCountryDisplayName } from '@/utils/country-flag.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
-
-interface AccessLogItem {
-  id: string;
-  profileId?: string;
-  profileName?: string;
-  shareId?: string;
-  shareRemark?: string;
-  status?: string;
-  rejectReason?: string;
-  httpStatus?: number;
-  userAgent?: string;
-  timestamp?: string | number;
-  clientIp?: string;
-  durationMs?: number;
-  nodeCount?: number;
-  geoInfo?: {
-    country?: string;
-    city?: string;
-    isp?: string;
-    asn?: string | number;
-  };
-  details?: {
-    sourceCount?: number;
-    successCount?: number;
-  };
-}
 
 const props = withDefaults(
   defineProps<{
@@ -71,11 +50,14 @@ const isClearing = ref(false);
 const expandedLogId = ref<string | null>(null);
 const selectedShareFilter = ref('');
 const selectedStatusFilter = ref('');
+const seenShares = reactive(new Map<string, string>());
+const hasSeenBlockedLogs = ref(false);
 
 const statusFilterSelectValue = computed({
   get: () => selectedStatusFilter.value || '__all__',
   set: (value: string) => {
     selectedStatusFilter.value = value === '__all__' ? '' : value;
+    currentPage.value = 1;
   },
 });
 
@@ -83,31 +65,67 @@ const shareFilterSelectValue = computed({
   get: () => selectedShareFilter.value || '__all__',
   set: (value: string) => {
     selectedShareFilter.value = value === '__all__' ? '' : value;
+    currentPage.value = 1;
   },
 });
 
 const currentPage = ref(1);
 const pageSize = 20;
 
+const eventsFilter = computed(() => {
+  const shareKey = selectedShareFilter.value;
+  let shareId = '';
+  let shareMode = '';
+  if (shareKey === '__main__') {
+    shareMode = 'main';
+  } else if (shareKey === '__all_shares__') {
+    shareMode = 'shares';
+  } else if (shareKey) {
+    shareId = shareKey;
+  }
+  return {
+    profileId: props.filterProfileId || '',
+    profileName: props.filterProfileId ? '' : props.filterProfileName || '',
+    shareId,
+    shareMode,
+    range: 'all',
+    outcome: selectedStatusFilter.value || '',
+    page: currentPage.value,
+    pageSize,
+  };
+});
+
 const queryClient = resolveComponentQueryClient();
 const {
-  data: logsQueryData,
+  data: logsPageData,
   isPending: isLogsPending,
   isFetching: isLogsFetching,
   isError: isLogsError,
   refetch: refetchLogs,
-} = useAccessLogsQuery(
-  {},
-  {
-    enabled: computed(() => props.show),
-    staleTime: 0,
-    retry: false,
-    queryClient,
-  },
-);
+} = useAnalyticsEventsQuery(eventsFilter, {
+  enabled: computed(() => props.show),
+  queryClient,
+});
 
-const logs = computed<AccessLogItem[]>(() => (logsQueryData.value || []) as AccessLogItem[]);
-const isLoading = computed(() => isLogsPending.value || isLogsFetching.value);
+const paginatedLogs = computed<AnalyticsEvent[]>(() => logsPageData.value?.items || []);
+const totalItems = computed(() => logsPageData.value?.total ?? paginatedLogs.value.length);
+const totalPages = computed(() => Math.max(1, logsPageData.value?.totalPages ?? Math.ceil(totalItems.value / pageSize)));
+const isLoading = computed(() => isLogsPending.value || (isLogsFetching.value && paginatedLogs.value.length === 0));
+
+watch(paginatedLogs, (items) => {
+  for (const log of items) {
+    const sid = (log.shareId || '').trim();
+    if (sid) {
+      const remark = (log.shareRemark || '').trim();
+      if (!seenShares.has(sid) || (!seenShares.get(sid) && remark)) {
+        seenShares.set(sid, remark || sid);
+      }
+    }
+    if (String(log.outcome || '').toLowerCase() === 'blocked') {
+      hasSeenBlockedLogs.value = true;
+    }
+  }
+});
 
 watch(
   () => isLogsError.value && props.show && !isLogsFetching.value,
@@ -118,56 +136,13 @@ watch(
   },
 );
 
-const shareFilterOptions = computed(() => {
-  const map = new Map<string, string>();
-  for (const log of logs.value) {
-    const sid = (log.shareId || '').trim();
-    if (!sid) continue;
-    const remark = (log.shareRemark || '').trim();
-    if (!map.has(sid) || (!map.get(sid) && remark)) {
-      map.set(sid, remark || sid);
-    }
-  }
-  return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
-});
+const shareFilterOptions = computed(() =>
+  Array.from(seenShares.entries()).map(([id, label]) => ({ id, label })),
+);
 
-const filteredLogs = computed(() => {
-  let result = logs.value;
-  if (props.filterProfileId) {
-    result = result.filter((log) =>
-      log.profileId
-        ? log.profileId === props.filterProfileId
-        : props.filterProfileName && log.profileName === props.filterProfileName,
-    );
-  } else if (props.filterProfileName) {
-    result = result.filter((log) => log.profileName === props.filterProfileName);
-  }
-
-  const shareKey = selectedShareFilter.value;
-  if (shareKey === '__main__') {
-    result = result.filter((log) => !log.shareId);
-  } else if (shareKey === '__all_shares__') {
-    result = result.filter((log) => Boolean(log.shareId));
-  } else if (shareKey) {
-    result = result.filter((log) => log.shareId === shareKey);
-  }
-
-  if (selectedStatusFilter.value === 'allowed') {
-    result = result.filter((log) => (log.status || 'success').toLowerCase() !== 'blocked');
-  } else if (selectedStatusFilter.value === 'blocked') {
-    result = result.filter((log) => (log.status || '').toLowerCase() === 'blocked');
-  }
-  return result;
-});
-
-const hasBlockedLogs = computed(() => logs.value.some((log) => (log.status || '').toLowerCase() === 'blocked'));
-
-const totalPages = computed(() => Math.max(1, Math.ceil(filteredLogs.value.length / pageSize)));
-const paginatedLogs = computed(() => {
-  const start = (currentPage.value - 1) * pageSize;
-  const end = start + pageSize;
-  return filteredLogs.value.slice(start, end);
-});
+const hasBlockedLogs = computed(
+  () => hasSeenBlockedLogs.value || selectedStatusFilter.value === 'blocked',
+);
 
 const fetchLogs = async () => {
   if (isLogsFetching.value) return;
@@ -190,8 +165,7 @@ const targetProfileDownloadCount = computed(() => {
 });
 
 const canClearLogs = computed(
-  () =>
-    !isLoading.value && !isClearing.value && (filteredLogs.value.length > 0 || targetProfileDownloadCount.value > 0),
+  () => !isLoading.value && !isClearing.value && (totalItems.value > 0 || targetProfileDownloadCount.value > 0),
 );
 
 const clearLogs = async () => {
@@ -209,9 +183,10 @@ const clearLogs = async () => {
 
   isClearing.value = true;
   try {
-    await clearAccessLogsWithQuery(queryClient, {
+    await clearAnalyticsWithQuery(queryClient, {
       profileId: targetProfileId,
       profileName: targetProfileName,
+      resetCounts: true,
     });
     const storeProfiles = (dataStore?.profiles || []) as ProfileConfig[];
     if (targetProfileId) {
@@ -226,7 +201,12 @@ const clearLogs = async () => {
         if (p) p.downloadCount = 0;
       });
     }
+    seenShares.clear();
+    hasSeenBlockedLogs.value = false;
+    selectedShareFilter.value = '';
+    selectedStatusFilter.value = '';
     currentPage.value = 1;
+    await refetchLogs();
     showToast(t('logs.clearSuccess'), 'success');
   } catch {
     showToast(t('logs.clearFailed'), 'error');
@@ -238,6 +218,13 @@ const clearLogs = async () => {
 const formatTime = (ts?: string | number) => {
   if (!ts) return '-';
   return new Date(ts).toLocaleString(locale.value, { hour12: false });
+};
+
+const formatCountry = (log: AnalyticsEvent): string => {
+  if (log.countryCode) {
+    return getCountryDisplayName(log.countryCode, log.country, locale.value);
+  }
+  return log.country || 'Unknown';
 };
 
 const toggleExpand = (id: string) => {
@@ -252,16 +239,15 @@ const scrollLogListToStart = () => {
   });
 };
 
-watch(
-  () => props.show,
-  (newVal) => {
-    if (newVal) {
-      currentPage.value = 1;
-      selectedShareFilter.value = '';
-      selectedStatusFilter.value = '';
-    }
-  },
-);
+watch([() => props.show, () => props.filterProfileId, () => props.filterProfileName], ([newShow]) => {
+  if (newShow) {
+    currentPage.value = 1;
+    selectedShareFilter.value = '';
+    selectedStatusFilter.value = '';
+    seenShares.clear();
+    hasSeenBlockedLogs.value = false;
+  }
+});
 </script>
 
 <template>
@@ -353,7 +339,7 @@ watch(
               <Loader2 class="animate-spin h-6 w-6 mx-auto mb-2 text-fg-muted" />
               {{ t('common.loading') }}
             </div>
-            <div v-else-if="filteredLogs.length === 0" class="py-16 text-center">
+            <div v-else-if="paginatedLogs.length === 0" class="py-16 text-center">
               <ClipboardList class="mx-auto h-10 w-10 text-fg-subtle" />
               <p class="mt-2 text-xs text-fg-subtle">
                 {{ filterProfileName ? t('logs.emptyForProfile') : t('logs.empty') }}
@@ -362,7 +348,7 @@ watch(
             <ul v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
               <li
                 v-for="log in paginatedLogs"
-                :key="log.id || log.timestamp"
+                :key="log.id || log.tsMs"
                 class="bg-transparent rounded-md p-3 text-xs border border-line relative overflow-hidden group hover:border-line-strong transition-colors cursor-pointer"
                 @click="toggleExpand(log.id)"
               >
@@ -371,10 +357,10 @@ watch(
                     <div class="flex items-center gap-2 min-w-0">
                       <span
                         :class="{
-                          'bg-emerald-400': log.status === 'success',
-                          'bg-amber-400': log.status === 'partial',
-                          'bg-orange-400': log.status === 'blocked',
-                          'bg-red-400': log.status === 'error',
+                          'bg-emerald-400': log.outcome === 'allowed' && (log.failCount ?? 0) === 0,
+                          'bg-amber-400': log.outcome === 'allowed' && (log.failCount ?? 0) > 0,
+                          'bg-orange-400': log.outcome === 'blocked',
+                          'bg-red-400': log.outcome === 'error',
                         }"
                         class="h-1.5 w-1.5 shrink-0 rounded-full"
                       ></span>
@@ -382,7 +368,7 @@ watch(
                         {{ log.profileName || t('logsCenter.access.unknownProfile') }}
                       </span>
                       <span
-                        v-if="log.status === 'blocked'"
+                        v-if="log.outcome === 'blocked'"
                         class="inline-flex items-center shrink-0 px-2 py-0.5 rounded-md border border-status-warning-border bg-status-warning-bg text-status-warning text-[11px] font-medium leading-snug truncate max-w-40"
                         data-testid="log-modal-reject-badge"
                       >
@@ -399,7 +385,7 @@ watch(
                     <span
                       class="shrink-0 px-1.5 py-0.5 rounded-md border border-line bg-transparent font-mono text-xs font-medium text-fg-muted whitespace-nowrap"
                     >
-                      {{ getClientInfo(log.userAgent || '').name }}
+                      {{ log.clientName || getClientInfo(log.userAgent || '').name }}
                     </span>
                   </div>
 
@@ -410,7 +396,7 @@ watch(
                           class="text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-6 text-center"
                           >{{ t('logs.time') }}</span
                         >
-                        <span class="font-mono text-xs text-fg-muted">{{ formatTime(log.timestamp) }}</span>
+                        <span class="font-mono text-xs text-fg-muted">{{ formatTime(log.tsMs) }}</span>
                       </div>
                     </div>
                     <div class="flex items-center gap-1.5">
@@ -419,8 +405,8 @@ watch(
                         >{{ t('logs.location') }}</span
                       >
                       <span class="truncate text-fg-muted">
-                        {{ log.geoInfo?.country || 'Unknown' }}
-                        <span v-if="log.geoInfo?.city" class="text-fg-subtle text-xs"> / {{ log.geoInfo.city }}</span>
+                        {{ formatCountry(log) }}
+                        <span v-if="log.city" class="text-fg-subtle text-xs"> / {{ log.city }}</span>
                       </span>
                     </div>
                     <div class="flex items-center gap-1.5">
@@ -440,11 +426,11 @@ watch(
                       <div class="flex">
                         <span class="font-mono text-fg-subtle w-16 shrink-0">ISP:</span>
                         <span class="font-mono text-fg-muted truncate"
-                          >{{ log.geoInfo?.isp || '-' }} ({{
-                            log.geoInfo?.asn
-                              ? String(log.geoInfo.asn).toUpperCase().startsWith('AS')
-                                ? log.geoInfo.asn
-                                : 'AS' + log.geoInfo.asn
+                          >{{ log.isp || '-' }} ({{
+                            log.asn
+                              ? String(log.asn).toUpperCase().startsWith('AS')
+                                ? log.asn
+                                : 'AS' + log.asn
                               : '-'
                           }})</span
                         >
@@ -459,13 +445,13 @@ watch(
                           {{
                             t('logs.nodeSummary', {
                               total: log.nodeCount ?? 0,
-                              sources: log.details?.sourceCount ?? 0,
-                              success: log.details?.successCount ?? 0,
+                              sources: log.sourceCount ?? 0,
+                              success: log.successCount ?? 0,
                             })
                           }}
                         </span>
                       </div>
-                      <div v-if="log.status === 'blocked'" class="flex col-span-1 sm:col-span-2">
+                      <div v-if="log.outcome === 'blocked'" class="flex col-span-1 sm:col-span-2">
                         <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.rejectReasonLabel') }}:</span>
                         <span class="font-mono text-status-warning truncate">
                           {{ formatRejectReason(log.rejectReason, t) }}
@@ -488,9 +474,9 @@ watch(
           </div>
 
           <PanelPagination
-            v-if="!isLoading && filteredLogs.length > 0"
+            v-if="!isLoading && totalItems > 0"
             :current-page="currentPage"
-            :total-items="filteredLogs.length"
+            :total-items="totalItems"
             :total-pages="totalPages"
             class="mt-2 rounded-none border-0 border-t border-line bg-transparent px-0 pb-0 pt-3 shadow-none shrink-0"
             show-total-items

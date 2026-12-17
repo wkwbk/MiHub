@@ -191,7 +191,28 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected portal browser analytics event: %+v", ev)
 	}
 
-	// Verify DELETE /api/analytics?profileId=prof-an-1 clears data
+	// Verify /api/analytics/events search, rejectReason, outcome, and pagination
+	code, evSearchRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/events?q=clash&page=1&pageSize=1", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /api/analytics/events?q=clash failed: %d", code)
+	}
+	evPage, _ := evSearchRes["data"].(map[string]any)
+	evItems, _ := evPage["items"].([]any)
+	if len(evItems) != 1 || evPage["total"].(float64) != 1 {
+		t.Fatalf("expected 1 paged clash event, got %+v", evPage)
+	}
+
+	code, evBlkRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/events?outcome=blocked&rejectReason=crawler_blocked", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /api/analytics/events?outcome=blocked failed: %d", code)
+	}
+	evBlkPage, _ := evBlkRes["data"].(map[string]any)
+	evBlkItems, _ := evBlkPage["items"].([]any)
+	if len(evBlkItems) != 1 {
+		t.Fatalf("expected 1 blocked crawler event, got %+v", evBlkPage)
+	}
+
+	// Verify DELETE /api/analytics?profileId=prof-an-1 clears data and resets downloadCount
 	code, _ = h.doAdminJSON(t, http.MethodDelete, "/api/analytics?profileId=prof-an-1", nil)
 	if code != http.StatusOK {
 		t.Fatalf("DELETE /api/analytics failed: %d", code)
@@ -203,5 +224,12 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 	emptyOv := emptyRes["data"].(map[string]any)["overview"].(map[string]any)
 	if emptyOv["totalVisits"].(float64) != 0 {
 		t.Fatalf("expected 0 visits after clear, got %+v", emptyOv)
+	}
+	profAfter, found, err := dataRepo.GetProfileByID(ctx, "prof-an-1")
+	if err != nil || !found {
+		t.Fatalf("GetProfileByID after clear: found=%v err=%v", found, err)
+	}
+	if dc, ok := repo.ToInt64(profAfter["downloadCount"]); !ok || dc != 0 {
+		t.Fatalf("expected downloadCount=0 after DELETE /api/analytics, got %v", profAfter["downloadCount"])
 	}
 }

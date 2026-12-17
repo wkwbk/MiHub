@@ -227,37 +227,43 @@ describe('DashboardAnalyticsPanel', () => {
           },
         };
       }
-      if (String(url).startsWith('/api/analytics/recent')) {
+      if (String(url).startsWith('/api/analytics/events')) {
         return {
           success: true,
-          data: [
-            {
-              id: 'ev-100',
-              tsMs: Date.now(),
-              profileId: 'prof-1',
-              profileName: 'MainSub',
-              accessType: 'portal',
-              outcome: 'allowed',
-              httpStatus: 200,
-              visitorHash: 'abc',
-              clientIp: '1.2.3.4',
-              countryCode: 'CN',
-              country: 'China',
-              city: 'Shanghai',
-              timezone: 'Asia/Shanghai',
-              clientKind: 'browser',
-              clientName: 'Chrome',
-              browser: 'Chrome',
-              browserType: 'Desktop Browser',
-              os: 'Windows',
-              device: 'Windows PC',
-              deviceType: 'Desktop',
-              refererHost: 't.me',
-              language: 'zh-CN',
-              durationMs: 22,
-              nodeCount: 18,
-            },
-          ],
+          data: {
+            items: [
+              {
+                id: 'ev-100',
+                tsMs: Date.now(),
+                profileId: 'prof-1',
+                profileName: 'MainSub',
+                accessType: 'portal',
+                outcome: 'allowed',
+                httpStatus: 200,
+                visitorHash: 'abc',
+                clientIp: '1.2.3.4',
+                countryCode: 'CN',
+                country: 'China',
+                city: 'Shanghai',
+                timezone: 'Asia/Shanghai',
+                clientKind: 'browser',
+                clientName: 'Chrome',
+                browser: 'Chrome',
+                browserType: 'Desktop Browser',
+                os: 'Windows',
+                device: 'Windows PC',
+                deviceType: 'Desktop',
+                refererHost: 't.me',
+                language: 'zh-CN',
+                durationMs: 22,
+                nodeCount: 18,
+              },
+            ],
+            total: 1,
+            page: 1,
+            pageSize: 50,
+            totalPages: 1,
+          },
         };
       }
       return { success: true, data: {} };
@@ -297,6 +303,21 @@ describe('DashboardAnalyticsPanel', () => {
     await wrapper.get('[data-testid="analytics-range-7d"]').trigger('click');
     await flushPromises();
     expect(apiGet.mock.calls.some(([url]) => String(url).includes('range=7d'))).toBe(true);
+
+    // Search input debounces and queries /api/analytics/events with q=
+    await wrapper.get('[data-testid="analytics-events-search"]').setValue('Shanghai');
+    await vi.waitFor(() => {
+      expect(
+        apiGet.mock.calls.some(([url]) => String(url).startsWith('/api/analytics/events') && String(url).includes('q=Shanghai')),
+      ).toBe(true);
+    });
+
+    // Clear analytics calls DELETE /api/analytics
+    apiDel.mockResolvedValue({ success: true });
+    confirmActionMock.mockResolvedValue(true);
+    await wrapper.get('[data-testid="analytics-clear-btn"]').trigger('click');
+    await flushPromises();
+    expect(apiDel).toHaveBeenCalledWith('/api/analytics');
   });
 
   it('renders overview tab on DashboardView by default without fetching analytics, and lazy-loads analytics on tab switch', async () => {

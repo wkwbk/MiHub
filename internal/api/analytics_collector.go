@@ -230,7 +230,7 @@ func buildAnalyticsEventFromContext(
 	clientIP, clientUA, domain, targetFormat, refererHost, language string,
 	geo geoip.Info,
 	durationMs int64,
-	nodeCount int,
+	nodeCount, sourceCount, successCount, failCount int,
 ) repo.AnalyticsEvent {
 	parsedUA := subscription.ParseClientAnalytics(clientUA)
 	countryCode := strings.ToUpper(strings.TrimSpace(geo.CountryCode))
@@ -280,5 +280,8 @@ func buildAnalyticsEventFromContext(
 		Domain:       domain,
 		DurationMs:   durationMs,
 		NodeCount:    nodeCount,
+		SourceCount:  sourceCount,
+		SuccessCount: successCount,
+		FailCount:    failCount,
 	}
 }

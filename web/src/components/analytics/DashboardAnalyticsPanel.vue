@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 import {
@@ -9,13 +9,18 @@ import {
   Pause,
   Play,
   RefreshCw,
+  Search,
   ShieldAlert,
   Trash2,
   TrendingUp,
   Users,
+  X,
 } from '@lucide/vue';
+import type { ProfileConfig } from '@/core/types.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import PanelPagination from '@/components/shared/PanelPagination.vue';
 import AnalyticsBreakdownCard, { type BreakdownTab } from '@/components/analytics/AnalyticsBreakdownCard.vue';
 import AnalyticsTrendChart from '@/components/analytics/AnalyticsTrendChart.vue';
 import AnalyticsWorldMap from '@/components/analytics/AnalyticsWorldMap.vue';
@@ -25,8 +30,8 @@ import { resolveComponentQueryClient } from '@/lib/query-client.js';
 import {
   type AnalyticsRange,
   clearAnalyticsWithQuery,
+  useAnalyticsEventsQuery,
   useAnalyticsGeoQuery,
-  useAnalyticsRecentQuery,
   useAnalyticsSummaryQuery,
 } from '@/queries/useAnalyticsQueries.js';
 import { useDataStore } from '@/stores/useDataStore.js';
@@ -34,6 +39,7 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { formatRejectReason } from '@/utils/access-log-format.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 import { countryCodeToFlag, getCountryDisplayName } from '@/utils/country-flag.js';
+import { scrollToPaginationStart } from '@/utils/scroll.js';
 
 const { t, locale } = useI18n();
 const route = useRoute();
@@ -50,9 +56,52 @@ const selectedProfileId = ref(initialProfileId);
 const selectedRange = ref<AnalyticsRange>('24h');
 const selectedOutcome = ref('all');
 const selectedClientKind = ref('all');
+const selectedRejectReason = ref('');
+const searchQuery = ref('');
+const debouncedSearchQuery = ref('');
+const eventsPage = ref(1);
+const eventsPageSize = 50;
+const eventsListRef = ref<HTMLDivElement | null>(null);
 const autoRefresh = ref(true);
 const clearing = ref(false);
 const expandedEventId = ref<string | null>(null);
+
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+watch(searchQuery, (next) => {
+  if (searchDebounceTimer !== null) {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
+  const trimmed = next.trim();
+  if (!trimmed) {
+    debouncedSearchQuery.value = '';
+    return;
+  }
+  searchDebounceTimer = setTimeout(() => {
+    debouncedSearchQuery.value = trimmed;
+    searchDebounceTimer = null;
+  }, 200);
+});
+
+onUnmounted(() => {
+  if (searchDebounceTimer !== null) {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
+});
+
+watch(selectedOutcome, (next) => {
+  if (next !== 'all' && next !== 'blocked' && selectedRejectReason.value) {
+    selectedRejectReason.value = '';
+  }
+});
+
+watch(
+  [selectedProfileId, selectedRange, selectedOutcome, selectedClientKind, debouncedSearchQuery, selectedRejectReason],
+  () => {
+    eventsPage.value = 1;
+  },
+);
 
 const geoTab = ref('countries');
 const clientTab = ref('clients');
@@ -109,6 +158,17 @@ const filterState = computed(() => ({
   clientKind: selectedClientKind.value,
 }));
 
+const eventsFilterState = computed(() => ({
+  profileId: selectedProfileId.value,
+  range: selectedRange.value,
+  outcome: selectedOutcome.value,
+  clientKind: selectedClientKind.value,
+  rejectReason: selectedRejectReason.value,
+  q: debouncedSearchQuery.value,
+  page: eventsPage.value,
+  pageSize: eventsPageSize,
+}));
+
 const pollInterval = computed<number | false>(() => (autoRefresh.value ? 10_000 : false));
 
 const summaryQuery = useAnalyticsSummaryQuery(filterState, {
@@ -119,16 +179,16 @@ const geoQuery = useAnalyticsGeoQuery(filterState, {
   refetchInterval: pollInterval,
   queryClient,
 });
-const recentQuery = useAnalyticsRecentQuery(filterState, 50, {
+const eventsQuery = useAnalyticsEventsQuery(eventsFilterState, {
   refetchInterval: pollInterval,
   queryClient,
 });
 
 const isRefreshing = computed(
-  () => summaryQuery.isFetching.value || geoQuery.isFetching.value || recentQuery.isFetching.value,
+  () => summaryQuery.isFetching.value || geoQuery.isFetching.value || eventsQuery.isFetching.value,
 );
 const isSwitchingFilter = computed(
-  () => summaryQuery.isPlaceholderData.value || geoQuery.isPlaceholderData.value || recentQuery.isPlaceholderData.value,
+  () => summaryQuery.isPlaceholderData.value || geoQuery.isPlaceholderData.value || eventsQuery.isPlaceholderData.value,
 );
 
 const overview = computed(
@@ -169,7 +229,52 @@ const breakdowns = computed(
     },
 );
 const geoData = computed(() => geoQuery.data.value || { countries: [], cities: [] });
-const recentEvents = computed(() => recentQuery.data.value || []);
+const eventsPageData = computed(
+  () =>
+    eventsQuery.data.value || {
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: eventsPageSize,
+      totalPages: 1,
+    },
+);
+const recentEvents = computed(() => eventsPageData.value.items);
+const eventsTotal = computed(() => eventsPageData.value.total);
+const eventsTotalPages = computed(() => eventsPageData.value.totalPages);
+
+const topRejectReasons = computed(() =>
+  (breakdowns.value.rejectReasons || []).slice(0, 6).map((item) => ({
+    reason: item.key,
+    label: formatRejectReason(item.key, t),
+    count: item.count,
+  })),
+);
+
+const targetProfileDownloadCount = computed(() => {
+  const list = (dataStore?.profiles || []) as ProfileConfig[];
+  if (selectedProfileId.value) {
+    const p = list.find((item) => item?.id === selectedProfileId.value);
+    return Number(p?.downloadCount) || 0;
+  }
+  return list.reduce((sum, item) => sum + (Number(item?.downloadCount) || 0), 0);
+});
+
+function toggleRejectReasonFilter(reason: string): void {
+  if (selectedRejectReason.value === reason) {
+    selectedRejectReason.value = '';
+    return;
+  }
+  selectedRejectReason.value = reason;
+  selectedOutcome.value = 'blocked';
+}
+
+function handleEventsPageChange(nextPage: number): void {
+  eventsPage.value = nextPage;
+  void nextTick(() => {
+    scrollToPaginationStart(eventsListRef.value);
+  });
+}
 
 const accessLogDisabled = computed(() => settings.value?.enableAccessLog === false);
 const settingsPath = computed(() => buildPanelPath('/settings'));
@@ -227,7 +332,7 @@ const selectedProfileName = computed(() => {
 });
 
 async function handleRefreshAll(): Promise<void> {
-  await Promise.all([summaryQuery.refetch(), geoQuery.refetch(), recentQuery.refetch()]);
+  await Promise.all([summaryQuery.refetch(), geoQuery.refetch(), eventsQuery.refetch()]);
 }
 
 async function handleClearAnalytics(): Promise<void> {
@@ -242,7 +347,21 @@ async function handleClearAnalytics(): Promise<void> {
   if (!confirmed) return;
   clearing.value = true;
   try {
-    await clearAnalyticsWithQuery(queryClient, selectedProfileId.value);
+    await clearAnalyticsWithQuery(queryClient, {
+      profileId: selectedProfileId.value,
+      resetCounts: true,
+    });
+    const storeProfiles = (dataStore?.profiles || []) as ProfileConfig[];
+    if (selectedProfileId.value) {
+      const target = storeProfiles.find((p) => p?.id === selectedProfileId.value);
+      if (target) target.downloadCount = 0;
+    } else {
+      storeProfiles.forEach((p) => {
+        if (p) p.downloadCount = 0;
+      });
+    }
+    selectedRejectReason.value = '';
+    eventsPage.value = 1;
     toastStore?.showToast(t('analytics.cleared'), 'success');
     await handleRefreshAll();
   } finally {
@@ -315,7 +434,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
             <span>{{ t('analytics.refresh') }}</span>
           </Button>
           <Button
-            :disabled="clearing || overview.totalVisits === 0"
+            :disabled="clearing || (overview.totalVisits === 0 && eventsTotal === 0 && targetProfileDownloadCount === 0)"
             class="h-8"
             data-testid="analytics-clear-btn"
             size="sm"
@@ -371,7 +490,9 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
             <SelectContent>
               <SelectItem value="all">{{ t('analytics.outcomeAll') }}</SelectItem>
               <SelectItem value="allowed">{{ t('analytics.outcomeAllowed') }}</SelectItem>
+              <SelectItem value="partial">{{ t('analytics.outcomePartial') }}</SelectItem>
               <SelectItem value="blocked">{{ t('analytics.outcomeBlocked') }}</SelectItem>
+              <SelectItem value="error">{{ t('analytics.outcomeError') }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -596,38 +717,96 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
         <AnalyticsBreakdownCard v-model="sourceTab" :tabs="sourceTabs" :title="t('analytics.sourceCardTitle')" />
       </div>
 
-      <!-- Recent Visits -->
+      <!-- Access Events Detail Table -->
       <section class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
-        <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-line flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <h2 class="text-sm sm:text-base font-semibold text-fg">{{ t('analytics.recentTitle') }}</h2>
-            <p class="mt-0.5 text-xs text-fg-muted">
-              {{ t('analytics.recentSubtitle', { count: recentEvents.length }) }}
-            </p>
+        <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-line space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <h2 class="text-sm sm:text-base font-semibold text-fg">{{ t('analytics.recentTitle') }}</h2>
+              <p class="mt-0.5 text-xs text-fg-muted">
+                {{ t('analytics.recentSubtitle', { count: eventsTotal }) }}
+              </p>
+            </div>
+            <span
+              class="inline-flex h-7 items-center rounded-md border border-line bg-canvas/60 dark:bg-inset px-2.5 text-xs font-mono font-medium text-fg-muted tabular-nums shrink-0"
+              data-testid="analytics-events-total-badge"
+            >
+              {{ eventsTotal }}
+            </span>
           </div>
-          <span
-            class="inline-flex h-7 items-center rounded-md border border-line bg-canvas/60 dark:bg-inset px-2.5 text-xs font-mono font-medium text-fg-muted tabular-nums shrink-0"
+
+          <div class="relative w-full">
+            <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              v-model="searchQuery"
+              :placeholder="t('analytics.eventsSearchPlaceholder')"
+              class="h-8 pl-8 pr-7 text-xs"
+              data-testid="analytics-events-search"
+            />
+            <button
+              v-if="searchQuery"
+              :aria-label="t('analytics.clearSearch')"
+              :title="t('analytics.clearSearch')"
+              class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+              type="button"
+              @click="
+                searchQuery = '';
+                debouncedSearchQuery = '';
+              "
+            >
+              <X class="h-3 w-3" />
+            </button>
+          </div>
+
+          <div
+            v-if="topRejectReasons.length > 0"
+            class="flex flex-wrap items-center gap-1.5 text-xs"
+            data-testid="analytics-reject-reasons-bar"
           >
-            {{ recentEvents.length }}
-          </span>
+            <span class="text-fg-subtle shrink-0">{{ t('analytics.topRejectReasons') }}:</span>
+            <button
+              v-for="item in topRejectReasons"
+              :key="item.reason"
+              :class="
+                selectedRejectReason === item.reason
+                  ? 'border-status-warning-border bg-status-warning-bg text-status-warning font-medium'
+                  : 'border-line bg-canvas/70 dark:bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
+              "
+              class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 leading-snug transition-colors cursor-pointer"
+              type="button"
+              @click="toggleRejectReasonFilter(item.reason)"
+            >
+              <span>{{ item.label }}</span>
+              <span class="font-mono tabular-nums opacity-80">{{ item.count }}</span>
+            </button>
+            <button
+              v-if="selectedRejectReason"
+              class="text-fg-subtle hover:text-fg underline cursor-pointer ml-1"
+              type="button"
+              @click="selectedRejectReason = ''"
+            >
+              {{ t('analytics.clearReasonFilter') }}
+            </button>
+          </div>
         </div>
 
         <div v-if="recentEvents.length === 0" class="py-12 px-4 text-center text-xs text-fg-subtle">
           {{ t('analytics.recentEmpty') }}
         </div>
 
-        <div v-else class="divide-y divide-line-subtle max-h-[55vh] overflow-y-auto">
+        <div v-else ref="eventsListRef" class="divide-y divide-line-subtle max-h-[55vh] overflow-y-auto">
           <div
             v-for="ev in recentEvents"
             :key="ev.id"
             class="px-4 sm:px-5 py-3.5 hover:bg-hover/50 transition-colors cursor-pointer"
+            data-testid="analytics-event-row"
             @click="expandedEventId = expandedEventId === ev.id ? null : ev.id"
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-2 min-w-0">
                 <span
                   :class="
-                    ev.outcome === 'blocked'
+                    ev.outcome === 'blocked' || (ev.outcome === 'allowed' && (ev.failCount ?? 0) > 0)
                       ? 'bg-status-warning-bg text-status-warning border-status-warning-border'
                       : ev.outcome === 'error'
                         ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
@@ -640,12 +819,15 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
                       ? t('logsCenter.access.statusBlocked')
                       : ev.outcome === 'error'
                         ? t('logsCenter.access.statusError')
-                        : t('logsCenter.access.statusSuccess')
+                        : (ev.failCount ?? 0) > 0
+                          ? t('logsCenter.access.statusPartial')
+                          : t('logsCenter.access.statusSuccess')
                   }}
                 </span>
                 <span
                   v-if="ev.outcome === 'blocked' && ev.rejectReason"
                   class="inline-flex items-center rounded-md border border-status-warning-border bg-status-warning-bg/70 px-2 py-0.5 text-xs font-medium leading-snug text-status-warning shrink-0"
+                  data-testid="analytics-event-reject-reason"
                 >
                   {{ formatRejectReason(ev.rejectReason, t) }}
                 </span>
@@ -670,6 +852,12 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
             </div>
 
             <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-muted">
+              <span
+                v-if="ev.targetFormat"
+                class="inline-flex items-center rounded-md border border-line bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono"
+              >
+                {{ ev.targetFormat }}
+              </span>
               <span
                 class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
               >
@@ -714,6 +902,15 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
               >
                 {{ ev.clientIp }}
               </span>
+              <span
+                v-if="(ev.sourceCount ?? 0) > 0"
+                class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono"
+              >
+                {{ t('analytics.sourceSummary', { sources: ev.sourceCount ?? 0, success: ev.successCount ?? 0 }) }}
+              </span>
+              <span v-if="ev.nodeCount > 0" class="text-xs font-mono text-fg-subtle ml-0.5">{{
+                t('logsCenter.access.nodesCount', { count: ev.nodeCount })
+              }}</span>
               <span v-if="ev.durationMs > 0" class="text-xs font-mono text-fg-subtle ml-0.5"
                 >{{ ev.durationMs }} ms</span
               >
@@ -728,6 +925,17 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
             </div>
           </div>
         </div>
+
+        <PanelPagination
+          v-if="eventsTotal > eventsPageSize"
+          :current-page="eventsPage"
+          :total-items="eventsTotal"
+          :total-pages="eventsTotalPages"
+          class="mt-0 rounded-none border-0 border-t border-line shadow-none"
+          show-total-items
+          variant="panel"
+          @change-page="handleEventsPageChange"
+        />
       </section>
     </div>
   </div>

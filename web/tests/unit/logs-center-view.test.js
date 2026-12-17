@@ -366,10 +366,10 @@ describe('LogsCenterView', () => {
     wrapper.unmount();
   });
 
-  it('allows vertical scroll chaining on all five log center list containers while keeping horizontal clipping', async () => {
+  it('allows vertical scroll chaining on all four log center list containers while keeping horizontal clipping', async () => {
     const { wrapper } = await mountLogsView();
 
-    const tabs = ['system', 'workers', 'access', 'audit', 'errors'];
+    const tabs = ['system', 'workers', 'audit', 'errors'];
     for (const tab of tabs) {
       await wrapper.get(`[data-testid="logs-tab-${tab}"]`).trigger('click');
       await vi.waitFor(() => {

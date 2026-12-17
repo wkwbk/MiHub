@@ -91,7 +91,6 @@ type Router struct {
 	errLimiter        *slidingFingerprintLimiter
 	previewLimiter    *publicPreviewRateLimiter
 	releaseLimiter    *publicPreviewRateLimiter
-	accessLogLimiter  *slidingFingerprintLimiter
 	blockedLogLimiter *slidingFingerprintLimiter
 	previewFlights    netutil.Singleflight[map[string]any]
 	releaseFlights    netutil.Singleflight[releaseFetchResult]
@@ -307,7 +306,6 @@ func NewRouter(opts RouterOptions) *Router {
 		errLimiter:        newSlidingFingerprintLimiter(),
 		previewLimiter:    newPublicPreviewRateLimiter(),
 		releaseLimiter:    newPublicPreviewRateLimiterWithLimit(60),
-		accessLogLimiter:  newSlidingFingerprintLimiter(),
 		blockedLogLimiter: newSlidingFingerprintLimiter(),
 		probe:             newProbeService(opts.Cache, opts.OutboundPolicy),
 		outboundPolicy:    opts.OutboundPolicy,
@@ -443,6 +441,7 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/analytics/summary", RequireAdmin(opts.Auth, rt.handleAnalyticsSummary))
 	mux.HandleFunc("/api/analytics/geo", RequireAdmin(opts.Auth, rt.handleAnalyticsGeo))
 	mux.HandleFunc("/api/analytics/recent", RequireAdmin(opts.Auth, rt.handleAnalyticsRecent))
+	mux.HandleFunc("/api/analytics/events", RequireAdmin(opts.Auth, rt.handleAnalyticsEvents))
 	mux.HandleFunc("/api/analytics", RequireAdmin(opts.Auth, rt.handleAnalyticsRoot))
 	mux.HandleFunc("/api/node-count", RequireAdmin(opts.Auth, rt.handleNodeCount))
 	mux.HandleFunc("/api/detect-airport-name", RequireAdmin(opts.Auth, rt.handleDetectAirportName))

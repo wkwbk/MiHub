@@ -303,12 +303,21 @@ describe('Pagination auto-scroll integration', () => {
     const logs = Array.from({ length: 25 }, (_, i) => ({
       id: `log-${i + 1}`,
       profileName: 'Main',
-      status: 'success',
-      timestamp: Date.now() - i * 1000,
+      outcome: 'allowed',
+      tsMs: Date.now() - i * 1000,
       clientIp: '127.0.0.1',
+      clientName: 'Clash',
       userAgent: 'Clash/1.0',
     }));
-    api.get.mockResolvedValue({ data: logs });
+    api.get.mockResolvedValue({
+      data: {
+        items: logs.slice(0, 20),
+        total: 25,
+        page: 1,
+        pageSize: 20,
+        totalPages: 2,
+      },
+    });
 
     const wrapper = mount(LogModal, {
       attachTo: document.body,

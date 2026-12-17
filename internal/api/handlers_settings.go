@@ -75,11 +75,9 @@ func DefaultSettings() map[string]any {
 			"tfo":         false,
 			"list":        false,
 		},
-		"enableAccessLog":            false,
-		"accessLogPersistenceMode":   "light",
-		"accessLogMaxEntries":        repo.DefaultMaxAccessLogs,
-		"accessLogRetentionDays":     repo.DefaultAccessLogRetentionDays,
-		"recordBlockedSubAccess":     true,
+		"enableAccessLog":        false,
+		"accessLogRetentionDays": repo.DefaultAccessLogRetentionDays,
+		"recordBlockedSubAccess": true,
 		"notifyThresholdDays":        3,
 		"notifyThresholdPercent":     90,
 		"enableTrafficNode":          false,
@@ -517,14 +515,8 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 			incoming[bk] = toBoolFlag(v)
 		}
 	}
-	if v, exists := incoming["accessLogMaxEntries"]; exists {
-		n, ok := repo.ToInt64(v)
-		if !ok || n < repo.MinMaxAccessLogs || n > repo.MaxMaxAccessLogs {
-			writeFailMessage(w, http.StatusBadRequest, fmt.Sprintf("访问日志最大保留条数必须为 %d 到 %d 之间的整数", repo.MinMaxAccessLogs, repo.MaxMaxAccessLogs))
-			return
-		}
-		incoming["accessLogMaxEntries"] = n
-	}
+	delete(incoming, "accessLogPersistenceMode")
+	delete(incoming, "accessLogMaxEntries")
 	if v, exists := incoming["accessLogRetentionDays"]; exists {
 		n, ok := repo.ToInt64(v)
 		if !ok || n < repo.MinAccessLogRetentionDays || n > repo.MaxAccessLogRetentionDays {
@@ -990,6 +982,17 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 		rt.notifySettingsUpdatedAsync(finalSettings)
 		shortLinkSync = rt.syncSinkOnSettingsUpdated(r.Context(), oldSettings, finalSettings)
+	}
+	if rt.analytics != nil {
+		oldMax, oldAge := repo.ResolveAnalyticsRetention(oldSettings)
+		newMax, newAge := repo.ResolveAnalyticsRetention(finalSettings)
+		if newMax < oldMax || newAge < oldAge {
+			rt.submitAsyncTask(func(ctx context.Context) {
+				pruneCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+				defer cancel()
+				_, _ = rt.analytics.Prune(pruneCtx, newMax, newAge)
+			})
+		}
 	}
 	if rt.accessLogs != nil {
 		oldMax, oldAge := repo.ResolveAccessLogRetention(oldSettings)

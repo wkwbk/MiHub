@@ -261,6 +261,90 @@ func (rt *Router) handleGuestbookManage(w http.ResponseWriter, r *http.Request) 
 // Access Logs: GET/DELETE /api/logs (admin auth)
 // =========================================================================
 
+func (rt *Router) resetScopedDownloadCounts(ctx context.Context, profileID, profileName string) error {
+	if rt == nil || rt.data == nil {
+		return nil
+	}
+	pid := strings.TrimSpace(profileID)
+	if pid != "" {
+		return rt.data.ResetProfileDownloadCounts(ctx, pid)
+	}
+	pname := strings.TrimSpace(profileName)
+	if pname != "" {
+		profs, err := rt.data.ListProfiles(ctx)
+		if err != nil {
+			return err
+		}
+		for _, p := range profs {
+			if trimmedStr(p, "name") == pname {
+				if id := trimmedStr(p, "id"); id != "" {
+					if rErr := rt.data.ResetProfileDownloadCounts(ctx, id); rErr != nil {
+						return rErr
+					}
+				}
+			}
+		}
+		return nil
+	}
+	return rt.data.ResetProfileDownloadCounts(ctx, "")
+}
+
+func analyticsEventToLegacyLogMap(ev repo.AnalyticsEvent) map[string]any {
+	status := ev.Outcome
+	switch ev.Outcome {
+	case "allowed":
+		if ev.FailCount > 0 {
+			status = "partial"
+		} else {
+			status = "success"
+		}
+	}
+	entry := map[string]any{
+		"id":          ev.ID,
+		"timestamp":   ev.TsMs,
+		"status":      status,
+		"type":        ev.AccessType,
+		"domain":      ev.Domain,
+		"profileId":   ev.ProfileID,
+		"profileName": ev.ProfileName,
+		"format":      ev.TargetFormat,
+		"nodeCount":   ev.NodeCount,
+		"durationMs":  ev.DurationMs,
+		"userAgent":   ev.UserAgent,
+		"clientIp":    ev.ClientIP,
+		"details": map[string]any{
+			"sourceCount":  ev.SourceCount,
+			"successCount": ev.SuccessCount,
+			"failCount":    ev.FailCount,
+		},
+	}
+	if ev.RejectReason != "" {
+		entry["rejectReason"] = ev.RejectReason
+	}
+	if ev.HTTPStatus > 0 {
+		entry["httpStatus"] = ev.HTTPStatus
+	}
+	if ev.ShareID != "" {
+		entry["shareId"] = ev.ShareID
+	}
+	if ev.ShareRemark != "" {
+		entry["shareRemark"] = ev.ShareRemark
+	}
+	geoCountry := strings.TrimSpace(ev.CountryCode)
+	if geoCountry == "" {
+		geoCountry = strings.TrimSpace(ev.Country)
+	}
+	if geoCountry != "" || ev.City != "" || ev.ISP != "" || ev.ASN != "" {
+		entry["geoInfo"] = map[string]any{
+			"country": geoCountry,
+			"city":    ev.City,
+			"isp":     ev.ISP,
+			"asn":     ev.ASN,
+		}
+	}
+	return entry
+}
+
 func (rt *Router) handleLogs(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -268,8 +352,66 @@ func (rt *Router) handleLogs(w http.ResponseWriter, r *http.Request) {
 		if rt.settings != nil {
 			settingsMain, _, _ = rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 		}
-		maxRows, maxAge := repo.ResolveAccessLogRetention(settingsMain)
 		q := r.URL.Query()
+		filterShareID := strings.TrimSpace(q.Get("shareId"))
+		filterShareRemark := strings.TrimSpace(q.Get("shareRemark"))
+		filterStatus := strings.ToLower(strings.TrimSpace(q.Get("status")))
+
+		if rt.analytics != nil {
+			rt.FlushAnalytics(r.Context())
+			_, maxAge := repo.ResolveAnalyticsRetention(settingsMain)
+			limit := repo.DefaultMaxAccessLogs
+			if rawLimit := strings.TrimSpace(q.Get("limit")); rawLimit != "" {
+				if n, convErr := strconv.Atoi(rawLimit); convErr == nil && n > 0 {
+					if n > 1000 {
+						n = 1000
+					}
+					limit = n
+				}
+			}
+			mappedOutcome := ""
+			switch filterStatus {
+			case "success":
+				mappedOutcome = "allowed"
+			case "partial", "blocked", "error":
+				mappedOutcome = filterStatus
+			}
+			minTsMs := time.Now().Add(-maxAge).UnixMilli()
+			pageRes, err := rt.analytics.QueryEvents(
+				r.Context(),
+				repo.AnalyticsQuery{
+					Range:   "all",
+					ShareID: filterShareID,
+					Outcome: mappedOutcome,
+				},
+				repo.AnalyticsEventsQueryOptions{
+					ShareRemark: filterShareRemark,
+					MinTsMs:     minTsMs,
+					Page:        1,
+					PageSize:    limit,
+				},
+			)
+			if err != nil {
+				rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "logs.list", err, "Failed to load access logs", "INTERNAL_ERROR")
+				return
+			}
+			logs := make([]map[string]any, 0, len(pageRes.Items))
+			for _, ev := range pageRes.Items {
+				item := analyticsEventToLegacyLogMap(ev)
+				if filterStatus != "" && !strings.EqualFold(trimmedStr(item, "status"), filterStatus) {
+					continue
+				}
+				logs = append(logs, item)
+			}
+			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
+			writeJSON(w, http.StatusOK, map[string]any{
+				"success": true,
+				"data":    logs,
+			})
+			return
+		}
+
+		maxRows, maxAge := repo.ResolveAccessLogRetention(settingsMain)
 		limit := maxRows
 		if rawLimit := strings.TrimSpace(q.Get("limit")); rawLimit != "" {
 			if n, convErr := strconv.Atoi(rawLimit); convErr == nil && n > 0 && n < limit {
@@ -281,16 +423,14 @@ func (rt *Router) handleLogs(w http.ResponseWriter, r *http.Request) {
 			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "logs.list", err, "Failed to load access logs", "INTERNAL_ERROR")
 			return
 		}
-		filterShareID := strings.TrimSpace(q.Get("shareId"))
-		filterShareRemark := strings.ToLower(strings.TrimSpace(q.Get("shareRemark")))
-		filterStatus := strings.ToLower(strings.TrimSpace(q.Get("status")))
-		if filterShareID != "" || filterShareRemark != "" || filterStatus != "" {
+		filterShareRemarkLower := strings.ToLower(filterShareRemark)
+		if filterShareID != "" || filterShareRemarkLower != "" || filterStatus != "" {
 			filtered := make([]map[string]any, 0, len(logs))
 			for _, item := range logs {
 				if filterShareID != "" && trimmedStr(item, "shareId") != filterShareID {
 					continue
 				}
-				if filterShareRemark != "" && !strings.Contains(strings.ToLower(trimmedStr(item, "shareRemark")), filterShareRemark) {
+				if filterShareRemarkLower != "" && !strings.Contains(strings.ToLower(trimmedStr(item, "shareRemark")), filterShareRemarkLower) {
 					continue
 				}
 				if filterStatus != "" && !strings.EqualFold(trimmedStr(item, "status"), filterStatus) {
@@ -307,14 +447,23 @@ func (rt *Router) handleLogs(w http.ResponseWriter, r *http.Request) {
 		})
 
 	case http.MethodDelete:
+		rt.FlushAnalytics(r.Context())
 		q := r.URL.Query()
 		profileID := strings.TrimSpace(q.Get("profileId"))
 		profileName := strings.TrimSpace(q.Get("profileName"))
-		if err := rt.accessLogs.Clear(r.Context(), profileID, profileName); err != nil {
-			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "logs.clear", err, "Failed to clear access logs", "INTERNAL_ERROR")
-			return
+		if rt.analytics != nil {
+			if err := rt.analytics.ClearScoped(r.Context(), profileID, profileName); err != nil {
+				rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "logs.clear", err, "Failed to clear access logs", "INTERNAL_ERROR")
+				return
+			}
 		}
-		if err := rt.data.ResetProfileDownloadCounts(r.Context(), profileID); err != nil {
+		if rt.accessLogs != nil {
+			if err := rt.accessLogs.Clear(r.Context(), profileID, profileName); err != nil {
+				rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "logs.clear", err, "Failed to clear access logs", "INTERNAL_ERROR")
+				return
+			}
+		}
+		if err := rt.resetScopedDownloadCounts(r.Context(), profileID, profileName); err != nil {
 			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "logs.reset_counts", err, "Failed to reset download counts", "INTERNAL_ERROR")
 			return
 		}

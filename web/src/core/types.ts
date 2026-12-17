@@ -848,8 +848,6 @@ export interface SettingsConfig {
   skipCertVerify?: boolean;
   enableRelay?: boolean;
   enableAccessLog?: boolean;
-  accessLogPersistenceMode?: string;
-  accessLogMaxEntries?: number;
   accessLogRetentionDays?: number;
   recordBlockedSubAccess?: boolean;
   notifyThresholdDays?: number;

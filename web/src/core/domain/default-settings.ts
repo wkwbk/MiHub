@@ -122,8 +122,6 @@ export const DEFAULT_SHARED_SETTINGS = {
     list: false,
   } as ExternalBackendConfig,
   enableAccessLog: false,
-  accessLogPersistenceMode: 'light',
-  accessLogMaxEntries: 200,
   accessLogRetentionDays: 30,
   recordBlockedSubAccess: true,
   notifyThresholdDays: 3,

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
 import BasicSettings from '@/components/settings/sections/BasicSettings.vue';
-import AccessLogsPanel from '@/components/log-center/AccessLogsPanel.vue';
+import DashboardAnalyticsPanel from '@/components/analytics/DashboardAnalyticsPanel.vue';
 import LogModal from '@/components/modals/LogModal.vue';
 import { Select } from '@/components/ui/select/index.js';
 import { createI18n } from '@/i18n/index.js';
@@ -30,6 +31,17 @@ vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast: showToastMock }),
 }));
 
+vi.mock('echarts/core', () => ({
+  use: vi.fn(),
+  getMap: vi.fn(() => true),
+  registerMap: vi.fn(),
+  init: vi.fn(() => ({
+    setOption: vi.fn(),
+    resize: vi.fn(),
+    dispose: vi.fn(),
+  })),
+}));
+
 describe('formatRejectReason', () => {
   it('formats known, share_denied, unknown, and empty reasons', () => {
     const { t } = createI18n({ initialLocale: 'zh-CN' });
@@ -43,7 +55,7 @@ describe('formatRejectReason', () => {
 });
 
 describe('BasicSettings access log retention & blocked access controls', () => {
-  it('renders controls when enableAccessLog is enabled, updates valid values, and clamps on blur', async () => {
+  it('renders controls when enableAccessLog is enabled, hides deprecated CF KV controls, and clamps retention days on blur', async () => {
     const settings = {
       fileName: 'MiHub',
       myToken: '',
@@ -51,9 +63,7 @@ describe('BasicSettings access log retention & blocked access controls', () => {
       panelBasePath: '',
       enablePublicPage: true,
       enableAccessLog: true,
-      accessLogPersistenceMode: 'light',
       recordBlockedSubAccess: true,
-      accessLogMaxEntries: 200,
       accessLogRetentionDays: 30,
     };
 
@@ -80,21 +90,8 @@ describe('BasicSettings access log retention & blocked access controls', () => {
     await wrapper.vm.$nextTick();
 
     expect(wrapper.find('[data-testid="record-blocked-sub-access-switch"]').exists()).toBe(true);
-
-    const maxEntriesInput = wrapper.get('[data-testid="access-log-max-entries-input"]');
-    await maxEntriesInput.setValue('500');
-    await flushPromises();
-    expect(settings.accessLogMaxEntries).toBe(500);
-
-    await maxEntriesInput.setValue('10');
-    await maxEntriesInput.trigger('blur');
-    await flushPromises();
-    expect(settings.accessLogMaxEntries).toBe(50);
-
-    await maxEntriesInput.setValue('99999');
-    await maxEntriesInput.trigger('blur');
-    await flushPromises();
-    expect(settings.accessLogMaxEntries).toBe(10000);
+    expect(wrapper.find('[data-testid="access-log-max-entries-input"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('访问日志持久化模式');
 
     const daysInput = wrapper.get('[data-testid="access-log-retention-days-input"]');
     await daysInput.setValue('90');
@@ -117,8 +114,9 @@ describe('BasicSettings access log retention & blocked access controls', () => {
   });
 });
 
-describe('AccessLogsPanel blocked visualization & pagination', () => {
+describe('DashboardAnalyticsPanel blocked visualization, partial status & pagination', () => {
   beforeEach(() => {
+    setActivePinia(createPinia());
     appQueryClient.clear();
     apiGet.mockReset();
     apiDel.mockReset();
@@ -126,83 +124,173 @@ describe('AccessLogsPanel blocked visualization & pagination', () => {
     showToastMock.mockReset();
   });
 
-  it('shows summary counts, top rejection reason chips, filtering, and paginates >50 rows', async () => {
+  it('shows top rejection reason chips, partial badges, search, and paginates >50 rows', async () => {
     const now = Date.now();
-    const mockEntries = [
+    const allEvents = [
       {
         id: 'b-1',
-        status: 'blocked',
+        outcome: 'blocked',
         rejectReason: 'crawler_blocked',
         httpStatus: 404,
         profileName: 'MainProf',
         clientIp: '8.8.8.8',
-        userAgent: 'TelegramBot',
-        timestamp: now,
+        clientName: 'TelegramBot',
+        os: 'Unknown',
+        device: 'Bot',
+        deviceType: 'Bot',
+        tsMs: now,
+        durationMs: 0,
+        nodeCount: 0,
       },
       {
         id: 'b-2',
-        status: 'blocked',
+        outcome: 'blocked',
         rejectReason: 'crawler_blocked',
         httpStatus: 404,
         profileName: 'MainProf',
         clientIp: '8.8.4.4',
-        userAgent: 'MicroMessenger',
-        timestamp: now - 1000,
+        clientName: 'MicroMessenger',
+        os: 'Unknown',
+        device: 'Bot',
+        deviceType: 'Bot',
+        tsMs: now - 1000,
+        durationMs: 0,
+        nodeCount: 0,
       },
       {
-        id: 'b-3',
-        status: 'blocked',
-        rejectReason: 'rate_limited',
-        httpStatus: 429,
+        id: 'p-1',
+        outcome: 'allowed',
+        httpStatus: 200,
         profileName: 'MainProf',
         clientIp: '9.9.9.9',
-        userAgent: 'ClashMeta/1.18',
-        timestamp: now - 2000,
+        clientName: 'ClashMeta',
+        os: 'Windows',
+        device: 'PC',
+        deviceType: 'Desktop',
+        tsMs: now - 2000,
+        durationMs: 12,
+        nodeCount: 10,
+        sourceCount: 2,
+        successCount: 1,
+        failCount: 1,
       },
     ];
     for (let i = 0; i < 55; i++) {
-      mockEntries.push({
+      allEvents.push({
         id: `s-${i}`,
-        status: 'success',
+        outcome: 'allowed',
         profileName: `AllowedProf-${i}`,
         clientIp: `1.1.1.${i % 250}`,
-        userAgent: 'ClashMeta/1.18',
-        timestamp: now - 3000 - i * 100,
+        clientName: 'ClashMeta',
+        os: 'Windows',
+        device: 'PC',
+        deviceType: 'Desktop',
+        tsMs: now - 3000 - i * 100,
+        durationMs: 8,
+        nodeCount: 5,
       });
     }
 
-    apiGet.mockResolvedValue({ success: true, data: mockEntries });
+    apiGet.mockImplementation(async (url) => {
+      const u = new URL(String(url), 'http://localhost');
+      if (u.pathname === '/api/analytics/summary') {
+        return {
+          success: true,
+          data: {
+            range: '24h',
+            fromMs: now - 86400000,
+            toMs: now,
+            overview: {
+              totalVisits: 58,
+              uniqueVisitors: 20,
+              realtimeVisits5m: 5,
+              realtimeVisits1h: 58,
+              allowedVisits: 56,
+              blockedVisits: 2,
+              errorVisits: 0,
+              blockRate: 3.4,
+              avgDurationMs: 10,
+              topCountryCode: 'CN',
+              topCountry: 'China',
+              topCountryVisits: 40,
+            },
+            timeseries: [],
+            breakdowns: {
+              countries: [],
+              cities: [],
+              clients: [],
+              browsers: [],
+              browserTypes: [],
+              oses: [],
+              devices: [],
+              deviceTypes: [],
+              referers: [],
+              languages: [],
+              timezones: [],
+              rejectReasons: [
+                { key: 'crawler_blocked', label: 'crawler_blocked', count: 2, visitors: 2 },
+                { key: 'rate_limited', label: 'rate_limited', count: 1, visitors: 1 },
+              ],
+              profiles: [],
+            },
+          },
+        };
+      }
+      if (u.pathname === '/api/analytics/geo') {
+        return { success: true, data: { countries: [], cities: [] } };
+      }
+      if (u.pathname === '/api/analytics/events') {
+        const outcome = u.searchParams.get('outcome') || '';
+        const rejectReason = u.searchParams.get('rejectReason') || '';
+        const page = Number(u.searchParams.get('page') || 1);
+        const pageSize = Number(u.searchParams.get('pageSize') || 50);
+        const filtered = allEvents.filter((ev) => {
+          if (outcome && ev.outcome !== outcome) return false;
+          if (rejectReason && ev.rejectReason !== rejectReason) return false;
+          return true;
+        });
+        const start = (page - 1) * pageSize;
+        return {
+          success: true,
+          data: {
+            items: filtered.slice(start, start + pageSize),
+            total: filtered.length,
+            page,
+            pageSize,
+            totalPages: Math.max(1, Math.ceil(filtered.length / pageSize)),
+          },
+        };
+      }
+      return { success: true, data: {} };
+    });
 
-    const wrapper = mount(AccessLogsPanel, {
+    const wrapper = mount(DashboardAnalyticsPanel, {
       global: {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        stubs: {
+          RouterLink: { template: '<a><slot /></a>' },
+        },
       },
     });
     await flushPromises();
 
-    expect(wrapper.get('[data-testid="access-summary-total"]').text()).toContain('58');
-    expect(wrapper.get('[data-testid="access-summary-allowed"]').text()).toContain('55');
-    expect(wrapper.get('[data-testid="access-summary-blocked"]').text()).toContain('3');
-
-    const reasonsBar = wrapper.get('[data-testid="access-reject-reasons-bar"]');
+    const reasonsBar = wrapper.get('[data-testid="analytics-reject-reasons-bar"]');
     expect(reasonsBar.text()).toContain('爬虫/内置浏览器拦截');
     expect(reasonsBar.text()).toContain('严格限频拦截 (429)');
+    expect(wrapper.text()).toContain('部分失败');
+    expect(wrapper.text()).toContain('源 2 / 成功 1');
 
     // Pagination shown because 58 > pageSize(50)
     expect(wrapper.text()).toContain('共 58 项');
     expect(wrapper.text()).toContain('/ 2');
-
-    // Click blocked summary pill -> only 3 blocked rows remain
-    await wrapper.get('[data-testid="access-summary-blocked"]').trigger('click');
-    await flushPromises();
-    expect(wrapper.findAll('[data-testid="access-log-reject-reason"]')).toHaveLength(3);
 
     // Click specific rejection reason chip -> only 2 crawler_blocked rows remain
     const crawlerChip = reasonsBar.findAll('button').find((b) => b.text().includes('爬虫/内置浏览器拦截'));
     expect(crawlerChip).toBeTruthy();
     await crawlerChip.trigger('click');
     await flushPromises();
-    expect(wrapper.findAll('[data-testid="access-log-reject-reason"]')).toHaveLength(2);
+    expect(wrapper.findAll('[data-testid="analytics-event-reject-reason"]')).toHaveLength(2);
+    wrapper.unmount();
   });
 });
 
@@ -216,34 +304,51 @@ describe('LogModal blocked status support', () => {
   });
 
   it('displays reject badge and filters allowed vs blocked logs', async () => {
-    apiGet.mockResolvedValue({
-      data: [
-        {
-          id: 'ok-1',
-          profileName: 'ProfOne',
-          timestamp: Date.now(),
-          status: 'success',
-          clientIp: '1.1.1.1',
-          userAgent: 'Clash',
+    const events = [
+      {
+        id: 'ok-1',
+        profileName: 'ProfOne',
+        tsMs: Date.now(),
+        outcome: 'allowed',
+        clientIp: '1.1.1.1',
+        clientName: 'Clash',
+        userAgent: 'Clash',
+      },
+      {
+        id: 'blk-1',
+        profileName: 'ProfOne',
+        tsMs: Date.now() - 1000,
+        outcome: 'blocked',
+        rejectReason: 'share_denied:expired',
+        httpStatus: 404,
+        clientIp: '2.2.2.2',
+        clientName: 'Clash',
+        userAgent: 'Clash',
+      },
+    ];
+    apiGet.mockImplementation(async (url) => {
+      const u = new URL(String(url), 'http://localhost');
+      const outcome = u.searchParams.get('outcome') || '';
+      const filtered = outcome ? events.filter((ev) => ev.outcome === outcome) : events;
+      return {
+        data: {
+          items: filtered,
+          total: filtered.length,
+          page: 1,
+          pageSize: 20,
+          totalPages: 1,
         },
-        {
-          id: 'blk-1',
-          profileName: 'ProfOne',
-          timestamp: Date.now() - 1000,
-          status: 'blocked',
-          rejectReason: 'share_denied:expired',
-          httpStatus: 404,
-          clientIp: '2.2.2.2',
-          userAgent: 'Clash',
-        },
-      ],
+      };
     });
 
     const wrapper = mount(LogModal, {
       props: { show: false, filterProfileName: 'ProfOne' },
       global: {
-        plugins: [createI18n({ initialLocale: 'zh-CN' })],
-        stubs: { Teleport: true },
+        plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
+        stubs: {
+          Teleport: true,
+          RouterLink: { template: '<a><slot /></a>' },
+        },
       },
     });
 

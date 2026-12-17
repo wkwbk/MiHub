@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { Component } from 'vue';
 import { markRaw, onMounted, onUnmounted, ref } from 'vue';
-import { Activity, AlertTriangle, ClipboardList, Download, Loader2, Server, ShieldCheck } from '@lucide/vue';
+import { Activity, AlertTriangle, Download, Loader2, Server, ShieldCheck } from '@lucide/vue';
 import SystemLogsPanel from '@/components/log-center/SystemLogsPanel.vue';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { bindElementRef } from '@/utils/template-ref.js';
@@ -21,20 +21,17 @@ import { readSessionPreference, writeSessionPreference } from '@/utils/local-pre
 import { LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
 const loadWorkerLogsPanel = () => import('@/components/log-center/WorkerLogsPanel.vue');
-const loadAccessLogsPanel = () => import('@/components/log-center/AccessLogsPanel.vue');
 const loadAuditLogsPanel = () => import('@/components/log-center/AuditLogsPanel.vue');
 const loadErrorReportsPanel = () => import('@/components/log-center/ErrorReportsPanel.vue');
 
 const WorkerLogsPanel = defineAsyncPanel(loadWorkerLogsPanel);
-const AccessLogsPanel = defineAsyncPanel(loadAccessLogsPanel);
 const AuditLogsPanel = defineAsyncPanel(loadAuditLogsPanel);
 const ErrorReportsPanel = defineAsyncPanel(loadErrorReportsPanel);
 
-type LogsTab = 'system' | 'workers' | 'access' | 'audit' | 'errors';
+type LogsTab = 'system' | 'workers' | 'audit' | 'errors';
 
 const TAB_LOADERS: Partial<Record<LogsTab, PrefetchLoader>> = {
   workers: loadWorkerLogsPanel,
-  access: loadAccessLogsPanel,
   audit: loadAuditLogsPanel,
   errors: loadErrorReportsPanel,
 };
@@ -46,7 +43,7 @@ interface LogTabItem {
   icon: Component;
 }
 
-const VALID_TABS: readonly LogsTab[] = ['system', 'workers', 'access', 'audit', 'errors'];
+const VALID_TABS: readonly LogsTab[] = ['system', 'workers', 'audit', 'errors'];
 
 const logTabs: readonly LogTabItem[] = [
   {
@@ -60,12 +57,6 @@ const logTabs: readonly LogTabItem[] = [
     labelKey: 'logsCenter.tabs.workers',
     shortLabelKey: 'logsCenter.tabsShort.workers',
     icon: markRaw(Server),
-  },
-  {
-    id: 'access',
-    labelKey: 'logsCenter.tabs.access',
-    shortLabelKey: 'logsCenter.tabsShort.access',
-    icon: markRaw(ClipboardList),
   },
   {
     id: 'audit',
@@ -144,7 +135,6 @@ let cancelPanelsPrefetch: () => void = () => {};
 onMounted(() => {
   cancelPanelsPrefetch = scheduleIdlePrefetch([
     loadWorkerLogsPanel,
-    loadAccessLogsPanel,
     loadAuditLogsPanel,
     loadErrorReportsPanel,
   ]);
@@ -220,7 +210,6 @@ onUnmounted(() => {
 
     <SystemLogsPanel v-if="activeTab === 'system'" :initial-req-id="traceReqId" />
     <WorkerLogsPanel v-else-if="activeTab === 'workers'" />
-    <AccessLogsPanel v-else-if="activeTab === 'access'" />
     <AuditLogsPanel v-else-if="activeTab === 'audit'" @trace-req-id="handleTraceReqId" />
     <ErrorReportsPanel v-else />
   </div>

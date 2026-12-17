@@ -229,7 +229,6 @@ describe('Tab click smooth scroll-to-top behavior', () => {
         stubs: {
           SystemLogsPanel: true,
           WorkerLogsPanel: true,
-          AccessLogsPanel: true,
           AuditLogsPanel: true,
           ErrorReportsPanel: true,
         },

@@ -25,6 +25,7 @@ type accessLogTestHarness struct {
 	rt           *Router
 	data         *repo.DataRepo
 	accessLogs   *repo.AccessLogRepo
+	analytics    *repo.AnalyticsRepo
 	desktopToken string
 }
 
@@ -43,6 +44,7 @@ func newAccessLogTestHarness(t *testing.T) *accessLogTestHarness {
 	dataRepo := repo.NewDataRepo(database)
 	guestbookRepo := repo.NewGuestbookRepo(database)
 	accessLogRepo := repo.NewAccessLogRepo(database)
+	analyticsRepo := repo.NewAnalyticsRepo(database)
 	errorReportRepo := repo.NewErrorReportRepo(database)
 
 	const desktopToken = "access-log-test-desktop-token"
@@ -60,6 +62,7 @@ func newAccessLogTestHarness(t *testing.T) *accessLogTestHarness {
 		Data:         dataRepo,
 		Guestbook:    guestbookRepo,
 		AccessLogs:   accessLogRepo,
+		Analytics:    analyticsRepo,
 		ErrorReports: errorReportRepo,
 	})
 
@@ -71,6 +74,7 @@ func newAccessLogTestHarness(t *testing.T) *accessLogTestHarness {
 		rt:           rt,
 		data:         dataRepo,
 		accessLogs:   accessLogRepo,
+		analytics:    analyticsRepo,
 		desktopToken: desktopToken,
 	}
 }
@@ -128,55 +132,72 @@ func (h *accessLogTestHarness) pollLogsUntil(t *testing.T, query string, pred fu
 func TestAccessLogRetentionSettingsValidationAndPrune(t *testing.T) {
 	h := newAccessLogTestHarness(t)
 
-	// Invalid bounds rejected with 400
+	// Invalid retention days rejected with 400
 	code, _ := h.doAdminJSON(t, http.MethodPost, "/api/settings", map[string]any{
-		"accessLogMaxEntries": 10,
-	})
-	if code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for accessLogMaxEntries < 50, got %d", code)
-	}
-
-	code, _ = h.doAdminJSON(t, http.MethodPost, "/api/settings", map[string]any{
 		"accessLogRetentionDays": 400,
 	})
 	if code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for accessLogRetentionDays > 365, got %d", code)
 	}
 
-	// Save > 200 max entries
+	// Deprecated accessLogMaxEntries and accessLogPersistenceMode are gracefully ignored
 	code, res := h.doAdminJSON(t, http.MethodPost, "/api/settings", map[string]any{
-		"enableAccessLog":        true,
-		"accessLogMaxEntries":    300,
-		"accessLogRetentionDays": 14,
+		"enableAccessLog":          true,
+		"accessLogPersistenceMode": "light",
+		"accessLogMaxEntries":      10,
+		"accessLogRetentionDays":   14,
 	})
 	if code != http.StatusOK || res["success"] != true {
-		t.Fatalf("save valid retention settings failed: %d %+v", code, res)
+		t.Fatalf("save valid retention settings (with deprecated keys) failed: %d %+v", code, res)
 	}
 
-	// Seed 230 entries via repo and verify /api/logs returns all 230 (> old hardcoded 200)
+	// Seed 240 recent + 10 old (10 days ago) entries via analytics repo and verify /api/logs returns all 250 (> legacy 200 cap)
 	ctx := context.Background()
 	now := time.Now().UnixMilli()
-	for i := 0; i < 230; i++ {
-		if err := h.accessLogs.AppendWithRetention(ctx, map[string]any{
-			"id":          fmt.Sprintf("ret_log_%d", i),
-			"timestamp":   now + int64(i),
-			"status":      "success",
-			"profileName": "RetentionTest",
-		}, 300, 14*24*time.Hour); err != nil {
-			t.Fatalf("seed log %d: %v", i, err)
-		}
+	oldTs := now - int64(10*24*time.Hour/time.Millisecond)
+	seedEvents := make([]repo.AnalyticsEvent, 0, 250)
+	for i := 0; i < 10; i++ {
+		seedEvents = append(seedEvents, repo.AnalyticsEvent{
+			ID:          fmt.Sprintf("old_log_%d", i),
+			TsMs:        oldTs + int64(i),
+			ProfileID:   "prof-ret",
+			ProfileName: "RetentionTest",
+			AccessType:  "profile",
+			Outcome:     "allowed",
+			HTTPStatus:  200,
+			ClientIP:    "1.1.1.1",
+			ClientKind:  "proxy",
+			ClientName:  "Clash",
+		})
+	}
+	for i := 0; i < 240; i++ {
+		seedEvents = append(seedEvents, repo.AnalyticsEvent{
+			ID:          fmt.Sprintf("ret_log_%d", i),
+			TsMs:        now - int64(240-i),
+			ProfileID:   "prof-ret",
+			ProfileName: "RetentionTest",
+			AccessType:  "profile",
+			Outcome:     "allowed",
+			HTTPStatus:  200,
+			ClientIP:    "1.1.1.1",
+			ClientKind:  "proxy",
+			ClientName:  "Clash",
+		})
+	}
+	if err := h.analytics.InsertBatch(ctx, seedEvents); err != nil {
+		t.Fatalf("seed analytics events: %v", err)
 	}
 
-	code, logsRes := h.doAdminJSON(t, http.MethodGet, "/api/logs", nil)
+	code, logsRes := h.doAdminJSON(t, http.MethodGet, "/api/logs?limit=250", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/logs failed: %d", code)
+		t.Fatalf("GET /api/logs?limit=250 failed: %d", code)
 	}
 	list, _ := logsRes["data"].([]any)
-	if len(list) != 230 {
-		t.Fatalf("expected 230 logs returned when accessLogMaxEntries=300, got %d", len(list))
+	if len(list) != 250 {
+		t.Fatalf("expected 250 logs returned without 200 cap, got %d", len(list))
 	}
 
-	// Verify limit query param clamps returned count when smaller than maxEntries
+	// Verify limit query param clamps returned count
 	code, limitedRes := h.doAdminJSON(t, http.MethodGet, "/api/logs?limit=25", nil)
 	if code != http.StatusOK {
 		t.Fatalf("GET /api/logs?limit=25 failed: %d", code)
@@ -186,15 +207,15 @@ func TestAccessLogRetentionSettingsValidationAndPrune(t *testing.T) {
 		t.Fatalf("expected 25 logs with ?limit=25, got %d", len(limitedList))
 	}
 
-	// Shrink accessLogMaxEntries to 60 and verify async prune takes effect
+	// Shrink accessLogRetentionDays to 7 and verify async prune trims 10-day-old entries
 	code, _ = h.doAdminJSON(t, http.MethodPost, "/api/settings", map[string]any{
-		"accessLogMaxEntries": 60,
+		"accessLogRetentionDays": 7,
 	})
 	if code != http.StatusOK {
-		t.Fatalf("shrink accessLogMaxEntries failed: %d", code)
+		t.Fatalf("shrink accessLogRetentionDays failed: %d", code)
 	}
-	h.pollLogsUntil(t, "", func(items []map[string]any) bool {
-		return len(items) == 60
+	h.pollLogsUntil(t, "?limit=250", func(items []map[string]any) bool {
+		return len(items) == 240
 	})
 }
 

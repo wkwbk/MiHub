@@ -49,6 +49,7 @@ func TestSubscriptionNotificationCNGeoRefinement(t *testing.T) {
 	dataRepo := repo.NewDataRepo(database)
 	guestbookRepo := repo.NewGuestbookRepo(database)
 	accessLogRepo := repo.NewAccessLogRepo(database)
+	analyticsRepo := repo.NewAnalyticsRepo(database)
 	errorReportRepo := repo.NewErrorReportRepo(database)
 
 	const desktopToken = "geo-e2e-desktop-token"
@@ -66,6 +67,7 @@ func TestSubscriptionNotificationCNGeoRefinement(t *testing.T) {
 		Data:         dataRepo,
 		Guestbook:    guestbookRepo,
 		AccessLogs:   accessLogRepo,
+		Analytics:    analyticsRepo,
 		ErrorReports: errorReportRepo,
 	})
 

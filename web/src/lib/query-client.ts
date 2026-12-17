@@ -5,11 +5,6 @@ import type { App } from 'vue';
 import { getCurrentInstance } from 'vue';
 import { TIMING } from '@/constants/timing.js';
 
-export interface AccessLogsFilter {
-  profileId?: string;
-  profileName?: string;
-}
-
 export interface AnalyticsFilter {
   profileId?: string;
   shareId?: string;
@@ -18,15 +13,21 @@ export interface AnalyticsFilter {
   clientKind?: string;
 }
 
+export interface AnalyticsEventsFilter extends AnalyticsFilter {
+  profileName?: string;
+  shareMode?: string;
+  rejectReason?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
 export const QUERY_KEYS = {
   appData: ['app', 'data'] as const,
   settings: ['app', 'settings'] as const,
   ruleTemplates: ['app', 'ruleTemplates'] as const,
   publicProfiles: ['public', 'profiles'] as const,
   profileShares: (profileId: string) => ['app', 'profileShares', profileId] as const,
-  accessLogsRoot: ['app', 'accessLogs'] as const,
-  accessLogs: (filter: AccessLogsFilter = {}) =>
-    ['app', 'accessLogs', filter?.profileId || '', filter?.profileName || ''] as const,
   analyticsRoot: ['app', 'analytics'] as const,
   analyticsSummary: (filter: AnalyticsFilter = {}) =>
     [
@@ -61,6 +62,23 @@ export const QUERY_KEYS = {
       filter?.outcome || '',
       filter?.clientKind || '',
       limit,
+    ] as const,
+  analyticsEvents: (filter: AnalyticsEventsFilter = {}) =>
+    [
+      'app',
+      'analytics',
+      'events',
+      filter?.profileId || '',
+      filter?.profileName || '',
+      filter?.shareId || '',
+      filter?.shareMode || '',
+      filter?.range || '24h',
+      filter?.outcome || '',
+      filter?.clientKind || '',
+      filter?.rejectReason || '',
+      filter?.q || '',
+      filter?.page ?? 1,
+      filter?.pageSize ?? 50,
     ] as const,
   githubRelease: (repo: string) => ['github', 'release', repo] as const,
   webdavRemoteFiles: ['app', 'webdav', 'remoteFiles'] as const,

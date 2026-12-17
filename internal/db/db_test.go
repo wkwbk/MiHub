@@ -61,8 +61,8 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 1 {
-		t.Fatalf("expected 1 migration, got %d", migCount)
+	if migCount != 2 {
+		t.Fatalf("expected 2 migrations, got %d", migCount)
 	}
 
 	// Verify native 0001_init.sql tables and columns exist.
@@ -184,19 +184,19 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	if err := database.Reader.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&userVer); err != nil {
 		t.Fatalf("query user_version: %v", err)
 	}
-	if userVer != 1 {
-		t.Fatalf("expected user_version=1, got %d", userVer)
+	if userVer != 2 {
+		t.Fatalf("expected user_version=2, got %d", userVer)
 	}
 
 	var migCount int
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 1 {
-		t.Fatalf("expected 1 migration, got %d", migCount)
+	if migCount != 2 {
+		t.Fatalf("expected 2 migrations, got %d", migCount)
 	}
 
-	// Verify native 0001_init.sql tables and columns exist.
+	// Verify native 0001_init.sql and 0002_analytics_source_details.sql tables and columns exist.
 	for _, tbl := range []string{"profile_members", "agent_member_traffic_history"} {
 		var name string
 		if err := database.Reader.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, tbl).Scan(&name); err != nil || name != tbl {
@@ -209,14 +209,41 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 			t.Fatalf("expected column profile_shares.%s after migration, got found=%d err=%v", col, found, err)
 		}
 	}
-
-	var migVer int
-	var migName string
-	if err := database.Reader.QueryRowContext(ctx, `SELECT version, name FROM schema_migrations LIMIT 1`).Scan(&migVer, &migName); err != nil {
-		t.Fatalf("query schema_migrations row: %v", err)
+	for _, col := range []string{"source_count", "success_count", "fail_count"} {
+		var found int
+		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('sub_access_events') WHERE name = ?`, col).Scan(&found); err != nil || found != 1 {
+			t.Fatalf("expected column sub_access_events.%s after migration, got found=%d err=%v", col, found, err)
+		}
 	}
-	if migVer != 1 || migName != "0001_init.sql" {
-		t.Fatalf("expected migration (1, 0001_init.sql), got (%d, %q)", migVer, migName)
+
+	migRows, err := database.Reader.QueryContext(ctx, `SELECT version, name FROM schema_migrations ORDER BY version`)
+	if err != nil {
+		t.Fatalf("query schema_migrations rows: %v", err)
+	}
+	type migEntry struct {
+		ver  int
+		name string
+	}
+	var migEntries []migEntry
+	for migRows.Next() {
+		var e migEntry
+		if scanErr := migRows.Scan(&e.ver, &e.name); scanErr != nil {
+			migRows.Close()
+			t.Fatalf("scan schema_migrations row: %v", scanErr)
+		}
+		migEntries = append(migEntries, e)
+	}
+	if err := migRows.Err(); err != nil {
+		migRows.Close()
+		t.Fatalf("iterate schema_migrations rows: %v", err)
+	}
+	migRows.Close()
+	wantMigs := []migEntry{
+		{ver: 1, name: "0001_init.sql"},
+		{ver: 2, name: "0002_analytics_source_details.sql"},
+	}
+	if len(migEntries) != len(wantMigs) || migEntries[0] != wantMigs[0] || migEntries[1] != wantMigs[1] {
+		t.Fatalf("expected migrations %+v, got %+v", wantMigs, migEntries)
 	}
 
 	assertTableExists := func(name string) {

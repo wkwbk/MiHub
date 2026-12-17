@@ -120,7 +120,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(agentStore.streamStatus).toBe('connected');
 
     // Populate secondary queries outside appData/settings/ruleTemplates
-    queryClient.setQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }), [{ id: 'log-1' }]);
+    queryClient.setQueryData(QUERY_KEYS.analyticsEvents({ profileId: 'prof-1' }), { items: [{ id: 'log-1' }], total: 1 });
     queryClient.setQueryData(QUERY_KEYS.webdavRemoteFiles, [{ name: 'backup.json', path: '/MiHub/backup.json' }]);
     queryClient.setQueryData(QUERY_KEYS.r2RemoteFiles, [{ name: 'r2-backup.json', path: 'MiHub/r2-backup.json' }]);
 
@@ -138,7 +138,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(settingsStore.config.panelBasePath).toBe('/admin-secret');
     expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
     expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeDefined();
-    expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeDefined();
+    expect(queryClient.getQueryData(QUERY_KEYS.analyticsEvents({ profileId: 'prof-1' }))).toBeDefined();
     expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeDefined();
     expect(queryClient.getQueryData(QUERY_KEYS.r2RemoteFiles)).toBeDefined();
 
@@ -170,7 +170,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(settingsStore.config).toEqual(DEFAULT_SETTINGS);
     expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
     expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeUndefined();
-    expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeUndefined();
+    expect(queryClient.getQueryData(QUERY_KEYS.analyticsEvents({ profileId: 'prof-1' }))).toBeUndefined();
     expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeUndefined();
     expect(queryClient.getQueryData(QUERY_KEYS.r2RemoteFiles)).toBeUndefined();
     for (const key of ALL_WORKSPACE_TAB_STORAGE_KEYS) {
@@ -200,7 +200,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(FakeWebSocket.instances[0].closed).toBe(true);
     expect(settingsStore.config).toEqual(DEFAULT_SETTINGS);
     expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
-    expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeUndefined();
+    expect(queryClient.getQueryData(QUERY_KEYS.analyticsEvents({ profileId: 'prof-1' }))).toBeUndefined();
     expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeUndefined();
     expect(queryClient.getQueryData(QUERY_KEYS.r2RemoteFiles)).toBeUndefined();
     for (const key of ALL_WORKSPACE_TAB_STORAGE_KEYS) {

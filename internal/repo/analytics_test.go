@@ -2,6 +2,7 @@ package repo_test
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -183,5 +184,125 @@ func TestAnalyticsRepoInsertQueryPruneAndClear(t *testing.T) {
 	afterPrune, _ := ar.QueryRecent(ctx, repo.AnalyticsQuery{Range: "24h", NowMs: now}, 10)
 	if len(afterPrune) != 1 || afterPrune[0].ID != "ev-1" {
 		t.Fatalf("expected newest ev-1 retained after prune(1), got %+v", afterPrune)
+	}
+}
+
+func TestAnalyticsRepoQueryEventsRetentionClearScopedAndBackup(t *testing.T) {
+	ctx := context.Background()
+	database := openTestDB(t)
+	ar := repo.NewAnalyticsRepo(database)
+
+	maxRows, maxAge := repo.ResolveAnalyticsRetention(map[string]any{
+		"accessLogMaxEntries":    5000,
+		"accessLogRetentionDays": 15,
+	})
+	if maxRows != repo.DefaultMaxAnalyticsEvents {
+		t.Fatalf("expected maxRows=%d ignoring legacy accessLogMaxEntries, got %d", repo.DefaultMaxAnalyticsEvents, maxRows)
+	}
+	if maxAge != 15*24*time.Hour {
+		t.Fatalf("expected maxAge=15d, got %v", maxAge)
+	}
+
+	now := time.Now().UnixMilli()
+	events := []repo.AnalyticsEvent{
+		{
+			ID:           "qe-1",
+			TsMs:         now - 45*24*time.Hour.Milliseconds(), // older than 30d
+			ProfileID:    "p1",
+			ProfileName:  "Alpha",
+			ShareID:      "sh-1",
+			ShareRemark:  "VIP-Alice",
+			AccessType:   "share",
+			Outcome:      "allowed",
+			HTTPStatus:   200,
+			ClientIP:     "10.0.0.1",
+			ClientKind:   "proxy",
+			ClientName:   "Clash",
+			TargetFormat: "clash",
+			SourceCount:  3,
+			SuccessCount: 2,
+			FailCount:    1,
+		},
+		{
+			ID:           "qe-2",
+			TsMs:         now - 1000,
+			ProfileID:    "p1",
+			ProfileName:  "Alpha",
+			AccessType:   "profile",
+			Outcome:      "blocked",
+			RejectReason: "rate_limited",
+			HTTPStatus:   429,
+			ClientIP:     "10.0.0.2",
+			ClientKind:   "proxy",
+			ClientName:   "Shadowrocket",
+		},
+		{
+			ID:           "qe-3",
+			TsMs:         now - 500,
+			ProfileID:    "p2",
+			ProfileName:  "Beta",
+			AccessType:   "profile",
+			Outcome:      "allowed",
+			HTTPStatus:   200,
+			ClientIP:     "10.0.0.3",
+			ClientKind:   "proxy",
+			ClientName:   "Mihomo",
+			SourceCount:  1,
+			SuccessCount: 1,
+			FailCount:    0,
+		},
+	}
+	if err := ar.InsertBatch(ctx, events); err != nil {
+		t.Fatalf("InsertBatch: %v", err)
+	}
+
+	// Range="all" + partial outcome filter finds qe-1 even though > 30d old
+	partialPage, err := ar.QueryEvents(ctx, repo.AnalyticsQuery{Range: "all", Outcome: "partial", NowMs: now}, repo.AnalyticsEventsQueryOptions{Page: 1, PageSize: 10})
+	if err != nil {
+		t.Fatalf("QueryEvents partial: %v", err)
+	}
+	if partialPage.Total != 1 || len(partialPage.Items) != 1 || partialPage.Items[0].ID != "qe-1" {
+		t.Fatalf("expected qe-1 for partial outcome, got %+v", partialPage)
+	}
+	if partialPage.Items[0].SourceCount != 3 || partialPage.Items[0].SuccessCount != 2 || partialPage.Items[0].FailCount != 1 {
+		t.Fatalf("expected source counts preserved, got %+v", partialPage.Items[0])
+	}
+
+	// ShareMode + RejectReason + Search
+	shPage, err := ar.QueryEvents(ctx, repo.AnalyticsQuery{Range: "all", NowMs: now}, repo.AnalyticsEventsQueryOptions{ShareMode: "shares", Search: "vip-alice", Page: 1, PageSize: 10})
+	if err != nil || shPage.Total != 1 || shPage.Items[0].ID != "qe-1" {
+		t.Fatalf("expected qe-1 for shareMode+search, got %+v err=%v", shPage, err)
+	}
+	blkPage, err := ar.QueryEvents(ctx, repo.AnalyticsQuery{Range: "all", Outcome: "blocked", NowMs: now}, repo.AnalyticsEventsQueryOptions{RejectReason: "rate_limited", Page: 1, PageSize: 10})
+	if err != nil || blkPage.Total != 1 || blkPage.Items[0].ID != "qe-2" {
+		t.Fatalf("expected qe-2 for rejectReason, got %+v err=%v", blkPage, err)
+	}
+
+	// Pagination check
+	paged, err := ar.QueryEvents(ctx, repo.AnalyticsQuery{Range: "all", NowMs: now}, repo.AnalyticsEventsQueryOptions{Page: 2, PageSize: 2})
+	if err != nil || paged.Total != 3 || paged.TotalPages != 2 || len(paged.Items) != 1 || paged.Items[0].ID != "qe-1" {
+		t.Fatalf("unexpected page 2 result: %+v err=%v", paged, err)
+	}
+
+	// ListAll + ReplaceAllInTx + ClearScoped by profileName
+	allEvents, err := ar.ListAll(ctx)
+	if err != nil || len(allEvents) != 3 {
+		t.Fatalf("ListAll: len=%d err=%v", len(allEvents), err)
+	}
+	if err := ar.ClearScoped(ctx, "", "Beta"); err != nil {
+		t.Fatalf("ClearScoped Beta: %v", err)
+	}
+	afterBeta, _ := ar.ListAll(ctx)
+	if len(afterBeta) != 2 {
+		t.Fatalf("expected 2 events after ClearScoped(Beta), got %d", len(afterBeta))
+	}
+	if err := database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		return ar.ReplaceAllInTx(txCtx, tx, allEvents)
+	}); err != nil {
+		t.Fatalf("ReplaceAllInTx: %v", err)
+	}
+	restored, err := ar.ListAll(ctx)
+	if err != nil || len(restored) != 3 {
+		t.Fatalf("expected 3 events after ReplaceAllInTx, got len=%d err=%v", len(restored), err)
 	}
 }

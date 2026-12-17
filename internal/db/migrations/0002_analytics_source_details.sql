@@ -1,0 +1,3 @@
+ALTER TABLE sub_access_events ADD COLUMN source_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sub_access_events ADD COLUMN success_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sub_access_events ADD COLUMN fail_count INTEGER NOT NULL DEFAULT 0;

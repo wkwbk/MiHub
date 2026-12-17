@@ -898,21 +898,6 @@ func (l *slidingFingerprintLimiter) AllowAt(fp string, cooldown time.Duration, m
 	return true
 }
 
-func allowAccessLogLight(l *slidingFingerprintLimiter, mode, fp string, isError bool) bool {
-	if strings.EqualFold(strings.TrimSpace(mode), "full") {
-		return true
-	}
-	cooldown := 5 * time.Minute
-	if isError {
-		cooldown = time.Minute
-	}
-	return l.AllowAt(fp, cooldown, 12, time.Now())
-}
-
-func allowBlockedAccessLog(l *slidingFingerprintLimiter, mode, fp string) bool {
-	cooldown, maxPerMin := 2*time.Minute, 12
-	if strings.EqualFold(strings.TrimSpace(mode), "full") {
-		cooldown, maxPerMin = 10*time.Second, 30
-	}
-	return l.AllowAt(fp, cooldown, maxPerMin, time.Now())
+func allowBlockedAccessLog(l *slidingFingerprintLimiter, fp string) bool {
+	return l.AllowAt(fp, 10*time.Second, 30, time.Now())
 }

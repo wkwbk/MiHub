@@ -125,7 +125,12 @@ func (rt *Router) handleSystemDiagnosticsBundle(w http.ResponseWriter, r *http.R
 		if sm, _, err := rt.settings.GetMap(ctx, repo.SettingsKeyMain); err == nil && sm != nil {
 			settingsFlags["enablePublicPage"] = parseBoolOrDefault(sm, "enablePublicPage", true)
 			settingsFlags["enableAccessLog"] = toBoolFlag(sm["enableAccessLog"])
-			settingsFlags["accessLogPersistenceMode"] = strVal(sm, "accessLogPersistenceMode")
+			settingsFlags["recordBlockedSubAccess"] = parseBoolOrDefault(sm, "recordBlockedSubAccess", true)
+			if days, ok := repo.ToInt64(sm["accessLogRetentionDays"]); ok && days > 0 {
+				settingsFlags["accessLogRetentionDays"] = days
+			} else {
+				settingsFlags["accessLogRetentionDays"] = repo.DefaultAccessLogRetentionDays
+			}
 			settingsFlags["transformMode"] = strVal(sm, "transformMode")
 			settingsFlags["smartPreset"] = strVal(sm, "smartPreset")
 			tf := auth.ExtractTwoFactorConfig(sm)

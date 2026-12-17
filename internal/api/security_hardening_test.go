@@ -366,6 +366,7 @@ func TestInternal5xxResponsesSanitizedAndLogged(t *testing.T) {
 	dataRepo := repo.NewDataRepo(database)
 	guestbookRepo := repo.NewGuestbookRepo(database)
 	accessLogRepo := repo.NewAccessLogRepo(database)
+	analyticsRepo := repo.NewAnalyticsRepo(database)
 	errorReportRepo := repo.NewErrorReportRepo(database)
 
 	authSvc := auth.NewService(auth.ServiceOptions{
@@ -384,6 +385,7 @@ func TestInternal5xxResponsesSanitizedAndLogged(t *testing.T) {
 		Data:         dataRepo,
 		Guestbook:    guestbookRepo,
 		AccessLogs:   accessLogRepo,
+		Analytics:    analyticsRepo,
 		ErrorReports: errorReportRepo,
 		Logger:       logger,
 	})

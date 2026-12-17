@@ -171,7 +171,7 @@ func TestPhase5BackupCronAccessLogsAndTelegramBot(t *testing.T) {
 	// 3. Maintenance orphan cache pruning
 	_, _ = http.Get(base + "/cron/maintenance?secret=cron-sec-5")
 
-	// 4. Access logs schema (format/type/token/domain/persistenceMode/successCount/failCount), internal UA skip, and light dedup
+	// 4. Access logs schema (format/type/details successCount/failCount), internal UA skip, and full recording (no light dedup drop)
 	botReq, _ := http.NewRequest(http.MethodGet, base+"/sub5/cronp?target=clash", nil)
 	botReq.Header.Set("User-Agent", "TelegramBot (like TwitterBot)")
 	if rBot, err := http.DefaultClient.Do(botReq); err == nil {
@@ -194,11 +194,11 @@ func TestPhase5BackupCronAccessLogsAndTelegramBot(t *testing.T) {
 		t.Fatalf("get logs failed: %d", code)
 	}
 	logItems, _ := logsRes["data"].([]any)
-	if len(logItems) != 1 {
-		t.Fatalf("expected 1 access log entry (TelegramBot skipped & light dedup suppressed 2nd hit), got %d: %+v", len(logItems), logItems)
+	if len(logItems) != 2 {
+		t.Fatalf("expected 2 access log entries (TelegramBot skipped & both Clash pulls recorded), got %d: %+v", len(logItems), logItems)
 	}
 	firstLog := logItems[0].(map[string]any)
-	if firstLog["format"] != "clash" || firstLog["type"] != "profile" || firstLog["token"] == "" || firstLog["persistenceMode"] != "light" {
+	if firstLog["format"] != "clash" || firstLog["type"] != "profile" {
 		t.Fatalf("unexpected enriched access log fields: %+v", firstLog)
 	}
 	details := firstLog["details"].(map[string]any)

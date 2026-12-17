@@ -56,6 +56,9 @@ type AnalyticsEvent struct {
 	Domain       string  `json:"domain,omitempty"`
 	DurationMs   int64   `json:"durationMs"`
 	NodeCount    int     `json:"nodeCount"`
+	SourceCount  int     `json:"sourceCount,omitempty"`
+	SuccessCount int     `json:"successCount,omitempty"`
+	FailCount    int     `json:"failCount,omitempty"`
 }
 
 // AnalyticsQuery configures filtering and time window for analytics queries.
@@ -155,6 +158,27 @@ type AnalyticsGeoResult struct {
 	Cities    []GeoCityPoint    `json:"cities"`
 }
 
+// AnalyticsEventsQueryOptions configures pagination and detail filters for QueryEvents.
+type AnalyticsEventsQueryOptions struct {
+	ProfileName  string
+	ShareMode    string // "" | "main" | "shares"
+	ShareRemark  string
+	RejectReason string
+	Search       string
+	MinTsMs      int64
+	Page         int
+	PageSize     int
+}
+
+// AnalyticsEventsPage holds a paginated slice of analytics events.
+type AnalyticsEventsPage struct {
+	Items      []AnalyticsEvent `json:"items"`
+	Total      int64            `json:"total"`
+	Page       int              `json:"page"`
+	PageSize   int              `json:"pageSize"`
+	TotalPages int              `json:"totalPages"`
+}
+
 // AnalyticsRepo manages structured analytics events in `sub_access_events`.
 type AnalyticsRepo struct {
 	db *db.DB
@@ -169,12 +193,6 @@ func ResolveAnalyticsRetention(settings map[string]any) (maxRows int, maxAge tim
 	maxRows = DefaultMaxAnalyticsEvents
 	days := DefaultAnalyticsRetentionDays
 	if settings != nil {
-		if n, ok := ToInt64(settings["accessLogMaxEntries"]); ok && n > 0 {
-			candidate := int(n) * 20
-			if candidate > maxRows {
-				maxRows = candidate
-			}
-		}
 		if n, ok := ToInt64(settings["analyticsMaxEntries"]); ok {
 			switch {
 			case n < MinMaxAnalyticsEvents:
@@ -199,43 +217,107 @@ func ResolveAnalyticsRetention(settings map[string]any) (maxRows int, maxAge tim
 	return maxRows, time.Duration(days) * 24 * time.Hour
 }
 
+const analyticsEventSelectCols = `
+	id, ts_ms, profile_id, profile_name, share_id, share_remark,
+	access_type, outcome, reject_reason, http_status, visitor_hash, client_ip,
+	country_code, country, region, city, lat, lon, timezone, isp, asn,
+	client_kind, client_name, browser, browser_type, os, device, device_type,
+	referer_host, language, target_format, user_agent, domain, duration_ms, node_count,
+	source_count, success_count, fail_count
+`
+
+func scanAnalyticsEvent(scanner interface{ Scan(...any) error }) (AnalyticsEvent, error) {
+	var ev AnalyticsEvent
+	err := scanner.Scan(
+		&ev.ID, &ev.TsMs, &ev.ProfileID, &ev.ProfileName, &ev.ShareID, &ev.ShareRemark,
+		&ev.AccessType, &ev.Outcome, &ev.RejectReason, &ev.HTTPStatus, &ev.VisitorHash, &ev.ClientIP,
+		&ev.CountryCode, &ev.Country, &ev.Region, &ev.City, &ev.Lat, &ev.Lon, &ev.Timezone, &ev.ISP, &ev.ASN,
+		&ev.ClientKind, &ev.ClientName, &ev.Browser, &ev.BrowserType, &ev.OS, &ev.Device, &ev.DeviceType,
+		&ev.RefererHost, &ev.Language, &ev.TargetFormat, &ev.UserAgent, &ev.Domain, &ev.DurationMs, &ev.NodeCount,
+		&ev.SourceCount, &ev.SuccessCount, &ev.FailCount,
+	)
+	return ev, err
+}
+
+func insertAnalyticsEventsInTx(txCtx context.Context, tx *sql.Tx, events []AnalyticsEvent) error {
+	if len(events) == 0 {
+		return nil
+	}
+	stmt, err := tx.PrepareContext(txCtx, `
+		INSERT OR REPLACE INTO sub_access_events (
+			id, ts_ms, profile_id, profile_name, share_id, share_remark,
+			access_type, outcome, reject_reason, http_status, visitor_hash, client_ip,
+			country_code, country, region, city, lat, lon, timezone, isp, asn,
+			client_kind, client_name, browser, browser_type, os, device, device_type,
+			referer_host, language, target_format, user_agent, domain, duration_ms, node_count,
+			source_count, success_count, fail_count
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+
+	for _, ev := range events {
+		if ev.ID == "" || ev.TsMs <= 0 {
+			continue
+		}
+		if _, err := stmt.ExecContext(
+			txCtx,
+			ev.ID, ev.TsMs, ev.ProfileID, ev.ProfileName, ev.ShareID, ev.ShareRemark,
+			ev.AccessType, ev.Outcome, ev.RejectReason, ev.HTTPStatus, ev.VisitorHash, ev.ClientIP,
+			ev.CountryCode, ev.Country, ev.Region, ev.City, ev.Lat, ev.Lon, ev.Timezone, ev.ISP, ev.ASN,
+			ev.ClientKind, ev.ClientName, ev.Browser, ev.BrowserType, ev.OS, ev.Device, ev.DeviceType,
+			ev.RefererHost, ev.Language, ev.TargetFormat, ev.UserAgent, ev.Domain, ev.DurationMs, ev.NodeCount,
+			ev.SourceCount, ev.SuccessCount, ev.FailCount,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // InsertBatch writes a batch of analytics events in one SQLite transaction.
 func (r *AnalyticsRepo) InsertBatch(ctx context.Context, events []AnalyticsEvent) error {
 	if r == nil || r.db == nil || len(events) == 0 {
 		return nil
 	}
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		stmt, err := tx.PrepareContext(txCtx, `
-			INSERT OR REPLACE INTO sub_access_events (
-				id, ts_ms, profile_id, profile_name, share_id, share_remark,
-				access_type, outcome, reject_reason, http_status, visitor_hash, client_ip,
-				country_code, country, region, city, lat, lon, timezone, isp, asn,
-				client_kind, client_name, browser, browser_type, os, device, device_type,
-				referer_host, language, target_format, user_agent, domain, duration_ms, node_count
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		`)
-		if err != nil {
-			return err
-		}
-		defer stmt.Close()
-
-		for _, ev := range events {
-			if ev.ID == "" || ev.TsMs <= 0 {
-				continue
-			}
-			if _, err := stmt.ExecContext(
-				txCtx,
-				ev.ID, ev.TsMs, ev.ProfileID, ev.ProfileName, ev.ShareID, ev.ShareRemark,
-				ev.AccessType, ev.Outcome, ev.RejectReason, ev.HTTPStatus, ev.VisitorHash, ev.ClientIP,
-				ev.CountryCode, ev.Country, ev.Region, ev.City, ev.Lat, ev.Lon, ev.Timezone, ev.ISP, ev.ASN,
-				ev.ClientKind, ev.ClientName, ev.Browser, ev.BrowserType, ev.OS, ev.Device, ev.DeviceType,
-				ev.RefererHost, ev.Language, ev.TargetFormat, ev.UserAgent, ev.Domain, ev.DurationMs, ev.NodeCount,
-			); err != nil {
-				return err
-			}
-		}
-		return nil
+		return insertAnalyticsEventsInTx(txCtx, tx, events)
 	})
+}
+
+// ListAll exports all analytics events ordered from newest to oldest.
+func (r *AnalyticsRepo) ListAll(ctx context.Context) ([]AnalyticsEvent, error) {
+	if r == nil || r.db == nil {
+		return []AnalyticsEvent{}, nil
+	}
+	rows, err := r.db.Reader.QueryContext(
+		ctx,
+		`SELECT `+analyticsEventSelectCols+` FROM sub_access_events ORDER BY ts_ms DESC, id DESC`,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("analytics list all: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]AnalyticsEvent, 0)
+	for rows.Next() {
+		ev, scanErr := scanAnalyticsEvent(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, ev)
+	}
+	return out, rows.Err()
+}
+
+// ReplaceAllInTx clears and replaces all `sub_access_events` rows inside an existing restore transaction.
+func (r *AnalyticsRepo) ReplaceAllInTx(ctx context.Context, tx *sql.Tx, events []AnalyticsEvent) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sub_access_events`); err != nil {
+		return err
+	}
+	return insertAnalyticsEventsInTx(ctx, tx, events)
 }
 
 // Prune trims `sub_access_events` by age and maximum row cap.
@@ -287,26 +369,47 @@ func (r *AnalyticsRepo) Prune(ctx context.Context, maxRows int, maxAge time.Dura
 
 // Clear removes analytics events for profileID, or all events when profileID is empty.
 func (r *AnalyticsRepo) Clear(ctx context.Context, profileID string) error {
+	return r.ClearScoped(ctx, profileID, "")
+}
+
+// ClearScoped removes analytics events matching profileID, or profileName when profileID is empty, or all events when both are empty.
+func (r *AnalyticsRepo) ClearScoped(ctx context.Context, profileID, profileName string) error {
 	if r == nil || r.db == nil {
 		return nil
 	}
 	pid := strings.TrimSpace(profileID)
+	pname := strings.TrimSpace(profileName)
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		if pid != "" {
+		switch {
+		case pid != "":
 			_, err := tx.ExecContext(txCtx, `DELETE FROM sub_access_events WHERE profile_id = ?`, pid)
 			return err
+		case pname != "":
+			_, err := tx.ExecContext(txCtx, `DELETE FROM sub_access_events WHERE profile_name = ?`, pname)
+			return err
+		default:
+			_, err := tx.ExecContext(txCtx, `DELETE FROM sub_access_events`)
+			return err
 		}
-		_, err := tx.ExecContext(txCtx, `DELETE FROM sub_access_events`)
-		return err
 	})
 }
 
-func resolveRangeSpec(rawRange string, nowMs int64) (normRange string, fromMs int64, toMs int64, bucketMs int64) {
+func resolveRangeSpec(rawRange string, nowMs int64, allowAll bool) (normRange string, fromMs int64, toMs int64, bucketMs int64) {
 	if nowMs <= 0 {
 		nowMs = time.Now().UnixMilli()
 	}
 	toMs = nowMs
 	switch strings.ToLower(strings.TrimSpace(rawRange)) {
+	case "all":
+		if allowAll {
+			normRange = "all"
+			fromMs = 0
+			bucketMs = int64(24 * time.Hour / time.Millisecond)
+			return normRange, fromMs, toMs, bucketMs
+		}
+		normRange = "24h"
+		fromMs = nowMs - int64(24*time.Hour/time.Millisecond)
+		bucketMs = int64(time.Hour / time.Millisecond)
 	case "1h":
 		normRange = "1h"
 		fromMs = nowMs - int64(time.Hour/time.Millisecond)
@@ -327,6 +430,11 @@ func resolveRangeSpec(rawRange string, nowMs int64) (normRange string, fromMs in
 	return normRange, fromMs, toMs, bucketMs
 }
 
+func escapeLikePattern(raw string) string {
+	replacer := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return replacer.Replace(strings.ToLower(strings.TrimSpace(raw)))
+}
+
 func buildAnalyticsWhere(q AnalyticsQuery, fromMs, toMs int64, includeOutcome bool) (string, []any) {
 	clauses := []string{"ts_ms >= ?"}
 	args := []any{fromMs}
@@ -343,9 +451,13 @@ func buildAnalyticsWhere(q AnalyticsQuery, fromMs, toMs int64, includeOutcome bo
 		args = append(args, sid)
 	}
 	if includeOutcome {
-		if oc := strings.ToLower(strings.TrimSpace(q.Outcome)); oc != "" && oc != "all" {
+		switch strings.ToLower(strings.TrimSpace(q.Outcome)) {
+		case "", "all":
+		case "partial":
+			clauses = append(clauses, "outcome = 'allowed' AND fail_count > 0")
+		case "allowed", "blocked", "error":
 			clauses = append(clauses, "outcome = ?")
-			args = append(args, oc)
+			args = append(args, strings.ToLower(strings.TrimSpace(q.Outcome)))
 		}
 	}
 	if ck := strings.ToLower(strings.TrimSpace(q.ClientKind)); ck != "" && ck != "all" {
@@ -357,7 +469,7 @@ func buildAnalyticsWhere(q AnalyticsQuery, fromMs, toMs int64, includeOutcome bo
 
 // QuerySummary aggregates overview KPIs, time-bucketed trends, and Top-N dimension breakdowns.
 func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*AnalyticsSummary, error) {
-	normRange, fromMs, toMs, bucketMs := resolveRangeSpec(q.Range, q.NowMs)
+	normRange, fromMs, toMs, bucketMs := resolveRangeSpec(q.Range, q.NowMs, false)
 	out := &AnalyticsSummary{
 		Range:      normRange,
 		FromMs:     fromMs,
@@ -580,7 +692,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 
 // QueryGeo aggregates country-level and city-coordinate visit counts for world map rendering.
 func (r *AnalyticsRepo) QueryGeo(ctx context.Context, q AnalyticsQuery) (*AnalyticsGeoResult, error) {
-	_, fromMs, toMs, _ := resolveRangeSpec(q.Range, q.NowMs)
+	_, fromMs, toMs, _ := resolveRangeSpec(q.Range, q.NowMs, false)
 	res := &AnalyticsGeoResult{
 		Countries: make([]GeoCountryPoint, 0),
 		Cities:    make([]GeoCityPoint, 0),
@@ -663,44 +775,130 @@ func (r *AnalyticsRepo) QueryRecent(ctx context.Context, q AnalyticsQuery, limit
 	if limit > 200 {
 		limit = 200
 	}
-	out := make([]AnalyticsEvent, 0)
+	page, err := r.QueryEvents(ctx, q, AnalyticsEventsQueryOptions{
+		Page:     1,
+		PageSize: limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return page.Items, nil
+}
+
+// QueryEvents returns paginated analytics events with search, share, and reject-reason filtering.
+func (r *AnalyticsRepo) QueryEvents(ctx context.Context, q AnalyticsQuery, opts AnalyticsEventsQueryOptions) (*AnalyticsEventsPage, error) {
+	page := opts.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := opts.PageSize
+	if pageSize <= 0 {
+		pageSize = 50
+	}
+	if pageSize > 1000 {
+		pageSize = 1000
+	}
+	out := &AnalyticsEventsPage{
+		Items:      make([]AnalyticsEvent, 0),
+		Total:      0,
+		Page:       page,
+		PageSize:   pageSize,
+		TotalPages: 1,
+	}
 	if r == nil || r.db == nil {
 		return out, nil
 	}
 
-	_, fromMs, toMs, _ := resolveRangeSpec(q.Range, q.NowMs)
+	_, fromMs, toMs, _ := resolveRangeSpec(q.Range, q.NowMs, true)
+	if opts.MinTsMs > fromMs {
+		fromMs = opts.MinTsMs
+	}
 	whereSQL, whereArgs := buildAnalyticsWhere(q, fromMs, toMs, true)
-	args := append(append([]any(nil), whereArgs...), limit)
 
+	extraClauses := make([]string, 0, 5)
+	if strings.TrimSpace(q.ProfileID) == "" {
+		if pname := strings.TrimSpace(opts.ProfileName); pname != "" {
+			extraClauses = append(extraClauses, "profile_name = ?")
+			whereArgs = append(whereArgs, pname)
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(opts.ShareMode)) {
+	case "main":
+		extraClauses = append(extraClauses, "share_id = ''")
+	case "shares":
+		extraClauses = append(extraClauses, "share_id != ''")
+	}
+	if sr := escapeLikePattern(opts.ShareRemark); sr != "" {
+		extraClauses = append(extraClauses, `LOWER(share_remark) LIKE ? ESCAPE '\'`)
+		whereArgs = append(whereArgs, "%"+sr+"%")
+	}
+	if rr := strings.TrimSpace(opts.RejectReason); rr != "" {
+		extraClauses = append(extraClauses, "outcome = 'blocked' AND COALESCE(NULLIF(reject_reason, ''), 'blocked') = ?")
+		whereArgs = append(whereArgs, rr)
+	}
+	if sq := escapeLikePattern(opts.Search); sq != "" {
+		pattern := "%" + sq + "%"
+		searchCols := []string{
+			"profile_name",
+			"profile_id",
+			"share_remark",
+			"share_id",
+			"client_ip",
+			"user_agent",
+			"client_name",
+			"target_format",
+			"domain",
+			"reject_reason",
+			"city",
+			"country",
+		}
+		parts := make([]string, 0, len(searchCols))
+		for _, col := range searchCols {
+			parts = append(parts, fmt.Sprintf(`LOWER(%s) LIKE ? ESCAPE '\'`, col))
+			whereArgs = append(whereArgs, pattern)
+		}
+		extraClauses = append(extraClauses, "("+strings.Join(parts, " OR ")+")")
+	}
+	if len(extraClauses) > 0 {
+		whereSQL += " AND " + strings.Join(extraClauses, " AND ")
+	}
+
+	var total int64
+	if err := r.db.Reader.QueryRowContext(
+		ctx,
+		fmt.Sprintf(`SELECT COUNT(*) FROM sub_access_events %s`, whereSQL),
+		whereArgs...,
+	).Scan(&total); err != nil {
+		return nil, fmt.Errorf("analytics events count: %w", err)
+	}
+	out.Total = total
+	if total > 0 {
+		out.TotalPages = int((total + int64(pageSize) - 1) / int64(pageSize))
+	}
+
+	offset := (page - 1) * pageSize
+	args := append(append([]any(nil), whereArgs...), pageSize, offset)
 	rows, err := r.db.Reader.QueryContext(ctx, fmt.Sprintf(`
-		SELECT
-			id, ts_ms, profile_id, profile_name, share_id, share_remark,
-			access_type, outcome, reject_reason, http_status, visitor_hash, client_ip,
-			country_code, country, region, city, lat, lon, timezone, isp, asn,
-			client_kind, client_name, browser, browser_type, os, device, device_type,
-			referer_host, language, target_format, user_agent, domain, duration_ms, node_count
+		SELECT `+analyticsEventSelectCols+`
 		FROM sub_access_events
 		%s
-		ORDER BY ts_ms DESC
-		LIMIT ?
+		ORDER BY ts_ms DESC, id DESC
+		LIMIT ? OFFSET ?
 	`, whereSQL), args...)
 	if err != nil {
-		return nil, fmt.Errorf("analytics recent: %w", err)
+		return nil, fmt.Errorf("analytics events: %w", err)
 	}
 	defer rows.Close()
 
 	for rows.Next() {
-		var ev AnalyticsEvent
-		if scanErr := rows.Scan(
-			&ev.ID, &ev.TsMs, &ev.ProfileID, &ev.ProfileName, &ev.ShareID, &ev.ShareRemark,
-			&ev.AccessType, &ev.Outcome, &ev.RejectReason, &ev.HTTPStatus, &ev.VisitorHash, &ev.ClientIP,
-			&ev.CountryCode, &ev.Country, &ev.Region, &ev.City, &ev.Lat, &ev.Lon, &ev.Timezone, &ev.ISP, &ev.ASN,
-			&ev.ClientKind, &ev.ClientName, &ev.Browser, &ev.BrowserType, &ev.OS, &ev.Device, &ev.DeviceType,
-			&ev.RefererHost, &ev.Language, &ev.TargetFormat, &ev.UserAgent, &ev.Domain, &ev.DurationMs, &ev.NodeCount,
-		); scanErr != nil {
+		ev, scanErr := scanAnalyticsEvent(rows)
+		if scanErr != nil {
 			return nil, scanErr
 		}
-		out = append(out, ev)
+		out.Items = append(out.Items, ev)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

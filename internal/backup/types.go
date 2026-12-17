@@ -70,6 +70,7 @@ type BackupDataBlock struct {
 	PublicLinks          any                           `json:"publicLinks,omitempty"`
 	Guestbook            []map[string]any              `json:"guestbook,omitempty"`
 	AccessLogs           []map[string]any              `json:"accessLogs,omitempty"`
+	AnalyticsEvents      []repo.AnalyticsEvent         `json:"analyticsEvents,omitempty"`
 	AgentMasterState     map[string]any                `json:"agentMasterState,omitempty"`
 }
 

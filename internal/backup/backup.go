@@ -34,6 +34,7 @@ type Service struct {
 	data           *repo.DataRepo
 	guestbook      *repo.GuestbookRepo
 	accessLogs     *repo.AccessLogRepo
+	analytics      *repo.AnalyticsRepo
 	agent          AgentStateSyncer
 	afterRestore   func(ctx context.Context, settings map[string]any)
 	outboundPolicy netutil.OutboundPolicy
@@ -49,8 +50,10 @@ func NewService(
 	agent AgentStateSyncer,
 ) *Service {
 	var accessLogs *repo.AccessLogRepo
+	var analytics *repo.AnalyticsRepo
 	if database != nil {
 		accessLogs = repo.NewAccessLogRepo(database)
+		analytics = repo.NewAnalyticsRepo(database)
 	}
 	return &Service{
 		db:         database,
@@ -59,6 +62,7 @@ func NewService(
 		data:       data,
 		guestbook:  guestbook,
 		accessLogs: accessLogs,
+		analytics:  analytics,
 		agent:      agent,
 	}
 }
@@ -232,9 +236,16 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 		}
 	}
 
-	if opts.IncludeAccessLogs && s.accessLogs != nil {
-		if logs, err := s.accessLogs.ListAll(ctx); err == nil && logs != nil {
-			dataBlock.AccessLogs = logs
+	if opts.IncludeAccessLogs {
+		if s.analytics != nil {
+			if events, err := s.analytics.ListAll(ctx); err == nil && events != nil {
+				dataBlock.AnalyticsEvents = events
+			}
+		}
+		if s.accessLogs != nil {
+			if logs, err := s.accessLogs.ListAll(ctx); err == nil && len(logs) > 0 {
+				dataBlock.AccessLogs = logs
+			}
 		}
 	}
 
@@ -568,7 +579,12 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				return err
 			}
 		}
-		// 9. Optional access_logs
+		// 9. Optional access_logs & analytics_events
+		if payload.Data.AnalyticsEvents != nil && s.analytics != nil {
+			if err := s.analytics.ReplaceAllInTx(txCtx, tx, payload.Data.AnalyticsEvents); err != nil {
+				return err
+			}
+		}
 		if payload.Data.AccessLogs != nil && s.accessLogs != nil {
 			if err := s.accessLogs.ReplaceAllInTx(txCtx, tx, payload.Data.AccessLogs); err != nil {
 				return err

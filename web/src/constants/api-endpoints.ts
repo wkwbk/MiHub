@@ -24,6 +24,7 @@ export const API_ENDPOINTS = {
   ANALYTICS_SUMMARY: '/api/analytics/summary',
   ANALYTICS_GEO: '/api/analytics/geo',
   ANALYTICS_RECENT: '/api/analytics/recent',
+  ANALYTICS_EVENTS: '/api/analytics/events',
 
   // 细粒度资源 CRUD
   SUBSCRIPTIONS: '/api/subscriptions',

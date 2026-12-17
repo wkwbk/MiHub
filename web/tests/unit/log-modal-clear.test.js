@@ -42,6 +42,8 @@ const mountLogModal = (props = {}) =>
   });
 
 describe('LogModal scoped clear', () => {
+  let activeEvents = [];
+
   beforeEach(() => {
     appQueryClient.clear();
     apiGet.mockReset();
@@ -49,27 +51,55 @@ describe('LogModal scoped clear', () => {
     confirmActionMock.mockReset();
     showToastMock.mockReset();
 
-    apiGet.mockResolvedValue({
-      data: [
-        {
-          id: 'log-a',
-          profileName: 'Share A',
-          timestamp: Date.now(),
-          status: 'success',
-          clientIp: '1.1.1.1',
-          userAgent: 'Clash',
+    activeEvents = [
+      {
+        id: 'log-a',
+        profileName: 'Share A',
+        tsMs: Date.now(),
+        outcome: 'allowed',
+        clientIp: '1.1.1.1',
+        clientName: 'Clash',
+        userAgent: 'Clash',
+      },
+      {
+        id: 'log-b',
+        profileName: 'Share B',
+        tsMs: Date.now() - 1000,
+        outcome: 'allowed',
+        clientIp: '2.2.2.2',
+        clientName: 'Clash',
+        userAgent: 'Clash',
+      },
+    ];
+
+    apiGet.mockImplementation(async (url) => {
+      const u = new URL(String(url), 'http://localhost');
+      const pname = u.searchParams.get('profileName') || '';
+      const shareId = u.searchParams.get('shareId') || '';
+      const shareMode = u.searchParams.get('shareMode') || '';
+      const filtered = activeEvents.filter((ev) => {
+        if (pname && ev.profileName !== pname) return false;
+        if (shareId && ev.shareId !== shareId) return false;
+        if (shareMode === 'main' && ev.shareId) return false;
+        if (shareMode === 'shares' && !ev.shareId) return false;
+        return true;
+      });
+      return {
+        data: {
+          items: filtered,
+          total: filtered.length,
+          page: 1,
+          pageSize: 20,
+          totalPages: 1,
         },
-        {
-          id: 'log-b',
-          profileName: 'Share B',
-          timestamp: Date.now() - 1000,
-          status: 'success',
-          clientIp: '2.2.2.2',
-          userAgent: 'Clash',
-        },
-      ],
+      };
     });
-    apiDel.mockResolvedValue({ success: true });
+    apiDel.mockImplementation(async (url) => {
+      const u = new URL(String(url), 'http://localhost');
+      const pname = u.searchParams.get('profileName') || '';
+      activeEvents = pname ? activeEvents.filter((ev) => ev.profileName !== pname) : [];
+      return { success: true };
+    });
     confirmActionMock.mockResolvedValue(true);
   });
 
@@ -91,7 +121,7 @@ describe('LogModal scoped clear', () => {
       message: '确定要清空「Share A」的订阅日志并重置其订阅计数吗？',
       variant: 'danger',
     });
-    expect(apiDel).toHaveBeenCalledWith('/api/logs?profileName=Share%20A');
+    expect(apiDel).toHaveBeenCalledWith('/api/analytics?profileName=Share+A');
     expect(wrapper.text()).toContain('该订阅暂无日志记录');
 
     // Switching to Share B should still show Share B's retained log
@@ -113,7 +143,7 @@ describe('LogModal scoped clear', () => {
       message: '确定要清空所有日志吗？这将同时重置订阅组的订阅计数。',
       variant: 'danger',
     });
-    expect(apiDel).toHaveBeenCalledWith('/api/logs');
+    expect(apiDel).toHaveBeenCalledWith('/api/analytics');
     expect(wrapper.text()).toContain('暂无日志记录');
   });
 
@@ -136,30 +166,30 @@ describe('LogModal scoped clear', () => {
   });
 
   it('filters access logs by shareId via logs-share-filter and renders share badges', async () => {
-    apiGet.mockResolvedValue({
-      data: [
-        {
-          id: 'l-main',
-          profileId: 'p1',
-          profileName: 'VIP',
-          timestamp: Date.now(),
-          status: 'success',
-          clientIp: '1.1.1.1',
-          userAgent: 'Clash',
-        },
-        {
-          id: 'l-sh1',
-          profileId: 'p1',
-          profileName: 'VIP',
-          shareId: 'shr_1',
-          shareRemark: 'Alice-Phone',
-          timestamp: Date.now() - 1000,
-          status: 'success',
-          clientIp: '2.2.2.2',
-          userAgent: 'Shadowrocket',
-        },
-      ],
-    });
+    activeEvents = [
+      {
+        id: 'l-main',
+        profileId: 'p1',
+        profileName: 'VIP',
+        tsMs: Date.now(),
+        outcome: 'allowed',
+        clientIp: '1.1.1.1',
+        clientName: 'Clash',
+        userAgent: 'Clash',
+      },
+      {
+        id: 'l-sh1',
+        profileId: 'p1',
+        profileName: 'VIP',
+        shareId: 'shr_1',
+        shareRemark: 'Alice-Phone',
+        tsMs: Date.now() - 1000,
+        outcome: 'allowed',
+        clientIp: '2.2.2.2',
+        clientName: 'Shadowrocket',
+        userAgent: 'Shadowrocket',
+      },
+    ];
 
     const wrapper = mountLogModal();
     await wrapper.setProps({ show: true });

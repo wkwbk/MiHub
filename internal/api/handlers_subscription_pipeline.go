@@ -136,76 +136,19 @@ func (rt *Router) recordSubscriptionAccessAsync(
 			if accessStatus == "error" {
 				outcome = "error"
 			}
+			succSources := sourceCount - failedSources
+			if succSources < 0 {
+				succSources = 0
+			}
 			rt.submitAnalyticsEvent(buildAnalyticsEventFromContext(
 				tsMs,
 				profileID, subName, shareID, shareRemark, logType, outcome, "",
 				http.StatusOK,
 				clientIP, clientUA, domain, targetFormat, refererHost, acceptLang,
-				geo, durationMs, nodeCount,
+				geo, durationMs, nodeCount, sourceCount, succSources, failedSources,
 			))
 		}
-
-		if writeAccessLog && rt.accessLogs != nil {
-			persistMode := strings.ToLower(trimmedStr(settingsCopy, "accessLogPersistenceMode"))
-			if persistMode == "" {
-				persistMode = "light"
-			}
-			fpKey := fmt.Sprintf("%s|%s|%s|%s", clientIP, profileID, targetFormat, accessStatus)
-			if allowAccessLogLight(rt.accessLogLimiter, persistMode, fpKey, accessStatus == "error") {
-				geoCountry := strings.TrimSpace(geo.CountryCode)
-				if geoCountry == "" {
-					geoCountry = strings.TrimSpace(geo.Country)
-				}
-				geoISP := strings.TrimSpace(geo.ISP)
-				if geoISP == "" {
-					geoISP = strings.TrimSpace(geo.Org)
-				}
-				geoASN := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(geo.ASN)), "AS")
-
-				succSources := sourceCount - failedSources
-				if succSources < 0 {
-					succSources = 0
-				}
-
-				entry := map[string]any{
-					"id":              randomUUID(),
-					"timestamp":       tsMs,
-					"status":          accessStatus,
-					"type":            logType,
-					"token":           anonymizeLogToken(routeToken),
-					"domain":          domain,
-					"persistenceMode": persistMode,
-					"profileId":       profileID,
-					"profileName":     subName,
-					"format":          targetFormat,
-					"nodeCount":       nodeCount,
-					"durationMs":      durationMs,
-					"userAgent":       clientUA,
-					"clientIp":        clientIP,
-					"details": map[string]any{
-						"sourceCount":  sourceCount,
-						"successCount": succSources,
-						"failCount":    failedSources,
-					},
-				}
-				if shareID != "" {
-					entry["shareId"] = shareID
-					if shareRemark != "" {
-						entry["shareRemark"] = shareRemark
-					}
-				}
-				if hasGeo {
-					entry["geoInfo"] = map[string]any{
-						"country": geoCountry,
-						"city":    displayCity,
-						"isp":     geoISP,
-						"asn":     geoASN,
-					}
-				}
-				maxRows, maxAge := repo.ResolveAccessLogRetention(settingsCopy)
-				_ = rt.accessLogs.AppendWithRetention(ctx, entry, maxRows, maxAge)
-			}
-		}
+		_ = routeToken
 
 		if !shouldNotify {
 			return
@@ -306,7 +249,7 @@ func (rt *Router) recordBlockedSubscriptionAccessAsync(
 	routeToken, subName, targetFormat, ua, reason string,
 	httpStatus int,
 ) {
-	if !toBoolFlag(settingsMain["enableAccessLog"]) || (rt.accessLogs == nil && rt.analytics == nil) || !parseBoolOrDefault(settingsMain, "recordBlockedSubAccess", true) {
+	if !toBoolFlag(settingsMain["enableAccessLog"]) || rt.analytics == nil || !parseBoolOrDefault(settingsMain, "recordBlockedSubAccess", true) {
 		return
 	}
 	if shouldSkipInternalAccessUA(ua) {
@@ -362,16 +305,11 @@ func (rt *Router) recordBlockedSubscriptionAccessAsync(
 		logType = "token"
 	}
 
-	settingsCopy := cloneMap(settingsMain)
 	tsMs := time.Now().UnixMilli()
 
 	rt.submitAsyncTask(func(ctx context.Context) {
-		persistMode := strings.ToLower(trimmedStr(settingsCopy, "accessLogPersistenceMode"))
-		if persistMode == "" {
-			persistMode = "light"
-		}
 		fpKey := fmt.Sprintf("blocked|%s|%s|%s|%s", clientIP, profileID, shareID, reason)
-		if rt.blockedLogLimiter != nil && !allowBlockedAccessLog(rt.blockedLogLimiter, persistMode, fpKey) {
+		if rt.blockedLogLimiter != nil && !allowBlockedAccessLog(rt.blockedLogLimiter, fpKey) {
 			return
 		}
 
@@ -379,76 +317,18 @@ func (rt *Router) recordBlockedSubscriptionAccessAsync(
 		defer cancel()
 
 		var geo geoip.Info
-		var hasGeo bool
 		if rt.probe != nil && clientIP != "N/A" {
-			geo, hasGeo = rt.probe.LookupCachedClientGeo(geoCtx, clientIP, cfCountry)
+			geo, _ = rt.probe.LookupCachedClientGeo(geoCtx, clientIP, cfCountry)
 		}
 		geo = mergeGeoForAnalytics(geo, cfGeo)
-		if !hasGeo && geo.HasData() {
-			hasGeo = true
-		}
-		displayCity := geoip.FormatCityDisplay(geo)
 
-		if rt.analytics != nil {
-			rt.submitAnalyticsEvent(buildAnalyticsEventFromContext(
-				tsMs,
-				profileID, profileName, shareID, shareRemark, logType, "blocked", reason,
-				httpStatus,
-				clientIP, clientUA, domain, targetFormat, refererHost, acceptLang,
-				geo, 0, 0,
-			))
-		}
-		if rt.accessLogs == nil {
-			return
-		}
-
-		entry := map[string]any{
-			"id":              randomUUID(),
-			"timestamp":       tsMs,
-			"status":          "blocked",
-			"rejectReason":    reason,
-			"httpStatus":      httpStatus,
-			"type":            logType,
-			"token":           anonymizeLogToken(routeToken),
-			"domain":          domain,
-			"persistenceMode": persistMode,
-			"profileId":       profileID,
-			"profileName":     profileName,
-			"format":          targetFormat,
-			"userAgent":       clientUA,
-			"clientIp":        clientIP,
-		}
-		if shareID != "" {
-			entry["shareId"] = shareID
-			if shareRemark != "" {
-				entry["shareRemark"] = shareRemark
-			}
-		}
-		if refererHost != "" {
-			entry["refererHost"] = refererHost
-		}
-		if acceptLang != "" {
-			entry["language"] = acceptLang
-		}
-		if hasGeo {
-			geoCountry := strings.TrimSpace(geo.CountryCode)
-			if geoCountry == "" {
-				geoCountry = strings.TrimSpace(geo.Country)
-			}
-			geoISP := strings.TrimSpace(geo.ISP)
-			if geoISP == "" {
-				geoISP = strings.TrimSpace(geo.Org)
-			}
-			geoASN := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(geo.ASN)), "AS")
-			entry["geoInfo"] = map[string]any{
-				"country": geoCountry,
-				"city":    displayCity,
-				"isp":     geoISP,
-				"asn":     geoASN,
-			}
-		}
-		maxRows, maxAge := repo.ResolveAccessLogRetention(settingsCopy)
-		_ = rt.accessLogs.AppendWithRetention(ctx, entry, maxRows, maxAge)
+		rt.submitAnalyticsEvent(buildAnalyticsEventFromContext(
+			tsMs,
+			profileID, profileName, shareID, shareRemark, logType, "blocked", reason,
+			httpStatus,
+			clientIP, clientUA, domain, targetFormat, refererHost, acceptLang,
+			geo, 0, 0, 0, 0, 0,
+		))
 	})
 }
 
@@ -515,7 +395,7 @@ func (rt *Router) recordPortalAccessAsync(
 			profileID, profileName, shareID, shareRemark, "portal", "allowed", "",
 			http.StatusOK,
 			clientIP, clientUA, domain, "portal", refererHost, acceptLang,
-			geo, durationMs, nodeCount,
+			geo, durationMs, nodeCount, 0, 0, 0,
 		))
 	})
 }

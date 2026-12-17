@@ -99,11 +99,6 @@ vi.mock('@/components/log-center/WorkerLogsPanel.vue', () => ({
   __isTeleport: false,
   default: { name: 'WorkerLogsPanel', template: '<div data-testid="stub-worker-logs" />' },
 }));
-vi.mock('@/components/log-center/AccessLogsPanel.vue', () => ({
-  __esModule: true,
-  __isTeleport: false,
-  default: { name: 'AccessLogsPanel', template: '<div data-testid="stub-access-logs" />' },
-}));
 vi.mock('@/components/log-center/AuditLogsPanel.vue', () => ({
   __esModule: true,
   __isTeleport: false,
