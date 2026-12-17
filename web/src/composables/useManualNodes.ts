@@ -39,6 +39,11 @@ import { t } from '@/i18n/index.js';
 
 export type PingMode = 'tcping' | 'agent';
 export type AgentProbeMode = 'latency' | 'geo' | 'speed';
+export type NodeProbePreset = 'inspect' | 'tcping' | 'standard' | 'speed';
+
+function isNodeProbePreset(val: string | null | undefined): val is NodeProbePreset {
+  return val === 'inspect' || val === 'tcping' || val === 'standard' || val === 'speed';
+}
 
 export interface AgentProbeSettings {
   testUrl: string;
@@ -147,6 +152,7 @@ export function useManualNodes() {
   const PING_MODE_PREF_KEY = 'mihub_manual_nodes_ping_mode';
   const AGENT_PROBE_MODE_PREF_KEY = 'mihub_manual_nodes_agent_probe_mode';
   const AGENT_PROBE_SETTINGS_PREF_KEY = 'mihub_manual_nodes_agent_probe_settings';
+  const PROBE_PRESET_PREF_KEY = 'mihub_manual_nodes_probe_preset';
 
   const nodeInspectMap = computed<NodeInspectMap>(() => {
     const map: NodeInspectMap = {};
@@ -166,12 +172,23 @@ export function useManualNodes() {
       pingAllController?.abort();
     });
   }
+  const rawPresetPref = readRawPreference(PROBE_PRESET_PREF_KEY);
   const rawPingPref = readRawPreference(PING_MODE_PREF_KEY);
   const pingMode = ref<PingMode>(rawPingPref === 'agent' ? 'agent' : 'tcping');
   const rawAgentPref = readRawPreference(AGENT_PROBE_MODE_PREF_KEY);
   const agentProbeMode = ref<AgentProbeMode>(
     rawAgentPref === 'latency' || rawAgentPref === 'speed' ? rawAgentPref : 'geo',
   );
+  const probePreset = ref<NodeProbePreset>(
+    isNodeProbePreset(rawPresetPref)
+      ? rawPresetPref
+      : pingMode.value === 'agent'
+        ? agentProbeMode.value === 'speed'
+          ? 'speed'
+          : 'standard'
+        : 'tcping',
+  );
+  const refreshEntryDns = ref(false);
   const agentProbeSettings = ref<AgentProbeSettings>(
     readPreference<AgentProbeSettings>(
       AGENT_PROBE_SETTINGS_PREF_KEY,
@@ -421,6 +438,34 @@ export function useManualNodes() {
     );
   }
 
+  function setProbePreset(preset: NodeProbePreset): void {
+    const next: NodeProbePreset = isNodeProbePreset(preset) ? preset : 'tcping';
+    if (
+      (next === 'standard' || next === 'speed') &&
+      availableProbeCores.value !== null &&
+      availableProbeCores.value.length === 0
+    ) {
+      showToast(t('manualNodes.pingAgentCoreMissing'), 'warning');
+      return;
+    }
+    probePreset.value = next;
+    writeRawPreference(PROBE_PRESET_PREF_KEY, next);
+    if (next === 'standard') {
+      pingMode.value = 'agent';
+      writeRawPreference(PING_MODE_PREF_KEY, 'agent');
+      agentProbeMode.value = 'geo';
+      writeRawPreference(AGENT_PROBE_MODE_PREF_KEY, 'geo');
+    } else if (next === 'speed') {
+      pingMode.value = 'agent';
+      writeRawPreference(PING_MODE_PREF_KEY, 'agent');
+      agentProbeMode.value = 'speed';
+      writeRawPreference(AGENT_PROBE_MODE_PREF_KEY, 'speed');
+    } else if (next === 'tcping') {
+      pingMode.value = 'tcping';
+      writeRawPreference(PING_MODE_PREF_KEY, 'tcping');
+    }
+  }
+
   function setPingMode(mode: string): void {
     const next: PingMode = mode === 'agent' ? 'agent' : 'tcping';
     if (next === 'agent' && availableProbeCores.value !== null && availableProbeCores.value.length === 0) {
@@ -429,12 +474,24 @@ export function useManualNodes() {
     }
     pingMode.value = next;
     writeRawPreference(PING_MODE_PREF_KEY, next);
+    probePreset.value = next === 'agent' ? (agentProbeMode.value === 'speed' ? 'speed' : 'standard') : 'tcping';
+    writeRawPreference(PROBE_PRESET_PREF_KEY, probePreset.value);
   }
 
   async function refreshProbeCores(force = true): Promise<string[] | null> {
     const detected = await agentStore.refreshProbeCores(force);
-    if (Array.isArray(detected) && detected.length === 0 && pingMode.value === 'agent') {
-      setPingMode('tcping');
+    if (Array.isArray(detected) && detected.length === 0) {
+      if (pingMode.value === 'agent' || probePreset.value === 'standard' || probePreset.value === 'speed') {
+        setPingMode('tcping');
+      }
+    } else if (Array.isArray(detected) && detected.length > 0) {
+      const hasSavedPreset = isNodeProbePreset(readRawPreference(PROBE_PRESET_PREF_KEY));
+      const hasSavedPing = readRawPreference(PING_MODE_PREF_KEY) !== null;
+      if (!hasSavedPreset && !hasSavedPing) {
+        probePreset.value = 'standard';
+        pingMode.value = 'agent';
+        agentProbeMode.value = 'geo';
+      }
     }
     return detected;
   }
@@ -447,6 +504,10 @@ export function useManualNodes() {
     const next: AgentProbeMode = mode === 'latency' ? 'latency' : mode === 'speed' ? 'speed' : 'geo';
     agentProbeMode.value = next;
     writeRawPreference(AGENT_PROBE_MODE_PREF_KEY, next);
+    if (pingMode.value === 'agent') {
+      probePreset.value = next === 'speed' ? 'speed' : 'standard';
+      writeRawPreference(PROBE_PRESET_PREF_KEY, probePreset.value);
+    }
   }
 
   function updateAgentProbeSettings(patch: Partial<AgentProbeSettings>): void {
@@ -590,6 +651,7 @@ export function useManualNodes() {
     targets: Array<{ id: string; name: string; url: string }>,
     mode: AgentProbeMode,
     signal?: AbortSignal,
+    refreshEntry = false,
   ): Promise<Record<string, NodeProbeRuntime>> {
     const res = await request<{
       success: boolean;
@@ -606,6 +668,7 @@ export function useManualNodes() {
         targets,
         mode,
         testUrl: agentProbeSettings.value.testUrl,
+        ...(refreshEntry ? { refreshEntry: true } : {}),
         ...(mode === 'speed'
           ? {
               downloadUrl: agentProbeSettings.value.downloadUrl,
@@ -694,10 +757,37 @@ export function useManualNodes() {
     }
   }
 
-  async function pingNodeId(nodeId: string): Promise<void> {
+  async function inspectNodeId(nodeId: string): Promise<void> {
+    if (pingingNodes.value.has(nodeId)) return;
+    const node = manualNodes.value.find((n) => n.id === nodeId);
+    if (!node || !node.url) return;
+    pingingNodes.value.add(nodeId);
+    try {
+      await inspectNodes([node], { force: true });
+    } finally {
+      pingingNodes.value.delete(nodeId);
+    }
+  }
+
+  async function pingNodeId(
+    nodeId: string,
+    options?: { preset?: NodeProbePreset; refreshEntry?: boolean },
+  ): Promise<void> {
     if (pingingNodes.value.has(nodeId)) return;
     const node = manualNodes.value.find((n) => n.id === nodeId);
     if (!node) return;
+
+    const effectivePreset: NodeProbePreset = options?.preset ?? probePreset.value;
+    if (effectivePreset === 'inspect') {
+      await inspectNodeId(nodeId);
+      return;
+    }
+
+    const useAgent = effectivePreset === 'standard' || effectivePreset === 'speed';
+    const effectivePingMode: PingMode = useAgent ? 'agent' : 'tcping';
+    const effectiveAgentMode: AgentProbeMode =
+      effectivePreset === 'speed' ? 'speed' : options?.preset ? 'geo' : agentProbeMode.value;
+    const refreshEntry = Boolean(options?.refreshEntry ?? refreshEntryDns.value);
 
     const { host, port } = extractHostAndPort(node.url);
     if (!host || !port) {
@@ -705,61 +795,99 @@ export function useManualNodes() {
         [nodeId]: {
           status: 'error',
           latency: -1,
-          mode: pingMode.value,
+          mode: effectivePingMode,
           message: t('manualNodes.parseAddressFailed'),
         },
       });
       return;
     }
 
-    if (pingMode.value !== 'agent' && typeof isUdpOnlyProtocol === 'function' && isUdpOnlyProtocol(node.url)) {
+    if (!useAgent && typeof isUdpOnlyProtocol === 'function' && isUdpOnlyProtocol(node.url)) {
       setTransientPings({
         [nodeId]: {
           status: 'unsupported',
           latency: -1,
-          mode: pingMode.value,
+          mode: 'tcping',
           message: t('manualNodes.udpPingUnsupported'),
         },
       });
       return;
     }
 
-    if (pingMode.value === 'agent' && availableProbeCores.value !== null && availableProbeCores.value.length === 0) {
+    if (useAgent && availableProbeCores.value !== null && availableProbeCores.value.length === 0) {
       showToast(t('manualNodes.pingAgentCoreMissing'), 'warning');
       return;
     }
 
     pingingNodes.value.add(nodeId);
-    setTransientPings({ [nodeId]: { status: 'loading', latency: 0, mode: pingMode.value } });
+    setTransientPings({ [nodeId]: { status: 'loading', latency: 0, mode: effectivePingMode } });
 
     try {
-      if (pingMode.value === 'agent') {
-        await probeNodesViaAgent([{ id: node.id, name: node.name || '', url: node.url }], agentProbeMode.value);
+      if (useAgent) {
+        await probeNodesViaAgent(
+          [{ id: node.id, name: node.name || '', url: node.url }],
+          effectiveAgentMode,
+          undefined,
+          refreshEntry,
+        );
         clearTransientPings([nodeId]);
       } else {
         const inspectHost = nodeInspectMap.value[nodeId]?.ip || host;
-        const { results, testedAt } = await tcpingNodes([{ id: nodeId, host: inspectHost, port }], 3000, true);
+        const { results, networks, testedAt } = await tcpingNodes(
+          [{ id: nodeId, host: inspectHost, port }],
+          3000,
+          true,
+          { includeEntry: true, refreshEntry },
+        );
         clearTransientPings([nodeId]);
+        const network = networks?.[nodeId];
         dataStore.patchNodesRuntime({
-          [nodeId]: { probe: normalizeTcpingToRuntime(results[nodeId], testedAt) },
+          [nodeId]: {
+            probe: normalizeTcpingToRuntime(results[nodeId], testedAt),
+            ...(network ? { network } : {}),
+          },
         });
       }
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : undefined;
-      if (pingMode.value === 'agent' && errMsg) {
+      if (useAgent && errMsg) {
         showToast(errMsg, 'warning');
       }
       setTransientPings({
-        [nodeId]: { status: 'error', latency: -1, mode: pingMode.value, ...(errMsg ? { message: errMsg } : {}) },
+        [nodeId]: { status: 'error', latency: -1, mode: effectivePingMode, ...(errMsg ? { message: errMsg } : {}) },
       });
     } finally {
       pingingNodes.value.delete(nodeId);
     }
   }
 
-  async function pingAllNodes(targetIds: string[] | null = null): Promise<void> {
+  async function pingAllNodes(
+    targetIds: string[] | null = null,
+    options?: { preset?: NodeProbePreset; refreshEntry?: boolean },
+  ): Promise<void> {
     if (isPingingAll.value) return;
-    if (pingMode.value === 'agent' && availableProbeCores.value !== null && availableProbeCores.value.length === 0) {
+    const effectivePreset: NodeProbePreset = options?.preset ?? probePreset.value;
+    const refreshEntry = Boolean(options?.refreshEntry ?? refreshEntryDns.value);
+
+    if (effectivePreset === 'inspect') {
+      const targetNodes = Array.isArray(targetIds)
+        ? manualNodes.value.filter((n) => targetIds.includes(n.id) && Boolean(n.url))
+        : enabledManualNodes.value.filter((n) => Boolean(n.url));
+      if (targetNodes.length === 0) return;
+      isPingingAll.value = true;
+      try {
+        await inspectNodes(targetNodes, { force: true });
+      } finally {
+        isPingingAll.value = false;
+      }
+      return;
+    }
+
+    const useAgent = effectivePreset === 'standard' || effectivePreset === 'speed';
+    const effectiveAgentMode: AgentProbeMode =
+      effectivePreset === 'speed' ? 'speed' : options?.preset ? 'geo' : agentProbeMode.value;
+
+    if (useAgent && availableProbeCores.value !== null && availableProbeCores.value.length === 0) {
       showToast(t('manualNodes.pingAgentCoreMissing'), 'warning');
       return;
     }
@@ -775,7 +903,7 @@ export function useManualNodes() {
     showToast(t('manualNodes.pingStarted', { count: nodesToTest.length }), 'info');
 
     try {
-      if (pingMode.value === 'agent') {
+      if (useAgent) {
         const agentTargets: Array<{ id: string; name: string; url: string }> = [];
         const initialUpdates: Record<string, PingResult> = {};
         for (const nodeId of nodesToTest) {
@@ -788,7 +916,7 @@ export function useManualNodes() {
         setTransientPings(initialUpdates);
 
         const chunkSize =
-          agentProbeMode.value === 'speed'
+          effectiveAgentMode === 'speed'
             ? Math.min(10, Math.max(agentProbeSettings.value.speedConcurrency * 2, 2))
             : 20;
         let okCount = 0;
@@ -798,7 +926,12 @@ export function useManualNodes() {
           if (controller.signal.aborted) return;
           const chunk = agentTargets.slice(i, i + chunkSize);
           try {
-            const chunkMap = await probeNodesViaAgent(chunk, agentProbeMode.value, controller.signal);
+            const chunkMap = await probeNodesViaAgent(
+              chunk,
+              effectiveAgentMode,
+              controller.signal,
+              refreshEntry,
+            );
             if (controller.signal.aborted) return;
             clearTransientPings(chunk.map((item) => item.id));
             for (const item of chunk) {
@@ -862,12 +995,20 @@ export function useManualNodes() {
         if (controller.signal.aborted) return;
         const chunk = batchTargets.slice(i, i + CHUNK_SIZE);
         try {
-          const { results, testedAt } = await tcpingNodes(chunk, 3000, true, { signal: controller.signal });
+          const { results, networks, testedAt } = await tcpingNodes(chunk, 3000, true, {
+            signal: controller.signal,
+            includeEntry: true,
+            refreshEntry,
+          });
           if (controller.signal.aborted) return;
           clearTransientPings(chunk.map((item) => item.id));
-          const runtimePatches: Record<string, { probe: NodeProbeRuntime }> = {};
+          const runtimePatches: Record<string, { probe: NodeProbeRuntime; network?: NodeNetworkRuntime }> = {};
           for (const item of chunk) {
-            runtimePatches[item.id] = { probe: normalizeTcpingToRuntime(results[item.id], testedAt) };
+            const network = networks?.[item.id];
+            runtimePatches[item.id] = {
+              probe: normalizeTcpingToRuntime(results[item.id], testedAt),
+              ...(network ? { network } : {}),
+            };
             pingingNodes.value.delete(item.id);
           }
           dataStore.patchNodesRuntime(runtimePatches);
@@ -932,6 +1073,9 @@ export function useManualNodes() {
     manualNodesPerPage,
     nodeInspectMap,
     isInspectingNodes,
+    probePreset,
+    setProbePreset,
+    refreshEntryDns,
     pingMode,
     setPingMode,
     agentProbeMode,
@@ -943,6 +1087,7 @@ export function useManualNodes() {
     ensureProbeCoresLoaded,
     refreshProbeCores,
     inspectNodes,
+    inspectNodeId,
     pingResults,
     pingingNodes,
     isPingingAll,

@@ -79,6 +79,7 @@ type Router struct {
 	backup            *backup.Service
 	cron              *cron.Scheduler
 	master            *agent.MasterServer
+	agentProbeTestHandler http.Handler
 	system            SystemControl
 	webui             http.Handler
 	staticFS          fs.FS

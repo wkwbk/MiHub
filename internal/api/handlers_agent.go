@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -112,8 +114,98 @@ func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request
 }
 
 func (rt *Router) handleAgentProbeControlPlane(w http.ResponseWriter, r *http.Request, cloned *http.Request) {
+	var reqBytes []byte
+	if r.Body != nil {
+		var readErr error
+		reqBytes, readErr = io.ReadAll(io.LimitReader(r.Body, maxNormalBodyBytes+1))
+		if readErr == nil {
+			if int64(len(reqBytes)) <= maxNormalBodyBytes {
+				cloned.Body = io.NopCloser(bytes.NewReader(reqBytes))
+				cloned.ContentLength = int64(len(reqBytes))
+			} else {
+				cloned.Body = io.NopCloser(io.MultiReader(bytes.NewReader(reqBytes), r.Body))
+			}
+		}
+	}
+
+	var probeReq struct {
+		Targets []struct {
+			ID  string `json:"id"`
+			URL string `json:"url"`
+		} `json:"targets"`
+		Mode         string `json:"mode"`
+		RefreshEntry bool   `json:"refreshEntry"`
+	}
+	if len(reqBytes) > 0 && int64(len(reqBytes)) <= maxNormalBodyBytes {
+		_ = json.Unmarshal(reqBytes, &probeReq)
+	}
+
+	var existingNodes map[string]map[string]any
+	if rt.data != nil && len(probeReq.Targets) > 0 {
+		reqIDs := make([]string, 0, len(probeReq.Targets))
+		seenReqIDs := make(map[string]struct{}, len(probeReq.Targets))
+		for _, target := range probeReq.Targets {
+			id := strings.TrimSpace(target.ID)
+			if id == "" {
+				continue
+			}
+			if _, ok := seenReqIDs[id]; ok {
+				continue
+			}
+			seenReqIDs[id] = struct{}{}
+			reqIDs = append(reqIDs, id)
+		}
+		if len(reqIDs) > 0 {
+			existingNodes, _ = rt.data.GetNodesByIDs(r.Context(), reqIDs)
+		}
+	}
+
+	entryInputs := make([]inspectNodeInput, 0, len(probeReq.Targets))
+	seenEntryIDs := make(map[string]struct{}, len(probeReq.Targets))
+	for _, target := range probeReq.Targets {
+		id := strings.TrimSpace(target.ID)
+		if id == "" {
+			continue
+		}
+		if _, ok := seenEntryIDs[id]; ok {
+			continue
+		}
+		nodeMap := existingNodes[id]
+		if nodeMap == nil {
+			continue
+		}
+		prevNet, _ := nodeMap["network"].(map[string]any)
+		if !probeReq.RefreshEntry && mapStr(prevNet, "ip") != "" {
+			continue
+		}
+		rawURL := trimmedStr(nodeMap, "url")
+		if rawURL == "" {
+			rawURL = strings.TrimSpace(target.URL)
+		}
+		if rawURL == "" {
+			continue
+		}
+		seenEntryIDs[id] = struct{}{}
+		entryInputs = append(entryInputs, inspectNodeInput{ID: id, URL: rawURL})
+	}
+
+	var entryResults map[string]map[string]any
+	var entryWG sync.WaitGroup
+	if len(entryInputs) > 0 && rt.probe != nil {
+		entryWG.Add(1)
+		go func() {
+			defer entryWG.Done()
+			entryResults = rt.probe.InspectNodes(r.Context(), entryInputs, probeReq.RefreshEntry)
+		}()
+	}
+
 	capW := newCaptureResponseWriter()
-	rt.master.ServeInProcessPanel(capW, cloned)
+	if rt.agentProbeTestHandler != nil {
+		rt.agentProbeTestHandler.ServeHTTP(capW, cloned)
+	} else {
+		rt.master.ServeInProcessPanel(capW, cloned)
+	}
+	entryWG.Wait()
 
 	for k, vals := range capW.header {
 		for _, v := range vals {
@@ -126,48 +218,23 @@ func (rt *Router) handleAgentProbeControlPlane(w http.ResponseWriter, r *http.Re
 		var payload map[string]any
 		if json.Unmarshal(raw, &payload) == nil && payload != nil {
 			if rawResults, ok := payload["results"].([]any); ok && len(rawResults) > 0 {
-				ids := make([]string, 0, len(rawResults))
+				missingIDs := make([]string, 0, len(rawResults))
 				for _, item := range rawResults {
 					if m, ok := item.(map[string]any); ok {
-						if id := trimmedStr(m, "id"); id != "" {
-							ids = append(ids, id)
+						if id := trimmedStr(m, "id"); id != "" && existingNodes[id] == nil {
+							missingIDs = append(missingIDs, id)
 						}
 					}
 				}
-
-				existingNodes, _ := rt.data.GetNodesByIDs(r.Context(), ids)
-				missingInputs := make([]inspectNodeInput, 0)
-				for _, item := range rawResults {
-					m, ok := item.(map[string]any)
-					if !ok {
-						continue
-					}
-					id := trimmedStr(m, "id")
-					nodeMap := existingNodes[id]
-					if nodeMap == nil {
-						continue
-					}
-					itemOK, _ := m["ok"].(bool)
-					probeMode := trimmedStr(m, "probeMode")
-					exitIP := trimmedStr(m, "exitIp")
-					if !itemOK || probeMode != "core" || exitIP == "" {
-						continue
-					}
-					prevNet, _ := nodeMap["network"].(map[string]any)
-					if mapStr(prevNet, "ip") == "" {
-						rawURL := trimmedStr(nodeMap, "url")
-						if rawURL == "" {
-							rawURL = trimmedStr(m, "url")
-						}
-						if rawURL != "" {
-							missingInputs = append(missingInputs, inspectNodeInput{ID: id, URL: rawURL})
+				if len(missingIDs) > 0 {
+					extraNodes, _ := rt.data.GetNodesByIDs(r.Context(), missingIDs)
+					if existingNodes == nil {
+						existingNodes = extraNodes
+					} else {
+						for k, v := range extraNodes {
+							existingNodes[k] = v
 						}
 					}
-				}
-
-				var entryResults map[string]map[string]any
-				if len(missingInputs) > 0 && rt.probe != nil {
-					entryResults = rt.probe.InspectNodes(r.Context(), missingInputs, false)
 				}
 
 				now := nowISO()
@@ -233,21 +300,38 @@ func (rt *Router) handleAgentProbeControlPlane(w http.ResponseWriter, r *http.Re
 					}
 					applyProbeUptimeCounters(existingNodes[id], probeMap, itemOK)
 
-					var storageNet map[string]any
+					prevNet, _ := existingNodes[id]["network"].(map[string]any)
+					freshEntry := entryResults[id]
 					exitIP := trimmedStr(m, "exitIp")
-					if itemOK && probeMode == "core" && exitIP != "" {
-						baseNet, _ := existingNodes[id]["network"].(map[string]any)
-						if mapStr(baseNet, "ip") == "" && entryResults[id] != nil {
-							baseNet = entryResults[id]
+					hasFreshExit := itemOK && probeMode == "core" && exitIP != ""
+
+					var mergedNet map[string]any
+					if freshEntry != nil && (probeReq.RefreshEntry || mapStr(prevNet, "ip") == "") {
+						if hasFreshExit {
+							mergedNet = mergeExitProbeIntoNetwork(
+								freshEntry,
+								exitIP,
+								trimmedStr(m, "country"),
+								trimmedStr(m, "asn"),
+								trimmedStr(m, "org"),
+								now,
+							)
+						} else {
+							mergedNet = mergeEntryNetworkWithExisting(freshEntry, prevNet, now)
 						}
-						mergedNet := mergeExitProbeIntoNetwork(
-							baseNet,
+					} else if hasFreshExit {
+						mergedNet = mergeExitProbeIntoNetwork(
+							prevNet,
 							exitIP,
 							trimmedStr(m, "country"),
 							trimmedStr(m, "asn"),
 							trimmedStr(m, "org"),
 							now,
 						)
+					}
+
+					var storageNet map[string]any
+					if mergedNet != nil {
 						storageNet = cloneNetworkForStorage(mergedNet)
 						if storageNet != nil {
 							persistedNetworks[id] = storageNet

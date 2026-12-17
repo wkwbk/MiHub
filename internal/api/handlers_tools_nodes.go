@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -973,10 +974,76 @@ func (rt *Router) handleNodesTcping(w http.ResponseWriter, r *http.Request) {
 		tasks = append(tasks, tcpingTarget{ID: id, Host: strings.Trim(host, "[]"), Port: port})
 	}
 
-	results := rt.probe.Tcping(r.Context(), tasks, timeoutMs)
+	includeEntry := toBoolFlag(body["includeEntry"])
+	refreshEntry := toBoolFlag(body["refreshEntry"])
+
+	var existingNodes map[string]map[string]any
+	var entryInputs []inspectNodeInput
+	if (includeEntry || refreshEntry) && rt.probe != nil && rt.data != nil && len(tasks) > 0 {
+		taskIDs := make([]string, 0, len(tasks))
+		seenIDs := make(map[string]struct{}, len(tasks))
+		for _, task := range tasks {
+			if task.ID == "" {
+				continue
+			}
+			if _, ok := seenIDs[task.ID]; ok {
+				continue
+			}
+			seenIDs[task.ID] = struct{}{}
+			taskIDs = append(taskIDs, task.ID)
+		}
+		if len(taskIDs) > 0 {
+			existingNodes, _ = rt.data.GetNodesByIDs(r.Context(), taskIDs)
+			for _, id := range taskIDs {
+				nodeMap := existingNodes[id]
+				if nodeMap == nil {
+					continue
+				}
+				prevNet, _ := nodeMap["network"].(map[string]any)
+				if !refreshEntry && mapStr(prevNet, "ip") != "" {
+					continue
+				}
+				rawURL := trimmedStr(nodeMap, "url")
+				if rawURL == "" {
+					continue
+				}
+				entryInputs = append(entryInputs, inspectNodeInput{ID: id, URL: rawURL})
+			}
+		}
+	}
+
+	var results map[string]map[string]any
+	var entryResults map[string]map[string]any
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		results = rt.probe.Tcping(r.Context(), tasks, timeoutMs)
+	}()
+	if len(entryInputs) > 0 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			entryResults = rt.probe.InspectNodes(r.Context(), entryInputs, refreshEntry)
+		}()
+	}
+	wg.Wait()
+
 	testedAt := nowISO()
 	for _, res := range results {
 		res["testedAt"] = testedAt
+	}
+
+	persistedNetworks := make(map[string]any)
+	for id, freshEntry := range entryResults {
+		var prevNet map[string]any
+		if nodeMap := existingNodes[id]; nodeMap != nil {
+			prevNet, _ = nodeMap["network"].(map[string]any)
+		}
+		merged := mergeEntryNetworkWithExisting(freshEntry, prevNet, testedAt)
+		if storageNet := cloneNetworkForStorage(merged); storageNet != nil {
+			persistedNetworks[id] = storageNet
+		}
 	}
 
 	shouldPersist := true
@@ -996,9 +1063,11 @@ func (rt *Router) handleNodesTcping(w http.ResponseWriter, r *http.Request) {
 			if msg := strVal(res, "message"); msg != "" {
 				probeMap["message"] = msg
 			}
+			storageNet, _ := persistedNetworks[id].(map[string]any)
 			patches = append(patches, repo.NodeRuntimePatch{
-				ID:    id,
-				Probe: probeMap,
+				ID:      id,
+				Probe:   probeMap,
+				Network: storageNet,
 			})
 		}
 		if rt.data.BatchUpdateNodeRuntime(r.Context(), patches) == nil {
@@ -1006,13 +1075,17 @@ func (rt *Router) handleNodesTcping(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	respBody := map[string]any{
 		"success":        true,
 		"results":        results,
 		"count":          len(results),
 		"testedAt":       testedAt,
 		"persistedCount": persistedCount,
-	})
+	}
+	if len(persistedNetworks) > 0 {
+		respBody["networks"] = persistedNetworks
+	}
+	writeJSON(w, http.StatusOK, respBody)
 }
 
 // Handle POST /api/nodes/inspect: max 200 nodes, DoH DNS (6h cache) + ip-api batch (24h cache) + CDN/Relay/Direct classification + SQLite persistence.

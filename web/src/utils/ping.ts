@@ -1,5 +1,6 @@
 import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
+import type { NodeNetworkRuntime } from '@/core/types.js';
 
 /**
  * 将测速 Mbps 数值格式化为 MB/s 字符串（1 MB/s = 8 Mbps）
@@ -30,6 +31,7 @@ export interface TcpingEntry {
 
 export interface TcpingResult {
   results: Record<string, TcpingEntry>;
+  networks?: Record<string, NodeNetworkRuntime>;
   testedAt?: string;
 }
 
@@ -40,23 +42,30 @@ export async function tcpingNodes(
   targets: TcpingTarget[],
   timeoutMs = 3000,
   persist = true,
-  options?: { signal?: AbortSignal },
+  options?: { signal?: AbortSignal; includeEntry?: boolean; refreshEntry?: boolean },
 ): Promise<TcpingResult> {
   if (!Array.isArray(targets) || targets.length === 0) {
     return { results: {} };
   }
 
-  const data = await api.post<{ results?: Record<string, TcpingEntry>; testedAt?: string }>(
+  const data = await api.post<{
+    results?: Record<string, TcpingEntry>;
+    networks?: Record<string, NodeNetworkRuntime>;
+    testedAt?: string;
+  }>(
     API_ENDPOINTS.NODES_TCPING,
     {
       targets,
       timeoutMs,
       persist,
+      ...(options?.includeEntry ? { includeEntry: true } : {}),
+      ...(options?.refreshEntry ? { refreshEntry: true } : {}),
     },
     options?.signal ? { signal: options.signal } : {},
   );
   return {
     results: data?.results || {},
+    ...(data?.networks ? { networks: data.networks } : {}),
     ...(typeof data?.testedAt === 'string' ? { testedAt: data.testedAt } : {}),
   };
 }

@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { ArrowRight, Check, Copy, CornerDownRight, Info, Pencil, Trash2, Zap } from '@lucide/vue';
+import { ArrowRight, Check, Copy, CornerDownRight, Gauge, Globe, Info, Pencil, Trash2, Zap } from '@lucide/vue';
 import { extractHostAndPort } from '@/lib/utils.js';
 import { getItemTags } from '@/utils/tags.js';
 import {
@@ -31,6 +31,7 @@ const props = withDefaults(
     isSelected?: boolean;
     pingResult?: PingResult;
     isPinging?: boolean;
+    hasProbeCores?: boolean;
     inspectInfo?: NodeInspectInfo | null;
   }>(),
   {
@@ -38,6 +39,7 @@ const props = withDefaults(
     isSelected: false,
     pingResult: undefined,
     isPinging: false,
+    hasProbeCores: false,
     inspectInfo: null,
   },
 );
@@ -46,6 +48,8 @@ const emit = defineEmits<{
   delete: [];
   edit: [];
   detail: [];
+  inspect: [];
+  'speed-test': [];
   'toggle-select': [];
   'filter-tag': [tag: string];
   'filter-protocol': [protocol: string];
@@ -60,11 +64,28 @@ function handleCardContextMenu(event: MouseEvent): void {
   if (props.isSelectionMode) return;
   const baseItems: Parameters<typeof openContextMenu>[1] = [
     {
-      label: t('actions.ping'),
+      label: t('actions.checkNode'),
       icon: Zap,
       disabled: props.isPinging,
       action: () => emit('ping'),
     },
+    ...(props.hasProbeCores
+      ? [
+          {
+            label: t('actions.speedTest'),
+            icon: Gauge,
+            disabled: props.isPinging,
+            action: () => emit('speed-test'),
+          },
+        ]
+      : []),
+    {
+      label: t('actions.refreshEntryIp'),
+      icon: Globe,
+      disabled: props.isPinging || !props.node?.url,
+      action: () => emit('inspect'),
+    },
+    { type: 'separator' },
     {
       label: t('actions.viewDetail'),
       icon: Info,

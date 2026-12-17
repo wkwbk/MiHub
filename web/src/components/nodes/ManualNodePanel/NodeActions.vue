@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, inject } from 'vue';
-import { Globe, Loader2, Plus, Search, X, Zap } from '@lucide/vue';
+import { Loader2, Plus, Search, X, Zap } from '@lucide/vue';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
@@ -15,9 +15,17 @@ import { useI18n } from '@/i18n/index.js';
 const { t } = useI18n();
 const ctx = inject(MANUAL_NODE_PANEL_CTX)!;
 
-const pingModeLabel = computed(() => {
-  if (ctx.pingMode === 'agent') return t('manualNodes.pingModeAgent');
-  return t('manualNodes.pingModeTcping');
+const activePresetLabel = computed(() => {
+  switch (ctx.probePreset) {
+    case 'inspect':
+      return t('manualNodes.probePresetInspectShort');
+    case 'standard':
+      return t('manualNodes.probePresetStandardShort');
+    case 'speed':
+      return t('manualNodes.probePresetSpeedShort');
+    default:
+      return t('manualNodes.probePresetTcpingShort');
+  }
 });
 
 const hasAttrOptions = computed(() => {
@@ -83,41 +91,27 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
         class="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-nowrap lg:shrink-0"
         data-testid="manual-node-toolbar-actions"
       >
-        <button
-          :disabled="ctx.isInspectingNodes || ctx.manualNodesCount === 0"
-          class="inline-flex h-8 w-8 sm:w-auto sm:px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent shadow-none"
-          data-testid="inspect-all-nodes-btn"
-          type="button"
-          @click="ctx.inspectAll()"
-        >
-          <Loader2
-            v-if="ctx.isInspectingNodes"
-            aria-hidden="true"
-            class="h-3.5 w-3.5 shrink-0 animate-spin text-sky-500"
-          />
-          <Globe v-else aria-hidden="true" class="h-3.5 w-3.5 shrink-0 text-sky-500" stroke-width="1.75" />
-          <span class="hidden sm:inline">{{ t('actions.inspectAll') }}</span>
-        </button>
         <TooltipProvider :delay-duration="250">
           <Tooltip>
             <TooltipTrigger as-child>
               <button
-                :disabled="ctx.isPingingAll"
+                :disabled="ctx.isPingingAll || ctx.isInspectingNodes || ctx.manualNodesCount === 0"
                 class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent shadow-none"
+                data-testid="node-check-btn"
                 type="button"
                 @click="ctx.openPing()"
               >
                 <Loader2
-                  v-if="ctx.isPingingAll"
+                  v-if="ctx.isPingingAll || ctx.isInspectingNodes"
                   aria-hidden="true"
                   class="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-500"
                 />
                 <Zap v-else aria-hidden="true" class="h-3.5 w-3.5 shrink-0 text-emerald-500" stroke-width="1.75" />
-                {{ t('actions.pingAll') }}
+                {{ t('actions.nodeCheck') }}
               </button>
             </TooltipTrigger>
             <TooltipContent>
-              {{ t('manualNodes.pingModeTooltip', { mode: pingModeLabel }) }}
+              {{ t('manualNodes.probePresetTooltip', { preset: activePresetLabel }) }}
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
@@ -165,6 +159,13 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
               {{ t('actions.deduplicate') }}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
+            <DropdownMenuItem
+              :disabled="ctx.isInspectingNodes || ctx.manualNodesCount === 0"
+              data-testid="inspect-all-nodes-btn"
+              @select="ctx.inspectAll()"
+            >
+              {{ t('actions.refreshAllEntryIp') }}
+            </DropdownMenuItem>
             <DropdownMenuItem @select="ctx.autoSort()">
               {{ t('actions.autoSort') }}
             </DropdownMenuItem>

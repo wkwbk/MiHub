@@ -2,7 +2,7 @@ import { reactive, type InjectionKey } from 'vue';
 import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
 import type { ManualNodeItem } from '@/core/types.js';
 import type { NodeAttributeFilters, NodeAttributeOptions, NodeInspectMap } from '@/composables/manual-nodes/filters.js';
-import type { AgentProbeMode, AgentProbeSettings, PingResult } from '@/composables/useManualNodes.js';
+import type { AgentProbeMode, AgentProbeSettings, NodeProbePreset, PingResult } from '@/composables/useManualNodes.js';
 import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
 
 export interface ManualNodePanelContext {
@@ -30,6 +30,8 @@ export interface ManualNodePanelContext {
   isInspectingNodes: boolean;
   isRefreshingData: boolean;
   pingMode: string;
+  probePreset: NodeProbePreset;
+  refreshEntryDns: boolean;
   agentProbeMode: AgentProbeMode;
   agentProbeSettings: Partial<AgentProbeSettings> | undefined;
   availableProbeCores: string[] | null;
@@ -63,9 +65,13 @@ export interface ManualNodePanelContext {
   batchDeleteNodes: (ids: string[]) => void;
   batchRenameNodes: (updates: NodeRenameUpdate[]) => void;
   pingNode: (id: string) => void;
-  pingAll: (targetIds?: string[] | null) => void;
+  inspectNode: (id: string) => void;
+  speedTestNode: (id: string) => void;
+  pingAll: (targetIds?: string[] | null, options?: { preset?: NodeProbePreset; refreshEntry?: boolean }) => void;
   inspectAll: () => void;
   updatePingMode: (mode: string) => void;
+  updateProbePreset: (preset: NodeProbePreset) => void;
+  updateRefreshEntryDns: (val: boolean) => void;
   updateAgentProbeMode: (mode: AgentProbeMode) => void;
   updateAgentProbeSettings: (patch: Partial<AgentProbeSettings>) => void;
   refreshProbeCores: () => void;
@@ -108,6 +114,8 @@ export function createManualNodePanelContext(overrides: Partial<ManualNodePanelC
     isInspectingNodes: false,
     isRefreshingData: false,
     pingMode: 'local',
+    probePreset: 'tcping' as NodeProbePreset,
+    refreshEntryDns: false,
     agentProbeMode: 'geo' as AgentProbeMode,
     agentProbeSettings: undefined,
     availableProbeCores: null,
@@ -141,9 +149,13 @@ export function createManualNodePanelContext(overrides: Partial<ManualNodePanelC
     batchDeleteNodes: noop,
     batchRenameNodes: noop,
     pingNode: noop,
+    inspectNode: noop,
+    speedTestNode: noop,
     pingAll: noop,
     inspectAll: noop,
     updatePingMode: noop,
+    updateProbePreset: noop,
+    updateRefreshEntryDns: noop,
     updateAgentProbeMode: noop,
     updateAgentProbeSettings: noop,
     refreshProbeCores: noop,

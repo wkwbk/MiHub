@@ -425,4 +425,31 @@ describe('manual node dynamic attribute filtering', () => {
     expect(getCountrySearchAliases('uk')).toContain('英国');
     expect(getCountrySearchAliases('usa')).toContain('美国');
   });
+
+  it('auto-selects standard L3 preset when cores become ready without explicit saved preference and syncs preset switching', async () => {
+    const dataStore = useDataStore();
+    dataStore.overwriteSubscriptions(nodes);
+
+    const { probePreset, pingMode, agentProbeMode, setProbePreset, refreshProbeCores } = useManualNodes();
+    expect(probePreset.value).toBe('tcping');
+
+    mockRequest.mockResolvedValueOnce({
+      success: true,
+      engines: {
+        'sing-box': { engine: 'sing-box', detected: { Engine: 'sing-box', Path: '/usr/bin/sing-box', Source: 'env' } },
+      },
+    });
+    const detected = await refreshProbeCores();
+    expect(detected).toEqual(['sing-box']);
+    expect(probePreset.value).toBe('standard');
+    expect(pingMode.value).toBe('agent');
+    expect(agentProbeMode.value).toBe('geo');
+
+    setProbePreset('speed');
+    expect(probePreset.value).toBe('speed');
+    expect(agentProbeMode.value).toBe('speed');
+
+    setProbePreset('inspect');
+    expect(probePreset.value).toBe('inspect');
+  });
 });

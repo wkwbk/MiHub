@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,11 +9,14 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/netutil"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -135,5 +139,237 @@ func TestProbeServiceSystemDNSFallbackFiltersFakeAndPrivateIPs(t *testing.T) {
 	}
 	if got := svc.resolveDomainDoH(context.Background(), "err.example.com", true); got != "" {
 		t.Fatalf("expected empty IP on system DNS error, got %q", got)
+	}
+}
+
+func newTestProbeRouter(t *testing.T, dohURL, ipAPIURL string) (*Router, *repo.DataRepo) {
+	t.Helper()
+	database, err := db.Open(context.Background(), filepath.Join(t.TempDir(), db.DefaultFilename))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+
+	dataRepo := repo.NewDataRepo(database)
+	cacheRepo := repo.NewCacheRepo(database)
+	probeSvc := newProbeService(cacheRepo, netutil.OutboundPolicy{AllowPrivate: true})
+	probeSvc.ConfigureTestNetwork(NetworkTestConfig{
+		Outbound:           netutil.OutboundPolicy{AllowPrivate: true},
+		AllowPrivateTcping: true,
+		DoHEndpoint:        dohURL,
+		IPAPIEndpoint:      ipAPIURL,
+	})
+	return &Router{
+		data:  dataRepo,
+		cache: cacheRepo,
+		probe: probeSvc,
+	}, dataRepo
+}
+
+func TestHandleAgentProbeControlPlaneConcurrentEntryRefreshAndLatencyBackfill(t *testing.T) {
+	var dohCalls atomic.Int32
+	dohSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dohCalls.Add(1)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"Answer": []map[string]any{{"type": 1, "data": "223.5.5.5"}},
+		})
+	}))
+	defer dohSrv.Close()
+
+	ipAPISrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode([]map[string]any{
+			{"status": "success", "query": "223.5.5.5", "countryCode": "CN", "country": "China", "as": "AS37963 Alibaba", "org": "Alibaba", "isp": "Alibaba"},
+		})
+	}))
+	defer ipAPISrv.Close()
+
+	rt, dataRepo := newTestProbeRouter(t, dohSrv.URL, ipAPISrv.URL)
+
+	// 1. refreshEntry=true concurrently refreshes stale entry IP (1.1.1.1 -> 223.5.5.5) and merges with fresh exit IP (149.18.1.2).
+	if err := dataRepo.PutResource(context.Background(), map[string]any{
+		"id":      "n-refresh",
+		"name":    "RelayNode",
+		"url":     "vless://11111111-1111-1111-1111-111111111111@relay.example.com:443?type=tcp#Relay",
+		"enabled": true,
+		"network": map[string]any{
+			"ip":          "1.1.1.1",
+			"countryCode": "US",
+			"networkType": "direct",
+		},
+	}); err != nil {
+		t.Fatalf("PutResource n-refresh: %v", err)
+	}
+
+	rt.agentProbeTestHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatalf("inner agent handler failed to decode cloned body: %v", err)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success":   true,
+			"probeCore": "sing-box",
+			"results": []map[string]any{
+				{
+					"id":         "n-refresh",
+					"ok":         true,
+					"latencyMs":  88,
+					"probeMode":  "core",
+					"coreEngine": "sing-box",
+					"exitIp":     "149.18.1.2",
+					"country":    "SG",
+					"asn":        "AS45102",
+					"org":        "Alibaba SG",
+				},
+			},
+		})
+	})
+
+	reqBody := bytes.NewBufferString(`{"targets":[{"id":"n-refresh","url":"vless://11111111-1111-1111-1111-111111111111@relay.example.com:443?type=tcp#Relay"}],"mode":"geo","refreshEntry":true}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/agent/probe", reqBody)
+	cloned := req.Clone(req.Context())
+	cloned.URL.Path = "/api/v1/probe"
+	rec := httptest.NewRecorder()
+	rt.handleAgentProbeControlPlane(rec, req, cloned)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 from handleAgentProbeControlPlane, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var resp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	networks, _ := resp["networks"].(map[string]any)
+	netObj, _ := networks["n-refresh"].(map[string]any)
+	if netObj["ip"] != "223.5.5.5" || netObj["exitIp"] != "149.18.1.2" || netObj["isRelay"] != true || netObj["networkType"] != "relay" {
+		t.Fatalf("expected refreshed entry IP + fresh exit IP merged as relay, got %+v", netObj)
+	}
+
+	stored, err := dataRepo.GetNodesByIDs(context.Background(), []string{"n-refresh"})
+	if err != nil {
+		t.Fatalf("GetNodesByIDs: %v", err)
+	}
+	storedNet, _ := stored["n-refresh"]["network"].(map[string]any)
+	if storedNet["ip"] != "223.5.5.5" || storedNet["exitIp"] != "149.18.1.2" {
+		t.Fatalf("expected persisted network updated atomically, got %+v", storedNet)
+	}
+
+	// 2. mode="latency" without exitIp still backfills missing entry IP into networks & persists it.
+	if err := dataRepo.PutResource(context.Background(), map[string]any{
+		"id":      "n-latency",
+		"name":    "LatencyOnly",
+		"url":     "vless://11111111-1111-1111-1111-111111111111@lat.example.com:443?type=tcp#Lat",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutResource n-latency: %v", err)
+	}
+	rt.agentProbeTestHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success":   true,
+			"probeCore": "sing-box",
+			"results": []map[string]any{
+				{
+					"id":         "n-latency",
+					"ok":         true,
+					"latencyMs":  42,
+					"probeMode":  "core",
+					"coreEngine": "sing-box",
+				},
+			},
+		})
+	})
+
+	reqLat := httptest.NewRequest(http.MethodPost, "/api/agent/probe", bytes.NewBufferString(`{"targets":[{"id":"n-latency","url":"vless://11111111-1111-1111-1111-111111111111@lat.example.com:443?type=tcp#Lat"}],"mode":"latency"}`))
+	clonedLat := reqLat.Clone(reqLat.Context())
+	clonedLat.URL.Path = "/api/v1/probe"
+	recLat := httptest.NewRecorder()
+	rt.handleAgentProbeControlPlane(recLat, reqLat, clonedLat)
+	if recLat.Code != http.StatusOK {
+		t.Fatalf("expected 200 from latency backfill, got %d: %s", recLat.Code, recLat.Body.String())
+	}
+
+	var respLat map[string]any
+	if err := json.Unmarshal(recLat.Body.Bytes(), &respLat); err != nil {
+		t.Fatalf("decode latency response: %v", err)
+	}
+	latNetworks, _ := respLat["networks"].(map[string]any)
+	latNet, _ := latNetworks["n-latency"].(map[string]any)
+	if latNet["ip"] != "223.5.5.5" {
+		t.Fatalf("expected missing entry IP backfilled in latency mode, got %+v", latNet)
+	}
+	storedLat, _ := dataRepo.GetNodesByIDs(context.Background(), []string{"n-latency"})
+	if storedLat["n-latency"]["network"].(map[string]any)["ip"] != "223.5.5.5" {
+		t.Fatalf("expected persisted entry IP for n-latency, got %+v", storedLat["n-latency"])
+	}
+}
+
+func TestHandleNodesTcpingWithIncludeEntry(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen: %v", err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+	tcpPort := ln.Addr().(*net.TCPAddr).Port
+
+	dohSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"Answer": []map[string]any{{"type": 1, "data": "104.16.1.1"}},
+		})
+	}))
+	defer dohSrv.Close()
+
+	ipAPISrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode([]map[string]any{
+			{"status": "success", "query": "104.16.1.1", "countryCode": "US", "country": "United States", "as": "AS13335 Cloudflare, Inc.", "org": "Cloudflare", "isp": "Cloudflare"},
+		})
+	}))
+	defer ipAPISrv.Close()
+
+	rt, dataRepo := newTestProbeRouter(t, dohSrv.URL, ipAPISrv.URL)
+	if err := dataRepo.PutResource(context.Background(), map[string]any{
+		"id":      "n-tcp",
+		"name":    "TcpNode",
+		"url":     "trojan://pw@cdn.example.com:443#TcpNode",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutResource n-tcp: %v", err)
+	}
+
+	payload, _ := json.Marshal(map[string]any{
+		"targets":      []map[string]any{{"id": "n-tcp", "host": "127.0.0.1", "port": tcpPort}},
+		"timeoutMs":    2000,
+		"persist":      true,
+		"includeEntry": true,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/nodes/tcping", bytes.NewReader(payload))
+	rec := httptest.NewRecorder()
+	rt.handleNodesTcping(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 from handleNodesTcping, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var resp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode tcping response: %v", err)
+	}
+	networks, _ := resp["networks"].(map[string]any)
+	netObj, _ := networks["n-tcp"].(map[string]any)
+	if netObj["ip"] != "104.16.1.1" || netObj["networkType"] != "cdn" {
+		t.Fatalf("expected concurrent entry IP & CDN classification in tcping response, got %+v", netObj)
+	}
+
+	stored, _ := dataRepo.GetNodesByIDs(context.Background(), []string{"n-tcp"})
+	storedNet, _ := stored["n-tcp"]["network"].(map[string]any)
+	storedProbe, _ := stored["n-tcp"]["probe"].(map[string]any)
+	if storedNet["ip"] != "104.16.1.1" || storedProbe["status"] != "ok" {
+		t.Fatalf("expected both probe and network persisted for n-tcp, got probe=%+v net=%+v", storedProbe, storedNet)
 	}
 }

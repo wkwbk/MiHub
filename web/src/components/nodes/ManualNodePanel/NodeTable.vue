@@ -123,6 +123,7 @@ const handleDragEnd = (evt: DragEndEvent) => {
         class="list-item-animation h-full"
       >
         <ManualNodeCard
+          :has-probe-cores="Array.isArray(ctx.availableProbeCores) && ctx.availableProbeCores.length > 0"
           :inspect-info="ctx.nodeInspectMap[node.id]"
           :is-pinging="ctx.pingingNodes.has(node.id)"
           :is-selected="ctx.selectedNodeIds.has(node.id)"
@@ -132,7 +133,9 @@ const handleDragEnd = (evt: DragEndEvent) => {
           @delete="ctx.deleteNode(node.id)"
           @detail="ctx.detail(node)"
           @edit="ctx.editNode(node.id)"
+          @inspect="ctx.inspectNode(node.id)"
           @ping="ctx.pingNode(node.id)"
+          @speed-test="ctx.speedTestNode(node.id)"
           @toggle-select="ctx.toggleSelectNode(node.id)"
           @filter-tag="ctx.toggleTagFilter($event)"
           @filter-protocol="ctx.toggleProtocolFilter($event)"

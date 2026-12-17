@@ -71,12 +71,13 @@ describe('manual nodes labels', () => {
     expect(wrapper.find('[data-testid="manage-manual-node-tags"]').exists()).toBe(false);
   });
 
-  it('renders ping mode selector in ManualNodePingModal including Master Agent mode', async () => {
+  it('renders unified 4-tier selector in ManualNodePingModal and emits preset and refreshEntry', async () => {
     const wrapper = mount(ManualNodePingModal, {
       props: {
         show: true,
-        pingMode: 'tcping',
-        agentProbeMode: 'geo',
+        probePreset: 'tcping',
+        refreshEntryDns: false,
+        manualNodes: [{ id: 'n1', name: 'HK', url: 'vless://u@hk.example.com:443#HK', enabled: true }],
       },
       global: {
         plugins: [createI18n({ initialLocale: 'zh-CN' })],
@@ -86,29 +87,47 @@ describe('manual nodes labels', () => {
       },
     });
 
+    const inspectBtn = wrapper.get('[data-testid="ping-mode-inspect-btn"]');
     const tcpingBtn = wrapper.get('[data-testid="ping-mode-tcping-btn"]');
     const agentBtn = wrapper.get('[data-testid="ping-mode-agent-btn"]');
+    const speedBtn = wrapper.get('[data-testid="ping-mode-speed-btn"]');
 
     expect(wrapper.find('[data-testid="ping-mode-local-btn"]').exists()).toBe(false);
-    expect(tcpingBtn.text()).toContain('服务端 TCPing');
-    expect(agentBtn.text()).toContain('Master 真连接');
+    expect(inspectBtn.text()).toContain('解析入口 IP');
+    expect(tcpingBtn.text()).toContain('快速连通');
+    expect(agentBtn.text()).toContain('标准体检');
+    expect(speedBtn.text()).toContain('完整测速');
+    expect(wrapper.find('[data-testid="ping-modal-help-tip"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ping-tier-inspect-tip"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ping-tier-tcping-tip"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ping-tier-standard-tip"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ping-tier-speed-tip"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ping-refresh-entry-tip"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('通过多 DoH 解析节点域名入口 IP');
+    expect(wrapper.text()).not.toContain('忽略 6 小时 DNS 缓存');
     expect(tcpingBtn.attributes('aria-pressed')).toBe('true');
     expect(agentBtn.attributes('aria-pressed')).toBe('false');
 
-    await tcpingBtn.trigger('click');
+    await inspectBtn.trigger('click');
     await agentBtn.trigger('click');
-    expect(wrapper.emitted('update:pingMode')).toEqual([['tcping'], ['agent']]);
-    expect(agentBtn.text()).toContain('sing-box / Xray');
-    expect(agentBtn.text()).not.toContain('mihomo');
-    expect(agentBtn.text()).not.toContain('WireGuard');
+    await speedBtn.trigger('click');
+    expect(wrapper.emitted('update:probePreset')).toEqual([['inspect'], ['standard'], ['speed']]);
+    expect(wrapper.emitted('update:pingMode')).toEqual([['agent'], ['agent']]);
+
+    const refreshCheckbox = wrapper.get('[data-testid="ping-refresh-entry-checkbox"]');
+    await refreshCheckbox.setValue(true);
+    expect(wrapper.emitted('update:refreshEntryDns')).toEqual([[true]]);
+
+    const confirmBtn = wrapper.findAll('button').find((b) => b.text().includes('开始检测'));
+    await confirmBtn.trigger('click');
+    expect(wrapper.emitted('confirm')).toEqual([[{ targetIds: null, preset: 'tcping', refreshEntry: false }]]);
   });
 
-  it('disables Master Agent mode and renders install core CTA when no probe cores are installed', async () => {
+  it('disables L3/L4 tiers and renders install core CTA when no probe cores are installed', async () => {
     const wrapper = mount(ManualNodePingModal, {
       props: {
         show: true,
-        pingMode: 'agent',
-        agentProbeMode: 'geo',
+        probePreset: 'standard',
         availableProbeCores: [],
         manualNodes: [{ id: 'n1', name: 'HK', url: 'vless://u@hk.example.com:443#HK', enabled: true }],
       },
@@ -119,12 +138,15 @@ describe('manual nodes labels', () => {
     });
 
     const agentBtn = wrapper.get('[data-testid="ping-mode-agent-btn"]');
+    const speedBtn = wrapper.get('[data-testid="ping-mode-speed-btn"]');
     expect(agentBtn.attributes('disabled')).toBeDefined();
+    expect(speedBtn.attributes('disabled')).toBeDefined();
     expect(wrapper.get('[data-testid="ping-mode-agent-unavailable-badge"]').text()).toBe('未安装内核');
-    expect(wrapper.text()).not.toContain('真连接探测内容');
+    expect(wrapper.find('[data-testid="ping-agent-test-url-input"]').exists()).toBe(false);
 
     await agentBtn.trigger('click');
-    expect(wrapper.emitted('update:pingMode')).toBeUndefined();
+    await speedBtn.trigger('click');
+    expect(wrapper.emitted('update:probePreset')).toBeUndefined();
 
     const confirmBtn = wrapper.findAll('button').find((b) => b.text().includes('开始检测'));
     expect(confirmBtn?.attributes('disabled')).toBeDefined();
@@ -137,8 +159,7 @@ describe('manual nodes labels', () => {
     const wrapper = mount(ManualNodePingModal, {
       props: {
         show: true,
-        pingMode: 'agent',
-        agentProbeMode: 'geo',
+        probePreset: 'standard',
         availableProbeCores: ['sing-box', 'xray'],
         manualNodes: [{ id: 'n1', name: 'HK', url: 'vless://u@hk.example.com:443#HK', enabled: true }],
       },
@@ -151,17 +172,18 @@ describe('manual nodes labels', () => {
     const agentBtn = wrapper.get('[data-testid="ping-mode-agent-btn"]');
     expect(agentBtn.attributes('disabled')).toBeUndefined();
     expect(wrapper.text()).toContain('已就绪：sing-box · Xray');
+    expect(wrapper.find('[data-testid="ping-agent-test-url-input"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ping-speed-settings"]').exists()).toBe(false);
 
     await wrapper.get('[data-testid="ping-mode-manage-core-btn"]').trigger('click');
     expect(wrapper.emitted('open-core-manager')).toHaveLength(1);
   });
 
-  it('renders configurable testUrl, downloadUrl presets, concurrency, and speed timeout in ManualNodePingModal', async () => {
+  it('renders configurable testUrl, downloadUrl presets, concurrency, and speed timeout in L4 mode', async () => {
     const wrapper = mount(ManualNodePingModal, {
       props: {
         show: true,
-        pingMode: 'agent',
-        agentProbeMode: 'speed',
+        probePreset: 'speed',
         availableProbeCores: ['sing-box'],
         manualNodes: [{ id: 'n1', name: 'HK', url: 'vless://u@hk.example.com:443#HK', enabled: true }],
       },
