@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { installDesktopAppGuards, isDesktopApp, scrollPrimaryContainerToTop } from '@/utils/desktop.js';
+import {
+  installDesktopAppGuards,
+  isDesktopApp,
+  scrollPrimaryContainerToTop,
+  scrollPrimaryContainerToTopIfScrolled,
+} from '@/utils/desktop.js';
 import { closeContextMenu, openContextMenu, useContextMenuState } from '@/composables/useContextMenu.js';
 
 describe('desktop shell guards', () => {
@@ -66,6 +71,42 @@ describe('desktop shell guards', () => {
       expect(containerScrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
     } finally {
       container.remove();
+    }
+  });
+
+  it('smooth-scrolls primary container when scrolled past threshold and respects reduced motion', () => {
+    const windowScrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const originalScrollY = window.scrollY;
+    Object.defineProperty(window, 'scrollY', { value: 260, configurable: true });
+
+    try {
+      scrollPrimaryContainerToTopIfScrolled();
+      expect(windowScrollSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+
+      windowScrollSpy.mockClear();
+      const matchMediaSpy = vi.spyOn(window, 'matchMedia').mockImplementation(() => ({ matches: true }));
+      scrollPrimaryContainerToTopIfScrolled();
+      expect(windowScrollSpy).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
+      matchMediaSpy.mockRestore();
+
+      const container = document.createElement('div');
+      container.setAttribute('data-desktop-scroll-container', 'true');
+      container.scrollTop = 300;
+      const containerScrollTo = vi.fn();
+      container.scrollTo = containerScrollTo;
+      document.body.appendChild(container);
+      windowScrollSpy.mockClear();
+
+      try {
+        scrollPrimaryContainerToTopIfScrolled();
+        expect(containerScrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+        expect(windowScrollSpy).not.toHaveBeenCalled();
+      } finally {
+        container.remove();
+      }
+    } finally {
+      Object.defineProperty(window, 'scrollY', { value: originalScrollY, configurable: true });
+      windowScrollSpy.mockRestore();
     }
   });
 

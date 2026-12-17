@@ -164,8 +164,7 @@ export default defineConfig({
                   !normalized.includes('/src/components/ui/TagInput') &&
                   !normalized.includes('/src/components/ui/TurnstileWidget') &&
                   !normalized.includes('/src/components/ui/LineNumberTextarea') &&
-                  !normalized.includes('/src/components/ui/Toast') &&
-                  !normalized.includes('/src/components/ui/ScrollToTop')
+                  !normalized.includes('/src/components/ui/Toast')
                 ) {
                   return true;
                 }

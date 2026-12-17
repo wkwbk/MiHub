@@ -28,7 +28,6 @@ const SubscriptionPortalView = defineAsyncComponent(() => import('@/views/Subscr
 const Toast = defineAsyncComponent(() => import('@/components/ui/Toast.vue'));
 const Footer = defineAsyncComponent(() => import('@/components/layout/Footer.vue'));
 const Header = defineAsyncComponent(() => import('@/components/layout/Header.vue'));
-const ScrollToTop = defineAsyncComponent(() => import('@/components/ui/ScrollToTop.vue'));
 const VersionChangelogModal = defineAsyncComponent(() => import('@/components/modals/VersionChangelogModal.vue'));
 
 const route = useRoute();
@@ -105,9 +104,6 @@ const showPublicHeader = computed(() => {
 });
 const isDesktop = isDesktopApp();
 const useDesktopShell = computed(() => isDesktop && !portalData.value && !isCustomPageFullWidth.value);
-const hasTopChromeBar = computed(
-  () => !portalData.value && (useDesktopShell.value || showModernNavBar.value || showPublicHeader.value),
-);
 const showPublicFooter = computed(() => {
   return !shouldHidePublicFooter.value;
 });
@@ -280,8 +276,7 @@ const isCustomPageFullWidth = computed(() => {
     >
       <template v-if="portalData">
         <SubscriptionPortalView :portal-data="portalData" />
-        <Toast :has-top-bar="false" />
-        <ScrollToTop />
+        <Toast />
       </template>
 
       <template v-else>
@@ -376,7 +371,7 @@ const isCustomPageFullWidth = computed(() => {
           </div>
         </div>
 
-        <Toast :has-top-bar="hasTopChromeBar" />
+        <Toast :has-bottom-nav="showModernNavBar && !useDesktopShell" />
         <ConfirmDialog />
         <DesktopContextMenu />
         <VersionChangelogModal
@@ -389,7 +384,6 @@ const isCustomPageFullWidth = computed(() => {
           @update:show="versionStore.closeModal"
         />
         <Footer v-if="shouldShowFooter" :has-mobile-nav="showModernNavBar" :hide-branding="shouldHidePublicBranding" />
-        <ScrollToTop v-if="!isDesktop && (isLoggedIn || isPublicRoute)" />
       </template>
     </div>
   </TooltipProvider>

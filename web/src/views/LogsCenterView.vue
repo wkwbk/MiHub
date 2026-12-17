@@ -9,7 +9,11 @@ import { useI18n } from '@/i18n/index.js';
 import { downloadDiagnosticsBundle } from '@/lib/system-logs-api.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { defineAsyncPanel } from '@/utils/async-panel.js';
-import { handleHorizontalWheelScroll, scrollPrimaryContainerToTopIfScrolled } from '@/utils/desktop.js';
+import {
+  handleHorizontalWheelScroll,
+  scrollPrimaryContainerToTop,
+  scrollPrimaryContainerToTopIfScrolled,
+} from '@/utils/desktop.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile } from '@/utils/import-file.js';
 import { prefetchLoader, scheduleIdlePrefetch, type PrefetchLoader } from '@/utils/prefetch.js';
@@ -107,6 +111,10 @@ const exportingBundle = ref(false);
 
 function handleTabChange(next: string | number): void {
   const resolved = normalizeTab(String(next));
+  if (resolved === activeTab.value) {
+    scrollPrimaryContainerToTop('smooth');
+    return;
+  }
   activeTab.value = resolved;
   writeSessionPreference(LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY, resolved);
   scrollPrimaryContainerToTopIfScrolled();

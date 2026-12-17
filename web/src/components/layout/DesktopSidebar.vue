@@ -5,6 +5,7 @@ import { storeToRefs } from 'pinia';
 import { mainNavItems } from '@/constants/navigation.js';
 import { prefetchRoute } from '@/router/index.js';
 import { useI18n } from '@/i18n/index.js';
+import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 import { useVersionStore, APP_VERSION } from '@/stores/useVersionStore.js';
 
 const props = withDefaults(
@@ -33,8 +34,16 @@ function isActive(path: string): boolean {
 }
 
 function handleNavClick(event: MouseEvent, path: string): void {
-  if (props.pendingPath === path || route.fullPath === path) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+    return;
+  }
+  if (props.pendingPath === path) {
     event.preventDefault();
+    return;
+  }
+  if (isActive(path)) {
+    event.preventDefault();
+    scrollPrimaryContainerToTop('smooth');
   }
 }
 

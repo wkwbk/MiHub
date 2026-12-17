@@ -3,9 +3,10 @@ import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import type { WorkspaceTabOption } from '@/composables/useWorkspaceTabs.js';
 import { useI18n } from '@/i18n/index.js';
+import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 import type { VNodeRef } from 'vue';
 
-defineProps<{
+const props = defineProps<{
   activeTab: string;
   tabs: readonly WorkspaceTabOption[];
   testIdPrefix: string;
@@ -20,6 +21,26 @@ defineProps<{
 }>();
 
 const { t } = useI18n();
+
+let activeTabOnMouseDown: string | null = null;
+
+function handleTabsListMouseDown(): void {
+  activeTabOnMouseDown = props.activeTab;
+}
+
+function handleModelValueUpdate(value: string | number): void {
+  if (String(value) !== props.activeTab) {
+    props.onTabChange(value);
+  }
+}
+
+function handleTabClick(tabId: string): void {
+  const prevActive = activeTabOnMouseDown;
+  activeTabOnMouseDown = null;
+  if (tabId === props.activeTab && (prevActive === null || prevActive === tabId)) {
+    scrollPrimaryContainerToTop('smooth');
+  }
+}
 </script>
 
 <template>
@@ -28,13 +49,14 @@ const { t } = useI18n();
     :stack-actions-on-mobile="stackActionsOnMobile"
   >
     <div :ref="setTabsWrapperRef" class="relative min-w-0 max-w-full flex-1 -mb-px">
-      <Tabs :model-value="activeTab" orientation="horizontal" @update:model-value="onTabChange">
+      <Tabs :model-value="activeTab" orientation="horizontal" @update:model-value="handleModelValueUpdate">
         <TabsList
           :aria-label="navLabel"
           as="nav"
           class="flex flex-nowrap justify-start"
           :data-testid="`${testIdPrefix}-tablist`"
           variant="underline"
+          @mousedown.capture="handleTabsListMouseDown"
         >
           <TabsTrigger
             v-for="tab in tabs"
@@ -44,6 +66,7 @@ const { t } = useI18n();
             :value="tab.id"
             class="group shrink-0 px-2 sm:px-2.5"
             variant="underline"
+            @click="handleTabClick(tab.id)"
             @focus="onPrefetchTab?.(tab.id)"
             @mouseenter="onPrefetchTab?.(tab.id)"
           >

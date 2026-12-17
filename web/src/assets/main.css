@@ -121,7 +121,7 @@
   --border-chrome: rgba(0, 0, 0, 0.08);
   --chrome-nav-height: 3.5rem;
   --mobile-bottom-nav-height: calc(4rem + max(env(safe-area-inset-bottom, 0px), 12px));
-  --toast-offset-top: calc(var(--chrome-nav-height, 3.5rem) + 0.75rem + env(safe-area-inset-top, 0px));
+  --toast-offset-bottom: calc(var(--mobile-bottom-nav-height) + 0.75rem);
 
   --shadow-card: 0 0 13px rgba(0, 0, 0, 0.11);
 
@@ -895,6 +895,12 @@ html.theme-view-transition-sweep::view-transition-new(root) {
 [data-sonner-toaster].mihub-toaster[data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-close-button]:hover {
   background: var(--hover);
   color: var(--fg);
+}
+
+@media (max-width: 767px) {
+  [data-sonner-toaster].mihub-toaster.mihub-toaster-with-bottom-nav[data-y-position='bottom'] {
+    bottom: var(--toast-offset-bottom);
+  }
 }
 
 /* ============================================

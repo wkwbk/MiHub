@@ -42,6 +42,7 @@ import { useLiveStreamIndicator } from '@/composables/useLiveStreamIndicator.js'
 import { useWorkspaceTabs } from '@/composables/useWorkspaceTabs.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { defineAsyncPanel } from '@/utils/async-panel.js';
+import { scrollPrimaryContainerToTop, scrollPrimaryContainerToTopIfScrolled } from '@/utils/desktop.js';
 import { prefetchLoader, scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { readRawPreference, writeRawPreference, writeSessionPreference } from '@/utils/local-preference.js';
 import { AGENT_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
@@ -289,15 +290,27 @@ const isHostDetailMode = computed(
 );
 const isAgentStreamConnected = computed(() => liveEnabled.value && streamStatus.value === 'connected');
 
+let activeMainTabOnMouseDown: AgentMainTab | null = null;
+
+function handleMainTabsListMouseDown(): void {
+  activeMainTabOnMouseDown = activeMainTab.value;
+}
+
 function handleMainTabClick(tabId: (typeof mainTabs.value)[number]['id']) {
+  const prevActive = activeMainTabOnMouseDown;
+  activeMainTabOnMouseDown = null;
   if (tabId === 'hosts' && activeMainTab.value === 'hosts' && hostDetailOpen.value) {
     hostDetailOpen.value = false;
+  }
+  if (tabId === activeMainTab.value && (prevActive === null || prevActive === tabId)) {
+    scrollPrimaryContainerToTop('smooth');
   }
 }
 
 watch(activeMainTab, (tab) => {
   writeSessionPreference(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, tab);
   syncMainTabToRoute(tab);
+  scrollPrimaryContainerToTopIfScrolled();
 
   if (tab !== 'hosts') {
     hostDetailOpen.value = false;
@@ -945,7 +958,11 @@ onUnmounted(() => {
           class="relative basis-full md:basis-auto min-w-0 max-w-full md:flex-1 -mb-px"
         >
           <Tabs v-model="activeMainTab">
-            <TabsList class="flex flex-nowrap justify-start" variant="underline">
+            <TabsList
+              class="flex flex-nowrap justify-start"
+              variant="underline"
+              @mousedown.capture="handleMainTabsListMouseDown"
+            >
               <TabsTrigger
                 v-for="tab in mainTabs"
                 :key="tab.id"
@@ -1459,7 +1476,9 @@ onUnmounted(() => {
       :upgrade-workers="workers"
       @flash="setFlash"
       @confirm-upgrade="(wk, action, proxy, useMaster) => sendWorkerCommand(wk, action, proxy, useMaster)"
-      @confirm-batch-upgrade="(list, action, proxy, useMaster) => sendBatchUpgradeCommand(list, action, proxy, useMaster)"
+      @confirm-batch-upgrade="
+        (list, action, proxy, useMaster) => sendBatchUpgradeCommand(list, action, proxy, useMaster)
+      "
     />
     <NetDiagModal
       v-if="lazyModals.netdiag"

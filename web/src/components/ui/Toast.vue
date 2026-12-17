@@ -6,41 +6,19 @@ import { X } from '@lucide/vue';
 import { Toaster } from 'vue-sonner';
 import { useI18n } from '@/i18n/index.js';
 import { useThemeStore } from '@/stores/useThemeStore.js';
-import { isDesktopApp } from '@/utils/desktop.js';
 import { TIMING } from '@/constants/timing.js';
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
-    hasTopBar?: boolean;
+    hasBottomNav?: boolean;
   }>(),
   {
-    hasTopBar: true,
+    hasBottomNav: false,
   },
 );
 
-const isDesktop = computed(() => isDesktopApp());
-const toasterPosition = computed(() => (isDesktop.value ? 'bottom-right' : 'top-right'));
-
-const toasterOffset = computed(() => {
-  if (isDesktop.value) {
-    return { bottom: '16px', right: '16px' };
-  }
-  return {
-    top: props.hasTopBar ? 'var(--toast-offset-top)' : 'calc(1rem + env(safe-area-inset-top, 0px))',
-    right: '16px',
-  };
-});
-
-const mobileOffset = computed(() => {
-  if (isDesktop.value) {
-    return { bottom: '16px', right: '16px', left: '16px' };
-  }
-  return {
-    top: props.hasTopBar ? 'var(--toast-offset-top)' : '16px',
-    right: '16px',
-    left: '16px',
-  };
-});
+const toasterOffset = { bottom: '16px', right: '16px' };
+const mobileOffset = { bottom: '16px', right: '16px', left: '16px' };
 
 const { t } = useI18n();
 
@@ -74,12 +52,12 @@ const toastOptions = computed(() => ({
       :gap="10"
       :mobile-offset="mobileOffset"
       :offset="toasterOffset"
-      :position="toasterPosition"
+      position="bottom-right"
       :style="{ zIndex: 'var(--z-toast)' }"
       :theme="resolvedTheme"
       :toast-options="toastOptions"
       :visible-toasts="TIMING.TOAST_MAX_VISIBLE"
-      class="mihub-toaster"
+      :class="hasBottomNav ? 'mihub-toaster mihub-toaster-with-bottom-nav' : 'mihub-toaster'"
       close-button-position="top-right"
     >
       <template #close-icon>

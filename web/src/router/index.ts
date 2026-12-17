@@ -222,12 +222,14 @@ if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior(_to, _from, savedPosition) {
+  scrollBehavior(to, from, savedPosition) {
     if (savedPosition) {
       return savedPosition;
-    } else {
-      return { top: 0 };
     }
+    if (from.matched.length > 0 && to.path === from.path) {
+      return false;
+    }
+    return { top: 0 };
   },
 });
 

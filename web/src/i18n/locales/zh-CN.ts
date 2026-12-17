@@ -2568,7 +2568,6 @@ export default {
     filteredSummary: '共 {total} 项，已过滤 {filtered} 项',
     close: '关闭',
     toastClose: '关闭提示',
-    scrollToTop: '滚动到顶部',
     switchToLight: '切换到亮色模式',
     switchToDark: '切换到暗色模式',
     switchToChinese: '切换到简体中文',

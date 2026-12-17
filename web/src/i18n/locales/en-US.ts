@@ -2646,7 +2646,6 @@ export default {
     filteredSummary: '{total} total, {filtered} filtered',
     close: 'Close',
     toastClose: 'Close notification',
-    scrollToTop: 'Scroll to top',
     switchToLight: 'Switch to light mode',
     switchToDark: 'Switch to dark mode',
     switchToChinese: 'Switch to 简体中文',

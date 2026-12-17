@@ -26,26 +26,43 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return (target as HTMLElement).isContentEditable === true;
 }
 
+function resolveScrollBehavior(behavior: ScrollBehavior): ScrollBehavior {
+  if (
+    behavior === 'smooth' &&
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return 'auto';
+  }
+  return behavior;
+}
+
 export function scrollPrimaryContainerToTop(behavior: ScrollBehavior = 'smooth'): void {
+  const resolvedBehavior = resolveScrollBehavior(behavior);
   if (typeof document !== 'undefined') {
     const container = document.querySelector<HTMLElement>('[data-desktop-scroll-container]');
     if (container && typeof container.scrollTo === 'function') {
-      container.scrollTo({ top: 0, behavior });
+      container.scrollTo({ top: 0, behavior: resolvedBehavior });
       return;
     }
   }
   if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-    window.scrollTo({ top: 0, behavior });
+    window.scrollTo({ top: 0, behavior: resolvedBehavior });
   }
 }
 
-export function scrollPrimaryContainerToTopIfScrolled(threshold = 120): void {
+export function scrollPrimaryContainerToTopIfScrolled(threshold = 120, behavior: ScrollBehavior = 'smooth'): void {
   const desktopContainer =
     typeof document !== 'undefined' ? document.querySelector<HTMLElement>('[data-desktop-scroll-container]') : null;
-  if (desktopContainer && desktopContainer.scrollTop > threshold) {
-    scrollPrimaryContainerToTop('auto');
-  } else if (typeof window !== 'undefined' && window.scrollY > threshold) {
-    window.scrollTo?.({ top: 0, behavior: 'auto' });
+  if (desktopContainer) {
+    if (desktopContainer.scrollTop > threshold) {
+      scrollPrimaryContainerToTop(behavior);
+    }
+    return;
+  }
+  if (typeof window !== 'undefined' && window.scrollY > threshold) {
+    scrollPrimaryContainerToTop(behavior);
   }
 }
 

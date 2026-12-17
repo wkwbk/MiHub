@@ -5,6 +5,7 @@ import { Check, FileText, Globe, Home, LayoutGrid, Server, Settings, SlidersHori
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
+import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 import { bindElementRef } from '@/utils/template-ref.js';
 import { useI18n } from '@/i18n/index.js';
 
@@ -101,10 +102,33 @@ const isMobileMenuOpen = ref(false);
 const { wrapperRef, canScrollLeft, canScrollRight } = useScrollableTabs(toRef(props, 'activeTab'));
 const setWrapperRef = bindElementRef(wrapperRef);
 
+let activeTabOnMouseDown: string | null = null;
+
+function handleTabsListMouseDown(): void {
+  activeTabOnMouseDown = props.activeTab;
+}
+
+function handleTabClick(tabId: string): void {
+  const prevActive = activeTabOnMouseDown;
+  activeTabOnMouseDown = null;
+  if (tabId === props.activeTab && (prevActive === null || prevActive === tabId)) {
+    scrollPrimaryContainerToTop('smooth');
+  }
+}
+
+function handleTabsModelUpdate(tabId: string) {
+  isMobileMenuOpen.value = false;
+  if (tabId !== props.activeTab) {
+    emit('update:activeTab', tabId);
+  }
+}
+
 function selectTab(tabId: string) {
   isMobileMenuOpen.value = false;
   if (tabId !== props.activeTab) {
     emit('update:activeTab', tabId);
+  } else {
+    scrollPrimaryContainerToTop('smooth');
   }
 }
 </script>
@@ -119,13 +143,18 @@ function selectTab(tabId: string) {
         class="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 app-chrome-fade-left"
       ></div>
 
-      <Tabs :model-value="activeTab" orientation="horizontal" @update:model-value="(val) => selectTab(String(val))">
+      <Tabs
+        :model-value="activeTab"
+        orientation="horizontal"
+        @update:model-value="(val) => handleTabsModelUpdate(String(val))"
+      >
         <TabsList
           :aria-label="t('settings.navLabel')"
           as="nav"
           class="flex flex-nowrap justify-start"
           data-testid="settings-tablist"
           variant="underline"
+          @mousedown.capture="handleTabsListMouseDown"
         >
           <TabsTrigger
             v-for="tab in flatTabs"
@@ -136,6 +165,7 @@ function selectTab(tabId: string) {
             :value="tab.id"
             class="group shrink-0 px-2 sm:px-2.5"
             variant="underline"
+            @click="handleTabClick(tab.id)"
           >
             <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
             <span class="truncate">{{ t(tab.labelKey) }}</span>

@@ -38,7 +38,8 @@ describe('Toast layering and vue-sonner integration', () => {
 
   it('styles vue-sonner toaster with MiHub radius, surface tokens, z-index, and desktop no-drag', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/assets/main.css'), 'utf8');
-    expect(css).toMatch(/--toast-offset-top:\s*calc\(var\(--chrome-nav-height,\s*3\.5rem\)/);
+    expect(css).toMatch(/--toast-offset-bottom:\s*calc\(var\(--mobile-bottom-nav-height\)\s*\+\s*0\.75rem\);/);
+    expect(css).toMatch(/\.mihub-toaster-with-bottom-nav\[data-y-position='bottom'\]/);
     expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?z-index:\s*var\(--z-toast\);/);
     expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?--normal-bg:\s*var\(--surface-popover\);/);
     expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?--border-radius:\s*var\(--radius\);/);
@@ -77,7 +78,7 @@ describe('Toast layering and vue-sonner integration', () => {
     wrapper.unmount();
   });
 
-  it('uses top-right with dynamic top offset on Web and bottom-right on desktop app', async () => {
+  it('uses bottom-right uniformly on Web and desktop app, and applies mobile bottom-nav class when enabled', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
 
@@ -87,13 +88,16 @@ describe('Toast layering and vue-sonner integration', () => {
     await nextTick();
 
     const webToaster = document.body.querySelector('[data-sonner-toaster]');
-    expect(webToaster.getAttribute('data-y-position')).toBe('top');
+    expect(webToaster.getAttribute('data-y-position')).toBe('bottom');
     expect(webToaster.getAttribute('data-x-position')).toBe('right');
-    expect(webToaster.style.getPropertyValue('--offset-top')).toBe('var(--toast-offset-top)');
+    expect(webToaster.style.getPropertyValue('--offset-bottom')).toBe('16px');
+    expect(webToaster.classList.contains('mihub-toaster-with-bottom-nav')).toBe(false);
 
-    await webWrapper.setProps({ hasTopBar: false });
+    await webWrapper.setProps({ hasBottomNav: true });
     await nextTick();
-    expect(webToaster.style.getPropertyValue('--offset-top')).toContain('1rem');
+    expect(webToaster.getAttribute('data-y-position')).toBe('bottom');
+    expect(webToaster.getAttribute('data-x-position')).toBe('right');
+    expect(webToaster.classList.contains('mihub-toaster-with-bottom-nav')).toBe(true);
     webWrapper.unmount();
 
     document.documentElement.classList.add('desktop-app');
