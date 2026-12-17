@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.4)
-  const localChangelog = `✨ **MiHub v1.6.4：节点预览统一四档探测与卡片对齐、批量探测进度与中断控制**
-- **节点预览统一 L1–L4 四档探测**：机场订阅与组合订阅预览弹窗接入共享探测层，支持临时（非入库）节点并发入/出口解析与直连/中转/CDN 分类、实时进度计数、停止中断以及真连接下失败 UDP 节点自动停用。
-- **预览卡片与独立节点完全对齐**：抽离共享 \`NodeDisplayCard\` 组件，移除冗余列表视图，统一展示协议/地区/路由、客户端兼容性、入口→出口 IP 链路与测速胶囊；修复弹窗内卡片投影裁切，并对未探测的按名称识别地区以国旗 + 虚线边框与实测落地结果作出区分。
-- **独立节点检测进度与停止按钮**：独立节点批量检测全档位同步支持工具栏实时进度计数（\`检测中 done/total\`）与一键「停止」中断。`;
+  // 当前版本本地更新日志 (v1.6.5)
+  const localChangelog = `✨ **MiHub v1.6.5：节点检测配置全局持久化、v2rayN 风格可编辑下拉与全站检测入口统一**
+- **节点检测与测速配置服务端持久化**：将默认检测方案、真连接测试地址、测速文件地址、下载并发数与超时时间统一持久化至数据库 \`settings.nodeProbeConfig\`，彻底移除旧版浏览器本地缓存，支持多端与云备份同步；测速下载失败时透出明确 \`speedError\` 原因，不做隐式测速源回退。
+- **全局设置统一配置入口与 v2rayN 风格可编辑下拉**：在「全局设置」新增「节点检测与测速配置」卡片与内核管理入口，提供可自由输入也可下拉点选预设 URL 的 \`EditableSelect\` 控件（修复重复点击下拉按钮先关后开的问题）。
+- **全站检测入口彻底统一**：抽离共享内联 \`NodeProbeControls\` 组件，独立节点与节点预览弹窗共用同一套 \`[方案下拉] + [节点检测/进度] + [停止]\` 交互，移除冗余的独立节点检测大弹窗与预览设置浮层。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
