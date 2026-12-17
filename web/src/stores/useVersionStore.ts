@@ -30,12 +30,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.2)
-  const localChangelog = `✨ **MiHub v1.6.2：Sonner 堆叠提示气泡、探测内核安装加固、批量升级与备份恢复优化**
-- **全局提示气泡升级为 \`vue-sonner\` 重叠卡组**：保留 MiHub 原有圆角与主题配色，桌面客户端改至右下角停靠彻底避让标题栏与窗口控制按钮，Web 端按顶栏有无动态避让；原生支持多条消息重叠堆叠、悬停展开与暂停计时、手势滑动关闭。
-- **探测内核下载与安装加固**：\`xray\` / \`sing-box\` 下载改为目标目录同级 \`.staging-*\` 暂存并零拷贝原子重命名；补齐 \`sing-box\` 官方 GitHub Release SHA-256 校验；放宽 \`version\` 冒烟检测超时并对 Windows 安全软件占用/超时瞬时错误自动重试，失败时附带白名单指引。
-- **节点批量升级与主机管理体验优化**：新增服务器批量升级弹窗与进度反馈，主机列表优先展示 Worker Agent 并优化名称排序，统一右键与下拉菜单分隔线视觉。
-- **备份恢复会话与路径跳转修复**：还原全量加密备份后自动刷新当前会话 Cookie，并准确跳转至还原后的自定义面板路径。`;
+  // 当前版本本地更新日志 (v1.6.3)
+  const localChangelog = `✨ **MiHub v1.6.3：统一节点检测（四档探测）、多 DoH 容灾解析与悬浮卡片防抖修复**
+- **统一「节点检测」四档探测体验**：将顶栏「解析 IP」与「检测延迟」整合为单一「节点检测」入口，提供解析入口 IP、快速连通、标准体检（推荐）、完整测速四档单列单选方案；详细说明收纳至 \`SettingHelpTip\` 信息气泡，单卡右键菜单新增快捷测速与刷新入口 IP。
+- **入口解析与真连接/TCPing 并发编排**：后端 \`/api/agent/probe\` 与 \`/api/nodes/tcping\` 支持并发执行入口解析与连通性探测并原子合并直连/中转/CDN 分类，支持勾选「强制刷新入口 DNS」以应对 DDNS 或中转入口变更。
+- **多 DoH 容灾与系统 DNS 兜底**：修复国内直连 \`cloudflare-dns.com\` 被重置导致域名无法解析的问题，新增 \`doh.pub\` 与 \`dns.alidns.com\` 自动回退与 5 分钟失败冷却、\`AAAA\` 回退、过滤 Fake-IP/私有地址的系统 DNS 兜底、\`SafeDialContext\` IPv4 优先多 IP 拨号，以及更准确的解析结果提示。
+- **全站悬浮卡片底部防抖修复**：将独立节点、机场订阅、订阅组、主机列表、仪表盘统计卡及公开页等 9 处悬浮卡片重构为外层静止容器 + 内层抬升视图，彻底消除鼠标停留在卡片底边时的上下跳动。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
