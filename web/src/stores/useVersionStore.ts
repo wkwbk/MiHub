@@ -30,11 +30,9 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.7)
-  const localChangelog = `✨ **MiHub v1.6.7：清理历史废弃接口、重构 Cron 内置调度提示与文案全面优化**
-- **废弃历史接口与边缘缓存头清理**：移除已无前端调用的 \`/api/logs\` 与 \`/api/analytics/recent\` 接口、\`AnalyticsRepo.QueryRecent\` 及对应前端常量，并将节点预览缓存响应头 \`X-MiHub-Edge-Cache\` 统一重命名为 \`X-MiHub-Cache\`。
-- **Cron 定时任务配置体验重构**：明确自部署版已内置定时调度器（每 6 小时更新订阅、02:00 远程备份、03:30 维护清理），将外部 HTTP 触发接口改为默认收起的可折叠可选区块，去除误导性的强制警告框。
-- **双语设置文案清理**：润色客户端更新周期、存储维护清理、Cron 配置指引与备份导出（\`sub_access_events\`）等中英文文案，彻底去除 Cloudflare Pages / Workers 额度时代的遗留表述。`;
+  // 当前版本本地更新日志 (v1.6.8)
+  const localChangelog = `🐛 **MiHub v1.6.8：修复数据大屏访问明细接口被浏览器拦截插件误拦截的问题**
+- **防拦截路由重命名**：将数据大屏内部接口从 \`/api/analytics/*\` 统一调整为 \`/api/sub-access/*\`（\`/api/sub-access/summary\`、\`/api/sub-access/geo\`、\`/api/sub-access/records\`、\`/api/sub-access\`），避免 \`/analytics/events\` 路径触发 uBlock Origin、AdGuard、EasyPrivacy 等浏览器拦截规则导致访问明细无法加载。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
