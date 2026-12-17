@@ -107,7 +107,7 @@ func (h *accessLogTestHarness) pollEventsUntil(t *testing.T, query string, pred 
 	var latest []map[string]any
 	var latestTotal int
 	for time.Now().Before(deadline) {
-		code, res := h.doAdminJSON(t, http.MethodGet, "/api/analytics/events"+query, nil)
+		code, res := h.doAdminJSON(t, http.MethodGet, "/api/sub-access/records"+query, nil)
 		if code == http.StatusOK && res["success"] == true {
 			pageMap, _ := res["data"].(map[string]any)
 			rawList, _ := pageMap["items"].([]any)
@@ -128,7 +128,7 @@ func (h *accessLogTestHarness) pollEventsUntil(t *testing.T, query string, pred 
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	t.Fatalf("timed out waiting for /api/analytics/events%s condition; total=%d last=%+v", query, latestTotal, latest)
+	t.Fatalf("timed out waiting for /api/sub-access/records%s condition; total=%d last=%+v", query, latestTotal, latest)
 	return nil
 }
 
@@ -191,9 +191,9 @@ func TestAccessLogRetentionSettingsValidationAndPrune(t *testing.T) {
 		t.Fatalf("seed analytics events: %v", err)
 	}
 
-	code, logsRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/events?range=all&pageSize=25", nil)
+	code, logsRes := h.doAdminJSON(t, http.MethodGet, "/api/sub-access/records?range=all&pageSize=25", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/analytics/events?range=all&pageSize=25 failed: %d", code)
+		t.Fatalf("GET /api/sub-access/records?range=all&pageSize=25 failed: %d", code)
 	}
 	pageMap, _ := logsRes["data"].(map[string]any)
 	list, _ := pageMap["items"].([]any)
@@ -397,9 +397,9 @@ func TestBlockedSubscriptionRequestsRecordedWithoutExternalGeoIPCalls(t *testing
 	prevCount := len(blockedLogs)
 	_ = sendSubReq("/sub/disabledlink", "ClashMeta/1.18.0", "1.1.1.1", "")
 	time.Sleep(150 * time.Millisecond)
-	code, afterRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/events?range=all&outcome=blocked", nil)
+	code, afterRes := h.doAdminJSON(t, http.MethodGet, "/api/sub-access/records?range=all&outcome=blocked", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/analytics/events?outcome=blocked failed: %d", code)
+		t.Fatalf("GET /api/sub-access/records?outcome=blocked failed: %d", code)
 	}
 	afterPage, _ := afterRes["data"].(map[string]any)
 	afterList, _ := afterPage["items"].([]any)
@@ -416,9 +416,9 @@ func TestBlockedSubscriptionRequestsRecordedWithoutExternalGeoIPCalls(t *testing
 	}
 	_ = sendSubReq("/sub/another-missing-path", "ClashMeta/1.18.0", "2.2.2.2", "")
 	time.Sleep(150 * time.Millisecond)
-	code, finalRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/events?range=all&outcome=blocked", nil)
+	code, finalRes := h.doAdminJSON(t, http.MethodGet, "/api/sub-access/records?range=all&outcome=blocked", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/analytics/events?outcome=blocked failed: %d", code)
+		t.Fatalf("GET /api/sub-access/records?outcome=blocked failed: %d", code)
 	}
 	finalPage, _ := finalRes["data"].(map[string]any)
 	finalList, _ := finalPage["items"].([]any)

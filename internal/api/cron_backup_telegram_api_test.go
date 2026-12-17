@@ -755,10 +755,10 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 	whEvents = nil
 	mu.Unlock()
 
-	// Verify /api/analytics/events recorded clientIp, outcome, geo, and source/node metrics matching LogModal.vue.
-	resp, body = doReqWithHeaders(t, http.MethodGet, base+"/api/analytics/events?range=all", adminH, nil)
+	// Verify /api/sub-access/records recorded clientIp, outcome, geo, and source/node metrics matching LogModal.vue.
+	resp, body = doReqWithHeaders(t, http.MethodGet, base+"/api/sub-access/records?range=all", adminH, nil)
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET /api/analytics/events failed: %d %s", resp.StatusCode, string(body))
+		t.Fatalf("GET /api/sub-access/records failed: %d %s", resp.StatusCode, string(body))
 	}
 	var logsOut struct {
 		Success bool `json:"success"`
@@ -767,7 +767,7 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &logsOut); err != nil || !logsOut.Success || len(logsOut.Data.Items) == 0 {
-		t.Fatalf("unexpected /api/analytics/events response: %s", string(body))
+		t.Fatalf("unexpected /api/sub-access/records response: %s", string(body))
 	}
 	entry := logsOut.Data.Items[0]
 	if entry["clientIp"] != "106.61.241.138" || entry["outcome"] != "allowed" {

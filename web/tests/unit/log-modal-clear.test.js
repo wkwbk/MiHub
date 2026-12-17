@@ -121,7 +121,7 @@ describe('LogModal scoped clear', () => {
       message: '确定要清空「Share A」的订阅日志并重置其订阅计数吗？',
       variant: 'danger',
     });
-    expect(apiDel).toHaveBeenCalledWith('/api/analytics?profileName=Share+A');
+    expect(apiDel).toHaveBeenCalledWith('/api/sub-access?profileName=Share+A');
     expect(wrapper.text()).toContain('该订阅暂无日志记录');
 
     // Switching to Share B should still show Share B's retained log
@@ -143,7 +143,7 @@ describe('LogModal scoped clear', () => {
       message: '确定要清空所有日志吗？这将同时重置订阅组的订阅计数。',
       variant: 'danger',
     });
-    expect(apiDel).toHaveBeenCalledWith('/api/analytics');
+    expect(apiDel).toHaveBeenCalledWith('/api/sub-access');
     expect(wrapper.text()).toContain('暂无日志记录');
   });
 

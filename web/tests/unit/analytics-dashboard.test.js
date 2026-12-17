@@ -165,7 +165,7 @@ describe('DashboardAnalyticsPanel', () => {
     showToastMock.mockReset();
 
     apiGet.mockImplementation(async (url) => {
-      if (String(url).startsWith('/api/analytics/summary')) {
+      if (String(url).startsWith('/api/sub-access/summary')) {
         return {
           success: true,
           data: {
@@ -208,7 +208,7 @@ describe('DashboardAnalyticsPanel', () => {
           },
         };
       }
-      if (String(url).startsWith('/api/analytics/geo')) {
+      if (String(url).startsWith('/api/sub-access/geo')) {
         return {
           success: true,
           data: {
@@ -227,7 +227,7 @@ describe('DashboardAnalyticsPanel', () => {
           },
         };
       }
-      if (String(url).startsWith('/api/analytics/events')) {
+      if (String(url).startsWith('/api/sub-access/records')) {
         return {
           success: true,
           data: {
@@ -304,20 +304,20 @@ describe('DashboardAnalyticsPanel', () => {
     await flushPromises();
     expect(apiGet.mock.calls.some(([url]) => String(url).includes('range=7d'))).toBe(true);
 
-    // Search input debounces and queries /api/analytics/events with q=
+    // Search input debounces and queries /api/sub-access/records with q=
     await wrapper.get('[data-testid="analytics-events-search"]').setValue('Shanghai');
     await vi.waitFor(() => {
       expect(
-        apiGet.mock.calls.some(([url]) => String(url).startsWith('/api/analytics/events') && String(url).includes('q=Shanghai')),
+        apiGet.mock.calls.some(([url]) => String(url).startsWith('/api/sub-access/records') && String(url).includes('q=Shanghai')),
       ).toBe(true);
     });
 
-    // Clear analytics calls DELETE /api/analytics
+    // Clear analytics calls DELETE /api/sub-access
     apiDel.mockResolvedValue({ success: true });
     confirmActionMock.mockResolvedValue(true);
     await wrapper.get('[data-testid="analytics-clear-btn"]').trigger('click');
     await flushPromises();
-    expect(apiDel).toHaveBeenCalledWith('/api/analytics');
+    expect(apiDel).toHaveBeenCalledWith('/api/sub-access');
   });
 
   it('renders overview tab on DashboardView by default without fetching analytics, and lazy-loads analytics on tab switch', async () => {
@@ -340,11 +340,11 @@ describe('DashboardAnalyticsPanel', () => {
 
     expect(wrapper.get('[data-testid="dashboard-tab-overview"]').attributes('data-state')).toBe('active');
     expect(wrapper.find('[data-testid="kpi-realtime"]').exists()).toBe(false);
-    expect(apiGet.mock.calls.some(([url]) => String(url).startsWith('/api/analytics/'))).toBe(false);
+    expect(apiGet.mock.calls.some(([url]) => String(url).startsWith('/api/sub-access'))).toBe(false);
 
     await wrapper.get('[data-testid="dashboard-tab-analytics"]').trigger('mousedown', { button: 0 });
     await vi.waitFor(() => {
-      expect(apiGet.mock.calls.some(([url]) => String(url).startsWith('/api/analytics/summary'))).toBe(true);
+      expect(apiGet.mock.calls.some(([url]) => String(url).startsWith('/api/sub-access/summary'))).toBe(true);
     });
     await flushPromises();
 
@@ -376,7 +376,7 @@ describe('DashboardAnalyticsPanel', () => {
     await vi.waitFor(() => {
       expect(
         apiGet.mock.calls.some(
-          ([url]) => String(url).startsWith('/api/analytics/summary') && String(url).includes('profileId=prof-1'),
+          ([url]) => String(url).startsWith('/api/sub-access/summary') && String(url).includes('profileId=prof-1'),
         ),
       ).toBe(true);
     });

@@ -133,7 +133,7 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		rt.FlushAnalytics(ctx)
-		c, res := h.doAdminJSON(t, http.MethodGet, "/api/analytics/summary?range=24h", nil)
+		c, res := h.doAdminJSON(t, http.MethodGet, "/api/sub-access/summary?range=24h", nil)
 		if c == http.StatusOK {
 			dataMap, _ := res["data"].(map[string]any)
 			ov, _ := dataMap["overview"].(map[string]any)
@@ -144,10 +144,10 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 		time.Sleep(25 * time.Millisecond)
 	}
 
-	// Verify global /api/analytics/summary (2 allowed for prof-an-1 + 1 global crawler_blocked)
-	code, sumRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/summary?range=24h", nil)
+	// Verify global /api/sub-access/summary (2 allowed for prof-an-1 + 1 global crawler_blocked)
+	code, sumRes := h.doAdminJSON(t, http.MethodGet, "/api/sub-access/summary?range=24h", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/analytics/summary failed: %d", code)
+		t.Fatalf("GET /api/sub-access/summary failed: %d", code)
 	}
 	sumData, _ := sumRes["data"].(map[string]any)
 	ov, _ := sumData["overview"].(map[string]any)
@@ -155,8 +155,8 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected overview metrics: %+v", ov)
 	}
 
-	// Verify profile-scoped /api/analytics/summary?profileId=prof-an-1
-	code, profSumRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/summary?profileId=prof-an-1&range=24h", nil)
+	// Verify profile-scoped /api/sub-access/summary?profileId=prof-an-1
+	code, profSumRes := h.doAdminJSON(t, http.MethodGet, "/api/sub-access/summary?profileId=prof-an-1&range=24h", nil)
 	if code != http.StatusOK {
 		t.Fatalf("GET profile summary failed: %d", code)
 	}
@@ -165,20 +165,20 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected profile overview metrics: %+v", profOv)
 	}
 
-	// Verify /api/analytics/geo contains both US (from ip-api) and JP (from CF headers)
-	code, geoRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/geo?profileId=prof-an-1&range=24h", nil)
+	// Verify /api/sub-access/geo contains both US (from ip-api) and JP (from CF headers)
+	code, geoRes := h.doAdminJSON(t, http.MethodGet, "/api/sub-access/geo?profileId=prof-an-1&range=24h", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/analytics/geo failed: %d", code)
+		t.Fatalf("GET /api/sub-access/geo failed: %d", code)
 	}
 	geoRaw, _ := json.Marshal(geoRes["data"])
 	if !bytes.Contains(geoRaw, []byte(`"US"`)) || !bytes.Contains(geoRaw, []byte(`"JP"`)) || !bytes.Contains(geoRaw, []byte(`"Tokyo"`)) {
 		t.Fatalf("expected US, JP, Tokyo in geo response, got %s", string(geoRaw))
 	}
 
-	// Verify /api/analytics/events?clientKind=browser returns portal Chrome event with referer & language
-	code, recRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/events?profileId=prof-an-1&clientKind=browser", nil)
+	// Verify /api/sub-access/records?clientKind=browser returns portal Chrome event with referer & language
+	code, recRes := h.doAdminJSON(t, http.MethodGet, "/api/sub-access/records?profileId=prof-an-1&clientKind=browser", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/analytics/events failed: %d", code)
+		t.Fatalf("GET /api/sub-access/records failed: %d", code)
 	}
 	recPage, _ := recRes["data"].(map[string]any)
 	recList, _ := recPage["items"].([]any)
@@ -190,10 +190,10 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected portal browser analytics event: %+v", ev)
 	}
 
-	// Verify /api/analytics/events search, rejectReason, outcome, and pagination
-	code, evSearchRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/events?q=clash&page=1&pageSize=1", nil)
+	// Verify /api/sub-access/records search, rejectReason, outcome, and pagination
+	code, evSearchRes := h.doAdminJSON(t, http.MethodGet, "/api/sub-access/records?q=clash&page=1&pageSize=1", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/analytics/events?q=clash failed: %d", code)
+		t.Fatalf("GET /api/sub-access/records?q=clash failed: %d", code)
 	}
 	evPage, _ := evSearchRes["data"].(map[string]any)
 	evItems, _ := evPage["items"].([]any)
@@ -201,9 +201,9 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 		t.Fatalf("expected 1 paged clash event, got %+v", evPage)
 	}
 
-	code, evBlkRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/events?outcome=blocked&rejectReason=crawler_blocked", nil)
+	code, evBlkRes := h.doAdminJSON(t, http.MethodGet, "/api/sub-access/records?outcome=blocked&rejectReason=crawler_blocked", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/analytics/events?outcome=blocked failed: %d", code)
+		t.Fatalf("GET /api/sub-access/records?outcome=blocked failed: %d", code)
 	}
 	evBlkPage, _ := evBlkRes["data"].(map[string]any)
 	evBlkItems, _ := evBlkPage["items"].([]any)
@@ -211,12 +211,12 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 		t.Fatalf("expected 1 blocked crawler event, got %+v", evBlkPage)
 	}
 
-	// Verify DELETE /api/analytics?profileId=prof-an-1 clears data and resets downloadCount
-	code, _ = h.doAdminJSON(t, http.MethodDelete, "/api/analytics?profileId=prof-an-1", nil)
+	// Verify DELETE /api/sub-access?profileId=prof-an-1 clears data and resets downloadCount
+	code, _ = h.doAdminJSON(t, http.MethodDelete, "/api/sub-access?profileId=prof-an-1", nil)
 	if code != http.StatusOK {
-		t.Fatalf("DELETE /api/analytics failed: %d", code)
+		t.Fatalf("DELETE /api/sub-access failed: %d", code)
 	}
-	code, emptyRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/summary?profileId=prof-an-1&range=24h", nil)
+	code, emptyRes := h.doAdminJSON(t, http.MethodGet, "/api/sub-access/summary?profileId=prof-an-1&range=24h", nil)
 	if code != http.StatusOK {
 		t.Fatalf("GET summary after clear failed: %d", code)
 	}
@@ -229,6 +229,6 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 		t.Fatalf("GetProfileByID after clear: found=%v err=%v", found, err)
 	}
 	if dc, ok := repo.ToInt64(profAfter["downloadCount"]); !ok || dc != 0 {
-		t.Fatalf("expected downloadCount=0 after DELETE /api/analytics, got %v", profAfter["downloadCount"])
+		t.Fatalf("expected downloadCount=0 after DELETE /api/sub-access, got %v", profAfter["downloadCount"])
 	}
 }

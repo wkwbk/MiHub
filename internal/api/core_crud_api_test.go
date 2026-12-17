@@ -210,9 +210,9 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 
 	// 8. Analytics DELETE resets downloadCount without bumping configVersion
 	_ = inst
-	code, delLogs := doAdminJSON(t, base, http.MethodDelete, "/api/analytics", nil)
+	code, delLogs := doAdminJSON(t, base, http.MethodDelete, "/api/sub-access", nil)
 	if code != http.StatusOK || delLogs["success"] != true {
-		t.Fatalf("DELETE /api/analytics failed: %d %+v", code, delLogs)
+		t.Fatalf("DELETE /api/sub-access failed: %d %+v", code, delLogs)
 	}
 }
 

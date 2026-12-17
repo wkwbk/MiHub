@@ -214,9 +214,9 @@ func TestSystemLogsWSStream(t *testing.T) {
 	}
 
 	// 3. Trigger a live warning log via 401 unauthorized request.
-	unauthResp, err := http.Get(baseURL + "/api/analytics/events")
+	unauthResp, err := http.Get(baseURL + "/api/sub-access/records")
 	if err != nil {
-		t.Fatalf("GET /api/analytics/events: %v", err)
+		t.Fatalf("GET /api/sub-access/records: %v", err)
 	}
 	unauthResp.Body.Close()
 

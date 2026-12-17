@@ -193,7 +193,7 @@ describe('DashboardAnalyticsPanel blocked visualization, partial status & pagina
 
     apiGet.mockImplementation(async (url) => {
       const u = new URL(String(url), 'http://localhost');
-      if (u.pathname === '/api/analytics/summary') {
+      if (u.pathname === '/api/sub-access/summary') {
         return {
           success: true,
           data: {
@@ -236,10 +236,10 @@ describe('DashboardAnalyticsPanel blocked visualization, partial status & pagina
           },
         };
       }
-      if (u.pathname === '/api/analytics/geo') {
+      if (u.pathname === '/api/sub-access/geo') {
         return { success: true, data: { countries: [], cities: [] } };
       }
-      if (u.pathname === '/api/analytics/events') {
+      if (u.pathname === '/api/sub-access/records') {
         const outcome = u.searchParams.get('outcome') || '';
         const rejectReason = u.searchParams.get('rejectReason') || '';
         const page = Number(u.searchParams.get('page') || 1);

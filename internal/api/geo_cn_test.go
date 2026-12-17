@@ -199,9 +199,9 @@ func TestSubscriptionNotificationCNGeoRefinement(t *testing.T) {
 		t.Fatalf("expected ASN and ISP preserved in TG notification, got: %s", msg)
 	}
 
-	code, logsBody := doJSON(http.MethodGet, "/api/analytics/events?range=all", nil)
+	code, logsBody := doJSON(http.MethodGet, "/api/sub-access/records?range=all", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/analytics/events failed: %d %s", code, string(logsBody))
+		t.Fatalf("GET /api/sub-access/records failed: %d %s", code, string(logsBody))
 	}
 	var logsOut struct {
 		Success bool `json:"success"`
@@ -210,7 +210,7 @@ func TestSubscriptionNotificationCNGeoRefinement(t *testing.T) {
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(logsBody, &logsOut); err != nil || !logsOut.Success || len(logsOut.Data.Items) == 0 {
-		t.Fatalf("unexpected /api/analytics/events response: %s", string(logsBody))
+		t.Fatalf("unexpected /api/sub-access/records response: %s", string(logsBody))
 	}
 	entry := logsOut.Data.Items[0]
 	if entry["countryCode"] != "CN" ||

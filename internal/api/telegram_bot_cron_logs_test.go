@@ -189,7 +189,7 @@ func TestPhase5BackupCronAccessLogsAndTelegramBot(t *testing.T) {
 	}
 	time.Sleep(80 * time.Millisecond)
 
-	code, logsRes := doAdminJSON(t, base, http.MethodGet, "/api/analytics/events?range=all", nil)
+	code, logsRes := doAdminJSON(t, base, http.MethodGet, "/api/sub-access/records?range=all", nil)
 	if code != http.StatusOK {
 		t.Fatalf("get analytics events failed: %d", code)
 	}

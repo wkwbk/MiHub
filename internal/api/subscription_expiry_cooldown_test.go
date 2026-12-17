@@ -241,7 +241,7 @@ func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.
 		return 0
 	}
 	getAccessLogCount := func() int {
-		_, logsRes := doAdminJSON(t, base, http.MethodGet, "/api/analytics/events?range=all", nil)
+		_, logsRes := doAdminJSON(t, base, http.MethodGet, "/api/sub-access/records?range=all", nil)
 		if pageMap, ok := logsRes["data"].(map[string]any); ok {
 			if tot, ok := pageMap["total"].(float64); ok {
 				return int(tot)

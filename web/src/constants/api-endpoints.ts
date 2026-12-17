@@ -19,10 +19,10 @@ export const API_ENDPOINTS = {
   SETTINGS_RESET: '/api/settings/reset',
   SETTINGS_ROTATE_TOKEN: '/api/settings/rotate-token',
   RULE_TEMPLATES: '/api/rule-templates',
-  ANALYTICS: '/api/analytics',
-  ANALYTICS_SUMMARY: '/api/analytics/summary',
-  ANALYTICS_GEO: '/api/analytics/geo',
-  ANALYTICS_EVENTS: '/api/analytics/events',
+  ANALYTICS: '/api/sub-access',
+  ANALYTICS_SUMMARY: '/api/sub-access/summary',
+  ANALYTICS_GEO: '/api/sub-access/geo',
+  ANALYTICS_EVENTS: '/api/sub-access/records',
 
   // 细粒度资源 CRUD
   SUBSCRIPTIONS: '/api/subscriptions',
