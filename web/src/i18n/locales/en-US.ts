@@ -1208,7 +1208,7 @@ export default {
     autoUpdateDisabledHint: 'Auto update is disabled. Refresh sources manually.',
     profileUpdateInterval: 'Client Subscription Update Interval',
     profileUpdateIntervalDesc:
-      'Injects Profile-Update-Interval header to lock client auto-update interval (v2rayN, FlClash, Clash Verge, etc.), reducing invalid polling',
+      'Injects Profile-Update-Interval header to set the client auto-update interval (v2rayN, FlClash, Clash Verge, etc.), reducing redundant polling',
     hours: 'hrs',
     option6Hours: '6 hrs',
     option12Hours: '12 hrs',
@@ -1615,7 +1615,7 @@ export default {
     guestbookBug: '🐛 Bug report',
     guestbookFeature: '✨ Feature request',
     guestbookNormal: '💬 Message',
-    cronTitle: 'Automation (Cron)',
+    cronTitle: 'Scheduled Tasks (Cron)',
     shortLinkTitle: 'Short Link Service (Sink)',
     shortLinkDesc:
       'Connect your self-hosted Sink service to create random or custom subscription short links. Deleting profiles or updating custom IDs / subscription paths syncs automatically with Sink.',
@@ -1658,7 +1658,12 @@ export default {
       'Test Turnstile on the guestbook first before enabling it for login. If a misconfiguration locks you out, set environment variable DISABLE_LOGIN_TURNSTILE=true to temporarily bypass login verification.',
     turnstileLoginDisabledByEnvHint:
       'Environment variable DISABLE_LOGIN_TURNSTILE=true is currently active; admin login verification is temporarily bypassed.',
-    cronDesc: 'Independent scheduled task endpoints split by domain, triggered on demand via external schedulers.',
+    cronDesc:
+      'Built-in scheduler runs routine tasks automatically; external trigger endpoints below are optional for manual or third-party scheduling.',
+    cronBuiltinNotice:
+      'Built-in scheduler runs automatically without external Cron: enabled subscriptions every 6h, remote backup daily at 02:00, and storage cleanup daily at 03:30.',
+    cronExpandExternal: 'Show external trigger endpoints (optional)',
+    cronCollapseExternal: 'Hide external trigger endpoints',
     cronShowGuide: 'How to configure?',
     cronHideGuide: 'Hide',
     cronSecretPlaceholder: 'Set a secret to protect the Cron endpoints',
@@ -1678,13 +1683,13 @@ export default {
     cronTaskBackupDesc:
       'Trigger remote backups (WebDAV & Cloudflare R2 / S3; pass ?target=webdav|r2|all to select target, requires enabled and configured storage).',
     cronTaskMaintenanceTitle: 'Storage Maintenance (/cron/maintenance)',
-    cronTaskMaintenanceDesc: 'Clean up expired caches, orphan caches, and expired access logs.',
+    cronTaskMaintenanceDesc: 'Clean up expired caches, orphan caches, and expired analytics events.',
     cronTaskRotateTokenTitle: 'Rotate Default Subscription Token (/cron/rotate-token)',
     cronTaskRotateTokenDesc:
       'Rotates the default subscription token when due (or always with &force=1) and sends alerts via enabled notification channels.',
-    cronEmptyHint: 'Enter Cron Secret to generate task endpoint links',
+    cronEmptyHint: 'To trigger these HTTP endpoints externally (e.g. GitHub Actions, UptimeRobot), set a Cron Secret first.',
     cronGuideExternal:
-      'Use an external scheduler (such as Cron-Job.org, UptimeRobot, or GitHub Actions) to trigger each task endpoint on its own schedule.',
+      'Leave empty if the built-in scheduler meets your needs; to use an external scheduler (Cron-Job.org, UptimeRobot, GitHub Actions), set a Cron Secret and copy the endpoints above.',
     cronGuideBearer: 'If your service supports custom headers, triggering with Authorization: Bearer is recommended.',
     cronGuideFrequency: 'Recommended frequency: subscriptions every 6-24h; backup and maintenance once per day.',
     notifyChannelsTitle: 'Notification channels & events',
@@ -2097,7 +2102,7 @@ export default {
     exportPasswordConfirmPlaceholder: 'Re-enter backup password',
     exportPasswordRequired: 'Please enter an encryption password',
     exportPasswordMismatch: 'Backup passwords do not match',
-    exportIncludeAccessLogs: 'Include access logs (accessLogs)',
+    exportIncludeAccessLogs: 'Include access events (sub_access_events)',
     exportConfirmBtn: 'Export Backup',
     exportConfirmWorking: 'Exporting...',
     importDialogTitle: 'Import & Restore System Backup',

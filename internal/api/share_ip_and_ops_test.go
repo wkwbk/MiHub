@@ -76,26 +76,29 @@ func TestStage4ShareIPsBatchAndAccessLogFilter(t *testing.T) {
 		t.Fatalf("pull share1 status=%d", resp.StatusCode)
 	}
 
-	// Wait briefly for async access log goroutine to persist entry, then verify shareId & shareRemark filters.
+	// Wait briefly for async analytics goroutine to persist entry, then verify shareId & shareRemark filters.
 	var dataID []any
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		st, logsByID := doAdminJSON(t, base, http.MethodGet, "/api/logs?shareId="+share1ID, nil)
+		st, logsByID := doAdminJSON(t, base, http.MethodGet, "/api/analytics/events?range=all&shareId="+share1ID, nil)
 		if st != http.StatusOK {
-			t.Fatalf("GET /api/logs?shareId failed: %d", st)
+			t.Fatalf("GET /api/analytics/events?shareId failed: %d", st)
 		}
-		dataID, _ = logsByID["data"].([]any)
+		pageMap, _ := logsByID["data"].(map[string]any)
+		dataID, _ = pageMap["items"].([]any)
 		if len(dataID) >= 1 {
 			break
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
 	if len(dataID) != 1 {
-		t.Fatalf("expected 1 log for shareId %s, got %d (%+v)", share1ID, len(dataID), dataID)
+		t.Fatalf("expected 1 event for shareId %s, got %d (%+v)", share1ID, len(dataID), dataID)
 	}
-	st, logsByRemark := doAdminJSON(t, base, http.MethodGet, "/api/logs?shareRemark=vip-alice", nil)
-	if st != http.StatusOK || len(logsByRemark["data"].([]any)) != 1 {
-		t.Fatalf("GET /api/logs?shareRemark failed: %d %+v", st, logsByRemark)
+	st, logsByRemark := doAdminJSON(t, base, http.MethodGet, "/api/analytics/events?range=all&shareRemark=vip-alice", nil)
+	remarkPage, _ := logsByRemark["data"].(map[string]any)
+	remarkItems, _ := remarkPage["items"].([]any)
+	if st != http.StatusOK || len(remarkItems) != 1 {
+		t.Fatalf("GET /api/analytics/events?shareRemark failed: %d %+v", st, logsByRemark)
 	}
 
 	// GET recorded IPs for share1 -> expect 1.2.3.4

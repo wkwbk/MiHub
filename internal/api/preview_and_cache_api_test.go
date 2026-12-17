@@ -238,16 +238,16 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 	var pvMap map[string]any
 	_ = json.NewDecoder(pr1.Body).Decode(&pvMap)
 	_ = pr1.Body.Close()
-	if pr1.Header.Get("X-MiHub-Edge-Cache") != "MISS" || len(pvMap["subscriptions"].([]any)) != 1 {
-		t.Fatalf("expected preview MISS & 1 subscription breakdown, header=%q body=%+v", pr1.Header.Get("X-MiHub-Edge-Cache"), pvMap)
+	if pr1.Header.Get("X-MiHub-Cache") != "MISS" || len(pvMap["subscriptions"].([]any)) != 1 {
+		t.Fatalf("expected preview MISS & 1 subscription breakdown, header=%q body=%+v", pr1.Header.Get("X-MiHub-Cache"), pvMap)
 	}
 
 	prevReq2, _ := http.NewRequest(http.MethodPost, base+"/api/public/preview", strings.NewReader(`{"profileId":"pub4"}`))
 	prevReq2.Header.Set("Content-Type", "application/json")
 	pr2, _ := http.DefaultClient.Do(prevReq2)
 	_ = pr2.Body.Close()
-	if pr2.Header.Get("X-MiHub-Edge-Cache") != "HIT" {
-		t.Fatalf("expected preview HIT, got %q", pr2.Header.Get("X-MiHub-Edge-Cache"))
+	if pr2.Header.Get("X-MiHub-Cache") != "HIT" {
+		t.Fatalf("expected preview HIT, got %q", pr2.Header.Get("X-MiHub-Cache"))
 	}
 
 	// Wait briefly to confirm invalidateNodeCaches clears preview cache after mutation
@@ -258,8 +258,8 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 	prevReq3.Header.Set("Content-Type", "application/json")
 	pr3, _ := http.DefaultClient.Do(prevReq3)
 	_ = pr3.Body.Close()
-	if pr3.Header.Get("X-MiHub-Edge-Cache") != "MISS" {
-		t.Fatalf("expected preview cache invalidated to MISS after settings mutation, got %q", pr3.Header.Get("X-MiHub-Edge-Cache"))
+	if pr3.Header.Get("X-MiHub-Cache") != "MISS" {
+		t.Fatalf("expected preview cache invalidated to MISS after settings mutation, got %q", pr3.Header.Get("X-MiHub-Cache"))
 	}
 
 	// Public preview must NOT accept internal UUID

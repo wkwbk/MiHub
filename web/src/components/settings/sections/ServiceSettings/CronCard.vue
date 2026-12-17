@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
-import { Clock } from '@lucide/vue';
+import { ChevronDown, ChevronRight, Clock } from '@lucide/vue';
 import CopyableInput from '@/components/settings/CopyableInput.vue';
 import SecretInput from '@/components/settings/SecretInput.vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
@@ -123,6 +123,17 @@ const livePlainSecret = computed(() => {
 });
 
 const isUsingPlaceholder = computed(() => !livePlainSecret.value && isConfiguredViaServer.value);
+const showExternalCron = ref(false);
+
+watch(
+  [livePlainSecret, isConfiguredViaServer],
+  ([plainSecret, configuredViaServer]) => {
+    if (plainSecret || configuredViaServer) {
+      showExternalCron.value = true;
+    }
+  },
+  { immediate: true }
+);
 
 const cronTasks = computed<CronTaskItem[]>(() => {
   const secret = livePlainSecret.value;
@@ -183,7 +194,28 @@ async function copyText(value: string): Promise<void> {
     </template>
 
     <div class="space-y-4">
-      <!-- Cron Secret 输入框 -->
+      <div
+        class="rounded-lg border border-sky-500/20 bg-sky-500/5 px-3.5 py-2.5 text-xs text-fg-muted leading-relaxed"
+        data-testid="cron-builtin-notice"
+      >
+        {{ t('settings.cronBuiltinNotice') }}
+      </div>
+
+      <div>
+        <button
+          class="inline-flex items-center gap-1.5 text-xs font-medium text-fg-muted hover:text-fg transition-colors"
+          data-testid="cron-external-toggle"
+          type="button"
+          @click="showExternalCron = !showExternalCron"
+        >
+          <ChevronDown v-if="showExternalCron" class="h-3.5 w-3.5" />
+          <ChevronRight v-else class="h-3.5 w-3.5" />
+          <span>{{ showExternalCron ? t('settings.cronCollapseExternal') : t('settings.cronExpandExternal') }}</span>
+        </button>
+      </div>
+
+      <div v-if="showExternalCron" class="space-y-4 pt-1">
+        <!-- Cron Secret 输入框 -->
       <SecretInput
         :clearable="hasSavedCronSecret"
         :clearing="isClearingCronSecret"
@@ -224,9 +256,10 @@ async function copyText(value: string): Promise<void> {
           />
         </div>
       </div>
-      <p v-else class="callout-warning">
+      <p v-else class="text-xs text-fg-muted leading-relaxed" data-testid="cron-empty-hint">
         {{ t('settings.cronEmptyHint') }}
       </p>
+      </div>
 
       <div
         v-if="showCronGuide"

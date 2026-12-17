@@ -1199,7 +1199,7 @@ export default {
     autoUpdateDisabledHint: '自动更新已禁用，订阅信息需手动刷新',
     profileUpdateInterval: '客户端订阅更新周期',
     profileUpdateIntervalDesc:
-      '返回 Profile-Update-Interval 响应头，指示客户端（如 v2rayN、FlClash、Clash Verge 等）锁定默认自动更新周期，避免无效高频请求消耗额度',
+      '返回 Profile-Update-Interval 响应头，指示客户端（如 v2rayN、FlClash、Clash Verge 等）按设定周期自动更新订阅，避免无效高频请求',
     hours: '小时',
     option6Hours: '6小时',
     option12Hours: '12小时',
@@ -1590,7 +1590,7 @@ export default {
     guestbookBug: '🐛 Bug反馈',
     guestbookFeature: '✨ 功能建议',
     guestbookNormal: '💬 普通留言',
-    cronTitle: '自动任务配置 (Cron)',
+    cronTitle: '定时任务调度 (Cron)',
     shortLinkTitle: '短链服务 (Sink)',
     shortLinkDesc:
       '接入自建 Sink 短链服务，支持随机或自定义后缀生成订阅短链；删除订阅或更新自定义 ID / 订阅路径时将自动同步到 Sink。',
@@ -1632,7 +1632,11 @@ export default {
     turnstileLoginWarning:
       '建议先在留言板测试验证通过后再开启登录验证；若密钥配置有误导致无法登录，可在服务端设置环境变量 DISABLE_LOGIN_TURNSTILE=true 紧急跳过登录验证。',
     turnstileLoginDisabledByEnvHint: '当前环境变量 DISABLE_LOGIN_TURNSTILE=true 生效中，管理员登录验证已临时跳过。',
-    cronDesc: '按业务拆分的独立定时任务接口，可分别通过外部定时服务按需调度。',
+    cronDesc: '服务已内置自动调度器按期执行常规任务；下方外部触发接口仅作手动或第三方调度补充。',
+    cronBuiltinNotice:
+      '自部署版本已内置定时调度器，无需配置外部 Cron 即可自动运行：每 6 小时更新启用自动更新的订阅，每天 02:00 执行远程备份，每天 03:30 清理过期缓存与数据。',
+    cronExpandExternal: '展开外部触发接口（可选）',
+    cronCollapseExternal: '收起外部触发接口',
     cronShowGuide: '如何配置?',
     cronHideGuide: '收起',
     cronSecretPlaceholder: '自定义一个密钥，用于保护定时任务接口',
@@ -1652,12 +1656,12 @@ export default {
     cronTaskBackupDesc:
       '触发远程备份（WebDAV 与 Cloudflare R2 / S3；支持 ?target=webdav|r2|all 指定目标，需先启用并配置对应存储）。',
     cronTaskMaintenanceTitle: '存储维护清理 (/cron/maintenance)',
-    cronTaskMaintenanceDesc: '清理过期缓存、孤儿缓存及超过保留期的访问日志。',
+    cronTaskMaintenanceDesc: '清理过期缓存、孤儿缓存及超过保留期的统计明细事件。',
     cronTaskRotateTokenTitle: '轮换默认订阅 Token (/cron/rotate-token)',
     cronTaskRotateTokenDesc: '按周期自动（或带 &force=1 强制）轮换默认订阅 Token 并通过已启用的通知渠道推送新链接。',
-    cronEmptyHint: '填写 Cron Secret 后，将自动生成各业务访问链接',
+    cronEmptyHint: '如需从外部（如 GitHub Actions、UptimeRobot）手动或定时调用上述 HTTP 接口，请先配置 Cron Secret。',
     cronGuideExternal:
-      '请使用外部定时任务服务（如 Cron-Job.org、UptimeRobot、GitHub Actions）按需分别触发上方各业务接口。',
+      '若内置调度已满足需求，可留空不配置；如需使用外部调度服务（如 Cron-Job.org、UptimeRobot、GitHub Actions）按需触发，请配置 Cron Secret 后复制上方接口链接。',
     cronGuideBearer: '如果服务支持自定义请求头，推荐使用 Authorization: Bearer 方式触发。',
     cronGuideFrequency: '建议频率：订阅更新每 6~24 小时，备份与维护清理每天一次。',
     notifyChannelsTitle: '通知渠道与事件',
@@ -2042,7 +2046,7 @@ export default {
     exportPasswordConfirmPlaceholder: '请再次输入备份密码',
     exportPasswordRequired: '加密导出需要设置备份密码',
     exportPasswordMismatch: '两次输入的备份密码不一致',
-    exportIncludeAccessLogs: '同时附带访问日志记录（accessLogs）',
+    exportIncludeAccessLogs: '同时附带访问明细事件（sub_access_events）',
     exportConfirmBtn: '确认导出',
     exportConfirmWorking: '导出中...',
     importDialogTitle: '导入恢复系统备份',

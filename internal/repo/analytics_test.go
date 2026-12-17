@@ -157,32 +157,32 @@ func TestAnalyticsRepoInsertQueryPruneAndClear(t *testing.T) {
 	}
 
 	// Recent events
-	recent, err := ar.QueryRecent(ctx, repo.AnalyticsQuery{Outcome: "blocked", Range: "24h", NowMs: now}, 10)
+	recentPage, err := ar.QueryEvents(ctx, repo.AnalyticsQuery{Outcome: "blocked", Range: "24h", NowMs: now}, repo.AnalyticsEventsQueryOptions{Page: 1, PageSize: 10})
 	if err != nil {
-		t.Fatalf("QueryRecent blocked: %v", err)
+		t.Fatalf("QueryEvents blocked: %v", err)
 	}
-	if len(recent) != 1 || recent[0].ID != "ev-3" {
-		t.Fatalf("unexpected blocked recent events: %+v", recent)
+	if len(recentPage.Items) != 1 || recentPage.Items[0].ID != "ev-3" {
+		t.Fatalf("unexpected blocked events: %+v", recentPage)
 	}
 
 	// Scoped clear
 	if err := ar.Clear(ctx, "prof-2"); err != nil {
 		t.Fatalf("Clear prof-2: %v", err)
 	}
-	afterClear, err := ar.QueryRecent(ctx, repo.AnalyticsQuery{Range: "24h", NowMs: now}, 10)
+	afterClear, err := ar.QueryEvents(ctx, repo.AnalyticsQuery{Range: "24h", NowMs: now}, repo.AnalyticsEventsQueryOptions{Page: 1, PageSize: 10})
 	if err != nil {
-		t.Fatalf("QueryRecent after clear: %v", err)
+		t.Fatalf("QueryEvents after clear: %v", err)
 	}
-	if len(afterClear) != 2 {
-		t.Fatalf("expected 2 events after clearing prof-2, got %d", len(afterClear))
+	if len(afterClear.Items) != 2 {
+		t.Fatalf("expected 2 events after clearing prof-2, got %d", len(afterClear.Items))
 	}
 
 	// Prune maxRows=1
 	if _, err := ar.Prune(ctx, 1, 30*24*time.Hour); err != nil {
 		t.Fatalf("Prune: %v", err)
 	}
-	afterPrune, _ := ar.QueryRecent(ctx, repo.AnalyticsQuery{Range: "24h", NowMs: now}, 10)
-	if len(afterPrune) != 1 || afterPrune[0].ID != "ev-1" {
+	afterPrune, _ := ar.QueryEvents(ctx, repo.AnalyticsQuery{Range: "24h", NowMs: now}, repo.AnalyticsEventsQueryOptions{Page: 1, PageSize: 10})
+	if len(afterPrune.Items) != 1 || afterPrune.Items[0].ID != "ev-1" {
 		t.Fatalf("expected newest ev-1 retained after prune(1), got %+v", afterPrune)
 	}
 }

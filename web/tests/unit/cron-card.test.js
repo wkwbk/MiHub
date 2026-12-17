@@ -42,10 +42,20 @@ describe('CronCard', () => {
     setLocale('zh-CN');
   });
 
-  it('shows empty warning when no Cron Secret is configured', () => {
+  it('shows built-in scheduler notice and collapses external trigger endpoints by default when unconfigured', async () => {
     const wrapper = mountCronCard();
 
-    expect(wrapper.find('.callout-warning').text()).toContain('填写 Cron Secret 后，将自动生成各业务访问链接');
+    expect(wrapper.find('[data-testid="cron-builtin-notice"]').text()).toContain('自部署版本已内置定时调度器');
+    expect(wrapper.find('#cron-secret-input').exists()).toBe(false);
+    expect(wrapper.find('.callout-warning').exists()).toBe(false);
+
+    const toggle = wrapper.find('[data-testid="cron-external-toggle"]');
+    expect(toggle.exists()).toBe(true);
+    await toggle.trigger('click');
+    await nextTick();
+
+    expect(wrapper.find('#cron-secret-input').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cron-empty-hint"]').text()).toContain('请先配置 Cron Secret');
     expect(wrapper.find('[data-testid="cron-secret-status"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="cron-secret-clear-btn"]').exists()).toBe(false);
   });
@@ -53,11 +63,14 @@ describe('CronCard', () => {
   it('keeps showing freshly saved secret in current session after backend redacts cronSecret', async () => {
     const wrapper = mountCronCard();
 
+    await wrapper.find('[data-testid="cron-external-toggle"]').trigger('click');
+    await nextTick();
+
     const input = wrapper.find('#cron-secret-input');
     await input.setValue('my-secret-123');
     await nextTick();
 
-    expect(wrapper.find('.callout-warning').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="cron-empty-hint"]').exists()).toBe(false);
     expect(wrapper.find('input[aria-label*="订阅更新与通知"]').element.value).toContain(
       '/cron/subscriptions?secret=my-secret-123',
     );
@@ -73,7 +86,7 @@ describe('CronCard', () => {
     });
     await nextTick();
 
-    expect(wrapper.find('.callout-warning').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="cron-empty-hint"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="cron-secret-status"]').text()).toContain('已配置');
     expect(wrapper.find('[data-testid="cron-secret-clear-btn"]').text()).toContain('清除');
     expect(wrapper.find('[data-testid="cron-redacted-hint"]').exists()).toBe(false);
@@ -88,7 +101,8 @@ describe('CronCard', () => {
       hasCronSecret: true,
     });
 
-    expect(wrapper.find('.callout-warning').exists()).toBe(false);
+    expect(wrapper.find('#cron-secret-input').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cron-empty-hint"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="cron-secret-status"]').text()).toContain('已配置');
     expect(wrapper.find('[data-testid="cron-redacted-hint"]').exists()).toBe(true);
     expect(wrapper.find('#cron-secret-input').attributes('placeholder')).toContain('已配置密钥');
@@ -104,7 +118,8 @@ describe('CronCard', () => {
       hasEnvCronSecret: true,
     });
 
-    expect(wrapper.find('.callout-warning').exists()).toBe(false);
+    expect(wrapper.find('#cron-secret-input').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cron-empty-hint"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="cron-secret-status"]').text()).toContain('已通过环境变量配置');
     expect(wrapper.find('[data-testid="cron-secret-clear-btn"]').exists()).toBe(false);
     expect(wrapper.find('input[aria-label*="订阅更新与通知"]').element.value).toContain(
@@ -124,13 +139,13 @@ describe('CronCard', () => {
 
     expect(wrapper.props('settings').clearCronSecret).toBe(true);
     expect(clearBtn.text()).toContain('撤销清除');
-    expect(wrapper.find('.callout-warning').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cron-empty-hint"]').exists()).toBe(true);
 
     await clearBtn.trigger('click');
     await nextTick();
 
     expect(wrapper.props('settings').clearCronSecret).toBe(false);
     expect(clearBtn.text()).toContain('清除');
-    expect(wrapper.find('.callout-warning').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="cron-empty-hint"]').exists()).toBe(false);
   });
 });

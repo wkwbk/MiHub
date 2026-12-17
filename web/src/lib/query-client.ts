@@ -51,18 +51,6 @@ export const QUERY_KEYS = {
       filter?.outcome || '',
       filter?.clientKind || '',
     ] as const,
-  analyticsRecent: (filter: AnalyticsFilter = {}, limit = 50) =>
-    [
-      'app',
-      'analytics',
-      'recent',
-      filter?.profileId || '',
-      filter?.shareId || '',
-      filter?.range || '24h',
-      filter?.outcome || '',
-      filter?.clientKind || '',
-      limit,
-    ] as const,
   analyticsEvents: (filter: AnalyticsEventsFilter = {}) =>
     [
       'app',

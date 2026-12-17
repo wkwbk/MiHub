@@ -73,30 +73,6 @@ func (rt *Router) handleAnalyticsGeo(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (rt *Router) handleAnalyticsRecent(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
-		return
-	}
-	q := parseAnalyticsQuery(r)
-	limit := 50
-	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
-		if n, err := strconv.Atoi(rawLimit); err == nil && n > 0 {
-			limit = n
-		}
-	}
-	events, err := rt.analytics.QueryRecent(r.Context(), q, limit)
-	if err != nil {
-		rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "analytics.recent", err, "Failed to query recent analytics", "INTERNAL_ERROR")
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
-	writeJSON(w, http.StatusOK, map[string]any{
-		"success": true,
-		"data":    events,
-	})
-}
-
 func (rt *Router) handleAnalyticsEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")

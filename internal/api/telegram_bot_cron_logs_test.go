@@ -189,21 +189,23 @@ func TestPhase5BackupCronAccessLogsAndTelegramBot(t *testing.T) {
 	}
 	time.Sleep(80 * time.Millisecond)
 
-	code, logsRes := doAdminJSON(t, base, http.MethodGet, "/api/logs", nil)
+	code, logsRes := doAdminJSON(t, base, http.MethodGet, "/api/analytics/events?range=all", nil)
 	if code != http.StatusOK {
-		t.Fatalf("get logs failed: %d", code)
+		t.Fatalf("get analytics events failed: %d", code)
 	}
-	logItems, _ := logsRes["data"].([]any)
+	pageMap, _ := logsRes["data"].(map[string]any)
+	logItems, _ := pageMap["items"].([]any)
 	if len(logItems) != 2 {
-		t.Fatalf("expected 2 access log entries (TelegramBot skipped & both Clash pulls recorded), got %d: %+v", len(logItems), logItems)
+		t.Fatalf("expected 2 analytics event entries (TelegramBot skipped & both Clash pulls recorded), got %d: %+v", len(logItems), logItems)
 	}
 	firstLog := logItems[0].(map[string]any)
-	if firstLog["format"] != "clash" || firstLog["type"] != "profile" {
-		t.Fatalf("unexpected enriched access log fields: %+v", firstLog)
+	if firstLog["targetFormat"] != "clash" || firstLog["accessType"] != "profile" {
+		t.Fatalf("unexpected enriched analytics event fields: %+v", firstLog)
 	}
-	details := firstLog["details"].(map[string]any)
-	if details["successCount"].(float64) != 1 || details["failCount"].(float64) != 0 {
-		t.Fatalf("expected source successCount=1 & failCount=0 (not node count), got %+v", details)
+	successCount, _ := firstLog["successCount"].(float64)
+	failCount, hasFail := firstLog["failCount"].(float64)
+	if successCount != 1 || (hasFail && failCount != 0) {
+		t.Fatalf("expected source successCount=1 & failCount=0 (not node count), got %+v", firstLog)
 	}
 
 	// 5. Telegram webhook: mixed text import + dup skip, /dup + clean, /sort, /export, /delete 1,2, allowAllUsers admin guard

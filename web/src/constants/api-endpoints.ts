@@ -19,11 +19,9 @@ export const API_ENDPOINTS = {
   SETTINGS_RESET: '/api/settings/reset',
   SETTINGS_ROTATE_TOKEN: '/api/settings/rotate-token',
   RULE_TEMPLATES: '/api/rule-templates',
-  LOGS: '/api/logs',
   ANALYTICS: '/api/analytics',
   ANALYTICS_SUMMARY: '/api/analytics/summary',
   ANALYTICS_GEO: '/api/analytics/geo',
-  ANALYTICS_RECENT: '/api/analytics/recent',
   ANALYTICS_EVENTS: '/api/analytics/events',
 
   // 细粒度资源 CRUD

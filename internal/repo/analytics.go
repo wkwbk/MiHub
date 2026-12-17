@@ -767,24 +767,6 @@ func (r *AnalyticsRepo) QueryGeo(ctx context.Context, q AnalyticsQuery) (*Analyt
 	return res, nil
 }
 
-// QueryRecent returns the latest analytics events matching query filters.
-func (r *AnalyticsRepo) QueryRecent(ctx context.Context, q AnalyticsQuery, limit int) ([]AnalyticsEvent, error) {
-	if limit <= 0 {
-		limit = 50
-	}
-	if limit > 200 {
-		limit = 200
-	}
-	page, err := r.QueryEvents(ctx, q, AnalyticsEventsQueryOptions{
-		Page:     1,
-		PageSize: limit,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return page.Items, nil
-}
-
 // QueryEvents returns paginated analytics events with search, share, and reject-reason filtering.
 func (r *AnalyticsRepo) QueryEvents(ctx context.Context, q AnalyticsQuery, opts AnalyticsEventsQueryOptions) (*AnalyticsEventsPage, error) {
 	page := opts.Page

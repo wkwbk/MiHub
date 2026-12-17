@@ -101,27 +101,34 @@ func (h *accessLogTestHarness) doAdminJSON(t *testing.T, method, path string, pa
 	return resp.StatusCode, out
 }
 
-func (h *accessLogTestHarness) pollLogsUntil(t *testing.T, query string, pred func([]map[string]any) bool) []map[string]any {
+func (h *accessLogTestHarness) pollEventsUntil(t *testing.T, query string, pred func(items []map[string]any, total int) bool) []map[string]any {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	var latest []map[string]any
+	var latestTotal int
 	for time.Now().Before(deadline) {
-		code, res := h.doAdminJSON(t, http.MethodGet, "/api/logs"+query, nil)
+		code, res := h.doAdminJSON(t, http.MethodGet, "/api/analytics/events"+query, nil)
 		if code == http.StatusOK && res["success"] == true {
-			rawList, _ := res["data"].([]any)
+			pageMap, _ := res["data"].(map[string]any)
+			rawList, _ := pageMap["items"].([]any)
+			if tot, ok := pageMap["total"].(float64); ok {
+				latestTotal = int(tot)
+			} else {
+				latestTotal = len(rawList)
+			}
 			latest = make([]map[string]any, 0, len(rawList))
 			for _, item := range rawList {
 				if m, ok := item.(map[string]any); ok {
 					latest = append(latest, m)
 				}
 			}
-			if pred(latest) {
+			if pred(latest, latestTotal) {
 				return latest
 			}
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	t.Fatalf("timed out waiting for /api/logs%s condition; last=%+v", query, latest)
+	t.Fatalf("timed out waiting for /api/analytics/events%s condition; total=%d last=%+v", query, latestTotal, latest)
 	return nil
 }
 
@@ -184,23 +191,17 @@ func TestAccessLogRetentionSettingsValidationAndPrune(t *testing.T) {
 		t.Fatalf("seed analytics events: %v", err)
 	}
 
-	code, logsRes := h.doAdminJSON(t, http.MethodGet, "/api/logs?limit=250", nil)
+	code, logsRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/events?range=all&pageSize=25", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/logs?limit=250 failed: %d", code)
+		t.Fatalf("GET /api/analytics/events?range=all&pageSize=25 failed: %d", code)
 	}
-	list, _ := logsRes["data"].([]any)
-	if len(list) != 250 {
-		t.Fatalf("expected 250 logs returned without 200 cap, got %d", len(list))
+	pageMap, _ := logsRes["data"].(map[string]any)
+	list, _ := pageMap["items"].([]any)
+	if total, _ := pageMap["total"].(float64); int(total) != 250 {
+		t.Fatalf("expected 250 total events without 200 cap, got %v", pageMap["total"])
 	}
-
-	// Verify limit query param clamps returned count
-	code, limitedRes := h.doAdminJSON(t, http.MethodGet, "/api/logs?limit=25", nil)
-	if code != http.StatusOK {
-		t.Fatalf("GET /api/logs?limit=25 failed: %d", code)
-	}
-	limitedList, _ := limitedRes["data"].([]any)
-	if len(limitedList) != 25 {
-		t.Fatalf("expected 25 logs with ?limit=25, got %d", len(limitedList))
+	if len(list) != 25 {
+		t.Fatalf("expected 25 items with pageSize=25, got %d", len(list))
 	}
 
 	// Shrink accessLogRetentionDays to 7 and verify async prune trims 10-day-old entries
@@ -210,8 +211,8 @@ func TestAccessLogRetentionSettingsValidationAndPrune(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("shrink accessLogRetentionDays failed: %d", code)
 	}
-	h.pollLogsUntil(t, "?limit=250", func(items []map[string]any) bool {
-		return len(items) == 240
+	h.pollEventsUntil(t, "?range=all&pageSize=10", func(_ []map[string]any, total int) bool {
+		return total == 240
 	})
 }
 
@@ -348,14 +349,14 @@ func TestBlockedSubscriptionRequestsRecordedWithoutExternalGeoIPCalls(t *testing
 		t.Fatalf("expected 429 on second strict rate-limited request, got %d", st)
 	}
 
-	blockedLogs := h.pollLogsUntil(t, "?status=blocked", func(items []map[string]any) bool {
+	blockedLogs := h.pollEventsUntil(t, "?range=all&outcome=blocked", func(items []map[string]any, _ int) bool {
 		return len(items) >= 6
 	})
 
 	seenReasons := make(map[string]map[string]any)
 	for _, item := range blockedLogs {
-		if item["status"] != "blocked" {
-			t.Fatalf("expected status=blocked from ?status=blocked filter, got %+v", item)
+		if item["outcome"] != "blocked" {
+			t.Fatalf("expected outcome=blocked from ?outcome=blocked filter, got %+v", item)
 		}
 		reason, _ := item["rejectReason"].(string)
 		seenReasons[reason] = item
@@ -376,8 +377,8 @@ func TestBlockedSubscriptionRequestsRecordedWithoutExternalGeoIPCalls(t *testing
 	}
 
 	// Verify crawler_blocked captured CF-IPCountry without hitting external GeoIP
-	if geoMap, _ := seenReasons["crawler_blocked"]["geoInfo"].(map[string]any); geoMap == nil || geoMap["country"] != "US" {
-		t.Fatalf("expected CF-IPCountry=US on crawler_blocked log, got %+v", seenReasons["crawler_blocked"])
+	if seenReasons["crawler_blocked"]["countryCode"] != "US" {
+		t.Fatalf("expected CF-IPCountry=US on crawler_blocked event, got %+v", seenReasons["crawler_blocked"])
 	}
 	// Verify profile_not_found did NOT leak the raw guessed slug into profileName
 	if pn, _ := seenReasons["profile_not_found"]["profileName"].(string); pn != "" {
@@ -396,13 +397,14 @@ func TestBlockedSubscriptionRequestsRecordedWithoutExternalGeoIPCalls(t *testing
 	prevCount := len(blockedLogs)
 	_ = sendSubReq("/sub/disabledlink", "ClashMeta/1.18.0", "1.1.1.1", "")
 	time.Sleep(150 * time.Millisecond)
-	code, afterRes := h.doAdminJSON(t, http.MethodGet, "/api/logs?status=blocked", nil)
+	code, afterRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/events?range=all&outcome=blocked", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/logs?status=blocked failed: %d", code)
+		t.Fatalf("GET /api/analytics/events?outcome=blocked failed: %d", code)
 	}
-	afterList, _ := afterRes["data"].([]any)
+	afterPage, _ := afterRes["data"].(map[string]any)
+	afterList, _ := afterPage["items"].([]any)
 	if len(afterList) != prevCount {
-		t.Fatalf("expected duplicate blocked log to be throttled (%d), got %d", prevCount, len(afterList))
+		t.Fatalf("expected duplicate blocked event to be throttled (%d), got %d", prevCount, len(afterList))
 	}
 
 	// 8. Verify recordBlockedSubAccess=false suppresses new blocked logs
@@ -414,12 +416,14 @@ func TestBlockedSubscriptionRequestsRecordedWithoutExternalGeoIPCalls(t *testing
 	}
 	_ = sendSubReq("/sub/another-missing-path", "ClashMeta/1.18.0", "2.2.2.2", "")
 	time.Sleep(150 * time.Millisecond)
-	code, finalRes := h.doAdminJSON(t, http.MethodGet, "/api/logs?status=blocked", nil)
+	code, finalRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/events?range=all&outcome=blocked", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/logs?status=blocked failed: %d", code)
+		t.Fatalf("GET /api/analytics/events?outcome=blocked failed: %d", code)
 	}
-	rawFinal, _ := json.Marshal(finalRes["data"])
-	if len(finalRes["data"].([]any)) != prevCount {
-		t.Fatalf("expected no new blocked logs when recordBlockedSubAccess=false, got %s", string(rawFinal))
+	finalPage, _ := finalRes["data"].(map[string]any)
+	finalList, _ := finalPage["items"].([]any)
+	rawFinal, _ := json.Marshal(finalList)
+	if len(finalList) != prevCount {
+		t.Fatalf("expected no new blocked events when recordBlockedSubAccess=false, got %s", string(rawFinal))
 	}
 }

@@ -175,12 +175,13 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 		t.Fatalf("expected US, JP, Tokyo in geo response, got %s", string(geoRaw))
 	}
 
-	// Verify /api/analytics/recent?clientKind=browser returns portal Chrome event with referer & language
-	code, recRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/recent?profileId=prof-an-1&clientKind=browser", nil)
+	// Verify /api/analytics/events?clientKind=browser returns portal Chrome event with referer & language
+	code, recRes := h.doAdminJSON(t, http.MethodGet, "/api/analytics/events?profileId=prof-an-1&clientKind=browser", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/analytics/recent failed: %d", code)
+		t.Fatalf("GET /api/analytics/events failed: %d", code)
 	}
-	recList, _ := recRes["data"].([]any)
+	recPage, _ := recRes["data"].(map[string]any)
+	recList, _ := recPage["items"].([]any)
 	if len(recList) != 1 {
 		t.Fatalf("expected 1 browser event, got %d (%+v)", len(recList), recList)
 	}

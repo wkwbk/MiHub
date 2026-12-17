@@ -199,26 +199,24 @@ func TestSubscriptionNotificationCNGeoRefinement(t *testing.T) {
 		t.Fatalf("expected ASN and ISP preserved in TG notification, got: %s", msg)
 	}
 
-	code, logsBody := doJSON(http.MethodGet, "/api/logs", nil)
+	code, logsBody := doJSON(http.MethodGet, "/api/analytics/events?range=all", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/logs failed: %d %s", code, string(logsBody))
+		t.Fatalf("GET /api/analytics/events failed: %d %s", code, string(logsBody))
 	}
 	var logsOut struct {
-		Success bool             `json:"success"`
-		Data    []map[string]any `json:"data"`
+		Success bool `json:"success"`
+		Data    struct {
+			Items []map[string]any `json:"items"`
+		} `json:"data"`
 	}
-	if err := json.Unmarshal(logsBody, &logsOut); err != nil || !logsOut.Success || len(logsOut.Data) == 0 {
-		t.Fatalf("unexpected /api/logs response: %s", string(logsBody))
+	if err := json.Unmarshal(logsBody, &logsOut); err != nil || !logsOut.Success || len(logsOut.Data.Items) == 0 {
+		t.Fatalf("unexpected /api/analytics/events response: %s", string(logsBody))
 	}
-	entry := logsOut.Data[0]
-	geoMap, _ := entry["geoInfo"].(map[string]any)
-	if _, hasRegion := geoMap["region"]; hasRegion {
-		t.Fatalf("expected no redundant region key in access log geoInfo: %+v", geoMap)
-	}
-	if geoMap["country"] != "CN" ||
-		geoMap["city"] != "新疆 博尔塔拉州" ||
-		geoMap["asn"] != "4837" ||
-		geoMap["isp"] != "China Unicom CHINA169 Network" {
-		t.Fatalf("unexpected access log geoInfo: %+v", geoMap)
+	entry := logsOut.Data.Items[0]
+	if entry["countryCode"] != "CN" ||
+		entry["city"] != "新疆 博尔塔拉州" ||
+		entry["asn"] != "4837" ||
+		entry["isp"] != "China Unicom CHINA169 Network" {
+		t.Fatalf("unexpected analytics event geo: %+v", entry)
 	}
 }

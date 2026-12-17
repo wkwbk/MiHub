@@ -141,7 +141,7 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 	if rt.cache != nil {
 		var cached map[string]any
 		if foundCache, err := rt.cache.GetJSON(r.Context(), cacheKey, &cached); err == nil && foundCache && cached != nil {
-			w.Header().Set("X-MiHub-Edge-Cache", "HIT")
+			w.Header().Set("X-MiHub-Cache", "HIT")
 			writeJSON(w, http.StatusOK, cached)
 			return
 		}
@@ -179,9 +179,9 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if shared {
-		w.Header().Set("X-MiHub-Edge-Cache", "HIT")
+		w.Header().Set("X-MiHub-Cache", "HIT")
 	} else {
-		w.Header().Set("X-MiHub-Edge-Cache", "MISS")
+		w.Header().Set("X-MiHub-Cache", "MISS")
 	}
 	writeJSON(w, http.StatusOK, respPayload)
 }

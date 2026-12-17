@@ -755,29 +755,29 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 	whEvents = nil
 	mu.Unlock()
 
-	// Verify /api/logs recorded clientIp, status, geoInfo, and details matching LogModal.vue.
-	resp, body = doReqWithHeaders(t, http.MethodGet, base+"/api/logs", adminH, nil)
+	// Verify /api/analytics/events recorded clientIp, outcome, geo, and source/node metrics matching LogModal.vue.
+	resp, body = doReqWithHeaders(t, http.MethodGet, base+"/api/analytics/events?range=all", adminH, nil)
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET /api/logs failed: %d %s", resp.StatusCode, string(body))
+		t.Fatalf("GET /api/analytics/events failed: %d %s", resp.StatusCode, string(body))
 	}
 	var logsOut struct {
-		Success bool             `json:"success"`
-		Data    []map[string]any `json:"data"`
+		Success bool `json:"success"`
+		Data    struct {
+			Items []map[string]any `json:"items"`
+		} `json:"data"`
 	}
-	if err := json.Unmarshal(body, &logsOut); err != nil || !logsOut.Success || len(logsOut.Data) == 0 {
-		t.Fatalf("unexpected /api/logs response: %s", string(body))
+	if err := json.Unmarshal(body, &logsOut); err != nil || !logsOut.Success || len(logsOut.Data.Items) == 0 {
+		t.Fatalf("unexpected /api/analytics/events response: %s", string(body))
 	}
-	entry := logsOut.Data[0]
-	if entry["clientIp"] != "106.61.241.138" || entry["status"] != "success" {
-		t.Fatalf("unexpected access log clientIp/status: %+v", entry)
+	entry := logsOut.Data.Items[0]
+	if entry["clientIp"] != "106.61.241.138" || entry["outcome"] != "allowed" {
+		t.Fatalf("unexpected analytics event clientIp/outcome: %+v", entry)
 	}
-	geoMap, _ := entry["geoInfo"].(map[string]any)
-	if geoMap["country"] != "CN" || geoMap["city"] != "Kunming" || geoMap["asn"] != "4134" {
-		t.Fatalf("unexpected access log geoInfo: %+v", geoMap)
+	if entry["countryCode"] != "CN" || entry["city"] != "Kunming" || entry["asn"] != "4134" {
+		t.Fatalf("unexpected analytics event geo: %+v", entry)
 	}
-	detailsMap, _ := entry["details"].(map[string]any)
-	if entry["durationMs"] == nil || entry["nodeCount"] == nil || detailsMap == nil || detailsMap["sourceCount"] == nil {
-		t.Fatalf("unexpected access log timing/node metrics: entry=%+v details=%+v", entry, detailsMap)
+	if entry["durationMs"] == nil || entry["nodeCount"] == nil {
+		t.Fatalf("unexpected analytics event timing/node metrics: entry=%+v", entry)
 	}
 
 	// Per-profile notifyOnAccess=false should mute pull notifications even when global subscriptionAccess is enabled.
