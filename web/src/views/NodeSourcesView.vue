@@ -6,21 +6,21 @@ import WorkspaceTabsTopBar from '@/components/layout/WorkspaceTabsTopBar.vue';
 import { useWorkspaceTabs } from '@/composables/useWorkspaceTabs.js';
 import { NODE_SOURCES_TABS, type NodeSourcesTab } from '@/constants/navigation.js';
 import { useI18n } from '@/i18n/index.js';
-import SubscriptionGroupsView from '@/views/SubscriptionGroupsView.vue';
+import ManualNodesView from '@/views/ManualNodesView.vue';
 import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { scheduleIdlePrefetch, type PrefetchLoader } from '@/utils/prefetch.js';
 import { NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
-const loadManualNodesView = () => import('@/views/ManualNodesView.vue');
-const ManualNodesView = defineAsyncPanel(loadManualNodesView);
+const loadSubscriptionGroupsView = () => import('@/views/SubscriptionGroupsView.vue');
+const SubscriptionGroupsView = defineAsyncPanel(loadSubscriptionGroupsView);
 
 const TAB_ICONS: Record<NodeSourcesTab, Component> = {
-  airports: markRaw(Boxes),
   nodes: markRaw(Server),
+  airports: markRaw(Boxes),
 };
 
 const TAB_LOADERS: Partial<Record<NodeSourcesTab, PrefetchLoader>> = {
-  nodes: loadManualNodesView,
+  airports: loadSubscriptionGroupsView,
 };
 
 const { t } = useI18n();
@@ -28,8 +28,8 @@ const tabsWithIcons = computed(() => NODE_SOURCES_TABS.map((tab) => ({ ...tab, i
 
 const { activeTab, setTabsWrapperRef, canScrollLeft, canScrollRight, handleTabChange, prefetchTab } =
   useWorkspaceTabs<NodeSourcesTab>({
-    tabs: ['airports', 'nodes'],
-    defaultTab: 'airports',
+    tabs: ['nodes', 'airports'],
+    defaultTab: 'nodes',
     storageKey: NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY,
     loaders: TAB_LOADERS,
     clearSubQueryOnSwitch: true,
@@ -38,7 +38,7 @@ const { activeTab, setTabsWrapperRef, canScrollLeft, canScrollRight, handleTabCh
 let cancelTabsPrefetch: () => void = () => {};
 
 onMounted(() => {
-  cancelTabsPrefetch = scheduleIdlePrefetch([loadManualNodesView]);
+  cancelTabsPrefetch = scheduleIdlePrefetch([loadSubscriptionGroupsView]);
 });
 
 onUnmounted(() => {
@@ -61,8 +61,8 @@ onUnmounted(() => {
     />
 
     <div class="app-page-container app-page-top">
-      <SubscriptionGroupsView v-if="activeTab === 'airports'" />
-      <ManualNodesView v-else />
+      <ManualNodesView v-if="activeTab === 'nodes'" />
+      <SubscriptionGroupsView v-else />
     </div>
   </div>
 </template>

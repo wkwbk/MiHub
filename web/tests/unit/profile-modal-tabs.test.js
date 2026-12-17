@@ -300,20 +300,50 @@ describe('ProfileModal 4-tab editor', () => {
 
     await activateTab(wrapper.get('[data-testid="profile-tab-resources"]'));
 
+    const sourceCards = wrapper.findAll('[data-testid^="profile-source-card-"]');
+    expect(sourceCards.map((card) => card.attributes('data-testid'))).toEqual([
+      'profile-source-card-self-hosted',
+      'profile-source-card-nodes',
+      'profile-source-card-subscriptions',
+      'profile-source-card-sub-profiles',
+    ]);
+
     expect(wrapper.find('[data-testid="self-hosted-source-enable-switch"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="profile-source-toggle-self-hosted"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="profile-source-toggle-subscriptions"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="profile-source-toggle-nodes"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="profile-source-toggle-subscriptions"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="self-hosted-source-selector"]').isVisible()).toBe(true);
+    expect(isVisibleSection(wrapper.get('[data-testid="profile-source-card-nodes"] > div.border-t'))).toBe(false);
+    expect(isVisibleSection(wrapper.get('[data-testid="profile-source-card-subscriptions"] > div.border-t'))).toBe(
+      false,
+    );
     expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('已选 0 / 共 2 台');
     expect(wrapper.get('[data-testid="profile-resources-summary"]').text()).toContain('暂未选择任何节点来源');
-
-    await wrapper.get('[data-testid="profile-source-toggle-self-hosted"]').trigger('click');
-    await flushPromises();
 
     await wrapper.get('[data-testid="self-hosted-worker-checkbox-wk-1"]').trigger('click');
     await flushPromises();
     expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('已选 1 / 共 2 台');
     expect(wrapper.get('[data-testid="profile-resources-summary"]').text()).toContain('自建节点');
+
+    await wrapper.get('[data-testid="profile-source-toggle-nodes"]').trigger('click');
+    await flushPromises();
+    await wrapper
+      .get('[data-testid="profile-source-card-nodes"]')
+      .findAll('button')
+      .find((b) => b.text().trim() === '全选')
+      .trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-testid="profile-source-toggle-subscriptions"]').trigger('click');
+    await flushPromises();
+    await wrapper
+      .get('[data-testid="profile-source-card-subscriptions"]')
+      .findAll('button')
+      .find((b) => b.text().trim() === '全选')
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="profile-resources-summary"]').text()).toBe(
+      '已选来源自建节点 · 独立节点 1 · 机场订阅 1',
+    );
 
     await wrapper.get('[data-testid="self-hosted-worker-checkbox-wk-1"]').trigger('click');
     await flushPromises();
@@ -358,13 +388,12 @@ describe('ProfileModal 4-tab editor', () => {
     await activateTab(wrapper.get('[data-testid="profile-tab-resources"]'));
     expect(wrapper.find('[aria-label="资源标签页"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid^="profile-resource-tab-"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="profile-source-goto-airports"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="profile-source-toggle-self-hosted"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="profile-source-empty-self-hosted"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="profile-source-goto-hosts"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="profile-source-goto-nodes"]').exists()).toBe(true);
-    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('暂无服务器');
-
-    await wrapper.get('[data-testid="profile-source-toggle-self-hosted"]').trigger('click');
-    await flushPromises();
-    expect(wrapper.find('[data-testid="self-hosted-no-workers-hint"]').isVisible()).toBe(true);
+    expect(wrapper.find('[data-testid="profile-source-goto-airports"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="profile-source-empty-sub-profiles"]').exists()).toBe(true);
     wrapper.unmount();
 
     wrapper = mount(ProfileModal, {
@@ -399,6 +428,11 @@ describe('ProfileModal 4-tab editor', () => {
     });
     await flushPromises();
 
+    await activateTab(wrapper.get('[data-testid="profile-tab-resources"]'));
+    expect(wrapper.find('[data-testid="profile-source-toggle-self-hosted"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('暂无服务器');
+    expect(wrapper.find('[data-testid="self-hosted-no-workers-hint"]').isVisible()).toBe(true);
+
     await wrapper.get('[data-testid="profile-modal-confirm"]').trigger('click');
     await flushPromises();
     const saved = wrapper.emitted('save')?.[0]?.[0];
@@ -409,6 +443,18 @@ describe('ProfileModal 4-tab editor', () => {
       regions: ['KR'],
     });
     expect(saved?.selfHostedSource).not.toHaveProperty('workerRegions');
+  });
+
+  it('uses 4xl dialog sizing with horizontal viewport margin and without forced min-height', async () => {
+    mountModal();
+    await flushPromises();
+
+    const dialogContent = wrapper.get('[data-slot="dialog-content"]');
+    expect(dialogContent.classes()).toContain('w-[calc(100%-2rem)]');
+    expect(dialogContent.classes()).toContain('sm:max-w-4xl');
+    expect(dialogContent.classes()).not.toContain('w-full');
+    expect(dialogContent.classes()).not.toContain('sm:max-w-7xl');
+    expect(dialogContent.classes()).not.toContain('md:min-h-[620px]');
   });
 });
 

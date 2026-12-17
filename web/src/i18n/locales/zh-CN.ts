@@ -254,6 +254,8 @@ export default {
     summarySubProfiles: '引用其他订阅组 {count}',
     summaryEmpty: '暂未选择任何节点来源',
     sourceSelfHostedTitle: '自建节点',
+    noAvailableSelfHosted: '没有可用的自建服务器',
+    goAddSelfHosted: '去接入服务器',
     selfHostedNoServers: '暂无服务器',
     selfHostedSelectedWorkers: '已选 {selected} / 共 {total} 台',
     selfHostedAllServers: '全部服务器 · 共 {total} 台',

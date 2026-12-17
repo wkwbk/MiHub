@@ -17,18 +17,18 @@ export const SUBSCRIPTION_HUB_TABS = [
   },
 ] as const;
 
-export type NodeSourcesTab = 'airports' | 'nodes';
+export type NodeSourcesTab = 'nodes' | 'airports';
 
 export const NODE_SOURCES_TABS = [
-  {
-    id: 'airports' as NodeSourcesTab,
-    labelKey: 'nodeSources.tabs.airports',
-    name: '机场订阅',
-  },
   {
     id: 'nodes' as NodeSourcesTab,
     labelKey: 'nodeSources.tabs.nodes',
     name: '独立节点',
+  },
+  {
+    id: 'airports' as NodeSourcesTab,
+    labelKey: 'nodeSources.tabs.airports',
+    name: '机场订阅',
   },
 ] as const;
 

@@ -256,6 +256,8 @@ export default {
     summarySubProfiles: 'Include Other Profiles {count}',
     summaryEmpty: 'No node sources selected yet',
     sourceSelfHostedTitle: 'Self-Hosted Nodes',
+    noAvailableSelfHosted: 'No self-hosted servers available',
+    goAddSelfHosted: 'Connect Server',
     selfHostedNoServers: 'No servers',
     selfHostedSelectedWorkers: '{selected} / {total} servers',
     selfHostedAllServers: 'All servers · {total}',

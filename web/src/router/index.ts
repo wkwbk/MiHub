@@ -70,8 +70,8 @@ const SUBSCRIPTION_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
 };
 
 const NODE_SOURCES_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
-  airports: () => import('@/views/SubscriptionGroupsView.vue'),
   nodes: () => import('@/views/ManualNodesView.vue'),
+  airports: () => import('@/views/SubscriptionGroupsView.vue'),
 };
 
 const DASHBOARD_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {

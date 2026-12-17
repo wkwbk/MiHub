@@ -115,7 +115,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('users');
   });
 
-  it('renders 机场订阅 / 独立节点 tabs in NodeSourcesView and keeps nav highlight on 外部节点', async () => {
+  it('renders 独立节点 / 机场订阅 tabs in NodeSourcesView and keeps nav highlight on 外部节点', async () => {
     const router = await createTestRouter('/panel/sources');
     const wrapper = mount(NodeSourcesView, {
       global: {
@@ -125,17 +125,22 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     await flushPromises();
 
     const tabs = wrapper.findAll('[data-testid^="node-sources-tab-"]');
-    expect(tabs.map((tab) => tab.text().trim())).toEqual(['机场订阅', '独立节点']);
+    expect(tabs.map((tab) => tab.text().trim())).toEqual(['独立节点', '机场订阅']);
+    expect(wrapper.get('[data-testid="node-sources-tab-nodes"]').attributes('data-state')).toBe('active');
+    expect(wrapper.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="node-sources-tab-airports"]').trigger('mousedown', { button: 0 });
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe('/panel/sources');
+    expect(router.currentRoute.value.query.tab).toBe('airports');
+    expect(sessionStorage.getItem(NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY)).toBe('airports');
     expect(wrapper.get('[data-testid="node-sources-tab-airports"]').attributes('data-state')).toBe('active');
     expect(wrapper.find('[data-testid="stub-subscription-groups"]').exists()).toBe(true);
 
     await wrapper.get('[data-testid="node-sources-tab-nodes"]').trigger('mousedown', { button: 0 });
     await flushPromises();
-    expect(router.currentRoute.value.path).toBe('/panel/sources');
-    expect(router.currentRoute.value.query.tab).toBe('nodes');
+    expect(router.currentRoute.value.query.tab).toBeUndefined();
     expect(sessionStorage.getItem(NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY)).toBe('nodes');
-    expect(wrapper.get('[data-testid="node-sources-tab-nodes"]').attributes('data-state')).toBe('active');
-    expect(wrapper.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
   });
 
   it('keeps 用户管理 / 外部节点 nav items active on their workspace sub-tabs', async () => {

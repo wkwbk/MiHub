@@ -441,31 +441,31 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     expect(sessionStorage.getItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('users');
   });
 
-  it('NodeSourcesView remembers airports/nodes tab in sessionStorage and restores via router.replace', async () => {
+  it('NodeSourcesView remembers nodes/airports tab in sessionStorage and restores via router.replace', async () => {
     const router1 = await createTestRouter('/panel/sources');
     const wrapper1 = mountView(NodeSourcesView, router1);
     await flushPromises();
 
-    expect(wrapper1.get('[data-testid="node-sources-tab-airports"]').attributes('data-state')).toBe('active');
-    expect(wrapper1.find('[data-testid="stub-subscription-groups"]').exists()).toBe(true);
-
-    await wrapper1.get('[data-testid="node-sources-tab-nodes"]').trigger('mousedown', { button: 0 });
-    await flushPromises();
-    expect(sessionStorage.getItem(NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY)).toBe('nodes');
-    expect(router1.currentRoute.value.query.tab).toBe('nodes');
+    expect(wrapper1.get('[data-testid="node-sources-tab-nodes"]').attributes('data-state')).toBe('active');
     expect(wrapper1.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
+
+    await wrapper1.get('[data-testid="node-sources-tab-airports"]').trigger('mousedown', { button: 0 });
+    await flushPromises();
+    expect(sessionStorage.getItem(NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY)).toBe('airports');
+    expect(router1.currentRoute.value.query.tab).toBe('airports');
+    expect(wrapper1.find('[data-testid="stub-subscription-groups"]').exists()).toBe(true);
     wrapper1.unmount();
 
-    // Re-enter /panel/sources without query -> restores nodes tab via router.replace
+    // Re-enter /panel/sources without query -> restores airports tab via router.replace
     const router2 = await createTestRouter('/panel/sources');
     const replaceSpy = vi.spyOn(router2, 'replace');
     const wrapper2 = mountView(NodeSourcesView, router2);
     await flushPromises();
 
-    expect(wrapper2.get('[data-testid="node-sources-tab-nodes"]').attributes('data-state')).toBe('active');
-    expect(wrapper2.find('[data-testid="stub-manual-nodes"]').exists()).toBe(true);
-    expect(replaceSpy).toHaveBeenCalledWith({ query: { tab: 'nodes' } });
-    expect(router2.currentRoute.value.query.tab).toBe('nodes');
+    expect(wrapper2.get('[data-testid="node-sources-tab-airports"]').attributes('data-state')).toBe('active');
+    expect(wrapper2.find('[data-testid="stub-subscription-groups"]').exists()).toBe(true);
+    expect(replaceSpy).toHaveBeenCalledWith({ query: { tab: 'airports' } });
+    expect(router2.currentRoute.value.query.tab).toBe('airports');
   });
 
   it('DashboardView embeds LogsCenterView inside logs tab while preserving ?tab=logs across subtab switches', async () => {
