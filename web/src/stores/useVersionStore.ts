@@ -30,12 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.0)
-  const localChangelog = `🚀 **MiHub v1.6.0：以用户为中心的动态节点聚合、多 DNS/DDNS 与全量加密备份（正式版）**
-- **以用户为中心的自建节点动态聚合与成员独立分发**：彻底解耦自建入站与独立节点库并废除默认 \`usr_owner\` 账号概念；订阅组四类来源卡片（自建节点 / 机场订阅 / 独立节点 / 嵌套订阅组）统一折叠交互与统计徽标，支持跨订阅组成员独立链接、节点凭据、配额/到期/在线 IP 限制及授权 Diff 实时下发。
-- **主机标签体系、多 DNS 服务商 / DDNS 与原子乐观锁（OCC）**：服务器分组全面升级为「主机标签（Host Tags）」筛选体系；支持多 DNS 服务商（Cloudflare / 阿里云 / DNSPod 等）配置与 DDNS 联动，强制后端设置与资源保存原子乐观锁校验并优化 TLS 证书列表展示。
-- **全量无过滤 v3 加密备份与纯净初始 Schema**：新增 Argon2id + AES-256-GCM 密码加密全量导出与原子事务恢复（覆盖全部持久化表、设置、凭据、证书 PEM 与流量历史），历史 v1/v2 备份转换统一收口至 \`internal/backup/legacy_compat.go\` 并收敛为纯净初始数据库 Schema。
-- **Go 单源节点解析（SSOT）、契约统一与全仓工程加固**：确立 Go 后端作为节点解析与算子唯一事实来源并与 Golden Fixture 对齐；完成五批次全栈内部历史兼容清零与错误体/API 契约收口，并落实全仓 \`gofmt\`、Prettier 与 \`oxlint --deny-warnings\` 零警告检查。`;
+  // 当前版本本地更新日志 (v1.6.1)
+  const localChangelog = `✨ **MiHub v1.6.1：Worker 声明式同步重构、设置与证书交互统一及弹窗体验优化**
+- **Worker 内核运行时隔离与声明式配置同步**：进程内隔离 Worker \`GOGC\`/\`GOMEMLIMIT\` 并清理下发给 \`xray\`/\`sing-box\` 子进程的 Go 调优环境变量；通过指纹缓存与单飞异步探测解耦 \`Installed()\` 热路径；新增一次性校验 Prepare/Commit 配置事务、内容哈希幂等、持久化恢复及退避重试机制，并在协议与主机侧透出 \`ConfigSyncStatus\` 与手动重试入口。
+- **设置页、外部 API Token 与证书/DNS 管理统一**：统一设置页开关卡片与外观规范，优化外部 API Token 管理、DNS 服务商入口及证书编辑弹窗交互体验。
+- **外部节点与订阅组弹窗体验优化**：将「外部节点」中的「独立节点」移至「机场订阅」之前并设为默认标签页；统一订阅组弹窗「节点来源」四类卡片的顺序、导航图标、单行空态与默认展开策略；修复全局 \`DialogContent\` 在中等宽度窗口下的水平贴边问题，并将订阅组弹窗收敛为 \`4xl\` 比例。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
