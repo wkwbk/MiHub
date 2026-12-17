@@ -29,5 +29,6 @@ const modelValue = useVModel(props, 'modelValue', emits, {
       )
     "
     data-slot="textarea"
+    spellcheck="false"
   />
 </template>

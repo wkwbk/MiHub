@@ -36,5 +36,6 @@ const modelValue = useVModel(props, 'modelValue', emits, {
       )
     "
     data-slot="input"
+    spellcheck="false"
   />
 </template>

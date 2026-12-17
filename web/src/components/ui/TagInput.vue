@@ -259,6 +259,7 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
             aria-haspopup="listbox"
             class="min-w-20 flex-1 bg-transparent text-xs text-fg placeholder:text-fg-subtle focus:outline-none py-0.5"
             role="combobox"
+            spellcheck="false"
             type="text"
             @blur="handleBlur"
             @focus="open"
