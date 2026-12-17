@@ -662,6 +662,7 @@ export interface ExternalApiToken {
   token: string;
   hasToken?: boolean;
   tokenPreview?: string;
+  clearToken?: boolean;
 
   [key: string]: unknown;
 }

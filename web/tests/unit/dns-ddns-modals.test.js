@@ -21,11 +21,20 @@ import {
   TeleportStub,
 } from '../helpers/stubs.js';
 
-const { requestMock, showToastMock, confirmActionMock } = vi.hoisted(() => ({
+const { requestMock, showToastMock, confirmActionMock, pushMock } = vi.hoisted(() => ({
   requestMock: vi.fn(),
   showToastMock: vi.fn(),
   confirmActionMock: vi.fn(),
+  pushMock: vi.fn(),
 }));
+
+vi.mock('vue-router', async () => {
+  const actual = await vi.importActual('vue-router');
+  return {
+    ...actual,
+    useRouter: () => ({ push: pushMock, replace: vi.fn() }),
+  };
+});
 
 vi.mock('@/lib/http.js', () => ({
   request: (...args) => requestMock(...args),
@@ -367,6 +376,17 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
 
     expect(mockShowToastOrExpect(wrapper)).toBe(true);
     expect(wrapper.find('[data-testid="agent-dns-manage-btn"]').text()).toContain('DNS 凭据 (3)');
+
+    requestMock.mockImplementation(async (url) => {
+      if (url === '/api/agent/dns-providers') return { success: true, providers: [] };
+      return { success: true };
+    });
+    const { wrapper: emptyCard } = mountWithPlugins(AgentDnsProvidersCard, {
+      stubs: { Teleport: TeleportStub },
+    });
+    await flushPromises();
+    expect(emptyCard.find('[data-testid="agent-dns-add-btn"]').exists()).toBe(true);
+    expect(emptyCard.find('[data-testid="agent-dns-manage-btn"]').exists()).toBe(false);
   });
 
   it('DnsRecordsSection & DomainsCertsTab gate CF controls on non-CF providers and handle missing-provider quick-bind', async () => {
@@ -468,12 +488,17 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
     });
     await flushPromises();
 
+    pushMock.mockClear();
     emptyTab.vm.openQuickBindForWorker('w-1');
     await nextTick();
     expect(emptyTab.emitted('flash')?.some(([msg, isErr]) => isErr && msg.includes('尚未配置 DNS API 凭据'))).toBe(
       true,
     );
-    expect(emptyTab.find('[data-testid="dns-provider-form"]').exists()).toBe(true);
+    expect(emptyTab.find('[data-testid="dns-provider-form"]').exists()).toBe(false);
+    expect(pushMock).toHaveBeenCalledWith({
+      path: '/panel/settings',
+      query: { tab: 'service', focus: 'dns' },
+    });
   });
 
   it('CertEditorModal & CertPushModal include offline workers in Push All and respect autoRenew checkbox', async () => {

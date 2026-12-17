@@ -2024,7 +2024,6 @@ export default {
       'Manage DNS credentials (Cloudflare / Aliyun DNS / DNSPod) used for DNS binding, DDNS, and DNS-verified wildcard certificates.',
     agentDnsEmptyHint:
       'No DNS provider credentials configured yet. Add one to manage DNS records, DDNS, and wildcard certificates.',
-    agentDnsManageBtn: 'Manage DNS',
     agentDnsAddBtn: 'Add DNS Credential',
   },
   operators: {
@@ -2149,12 +2148,6 @@ export default {
     sqliteBackupSuccess: 'SQLite hot backup download started',
     sqliteBackupFailed: 'SQLite hot backup failed',
     sqliteBackupFailedWithMessage: 'SQLite hot backup failed: {message}',
-    logsCenterTitle: 'Unified Log Center',
-    logsCenterDesc:
-      'Inspect Master runtime logs, HTTP/CSRF rejection reasons, Worker logs, subscription access logs, and frontend errors.',
-    logsCenterHint:
-      'Supports live WebSocket streaming, level/module/Request ID filtering, runtime DEBUG level switching, and log file downloads.',
-    logsCenterOpenBtn: 'Open Log Center',
     agentStateBackupLabel: 'Self-Hosted servers & inbounds state',
     agentStateBackupDesc:
       'Export or restore a snapshot of Master Agent servers, inbounds, users, outbounds, and routing.',
@@ -2187,6 +2180,7 @@ export default {
     externalApiTokenValuePlaceholder: 'Leave blank to generate a random token',
     externalApiTokenSaved: 'Saved',
     externalApiTokenSavedPlaceholder: 'Token saved (leave blank to keep, enter or regenerate to replace)',
+    externalApiTokenClearPlaceholder: 'Saved external API token will be cleared on save',
     externalApiTokenRedactedCopyHint:
       'Saved tokens are not sent back in plain text. Click "Generate random token" and save to rotate.',
     externalApiGenerateToken: 'Generate random token',
@@ -2215,11 +2209,6 @@ export default {
     twoFactorTitle: 'Two-factor authentication (2FA TOTP)',
     twoFactorDesc:
       'Protect admin login with a time-based one-time password (Google Authenticator / 1Password / Bitwarden).',
-    twoFactorStatusEnabled: 'Enabled',
-    twoFactorStatusDisabled: 'Disabled',
-    twoFactorEnableBtn: 'Enable 2FA',
-    twoFactorGenerating: 'Generating...',
-    twoFactorDisableBtn: 'Disable 2FA',
     twoFactorDisabledByEnvHint:
       'DISABLE_LOGIN_2FA=true is set in environment variables; 2FA checks are bypassed during login.',
     twoFactorScanHint:
@@ -2256,7 +2245,6 @@ export default {
     panelTlsBadgeRestartRequired: 'Restart required',
     panelTlsBadgeEnvManaged: 'Env managed',
     panelTlsEnableLabel: 'Enable native Panel HTTPS',
-    panelTlsEnableHint: 'Keep disabled for plain HTTP when fronted by Caddy / Nginx reverse proxy.',
     panelTlsCertFileLabel: 'Certificate path (PEM / fullchain)',
     panelTlsCertFilePlaceholder: '/certs/fullchain.pem',
     panelTlsKeyFileLabel: 'Private key path (PEM)',
@@ -2271,8 +2259,6 @@ export default {
     panelTlsEnvManagedNotice:
       'Managed via MIHUB_TLS_CERT / MIHUB_TLS_KEY environment variables. Update your startup flags or container env to change paths.',
     panelTlsDisabledByEnvNotice: 'MIHUB_DISABLE_TLS=true is active; native Panel TLS is force-disabled by environment.',
-    panelTlsDesktopModeNotice:
-      'Desktop mode serves exclusively over loopback HTTP; native TLS configuration is disabled.',
     panelTlsRestartRequiredNotice:
       'Settings are saved to SQLite, but the current listener is still running the previous mode. Restart the panel service below to apply HTTP / HTTPS switch.',
     panelTlsLastErrorLabel: 'Last certificate reload warning: {error}',
@@ -3955,12 +3941,11 @@ export default {
         replaceCertTitle: 'Replace Certificate ({domain})',
         modeAuto: 'Auto Issue',
         modeCustom: 'Custom Cert',
-        autoIssueSubtitle: "Issued for free via Let's Encrypt with automatic renewal checks every 12h",
         verifyMethodLabel: 'Challenge Method',
         methodDns: 'DNS Verification',
-        methodDnsHint: 'Supports wildcard & multi-domain SAN; no port 80 needed',
+        methodDnsHint: 'Wildcard & multi-domain SAN; no port 80 needed',
         methodHttp: 'HTTP Verification',
-        methodHttpHint: 'No DNS API token needed; requires port 80 open on worker',
+        methodHttpHint: 'Requires port 80 on worker; no wildcard',
         methodCustom: 'Custom Cert',
         methodWorkerLocal: 'Worker Local',
         filterAll: 'All',
@@ -4023,19 +4008,21 @@ export default {
         noWorkersBound: 'Not pushed',
         lastErrorLabel: 'Last renew error',
         pushModalTitle: 'Push Certificate ({domain})',
-        issueEmailPlaceholder: 'ACME notification email (optional)',
+        issueEmailLabel: 'ACME email (optional)',
+        issueEmailPlaceholder: 'admin@example.com',
+        switchToHttpBtn: 'Use HTTP Verification',
+        switchToCustomBtn: 'Upload Custom Cert',
         keyTypeLabel: 'Key Type',
         keyTypeEcdsa256: 'ECDSA P-256 (Recommended)',
         keyTypeEcdsa384: 'ECDSA P-384',
         keyTypeRsa2048: 'RSA 2048',
         issuingCert: 'Issuing...',
         issueCertBtn: 'Issue Certificate',
-        missingTokenCertHint:
-          'No DNS API credentials configured yet. Add one first, or switch to HTTP Verification / Custom Cert.',
+        missingTokenCertHint: 'No DNS credentials configured yet. Add one in Settings or choose another method.',
         refreshCerts: 'Refresh',
         loadingCerts: 'Loading TLS certificates...',
         emptyCertsPrefix:
-          'No TLS certificates yet. Click "Add Certificate" above to add via DNS verification, HTTP verification, or custom PEM upload (synced to ',
+          'No TLS certificates yet. Add one via DNS verification (wildcards supported), HTTP verification, or custom PEM upload (synced to ',
         emptyCertsSuffix: ' with hot reload).',
         daysLeftBadge: '{days}d left',
         pushToWorkers: 'Push',
@@ -4109,12 +4096,13 @@ export default {
         dnsColumnsBtn: 'Columns',
         dnsColumnsReset: 'Reset defaults',
         dnsTagsPaidHint: 'Read-only',
-        manageProvidersBtn: 'DNS Credentials',
+        manageProvidersBtn: 'Configure DNS',
         providersCountBtn: 'DNS Credentials ({count})',
         providersModalTitle: 'DNS Credentials',
         providersModalHint:
           'Add one or more DNS provider credentials (Cloudflare / Aliyun DNS / DNSPod). Credentials stay on Master only, never sent to workers or returned in plaintext.',
         addProviderBtn: 'Add DNS Credential',
+        goToDnsSettingsBtn: 'Configure DNS in Settings',
         editProviderTitle: 'Edit Credential',
         createProviderTitle: 'New DNS Credential',
         providerLabel: 'DNS Credential',

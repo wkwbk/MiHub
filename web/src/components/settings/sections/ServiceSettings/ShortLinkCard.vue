@@ -82,7 +82,11 @@ async function handleTestConnection() {
 </script>
 
 <template>
-  <SettingCard :description="t('settings.shortLinkDesc')" :title="t('settings.shortLinkTitle')">
+  <SettingCard
+    :description="t('settings.shortLinkDesc')"
+    :no-margin="!shortLinkConfig.enabled"
+    :title="t('settings.shortLinkTitle')"
+  >
     <template #icon>
       <Link2 class="h-4 w-4" />
     </template>
@@ -94,10 +98,10 @@ async function handleTestConnection() {
       />
     </template>
 
-    <div class="space-y-4">
+    <div v-if="shortLinkConfig.enabled" class="space-y-4">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div>
-          <div class="flex items-center gap-1 mb-1.5">
+          <div class="flex min-h-5 items-center gap-1 mb-1.5">
             <label class="block text-xs font-medium text-fg-muted">
               {{ t('settings.shortLinkApiUrl') }}
             </label>

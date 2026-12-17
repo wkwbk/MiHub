@@ -68,9 +68,15 @@ const onlineWorkerOptions = computed(() =>
   })),
 );
 
-const showPushSelector = computed(() => activeMode.value === 'custom' || challengeMethod.value === 'dns');
-
 const hasConfiguredProvider = computed(() => props.dnsProviders.length > 0);
+const isDnsBlocked = computed(
+  () => activeMode.value === 'auto' && challengeMethod.value === 'dns' && !hasConfiguredProvider.value,
+);
+const showPushSelector = computed(
+  () =>
+    activeMode.value === 'custom' ||
+    (activeMode.value === 'auto' && challengeMethod.value === 'dns' && hasConfiguredProvider.value),
+);
 
 const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(() => [
   { value: 'ecdsa256', label: t('agents.modals.cloudflare.keyTypeEcdsa256') },
@@ -360,10 +366,6 @@ const submitDisabled = computed(() => {
 
           <!-- MODE A: Auto Issue via Let's Encrypt -->
           <div v-if="activeMode === 'auto'" class="space-y-3.5">
-            <p class="text-[11px] text-fg-muted">
-              {{ t('agents.modals.cloudflare.autoIssueSubtitle') }}
-            </p>
-
             <!-- Verification Method Selector -->
             <div class="space-y-1.5">
               <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.verifyMethodLabel') }}</span>
@@ -408,130 +410,130 @@ const submitDisabled = computed(() => {
               </div>
             </div>
 
-            <!-- DNS Verification Inputs -->
-            <template v-if="challengeMethod === 'dns'">
-              <div
-                v-if="!hasConfiguredProvider"
-                class="callout-warning flex flex-wrap items-center justify-between gap-2"
-              >
-                <span>{{ t('agents.modals.cloudflare.missingTokenCertHint') }}</span>
+            <!-- DNS Unconfigured Guidance Card -->
+            <div v-if="isDnsBlocked" class="callout-warning space-y-3 p-3.5" data-testid="cert-dns-unconfigured-card">
+              <p class="leading-relaxed">{{ t('agents.modals.cloudflare.missingTokenCertHint') }}</p>
+              <div class="flex flex-wrap items-center gap-2">
                 <button
-                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-surface text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
+                  class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-surface text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
                   data-testid="cert-add-provider-btn"
                   type="button"
                   @click="emit('manage-providers')"
                 >
-                  <KeyRound class="h-3 w-3" />
-                  {{ t('agents.modals.cloudflare.addProviderBtn') }}
+                  <KeyRound class="h-3.5 w-3.5" />
+                  {{ t('agents.modals.cloudflare.goToDnsSettingsBtn') }}
+                </button>
+                <button
+                  class="inline-flex h-8 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-surface/70 text-xs font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  data-testid="cert-switch-http-btn"
+                  type="button"
+                  @click="challengeMethod = 'http'"
+                >
+                  {{ t('agents.modals.cloudflare.switchToHttpBtn') }}
+                </button>
+                <button
+                  class="inline-flex h-8 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-surface/70 text-xs font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  data-testid="cert-switch-custom-btn"
+                  type="button"
+                  @click="activeMode = 'custom'"
+                >
+                  {{ t('agents.modals.cloudflare.switchToCustomBtn') }}
                 </button>
               </div>
+            </div>
 
-              <label v-if="dnsProviders.length > 0" class="block space-y-1.5">
-                <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerLabel') }}</span>
-                <Select
-                  :model-value="selectedProviderId || undefined"
-                  @update:model-value="(val) => (selectedProviderId = String(val ?? ''))"
-                >
-                  <SelectTrigger data-testid="cert-provider-select" size="sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem v-for="opt in providerOptions" :key="opt.value" :value="opt.value">
-                      {{ opt.label }}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </label>
-
-              <label class="block space-y-1.5">
-                <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.certDomainsLabel') }}</span>
-                <Textarea
-                  v-model="domainsInput"
-                  :placeholder="t('agents.modals.cloudflare.certDomainsPlaceholder')"
-                  class="min-h-16 text-xs font-mono"
-                  data-testid="cert-dns-domains-input"
-                />
-              </label>
-
-              <label class="block space-y-1.5">
-                <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.issueEmailPlaceholder') }}</span>
-                <input
-                  v-model="email"
-                  :placeholder="t('agents.modals.cloudflare.issueEmailPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                  type="email"
-                />
-              </label>
-
-              <label class="flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none pt-0.5">
-                <Checkbox v-model="autoRenew" data-testid="cert-auto-renew-checkbox" />
-                <span>{{ t('agents.modals.cloudflare.autoRenewCreateLabel') }}</span>
-              </label>
-            </template>
-
-            <!-- HTTP Verification Inputs -->
             <template v-else>
-              <label class="block space-y-1.5">
-                <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.httpTargetWorkerLabel') }}</span>
-                <div v-if="onlineWorkerOptions.length === 0" class="callout-warning">
-                  {{ t('agents.modals.cloudflare.httpNoOnlineWorkers') }}
-                </div>
-                <Select
-                  v-else
-                  :model-value="httpWorkerId || undefined"
-                  @update:model-value="(val) => (httpWorkerId = String(val ?? ''))"
-                >
-                  <SelectTrigger size="sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem v-for="opt in onlineWorkerOptions" :key="opt.value" :value="opt.value">
-                      {{ opt.label }}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </label>
+              <!-- DNS Verification Inputs -->
+              <template v-if="challengeMethod === 'dns'">
+                <label class="block space-y-1.5">
+                  <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerLabel') }}</span>
+                  <Select
+                    :model-value="selectedProviderId || undefined"
+                    @update:model-value="(val) => (selectedProviderId = String(val ?? ''))"
+                  >
+                    <SelectTrigger data-testid="cert-provider-select" size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem v-for="opt in providerOptions" :key="opt.value" :value="opt.value">
+                        {{ opt.label }}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </label>
 
-              <label class="block space-y-1.5">
-                <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.certDomainLabel') }}</span>
-                <input
-                  v-model="httpDomain"
-                  :placeholder="t('agents.modals.cloudflare.httpDomainPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                  data-testid="cert-http-domain-input"
-                  type="text"
-                />
-              </label>
+                <label class="block space-y-1.5">
+                  <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.certDomainsLabel') }}</span>
+                  <Textarea
+                    v-model="domainsInput"
+                    :placeholder="t('agents.modals.cloudflare.certDomainsPlaceholder')"
+                    class="min-h-16 resize-none text-xs font-mono"
+                    data-testid="cert-dns-domains-input"
+                  />
+                </label>
+              </template>
 
-              <label class="block space-y-1.5">
-                <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.issueEmailPlaceholder') }}</span>
-                <input
-                  v-model="email"
-                  :placeholder="t('agents.modals.cloudflare.issueEmailPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                  type="email"
-                />
-              </label>
+              <!-- HTTP Verification Inputs -->
+              <template v-else>
+                <label class="block space-y-1.5">
+                  <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.httpTargetWorkerLabel') }}</span>
+                  <div v-if="onlineWorkerOptions.length === 0" class="callout-warning">
+                    {{ t('agents.modals.cloudflare.httpNoOnlineWorkers') }}
+                  </div>
+                  <Select
+                    v-else
+                    :model-value="httpWorkerId || undefined"
+                    @update:model-value="(val) => (httpWorkerId = String(val ?? ''))"
+                  >
+                    <SelectTrigger size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem v-for="opt in onlineWorkerOptions" :key="opt.value" :value="opt.value">
+                        {{ opt.label }}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </label>
 
-              <label class="flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none pt-0.5">
-                <Checkbox v-model="autoRenew" data-testid="cert-auto-renew-checkbox" />
-                <span>{{ t('agents.modals.cloudflare.autoRenewCreateLabel') }}</span>
-              </label>
+                <label class="block space-y-1.5">
+                  <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.certDomainLabel') }}</span>
+                  <input
+                    v-model="httpDomain"
+                    :placeholder="t('agents.modals.cloudflare.httpDomainPlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                    data-testid="cert-http-domain-input"
+                    type="text"
+                  />
+                </label>
+              </template>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="block space-y-1.5">
+                  <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.keyTypeLabel') }}</span>
+                  <Select :model-value="keyType" @update:model-value="(val) => (keyType = String(val) as CertKeyType)">
+                    <SelectTrigger data-testid="cert-key-type-select" size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem v-for="opt in keyTypeOptions" :key="opt.value" :value="opt.value">
+                        {{ opt.label }}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </label>
+
+                <label class="block space-y-1.5">
+                  <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.issueEmailLabel') }}</span>
+                  <input
+                    v-model="email"
+                    :placeholder="t('agents.modals.cloudflare.issueEmailPlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                    type="email"
+                  />
+                </label>
+              </div>
             </template>
-
-            <label class="block space-y-1.5">
-              <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.keyTypeLabel') }}</span>
-              <Select :model-value="keyType" @update:model-value="(val) => (keyType = String(val) as CertKeyType)">
-                <SelectTrigger data-testid="cert-key-type-select" size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="opt in keyTypeOptions" :key="opt.value" :value="opt.value">
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </label>
           </div>
 
           <!-- MODE B: Custom PEM Upload -->
@@ -562,7 +564,7 @@ const submitDisabled = computed(() => {
               </div>
               <Textarea
                 v-model="certPem"
-                class="min-h-24 text-[11px] font-mono"
+                class="min-h-24 resize-none text-[11px] font-mono"
                 data-testid="cert-custom-pem-input"
                 placeholder="-----BEGIN CERTIFICATE-----"
               />
@@ -582,7 +584,7 @@ const submitDisabled = computed(() => {
               </div>
               <Textarea
                 v-model="keyPem"
-                class="min-h-24 text-[11px] font-mono"
+                class="min-h-24 resize-none text-[11px] font-mono"
                 data-testid="cert-custom-key-input"
                 placeholder="-----BEGIN PRIVATE KEY-----"
               />
@@ -646,10 +648,20 @@ const submitDisabled = computed(() => {
               </label>
             </div>
 
-            <label class="flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none pt-0.5">
-              <Checkbox v-model="autoSyncNewWorkers" data-testid="cert-auto-sync-new-workers" />
-              <span>{{ t('agents.modals.cloudflare.autoSyncNewWorkersLabel') }}</span>
-            </label>
+            <div :class="workers.length > 0 ? 'pt-2 border-t border-line/60' : ''" class="space-y-2">
+              <label
+                v-if="activeMode === 'auto' && challengeMethod === 'dns'"
+                class="flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none"
+              >
+                <Checkbox v-model="autoRenew" data-testid="cert-auto-renew-checkbox" />
+                <span>{{ t('agents.modals.cloudflare.autoRenewCreateLabel') }}</span>
+              </label>
+
+              <label class="flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none">
+                <Checkbox v-model="autoSyncNewWorkers" data-testid="cert-auto-sync-new-workers" />
+                <span>{{ t('agents.modals.cloudflare.autoSyncNewWorkersLabel') }}</span>
+              </label>
+            </div>
           </div>
         </div>
       </div>
@@ -658,7 +670,13 @@ const submitDisabled = computed(() => {
         <Button type="button" variant="secondary" @click="emit('update:show', false)">
           {{ t('agents.modals.cloudflare.cancel') }}
         </Button>
-        <Button :disabled="submitDisabled" data-testid="cert-editor-submit" type="button" @click="handleSubmit">
+        <Button
+          v-if="!isDnsBlocked"
+          :disabled="submitDisabled"
+          data-testid="cert-editor-submit"
+          type="button"
+          @click="handleSubmit"
+        >
           <Loader2 v-if="submitting" class="h-3.5 w-3.5 animate-spin mr-1.5" />
           {{
             activeMode === 'custom'

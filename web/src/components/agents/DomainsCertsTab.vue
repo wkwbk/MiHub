@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import {
   Check,
   Cloud,
@@ -15,6 +16,7 @@ import {
   Upload,
 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { buildPanelPath } from '@/utils/panel-path.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import {
   batchAgentCloudflareDns,
@@ -42,7 +44,6 @@ import {
 import CertEditorModal from './modals/CertEditorModal.vue';
 import CertPushModal from './modals/CertPushModal.vue';
 import DnsImportModal from './modals/DnsImportModal.vue';
-import DnsProvidersModal from './modals/DnsProvidersModal.vue';
 import DnsRecordModal from './modals/DnsRecordModal.vue';
 import CertsListSection from './domains-certs/CertsListSection.vue';
 import DnsRecordsSection from './domains-certs/DnsRecordsSection.vue';
@@ -171,7 +172,7 @@ const editingDnsRecord = ref<DnsRecord | null>(null);
 const quickBindWorkerId = ref('');
 const handledQuickBindSeq = ref(0);
 
-const dnsProvidersModalOpen = ref(false);
+const router = useRouter();
 
 const providerOptions = computed(() =>
   dnsProviders.value.map((p) => ({
@@ -267,6 +268,12 @@ const unifiedCerts = computed<UnifiedCertRow[]>(() => {
   const workerRows = Array.from(workerCertMap.values()).sort((a, b) => a.domain.localeCompare(b.domain));
   return [...rows, ...workerRows];
 });
+
+const showSubToolbar = computed(
+  () =>
+    !(loadingInitial.value || !statusLoaded.value) &&
+    (activeTab.value === 'certs' ? unifiedCerts.value.length > 0 : hasDnsProviders.value),
+);
 
 const filteredCerts = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
@@ -524,23 +531,13 @@ function handleZoneSelect(zoneId: string) {
   void loadRecords(zoneId);
 }
 
-async function handleProvidersChanged() {
-  const seq = loadSeq;
-  const prevProviderId = selectedProviderId.value;
-  const ok = await loadDnsProviders(seq);
-  if (seq !== loadSeq || unmounted) return;
-  void loadMasterCerts(seq);
-  if (!ok) {
-    zones.value = [];
-    records.value = [];
-    selectedZoneId.value = '';
-    return;
-  }
-  if (selectedProviderId.value !== prevProviderId || zones.value.length === 0) {
-    selectedZoneId.value = '';
-    zones.value = [];
-    records.value = [];
-    void loadZones(seq);
+function openDnsProviderSettings() {
+  certEditorOpen.value = false;
+  const path = buildPanelPath('/settings');
+  if (router) {
+    void router.push({ path, query: { tab: 'service', focus: 'dns' } });
+  } else if (typeof window !== 'undefined') {
+    window.location.assign(`${path}?tab=service&focus=dns`);
   }
 }
 
@@ -564,7 +561,7 @@ function openPushModal(cert?: ManagedCertInfo) {
 
 function openQuickBindModal(workerId = '') {
   if (!hasDnsProviders.value) {
-    dnsProvidersModalOpen.value = true;
+    openDnsProviderSettings();
     emit('flash', t('agents.modals.cloudflare.missingTokenDnsHint'), true);
     return;
   }
@@ -981,7 +978,7 @@ function handleTopRefresh() {
     <!-- Top Sub-tab Switcher & Contextual Toolbar -->
     <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-3">
       <div
-        :class="!(loadingInitial || !statusLoaded) ? 'border-b border-line pb-3' : ''"
+        :class="showSubToolbar ? 'border-b border-line pb-3' : ''"
         class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
       >
         <Tabs
@@ -1008,7 +1005,7 @@ function handleTopRefresh() {
             class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
             data-testid="manage-dns-providers-btn"
             type="button"
-            @click="dnsProvidersModalOpen = true"
+            @click="openDnsProviderSettings"
           >
             <KeyRound class="h-3.5 w-3.5" />
             <span>{{
@@ -1034,7 +1031,7 @@ function handleTopRefresh() {
         </div>
       </div>
 
-      <template v-if="!(loadingInitial || !statusLoaded)">
+      <template v-if="showSubToolbar">
         <!-- SUB-TAB TOOLBAR: TLS Certificates -->
         <div v-if="activeTab === 'certs'" class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
           <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 min-w-0 flex-1">
@@ -1105,19 +1102,7 @@ function handleTopRefresh() {
 
         <!-- SUB-TAB TOOLBAR: DNS Records -->
         <template v-else>
-          <div v-if="!hasDnsProviders" class="flex flex-wrap items-center justify-between gap-3">
-            <span class="text-fg-muted">{{ t('agents.modals.cloudflare.missingTokenDnsHint') }}</span>
-            <button
-              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
-              type="button"
-              @click="dnsProvidersModalOpen = true"
-            >
-              <KeyRound class="h-3.5 w-3.5" />
-              {{ t('agents.modals.cloudflare.addProviderBtn') }}
-            </button>
-          </div>
-
-          <div v-else class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
             <div class="flex flex-wrap items-center gap-2.5 w-full sm:flex-1">
               <div v-if="dnsProviders.length > 1" class="flex items-center gap-2 w-full sm:w-52">
                 <span class="text-fg-muted shrink-0">{{ t('agents.modals.cloudflare.providerLabel') }}</span>
@@ -1434,7 +1419,7 @@ function handleTopRefresh() {
       :replace-domain="certReplaceDomain"
       :workers="workers"
       @flash="(msg, isErr) => emit('flash', msg, isErr)"
-      @manage-providers="dnsProvidersModalOpen = true"
+      @manage-providers="openDnsProviderSettings"
       @saved="handleCertSaved"
       @worker-issued="handleWorkerCertIssued"
     />
@@ -1462,13 +1447,6 @@ function handleTopRefresh() {
         selectedZoneId && loadRecords(selectedZoneId);
         emit('refresh-workers');
       "
-    />
-
-    <DnsProvidersModal
-      v-model:show="dnsProvidersModalOpen"
-      :providers="dnsProviders"
-      @changed="handleProvidersChanged"
-      @flash="(msg, isErr) => emit('flash', msg, isErr)"
     />
 
     <DnsImportModal

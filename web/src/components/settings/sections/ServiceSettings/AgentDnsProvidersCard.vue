@@ -59,7 +59,19 @@ onMounted(() => {
     </template>
     <template #actions>
       <Button
-        v-if="!loadingStatus"
+        v-if="!loadingStatus && providers.length === 0"
+        class="h-8"
+        data-testid="agent-dns-add-btn"
+        size="sm"
+        type="button"
+        variant="primary"
+        @click="modalOpen = true"
+      >
+        <Plus class="h-3.5 w-3.5" />
+        <span>{{ t('settings.agentDnsAddBtn') }}</span>
+      </Button>
+      <Button
+        v-else-if="!loadingStatus"
         class="h-8"
         data-testid="agent-dns-manage-btn"
         size="sm"
@@ -69,11 +81,7 @@ onMounted(() => {
       >
         <KeyRound class="h-3.5 w-3.5" />
         <span>
-          {{
-            providers.length > 0
-              ? t('agents.modals.cloudflare.providersCountBtn', { count: providers.length })
-              : t('settings.agentDnsManageBtn')
-          }}
+          {{ t('agents.modals.cloudflare.providersCountBtn', { count: providers.length }) }}
         </span>
       </Button>
     </template>
@@ -87,24 +95,9 @@ onMounted(() => {
       <span>{{ t('common.loading') }}</span>
     </div>
 
-    <div
-      v-else-if="providers.length === 0"
-      class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-md border border-dashed border-line bg-inset/30 px-3.5 py-3 text-xs"
-      data-testid="agent-dns-empty"
-    >
-      <span class="text-fg-muted">{{ t('settings.agentDnsEmptyHint') }}</span>
-      <Button
-        class="h-8 shrink-0"
-        data-testid="agent-dns-add-btn"
-        size="sm"
-        type="button"
-        variant="primary"
-        @click="modalOpen = true"
-      >
-        <Plus class="h-3.5 w-3.5" />
-        <span>{{ t('settings.agentDnsAddBtn') }}</span>
-      </Button>
-    </div>
+    <p v-else-if="providers.length === 0" class="text-xs text-fg-muted leading-relaxed" data-testid="agent-dns-empty">
+      {{ t('settings.agentDnsEmptyHint') }}
+    </p>
 
     <div v-else class="space-y-2" data-testid="agent-dns-provider-list">
       <div

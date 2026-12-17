@@ -532,67 +532,44 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     });
   });
 
-  it('支持多 Cloudflare 凭据管理、弹窗内嵌管理并按凭据签发与切换 DNS 解析', async () => {
+  it('支持多 Cloudflare 凭据切换、按凭据签发证书，并通过设置页单一入口管理凭据', async () => {
+    mockRequest.mockImplementation(
+      createDefaultRouter({
+        providers: [
+          {
+            id: 'cf-1',
+            name: '主账号 CF',
+            type: 'cloudflare',
+            isDefault: false,
+            hasToken: true,
+            tokenHint: 'tok••••11',
+          },
+          {
+            id: 'cf-2',
+            name: 'Team CF',
+            type: 'cloudflare',
+            isDefault: true,
+            hasToken: true,
+            tokenHint: 'tok••••22',
+          },
+        ],
+      }),
+    );
+
     const wrapper = mountDomainsTab();
 
     await flushPromises();
     await nextTick();
 
-    // 1. 打开凭据管理弹窗，测试现有凭据并添加第二个 Cloudflare 账号
+    // 1. 顶部凭据按钮直接跳转系统设置页的 DNS 服务商凭据锚点（不再页内重复弹窗）
+    expect(wrapper.get('[data-testid="manage-dns-providers-btn"]').text()).toContain('DNS 凭据 (2)');
     await wrapper.get('[data-testid="manage-dns-providers-btn"]').trigger('click');
-    await flushPromises();
-    await nextTick();
-
-    expect(document.body.textContent).toContain('主账号 CF');
-    expect(document.body.textContent).toContain('tok••••11');
-
-    document.body.querySelector('[data-testid="dns-provider-test-btn"]').click();
-    await flushPromises();
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns-providers/cf-1/test', {
-      method: 'POST',
-      body: JSON.stringify({}),
+    expect(mockPush).toHaveBeenCalledWith({
+      path: '/panel/settings',
+      query: { tab: 'service', focus: 'dns' },
     });
 
-    document.body.querySelector('[data-testid="dns-provider-add-btn"]').click();
-    await nextTick();
-
-    const nameInput = document.body.querySelector('[data-testid="dns-provider-name-input"]');
-    const tokenInput = document.body.querySelector('[data-testid="dns-provider-token-input"]');
-    nameInput.value = 'Team CF';
-    nameInput.dispatchEvent(new Event('input'));
-    tokenInput.value = 'cf-team-secret-token-8888';
-    tokenInput.dispatchEvent(new Event('input'));
-    await nextTick();
-
-    document.body.querySelector('[data-testid="dns-provider-submit-btn"]').click();
-    await flushPromises();
-    await nextTick();
-
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns-providers', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: 'Team CF',
-        type: 'cloudflare',
-        isDefault: false,
-        apiToken: 'cf-team-secret-token-8888',
-      }),
-    });
-
-    // 将第二个凭据设为默认
-    document.body.querySelector('[data-testid="dns-provider-default-btn"]').click();
-    await flushPromises();
-    await nextTick();
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns-providers/cf-2', {
-      method: 'PUT',
-      body: JSON.stringify({ isDefault: true }),
-    });
-
-    // 关闭凭据弹窗
-    const closeBtn = [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === '关闭');
-    closeBtn.click();
-    await nextTick();
-
-    // 2. 通过添加证书弹窗发起签发（默认使用新的默认凭据 cf-2，不再重复显示内联管理入口）
+    // 2. 通过添加证书弹窗发起签发（默认使用默认凭据 cf-2，不再重复显示内联管理入口）
     await wrapper.get('[data-testid="add-cert-btn"]').trigger('click');
     await flushPromises();
     await nextTick();
@@ -633,21 +610,9 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
 
     expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns/zones?providerId=cf-2');
     expect(wrapper.text()).toContain('team.example.org');
-
-    // 删除 cf-2 后回退到 cf-1
-    await wrapper.get('[data-testid="manage-dns-providers-btn"]').trigger('click');
-    await flushPromises();
-    await nextTick();
-    const teamRow = [...document.body.querySelectorAll('[data-testid="dns-providers-list"] > div')].find((row) =>
-      row.textContent?.includes('Team CF'),
-    );
-    expect(teamRow).toBeDefined();
-    teamRow.querySelector('[data-testid="dns-provider-delete-btn"]').click();
-    await flushPromises();
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns-providers/cf-2', { method: 'DELETE' });
   });
 
-  it('未配置 CF 凭据时可在当前页及签发弹窗内叠加添加 Cloudflare 凭据（无需跳转系统设置）', async () => {
+  it('未配置 DNS 凭据时在签发弹窗与 DNS 空状态均只保留单一设置跳转入口', async () => {
     mockRequest.mockImplementation(createDefaultRouter({ hasDnsProviders: false, certs: [] }));
 
     const wrapper = mountDomainsTab([]);
@@ -655,55 +620,57 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await flushPromises();
     await nextTick();
 
-    // 1. 添加证书弹窗内未配置凭据时显示「添加 Cloudflare 凭据」，可叠加弹窗添加并自动选中返回
+    // 1. 0 张证书时不渲染顶部搜索栏和重复添加按钮，仅在空状态展示单一添加证书按钮
+    expect(wrapper.findAll('[data-testid="add-cert-btn"]')).toHaveLength(1);
+    expect(wrapper.find('input[type="text"]').exists()).toBe(false);
+
+    // 添加证书弹窗内未配置 DNS 凭据时：收起不可提交的 DNS 表单与提交按钮，支持一键切换 HTTP / 自定义模式，或前往设置配置
     await wrapper.get('[data-testid="add-cert-btn"]').trigger('click');
     await flushPromises();
     await nextTick();
 
+    expect(document.body.querySelector('[data-testid="cert-dns-unconfigured-card"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="cert-dns-domains-input"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="cert-editor-submit"]')).toBeNull();
+
+    document.body.querySelector('[data-testid="cert-switch-http-btn"]').click();
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="cert-http-domain-input"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="cert-editor-submit"]')).not.toBeNull();
+
+    const dnsMethodBtn = document.body.querySelector('[data-testid="cert-challenge-methods"] button');
+    dnsMethodBtn.click();
+    await nextTick();
+    document.body.querySelector('[data-testid="cert-switch-custom-btn"]').click();
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="cert-custom-pem-input"]')).not.toBeNull();
+
+    const autoModeTab = document.body.querySelector('[data-testid="cert-editor-modes"] [role="tab"]');
+    await activateTab(autoModeTab);
+
     const certAddProvBtn = document.body.querySelector('[data-testid="cert-add-provider-btn"]');
     expect(certAddProvBtn).not.toBeNull();
+    expect(certAddProvBtn.textContent).toContain('前往设置配置 DNS 凭据');
     certAddProvBtn.click();
     await flushPromises();
     await nextTick();
+    expect(mockPush).toHaveBeenCalledWith({
+      path: '/panel/settings',
+      query: { tab: 'service', focus: 'dns' },
+    });
 
-    const nameInput = document.body.querySelector('[data-testid="dns-provider-name-input"]');
-    const tokenInput = document.body.querySelector('[data-testid="dns-provider-token-input"]');
-    nameInput.value = 'Stacked CF';
-    nameInput.dispatchEvent(new Event('input'));
-    tokenInput.value = 'cf-stacked-token-7777';
-    tokenInput.dispatchEvent(new Event('input'));
-    await nextTick();
-
-    document.body.querySelector('[data-testid="dns-provider-submit-btn"]').click();
-    await flushPromises();
-    await nextTick();
-
-    const innerCloseBtn = [...document.body.querySelectorAll('[role="dialog"] button')]
-      .reverse()
-      .find((b) => b.textContent?.trim() === '关闭');
-    innerCloseBtn.click();
-    await nextTick();
-
-    expect(document.body.querySelector('[data-testid="cert-provider-select"]')).not.toBeNull();
-    const cancelBtn = [...document.body.querySelectorAll('[role="dialog"] button')].find(
-      (b) => b.textContent?.trim() === '取消',
-    );
-    cancelBtn.click();
-    await nextTick();
-
-    // 2. 删除回到空状态后切换到 DNS 解析子 Tab，仅保留就地「添加 Cloudflare 凭据」按钮，无系统设置跳转按钮
-    mockRequest.mockImplementation(createDefaultRouter({ hasDnsProviders: false, certs: [] }));
-    await wrapper.vm.refresh();
-    await flushPromises();
+    // 2. 切换到 DNS 解析子 Tab 空状态时顶部栏固定展示「配置 DNS 凭据」，下方仅展示居中空状态
+    mockPush.mockClear();
     await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
 
-    expect(wrapper.findAll('button').some((b) => b.text().includes('前往设置配置 DNS 凭据'))).toBe(false);
-    const addProvBtn = wrapper.findAll('button').find((b) => b.text().includes('添加 DNS 凭据'));
-    expect(addProvBtn).toBeDefined();
-    await addProvBtn.trigger('click');
-    await flushPromises();
-    await nextTick();
-    expect(document.body.querySelector('[data-testid="dns-provider-form"]')).not.toBeNull();
+    expect(wrapper.find('[data-testid="dns-empty-unconfigured"]').exists()).toBe(true);
+    const topManageBtn = wrapper.get('[data-testid="manage-dns-providers-btn"]');
+    expect(topManageBtn.text()).toContain('配置 DNS 凭据');
+    await topManageBtn.trigger('click');
+    expect(mockPush).toHaveBeenCalledWith({
+      path: '/panel/settings',
+      query: { tab: 'service', focus: 'dns' },
+    });
   });
 
   it('AgentHubView 将域名与证书渲染为独立顶栏 Tab，支持懒加载、切页保活与从入站弹窗跳转至 certs 子 Tab', async () => {

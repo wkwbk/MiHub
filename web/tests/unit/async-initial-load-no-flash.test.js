@@ -142,18 +142,18 @@ describe('Async initial load no-flash guards', () => {
     await flushPromises();
 
     expect(wrapper.find('[data-testid="domains-certs-loading"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="manage-dns-providers-btn"]').text()).toContain('DNS 凭据');
+    expect(wrapper.find('[data-testid="manage-dns-providers-btn"]').text()).toContain('配置 DNS 凭据');
     expect(wrapper.text()).toContain('TLS 证书 (0)');
     expect(wrapper.text()).toContain('暂无 TLS 证书');
 
-    // Switch to DNS 解析 sub-tab while token is still unconfigured
+    // Switch to DNS 解析 sub-tab while token is still unconfigured: fixed top-bar CTA + clean centered empty state
     const dnsTab = wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1];
     await dnsTab.trigger('mousedown', { button: 0, ctrlKey: false });
     await dnsTab.trigger('click');
     await flushPromises();
+    expect(wrapper.get('[data-testid="manage-dns-providers-btn"]').text()).toContain('配置 DNS 凭据');
+    expect(wrapper.find('[data-testid="dns-empty-unconfigured"]').exists()).toBe(true);
     expect(wrapper.text()).toContain('尚未配置 DNS API 凭据');
-    expect(wrapper.text()).toContain('添加 DNS 凭据');
-    expect(wrapper.text()).not.toContain('前往设置配置 DNS 凭据');
 
     // Refresh with configured token while zones fetch is still pending
     const config2 = createDeferred();
@@ -208,7 +208,7 @@ describe('Async initial load no-flash guards', () => {
     const { wrapper: cfWrapper } = mountWithPlugins(AgentDnsProvidersCard);
     expect(cfWrapper.find('[data-testid="agent-dns-loading"]').exists()).toBe(true);
     expect(cfWrapper.text()).not.toContain('尚未配置任何 DNS 服务商凭据');
-    expect(cfWrapper.text()).not.toContain('管理 DNS 凭据');
+    expect(cfWrapper.text()).not.toContain('添加 DNS 凭据');
 
     cfDeferred.resolve({
       success: true,
@@ -224,14 +224,14 @@ describe('Async initial load no-flash guards', () => {
 
     const { wrapper: tfaWrapper } = mountWithPlugins(TwoFactorSettingsCard);
     expect(tfaWrapper.find('[data-testid="two-factor-loading"]').exists()).toBe(true);
-    expect(tfaWrapper.text()).not.toContain('未开启');
-    expect(tfaWrapper.text()).not.toContain('开启两步验证');
+    expect(tfaWrapper.find('[data-testid="two-factor-enable-switch"]').exists()).toBe(false);
 
     twoFactorDeferred.resolve({ success: true, enabled: true, recoveryCodesRemaining: 5 });
     await flushPromises();
     expect(tfaWrapper.find('[data-testid="two-factor-loading"]').exists()).toBe(false);
-    expect(tfaWrapper.text()).toContain('已开启');
-    expect(tfaWrapper.text()).toContain('关闭两步验证');
+    const tfaSwitch = tfaWrapper.get('[data-testid="two-factor-enable-switch"]');
+    expect(tfaSwitch.attributes('aria-checked')).toBe('true');
+    expect(tfaWrapper.text()).toContain('5');
   });
 
   it('AgentHubView and HostSidebar show connecting/loading state instead of Master unready or empty node notice', async () => {

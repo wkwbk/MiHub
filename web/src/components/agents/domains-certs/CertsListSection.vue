@@ -72,6 +72,7 @@ function getKindLabel(kind: CertKind): string {
       <div class="flex flex-wrap items-center justify-center gap-2">
         <button
           class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
+          data-testid="add-cert-btn"
           type="button"
           @click="emit('add-cert', 'auto')"
         >

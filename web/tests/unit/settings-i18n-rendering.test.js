@@ -223,7 +223,6 @@ describe('settings page English translations', () => {
     const agentDns = mount(AgentDnsProvidersCard, englishMountOptions());
     await flushPromises();
     expect(agentDns.text()).toContain('DNS Provider Credentials');
-    expect(agentDns.text()).toContain('Manage DNS');
     expect(agentDns.text()).toContain('Add DNS Credential');
     expectNoChineseOrKeys(agentDns.text());
 
@@ -246,7 +245,7 @@ describe('settings page English translations', () => {
       props: {
         settings: {
           storageType: 'sqlite',
-          externalApi: { enabled: true, tokens: [{ name: 'default', token: 'secret' }] },
+          externalApi: { enabled: true, tokens: [{ name: 'automation', token: 'secret' }] },
         },
         exportBackup: vi.fn(),
         handleReset: vi.fn(),

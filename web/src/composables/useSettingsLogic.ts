@@ -19,7 +19,7 @@ import {
   type PersistedSettingsPatch,
   type SyncPersistedSettingsFn,
 } from '@/constants/settings-sync.js';
-import type { ExternalApiConfig, SmartPreset, TransformMode } from '@/core/types.js';
+import type { ExternalApiConfig, ExternalApiToken, SmartPreset, TransformMode } from '@/core/types.js';
 import { normalizeNotificationsConfig, normalizeTelegramPushConfig } from '@/core/domain/default-settings.js';
 import {
   type AppSettingsConfig,
@@ -82,26 +82,29 @@ interface ApiFailureShape {
 }
 
 function normalizeExternalApiConfig(value: unknown): ExternalApiConfig {
-  const defaults = DEFAULT_SETTINGS.externalApi;
   const externalApi = value && typeof value === 'object' ? (value as Partial<ExternalApiConfig>) : {};
-  const tokens = Array.isArray(externalApi.tokens)
+  const tokens: ExternalApiToken[] = Array.isArray(externalApi.tokens)
     ? externalApi.tokens
-        .map((item, index) => ({
-          ...(typeof item?.id === 'string' && item.id.trim() ? { id: item.id.trim() } : {}),
-          name: String(item?.name || `token-${index + 1}`).trim() || `token-${index + 1}`,
-          token: String(item?.token || '').trim(),
-          ...(item?.hasToken ? { hasToken: true } : {}),
-          ...(typeof item?.tokenPreview === 'string' && item.tokenPreview.trim()
-            ? { tokenPreview: item.tokenPreview.trim() }
-            : {}),
-        }))
-        .filter((item) => item.token || item.name || item.hasToken)
+        .map((item) => {
+          const id = typeof item?.id === 'string' ? item.id.trim() : '';
+          const name = typeof item?.name === 'string' ? item.name.trim() : '';
+          const token = typeof item?.token === 'string' ? item.token.trim() : '';
+          const tokenPreview = typeof item?.tokenPreview === 'string' ? item.tokenPreview.trim() : '';
+          return {
+            ...(id ? { id } : {}),
+            name,
+            token,
+            ...(item?.hasToken ? { hasToken: true } : {}),
+            ...(tokenPreview ? { tokenPreview } : {}),
+            ...(item?.clearToken ? { clearToken: true } : {}),
+          };
+        })
+        .filter((item) => Boolean(item.token || item.hasToken || item.name || item.id))
     : [];
 
   return {
-    ...defaults,
-    ...externalApi,
-    tokens: tokens.length > 0 ? tokens : defaults.tokens.map((item) => ({ ...item })),
+    enabled: Boolean(externalApi.enabled),
+    tokens,
   };
 }
 
@@ -379,6 +382,13 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
     try {
       const normalizedExtApi = normalizeExternalApiConfig(settings.value.externalApi);
       settings.value.externalApi = normalizedExtApi;
+      const tokensToSave: ExternalApiToken[] = normalizedExtApi.tokens
+        .filter((item) => !item.clearToken && Boolean(item.token || item.hasToken))
+        .map((item) => ({
+          ...(item.id ? { id: item.id } : {}),
+          name: item.name,
+          token: item.token,
+        }));
 
       const restSettings = settings.value;
 
@@ -394,8 +404,8 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
         ...restSettings,
         panelBasePath: normalizedPanelBaseInput,
         externalApi: {
-          ...normalizedExtApi,
-          tokens: normalizedExtApi.tokens.filter((item) => Boolean(item.token || item.hasToken)),
+          enabled: normalizedExtApi.enabled,
+          tokens: tokensToSave,
         },
         notifications: normalizeNotificationsConfig(settings.value.notifications),
         telegramPushConfig: normalizeTelegramPushConfig(settings.value.telegramPushConfig),

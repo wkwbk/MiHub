@@ -1,8 +1,7 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
 import type { ExternalApiConfig, ExternalApiToken } from '@/core/types.js';
-import { AlertTriangle, Archive, FileUp, Loader2, Lock, ScrollText, ShieldCheck } from '@lucide/vue';
+import { AlertTriangle, Archive, FileUp, Loader2, Lock, ShieldCheck } from '@lucide/vue';
 import { downloadLocalSqliteBackup, type LocalBackupExportParams } from '@/lib/api.js';
 import { request } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
@@ -24,7 +23,6 @@ import { useBackupLogic } from '@/composables/useBackupLogic.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile, downloadJsonFile, pickAndReadJsonFile, pickLocalFile } from '@/utils/import-file.js';
-import { buildPanelPath } from '@/utils/panel-path.js';
 import type { PendingImportSummary } from '@/components/agents/types.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
@@ -168,30 +166,20 @@ async function handleDownloadSqliteBackup(): Promise<void> {
 
 const { showToast } = useToastStore();
 const { t } = useI18n();
-const router = useRouter();
-
-function openLogsCenter(): void {
-  const path = buildPanelPath('/dashboard');
-  if (router) {
-    void router.push({ path, query: { tab: 'logs' } });
-  } else if (typeof window !== 'undefined') {
-    window.location.assign(`${path}?tab=logs`);
-  }
-}
 
 const normalizeExternalApi = (raw?: Partial<ExternalApiConfig> | null): ExternalApiConfig => {
-  const tokens: ExternalApiToken[] =
-    Array.isArray(raw?.tokens) && raw.tokens.length > 0
-      ? raw.tokens.map((item, index) => ({
-          ...(typeof item?.id === 'string' && item.id.trim() ? { id: item.id.trim() } : {}),
-          name: String(item?.name ?? '').trim() || `token-${index + 1}`,
-          token: String(item?.token ?? '').trim(),
-          ...(item?.hasToken ? { hasToken: true } : {}),
-          ...(typeof item?.tokenPreview === 'string' && item.tokenPreview.trim()
-            ? { tokenPreview: item.tokenPreview.trim() }
-            : {}),
-        }))
-      : [{ name: 'default', token: '' }];
+  const tokens: ExternalApiToken[] = Array.isArray(raw?.tokens)
+    ? raw.tokens.map((item) => ({
+        ...(typeof item?.id === 'string' && item.id.trim() ? { id: item.id.trim() } : {}),
+        name: typeof item?.name === 'string' ? item.name : '',
+        token: typeof item?.token === 'string' ? item.token : '',
+        ...(item?.hasToken ? { hasToken: true } : {}),
+        ...(typeof item?.tokenPreview === 'string' && item.tokenPreview.trim()
+          ? { tokenPreview: item.tokenPreview.trim() }
+          : {}),
+        ...(item?.clearToken ? { clearToken: true } : {}),
+      }))
+    : [];
 
   return {
     enabled: Boolean(raw?.enabled),
@@ -200,34 +188,48 @@ const normalizeExternalApi = (raw?: Partial<ExternalApiConfig> | null): External
 };
 
 const externalApi = computed<ExternalApiConfig>(() => normalizeExternalApi(props.settings?.externalApi));
-const primaryToken = computed<ExternalApiToken>(() => externalApi.value.tokens[0] || { name: 'default', token: '' });
+const primaryToken = computed<ExternalApiToken | null>(() => externalApi.value.tokens[0] ?? null);
+const hasSavedExternalApiToken = computed(() => Boolean(primaryToken.value?.hasToken));
+const isClearingExternalApiToken = computed(() => Boolean(primaryToken.value?.clearToken));
 const lastEditedExternalToken = ref('');
 const savedSessionExternalToken = ref('');
 
 watch(
-  () => primaryToken.value.token,
+  () => primaryToken.value?.token ?? '',
   (next, prev) => {
     const nextTrimmed = (next || '').trim();
     const prevTrimmed = (prev || '').trim();
-    if (!nextTrimmed && prevTrimmed && primaryToken.value.hasToken && lastEditedExternalToken.value === prevTrimmed) {
+    if (
+      !nextTrimmed &&
+      prevTrimmed &&
+      hasSavedExternalApiToken.value &&
+      lastEditedExternalToken.value === prevTrimmed
+    ) {
       savedSessionExternalToken.value = prevTrimmed;
       lastEditedExternalToken.value = '';
     }
   },
 );
 
-watch(
-  () => primaryToken.value.hasToken,
-  (hasToken) => {
-    if (!hasToken) {
-      savedSessionExternalToken.value = '';
-    }
-  },
-);
+watch(hasSavedExternalApiToken, (hasToken) => {
+  if (!hasToken) {
+    savedSessionExternalToken.value = '';
+  }
+});
+
+const externalApiTokenPlaceholder = computed(() => {
+  if (isClearingExternalApiToken.value) {
+    return t('systemSettings.externalApiTokenClearPlaceholder');
+  }
+  if (hasSavedExternalApiToken.value) {
+    return t('systemSettings.externalApiTokenSavedPlaceholder');
+  }
+  return t('systemSettings.externalApiTokenValuePlaceholder');
+});
 
 const externalApiTokenStatusText = computed(() => {
-  if (!primaryToken.value.hasToken) return '';
-  const preview = primaryToken.value.tokenPreview?.trim();
+  if (!hasSavedExternalApiToken.value || isClearingExternalApiToken.value) return '';
+  const preview = primaryToken.value?.tokenPreview?.trim();
   return preview
     ? `${t('systemSettings.externalApiTokenSaved')} · ${preview}`
     : t('systemSettings.externalApiTokenSaved');
@@ -247,12 +249,34 @@ const updatePrimaryToken = (patch: Partial<ExternalApiToken>): void => {
   if (typeof patch.token === 'string') {
     lastEditedExternalToken.value = patch.token.trim();
   }
-  const nextTokens = [...externalApi.value.tokens];
-  nextTokens[0] = {
-    ...primaryToken.value,
+  const baseToken: ExternalApiToken = primaryToken.value ? { ...primaryToken.value } : { name: '', token: '' };
+  const updated: ExternalApiToken = {
+    ...baseToken,
     ...patch,
   };
+  if (!updated.clearToken) {
+    delete updated.clearToken;
+  }
+
+  const nextTokens = [...externalApi.value.tokens];
+  const isEmptyDraft = !updated.id && !updated.hasToken && !updated.name.trim() && !updated.token.trim();
+  if (isEmptyDraft) {
+    if (nextTokens.length > 0) {
+      nextTokens.shift();
+    }
+  } else {
+    nextTokens[0] = updated;
+  }
   updateExternalApi({ tokens: nextTokens });
+};
+
+const toggleClearExternalApiToken = (): void => {
+  if (!hasSavedExternalApiToken.value) return;
+  const nextClear = !isClearingExternalApiToken.value;
+  updatePrimaryToken({
+    token: nextClear ? '' : primaryToken.value?.token || '',
+    clearToken: nextClear,
+  });
 };
 
 const buildExternalApiToken = (): string => {
@@ -265,18 +289,19 @@ const buildExternalApiToken = (): string => {
 };
 
 const handleGenerateExternalApiToken = (): void => {
-  updatePrimaryToken({ token: buildExternalApiToken() });
+  updatePrimaryToken({ token: buildExternalApiToken(), clearToken: false });
   showToast(t('systemSettings.externalApiTokenGenerated'), 'success');
 };
 
 const handleCopyExternalApiToken = async (): Promise<void> => {
-  const token = (primaryToken.value.token || '').trim() || savedSessionExternalToken.value;
+  const token = (primaryToken.value?.token || '').trim() || savedSessionExternalToken.value;
   if (!token) {
+    const hasActiveSavedToken = hasSavedExternalApiToken.value && !isClearingExternalApiToken.value;
     showToast(
-      primaryToken.value.hasToken
+      hasActiveSavedToken
         ? t('systemSettings.externalApiTokenRedactedCopyHint')
         : t('systemSettings.externalApiTokenEmpty'),
-      primaryToken.value.hasToken ? 'info' : 'error',
+      hasActiveSavedToken ? 'info' : 'error',
     );
     return;
   }
@@ -392,41 +417,25 @@ async function confirmImportAgentState(): Promise<void> {
     <!-- 面板 HTTPS 与自定义证书 -->
     <PanelTlsSettingsCard />
 
-    <!-- 系统日志中心入口 -->
-    <SettingCard :description="t('systemSettings.logsCenterDesc')" :title="t('systemSettings.logsCenterTitle')">
-      <template #icon>
-        <ScrollText class="h-4 w-4" />
-      </template>
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p class="text-xs text-fg-muted leading-relaxed">
-          {{ t('systemSettings.logsCenterHint') }}
-        </p>
-        <Button
-          class="shrink-0"
-          data-testid="open-logs-center-btn"
-          size="sm"
-          type="button"
-          variant="secondary"
-          @click="openLogsCenter"
-        >
-          {{ t('systemSettings.logsCenterOpenBtn') }}
-        </Button>
-      </div>
-    </SettingCard>
-
     <!-- 外部管理 API -->
-    <SettingCard :description="t('systemSettings.externalApiDesc')" :title="t('systemSettings.externalApiTitle')">
+    <SettingCard
+      :description="t('systemSettings.externalApiDesc')"
+      :no-margin="!externalApi.enabled"
+      :title="t('systemSettings.externalApiTitle')"
+    >
       <template #icon>
         <Lock class="h-4 w-4" />
       </template>
       <template #actions>
         <Switch
+          :aria-label="t('systemSettings.externalApiTitle')"
           :model-value="Boolean(externalApi.enabled)"
+          data-testid="external-api-enable-switch"
           @update:model-value="updateExternalApi({ enabled: Boolean($event) })"
         />
       </template>
 
-      <div class="space-y-4">
+      <div v-if="externalApi.enabled" class="space-y-4">
         <div class="flex items-center gap-1.5">
           <code class="rounded border border-line bg-inset px-2 py-0.5 text-xs font-mono text-fg-muted"
             >/api/ext/v1</code
@@ -436,25 +445,30 @@ async function confirmImportAgentState(): Promise<void> {
 
         <div class="grid gap-4 md:grid-cols-2">
           <div>
-            <Label class="mb-1.5">{{ t('systemSettings.externalApiTokenName') }}</Label>
+            <div class="flex min-h-5 items-center mb-1.5">
+              <Label for="external-api-token-name-input">{{ t('systemSettings.externalApiTokenName') }}</Label>
+            </div>
             <Input
-              :model-value="primaryToken.name"
+              id="external-api-token-name-input"
+              :model-value="primaryToken?.name ?? ''"
               :placeholder="t('systemSettings.externalApiTokenNamePlaceholder')"
+              data-testid="external-api-token-name-input"
               @update:model-value="updatePrimaryToken({ name: String($event ?? '') })"
             />
           </div>
           <SecretInput
+            :clearable="hasSavedExternalApiToken"
+            :clearing="isClearingExternalApiToken"
             :label="t('systemSettings.externalApiTokenValue')"
-            :model-value="primaryToken.token"
-            :placeholder="
-              primaryToken.hasToken
-                ? t('systemSettings.externalApiTokenSavedPlaceholder')
-                : t('systemSettings.externalApiTokenValuePlaceholder')
-            "
+            :model-value="primaryToken?.token ?? ''"
+            :placeholder="externalApiTokenPlaceholder"
             :status-text="externalApiTokenStatusText"
+            clear-test-id="external-api-token-clear-btn"
             input-id="external-api-token-input"
+            input-test-id="external-api-token-input"
             status-test-id="external-api-token-status"
-            @update:model-value="updatePrimaryToken({ token: String($event ?? '') })"
+            @toggle-clear="toggleClearExternalApiToken"
+            @update:model-value="updatePrimaryToken({ token: String($event ?? ''), clearToken: false })"
           />
         </div>
 

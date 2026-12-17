@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Loader2 } from '@lucide/vue';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Cloud, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -453,5 +453,17 @@ const { t } = useI18n();
         </table>
       </div>
     </div>
+  </div>
+  <div
+    v-else
+    class="rounded-md border border-line bg-surface card-shadow py-12 px-4 flex flex-col items-center justify-center text-center gap-3"
+    data-testid="dns-empty-unconfigured"
+  >
+    <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
+      <Cloud class="h-5 w-5" />
+    </div>
+    <p class="max-w-lg text-xs text-fg-muted leading-relaxed">
+      {{ t('agents.modals.cloudflare.missingTokenDnsHint') }}
+    </p>
   </div>
 </template>

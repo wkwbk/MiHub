@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { isDesktopApp } from '@/utils/desktop.js';
 
 export interface PanelTLSCertInfo {
   subject: string;
@@ -94,7 +95,23 @@ function clearRedirectTimer(): void {
   }
 }
 
+const isDesktopRuntime = isDesktopApp();
 const isLocked = computed(() => status.value.managedByEnv || status.value.disabledByEnv || status.value.desktopMode);
+const hideCard = computed(() => isDesktopRuntime || (!loading.value && status.value.desktopMode));
+const hasPendingToggleChange = computed(() => formEnabled.value !== status.value.enabled);
+const showEditableForm = computed(() => !isLocked.value && formEnabled.value);
+const hasBodyContent = computed(
+  () =>
+    !loading.value &&
+    (status.value.disabledByEnv ||
+      status.value.managedByEnv ||
+      status.value.active ||
+      status.value.restartRequired ||
+      Boolean(status.value.lastError) ||
+      Boolean(redirectUrl.value) ||
+      formEnabled.value ||
+      hasPendingToggleChange.value),
+);
 
 const displayedCertInfo = computed(() => previewCertInfo.value ?? status.value.certInfo ?? null);
 const isPreviewInfo = computed(() => previewCertInfo.value !== null);
@@ -160,6 +177,11 @@ function handleSelectManagedCert(domain: string): void {
 }
 
 async function loadStatus(): Promise<void> {
+  if (isDesktopRuntime) {
+    status.value.desktopMode = true;
+    loading.value = false;
+    return;
+  }
   loading.value = true;
   try {
     const res = await request<{
@@ -332,7 +354,12 @@ onUnmounted(clearRedirectTimer);
 </script>
 
 <template>
-  <SettingCard :description="t('systemSettings.panelTlsDesc')" :title="t('systemSettings.panelTlsTitle')">
+  <SettingCard
+    v-if="!hideCard"
+    :description="t('systemSettings.panelTlsDesc')"
+    :no-margin="!hasBodyContent"
+    :title="t('systemSettings.panelTlsTitle')"
+  >
     <template #icon>
       <ShieldCheck v-if="!loading && status.active" class="h-4 w-4 text-emerald-500" />
       <ShieldOff v-else class="h-4 w-4" />
@@ -347,15 +374,11 @@ onUnmounted(clearRedirectTimer);
       </span>
       <template v-else>
         <span
-          :class="
-            status.active
-              ? 'bg-status-success-bg text-status-success border-status-success-border'
-              : 'bg-hover text-fg-muted border-line'
-          "
-          class="inline-flex items-center px-2.5 py-0.5 rounded-md border text-[11px] font-medium"
+          v-if="status.active && !status.restartRequired"
+          class="inline-flex items-center px-2.5 py-0.5 rounded-md border bg-status-success-bg text-status-success border-status-success-border text-[11px] font-medium"
           data-testid="panel-tls-active-badge"
         >
-          {{ status.active ? t('systemSettings.panelTlsBadgeHttps') : t('systemSettings.panelTlsBadgeHttp') }}
+          {{ t('systemSettings.panelTlsBadgeHttps') }}
         </span>
         <span
           v-if="status.managedByEnv"
@@ -371,14 +394,18 @@ onUnmounted(clearRedirectTimer);
         >
           {{ t('systemSettings.panelTlsBadgeRestartRequired') }}
         </span>
+        <Switch
+          v-if="!isLocked"
+          :aria-label="t('systemSettings.panelTlsEnableLabel')"
+          :model-value="formEnabled"
+          data-testid="panel-tls-enable-switch"
+          @update:model-value="formEnabled = Boolean($event)"
+        />
       </template>
     </template>
 
-    <div v-if="!loading" class="space-y-4 text-xs">
-      <div v-if="status.desktopMode" class="callout-warning" data-testid="panel-tls-desktop-notice">
-        {{ t('systemSettings.panelTlsDesktopModeNotice') }}
-      </div>
-      <div v-else-if="status.disabledByEnv" class="callout-warning" data-testid="panel-tls-disabled-env-notice">
+    <div v-if="hasBodyContent" class="space-y-4 text-xs">
+      <div v-if="status.disabledByEnv" class="callout-warning" data-testid="panel-tls-disabled-env-notice">
         {{ t('systemSettings.panelTlsDisabledByEnvNotice') }}
       </div>
       <div
@@ -409,70 +436,70 @@ onUnmounted(clearRedirectTimer);
         </a>
       </div>
 
-      <div class="flex items-center justify-between gap-4 rounded-md border border-line bg-inset/40 px-3.5 py-3">
-        <div class="space-y-0.5 min-w-0">
-          <div class="flex items-center gap-1.5">
-            <span class="text-sm font-medium text-fg">{{ t('systemSettings.panelTlsEnableLabel') }}</span>
-            <SettingHelpTip :content="t('systemSettings.panelTlsPathsHint')" />
-          </div>
-          <p class="text-xs text-fg-muted leading-relaxed">{{ t('systemSettings.panelTlsEnableHint') }}</p>
+      <template v-if="showEditableForm">
+        <div v-if="managedCerts.length > 0" class="rounded-md border border-line bg-inset/40 p-3 space-y-1.5">
+          <Label class="text-xs font-medium text-fg" for="panel-tls-managed-cert-select">
+            {{ t('systemSettings.panelTlsManagedCertLabel') }}
+          </Label>
+          <Select v-model="activeManagedCertSelectValue">
+            <SelectTrigger
+              id="panel-tls-managed-cert-select"
+              class="font-mono"
+              data-testid="panel-tls-managed-cert-select"
+              size="sm"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__manual__">{{ t('systemSettings.panelTlsManagedCertManualOption') }}</SelectItem>
+              <SelectItem v-for="mc in managedCerts" :key="mc.domain" :value="mc.domain">
+                {{ t('systemSettings.panelTlsManagedCertOption', { domain: mc.domain, days: mc.daysLeft }) }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <p class="text-[11px] text-fg-muted">{{ t('systemSettings.panelTlsManagedCertHint') }}</p>
         </div>
-        <Switch
-          :disabled="isLocked"
-          :model-value="formEnabled"
-          data-testid="panel-tls-enable-switch"
-          @update:model-value="formEnabled = Boolean($event)"
-        />
-      </div>
+
+        <div class="grid gap-4 md:grid-cols-2">
+          <div>
+            <div class="flex min-h-4 items-center gap-1 mb-1.5">
+              <Label for="panel-tls-cert-file">{{ t('systemSettings.panelTlsCertFileLabel') }}</Label>
+              <SettingHelpTip :content="t('systemSettings.panelTlsPathsHint')" />
+            </div>
+            <Input
+              id="panel-tls-cert-file"
+              v-model="formCertFile"
+              :placeholder="t('systemSettings.panelTlsCertFilePlaceholder')"
+              class="font-mono text-xs"
+              data-testid="panel-tls-cert-input"
+            />
+          </div>
+          <div>
+            <div class="flex min-h-4 items-center mb-1.5">
+              <Label for="panel-tls-key-file">{{ t('systemSettings.panelTlsKeyFileLabel') }}</Label>
+            </div>
+            <Input
+              id="panel-tls-key-file"
+              v-model="formKeyFile"
+              :placeholder="t('systemSettings.panelTlsKeyFilePlaceholder')"
+              class="font-mono text-xs"
+              data-testid="panel-tls-key-input"
+            />
+          </div>
+        </div>
+      </template>
 
       <div
-        v-if="!isLocked && managedCerts.length > 0"
-        class="rounded-md border border-line bg-inset/40 p-3 space-y-1.5"
+        v-else-if="status.managedByEnv && (status.certFile || status.keyFile)"
+        class="rounded-md border border-line bg-inset/40 p-3 grid gap-2 sm:grid-cols-2 text-[11px]"
       >
-        <Label class="text-xs font-medium text-fg" for="panel-tls-managed-cert-select">
-          {{ t('systemSettings.panelTlsManagedCertLabel') }}
-        </Label>
-        <Select v-model="activeManagedCertSelectValue">
-          <SelectTrigger
-            id="panel-tls-managed-cert-select"
-            class="font-mono"
-            data-testid="panel-tls-managed-cert-select"
-            size="sm"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__manual__">{{ t('systemSettings.panelTlsManagedCertManualOption') }}</SelectItem>
-            <SelectItem v-for="mc in managedCerts" :key="mc.domain" :value="mc.domain">
-              {{ t('systemSettings.panelTlsManagedCertOption', { domain: mc.domain, days: mc.daysLeft }) }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-        <p class="text-[11px] text-fg-muted">{{ t('systemSettings.panelTlsManagedCertHint') }}</p>
-      </div>
-
-      <div class="grid gap-4 md:grid-cols-2">
-        <div>
-          <Label class="mb-1.5" for="panel-tls-cert-file">{{ t('systemSettings.panelTlsCertFileLabel') }}</Label>
-          <Input
-            id="panel-tls-cert-file"
-            v-model="formCertFile"
-            :disabled="isLocked"
-            :placeholder="t('systemSettings.panelTlsCertFilePlaceholder')"
-            class="font-mono text-xs"
-            data-testid="panel-tls-cert-input"
-          />
+        <div class="min-w-0">
+          <div class="text-fg-muted mb-0.5">{{ t('systemSettings.panelTlsCertFileLabel') }}</div>
+          <div class="font-mono text-fg break-all">{{ status.certFile || '-' }}</div>
         </div>
-        <div>
-          <Label class="mb-1.5" for="panel-tls-key-file">{{ t('systemSettings.panelTlsKeyFileLabel') }}</Label>
-          <Input
-            id="panel-tls-key-file"
-            v-model="formKeyFile"
-            :disabled="isLocked"
-            :placeholder="t('systemSettings.panelTlsKeyFilePlaceholder')"
-            class="font-mono text-xs"
-            data-testid="panel-tls-key-input"
-          />
+        <div class="min-w-0">
+          <div class="text-fg-muted mb-0.5">{{ t('systemSettings.panelTlsKeyFileLabel') }}</div>
+          <div class="font-mono text-fg break-all">{{ status.keyFile || '-' }}</div>
         </div>
       </div>
 
@@ -541,13 +568,13 @@ onUnmounted(clearRedirectTimer);
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+      <div v-if="!status.disabledByEnv" class="flex flex-wrap items-center justify-between gap-2 pt-1">
         <span v-if="status.listenAddr" class="font-mono text-[11px] text-fg-muted">
           {{ t('systemSettings.panelTlsListenAddrLabel', { addr: status.listenAddr }) }}
         </span>
         <div class="flex flex-wrap items-center gap-2 ml-auto">
           <Button
-            v-if="!status.desktopMode && !status.disabledByEnv"
+            v-if="showEditableForm"
             :disabled="testing"
             data-testid="panel-tls-verify-btn"
             size="sm"
@@ -561,7 +588,7 @@ onUnmounted(clearRedirectTimer);
             }}</span>
           </Button>
           <Button
-            v-if="!isLocked"
+            v-if="!isLocked && (formEnabled || hasPendingToggleChange)"
             :disabled="saving"
             :variant="status.restartRequired ? 'secondary' : 'primary'"
             data-testid="panel-tls-save-btn"
@@ -587,7 +614,7 @@ onUnmounted(clearRedirectTimer);
             }}</span>
           </Button>
           <Button
-            v-if="!status.desktopMode"
+            v-if="!status.desktopMode && (status.active || status.restartRequired || status.managedByEnv)"
             :disabled="restarting"
             :variant="status.restartRequired ? 'primary' : 'secondary'"
             data-testid="panel-tls-restart-btn"

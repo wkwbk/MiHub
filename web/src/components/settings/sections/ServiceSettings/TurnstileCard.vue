@@ -45,7 +45,11 @@ function updateField<K extends keyof TurnstileConfig>(key: K, value: TurnstileCo
 </script>
 
 <template>
-  <SettingCard :description="t('settings.turnstileDesc')" :title="t('settings.turnstileTitle')">
+  <SettingCard
+    :description="t('settings.turnstileDesc')"
+    :no-margin="!turnstileConfig.enabled"
+    :title="t('settings.turnstileTitle')"
+  >
     <template #icon>
       <ShieldCheck class="h-4 w-4" />
     </template>
@@ -57,14 +61,14 @@ function updateField<K extends keyof TurnstileConfig>(key: K, value: TurnstileCo
       />
     </template>
 
-    <div class="space-y-4">
+    <div v-if="turnstileConfig.enabled" class="space-y-4">
       <p v-if="turnstileConfig.hasEnvKeys" class="text-xs text-fg-muted leading-relaxed">
         {{ t('settings.turnstileEnvKeysDetected') }}
       </p>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <div class="flex items-center gap-1 mb-1.5">
+          <div class="flex min-h-5 items-center gap-1 mb-1.5">
             <label class="block text-xs font-medium text-fg-muted">
               {{ t('settings.turnstileSiteKey') }}
             </label>

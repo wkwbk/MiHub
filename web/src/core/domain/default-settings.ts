@@ -1,6 +1,7 @@
 import type {
   AdvancedBaseConfig,
   CustomVisualRulesConfig,
+  ExternalApiToken,
   ExternalBackendConfig,
   NotificationsConfig,
   OperatorRule,
@@ -211,12 +212,7 @@ export const DEFAULT_SHARED_SETTINGS = {
   },
   externalApi: {
     enabled: false,
-    tokens: [
-      {
-        name: 'default',
-        token: '',
-      },
-    ],
+    tokens: [] as ExternalApiToken[],
   },
   shortLink: {
     enabled: false,

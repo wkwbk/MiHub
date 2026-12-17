@@ -323,10 +323,7 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
     expect(wrapper.vm.settings.configVersion).toBe(5);
     expect(wrapper.vm.hasChanges).toBe(false);
 
-    await wrapper
-      .findAll('button')
-      .find((b) => b.text().trim() === '开启两步验证')
-      .trigger('click');
+    await wrapper.get('[data-testid="two-factor-enable-switch"]').trigger('click');
     await flushPromises();
     expect(wrapper.vm.settings.configVersion).toBe(6);
 

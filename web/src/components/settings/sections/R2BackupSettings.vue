@@ -122,7 +122,9 @@ const validateTest = (): string | null => {
             />
           </div>
           <div>
-            <Label class="mb-1.5">{{ t('settings.r2AccessKeyId') }}</Label>
+            <div class="flex min-h-5 items-center mb-1.5">
+              <Label>{{ t('settings.r2AccessKeyId') }}</Label>
+            </div>
             <Input
               :model-value="r2Config.accessKeyId"
               :placeholder="t('settings.r2AccessKeyIdPlaceholder')"

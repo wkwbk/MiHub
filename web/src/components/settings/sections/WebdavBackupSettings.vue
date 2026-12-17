@@ -97,7 +97,9 @@ const validateTest = (): string | null => {
           />
         </div>
         <div>
-          <Label class="mb-1.5">{{ t('settings.webdavUsername') }}</Label>
+          <div class="flex min-h-5 items-center mb-1.5">
+            <Label>{{ t('settings.webdavUsername') }}</Label>
+          </div>
           <Input
             :model-value="webdavConfig.username"
             :placeholder="t('settings.webdavUsernamePlaceholder')"

@@ -206,6 +206,57 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 		t.Fatalf("expected preserved ext token to authenticate after rename, got %d", respExt.StatusCode)
 	}
 
+	// 6b. Saving an unnamed token works, redacts with empty name, and clearToken removes it cleanly
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
+		"externalApi": map[string]any{
+			"enabled": true,
+			"tokens": []map[string]any{
+				{"name": "", "token": "unnamed-ext-token-123"},
+			},
+		},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("save unnamed ext token failed: %d", code)
+	}
+	reqExtUnnamed, _ := http.NewRequest(http.MethodGet, base+"/api/ext/v1/subscriptions", nil)
+	reqExtUnnamed.Header.Set("Authorization", "Bearer unnamed-ext-token-123")
+	respExtUnnamed, err := http.DefaultClient.Do(reqExtUnnamed)
+	if err != nil {
+		t.Fatalf("GET ext subscriptions with unnamed token: %v", err)
+	}
+	respExtUnnamed.Body.Close()
+	if respExtUnnamed.StatusCode != http.StatusOK {
+		t.Fatalf("expected unnamed ext token to authenticate, got %d", respExtUnnamed.StatusCode)
+	}
+	code, gotUnnamedSet := doAdminJSON(t, base, http.MethodGet, "/api/settings", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get settings after unnamed token failed: %d", code)
+	}
+	unnamedToks := gotUnnamedSet["externalApi"].(map[string]any)["tokens"].([]any)
+	if len(unnamedToks) != 1 || unnamedToks[0].(map[string]any)["name"] != "" {
+		t.Fatalf("expected 1 redacted unnamed token, got %#v", unnamedToks)
+	}
+	unnamedID := unnamedToks[0].(map[string]any)["id"].(string)
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
+		"externalApi": map[string]any{
+			"enabled": true,
+			"tokens": []map[string]any{
+				{"id": unnamedID, "name": "", "token": "", "clearToken": true},
+			},
+		},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("clear ext token failed: %d", code)
+	}
+	code, gotClearedSet := doAdminJSON(t, base, http.MethodGet, "/api/settings", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get settings after clear failed: %d", code)
+	}
+	clearedToks := gotClearedSet["externalApi"].(map[string]any)["tokens"].([]any)
+	if len(clearedToks) != 0 {
+		t.Fatalf("expected cleared tokens to be empty, got %#v", clearedToks)
+	}
+
 	// 7. SanitizeCustomHeaders accepts array form [{name, value}]
 	hdrs := repo.SanitizeCustomHeaders([]any{
 		map[string]any{"name": "X-Hwid", "value": "abc123"},

@@ -57,7 +57,8 @@ describe('PanelTlsSettingsCard.vue', () => {
     const enWrapper = mountCard('en-US');
     await flushPromises();
     expect(enWrapper.text()).toContain('Panel HTTPS & custom certificates');
-    expect(enWrapper.text()).toContain('HTTP plain');
+    expect(enWrapper.find('[data-testid="panel-tls-enable-switch"]').exists()).toBe(true);
+    expect(enWrapper.find('[data-testid="panel-tls-cert-input"]').exists()).toBe(false);
     expect(enWrapper.text()).not.toMatch(/[\u4e00-\u9fff]/);
     expect(enWrapper.text()).not.toContain('systemSettings.');
     enWrapper.unmount();
@@ -65,7 +66,8 @@ describe('PanelTlsSettingsCard.vue', () => {
     const zhWrapper = mountCard('zh-CN');
     await flushPromises();
     expect(zhWrapper.text()).toContain('面板 HTTPS 与自定义证书');
-    expect(zhWrapper.text()).toContain('HTTP 明文');
+    expect(zhWrapper.find('[data-testid="panel-tls-enable-switch"]').exists()).toBe(true);
+    expect(zhWrapper.find('[data-testid="panel-tls-cert-input"]').exists()).toBe(false);
     zhWrapper.unmount();
   });
 
@@ -185,7 +187,8 @@ describe('PanelTlsSettingsCard.vue', () => {
     expect(envWrapper.find('[data-testid="panel-tls-env-notice"]').exists()).toBe(true);
     expect(envWrapper.find('[data-testid="panel-tls-save-btn"]').exists()).toBe(false);
     expect(envWrapper.find('[data-testid="panel-tls-reload-btn"]').exists()).toBe(true);
-    expect(envWrapper.get('[data-testid="panel-tls-cert-input"]').attributes('disabled')).toBeDefined();
+    expect(envWrapper.find('[data-testid="panel-tls-cert-input"]').exists()).toBe(false);
+    expect(envWrapper.text()).toContain('/env/cert.pem');
     envWrapper.unmount();
 
     requestMock.mockResolvedValueOnce({
@@ -206,9 +209,7 @@ describe('PanelTlsSettingsCard.vue', () => {
 
     const desktopWrapper = mountCard('en-US');
     await flushPromises();
-    expect(desktopWrapper.find('[data-testid="panel-tls-desktop-notice"]').exists()).toBe(true);
-    expect(desktopWrapper.find('[data-testid="panel-tls-restart-btn"]').exists()).toBe(false);
-    expect(desktopWrapper.find('[data-testid="panel-tls-save-btn"]').exists()).toBe(false);
+    expect(desktopWrapper.find('section').exists()).toBe(false);
     desktopWrapper.unmount();
   });
 
@@ -274,6 +275,9 @@ describe('PanelTlsSettingsCard.vue', () => {
     });
 
     const wrapper = mountCard('zh-CN');
+    await flushPromises();
+
+    await wrapper.get('[data-testid="panel-tls-enable-switch"]').trigger('click');
     await flushPromises();
 
     const selectComp = wrapper

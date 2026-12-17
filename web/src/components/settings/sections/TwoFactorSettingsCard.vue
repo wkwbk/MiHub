@@ -1,6 +1,6 @@
 <script lang="ts" setup>
-import { inject, onMounted, ref } from 'vue';
-import { Check, Copy, KeyRound, Loader2, ShieldCheck, ShieldOff } from '@lucide/vue';
+import { computed, inject, onMounted, ref } from 'vue';
+import { Check, Copy, KeyRound, Loader2, ShieldCheck } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { SETTINGS_SERVER_SYNC_KEY } from '@/constants/settings-sync.js';
 import { request } from '@/lib/http.js';
@@ -10,6 +10,7 @@ import SettingCard from '@/components/settings/SettingCard.vue';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
+import { Switch } from '@/components/ui/switch/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 
 interface TwoFactorStatusResponse {
@@ -200,10 +201,34 @@ async function copyRecoveryCodes() {
 }
 
 onMounted(loadStatus);
+
+const switchChecked = computed(() => (enabled.value ? !disableOpen.value : setupOpen.value));
+const hasBodyContent = computed(
+  () =>
+    !loadingStatus.value &&
+    (disabledByEnv.value || setupOpen.value || freshRecoveryCodes.value.length > 0 || enabled.value),
+);
+
+function handleToggleSwitch(next: boolean) {
+  if (loadingStatus.value || setupLoading.value || enabling.value || disabling.value) return;
+  if (!enabled.value) {
+    if (next) {
+      if (!setupOpen.value) void startSetup();
+    } else {
+      setupOpen.value = false;
+    }
+    return;
+  }
+  disableOpen.value = !next;
+}
 </script>
 
 <template>
-  <SettingCard :description="t('systemSettings.twoFactorDesc')" :title="t('systemSettings.twoFactorTitle')">
+  <SettingCard
+    :description="t('systemSettings.twoFactorDesc')"
+    :no-margin="!hasBodyContent"
+    :title="t('systemSettings.twoFactorTitle')"
+  >
     <template #icon>
       <ShieldCheck v-if="!loadingStatus && enabled" class="h-4 w-4 text-emerald-500" />
       <KeyRound v-else class="h-4 w-4" />
@@ -218,34 +243,18 @@ onMounted(loadStatus);
         {{ t('common.loading') }}
       </span>
       <template v-else>
-        <span
-          :class="
-            enabled
-              ? 'bg-status-success-bg text-status-success border-status-success-border'
-              : 'bg-hover text-fg-muted border-line'
-          "
-          class="inline-flex items-center px-2.5 py-0.5 rounded-md border text-[11px] font-medium"
-        >
-          {{ enabled ? t('systemSettings.twoFactorStatusEnabled') : t('systemSettings.twoFactorStatusDisabled') }}
-        </span>
-        <Button
-          v-if="!enabled && !setupOpen"
-          :disabled="setupLoading"
-          size="sm"
-          type="button"
-          variant="primary"
-          @click="startSetup"
-        >
-          {{ setupLoading ? t('systemSettings.twoFactorGenerating') : t('systemSettings.twoFactorEnableBtn') }}
-        </Button>
-        <Button v-if="enabled" size="sm" type="button" variant="danger" @click="disableOpen = !disableOpen">
-          <ShieldOff class="h-3.5 w-3.5" />
-          {{ t('systemSettings.twoFactorDisableBtn') }}
-        </Button>
+        <Loader2 v-if="setupLoading" class="h-3.5 w-3.5 animate-spin text-fg-muted" />
+        <Switch
+          :aria-label="t('systemSettings.twoFactorTitle')"
+          :disabled="setupLoading || enabling || disabling || (disabledByEnv && !enabled)"
+          :model-value="switchChecked"
+          data-testid="two-factor-enable-switch"
+          @update:model-value="handleToggleSwitch(Boolean($event))"
+        />
       </template>
     </template>
 
-    <div v-if="!loadingStatus" class="space-y-4 text-xs">
+    <div v-if="hasBodyContent" class="space-y-4 text-xs">
       <div v-if="disabledByEnv" class="callout-warning">
         {{ t('systemSettings.twoFactorDisabledByEnvHint') }}
       </div>

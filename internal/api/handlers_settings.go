@@ -273,12 +273,14 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 				if !ok || tm == nil {
 					continue
 				}
-				tCopy := cloneMap(tm)
-				rawTok := strings.TrimSpace(strVal(tCopy, "token"))
-				if rawTok != "" {
-					tCopy["hasToken"] = true
-					tCopy["tokenPreview"] = maskSecretPreview(rawTok)
+				rawTok := strings.TrimSpace(strVal(tm, "token"))
+				if rawTok == "" {
+					continue
 				}
+				tCopy := cloneMap(tm)
+				tCopy["name"] = strings.TrimSpace(strVal(tCopy, "name"))
+				tCopy["hasToken"] = true
+				tCopy["tokenPreview"] = maskSecretPreview(rawTok)
 				tCopy["token"] = ""
 				redactedTokens = append(redactedTokens, tCopy)
 			}
@@ -708,6 +710,10 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 				delete(tClean, "hasToken")
 				delete(tClean, "tokenPreview")
 				delete(tClean, "clearToken")
+				if clearTok {
+					continue
+				}
+				tClean["name"] = strings.TrimSpace(strVal(tClean, "name"))
 				if strings.TrimSpace(strVal(tClean, "id")) == "" {
 					if len(oldTokensList) == 1 && len(rawTokens) == 1 {
 						if oldID := strings.TrimSpace(strVal(oldTokensList[0], "id")); oldID != "" {
@@ -718,17 +724,20 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 						tClean["id"] = "tok_" + randomHex(6)
 					}
 				}
-				if clearTok {
-					tClean["token"] = ""
-				} else if strings.TrimSpace(strVal(tClean, "token")) == "" {
+				tok := strings.TrimSpace(strVal(tClean, "token"))
+				if tok == "" {
 					if id := strings.TrimSpace(strVal(tClean, "id")); id != "" && oldByID[id] != "" {
-						tClean["token"] = oldByID[id]
+						tok = oldByID[id]
 					} else if name := strings.TrimSpace(strVal(tClean, "name")); name != "" && oldByName[name] != "" {
-						tClean["token"] = oldByName[name]
+						tok = oldByName[name]
 					} else if len(oldTokensList) == 1 && len(rawTokens) == 1 && idx == 0 {
-						tClean["token"] = strings.TrimSpace(strVal(oldTokensList[0], "token"))
+						tok = strings.TrimSpace(strVal(oldTokensList[0], "token"))
 					}
 				}
+				if tok == "" {
+					continue
+				}
+				tClean["token"] = tok
 				merged = append(merged, tClean)
 			}
 			extClean["tokens"] = merged

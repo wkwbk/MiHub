@@ -73,7 +73,7 @@ describe('useSettingsLogic externalApi normalization', () => {
     await loadSettings({ force: true });
 
     expect(settings.value.externalApi.enabled).toBe(true);
-    expect(settings.value.externalApi.tokens).toEqual([{ name: 'default', token: '' }]);
+    expect(settings.value.externalApi.tokens).toEqual([]);
   });
 
   it('updates state and caches without reloading the page after saving settings', async () => {
@@ -145,7 +145,35 @@ describe('useSettingsLogic externalApi normalization', () => {
       expect(apiPatch).toHaveBeenCalledTimes(1);
       expect(apiPatch.mock.calls[0][1].externalApi).toEqual({
         enabled: true,
-        tokens: [{ name: 'token-1', token: 'abc123' }],
+        tokens: [{ name: '', token: 'abc123' }],
+      });
+    } finally {
+      window.location.reload = originalReload;
+    }
+  });
+
+  it('drops cleared tokens and tokenless draft entries when saving', async () => {
+    apiPatch.mockResolvedValue({ success: true });
+    const originalReload = window.location.reload;
+    window.location.reload = vi.fn();
+
+    try {
+      const { settings, handleSave } = useSettingsLogic();
+      settings.value.externalApi = {
+        enabled: true,
+        tokens: [
+          { id: 'tok-1', name: 'automation', token: '', hasToken: true, clearToken: true },
+          { name: 'draft-only', token: '' },
+        ],
+      };
+
+      const result = await handleSave();
+
+      expect(result).toBe(true);
+      expect(apiPatch).toHaveBeenCalledTimes(1);
+      expect(apiPatch.mock.calls[0][1].externalApi).toEqual({
+        enabled: true,
+        tokens: [],
       });
     } finally {
       window.location.reload = originalReload;
