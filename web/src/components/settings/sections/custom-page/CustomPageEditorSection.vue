@@ -96,325 +96,333 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
       />
     </div>
 
-    <div v-if="pageModel.enabled" class="space-y-5">
-      <!-- 1. 紧凑化顶部配置区：布局与显示选项横向开关组 -->
-      <div class="rounded-lg border border-line bg-inset/40 p-3 space-y-2.5">
-        <div class="flex items-center justify-between gap-3">
-          <span class="text-xs font-semibold text-fg-muted">{{ t('settings.customPageLayoutOptions') }}</span>
-          <span
-            :title="t('settings.customPageRenderDesc')"
-            class="shrink-0 px-2 py-0.5 rounded bg-accent text-accent-fg text-[11px] font-mono font-semibold"
+    <Transition name="setting-reveal">
+      <div v-if="pageModel.enabled" class="space-y-5">
+        <!-- 1. 紧凑化顶部配置区：布局与显示选项横向开关组 -->
+        <div class="rounded-lg border border-line bg-inset/40 p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-xs font-semibold text-fg-muted">{{ t('settings.customPageLayoutOptions') }}</span>
+            <span
+              :title="t('settings.customPageRenderDesc')"
+              class="shrink-0 px-2 py-0.5 rounded bg-accent text-accent-fg text-[11px] font-mono font-semibold"
+            >
+              {{ t('settings.customPageHtmlCssRender') }}
+            </span>
+          </div>
+
+          <div
+            :data-testid="`${config.testIdPrefix}-layout-options`"
+            class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2"
           >
-            {{ t('settings.customPageHtmlCssRender') }}
-          </span>
+            <div
+              v-for="row in LAYOUT_SWITCH_ROWS"
+              :key="row.key"
+              :title="t(row.descKey)"
+              class="flex items-center justify-between gap-2 px-3 py-2 rounded-md border border-line bg-surface/80"
+            >
+              <span class="text-xs font-medium text-fg truncate">{{ t(row.titleKey) }}</span>
+              <Switch
+                :model-value="Boolean(pageModel[row.key])"
+                @update:model-value="updatePage({ [row.key]: Boolean($event) })"
+              />
+            </div>
+          </div>
         </div>
 
-        <div
-          :data-testid="`${config.testIdPrefix}-layout-options`"
-          class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2"
-        >
-          <div
-            v-for="row in LAYOUT_SWITCH_ROWS"
-            :key="row.key"
-            :title="t(row.descKey)"
-            class="flex items-center justify-between gap-2 px-3 py-2 rounded-md border border-line bg-surface/80"
-          >
-            <span class="text-xs font-medium text-fg truncate">{{ t(row.titleKey) }}</span>
-            <Switch
-              :model-value="Boolean(pageModel[row.key])"
-              @update:model-value="updatePage({ [row.key]: Boolean($event) })"
+        <!-- 2. 编辑器工具栏与分屏实时预览区 -->
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <!-- 左侧：HTML / CSS 切换 + 安全规则 Tooltip -->
+            <div class="flex items-center gap-2 flex-wrap">
+              <Tabs
+                :model-value="activeCodeTab"
+                @update:model-value="activeCodeTab = String($event ?? 'html') as 'html' | 'css'"
+              >
+                <TabsList class="gap-0.5 p-0.5">
+                  <TabsTrigger
+                    :data-testid="`${config.testIdPrefix}-tab-html`"
+                    class="min-h-0 px-2.5 py-1 font-mono"
+                    value="html"
+                  >
+                    <Code2 class="w-3.5 h-3.5 shrink-0" />
+                    <span>{{ t('settings.customPageTabHtml') }}</span>
+                    <span
+                      v-if="(pageModel.content || '').trim()"
+                      aria-hidden="true"
+                      class="w-1.5 h-1.5 shrink-0 rounded-full bg-emerald-400"
+                    ></span>
+                  </TabsTrigger>
+                  <TabsTrigger
+                    :data-testid="`${config.testIdPrefix}-tab-css`"
+                    class="min-h-0 px-2.5 py-1 font-mono"
+                    value="css"
+                  >
+                    <span>{{ t('settings.customPageTabCss') }}</span>
+                    <span
+                      v-if="(pageModel.css || '').trim()"
+                      aria-hidden="true"
+                      class="w-1.5 h-1.5 shrink-0 rounded-full bg-emerald-400"
+                    ></span>
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+
+              <!-- 安全规则 Popover -->
+              <Popover v-model:open="showSecurityTooltip">
+                <PopoverTrigger as-child>
+                  <button
+                    :data-testid="`${config.testIdPrefix}-security-tooltip-trigger`"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-line bg-transparent text-xs text-fg-muted hover:text-fg hover:bg-hover hover:border-line-strong transition-colors"
+                    type="button"
+                  >
+                    <ShieldCheck class="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <span>{{ t('settings.customPageSecurityRules') }}</span>
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent
+                  :data-testid="`${config.testIdPrefix}-security-tooltip`"
+                  align="start"
+                  class="w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-lg p-3.5 text-xs space-y-2.5"
+                >
+                  <p class="font-semibold text-fg">{{ t('settings.customPageSecurityRulesTitle') }}</p>
+                  <div
+                    v-for="row in FIXED_DISABLED_ROWS"
+                    :key="row.titleKey"
+                    class="space-y-1 border-t border-line pt-2"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-medium text-fg">{{ t(row.titleKey) }}</span>
+                      <span
+                        class="shrink-0 px-1.5 py-0.5 rounded border border-line text-[10px] font-mono text-fg-muted"
+                      >
+                        {{ t('settings.customPageFixedDisabled') }}
+                      </span>
+                    </div>
+                    <p class="text-[11px] text-fg-muted leading-relaxed">{{ t(row.descKey) }}</p>
+                  </div>
+                </PopoverContent>
+              </Popover>
+            </div>
+
+            <!-- 右侧：导入 .html、整理源码、复制 AI 提示词、全屏工作台 -->
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button
+                :data-testid="`${config.testIdPrefix}-import-html-btn`"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                type="button"
+                @click="triggerHtmlImport"
+              >
+                <Upload class="w-3.5 h-3.5" />
+                <span>{{ t('settings.customPageImportHtml') }}</span>
+              </button>
+
+              <button
+                :data-testid="`${config.testIdPrefix}-normalize-btn`"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                type="button"
+                @click="normalizeFullPageSource"
+              >
+                <Wand2 class="w-3.5 h-3.5" />
+                <span>{{ t('settings.customPageNormalizeSource') }}</span>
+              </button>
+
+              <button
+                :data-testid="`${config.testIdPrefix}-copy-ai-prompt`"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                type="button"
+                @click="copyAiPrompt"
+              >
+                <Check v-if="aiPromptCopied" class="w-3.5 h-3.5 text-emerald-500" />
+                <Sparkles v-else class="w-3.5 h-3.5" />
+                <span>{{
+                  aiPromptCopied ? t('settings.customPageAiPromptCopied') : t('settings.customPageCopyAiPrompt')
+                }}</span>
+              </button>
+
+              <button
+                :data-testid="`${config.testIdPrefix}-fullscreen-btn`"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-accent text-accent-fg border border-accent text-xs font-medium hover:opacity-90 transition-opacity"
+                type="button"
+                @click="isFullscreen = true"
+              >
+                <Maximize2 class="w-3.5 h-3.5" />
+                <span>{{ t('settings.customPageFullscreenOpen') }}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 分屏编辑与实时预览 -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+            <!-- 左侧代码区 -->
+            <div class="h-125 rounded-md border border-line bg-inset flex flex-col overflow-hidden">
+              <div
+                v-if="activeCodeTab === 'html'"
+                class="flex items-center gap-1.5 px-2.5 py-2 border-b border-line bg-surface/60 overflow-x-auto no-scrollbar shrink-0"
+              >
+                <button
+                  v-for="p in config.placeholderChips"
+                  :key="p"
+                  class="shrink-0 text-[11px] font-mono px-2 py-0.5 bg-transparent text-fg-muted rounded border border-line hover:bg-hover hover:text-fg transition-colors"
+                  type="button"
+                  @click="insertPlaceholder(p)"
+                >
+                  {&#123;{{ p }}&#125;}
+                </button>
+              </div>
+
+              <textarea
+                v-if="activeCodeTab === 'html'"
+                :ref="setInlineHtmlTextareaRef"
+                :aria-label="t('settings.customPageHtmlContent')"
+                :data-testid="`${config.testIdPrefix}-html-textarea`"
+                :placeholder="
+                  t('settings.customPageSourcePlaceholder', {
+                    action: t('settings.customPageNormalizeSource'),
+                  })
+                "
+                :value="pageModel.content"
+                class="flex-1 w-full min-h-0 resize-none border-0 bg-transparent px-3 py-2.5 font-mono text-xs leading-relaxed text-fg placeholder:text-fg-subtle outline-none focus:outline-none"
+                spellcheck="false"
+                @input="updatePage({ content: ($event.target as HTMLTextAreaElement).value })"
+              ></textarea>
+
+              <textarea
+                v-else
+                :aria-label="t('settings.customPageCss')"
+                :data-testid="`${config.testIdPrefix}-css-textarea`"
+                :placeholder="
+                  t('settings.customPageCssPlaceholder', {
+                    name: t('settings.customPageCss'),
+                  })
+                "
+                :value="pageModel.css"
+                class="flex-1 w-full min-h-0 resize-none border-0 bg-transparent px-3 py-2.5 font-mono text-xs leading-relaxed text-fg placeholder:text-fg-subtle outline-none focus:outline-none"
+                spellcheck="false"
+                @input="updatePage({ css: ($event.target as HTMLTextAreaElement).value })"
+              ></textarea>
+            </div>
+
+            <!-- 右侧实时预览区 -->
+            <CustomPagePreviewPane
+              v-if="config.mode === 'portal'"
+              v-model:theme="previewTheme"
+              v-model:viewport="previewViewport"
+              :content="pageModel.content"
+              :css="pageModel.css"
+              :hide-branding="Boolean(pageModel.hideBranding)"
+              :hide-footer="Boolean(pageModel.hideFooter)"
+              :hide-header="Boolean(pageModel.hideHeader)"
+              :portal-listen="settings.defaultMultiSocksListen"
+              :portal-notice="settings.subPortalNotice"
+              :portal-start-port="settings.defaultMultiSocksStartPort"
+              :portal-title="settings.subPortalTitle"
+              :use-default-layout="pageModel.useDefaultLayout !== false"
+              mode="portal"
+            />
+            <CustomPagePreviewPane
+              v-else
+              v-model:theme="previewTheme"
+              v-model:viewport="previewViewport"
+              :announcement="settings.announcement"
+              :content="pageModel.content"
+              :css="pageModel.css"
+              :hero-title2="settings.heroTitle2"
+              :hide-branding="Boolean(pageModel.hideBranding)"
+              :hide-footer="Boolean(pageModel.hideFooter)"
+              :hide-header="Boolean(pageModel.hideHeader)"
+              :site-description="settings.heroDescription"
+              :site-title="settings.heroTitle1"
+              :use-default-layout="pageModel.useDefaultLayout !== false"
             />
           </div>
         </div>
-      </div>
 
-      <!-- 2. 编辑器工具栏与分屏实时预览区 -->
-      <div class="space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <!-- 左侧：HTML / CSS 切换 + 安全规则 Tooltip -->
-          <div class="flex items-center gap-2 flex-wrap">
-            <Tabs
-              :model-value="activeCodeTab"
-              @update:model-value="activeCodeTab = String($event ?? 'html') as 'html' | 'css'"
+        <!-- 3. 快速应用模板（带轻量覆盖确认） -->
+        <div class="pt-1">
+          <h3 class="text-xs font-semibold text-fg-muted mb-2.5">
+            {{ t('settings.customPageTemplatesTitle') }}
+          </h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <ConfirmPopover
+              v-for="tpl in config.templates"
+              :key="tpl.id"
+              :confirm-text="t('settings.customPageOverwriteConfirm')"
+              :description="t('settings.customPageApplyConfirm', { name: t(tpl.nameKey) })"
+              :title="t('settings.customPageOverwriteTitle')"
+              trigger-class="block w-full"
+              variant="danger"
+              @confirm="commitApplyTemplate(tpl)"
             >
-              <TabsList class="gap-0.5 p-0.5">
-                <TabsTrigger
-                  :data-testid="`${config.testIdPrefix}-tab-html`"
-                  class="min-h-0 px-2.5 py-1 font-mono"
-                  value="html"
-                >
-                  <Code2 class="w-3.5 h-3.5 shrink-0" />
-                  <span>{{ t('settings.customPageTabHtml') }}</span>
-                  <span
-                    v-if="(pageModel.content || '').trim()"
-                    aria-hidden="true"
-                    class="w-1.5 h-1.5 shrink-0 rounded-full bg-emerald-400"
-                  ></span>
-                </TabsTrigger>
-                <TabsTrigger
-                  :data-testid="`${config.testIdPrefix}-tab-css`"
-                  class="min-h-0 px-2.5 py-1 font-mono"
-                  value="css"
-                >
-                  <span>{{ t('settings.customPageTabCss') }}</span>
-                  <span
-                    v-if="(pageModel.css || '').trim()"
-                    aria-hidden="true"
-                    class="w-1.5 h-1.5 shrink-0 rounded-full bg-emerald-400"
-                  ></span>
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-
-            <!-- 安全规则 Popover -->
-            <Popover v-model:open="showSecurityTooltip">
-              <PopoverTrigger as-child>
+              <template #trigger="{ toggle }">
                 <button
-                  :data-testid="`${config.testIdPrefix}-security-tooltip-trigger`"
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-line bg-transparent text-xs text-fg-muted hover:text-fg hover:bg-hover hover:border-line-strong transition-colors"
+                  :data-testid="`${config.testIdPrefix}-template`"
+                  class="group w-full text-left p-3.5 rounded-lg border border-line bg-inset/60 hover:bg-hover hover:border-line-strong transition-colors flex flex-col gap-3"
                   type="button"
+                  @click="handleTemplateClick(tpl, toggle)"
                 >
-                  <ShieldCheck class="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                  <span>{{ t('settings.customPageSecurityRules') }}</span>
+                  <div
+                    v-if="config.showTemplateThumbnail"
+                    aria-hidden="true"
+                    class="w-full h-20 rounded-md border border-line bg-canvas/90 p-2.5 overflow-hidden relative flex flex-col justify-between"
+                  >
+                    <div class="flex flex-col items-center gap-1 pt-0.5">
+                      <div class="w-12 h-1.5 rounded-full bg-primary-500/40"></div>
+                      <div class="w-2/3 h-2 rounded bg-fg/20"></div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-1 mt-1.5">
+                      <div v-for="i in 3" :key="i" class="h-3 rounded bg-surface border border-line"></div>
+                    </div>
+                    <div class="w-full h-3.5 rounded bg-surface border border-line mt-1"></div>
+                  </div>
+
+                  <div class="space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-semibold text-fg group-hover:text-fg">{{ t(tpl.nameKey) }}</span>
+                      <span
+                        class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium border border-line bg-surface text-fg-muted"
+                      >
+                        {{ t(tpl.badgeKey) }}
+                      </span>
+                    </div>
+                    <p class="text-[11px] leading-relaxed text-fg-muted">
+                      {{ t(tpl.descKey) }}
+                    </p>
+                  </div>
                 </button>
-              </PopoverTrigger>
-              <PopoverContent
-                :data-testid="`${config.testIdPrefix}-security-tooltip`"
-                align="start"
-                class="w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-lg p-3.5 text-xs space-y-2.5"
-              >
-                <p class="font-semibold text-fg">{{ t('settings.customPageSecurityRulesTitle') }}</p>
-                <div v-for="row in FIXED_DISABLED_ROWS" :key="row.titleKey" class="space-y-1 border-t border-line pt-2">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="font-medium text-fg">{{ t(row.titleKey) }}</span>
-                    <span class="shrink-0 px-1.5 py-0.5 rounded border border-line text-[10px] font-mono text-fg-muted">
-                      {{ t('settings.customPageFixedDisabled') }}
-                    </span>
-                  </div>
-                  <p class="text-[11px] text-fg-muted leading-relaxed">{{ t(row.descKey) }}</p>
-                </div>
-              </PopoverContent>
-            </Popover>
-          </div>
-
-          <!-- 右侧：导入 .html、整理源码、复制 AI 提示词、全屏工作台 -->
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <button
-              :data-testid="`${config.testIdPrefix}-import-html-btn`"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-              type="button"
-              @click="triggerHtmlImport"
-            >
-              <Upload class="w-3.5 h-3.5" />
-              <span>{{ t('settings.customPageImportHtml') }}</span>
-            </button>
-
-            <button
-              :data-testid="`${config.testIdPrefix}-normalize-btn`"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-              type="button"
-              @click="normalizeFullPageSource"
-            >
-              <Wand2 class="w-3.5 h-3.5" />
-              <span>{{ t('settings.customPageNormalizeSource') }}</span>
-            </button>
-
-            <button
-              :data-testid="`${config.testIdPrefix}-copy-ai-prompt`"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-              type="button"
-              @click="copyAiPrompt"
-            >
-              <Check v-if="aiPromptCopied" class="w-3.5 h-3.5 text-emerald-500" />
-              <Sparkles v-else class="w-3.5 h-3.5" />
-              <span>{{
-                aiPromptCopied ? t('settings.customPageAiPromptCopied') : t('settings.customPageCopyAiPrompt')
-              }}</span>
-            </button>
-
-            <button
-              :data-testid="`${config.testIdPrefix}-fullscreen-btn`"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-accent text-accent-fg border border-accent text-xs font-medium hover:opacity-90 transition-opacity"
-              type="button"
-              @click="isFullscreen = true"
-            >
-              <Maximize2 class="w-3.5 h-3.5" />
-              <span>{{ t('settings.customPageFullscreenOpen') }}</span>
-            </button>
+              </template>
+            </ConfirmPopover>
           </div>
         </div>
 
-        <!-- 分屏编辑与实时预览 -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-          <!-- 左侧代码区 -->
-          <div class="h-125 rounded-md border border-line bg-inset flex flex-col overflow-hidden">
-            <div
-              v-if="activeCodeTab === 'html'"
-              class="flex items-center gap-1.5 px-2.5 py-2 border-b border-line bg-surface/60 overflow-x-auto no-scrollbar shrink-0"
-            >
-              <button
-                v-for="p in config.placeholderChips"
-                :key="p"
-                class="shrink-0 text-[11px] font-mono px-2 py-0.5 bg-transparent text-fg-muted rounded border border-line hover:bg-hover hover:text-fg transition-colors"
-                type="button"
-                @click="insertPlaceholder(p)"
-              >
-                {&#123;{{ p }}&#125;}
-              </button>
-            </div>
-
-            <textarea
-              v-if="activeCodeTab === 'html'"
-              :ref="setInlineHtmlTextareaRef"
-              :aria-label="t('settings.customPageHtmlContent')"
-              :data-testid="`${config.testIdPrefix}-html-textarea`"
-              :placeholder="
-                t('settings.customPageSourcePlaceholder', {
-                  action: t('settings.customPageNormalizeSource'),
-                })
-              "
-              :value="pageModel.content"
-              class="flex-1 w-full min-h-0 resize-none border-0 bg-transparent px-3 py-2.5 font-mono text-xs leading-relaxed text-fg placeholder:text-fg-subtle outline-none focus:outline-none"
-              spellcheck="false"
-              @input="updatePage({ content: ($event.target as HTMLTextAreaElement).value })"
-            ></textarea>
-
-            <textarea
-              v-else
-              :aria-label="t('settings.customPageCss')"
-              :data-testid="`${config.testIdPrefix}-css-textarea`"
-              :placeholder="
-                t('settings.customPageCssPlaceholder', {
-                  name: t('settings.customPageCss'),
-                })
-              "
-              :value="pageModel.css"
-              class="flex-1 w-full min-h-0 resize-none border-0 bg-transparent px-3 py-2.5 font-mono text-xs leading-relaxed text-fg placeholder:text-fg-subtle outline-none focus:outline-none"
-              spellcheck="false"
-              @input="updatePage({ css: ($event.target as HTMLTextAreaElement).value })"
-            ></textarea>
-          </div>
-
-          <!-- 右侧实时预览区 -->
-          <CustomPagePreviewPane
-            v-if="config.mode === 'portal'"
-            v-model:theme="previewTheme"
-            v-model:viewport="previewViewport"
-            :content="pageModel.content"
-            :css="pageModel.css"
-            :hide-branding="Boolean(pageModel.hideBranding)"
-            :hide-footer="Boolean(pageModel.hideFooter)"
-            :hide-header="Boolean(pageModel.hideHeader)"
-            :portal-listen="settings.defaultMultiSocksListen"
-            :portal-notice="settings.subPortalNotice"
-            :portal-start-port="settings.defaultMultiSocksStartPort"
-            :portal-title="settings.subPortalTitle"
-            :use-default-layout="pageModel.useDefaultLayout !== false"
-            mode="portal"
-          />
-          <CustomPagePreviewPane
-            v-else
-            v-model:theme="previewTheme"
-            v-model:viewport="previewViewport"
-            :announcement="settings.announcement"
-            :content="pageModel.content"
-            :css="pageModel.css"
-            :hero-title2="settings.heroTitle2"
-            :hide-branding="Boolean(pageModel.hideBranding)"
-            :hide-footer="Boolean(pageModel.hideFooter)"
-            :hide-header="Boolean(pageModel.hideHeader)"
-            :site-description="settings.heroDescription"
-            :site-title="settings.heroTitle1"
-            :use-default-layout="pageModel.useDefaultLayout !== false"
-          />
-        </div>
-      </div>
-
-      <!-- 3. 快速应用模板（带轻量覆盖确认） -->
-      <div class="pt-1">
-        <h3 class="text-xs font-semibold text-fg-muted mb-2.5">
-          {{ t('settings.customPageTemplatesTitle') }}
-        </h3>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <ConfirmPopover
-            v-for="tpl in config.templates"
-            :key="tpl.id"
-            :confirm-text="t('settings.customPageOverwriteConfirm')"
-            :description="t('settings.customPageApplyConfirm', { name: t(tpl.nameKey) })"
-            :title="t('settings.customPageOverwriteTitle')"
-            trigger-class="block w-full"
-            variant="danger"
-            @confirm="commitApplyTemplate(tpl)"
+        <!-- 4. 折叠式占位符参考说明 -->
+        <details class="group rounded-md border border-line bg-inset/50 text-xs text-fg-muted leading-relaxed">
+          <summary
+            class="flex items-center justify-between gap-2 px-4 py-2.5 font-semibold text-fg select-none list-none cursor-pointer"
           >
-            <template #trigger="{ toggle }">
-              <button
-                :data-testid="`${config.testIdPrefix}-template`"
-                class="group w-full text-left p-3.5 rounded-lg border border-line bg-inset/60 hover:bg-hover hover:border-line-strong transition-colors flex flex-col gap-3"
-                type="button"
-                @click="handleTemplateClick(tpl, toggle)"
+            <span>{{ t('settings.customPagePlaceholdersTitle') }}</span>
+            <ChevronDown class="w-4 h-4 text-fg-muted transition-transform group-open:rotate-180" />
+          </summary>
+          <div class="px-4 pb-3.5 pt-1 border-t border-line/60 space-y-2">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
+              <ul
+                v-for="group in config.placeholderDocGroups"
+                :key="group.titleKey"
+                class="list-disc list-inside space-y-1"
               >
-                <div
-                  v-if="config.showTemplateThumbnail"
-                  aria-hidden="true"
-                  class="w-full h-20 rounded-md border border-line bg-canvas/90 p-2.5 overflow-hidden relative flex flex-col justify-between"
-                >
-                  <div class="flex flex-col items-center gap-1 pt-0.5">
-                    <div class="w-12 h-1.5 rounded-full bg-primary-500/40"></div>
-                    <div class="w-2/3 h-2 rounded bg-fg/20"></div>
-                  </div>
-                  <div class="grid grid-cols-3 gap-1 mt-1.5">
-                    <div v-for="i in 3" :key="i" class="h-3 rounded bg-surface border border-line"></div>
-                  </div>
-                  <div class="w-full h-3.5 rounded bg-surface border border-line mt-1"></div>
-                </div>
-
-                <div class="space-y-1">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-semibold text-fg group-hover:text-fg">{{ t(tpl.nameKey) }}</span>
-                    <span
-                      class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium border border-line bg-surface text-fg-muted"
-                    >
-                      {{ t(tpl.badgeKey) }}
-                    </span>
-                  </div>
-                  <p class="text-[11px] leading-relaxed text-fg-muted">
-                    {{ t(tpl.descKey) }}
-                  </p>
-                </div>
-              </button>
-            </template>
-          </ConfirmPopover>
-        </div>
-      </div>
-
-      <!-- 4. 折叠式占位符参考说明 -->
-      <details class="group rounded-md border border-line bg-inset/50 text-xs text-fg-muted leading-relaxed">
-        <summary
-          class="flex items-center justify-between gap-2 px-4 py-2.5 font-semibold text-fg select-none list-none cursor-pointer"
-        >
-          <span>{{ t('settings.customPagePlaceholdersTitle') }}</span>
-          <ChevronDown class="w-4 h-4 text-fg-muted transition-transform group-open:rotate-180" />
-        </summary>
-        <div class="px-4 pb-3.5 pt-1 border-t border-line/60 space-y-2">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
-            <ul
-              v-for="group in config.placeholderDocGroups"
-              :key="group.titleKey"
-              class="list-disc list-inside space-y-1"
-            >
-              <li class="font-semibold text-fg">
-                {{ t(group.titleKey) }}
-              </li>
-              <li v-for="item in group.items" :key="item.key">
-                <strong class="font-mono text-fg-muted">{&#123;{{ item.key }}&#125;}</strong>:
-                {{ t(item.hintKey) }}
-              </li>
-            </ul>
+                <li class="font-semibold text-fg">
+                  {{ t(group.titleKey) }}
+                </li>
+                <li v-for="item in group.items" :key="item.key">
+                  <strong class="font-mono text-fg-muted">{&#123;{{ item.key }}&#125;}</strong>:
+                  {{ t(item.hintKey) }}
+                </li>
+              </ul>
+            </div>
+            <p class="text-fg-muted">{{ t('settings.customPageModeHint') }}</p>
           </div>
-          <p class="text-fg-muted">{{ t('settings.customPageModeHint') }}</p>
-        </div>
-      </details>
-    </div>
+        </details>
+      </div>
+    </Transition>
 
     <!-- 5. 全屏编辑工作台 -->
     <Dialog

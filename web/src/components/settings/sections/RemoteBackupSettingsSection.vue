@@ -309,246 +309,256 @@ const copyCronHint = async (): Promise<void> => {
       />
     </div>
 
-    <div v-if="config.enabled" class="space-y-5 animate-fade-in-down">
-      <slot name="credentials" />
+    <Transition name="setting-reveal">
+      <div v-if="config.enabled" class="space-y-5">
+        <slot name="credentials" />
 
-      <div class="space-y-5 pt-5 border-t border-line">
-        <div class="space-y-3">
-          <div class="flex items-center gap-1.5">
-            <h4 class="text-xs font-semibold text-fg">
-              {{ t('settings.remoteBackup.backupScope') }}
-            </h4>
-            <SettingHelpTip :content="t('settings.remoteBackup.securityHint')" tone="warning" />
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div class="setting-switch-card">
-              <div class="flex items-center gap-1.5 min-w-0">
-                <span class="text-xs font-medium text-fg">
-                  {{ t('settings.remoteBackup.includeSettings') }}
-                </span>
-                <SettingHelpTip :content="t('settings.remoteBackup.includeSettingsDesc')" />
+        <div class="space-y-5 pt-5 border-t border-line">
+          <div class="space-y-3">
+            <div class="flex items-center gap-1.5">
+              <h4 class="text-xs font-semibold text-fg">
+                {{ t('settings.remoteBackup.backupScope') }}
+              </h4>
+              <SettingHelpTip :content="t('settings.remoteBackup.securityHint')" tone="warning" />
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div class="setting-switch-card">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-xs font-medium text-fg">
+                    {{ t('settings.remoteBackup.includeSettings') }}
+                  </span>
+                  <SettingHelpTip :content="t('settings.remoteBackup.includeSettingsDesc')" />
+                </div>
+                <Switch
+                  :aria-label="t('settings.remoteBackup.includeSettings')"
+                  :model-value="config.backupScope === 'dataAndSettings'"
+                  class="shrink-0"
+                  @update:model-value="emit('update-config', { backupScope: $event ? 'dataAndSettings' : 'dataOnly' })"
+                />
               </div>
-              <Switch
-                :aria-label="t('settings.remoteBackup.includeSettings')"
-                :model-value="config.backupScope === 'dataAndSettings'"
-                class="shrink-0"
-                @update:model-value="emit('update-config', { backupScope: $event ? 'dataAndSettings' : 'dataOnly' })"
-              />
-            </div>
-            <div class="setting-switch-card">
-              <div class="flex items-center gap-1.5 min-w-0">
-                <span class="text-xs font-medium text-fg">
-                  {{ t('settings.remoteBackup.includeAgentState') }}
-                </span>
-                <SettingHelpTip :content="t('settings.remoteBackup.includeAgentStateDesc')" />
+              <div class="setting-switch-card">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-xs font-medium text-fg">
+                    {{ t('settings.remoteBackup.includeAgentState') }}
+                  </span>
+                  <SettingHelpTip :content="t('settings.remoteBackup.includeAgentStateDesc')" />
+                </div>
+                <Switch
+                  :aria-label="t('settings.remoteBackup.includeAgentState')"
+                  :model-value="Boolean(config.includeAgentState)"
+                  class="shrink-0"
+                  @update:model-value="emit('update-config', { includeAgentState: Boolean($event) })"
+                />
               </div>
-              <Switch
-                :aria-label="t('settings.remoteBackup.includeAgentState')"
-                :model-value="Boolean(config.includeAgentState)"
-                class="shrink-0"
-                @update:model-value="emit('update-config', { includeAgentState: Boolean($event) })"
-              />
-            </div>
-            <div class="setting-switch-card">
-              <div class="flex items-center gap-1.5 min-w-0">
-                <span class="text-xs font-medium text-fg">
-                  {{ t('settings.remoteBackup.includeSqliteBackup') }}
-                </span>
-                <SettingHelpTip :content="t('settings.remoteBackup.includeSqliteBackupDesc')" />
+              <div class="setting-switch-card">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-xs font-medium text-fg">
+                    {{ t('settings.remoteBackup.includeSqliteBackup') }}
+                  </span>
+                  <SettingHelpTip :content="t('settings.remoteBackup.includeSqliteBackupDesc')" />
+                </div>
+                <Switch
+                  :aria-label="t('settings.remoteBackup.includeSqliteBackup')"
+                  :model-value="Boolean(config.includeSqliteBackup)"
+                  class="shrink-0"
+                  @update:model-value="emit('update-config', { includeSqliteBackup: Boolean($event) })"
+                />
               </div>
-              <Switch
-                :aria-label="t('settings.remoteBackup.includeSqliteBackup')"
-                :model-value="Boolean(config.includeSqliteBackup)"
-                class="shrink-0"
-                @update:model-value="emit('update-config', { includeSqliteBackup: Boolean($event) })"
-              />
             </div>
           </div>
-        </div>
 
-        <div class="space-y-3 pt-5 border-t border-line">
-          <div class="flex items-center gap-1.5">
-            <h4 class="text-xs font-semibold text-fg">
-              {{ t('settings.remoteBackup.requestAutoBackup') }}
-            </h4>
-            <SettingHelpTip :content="t('settings.remoteBackup.autoBackupHint', { provider })" />
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
-            <div class="setting-switch-card">
-              <span class="text-xs font-medium text-fg-muted">
-                {{ t('settings.remoteBackup.enableAutoBackup') }}
-              </span>
-              <Switch
-                :model-value="Boolean(config.autoBackup)"
-                class="shrink-0"
-                @update:model-value="emit('update-config', { autoBackup: Boolean($event) })"
-              />
+          <div class="space-y-3 pt-5 border-t border-line">
+            <div class="flex items-center gap-1.5">
+              <h4 class="text-xs font-semibold text-fg">
+                {{ t('settings.remoteBackup.requestAutoBackup') }}
+              </h4>
+              <SettingHelpTip :content="t('settings.remoteBackup.autoBackupHint', { provider })" />
             </div>
-            <div>
-              <Select
-                :disabled="!config.autoBackup"
-                :model-value="config.interval"
-                @update:model-value="
-                  emit('update-config', { interval: String($event) as RemoteBackupCommonConfig['interval'] })
-                "
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="hourly">{{ t('settings.remoteBackup.intervalHourly') }}</SelectItem>
-                  <SelectItem value="daily">{{ t('settings.remoteBackup.intervalDaily') }}</SelectItem>
-                  <SelectItem value="weekly">{{ t('settings.remoteBackup.intervalWeekly') }}</SelectItem>
-                  <SelectItem value="monthly">{{ t('settings.remoteBackup.intervalMonthly') }}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="pt-5 border-t border-line space-y-4 text-xs">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <h4 class="text-xs font-semibold text-fg">
-            {{ t('settings.remoteBackup.recentStatus') }}
-          </h4>
-          <div class="flex flex-wrap items-center gap-2">
-            <Button :disabled="isBackingUp" size="sm" type="button" variant="primary" @click="runBackup">
-              {{ isBackingUp ? t('settings.remoteBackup.backingUp') : t('settings.remoteBackup.runBackup') }}
-            </Button>
-            <Button :disabled="isBackingUpSqlite" size="sm" type="button" variant="secondary" @click="runSqliteBackup">
-              {{
-                isBackingUpSqlite
-                  ? t('settings.remoteBackup.backingUpSqlite')
-                  : t('settings.remoteBackup.backupSqliteNow')
-              }}
-            </Button>
-            <Button
-              :disabled="isLoadingRemoteFiles"
-              size="sm"
-              type="button"
-              variant="secondary"
-              @click="loadRemoteFiles"
-            >
-              {{
-                isLoadingRemoteFiles ? t('settings.remoteBackup.loadingRemote') : t('settings.remoteBackup.loadRemote')
-              }}
-            </Button>
-            <span aria-hidden="true" class="hidden sm:block h-4 w-px bg-line mx-0.5" />
-            <Button :disabled="isTesting" size="sm" type="button" variant="outline" @click="testConnection">
-              {{ isTesting ? t('settings.remoteBackup.testing') : t('settings.remoteBackup.testConnection') }}
-            </Button>
-            <Button size="sm" type="button" variant="outline" @click="copyCronHint">
-              {{ t('settings.remoteBackup.copyCron') }}
-            </Button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
-            <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastChecked') }}</span>
-            <span :title="config.lastCheckedAt || ''" class="block font-mono text-xs text-fg truncate">
-              {{ formatBackupTimestamp(config.lastCheckedAt) || t('settings.remoteBackup.notChecked') }}
-            </span>
-          </div>
-          <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
-            <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastBackup') }}</span>
-            <span :title="config.lastBackupAt || ''" class="block font-mono text-xs text-fg truncate">
-              {{ formatBackupTimestamp(config.lastBackupAt) || t('settings.remoteBackup.notBackedUp') }}
-            </span>
-          </div>
-          <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
-            <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastResult') }}</span>
-            <span class="block font-mono text-xs text-fg truncate">
-              {{ config.lastBackupStatus || t('settings.remoteBackup.none') }}
-            </span>
-          </div>
-          <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
-            <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastFile') }}</span>
-            <span
-              :title="config.lastBackupFile || t('settings.remoteBackup.none')"
-              class="block font-mono text-xs text-fg truncate"
-            >
-              {{ config.lastBackupFile || t('settings.remoteBackup.none') }}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div v-if="remoteFiles.length" class="pt-6 border-t border-line">
-        <h4 class="text-xs font-semibold text-fg mb-3">
-          {{ t('settings.remoteBackup.remoteFiles') }}
-        </h4>
-        <div class="divide-y divide-line-subtle max-h-56 overflow-y-auto">
-          <div v-for="file in remoteFiles" :key="file.path" class="flex items-center justify-between gap-3 py-2.5">
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span
-                  :class="
-                    isSqliteBackupFile(file)
-                      ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                      : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25'
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
+              <div class="setting-switch-card">
+                <span class="text-xs font-medium text-fg-muted">
+                  {{ t('settings.remoteBackup.enableAutoBackup') }}
+                </span>
+                <Switch
+                  :model-value="Boolean(config.autoBackup)"
+                  class="shrink-0"
+                  @update:model-value="emit('update-config', { autoBackup: Boolean($event) })"
+                />
+              </div>
+              <div>
+                <Select
+                  :disabled="!config.autoBackup"
+                  :model-value="config.interval"
+                  @update:model-value="
+                    emit('update-config', { interval: String($event) as RemoteBackupCommonConfig['interval'] })
                   "
-                  class="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide shrink-0"
                 >
-                  {{
-                    isSqliteBackupFile(file)
-                      ? t('settings.remoteBackup.fileTypeSqlite')
-                      : t('settings.remoteBackup.fileTypeJson')
-                  }}
-                </span>
-                <span class="text-xs font-mono text-fg-muted break-all">{{ file.name || file.path }}</span>
-              </div>
-              <div
-                v-if="file.size || file.lastModified || isSqliteBackupFile(file)"
-                class="text-[11px] text-fg-subtle flex items-center gap-2 mt-0.5 flex-wrap"
-              >
-                <span v-if="file.size">{{ formatBackupFileSize(file.size) }}</span>
-                <span v-if="file.lastModified" :title="file.lastModified" class="font-mono">
-                  {{ formatBackupTimestamp(file.lastModified) }}
-                </span>
-                <span
-                  v-if="isSqliteBackupFile(file)"
-                  :title="t('settings.remoteBackup.sqliteRestoreHint')"
-                  class="text-fg-muted"
-                >
-                  {{ t('settings.remoteBackup.sqliteRestoreHint') }}
-                </span>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="hourly">{{ t('settings.remoteBackup.intervalHourly') }}</SelectItem>
+                    <SelectItem value="daily">{{ t('settings.remoteBackup.intervalDaily') }}</SelectItem>
+                    <SelectItem value="weekly">{{ t('settings.remoteBackup.intervalWeekly') }}</SelectItem>
+                    <SelectItem value="monthly">{{ t('settings.remoteBackup.intervalMonthly') }}</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <Button
-                v-if="!isSqliteBackupFile(file)"
-                :disabled="isRestoring"
-                size="xs"
-                type="button"
-                variant="secondary"
-                @click="restoreRemoteFile(file)"
-              >
-                {{ t('settings.remoteBackup.restore') }}
+          </div>
+        </div>
+
+        <div class="pt-5 border-t border-line space-y-4 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h4 class="text-xs font-semibold text-fg">
+              {{ t('settings.remoteBackup.recentStatus') }}
+            </h4>
+            <div class="flex flex-wrap items-center gap-2">
+              <Button :disabled="isBackingUp" size="sm" type="button" variant="primary" @click="runBackup">
+                {{ isBackingUp ? t('settings.remoteBackup.backingUp') : t('settings.remoteBackup.runBackup') }}
               </Button>
               <Button
-                :disabled="isDownloading"
-                size="xs"
+                :disabled="isBackingUpSqlite"
+                size="sm"
                 type="button"
                 variant="secondary"
-                @click="downloadRemoteFile(file)"
+                @click="runSqliteBackup"
               >
-                {{ t('settings.remoteBackup.download') }}
+                {{
+                  isBackingUpSqlite
+                    ? t('settings.remoteBackup.backingUpSqlite')
+                    : t('settings.remoteBackup.backupSqliteNow')
+                }}
               </Button>
               <Button
-                :disabled="isDeleting"
-                size="xs"
+                :disabled="isLoadingRemoteFiles"
+                size="sm"
                 type="button"
                 variant="secondary"
-                @click="deleteRemoteFile(file)"
+                @click="loadRemoteFiles"
               >
-                {{ t('settings.remoteBackup.delete') }}
+                {{
+                  isLoadingRemoteFiles
+                    ? t('settings.remoteBackup.loadingRemote')
+                    : t('settings.remoteBackup.loadRemote')
+                }}
               </Button>
+              <span aria-hidden="true" class="hidden sm:block h-4 w-px bg-line mx-0.5" />
+              <Button :disabled="isTesting" size="sm" type="button" variant="outline" @click="testConnection">
+                {{ isTesting ? t('settings.remoteBackup.testing') : t('settings.remoteBackup.testConnection') }}
+              </Button>
+              <Button size="sm" type="button" variant="outline" @click="copyCronHint">
+                {{ t('settings.remoteBackup.copyCron') }}
+              </Button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
+              <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastChecked') }}</span>
+              <span :title="config.lastCheckedAt || ''" class="block font-mono text-xs text-fg truncate">
+                {{ formatBackupTimestamp(config.lastCheckedAt) || t('settings.remoteBackup.notChecked') }}
+              </span>
+            </div>
+            <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
+              <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastBackup') }}</span>
+              <span :title="config.lastBackupAt || ''" class="block font-mono text-xs text-fg truncate">
+                {{ formatBackupTimestamp(config.lastBackupAt) || t('settings.remoteBackup.notBackedUp') }}
+              </span>
+            </div>
+            <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
+              <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastResult') }}</span>
+              <span class="block font-mono text-xs text-fg truncate">
+                {{ config.lastBackupStatus || t('settings.remoteBackup.none') }}
+              </span>
+            </div>
+            <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
+              <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastFile') }}</span>
+              <span
+                :title="config.lastBackupFile || t('settings.remoteBackup.none')"
+                class="block font-mono text-xs text-fg truncate"
+              >
+                {{ config.lastBackupFile || t('settings.remoteBackup.none') }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="remoteFiles.length" class="pt-6 border-t border-line">
+          <h4 class="text-xs font-semibold text-fg mb-3">
+            {{ t('settings.remoteBackup.remoteFiles') }}
+          </h4>
+          <div class="divide-y divide-line-subtle max-h-56 overflow-y-auto">
+            <div v-for="file in remoteFiles" :key="file.path" class="flex items-center justify-between gap-3 py-2.5">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span
+                    :class="
+                      isSqliteBackupFile(file)
+                        ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                        : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25'
+                    "
+                    class="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide shrink-0"
+                  >
+                    {{
+                      isSqliteBackupFile(file)
+                        ? t('settings.remoteBackup.fileTypeSqlite')
+                        : t('settings.remoteBackup.fileTypeJson')
+                    }}
+                  </span>
+                  <span class="text-xs font-mono text-fg-muted break-all">{{ file.name || file.path }}</span>
+                </div>
+                <div
+                  v-if="file.size || file.lastModified || isSqliteBackupFile(file)"
+                  class="text-[11px] text-fg-subtle flex items-center gap-2 mt-0.5 flex-wrap"
+                >
+                  <span v-if="file.size">{{ formatBackupFileSize(file.size) }}</span>
+                  <span v-if="file.lastModified" :title="file.lastModified" class="font-mono">
+                    {{ formatBackupTimestamp(file.lastModified) }}
+                  </span>
+                  <span
+                    v-if="isSqliteBackupFile(file)"
+                    :title="t('settings.remoteBackup.sqliteRestoreHint')"
+                    class="text-fg-muted"
+                  >
+                    {{ t('settings.remoteBackup.sqliteRestoreHint') }}
+                  </span>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <Button
+                  v-if="!isSqliteBackupFile(file)"
+                  :disabled="isRestoring"
+                  size="xs"
+                  type="button"
+                  variant="secondary"
+                  @click="restoreRemoteFile(file)"
+                >
+                  {{ t('settings.remoteBackup.restore') }}
+                </Button>
+                <Button
+                  :disabled="isDownloading"
+                  size="xs"
+                  type="button"
+                  variant="secondary"
+                  @click="downloadRemoteFile(file)"
+                >
+                  {{ t('settings.remoteBackup.download') }}
+                </Button>
+                <Button
+                  :disabled="isDeleting"
+                  size="xs"
+                  type="button"
+                  variant="secondary"
+                  @click="deleteRemoteFile(file)"
+                >
+                  {{ t('settings.remoteBackup.delete') }}
+                </Button>
+              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </Transition>
   </div>
 </template>

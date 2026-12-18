@@ -98,58 +98,60 @@ async function handleTestConnection() {
       />
     </template>
 
-    <div v-if="shortLinkConfig.enabled" class="space-y-4">
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div>
-          <div class="flex min-h-5 items-center gap-1 mb-1.5">
-            <label class="block text-xs font-medium text-fg-muted">
-              {{ t('settings.shortLinkApiUrl') }}
-            </label>
-            <SettingHelpTip :content="t('settings.shortLinkApiUrlHint')" />
+    <Transition name="setting-reveal">
+      <div v-if="shortLinkConfig.enabled" class="space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <div class="flex min-h-5 items-center gap-1 mb-1.5">
+              <label class="block text-xs font-medium text-fg-muted">
+                {{ t('settings.shortLinkApiUrl') }}
+              </label>
+              <SettingHelpTip :content="t('settings.shortLinkApiUrlHint')" />
+            </div>
+            <Input
+              :model-value="shortLinkConfig.apiUrl"
+              :placeholder="t('settings.shortLinkApiUrlPlaceholder')"
+              class="font-mono"
+              type="text"
+              @update:model-value="updateField('apiUrl', String($event ?? ''))"
+            />
           </div>
-          <Input
-            :model-value="shortLinkConfig.apiUrl"
-            :placeholder="t('settings.shortLinkApiUrlPlaceholder')"
-            class="font-mono"
-            type="text"
-            @update:model-value="updateField('apiUrl', String($event ?? ''))"
+
+          <SecretInput
+            :hint="t('settings.shortLinkApiTokenHint')"
+            :label="t('settings.shortLinkApiToken')"
+            :model-value="shortLinkConfig.apiToken"
+            :placeholder="
+              shortLinkConfig.hasToken
+                ? t('settings.shortLinkTokenSavedPlaceholder')
+                : t('settings.shortLinkTokenPlaceholder')
+            "
+            :saved="Boolean(shortLinkConfig.hasToken)"
+            @update:model-value="updateField('apiToken', String($event ?? ''))"
           />
         </div>
 
-        <SecretInput
-          :hint="t('settings.shortLinkApiTokenHint')"
-          :label="t('settings.shortLinkApiToken')"
-          :model-value="shortLinkConfig.apiToken"
-          :placeholder="
-            shortLinkConfig.hasToken
-              ? t('settings.shortLinkTokenSavedPlaceholder')
-              : t('settings.shortLinkTokenPlaceholder')
-          "
-          :saved="Boolean(shortLinkConfig.hasToken)"
-          @update:model-value="updateField('apiToken', String($event ?? ''))"
-        />
-      </div>
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <Button
+            :disabled="isTesting || !String(shortLinkConfig.apiUrl || '').trim()"
+            size="sm"
+            type="button"
+            variant="outline"
+            @click="handleTestConnection"
+          >
+            <Loader2 v-if="isTesting" class="h-3.5 w-3.5 animate-spin" />
+            <span>{{ isTesting ? t('settings.shortLinkTesting') : t('settings.shortLinkTestBtn') }}</span>
+          </Button>
 
-      <div class="flex flex-wrap items-center gap-3 pt-1">
-        <Button
-          :disabled="isTesting || !String(shortLinkConfig.apiUrl || '').trim()"
-          size="sm"
-          type="button"
-          variant="outline"
-          @click="handleTestConnection"
-        >
-          <Loader2 v-if="isTesting" class="h-3.5 w-3.5 animate-spin" />
-          <span>{{ isTesting ? t('settings.shortLinkTesting') : t('settings.shortLinkTestBtn') }}</span>
-        </Button>
-
-        <span
-          v-if="testResult"
-          :class="testResult.success ? 'text-status-success' : 'text-status-danger'"
-          class="text-xs font-medium"
-        >
-          {{ testResult.message }}
-        </span>
+          <span
+            v-if="testResult"
+            :class="testResult.success ? 'text-status-success' : 'text-status-danger'"
+            class="text-xs font-medium"
+          >
+            {{ testResult.message }}
+          </span>
+        </div>
       </div>
-    </div>
+    </Transition>
   </SettingCard>
 </template>

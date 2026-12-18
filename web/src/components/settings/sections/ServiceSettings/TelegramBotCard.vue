@@ -228,257 +228,261 @@ async function syncPushBot(): Promise<void> {
       />
     </template>
 
-    <div v-if="telegramPushConfig.enabled" class="space-y-5">
-      <!-- Bot Credential Mode -->
-      <div class="space-y-3">
-        <Tabs v-model="botModeTab">
-          <TabsList class="grid w-full grid-cols-2" data-testid="telegram-bot-mode-tabs">
-            <TabsTrigger data-testid="telegram-bot-mode-shared" value="shared">
-              {{ t('settings.telegramBotModeShared') }}
-            </TabsTrigger>
-            <TabsTrigger data-testid="telegram-bot-mode-dedicated" value="dedicated">
-              {{ t('settings.telegramBotModeDedicated') }}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+    <Transition name="setting-reveal">
+      <div v-if="telegramPushConfig.enabled" class="space-y-5">
+        <!-- Bot Credential Mode -->
+        <div class="space-y-3">
+          <Tabs v-model="botModeTab">
+            <TabsList class="grid w-full grid-cols-2" data-testid="telegram-bot-mode-tabs">
+              <TabsTrigger data-testid="telegram-bot-mode-shared" value="shared">
+                {{ t('settings.telegramBotModeShared') }}
+              </TabsTrigger>
+              <TabsTrigger data-testid="telegram-bot-mode-dedicated" value="dedicated">
+                {{ t('settings.telegramBotModeDedicated') }}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
-        <template v-if="telegramPushConfig.useSharedBot">
-          <p
-            v-if="hasEffectiveSharedBotToken"
-            class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 text-xs text-fg-muted"
-            data-testid="telegram-bot-shared-ready"
-          >
-            {{ t('settings.telegramBotSharedReadyHint') }}
-          </p>
-          <p v-else class="callout-warning" data-testid="telegram-bot-shared-missing">
-            {{ t('settings.telegramBotSharedMissingHint') }}
-          </p>
-        </template>
-
-        <SecretInput
-          v-else
-          :clearable="telegramPushConfig.hasBotToken"
-          :clearing="Boolean(telegramPushConfig.clearBotToken)"
-          :hint="t('settings.telegramPushTokenHint')"
-          :label="t('settings.telegramBotDedicatedTokenLabel')"
-          :model-value="telegramPushConfig.botToken"
-          :placeholder="
-            telegramPushConfig.clearBotToken
-              ? t('settings.agentNotifyBotTokenClearPlaceholder')
-              : telegramPushConfig.hasBotToken
-                ? t('settings.telegramBotTokenSavedPlaceholder')
-                : '123456:ABC-DEF...'
-          "
-          :saved="telegramPushConfig.hasBotToken"
-          clear-test-id="telegram-bot-clear-token-btn"
-          input-id="telegram-bot-dedicated-token"
-          @toggle-clear="toggleClearDedicatedToken"
-          @update:model-value="(val) => updatePushConfig({ botToken: val, clearBotToken: false })"
-        />
-      </div>
-
-      <!-- Webhook Secret -->
-      <SecretInput
-        :aria-label="t('settings.telegramWebhookSecret')"
-        :clearable="telegramPushConfig.hasWebhookSecret"
-        :clearing="Boolean(telegramPushConfig.clearWebhookSecret)"
-        :hint="t('settings.telegramWebhookSecretHint')"
-        :label="t('settings.telegramWebhookSecret')"
-        :model-value="telegramPushConfig.webhookSecret"
-        :placeholder="
-          telegramPushConfig.clearWebhookSecret
-            ? t('settings.agentNotifyWebhookSecretClearPlaceholder')
-            : telegramPushConfig.hasWebhookSecret
-              ? t('settings.telegramWebhookSecretSavedPlaceholder')
-              : 'random_secret-token'
-        "
-        :saved="telegramPushConfig.hasWebhookSecret"
-        clear-test-id="telegram-bot-clear-secret-btn"
-        input-id="telegram-bot-webhook-secret"
-        @toggle-clear="toggleClearWebhookSecret"
-        @update:model-value="(val) => updatePushConfig({ webhookSecret: val, clearWebhookSecret: false })"
-      >
-        <template #extra>
-          <p v-if="webhookSecret && !isWebhookSecretValid" class="mt-1.5 text-xs text-status-danger">
-            {{ t('settings.telegramWebhookSecretInvalid') }}
-          </p>
-        </template>
-      </SecretInput>
-
-      <!-- Allowed Users (Allowlist) -->
-      <div>
-        <div class="flex items-center justify-between gap-2 mb-1.5">
-          <div class="flex items-center gap-1 min-w-0">
-            <label class="block text-xs font-medium text-fg-muted">{{ t('settings.telegramAllowedUsers') }}</label>
-            <SettingHelpTip>
-              <span>{{ t('settings.telegramAllowedUsersHint') }} </span>
-              <a
-                class="font-mono text-fg underline hover:opacity-80"
-                href="https://t.me/userinfobot"
-                rel="noopener noreferrer"
-                target="_blank"
-                >{{ t('settings.telegramGetUserId') }}</a
-              >
-            </SettingHelpTip>
-          </div>
-          <button
-            v-if="canFillDefaultChat"
-            class="shrink-0 text-[11px] font-medium text-fg-muted hover:text-fg underline"
-            data-testid="telegram-bot-fill-default-chat"
-            type="button"
-            @click="fillDefaultChatId"
-          >
-            {{ t('settings.telegramFillDefaultChatId') }}
-          </button>
-        </div>
-        <Textarea
-          v-model="allowedUsersStr"
-          class="px-3 py-2 text-sm font-mono"
-          placeholder="123456789, 987654321"
-          rows="2"
-        />
-      </div>
-
-      <!-- Public Access Warning Switch -->
-      <div
-        class="flex items-center justify-between gap-6 rounded-md border border-status-warning-border bg-status-warning-bg px-4 py-3"
-      >
-        <div class="flex items-center gap-1.5 min-w-0">
-          <label class="block text-sm font-medium text-status-warning">{{ t('settings.telegramPublicAccess') }}</label>
-          <SettingHelpTip :content="t('settings.telegramPublicAccessHint')" tone="warning" />
-        </div>
-        <Switch
-          :model-value="telegramPushConfig.allowAllUsers"
-          class="shrink-0"
-          @update:model-value="(val) => updatePushConfig({ allowAllUsers: Boolean(val) })"
-        />
-      </div>
-
-      <!-- Optional Long Polling Mode -->
-      <div class="flex items-center justify-between gap-6 rounded-md border border-line bg-inset/60 px-4 py-3">
-        <div class="flex items-center gap-1.5 min-w-0">
-          <label class="block text-sm font-medium text-fg">{{ t('settings.telegramPollingMode') }}</label>
-          <SettingHelpTip :content="t('settings.telegramPollingModeHint')" />
-        </div>
-        <Switch
-          :model-value="Boolean(telegramPushConfig.pollingMode)"
-          class="shrink-0"
-          data-testid="telegram-polling-mode-switch"
-          @update:model-value="(val) => updatePushConfig({ pollingMode: Boolean(val) })"
-        />
-      </div>
-
-      <!-- Webhook URL -->
-      <CopyableInput
-        :button-text="copyStatus?.key === 'webhook' ? copyStatus.message : t('actions.copy')"
-        :hint="t('settings.telegramWebhookUrlHint')"
-        :label="t('settings.telegramWebhookUrlLabel')"
-        :value="webhookUrl"
-        @copy="copyText(webhookUrl, 'webhook')"
-      />
-
-      <!-- Manual setWebhook link or helpful guidance -->
-      <CopyableInput
-        v-if="setWebhookUrl"
-        :aria-label="t('settings.telegramSetWebhookLink')"
-        :button-text="copyStatus?.key === 'setWebhook' ? copyStatus.message : t('actions.copy')"
-        :hint="t('settings.telegramSetWebhookHint')"
-        :label="t('settings.telegramSetWebhookLink')"
-        :value="setWebhookUrl"
-        @copy="copyText(setWebhookUrl, 'setWebhook')"
-      />
-      <p
-        v-else-if="canSyncBot && hasEffectiveWebhookSecret"
-        class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 text-xs text-fg-muted"
-      >
-        {{ t('settings.telegramSetWebhookSavedHint') }}
-      </p>
-      <p v-else class="callout-warning">
-        {{ t('settings.telegramSetWebhookEmpty') }}
-      </p>
-
-      <!-- Actions & Guides -->
-      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <div class="flex flex-wrap items-center gap-3">
-          <Button
-            :disabled="isSyncingBot || !canSyncBot"
-            data-testid="telegram-bot-sync-btn"
-            size="sm"
-            type="button"
-            variant="primary"
-            @click="syncPushBot"
-          >
-            <Loader2 v-if="isSyncingBot" class="animate-spin h-4 w-4 text-fg-subtle" />
-            <span>{{ isSyncingBot ? t('settings.telegramSyncing') : t('settings.telegramSyncBot') }}</span>
-          </Button>
-
-          <div
-            v-if="syncBotResult"
-            :class="syncBotResult.success ? 'text-status-success' : 'text-status-danger'"
-            class="text-xs flex items-center gap-2 flex-wrap"
-          >
-            <span
-              :class="syncBotResult.success ? 'bg-emerald-500' : 'bg-red-500'"
-              class="h-1.5 w-1.5 rounded-full shrink-0"
-            ></span>
-            <span>{{ syncBotResult.message }}</span>
-            <details
-              v-if="syncBotResult.detail && !syncBotResult.success"
-              class="w-full mt-1 text-xs font-mono bg-inset border border-line p-2 rounded-md max-h-32 overflow-auto"
+          <template v-if="telegramPushConfig.useSharedBot">
+            <p
+              v-if="hasEffectiveSharedBotToken"
+              class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 text-xs text-fg-muted"
+              data-testid="telegram-bot-shared-ready"
             >
-              <summary class="cursor-pointer text-fg-subtle">
-                {{ t('settings.telegramDetails') }}
-              </summary>
-              <pre>{{ JSON.stringify(syncBotResult.detail, null, 2) }}</pre>
-            </details>
+              {{ t('settings.telegramBotSharedReadyHint') }}
+            </p>
+            <p v-else class="callout-warning" data-testid="telegram-bot-shared-missing">
+              {{ t('settings.telegramBotSharedMissingHint') }}
+            </p>
+          </template>
+
+          <SecretInput
+            v-else
+            :clearable="telegramPushConfig.hasBotToken"
+            :clearing="Boolean(telegramPushConfig.clearBotToken)"
+            :hint="t('settings.telegramPushTokenHint')"
+            :label="t('settings.telegramBotDedicatedTokenLabel')"
+            :model-value="telegramPushConfig.botToken"
+            :placeholder="
+              telegramPushConfig.clearBotToken
+                ? t('settings.agentNotifyBotTokenClearPlaceholder')
+                : telegramPushConfig.hasBotToken
+                  ? t('settings.telegramBotTokenSavedPlaceholder')
+                  : '123456:ABC-DEF...'
+            "
+            :saved="telegramPushConfig.hasBotToken"
+            clear-test-id="telegram-bot-clear-token-btn"
+            input-id="telegram-bot-dedicated-token"
+            @toggle-clear="toggleClearDedicatedToken"
+            @update:model-value="(val) => updatePushConfig({ botToken: val, clearBotToken: false })"
+          />
+        </div>
+
+        <!-- Webhook Secret -->
+        <SecretInput
+          :aria-label="t('settings.telegramWebhookSecret')"
+          :clearable="telegramPushConfig.hasWebhookSecret"
+          :clearing="Boolean(telegramPushConfig.clearWebhookSecret)"
+          :hint="t('settings.telegramWebhookSecretHint')"
+          :label="t('settings.telegramWebhookSecret')"
+          :model-value="telegramPushConfig.webhookSecret"
+          :placeholder="
+            telegramPushConfig.clearWebhookSecret
+              ? t('settings.agentNotifyWebhookSecretClearPlaceholder')
+              : telegramPushConfig.hasWebhookSecret
+                ? t('settings.telegramWebhookSecretSavedPlaceholder')
+                : 'random_secret-token'
+          "
+          :saved="telegramPushConfig.hasWebhookSecret"
+          clear-test-id="telegram-bot-clear-secret-btn"
+          input-id="telegram-bot-webhook-secret"
+          @toggle-clear="toggleClearWebhookSecret"
+          @update:model-value="(val) => updatePushConfig({ webhookSecret: val, clearWebhookSecret: false })"
+        >
+          <template #extra>
+            <p v-if="webhookSecret && !isWebhookSecretValid" class="mt-1.5 text-xs text-status-danger">
+              {{ t('settings.telegramWebhookSecretInvalid') }}
+            </p>
+          </template>
+        </SecretInput>
+
+        <!-- Allowed Users (Allowlist) -->
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <div class="flex items-center gap-1 min-w-0">
+              <label class="block text-xs font-medium text-fg-muted">{{ t('settings.telegramAllowedUsers') }}</label>
+              <SettingHelpTip>
+                <span>{{ t('settings.telegramAllowedUsersHint') }} </span>
+                <a
+                  class="font-mono text-fg underline hover:opacity-80"
+                  href="https://t.me/userinfobot"
+                  rel="noopener noreferrer"
+                  target="_blank"
+                  >{{ t('settings.telegramGetUserId') }}</a
+                >
+              </SettingHelpTip>
+            </div>
+            <button
+              v-if="canFillDefaultChat"
+              class="shrink-0 text-[11px] font-medium text-fg-muted hover:text-fg underline"
+              data-testid="telegram-bot-fill-default-chat"
+              type="button"
+              @click="fillDefaultChatId"
+            >
+              {{ t('settings.telegramFillDefaultChatId') }}
+            </button>
+          </div>
+          <Textarea
+            v-model="allowedUsersStr"
+            class="px-3 py-2 text-sm font-mono"
+            placeholder="123456789, 987654321"
+            rows="2"
+          />
+        </div>
+
+        <!-- Public Access Warning Switch -->
+        <div
+          class="flex items-center justify-between gap-6 rounded-md border border-status-warning-border bg-status-warning-bg px-4 py-3"
+        >
+          <div class="flex items-center gap-1.5 min-w-0">
+            <label class="block text-sm font-medium text-status-warning">{{
+              t('settings.telegramPublicAccess')
+            }}</label>
+            <SettingHelpTip :content="t('settings.telegramPublicAccessHint')" tone="warning" />
+          </div>
+          <Switch
+            :model-value="telegramPushConfig.allowAllUsers"
+            class="shrink-0"
+            @update:model-value="(val) => updatePushConfig({ allowAllUsers: Boolean(val) })"
+          />
+        </div>
+
+        <!-- Optional Long Polling Mode -->
+        <div class="flex items-center justify-between gap-6 rounded-md border border-line bg-inset/60 px-4 py-3">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <label class="block text-sm font-medium text-fg">{{ t('settings.telegramPollingMode') }}</label>
+            <SettingHelpTip :content="t('settings.telegramPollingModeHint')" />
+          </div>
+          <Switch
+            :model-value="Boolean(telegramPushConfig.pollingMode)"
+            class="shrink-0"
+            data-testid="telegram-polling-mode-switch"
+            @update:model-value="(val) => updatePushConfig({ pollingMode: Boolean(val) })"
+          />
+        </div>
+
+        <!-- Webhook URL -->
+        <CopyableInput
+          :button-text="copyStatus?.key === 'webhook' ? copyStatus.message : t('actions.copy')"
+          :hint="t('settings.telegramWebhookUrlHint')"
+          :label="t('settings.telegramWebhookUrlLabel')"
+          :value="webhookUrl"
+          @copy="copyText(webhookUrl, 'webhook')"
+        />
+
+        <!-- Manual setWebhook link or helpful guidance -->
+        <CopyableInput
+          v-if="setWebhookUrl"
+          :aria-label="t('settings.telegramSetWebhookLink')"
+          :button-text="copyStatus?.key === 'setWebhook' ? copyStatus.message : t('actions.copy')"
+          :hint="t('settings.telegramSetWebhookHint')"
+          :label="t('settings.telegramSetWebhookLink')"
+          :value="setWebhookUrl"
+          @copy="copyText(setWebhookUrl, 'setWebhook')"
+        />
+        <p
+          v-else-if="canSyncBot && hasEffectiveWebhookSecret"
+          class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 text-xs text-fg-muted"
+        >
+          {{ t('settings.telegramSetWebhookSavedHint') }}
+        </p>
+        <p v-else class="callout-warning">
+          {{ t('settings.telegramSetWebhookEmpty') }}
+        </p>
+
+        <!-- Actions & Guides -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div class="flex flex-wrap items-center gap-3">
+            <Button
+              :disabled="isSyncingBot || !canSyncBot"
+              data-testid="telegram-bot-sync-btn"
+              size="sm"
+              type="button"
+              variant="primary"
+              @click="syncPushBot"
+            >
+              <Loader2 v-if="isSyncingBot" class="animate-spin h-4 w-4 text-fg-subtle" />
+              <span>{{ isSyncingBot ? t('settings.telegramSyncing') : t('settings.telegramSyncBot') }}</span>
+            </Button>
+
+            <div
+              v-if="syncBotResult"
+              :class="syncBotResult.success ? 'text-status-success' : 'text-status-danger'"
+              class="text-xs flex items-center gap-2 flex-wrap"
+            >
+              <span
+                :class="syncBotResult.success ? 'bg-emerald-500' : 'bg-red-500'"
+                class="h-1.5 w-1.5 rounded-full shrink-0"
+              ></span>
+              <span>{{ syncBotResult.message }}</span>
+              <details
+                v-if="syncBotResult.detail && !syncBotResult.success"
+                class="w-full mt-1 text-xs font-mono bg-inset border border-line p-2 rounded-md max-h-32 overflow-auto"
+              >
+                <summary class="cursor-pointer text-fg-subtle">
+                  {{ t('settings.telegramDetails') }}
+                </summary>
+                <pre>{{ JSON.stringify(syncBotResult.detail, null, 2) }}</pre>
+              </details>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button
+              :class="
+                showSetupGuide
+                  ? 'bg-accent border-accent text-accent-fg'
+                  : 'bg-transparent border-line text-fg-muted hover:bg-hover hover:text-fg'
+              "
+              class="flex items-center justify-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-md border transition-colors"
+              type="button"
+              @click="showSetupGuide = !showSetupGuide"
+            >
+              <span>{{ t('settings.telegramSetupSteps') }}</span>
+            </button>
+
+            <button
+              :class="
+                showUsageGuide
+                  ? 'bg-accent border-accent text-accent-fg'
+                  : 'bg-transparent border-line text-fg-muted hover:bg-hover hover:text-fg'
+              "
+              class="flex items-center justify-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-md border transition-colors"
+              type="button"
+              @click="showUsageGuide = !showUsageGuide"
+            >
+              <span>{{ t('settings.telegramUsageGuide') }}</span>
+            </button>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5">
-          <button
-            :class="
-              showSetupGuide
-                ? 'bg-accent border-accent text-accent-fg'
-                : 'bg-transparent border-line text-fg-muted hover:bg-hover hover:text-fg'
-            "
-            class="flex items-center justify-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-md border transition-colors"
-            type="button"
-            @click="showSetupGuide = !showSetupGuide"
-          >
-            <span>{{ t('settings.telegramSetupSteps') }}</span>
-          </button>
+        <div v-if="showSetupGuide" class="pl-4 border-l-2 border-line py-1">
+          <ol class="list-decimal list-inside space-y-1.5 text-xs text-fg-muted leading-relaxed">
+            <li>{{ t('settings.telegramSetupStep1') }}</li>
+            <li>{{ t('settings.telegramSetupStep2') }}</li>
+            <li>{{ t('settings.telegramSetupStep3') }}</li>
+            <li>{{ t('settings.telegramSetupStep4') }}</li>
+          </ol>
+        </div>
 
-          <button
-            :class="
-              showUsageGuide
-                ? 'bg-accent border-accent text-accent-fg'
-                : 'bg-transparent border-line text-fg-muted hover:bg-hover hover:text-fg'
-            "
-            class="flex items-center justify-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-md border transition-colors"
-            type="button"
-            @click="showUsageGuide = !showUsageGuide"
-          >
-            <span>{{ t('settings.telegramUsageGuide') }}</span>
-          </button>
+        <div v-if="showUsageGuide" class="pl-4 border-l-2 border-line py-1">
+          <div class="space-y-1.5 text-xs text-fg-muted leading-relaxed">
+            <p>{{ t('settings.telegramUsageCommands') }}</p>
+            <p>{{ t('settings.telegramUsageImport') }}</p>
+            <p>{{ t('settings.telegramUsageExtra') }}</p>
+          </div>
         </div>
       </div>
-
-      <div v-if="showSetupGuide" class="pl-4 border-l-2 border-line py-1">
-        <ol class="list-decimal list-inside space-y-1.5 text-xs text-fg-muted leading-relaxed">
-          <li>{{ t('settings.telegramSetupStep1') }}</li>
-          <li>{{ t('settings.telegramSetupStep2') }}</li>
-          <li>{{ t('settings.telegramSetupStep3') }}</li>
-          <li>{{ t('settings.telegramSetupStep4') }}</li>
-        </ol>
-      </div>
-
-      <div v-if="showUsageGuide" class="pl-4 border-l-2 border-line py-1">
-        <div class="space-y-1.5 text-xs text-fg-muted leading-relaxed">
-          <p>{{ t('settings.telegramUsageCommands') }}</p>
-          <p>{{ t('settings.telegramUsageImport') }}</p>
-          <p>{{ t('settings.telegramUsageExtra') }}</p>
-        </div>
-      </div>
-    </div>
+    </Transition>
   </SettingCard>
 </template>

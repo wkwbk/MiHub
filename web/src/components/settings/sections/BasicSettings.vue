@@ -711,31 +711,33 @@ function handleAccessLogRetentionDaysBlur(): void {
             {{ t('settings.autoUpdateDisabledHint') }}
           </p>
 
-          <div
-            v-if="row.key === 'subFetch' && (settings.subFetchMinInterval ?? 15) > 0"
-            class="pl-4 border-l-2 border-line flex flex-col xl:flex-row xl:items-center justify-between gap-4"
-          >
-            <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 xl:pr-4">
-              <p class="text-xs font-medium text-fg">
-                {{ t('settings.subFetchLimitMode') }}
-              </p>
-              <SettingHelpTip :content="t('settings.subFetchLimitModeDesc')" />
+          <Transition name="setting-reveal">
+            <div
+              v-if="row.key === 'subFetch' && (settings.subFetchMinInterval ?? 15) > 0"
+              class="pl-4 border-l-2 border-line flex flex-col xl:flex-row xl:items-center justify-between gap-4"
+            >
+              <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 xl:pr-4">
+                <p class="text-xs font-medium text-fg">
+                  {{ t('settings.subFetchLimitMode') }}
+                </p>
+                <SettingHelpTip :content="t('settings.subFetchLimitModeDesc')" />
+              </div>
+              <div class="w-full xl:w-56 shrink-0">
+                <Select
+                  :model-value="settings.subFetchLimitMode"
+                  @update:model-value="patchSettings({ subFetchLimitMode: String($event) as 'cache' | 'strict' })"
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="cache">{{ t('settings.subFetchLimitCache') }}</SelectItem>
+                    <SelectItem value="strict">{{ t('settings.subFetchLimitStrict') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <div class="w-full xl:w-56 shrink-0">
-              <Select
-                :model-value="settings.subFetchLimitMode"
-                @update:model-value="patchSettings({ subFetchLimitMode: String($event) as 'cache' | 'strict' })"
-              >
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="cache">{{ t('settings.subFetchLimitCache') }}</SelectItem>
-                  <SelectItem value="strict">{{ t('settings.subFetchLimitStrict') }}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+          </Transition>
         </div>
 
         <!-- 访问日志与数据大屏 -->
@@ -754,51 +756,53 @@ function handleAccessLogRetentionDaysBlur(): void {
             />
           </div>
 
-          <div v-if="settings.enableAccessLog" class="pl-4 border-l-2 border-line space-y-3">
-            <div class="flex items-center justify-between gap-4">
-              <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                <p class="text-xs font-medium text-fg">
-                  {{ t('settings.recordBlockedSubAccess') }}
-                </p>
-                <SettingHelpTip :content="t('settings.recordBlockedSubAccessDesc')" />
-              </div>
-              <Switch
-                :model-value="Boolean(settings.recordBlockedSubAccess ?? true)"
-                class="shrink-0"
-                data-testid="record-blocked-sub-access-switch"
-                @update:model-value="patchSettings({ recordBlockedSubAccess: Boolean($event) })"
-              />
-            </div>
-
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                <label class="text-xs font-medium text-fg" for="setting-access-log-retention-days">
-                  {{ t('settings.accessLogRetentionDays') }}
-                </label>
-                <SettingHelpTip :content="t('settings.accessLogRetentionDaysDesc')" />
-              </div>
-              <div
-                class="flex items-center h-8 w-full sm:w-40 rounded-md border border-line bg-inset px-2.5 hover:border-line-strong focus-within:border-line-strong transition-colors shrink-0"
-              >
-                <input
-                  id="setting-access-log-retention-days"
-                  :max="ACCESS_LOG_MAX_DAYS"
-                  :min="ACCESS_LOG_MIN_DAYS"
-                  :value="accessLogRetentionDaysInput"
-                  class="w-full bg-transparent text-right text-xs font-mono tabular-nums text-fg outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                  data-testid="access-log-retention-days-input"
-                  inputmode="numeric"
-                  placeholder="30"
-                  type="number"
-                  @blur="handleAccessLogRetentionDaysBlur"
-                  @input="handleAccessLogRetentionDaysInput"
+          <Transition name="setting-reveal">
+            <div v-if="settings.enableAccessLog" class="pl-4 border-l-2 border-line space-y-3">
+              <div class="flex items-center justify-between gap-4">
+                <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                  <p class="text-xs font-medium text-fg">
+                    {{ t('settings.recordBlockedSubAccess') }}
+                  </p>
+                  <SettingHelpTip :content="t('settings.recordBlockedSubAccessDesc')" />
+                </div>
+                <Switch
+                  :model-value="Boolean(settings.recordBlockedSubAccess ?? true)"
+                  class="shrink-0"
+                  data-testid="record-blocked-sub-access-switch"
+                  @update:model-value="patchSettings({ recordBlockedSubAccess: Boolean($event) })"
                 />
-                <span class="text-xs text-fg-subtle select-none pl-2 ml-2 border-l border-line whitespace-nowrap">
-                  {{ t('settings.accessLogDaysUnit') }}
-                </span>
+              </div>
+
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                  <label class="text-xs font-medium text-fg" for="setting-access-log-retention-days">
+                    {{ t('settings.accessLogRetentionDays') }}
+                  </label>
+                  <SettingHelpTip :content="t('settings.accessLogRetentionDaysDesc')" />
+                </div>
+                <div
+                  class="flex items-center h-8 w-full sm:w-40 rounded-md border border-line bg-inset px-2.5 hover:border-line-strong focus-within:border-line-strong transition-colors shrink-0"
+                >
+                  <input
+                    id="setting-access-log-retention-days"
+                    :max="ACCESS_LOG_MAX_DAYS"
+                    :min="ACCESS_LOG_MIN_DAYS"
+                    :value="accessLogRetentionDaysInput"
+                    class="w-full bg-transparent text-right text-xs font-mono tabular-nums text-fg outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    data-testid="access-log-retention-days-input"
+                    inputmode="numeric"
+                    placeholder="30"
+                    type="number"
+                    @blur="handleAccessLogRetentionDaysBlur"
+                    @input="handleAccessLogRetentionDaysInput"
+                  />
+                  <span class="text-xs text-fg-subtle select-none pl-2 ml-2 border-l border-line whitespace-nowrap">
+                    {{ t('settings.accessLogDaysUnit') }}
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
+          </Transition>
         </div>
 
         <!-- 流量与到期时间节点 -->
@@ -870,80 +874,84 @@ function handleAccessLogRetentionDaysBlur(): void {
           </div>
 
           <!-- 允许浏览器打开订阅链接时的默认门户行为（关闭时由下方拦截策略统一接管） -->
-          <div
-            v-if="row.key === 'allowBrowserSubAccess' && Boolean(settings.allowBrowserSubAccess)"
-            class="pl-4 border-l-2 border-line space-y-4 animate-fade-in-down"
-          >
-            <div class="flex items-center gap-1.5">
-              <p class="text-xs font-medium text-fg">{{ t('settings.browserPortalDefaultTitle') }}</p>
-              <SettingHelpTip :content="t('settings.browserPortalDefaultDesc')" />
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label class="block text-xs font-medium text-fg-muted mb-1.5">{{
-                  t('settings.subPortalModeTitle')
-                }}</label>
-                <Select
-                  :model-value="settings.subPortalMode || 'portal'"
-                  @update:model-value="
-                    patchSettings({ subPortalMode: String($event || 'portal') as 'portal' | 'redirect' | 'raw' })
-                  "
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="portal">{{ t('settings.subPortalModePortal') }}</SelectItem>
-                    <SelectItem value="redirect">{{ t('settings.subPortalModeRedirect') }}</SelectItem>
-                    <SelectItem value="raw">{{ t('settings.subPortalModeRaw') }}</SelectItem>
-                  </SelectContent>
-                </Select>
+          <Transition name="setting-reveal">
+            <div
+              v-if="row.key === 'allowBrowserSubAccess' && Boolean(settings.allowBrowserSubAccess)"
+              class="pl-4 border-l-2 border-line space-y-4"
+            >
+              <div class="flex items-center gap-1.5">
+                <p class="text-xs font-medium text-fg">{{ t('settings.browserPortalDefaultTitle') }}</p>
+                <SettingHelpTip :content="t('settings.browserPortalDefaultDesc')" />
               </div>
 
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-medium text-fg-muted mb-1.5">{{
+                    t('settings.subPortalModeTitle')
+                  }}</label>
+                  <Select
+                    :model-value="settings.subPortalMode || 'portal'"
+                    @update:model-value="
+                      patchSettings({ subPortalMode: String($event || 'portal') as 'portal' | 'redirect' | 'raw' })
+                    "
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="portal">{{ t('settings.subPortalModePortal') }}</SelectItem>
+                      <SelectItem value="redirect">{{ t('settings.subPortalModeRedirect') }}</SelectItem>
+                      <SelectItem value="raw">{{ t('settings.subPortalModeRaw') }}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label class="mb-1.5" for="setting-subPortalTitle">{{ t('settings.subPortalTitleLabel') }}</Label>
+                  <Input
+                    id="setting-subPortalTitle"
+                    :model-value="settings.subPortalTitle || ''"
+                    :placeholder="t('settings.subPortalTitlePlaceholder')"
+                    @update:model-value="patchSettings({ subPortalTitle: String($event ?? '') })"
+                  />
+                </div>
+              </div>
+
+              <Transition name="setting-reveal">
+                <div v-if="settings.subPortalMode === 'redirect'">
+                  <Label class="mb-1.5" for="setting-subPortalRedirectUrl">{{
+                    t('settings.subPortalRedirectUrlLabel')
+                  }}</Label>
+                  <Input
+                    id="setting-subPortalRedirectUrl"
+                    :aria-invalid="Boolean(subPortalRedirectUrlError) || undefined"
+                    :class="subPortalRedirectUrlError && 'border-red-500 focus:border-red-500'"
+                    :model-value="settings.subPortalRedirectUrl || ''"
+                    :placeholder="t('settings.subPortalRedirectUrlPlaceholder')"
+                    type="url"
+                    @update:model-value="patchSettings({ subPortalRedirectUrl: String($event ?? '') })"
+                  />
+                  <p v-if="subPortalRedirectUrlError" class="mt-1 text-xs text-status-danger">
+                    {{ subPortalRedirectUrlError }}
+                  </p>
+                </div>
+              </Transition>
+
               <div>
-                <Label class="mb-1.5" for="setting-subPortalTitle">{{ t('settings.subPortalTitleLabel') }}</Label>
-                <Input
-                  id="setting-subPortalTitle"
-                  :model-value="settings.subPortalTitle || ''"
-                  :placeholder="t('settings.subPortalTitlePlaceholder')"
-                  @update:model-value="patchSettings({ subPortalTitle: String($event ?? '') })"
+                <label class="block text-xs font-medium text-fg-muted mb-1.5" for="setting-subPortalNotice">
+                  {{ t('settings.subPortalNoticeLabel') }}
+                </label>
+                <Textarea
+                  id="setting-subPortalNotice"
+                  :model-value="settings.subPortalNotice || ''"
+                  :placeholder="t('settings.subPortalNoticePlaceholder')"
+                  class="px-3 py-2 text-xs text-fg placeholder:text-fg-subtle"
+                  rows="2"
+                  @update:model-value="patchSettings({ subPortalNotice: String($event ?? '') })"
                 />
               </div>
             </div>
-
-            <div v-if="settings.subPortalMode === 'redirect'" class="animate-fade-in-down">
-              <Label class="mb-1.5" for="setting-subPortalRedirectUrl">{{
-                t('settings.subPortalRedirectUrlLabel')
-              }}</Label>
-              <Input
-                id="setting-subPortalRedirectUrl"
-                :aria-invalid="Boolean(subPortalRedirectUrlError) || undefined"
-                :class="subPortalRedirectUrlError && 'border-red-500 focus:border-red-500'"
-                :model-value="settings.subPortalRedirectUrl || ''"
-                :placeholder="t('settings.subPortalRedirectUrlPlaceholder')"
-                type="url"
-                @update:model-value="patchSettings({ subPortalRedirectUrl: String($event ?? '') })"
-              />
-              <p v-if="subPortalRedirectUrlError" class="mt-1 text-xs text-status-danger">
-                {{ subPortalRedirectUrlError }}
-              </p>
-            </div>
-
-            <div>
-              <label class="block text-xs font-medium text-fg-muted mb-1.5" for="setting-subPortalNotice">
-                {{ t('settings.subPortalNoticeLabel') }}
-              </label>
-              <Textarea
-                id="setting-subPortalNotice"
-                :model-value="settings.subPortalNotice || ''"
-                :placeholder="t('settings.subPortalNoticePlaceholder')"
-                class="px-3 py-2 text-xs text-fg placeholder:text-fg-subtle"
-                rows="2"
-                @update:model-value="patchSettings({ subPortalNotice: String($event ?? '') })"
-              />
-            </div>
-          </div>
+          </Transition>
         </div>
 
         <!-- 统一拦截响应方式 -->
@@ -969,15 +977,17 @@ function handleAccessLogRetentionDaysBlur(): void {
             </div>
           </RadioGroup>
 
-          <div v-if="disguiseConfig.pageType === 'redirect'" class="animate-fade-in-down">
-            <Label class="mb-1.5">{{ t('settings.disguiseTargetUrl') }}</Label>
-            <Input
-              :model-value="disguiseConfig.redirectUrl"
-              placeholder="www.example.com"
-              type="url"
-              @update:model-value="patchDisguiseConfig({ redirectUrl: String($event ?? '') })"
-            />
-          </div>
+          <Transition name="setting-reveal">
+            <div v-if="disguiseConfig.pageType === 'redirect'">
+              <Label class="mb-1.5">{{ t('settings.disguiseTargetUrl') }}</Label>
+              <Input
+                :model-value="disguiseConfig.redirectUrl"
+                placeholder="www.example.com"
+                type="url"
+                @update:model-value="patchDisguiseConfig({ redirectUrl: String($event ?? '') })"
+              />
+            </div>
+          </Transition>
         </div>
 
         <!-- 自定义管理后台基路径设置 -->
@@ -1028,21 +1038,3 @@ function handleAccessLogRetentionDaysBlur(): void {
     </SettingCard>
   </div>
 </template>
-
-<style scoped>
-.animate-fade-in-down {
-  animation: fadeInDown 0.3s ease-out;
-}
-
-@keyframes fadeInDown {
-  from {
-    opacity: 0;
-    transform: translateY(-5px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-</style>

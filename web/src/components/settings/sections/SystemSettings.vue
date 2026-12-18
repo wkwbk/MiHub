@@ -435,52 +435,54 @@ async function confirmImportAgentState(): Promise<void> {
         />
       </template>
 
-      <div v-if="externalApi.enabled" class="space-y-4">
-        <div class="flex items-center gap-1.5">
-          <code class="rounded border border-line bg-inset px-2 py-0.5 text-xs font-mono text-fg-muted"
-            >/api/ext/v1</code
-          >
-          <SettingHelpTip :content="t('systemSettings.externalApiHint')" />
-        </div>
+      <Transition name="setting-reveal">
+        <div v-if="externalApi.enabled" class="space-y-4">
+          <div class="flex items-center gap-1.5">
+            <code class="rounded border border-line bg-inset px-2 py-0.5 text-xs font-mono text-fg-muted"
+              >/api/ext/v1</code
+            >
+            <SettingHelpTip :content="t('systemSettings.externalApiHint')" />
+          </div>
 
-        <div class="grid gap-4 md:grid-cols-2">
-          <div>
-            <div class="flex min-h-5 items-center mb-1.5">
-              <Label for="external-api-token-name-input">{{ t('systemSettings.externalApiTokenName') }}</Label>
+          <div class="grid gap-4 md:grid-cols-2">
+            <div>
+              <div class="flex min-h-5 items-center mb-1.5">
+                <Label for="external-api-token-name-input">{{ t('systemSettings.externalApiTokenName') }}</Label>
+              </div>
+              <Input
+                id="external-api-token-name-input"
+                :model-value="primaryToken?.name ?? ''"
+                :placeholder="t('systemSettings.externalApiTokenNamePlaceholder')"
+                data-testid="external-api-token-name-input"
+                @update:model-value="updatePrimaryToken({ name: String($event ?? '') })"
+              />
             </div>
-            <Input
-              id="external-api-token-name-input"
-              :model-value="primaryToken?.name ?? ''"
-              :placeholder="t('systemSettings.externalApiTokenNamePlaceholder')"
-              data-testid="external-api-token-name-input"
-              @update:model-value="updatePrimaryToken({ name: String($event ?? '') })"
+            <SecretInput
+              :clearable="hasSavedExternalApiToken"
+              :clearing="isClearingExternalApiToken"
+              :label="t('systemSettings.externalApiTokenValue')"
+              :model-value="primaryToken?.token ?? ''"
+              :placeholder="externalApiTokenPlaceholder"
+              :status-text="externalApiTokenStatusText"
+              clear-test-id="external-api-token-clear-btn"
+              input-id="external-api-token-input"
+              input-test-id="external-api-token-input"
+              status-test-id="external-api-token-status"
+              @toggle-clear="toggleClearExternalApiToken"
+              @update:model-value="updatePrimaryToken({ token: String($event ?? ''), clearToken: false })"
             />
           </div>
-          <SecretInput
-            :clearable="hasSavedExternalApiToken"
-            :clearing="isClearingExternalApiToken"
-            :label="t('systemSettings.externalApiTokenValue')"
-            :model-value="primaryToken?.token ?? ''"
-            :placeholder="externalApiTokenPlaceholder"
-            :status-text="externalApiTokenStatusText"
-            clear-test-id="external-api-token-clear-btn"
-            input-id="external-api-token-input"
-            input-test-id="external-api-token-input"
-            status-test-id="external-api-token-status"
-            @toggle-clear="toggleClearExternalApiToken"
-            @update:model-value="updatePrimaryToken({ token: String($event ?? ''), clearToken: false })"
-          />
-        </div>
 
-        <div class="flex flex-wrap gap-2.5">
-          <Button size="sm" type="button" variant="primary" @click="handleGenerateExternalApiToken">
-            {{ t('systemSettings.externalApiGenerateToken') }}
-          </Button>
-          <Button size="sm" type="button" variant="secondary" @click="handleCopyExternalApiToken">
-            {{ t('systemSettings.externalApiCopyToken') }}
-          </Button>
+          <div class="flex flex-wrap gap-2.5">
+            <Button size="sm" type="button" variant="primary" @click="handleGenerateExternalApiToken">
+              {{ t('systemSettings.externalApiGenerateToken') }}
+            </Button>
+            <Button size="sm" type="button" variant="secondary" @click="handleCopyExternalApiToken">
+              {{ t('systemSettings.externalApiCopyToken') }}
+            </Button>
+          </div>
         </div>
-      </div>
+      </Transition>
     </SettingCard>
 
     <!-- 备份与恢复 -->

@@ -186,131 +186,133 @@ onMounted(() => {
     </template>
 
     <!-- 留言板区域 -->
-    <div v-if="guestbookConfig.enabled" class="pt-6 border-t border-line">
-      <div class="pb-4 border-b border-line flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div class="flex items-center gap-2">
-          <h3 class="text-sm font-semibold text-fg">
-            {{ t('settings.guestbookList') }}
-          </h3>
-          <span class="px-2 py-0.5 rounded-md border border-line bg-transparent font-mono text-xs text-fg-muted">{{
-            messages.length
-          }}</span>
-        </div>
-
-        <div class="flex items-center gap-2">
-          <div class="w-full sm:w-36">
-            <Select v-model="filterStatus">
-              <SelectTrigger size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{{ t('settings.guestbookAllStatus') }}</SelectItem>
-                <SelectItem value="pending">{{ t('settings.guestbookPending') }}</SelectItem>
-                <SelectItem value="approved">{{ t('settings.guestbookApproved') }}</SelectItem>
-                <SelectItem value="replied">{{ t('settings.guestbookReplied') }}</SelectItem>
-              </SelectContent>
-            </Select>
+    <Transition name="setting-reveal">
+      <div v-if="guestbookConfig.enabled" class="pt-6 border-t border-line">
+        <div class="pb-4 border-b border-line flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-center gap-2">
+            <h3 class="text-sm font-semibold text-fg">
+              {{ t('settings.guestbookList') }}
+            </h3>
+            <span class="px-2 py-0.5 rounded-md border border-line bg-transparent font-mono text-xs text-fg-muted">{{
+              messages.length
+            }}</span>
           </div>
-          <button
-            :aria-label="t('actions.refresh')"
-            class="p-1.5 rounded-md border border-line text-fg-muted hover:bg-hover hover:text-fg"
-            @click="fetchMessages"
-          >
-            <RefreshCw class="h-4 w-4" />
-          </button>
-        </div>
-      </div>
 
-      <div class="divide-y divide-line-subtle">
-        <div v-if="loading" class="py-8 text-center text-xs text-fg-muted">
-          {{ t('settings.guestbookLoading') }}
-        </div>
-        <div v-else-if="filteredMessages.length === 0" class="py-8 text-center text-xs text-fg-muted">
-          {{ t('settings.guestbookEmpty') }}
-        </div>
-
-        <div v-for="msg in filteredMessages" :key="msg.id" class="py-5 first:pt-4 last:pb-0 transition-colors">
-          <div class="flex flex-wrap items-start justify-between gap-2 mb-2">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-sm font-medium text-fg">{{ msg.nickname || t('settings.guestbookAnonymous') }}</span>
-              <span class="text-xs font-mono px-2 py-0.5 rounded-md border border-line bg-transparent text-fg-muted">
-                {{ getTypeLabel(msg.type) }}
-              </span>
-              <span :class="['text-xs px-2 py-0.5 rounded-md', getStatusBadgeClass(msg.status)]">
-                {{ getStatusLabel(msg.status) }}
-              </span>
+          <div class="flex items-center gap-2">
+            <div class="w-full sm:w-36">
+              <Select v-model="filterStatus">
+                <SelectTrigger size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{{ t('settings.guestbookAllStatus') }}</SelectItem>
+                  <SelectItem value="pending">{{ t('settings.guestbookPending') }}</SelectItem>
+                  <SelectItem value="approved">{{ t('settings.guestbookApproved') }}</SelectItem>
+                  <SelectItem value="replied">{{ t('settings.guestbookReplied') }}</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-            <span class="text-xs font-mono text-fg-subtle">{{ formatDate(msg.createdAt) }}</span>
+            <button
+              :aria-label="t('actions.refresh')"
+              class="p-1.5 rounded-md border border-line text-fg-muted hover:bg-hover hover:text-fg"
+              @click="fetchMessages"
+            >
+              <RefreshCw class="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <div class="divide-y divide-line-subtle">
+          <div v-if="loading" class="py-8 text-center text-xs text-fg-muted">
+            {{ t('settings.guestbookLoading') }}
+          </div>
+          <div v-else-if="filteredMessages.length === 0" class="py-8 text-center text-xs text-fg-muted">
+            {{ t('settings.guestbookEmpty') }}
           </div>
 
-          <div class="mb-3 text-sm text-fg-muted wrap-break-word leading-relaxed">
-            {{ msg.content }}
-          </div>
-
-          <div v-if="msg.reply && replyingId !== msg.id" class="mb-3 pl-4 border-l-2 border-line py-1">
-            <div class="text-xs text-fg-muted font-medium mb-0.5 flex flex-wrap justify-between gap-1">
-              <span>{{ t('settings.guestbookAdminReply') }}</span>
-              <span class="text-fg-subtle font-mono font-normal">{{ formatDate(msg.replyAt) }}</span>
+          <div v-for="msg in filteredMessages" :key="msg.id" class="py-5 first:pt-4 last:pb-0 transition-colors">
+            <div class="flex flex-wrap items-start justify-between gap-2 mb-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-sm font-medium text-fg">{{ msg.nickname || t('settings.guestbookAnonymous') }}</span>
+                <span class="text-xs font-mono px-2 py-0.5 rounded-md border border-line bg-transparent text-fg-muted">
+                  {{ getTypeLabel(msg.type) }}
+                </span>
+                <span :class="['text-xs px-2 py-0.5 rounded-md', getStatusBadgeClass(msg.status)]">
+                  {{ getStatusLabel(msg.status) }}
+                </span>
+              </div>
+              <span class="text-xs font-mono text-fg-subtle">{{ formatDate(msg.createdAt) }}</span>
             </div>
-            <div class="text-xs text-fg-muted leading-relaxed">{{ msg.reply }}</div>
-          </div>
 
-          <div v-if="replyingId === msg.id" class="mb-3 pl-4 border-l-2 border-line">
-            <Textarea
-              v-model="replyContent"
-              :placeholder="t('settings.guestbookReplyPlaceholder')"
-              class="sm:text-sm px-3 py-2"
-              rows="3"
-            />
-            <div class="mt-2.5 flex justify-end gap-2">
+            <div class="mb-3 text-sm text-fg-muted wrap-break-word leading-relaxed">
+              {{ msg.content }}
+            </div>
+
+            <div v-if="msg.reply && replyingId !== msg.id" class="mb-3 pl-4 border-l-2 border-line py-1">
+              <div class="text-xs text-fg-muted font-medium mb-0.5 flex flex-wrap justify-between gap-1">
+                <span>{{ t('settings.guestbookAdminReply') }}</span>
+                <span class="text-fg-subtle font-mono font-normal">{{ formatDate(msg.replyAt) }}</span>
+              </div>
+              <div class="text-xs text-fg-muted leading-relaxed">{{ msg.reply }}</div>
+            </div>
+
+            <div v-if="replyingId === msg.id" class="mb-3 pl-4 border-l-2 border-line">
+              <Textarea
+                v-model="replyContent"
+                :placeholder="t('settings.guestbookReplyPlaceholder')"
+                class="sm:text-sm px-3 py-2"
+                rows="3"
+              />
+              <div class="mt-2.5 flex justify-end gap-2">
+                <button
+                  class="px-3 py-1.5 text-xs font-medium text-fg-muted border border-line bg-transparent hover:bg-hover rounded-md"
+                  @click="cancelReply"
+                >
+                  {{ t('actions.cancel') }}
+                </button>
+                <button
+                  class="px-3 py-1.5 text-xs font-semibold text-accent-fg bg-accent border border-accent hover:opacity-90 rounded-md shadow-none"
+                  @click="submitReply(msg.id)"
+                >
+                  {{ t('settings.guestbookSendReply') }}
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-4 text-xs">
               <button
-                class="px-3 py-1.5 text-xs font-medium text-fg-muted border border-line bg-transparent hover:bg-hover rounded-md"
-                @click="cancelReply"
+                v-if="!msg.isVisible"
+                class="text-status-success hover:text-emerald-300 font-medium flex items-center gap-1"
+                @click="handleAction('toggle', msg.id)"
               >
-                {{ t('actions.cancel') }}
+                <Eye class="w-3.5 h-3.5" />
+                {{ t('settings.guestbookApproveShow') }}
               </button>
               <button
-                class="px-3 py-1.5 text-xs font-semibold text-accent-fg bg-accent border border-accent hover:opacity-90 rounded-md shadow-none"
-                @click="submitReply(msg.id)"
+                v-else
+                class="text-status-warning hover:text-amber-300 font-medium flex items-center gap-1"
+                @click="handleAction('toggle', msg.id)"
               >
-                {{ t('settings.guestbookSendReply') }}
+                <EyeOff class="w-3.5 h-3.5" />
+                {{ t('settings.guestbookHide') }}
+              </button>
+
+              <button class="text-fg-muted hover:text-fg font-medium flex items-center gap-1" @click="startReply(msg)">
+                <Reply class="w-3.5 h-3.5" />
+                {{ t('settings.guestbookReply') }}
+              </button>
+
+              <button
+                class="text-status-danger hover:text-status-danger font-medium flex items-center gap-1 ml-auto"
+                @click="handleAction('delete', msg.id)"
+              >
+                <Trash2 class="w-3.5 h-3.5" />
+                {{ t('actions.delete') }}
               </button>
             </div>
           </div>
-
-          <div class="flex flex-wrap items-center gap-4 text-xs">
-            <button
-              v-if="!msg.isVisible"
-              class="text-status-success hover:text-emerald-300 font-medium flex items-center gap-1"
-              @click="handleAction('toggle', msg.id)"
-            >
-              <Eye class="w-3.5 h-3.5" />
-              {{ t('settings.guestbookApproveShow') }}
-            </button>
-            <button
-              v-else
-              class="text-status-warning hover:text-amber-300 font-medium flex items-center gap-1"
-              @click="handleAction('toggle', msg.id)"
-            >
-              <EyeOff class="w-3.5 h-3.5" />
-              {{ t('settings.guestbookHide') }}
-            </button>
-
-            <button class="text-fg-muted hover:text-fg font-medium flex items-center gap-1" @click="startReply(msg)">
-              <Reply class="w-3.5 h-3.5" />
-              {{ t('settings.guestbookReply') }}
-            </button>
-
-            <button
-              class="text-status-danger hover:text-status-danger font-medium flex items-center gap-1 ml-auto"
-              @click="handleAction('delete', msg.id)"
-            >
-              <Trash2 class="w-3.5 h-3.5" />
-              {{ t('actions.delete') }}
-            </button>
-          </div>
         </div>
       </div>
-    </div>
+    </Transition>
   </SettingCard>
 </template>

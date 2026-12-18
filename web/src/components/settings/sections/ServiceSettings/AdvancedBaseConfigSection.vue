@@ -122,35 +122,37 @@ function clearActiveBaseConfig(): void {
         />
       </div>
 
-      <div
-        v-if="advanced.enableClashApi"
-        class="grid grid-cols-1 gap-4 border-t border-line-subtle pt-4 md:grid-cols-2"
-      >
-        <div>
-          <label class="mb-1.5 block text-xs font-medium text-fg-muted">
-            {{ t('settings.visualExternalController') }}
-          </label>
-          <Input
-            :model-value="advanced.externalController"
-            class="font-mono text-xs"
-            placeholder="0.0.0.0:9090"
-            type="text"
-            @update:model-value="patchAdvanced({ externalController: String($event ?? '') })"
-          />
+      <Transition name="setting-reveal">
+        <div
+          v-if="advanced.enableClashApi"
+          class="grid grid-cols-1 gap-4 border-t border-line-subtle pt-4 md:grid-cols-2"
+        >
+          <div>
+            <label class="mb-1.5 block text-xs font-medium text-fg-muted">
+              {{ t('settings.visualExternalController') }}
+            </label>
+            <Input
+              :model-value="advanced.externalController"
+              class="font-mono text-xs"
+              placeholder="0.0.0.0:9090"
+              type="text"
+              @update:model-value="patchAdvanced({ externalController: String($event ?? '') })"
+            />
+          </div>
+          <div>
+            <label class="mb-1.5 block text-xs font-medium text-fg-muted">
+              {{ t('settings.visualExternalUiUrl') }}
+            </label>
+            <Input
+              :model-value="advanced.externalUiDownloadUrl"
+              :placeholder="t('settings.visualExternalUiUrlPlaceholder')"
+              class="font-mono text-xs"
+              type="text"
+              @update:model-value="patchAdvanced({ externalUiDownloadUrl: String($event ?? '') })"
+            />
+          </div>
         </div>
-        <div>
-          <label class="mb-1.5 block text-xs font-medium text-fg-muted">
-            {{ t('settings.visualExternalUiUrl') }}
-          </label>
-          <Input
-            :model-value="advanced.externalUiDownloadUrl"
-            :placeholder="t('settings.visualExternalUiUrlPlaceholder')"
-            class="font-mono text-xs"
-            type="text"
-            @update:model-value="patchAdvanced({ externalUiDownloadUrl: String($event ?? '') })"
-          />
-        </div>
-      </div>
+      </Transition>
     </div>
 
     <div class="space-y-2.5 border-t border-line pt-5" data-testid="visual-advanced-editor">
