@@ -30,9 +30,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.8)
-  const localChangelog = `🐛 **MiHub v1.6.8：修复数据大屏访问明细接口被浏览器拦截插件误拦截的问题**
-- **防拦截路由重命名**：将数据大屏内部接口从 \`/api/analytics/*\` 统一调整为 \`/api/sub-access/*\`（\`/api/sub-access/summary\`、\`/api/sub-access/geo\`、\`/api/sub-access/records\`、\`/api/sub-access\`），避免 \`/analytics/events\` 路径触发 uBlock Origin、AdGuard、EasyPrivacy 等浏览器拦截规则导致访问明细无法加载。`;
+  // 当前版本本地更新日志 (v1.6.9)
+  const localChangelog = `✨ **MiHub v1.6.9：令牌轮换通知异步化、自动轮换设置重构与界面细节修复**
+- **令牌轮换通知异步发送**：令牌轮换的 Telegram 通知改为后台派发，Telegram 不可达时不再阻塞轮换接口（此前可能触发 10 秒超时）；轮换生成的订阅令牌统一为 UUID 格式，与前端随机生成器保持一致。
+- **自动轮换设置区块重构**：自动轮换改为“开关 + 展开子设置”的嵌套行样式，新增上次轮换时间与“立即轮换”操作；设置页子选项的显示/隐藏统一使用共享的展开过渡动画。
+- **弹窗布局统一**：对齐各弹窗正文的内边距、滚动与尺寸规范，修复 DNS 导入弹窗的内边距与滚动布局问题。
+- **文本选中样式统一**：输入框选中文字统一使用浏览器默认颜色，并修复设置页数字输入框选中高亮被裁成圆角的问题。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
