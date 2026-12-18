@@ -947,95 +947,97 @@ onUnmounted(() => {
         <DialogHeader>
           <DialogTitle>{{ editingMemberId ? '编辑用户' : '新建用户' }}</DialogTitle>
         </DialogHeader>
-        <div class="px-5 py-4 space-y-3 text-xs">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label class="space-y-1">
-              <span class="block text-fg-muted">用户标识 / 邮箱 *</span>
-              <Input
-                v-model="memberForm.email"
-                data-testid="member-dialog-email-input"
-                placeholder="如: bob 或 bob@example.com"
-              />
-            </label>
-            <label class="space-y-1">
-              <span class="block text-fg-muted">备注</span>
-              <Input v-model="memberForm.note" placeholder="可选备注" />
-            </label>
-            <label class="space-y-1">
-              <span class="block text-fg-muted">总流量配额 GB（0 不限）</span>
-              <Input v-model.number="memberForm.totalGBInput" min="0" step="1" type="number" />
-            </label>
-            <label class="space-y-1">
-              <span class="block text-fg-muted">每月重置日（1-28，0 不重置）</span>
-              <Input v-model.number="memberForm.resetDay" max="28" min="0" type="number" />
-            </label>
-            <label class="space-y-1">
-              <span class="block text-fg-muted">到期日期</span>
-              <Input v-model="memberForm.expiryDate" type="date" />
-            </label>
-            <label class="space-y-1">
-              <span class="block text-fg-muted">最大在线 IP 数（0 不限）</span>
-              <Input v-model.number="memberForm.maxOnlineIps" min="0" type="number" />
-            </label>
-          </div>
+        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+          <div class="space-y-3 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label class="space-y-1">
+                <span class="block text-fg-muted">用户标识 / 邮箱 *</span>
+                <Input
+                  v-model="memberForm.email"
+                  data-testid="member-dialog-email-input"
+                  placeholder="如: bob 或 bob@example.com"
+                />
+              </label>
+              <label class="space-y-1">
+                <span class="block text-fg-muted">备注</span>
+                <Input v-model="memberForm.note" placeholder="可选备注" />
+              </label>
+              <label class="space-y-1">
+                <span class="block text-fg-muted">总流量配额 GB（0 不限）</span>
+                <Input v-model.number="memberForm.totalGBInput" min="0" step="1" type="number" />
+              </label>
+              <label class="space-y-1">
+                <span class="block text-fg-muted">每月重置日（1-28，0 不重置）</span>
+                <Input v-model.number="memberForm.resetDay" max="28" min="0" type="number" />
+              </label>
+              <label class="space-y-1">
+                <span class="block text-fg-muted">到期日期</span>
+                <Input v-model="memberForm.expiryDate" type="date" />
+              </label>
+              <label class="space-y-1">
+                <span class="block text-fg-muted">最大在线 IP 数（0 不限）</span>
+                <Input v-model.number="memberForm.maxOnlineIps" min="0" type="number" />
+              </label>
+            </div>
 
-          <div class="space-y-1.5 pt-2 border-t border-line/60">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-medium text-fg">
-                关联订阅组（可选 {{ memberForm.profileIds.length }}/{{ profiles.length }}）
-              </span>
-              <div v-if="profiles.length > 1" class="flex items-center gap-1.5">
+            <div class="space-y-1.5 pt-2 border-t border-line/60">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-medium text-fg">
+                  关联订阅组（可选 {{ memberForm.profileIds.length }}/{{ profiles.length }}）
+                </span>
+                <div v-if="profiles.length > 1" class="flex items-center gap-1.5">
+                  <button
+                    class="rounded border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                    type="button"
+                    @click="memberForm.profileIds = profiles.map((p) => p.id)"
+                  >
+                    全选
+                  </button>
+                  <button
+                    class="rounded border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                    type="button"
+                    @click="memberForm.profileIds = []"
+                  >
+                    清空
+                  </button>
+                </div>
+              </div>
+              <div
+                v-if="profiles.length === 0"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-line bg-inset/30 px-3 py-2.5 text-[11px] text-fg-muted"
+                data-testid="member-dialog-no-profiles-hint"
+              >
+                <span>暂无可用订阅组，可直接先创建用户，稍后再关联订阅组。</span>
                 <button
-                  class="rounded border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  class="inline-flex items-center gap-1 font-medium text-fg hover:underline cursor-pointer"
                   type="button"
-                  @click="memberForm.profileIds = profiles.map((p) => p.id)"
+                  @click="
+                    memberDialogOpen = false;
+                    goToProfiles();
+                  "
                 >
-                  全选
-                </button>
-                <button
-                  class="rounded border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-                  type="button"
-                  @click="memberForm.profileIds = []"
-                >
-                  清空
+                  <span>去创建订阅组</span>
+                  <ArrowRight class="h-3 w-3" />
                 </button>
               </div>
-            </div>
-            <div
-              v-if="profiles.length === 0"
-              class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-line bg-inset/30 px-3 py-2.5 text-[11px] text-fg-muted"
-              data-testid="member-dialog-no-profiles-hint"
-            >
-              <span>暂无可用订阅组，可直接先创建用户，稍后再关联订阅组。</span>
-              <button
-                class="inline-flex items-center gap-1 font-medium text-fg hover:underline cursor-pointer"
-                type="button"
-                @click="
-                  memberDialogOpen = false;
-                  goToProfiles();
-                "
+              <div
+                v-else
+                class="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 rounded-md border border-line bg-inset/25 p-2"
+                data-testid="member-dialog-profiles-list"
               >
-                <span>去创建订阅组</span>
-                <ArrowRight class="h-3 w-3" />
-              </button>
-            </div>
-            <div
-              v-else
-              class="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 rounded-md border border-line bg-inset/25 p-2"
-              data-testid="member-dialog-profiles-list"
-            >
-              <label
-                v-for="p in profiles"
-                :key="p.id"
-                class="flex items-center gap-2 rounded px-2 py-1.5 hover:bg-hover cursor-pointer transition-colors"
-              >
-                <Checkbox
-                  :data-testid="`member-dialog-profile-checkbox-${p.id}`"
-                  :model-value="memberForm.profileIds.includes(p.id)"
-                  @update:model-value="(checked) => toggleDialogProfile(p.id, Boolean(checked))"
-                />
-                <span class="truncate text-xs text-fg">{{ p.name }}</span>
-              </label>
+                <label
+                  v-for="p in profiles"
+                  :key="p.id"
+                  class="flex items-center gap-2 rounded px-2 py-1.5 hover:bg-hover cursor-pointer transition-colors"
+                >
+                  <Checkbox
+                    :data-testid="`member-dialog-profile-checkbox-${p.id}`"
+                    :model-value="memberForm.profileIds.includes(p.id)"
+                    @update:model-value="(checked) => toggleDialogProfile(p.id, Boolean(checked))"
+                  />
+                  <span class="truncate text-xs text-fg">{{ p.name }}</span>
+                </label>
+              </div>
             </div>
           </div>
         </div>

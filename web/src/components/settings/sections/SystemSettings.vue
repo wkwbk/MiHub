@@ -627,111 +627,113 @@ async function confirmImportAgentState(): Promise<void> {
 
     <!-- 导出全量备份弹窗 -->
     <Dialog v-model:open="exportBackupModalOpen">
-      <DialogContent class="max-w-md" data-testid="backup-export-dialog">
+      <DialogContent :aria-describedby="undefined" data-testid="backup-export-dialog" size="md">
         <DialogHeader>
-          <DialogTitle class="flex items-center gap-2 text-base">
+          <div class="flex items-center gap-2">
             <ShieldCheck class="h-4 w-4 text-emerald-500 shrink-0" />
-            <span>{{ t('systemSettings.exportDialogTitle') }}</span>
-          </DialogTitle>
+            <DialogTitle>{{ t('systemSettings.exportDialogTitle') }}</DialogTitle>
+          </div>
         </DialogHeader>
-        <div class="space-y-4 text-xs">
-          <div class="space-y-1.5">
-            <Label class="text-xs font-medium text-fg">{{ t('systemSettings.exportFormatLabel') }}</Label>
-            <div class="grid grid-cols-2 gap-2">
-              <button
-                :class="
-                  exportBackupFormat === 'encrypted'
-                    ? 'border-fg bg-inset text-fg font-semibold'
-                    : 'border-line bg-surface text-fg-muted hover:border-line-strong'
-                "
-                class="flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs transition-colors cursor-pointer"
-                data-testid="backup-export-format-encrypted"
-                type="button"
-                @click="
-                  exportBackupFormat = 'encrypted';
-                  exportBackupError = '';
-                "
-              >
-                <Lock class="h-3.5 w-3.5 shrink-0" />
-                <span>{{ t('systemSettings.exportFormatEncrypted') }}</span>
-              </button>
-              <button
-                :class="
-                  exportBackupFormat === 'plaintext'
-                    ? 'border-fg bg-inset text-fg font-semibold'
-                    : 'border-line bg-surface text-fg-muted hover:border-line-strong'
-                "
-                class="flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs transition-colors cursor-pointer"
-                data-testid="backup-export-format-plaintext"
-                type="button"
-                @click="
-                  exportBackupFormat = 'plaintext';
-                  exportBackupError = '';
-                "
-              >
-                <span>{{ t('systemSettings.exportFormatPlaintext') }}</span>
-              </button>
+        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+          <div class="space-y-4 text-xs">
+            <div class="space-y-1.5">
+              <Label class="text-xs font-medium text-fg">{{ t('systemSettings.exportFormatLabel') }}</Label>
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  :class="
+                    exportBackupFormat === 'encrypted'
+                      ? 'border-fg bg-inset text-fg font-semibold'
+                      : 'border-line bg-surface text-fg-muted hover:border-line-strong'
+                  "
+                  class="flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs transition-colors cursor-pointer"
+                  data-testid="backup-export-format-encrypted"
+                  type="button"
+                  @click="
+                    exportBackupFormat = 'encrypted';
+                    exportBackupError = '';
+                  "
+                >
+                  <Lock class="h-3.5 w-3.5 shrink-0" />
+                  <span>{{ t('systemSettings.exportFormatEncrypted') }}</span>
+                </button>
+                <button
+                  :class="
+                    exportBackupFormat === 'plaintext'
+                      ? 'border-fg bg-inset text-fg font-semibold'
+                      : 'border-line bg-surface text-fg-muted hover:border-line-strong'
+                  "
+                  class="flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs transition-colors cursor-pointer"
+                  data-testid="backup-export-format-plaintext"
+                  type="button"
+                  @click="
+                    exportBackupFormat = 'plaintext';
+                    exportBackupError = '';
+                  "
+                >
+                  <span>{{ t('systemSettings.exportFormatPlaintext') }}</span>
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div
-            v-if="exportBackupFormat === 'encrypted'"
-            class="space-y-3 rounded-md border border-line bg-inset/35 p-3"
-          >
-            <p class="text-[11px] text-fg-muted leading-relaxed">
-              {{ t('systemSettings.exportFormatEncryptedHint') }}
-            </p>
-            <div class="space-y-1">
-              <Label class="text-xs text-fg" for="backup-export-password-input">
-                {{ t('systemSettings.exportPasswordLabel') }}
-              </Label>
-              <Input
-                id="backup-export-password-input"
-                v-model="exportBackupPassword"
-                :placeholder="t('systemSettings.exportPasswordPlaceholder')"
-                autocomplete="new-password"
-                data-testid="backup-export-password"
-                type="password"
+            <div
+              v-if="exportBackupFormat === 'encrypted'"
+              class="space-y-3 rounded-md border border-line bg-inset/35 p-3"
+            >
+              <p class="text-[11px] text-fg-muted leading-relaxed">
+                {{ t('systemSettings.exportFormatEncryptedHint') }}
+              </p>
+              <div class="space-y-1">
+                <Label class="text-xs text-fg" for="backup-export-password-input">
+                  {{ t('systemSettings.exportPasswordLabel') }}
+                </Label>
+                <Input
+                  id="backup-export-password-input"
+                  v-model="exportBackupPassword"
+                  :placeholder="t('systemSettings.exportPasswordPlaceholder')"
+                  autocomplete="new-password"
+                  data-testid="backup-export-password"
+                  type="password"
+                />
+              </div>
+              <div class="space-y-1">
+                <Label class="text-xs text-fg" for="backup-export-password-confirm-input">
+                  {{ t('systemSettings.exportPasswordConfirmLabel') }}
+                </Label>
+                <Input
+                  id="backup-export-password-confirm-input"
+                  v-model="exportBackupPasswordConfirm"
+                  :placeholder="t('systemSettings.exportPasswordConfirmPlaceholder')"
+                  autocomplete="new-password"
+                  data-testid="backup-export-password-confirm"
+                  type="password"
+                />
+              </div>
+            </div>
+
+            <div
+              v-else
+              class="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300"
+              data-testid="backup-export-plaintext-warning"
+            >
+              <AlertTriangle class="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
+              <span class="leading-relaxed">{{ t('systemSettings.exportPlaintextWarning') }}</span>
+            </div>
+
+            <label class="inline-flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none">
+              <Checkbox
+                v-model="exportBackupIncludeLogs"
+                class="h-3.5 w-3.5 rounded"
+                data-testid="backup-export-include-logs"
               />
+              <span>{{ t('systemSettings.exportIncludeAccessLogs') }}</span>
+            </label>
+
+            <div v-if="exportBackupError" class="callout-danger text-xs" data-testid="backup-export-error">
+              {{ exportBackupError }}
             </div>
-            <div class="space-y-1">
-              <Label class="text-xs text-fg" for="backup-export-password-confirm-input">
-                {{ t('systemSettings.exportPasswordConfirmLabel') }}
-              </Label>
-              <Input
-                id="backup-export-password-confirm-input"
-                v-model="exportBackupPasswordConfirm"
-                :placeholder="t('systemSettings.exportPasswordConfirmPlaceholder')"
-                autocomplete="new-password"
-                data-testid="backup-export-password-confirm"
-                type="password"
-              />
-            </div>
-          </div>
-
-          <div
-            v-else
-            class="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300"
-            data-testid="backup-export-plaintext-warning"
-          >
-            <AlertTriangle class="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
-            <span class="leading-relaxed">{{ t('systemSettings.exportPlaintextWarning') }}</span>
-          </div>
-
-          <label class="inline-flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none">
-            <Checkbox
-              v-model="exportBackupIncludeLogs"
-              class="h-3.5 w-3.5 rounded"
-              data-testid="backup-export-include-logs"
-            />
-            <span>{{ t('systemSettings.exportIncludeAccessLogs') }}</span>
-          </label>
-
-          <div v-if="exportBackupError" class="callout-danger text-xs" data-testid="backup-export-error">
-            {{ exportBackupError }}
           </div>
         </div>
-        <DialogFooter class="gap-2">
+        <DialogFooter>
           <Button type="button" variant="secondary" @click="exportBackupModalOpen = false">
             {{ t('systemSettings.importCancelBtn') }}
           </Button>
@@ -753,54 +755,56 @@ async function confirmImportAgentState(): Promise<void> {
 
     <!-- 导入恢复备份弹窗 -->
     <Dialog v-model:open="importBackupModalOpen">
-      <DialogContent class="max-w-md" data-testid="backup-import-dialog">
+      <DialogContent :aria-describedby="undefined" data-testid="backup-import-dialog" size="md">
         <DialogHeader>
-          <DialogTitle class="flex items-center gap-2 text-base">
+          <div class="flex items-center gap-2">
             <FileUp class="h-4 w-4 text-fg shrink-0" />
-            <span>{{ t('systemSettings.importDialogTitle') }}</span>
-          </DialogTitle>
+            <DialogTitle>{{ t('systemSettings.importDialogTitle') }}</DialogTitle>
+          </div>
         </DialogHeader>
-        <div class="space-y-3 text-xs">
-          <div
-            class="rounded-md border border-line bg-inset/40 px-3 py-2 font-mono text-[11px] text-fg-muted break-all"
-          >
-            {{ t('systemSettings.importFilenameLabel', { name: importBackupFileName }) }}
-          </div>
-
-          <div v-if="importBackupEncrypted" class="space-y-2.5 rounded-md border border-sky-500/35 bg-sky-500/10 p-3">
-            <div class="flex items-start gap-2 text-sky-700 dark:text-sky-300">
-              <Lock class="h-4 w-4 shrink-0 mt-0.5" />
-              <span class="leading-relaxed">{{ t('systemSettings.importDetectedEncrypted') }}</span>
+        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+          <div class="space-y-3 text-xs">
+            <div
+              class="rounded-md border border-line bg-inset/40 px-3 py-2 font-mono text-[11px] text-fg-muted break-all"
+            >
+              {{ t('systemSettings.importFilenameLabel', { name: importBackupFileName }) }}
             </div>
-            <div class="space-y-1">
-              <Label class="text-xs text-fg" for="backup-import-password-input">
-                {{ t('systemSettings.importPasswordLabel') }}
-              </Label>
-              <Input
-                id="backup-import-password-input"
-                v-model="importBackupPassword"
-                :placeholder="t('systemSettings.importPasswordPlaceholder')"
-                autocomplete="current-password"
-                data-testid="backup-import-password"
-                type="password"
-                @keydown.enter="confirmImportBackup"
-              />
+
+            <div v-if="importBackupEncrypted" class="space-y-2.5 rounded-md border border-sky-500/35 bg-sky-500/10 p-3">
+              <div class="flex items-start gap-2 text-sky-700 dark:text-sky-300">
+                <Lock class="h-4 w-4 shrink-0 mt-0.5" />
+                <span class="leading-relaxed">{{ t('systemSettings.importDetectedEncrypted') }}</span>
+              </div>
+              <div class="space-y-1">
+                <Label class="text-xs text-fg" for="backup-import-password-input">
+                  {{ t('systemSettings.importPasswordLabel') }}
+                </Label>
+                <Input
+                  id="backup-import-password-input"
+                  v-model="importBackupPassword"
+                  :placeholder="t('systemSettings.importPasswordPlaceholder')"
+                  autocomplete="current-password"
+                  data-testid="backup-import-password"
+                  type="password"
+                  @keydown.enter="confirmImportBackup"
+                />
+              </div>
             </div>
-          </div>
 
-          <div
-            v-else
-            class="flex items-start gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-amber-700 dark:text-amber-300"
-          >
-            <AlertTriangle class="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
-            <span class="leading-relaxed">{{ t('systemSettings.importDetectedPlaintext') }}</span>
-          </div>
+            <div
+              v-else
+              class="flex items-start gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-amber-700 dark:text-amber-300"
+            >
+              <AlertTriangle class="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
+              <span class="leading-relaxed">{{ t('systemSettings.importDetectedPlaintext') }}</span>
+            </div>
 
-          <div v-if="importBackupError" class="callout-danger text-xs" data-testid="backup-import-error">
-            {{ importBackupError }}
+            <div v-if="importBackupError" class="callout-danger text-xs" data-testid="backup-import-error">
+              {{ importBackupError }}
+            </div>
           </div>
         </div>
-        <DialogFooter class="gap-2">
+        <DialogFooter>
           <Button type="button" variant="secondary" @click="importBackupModalOpen = false">
             {{ t('systemSettings.importCancelBtn') }}
           </Button>

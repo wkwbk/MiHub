@@ -200,8 +200,8 @@ function itemPercentage(count: number): string {
     </template>
 
     <Dialog v-if="showModal" v-model:open="showModal">
-      <DialogContent class="p-0" show-close-button size="lg">
-        <DialogHeader class="px-5 py-4 border-b border-line">
+      <DialogContent show-close-button size="lg">
+        <DialogHeader>
           <div class="flex items-center gap-2 pr-8">
             <DialogTitle class="text-base font-semibold text-fg">{{ title }}</DialogTitle>
             <span
@@ -212,7 +212,9 @@ function itemPercentage(count: number): string {
           </div>
         </DialogHeader>
 
-        <div class="p-5 space-y-4">
+        <div
+          class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4"
+        >
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <Tabs :model-value="activeTab?.key || ''" @update:model-value="selectTab(String($event ?? ''))">
               <TabsList class="flex flex-nowrap justify-start gap-0.5 bg-canvas dark:bg-inset p-0.5">
