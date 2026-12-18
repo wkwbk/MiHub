@@ -107,50 +107,57 @@ async function handleSubmit() {
 
 <template>
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
-    <DialogContent :aria-describedby="undefined" class="sm:max-w-lg text-xs" data-testid="dns-import-modal">
+    <DialogContent :aria-describedby="undefined" data-testid="dns-import-modal" size="lg">
       <DialogHeader>
-        <DialogTitle class="flex items-center gap-2 text-sm">
-          <Upload class="h-4 w-4 text-fg-muted" />
-          {{ t('agents.modals.cloudflare.importDnsModalTitle') }}
-        </DialogTitle>
+        <div class="flex items-center gap-2">
+          <Upload class="h-4 w-4 text-fg" />
+          <DialogTitle>
+            {{ t('agents.modals.cloudflare.importDnsModalTitle') }}
+          </DialogTitle>
+        </div>
       </DialogHeader>
 
-      <div class="space-y-3 py-1">
-        <div v-if="zone" class="font-mono text-fg-muted">
-          {{ t('agents.modals.cloudflare.importDnsZoneTarget', { zone: zone.name }) }}
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 rounded-md border border-line bg-surface text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors cursor-pointer"
-            data-testid="dns-import-file-btn"
-            type="button"
-            @click="openFilePicker"
+      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+        <div class="space-y-3.5 text-xs">
+          <div
+            v-if="zone"
+            class="rounded-md border border-line/70 bg-inset/50 px-3 py-2 text-[11px] font-mono text-fg-muted"
           >
-            <FileUp class="h-3.5 w-3.5 text-fg-muted" />
-            {{ t('agents.modals.cloudflare.importDnsFileBtn') }}
-          </button>
-          <span v-if="filename" class="font-mono text-[11px] text-fg-muted">
-            {{ t('agents.modals.cloudflare.importDnsFileSelected', { name: filename }) }}
-          </span>
+            {{ t('agents.modals.cloudflare.importDnsZoneTarget', { zone: zone.name }) }}
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 rounded-md border border-line bg-surface text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors cursor-pointer"
+              data-testid="dns-import-file-btn"
+              type="button"
+              @click="openFilePicker"
+            >
+              <FileUp class="h-3.5 w-3.5 text-fg-muted" />
+              {{ t('agents.modals.cloudflare.importDnsFileBtn') }}
+            </button>
+            <span v-if="filename" class="font-mono text-[11px] text-fg-muted break-all">
+              {{ t('agents.modals.cloudflare.importDnsFileSelected', { name: filename }) }}
+            </span>
+          </div>
+
+          <label class="block space-y-1.5">
+            <span class="block font-medium text-fg">{{ t('agents.modals.cloudflare.importDnsContentLabel') }}</span>
+            <Textarea
+              v-model="content"
+              :placeholder="t('agents.modals.cloudflare.importDnsContentPlaceholder')"
+              class="h-40 min-h-28 field-sizing-fixed resize-y text-xs font-mono"
+              data-testid="dns-import-textarea"
+            />
+          </label>
+
+          <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+            <Switch v-model="proxied" data-testid="dns-import-proxied-switch" />
+            <span class="text-xs font-medium text-fg-muted">{{
+              t('agents.modals.cloudflare.importDnsProxiedLabel')
+            }}</span>
+          </label>
         </div>
-
-        <label class="block space-y-1">
-          <span class="font-medium text-fg-muted">{{ t('agents.modals.cloudflare.importDnsContentLabel') }}</span>
-          <Textarea
-            v-model="content"
-            :placeholder="t('agents.modals.cloudflare.importDnsContentPlaceholder')"
-            class="h-40 resize-y text-xs font-mono"
-            data-testid="dns-import-textarea"
-          />
-        </label>
-
-        <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-          <Switch v-model="proxied" data-testid="dns-import-proxied-switch" />
-          <span class="text-xs font-medium text-fg-muted">{{
-            t('agents.modals.cloudflare.importDnsProxiedLabel')
-          }}</span>
-        </label>
       </div>
 
       <DialogFooter>
