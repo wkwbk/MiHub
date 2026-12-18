@@ -154,7 +154,7 @@ export interface RotateTokenResponse {
   data?: {
     myToken?: string;
     rotatedAt?: string;
-    notified?: boolean;
+    notifyQueued?: boolean;
     configVersion?: number;
   };
 }

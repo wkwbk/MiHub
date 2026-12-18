@@ -203,33 +203,43 @@ func (s *Service) writeInternalError(w http.ResponseWriter, r *http.Request, op 
 	httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": clientMsg})
 }
 
-// DispatchPanelNotification routes a panel event to enabled outbound channels (Telegram and/or Webhook).
-func (s *Service) DispatchPanelNotification(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool {
-	cfg := ResolveNotificationSettings(settingsMain)
+// panelEventEnabled reports whether eventType is subscribed under panel events.
+func panelEventEnabled(cfg NotificationSettings, eventType string) bool {
 	if !cfg.PanelEvents.Enabled {
 		return false
 	}
 	switch eventType {
 	case "subscription_access":
-		if !cfg.PanelEvents.SubscriptionAccess {
-			return false
-		}
+		return cfg.PanelEvents.SubscriptionAccess
 	case "subscription_sync":
-		if !cfg.PanelEvents.SubscriptionSync {
-			return false
-		}
+		return cfg.PanelEvents.SubscriptionSync
 	case "token_rotate":
-		if !cfg.PanelEvents.TokenRotate {
-			return false
-		}
+		return cfg.PanelEvents.TokenRotate
 	case "guestbook":
-		if !cfg.PanelEvents.Guestbook {
-			return false
-		}
+		return cfg.PanelEvents.Guestbook
 	case "settings_update":
-		if !cfg.PanelEvents.SettingsUpdate {
-			return false
-		}
+		return cfg.PanelEvents.SettingsUpdate
+	}
+	return true
+}
+
+// WillDispatchPanelNotification reports whether DispatchPanelNotification would attempt delivery
+// (event subscribed and at least one channel configured), without sending anything.
+func (s *Service) WillDispatchPanelNotification(settingsMain map[string]any, eventType string) bool {
+	cfg := ResolveNotificationSettings(settingsMain)
+	if !panelEventEnabled(cfg, eventType) {
+		return false
+	}
+	hasTG := cfg.Telegram.Enabled && cfg.Telegram.BotToken != "" && cfg.Telegram.ChatID != ""
+	hasWebhook := cfg.Webhook.Enabled && cfg.Webhook.URL != ""
+	return hasTG || hasWebhook
+}
+
+// DispatchPanelNotification routes a panel event to enabled outbound channels (Telegram and/or Webhook).
+func (s *Service) DispatchPanelNotification(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool {
+	cfg := ResolveNotificationSettings(settingsMain)
+	if !panelEventEnabled(cfg, eventType) {
+		return false
 	}
 
 	delivered := false

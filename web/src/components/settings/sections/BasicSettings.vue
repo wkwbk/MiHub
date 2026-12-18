@@ -134,7 +134,7 @@ const handleRotateTokenNow = async () => {
         }
       }
       showToast(
-        res.data.notified ? t('settings.rotateTokenNowSuccessNotified') : t('settings.rotateTokenNowSuccess'),
+        res.data.notifyQueued ? t('settings.rotateTokenNowSuccessNotified') : t('settings.rotateTokenNowSuccess'),
         'success',
       );
     } else {
@@ -571,15 +571,9 @@ function handleAccessLogRetentionDaysBlur(): void {
       <!-- 默认订阅 Token 自动轮换 -->
       <div class="mt-4 pt-4 border-t border-line-subtle space-y-3">
         <div class="flex items-center justify-between gap-4">
-          <div class="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
-            <span class="text-sm font-medium text-fg">{{ t('settings.tokenAutoRotateTitle') }}</span>
+          <div class="flex items-center gap-1.5 flex-1 min-w-0">
+            <p class="text-sm font-medium text-fg">{{ t('settings.tokenAutoRotateTitle') }}</p>
             <SettingHelpTip :content="t('settings.tokenAutoRotateDesc')" />
-            <span
-              v-if="formattedLastRotated"
-              class="inline-flex items-center rounded border border-line px-1.5 py-0.5 text-xs font-mono text-fg-subtle"
-            >
-              {{ t('settings.tokenLastRotated', { time: formattedLastRotated }) }}
-            </span>
           </div>
 
           <Switch
@@ -590,49 +584,60 @@ function handleAccessLogRetentionDaysBlur(): void {
           />
         </div>
 
-        <div
-          class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-md border border-line-subtle bg-inset/40 px-3.5 py-2.5"
-        >
-          <div :class="{ 'opacity-60': !tokenAutoRotate.enabled }" class="flex items-center gap-2.5 transition-opacity">
-            <label class="text-xs font-medium text-fg-muted whitespace-nowrap" for="setting-token-rotate-interval">
-              {{ t('settings.tokenAutoRotateIntervalShort') }}
-            </label>
-            <div
-              class="flex items-center h-8 rounded-md border border-line bg-inset px-2.5 hover:border-line-strong focus-within:border-line-strong transition-colors"
-            >
-              <input
-                id="setting-token-rotate-interval"
-                :aria-label="t('settings.tokenAutoRotateIntervalLabel')"
-                :value="tokenAutoRotate.intervalDays"
-                class="w-12 bg-transparent text-center text-xs font-mono tabular-nums text-fg outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                inputmode="numeric"
-                min="1"
-                type="number"
-                @input="
-                  patchTokenAutoRotate({
-                    intervalDays: Number.parseInt(($event.target as HTMLInputElement).value, 10) || 1,
-                  })
-                "
-              />
-              <span class="text-xs text-fg-subtle select-none pl-2 ml-1 border-l border-line whitespace-nowrap">
-                {{ t('settings.daysUnit') }}
-              </span>
+        <Transition name="setting-reveal">
+          <div v-if="tokenAutoRotate.enabled" class="pl-4 border-l-2 border-line space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                <label class="text-xs font-medium text-fg" for="setting-token-rotate-interval">
+                  {{ t('settings.tokenAutoRotateIntervalShort') }}
+                </label>
+              </div>
+              <div
+                class="flex items-center h-8 w-full sm:w-40 rounded-md border border-line bg-inset px-2.5 hover:border-line-strong focus-within:border-line-strong transition-colors shrink-0"
+              >
+                <input
+                  id="setting-token-rotate-interval"
+                  :aria-label="t('settings.tokenAutoRotateIntervalLabel')"
+                  :value="tokenAutoRotate.intervalDays"
+                  class="w-full bg-transparent text-right text-xs font-mono tabular-nums text-fg outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  inputmode="numeric"
+                  min="1"
+                  type="number"
+                  @input="
+                    patchTokenAutoRotate({
+                      intervalDays: Number.parseInt(($event.target as HTMLInputElement).value, 10) || 1,
+                    })
+                  "
+                />
+                <span class="text-xs text-fg-subtle select-none pl-2 ml-2 border-l border-line whitespace-nowrap">
+                  {{ t('settings.daysUnit') }}
+                </span>
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                <p class="text-xs font-medium text-fg">{{ t('settings.tokenLastRotatedLabel') }}</p>
+                <SettingHelpTip :content="t('settings.rotateTokenNowDesc')" />
+                <span class="text-xs font-mono tabular-nums text-fg-subtle truncate">
+                  {{ formattedLastRotated || t('settings.tokenNeverRotated') }}
+                </span>
+              </div>
+              <Button
+                :disabled="isRotatingNow"
+                class="h-8 w-full sm:w-40 shrink-0"
+                data-testid="rotate-mytoken-now-btn"
+                size="sm"
+                type="button"
+                variant="secondary"
+                @click="handleRotateTokenNow"
+              >
+                <RotateCw :class="{ 'animate-spin': isRotatingNow }" class="h-3.5 w-3.5" />
+                <span>{{ isRotatingNow ? t('settings.rotatingTokenNow') : t('settings.rotateTokenNowBtn') }}</span>
+              </Button>
             </div>
           </div>
-
-          <Button
-            :disabled="isRotatingNow"
-            class="h-8 shrink-0"
-            data-testid="rotate-mytoken-now-btn"
-            size="sm"
-            type="button"
-            variant="secondary"
-            @click="handleRotateTokenNow"
-          >
-            <RotateCw :class="{ 'animate-spin': isRotatingNow }" class="h-3.5 w-3.5" />
-            <span>{{ isRotatingNow ? t('settings.rotatingTokenNow') : t('settings.rotateTokenNowBtn') }}</span>
-          </Button>
-        </div>
+        </Transition>
       </div>
     </SettingCard>
 

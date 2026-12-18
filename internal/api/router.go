@@ -260,6 +260,14 @@ func (rt *Router) DispatchPanelNotification(ctx context.Context, settingsMain ma
 	return rt.telegram.DispatchPanelNotification(ctx, settingsMain, eventType, title, htmlBody, plainBody)
 }
 
+// WillDispatchPanelNotification reports whether a panel event would be delivered to any channel.
+func (rt *Router) WillDispatchPanelNotification(settingsMain map[string]any, eventType string) bool {
+	if rt.telegram == nil {
+		return false
+	}
+	return rt.telegram.WillDispatchPanelNotification(settingsMain, eventType)
+}
+
 // NewRouter constructs the root HTTP handler with full security and routing middleware stack.
 func NewRouter(opts RouterOptions) *Router {
 	logMgr := opts.LogManager

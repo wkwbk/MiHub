@@ -240,6 +240,7 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
       ...structuredClone(DEFAULT_SETTINGS),
       configVersion: 3,
       myToken: 'tok-v3',
+      tokenAutoRotate: { enabled: true, intervalDays: 2, lastRotatedAt: null },
       webdavBackup: { ...DEFAULT_SETTINGS.webdavBackup, enabled: true, endpoint: 'https://dav.example.com' },
     };
     getMock.mockImplementation(async (url) => {
@@ -251,7 +252,7 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
       if (url === '/api/settings/rotate-token') {
         return {
           success: true,
-          data: { myToken: 'tok-v4', rotatedAt: '2026-12-15T12:00:00Z', notified: false, configVersion: 4 },
+          data: { myToken: 'tok-v4', rotatedAt: '2026-12-15T12:00:00Z', notifyQueued: false, configVersion: 4 },
         };
       }
       if (url === '/api/backup/webdav/run') {

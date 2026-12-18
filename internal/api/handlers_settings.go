@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -1085,9 +1086,9 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 			}
 		}
 
-		candidate := randomHex(16)
+		candidate := randomUUID()
 		for strings.EqualFold(candidate, oldToken) {
-			candidate = randomHex(16)
+			candidate = randomUUID()
 		}
 		now := nowISO()
 		cur["myToken"] = candidate
@@ -1169,7 +1170,19 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 		"来源: %s\n新 Token: %s\n新订阅地址: %s\nClash: %s\nSing-box: %s\n资源统计: 远程订阅 %d (%d 节点) / 手动节点 %d",
 		source, newToken, subURL, clashURL, singboxURL, remoteSubs, remoteNodes, manualNodes,
 	)
-	notified := rt.DispatchPanelNotification(ctx, settingsMain, "token_rotate", "MiHub 订阅 Token 已轮换", htmlMsg, plainMsg)
+	// Deliver notifications asynchronously so slow/unreachable channels (e.g. Telegram without
+	// network access) never block the rotation response. The token is already persisted.
+	notifyQueued := rt.WillDispatchPanelNotification(settingsMain, "token_rotate")
+	if notifyQueued {
+		notifyCtx := context.WithoutCancel(ctx)
+		go func() {
+			dctx, cancel := context.WithTimeout(notifyCtx, 30*time.Second)
+			defer cancel()
+			if !rt.DispatchPanelNotification(dctx, settingsMain, "token_rotate", "MiHub 订阅 Token 已轮换", htmlMsg, plainMsg) {
+				rt.logInternalErrorCtx(dctx, "settings.rotate_token.notify", errors.New("token rotation notification was not delivered to any channel"))
+			}
+		}()
+	}
 	rt.recordAuditCtx(ctx, source, "", "settings", "token.rotate", "myToken", "success", map[string]any{"source": source})
 
 	return map[string]any{
@@ -1180,7 +1193,7 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 			"subUrl":        subURL,
 			"baseUrl":       base,
 			"rotatedAt":     rotatedAt,
-			"notified":      notified,
+			"notifyQueued":  notifyQueued,
 			"source":        source,
 			"configVersion": configVersion,
 			"stats": map[string]any{
