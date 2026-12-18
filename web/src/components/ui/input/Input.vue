@@ -31,7 +31,7 @@ const modelValue = useVModel(props, 'modelValue', emits, {
     v-model="modelValue"
     :class="
       cn(
-        'flex h-9 w-full min-w-0 rounded-md border border-line bg-inset px-3 py-1.5 text-sm text-fg placeholder:text-fg-subtle file:text-fg selection:bg-primary selection:text-primary-foreground shadow-none transition-colors duration-200 outline-none file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium hover:border-line-strong focus:border-line-strong focus-visible:outline-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive',
+        'flex h-9 w-full min-w-0 rounded-md border border-line bg-inset px-3 py-1.5 text-sm text-fg placeholder:text-fg-subtle file:text-fg shadow-none transition-colors duration-200 outline-none file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium hover:border-line-strong focus:border-line-strong focus-visible:outline-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive',
         props.class,
       )
     "
