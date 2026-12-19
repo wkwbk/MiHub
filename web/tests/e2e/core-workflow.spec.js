@@ -114,8 +114,13 @@ test.describe('MiHub Core E2E Workflows', () => {
   test('3. applies exclude/filter rules on subscription and previews processed nodes', async ({ page }) => {
     await loginAsAdmin(page);
 
-    // Import test subscription
+    // Import test subscription and wait for the post-import node-count refresh to settle,
+    // so it cannot race with the edit below.
+    const nodeCountDone = page.waitForResponse(
+      (res) => res.url().includes('/api/node-count') && res.request().method() === 'POST',
+    );
     await submitBulkImportAndWaitSave(page, E2E_SUB_URL);
+    await nodeCountDone;
 
     // Edit subscription to exclude keyword '官网'
     await page.goto('/panel/sources?tab=airports');
@@ -130,6 +135,9 @@ test.describe('MiHub Core E2E Workflows', () => {
       editModal.getByRole('button', { name: '确认' }).click(),
     ]);
     expect(patchRes.status()).toBe(200);
+    // Pinpoint where the rule could get lost: the request payload vs. the persisted record.
+    expect(String(patchRes.request().postDataJSON()?.exclude ?? '')).toContain('官网');
+    expect(JSON.stringify(await patchRes.json())).toContain('官网');
     await expect(editModal).toBeHidden();
 
     // Open NodePreviewModal via MoreActionsMenu and verify filtered node preview
@@ -168,6 +176,9 @@ test.describe('MiHub Core E2E Workflows', () => {
       editModal.getByRole('button', { name: '确认' }).click(),
     ]);
     expect(patchRes.status()).toBe(200);
+    // Pinpoint where the rule could get lost: the request payload vs. the persisted record.
+    expect(String(patchRes.request().postDataJSON()?.exclude ?? '')).toContain('官网');
+    expect(JSON.stringify(await patchRes.json())).toContain('官网');
     await expect(editModal).toBeHidden();
 
     // Create a new Profile on /panel/subscriptions?tab=profiles
