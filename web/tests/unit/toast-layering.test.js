@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { toast } from 'vue-sonner';
 import Toast from '@/components/ui/Toast.vue';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog/index.js';
+import { resetOverlayStack, useOverlayLayer } from '@/components/ui/overlay-stack.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 
 const readZIndexToken = (css, token) => {
@@ -20,6 +22,8 @@ describe('Toast layering and vue-sonner integration', () => {
 
   afterEach(() => {
     toast.dismiss();
+    resetOverlayStack();
+    document.body.style.pointerEvents = '';
     document.documentElement.classList.remove('desktop-app');
     document.body.innerHTML = '';
   });
@@ -41,6 +45,7 @@ describe('Toast layering and vue-sonner integration', () => {
     expect(css).toMatch(/--toast-offset-bottom:\s*calc\(var\(--mobile-bottom-nav-height\)\s*\+\s*0\.75rem\);/);
     expect(css).toMatch(/\.mihub-toaster-with-bottom-nav\[data-y-position='bottom'\]/);
     expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?z-index:\s*var\(--z-toast\);/);
+    expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?pointer-events:\s*auto;/);
     expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?--normal-bg:\s*var\(--surface-popover\);/);
     expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?--border-radius:\s*var\(--radius\);/);
     expect(css).toMatch(/html\.desktop-app \[data-sonner-toast\][\s\S]*?--app-region:\s*no-drag;/);
@@ -135,6 +140,94 @@ describe('Toast layering and vue-sonner integration', () => {
     toastStore.clearAll();
     expect(toastStore.toasts).toHaveLength(0);
     await flushPromises();
+
+    wrapper.unmount();
+  });
+
+  it('expands toasts on hover and does not dismiss open Dialog when interacting with toasts', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const dialogOpenUpdate = [];
+    const wrapper = mount(
+      {
+        components: { Dialog, DialogContent, DialogTitle, Toast },
+        template: `
+          <div>
+            <Dialog :open="true" @update:open="onUpdateOpen">
+              <DialogContent>
+                <DialogTitle>Modal</DialogTitle>
+              </DialogContent>
+            </Dialog>
+            <Toast />
+          </div>
+        `,
+        methods: {
+          onUpdateOpen(val) {
+            dialogOpenUpdate.push(val);
+          },
+        },
+      },
+      { attachTo: host },
+    );
+
+    await flushPromises();
+    await nextTick();
+
+    const toastStore = useToastStore();
+    toastStore.showToast('First', 'info');
+    toastStore.showToast('Second', 'success');
+    await flushPromises();
+    await nextTick();
+
+    const toaster = document.body.querySelector('[data-sonner-toaster]');
+    const toastItems = document.body.querySelectorAll('[data-sonner-toast]');
+    expect(toaster).not.toBeNull();
+    expect(toastItems).toHaveLength(2);
+    expect(toastItems[0].getAttribute('data-expanded')).toBe('false');
+
+    toaster.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+    await nextTick();
+
+    expect(toastItems[0].getAttribute('data-expanded')).toBe('true');
+
+    const closeBtn = toastItems[0].querySelector('[data-close-button]');
+    expect(closeBtn).not.toBeNull();
+
+    const { guardDismiss } = useOverlayLayer('dialog', () => true);
+    let emitted = false;
+    const toastOutsideEvent = {
+      defaultPrevented: false,
+      preventDefault() {
+        this.defaultPrevented = true;
+      },
+      detail: {
+        originalEvent: { target: closeBtn },
+      },
+    };
+    guardDismiss(toastOutsideEvent, () => {
+      emitted = true;
+    });
+    expect(toastOutsideEvent.defaultPrevented).toBe(true);
+    expect(emitted).toBe(false);
+
+    const backdrop = document.createElement('div');
+    document.body.appendChild(backdrop);
+    const backdropOutsideEvent = {
+      defaultPrevented: false,
+      preventDefault() {
+        this.defaultPrevented = true;
+      },
+      detail: {
+        originalEvent: { target: backdrop },
+      },
+    };
+    guardDismiss(backdropOutsideEvent, () => {
+      emitted = true;
+    });
+    expect(backdropOutsideEvent.defaultPrevented).toBe(false);
+    expect(emitted).toBe(true);
+    expect(dialogOpenUpdate).toEqual([]);
 
     wrapper.unmount();
   });

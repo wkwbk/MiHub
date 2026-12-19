@@ -103,6 +103,22 @@ export function resolveDialogZIndex(baseZIndex: string | number | undefined, dep
   return `calc(${trimmed} + ${offset})`;
 }
 
+function isSonnerToastTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest('[data-sonner-toaster]'));
+}
+
+function isToastInteractionEvent(event: unknown): boolean {
+  if (!event || typeof event !== 'object') return false;
+  const candidate = event as {
+    target?: EventTarget | null;
+    detail?: { originalEvent?: { target?: EventTarget | null } };
+  };
+  return (
+    isSonnerToastTarget(candidate.detail?.originalEvent?.target ?? null) ||
+    isSonnerToastTarget(candidate.target ?? null)
+  );
+}
+
 export function useOverlayLayer(
   kind: OverlayLayerKind,
   isOpen: () => boolean,
@@ -125,7 +141,7 @@ export function useOverlayLayer(
   });
 
   function guardDismiss(event: { preventDefault: () => void }, emitFn: () => void) {
-    if (!canDismissOverlay(layerId)) {
+    if (isToastInteractionEvent(event) || !canDismissOverlay(layerId)) {
       event.preventDefault();
       return;
     }

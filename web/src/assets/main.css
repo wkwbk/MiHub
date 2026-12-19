@@ -860,6 +860,7 @@ html.theme-view-transition-sweep::view-transition-new(root) {
 [data-sonner-toaster].mihub-toaster,
 [data-sonner-toaster].mihub-toaster[data-sonner-theme] {
   z-index: var(--z-toast);
+  pointer-events: auto;
   --normal-bg: var(--surface-popover);
   --normal-border: var(--border-popover);
   --normal-text: var(--fg);
