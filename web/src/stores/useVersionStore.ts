@@ -30,11 +30,10 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.15)
-  const localChangelog = `✨ **MiHub v1.6.15：标准 YAML 引擎、Clash Proxy-Providers 直通与订阅架构精简**
-- **标准 \`yaml.v3\` 编码与 Clash Proxy-Providers 直通**：YAML 序列化全面切换为 \`gopkg.in/yaml.v3\` 标准编码器，原样透传完整 Clash 订阅中的 \`proxy-providers\` 与底层字段（支持 \`masque\` / \`openvpn\` / \`amnezia-wg-option\` 等 RawConfig 协议零损透传）。
-- **移除外部 Subconverter 与 ACL4SSR \`.ini\` 引擎**：分流转换收敛为「智能分流」与「Clash YAML 规则模板」双模式，去除第三方后端、内置 \`.ini\` 解析器及手写 JSON 编码器等冗余兼容层。
-- **移除 Egern 与 Shadowrocket \`.conf\` 独立导出器**：精简并清理相关后端导出器及前端配置入口，完整保留 Shadowrocket 的 Base64 节点列表订阅、手动节点置顶排序与客户端准入控制。`;
+  // 当前版本本地更新日志 (v1.6.16)
+  const localChangelog = `✨ **MiHub v1.6.16：订阅引擎深度精简与 LRU 缓存单测确定性修复**
+- **订阅核心精简与架构收敛**：结合 \`v1.6.15\` 的标准 \`yaml.v3\` 编码器与 Clash \`proxy-providers\` 直通能力，进一步移除 Shadowrocket \`manual-region\` 专有排序器与二维码模式切换、\`UnifiedTemplateModel\` 历史包装壳及小众 \`mieru\` 协议解析器（Clash \`type: mieru\` 仍可通过 \`RawConfig\` 透传；Surge / Loon / QuanX、Shadowrocket Base64、Sink 短链、留言板与自定义页模板完整保留）。
+- **修复发布流水线测试稳定性**：修复 \`internal/cache\` 中 \`TestStoreLRUEviction\` 因 Go \`map\` 随机遍历导致 LRU 顺序被随机改写的偶发失败，确保 CI 发布流水线 100% 稳定通过。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
