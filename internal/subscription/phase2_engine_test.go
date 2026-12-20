@@ -5,10 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -30,61 +28,23 @@ func openSubTestDB(t *testing.T) *repo.CacheRepo {
 	return repo.NewCacheRepo(database)
 }
 
-func TestExternalSubconverterPlanAndURL(t *testing.T) {
+func TestTransformPlanAndExtractList(t *testing.T) {
 	settingsMain := map[string]any{
 		"transformMode": "smart",
 		"enableUdp":     true,
-		"externalBackend": map[string]any{
-			"url":         "https://sub.example.com",
-			"templateUrl": "https://github.com/owner/repo/blob/main/rules.ini",
-			"tfo":         true,
-		},
+		"smartPreset":   "balanced",
 	}
 	profile := map[string]any{
-		"transformMode":  "external",
+		"transformMode":  "template",
+		"templateConfig": "custom:c1",
 		"skipCertVerify": true,
 	}
-	plan := ResolveEffectiveTransformPlan(profile, settingsMain, map[string]string{
-		"target": "clash",
-		"list":   "true",
-	}, "clash-verge/v1.7.7")
-
-	if plan.Mode != "external" {
-		t.Fatalf("expected external mode, got %q", plan.Mode)
+	plan := ResolveEffectiveTransformPlan(profile, settingsMain, nil, "clash-verge/v1.7.7")
+	if plan.Mode != "template" || plan.TemplateSource.Kind != "custom" || plan.TemplateSource.Value != "c1" {
+		t.Fatalf("unexpected template transform plan: %+v", plan)
 	}
-	outURL, err := BuildExternalSubconverterURL(
-		plan.Backend, "clash", "https://mihub.example.com/sub/tok?target=clash&list=true&foo=bar",
-		plan.TemplateURL, plan.Flags, plan.Sort, plan.Tfo, plan.List,
-		"clash-verge/v1.7.7", map[string]string{"list": "true"}, "MySub", false,
-	)
-	if err != nil {
-		t.Fatalf("BuildExternalSubconverterURL failed: %v", err)
-	}
-	u, err := url.Parse(outURL)
-	if err != nil {
-		t.Fatalf("parse outURL: %v", err)
-	}
-	if u.Host != "sub.example.com" || u.Path != "/sub" {
-		t.Fatalf("unexpected backend url: %s", outURL)
-	}
-	q := u.Query()
-	if q.Get("target") != "clash" || q.Get("scv") != "true" || q.Get("tfo") != "true" || q.Get("list") != "true" || q.Get("meta") != "true" {
-		t.Fatalf("unexpected external query params: %v", q)
-	}
-	if q.Get("config") != "https://raw.githubusercontent.com/owner/repo/main/rules.ini" {
-		t.Fatalf("expected normalized github raw config url, got %q", q.Get("config"))
-	}
-	inner, err := url.Parse(q.Get("url"))
-	if err != nil {
-		t.Fatalf("parse inner url: %v", err)
-	}
-	iq := inner.Query()
-	if !iq.Has("base64") || iq.Get("callback_token") != "external" || iq.Get("target") != "" || iq.Get("list") != "" || iq.Get("foo") != "bar" {
-		t.Fatalf("unexpected inner callback url: %s", inner.String())
-	}
-
-	if _, err := NormalizeSubconverterBackend("http://127.0.0.1:25500/sub", false); err == nil {
-		t.Fatalf("expected SSRF rejection for loopback backend when allowPrivate=false")
+	if !plan.Flags.SkipCertVerify || !plan.Flags.EnableUdp {
+		t.Fatalf("unexpected transform flags: %+v", plan.Flags)
 	}
 }
 
@@ -201,21 +161,6 @@ rules:
 	if !strings.Contains(res.Content, "dialer-proxy") {
 		t.Fatalf("expected x-mihub-chain-proxy dialer-proxy materialized:\n%s", res.Content)
 	}
-
-	// Shadowrocket export from same Clash YAML template
-	srRes := RenderOutput(RenderOutputOptions{
-		TargetFormat:     "shadowrocket",
-		CombinedNodeList: nodeList,
-		SubName:          "SRFromYaml",
-		TemplateSource:   TemplateSourceDescriptor{Kind: "custom", Value: "c1"},
-		TemplateText:     tpl,
-	})
-	if srRes.Headers["X-MiHub-Shadowrocket-Rules"] == "" {
-		t.Fatalf("expected X-MiHub-Shadowrocket-Rules header on shadowrocket clash-yaml export")
-	}
-	if !strings.Contains(srRes.Content, "[General]") || !strings.Contains(srRes.Content, "[Rule]") {
-		t.Fatalf("expected valid shadowrocket INI config from clash YAML, got:\n%s", srRes.Content)
-	}
 }
 
 func TestMultiSocksLiteAndShadowrocketBundleAndExtractList(t *testing.T) {
@@ -258,42 +203,6 @@ func TestMultiSocksLiteAndShadowrocketBundleAndExtractList(t *testing.T) {
 	var arr []map[string]any
 	if err := json.Unmarshal([]byte(sbList), &arr); err != nil || len(arr) < 2 {
 		t.Fatalf("expected singbox proxy array extraction, err=%v out=%s", err, sbList)
-	}
-
-	// Shadowrocket bundle loading & injection
-	ResetShadowrocketRuleBundleState()
-	t.Cleanup(ResetShadowrocketRuleBundleState)
-	var bLines strings.Builder
-	bLines.WriteString(shadowrocketBundleHeader + "\n")
-	for i := 1; i <= 55; i++ {
-		fmt.Fprintf(&bLines, "DOMAIN-SUFFIX,demo%d.example.com,PROXY,force-remote-dns\n", i)
-	}
-	bundleSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(bLines.String()))
-	}))
-	defer bundleSrv.Close()
-
-	cacheRepo := openSubTestDB(t)
-	entries := LoadShadowrocketRuleBundle(context.Background(), cacheRepo, false, netutil.OutboundPolicy{AllowPrivate: true}, bundleSrv.URL)
-	if len(entries) < 50 {
-		t.Fatalf("expected parsed shadowrocket rule bundle >= 50 entries, got %d", len(entries))
-	}
-	iniTpl := "[mihub]\nshadowrocket-rule-bundle = true\n[custom]\ncustom_proxy_group=PROXY`select`.*\nruleset=DIRECT,[]FINAL\n"
-	if !UsesShadowrocketRuleBundle(iniTpl) {
-		t.Fatalf("expected UsesShadowrocketRuleBundle to detect [mihub] directive")
-	}
-	srOut := RenderOutput(RenderOutputOptions{
-		TargetFormat:     "shadowrocket",
-		CombinedNodeList: nodeList,
-		SubName:          "SRBundle",
-		BuiltinOptions: BuiltinGeneratorOptions{
-			RuleBundle: entries,
-		},
-		TemplateSource: TemplateSourceDescriptor{Kind: "custom", Value: "sr1"},
-		TemplateText:   iniTpl,
-	})
-	if !strings.Contains(srOut.Content, "DOMAIN-SUFFIX,demo10.example.com,MiHub 默认代理,force-remote-dns") {
-		t.Fatalf("expected injected rule bundle entry in Shadowrocket output:\n%s", srOut.Content)
 	}
 
 	// Manual-region ordering places manual node first

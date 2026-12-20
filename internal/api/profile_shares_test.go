@@ -743,20 +743,20 @@ func TestProfileShareCooldownCacheIsolationGraceAndParams(t *testing.T) {
 		t.Fatalf("expected stale grace cache invalidated after patch, got status=%d cd=%q", g2.StatusCode, g2.Header.Get("Content-Disposition"))
 	}
 
-	// 6. lockedTarget=shadowrocket wires targetFormat into buildGeneratorOptions even for generic UA
-	code, shSrRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
-		"token":        "shsr1",
-		"lockedTarget": "shadowrocket",
+	// 6. lockedTarget=surge wires targetFormat into buildGeneratorOptions even for generic UA
+	code, shSurgeRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":        "shsurge1",
+		"lockedTarget": "surge",
 	})
 	if code != http.StatusCreated {
-		t.Fatalf("create shsr1 failed: %d %+v", code, shSrRes)
+		t.Fatalf("create shsurge1 failed: %d %+v", code, shSurgeRes)
 	}
-	srResp, srBody := doShareHTTP(t, http.MethodGet, base+"/sub/shsr1", "10.0.0.9", "curl/8.0", "", nil)
-	if srResp.StatusCode != http.StatusOK || srResp.Header.Get("X-MiHub-Mode") != "builtin-shadowrocket" {
-		t.Fatalf("expected lockedTarget=shadowrocket mode, got status=%d mode=%q", srResp.StatusCode, srResp.Header.Get("X-MiHub-Mode"))
+	surgeResp, surgeBody := doShareHTTP(t, http.MethodGet, base+"/sub/shsurge1", "10.0.0.9", "curl/8.0", "", nil)
+	if surgeResp.StatusCode != http.StatusOK || !strings.HasPrefix(surgeResp.Header.Get("X-MiHub-Mode"), "builtin-surge") {
+		t.Fatalf("expected lockedTarget=surge mode, got status=%d mode=%q", surgeResp.StatusCode, surgeResp.Header.Get("X-MiHub-Mode"))
 	}
-	if !strings.Contains(srBody, "[General]") || !strings.Contains(srBody, "[Proxy]") {
-		t.Fatalf("expected shadowrocket sections in lockedTarget output, got:\n%s", srBody)
+	if !strings.Contains(surgeBody, "[General]") || !strings.Contains(surgeBody, "[Proxy]") {
+		t.Fatalf("expected surge sections in lockedTarget output, got:\n%s", surgeBody)
 	}
 
 	// 7. ?startPort=42001 sets Multi-Socks start port identically to ?start_port=

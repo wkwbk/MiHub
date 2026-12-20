@@ -694,39 +694,6 @@ func shadowrocketRankAndRegion(ir *core.NodeIR, ranks map[string]int, preferredL
 	return 100, region
 }
 
-// SortShadowrocketProxies sorts NodeIRs: preferred manual keys first, regions by srRegions order, info nodes last.
-func SortShadowrocketProxies(proxies []*core.NodeIR, preferredKeys []string) []*core.NodeIR {
-	ranks := make(map[string]int, len(preferredKeys))
-	for i, k := range preferredKeys {
-		ranks[k] = i
-	}
-	type sortItem struct {
-		ir     *core.NodeIR
-		rank   int
-		region string
-	}
-	items := make([]sortItem, len(proxies))
-	for i, ir := range proxies {
-		r, reg := shadowrocketRankAndRegion(ir, ranks, len(preferredKeys))
-		items[i] = sortItem{ir: ir, rank: r, region: reg}
-	}
-	zhCollator := collate.New(language.MustParse("zh-CN"))
-	slices.SortStableFunc(items, func(a, b sortItem) int {
-		if c := cmp.Compare(a.rank, b.rank); c != 0 {
-			return c
-		}
-		if a.rank == 100 {
-			return zhCollator.CompareString(a.region, b.region)
-		}
-		return 0
-	})
-	out := make([]*core.NodeIR, len(items))
-	for i, it := range items {
-		out[i] = it.ir
-	}
-	return out
-}
-
 // SortShadowrocketNodeList sorts raw node URL lines for Shadowrocket base64 subscription output.
 func SortShadowrocketNodeList(nodeList string, preferredKeys []string, compactNames bool) string {
 	rawLines := strings.Split(strings.ReplaceAll(nodeList, "\r\n", "\n"), "\n")
@@ -796,23 +763,4 @@ func SortShadowrocketNodeList(nodeList string, preferredKeys []string, compactNa
 		}
 	}
 	return strings.Join(lines, "\n") + "\n"
-}
-
-// FormatShadowrocketRuleBundle formats bundled Shadowrocket rules skipping existing keys and rewriting `,PROXY,`.
-func FormatShadowrocketRuleBundle(bundle []ShadowrocketRuleBundleEntry, managedProxy string, existingKeys map[string]bool) string {
-	if len(bundle) == 0 {
-		return ""
-	}
-	var out []string
-	for _, entry := range bundle {
-		if entry.Key != "" && existingKeys[entry.Key] {
-			continue
-		}
-		txt := entry.Text
-		if entry.Proxy {
-			txt = strings.Replace(txt, ",PROXY,", ","+managedProxy+",", 1)
-		}
-		out = append(out, txt)
-	}
-	return strings.Join(out, "\n")
 }

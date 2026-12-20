@@ -3,7 +3,6 @@ import { isRecord } from '@/core/utils/guards.js';
 import type {
   AdvancedBaseConfig,
   CustomVisualRulesConfig,
-  ExternalBackendConfig,
   NotificationsConfig,
   SettingsConfig,
   SmartPreset,
@@ -47,7 +46,6 @@ type DefaultSettingsShape = Omit<
   | 'smartPreset'
   | 'customVisualRules'
   | 'advancedBaseConfig'
-  | 'externalBackend'
   | 'tokenAutoRotate'
   | 'disguise'
   | 'defaultPrefixSettings'
@@ -80,7 +78,6 @@ export type AppSettingsConfig = Omit<
   | 'smartPreset'
   | 'customVisualRules'
   | 'advancedBaseConfig'
-  | 'externalBackend'
 > &
   DefaultSettingsShape & {
     mergeExpireStrategy?: 'max' | 'min';
@@ -92,7 +89,6 @@ export type AppSettingsConfig = Omit<
     smartPreset?: SmartPreset;
     customVisualRules?: CustomVisualRulesConfig;
     advancedBaseConfig?: AdvancedBaseConfig;
-    externalBackend?: ExternalBackendConfig;
     panelBasePath?: string;
     notifications?: NotificationsConfig;
     telegramPushConfig?: TelegramPushConfig;

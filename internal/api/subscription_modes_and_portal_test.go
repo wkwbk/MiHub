@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -222,34 +221,6 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 		if tResp.Header.Get("X-MiHub-Template-Cache") != wantCache {
 			t.Fatalf("call %d expected X-MiHub-Template-Cache=%s, got %q", i, wantCache, tResp.Header.Get("X-MiHub-Template-Cache"))
 		}
-	}
-
-	// External redirect + callback_token=external bypass
-	code, extProfRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
-		"name":          "ExtProf",
-		"linkId":        "extprof",
-		"manualNodes":   []string{manualID},
-		"transformMode": "external",
-		"externalBackend": map[string]any{
-			"url": "https://subconverter.example.com",
-		},
-	})
-	if code != http.StatusCreated {
-		t.Fatalf("create ext profile failed: %d %+v", code, extProfRes)
-	}
-	extReq, _ := http.NewRequest(http.MethodGet, base+"/sub2/extprof?target=clash", nil)
-	extReq.Header.Set("User-Agent", "clash-verge/v1.7.7")
-	extResp, err := clientNoRedir.Do(extReq)
-	if err != nil {
-		t.Fatalf("external redirect req failed: %v", err)
-	}
-	_ = extResp.Body.Close()
-	if extResp.StatusCode != http.StatusFound || extResp.Header.Get("X-MiHub-Mode") != "external-redirect" {
-		t.Fatalf("expected 302 external-redirect, got status=%d mode=%q", extResp.StatusCode, extResp.Header.Get("X-MiHub-Mode"))
-	}
-	loc, err := url.Parse(extResp.Header.Get("Location"))
-	if err != nil || loc.Host != "subconverter.example.com" || !strings.Contains(loc.Query().Get("url"), "callback_token=external") {
-		t.Fatalf("unexpected external redirect Location: %q", extResp.Header.Get("Location"))
 	}
 }
 

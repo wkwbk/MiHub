@@ -203,22 +203,6 @@ func EvaluateTargetCompatibilityIR(nodeIRs []*core.NodeIR, proxyProviders []Clas
 				supported = false
 				dropReason = fmt.Sprintf("Quantumult X 导出器不支持 %s 协议或传输方式", proto)
 			}
-		case "egern":
-			if ir.RawFormat != "" && strings.TrimSpace(ir.SourceURL) == "" {
-				supported = false
-				dropReason = fmt.Sprintf("Egern 不支持原生 %s 协议配置", proto)
-			} else if BuildEgernProxyFromIR(ir) == nil {
-				supported = false
-				dropReason = fmt.Sprintf("Egern 导出器不支持 %s 协议或传输方式", proto)
-			}
-		case "shadowrocket":
-			if ir.RawFormat != "" && strings.TrimSpace(ir.SourceURL) == "" {
-				supported = false
-				dropReason = fmt.Sprintf("Shadowrocket 不支持原生 %s 协议配置", proto)
-			} else if BuildShadowrocketProxyFromIR(ir, nodeName) == nil {
-				supported = false
-				dropReason = fmt.Sprintf("Shadowrocket 导出器不支持 %s 协议或传输方式", proto)
-			}
 		default:
 			// base64 / nodes accept only nodes representable as a standard URI.
 			if strings.TrimSpace(ir.SourceURL) == "" {

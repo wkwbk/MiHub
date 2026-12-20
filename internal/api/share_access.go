@@ -22,7 +22,6 @@ import (
 type shareGraceCachedResp struct {
 	Token       string            `json:"token"`
 	UsedCount   int64             `json:"usedCount"`
-	External    bool              `json:"external,omitempty"`
 	Content     string            `json:"content,omitempty"`
 	GzipContent []byte            `json:"-"`
 	ContentType string            `json:"contentType,omitempty"`
@@ -61,10 +60,6 @@ func matchesAllowedShareClient(ua string, allowed []string) bool {
 			}
 		case "quanx":
 			if strings.Contains(lower, "quantumult") {
-				return true
-			}
-		case "egern":
-			if strings.Contains(lower, "egern") {
 				return true
 			}
 		case "v2ray":
@@ -138,29 +133,6 @@ func (rt *Router) clearSharePasscodeFail(ctx context.Context, shareID, clientIP 
 	_ = rt.cache.Delete(ctx, sharePasscodeFailCacheKey(shareID, clientIP))
 }
 
-func shareExtCallbackCacheKey(shareID, nonce string) string {
-	return "share_ext_cb:" + shareID + ":" + nonce
-}
-
-func (rt *Router) issueShareExtCallbackNonce(ctx context.Context, shareID string) string {
-	if rt.cache == nil {
-		return ""
-	}
-	nonce := "shcb_" + randomHex(12)
-	expMs := time.Now().Add(60 * time.Second).UnixMilli()
-	_ = rt.cache.PutJSON(ctx, shareExtCallbackCacheKey(shareID, nonce), map[string]any{"ts": time.Now().UnixMilli()}, &expMs)
-	return nonce
-}
-
-func (rt *Router) consumeShareExtCallbackNonce(ctx context.Context, shareID, nonce string) bool {
-	if rt.cache == nil || strings.TrimSpace(nonce) == "" {
-		return false
-	}
-	key := shareExtCallbackCacheKey(shareID, strings.TrimSpace(nonce))
-	consumed, err := rt.cache.ConsumeKey(ctx, key)
-	return err == nil && consumed
-}
-
 func checkSharePasscodeMatch(candidate, expected string) bool {
 	if expected == "" {
 		return true
@@ -169,17 +141,6 @@ func checkSharePasscodeMatch(candidate, expected string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(candidate), []byte(expected)) == 1
-}
-
-func appendQueryParamToURL(rawURL, key, value string) string {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return rawURL
-	}
-	q := u.Query()
-	q.Set(key, value)
-	u.RawQuery = q.Encode()
-	return u.String()
 }
 
 func normalizeShareLockedTarget(lockedTarget, ua string, searchParams map[string]string) string {

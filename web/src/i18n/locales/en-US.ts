@@ -193,15 +193,8 @@ export default {
     notSet: 'Not set',
     coreConfig: 'Core config',
     coreConfigDesc: 'Controls conversion and routing',
-    externalEngineHint:
-      'External backend does not support MiHub built-in sources/templates or local custom: templates. Choose a remote preset or custom URL.',
     currentGlobal: 'Global: {value}',
-    backendOverride: 'Backend URL override',
-    backendPlaceholder: 'Leave empty for global; e.g. api.v1.mk',
-    backendHint: 'Enter domain only. MiHub adds https:// and /sub at runtime.',
     templateLabel: 'Config template URL',
-    presetPlaceholder: 'Select preset...',
-    remoteTemplatePlaceholder: 'Enter remote .ini config URL',
     tuningTitle: 'Parameters & post-processing',
     tuningDesc: 'Fine-tune conversion parameters and output',
     expiresLabel: 'Expiry date (falls back after expiry)',
@@ -301,7 +294,6 @@ export default {
     multiSocksLiteHint: 'Keep only minimal outbound listeners and selector without speedtest or full rule providers',
     followGlobalSchemeShort: 'Follow global',
     smartSummaryTemplate: 'Global: Rule template ({value})',
-    smartSummaryExternal: 'Global: External backend ({value})',
     smartSummarySmart: 'Global: Smart routing ({value})',
     multiSocksUsernameLabel: 'Optional auth username',
     multiSocksUsernamePlaceholder: 'Leave empty for no auth',
@@ -1832,15 +1824,10 @@ export default {
     copiedShort: 'Copied',
     transformUdp: 'UDP forwarding',
     transformSkipCert: 'Skip certificate verification',
-    transformSort: 'Node sorting',
-    transformList: 'Output as list',
-    transformBackendTestFailed: 'Test failed. Check the backend address or try again later.',
-    transformCustomBackend: 'Custom transform backend',
     transformRulesTitle: 'Routing & Conversion Mode',
     transformRulesDesc: 'Choose how subscriptions are converted and routed.',
     transformModeSmart: 'Smart Routing',
     transformModeTemplate: 'Rule Template',
-    transformModeExternal: 'External Backend',
     transformSmartHint:
       'Built-in engine generates client configs directly with optional category and rule customization.',
     transformSmartPresetLabel: 'Routing preset',
@@ -1856,8 +1843,6 @@ export default {
     transformAdvancedDesc: 'DNS policy & override, Clash API, base config skeleton, and Mihomo multi-port SOCKS5.',
     transformAdvancedExpand: 'Expand advanced',
     transformAdvancedCollapse: 'Collapse',
-    transformExternalExtraFlags: 'Subconverter-specific flags',
-    transformFillMihubConfigUrl: 'Use MiHub dynamic rules URL',
     defaultMultiSocksLiteLabel: 'Lite mode',
     defaultMultiSocksLiteDesc: 'Omit latency-test groups and rule providers for lightweight multi-port SOCKS5 output',
     dnsModeLabel: 'DNS policy',
@@ -1867,8 +1852,6 @@ export default {
     visualRulesGridHint: 'Check the routing groups you need; toggling switches the preset above to Custom.',
     transformTemplateUnifiedHint:
       'Pick a curated preset or local custom template, or switch to paste any remote .ini / .yaml URL.',
-    transformTemplateExternalHint:
-      'Pick an online preset template, or switch to paste any remote .ini URL for the external backend.',
     visualPresetMinimal: 'Minimal',
     visualPresetBalanced: 'Balanced',
     visualPresetFull: 'Full',
@@ -1915,17 +1898,7 @@ export default {
     visualBaseConfigMustBeObject: 'Base config must be a valid object.',
     transformTemplateConfig: 'Template config',
     transformPresetPlaceholder: 'Select preset rule config...',
-    transformRemotePlaceholder: 'Enter remote .ini config URL',
-    transformBackend: 'Conversion backend',
-    transformBackendHint:
-      'Enter only the domain, such as subapi.cmliussss.net or api.v1.mk. MiHub completes it as https://domain/sub.',
-    transformTesting: 'Testing...',
-    transformTestBackend: 'Test backend availability',
-    transformTestBackendHint:
-      'Runs a Clash conversion test with a built-in sample node. Your real subscription links are not sent.',
-    transformProbeEndpoint: 'Probe endpoint: {endpoint}',
-    subconverterBackendCmliussss: 'CMliussss default backend',
-    subconverterBackendFeiyang: 'Feiyang backend',
+    transformRemotePlaceholder: 'Enter remote .yaml config URL',
     ruleTemplatesTitle: 'Custom rule templates',
     ruleTemplatesDesc:
       'Manage reusable local .ini rule templates. Saved templates can be selected under Rule Template mode or in a profile config.',
@@ -2422,9 +2395,6 @@ export default {
   },
   copyLink: {
     autoDetect: 'Default (auto-detect)',
-    shadowrocketConfig: 'Shadowrocket Native Config (.conf)',
-    shadowrocketConfigHint: 'Complete native configuration with routing rules and standalone nodes pinned first',
-    downloadShadowrocketConfig: 'Download .conf file directly',
     shadowrocketNodes: 'Shadowrocket Node Feed (standalone first)',
     plainNodes: 'Plain Node Links (URL list)',
     plainNodesHint: 'One raw node URL per line (plain text, not Base64 encoded)',
@@ -2477,7 +2447,6 @@ export default {
     importMode: 'Import mode',
     universal: 'Universal subscription link',
     universalHint: 'Encodes the universal link so the target client detects the format automatically.',
-    shadowrocketConfigHint: 'Scan to open shadowrocket://config/add and install the full native .conf profile.',
     shadowrocketNodesHint:
       'Scan to subscribe to the node list ordered with standalone nodes first and grouped by region.',
     privateLinkHint: 'This QR code contains private subscription credentials; do not share it publicly.',
@@ -2508,7 +2477,6 @@ export default {
     customTemplateGroup: 'Custom rule templates',
     customTemplateDescription: 'Locally saved custom rule template',
     otherGroup: 'Other',
-    helperExcludeBuiltin: 'Third-party subconverter only supports remote template URLs.',
     helperDefault: 'Used for unified template rendering.',
     defaultGlobalOption: 'Default / Global settings',
     pleaseSelect: 'Please select...',
@@ -2539,88 +2507,6 @@ export default {
     varProtocolGroupNames: 'Protocol strategy group name list (same as <%protocolGroupNames%>)',
     varProtocolGroupCounts: 'Protocol strategy group node counts (same as <%protocolGroupCounts%>)',
     varProtocolGroupList: 'Protocol strategy group line-by-line list (same as <%protocolGroupList%>)',
-  },
-  transformAssets: {
-    builtinMinimal: {
-      name: 'MiHub Builtin — Minimal Default Routing',
-      description:
-        'MiHub built-in minimal default template, suited to everyday use, beginners and stability-first scenarios.',
-    },
-    acl4ssrLite: {
-      name: 'MiHub Builtin — ACL4SSR Lite Routing',
-      description:
-        'Built-in lite ACL4SSR routing template for users familiar with ACL4SSR rules who prefer to stay lightweight.',
-    },
-    mediaAi: {
-      name: 'MiHub Builtin — Streaming & AI Routing',
-      description:
-        'Built-in template for streaming and AI service scenarios, keeping the core routing and region candidate chains.',
-    },
-    acl4ssrFull: {
-      name: 'MiHub Builtin — ACL4SSR Full Routing',
-      description:
-        'Built-in full ACL4SSR routing template that can generate Clash and Sing-Box configs through the unified template model.',
-    },
-    cmOnlineDefault: {
-      name: 'CM_Online Default — detects HK/US regions (synced with GitHub)',
-      description: 'Classic ACL4SSR rules, suited to Clash family clients.',
-    },
-    cmOnlineMultiCountry: {
-      name: 'CM_Online_MultiCountry — detects HK/US regions, load balancing (synced with GitHub)',
-      description: 'For Clash users who need automatic multi-region grouping and load balancing.',
-    },
-    cmOnlineMultiCountryCf: {
-      name: 'CM_Online_MultiCountry_CF — detects HK/US regions, CloudFlareCDN load balancing, for Worker nodes (synced with GitHub)',
-      description: 'Clash preset dedicated to Cloudflare Worker node scenarios.',
-    },
-    cmOnlineFull: {
-      name: 'CM_Online_Full — detects multi-region grouping (synced with GitHub)',
-      description: 'More complete rules with finer grouping; a good advanced Clash preset.',
-    },
-    cmOnlineFullCf: {
-      name: 'CM_Online_Full_CF — detects multi-region, CloudFlareCDN grouping, for Worker nodes (synced with GitHub)',
-      description: 'Complete Clash preset for Worker/CDN routes.',
-    },
-    cmOnlineFullMultiMode: {
-      name: 'CM_Online_Full_MultiMode — detects multi-region, load balancing (synced with GitHub)',
-      description: 'For Clash users who need complete rules and multi-mode grouping.',
-    },
-    cmOnlineFullMultiModeCf: {
-      name: 'CM_Online_Full_MultiMode_CF — detects multi-region, CloudFlareCDN load balancing, for Worker nodes (synced with GitHub)',
-      description: 'Complete multi-mode Worker/CDN Clash preset.',
-    },
-    aethersailorStandard: {
-      name: 'Aethersailor Standard (Custom_Clash)',
-      description: 'Balanced everyday Aethersailor OpenClash rule preset recommended for most users.',
-    },
-    aethersailorStandardFallback: {
-      name: 'Aethersailor Standard Fallback (Custom_Clash_Fallback)',
-      description: 'Aethersailor standard rule layout with automatic fallback enabled for core service groups.',
-    },
-    aethersailorLite: {
-      name: 'Aethersailor Lite (Custom_Clash_Lite)',
-      description: 'Lightweight Aethersailor Clash preset with fewer policy groups and simpler structure.',
-    },
-    aethersailorLiteFallback: {
-      name: 'Aethersailor Lite Fallback (Custom_Clash_Lite_Fallback)',
-      description: 'Aethersailor lite rule layout combined with automatic fallback policy groups.',
-    },
-    aethersailorGfw: {
-      name: 'Aethersailor GFW Minimal (Custom_Clash_GFW)',
-      description: 'Minimal preset that mainly proxies blocked domains and sends everything else direct.',
-    },
-    aethersailorGfwFallback: {
-      name: 'Aethersailor GFW Minimal Fallback (Custom_Clash_GFW_Fallback)',
-      description: 'Aethersailor minimal GFW rule layout combined with automatic fallback groups.',
-    },
-    aethersailorFull: {
-      name: 'Aethersailor Full (Custom_Clash_Full)',
-      description: 'Comprehensive Aethersailor rule preset with fine-grained service, region, and purpose groups.',
-    },
-    aethersailorFullFallback: {
-      name: 'Aethersailor Full Fallback (Custom_Clash_Full_Fallback)',
-      description: 'Aethersailor full rule layout combined with automatic fallback policy groups.',
-    },
   },
   fileImport: {
     dropHint: 'Click to choose files, or drag them here',
@@ -2807,12 +2693,6 @@ export default {
     tipBrowserConfirm: 'Some browsers may ask you to confirm opening the app',
     tipDefaultApp: 'If multiple similar apps are installed, the system opens the default associated app',
     defaultName: 'Subscription',
-    shadowrocketConfigTitle: 'Shadowrocket Native Config (.conf)',
-    shadowrocketConfigHint:
-      'Full .conf profile with built-in routing rules, leak-safe DNS, and standalone nodes pinned first',
-    copyFullConfig: 'Copy config link',
-    fullConfigCopied: 'Config link copied',
-    importShadowrocketConfig: 'Import .conf',
   },
   tags: {
     all: 'All',
@@ -2909,9 +2789,6 @@ export default {
     expiredDisabledHint: 'This subscription or share has expired; copying and one-click import are disabled.',
     clientDisallowedBadge: 'Blocked',
     clientRecommendedBadge: 'Recommended',
-    shadowrocketConfigHint: 'Shadowrocket full-config subscription URL (with policy groups & rules):',
-    copyShadowrocketConfigBtn: 'Copy Full Config URL',
-    shadowrocketConfigCopied: 'Copied Shadowrocket full-config URL',
   },
   simulateModal: {
     title: 'Client Fetch Simulation & Compatibility Preflight · {name}',

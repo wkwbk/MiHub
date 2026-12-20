@@ -393,7 +393,6 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/login", rt.handleLogin)
 	mux.HandleFunc("/api/logout", rt.handleLogout) // POST-only enforced in handleLogout
 	mux.HandleFunc("/api/public/config", rt.handlePublicConfig)
-	mux.HandleFunc("/api/subconverter-config", rt.handleSubconverterConfig)
 	mux.HandleFunc("/api/data", rt.handleData)
 	mux.HandleFunc("/api/public/profiles", rt.handlePublicProfiles)
 	mux.HandleFunc("/api/public/preview", rt.handlePublicPreview)
@@ -467,7 +466,6 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/subscription-nodes", RequireAdmin(opts.Auth, rt.handleSubscriptionNodes))
 	mux.HandleFunc("/api/operators/preview", RequireAdmin(opts.Auth, rt.handleOperatorsPreview))
 	mux.HandleFunc("/api/parse-subscription", RequireAdmin(opts.Auth, rt.handleParseSubscription))
-	mux.HandleFunc("/api/subconverter/test", RequireAdmin(opts.Auth, rt.handleSubconverterTest))
 	mux.HandleFunc("/api/shortlink/test", RequireAdmin(opts.Auth, rt.handleShortlinkTest))
 	mux.HandleFunc("/api/shortlink/create", RequireAdmin(opts.Auth, rt.handleShortlinkCreate))
 	mux.HandleFunc("/api/test-notification", RequireAdmin(opts.Auth, rt.telegram.HandleTestNotification))

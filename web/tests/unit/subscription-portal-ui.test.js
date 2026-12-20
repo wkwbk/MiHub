@@ -401,8 +401,8 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
     expect(wrapper.text()).toContain('已隐藏');
   });
 
-  it('client-import catalog provides 18 clients, deep links, platform detection, and share client filtering', () => {
-    expect(CLIENT_IMPORT_CATALOG).toHaveLength(18);
+  it('client-import catalog provides 17 clients, deep links, platform detection, and share client filtering', () => {
+    expect(CLIENT_IMPORT_CATALOG).toHaveLength(17);
     expect(detectDevicePlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)')).toBe('ios');
     expect(detectDevicePlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('windows');
 
@@ -481,7 +481,6 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
     await expired.get('[data-testid="portal-more-clients-toggle"]').trigger('click');
     await flushPromises();
     expect(expired.get('[data-testid="portal-client-flclash"]').attributes('aria-disabled')).toBe('true');
-    expect(expired.get('[data-testid="portal-copy-sr-config-btn"]').attributes('disabled')).toBeDefined();
     expired.unmount();
   });
 });

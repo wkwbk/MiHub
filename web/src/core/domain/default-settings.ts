@@ -2,7 +2,6 @@ import type {
   AdvancedBaseConfig,
   CustomVisualRulesConfig,
   ExternalApiToken,
-  ExternalBackendConfig,
   NodeProbeConfig,
   NotificationsConfig,
   OperatorRule,
@@ -28,8 +27,6 @@ export const DEFAULT_ADVANCED_BASE_CONFIG: Readonly<AdvancedBaseConfig> = Object
     surge: '',
   },
 });
-
-export const DEFAULT_SUBCONVERTER_BACKEND = 'subapi.cmliussss.net';
 
 export const DEFAULT_PROBE_URL = 'https://www.gstatic.com/generate_204';
 export const DEFAULT_PROBE_DOWNLOAD_URL = 'https://speed.cloudflare.com/__down?bytes=25000000';
@@ -115,13 +112,6 @@ export const DEFAULT_SHARED_SETTINGS = {
   enableUdp: true,
   skipCertVerify: false,
   enableFlagEmoji: true,
-  externalBackend: {
-    url: DEFAULT_SUBCONVERTER_BACKEND,
-    templateUrl: '',
-    sort: false,
-    tfo: false,
-    list: false,
-  } as ExternalBackendConfig,
   enableAccessLog: false,
   accessLogRetentionDays: 30,
   recordBlockedSubAccess: true,

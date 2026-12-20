@@ -69,13 +69,6 @@ func DefaultSettings() map[string]any {
 		"enableUdp":       true,
 		"skipCertVerify":  false,
 		"enableFlagEmoji": true,
-		"externalBackend": map[string]any{
-			"url":         "subapi.cmliussss.net",
-			"templateUrl": "",
-			"sort":        false,
-			"tfo":         false,
-			"list":        false,
-		},
 		"enableAccessLog":        false,
 		"accessLogRetentionDays": repo.DefaultAccessLogRetentionDays,
 		"recordBlockedSubAccess": true,
@@ -564,20 +557,6 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		if v != "127.0.0.1" && v != "0.0.0.0" {
 			writeFailMessage(w, http.StatusBadRequest, "默认监听地址仅支持 127.0.0.1 或 0.0.0.0")
 			return
-		}
-	}
-	if v, exists := incoming["externalBackend"]; exists {
-		rawExt, _ := v.(map[string]any)
-		urlStr := strings.TrimSpace(strVal(rawExt, "url"))
-		if urlStr == "" {
-			urlStr = "subapi.cmliussss.net"
-		}
-		incoming["externalBackend"] = map[string]any{
-			"url":         urlStr,
-			"templateUrl": strings.TrimSpace(strVal(rawExt, "templateUrl")),
-			"sort":        toBoolFlag(rawExt["sort"]),
-			"tfo":         toBoolFlag(rawExt["tfo"]),
-			"list":        toBoolFlag(rawExt["list"]),
 		}
 	}
 	if v, exists := incoming["customPage"]; exists {

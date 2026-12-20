@@ -52,7 +52,7 @@ func IsBrowserAgent(userAgent string) bool {
 
 var explicitFormatParamKeys = []string{
 	"target", "flag", "clash", "singbox", "sing-box", "surge", "loon",
-	"base64", "v2ray", "trojan", "quanx", "egern", "shadowrocket", "nodes", "raw", "callback_token",
+	"base64", "v2ray", "trojan", "quanx", "nodes", "raw", "callback_token",
 }
 
 // ShouldRouteToBrowserPortal determines whether a subscription request comes from an interactive web browser
@@ -93,7 +93,7 @@ func DetermineTargetFormat(userAgent string, searchParams map[string]string) str
 		targetFormat = strings.TrimSpace(searchParams["flag"])
 	}
 	if targetFormat == "" {
-		supported := []string{"clash", "singbox", "sing-box", "surge", "loon", "base64", "v2ray", "trojan", "quanx", "egern", "shadowrocket", "nodes"}
+		supported := []string{"clash", "singbox", "sing-box", "surge", "loon", "base64", "v2ray", "trojan", "quanx", "nodes"}
 		for _, f := range supported {
 			if _, ok := searchParams[f]; ok {
 				switch f {
@@ -179,7 +179,6 @@ func DetermineTargetFormat(userAgent string, searchParams map[string]string) str
 		{"clashforwindows", "clash"},
 		{"openclash", "clash"},
 		{"shellcrash", "clash"},
-		{"egern", "egern"},
 		{"yuetu", "clash"},
 		{"月兔", "clash"},
 		{"sing-box", "singbox"},

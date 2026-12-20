@@ -59,7 +59,6 @@ const CLIENT_FAMILY_OPTIONS = [
   { id: 'surge', label: 'Surge' },
   { id: 'loon', label: 'Loon' },
   { id: 'quanx', label: 'Quantumult X' },
-  { id: 'egern', label: 'Egern' },
   { id: 'v2ray', label: 'V2Ray / v2rayN' },
 ] as const;
 
@@ -67,11 +66,9 @@ const LOCKED_TARGET_OPTIONS = [
   { value: LOCKED_TARGET_AUTO, labelKey: 'profileShares.targetAuto' },
   { value: 'clash', label: 'Clash / Mihomo' },
   { value: 'singbox', label: 'Sing-Box' },
-  { value: 'shadowrocket', label: 'Shadowrocket' },
   { value: 'surge', label: 'Surge' },
   { value: 'loon', label: 'Loon' },
   { value: 'quanx', label: 'Quantumult X' },
-  { value: 'egern', label: 'Egern' },
   { value: 'base64', label: 'V2Ray / Base64' },
   { value: 'nodes', label: 'Plain Nodes' },
 ] as const;

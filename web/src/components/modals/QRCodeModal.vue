@@ -40,7 +40,6 @@ let renderSeq = 0;
 
 const importModeOptions = computed(() => [
   { value: 'universal', label: t('qr.universal') },
-  { value: 'shadowrocket-config', label: t('copyLink.shadowrocketConfig') },
   { value: 'shadowrocket-nodes', label: t('copyLink.shadowrocketNodes') },
 ]);
 
@@ -49,11 +48,7 @@ const payload = computed(() =>
 );
 
 const importHint = computed(() =>
-  importMode.value === 'shadowrocket-config'
-    ? t('qr.shadowrocketConfigHint')
-    : importMode.value === 'shadowrocket-nodes'
-      ? t('qr.shadowrocketNodesHint')
-      : t('qr.universalHint'),
+  importMode.value === 'shadowrocket-nodes' ? t('qr.shadowrocketNodesHint') : t('qr.universalHint'),
 );
 
 const generateQRCode = async () => {

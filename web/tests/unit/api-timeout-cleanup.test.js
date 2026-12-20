@@ -37,7 +37,6 @@ describe('API request timeout cleanup', () => {
     ['fetchPublicConfig', 'get', () => import('@/lib/api.js')],
     ['fetchNodeCount', 'post', () => import('@/lib/api.js')],
     ['batchUpdateNodes', 'post', () => import('@/lib/api.js')],
-    ['testSubconverterBackend', 'post', () => import('@/lib/api.js')],
   ])('%s clears its timeout when the request rejects', async (name, method, loadApi) => {
     mocks[method].mockRejectedValue(new Error('network down'));
     const apiModule = await loadApi();
@@ -46,9 +45,6 @@ describe('API request timeout cleanup', () => {
     if (name === 'fetchPublicConfig') await apiModule.fetchPublicConfig();
     if (name === 'fetchNodeCount') await apiModule.fetchNodeCount('https://example.com/sub');
     if (name === 'batchUpdateNodes') await apiModule.batchUpdateNodes(['sub-1']);
-    if (name === 'testSubconverterBackend') {
-      await apiModule.testSubconverterBackend('https://converter.example');
-    }
 
     expect(vi.getTimerCount()).toBe(0);
   });

@@ -2,12 +2,15 @@ package subscription
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/wkwbk/MiHub/internal/core"
 )
+
+var clashMainSelectRe = regexp.MustCompile(`(?i)选择|Proxy|Default|Global|Main|select`)
 
 // TemplateVariableValues holds all 15 documented template placeholder values (and their snake/camel aliases).
 type TemplateVariableValues struct {
@@ -81,7 +84,7 @@ func BuildTemplateVariableValues(
 	matchTarget := "DIRECT"
 	for _, g := range groups {
 		if strings.TrimSpace(g.Name) != "" {
-			if iniMainSelectRe.MatchString(g.Name) {
+			if clashMainSelectRe.MatchString(g.Name) {
 				matchTarget = g.Name
 				break
 			}

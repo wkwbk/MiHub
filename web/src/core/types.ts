@@ -286,7 +286,7 @@ export interface OperatorRule {
   [key: string]: unknown;
 }
 
-export type TransformMode = 'smart' | 'template' | 'external';
+export type TransformMode = 'smart' | 'template';
 export type SmartPreset = 'minimal' | 'balanced' | 'full';
 type CustomVisualRuleAction = 'proxy' | 'direct' | 'reject';
 
@@ -321,26 +321,6 @@ export interface AdvancedBaseConfig {
     surge: string;
     [key: string]: unknown;
   };
-
-  [key: string]: unknown;
-}
-
-export interface ExternalBackendConfig {
-  url: string;
-  templateUrl: string;
-  sort: boolean;
-  tfo: boolean;
-  list: boolean;
-
-  [key: string]: unknown;
-}
-
-export interface ProfileExternalBackend {
-  url?: string;
-  templateUrl?: string;
-  sort?: boolean | null;
-  tfo?: boolean | null;
-  list?: boolean | null;
 
   [key: string]: unknown;
 }
@@ -565,7 +545,6 @@ export interface ProfileConfig {
   smartPreset?: SmartPreset;
   customVisualRules?: CustomVisualRulesConfig;
   templateConfig?: string;
-  externalBackend?: ProfileExternalBackend;
   enableUdp?: boolean;
   skipCertVerify?: boolean;
   enableRelay?: boolean;
@@ -986,7 +965,6 @@ export interface SettingsConfig {
   webdavBackup?: WebdavBackupConfig;
   r2Backup?: R2BackupConfig;
   externalApi?: ExternalApiConfig;
-  externalBackend?: ExternalBackendConfig;
   shortLink?: ShortLinkConfig;
   turnstile?: TurnstileConfig;
   notifications?: NotificationsConfig;

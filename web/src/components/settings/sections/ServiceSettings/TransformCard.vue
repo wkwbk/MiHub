@@ -21,13 +21,12 @@ const emit = defineEmits<{
 
 const activeTransformMode = computed<TransformMode>(() => {
   const rawMode = props.settings?.transformMode;
-  return rawMode === 'template' || rawMode === 'external' ? rawMode : 'smart';
+  return rawMode === 'template' ? rawMode : 'smart';
 });
 
 const modeTabs = computed<Array<{ value: TransformMode; label: string; testId: string }>>(() => [
   { value: 'smart', label: t('settings.transformModeSmart'), testId: 'mode-btn-smart' },
   { value: 'template', label: t('settings.transformModeTemplate'), testId: 'mode-btn-template' },
-  { value: 'external', label: t('settings.transformModeExternal'), testId: 'mode-btn-external' },
 ]);
 
 function setTransformMode(mode: TransformMode): void {

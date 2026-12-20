@@ -14,67 +14,11 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/netutil"
-	"github.com/wkwbk/MiHub/internal/repo"
-	"github.com/wkwbk/MiHub/internal/subscription"
 )
 
 // =========================================================================
 // 12 Auxiliary Tool Endpoints
 // =========================================================================
-
-// 1. GET /api/subconverter-config (public)
-func (rt *Router) handleSubconverterConfig(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
-		return
-	}
-	q := r.URL.Query()
-	hasOverrides := q.Has("selectedRules") || q.Has("customRules") || q.Has("group_by_country") || q.Has("include_auto_select")
-
-	var opts subscription.CustomVisualRulesConfig
-	if !hasOverrides {
-		settingsMain, _, _ := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
-		if b, err := json.Marshal(settingsMain["customVisualRules"]); err == nil {
-			_ = json.Unmarshal(b, &opts)
-		}
-	} else {
-		rawSel := q.Get("selectedRules")
-		if rawSel == "minimal" || rawSel == "balanced" || rawSel == "full" {
-			opts.SelectedRules = subscription.GetSmartPresetRuleIds(rawSel)
-		} else if rawSel != "" {
-			var parsed []string
-			if json.Unmarshal([]byte(rawSel), &parsed) == nil {
-				opts.SelectedRules = parsed
-			} else {
-				for _, s := range strings.Split(rawSel, ",") {
-					if t := strings.TrimSpace(s); t != "" {
-						opts.SelectedRules = append(opts.SelectedRules, t)
-					}
-				}
-			}
-		} else {
-			opts.SelectedRules = subscription.GetSmartPresetRuleIds("balanced")
-		}
-		if rawCust := q.Get("customRules"); rawCust != "" {
-			var rules []subscription.CustomVisualRule
-			if err := json.Unmarshal([]byte(rawCust), &rules); err != nil {
-				http.Error(w, "Invalid customRules JSON parameter", http.StatusBadRequest)
-				return
-			}
-			opts.CustomRules = rules
-		}
-		gb := q.Get("group_by_country") != "false"
-		ia := q.Get("include_auto_select") != "false"
-		opts.GroupByCountry = &gb
-		opts.IncludeAutoSelect = &ia
-	}
-
-	ini := subscription.GenerateSubconverterIniConfig(subscription.NormalizeCustomVisualRules(&opts, "balanced"))
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(ini))
-}
 
 const (
 	maxBatchReleaseRepos    = 40

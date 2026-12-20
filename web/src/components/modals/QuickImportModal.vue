@@ -9,14 +9,8 @@ import {
   getPlatformLabel,
   URL_SCHEME_MAP,
 } from '@/core/domain/client-import.js';
-import {
-  shadowrocketConfigUrl as buildShadowrocketConfigUrl,
-  shadowrocketQrPayload,
-} from '@/core/domain/shadowrocket-links.js';
-import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { X } from '@lucide/vue';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
-import { Input } from '@/components/ui/input/index.js';
 import { useI18n } from '@/i18n/index.js';
 
 interface ImportClientItem {
@@ -52,7 +46,6 @@ const { t } = useI18n();
 
 // 设备检测
 const detectedPlatform = ref<DevicePlatform | null>(null);
-const fullConfigCopied = ref(false);
 
 // 生成订阅链接
 const getSubscriptionUrl = () => {
@@ -60,23 +53,6 @@ const getSubscriptionUrl = () => {
   const token = props.profileToken || 'sub';
   const identifier = getProfileLinkId(props.profile);
   return `${window.location.origin}/${token}/${identifier}`;
-};
-
-const shadowrocketConfigLink = computed(() => {
-  if (!props.profile) return '';
-  return buildShadowrocketConfigUrl(getSubscriptionUrl(), props.profile.name);
-});
-
-const copyShadowrocketConfig = async () => {
-  if (!shadowrocketConfigLink.value) return;
-  fullConfigCopied.value = await copyTextToClipboard(shadowrocketConfigLink.value);
-};
-
-const openShadowrocketConfigImport = () => {
-  const deepLink = shadowrocketQrPayload(getSubscriptionUrl(), 'shadowrocket-config', props.profile?.name);
-  if (deepLink) {
-    window.location.href = deepLink;
-  }
 };
 
 const generateDeepLink = (client: ImportClientItem) => {
@@ -167,41 +143,6 @@ onMounted(() => {
       </DialogHeader>
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-        <div
-          v-if="profile"
-          class="mb-4 rounded-md border border-line bg-inset/60 p-3.5 text-xs space-y-2"
-          data-testid="quick-import-shadowrocket-config"
-        >
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p class="font-semibold text-fg">{{ t('quickImport.shadowrocketConfigTitle') }}</p>
-              <p class="mt-0.5 text-fg-muted">{{ t('quickImport.shadowrocketConfigHint') }}</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button
-                class="whitespace-nowrap px-2.5 py-1.5 rounded-md border border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover transition-colors"
-                type="button"
-                @click="copyShadowrocketConfig"
-              >
-                {{ fullConfigCopied ? t('quickImport.fullConfigCopied') : t('quickImport.copyFullConfig') }}
-              </button>
-              <button
-                class="whitespace-nowrap px-2.5 py-1.5 rounded-md border border-accent bg-accent text-accent-fg font-medium hover:opacity-90 transition-opacity"
-                type="button"
-                @click="openShadowrocketConfigImport"
-              >
-                {{ t('quickImport.importShadowrocketConfig') }}
-              </button>
-            </div>
-          </div>
-          <Input
-            :aria-label="t('quickImport.shadowrocketConfigTitle')"
-            :model-value="shadowrocketConfigLink"
-            class="h-auto px-2.5 py-1.5 font-mono text-xs"
-            readonly
-          />
-        </div>
-
         <div v-if="groupedClients.length === 0" class="py-12 text-center text-sm text-fg-subtle">
           {{ t('quickImport.empty') }}
         </div>

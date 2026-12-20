@@ -11,7 +11,6 @@ import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { createShortLink } from '@/lib/api.js';
 import { isReservedSubPath, normalizeSubPath } from '@/core/domain/reserved-paths.js';
 import { getProfileLinkId } from '@/core/domain/profile-link.js';
-import { shadowrocketConfigUrl } from '@/core/domain/shadowrocket-links.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 
 const props = withDefaults(
@@ -41,7 +40,7 @@ const generatedShortLink = ref('');
 let copyTimeout: ReturnType<typeof setTimeout> | undefined;
 let shortCopyTimeout: ReturnType<typeof setTimeout> | undefined;
 
-const formats = ['universal', 'nodes', 'Base64', 'Clash', 'Sing-Box', 'Surge', 'Loon', 'Shadowrocket'];
+const formats = ['universal', 'nodes', 'Base64', 'Clash', 'Sing-Box', 'Surge', 'Loon'];
 const selectedFormat = ref('universal');
 const selectedId = ref('default');
 
@@ -137,11 +136,6 @@ const subLink = computed(() => {
 
   if (selectedFormat.value === 'universal') {
     return baseUrl;
-  }
-
-  if (selectedFormat.value === 'Shadowrocket') {
-    const profileName = selectedProfile.value?.name || props.config?.fileName || 'MiHub';
-    return shadowrocketConfigUrl(baseUrl, profileName);
   }
 
   const targetMapping: Record<string, string> = { 'Sing-Box': 'singbox', QuanX: 'quanx' };

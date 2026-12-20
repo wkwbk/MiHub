@@ -41,7 +41,6 @@ export interface EditableProfile {
   smartPreset?: StoreProfileConfig['smartPreset'] | null;
   customVisualRules?: StoreProfileConfig['customVisualRules'] | null;
   templateConfig?: string | null;
-  externalBackend?: StoreProfileConfig['externalBackend'] | null;
   enableUdp?: boolean | null;
   skipCertVerify?: boolean | null;
   enableRelay?: boolean | null;

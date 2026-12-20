@@ -41,22 +41,6 @@ function mountWithStore(component, options = {}) {
 }
 
 describe('Custom rule template UX regressions', () => {
-  it('hides local custom templates when third-party backend only accepts remote config URLs', () => {
-    const wrapper = mountWithStore(TransformSelector, {
-      props: {
-        modelValue: '',
-        type: 'config',
-        excludeBuiltinAssets: true,
-      },
-      ruleTemplates: [{ id: 'local-a', name: '本地模板 A', enabled: true, content: '[custom]\n' }],
-    });
-
-    const optionValues = wrapper.findAll('option').map((option) => option.attributes('value'));
-    expect(optionValues).not.toContain('custom:local-a');
-    expect(wrapper.text()).toContain('第三方订阅转换仅支持远程模板 URL');
-    expect(wrapper.find('[data-testid="open-template-variables"]').exists()).toBe(false);
-  });
-
   it('keeps template variable helper collapsed by default and expands on demand', async () => {
     const wrapper = mountWithStore(TransformSelector, {
       props: {

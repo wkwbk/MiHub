@@ -521,9 +521,6 @@ func extractClashProtocolParams(proxy map[string]any, protocol, rawType string) 
 				peer0 = p0
 			}
 		}
-		if awg, ok := proxy["amnezia-wg-option"].(map[string]any); ok && len(awg) > 0 {
-			pp["amneziaWgOption"] = CloneRawMap(awg)
-		}
 		if aips := firstNonNil(proxy["allowed-ips"], proxy["allowedIPs"], peer0["allowed-ips"], peer0["allowedIPs"]); aips != nil {
 			pp["allowedIps"] = aips
 		}
@@ -541,37 +538,6 @@ func extractClashProtocolParams(proxy map[string]any, protocol, rawType string) 
 		}
 		if proxy["remote-dns-resolve"] != nil {
 			pp["remoteDnsResolve"] = proxy["remote-dns-resolve"]
-		}
-	case "masque":
-		for _, pair := range [][2]string{
-			{"uri", "uri"},
-			{"network", "network"},
-			{"ip", "ip"},
-			{"congestion-controller", "congestionController"},
-			{"ip-stack", "ipStack"},
-			{"handshake-timeout", "handshakeTimeout"},
-			{"mtu", "mtu"},
-			{"dns", "dns"},
-			{"remote-dns-resolve", "remoteDnsResolve"},
-		} {
-			if proxy[pair[0]] != nil {
-				pp[pair[1]] = cloneRawValue(proxy[pair[0]])
-			}
-		}
-	case "openvpn":
-		for _, pair := range [][2]string{
-			{"proto", "proto"},
-			{"dev", "dev"},
-			{"cipher", "cipher"},
-			{"data-ciphers", "dataCiphers"},
-			{"auth", "auth"},
-			{"ping", "ping"},
-			{"ping-restart", "pingRestart"},
-			{"handshake-timeout", "handshakeTimeout"},
-		} {
-			if proxy[pair[0]] != nil {
-				pp[pair[1]] = cloneRawValue(proxy[pair[0]])
-			}
 		}
 	case "mierus":
 		for _, pair := range [][2]string{
@@ -814,13 +780,10 @@ func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 	// Cross-format guard for Sing-Box-origin raw configs.
 	if ir.RawFormat == "singbox-endpoint" || ir.RawFormat == "singbox-outbound" {
 		lowProto := strings.ToLower(strings.TrimSpace(ir.Protocol))
-		if lowProto == "masque" {
-			return singboxMasqueIRToClashProxy(ir, opts)
-		}
 		if _, ok := clashTypeToIRProtocol[lowProto]; !ok {
 			return nil
 		}
-		if lowProto == "openvpn" {
+		if lowProto == "masque" || lowProto == "openvpn" {
 			return nil
 		}
 	}
@@ -1281,9 +1244,6 @@ func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 		if pp["remoteDnsResolve"] != nil {
 			proxy["remote-dns-resolve"] = pp["remoteDnsResolve"]
 		}
-		if pp["amneziaWgOption"] != nil {
-			proxy["amnezia-wg-option"] = cloneRawValue(pp["amneziaWgOption"])
-		}
 	case "mierus":
 		if pp["transport"] != nil {
 			proxy["transport"] = pp["transport"]
@@ -1302,54 +1262,6 @@ func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 		}
 	}
 
-	if !opts.StripMetadata && ir.Metadata != nil {
-		proxy["metadata"] = ir.Metadata
-	}
-	return proxy
-}
-
-func singboxMasqueIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
-	if ir == nil || ir.Auth == nil || ir.Auth.PrivateKey == "" || ir.Auth.PublicKey == "" {
-		return nil
-	}
-	if ir.Server == "" || ir.Port < 1 || ir.Port > 65535 {
-		return nil
-	}
-	proxy := map[string]any{
-		"name":        ir.Name,
-		"type":        "masque",
-		"server":      ir.Server,
-		"port":        ir.Port,
-		"private-key": ir.Auth.PrivateKey,
-		"public-key":  ir.Auth.PublicKey,
-		"udp":         true,
-	}
-	if ir.DialerProxy != "" {
-		proxy["dialer-proxy"] = ir.DialerProxy
-	}
-	if ir.InterfaceName != "" {
-		proxy["interface-name"] = ir.InterfaceName
-	}
-	if ir.IPVersion != "" {
-		proxy["ip-version"] = ir.IPVersion
-	}
-	if ir.ProtocolParams != nil {
-		if ip := anyToString(ir.ProtocolParams["ip"]); ip != "" {
-			proxy["ip"] = ip
-		}
-		if mtu := ir.ProtocolParams["mtu"]; mtu != nil {
-			proxy["mtu"] = mtu
-		}
-		if uri := anyToString(ir.ProtocolParams["uri"]); uri != "" {
-			proxy["uri"] = uri
-		}
-		if net := anyToString(ir.ProtocolParams["network"]); net != "" {
-			proxy["network"] = net
-		}
-	}
-	if ir.TLS != nil && ir.TLS.SNI != nil && *ir.TLS.SNI != "" {
-		proxy["sni"] = *ir.TLS.SNI
-	}
 	if !opts.StripMetadata && ir.Metadata != nil {
 		proxy["metadata"] = ir.Metadata
 	}

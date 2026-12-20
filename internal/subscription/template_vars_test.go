@@ -7,45 +7,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestAll15TemplateVariablesExpandedInINIAndYAML(t *testing.T) {
+func TestAllTemplateVariablesExpandedInClashYAML(t *testing.T) {
 	nodes := strings.Join([]string{
 		"ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ=@198.51.100.1:8388#HK-01",
 		"vless://11111111-1111-1111-1111-111111111111@198.51.100.2:443?encryption=none&type=tcp#US-01",
 	}, "\n")
-
-	iniTpl := `[custom]
-custom_proxy_group=节点选择 (<%node_count%> · <%target_format%>)` + "`" + `select` + "`" + `[]<%region_strategy_chain%>` + "`" + `[]<%proxies%>
-custom_proxy_group=香港节点` + "`" + `url-test` + "`" + `HK` + "`" + `http://www.gstatic.com/generate_204` + "`" + `300,,50
-custom_proxy_group=VLESS节点` + "`" + `select` + "`" + `US` + "`" + `
-custom_proxy_group=详情(<%region_group_counts%> | <%protocol_group_counts%>)` + "`" + `select` + "`" + `[]<%protocol_group_names%>` + "`" + `[]<%region_group_names%>` + "`" + `[]DIRECT
-ruleset=节点选择 (<%node_count%> · <%target_format%>),[]FINAL`
-
-	model := BuildOptimizedIniTemplateModel(iniTpl, nodes, "clash", BuiltinGeneratorOptions{
-		FileName: "MyProfile",
-	})
-	if model.Meta.Name != "MyProfile" {
-		t.Fatalf("expected file name MyProfile, got %q", model.Meta.Name)
-	}
-	var selectGroup, detailGroup *TemplateGroup
-	for i := range model.Groups {
-		g := &model.Groups[i]
-		if strings.HasPrefix(g.Name, "节点选择 (2 · clash)") {
-			selectGroup = g
-		}
-		if strings.HasPrefix(g.Name, "详情(") {
-			detailGroup = g
-		}
-	}
-	if selectGroup == nil {
-		t.Fatalf("expected expanded scalar vars in group name, got %+v", model.Groups)
-	}
-	joinedMembers := strings.Join(selectGroup.Members, ",")
-	if !strings.Contains(joinedMembers, "HK-01") || !strings.Contains(joinedMembers, "US-01") {
-		t.Fatalf("expected proxies expanded in group members, got %+v", selectGroup.Members)
-	}
-	if detailGroup == nil || !strings.Contains(detailGroup.Name, "香港节点 (1)") || !strings.Contains(detailGroup.Name, "VLESS节点 (1)") {
-		t.Fatalf("expected region_group_counts and protocol_group_counts expanded, got %+v", detailGroup)
-	}
 
 	// Test Clash YAML template expansion for all basic & strategy placeholders
 	yamlTpl := `proxy-groups:

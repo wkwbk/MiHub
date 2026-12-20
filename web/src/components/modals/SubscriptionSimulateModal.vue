@@ -36,7 +36,6 @@ const UA_PRESETS = [
   { id: 'surge-5', label: 'Surge 5', ua: 'Surge/5.0.0' },
   { id: 'loon', label: 'Loon', ua: 'Loon/3.2.0' },
   { id: 'quanx', label: 'Quantumult X', ua: 'Quantumult%20X/1.4.2' },
-  { id: 'egern', label: 'Egern', ua: 'Egern/1.12.0' },
   { id: 'v2rayng', label: 'v2rayNG', ua: 'v2rayNG/1.9.10' },
   { id: 'happ', label: 'Happ', ua: 'Happ/2.4.0' },
   {
@@ -51,11 +50,9 @@ const TARGET_OVERRIDES = [
   { value: '', labelKey: 'simulateModal.targetAuto' },
   { value: 'clash', label: 'Clash / Mihomo' },
   { value: 'singbox', label: 'sing-box' },
-  { value: 'shadowrocket', label: 'Shadowrocket' },
   { value: 'surge', label: 'Surge' },
   { value: 'loon', label: 'Loon' },
   { value: 'quanx', label: 'Quantumult X' },
-  { value: 'egern', label: 'Egern' },
   { value: 'base64', label: 'Base64 / V2Ray' },
   { value: 'nodes', label: 'Raw Node URIs' },
 ];

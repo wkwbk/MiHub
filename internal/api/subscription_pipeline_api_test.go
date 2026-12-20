@@ -172,21 +172,12 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 		t.Fatalf("expected expired dummy trojan node, got: %s", expBody)
 	}
 
-	// 7. Auxiliary tools: /api/parse-subscription & /api/subconverter-config
+	// 7. Auxiliary tools: /api/parse-subscription
 	code, parseRes := doAdminJSON(t, base, http.MethodPost, "/api/parse-subscription", map[string]any{
 		"content": rawNodes,
 	})
 	if code != http.StatusOK || parseRes["data"].(map[string]any)["totalCount"].(float64) != 2 {
 		t.Fatalf("parse_subscription failed: %d %+v", code, parseRes)
-	}
-	respIni, err := http.Get(base + "/api/subconverter-config?selectedRules=minimal")
-	if err != nil || respIni.StatusCode != http.StatusOK {
-		t.Fatalf("GET /api/subconverter-config failed: %v", err)
-	}
-	iniBytes, _ := io.ReadAll(respIni.Body)
-	respIni.Body.Close()
-	if !strings.Contains(string(iniBytes), "[custom]") || !strings.Contains(string(iniBytes), "custom_proxy_group=") {
-		t.Fatalf("unexpected subconverter ini: %s", iniBytes)
 	}
 
 	// 8. Public preview + 20 req/min rate limit

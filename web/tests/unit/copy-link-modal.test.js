@@ -90,39 +90,6 @@ describe('CopyLinkModal', () => {
     expect(writeText).toHaveBeenCalledWith('https://ijg.cc/eusa');
   });
 
-  it('keeps the Shadowrocket copy button single-line and stops propagation on .conf download', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    });
-
-    const wrapper = mount(CopyLinkModal, {
-      props: {
-        show: true,
-        token: 'share-token',
-        profile: { id: 'p1', linkId: 'daily', name: '日常使用' },
-      },
-      global: {
-        plugins: [createPinia()],
-        stubs: { Teleport: true },
-      },
-    });
-
-    const srRow = wrapper.findAll('.cursor-pointer').find((item) => item.text().includes('Shadowrocket'));
-    expect(srRow).toBeTruthy();
-
-    const copyBtn = srRow.find('button');
-    expect(copyBtn.exists()).toBe(true);
-    expect(copyBtn.classes()).toContain('shrink-0');
-    expect(copyBtn.classes()).toContain('whitespace-nowrap');
-
-    const downloadLink = srRow.find('a[download]');
-    expect(downloadLink.exists()).toBe(true);
-    await downloadLink.trigger('click');
-    expect(writeText).not.toHaveBeenCalled();
-  });
-
   it('copies a plain node URLs link with ?nodes when plainNodes format is selected', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {

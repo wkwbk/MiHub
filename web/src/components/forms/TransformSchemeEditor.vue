@@ -1,6 +1,6 @@
 <script generic="T extends Record<string, unknown>" lang="ts" setup>
 import type { Ref } from 'vue';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import type {
   CustomVisualRulesConfig,
   NormalizedCustomVisualRules,
@@ -19,30 +19,16 @@ import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import RuleTemplateModal from '@/components/modals/RuleTemplateModal.vue';
 import { useDataStore } from '@/stores/useDataStore.js';
-import { DEFAULT_SUBCONVERTER_BACKEND } from '@/core/domain/default-settings.js';
-import { SUBCONVERTER_BACKENDS } from '@/constants/subconverter-backends.js';
-import { getLocalizedTransformAssetByUrl } from '@/constants/transform-assets.js';
-import { testSubconverterBackend } from '@/lib/api.js';
 import type { AppSettingsConfig, RuleTemplateItem } from '@/queries/useAppDataQueries.js';
 import { useI18n } from '@/i18n/index.js';
-import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import {
   detectVisualRulePreset,
   getSmartPresetRuleIds,
   normalizeCustomVisualRules,
 } from '@/core/domain/visual-rules-catalog.js';
-import { extractErrorMessage } from '@/utils/error-handler.js';
 import { isRecord } from '@/core/utils/guards.js';
 
 type EditorTransformMode = 'global' | TransformMode;
-type ExternalFlagKey = 'sort' | 'tfo' | 'list';
-
-interface BackendTestStatus {
-  success: boolean;
-  message: string;
-  endpoint: string;
-  elapsedMs?: number;
-}
 
 function resolveValidSmartPreset(value: unknown): SmartPreset {
   return value === 'minimal' || value === 'balanced' || value === 'full' ? value : 'balanced';
@@ -89,26 +75,6 @@ onMounted(() => {
   }
 });
 
-const externalRecord = computed<Record<string, unknown>>(() =>
-  isRecord(props.model?.externalBackend) ? props.model.externalBackend : {},
-);
-
-const effectiveBackendUrl = computed(() => {
-  if (isGlobalScope.value) {
-    return String(externalRecord.value.url || DEFAULT_SUBCONVERTER_BACKEND);
-  }
-  return String(externalRecord.value.url ?? '');
-});
-
-function patchExternalBackend(patch: Record<string, unknown>): void {
-  patchModel({
-    externalBackend: {
-      ...externalRecord.value,
-      ...patch,
-    },
-  });
-}
-
 const globalSmartPreset = computed<SmartPreset>(() => resolveValidSmartPreset(props.globalSettings?.smartPreset));
 
 const activeMode = computed<EditorTransformMode>({
@@ -117,7 +83,7 @@ const activeMode = computed<EditorTransformMode>({
     if (!isGlobalScope.value && !rawMode) {
       return 'global';
     }
-    if (rawMode === 'template' || rawMode === 'external') {
+    if (rawMode === 'template') {
       return rawMode;
     }
     return 'smart';
@@ -152,12 +118,7 @@ const activeMode = computed<EditorTransformMode>({
       return;
     }
 
-    if (nextMode === 'template') {
-      patchModel({ transformMode: 'template' });
-      return;
-    }
-
-    patchModel({ transformMode: 'external' });
+    patchModel({ transformMode: 'template' });
   },
 });
 
@@ -165,7 +126,6 @@ const modeTabs = computed<Array<{ value: EditorTransformMode; label: string }>>(
   const items: Array<{ value: EditorTransformMode; label: string }> = [
     { value: 'smart', label: t('settings.transformModeSmart') },
     { value: 'template', label: t('settings.transformModeTemplate') },
-    { value: 'external', label: t('settings.transformModeExternal') },
   ];
   if (!isGlobalScope.value) {
     return [{ value: 'global', label: t('profileModal.followGlobalSchemeShort') }, ...items];
@@ -173,10 +133,7 @@ const modeTabs = computed<Array<{ value: EditorTransformMode; label: string }>>(
   return items;
 });
 
-const isGlobalSmartMode = computed(() => {
-  const gMode = props.globalSettings?.transformMode;
-  return gMode !== 'template' && gMode !== 'external';
-});
+const isGlobalSmartMode = computed(() => props.globalSettings?.transformMode !== 'template');
 
 const showProfileRelayOverride = computed(
   () =>
@@ -299,91 +256,10 @@ function handleRuleTemplatesSaved(savedTemplateId: string): void {
   }
 }
 
-// 仅在第三方模式下显示的 Subconverter 专属参数
-const externalOnlyFlagOptions = computed<Array<{ key: ExternalFlagKey; label: string }>>(() => [
-  { key: 'sort', label: t('settings.transformSort') },
-  { key: 'tfo', label: 'TCP Fast Open' },
-  { key: 'list', label: t('settings.transformList') },
-]);
-
-function buildDynamicSubconverterUrl(): string {
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://example.com';
-  const params = new URLSearchParams();
-  const preset = detectVisualRulePreset(customVisualRules.value.selectedRules);
-  if (preset !== 'custom') {
-    params.set('selectedRules', preset);
-  } else {
-    params.set('selectedRules', JSON.stringify(customVisualRules.value.selectedRules || []));
-  }
-  params.set('group_by_country', customVisualRules.value.groupByCountry ? 'true' : 'false');
-  params.set('include_auto_select', customVisualRules.value.includeAutoSelect ? 'true' : 'false');
-
-  const validCustom = (customVisualRules.value.customRules || []).filter((r) => r && String(r.name || '').trim());
-  if (validCustom.length > 0) {
-    params.set('customRules', JSON.stringify(validCustom));
-  }
-  return `${origin}${API_ENDPOINTS.SUBCONVERTER_CONFIG}?${params.toString()}`;
-}
-
-function fillMihubSubconverterUrl(): void {
-  patchExternalBackend({ templateUrl: buildDynamicSubconverterUrl() });
-}
-
-// 后端可用性测试
-const backendTestStatus = ref<BackendTestStatus | null>(null);
-const isTestingBackend = ref(false);
-const backendTestToneClass = computed(() => {
-  if (!backendTestStatus.value) return 'border-line bg-transparent text-fg-muted';
-  return backendTestStatus.value.success
-    ? 'border-status-success-border bg-transparent text-status-success'
-    : 'border-status-danger-border bg-transparent text-status-danger';
-});
-
-watch(
-  () => externalRecord.value.url,
-  () => {
-    backendTestStatus.value = null;
-  },
-);
-
-async function handleTestBackend(): Promise<void> {
-  if (isTestingBackend.value) return;
-  isTestingBackend.value = true;
-  backendTestStatus.value = null;
-  const backend = String(externalRecord.value.url || DEFAULT_SUBCONVERTER_BACKEND);
-  try {
-    const result = await testSubconverterBackend(backend, 'clash');
-    if (String(externalRecord.value.url || DEFAULT_SUBCONVERTER_BACKEND) !== backend) return;
-    backendTestStatus.value = {
-      success: Boolean(result?.success || ('available' in result && result.available)),
-      message: ('message' in result && result.message) || result?.error || t('settings.transformBackendTestFailed'),
-      endpoint: 'endpoint' in result && typeof result.endpoint === 'string' ? result.endpoint : '',
-      elapsedMs: 'elapsedMs' in result && typeof result.elapsedMs === 'number' ? result.elapsedMs : undefined,
-    };
-  } catch (error: unknown) {
-    if (String(externalRecord.value.url || DEFAULT_SUBCONVERTER_BACKEND) === backend) {
-      backendTestStatus.value = {
-        success: false,
-        message: extractErrorMessage(error, t('settings.transformBackendTestFailed')),
-        endpoint: '',
-      };
-    }
-  } finally {
-    isTestingBackend.value = false;
-  }
-}
-
 // 订阅组「跟随全局」模式摘要
 const globalSummaryLabel = computed(() => {
   const g = props.globalSettings || {};
   const gMode = String(g.transformMode || 'smart');
-  if (gMode === 'external') {
-    const gExt = (isRecord(g.externalBackend) ? g.externalBackend : {}) as Record<string, unknown>;
-    const backend = String(gExt.url || DEFAULT_SUBCONVERTER_BACKEND);
-    return t('profileModal.smartSummaryExternal', { value: backend });
-  }
-
   if (gMode === 'template') {
     const cfgUrl = String(g.templateConfig || '');
     let label = t('profileModal.notSet');
@@ -392,8 +268,7 @@ const globalSummaryLabel = computed(() => {
       const foundTpl = (ruleTemplates.value || []).find((item) => item?.id === tplId);
       label = foundTpl?.name || cfgUrl;
     } else if (cfgUrl) {
-      const asset = getLocalizedTransformAssetByUrl(cfgUrl, t) as { name?: string } | null;
-      label = asset?.name || t('profileModal.customUrl');
+      label = t('profileModal.customUrl');
     }
     return t('profileModal.smartSummaryTemplate', { value: label });
   }
@@ -432,8 +307,8 @@ const globalSummaryLabel = computed(() => {
       <TabsList
         :class="[
           isGlobalScope
-            ? 'grid w-full grid-cols-3 sm:inline-flex sm:w-auto'
-            : 'grid w-full grid-cols-2 sm:inline-flex sm:w-auto',
+            ? 'grid w-full grid-cols-2 sm:inline-flex sm:w-auto'
+            : 'grid w-full grid-cols-3 sm:inline-flex sm:w-auto',
         ]"
         data-testid="transform-mode-tabs"
       >
@@ -569,7 +444,6 @@ const globalSummaryLabel = computed(() => {
       <TransformSelector
         :allowEmpty="false"
         :custom-placeholder="t('settings.transformRemotePlaceholder')"
-        :exclude-builtin-assets="false"
         :helper-text="t('settings.transformTemplateUnifiedHint')"
         :hide-variables-button="true"
         :model-value="String(model?.templateConfig || '')"
@@ -577,175 +451,6 @@ const globalSummaryLabel = computed(() => {
         type="config"
         @update:model-value="patchModel({ templateConfig: String($event ?? '') })"
       />
-    </div>
-
-    <!-- 4. 第三方后端 (Subconverter) -->
-    <div v-else-if="activeMode === 'external'" class="space-y-5" data-testid="external-backend-card">
-      <!-- 全局第三方配置 -->
-      <template v-if="isGlobalScope">
-        <div>
-          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <label class="block text-xs font-semibold text-fg">{{ t('settings.transformBackend') }}</label>
-            <button
-              :aria-busy="isTestingBackend"
-              :disabled="isTestingBackend"
-              :title="t('settings.transformTestBackendHint')"
-              class="inline-flex h-7 items-center justify-center rounded-md border border-line bg-inset px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-60"
-              data-testid="test-subconverter-backend"
-              type="button"
-              @click="handleTestBackend"
-            >
-              {{ isTestingBackend ? t('settings.transformTesting') : t('settings.transformTestBackend') }}
-            </button>
-          </div>
-          <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <Select
-              :model-value="effectiveBackendUrl"
-              @update:model-value="patchExternalBackend({ url: String($event ?? '') })"
-            >
-              <SelectTrigger class="font-mono" size="md">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="backend in SUBCONVERTER_BACKENDS" :key="backend.value" :value="backend.value">
-                  {{ `${t(backend.labelKey)} · ${backend.description}` }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-            <input
-              :aria-label="t('settings.transformCustomBackend')"
-              :value="effectiveBackendUrl"
-              class="block h-9 w-full rounded-md border border-line bg-inset px-3 text-xs font-mono text-fg focus:border-line-strong focus-visible:ring-1 focus-visible:ring-line-strong"
-              placeholder="subapi.cmliussss.net"
-              type="text"
-              @input="patchExternalBackend({ url: ($event.target as HTMLInputElement).value })"
-            />
-          </div>
-          <p class="mt-2 text-xs leading-relaxed text-fg-subtle">
-            {{ t('settings.transformBackendHint') }}
-          </p>
-          <div
-            v-if="backendTestStatus"
-            :class="backendTestToneClass"
-            class="mt-3 border-l-2 py-1 pl-3 text-xs leading-relaxed"
-            data-testid="subconverter-backend-test-result"
-          >
-            <div class="flex items-center gap-2 font-medium">
-              <span
-                :class="backendTestStatus.success ? 'bg-emerald-500' : 'bg-red-500'"
-                class="h-1.5 w-1.5 shrink-0 rounded-full"
-              ></span>
-              {{ backendTestStatus.message }}
-            </div>
-            <div v-if="backendTestStatus.endpoint" class="mt-1 font-mono text-fg-subtle">
-              {{
-                t('settings.transformProbeEndpoint', {
-                  endpoint: backendTestStatus.endpoint,
-                })
-              }}<span v-if="backendTestStatus.elapsedMs"> · {{ backendTestStatus.elapsedMs }}ms</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="space-y-2 border-t border-line pt-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <label class="block text-xs font-semibold text-fg">
-              {{ t('settings.transformTemplateConfig') }}
-            </label>
-            <button
-              class="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-inset px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
-              data-testid="fill-mihub-subconverter-url"
-              type="button"
-              @click="fillMihubSubconverterUrl"
-            >
-              {{ t('settings.transformFillMihubConfigUrl') }}
-            </button>
-          </div>
-          <TransformSelector
-            :allowEmpty="true"
-            :custom-placeholder="t('settings.transformRemotePlaceholder')"
-            :exclude-builtin-assets="true"
-            :helper-text="t('settings.transformTemplateExternalHint')"
-            :model-value="String(externalRecord.templateUrl || '')"
-            :placeholder="t('settings.transformPresetPlaceholder')"
-            type="config"
-            @update:model-value="patchExternalBackend({ templateUrl: String($event ?? '') })"
-          />
-        </div>
-
-        <div class="space-y-2.5 border-t border-line pt-4">
-          <p class="text-xs font-semibold text-fg">{{ t('settings.transformExternalExtraFlags') }}</p>
-          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            <div v-for="flag in externalOnlyFlagOptions" :key="flag.key" class="setting-switch-card">
-              <span :title="flag.label" class="truncate text-xs font-medium text-fg-muted">{{ flag.label }}</span>
-              <Switch
-                :model-value="Boolean(externalRecord[flag.key])"
-                @update:model-value="patchExternalBackend({ [flag.key]: Boolean($event) })"
-              />
-            </div>
-          </div>
-        </div>
-      </template>
-
-      <!-- 订阅组第三方配置 -->
-      <template v-else>
-        <div>
-          <label class="mb-1.5 block text-xs font-medium text-fg-muted">{{ t('profileModal.backendOverride') }}</label>
-          <input
-            :placeholder="t('profileModal.backendPlaceholder')"
-            :value="effectiveBackendUrl"
-            class="block w-full rounded-md border border-line bg-inset px-3 py-2 font-mono text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus-visible:outline-hidden"
-            type="text"
-            @input="patchExternalBackend({ url: ($event.target as HTMLInputElement).value })"
-          />
-          <p class="mt-1.5 text-xs leading-relaxed text-fg-subtle">
-            {{ t('profileModal.backendHint') }}
-          </p>
-          <div v-if="!effectiveBackendUrl" class="mt-1.5 flex items-center gap-1.5">
-            <span class="h-1.5 w-1.5 rounded-full bg-zinc-400"></span>
-            <span class="text-xs text-fg-muted">
-              {{
-                t('profileModal.currentGlobal', {
-                  value: globalSettings?.externalBackend?.url || t('profileModal.notSet'),
-                })
-              }}
-            </span>
-          </div>
-        </div>
-
-        <div class="space-y-2 border-t border-line pt-4">
-          <label class="block text-xs font-medium text-fg-muted">{{ t('profileModal.templateLabel') }}</label>
-          <TransformSelector
-            :allowEmpty="true"
-            :custom-placeholder="t('profileModal.remoteTemplatePlaceholder')"
-            :exclude-builtin-assets="true"
-            :helper-text="t('profileModal.externalEngineHint')"
-            :model-value="String(externalRecord.templateUrl || '')"
-            :placeholder="t('profileModal.presetPlaceholder')"
-            type="config"
-            @update:model-value="patchExternalBackend({ templateUrl: String($event ?? '') })"
-          />
-        </div>
-
-        <div class="grid grid-cols-1 gap-4 border-t border-line pt-4 sm:grid-cols-3">
-          <div v-for="flag in externalOnlyFlagOptions" :key="flag.key" class="space-y-1.5">
-            <label class="block text-xs font-medium uppercase text-fg-muted">{{ flag.label }}</label>
-            <Select
-              :model-value="encodeTriState(externalRecord[flag.key])"
-              @update:model-value="patchExternalBackend({ [flag.key]: decodeTriState($event) })"
-            >
-              <SelectTrigger size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="opt in triStateOptions" :key="opt.value" :value="opt.value">
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      </template>
     </div>
 
     <!-- 订阅组三态功能与节点参数覆写（顺序与全局设置一致：链式中转 -> UDP 转发 -> 跳过证书校验） -->

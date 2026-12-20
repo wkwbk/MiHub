@@ -169,18 +169,8 @@ func (rt *Router) buildGeneratorOptions(
 	}
 	injectSmart := plan.Mode != "template"
 
-	var ruleBundle []subscription.ShadowrocketRuleBundleEntry
-	targetNorm := strings.ToLower(strings.TrimSpace(targetFormat))
-	if targetNorm == "" {
-		targetNorm = strings.ToLower(strings.TrimSpace(subscription.DetermineTargetFormat(ua, searchParams)))
-	}
-	if targetNorm == "shadowrocket" && tplSrc.Kind == "custom" && subscription.UsesShadowrocketRuleBundle(tplText) {
-		policy := rt.getOutboundPolicy()
-		ruleBundle = subscription.LoadShadowrocketRuleBundle(ctx, rt.cache, isChinaClient, policy, "")
-	}
-
 	var preferredProxyKeys []string
-	if targetNorm == "shadowrocket" || strings.EqualFold(searchParams["node-order"], "manual-region") {
+	if strings.EqualFold(searchParams["node-order"], "manual-region") {
 		preferredProxyKeys = subscription.ManualProxyKeys(pipeline.ManualSources)
 	}
 
@@ -202,7 +192,6 @@ func (rt *Router) buildGeneratorOptions(
 		RegionOverrides:    resolveRegionOverrides(profile, settingsMain),
 		PreferredProxyKeys: preferredProxyKeys,
 		CompactNames:       &compactNames,
-		RuleBundle:         ruleBundle,
 		MultiSocks:         multiSocks,
 		PreferMrsRules:     &preferMrs,
 		AddFlagEmoji:       &addEmoji,
@@ -222,8 +211,6 @@ func (rt *Router) resolveTemplateSource(ctx context.Context, plan subscription.T
 	switch desc.Kind {
 	case "", "none":
 		return subscription.TemplateSourceDescriptor{Kind: "none"}, "", headers
-	case "builtin":
-		return desc, "", headers
 	case "custom":
 		if rt.settings != nil {
 			var list []map[string]any
@@ -252,7 +239,7 @@ func (rt *Router) resolveTemplateSource(ctx context.Context, plan subscription.T
 		}
 		return desc, res.Content, headers
 	default:
-		return subscription.TemplateSourceDescriptor{Kind: "builtin", Value: desc.Value}, "", headers
+		return subscription.TemplateSourceDescriptor{Kind: "none"}, "", headers
 	}
 }
 
@@ -547,11 +534,11 @@ func buildContentDisposition(subName, targetFormat, explicitFilename string) str
 	if name == "" {
 		ext := "txt"
 		switch targetFormat {
-		case "clash", "clash-proxies", "egern":
+		case "clash", "clash-proxies":
 			ext = "yaml"
 		case "singbox":
 			ext = "json"
-		case "surge", "loon", "quanx", "shadowrocket":
+		case "surge", "loon", "quanx":
 			ext = "conf"
 		}
 		name = subName + "." + ext

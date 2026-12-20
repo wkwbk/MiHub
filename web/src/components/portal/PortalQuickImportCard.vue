@@ -12,7 +12,6 @@ import {
   getPlatformLabel,
   isClientAllowedByShare,
 } from '@/core/domain/client-import.js';
-import { shadowrocketConfigUrl as buildShadowrocketConfigUrl } from '@/core/domain/shadowrocket-links.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { renderQrCodeToCanvas } from '@/utils/qrcode.js';
 import { useI18n } from '@/i18n/index.js';
@@ -30,7 +29,6 @@ const toastStore = activePinia ? useToastStore() : null;
 const qrCanvasRef = ref<HTMLCanvasElement | null>(null);
 const qrRendered = ref(false);
 const urlCopied = ref(false);
-const srConfigCopied = ref(false);
 const showAllClients = ref(false);
 const detectedPlatform = ref<ReturnType<typeof detectDevicePlatform>>(null);
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -47,9 +45,6 @@ const mihomoUrl = computed(
 const shadowrocketUrl = computed(
   () =>
     `shadowrocket://add/sub://${utf8ToBase64(props.portalData.subscriptionUrl)}?remark=${encodeURIComponent(safeName.value)}`,
-);
-const shadowrocketFullConfigUrl = computed(() =>
-  buildShadowrocketConfigUrl(props.portalData.subscriptionUrl, safeName.value),
 );
 
 const allowedClientsList = computed(() => props.portalData.shareInfo?.allowedClients || []);
@@ -104,17 +99,6 @@ async function copySubscriptionUrl(): Promise<void> {
     urlCopied.value = false;
     copyResetTimer = null;
   }, 1800);
-}
-
-async function copyShadowrocketFullConfig(): Promise<void> {
-  if (isPortalExpired.value || !shadowrocketFullConfigUrl.value) return;
-  const ok = await copyTextToClipboard(shadowrocketFullConfigUrl.value);
-  if (!ok) {
-    toastStore?.showToast(t('portal.copyFailed'), 'error');
-    return;
-  }
-  srConfigCopied.value = true;
-  toastStore?.showToast(t('portal.shadowrocketConfigCopied'), 'success');
 }
 
 onMounted(() => {
@@ -268,20 +252,6 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
                 {{ t('portal.clientRecommendedBadge') }}
               </span>
             </a>
-          </div>
-          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2 text-[11px]">
-            <span class="text-fg-muted">{{ t('portal.shadowrocketConfigHint') }}</span>
-            <button
-              :disabled="isPortalExpired || !isPrimaryAllowed('shadowrocket')"
-              class="inline-flex items-center gap-1 rounded border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer disabled:opacity-45 disabled:pointer-events-none"
-              data-testid="portal-copy-sr-config-btn"
-              type="button"
-              @click="copyShadowrocketFullConfig"
-            >
-              <Check v-if="srConfigCopied" class="h-3 w-3 text-emerald-500" />
-              <Copy v-else class="h-3 w-3" />
-              <span>{{ srConfigCopied ? t('portal.copied') : t('portal.copyShadowrocketConfigBtn') }}</span>
-            </button>
           </div>
         </div>
       </div>

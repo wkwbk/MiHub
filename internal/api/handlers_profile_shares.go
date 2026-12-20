@@ -21,7 +21,7 @@ var (
 	}
 	validLockedTargets = map[string]struct{}{
 		"clash": {}, "singbox": {}, "surge": {}, "loon": {}, "quanx": {},
-		"egern": {}, "shadowrocket": {}, "base64": {}, "nodes": {},
+		"base64": {}, "nodes": {},
 	}
 	validShareClients = map[string]string{
 		"clash":        "clash",
@@ -32,7 +32,6 @@ var (
 		"loon":         "loon",
 		"quanx":        "quanx",
 		"quantumult":   "quanx",
-		"egern":        "egern",
 		"v2ray":        "v2ray",
 		"v2rayn":       "v2ray",
 	}

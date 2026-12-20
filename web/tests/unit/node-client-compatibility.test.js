@@ -27,7 +27,6 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: false,
-      egern: true,
       shadowrocket: true,
     });
 
@@ -46,7 +45,6 @@ describe('node client compatibility analyzer', () => {
       surge: false,
       loon: false,
       quanx: false,
-      egern: false,
       shadowrocket: false,
     });
   });
@@ -61,7 +59,6 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: false,
       quanx: false,
-      egern: true,
       shadowrocket: true,
     });
   });
@@ -76,7 +73,6 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: true,
-      egern: true,
       shadowrocket: true,
     });
 
@@ -97,12 +93,11 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: false,
-      egern: true,
       shadowrocket: true,
     });
   });
 
-  it('identifies Snell as supported by Mihomo/Surge/Loon and unsupported by Xray/Sing-box/QuanX/Egern/Shadowrocket', () => {
+  it('identifies Snell as supported by Mihomo/Surge/Loon and unsupported by Xray/Sing-box/QuanX/Shadowrocket', () => {
     const url = 'snell://psk@example.com:443?version=4#Snell';
     expect(toSupportMap(url)).toEqual({
       xray: false,
@@ -111,7 +106,6 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: false,
-      egern: false,
       shadowrocket: false,
     });
   });
@@ -124,7 +118,6 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: true,
-      egern: true,
       shadowrocket: true,
     });
 
@@ -135,7 +128,6 @@ describe('node client compatibility analyzer', () => {
       surge: false,
       loon: false,
       quanx: false,
-      egern: false,
       shadowrocket: false,
     });
 
@@ -146,7 +138,6 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: false,
       quanx: false,
-      egern: false,
       shadowrocket: true,
     });
   });
@@ -162,7 +153,6 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: true,
-      egern: true,
       shadowrocket: true,
     });
 
@@ -173,7 +163,6 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: false,
-      egern: true,
       shadowrocket: true,
     });
   });
@@ -189,7 +178,6 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: true,
-      egern: true,
       shadowrocket: true,
     });
 
@@ -200,7 +188,6 @@ describe('node client compatibility analyzer', () => {
       surge: false,
       loon: false,
       quanx: false,
-      egern: true,
       shadowrocket: true,
     });
   });

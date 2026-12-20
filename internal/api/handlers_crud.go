@@ -58,7 +58,7 @@ var (
 		"name", "description", "linkId", "shortLink",
 		"enabled", "isPublic", "notifyOnAccess", "subscriptions", "manualNodes", "subProfiles",
 		"tags", "transformMode", "smartPreset", "customVisualRules", "templateConfig",
-		"externalBackend", "enableUdp", "skipCertVerify", "enableRelay", "target",
+		"enableUdp", "skipCertVerify", "enableRelay", "target",
 		"prefixSettings", "operators",
 		"expiresAt", "fetchMinInterval", "fetchLimitMode", "portalMode",
 		"portalRedirectUrl", "portalNotice", "multiSocksEnabled", "multiSocksLite",
@@ -645,8 +645,8 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 		s := strings.ToLower(strings.TrimSpace(fmt.Sprint(tm)))
 		if tm == nil || s == "" {
 			delete(out, "transformMode")
-		} else if s != "smart" && s != "template" && s != "external" {
-			return nil, fmt.Errorf("transformMode 仅支持 smart、template 或 external")
+		} else if s != "smart" && s != "template" {
+			return nil, fmt.Errorf("transformMode 仅支持 smart 或 template")
 		} else {
 			out["transformMode"] = s
 		}

@@ -535,22 +535,6 @@ export async function fetchReleasesBatch(
   }
 }
 
-export async function testSubconverterBackend(
-  backend: string,
-  target = 'clash',
-): Promise<ConnectionTestResult | ApiFailureResult> {
-  try {
-    const data = await api.post<ConnectionTestResult>(
-      API_ENDPOINTS.SUBCONVERTER_TEST,
-      { backend, target },
-      { timeoutMs: 30000 },
-    );
-    return data;
-  } catch (error) {
-    return handleApiError(error, 'testSubconverterBackend');
-  }
-}
-
 export async function testShortLinkConnection(
   shortLink: Record<string, unknown>,
 ): Promise<ShortLinkResult | ApiFailureResult> {

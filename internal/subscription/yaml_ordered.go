@@ -8,7 +8,6 @@ import (
 	"math"
 	"slices"
 	"strconv"
-	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 )
@@ -121,171 +120,27 @@ func (m *OrderedMap) MarshalJSON() ([]byte, error) {
 		return []byte("null"), nil
 	}
 	var buf bytes.Buffer
-	if err := writeOrderedJSONMap(&buf, m); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
-func writeOrderedJSONMap(buf *bytes.Buffer, m *OrderedMap) error {
-	if m == nil {
-		buf.WriteString("null")
-		return nil
-	}
 	buf.WriteByte('{')
 	for i, kv := range m.Entries {
 		if i > 0 {
 			buf.WriteByte(',')
 		}
-		writeJSONStringNoEscape(buf, kv.Key)
+		if err := encodeJSONNoEscapeTo(&buf, kv.Key); err != nil {
+			return nil, err
+		}
 		buf.WriteByte(':')
-		if err := writeOrderedJSONValue(buf, kv.Value); err != nil {
-			return err
+		if err := encodeJSONNoEscapeTo(&buf, kv.Value); err != nil {
+			return nil, err
 		}
 	}
 	buf.WriteByte('}')
-	return nil
-}
-
-func writeOrderedJSONValue(buf *bytes.Buffer, v any) error {
-	if v == nil {
-		buf.WriteString("null")
-		return nil
-	}
-	switch x := v.(type) {
-	case *OrderedMap:
-		return writeOrderedJSONMap(buf, x)
-	case OrderedMap:
-		return writeOrderedJSONMap(buf, &x)
-	case []*OrderedMap:
-		if x == nil {
-			buf.WriteString("null")
-			return nil
-		}
-		buf.WriteByte('[')
-		for i, item := range x {
-			if i > 0 {
-				buf.WriteByte(',')
-			}
-			if err := writeOrderedJSONMap(buf, item); err != nil {
-				return err
-			}
-		}
-		buf.WriteByte(']')
-		return nil
-	case []string:
-		if x == nil {
-			buf.WriteString("null")
-			return nil
-		}
-		buf.WriteByte('[')
-		for i, s := range x {
-			if i > 0 {
-				buf.WriteByte(',')
-			}
-			writeJSONStringNoEscape(buf, s)
-		}
-		buf.WriteByte(']')
-		return nil
-	case []any:
-		if x == nil {
-			buf.WriteString("null")
-			return nil
-		}
-		buf.WriteByte('[')
-		for i, item := range x {
-			if i > 0 {
-				buf.WriteByte(',')
-			}
-			if err := writeOrderedJSONValue(buf, item); err != nil {
-				return err
-			}
-		}
-		buf.WriteByte(']')
-		return nil
-	case string:
-		writeJSONStringNoEscape(buf, x)
-		return nil
-	case bool:
-		if x {
-			buf.WriteString("true")
-		} else {
-			buf.WriteString("false")
-		}
-		return nil
-	case int:
-		buf.WriteString(strconv.Itoa(x))
-		return nil
-	case int64:
-		buf.WriteString(strconv.FormatInt(x, 10))
-		return nil
-	default:
-		return encodeJSONNoEscapeTo(buf, v)
-	}
-}
-
-const jsonHex = "0123456789abcdef"
-
-func writeJSONStringNoEscape(buf *bytes.Buffer, s string) {
-	buf.WriteByte('"')
-	start := 0
-	for i := 0; i < len(s); {
-		if b := s[i]; b < utf8.RuneSelf {
-			if b >= 0x20 && b != '\\' && b != '"' {
-				i++
-				continue
-			}
-			if start < i {
-				buf.WriteString(s[start:i])
-			}
-			switch b {
-			case '\\', '"':
-				buf.WriteByte('\\')
-				buf.WriteByte(b)
-			case '\n':
-				buf.WriteString(`\n`)
-			case '\r':
-				buf.WriteString(`\r`)
-			case '\t':
-				buf.WriteString(`\t`)
-			default:
-				buf.WriteString(`\u00`)
-				buf.WriteByte(jsonHex[b>>4])
-				buf.WriteByte(jsonHex[b&0x0f])
-			}
-			i++
-			start = i
-			continue
-		}
-		r, size := utf8.DecodeRuneInString(s[i:])
-		if r == utf8.RuneError && size == 1 {
-			if start < i {
-				buf.WriteString(s[start:i])
-			}
-			buf.WriteString(`\ufffd`)
-			i += size
-			start = i
-			continue
-		}
-		if r == '\u2028' || r == '\u2029' {
-			if start < i {
-				buf.WriteString(s[start:i])
-			}
-			buf.WriteString(`\u202`)
-			buf.WriteByte(jsonHex[r&0x0f])
-			i += size
-			start = i
-			continue
-		}
-		i += size
-	}
-	if start < len(s) {
-		buf.WriteString(s[start:])
-	}
-	buf.WriteByte('"')
+	return buf.Bytes(), nil
 }
 
 func encodeJSONNoEscapeTo(buf *bytes.Buffer, v any) error {
+	if om, ok := v.(OrderedMap); ok {
+		v = &om
+	}
 	var tmp bytes.Buffer
 	enc := json.NewEncoder(&tmp)
 	enc.SetEscapeHTML(false)

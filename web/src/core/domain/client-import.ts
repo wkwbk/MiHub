@@ -2,7 +2,7 @@ import { utf8ToBase64 } from '@/core/utils/base64.js';
 
 export type DevicePlatform = 'ios' | 'android' | 'windows' | 'macos' | 'linux' | 'HarmonyOS';
 
-export type AllowedClientGroup = 'clash' | 'singbox' | 'shadowrocket' | 'surge' | 'loon' | 'quanx' | 'egern' | 'v2ray';
+export type AllowedClientGroup = 'clash' | 'singbox' | 'shadowrocket' | 'surge' | 'loon' | 'quanx' | 'v2ray';
 
 export interface ClientImportDefinition {
   id: string;
@@ -82,13 +82,6 @@ export const CLIENT_IMPORT_CATALOG: ClientImportDefinition[] = [
     group: 'loon',
     platforms: ['ios'],
     scheme: 'loon://import?sub={url}&name={name}',
-  },
-  {
-    id: 'egern',
-    name: 'Egern',
-    group: 'egern',
-    platforms: ['ios'],
-    scheme: 'egern:/profiles/new?name={name}&url={url}',
   },
   {
     id: 'quantumultx',
@@ -210,7 +203,7 @@ export function normalizeAllowedClientGroup(val: string): AllowedClientGroup | '
   if (norm === 'quantumult' || norm === 'quantumultx' || norm === 'quanx' || norm === 'qx') return 'quanx';
   if (norm === 'clash' || norm === 'mihomo') return 'clash';
   if (norm === 'surge' || norm.startsWith('surge&ver=')) return 'surge';
-  if (norm === 'loon' || norm === 'egern' || norm === 'shadowrocket' || norm === 'v2ray') {
+  if (norm === 'loon' || norm === 'shadowrocket' || norm === 'v2ray') {
     return norm;
   }
   return '';

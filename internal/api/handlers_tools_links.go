@@ -2,112 +2,12 @@ package api
 
 import (
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
-	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
-
-// 10. POST /api/subconverter/test (admin)
-func (rt *Router) handleSubconverterTest(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
-		return
-	}
-	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
-	if err != nil {
-		writeBodyReadFail(w, err, "Invalid JSON format")
-		return
-	}
-	rawBackend := trimmedStr(body, "backend")
-	if rawBackend == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "转换后端地址无效，请填写域名或 http(s) URL。"})
-		return
-	}
-	if !strings.Contains(rawBackend, "://") {
-		rawBackend = "https://" + rawBackend
-	}
-	if !strings.Contains(strings.TrimPrefix(rawBackend, "https://"), "/") && !strings.Contains(strings.TrimPrefix(rawBackend, "http://"), "/") {
-		rawBackend += "/sub"
-	}
-	endpoint, err := url.Parse(rawBackend)
-	if err != nil || endpoint.Hostname() == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "转换后端地址无效，请填写域名或 http(s) URL。"})
-		return
-	}
-	target := trimmedStr(body, "target")
-	if target == "" {
-		target = "clash"
-	}
-	q := endpoint.Query()
-	q.Set("target", strings.ToLower(target))
-	q.Set("url", "trojan://password@example.com:443?allowInsecure=1&sni=example.com#MiHub-Test-Node")
-	q.Set("insert", "false")
-	endpoint.RawQuery = q.Encode()
-
-	timeoutMs := 15000
-	if n, ok := repo.ToInt64(body["timeout"]); ok {
-		timeoutMs = int(n)
-	}
-	if timeoutMs < 3000 {
-		timeoutMs = 3000
-	} else if timeoutMs > 30000 {
-		timeoutMs = 30000
-	}
-
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, endpoint.String(), nil)
-	if err != nil {
-		writeStandardError(w, http.StatusBadRequest, "Invalid subconverter URL", "INTERNAL_ERROR")
-		return
-	}
-	req.Header.Set("User-Agent", "MiHub/Backend-Test")
-	started := time.Now()
-	policy := rt.getOutboundPolicy()
-	resp, err := netutil.SafeFetch(r.Context(), req, policy.ApplyToFetch(netutil.FetchOptions{
-		Timeout: time.Duration(timeoutMs) * time.Millisecond,
-	}))
-	elapsed := time.Since(started).Milliseconds()
-	baseEp := endpoint.Scheme + "://" + endpoint.Host + endpoint.Path
-	if err != nil {
-		status := http.StatusBadGateway
-		errType := "network"
-		if strings.Contains(err.Error(), "blocked") {
-			status = http.StatusBadRequest
-			errType = "blocked"
-		}
-		writeJSON(w, status, map[string]any{
-			"success": false, "available": false, "endpoint": baseEp, "error": err.Error(), "errorType": errType,
-		})
-		return
-	}
-	defer resp.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
-	text := string(b)
-	sample := text
-	if len(sample) > 200 {
-		sample = sample[:200]
-	}
-	usable := resp.StatusCode >= 200 && resp.StatusCode < 300 &&
-		(strings.Contains(text, "MiHub-Test-Node") || strings.Contains(text, "proxies:") || strings.Contains(text, "trojan"))
-	statusOut := http.StatusOK
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		statusOut = http.StatusBadGateway
-	}
-	writeJSON(w, statusOut, map[string]any{
-		"success":    usable,
-		"available":  usable,
-		"status":     resp.StatusCode,
-		"statusText": resp.Status,
-		"endpoint":   baseEp,
-		"elapsedMs":  elapsed,
-		"sample":     sample,
-		"message":    fmt.Sprintf("HTTP %d (%dms)", resp.StatusCode, elapsed),
-	})
-}
 
 func normalizeSinkAPIURL(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)

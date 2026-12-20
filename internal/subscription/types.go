@@ -129,9 +129,8 @@ type BuiltinGeneratorOptions struct {
 	IsChinaClient      bool                          `json:"isChinaClient,omitempty"`
 	RegionOverrides    []RegionOverrideRule          `json:"regionOverrides,omitempty"`
 	PreferredProxyKeys []string                      `json:"preferredProxyKeys,omitempty"`
-	CompactNames       *bool                         `json:"compactNames,omitempty"`
-	RuleBundle         []ShadowrocketRuleBundleEntry `json:"ruleBundle,omitempty"`
-	MultiSocks         *MultiSocksConfig             `json:"multiSocks,omitempty"`
+	CompactNames       *bool                    `json:"compactNames,omitempty"`
+	MultiSocks         *MultiSocksConfig        `json:"multiSocks,omitempty"`
 	PreferMrsRules     *bool                         `json:"preferMrsRules,omitempty"`
 	AddFlagEmoji       *bool                         `json:"addFlagEmoji,omitempty"`
 	EnableUdp          *bool                         `json:"enableUdp,omitempty"`
@@ -230,13 +229,6 @@ type RenderOutputResult struct {
 	Content     string            `json:"content"`
 	ContentType string            `json:"contentType"`
 	Headers     map[string]string `json:"headers"`
-}
-
-// ShadowrocketRuleBundleEntry describes one rule bundle entry injected into Shadowrocket custom templates.
-type ShadowrocketRuleBundleEntry struct {
-	Text  string `json:"text"`
-	Key   string `json:"key,omitempty"`
-	Proxy bool   `json:"proxy,omitempty"`
 }
 
 // RegionPolicyGroup is an abstract policy group before client-specific serialization.

@@ -114,7 +114,7 @@ function normalizeSettingsObject(source: Partial<AppSettingsConfig> = {}): AppSe
     ...source,
   } as AppSettingsConfig;
   const rawMode = String(source.transformMode || merged.transformMode || 'smart');
-  merged.transformMode = (rawMode === 'template' || rawMode === 'external' ? rawMode : 'smart') as TransformMode;
+  merged.transformMode = (rawMode === 'template' ? 'template' : 'smart') as TransformMode;
   const rawPreset = String(source.smartPreset || merged.smartPreset || 'balanced');
   merged.smartPreset = (
     rawPreset === 'minimal' || rawPreset === 'balanced' || rawPreset === 'full' ? rawPreset : 'balanced'
@@ -129,20 +129,6 @@ function normalizeSettingsObject(source: Partial<AppSettingsConfig> = {}): AppSe
   merged.enableUdp = merged.enableUdp !== false;
   merged.skipCertVerify = Boolean(merged.skipCertVerify);
   merged.enableFlagEmoji = merged.enableFlagEmoji !== false;
-  const srcExternal =
-    source.externalBackend && typeof source.externalBackend === 'object'
-      ? source.externalBackend
-      : merged.externalBackend;
-  merged.externalBackend = {
-    url:
-      typeof srcExternal?.url === 'string' && srcExternal.url.trim()
-        ? srcExternal.url.trim()
-        : DEFAULT_SETTINGS.externalBackend.url,
-    templateUrl: typeof srcExternal?.templateUrl === 'string' ? srcExternal.templateUrl : '',
-    sort: Boolean(srcExternal?.sort),
-    tfo: Boolean(srcExternal?.tfo),
-    list: Boolean(srcExternal?.list),
-  };
   merged.externalApi = normalizeExternalApiConfig(source.externalApi ?? merged.externalApi);
   merged.shortLink = {
     ...DEFAULT_SETTINGS.shortLink,
@@ -422,13 +408,6 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
         enableUdp: settings.value.enableUdp !== false,
         skipCertVerify: Boolean(settings.value.skipCertVerify),
         enableFlagEmoji: settings.value.enableFlagEmoji !== false,
-        externalBackend: {
-          url: String(settings.value.externalBackend?.url || DEFAULT_SETTINGS.externalBackend.url),
-          templateUrl: String(settings.value.externalBackend?.templateUrl || ''),
-          sort: Boolean(settings.value.externalBackend?.sort),
-          tfo: Boolean(settings.value.externalBackend?.tfo),
-          list: Boolean(settings.value.externalBackend?.list),
-        },
       };
 
       const prevBasePath = getPanelBasePath();

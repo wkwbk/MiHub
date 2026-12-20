@@ -58,9 +58,7 @@ export const API_ENDPOINTS = {
   BATCH_UPDATE: '/api/batch-update-nodes',
   DETECT_AIRPORT_NAME: '/api/detect-airport-name',
 
-  // 转换与短链服务
-  SUBCONVERTER_TEST: '/api/subconverter/test',
-  SUBCONVERTER_CONFIG: '/api/subconverter-config',
+  // 短链服务
   SHORTLINK_TEST: '/api/shortlink/test',
   SHORTLINK_CREATE: '/api/shortlink/create',
 

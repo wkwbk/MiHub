@@ -13,7 +13,6 @@ import {
   SelectValue,
 } from '@/components/ui/select/index.js';
 import TemplateVariablesModal from '@/components/forms/TemplateVariablesModal.vue';
-import { getLocalizedTransformAssets } from '@/constants/transform-assets';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useI18n } from '@/i18n/index.js';
 
@@ -45,7 +44,6 @@ const props = withDefaults(
     placeholder?: string;
     allowEmpty?: boolean;
     customPlaceholder?: string;
-    excludeBuiltinAssets?: boolean;
     helperText?: string;
     hideVariablesButton?: boolean;
   }>(),
@@ -57,7 +55,6 @@ const props = withDefaults(
     // 那时候 i18n 还没初始化，而且切换语言也不会重新求值。
     // 这里只留空字符串，真正的兜底文案交给下面的 resolvedCustomPlaceholder。
     customPlaceholder: '',
-    excludeBuiltinAssets: false,
     helperText: '',
     hideVariablesButton: false,
   },
@@ -71,7 +68,6 @@ const { ruleTemplates } = storeToRefs(dataStore) as { ruleTemplates: Ref<RuleTem
 const loadingRuleTemplates = ref(
   Boolean(
     props.type === 'config' &&
-    !props.excludeBuiltinAssets &&
     dataStore.hasDataLoaded &&
     !dataStore.hasLoadedRuleTemplates &&
     dataStore.ruleTemplates.length === 0,
@@ -79,7 +75,7 @@ const loadingRuleTemplates = ref(
 );
 
 onMounted(async () => {
-  if (props.type === 'config' && !props.excludeBuiltinAssets) {
+  if (props.type === 'config') {
     try {
       await dataStore.ensureRuleTemplatesLoaded?.();
     } finally {
@@ -93,8 +89,6 @@ const DEFAULT_SELECT_VALUE = '__default__';
 const resolvedCustomPlaceholder = computed(() => props.customPlaceholder || t('transformSelector.customPlaceholder'));
 
 const customTemplateAssets = computed<TransformAsset[]>(() => {
-  if (props.excludeBuiltinAssets) return [];
-
   return (ruleTemplates.value || [])
     .filter((item) => item && item.enabled !== false && item.id)
     .map((item) => ({
@@ -107,19 +101,12 @@ const customTemplateAssets = computed<TransformAsset[]>(() => {
     }));
 });
 
-const assets = computed<TransformAsset[]>(() => {
-  // 在 computed 里解析模板名称，切换语言时下拉框即时更新。
-  const builtinAndRemote = (getLocalizedTransformAssets(t) as (TransformAsset | null)[]).filter(
-    (item): item is TransformAsset =>
-      Boolean(item) && (!props.excludeBuiltinAssets || !String(item?.url || '').startsWith('builtin:')),
-  );
-  return [...customTemplateAssets.value, ...builtinAndRemote];
-});
+const assets = computed<TransformAsset[]>(() => customTemplateAssets.value);
 
 const missingCustomTemplateValue = computed(() => {
   if (loadingRuleTemplates.value || dataStore.isLoadingRuleTemplates) return '';
   const value = String(props.modelValue || '').trim();
-  if (props.excludeBuiltinAssets || !value.startsWith('custom:')) return '';
+  if (!value.startsWith('custom:')) return '';
   return customTemplateAssets.value.some((item) => item.url === value) ? '' : value;
 });
 
@@ -142,12 +129,6 @@ const showTemplateVariables = ref(false);
 watch(
   () => props.modelValue,
   (newVal) => {
-    if (props.excludeBuiltinAssets && String(newVal || '').startsWith('builtin:')) {
-      selectedUrl.value = '';
-      isCustom.value = false;
-      return;
-    }
-
     if (isCustom.value && newVal !== '' && newVal !== selectedUrl.value) return;
 
     const found = assets.value.find((item) => item.url === newVal);
@@ -155,7 +136,6 @@ watch(
       selectedUrl.value = newVal;
       isCustom.value = false;
     } else if (
-      !props.excludeBuiltinAssets &&
       String(newVal || '')
         .trim()
         .startsWith('custom:')
@@ -238,15 +218,7 @@ const switchToSelect = () => {
   emit('update:modelValue', '');
 };
 
-const resolvedHelperText = computed(() => {
-  if (props.helperText) {
-    return props.helperText;
-  }
-  if (props.excludeBuiltinAssets) {
-    return t('transformSelector.helperExcludeBuiltin');
-  }
-  return t('transformSelector.helperDefault');
-});
+const resolvedHelperText = computed(() => props.helperText || t('transformSelector.helperDefault'));
 </script>
 
 <template>
@@ -314,12 +286,12 @@ const resolvedHelperText = computed(() => {
     </div>
 
     <div
-      v-if="type === 'config' && (resolvedHelperText || (!excludeBuiltinAssets && !hideVariablesButton))"
+      v-if="type === 'config' && (resolvedHelperText || !hideVariablesButton)"
       class="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs"
     >
       <span v-if="resolvedHelperText" class="leading-relaxed text-fg-subtle">{{ resolvedHelperText }}</span>
       <button
-        v-if="!excludeBuiltinAssets && !hideVariablesButton"
+        v-if="!hideVariablesButton"
         :aria-expanded="showTemplateVariables"
         class="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
         data-testid="open-template-variables"

@@ -6,7 +6,6 @@ import {
   Box,
   Code2,
   Copy,
-  Download,
   FileText,
   Flame,
   Link2,
@@ -28,7 +27,6 @@ import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { createShortLink } from '@/lib/api.js';
 import { isReservedSubPath, normalizeSubPath } from '@/core/domain/reserved-paths.js';
 import { getProfileLinkId } from '@/core/domain/profile-link.js';
-import { shadowrocketConfigUrl } from '@/core/domain/shadowrocket-links.js';
 
 const { t } = useI18n();
 
@@ -95,13 +93,6 @@ const clients = computed(() => [
     format: '',
   },
   {
-    name: t('copyLink.shadowrocketConfig'),
-    hint: t('copyLink.shadowrocketConfigHint'),
-    type: 'shadowrocket-config',
-    icon: markRaw(Zap),
-    format: 'shadowrocket-config',
-  },
-  {
     name: 'Clash',
     type: 'clash',
     icon: markRaw(Link2),
@@ -143,9 +134,7 @@ const copyToClipboard = async (format: string) => {
   }
 
   let link: string;
-  if (format === 'shadowrocket-config') {
-    link = shadowrocketConfigUrl(baseUrl.value, props.profile?.name);
-  } else if (format.startsWith('?')) {
+  if (format.startsWith('?')) {
     const separator = baseUrl.value.includes('?') ? '&' : '?';
     link = `${baseUrl.value}${separator}${format.slice(1)}`;
   } else {
@@ -362,17 +351,6 @@ const handleCreateShortLink = async () => {
                 <p v-if="client.hint" class="mt-0.5 text-xs text-fg-muted leading-relaxed">
                   {{ client.hint }}
                 </p>
-
-                <a
-                  v-if="client.type === 'shadowrocket-config'"
-                  :href="shadowrocketConfigUrl(baseUrl, profile?.name)"
-                  class="mt-2 inline-flex items-center gap-1.5 rounded-md border border-line bg-inset/60 px-2.5 py-1 text-xs font-medium text-fg-muted hover:text-fg hover:border-line-strong hover:bg-inset transition-colors"
-                  download
-                  @click.stop
-                >
-                  <Download class="h-3.5 w-3.5 shrink-0" />
-                  <span>{{ t('copyLink.downloadShadowrocketConfig') }}</span>
-                </a>
               </div>
             </div>
           </div>

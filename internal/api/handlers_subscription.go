@@ -245,45 +245,34 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			searchParams[strings.ToLower(k)] = ""
 		}
 	}
-	hasCallbackToken := strings.TrimSpace(searchParams["callback_token"]) != ""
 	allowBrowser := parseBoolOrDefault(settingsMain, "allowBrowserSubAccess", true)
 	clientIP := clientIPSimple(r)
 
-	runGlobalAccessGuards := func() bool {
-		if parseBoolOrDefault(settingsMain, "blockCrawlerSubAccess", true) && subscription.IsCrawlerOrImAgent(ua) {
-			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "crawler_blocked")
-			return false
-		}
-
-		isBrowserUA := subscription.IsBrowserAgent(ua)
-		if !allowBrowser && isBrowserUA {
-			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "browser_blocked")
-			return false
-		}
-
-		if parseBoolOrDefault(settingsMain, "subClientWhitelistOnly", false) {
-			if !subscription.IsKnownProxyClientAgent(ua) && !(allowBrowser && isBrowserUA) {
-				rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "client_whitelist_blocked")
-				return false
-			}
-		}
-
-		if parseBoolOrDefault(settingsMain, "blockCnCloudSubAccess", false) && rt.isBlockedDomesticCloudIP(r.Context(), clientIP) {
-			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "cn_cloud_ip_blocked")
-			return false
-		}
-		return true
+	if parseBoolOrDefault(settingsMain, "blockCrawlerSubAccess", true) && subscription.IsCrawlerOrImAgent(ua) {
+		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "crawler_blocked")
+		return
 	}
 
-	if !hasCallbackToken {
-		if !runGlobalAccessGuards() {
+	isBrowserUA := subscription.IsBrowserAgent(ua)
+	if !allowBrowser && isBrowserUA {
+		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "browser_blocked")
+		return
+	}
+
+	if parseBoolOrDefault(settingsMain, "subClientWhitelistOnly", false) {
+		if !subscription.IsKnownProxyClientAgent(ua) && !(allowBrowser && isBrowserUA) {
+			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "client_whitelist_blocked")
 			return
 		}
 	}
 
+	if parseBoolOrDefault(settingsMain, "blockCnCloudSubAccess", false) && rt.isBlockedDomesticCloudIP(r.Context(), clientIP) {
+		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "cn_cloud_ip_blocked")
+		return
+	}
+
 	var profile map[string]any
 	var share *repo.ProfileShare
-	verifiedShareCallback := false
 	if match.isProfile {
 		p, found, err := rt.data.GetProfileByLinkID(r.Context(), match.identifier)
 		if err != nil {
@@ -303,17 +292,6 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 				return
 			}
 			share = sh
-			if hasCallbackToken {
-				if strings.EqualFold(strings.TrimSpace(searchParams["callback_token"]), "external") &&
-					rt.consumeShareExtCallbackNonce(r.Context(), share.ID, searchParams["share_cb"]) {
-					verifiedShareCallback = true
-				} else {
-					hasCallbackToken = false
-					if !runGlobalAccessGuards() {
-						return
-					}
-				}
-			}
 			parentProf, pFound, pErr := rt.data.GetProfileByID(r.Context(), share.ProfileID)
 			if pErr != nil || !pFound || parentProf == nil {
 				rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, share, match.identifier, share.DisplayName, "", ua, "share_parent_not_found")
@@ -348,7 +326,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	var shareGraceKey string
 	var shareGraceHit bool
 	var cachedShareGrace *shareGraceCachedResp
-	if share != nil && !verifiedShareCallback {
+	if share != nil {
 		nowMs := time.Now().UnixMilli()
 		if share.ClientPolicy == "proxy_only" && !subscription.IsKnownProxyClientAgent(ua) {
 			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "share_proxy_only")
@@ -394,12 +372,12 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			} else if rawGC, foundGC := rt.cache.RuntimeGet(shareGraceKey); foundGC {
 				if gc, ok := rawGC.(shareGraceCachedResp); ok &&
 					strings.EqualFold(gc.Token, share.Token) && gc.UsedCount == share.UsedCount &&
-					(gc.Content != "" || gc.External) {
+					gc.Content != "" {
 					shareGraceHit = true
 					cachedShareGrace = &gc
 				} else if gcPtr, ok := rawGC.(*shareGraceCachedResp); ok && gcPtr != nil &&
 					strings.EqualFold(gcPtr.Token, share.Token) && gcPtr.UsedCount == share.UsedCount &&
-					(gcPtr.Content != "" || gcPtr.External) {
+					gcPtr.Content != "" {
 					shareGraceHit = true
 					cachedShareGrace = gcPtr
 				}
@@ -499,114 +477,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 
 	headerHours, intervalSec, explicitZero := resolveEffectiveInterval(profile, settingsMain)
 
-	var extRedirectWarn string
-	if !memberInactive && !isProfileExpired(profile) && plan.Mode == "external" && !hasCallbackToken && !isRawNodeTarget(targetFormat) {
-		if share != nil && shareGraceHit && cachedShareGrace != nil && cachedShareGrace.External {
-			cbReqURL := buildFullRequestURL(r)
-			if nonce := rt.issueShareExtCallbackNonce(r.Context(), share.ID); nonce != "" {
-				cbReqURL = appendQueryParamToURL(cbReqURL, "share_cb", nonce)
-			}
-			if extURL, err := subscription.BuildExternalSubconverterURL(
-				plan.Backend,
-				targetFormat,
-				cbReqURL,
-				plan.TemplateURL,
-				plan.Flags,
-				plan.Sort,
-				plan.Tfo,
-				plan.List,
-				ua,
-				searchParams,
-				subName,
-				rt.getOutboundPolicy().AllowPrivate,
-			); err == nil {
-				if !explicitZero {
-					w.Header().Set("Profile-Update-Interval", strconv.Itoa(headerHours))
-				}
-				w.Header().Set("X-MiHub-Mode", "external-redirect")
-				w.Header().Set("X-MiHub-Share-Grace", "HIT")
-				w.Header().Set("Cache-Control", "no-store, no-cache")
-				w.Header().Set("CDN-Cache-Control", "no-store")
-				w.Header().Set("Surrogate-Control", "no-store")
-				http.Redirect(w, r, extURL, http.StatusFound)
-				return
-			}
-		}
-
-		cbReqURL := buildFullRequestURL(r)
-		issuedNonce := ""
-		if share != nil {
-			issuedNonce = rt.issueShareExtCallbackNonce(r.Context(), share.ID)
-			if issuedNonce != "" {
-				cbReqURL = appendQueryParamToURL(cbReqURL, "share_cb", issuedNonce)
-			}
-		}
-		extURL, err := subscription.BuildExternalSubconverterURL(
-			plan.Backend,
-			targetFormat,
-			cbReqURL,
-			plan.TemplateURL,
-			plan.Flags,
-			plan.Sort,
-			plan.Tfo,
-			plan.List,
-			ua,
-			searchParams,
-			subName,
-			rt.getOutboundPolicy().AllowPrivate,
-		)
-		if err == nil {
-			if share != nil && r.Method != http.MethodHead && !verifiedShareCallback {
-				consumeRes, cErr := rt.data.ConsumeProfileShareUse(r.Context(), repo.ConsumeShareInput{
-					ShareID:   share.ID,
-					ClientIP:  clientIP,
-					UserAgent: ua,
-					NowMs:     time.Now().UnixMilli(),
-				})
-				if cErr != nil || !consumeRes.Allowed {
-					if issuedNonce != "" && rt.cache != nil {
-						_ = rt.cache.Delete(r.Context(), shareExtCallbackCacheKey(share.ID, issuedNonce))
-					}
-					reason := consumeRes.Reason
-					if reason == "" {
-						reason = "disabled"
-					}
-					rt.writeShareDeniedResponse(w, r, settingsMain, profile, share, reason, targetFormat, subName, match.filename, match.identifier, ua)
-					return
-				}
-				share = consumeRes.Share
-				if share.GraceSeconds > 0 && rt.cache != nil && shareGraceKey != "" {
-					rt.cache.RuntimeSet(shareGraceKey, shareGraceCachedResp{
-						Token:     share.Token,
-						UsedCount: share.UsedCount,
-						External:  true,
-					}, time.Duration(share.GraceSeconds)*time.Second)
-				}
-			}
-			if !explicitZero {
-				w.Header().Set("Profile-Update-Interval", strconv.Itoa(headerHours))
-			}
-			w.Header().Set("X-MiHub-Mode", "external-redirect")
-			w.Header().Set("Cache-Control", "no-store, no-cache")
-			w.Header().Set("CDN-Cache-Control", "no-store")
-			w.Header().Set("Surrogate-Control", "no-store")
-			if profile != nil {
-				if id := trimmedStr(profile, "id"); id != "" {
-					rt.recordProfileDownloadAsync(id)
-				}
-			}
-			http.Redirect(w, r, extURL, http.StatusFound)
-			return
-		}
-		if issuedNonce != "" && rt.cache != nil {
-			_ = rt.cache.Delete(r.Context(), shareExtCallbackCacheKey(share.ID, issuedNonce))
-		}
-		extRedirectWarn = err.Error()
-		plan.Mode = "smart"
-		plan.TemplateSource = subscription.TemplateSourceDescriptor{Kind: "none"}
-	}
-
-	if share != nil && !memberInactive && shareGraceHit && cachedShareGrace != nil && !cachedShareGrace.External && cachedShareGrace.Content != "" {
+	if share != nil && !memberInactive && shareGraceHit && cachedShareGrace != nil && cachedShareGrace.Content != "" {
 		writeSubscriptionResponse(
 			w, r,
 			cachedShareGrace.Content,
@@ -645,7 +516,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 
 	ipHashBytes := sha256.Sum256([]byte(clientIPSimple(r)))
 	guardKey := ""
-	cooldownEnabled := minIntervalMinutes > 0 && rt.cache != nil && !hasCallbackToken && !needsSyncShareConsume && !memberInactive
+	cooldownEnabled := minIntervalMinutes > 0 && rt.cache != nil && !needsSyncShareConsume && !memberInactive
 	if cooldownEnabled {
 		guardKey = fmt.Sprintf("%s%s:%s:%s", repo.RuntimePrefixSubGuard, cacheScopeID, hex.EncodeToString(ipHashBytes[:8]), targetFormat)
 	}
@@ -734,8 +605,8 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			profileNotifyEnabled = b
 		}
 	}
-	shouldNotifyAccess := profileNotifyEnabled && r.Method != http.MethodHead && !hasCallbackToken && !shouldSkipInternalAccessUA(ua)
-	renderEligible := rt.cache != nil && !forceRefresh && !hasCallbackToken && !memberInactive && !isProfileExpired(profile)
+	shouldNotifyAccess := profileNotifyEnabled && r.Method != http.MethodHead && !shouldSkipInternalAccessUA(ua)
+	renderEligible := rt.cache != nil && !forceRefresh && !memberInactive && !isProfileExpired(profile)
 	renderCacheTTL := defaultRenderCacheTTL
 	if cooldownDur > renderCacheTTL {
 		renderCacheTTL = cooldownDur
@@ -746,7 +617,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		if share != nil {
 			effUsed = share.UsedCount
 		}
-		if share == nil || r.Method == http.MethodHead || verifiedShareCallback || entry.IsExpired {
+		if share == nil || r.Method == http.MethodHead || entry.IsExpired {
 			return effUsed, true
 		}
 		totalUpstreamFail := entry.SourceCount > 0 && entry.FailedSources == entry.SourceCount && entry.RealNodeCount == 0
@@ -782,7 +653,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		if cooldownEnabled && guardKey != "" {
 			rt.cache.RuntimeSet(guardKey, true, cooldownDur)
 		}
-		if share != nil && r.Method != http.MethodHead && share.GraceSeconds > 0 && rt.cache != nil && shareGraceKey != "" && !verifiedShareCallback && !entry.IsExpired {
+		if share != nil && r.Method != http.MethodHead && share.GraceSeconds > 0 && rt.cache != nil && shareGraceKey != "" && !entry.IsExpired {
 			rt.cache.RuntimeSet(shareGraceKey, shareGraceCachedResp{
 				Token:       share.Token,
 				UsedCount:   effUsed,
@@ -854,9 +725,6 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			if hv != "" {
 				hdrs[hk] = hv
 			}
-		}
-		if extRedirectWarn != "" {
-			hdrs["X-MiHub-Template-Warning"] = extRedirectWarn
 		}
 		if !explicitZero {
 			hdrs["Profile-Update-Interval"] = strconv.Itoa(headerHours)

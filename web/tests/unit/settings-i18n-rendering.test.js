@@ -129,30 +129,11 @@ describe('settings page English translations', () => {
     const transform = mount(TransformCard, {
       props: {
         settings: {
-          transformMode: 'external',
+          transformMode: 'smart',
           templateConfig: '',
           skipCertVerify: false,
           enableUdp: true,
           enableFlagEmoji: true,
-          externalBackend: {
-            url: 'subapi.cmliussss.net',
-            templateUrl: '',
-            sort: false,
-            tfo: false,
-            list: false,
-          },
-          subconverter: {
-            engineMode: 'external',
-            defaultBackend: 'api.v1.mk',
-            defaultOptions: {
-              udp: true,
-              emoji: true,
-              scv: true,
-              tfo: false,
-              sort: false,
-              list: false,
-            },
-          },
         },
       },
       global: {
@@ -167,9 +148,7 @@ describe('settings page English translations', () => {
     expect(transform.text()).toContain('Routing & Conversion Mode');
     expect(transform.text()).toContain('Smart Routing');
     expect(transform.text()).toContain('Rule Template');
-    expect(transform.text()).toContain('External Backend');
     expect(transform.text()).toContain('Common Conversion Options');
-    expect(transform.text()).toContain('Test backend availability');
     expectNoChineseOrKeys(transform.text());
 
     await transform.get('[data-testid="mode-btn-smart"]').trigger('mousedown', { button: 0, ctrlKey: false });

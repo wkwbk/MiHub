@@ -2,7 +2,7 @@ package subscription
 
 import (
 	"encoding/json"
-	"fmt"
+	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -377,6 +377,17 @@ func (d SingboxRuleSetDef) ToOrderedMap() *OrderedMap {
 	return om
 }
 
+// GetSingboxDnsRuleSet returns the shared remote China geosite rule_set for Sing-box DNS routing.
+func GetSingboxDnsRuleSet(isChinaClient bool) SingboxRuleSetDef {
+	return SingboxRuleSetDef{
+		Tag:            SingboxCNRuleSet,
+		Type:           "remote",
+		Format:         "binary",
+		Url:            PinRemoteRuleUrl(SingGeositeBase+"/"+SingboxCNRuleSet+".srs", true, isChinaClient),
+		UpdateInterval: "24h",
+	}
+}
+
 // VisualRulesAndProvidersResult holds generated rules and provider definitions for a target format.
 type VisualRulesAndProvidersResult struct {
 	StringRules     []string
@@ -746,6 +757,8 @@ func ApplySingboxBaseConfigOverride(config *OrderedMap, rawJson string) *Ordered
 	return next
 }
 
+var iniSectionRe = regexp.MustCompile(`^\[(.+)\]$`)
+
 var surgeProtectedSections = map[string]bool{
 	"proxy": true, "proxy group": true, "rule": true,
 }
@@ -791,129 +804,4 @@ func ApplySurgeBaseConfigOverride(generatedSections []string, rawIni string, man
 		}
 	}
 	return result
-}
-
-// GenerateSubconverterIniConfig renders external Subconverter INI rulesets and proxy groups from visual rule selections.
-func GenerateSubconverterIniConfig(cvr NormalizedCustomVisualRules) string {
-	selectedIDs := cvr.SelectedRules
-	if len(selectedIDs) == 0 {
-		selectedIDs = GetSmartPresetRuleIds("balanced")
-	}
-	lines := []string{"[custom]"}
-
-	for _, custom := range cvr.CustomRules {
-		for _, cidr := range custom.SrcIpCidr {
-			lines = append(lines, fmt.Sprintf("ruleset=%s,[]SRC-IP-CIDR,%s", custom.Name, cidr))
-		}
-		for _, d := range custom.DomainSuffix {
-			lines = append(lines, fmt.Sprintf("ruleset=%s,[]DOMAIN-SUFFIX,%s", custom.Name, d))
-		}
-		for _, k := range custom.DomainKeyword {
-			lines = append(lines, fmt.Sprintf("ruleset=%s,[]DOMAIN-KEYWORD,%s", custom.Name, k))
-		}
-		for _, site := range custom.RuleSet {
-			lines = append(lines, fmt.Sprintf("ruleset=%s,[]GEOSITE,%s", custom.Name, site))
-		}
-		for _, cidr := range custom.IpCidr {
-			lines = append(lines, fmt.Sprintf("ruleset=%s,[]IP-CIDR,%s,no-resolve", custom.Name, cidr))
-		}
-	}
-
-	var domainIni, ipIni []string
-	for _, ruleID := range selectedIDs {
-		cat, ok := VisualRuleMap[ruleID]
-		if !ok {
-			continue
-		}
-		if cat.SurgeList != "" {
-			domainIni = append(domainIni, fmt.Sprintf("ruleset=%s,%s", cat.GroupName, resolveAcl4ssrUrl(cat.SurgeList, false)))
-		} else {
-			for _, d := range cat.Domains {
-				domainIni = append(domainIni, fmt.Sprintf("ruleset=%s,[]DOMAIN-SUFFIX,%s", cat.GroupName, d))
-			}
-			for _, cidr := range cat.IpCidrs {
-				ipIni = append(ipIni, fmt.Sprintf("ruleset=%s,[]IP-CIDR,%s,no-resolve", cat.GroupName, cidr))
-			}
-		}
-		if cat.ID == "cn_services" {
-			ipIni = append(ipIni, fmt.Sprintf("ruleset=%s,[]GEOIP,CN", cat.GroupName))
-		}
-	}
-	lines = append(lines, domainIni...)
-	lines = append(lines, ipIni...)
-	lines = append(lines, fmt.Sprintf("ruleset=%s,[]FINAL", FinalFallbackGroup), "")
-
-	regionRegexGroups := []struct {
-		Name  string
-		Regex string
-	}{
-		{"🇭🇰 香港节点", "(港|HK|Hong Kong|HongKong)"},
-		{"🇹🇼 台湾节点", "(台|TW|Taiwan|新北|彰化)"},
-		{"🇸🇬 狮城节点", "(新加坡|坡|狮城|SG|Singapore)"},
-		{"🇯🇵 日本节点", "(日本|川日|东京|大阪|泉日|埼玉|沪日|深日|JP|Japan)"},
-		{"🇺🇸 美国节点", "(美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|US|United States)"},
-		{"🇰🇷 韩国节点", "(KR|Korea|KOR|首尔|韩|韓)"},
-	}
-
-	var regionNames []string
-	if cvr.GroupByCountry {
-		for _, r := range regionRegexGroups {
-			regionNames = append(regionNames, r.Name)
-		}
-	}
-	toIniRefs := func(members []string) string {
-		refs := make([]string, len(members))
-		for i, m := range members {
-			refs[i] = "[]" + m
-		}
-		return strings.Join(refs, "`")
-	}
-
-	autoGroup := "♻️ 自动选择"
-	lines = append(lines, fmt.Sprintf("custom_proxy_group=%s`select`%s",
-		DefaultSelectGroup,
-		toIniRefs(BuildMasterGroupMembers(cvr.IncludeAutoSelect, true, regionNames, false, true)),
-	))
-	if cvr.IncludeAutoSelect {
-		lines = append(lines, fmt.Sprintf("custom_proxy_group=%s`url-test`.*`%s`300,,50", autoGroup, DefaultTestUrl))
-	}
-	lines = append(lines, fmt.Sprintf("custom_proxy_group=%s`fallback`.*`%s`300,,50", DefaultFallbackGroup, DefaultTestUrl))
-	lines = append(lines, fmt.Sprintf("custom_proxy_group=%s`select`.*", DefaultManualGroup))
-
-	emitted := map[string]bool{
-		DefaultSelectGroup:   true,
-		autoGroup:            true,
-		DefaultFallbackGroup: true,
-		DefaultManualGroup:   true,
-	}
-	for _, custom := range cvr.CustomRules {
-		if emitted[custom.Name] {
-			continue
-		}
-		emitted[custom.Name] = true
-		members := toIniRefs(BuildRuleGroupCandidates(custom.Action, cvr.IncludeAutoSelect, true, regionNames, false, true))
-		lines = append(lines, fmt.Sprintf("custom_proxy_group=%s`select`%s", custom.Name, members))
-	}
-	for _, ruleID := range selectedIDs {
-		cat, ok := VisualRuleMap[ruleID]
-		if !ok || emitted[cat.GroupName] {
-			continue
-		}
-		emitted[cat.GroupName] = true
-		members := toIniRefs(BuildRuleGroupCandidates(cat.DefaultAction, cvr.IncludeAutoSelect, true, regionNames, false, cat.ID != "ai_services"))
-		lines = append(lines, fmt.Sprintf("custom_proxy_group=%s`select`%s", cat.GroupName, members))
-	}
-	if !emitted[FinalFallbackGroup] {
-		emitted[FinalFallbackGroup] = true
-		members := toIniRefs(BuildRuleGroupCandidates("proxy", cvr.IncludeAutoSelect, true, regionNames, false, true))
-		lines = append(lines, fmt.Sprintf("custom_proxy_group=%s`select`%s", FinalFallbackGroup, members))
-	}
-	if cvr.GroupByCountry {
-		for _, r := range regionRegexGroups {
-			lines = append(lines, fmt.Sprintf("custom_proxy_group=%s`url-test`%s`%s`300,,50", r.Name, r.Regex, DefaultTestUrl))
-		}
-	}
-
-	lines = append(lines, "", "enable_rule_generator=true", "overwrite_original_rules=true")
-	return strings.Join(lines, "\n") + "\n"
 }

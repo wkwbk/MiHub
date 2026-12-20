@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/wkwbk/MiHub/internal/core"
 )
@@ -91,8 +90,8 @@ func TestGoldenClientOutputs(t *testing.T) {
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatalf("unmarshal %s: %v", path, err)
 	}
-	if len(fixture.Cases) != 17 {
-		t.Fatalf("expected 17 golden cases, got %d", len(fixture.Cases))
+	if len(fixture.Cases) != 13 {
+		t.Fatalf("expected 13 golden cases, got %d", len(fixture.Cases))
 	}
 
 	for _, tc := range fixture.Cases {
@@ -118,16 +117,10 @@ func TestGoldenClientOutputs(t *testing.T) {
 					tmplSrc.Value, _ = tsMap["value"].(string)
 				}
 				subName, _ := tc.Options["subName"].(string)
-				managedURL := ""
-				if strings.HasPrefix(tc.ID, "shadowrocket-conf-") || tc.ID == "clash-ini-template-minimal" {
-					// Exporter script passes managedConfigUrl for these renderOutput cases
-					managedURL = "https://mihub.example.com/sub/golden"
-				}
 				res := RenderOutput(RenderOutputOptions{
 					TargetFormat:     tc.TargetFormat,
 					CombinedNodeList: nodeList,
 					SubName:          subName,
-					ManagedConfigUrl: managedURL,
 					BuiltinOptions:   bOpts,
 					TemplateSource:   tmplSrc,
 				})
@@ -244,28 +237,7 @@ func TestUserAgentAndVersionDetection(t *testing.T) {
 	}
 }
 
-func TestTemplateRegexReDoSTimeout(t *testing.T) {
-	// Ensure custom template group regex filter safely aborts on catastrophic backtracking via regexp2 200ms timeout.
-	evilInput := strings.Repeat("a", 30) + "!"
-	model := &UnifiedTemplateModel{
-		Proxies: []*core.NodeIR{{Name: evilInput}},
-		Groups: []TemplateGroup{
-			{
-				Name:    "ReDoSGroup",
-				Type:    "select",
-				Filters: []string{`^(a+)+$`},
-			},
-		},
-	}
-	start := time.Now()
-	resolveGroupFilters(model)
-	elapsed := time.Since(start)
-	if elapsed > 2*time.Second {
-		t.Fatalf("resolveGroupFilters took too long (%v), timeout guard may not be active", elapsed)
-	}
-}
-
-func TestUAAliasesAllowSnellQuanxAndEgernSmartMode(t *testing.T) {
+func TestUAAliasesAllowSnell(t *testing.T) {
 	// 1. Query param aliases & new UA mappings
 	cases := []struct {
 		ua     string
@@ -302,48 +274,5 @@ func TestUAAliasesAllowSnellQuanxAndEgernSmartMode(t *testing.T) {
 	sb114Out := TransformBuiltinSubscription(nodes, "singbox", BuiltinGeneratorOptions{UserAgent: "sing-box/1.14.0"})
 	if !strings.Contains(sb114Out, `"type": "snell"`) {
 		t.Fatalf("expected sing-box/1.14.0 to include snell outbound, got:\n%s", sb114Out)
-	}
-
-	// 3. QuanX INI template converts DOMAIN-* to HOST-*
-	qxModel := &UnifiedTemplateModel{
-		Proxies: []*core.NodeIR{
-			{Name: "HK-1", Protocol: "trojan", Server: "hk.example.com", Port: 443, Auth: &core.NodeIRAuth{Password: "secret"}},
-		},
-		Groups: []TemplateGroup{
-			{Name: "PROXY", Type: "select", Members: []string{"HK-1"}},
-		},
-		Rules: []TemplateRule{
-			{Type: "DOMAIN-SUFFIX", Value: "openai.com", Policy: "PROXY"},
-			{Type: "DOMAIN-KEYWORD", Value: "claude", Policy: "PROXY"},
-			{Type: "DOMAIN", Value: "exact.example.com", Policy: "DIRECT"},
-			{Type: "MATCH", Policy: "PROXY"},
-		},
-	}
-	qxOut := RenderQuanxFromTemplateModel(qxModel, BuiltinGeneratorOptions{})
-	if !strings.Contains(qxOut, "HOST-SUFFIX,openai.com,PROXY") ||
-		!strings.Contains(qxOut, "HOST-KEYWORD,claude,PROXY") ||
-		!strings.Contains(qxOut, "HOST,exact.example.com,DIRECT") {
-		t.Fatalf("expected HOST-SUFFIX/HOST-KEYWORD/HOST in QuanX output, got:\n%s", qxOut)
-	}
-	if strings.Contains(qxOut, "DOMAIN-SUFFIX") || strings.Contains(qxOut, "DOMAIN-KEYWORD") {
-		t.Fatalf("unexpected raw DOMAIN-* in QuanX output:\n%s", qxOut)
-	}
-
-	// 4. Egern honors SmartPreset & CustomVisualRules instead of hardcoding clash_mihub_minimal
-	egOut := GenerateBuiltinEgernConfig(nodes, BuiltinGeneratorOptions{
-		SmartPreset: "minimal",
-		CustomVisualRules: &CustomVisualRulesConfig{
-			SelectedRules: []string{"private"},
-			CustomRules: []CustomVisualRule{
-				{
-					Name:         "CustomCorp",
-					Action:       "proxy",
-					DomainSuffix: []string{"corp.example.com"},
-				},
-			},
-		},
-	})
-	if !strings.Contains(egOut, "CustomCorp") || !strings.Contains(egOut, "corp.example.com") {
-		t.Fatalf("expected Egern output to honor CustomVisualRules, got:\n%s", egOut)
 	}
 }

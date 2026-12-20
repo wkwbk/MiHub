@@ -5,7 +5,6 @@ import type {
   CustomVisualRulesConfig,
   ManualNodeItem,
   ProfileConfig,
-  ProfileExternalBackend,
   ProfileSelfHostedSource,
   ProfileSubscriptionRef,
   SmartPreset,
@@ -403,15 +402,6 @@ const hasExtensionsError = computed(() => Boolean(extensionsErrorMessage.value))
 const hasTransformOverrides = computed(() => {
   const p = localProfile.value;
   if (!p) return false;
-  const ext = p.externalBackend;
-  const hasExtOverride = Boolean(
-    ext &&
-    (String(ext.url || '').trim() ||
-      String(ext.templateUrl || '').trim() ||
-      typeof ext.sort === 'boolean' ||
-      typeof ext.tfo === 'boolean' ||
-      typeof ext.list === 'boolean'),
-  );
   const prefix = p.prefixSettings;
   const hasPrefixOverride = Boolean(
     prefix &&
@@ -425,7 +415,6 @@ const hasTransformOverrides = computed(() => {
     p.smartPreset ||
     String(p.templateConfig || '').trim() ||
     p.customVisualRules ||
-    hasExtOverride ||
     typeof p.enableUdp === 'boolean' ||
     typeof p.skipCertVerify === 'boolean' ||
     typeof p.enableRelay === 'boolean' ||
@@ -493,7 +482,7 @@ watch(
 
       const rawMode = profileCopy.transformMode;
       profileCopy.transformMode =
-        rawMode === 'smart' || rawMode === 'template' || rawMode === 'external' ? (rawMode as TransformMode) : null;
+        rawMode === 'smart' || rawMode === 'template' ? (rawMode as TransformMode) : null;
 
       const rawPreset = profileCopy.smartPreset;
       profileCopy.smartPreset =
@@ -507,18 +496,6 @@ watch(
           allowEmptyName: true,
         });
       }
-
-      const rawExt =
-        profileCopy.externalBackend && typeof profileCopy.externalBackend === 'object'
-          ? (profileCopy.externalBackend as Record<string, unknown>)
-          : {};
-      profileCopy.externalBackend = {
-        url: typeof rawExt.url === 'string' ? rawExt.url : '',
-        templateUrl: typeof rawExt.templateUrl === 'string' ? rawExt.templateUrl : '',
-        sort: typeof rawExt.sort === 'boolean' ? rawExt.sort : null,
-        tfo: typeof rawExt.tfo === 'boolean' ? rawExt.tfo : null,
-        list: typeof rawExt.list === 'boolean' ? rawExt.list : null,
-      } as ProfileExternalBackend;
 
       profileCopy.enableUdp = typeof profileCopy.enableUdp === 'boolean' ? profileCopy.enableUdp : null;
       profileCopy.skipCertVerify = typeof profileCopy.skipCertVerify === 'boolean' ? profileCopy.skipCertVerify : null;
@@ -583,13 +560,6 @@ watch(
         smartPreset: null,
         templateConfig: '',
         customVisualRules: undefined,
-        externalBackend: {
-          url: '',
-          templateUrl: '',
-          sort: null,
-          tfo: null,
-          list: null,
-        },
         enableUdp: null,
         skipCertVerify: null,
         enableRelay: null,
@@ -636,9 +606,7 @@ function buildPreparedProfile(): EditableProfile {
   Object.assign(profileToSave, normalizeProfilePortalSocksOverrides(profileToSave));
 
   const isValidMode =
-    profileToSave.transformMode === 'smart' ||
-    profileToSave.transformMode === 'template' ||
-    profileToSave.transformMode === 'external';
+    profileToSave.transformMode === 'smart' || profileToSave.transformMode === 'template';
   if (!isValidMode) {
     if (props.isNew) {
       delete profileToSave.transformMode;
@@ -699,32 +667,6 @@ function buildPreparedProfile(): EditableProfile {
     };
   } else if (props.isNew) {
     delete profileToSave.customVisualRules;
-  }
-
-  if (profileToSave.externalBackend && typeof profileToSave.externalBackend === 'object') {
-    const ext = profileToSave.externalBackend as ProfileExternalBackend;
-    const normalizedExt: ProfileExternalBackend = {
-      url: String(ext.url ?? '').trim(),
-      templateUrl: String(ext.templateUrl ?? '').trim(),
-      sort: typeof ext.sort === 'boolean' ? ext.sort : null,
-      tfo: typeof ext.tfo === 'boolean' ? ext.tfo : null,
-      list: typeof ext.list === 'boolean' ? ext.list : null,
-    };
-    const isExtEmpty =
-      !normalizedExt.url &&
-      !normalizedExt.templateUrl &&
-      normalizedExt.sort === null &&
-      normalizedExt.tfo === null &&
-      normalizedExt.list === null;
-    if (isExtEmpty) {
-      if (props.isNew) {
-        delete profileToSave.externalBackend;
-      } else {
-        profileToSave.externalBackend = null;
-      }
-    } else {
-      profileToSave.externalBackend = normalizedExt;
-    }
   }
 
   if (profileToSave.selfHostedSource && typeof profileToSave.selfHostedSource === 'object') {

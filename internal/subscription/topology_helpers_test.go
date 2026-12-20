@@ -3,8 +3,6 @@ package subscription
 import (
 	"strings"
 	"testing"
-
-	"github.com/wkwbk/MiHub/internal/core"
 )
 
 func TestGroupNodesByRegionWithoutMetadata(t *testing.T) {
@@ -40,36 +38,20 @@ func TestGroupNodesByRegionWithoutMetadata(t *testing.T) {
 	}
 }
 
-func TestCompileSafeTemplateRegexAndFilters(t *testing.T) {
+func TestCompileSafeTemplateRegex(t *testing.T) {
 	if re := compileSafeTemplateRegex(`^(a+)+$`, "i"); re != nil {
 		t.Fatalf("expected nested quantifier regex to be rejected")
 	}
 
-	model := &UnifiedTemplateModel{
-		Proxies: []*core.NodeIR{
-			{Name: "🇭🇰 HK-01"},
-			{Name: "🇺🇸 US-01"},
-		},
-		Groups: []TemplateGroup{
-			{
-				Name:    "HKGroup",
-				Type:    "select",
-				Filters: []string{`(?i)(港|HK|Hong Kong|HKG)`},
-			},
-			{
-				Name:    "RejectedGroup",
-				Type:    "select",
-				Filters: []string{`^(a+)+$`},
-			},
-		},
+	re := compileSafeTemplateRegex(`(港|HK|Hong Kong|HKG)`, "i")
+	if re == nil {
+		t.Fatalf("expected safe regex to compile")
 	}
-	resolveGroupFilters(model)
-
-	if len(model.Groups[0].Members) != 1 || model.Groups[0].Members[0] != "🇭🇰 HK-01" {
-		t.Fatalf("unexpected HKGroup members: %v", model.Groups[0].Members)
+	if matched, err := re.MatchString("🇭🇰 HK-01"); err != nil || !matched {
+		t.Fatalf("expected regex to match HK-01, matched=%v err=%v", matched, err)
 	}
-	if len(model.Groups[1].Members) != 0 {
-		t.Fatalf("expected RejectedGroup to have 0 members, got %v", model.Groups[1].Members)
+	if matched, err := re.MatchString("🇺🇸 US-01"); err != nil || matched {
+		t.Fatalf("expected regex not to match US-01, matched=%v err=%v", matched, err)
 	}
 }
 
