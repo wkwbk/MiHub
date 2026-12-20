@@ -30,11 +30,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.12)
-  const localChangelog = `✨ **MiHub v1.6.12：探测内核管理入口收敛至设置页并补充快捷安装引导**
-- **主入口收敛至设置页**：将「探测内核管理」主入口统一收敛到 \`设置 → 节点处理\`，移除自建节点页 Master 状态弹窗中的管理按钮（保留只读状态展示），避免与 Worker 服务端建站内核（\`Xray\` / \`sing-box\`）概念混淆。
-- **场景化快捷安装引导**：独立节点与订阅预览弹窗测速栏在未检测到任何探测内核（\`sing-box\` / \`Xray\` / \`Mihomo\`）时，直接展示「安装内核」快捷按钮，可一键弹出 \`CoreManagerModal\` 安装并刷新状态（不关闭底层预览弹窗）。
-- **文案与细节优化**：更新设置侧边栏「节点处理」副标题说明，并将内核管理弹窗底部按钮调整为「配置 \`GitHub 代理 / Token\`」。`;
+  // 当前版本本地更新日志 (v1.6.13)
+  const localChangelog = `✨ **MiHub v1.6.13：订阅分发并发提速、RFC 5861 SWR 缓存与热路径零写锁优化**
+- **进程内 L1 缓存与冷热分层**：新增有界 LRU+TTL 运行态缓存（\`internal/cache\`），将配置快照、已解析上游节点、渲染产物、冷却守卫、分享宽限与国产云 IP 判定全面迁入 L1 内存，SQLite \`cache\` 表仅保留跨重启保护性缓存，消除热路径全表扫描与大 JSON 重复反序列化。
+- **完整 RFC 5861 SWR 与智能重试预算**：上游订阅超过 \`5m\` 新鲜期且在 \`StaleTTL\`（默认 \`1h\`，开启节点缓存为 \`24h\`）内时，立即返回缓存（\`X-Cache-Status: STALE\`）并经 \`Singleflight\` 后台静默刷新；仅对瞬时网络抖动与 \`429/502/503/504\` 重试并受单条总超时预算约束，\`?refresh=1\` 仍强制同步刷新。
+- **热路径零非必要 SQLite 写锁**：订阅组 \`downloadCount\` 与不限次/不限 IP 分享使用计数升级为线性一致的 Write-Behind 异步批写，读接口自动叠加内存增量，有限次/阅后即焚/限 IP 分享保持 \`BEGIN IMMEDIATE\` 强一致原子校验；订阅运行态字段更新改用 SQLite JSON1 局部更新。
+- **渲染 Singleflight 与标准 HTTP 传输**：渲染缓存默认生效（与冷却限流解耦）并通过 \`Singleflight\` 合并并发渲染，成员流量/配额变化实时生效；支持前置 \`ETag\` / \`304 Not Modified\` 与按需 \`gzip\`（\`Vary: Accept-Encoding\`），代理客户端同时更新多个订阅组显著提速。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
