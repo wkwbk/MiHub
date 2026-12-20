@@ -1,4 +1,5 @@
 import type {
+  OperatorTraceResult,
   ParseSubscriptionResponse,
   ProfileConfig,
   ProfileSelfHostedSource,
@@ -1144,6 +1145,23 @@ export async function exportNodesClashApi(payload: {
       skippedNames: [],
     }
   );
+}
+
+export interface OperatorsPreviewPayload {
+  profileId?: string;
+  profile?: Record<string, unknown>;
+  subscriptionId?: string;
+  operators: Array<Record<string, unknown>>;
+  target?: string;
+}
+
+export async function previewOperators(payload: OperatorsPreviewPayload): Promise<OperatorTraceResult | null> {
+  const res = await api.post<{ success?: boolean; trace?: OperatorTraceResult }>(
+    API_ENDPOINTS.OPERATORS_PREVIEW,
+    payload,
+    { timeoutMs: 45000 },
+  );
+  return res?.trace ?? null;
 }
 
 export function isApiError(error: unknown): error is APIError {

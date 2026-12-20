@@ -478,7 +478,7 @@ func TestRuleTemplatesValidationAndBackupRestoreNotifySync(t *testing.T) {
 	}
 
 	restorePayload := map[string]any{
-		"version": 2,
+		"version": 3,
 		"app":     "MiHub",
 		"type":    "mihub-backup",
 		"scope":   "dataAndSettings",

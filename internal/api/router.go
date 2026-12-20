@@ -465,6 +465,7 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/fetch-external-url", RequireAdmin(opts.Auth, rt.handleFetchExternalURL))
 	mux.HandleFunc("/api/batch-update-nodes", RequireAdmin(opts.Auth, rt.handleBatchUpdateNodes))
 	mux.HandleFunc("/api/subscription-nodes", RequireAdmin(opts.Auth, rt.handleSubscriptionNodes))
+	mux.HandleFunc("/api/operators/preview", RequireAdmin(opts.Auth, rt.handleOperatorsPreview))
 	mux.HandleFunc("/api/parse-subscription", RequireAdmin(opts.Auth, rt.handleParseSubscription))
 	mux.HandleFunc("/api/subconverter/test", RequireAdmin(opts.Auth, rt.handleSubconverterTest))
 	mux.HandleFunc("/api/shortlink/test", RequireAdmin(opts.Auth, rt.handleShortlinkTest))

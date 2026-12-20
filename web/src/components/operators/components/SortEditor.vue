@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, ref } from 'vue';
-import { ChevronDown, ChevronUp, X } from '@lucide/vue';
+import { ChevronDown, ChevronUp, Plus, X } from '@lucide/vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { useI18n } from '@/i18n/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
@@ -162,9 +162,9 @@ const getRegionFlagInput = (region: string): string => {
   return (REGION_EMOJI as Record<string, string>)[region] || '';
 };
 
-const getTagsList = (item: OperatorSortKey): TagItem[] => {
-  return (item.customOrder || []).map((val) => ({ id: val, name: val }));
-};
+const tagListsByIndex = computed<TagItem[][]>(() =>
+  params.value.keys.map((item) => (item.customOrder || []).map((val) => ({ id: val, name: val }))),
+);
 
 const handleDragEnd = (idx: number, newOrder: TagItem[]): void => {
   updateKeys((keys) => {
@@ -287,10 +287,11 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
         t('operators.sortWeights')
       }}</label>
       <button
-        class="rounded px-1.5 py-0.5 text-xs font-semibold text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+        class="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
         @click="addKey"
       >
-        + {{ t('operators.addCondition') }}
+        <Plus class="h-3 w-3 shrink-0 text-fg-subtle" />
+        <span>{{ t('operators.addCondition') }}</span>
       </button>
     </div>
 
@@ -305,7 +306,7 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
             <button
               :aria-label="t('actions.moveUp')"
               :disabled="idx === 0"
-              class="text-fg-subtle hover:text-fg disabled:opacity-20"
+              class="rounded text-fg-subtle hover:bg-active hover:text-fg disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed disabled:hover:bg-transparent"
               @click="moveKey(idx, -1)"
             >
               <ChevronUp class="h-2.5 w-2.5" />
@@ -313,7 +314,7 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
             <button
               :aria-label="t('actions.moveDown')"
               :disabled="idx === params.keys.length - 1"
-              class="text-fg-subtle hover:text-fg disabled:opacity-20"
+              class="rounded text-fg-subtle hover:bg-active hover:text-fg disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed disabled:hover:bg-transparent"
               @click="moveKey(idx, 1)"
             >
               <ChevronDown class="h-2.5 w-2.5" />
@@ -353,7 +354,7 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
 
           <button
             :aria-label="t('operators.removeSortKey')"
-            class="p-1 text-fg-subtle hover:text-status-danger touch-target"
+            class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-subtle hover:bg-status-danger-bg hover:text-status-danger transition-colors cursor-pointer"
             @click="removeKey(idx)"
           >
             <X class="h-3.5 w-3.5" />
@@ -374,7 +375,7 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
             </span>
             <button
               v-if="item.key === 'region' || item.key === 'protocol'"
-              class="rounded px-1.5 py-0.5 font-semibold text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+              class="rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
               type="button"
               @click="resetToDefaultOrder(idx, item.key)"
             >
@@ -406,11 +407,12 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
                 @keydown.enter="handleRegexEnter($event, idx)"
               />
               <button
-                class="px-2.5 py-1 rounded-md bg-accent hover:opacity-90 text-accent-fg text-xs font-bold transition-colors shrink-0"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-accent hover:opacity-90 text-accent-fg text-xs font-bold transition-colors shrink-0 cursor-pointer"
                 type="button"
                 @click="addCustomOrderItem(idx)"
               >
-                + {{ t('operators.add') }}
+                <Plus class="h-3 w-3 shrink-0" />
+                <span>{{ t('operators.add') }}</span>
               </button>
             </div>
             <p v-if="regexErrors[idx]" class="text-xs text-rose-500">
@@ -419,7 +421,7 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
           </div>
 
           <draggable
-            :model-value="getTagsList(item)"
+            :model-value="tagListsByIndex[idx] || []"
             animation="200"
             class="flex flex-wrap gap-1.5"
             item-key="id"
@@ -427,16 +429,19 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
           >
             <template #item="{ element, index }">
               <div
-                class="cursor-grab active:cursor-grabbing inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-transparent border border-line font-mono text-xs text-fg-muted font-semibold hover:bg-hover hover:text-fg transition-colors select-none"
+                class="cursor-move inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-transparent border border-line font-mono text-xs text-fg-muted font-semibold hover:bg-hover hover:text-fg transition-colors select-none"
               >
-                <span v-if="item.key === 'regex'" class="opacity-60 font-mono">{{ index + 1 }}.</span>
+                <span v-if="item.key === 'regex'" class="pointer-events-none opacity-60 font-mono"
+                  >{{ index + 1 }}.</span
+                >
                 <CountryFlag
                   v-if="item.key === 'region'"
                   :code="getRegionFlagInput(element.name)"
+                  class="pointer-events-none"
                   decorative
                   size="xs"
                 />
-                <span>{{ displayTagName(item, element.name) }}</span>
+                <span class="pointer-events-none">{{ displayTagName(item, element.name) }}</span>
                 <button
                   v-if="item.key === 'regex'"
                   :aria-label="t('operators.removeRule')"

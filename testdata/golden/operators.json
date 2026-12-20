@@ -329,59 +329,8 @@
       ]
     },
     {
-      "id": "op-script-dsl-and-disabled-op",
-      "description": "Safe DSL script filter+rename, prototype guard, disabled operator skip",
-      "inputNodes": [
-        "vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-VIP-01",
-        "trojan://pass@shared.example.com:443#HK-VIP-01-Longer",
-        "vmess://eyJ2IjoiMiIsInBzIjoi8J+Hr/Cfh7UgSlAtMDIiLCJhZGQiOiJqcDIuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTMiLCJhaWQiOiIwIiwibmV0Ijoid3MiLCJ0bHMiOiJ0bHMifQ==",
-        "hy2://pass@jp10.example.com:443#JP-10-Fast",
-        "ss://YWVzLTI1Ni1nY206cGFzcw@us.example.com:8388#US-Expired-Test",
-        "socks5://u:p@sg.example.com:1080#SG-Socks",
-        "trojan://pass@tw.example.com:443#TW-Pro-01"
-      ],
-      "operators": [
-        {
-          "type": "filter",
-          "enabled": false,
-          "params": {
-            "exclude": {
-              "enabled": true,
-              "rules": [
-                "HK"
-              ]
-            }
-          }
-        },
-        {
-          "type": "script",
-          "enabled": true,
-          "params": {
-            "dsl": [
-              {
-                "action": "filter",
-                "expression": "protocol !== 'socks5' && !contains(name, 'Expired')"
-              },
-              {
-                "action": "rename",
-                "template": "{upper(region)}-{title(protocol)}-{pick(match(name, 'VIP'), 'PRO', 'STD')}-{constructor}"
-              }
-            ]
-          }
-        }
-      ],
-      "context": {},
-      "expectedNodes": [
-        "vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-Vless-PRO-",
-        "trojan://pass@shared.example.com:443#HK-Trojan-PRO-",
-        "vmess://eyJ2IjoiMiIsInBzIjoiSlAtVm1lc3MtU1RELSIsImFkZCI6ImpwMi5leGFtcGxlLmNvbSIsInBvcnQiOiI0NDMiLCJpZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMyIsImFpZCI6IjAiLCJuZXQiOiJ3cyIsInRscyI6InRscyJ9",
-        "hy2://pass@jp10.example.com:443#JP-Hy2-STD-",
-        "trojan://pass@tw.example.com:443#TW-Trojan-STD-"
-      ]
-    },
-    {
       "id": "op-combined-realistic-pipeline",
-      "description": "End-to-end combined pipeline: filter -> dedup -> regex rename -> template rename -> script -> sort",
+      "description": "End-to-end combined pipeline: filter -> dedup -> regex rename -> template rename -> sort",
       "inputNodes": [
         "vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-VIP-01",
         "trojan://pass@shared.example.com:443#HK-VIP-01-Longer",
@@ -450,24 +399,6 @@
           }
         },
         {
-          "type": "script",
-          "enabled": true,
-          "params": {
-            "dsl": [
-              {
-                "action": "filter",
-                "field": "protocol",
-                "op": "ne",
-                "value": "socks5"
-              },
-              {
-                "action": "rename",
-                "template": "{name} [{upper(target)}]"
-              }
-            ]
-          }
-        },
-        {
           "type": "sort",
           "enabled": true,
           "params": {
@@ -485,9 +416,10 @@
         "userAgent": "Clash-Verge/1.7.0"
       },
       "expectedNodes": [
-        "trojan://pass@tw.example.com:443#TW-Pro-%E5%8F%B0%E6%B9%BE%20%2310%20%5BCLASH%5D",
-        "hy2://pass@jp10.example.com:443#JP-10-%E6%97%A5%E6%9C%AC%20%2310%20%5BCLASH%5D",
-        "vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-VIP-%E9%A6%99%E6%B8%AF%20%2310%20%5BCLASH%5D"
+        "trojan://pass@tw.example.com:443#TW-Pro-%E5%8F%B0%E6%B9%BE%20%2310",
+        "socks5://u:p@sg.example.com:1080#SG-Socks%20%2310",
+        "hy2://pass@jp10.example.com:443#JP-10-%E6%97%A5%E6%9C%AC%20%2310",
+        "vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-VIP-%E9%A6%99%E6%B8%AF%20%2310"
       ]
     }
   ],
@@ -536,92 +468,6 @@
         "trojan://p@hk.example.com:443#HK-%E5%AE%98%E7%BD%91",
         "hy2://p@jp.example.com:443#JP-%E4%B8%93%E7%BA%BF"
       ]
-    }
-  ],
-  "dslExpressionCases": [
-    {
-      "id": "dsl-precedence-and-or",
-      "kind": "expression",
-      "input": "region === 'US' || port === 443 && region === 'HK'",
-      "context": {
-        "name": "  hk-vip-01  ",
-        "region": "HK",
-        "regionZh": "香港",
-        "protocol": "vless",
-        "port": 443,
-        "server": "hk1.example.com"
-      },
-      "expected": true
-    },
-    {
-      "id": "dsl-numeric-compare",
-      "kind": "expression",
-      "input": "port >= 80 && port < 443",
-      "context": {
-        "name": "  hk-vip-01  ",
-        "region": "HK",
-        "regionZh": "香港",
-        "protocol": "vless",
-        "port": 443,
-        "server": "hk1.example.com"
-      },
-      "expected": false
-    },
-    {
-      "id": "dsl-contains-and-match",
-      "kind": "expression",
-      "input": "contains(name, 'VIP') && match(server, '^hk\\\\d+\\\\.')",
-      "context": {
-        "name": "  hk-vip-01  ",
-        "region": "HK",
-        "regionZh": "香港",
-        "protocol": "vless",
-        "port": 443,
-        "server": "hk1.example.com"
-      },
-      "expected": true
-    },
-    {
-      "id": "dsl-unknown-function",
-      "kind": "expression",
-      "input": "nonExistentFn(name)",
-      "context": {
-        "name": "  hk-vip-01  ",
-        "region": "HK",
-        "regionZh": "香港",
-        "protocol": "vless",
-        "port": 443,
-        "server": "hk1.example.com"
-      },
-      "expected": false
-    },
-    {
-      "id": "dsl-template-nested-helpers",
-      "kind": "template",
-      "input": "{upper(trim(region))}-{title(protocol)}-{replace(trim(name), 'vip', 'PRO')}-{fallback(missingField, 'N/A')}-{pick(match(protocol, 'vless'), 'TLS', 'PLAIN')}",
-      "context": {
-        "name": "  hk-vip-01  ",
-        "region": "HK",
-        "regionZh": "香港",
-        "protocol": "vless",
-        "port": 443,
-        "server": "hk1.example.com"
-      },
-      "expected": "HK-Vless-hk-PRO-01-N/A-TLS"
-    },
-    {
-      "id": "dsl-template-prototype-block",
-      "kind": "template",
-      "input": "{constructor}|{__proto__}|{toString}",
-      "context": {
-        "name": "  hk-vip-01  ",
-        "region": "HK",
-        "regionZh": "香港",
-        "protocol": "vless",
-        "port": 443,
-        "server": "hk1.example.com"
-      },
-      "expected": "||"
     }
   ]
 }

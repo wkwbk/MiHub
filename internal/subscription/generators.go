@@ -81,17 +81,17 @@ func resolveGeneratorNodeIRs(nodeList string, opts BuiltinGeneratorOptions, filt
 			if !core.IsVirtualInfoNode(ir) && ir.Server != "" && core.IsLocalProxyEndpoint(ir) {
 				continue
 			}
-			if opts.EnableTfo != nil && ir.RawFormat == "" {
+			if opts.EnableTfo != nil && ir.RawFormat == "" && ir.TFO == nil {
 				ir.TFO = core.BoolPtr(*opts.EnableTfo)
 			}
-			if opts.EnableUdp != nil && ir.RawFormat == "" {
+			if opts.EnableUdp != nil && ir.RawFormat == "" && ir.UDP == nil {
 				if isNativeUDPProtocol(ir.Protocol) {
 					ir.UDP = core.BoolPtr(true)
 				} else {
 					ir.UDP = core.BoolPtr(*opts.EnableUdp)
 				}
 			}
-			if boolVal(opts.SkipCertVerify) && isTLSCapableForSkipCert(ir.Protocol) {
+			if boolVal(opts.SkipCertVerify) && isTLSCapableForSkipCert(ir.Protocol) && (ir.TLS == nil || ir.TLS.SkipCertVerify == nil) {
 				if ir.TLS == nil {
 					ir.TLS = &core.NodeIRTls{Enabled: false, Security: "none"}
 				}

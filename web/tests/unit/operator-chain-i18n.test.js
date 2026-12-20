@@ -3,9 +3,20 @@ import { mount } from '@vue/test-utils';
 import OperatorChain from '@/components/operators/OperatorChain.vue';
 import { createI18n } from '@/i18n/index.js';
 
+const popoverStubs = {
+  Popover: {
+    props: ['open'],
+    emits: ['update:open'],
+    template: '<div><slot /></div>',
+  },
+  PopoverTrigger: { template: '<div><slot /></div>' },
+  PopoverContent: { template: '<div data-slot="popover-content"><slot /></div>' },
+};
+
 const englishGlobal = () => ({
   plugins: [createI18n({ initialLocale: 'en-US' })],
   stubs: {
+    ...popoverStubs,
     draggable: {
       props: ['modelValue'],
       template:
@@ -25,6 +36,7 @@ const operatorList = [
     type: 'filter',
     enabled: true,
     params: {
+      useless: { enabled: false },
       protocols: { enabled: false, values: [] },
       regions: { enabled: false, values: [] },
       include: { enabled: false, rules: [] },
@@ -53,26 +65,36 @@ const operatorList = [
     params: { mode: 'serverPort', includeProtocol: true, prefer: { protocolOrder: [] } },
   },
   {
-    id: 'script-1',
-    type: 'script',
+    id: 'set-prop-1',
+    type: 'set-property',
     enabled: true,
-    params: { url: '', code: '' },
+    params: { udp: 'keep', tfo: 'keep', skipCertVerify: 'keep' },
+  },
+  {
+    id: 'resolve-1',
+    type: 'resolve-domain',
+    enabled: true,
+    params: { provider: 'auto', ipType: 'IPv4', removeUnresolved: false },
   },
 ];
 
 describe('operator chain English translations', () => {
-  it('renders empty state and add buttons in English', () => {
+  it('renders compact empty state and inline add bar in English', () => {
     const wrapper = mount(OperatorChain, {
       props: { modelValue: [] },
       global: englishGlobal(),
     });
 
-    expect(wrapper.text()).toContain('Start chained processing');
-    expect(wrapper.text()).toContain('Filter nodes');
-    expect(wrapper.text()).toContain('Regex rename');
+    expect(wrapper.text()).toContain('No steps yet. Add one below or pick a quick preset:');
+    expect(wrapper.text()).toContain('Clean + standard naming');
+    expect(wrapper.find('[data-testid="add-op-filter"]').text()).toBe('Filter');
+    expect(wrapper.find('[data-testid="add-op-filter"] svg').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="add-op-rename"]').text()).toBe('Rename');
+    expect(wrapper.find('[data-testid="add-op-sort"]').text()).toBe('Sort');
+    expect(wrapper.find('[data-testid="add-op-dedup"]').text()).toBe('Dedup');
+    expect(wrapper.find('[data-testid="add-op-set-property"]').text()).toBe('Properties');
+    expect(wrapper.find('[data-testid="add-op-resolve-domain"]').text()).toBe('Resolve DNS');
     expect(wrapper.text()).not.toContain('Script execution');
-    expect(wrapper.text()).toContain('Node sorting');
-    expect(wrapper.text()).toContain('Smart deduplication');
     expectNoChineseOrKeys(wrapper.text());
   });
 
@@ -82,18 +104,17 @@ describe('operator chain English translations', () => {
       global: englishGlobal(),
     });
 
-    expect(wrapper.text()).toContain('Include protocol in deduplication');
-    expect(wrapper.text()).toContain('Preferred protocols to keep');
+    expect(wrapper.text()).toContain('DNS provider');
     expectNoChineseOrKeys(wrapper.text());
 
-    const headers = wrapper.findAll('.cursor-pointer');
+    const headers = wrapper.findAll('[data-testid="operator-card-header"]');
 
     await headers[0].trigger('click');
+    expect(wrapper.text()).toContain('Remove junk nodes');
     expect(wrapper.text()).toContain('Protocol limit');
     expect(wrapper.text()).toContain('Region limit');
     expect(wrapper.text()).toContain('Include nodes (regex)');
     expect(wrapper.text()).toContain('Exclude nodes (regex)');
-    expect(wrapper.text()).toContain('Off');
     expectNoChineseOrKeys(wrapper.text());
 
     await headers[1].trigger('click');
@@ -108,9 +129,15 @@ describe('operator chain English translations', () => {
     expect(wrapper.text()).toContain('Primary tag');
     expectNoChineseOrKeys(wrapper.text());
 
+    await headers[3].trigger('click');
+    expect(wrapper.text()).toContain('Include protocol in deduplication');
+    expect(wrapper.text()).toContain('Preferred protocols to keep');
+    expectNoChineseOrKeys(wrapper.text());
+
     await headers[4].trigger('click');
-    expect(wrapper.text()).toContain('Remote script URL');
-    expect(wrapper.find('input[placeholder="GitGist/raw link"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('UDP relay');
+    expect(wrapper.text()).toContain('TCP Fast Open (TFO)');
+    expect(wrapper.text()).toContain('Dialer proxy');
     expectNoChineseOrKeys(wrapper.text());
   });
 });

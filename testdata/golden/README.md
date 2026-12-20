@@ -9,7 +9,7 @@
 | 夹具文件 | Go 回归测试文件 | 覆盖范围 | 顶层核心字段 |
 |---|---|---|---|
 | `uri-parse-serialize.json` | `internal/core/golden_uri_test.go` | 全支持协议（18 种规范协议 + 6 种别名）的 URI 解析、`NodeIR` 标准化、重新序列化、`ClashProxy` 转换、非 URI 文本提取与 SS2022 校验 | `cases[]`, `nonUriExtractions[]`, `ss2022Validation[]` |
-| `operators.json` | `internal/core/golden_operators_test.go` | 现代算子流水线（filter/rename/dedup/sort/script）、旧版 `---`/`keep:`/`proto:` 过滤、旧版 6 阶段转换管道、受限表达式 DSL | `operatorChainCases[]`, `legacyFilterCases[]`, `legacyTransformCases[]`, `dslExpressionCases[]` |
+| `operators.json` | `internal/core/golden_operators_test.go` | 现代算子流水线（filter/rename/dedup/sort）、行式过滤规则 `---`/`keep:`/`proto:` | `operatorChainCases[]`, `legacyFilterCases[]` |
 | `client-outputs.json` | `internal/subscription/golden_clients_test.go` | 全目标客户端格式（Clash/Mihomo、Stash、Proxies-Only、Multi-Socks+Relay、Sing-box 1.12/1.14、Shadowrocket `.conf` & 节点列表、Base64、纯文本、Surge v4、Loon、QuanX、Egern） | `sampleNodes[]`, `cases[]` |
 
 ---
@@ -37,8 +37,6 @@
 2. **`operators.json`**：
    - `operatorChainCases[]`：`{ id, description, inputNodes, operators, context, expectedNodes }`。
    - `legacyFilterCases[]`：`{ id, description, inputNodes, excludeText, expectedNodes }`。
-   - `legacyTransformCases[]`：`{ id, description, inputNodes, transformConfig, context, expectedNodes }`。
-   - `dslExpressionCases[]`：`{ id, kind: "expression" | "template", input, context, expected }`。
 3. **`client-outputs.json`**：
    - `cases[]`：`{ id, description, targetFormat, generatorApi, inputNodes, options, expectedOutput }`。
 

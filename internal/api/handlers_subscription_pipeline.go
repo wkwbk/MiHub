@@ -511,6 +511,18 @@ func profileUsesSelfHostedSource(p map[string]any) (protocol.ProfileSelfHostedSo
 	return src, true
 }
 
+func (rt *Router) newOperatorContext(ctx context.Context, subName string) *core.OperatorContext {
+	opCtx := &core.OperatorContext{
+		SubName: subName,
+	}
+	if rt != nil && rt.probe != nil {
+		opCtx.ResolveDomains = func(domains []string, provider string, ipType string) map[string]string {
+			return rt.probe.ResolveDomainsBatch(ctx, domains, provider, ipType)
+		}
+	}
+	return opCtx
+}
+
 func (rt *Router) collectAndBuildSubscription(
 	ctx context.Context,
 	profile map[string]any,
@@ -902,9 +914,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			opsRaw = ov.Operators
 		}
 		if !skipTransform {
-			subNodes = applyOperatorsIR(subNodes, opsRaw, &core.OperatorContext{
-				SubName: subName,
-			})
+			subNodes = applyOperatorsIR(subNodes, opsRaw, rt.newOperatorContext(ctx, subName))
 		}
 
 		// 3. Per-sub exclude / include (respecting profile item overrides)
@@ -1108,7 +1118,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			if isChild && len(scopeNodes) > 0 {
 				scopeNodes = core.DedupNodeIRs(scopeNodes)
 				if !skipTransform {
-					scopeNodes = applyOperatorsIR(scopeNodes, p["operators"], &core.OperatorContext{})
+					scopeNodes = applyOperatorsIR(scopeNodes, p["operators"], rt.newOperatorContext(ctx, ""))
 				}
 				if excl := trimmedStr(p, "exclude"); excl != "" {
 					scopeNodes = core.ApplyFilterRulesIR(scopeNodes, excl)
@@ -1135,7 +1145,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 		if !hasNonEmptyOperators(opsRaw) {
 			opsRaw = settingsMain["defaultOperators"]
 		}
-		combinedIRs = applyOperatorsIR(combinedIRs, opsRaw, &core.OperatorContext{})
+		combinedIRs = applyOperatorsIR(combinedIRs, opsRaw, rt.newOperatorContext(ctx, ""))
 		if renameOp := parseRenameQueryToOperator(searchParams["rename"]); renameOp != nil {
 			combinedIRs = core.RunOperatorChainIR(combinedIRs, []core.OperatorRule{*renameOp}, &core.OperatorContext{})
 		}

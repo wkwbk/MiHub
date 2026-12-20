@@ -66,7 +66,7 @@ func setupPhase5TestEnv(t *testing.T) (*api.Router, *httptest.Server, *backup.Se
 func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 	ctx := context.Background()
 
-	// 1. Legacy backup restore containing agent:* nodes, agentUserId profile, and pre-dualmode agentMasterState.
+	// 1. v3 backup restore containing selfHostedSource, profileMembers, profileShares, pure manual node, and agentMasterState.
 	_, srv1, backupSvc1, master1, data1, settings1, cache1 := setupPhase5TestEnv(t)
 	if err := settings1.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
 		"profileToken": "sub",
@@ -75,20 +75,13 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 	}
 	cache1.RuntimeSet(repo.RuntimePrefixSubResp+"stale-legacy", "stale-value", 0)
 
-	legacyPayload := map[string]any{
-		"version": 2,
+	v3Payload := map[string]any{
+		"version": 3,
 		"app":     "MiHub",
 		"type":    "mihub-backup",
 		"scope":   "dataOnly",
 		"data": map[string]any{
 			"subscriptions": []any{
-				map[string]any{
-					"id":      "agent:ib-legacy:usr-legacy",
-					"name":    "Legacy Synced Node",
-					"url":     "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@198.51.100.10:443#LegacyNode",
-					"source":  "agent",
-					"enabled": true,
-				},
 				map[string]any{
 					"id":      "manual-keep-1",
 					"name":    "Manual HK",
@@ -98,13 +91,31 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 			},
 			"profiles": []any{
 				map[string]any{
-					"id":            "prof-legacy",
-					"name":          "Legacy VIP",
-					"linkId":        "legacy-vip",
-					"enabled":       true,
-					"agentUserId":   "usr-legacy",
-					"agentAutoSync": true,
-					"manualNodes":   []any{"agent:ib-legacy:usr-legacy", "manual-keep-1"},
+					"id":          "prof-legacy",
+					"name":        "Legacy VIP",
+					"linkId":      "legacy-vip",
+					"enabled":     true,
+					"manualNodes": []any{"manual-keep-1"},
+					"selfHostedSource": map[string]any{
+						"enabled": true,
+					},
+				},
+			},
+			"profileMembers": []any{
+				map[string]any{
+					"profileId": "prof-legacy",
+					"memberId":  "usr-legacy",
+					"enabled":   true,
+				},
+			},
+			"profileShares": []any{
+				map[string]any{
+					"id":        "shr-init-m1",
+					"profileId": "prof-legacy",
+					"token":     "initmemtok1",
+					"shareKind": repo.ShareKindMember,
+					"memberId":  "usr-legacy",
+					"enabled":   true,
 				},
 			},
 			"ruleTemplates": []any{},
@@ -112,12 +123,13 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 				"state": map[string]any{
 					"workers": map[string]any{
 						"wk-1": map[string]any{
-							"id":         "wk-1",
-							"name":       "Tokyo-1",
-							"publicHost": "198.51.100.10",
-							"online":     true,
-							"lastSeen":   time.Now().UTC().Format(time.RFC3339),
-							"tags":       []string{"jp"},
+							"id":             "wk-1",
+							"name":           "Tokyo-1",
+							"publicHost":     "198.51.100.10",
+							"connectionMode": "pull",
+							"online":         true,
+							"lastSeen":       time.Now().UTC().Format(time.RFC3339),
+							"tags":           []string{"jp"},
 						},
 					},
 					"inbounds": map[string]any{
@@ -137,17 +149,12 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 						},
 					},
 					"users": map[string]any{
-						"usr_owner": map[string]any{
-							"id":     "usr_owner",
-							"email":  "owner@local",
-							"enable": true,
-						},
 						"usr-legacy": map[string]any{
 							"id":           "usr-legacy",
 							"email":        "legacy@example.com",
 							"uuid":         "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+							"telemetryKey": "tk_legacy_v3",
 							"enable":       true,
-							"inboundScope": "all",
 						},
 					},
 				},
@@ -155,20 +162,20 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 		},
 	}
 
-	if _, err := backupSvc1.Restore(ctx, legacyPayload, backup.RestoreOptions{Scope: "dataOnly"}); err != nil {
-		t.Fatalf("restore legacy backup failed: %v", err)
+	if _, err := backupSvc1.Restore(ctx, v3Payload, backup.RestoreOptions{Scope: "dataOnly"}); err != nil {
+		t.Fatalf("restore v3 backup failed: %v", err)
 	}
 
-	// Verify nodes table is 100% pure (zero agent:* rows).
+	// Verify nodes table contains only pure manual node.
 	manualNodes, err := data1.ListRemoteManualNodes(ctx)
 	if err != nil {
 		t.Fatalf("ListRemoteManualNodes: %v", err)
 	}
 	if len(manualNodes) != 1 || manualNodes[0]["id"] != "manual-keep-1" {
-		t.Fatalf("expected only manual-keep-1 in nodes table after legacy restore, got %+v", manualNodes)
+		t.Fatalf("expected only manual-keep-1 in nodes table after v3 restore, got %+v", manualNodes)
 	}
 
-	// Verify legacy_compat migrated profile & member bindings & usr_owner cleanly without legacy runtime fields.
+	// Verify restored profile, member binding, share, and runtime cache invalidation.
 	prof, found, err := data1.GetProfileByID(ctx, "prof-legacy")
 	if err != nil || !found {
 		t.Fatalf("GetProfileByID prof-legacy: found=%v err=%v", found, err)

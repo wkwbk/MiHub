@@ -643,7 +643,7 @@ func projectMapByKeyOrder(src map[string]any, preferredOrder []string) *OrderedM
 
 var clashProxyTopKeyOrder = []string{
 	"name", "type", "server", "port",
-	"udp", "tfo", "dialer-proxy",
+	"udp", "tfo", "dialer-proxy", "interface-name", "ip-version",
 	"uuid", "password", "auth", "username", "cipher", "alterId",
 	"psk", "token", "private-key", "public-key", "pre-shared-key", "preshared-key",
 	"flow", "encryption",

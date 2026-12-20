@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { EditableProfile } from '@/composables/useProfiles.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 import { Globe, Network, RotateCcw } from '@lucide/vue';
@@ -15,6 +15,7 @@ import { Switch } from '@/components/ui/switch/index.js';
 import TagInput from '@/components/ui/TagInput.vue';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import OperatorChain from '@/components/operators/OperatorChain.vue';
+import OperatorDiffModal from '@/components/modals/OperatorDiffModal.vue';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { type ToastType, useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
@@ -105,6 +106,7 @@ const activePinia = getActivePinia();
 const dataStore = activePinia ? useDataStore() : null;
 const toastStore = activePinia ? useToastStore() : null;
 const showToast = (msg: string, type: ToastType = 'info') => toastStore?.showToast?.(msg, type);
+const showOperatorDiff = ref(false);
 
 const linkIdError = computed(() => {
   const currentLinkId = normalizeProfileIdentifier(props.localProfile?.linkId);
@@ -545,20 +547,25 @@ const subscriptionOverridePreviewUrl = computed(() => {
     </div>
 
     <!-- === 区块 C：处理管道 (Process Workflow) === -->
-    <div class="space-y-3 border-t border-line pt-5">
-      <div class="flex items-center gap-2">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-fg">
-          {{ t('profileModal.pipelineTitle') }}
-        </h3>
-        <span class="text-xs text-fg-subtle">{{ t('profileModal.pipelineDesc') }}</span>
-      </div>
-
+    <div class="border-t border-line pt-5">
       <OperatorChain
+        :description="t('profileModal.pipelineDesc')"
         :model-value="localProfile.operators || []"
+        :title="t('profileModal.pipelineTitle')"
+        show-preview
+        @preview="showOperatorDiff = true"
         @update:model-value="updateLocalProfile({ operators: $event })"
       />
     </div>
   </div>
+
+  <OperatorDiffModal
+    v-if="showOperatorDiff"
+    v-model:show="showOperatorDiff"
+    :operators="localProfile.operators || []"
+    :profile="localProfile as unknown as Record<string, unknown>"
+    :profile-id="localProfile.id || ''"
+  />
 
   <div v-show="activeSection === 'extensions'" class="space-y-4" data-testid="profile-section-extensions">
     <!-- === 浏览器访问与门户配置 === -->

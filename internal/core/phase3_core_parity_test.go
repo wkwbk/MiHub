@@ -121,11 +121,11 @@ func TestPhase3ClashIRAndOperatorsParity(t *testing.T) {
 		t.Fatalf("did not expect empty password key on unauthenticated socks5 proxy")
 	}
 
-	// 2. RunOperatorChain: default target="base64", url in DSL context, []string slice in params
-	urls := []string{
+	// 2. RunOperatorChainIR: default target="base64", []string slice in params
+	irs := ExtractNodeIRs(strings.Join([]string{
 		"vless://11111111-1111-1111-1111-111111111111@1.1.1.1:443?security=reality&pbk=abc#NodeA",
 		"trojan://pass@2.2.2.2:443#NodeB",
-	}
+	}, "\n"))
 	ops := []OperatorRule{
 		{
 			Type: "filter",
@@ -136,25 +136,10 @@ func TestPhase3ClashIRAndOperatorsParity(t *testing.T) {
 				},
 			},
 		},
-		{
-			Type: "script",
-			Params: map[string]any{
-				"dsl": []any{
-					map[string]any{
-						"action":     "filter",
-						"expression": `contains(url, "reality")`,
-					},
-					map[string]any{
-						"action":   "rename",
-						"template": `{name}-{target}`,
-					},
-				},
-			},
-		},
 	}
-	out := RunOperatorChain(urls, ops, nil)
-	if len(out) != 1 || !strings.Contains(out[0], "NodeA-base64") {
-		t.Fatalf("expected default target & url DSL match in RunOperatorChain, got %v", out)
+	out := RunOperatorChainIR(irs, ops, nil)
+	if len(out) != 1 || out[0].Name != "NodeA" {
+		t.Fatalf("expected RunOperatorChainIR filter to keep NodeA, got %+v", out)
 	}
 
 	// 3. IsSafeUserRegexPattern counts runes rather than UTF-8 bytes

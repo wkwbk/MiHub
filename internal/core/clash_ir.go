@@ -721,15 +721,17 @@ func ClashProxyToNodeIR(proxy map[string]any, opts ParseNodeIROptions) *NodeIR {
 	}
 
 	ir := &NodeIR{
-		ID:          anyToString(proxy["id"]),
-		Name:        name,
-		Protocol:    protocol,
-		Server:      server,
-		Port:        port,
-		DialerProxy: anyToString(proxy["dialer-proxy"]),
-		Transport:   extractTransportFromClashProxy(proxy, protocol),
-		TLS:         extractTLSFromClashProxy(proxy, protocol, rawType),
-		SourceURL:   opts.SourceURL,
+		ID:            anyToString(proxy["id"]),
+		Name:          name,
+		Protocol:      protocol,
+		Server:        server,
+		Port:          port,
+		DialerProxy:   anyToString(proxy["dialer-proxy"]),
+		InterfaceName: anyToString(proxy["interface-name"]),
+		IPVersion:     anyToString(proxy["ip-version"]),
+		Transport:     extractTransportFromClashProxy(proxy, protocol),
+		TLS:           extractTLSFromClashProxy(proxy, protocol, rawType),
+		SourceURL:     opts.SourceURL,
 	}
 	if u, ok := proxy["udp"].(bool); ok {
 		ir.UDP = &u
@@ -787,6 +789,12 @@ func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 			out["dialer-proxy"] = ir.DialerProxy
 		} else {
 			delete(out, "dialer-proxy")
+		}
+		if ir.InterfaceName != "" {
+			out["interface-name"] = ir.InterfaceName
+		}
+		if ir.IPVersion != "" {
+			out["ip-version"] = ir.IPVersion
 		}
 		if ir.UDP != nil && out["udp"] == nil {
 			out["udp"] = *ir.UDP
@@ -865,6 +873,12 @@ func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 	}
 	if ir.DialerProxy != "" {
 		proxy["dialer-proxy"] = ir.DialerProxy
+	}
+	if ir.InterfaceName != "" {
+		proxy["interface-name"] = ir.InterfaceName
+	}
+	if ir.IPVersion != "" {
+		proxy["ip-version"] = ir.IPVersion
 	}
 
 	// Protocol-specific authentication fields
@@ -1312,6 +1326,12 @@ func singboxMasqueIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]
 	}
 	if ir.DialerProxy != "" {
 		proxy["dialer-proxy"] = ir.DialerProxy
+	}
+	if ir.InterfaceName != "" {
+		proxy["interface-name"] = ir.InterfaceName
+	}
+	if ir.IPVersion != "" {
+		proxy["ip-version"] = ir.IPVersion
 	}
 	if ir.ProtocolParams != nil {
 		if ip := anyToString(ir.ProtocolParams["ip"]); ip != "" {

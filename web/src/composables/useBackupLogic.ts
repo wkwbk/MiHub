@@ -13,7 +13,7 @@ import { reloadAfterBackupRestore } from '@/utils/panel-path.js';
 /**
  * 备份和恢复逻辑 composable
  *
- * 支持 v3 全量备份（含密码加密信封 Argon2id + AES-256-GCM 或明文 JSON）与 v1/v2 历史备份导入兼容。
+ * 支持 v3 全量备份（含密码加密信封 Argon2id + AES-256-GCM 或明文 JSON）。
  */
 export function useBackupLogic() {
   const { showToast } = useToastStore();

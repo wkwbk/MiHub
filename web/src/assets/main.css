@@ -521,11 +521,6 @@
     @apply flex flex-col items-center justify-center w-full h-full gap-1 rounded-md transition-colors duration-200 cursor-pointer;
   }
 
-  .nav-mobile-item:active,
-  .tap-effect:active {
-    transform: scale(0.98);
-  }
-
   .nav-mobile-item-active {
     @apply text-fg font-semibold;
   }

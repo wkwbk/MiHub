@@ -191,22 +191,6 @@ func ExtractUserInfoFromNodeIRs(irs []*core.NodeIR) map[string]int64 {
 	return extractUserInfoFromText(sb.String())
 }
 
-// ExtractUserInfoFromNodes extracts remaining traffic or expire date embedded in info node names.
-func ExtractUserInfoFromNodes(nodeURLs []string) map[string]int64 {
-	if len(nodeURLs) == 0 {
-		return nil
-	}
-	var sb strings.Builder
-	for _, u := range nodeURLs {
-		name := core.ExtractName(u)
-		if name != "" {
-			sb.WriteString(name)
-			sb.WriteByte('\n')
-		}
-	}
-	return extractUserInfoFromText(sb.String())
-}
-
 func extractUserInfoFromText(fullText string) map[string]int64 {
 	if fullText == "" {
 		return nil
@@ -320,18 +304,6 @@ func hydrateNodeIRsFromURLs(urls []string) []*core.NodeIR {
 		}
 	}
 	return out
-}
-
-// IsRealProxyURL returns true if nodeURL represents a real proxy node (excludes virtual info / localhost trap nodes).
-func IsRealProxyURL(nodeURL string) bool {
-	ir := core.ParseURLToNodeIRRaw(nodeURL)
-	if ir == nil {
-		return false
-	}
-	if core.IsVirtualInfoNode(ir) || core.IsLocalProxyEndpoint(ir) {
-		return false
-	}
-	return true
 }
 
 func detectSubscriptionBodyError(text string) (int, error) {

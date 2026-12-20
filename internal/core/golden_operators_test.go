@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/wkwbk/MiHub/internal/core"
@@ -14,7 +15,6 @@ type operatorsFixture struct {
 	SchemaVersion      int                 `json:"schemaVersion"`
 	OperatorChainCases []operatorChainCase `json:"operatorChainCases"`
 	LegacyFilterCases  []legacyFilterCase  `json:"legacyFilterCases"`
-	DslExpressionCases []dslExpressionCase `json:"dslExpressionCases"`
 }
 
 type operatorChainCase struct {
@@ -39,15 +39,6 @@ type legacyFilterCase struct {
 	Expected    []string `json:"expectedNodes"`
 }
 
-type dslExpressionCase struct {
-	ID          string         `json:"id"`
-	Description string         `json:"description"`
-	Kind        string         `json:"kind"`
-	Input       string         `json:"input"`
-	Context     map[string]any `json:"context"`
-	Expected    any            `json:"expected"`
-}
-
 func loadOperatorsFixture(t *testing.T) operatorsFixture {
 	t.Helper()
 	path := filepath.Join("..", "..", "testdata", "golden", "operators.json")
@@ -62,17 +53,29 @@ func loadOperatorsFixture(t *testing.T) operatorsFixture {
 	return f
 }
 
+func irsToSourceURLs(irs []*core.NodeIR) []string {
+	out := make([]string, 0, len(irs))
+	for _, ir := range irs {
+		if ir != nil {
+			out = append(out, ir.SourceURL)
+		}
+	}
+	return out
+}
+
 func TestGoldenOperatorCases(t *testing.T) {
 	fixture := loadOperatorsFixture(t)
 
 	for _, tc := range fixture.OperatorChainCases {
 		t.Run("op/"+tc.ID, func(t *testing.T) {
-			got := core.RunOperatorChain(tc.InputNodes, tc.Operators, &core.OperatorContext{
+			irs := core.ExtractNodeIRs(strings.Join(tc.InputNodes, "\n"))
+			gotIRs := core.RunOperatorChainIR(irs, tc.Operators, &core.OperatorContext{
 				SubName:           tc.Context.SubName,
 				Target:            tc.Context.Target,
 				UserAgent:         tc.Context.UserAgent,
 				NodeMetadataByURL: tc.Context.NodeMetadataByURL,
 			})
+			got := irsToSourceURLs(gotIRs)
 			if !reflect.DeepEqual(got, tc.Expected) {
 				t.Errorf("operatorChain %s mismatch:\ngot:  %#v\nwant: %#v", tc.ID, got, tc.Expected)
 			}
@@ -80,29 +83,11 @@ func TestGoldenOperatorCases(t *testing.T) {
 	}
 
 	for _, tc := range fixture.LegacyFilterCases {
-		t.Run("legacy-filter/"+tc.ID, func(t *testing.T) {
-			got := core.ApplyFilterRules(tc.InputNodes, tc.ExcludeText)
+		t.Run("filter-rules/"+tc.ID, func(t *testing.T) {
+			irs := core.ExtractNodeIRs(strings.Join(tc.InputNodes, "\n"))
+			got := irsToSourceURLs(core.ApplyFilterRulesIR(irs, tc.ExcludeText))
 			if !reflect.DeepEqual(got, tc.Expected) {
-				t.Errorf("legacyFilter %s mismatch:\ngot:  %#v\nwant: %#v", tc.ID, got, tc.Expected)
-			}
-		})
-	}
-
-	for _, tc := range fixture.DslExpressionCases {
-		t.Run("dsl/"+tc.ID, func(t *testing.T) {
-			switch tc.Kind {
-			case "expression", "evaluate":
-				got := core.EvaluateDslExpression(tc.Input, tc.Context)
-				if got != tc.Expected {
-					t.Errorf("dsl evaluate %s mismatch: got %v want %v", tc.ID, got, tc.Expected)
-				}
-			case "template":
-				got := core.RenderDslTemplate(tc.Input, tc.Context)
-				if got != tc.Expected {
-					t.Errorf("dsl template %s mismatch: got %q want %q", tc.ID, got, tc.Expected)
-				}
-			default:
-				t.Fatalf("unknown dsl kind %q", tc.Kind)
+				t.Errorf("filterRules %s mismatch:\ngot:  %#v\nwant: %#v", tc.ID, got, tc.Expected)
 			}
 		})
 	}

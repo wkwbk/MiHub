@@ -437,7 +437,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
         :aria-describedby="undefined"
         :aria-label="t(config.fullscreenTitleKey)"
         :data-testid="`${config.testIdPrefix}-fullscreen-workbench`"
-        class="top-0 left-0 translate-x-0 translate-y-0 h-full w-full max-w-none sm:max-w-none max-h-none lg:max-h-none rounded-none border-0 bg-canvas"
+        class="inset-0 m-0 h-full w-full max-w-none sm:max-w-none max-h-none lg:max-h-none rounded-none border-0 bg-canvas"
       >
         <header
           class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-b border-line bg-surface shrink-0"

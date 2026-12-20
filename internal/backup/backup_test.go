@@ -950,3 +950,17 @@ func TestBackupRoundTripsProfileMembersAndClearsCaches(t *testing.T) {
 		t.Fatalf("expected runtime share_grace cache cleared on restore")
 	}
 }
+
+func TestNormalizePayloadRejectsLegacyV1AndV2(t *testing.T) {
+	for _, oldVer := range []int{1, 2} {
+		_, err := backup.NormalizePayload(map[string]any{
+			"version": oldVer,
+			"app":     "MiHub",
+			"type":    "mihub-backup",
+			"data":    map[string]any{},
+		})
+		if err == nil || !strings.Contains(err.Error(), "不支持的备份版本") {
+			t.Fatalf("expected NormalizePayload to reject v%d, got err=%v", oldVer, err)
+		}
+	}
+}

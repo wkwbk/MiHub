@@ -223,37 +223,6 @@ func buildPreviewNodesListFromIRs(irs []*core.NodeIR) []map[string]any {
 	return out
 }
 
-func buildPreviewNodesList(nodeURLs []string) []map[string]any {
-	out := make([]map[string]any, 0, len(nodeURLs))
-	for _, u := range nodeURLs {
-		ir := core.ParseURLToNodeIRRaw(u)
-		proto := "unknown"
-		name := core.ExtractName(u)
-		server := ""
-		port := 0
-		if ir != nil {
-			if ir.Protocol != "" {
-				proto = ir.Protocol
-			}
-			if ir.Name != "" {
-				name = ir.Name
-			}
-			server = ir.Server
-			port = ir.Port
-		}
-		meta := core.ExtractNodeMetadata(name)
-		out = append(out, map[string]any{
-			"url":      u,
-			"name":     name,
-			"protocol": proto,
-			"server":   server,
-			"port":     port,
-			"region":   meta.Region,
-		})
-	}
-	return out
-}
-
 func buildPreviewStats(nodes []map[string]any) map[string]any {
 	protocols := make(map[string]int)
 	regions := make(map[string]int)

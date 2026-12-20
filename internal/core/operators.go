@@ -19,12 +19,13 @@ type OperatorRule struct {
 	Params  map[string]any `json:"params,omitempty"`
 }
 
-// OperatorContext provides runtime context and metadata lookup for RunOperatorChain.
+// OperatorContext provides runtime context and metadata lookup for RunOperatorChainIR.
 type OperatorContext struct {
 	SubName           string
 	UserAgent         string
 	Target            string
 	NodeMetadataByURL map[string]map[string]any
+	ResolveDomains    func(domains []string, provider string, ipType string) map[string]string
 	IsClash           bool
 	IsSurge           bool
 	IsQuanX           bool
@@ -49,6 +50,7 @@ type RegexRule struct {
 
 // NodeRecord stores parsed node metadata and transient state across operators.
 type NodeRecord struct {
+	TraceID      int
 	URL          string
 	Protocol     string
 	Name         string
@@ -134,46 +136,6 @@ func normalizeRules(rules any) []RegexRule {
 		return out
 	}
 	return nil
-}
-
-func NodeURLsToRecords(nodeURLs []string, ensureRegion, enableEmoji bool) []*NodeRecord {
-	res := make([]*NodeRecord, 0, len(nodeURLs))
-	for _, raw := range nodeURLs {
-		t := strings.TrimSpace(raw)
-		if t == "" {
-			continue
-		}
-		info := ParseNodeInfo(t)
-		meta := ExtractNodeMetadata(info.Name)
-		rec := &NodeRecord{
-			URL:          t,
-			Protocol:     info.Protocol,
-			Name:         info.Name,
-			OriginalName: info.Name,
-			Server:       info.Server,
-			Port:         info.Port,
-			Tags:         meta.Tags,
-			Metadata:     &meta,
-		}
-		if ensureRegion {
-			rec = EnsureRegionInfo(rec, enableEmoji)
-		}
-		res = append(res, rec)
-	}
-	return res
-}
-
-// RecordsToNodeURLs writes modified NodeRecord names back to their URIs when changed.
-func RecordsToNodeURLs(records []*NodeRecord) []string {
-	out := make([]string, len(records))
-	for i, r := range records {
-		if r.Name != "" && r.Name != r.OriginalName {
-			out[i] = SetNodeName(r.URL, r.Name)
-		} else {
-			out[i] = r.URL
-		}
-	}
-	return out
 }
 
 // NodeIRsToRecords converts NodeIR items into NodeRecord items preserving the underlying IR.
@@ -363,7 +325,7 @@ func parseSortKeys(raw any) []OperatorSortKey {
 	return out
 }
 
-func runOperatorChainOnRecords(records []*NodeRecord, operators []OperatorRule, ctx *OperatorContext) []*NodeRecord {
+func prepareOperatorContext(ctx *OperatorContext) *OperatorContext {
 	if ctx == nil {
 		ctx = &OperatorContext{}
 	} else {
@@ -393,145 +355,150 @@ func runOperatorChainOnRecords(records []*NodeRecord, operators []OperatorRule, 
 	if !ctx.IsSingBox && (strings.Contains(lowTarget, "singbox") || strings.Contains(lowTarget, "sing-box") || strings.Contains(lowUA, "sing-box") || strings.Contains(lowUA, "sfa") || strings.Contains(lowUA, "sfi")) {
 		ctx.IsSingBox = true
 	}
+	return ctx
+}
 
-	if len(ctx.NodeMetadataByURL) > 0 {
-		for _, rec := range records {
-			if extra, ok := ctx.NodeMetadataByURL[rec.URL]; ok && extra != nil {
-				if s, ok := extra["subName"].(string); ok {
-					rec.SubName = s
-				}
-				if t, ok := extra["tag"].(string); ok {
-					rec.Tag = t
-				}
-				if tags := readStringList(extra["tags"]); len(tags) > 0 {
-					rec.Tags = tags
-				}
-				if rec.ExtraFields == nil {
-					rec.ExtraFields = make(map[string]any, len(extra))
-				}
-				for k, v := range extra {
-					rec.ExtraFields[k] = v
-				}
+func applyNodeMetadataByURL(records []*NodeRecord, metaByURL map[string]map[string]any) {
+	for _, rec := range records {
+		if extra, ok := metaByURL[rec.URL]; ok && extra != nil {
+			if s, ok := extra["subName"].(string); ok {
+				rec.SubName = s
+			}
+			if t, ok := extra["tag"].(string); ok {
+				rec.Tag = t
+			}
+			if tags := readStringList(extra["tags"]); len(tags) > 0 {
+				rec.Tags = tags
+			}
+			if rec.ExtraFields == nil {
+				rec.ExtraFields = make(map[string]any, len(extra))
+			}
+			for k, v := range extra {
+				rec.ExtraFields[k] = v
 			}
 		}
 	}
+}
 
+func applySingleOperator(records []*NodeRecord, op OperatorRule, ctx *OperatorContext) []*NodeRecord {
+	params := op.Params
+	if params == nil {
+		params = map[string]any{}
+	}
+	switch op.Type {
+	case "filter":
+		return opFilter(records, params)
+	case "rename":
+		return opRename(records, params, ctx)
+	case "sort":
+		sortKeys := parseSortKeys(params["keys"])
+		if len(sortKeys) > 0 {
+			needsRegion := false
+			for _, sk := range sortKeys {
+				if sk.Key == "region" || sk.Key == "regionZh" {
+					needsRegion = true
+					break
+				}
+			}
+			if needsRegion {
+				for i, r := range records {
+					records[i] = EnsureRegionInfo(r, true)
+				}
+			}
+			nameIgnoreEmoji := true
+			if b, ok := params["nameIgnoreEmoji"].(bool); ok {
+				nameIgnoreEmoji = b
+			}
+			cmp := MakeComparator(sortKeys, nameIgnoreEmoji)
+			slices.SortStableFunc(records, cmp)
+		}
+		return records
+	case "dedup":
+		mode := "serverPort"
+		if anyToString(params["mode"]) == "url" {
+			mode = "url"
+		}
+		includeProtocol := true
+		if b, ok := params["includeProtocol"].(bool); ok {
+			includeProtocol = b
+		}
+		var protocolOrder []string
+		if pref, ok := params["prefer"].(map[string]any); ok {
+			if po := readAnySlice(pref["protocolOrder"]); len(po) > 0 {
+				for _, p := range po {
+					protocolOrder = append(protocolOrder, normalizeOperatorProto(p))
+				}
+			}
+		}
+		getProtoRank := func(proto string) int {
+			norm := normalizeOperatorProto(proto)
+			for idx, p := range protocolOrder {
+				if p == norm {
+					return idx
+				}
+			}
+			return math.MaxInt
+		}
+
+		var keys []string
+		seen := make(map[string]*NodeRecord)
+		for _, r := range records {
+			hasHostPort := r.Server != "" && r.Port != "" && r.Port != "0"
+			var key string
+			if mode == "url" || !hasHostPort {
+				key = nodeRecordDedupFallbackKey(r)
+			} else if includeProtocol {
+				key = normalizeOperatorProto(r.Protocol) + "|" + r.Server + ":" + r.Port
+			} else {
+				key = r.Server + ":" + r.Port
+			}
+			existing, ok := seen[key]
+			if !ok {
+				seen[key] = r
+				keys = append(keys, key)
+				continue
+			}
+			if len(protocolOrder) > 0 {
+				nextRank := getProtoRank(r.Protocol)
+				exRank := getProtoRank(existing.Protocol)
+				if nextRank < exRank {
+					seen[key] = r
+					continue
+				}
+				if nextRank > exRank {
+					continue
+				}
+			}
+			if len(r.Name) > len(existing.Name) {
+				seen[key] = r
+			}
+		}
+		next := make([]*NodeRecord, 0, len(keys))
+		for _, k := range keys {
+			next = append(next, seen[k])
+		}
+		return next
+	case "set-property":
+		return opSetProperty(records, params)
+	case "resolve-domain":
+		return opResolveDomain(records, params, ctx)
+	default:
+		return records
+	}
+}
+
+func runOperatorChainOnRecords(records []*NodeRecord, operators []OperatorRule, ctx *OperatorContext) []*NodeRecord {
+	effCtx := prepareOperatorContext(ctx)
+	if len(effCtx.NodeMetadataByURL) > 0 {
+		applyNodeMetadataByURL(records, effCtx.NodeMetadataByURL)
+	}
 	for _, op := range operators {
 		if op.Enabled != nil && !*op.Enabled {
 			continue
 		}
-		params := op.Params
-		if params == nil {
-			params = map[string]any{}
-		}
-		switch op.Type {
-		case "filter":
-			records = opFilter(records, params)
-		case "rename":
-			records = opRename(records, params, ctx)
-		case "script":
-			records = opScript(records, params, ctx)
-		case "sort":
-			sortKeys := parseSortKeys(params["keys"])
-			if len(sortKeys) > 0 {
-				needsRegion := false
-				for _, sk := range sortKeys {
-					if sk.Key == "region" || sk.Key == "regionZh" {
-						needsRegion = true
-						break
-					}
-				}
-				if needsRegion {
-					for i, r := range records {
-						records[i] = EnsureRegionInfo(r, true)
-					}
-				}
-				nameIgnoreEmoji := true
-				if b, ok := params["nameIgnoreEmoji"].(bool); ok {
-					nameIgnoreEmoji = b
-				}
-				cmp := MakeComparator(sortKeys, nameIgnoreEmoji)
-				slices.SortStableFunc(records, cmp)
-			}
-		case "dedup":
-			mode := "serverPort"
-			if anyToString(params["mode"]) == "url" {
-				mode = "url"
-			}
-			includeProtocol := true
-			if b, ok := params["includeProtocol"].(bool); ok {
-				includeProtocol = b
-			}
-			var protocolOrder []string
-			if pref, ok := params["prefer"].(map[string]any); ok {
-				if po := readAnySlice(pref["protocolOrder"]); len(po) > 0 {
-					for _, p := range po {
-						protocolOrder = append(protocolOrder, normalizeOperatorProto(p))
-					}
-				}
-			}
-			getProtoRank := func(proto string) int {
-				norm := normalizeOperatorProto(proto)
-				for idx, p := range protocolOrder {
-					if p == norm {
-						return idx
-					}
-				}
-				return math.MaxInt
-			}
-
-			var keys []string
-			seen := make(map[string]*NodeRecord)
-			for _, r := range records {
-				hasHostPort := r.Server != "" && r.Port != "" && r.Port != "0"
-				var key string
-				if mode == "url" || !hasHostPort {
-					key = nodeRecordDedupFallbackKey(r)
-				} else if includeProtocol {
-					key = normalizeOperatorProto(r.Protocol) + "|" + r.Server + ":" + r.Port
-				} else {
-					key = r.Server + ":" + r.Port
-				}
-				existing, ok := seen[key]
-				if !ok {
-					seen[key] = r
-					keys = append(keys, key)
-					continue
-				}
-				if len(protocolOrder) > 0 {
-					nextRank := getProtoRank(r.Protocol)
-					exRank := getProtoRank(existing.Protocol)
-					if nextRank < exRank {
-						seen[key] = r
-						continue
-					}
-					if nextRank > exRank {
-						continue
-					}
-				}
-				if len(r.Name) > len(existing.Name) {
-					seen[key] = r
-				}
-			}
-			next := make([]*NodeRecord, 0, len(keys))
-			for _, k := range keys {
-				next = append(next, seen[k])
-			}
-			records = next
-		}
+		records = applySingleOperator(records, op, effCtx)
 	}
-
 	return records
-}
-
-// RunOperatorChain runs the ordered operator pipeline on nodeURLs.
-func RunOperatorChain(nodeURLs []string, operators []OperatorRule, ctx *OperatorContext) []string {
-	if len(operators) == 0 {
-		return nodeURLs
-	}
-	records := NodeURLsToRecords(nodeURLs, false, false)
-	records = runOperatorChainOnRecords(records, operators, ctx)
-	return RecordsToNodeURLs(records)
 }
 
 // RunOperatorChainIR runs the ordered operator pipeline directly on structured NodeIRs without URI downgrade.

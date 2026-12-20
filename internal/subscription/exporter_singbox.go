@@ -105,6 +105,21 @@ func mapToOrderedMap(m map[string]any) *OrderedMap {
 	return om
 }
 
+func singboxDomainStrategyFromIPVersion(ipVersion string) string {
+	switch strings.ToLower(strings.TrimSpace(ipVersion)) {
+	case "ipv4":
+		return "ipv4_only"
+	case "ipv6":
+		return "ipv6_only"
+	case "ipv4-prefer":
+		return "prefer_ipv4"
+	case "ipv6-prefer":
+		return "prefer_ipv6"
+	default:
+		return ""
+	}
+}
+
 // BuildSingboxEndpointFromIR exports a WireGuard (or lossless sing-box raw endpoint) NodeIR to a Sing-Box 1.11+ top-level endpoint OrderedMap.
 func BuildSingboxEndpointFromIR(ir *core.NodeIR) *OrderedMap {
 	if ir == nil {
@@ -117,6 +132,12 @@ func BuildSingboxEndpointFromIR(ir *core.NodeIR) *OrderedMap {
 			cloned["detour"] = ir.DialerProxy
 		} else {
 			delete(cloned, "detour")
+		}
+		if ir.InterfaceName != "" {
+			cloned["bind_interface"] = ir.InterfaceName
+		}
+		if ds := singboxDomainStrategyFromIPVersion(ir.IPVersion); ds != "" {
+			cloned["domain_strategy"] = ds
 		}
 		return mapToOrderedMap(cloned)
 	}
@@ -595,6 +616,12 @@ func BuildSingboxOutboundFromIR(ir *core.NodeIR, allowSnell bool) *OrderedMap {
 		} else {
 			delete(cloned, "detour")
 		}
+		if ir.InterfaceName != "" {
+			cloned["bind_interface"] = ir.InterfaceName
+		}
+		if ds := singboxDomainStrategyFromIPVersion(ir.IPVersion); ds != "" {
+			cloned["domain_strategy"] = ds
+		}
 		return mapToOrderedMap(cloned)
 	}
 	if ir.RawFormat == "singbox-endpoint" {
@@ -668,6 +695,15 @@ func BuildSingboxOutboundFromIR(ir *core.NodeIR, allowSnell bool) *OrderedMap {
 	}
 	if ir.TFO != nil && *ir.TFO {
 		om.Set("tcp_fast_open", true)
+	}
+	if dp := strings.TrimSpace(ir.DialerProxy); dp != "" && dp != tag {
+		om.Set("detour", dp)
+	}
+	if ir.InterfaceName != "" {
+		om.Set("bind_interface", ir.InterfaceName)
+	}
+	if ds := singboxDomainStrategyFromIPVersion(ir.IPVersion); ds != "" {
+		om.Set("domain_strategy", ds)
 	}
 	return om
 }

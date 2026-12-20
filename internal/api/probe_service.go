@@ -424,6 +424,179 @@ func (s *probeService) markDoHCooldown(endpoint string) {
 	s.dohCooldown[endpoint] = time.Now().Add(dohEndpointCooldownTTL)
 }
 
+const resolveDomainL1CacheTTL = 10 * time.Minute
+
+// ResolveDomainsBatch resolves hostnames concurrently using the selected DoH provider (or system DNS)
+// with a 10-minute L1 runtime cache.
+func (s *probeService) ResolveDomainsBatch(ctx context.Context, domains []string, provider string, ipType string) map[string]string {
+	out := make(map[string]string, len(domains))
+	if s == nil || len(domains) == 0 {
+		return out
+	}
+	normProvider := strings.ToLower(strings.TrimSpace(provider))
+	if normProvider == "" {
+		normProvider = "auto"
+	}
+	normIPType := strings.TrimSpace(ipType)
+	if normIPType == "" {
+		normIPType = "IPv4"
+	}
+
+	var recordTypes []string
+	switch normIPType {
+	case "IPv6":
+		recordTypes = []string{"AAAA"}
+	case "IPv4First":
+		recordTypes = []string{"A", "AAAA"}
+	case "IPv6First":
+		recordTypes = []string{"AAAA", "A"}
+	default:
+		recordTypes = []string{"A"}
+		normIPType = "IPv4"
+	}
+
+	unique := make([]string, 0, len(domains))
+	seen := make(map[string]struct{}, len(domains))
+	for _, raw := range domains {
+		d := strings.ToLower(strings.Trim(strings.TrimSpace(raw), "[]"))
+		if d == "" || net.ParseIP(d) != nil {
+			continue
+		}
+		if _, dup := seen[d]; dup {
+			continue
+		}
+		seen[d] = struct{}{}
+		cacheKey := repo.RuntimePrefixResolveDom + normProvider + ":" + normIPType + ":" + d
+		if s.cache != nil {
+			if cached, ok := s.cache.RuntimeGet(cacheKey); ok {
+				if ip, ok2 := cached.(string); ok2 && ip != "" {
+					out[d] = ip
+					continue
+				}
+			}
+		}
+		unique = append(unique, d)
+	}
+	if len(unique) == 0 {
+		return out
+	}
+
+	workerCount := min(len(unique), 10)
+	jobs := make(chan string, len(unique))
+	for _, d := range unique {
+		jobs <- d
+	}
+	close(jobs)
+
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	wg.Add(workerCount)
+	for i := 0; i < workerCount; i++ {
+		go func() {
+			defer wg.Done()
+			for dom := range jobs {
+				if ctx.Err() != nil {
+					return
+				}
+				domCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+				ip := s.resolveSingleDomainWithProvider(domCtx, dom, normProvider, recordTypes)
+				cancel()
+				if ip == "" {
+					continue
+				}
+				if s.cache != nil {
+					cacheKey := repo.RuntimePrefixResolveDom + normProvider + ":" + normIPType + ":" + dom
+					s.cache.RuntimeSet(cacheKey, ip, resolveDomainL1CacheTTL)
+				}
+				mu.Lock()
+				out[dom] = ip
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+func (s *probeService) resolveSingleDomainWithProvider(ctx context.Context, domain, provider string, recordTypes []string) string {
+	var endpoints []string
+	allowCooldown := false
+	allowSystemFallback := false
+	outbound := netutil.OutboundPolicy{}
+	var lookupFn func(context.Context, string, string) ([]net.IP, error)
+
+	switch provider {
+	case "cloudflare":
+		_, _, _, outbound, _ = s.selectDoHCandidates()
+		endpoints = []string{"https://cloudflare-dns.com/dns-query"}
+	case "alidns":
+		_, _, _, outbound, _ = s.selectDoHCandidates()
+		endpoints = []string{"https://dns.alidns.com/resolve"}
+	case "dnspod":
+		_, _, _, outbound, _ = s.selectDoHCandidates()
+		endpoints = []string{"https://doh.pub/dns-query"}
+	case "google":
+		_, _, _, outbound, _ = s.selectDoHCandidates()
+		endpoints = []string{"https://dns.google/resolve"}
+	case "system":
+		_, _, _, outbound, lookupFn = s.selectDoHCandidates()
+		if lookupFn == nil {
+			lookupFn = net.DefaultResolver.LookupIP
+		}
+		return lookupSystemDNSWithTypes(ctx, domain, outbound.AllowPrivate, recordTypes, lookupFn)
+	default:
+		endpoints, allowCooldown, allowSystemFallback, outbound, lookupFn = s.selectDoHCandidates()
+	}
+
+	for _, endpoint := range endpoints {
+		for _, rt := range recordTypes {
+			if ctx.Err() != nil {
+				return ""
+			}
+			ip, networkErr := queryDoHEndpoint(ctx, endpoint, domain, rt, outbound)
+			if networkErr {
+				if allowCooldown {
+					s.markDoHCooldown(endpoint)
+				}
+				break
+			}
+			if ip != "" {
+				return ip
+			}
+		}
+	}
+	if allowSystemFallback && lookupFn != nil && ctx.Err() == nil {
+		return lookupSystemDNSWithTypes(ctx, domain, outbound.AllowPrivate, recordTypes, lookupFn)
+	}
+	return ""
+}
+
+func lookupSystemDNSWithTypes(ctx context.Context, domain string, allowPrivate bool, recordTypes []string, lookupFn func(context.Context, string, string) ([]net.IP, error)) string {
+	ips, err := lookupFn(ctx, "ip", domain)
+	if err != nil || len(ips) == 0 {
+		return ""
+	}
+	for _, rt := range recordTypes {
+		wantV4 := rt == "A"
+		for _, ip := range ips {
+			if ip == nil {
+				continue
+			}
+			if !allowPrivate && netutil.IsPrivateOrReservedIP(ip) {
+				continue
+			}
+			isV4 := ip.To4() != nil
+			if wantV4 && isV4 {
+				return ip.To4().String()
+			}
+			if !wantV4 && !isV4 {
+				return ip.String()
+			}
+		}
+	}
+	return ""
+}
+
 func (s *probeService) resolveDomainMultiDoH(ctx context.Context, domain string) string {
 	endpoints, allowCooldown, allowSystemFallback, outbound, lookupFn := s.selectDoHCandidates()
 	for _, endpoint := range endpoints {

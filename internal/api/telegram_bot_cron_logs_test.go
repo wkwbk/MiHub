@@ -93,7 +93,7 @@ func TestPhase5BackupCronAccessLogsAndTelegramBot(t *testing.T) {
 	restoreReqBody := map[string]any{
 		"scope": "dataAndSettings",
 		"payload": map[string]any{
-			"version": 2,
+			"version": 3,
 			"app":     "MiHub",
 			"type":    "mihub-backup",
 			"data": map[string]any{

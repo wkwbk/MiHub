@@ -33,7 +33,7 @@ const emit = defineEmits<{
       }
     "
   >
-    <DialogContent class="relative max-w-sm p-6">
+    <DialogContent class="max-w-sm p-6">
       <button
         :aria-label="t('common.close')"
         class="absolute top-3 right-3 w-8 h-8 flex items-center justify-center rounded-md border border-transparent text-fg-subtle hover:border-line-strong hover:text-fg hover:bg-hover transition-colors"

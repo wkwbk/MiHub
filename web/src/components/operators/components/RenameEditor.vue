@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { ChevronDown, X } from '@lucide/vue';
+import { ChevronDown, Plus, X } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 
 interface RenameRegexRule {
@@ -134,10 +134,11 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
           </div>
           <button
             v-if="props.modelValue.regex?.enabled"
-            class="rounded px-1.5 py-0.5 text-xs font-semibold text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+            class="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
             @click="addRule"
           >
-            + {{ t('operators.addItem') }}
+            <Plus class="h-3 w-3 shrink-0 text-fg-subtle" />
+            <span>{{ t('operators.addItem') }}</span>
           </button>
           <button
             :class="[
@@ -164,7 +165,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
         >
           <button
             :aria-label="t('operators.removeRule')"
-            class="absolute top-2 right-2 p-1 text-fg-subtle hover:text-status-danger transition-colors touch-target"
+            class="absolute top-2 right-2 inline-flex h-6 w-6 items-center justify-center rounded-md text-fg-subtle hover:bg-status-danger-bg hover:text-status-danger transition-colors cursor-pointer"
             @click="removeRule(idx)"
           >
             <X class="h-3 w-3" />

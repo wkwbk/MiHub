@@ -127,10 +127,10 @@ const toggleProtocol = (protocol: string): void => {
           :key="protocol"
           :class="
             (params.prefer?.protocolOrder || []).includes(protocol)
-              ? 'bg-accent text-accent-fg'
-              : 'border border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg'
+              ? 'border-line-strong bg-active font-semibold text-fg'
+              : 'border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg'
           "
-          class="rounded-md px-3 py-1.5 font-mono text-xs font-medium uppercase transition-colors"
+          class="rounded-md border px-3 py-1.5 font-mono text-xs font-medium uppercase transition-colors cursor-pointer"
           @click="toggleProtocol(protocol)"
         >
           {{ protocol }}

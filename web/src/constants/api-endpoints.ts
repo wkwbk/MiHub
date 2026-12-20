@@ -49,6 +49,7 @@ export const API_ENDPOINTS = {
 
   // 订阅与节点相关
   SUB_NODES: '/api/subscription-nodes',
+  OPERATORS_PREVIEW: '/api/operators/preview',
   NODE_COUNT: '/api/node-count',
   NODES_INSPECT: '/api/nodes/inspect',
   NODES_TCPING: '/api/nodes/tcping',

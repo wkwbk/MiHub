@@ -23,6 +23,7 @@ const (
 	RuntimePrefixSubGuard   = "sub_guard:"
 	RuntimePrefixShareGrace = "share_grace:"
 	RuntimePrefixCNCloudIP  = "cn_cloud_ip:"
+	RuntimePrefixResolveDom = "resolve_dom:"
 
 	defaultRuntimeCacheEntries = 4096
 )

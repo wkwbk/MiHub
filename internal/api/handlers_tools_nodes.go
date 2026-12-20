@@ -882,9 +882,7 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 		applyTransform = toBoolFlag(rawApply)
 	}
 	if applyTransform {
-		previewIRs = applyOperatorsIR(previewIRs, sub["operators"], &core.OperatorContext{
-			SubName: trimmedStr(sub, "name"),
-		})
+		previewIRs = applyOperatorsIR(previewIRs, sub["operators"], rt.newOperatorContext(r.Context(), trimmedStr(sub, "name")))
 	}
 	if excl := trimmedStr(sub, "exclude"); excl != "" {
 		previewIRs = core.ApplyFilterRulesIR(previewIRs, excl)

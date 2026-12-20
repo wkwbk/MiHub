@@ -844,7 +844,7 @@ func (rt *Router) extValidateManualNode(w http.ResponseWriter, r *http.Request) 
 		writeExtError(w, http.StatusBadRequest, "invalid_manual_node_url", "Invalid manual node URL", nil)
 		return
 	}
-	parsed := buildPreviewNodesList(core.ExtractValidNodes(reqURL))
+	parsed := buildPreviewNodesListFromIRs(core.ExtractNodeIRs(reqURL))
 	if len(parsed) == 0 {
 		writeExtError(w, http.StatusBadRequest, "invalid_manual_node_url", "Failed to parse manual node URL", nil)
 		return

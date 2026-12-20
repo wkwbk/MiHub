@@ -97,17 +97,6 @@ func hasNonEmptyOperators(v any) bool {
 	}
 }
 
-func applyOperators(nodes []string, opsRaw any, ctx *core.OperatorContext) []string {
-	if len(nodes) == 0 || opsRaw == nil {
-		return nodes
-	}
-	var ops []core.OperatorRule
-	if b, err := json.Marshal(opsRaw); err == nil && json.Unmarshal(b, &ops) == nil && len(ops) > 0 {
-		return core.RunOperatorChain(nodes, ops, ctx)
-	}
-	return nodes
-}
-
 func applyOperatorsIR(irs []*core.NodeIR, opsRaw any, ctx *core.OperatorContext) []*core.NodeIR {
 	if len(irs) == 0 || opsRaw == nil {
 		return irs

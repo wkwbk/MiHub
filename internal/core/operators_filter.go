@@ -151,7 +151,7 @@ func opFilter(records []*NodeRecord, params map[string]any) []*NodeRecord {
 	return res
 }
 
-// --- Legacy Filter Rules (applyFilterRules) ---
+// --- Line-based Filter Rules (ApplyFilterRulesIR) ---
 
 // FilterRuleSet holds compiled include/exclude filter rules.
 type FilterRuleSet struct {
@@ -205,6 +205,7 @@ func BuildRuleSet(lines []string, stripKeepPrefix bool) FilterRuleSet {
 			for _, part := range strings.Split(rest, ",") {
 				if p := strings.TrimSpace(strings.ToLower(part)); p != "" {
 					protocols[p] = true
+					protocols[normalizeOperatorProto(p)] = true
 				}
 			}
 			continue
@@ -217,30 +218,6 @@ func BuildRuleSet(lines []string, stripKeepPrefix bool) FilterRuleSet {
 		NameRegex: nameRegex,
 		HasRules:  len(protocols) > 0 || nameRegex != nil,
 	}
-}
-
-// FilterNodes applies a FilterRuleSet in include or exclude mode.
-func FilterNodes(nodes []string, rules FilterRuleSet, include bool) []string {
-	if !rules.HasRules {
-		return nodes
-	}
-	out := make([]string, 0, len(nodes))
-	for _, link := range nodes {
-		info := ParseNodeInfo(link)
-		protoHit := info.Protocol != "" && rules.Protocols[info.Protocol]
-		nameHit := false
-		if rules.NameRegex != nil {
-			nameHit = UserRegexMatch(rules.NameRegex, info.Name) || UserRegexMatch(rules.NameRegex, info.Region)
-		}
-		if include {
-			if protoHit || nameHit {
-				out = append(out, link)
-			}
-		} else if !protoHit && !nameHit {
-			out = append(out, link)
-		}
-	}
-	return out
 }
 
 // FilterNodesIR applies a FilterRuleSet in include or exclude mode directly on NodeIRs.
@@ -330,62 +307,6 @@ func ApplyFilterRulesIR(irs []*NodeIR, excludeText string) []*NodeIR {
 	}
 	if excludeRules.HasRules {
 		res = FilterNodesIR(res, excludeRules, false)
-	}
-	return res
-}
-
-// ApplyFilterRules applies line-based filter rules (--- divider, keep:, proto:, regex) to node URLs.
-func ApplyFilterRules(validNodes []string, excludeText string) []string {
-	if strings.TrimSpace(excludeText) == "" {
-		return validNodes
-	}
-	rawLines := strings.Split(strings.ReplaceAll(excludeText, "\r\n", "\n"), "\n")
-	lines := make([]string, 0, len(rawLines))
-	for _, l := range rawLines {
-		if t := strings.TrimSpace(l); t != "" {
-			lines = append(lines, t)
-		}
-	}
-	if len(lines) == 0 {
-		return validNodes
-	}
-
-	divIdx := -1
-	for i, l := range lines {
-		if l == "---" {
-			divIdx = i
-			break
-		}
-	}
-	var excludeLines, keepLines []string
-	if divIdx != -1 {
-		for _, l := range lines[:divIdx] {
-			if strings.HasPrefix(strings.ToLower(l), "keep:") {
-				keepLines = append(keepLines, l)
-			} else {
-				excludeLines = append(excludeLines, l)
-			}
-		}
-		keepLines = append(keepLines, lines[divIdx+1:]...)
-	} else {
-		for _, l := range lines {
-			if strings.HasPrefix(strings.ToLower(l), "keep:") {
-				keepLines = append(keepLines, l)
-			} else {
-				excludeLines = append(excludeLines, l)
-			}
-		}
-	}
-
-	excludeRules := BuildRuleSet(excludeLines, false)
-	keepRules := BuildRuleSet(keepLines, true)
-
-	res := validNodes
-	if keepRules.HasRules {
-		res = FilterNodes(res, keepRules, true)
-	}
-	if excludeRules.HasRules {
-		res = FilterNodes(res, excludeRules, false)
 	}
 	return res
 }

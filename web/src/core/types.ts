@@ -144,6 +144,10 @@ export interface RegexRuleObject {
 type RegexRuleItem = string | RegexRuleObject;
 
 export interface OperatorFilterParams {
+  useless?: {
+    enabled?: boolean;
+    [key: string]: unknown;
+  };
   include?: {
     enabled?: boolean;
     rules?: string | RegexRuleItem[];
@@ -193,9 +197,89 @@ export interface OperatorDedupParams {
   [key: string]: unknown;
 }
 
+export interface OperatorSetPropertyMatch {
+  enabled?: boolean;
+  pattern?: string;
+  protocols?: string[];
+  regions?: string[];
+
+  [key: string]: unknown;
+}
+
+export interface OperatorSetPropertyParams {
+  udp?: 'keep' | 'true' | 'false' | boolean;
+  tfo?: 'keep' | 'true' | 'false' | boolean;
+  skipCertVerify?: 'keep' | 'true' | 'false' | boolean;
+  dialerProxy?: string;
+  clearDialerProxy?: boolean;
+  interfaceName?: string;
+  ipVersion?: '' | 'dual' | 'ipv4' | 'ipv6' | 'ipv4-prefer' | 'ipv6-prefer';
+  match?: OperatorSetPropertyMatch;
+
+  [key: string]: unknown;
+}
+
+export interface OperatorResolveDomainParams {
+  provider?: 'auto' | 'cloudflare' | 'alidns' | 'dnspod' | 'google' | 'system';
+  ipType?: 'IPv4' | 'IPv6' | 'IPv4First' | 'IPv6First';
+  removeUnresolved?: boolean;
+
+  [key: string]: unknown;
+}
+
+export interface OperatorTraceStepSummary {
+  stepIndex: number;
+  type: string;
+  enabled: boolean;
+  beforeCount: number;
+  afterCount: number;
+  removedCount: number;
+  renamedCount: number;
+  modifiedCount: number;
+}
+
+export interface OperatorTraceKeptItem {
+  originalIndex: number;
+  finalIndex: number;
+  originalName: string;
+  finalName: string;
+  protocol: string;
+  originalServer: string;
+  finalServer: string;
+  port: number;
+  region: string;
+  renamed: boolean;
+  propertyChanged: boolean;
+  changedProps?: string[];
+}
+
+export interface OperatorTraceRemovedItem {
+  originalIndex: number;
+  originalName: string;
+  protocol: string;
+  server: string;
+  port: number;
+  region: string;
+  stepIndex: number;
+  stepType: string;
+  reason: 'filtered' | 'deduped' | 'unresolved' | string;
+}
+
+export interface OperatorTraceResult {
+  beforeCount: number;
+  afterCount: number;
+  removedCount: number;
+  renamedCount: number;
+  modifiedCount: number;
+  dedupedCount: number;
+  steps: OperatorTraceStepSummary[];
+  kept: OperatorTraceKeptItem[];
+  removed: OperatorTraceRemovedItem[];
+}
+
 export interface OperatorRule {
   id?: string;
-  type: 'filter' | 'rename' | 'sort' | 'dedup' | 'script';
+  type: 'filter' | 'rename' | 'sort' | 'dedup' | 'set-property' | 'resolve-domain';
   enabled: boolean;
   params: Record<string, unknown>;
 

@@ -57,6 +57,8 @@ type NodeIR struct {
 	UDP            *bool            `json:"udp,omitempty"`
 	TFO            *bool            `json:"tfo,omitempty"`
 	DialerProxy    string           `json:"dialerProxy,omitempty"`
+	InterfaceName  string           `json:"interfaceName,omitempty"`
+	IPVersion      string           `json:"ipVersion,omitempty"`
 	Auth           *NodeIRAuth      `json:"auth,omitempty"`
 	Transport      *NodeIRTransport `json:"transport,omitempty"`
 	TLS            *NodeIRTls       `json:"tls,omitempty"`

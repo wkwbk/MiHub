@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { getActivePinia } from 'pinia';
 import type {
   NodeProbeConfig,
@@ -11,6 +11,7 @@ import type {
 } from '@/core/types.js';
 import { Cpu, Gauge, List, Map, SlidersHorizontal } from '@lucide/vue';
 import OperatorChain from '@/components/operators/OperatorChain.vue';
+import OperatorDiffModal from '@/components/modals/OperatorDiffModal.vue';
 import { Button } from '@/components/ui/button/index.js';
 import EditableSelect from '@/components/ui/EditableSelect.vue';
 import { Input } from '@/components/ui/input/index.js';
@@ -92,6 +93,7 @@ const defaultPrefixSettings = computed<ProfilePrefixSettings>(() => ({
 const defaultOperators = computed<OperatorRule[]>(() =>
   Array.isArray(props.settings?.defaultOperators) ? props.settings.defaultOperators : [],
 );
+const showGlobalOperatorDiff = ref(false);
 
 const regionOverrides = computed<RegionOverrideRule[]>(() =>
   Array.isArray(props.settings?.regionOverrides) ? props.settings.regionOverrides : [],
@@ -276,9 +278,17 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
 
       <OperatorChain
         :model-value="defaultOperators"
+        show-preview
+        @preview="showGlobalOperatorDiff = true"
         @update:model-value="patchSettings({ defaultOperators: $event })"
       />
     </SettingCard>
+
+    <OperatorDiffModal
+      v-if="showGlobalOperatorDiff"
+      v-model:show="showGlobalOperatorDiff"
+      :operators="defaultOperators"
+    />
 
     <SettingCard :description="t('settings.nodeProbeSettingsDesc')" :title="t('settings.nodeProbeSettingsTitle')">
       <template #icon>

@@ -602,6 +602,9 @@ func BuildSurgeProxyFromIR(ir *core.NodeIR, mode string) *SurgeProxyExportResult
 		if ir.DialerProxy != "" {
 			parts = append(parts, "underlying-proxy="+ir.DialerProxy)
 		}
+		if ir.InterfaceName != "" {
+			parts = append(parts, "interface="+ir.InterfaceName)
+		}
 		if stp := ppString(pp, "shadowTlsPassword"); stp != "" {
 			parts = append(parts, "shadow-tls-password="+stp)
 			if sts := ppString(pp, "shadowTlsSni"); sts != "" {

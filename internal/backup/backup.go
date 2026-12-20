@@ -25,7 +25,7 @@ const (
 )
 
 // Service implements full unfiltered backup export, Bitwarden-style encryption,
-// atomic SQLite restore, dry-run diff, legacy v1/v2 migration, WebDAV/R2 sync, and SQLite hot backup.
+// atomic SQLite restore, dry-run diff, WebDAV/R2 sync, and SQLite hot backup.
 type Service struct {
 	mu             sync.RWMutex
 	db             *db.DB
@@ -264,8 +264,7 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	}, nil
 }
 
-// NormalizePayload validates and normalizes a v3 mihub-backup payload,
-// or delegates legacy v1/v2 payloads to legacy_compat.go.
+// NormalizePayload validates and normalizes a v3 mihub-backup payload.
 func NormalizePayload(raw any) (*BackupPayload, error) {
 	m, ok := raw.(map[string]any)
 	if !ok || m == nil {
@@ -280,9 +279,6 @@ func NormalizePayload(raw any) (*BackupPayload, error) {
 	verNum, hasVer := repo.ToInt64(m["version"])
 	if !hasVer {
 		return nil, fmt.Errorf("无效的备份文件格式")
-	}
-	if verNum == 1 || verNum == 2 {
-		return normalizeLegacyPayloadToV3(m)
 	}
 	if verNum != CurrentVersion {
 		return nil, fmt.Errorf("不支持的备份版本: %d", verNum)
@@ -361,7 +357,7 @@ func stripOneVersion(it map[string]any) map[string]any {
 	return cp
 }
 
-// Restore decrypts (if encrypted), normalizes (including v1/v2 legacy compat),
+// Restore decrypts (if encrypted), validates the v3 backup payload,
 // and atomically restores a full MiHub backup (or returns dry-run diff preview without writing).
 func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (map[string]any, error) {
 	plainRaw := raw
