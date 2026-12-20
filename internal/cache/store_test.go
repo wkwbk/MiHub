@@ -23,9 +23,17 @@ func TestStoreLRUEviction(t *testing.T) {
 	if _, ok := s.Get("b"); ok {
 		t.Fatalf("expected b to be evicted")
 	}
-	for k, want := range map[string]int{"a": 1, "c": 3, "d": 4} {
-		if v, ok := s.Get(k); !ok || v.(int) != want {
-			t.Fatalf("expected %s=%d, got %v %v", k, want, v, ok)
+	// Verify contents in deterministic order so "a" ends as LRU.
+	for _, tc := range []struct {
+		key  string
+		want int
+	}{
+		{"a", 1},
+		{"c", 3},
+		{"d", 4},
+	} {
+		if v, ok := s.Get(tc.key); !ok || v.(int) != tc.want {
+			t.Fatalf("expected %s=%d, got %v %v", tc.key, tc.want, v, ok)
 		}
 	}
 
