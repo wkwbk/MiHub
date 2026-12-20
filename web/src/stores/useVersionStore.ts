@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.11)
-  const localChangelog = `✨ **MiHub v1.6.11：新增 Mihomo 探测内核，升级为测速三核架构**
-- **新增 Mihomo 探测内核**：新增 \`Mihomo\` 作为第 3 个真连接探测内核（与 \`sing-box\`、\`Xray\` 组成测速三核，Worker 建站入站保持 \`Xray\` + \`sing-box\` 双核），支持 \`MetaCubeX/mihomo\` 版本发现、一键安装、切换与卸载，并支持 \`MIHUB_PROBE_MIHOMO_BIN\` / \`--mihomo-bin\` 显式指定二进制路径。
-- **原始配置节点真连接测速与智能分流**：独立节点面板与订阅预览弹窗支持直接对 Clash YAML 原始节点（\`AmneziaWG\`、\`MASQUE\`、\`OpenVPN\`、\`SSR\`、\`Snell\`、\`Mieru\` 等）与 Sing-Box 1.11+ \`endpoints\` 发起真连接延迟、落地地区识别与下载测速；\`auto\` 模式下三核按协议特性自动分流，Mihomo 配置使用纯 JSON 生成并保持 Worker 零额外依赖。
-- **新增「探测内核偏好」设置**：全局设置页支持在 \`自动分流\`、\`sing-box\`、\`Xray\`、\`Mihomo\` 之间切换偏好引擎；探测内核管理弹窗升级为三核标签页。`;
+  // 当前版本本地更新日志 (v1.6.12)
+  const localChangelog = `✨ **MiHub v1.6.12：探测内核管理入口收敛至设置页并补充快捷安装引导**
+- **主入口收敛至设置页**：将「探测内核管理」主入口统一收敛到 \`设置 → 节点处理\`，移除自建节点页 Master 状态弹窗中的管理按钮（保留只读状态展示），避免与 Worker 服务端建站内核（\`Xray\` / \`sing-box\`）概念混淆。
+- **场景化快捷安装引导**：独立节点与订阅预览弹窗测速栏在未检测到任何探测内核（\`sing-box\` / \`Xray\` / \`Mihomo\`）时，直接展示「安装内核」快捷按钮，可一键弹出 \`CoreManagerModal\` 安装并刷新状态（不关闭底层预览弹窗）。
+- **文案与细节优化**：更新设置侧边栏「节点处理」副标题说明，并将内核管理弹窗底部按钮调整为「配置 \`GitHub 代理 / Token\`」。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
