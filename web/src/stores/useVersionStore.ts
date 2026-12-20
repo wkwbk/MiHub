@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.14)
-  const localChangelog = `✨ **MiHub v1.6.14：修复 Clash YAML 多行 PEM 证书序列化、算子实时 Diff 预览与设置体验优化**
-- **Clash YAML 多行与控制字符转义修复**：修复 \`MarshalYAML\` 输出包含换行符或控制字符（如 OpenVPN 节点的 \`ca\` / \`cert\` / \`key\` 多行 PEM 证书）时错误使用无缩进单引号标量的问题，改为标准 YAML 1.2 双引号转义输出，彻底解决 FlClash / Mihomo 更新订阅时报错 \`invalid indentation in multiline quoted scalar\`。
-- **算子链增强与实时 Diff 预览**：新增 \`set-property\`（节点属性覆写）与 \`resolve-domain\`（DoH 批量域名解析）算子，支持 \`POST /api/operators/preview\` 实时变更预览与预设模板，重设计算子链与筛选器编辑器并清理旧版脚本及冗余兼容代码。
-- **设置面板与界面细节打磨**：探测核心管理弹窗重构为设置页内联卡片，将 Turnstile 登录警告收拢至帮助提示，并统一全站复选框圆角样式为 \`rounded-sm\`。`;
+  // 当前版本本地更新日志 (v1.6.15)
+  const localChangelog = `✨ **MiHub v1.6.15：标准 YAML 引擎、Clash Proxy-Providers 直通与订阅架构精简**
+- **标准 \`yaml.v3\` 编码与 Clash Proxy-Providers 直通**：YAML 序列化全面切换为 \`gopkg.in/yaml.v3\` 标准编码器，原样透传完整 Clash 订阅中的 \`proxy-providers\` 与底层字段（支持 \`masque\` / \`openvpn\` / \`amnezia-wg-option\` 等 RawConfig 协议零损透传）。
+- **移除外部 Subconverter 与 ACL4SSR \`.ini\` 引擎**：分流转换收敛为「智能分流」与「Clash YAML 规则模板」双模式，去除第三方后端、内置 \`.ini\` 解析器及手写 JSON 编码器等冗余兼容层。
+- **移除 Egern 与 Shadowrocket \`.conf\` 独立导出器**：精简并清理相关后端导出器及前端配置入口，完整保留 Shadowrocket 的 Base64 节点列表订阅、手动节点置顶排序与客户端准入控制。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
