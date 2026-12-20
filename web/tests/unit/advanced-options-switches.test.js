@@ -29,6 +29,8 @@ describe('AdvancedOptions', () => {
     expect(wrapper.text()).toContain('仅保存配置，跳过新建或修改链接后的自动拉取');
     expect(wrapper.text()).toContain('将节点名中的 + 号显示为空格');
     expect(wrapper.text()).toContain('在多个机场订阅合并展示流量时，忽略此机场的流量信息');
-    expect(wrapper.findAll('button[role="switch"]').length).toBe(5);
+    expect(wrapper.text()).toContain('Clash Proxy-Provider 直通挂载');
+    expect(wrapper.find('[data-testid="subscription-clash-provider-switch"]').exists()).toBe(true);
+    expect(wrapper.findAll('button[role="switch"]').length).toBe(6);
   });
 });

@@ -425,6 +425,7 @@ type builtSubscriptionPipeline struct {
 	IsExpired             bool
 	Nodes                 []string
 	NodeIRs               []*core.NodeIR
+	ClashProxyProviders   []subscription.ClashProxyProviderSpec
 	RealNodeCount         int
 	SkippedAuthSelfHosted int
 	ManualSources         []subscription.ManualProxySourceItem
@@ -432,6 +433,42 @@ type builtSubscriptionPipeline struct {
 	SourceResults         []subscription.FetchSubscriptionResult
 	ServedCache           bool
 	ServedStale           bool
+}
+
+func isClashProxyProviderSub(sub map[string]any) bool {
+	return sub != nil && toBoolFlag(sub["clashProxyProvider"]) && !repo.IsLocalSubscriptionRecord(sub) && trimmedStr(sub, "url") != ""
+}
+
+func buildClashProxyProviderSpec(sub map[string]any, prefixCfg effectivePrefixSettings) subscription.ClashProxyProviderSpec {
+	subID := trimmedStr(sub, "id")
+	subName := trimmedStr(sub, "name")
+	if subName == "" {
+		subName = trimmedStr(sub, "detectedName")
+	}
+	if subName == "" {
+		subName = subID
+	}
+	var prefixParts []string
+	if prefixCfg.PrependTagName {
+		if tag := firstTag(sub); tag != "" {
+			prefixParts = append(prefixParts, tag)
+		}
+	}
+	if prefixCfg.EnableSubscriptions && subName != "" {
+		prefixParts = append(prefixParts, subName)
+	}
+	prefix := ""
+	if len(prefixParts) > 0 {
+		prefix = strings.Join(prefixParts, " | ") + " | "
+	}
+	return subscription.ClashProxyProviderSpec{
+		ID:            subID,
+		Name:          subName,
+		URL:           trimmedStr(sub, "url"),
+		UserAgent:     trimmedStr(sub, "customUserAgent"),
+		CustomHeaders: repo.SanitizeCustomHeaders(sub["customHeaders"]),
+		Prefix:        prefix,
+	}
 }
 
 func isProfileExpired(profile map[string]any) bool {
@@ -670,7 +707,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			if !enabled {
 				continue
 			}
-			if repo.IsSubscriptionRecord(item) {
+			if repo.IsSubscriptionRecord(item) && !isClashProxyProviderSub(item) {
 				remoteSubs = append(remoteSubs, item)
 			}
 		}
@@ -720,7 +757,9 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 					}
 					if _, dup := seenSub[subID]; !dup {
 						seenSub[subID] = struct{}{}
-						remoteSubs = append(remoteSubs, sub)
+						if !isClashProxyProviderSub(sub) {
+							remoteSubs = append(remoteSubs, sub)
+						}
 					}
 					ovKey := pid + "::" + subID
 					if _, exists := subOverridesByKey[ovKey]; !exists {
@@ -971,6 +1010,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 	}
 
 	var combinedIRs []*core.NodeIR
+	var clashProviders []subscription.ClashProxyProviderSpec
 	if profile == nil {
 		for _, item := range allResources {
 			enabled := true
@@ -984,6 +1024,8 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 				if ir, ok := buildManualNodeIR(item, false); ok {
 					combinedIRs = append(combinedIRs, ir)
 				}
+			} else if repo.IsSubscriptionRecord(item) && isClashProxyProviderSub(item) {
+				clashProviders = append(clashProviders, buildClashProxyProviderSpec(item, prefixCfg))
 			}
 		}
 		for _, sub := range remoteSubs {
@@ -1088,7 +1130,11 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 						continue
 					}
 					emittedSub[subID] = struct{}{}
-					scopeNodes = append(scopeNodes, processSubNodes(sub, pid)...)
+					if isClashProxyProviderSub(sub) {
+						clashProviders = append(clashProviders, buildClashProxyProviderSpec(sub, prefixCfg))
+					} else {
+						scopeNodes = append(scopeNodes, processSubNodes(sub, pid)...)
+					}
 				}
 			}
 
@@ -1219,6 +1265,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 	return builtSubscriptionPipeline{
 		Nodes:                 combinedNodes,
 		NodeIRs:               combinedIRs,
+		ClashProxyProviders:   clashProviders,
 		RealNodeCount:         realCount,
 		SkippedAuthSelfHosted: skippedAuthSelfHosted,
 		ManualSources:         allManualSources,

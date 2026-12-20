@@ -509,7 +509,7 @@ func BuildExternalSubconverterURL(
 }
 
 var (
-	clashProxiesSectionRe = regexp.MustCompile(`(?is)(?:^|\n)proxies:\s*\n([\s\S]*?)(?:\n(?:listeners|proxy-groups|rule-providers|rules|profile|sniffer|dns|tun):|$)`)
+	clashProxiesSectionRe = regexp.MustCompile(`(?is)(?:^|\n)proxies:\s*\n([\s\S]*?)(?:\n(?:listeners|proxy-providers|proxy-groups|rule-providers|rules|profile|sniffer|dns|tun):|$)`)
 	iniProxySectionRe     = regexp.MustCompile(`(?is)\[Proxy\]\s*\n([\s\S]*?)(?:\n\[|$)`)
 	qxServerLocalRe       = regexp.MustCompile(`(?is)\[server_local\]\s*\n([\s\S]*?)(?:\n\[|$)`)
 	directLineRe          = regexp.MustCompile(`(?i)^DIRECT\s*=\s*direct$`)

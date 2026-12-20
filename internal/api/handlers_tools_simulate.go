@@ -265,7 +265,7 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 		headers["Profile-Update-Interval"],
 	)
 
-	compat := subscription.EvaluateTargetCompatibilityIR(pipeline.NodeIRs, targetFormat, ua, searchParams)
+	compat := subscription.EvaluateTargetCompatibilityIR(pipeline.NodeIRs, pipeline.ClashProxyProviders, targetFormat, ua, searchParams)
 
 	maxBytes := req.MaxPreviewBytes
 	if maxBytes <= 0 {
@@ -302,6 +302,7 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 		"headers":                    headers,
 		"compatibility":              compat,
 		"nodeCount":                  pipeline.RealNodeCount,
+		"proxyProviderCount":         len(pipeline.ClashProxyProviders),
 		"totalBytes":                 len(rendered.Content),
 		"truncated":                  truncated,
 		"preview":                    preview,

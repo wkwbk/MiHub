@@ -367,6 +367,20 @@ const getRowError = (row: CustomHeaderRow): string => {
       />
     </div>
 
+    <div v-if="!isLocalSource" class="flex items-center justify-between gap-4">
+      <div>
+        <span class="text-sm font-medium text-fg">{{ t('subscriptions.clashProxyProviderTitle') }}</span>
+        <p class="text-xs text-fg-subtle mt-0.5">
+          {{ t('subscriptions.clashProxyProviderDesc') }}
+        </p>
+      </div>
+      <Switch
+        :model-value="Boolean(editingSubscription.clashProxyProvider)"
+        data-testid="subscription-clash-provider-switch"
+        @update:model-value="updateField({ clashProxyProvider: Boolean($event) })"
+      />
+    </div>
+
     <div class="flex items-center justify-between gap-4">
       <div>
         <span class="text-sm font-medium text-fg">{{ t('subscriptions.plusAsSpaceTitle') }}</span>

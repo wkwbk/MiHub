@@ -369,6 +369,7 @@ export interface ResourceItem {
   customHeaders?: Record<string, string>;
   fetchProxy?: string;
   plusAsSpace?: boolean;
+  clashProxyProvider?: boolean;
   notes?: string;
   operators?: OperatorRule[];
   disabledNodes?: string[];

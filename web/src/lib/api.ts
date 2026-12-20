@@ -1083,10 +1083,12 @@ export interface SubscriptionSimulateResponse {
     totalNodes: number;
     supportedNodes: number;
     droppedNodes: number;
+    proxyProviders?: string[];
     dropped?: Array<{ name: string; protocol: string; reason: string }>;
     warnings?: string[];
   };
   nodeCount: number;
+  proxyProviderCount?: number;
   totalBytes: number;
   truncated: boolean;
   preview: string;

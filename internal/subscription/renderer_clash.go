@@ -260,6 +260,7 @@ func RenderClashFromTemplateModel(model *UnifiedTemplateModel, opts BuiltinGener
 		ruleProviders.Set(providerName, p)
 	}
 
+	proxyProvidersMap, providerNames := BuildClashProxyProvidersMap(opts.ProxyProviders, model.Settings.Interval)
 	publicProxies := sanitizeClashProxiesForOrderedOutput(model.Proxies, true)
 	var listeners []*OrderedMap
 	if opts.MultiSocks != nil && opts.MultiSocks.Enabled {
@@ -278,18 +279,67 @@ func RenderClashFromTemplateModel(model *UnifiedTemplateModel, opts BuiltinGener
 		}
 	}
 
-	proxyGroups := make([]*OrderedMap, 0, len(model.Groups))
+	var providerGroups []*OrderedMap
+	var providerGroupNames []string
+	if len(providerNames) > 0 {
+		existingNames := make(map[string]bool, len(model.Groups))
+		for _, g := range model.Groups {
+			existingNames[g.Name] = true
+		}
+		for _, pName := range providerNames {
+			gName := "📦 " + pName
+			if existingNames[gName] {
+				idx := 2
+				for existingNames[fmt.Sprintf("%s-%d", gName, idx)] {
+					idx++
+				}
+				gName = fmt.Sprintf("%s-%d", gName, idx)
+			}
+			existingNames[gName] = true
+			providerGroupNames = append(providerGroupNames, gName)
+			providerGroups = append(providerGroups, NewOrderedMap(
+				OrderedKV{"name", gName},
+				OrderedKV{"type", "select"},
+				OrderedKV{"use", []string{pName}},
+			))
+		}
+	}
+
+	proxyGroups := make([]*OrderedMap, 0, len(model.Groups)+len(providerGroups))
+	insertedProviderGroups := false
 	for _, g := range model.Groups {
-		if len(g.Members) == 0 && len(g.Filters) == 0 {
+		if len(g.Members) == 0 && len(g.Filters) == 0 && len(providerNames) == 0 {
 			continue
 		}
 		mappedType := mapClashGroupType(g.Type)
 		isAuto := mappedType == "url-test" || mappedType == "fallback"
+		filteredMembers := FilterAutoGroupMembers(mappedType, g.Members)
+		attachProviderUse := len(providerNames) > 0 && (isAuto || mappedType == "load-balance" || len(g.Filters) > 0 ||
+			g.Name == DNSProxyGroup || g.Name == DefaultAutoGroup || g.Name == DefaultFallbackGroup || g.Name == DefaultManualGroup)
+
+		if len(providerGroupNames) > 0 && (g.Name == DefaultSelectGroup || g.Name == DefaultRelayGroup || g.Name == RelayCommonGroup) {
+			filteredMembers = insertGroupMembersBeforeDirect(filteredMembers, providerGroupNames, DefaultManualGroup)
+		}
+		if attachProviderUse && len(publicProxies) == 0 {
+			var next []string
+			for _, m := range filteredMembers {
+				if m != "DIRECT" && m != "REJECT" {
+					next = append(next, m)
+				}
+			}
+			filteredMembers = next
+		}
+
 		om := NewOrderedMap(
 			OrderedKV{"name", g.Name},
 			OrderedKV{"type", mappedType},
-			OrderedKV{"proxies", FilterAutoGroupMembers(mappedType, g.Members)},
 		)
+		if len(filteredMembers) > 0 || !attachProviderUse {
+			om.Set("proxies", filteredMembers)
+		}
+		if attachProviderUse {
+			om.Set("use", append([]string(nil), providerNames...))
+		}
 		if len(g.Filters) > 0 {
 			om.Set("filter", strings.Join(g.Filters, "|"))
 		}
@@ -324,6 +374,13 @@ func RenderClashFromTemplateModel(model *UnifiedTemplateModel, opts BuiltinGener
 			}
 		}
 		proxyGroups = append(proxyGroups, om)
+		if g.Name == DefaultManualGroup && len(providerGroups) > 0 && !insertedProviderGroups {
+			proxyGroups = append(proxyGroups, providerGroups...)
+			insertedProviderGroups = true
+		}
+	}
+	if len(providerGroups) > 0 && !insertedProviderGroups {
+		proxyGroups = append(proxyGroups, providerGroups...)
 	}
 
 	rules := make([]string, 0, len(model.Rules))
@@ -358,7 +415,7 @@ func RenderClashFromTemplateModel(model *UnifiedTemplateModel, opts BuiltinGener
 
 	sanitizeClashDialerProxyRefs(publicProxies, proxyGroups)
 	dnsCfg := ResolveSafeDnsConfig(model.Settings.CustomDnsOverride, model.Settings.DnsMode, DNSProxyGroup)
-	cfg := CreateBaseClashConfig(dnsCfg, publicProxies, proxyGroups, ruleProviders, rules, model.Settings.ManagedConfigUrl, extraTop...)
+	cfg := CreateBaseClashConfig(dnsCfg, publicProxies, proxyProvidersMap, proxyGroups, ruleProviders, rules, model.Settings.ManagedConfigUrl, extraTop...)
 	y, _ := MarshalYAML(cfg, YAMLMarshalOpts{})
 	return y
 }
@@ -484,6 +541,23 @@ func RenderClashYamlProfileTemplate(templateText, nodeList string, opts BuiltinG
 	}
 	sanitizeClashDialerProxyRefs(publicProxies, groupOrdered)
 	om.Set("proxies", publicProxies)
+	if proxyProvidersMap, _ := BuildClashProxyProvidersMap(opts.ProxyProviders, opts.Interval); proxyProvidersMap != nil && len(proxyProvidersMap.Entries) > 0 {
+		if existingRaw, hasExisting := om.Get("proxy-providers"); hasExisting {
+			if existingMap, ok := existingRaw.(map[string]any); ok && existingMap != nil {
+				merged := projectMapByKeyOrder(existingMap, nil)
+				for _, kv := range proxyProvidersMap.Entries {
+					if _, dup := merged.Get(kv.Key); !dup {
+						merged.Set(kv.Key, kv.Value)
+					}
+				}
+				om.Set("proxy-providers", merged)
+			} else {
+				om.Set("proxy-providers", proxyProvidersMap)
+			}
+		} else {
+			om.Set("proxy-providers", proxyProvidersMap)
+		}
+	}
 	if len(listeners) > 0 {
 		om.Set("listeners", listeners)
 	}

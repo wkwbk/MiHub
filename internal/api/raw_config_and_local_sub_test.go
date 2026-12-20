@@ -10,6 +10,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/api"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
+	"gopkg.in/yaml.v3"
 )
 
 const apiTestWarpYAML = `proxies:
@@ -347,5 +348,140 @@ func TestRawConfigParseRemoteLocalSubAndManualNodeAPI(t *testing.T) {
 		if !strings.Contains(profRendered, want) {
 			t.Errorf("profile clash output missing %q:\n%s", want, profRendered)
 		}
+	}
+}
+
+func TestClashProxyProviderPassthroughEndToEnd(t *testing.T) {
+	upstreamFetched := false
+	providerSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamFetched = true
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer providerSrv.Close()
+
+	inst := startBatch3App(t)
+	base := inst.BaseURL()
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true}})
+
+	adminH := map[string]string{
+		"Authorization": "Bearer test-desktop-token",
+	}
+
+	// Enable /warptok profile prefix for subscription pulling
+	resp, body := doReqWithHeaders(t, http.MethodPatch, base+"/api/settings", adminH, map[string]any{
+		"profileToken": "warptok",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("patch settings failed: %d %s", resp.StatusCode, string(body))
+	}
+
+	// Create a remote subscription with clashProxyProvider=true and skipInitialFetch=true
+	providerURL := providerSrv.URL + "/sub?token=warp"
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/subscriptions?skipInitialFetch=true", adminH, map[string]any{
+		"name":               "warp-direct",
+		"url":                providerURL,
+		"sourceType":         "remote",
+		"enabled":            true,
+		"clashProxyProvider": true,
+		"customUserAgent":    "mihomo.party/v1.5.10",
+		"customHeaders":      map[string]string{"X-Provider": "warp"},
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create clashProxyProvider sub failed: %d %s", resp.StatusCode, string(body))
+	}
+	var subResp map[string]any
+	_ = json.Unmarshal(body, &subResp)
+	subData := subResp["data"].(map[string]any)
+	subID := subData["id"].(string)
+	if subData["clashProxyProvider"] != true {
+		t.Fatalf("expected clashProxyProvider=true on saved subscription, got %+v", subData)
+	}
+
+	// Create a regular VLESS manual node
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/nodes", adminH, map[string]any{
+		"name":    "edgetunnel-1",
+		"url":     "vless://11111111-1111-1111-1111-111111111111@172.64.229.204:443?encryption=none&security=tls&type=ws&host=example.com&path=%2Fws#edgetunnel-1",
+		"enabled": true,
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create manual node failed: %d %s", resp.StatusCode, string(body))
+	}
+	var nodeResp map[string]any
+	_ = json.Unmarshal(body, &nodeResp)
+	nodeID := nodeResp["data"].(map[string]any)["id"].(string)
+
+	// Create profile merging both
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/profiles", adminH, map[string]any{
+		"name":          "MergedWarp",
+		"linkId":        "merged-warp",
+		"isPublic":      true,
+		"enabled":       true,
+		"subscriptions": []string{subID},
+		"manualNodes":   []string{nodeID},
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create profile failed: %d %s", resp.StatusCode, string(body))
+	}
+	var profResp map[string]any
+	_ = json.Unmarshal(body, &profResp)
+	profID := profResp["data"].(map[string]any)["id"].(string)
+
+	// 1. Pull Clash output: must NOT fetch provider URL, and must emit valid proxy-providers YAML
+	resp, body = doReqWithHeaders(t, http.MethodGet, base+"/warptok/merged-warp", map[string]string{
+		"User-Agent": "mihomo.party/v1.5.10",
+	}, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("pull clash sub failed: %d %s", resp.StatusCode, string(body))
+	}
+	if upstreamFetched {
+		t.Fatalf("clashProxyProvider subscription must NOT be fetched by MiHub pipeline")
+	}
+	var clashDoc map[string]any
+	if err := yaml.Unmarshal(body, &clashDoc); err != nil {
+		t.Fatalf("clash output YAML invalid: %v\n%s", err, string(body))
+	}
+	ppMap, ok := clashDoc["proxy-providers"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing proxy-providers in clash output: %+v", clashDoc)
+	}
+	entry, ok := ppMap["warp-direct"].(map[string]any)
+	if !ok || entry["url"] != providerURL {
+		t.Fatalf("expected warp-direct proxy-provider URL=%q, got %+v", providerURL, ppMap)
+	}
+	if proxies, _ := clashDoc["proxies"].([]any); len(proxies) != 1 {
+		t.Fatalf("expected 1 regular manual proxy alongside proxy-providers, got %d", len(proxies))
+	}
+
+	// 2. Pull Xray/Base64 output: must NOT fetch provider URL, emits only the regular VLESS node
+	resp, body = doReqWithHeaders(t, http.MethodGet, base+"/warptok/merged-warp?target=base64", nil, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("pull base64 sub failed: %d %s", resp.StatusCode, string(body))
+	}
+	if upstreamFetched {
+		t.Fatalf("clashProxyProvider subscription must NOT be fetched on base64 target either")
+	}
+	if strings.Contains(string(body), "warp-direct") || strings.TrimSpace(string(body)) == "" {
+		t.Fatalf("unexpected base64 body: %q", string(body))
+	}
+
+	// 3. Simulate API reports proxyProviderCount=1 and Compatibility.ProxyProviders
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/tools/subscription-simulate", adminH, map[string]any{
+		"profileId": profID,
+		"userAgent": "mihomo.party/v1.5.10",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("simulate failed: %d %s", resp.StatusCode, string(body))
+	}
+	var simResp map[string]any
+	_ = json.Unmarshal(body, &simResp)
+	if ppc, _ := simResp["proxyProviderCount"].(float64); ppc != 1 {
+		t.Errorf("expected proxyProviderCount=1, got %v", simResp["proxyProviderCount"])
+	}
+	compat := simResp["compatibility"].(map[string]any)
+	if pps, _ := compat["proxyProviders"].([]any); len(pps) != 1 || pps[0] != "warp-direct" {
+		t.Errorf("expected compatibility.proxyProviders=[warp-direct], got %+v", compat)
+	}
+	if upstreamFetched {
+		t.Fatalf("simulate must NOT fetch clashProxyProvider URL")
 	}
 }

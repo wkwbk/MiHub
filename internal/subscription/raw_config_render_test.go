@@ -248,7 +248,7 @@ func TestRenderOutputBase64AndNodesDoNotLeakFakeURIs(t *testing.T) {
 	}
 
 	// EvaluateTargetCompatibilityIR reports skipped raw-only nodes on base64
-	report := subscription.EvaluateTargetCompatibilityIR(irs, "base64", "", nil)
+	report := subscription.EvaluateTargetCompatibilityIR(irs, nil, "base64", "", nil)
 	if report.TotalNodes != 3 {
 		t.Fatalf("expected compatibility report TotalNodes=3, got %d", report.TotalNodes)
 	}
@@ -256,7 +256,7 @@ func TestRenderOutputBase64AndNodesDoNotLeakFakeURIs(t *testing.T) {
 		t.Errorf("expected compatibility report to flag dropped raw-only nodes for base64: %+v", report)
 	}
 
-	clashReport := subscription.EvaluateTargetCompatibilityIR(irs, "clash", "clash-verge/v2.0", nil)
+	clashReport := subscription.EvaluateTargetCompatibilityIR(irs, nil, "clash", "clash-verge/v2.0", nil)
 	if clashReport.DroppedNodes != 0 {
 		t.Errorf("expected clash target to keep all 3 nodes, got report=%+v", clashReport)
 	}
@@ -361,5 +361,122 @@ func TestMarshalYAMLControlCharsAndMultilineRoundTrip(t *testing.T) {
 				t.Errorf("%s (forceQuotes=%v) nested key/val mismatch:\ngot:  %q\nwant: %q", tc.name, opts.ForceQuotes, nestedMap[tc.input], tc.input)
 			}
 		}
+	}
+}
+
+func TestGenerateBuiltinClashConfigWithClashProxyProviders(t *testing.T) {
+	vlessNode := "vless://11111111-1111-1111-1111-111111111111@172.64.229.204:443?encryption=none&security=tls&type=ws&host=example.com&path=%2Fws#edgetunnel-JP-1"
+	providerSpec := subscription.ClashProxyProviderSpec{
+		ID:        "sub-warp-01",
+		Name:      "warp",
+		URL:       "https://warp.example.com/sub?token=abc",
+		Interval:  1800,
+		UserAgent: "mihomo.party/v1.5.10",
+		CustomHeaders: map[string]string{
+			"X-Custom": "demo-val",
+		},
+		Prefix: "warp | ",
+	}
+
+	// 1. Mixed: regular VLESS node + Clash proxy-provider
+	mixedOut := subscription.GenerateBuiltinClashConfig(vlessNode, subscription.BuiltinGeneratorOptions{
+		UserAgent:      "mihomo.party/v1.5.10",
+		ProxyProviders: []subscription.ClashProxyProviderSpec{providerSpec},
+	})
+	var mixedDoc map[string]any
+	if err := yaml.Unmarshal([]byte(mixedOut), &mixedDoc); err != nil {
+		t.Fatalf("mixed clash YAML unmarshal failed: %v\n%s", err, mixedOut)
+	}
+	ppMap, ok := mixedDoc["proxy-providers"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing proxy-providers map: %T", mixedDoc["proxy-providers"])
+	}
+	warpEntry, ok := ppMap["warp"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing warp provider entry: %+v", ppMap)
+	}
+	if warpEntry["type"] != "http" || warpEntry["url"] != providerSpec.URL || warpEntry["path"] != "./proxy_providers/sub-warp-01.yaml" {
+		t.Errorf("unexpected warp provider entry: %+v", warpEntry)
+	}
+	if warpEntry["interval"] != 1800 {
+		t.Errorf("expected interval=1800, got %v", warpEntry["interval"])
+	}
+	if hdrs, ok := warpEntry["header"].(map[string]any); !ok || len(hdrs) != 2 {
+		t.Errorf("expected 2 header entries (User-Agent + X-Custom), got %+v", warpEntry["header"])
+	}
+	if ov, ok := warpEntry["override"].(map[string]any); !ok || ov["additional-prefix"] != "warp | " {
+		t.Errorf("expected override.additional-prefix='warp | ', got %+v", warpEntry["override"])
+	}
+
+	groupsRaw, _ := mixedDoc["proxy-groups"].([]any)
+	groupByName := make(map[string]map[string]any, len(groupsRaw))
+	for _, g := range groupsRaw {
+		gm := g.(map[string]any)
+		groupByName[gm["name"].(string)] = gm
+	}
+	providerSelect, ok := groupByName["📦 warp"]
+	if !ok {
+		t.Fatalf("expected 📦 warp select group in proxy-groups")
+	}
+	if useList, _ := providerSelect["use"].([]any); len(useList) != 1 || useList[0] != "warp" {
+		t.Errorf("📦 warp missing use=[warp]: %+v", providerSelect)
+	}
+	for _, gn := range []string{"🌐 DNS 出口", "♻️ 自动选择", "🔯 故障转移", "👋 手动切换"} {
+		gm := groupByName[gn]
+		if useList, _ := gm["use"].([]any); len(useList) != 1 || useList[0] != "warp" {
+			t.Errorf("group %q missing use=[warp]: %+v", gn, gm)
+		}
+	}
+	mainSelect := groupByName["🚀 节点选择"]
+	foundPkgWarp := false
+	for _, m := range mainSelect["proxies"].([]any) {
+		if m == "📦 warp" {
+			foundPkgWarp = true
+			break
+		}
+	}
+	if !foundPkgWarp {
+		t.Errorf("🚀 节点选择 missing 📦 warp member: %+v", mainSelect["proxies"])
+	}
+
+	extractedSection := subscription.ExtractProxySectionFromBuiltin(mixedOut, "clash")
+	if !strings.Contains(extractedSection, "edgetunnel-JP-1") || strings.Contains(extractedSection, "proxy-providers") {
+		t.Errorf("ExtractProxySectionFromBuiltin should extract only proxies before proxy-providers:\n%s", extractedSection)
+	}
+
+	// 2. Provider-ONLY profile (0 regular nodes, 1 proxy-provider)
+	providerOnlyOut := subscription.GenerateBuiltinClashConfig("", subscription.BuiltinGeneratorOptions{
+		UserAgent:      "mihomo.party/v1.5.10",
+		ProxyProviders: []subscription.ClashProxyProviderSpec{providerSpec},
+	})
+	if strings.Contains(providerOnlyOut, "# No valid proxies found") {
+		t.Fatalf("provider-only clash config returned empty sentinel:\n%s", providerOnlyOut)
+	}
+	var poDoc map[string]any
+	if err := yaml.Unmarshal([]byte(providerOnlyOut), &poDoc); err != nil {
+		t.Fatalf("provider-only clash YAML unmarshal failed: %v\n%s", err, providerOnlyOut)
+	}
+	for _, g := range poDoc["proxy-groups"].([]any) {
+		gm := g.(map[string]any)
+		nm := gm["name"].(string)
+		if nm == "♻️ 自动选择" || nm == "🔯 故障转移" || nm == "🌐 DNS 出口" || nm == "👋 手动切换" {
+			if _, hasProxies := gm["proxies"]; hasProxies {
+				t.Errorf("provider-only group %q should rely on use without synthetic proxies fallback: %+v", nm, gm)
+			}
+			if useList, _ := gm["use"].([]any); len(useList) != 1 || useList[0] != "warp" {
+				t.Errorf("provider-only group %q missing use=[warp]: %+v", nm, gm)
+			}
+		}
+	}
+
+	// 3. EvaluateTargetCompatibilityIR on clash vs non-clash targets
+	irs := core.ExtractNodeIRs(vlessNode)
+	clashReport := subscription.EvaluateTargetCompatibilityIR(irs, []subscription.ClashProxyProviderSpec{providerSpec}, "clash", "mihomo.party/v1.5.10", nil)
+	if len(clashReport.ProxyProviders) != 1 || clashReport.ProxyProviders[0] != "warp" {
+		t.Errorf("clash compat report missing ProxyProviders: %+v", clashReport)
+	}
+	b64Report := subscription.EvaluateTargetCompatibilityIR(irs, []subscription.ClashProxyProviderSpec{providerSpec}, "base64", "", nil)
+	if len(b64Report.Warnings) == 0 || !strings.Contains(b64Report.Warnings[0], "Proxy-Provider") {
+		t.Errorf("base64 compat report should warn about skipped Clash Proxy-Provider: %+v", b64Report)
 	}
 }

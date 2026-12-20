@@ -68,6 +68,7 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }: Us
       skipInitialFetch: false,
       plusAsSpace: false,
       excludeTraffic: false,
+      clashProxyProvider: false,
       website: '',
       notes: '',
       tags: [],
@@ -91,6 +92,7 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }: Us
       cloned.sourceType = isLocalSubscriptionItem(cloned) ? 'local' : 'remote';
       cloned.content = typeof cloned.content === 'string' ? cloned.content : '';
       cloned.autoUpdate = cloned.sourceType === 'local' ? false : cloned.autoUpdate !== false;
+      cloned.clashProxyProvider = cloned.sourceType === 'local' ? false : Boolean(cloned.clashProxyProvider);
       cloned.disabledNodes = Array.isArray(cloned.disabledNodes) ? cloned.disabledNodes : [];
       cloned.customHeaders = sanitizeCustomHeaders(cloned.customHeaders);
       cloned.skipInitialFetch = false;
@@ -140,9 +142,11 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }: Us
       payload.sourceType = 'local';
       payload.url = '';
       payload.autoUpdate = false;
+      payload.clashProxyProvider = false;
       payload.content = String(editingSubscription.value.content || '');
     } else {
       payload.sourceType = 'remote';
+      payload.clashProxyProvider = Boolean(editingSubscription.value.clashProxyProvider);
       if (typeof payload.customUserAgent === 'string') {
         payload.customUserAgent = sanitizeCustomUserAgent(payload.customUserAgent);
       }
@@ -200,7 +204,9 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }: Us
     const serverCurrent = consumeConflictRecord();
     if (!serverCurrent) return;
     const cloned = JSON.parse(JSON.stringify(serverCurrent)) as EditableSubscriptionForm;
-    cloned.autoUpdate = cloned.autoUpdate !== false;
+    cloned.sourceType = isLocalSubscriptionItem(cloned) ? 'local' : 'remote';
+    cloned.autoUpdate = cloned.sourceType === 'local' ? false : cloned.autoUpdate !== false;
+    cloned.clashProxyProvider = cloned.sourceType === 'local' ? false : Boolean(cloned.clashProxyProvider);
     cloned.disabledNodes = Array.isArray(cloned.disabledNodes) ? cloned.disabledNodes : [];
     cloned.customHeaders = sanitizeCustomHeaders(cloned.customHeaders);
     cloned.skipInitialFetch = false;

@@ -275,6 +275,7 @@ func validateAndPopulateLocalSubscription(item map[string]any, now string) *serv
 	item["sourceType"] = "local"
 	item["url"] = ""
 	item["autoUpdate"] = false
+	delete(item, "clashProxyProvider")
 	item["nodeCount"] = realCount
 	item["lastUpdate"] = now
 	item["lastError"] = nil
@@ -350,6 +351,7 @@ func buildNewResourceItemWithOpts(cfg resourceConfig, raw map[string]any, sortId
 			item["sourceType"] = "remote"
 			delete(item, "content")
 			item["autoUpdate"] = resolveBoolField(raw["autoUpdate"], true, opts.strictBools)
+			item["clashProxyProvider"] = resolveBoolField(raw["clashProxyProvider"], false, opts.strictBools)
 			applyResourceSubscriptionProxyAndUA(item, raw, opts.canonicalProxyUA)
 			if hdrs, has := raw["customHeaders"]; has || !opts.fullEditableFields {
 				item["customHeaders"] = repo.SanitizeCustomHeaders(hdrs)
@@ -442,6 +444,9 @@ func (rt *Router) patchResource(ctx context.Context, cfg resourceConfig, id stri
 			if _, hasAuto := body["autoUpdate"]; hasAuto {
 				next["autoUpdate"] = toBoolFlag(next["autoUpdate"])
 			}
+			if _, hasProvider := body["clashProxyProvider"]; hasProvider {
+				next["clashProxyProvider"] = toBoolFlag(next["clashProxyProvider"])
+			}
 		}
 	} else {
 		if _, has := body["name"]; has {
@@ -456,6 +461,9 @@ func (rt *Router) patchResource(ctx context.Context, cfg resourceConfig, id stri
 		if cfg.kind == kindSubscription {
 			if b, ok := body["autoUpdate"].(bool); ok {
 				next["autoUpdate"] = b
+			}
+			if b, ok := body["clashProxyProvider"].(bool); ok {
+				next["clashProxyProvider"] = b
 			}
 		} else if _, has := body["remarks"]; has {
 			next["remarks"] = strVal(body, "remarks")

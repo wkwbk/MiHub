@@ -18,7 +18,7 @@ import (
 // --- Clash Config Envelope & Multi-Socks ---
 
 // CreateBaseClashConfig assembles the ordered Clash/Mihomo root OrderedMap.
-func CreateBaseClashConfig(dns *OrderedMap, proxies []*OrderedMap, proxyGroups []*OrderedMap, ruleProviders *OrderedMap, rules []string, managedConfigUrl string, extraTopLevel ...OrderedKV) *OrderedMap {
+func CreateBaseClashConfig(dns *OrderedMap, proxies []*OrderedMap, proxyProviders *OrderedMap, proxyGroups []*OrderedMap, ruleProviders *OrderedMap, rules []string, managedConfigUrl string, extraTopLevel ...OrderedKV) *OrderedMap {
 	om := NewOrderedMap(
 		OrderedKV{"mixed-port", 7890},
 		OrderedKV{"allow-lan", false},
@@ -40,6 +40,9 @@ func CreateBaseClashConfig(dns *OrderedMap, proxies []*OrderedMap, proxyGroups [
 	om.Set("sniffer", DefaultSnifferConfig())
 	om.Set("dns", dns)
 	om.Set("proxies", proxies)
+	if proxyProviders != nil && len(proxyProviders.Entries) > 0 {
+		om.Set("proxy-providers", proxyProviders)
+	}
 	om.Set("proxy-groups", proxyGroups)
 	if ruleProviders != nil && len(ruleProviders.Entries) > 0 {
 		om.Set("rule-providers", ruleProviders)

@@ -209,7 +209,7 @@ func SanitizePolicyGroupGraph(proxyGroups []RegionPolicyGroup, proxies []RegionG
 	)
 
 	for i := range acyclic {
-		if len(acyclic[i].Proxies) == 0 {
+		if len(acyclic[i].Proxies) == 0 && len(acyclic[i].Use) == 0 {
 			failClosed := strings.HasPrefix(acyclic[i].Name, "🤖") || acyclic[i].Name == DNSProxyGroup
 			if failClosed {
 				acyclic[i].Proxies = []string{"REJECT"}

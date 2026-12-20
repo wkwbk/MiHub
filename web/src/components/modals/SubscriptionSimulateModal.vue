@@ -296,6 +296,13 @@ watch(
               <CheckCircle2 v-else class="h-3 w-3" />
               <span>{{ t('simulateModal.compatSummaryLabel', { ratio: compatRatioText }) }}</span>
             </span>
+            <span
+              v-if="(result.proxyProviderCount || 0) > 0"
+              class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-500/35 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-mono"
+              data-testid="simulate-proxy-provider-badge"
+            >
+              {{ t('simulateModal.clashProxyProviderCount', { count: result.proxyProviderCount }) }}
+            </span>
           </div>
 
           <div

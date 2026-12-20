@@ -35,7 +35,7 @@ var (
 		invalidURLMsg: "请输入有效的 http:// 或 https:// 订阅链接",
 		editableFields: []string{
 			"name", "url", "sourceType", "content", "enabled", "autoUpdate", "exclude", "include",
-			"customUserAgent", "customHeaders", "fetchProxy", "plusAsSpace",
+			"customUserAgent", "customHeaders", "fetchProxy", "plusAsSpace", "clashProxyProvider",
 			"tags", "notes", "website",
 			"operators", "disabledNodes", "enableNodeCache",
 			"excludeTraffic", "colorTag", "sortIndex",

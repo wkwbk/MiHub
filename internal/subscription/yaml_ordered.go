@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"unicode/utf8"
+
+	"gopkg.in/yaml.v3"
 )
 
 // OrderedKV is a single key-value entry in an OrderedMap.
@@ -312,361 +312,125 @@ func MarshalJSONOrdered(v any) (string, error) {
 	return buf.String(), nil
 }
 
-// YAMLMarshalOpts configures ordered YAML rendering matching js-yaml formatting.
+// YAMLMarshalOpts configures ordered YAML rendering via yaml.v3.
 type YAMLMarshalOpts struct {
 	ForceQuotes bool
 }
 
-var (
-	yamlIntRe   = regexp.MustCompile(`^[-+]?(?:0|[1-9][0-9]*)$`)
-	yamlFloatRe = regexp.MustCompile(`^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?$`)
-	yamlHexOct  = regexp.MustCompile(`^0[xXoObB][0-9a-fA-F_]+$`)
-	yamlBoolRe  = regexp.MustCompile(`^(?:y|Y|yes|Yes|YES|n|N|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF|null|Null|NULL|~)$`)
-)
-
-func needsYAMLQuotes(s string, isKey bool, forceQuotes bool) bool {
-	if s == "" {
-		return true
-	}
-	if forceQuotes && !isKey {
-		return true
-	}
-	// Leading/trailing whitespace or control characters
-	if s[0] == ' ' || s[len(s)-1] == ' ' || s[0] == '\t' || s[len(s)-1] == '\t' {
-		return true
-	}
-	for _, r := range s {
-		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
-			return true
-		}
-	}
-	// Indicator characters at start
-	switch s[0] {
-	case '-', '?', ':':
-		if len(s) == 1 || s[1] == ' ' {
-			return true
-		}
-		if s[0] == ':' {
-			return true
-		}
-	case ',', '[', ']', '{', '}', '#', '&', '*', '!', '|', '>', '\'', '"', '%', '@', '`':
-		return true
-	}
-	// Plain scalar forbidden substrings: `: `, ` #`, trailing `:` (in keys or flow), `#` inside keys
-	if strings.Contains(s, ": ") || strings.Contains(s, ":\t") || strings.HasSuffix(s, ":") {
-		return true
-	}
-	if strings.Contains(s, " #") || strings.Contains(s, "\t#") {
-		return true
-	}
-	if isKey && strings.ContainsAny(s, "?[]{},#|>%@`\"'") {
-		return true
-	}
-	// Reserved YAML keywords or numbers that would parse as non-string if unquoted
-	if yamlBoolRe.MatchString(s) || yamlIntRe.MatchString(s) || yamlFloatRe.MatchString(s) || yamlHexOct.MatchString(s) {
-		return true
-	}
-	return false
-}
-
-func needsYAMLDoubleQuotes(s string) bool {
-	for _, r := range s {
-		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) || r == '\u2028' || r == '\u2029' {
-			return true
-		}
-	}
-	return false
-}
-
-func formatYAMLDoubleQuoted(s string) string {
-	var buf strings.Builder
-	buf.Grow(len(s) + 8)
-	buf.WriteByte('"')
-	for _, r := range s {
-		switch r {
-		case '\\':
-			buf.WriteString(`\\`)
-		case '"':
-			buf.WriteString(`\"`)
-		case '\x00':
-			buf.WriteString(`\0`)
-		case '\a':
-			buf.WriteString(`\a`)
-		case '\b':
-			buf.WriteString(`\b`)
-		case '\t':
-			buf.WriteString(`\t`)
-		case '\n':
-			buf.WriteString(`\n`)
-		case '\v':
-			buf.WriteString(`\v`)
-		case '\f':
-			buf.WriteString(`\f`)
-		case '\r':
-			buf.WriteString(`\r`)
-		case '\x1b':
-			buf.WriteString(`\e`)
-		case '\u2028':
-			buf.WriteString(`\u2028`)
-		case '\u2029':
-			buf.WriteString(`\u2029`)
-		default:
-			if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
-				fmt.Fprintf(&buf, `\x%02x`, r)
-			} else {
-				buf.WriteRune(r)
-			}
-		}
-	}
-	buf.WriteByte('"')
-	return buf.String()
-}
-
-func formatYAMLScalarString(s string, isKey bool, opts YAMLMarshalOpts) string {
-	if needsYAMLDoubleQuotes(s) {
-		return formatYAMLDoubleQuoted(s)
-	}
-	if !needsYAMLQuotes(s, isKey, opts.ForceQuotes) {
-		return s
-	}
-	// Note: js-yaml 4 emits single quotes '...' even when quotingType:'"' is set
-	// for forceQuotes:true / minimal quotes in BOTH Clash and Egern golden fixtures.
-	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
-}
-
-func isYAMLCollection(v any) (isMap bool, isSlice bool, length int) {
-	if v == nil {
-		return false, false, 0
-	}
-	switch x := v.(type) {
-	case string, bool, int, int64, float64:
-		return false, false, 0
-	case *OrderedMap:
-		if x == nil {
-			return false, false, 0
-		}
-		return true, false, len(x.Entries)
-	case OrderedMap:
-		return true, false, len(x.Entries)
-	case map[string]any:
-		return true, false, len(x)
-	case map[string]string:
-		return true, false, len(x)
-	case map[string]int:
-		return true, false, len(x)
-	case []string:
-		return false, true, len(x)
-	case []int:
-		return false, true, len(x)
-	case []int64:
-		return false, true, len(x)
-	case []float64:
-		return false, true, len(x)
-	case []bool:
-		return false, true, len(x)
-	case []*OrderedMap:
-		return false, true, len(x)
-	case []OrderedMap:
-		return false, true, len(x)
-	case []map[string]any:
-		return false, true, len(x)
-	case []any:
-		return false, true, len(x)
-	}
-	return false, false, 0
-}
-
-func writeYAMLStringKeyMap[V any](buf *bytes.Buffer, m map[string]V, indent int, fromSeq bool, opts YAMLMarshalOpts) {
+func mapToYAMLNode[V any](m map[string]V, opts YAMLMarshalOpts) *yaml.Node {
 	if len(m) == 0 {
-		buf.WriteString("{}")
-		return
+		return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Style: yaml.FlowStyle}
 	}
 	keys := slices.Sorted(maps.Keys(m))
-	entries := make([]OrderedKV, len(keys))
-	for i, k := range keys {
-		entries[i] = OrderedKV{Key: k, Value: m[k]}
+	content := make([]*yaml.Node, 0, len(keys)*2)
+	for _, k := range keys {
+		content = append(content, toYAMLNode(k, opts, true), toYAMLNode(m[k], opts, false))
 	}
-	writeYAMLMapping(buf, entries, indent, fromSeq, opts)
+	return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: content}
 }
 
-func writeYAMLSequenceSlice[T any](buf *bytes.Buffer, items []T, indent int, opts YAMLMarshalOpts) {
+func sliceToYAMLNode[T any](items []T, opts YAMLMarshalOpts) *yaml.Node {
 	if len(items) == 0 {
-		buf.WriteString("[]")
-		return
+		return &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: yaml.FlowStyle}
 	}
-	for i, elem := range items {
-		if i > 0 {
-			buf.WriteByte('\n')
-			writeSpaces(buf, indent)
-		}
-		writeYAMLSequenceElem(buf, elem, indent, opts)
+	content := make([]*yaml.Node, 0, len(items))
+	for _, item := range items {
+		content = append(content, toYAMLNode(item, opts, false))
 	}
+	return &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: content}
 }
 
-func writeYAMLValue(buf *bytes.Buffer, v any, indent int, fromSeq bool, opts YAMLMarshalOpts) {
+func orderedEntriesToYAMLNode(entries []OrderedKV, opts YAMLMarshalOpts) *yaml.Node {
+	if len(entries) == 0 {
+		return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Style: yaml.FlowStyle}
+	}
+	content := make([]*yaml.Node, 0, len(entries)*2)
+	for _, kv := range entries {
+		content = append(content, toYAMLNode(kv.Key, opts, true), toYAMLNode(kv.Value, opts, false))
+	}
+	return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: content}
+}
+
+func toYAMLNode(v any, opts YAMLMarshalOpts, isKey bool) *yaml.Node {
 	if v == nil {
-		buf.WriteString("null")
-		return
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"}
 	}
 	switch x := v.(type) {
 	case *OrderedMap:
-		if x == nil || len(x.Entries) == 0 {
-			buf.WriteString("{}")
-			return
+		if x == nil {
+			return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Style: yaml.FlowStyle}
 		}
-		writeYAMLMapping(buf, x.Entries, indent, fromSeq, opts)
-		return
+		return orderedEntriesToYAMLNode(x.Entries, opts)
 	case OrderedMap:
-		if len(x.Entries) == 0 {
-			buf.WriteString("{}")
-			return
-		}
-		writeYAMLMapping(buf, x.Entries, indent, fromSeq, opts)
-		return
+		return orderedEntriesToYAMLNode(x.Entries, opts)
 	case map[string]any:
-		writeYAMLStringKeyMap(buf, x, indent, fromSeq, opts)
-		return
+		return mapToYAMLNode(x, opts)
 	case map[string]string:
-		writeYAMLStringKeyMap(buf, x, indent, fromSeq, opts)
-		return
+		return mapToYAMLNode(x, opts)
 	case map[string]int:
-		writeYAMLStringKeyMap(buf, x, indent, fromSeq, opts)
-		return
-	case string:
-		buf.WriteString(formatYAMLScalarString(x, false, opts))
-		return
-	case bool:
-		if x {
-			buf.WriteString("true")
-		} else {
-			buf.WriteString("false")
-		}
-		return
-	case int:
-		buf.WriteString(strconv.Itoa(x))
-		return
-	case int64:
-		buf.WriteString(strconv.FormatInt(x, 10))
-		return
-	case float64:
-		if math.IsNaN(x) {
-			buf.WriteString(".nan")
-		} else if math.IsInf(x, 1) {
-			buf.WriteString(".inf")
-		} else if math.IsInf(x, -1) {
-			buf.WriteString("-.inf")
-		} else if x == float64(int64(x)) {
-			buf.WriteString(strconv.FormatInt(int64(x), 10))
-		} else {
-			buf.WriteString(strconv.FormatFloat(x, 'g', -1, 64))
-		}
-		return
-	case []string:
-		if len(x) == 0 {
-			buf.WriteString("[]")
-			return
-		}
-		for i, elem := range x {
-			if i > 0 {
-				buf.WriteByte('\n')
-				writeSpaces(buf, indent)
-			}
-			buf.WriteString("- ")
-			buf.WriteString(formatYAMLScalarString(elem, false, opts))
-		}
-		return
+		return mapToYAMLNode(x, opts)
 	case []*OrderedMap:
-		if len(x) == 0 {
-			buf.WriteString("[]")
-			return
-		}
-		for i, elem := range x {
-			if i > 0 {
-				buf.WriteByte('\n')
-				writeSpaces(buf, indent)
-			}
-			if elem != nil && len(elem.Entries) > 0 {
-				buf.WriteString("- ")
-				writeYAMLMapping(buf, elem.Entries, indent+2, true, opts)
-			} else {
-				buf.WriteString("- {}")
-			}
-		}
-		return
-	case []int:
-		writeYAMLSequenceSlice(buf, x, indent, opts)
-		return
-	case []int64:
-		writeYAMLSequenceSlice(buf, x, indent, opts)
-		return
-	case []float64:
-		writeYAMLSequenceSlice(buf, x, indent, opts)
-		return
-	case []bool:
-		writeYAMLSequenceSlice(buf, x, indent, opts)
-		return
+		return sliceToYAMLNode(x, opts)
 	case []OrderedMap:
-		writeYAMLSequenceSlice(buf, x, indent, opts)
-		return
+		return sliceToYAMLNode(x, opts)
 	case []map[string]any:
-		writeYAMLSequenceSlice(buf, x, indent, opts)
-		return
+		return sliceToYAMLNode(x, opts)
+	case []string:
+		return sliceToYAMLNode(x, opts)
+	case []int:
+		return sliceToYAMLNode(x, opts)
+	case []int64:
+		return sliceToYAMLNode(x, opts)
+	case []float64:
+		return sliceToYAMLNode(x, opts)
+	case []bool:
+		return sliceToYAMLNode(x, opts)
 	case []any:
-		writeYAMLSequenceSlice(buf, x, indent, opts)
-		return
-	}
-
-	buf.WriteString(formatYAMLScalarString(fmt.Sprintf("%v", v), false, opts))
-}
-
-func writeYAMLSequenceElem(buf *bytes.Buffer, elem any, indent int, opts YAMLMarshalOpts) {
-	isM, isS, ln := isYAMLCollection(elem)
-	if isS && ln > 0 {
-		buf.WriteString("-\n")
-		writeSpaces(buf, indent+2)
-		writeYAMLValue(buf, elem, indent+2, true, opts)
-	} else if isM && ln > 0 {
-		buf.WriteString("- ")
-		writeYAMLValue(buf, elem, indent+2, true, opts)
-	} else {
-		buf.WriteString("- ")
-		writeYAMLValue(buf, elem, indent+2, false, opts)
-	}
-}
-
-func writeSpaces(buf *bytes.Buffer, n int) {
-	for i := 0; i < n; i++ {
-		buf.WriteByte(' ')
-	}
-}
-
-func writeYAMLMapping(buf *bytes.Buffer, entries []OrderedKV, indent int, firstLineInline bool, opts YAMLMarshalOpts) {
-	for i, kv := range entries {
-		if i > 0 {
-			buf.WriteByte('\n')
-			writeSpaces(buf, indent)
-		} else if !firstLineInline && indent > 0 {
-			// Caller already positioned cursor at indent 0 or after newline+indent
+		return sliceToYAMLNode(x, opts)
+	case string:
+		n := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: x}
+		if !isKey && opts.ForceQuotes {
+			n.Style = yaml.DoubleQuotedStyle
 		}
-		buf.WriteString(formatYAMLScalarString(kv.Key, true, opts))
-		isM, isS, ln := isYAMLCollection(kv.Value)
-		if (isM || isS) && ln > 0 {
-			buf.WriteString(":\n")
-			writeSpaces(buf, indent+2)
-			writeYAMLValue(buf, kv.Value, indent+2, false, opts)
-		} else {
-			buf.WriteString(": ")
-			writeYAMLValue(buf, kv.Value, indent+2, false, opts)
+		return n
+	case bool:
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: strconv.FormatBool(x)}
+	case int:
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(x)}
+	case int64:
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.FormatInt(x, 10)}
+	case float64:
+		if !math.IsNaN(x) && !math.IsInf(x, 0) && x == float64(int64(x)) {
+			return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.FormatInt(int64(x), 10)}
 		}
+		var n yaml.Node
+		if err := n.Encode(x); err == nil {
+			return &n
+		}
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!float", Value: strconv.FormatFloat(x, 'g', -1, 64)}
+	default:
+		var n yaml.Node
+		if err := n.Encode(v); err == nil {
+			return &n
+		}
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: fmt.Sprintf("%v", v)}
 	}
 }
 
-// MarshalYAML renders any value (OrderedMap, slices, scalars, maps) with 2-space indent,
-// infinite line width (no 80-col wrapping), raw UTF-8 emojis, and js-yaml scalar quoting.
+// MarshalYAML renders any value using gopkg.in/yaml.v3 with 2-space indent and preserved OrderedMap key order.
 func MarshalYAML(v any, opts YAMLMarshalOpts) (string, error) {
+	node := toYAMLNode(v, opts, false)
 	var buf bytes.Buffer
-	writeYAMLValue(&buf, v, 0, false, opts)
-	buf.WriteByte('\n')
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	err := enc.Encode(node)
+	closeErr := enc.Close()
+	if err != nil {
+		return "", err
+	}
+	if closeErr != nil {
+		return "", closeErr
+	}
 	return buf.String(), nil
 }
 

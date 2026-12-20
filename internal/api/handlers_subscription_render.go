@@ -209,6 +209,7 @@ func (rt *Router) buildGeneratorOptions(
 		EnableUdp:          &enableUdp,
 		EnableTfo:          &enableTfo,
 		SkipCertVerify:     &skipCert,
+		ProxyProviders:     pipeline.ClashProxyProviders,
 	}
 }
 

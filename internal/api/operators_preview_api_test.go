@@ -11,6 +11,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/api"
 	"github.com/wkwbk/MiHub/internal/netutil"
+	"gopkg.in/yaml.v3"
 )
 
 func TestOperatorsPreviewAPIAndPrecedenceInExporters(t *testing.T) {
@@ -211,17 +212,22 @@ func TestOperatorsPreviewAPIAndPrecedenceInExporters(t *testing.T) {
 	}
 
 	clashYAML := fetchSub("clash")
-	for _, want := range []string{
-		"198.51.100.77",
-		"sni: hk.optest.example",
-		"udp: false",
-		"dialer-proxy: 🚀 节点选择",
-		"interface-name: eth9",
-		"ip-version: ipv4-prefer",
-	} {
-		if !strings.Contains(clashYAML, want) {
-			t.Fatalf("clash YAML missing %q:\n%s", want, clashYAML)
-		}
+	var clashDoc map[string]any
+	if err := yaml.Unmarshal([]byte(clashYAML), &clashDoc); err != nil {
+		t.Fatalf("clash YAML invalid: %v\n%s", err, clashYAML)
+	}
+	proxiesRaw, _ := clashDoc["proxies"].([]any)
+	if len(proxiesRaw) == 0 {
+		t.Fatalf("clash YAML missing proxies:\n%s", clashYAML)
+	}
+	pm := proxiesRaw[0].(map[string]any)
+	if pm["server"] != "198.51.100.77" ||
+		pm["sni"] != "hk.optest.example" ||
+		pm["udp"] != false ||
+		pm["dialer-proxy"] != "🚀 节点选择" ||
+		pm["interface-name"] != "eth9" ||
+		pm["ip-version"] != "ipv4-prefer" {
+		t.Fatalf("unexpected clash proxy fields: %+v\n%s", pm, clashYAML)
 	}
 
 	singboxJSON := fetchSub("singbox")

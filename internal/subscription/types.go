@@ -99,6 +99,17 @@ type RegionOverrideRule struct {
 	Flags   string `json:"flags,omitempty"`
 }
 
+// ClashProxyProviderSpec describes a remote Clash subscription passed through directly as a Clash/Mihomo proxy-provider.
+type ClashProxyProviderSpec struct {
+	ID            string            `json:"id"`
+	Name          string            `json:"name"`
+	URL           string            `json:"url"`
+	Interval      int               `json:"interval,omitempty"`
+	UserAgent     string            `json:"userAgent,omitempty"`
+	CustomHeaders map[string]string `json:"customHeaders,omitempty"`
+	Prefix        string            `json:"prefix,omitempty"`
+}
+
 // BuiltinGeneratorOptions unifies all options accepted by builtin generators and renderers.
 type BuiltinGeneratorOptions struct {
 	InjectSmartGroups  *bool                         `json:"injectSmartGroups,omitempty"`
@@ -126,6 +137,7 @@ type BuiltinGeneratorOptions struct {
 	EnableUdp          *bool                         `json:"enableUdp,omitempty"`
 	EnableTfo          *bool                         `json:"enableTfo,omitempty"`
 	SkipCertVerify     *bool                         `json:"skipCertVerify,omitempty"`
+	ProxyProviders     []ClashProxyProviderSpec      `json:"proxyProviders,omitempty"`
 	NodeIRs            []*core.NodeIR                `json:"-"`
 }
 
@@ -232,6 +244,7 @@ type RegionPolicyGroup struct {
 	Name      string         `json:"name"`
 	Type      string         `json:"type"`
 	Proxies   []string       `json:"proxies"`
+	Use       []string       `json:"use,omitempty"`
 	Hidden    *bool          `json:"hidden,omitempty"`
 	Url       string         `json:"url,omitempty"`
 	Interval  any            `json:"interval,omitempty"`

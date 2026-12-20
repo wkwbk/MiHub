@@ -21,6 +21,7 @@ type CompatibilityReport struct {
 	TotalNodes     int               `json:"totalNodes"`
 	SupportedNodes int               `json:"supportedNodes"`
 	DroppedNodes   int               `json:"droppedNodes"`
+	ProxyProviders []string          `json:"proxyProviders,omitempty"`
 	Dropped        []DroppedNodeItem `json:"dropped,omitempty"`
 	Warnings       []string          `json:"warnings,omitempty"`
 }
@@ -60,11 +61,11 @@ func EvaluateTargetCompatibility(nodeLines []string, targetFormat, ua string, pa
 		}
 		irs = append(irs, parsed[0])
 	}
-	return EvaluateTargetCompatibilityIR(irs, targetFormat, ua, params)
+	return EvaluateTargetCompatibilityIR(irs, nil, targetFormat, ua, params)
 }
 
-// EvaluateTargetCompatibilityIR checks each structured NodeIR against the real built-in exporter for targetFormat.
-func EvaluateTargetCompatibilityIR(nodeIRs []*core.NodeIR, targetFormat, ua string, params map[string]string) CompatibilityReport {
+// EvaluateTargetCompatibilityIR checks each structured NodeIR and Clash proxy-provider against the real built-in exporter for targetFormat.
+func EvaluateTargetCompatibilityIR(nodeIRs []*core.NodeIR, proxyProviders []ClashProxyProviderSpec, targetFormat, ua string, params map[string]string) CompatibilityReport {
 	norm := normalizeTargetFormat(targetFormat)
 	if norm == "" {
 		norm = "base64"
@@ -74,6 +75,31 @@ func EvaluateTargetCompatibilityIR(nodeIRs []*core.NodeIR, targetFormat, ua stri
 		Target:     norm,
 		TotalNodes: len(nodeIRs),
 	}
+
+	if len(proxyProviders) > 0 {
+		providerNames := make([]string, 0, len(proxyProviders))
+		for idx, p := range proxyProviders {
+			if strings.TrimSpace(p.URL) == "" {
+				continue
+			}
+			nm := strings.TrimSpace(p.Name)
+			if nm == "" {
+				nm = fmt.Sprintf("provider-%d", idx+1)
+			}
+			providerNames = append(providerNames, nm)
+		}
+		if len(providerNames) > 0 {
+			if norm == "clash" {
+				report.ProxyProviders = providerNames
+			} else {
+				report.Warnings = append(
+					report.Warnings,
+					fmt.Sprintf("已跳过 %d 个 Clash Proxy-Provider 直通订阅 (%s)：仅支持 Clash/Mihomo 内核", len(providerNames), strings.Join(providerNames, ", ")),
+				)
+			}
+		}
+	}
+
 	if len(nodeIRs) == 0 {
 		return report
 	}

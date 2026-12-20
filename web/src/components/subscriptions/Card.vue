@@ -586,6 +586,15 @@ const lastUpdateInfo = computed(() => {
           {{ protocolStyle.text }}
         </span>
 
+        <span
+          v-if="subscription.clashProxyProvider && !isLocalSub"
+          :title="t('subscriptions.clashProxyProviderDesc')"
+          class="inline-flex h-5 items-center gap-1 shrink-0 rounded-md border border-sky-500/35 bg-sky-500/10 px-2 text-xs font-medium leading-none text-sky-600 dark:text-sky-400"
+          data-testid="subscription-clash-provider-badge"
+        >
+          {{ t('subscriptions.clashProxyProviderBadge') }}
+        </span>
+
         <div v-if="subTags.length > 0" class="flex flex-wrap items-center gap-1.5" data-testid="subscription-card-tags">
           <button
             v-for="tag in visibleTags"

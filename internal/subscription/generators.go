@@ -277,8 +277,13 @@ func normalizeClashProxyGroupsToOrdered(groups []RegionPolicyGroup) []*OrderedMa
 		om := NewOrderedMap(
 			OrderedKV{"name", g.Name},
 			OrderedKV{"type", g.Type},
-			OrderedKV{"proxies", g.Proxies},
 		)
+		if len(g.Proxies) > 0 || len(g.Use) == 0 {
+			om.Set("proxies", g.Proxies)
+		}
+		if len(g.Use) > 0 {
+			om.Set("use", g.Use)
+		}
 		if g.Hidden != nil {
 			om.Set("hidden", *g.Hidden)
 		}
@@ -329,13 +334,15 @@ func GenerateBuiltinClashConfig(nodeList string, opts BuiltinGeneratorOptions) s
 		preferMrsRules = *opts.PreferMrsRules
 	}
 
+	proxyProvidersMap, providerNames := BuildClashProxyProvidersMap(opts.ProxyProviders, opts.Interval)
+
 	nodeIRs := parseClashNodeIRs(nodeList, opts)
-	if len(nodeIRs) == 0 {
+	if len(nodeIRs) == 0 && len(providerNames) == 0 {
 		return "# No valid proxies found\nproxies: []\n"
 	}
 
 	rawProxies := sanitizeClashProxiesForOrderedOutput(nodeIRs, true)
-	if len(rawProxies) == 0 {
+	if len(rawProxies) == 0 && len(providerNames) == 0 {
 		return "# No valid proxies found\nproxies: []\n"
 	}
 
@@ -406,6 +413,7 @@ func GenerateBuiltinClashConfig(nodeList string, opts BuiltinGeneratorOptions) s
 		}
 	}
 
+	proxyGroups = AttachClashProxyProvidersToGroups(proxyGroups, providerNames, len(publicProxies) > 0)
 	proxyGroups = filterUnusedDNSProxyGroup(proxyGroups, opts)
 	orderedGroups := normalizeClashProxyGroupsToOrdered(proxyGroups)
 	sanitizeClashDialerProxyRefs(publicProxies, orderedGroups)
@@ -417,7 +425,7 @@ func GenerateBuiltinClashConfig(nodeList string, opts BuiltinGeneratorOptions) s
 	}
 	extraTop := append(append([]OrderedKV(nil), clashApiFields...), OrderedKV{"geox-url", geoxOM})
 
-	cfg := CreateBaseClashConfig(dnsConfig, publicProxies, orderedGroups, ruleProviders, clashRules, opts.ManagedConfigUrl, extraTop...)
+	cfg := CreateBaseClashConfig(dnsConfig, publicProxies, proxyProvidersMap, orderedGroups, ruleProviders, clashRules, opts.ManagedConfigUrl, extraTop...)
 	if adv.BaseConfig != nil {
 		if rawClashYaml, ok := adv.BaseConfig.Clash.(string); ok && rawClashYaml != "" {
 			cfg = ApplyClashBaseConfigOverride(cfg, rawClashYaml)
