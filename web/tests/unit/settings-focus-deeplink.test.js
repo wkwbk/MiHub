@@ -67,6 +67,7 @@ describe('SettingsView 深链 focus (?focus=mytoken / profileToken)', () => {
     scrollSpy.mockClear();
     route.query = {};
     route.path = '/panel/settings';
+    sessionStorage.clear();
     setActivePinia(createPinia());
     Element.prototype.scrollIntoView = scrollSpy;
   });
@@ -93,6 +94,15 @@ describe('SettingsView 深链 focus (?focus=mytoken / profileToken)', () => {
 
     expect(wrapper.vm.activeTab).toBe('basic');
     expect(wrapper.vm.highlightedFocusId).toBe('setting-profileToken');
+  });
+
+  it('selects the global tab and highlights the core manager card for ?focus=cores', async () => {
+    route.query = { focus: 'cores' };
+    const wrapper = mountView();
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.vm.activeTab).toBe('global');
+    expect(wrapper.vm.highlightedFocusId).toBe('setting-cores');
   });
 
   it('ignores an unknown focus and keeps the default tab', async () => {

@@ -165,11 +165,6 @@ vi.mock('@/components/agents/modals/BalancerEditorModal.vue', () => ({
   __isTeleport: false,
   default: { name: 'BalancerEditorModal', template: '<div />' },
 }));
-vi.mock('@/components/agents/modals/CoreManagerModal.vue', () => ({
-  __esModule: true,
-  __isTeleport: false,
-  default: { name: 'CoreManagerModal', template: '<div />' },
-}));
 vi.mock('@/components/agents/modals/OnboardHostModal.vue', () => ({
   __esModule: true,
   __isTeleport: false,

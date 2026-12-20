@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, onMounted, onUnmounted, provide, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { type TagBatchMode, useManualNodes } from '@/composables/useManualNodes.js';
 import type { DedupPlan } from '@/composables/manual-nodes/dedup.js';
@@ -12,6 +13,7 @@ import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
+import { buildPanelPath } from '@/utils/panel-path.js';
 
 const loadTagManagementModal = () => import('@/components/modals/TagManagementModal.vue');
 const loadManualNodeEditModal = () => import('@/components/modals/ManualNodeEditModal.vue');
@@ -24,7 +26,6 @@ const ManualNodeEditModal = defineAsyncComponent(loadManualNodeEditModal);
 const ManualNodeDedupModal = defineAsyncComponent(loadManualNodeDedupModal);
 const ImportModal = defineAsyncComponent(loadImportModal);
 const BatchTagModal = defineAsyncComponent(loadBatchTagModal);
-const CoreManagerModal = defineAsyncComponent(() => import('@/components/agents/modals/CoreManagerModal.vue'));
 
 let cancelModalPrefetch = () => {};
 onMounted(() => {
@@ -44,6 +45,7 @@ onUnmounted(() => {
 const dataStore = useDataStore();
 const { showToast } = useToastStore();
 const { t } = useI18n();
+const router = useRouter();
 
 const isSortingNodes = useSortingMode();
 const showSubscriptionImportModal = ref(false);
@@ -52,7 +54,6 @@ const dedupPlan = ref<DedupPlan | null>(null);
 const showBatchTagModal = ref(false);
 const batchTagIds = ref<string[]>([]);
 const showTagManagementModal = ref(false);
-const showCoreManagerModal = ref(false);
 
 const {
   manualNodes,
@@ -92,7 +93,6 @@ const {
   setProbePreset,
   availableProbeCores,
   ensureProbeCoresLoaded,
-  refreshProbeCores,
   inspectNodes,
   inspectNodeId,
   pingResults,
@@ -289,7 +289,12 @@ provide(
     inspectAll: () => void inspectNodes(manualNodes.value, { force: true }),
     updateProbePreset: setProbePreset,
     openCoreManager: () => {
-      showCoreManagerModal.value = true;
+      const target = `${buildPanelPath('/settings')}?focus=cores`;
+      if (router) {
+        void router.push(target);
+      } else if (typeof window !== 'undefined') {
+        window.location.assign(target);
+      }
     },
     sortByLatency: handleSortByLatency,
     manageTags: handleOpenTagManagement,
@@ -350,13 +355,6 @@ provide(
       :tags="manualNodeTags"
       mode="nodes"
       @update:show="showSubscriptionImportModal = $event"
-    />
-
-    <CoreManagerModal
-      v-if="showCoreManagerModal"
-      v-model:show="showCoreManagerModal"
-      @changed="void refreshProbeCores(true)"
-      @flash="(msg: string, isErr?: boolean) => showToast(msg, isErr ? 'error' : 'success')"
     />
   </div>
 </template>

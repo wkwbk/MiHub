@@ -435,6 +435,7 @@ defineExpose({
             v-if="visitedTabs.has('global') && resolvedSections.global"
             v-show="activeTab === 'global'"
             v-model:settings="settings"
+            :highlighted-focus-id="highlightedFocusId"
           />
           <component
             :is="resolvedSections.transform"

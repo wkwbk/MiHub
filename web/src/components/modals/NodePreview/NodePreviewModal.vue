@@ -1,5 +1,6 @@
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import type { NodeIR, SubscriptionItem } from '@/core/types.js';
 import { X } from '@lucide/vue';
 import { checkAdminSession, fetchNodePreview, isUnauthorizedApiError } from '@/lib/api.js';
@@ -31,8 +32,7 @@ import NodeFilters from '@/components/modals/NodePreview/components/NodeFilters.
 import NodeCard from '@/components/modals/NodePreview/components/NodeCard.vue';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import NodeDetailModal from '@/components/modals/NodeDetailModal.vue';
-
-const CoreManagerModal = defineAsyncComponent(() => import('@/components/agents/modals/CoreManagerModal.vue'));
+import { buildPanelPath } from '@/utils/panel-path.js';
 
 interface PreviewNodeItem {
   url: string;
@@ -158,6 +158,7 @@ const clearSelection = () => {
 
 const { showToast } = useToastStore();
 const dataStore = useDataStore();
+const router = useRouter();
 const { addNodesFromBulk } = useManualNodes();
 const {
   probePreset,
@@ -165,10 +166,17 @@ const {
   agentProbeSettings,
   availableProbeCores,
   ensureProbeCoresLoaded,
-  refreshProbeCores,
 } = useProbePreferences();
 
-const showCoreManagerModal = ref(false);
+function openCoreManagerSettings() {
+  closeModal();
+  const target = `${buildPanelPath('/settings')}?focus=cores`;
+  if (router) {
+    void router.push(target);
+  } else if (typeof window !== 'undefined') {
+    window.location.assign(target);
+  }
+}
 
 // 单订阅节点开关 & 延迟测速状态
 const isPublicPreview = computed(() => props.apiEndpoint === API_ENDPOINTS.PUBLIC_PREVIEW);
@@ -990,7 +998,6 @@ watch(
       void flushDisabledNodesSave();
       showDetailModal.value = false;
       detailNode.value = null;
-      showCoreManagerModal.value = false;
       resetState();
     }
   },
@@ -1218,7 +1225,7 @@ const goToPage = (page: number) => {
 </script>
 
 <template>
-  <Dialog :open="show" @update:open="(value) => !value && !showDetailModal && !showCoreManagerModal && closeModal()">
+  <Dialog :open="show" @update:open="(value) => !value && !showDetailModal && closeModal()">
     <DialogContent :aria-describedby="undefined" size="6xl">
       <DialogHeader>
         <div class="flex items-start justify-between gap-3">
@@ -1333,7 +1340,7 @@ const goToPage = (page: number) => {
               run-test-id="preview-test-latency-btn"
               select-test-id="preview-probe-preset-select"
               stop-test-id="preview-stop-probe-btn"
-              @install-core="showCoreManagerModal = true"
+              @install-core="openCoreManagerSettings"
               @run="testFilteredNodes"
               @stop="stopTesting"
               @update:preset="setProbePreset"
@@ -1490,12 +1497,5 @@ const goToPage = (page: number) => {
     v-model:show="showDetailModal"
     :inspect-info="detailNode ? nodeInspectMap[getPreviewNodeKey(detailNode)] : undefined"
     :node="detailNode!"
-  />
-
-  <CoreManagerModal
-    v-if="showCoreManagerModal"
-    v-model:show="showCoreManagerModal"
-    @changed="void refreshProbeCores(true)"
-    @flash="(msg: string, isErr?: boolean) => showToast(msg, isErr ? 'error' : 'success')"
   />
 </template>

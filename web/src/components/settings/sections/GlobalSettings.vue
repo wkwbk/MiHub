@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
+import { computed, onMounted } from 'vue';
 import { getActivePinia } from 'pinia';
 import type {
   NodeProbeConfig,
@@ -31,13 +31,12 @@ import {
 import { useI18n } from '@/i18n/index.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
-const CoreManagerModal = defineAsyncComponent(() => import('@/components/agents/modals/CoreManagerModal.vue'));
+import CoreManagerCard from '@/components/settings/sections/CoreManagerCard.vue';
 
 const { t } = useI18n();
 const hasPinia = Boolean(getActivePinia());
 const agentStore = hasPinia ? useAgentStore() : null;
 const toastStore = hasPinia ? useToastStore() : null;
-const showCoreManagerModal = ref(false);
 
 const availableProbeCores = computed(() => agentStore?.availableProbeCores ?? null);
 const isAgentUnavailable = computed(() => availableProbeCores.value !== null && availableProbeCores.value.length === 0);
@@ -63,9 +62,15 @@ function handleCoreManagerChanged(): void {
   }
 }
 
-const props = defineProps<{
-  settings: AppSettingsConfig;
-}>();
+const props = withDefaults(
+  defineProps<{
+    settings: AppSettingsConfig;
+    highlightedFocusId?: string;
+  }>(),
+  {
+    highlightedFocusId: '',
+  },
+);
 
 const emit = defineEmits<{
   'update:settings': [value: AppSettingsConfig];
@@ -280,9 +285,8 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
         <Gauge class="h-4 w-4" />
       </template>
       <template #actions>
-        <div v-if="agentStore" class="flex items-center gap-2 shrink-0">
+        <div v-if="agentStore && availableProbeCores !== null" class="flex items-center gap-2 shrink-0">
           <span
-            v-if="availableProbeCores !== null"
             class="inline-flex items-center gap-1.5 rounded-md border border-line bg-inset/60 px-2 py-1 text-xs text-fg-muted"
           >
             <Cpu v-if="isAgentUnavailable" class="h-3.5 w-3.5 shrink-0 text-amber-500" />
@@ -293,15 +297,6 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
                 : t('manualNodes.pingAgentCoresReady', { cores: formattedAvailableCores })
             }}</span>
           </span>
-          <Button
-            data-testid="global-probe-manage-cores-btn"
-            size="sm"
-            type="button"
-            variant="secondary"
-            @click="showCoreManagerModal = true"
-          >
-            {{ isAgentUnavailable ? t('manualNodes.pingAgentInstallCore') : t('manualNodes.pingAgentManageCore') }}
-          </Button>
         </div>
       </template>
 
@@ -421,12 +416,11 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
       </div>
     </SettingCard>
 
-    <CoreManagerModal
-      v-if="showCoreManagerModal"
-      :show="showCoreManagerModal"
+    <CoreManagerCard
+      v-if="agentStore"
+      :highlighted-focus-id="highlightedFocusId"
       @changed="handleCoreManagerChanged"
       @flash="handleCoreManagerFlash"
-      @update:show="showCoreManagerModal = $event"
     />
   </div>
 </template>
