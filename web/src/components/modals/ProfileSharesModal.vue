@@ -1113,7 +1113,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
                     <Checkbox
                       :aria-label="t('profileShares.selectShareAria')"
                       :model-value="selectedIds.includes(item.id)"
-                      class="h-3.5 w-3.5 rounded"
+                      class="h-3.5 w-3.5"
                       @update:model-value="toggleSelectShare(item.id)"
                     />
                     <span

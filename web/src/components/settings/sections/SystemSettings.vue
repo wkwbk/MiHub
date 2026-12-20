@@ -724,7 +724,7 @@ async function confirmImportAgentState(): Promise<void> {
             <label class="inline-flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none">
               <Checkbox
                 v-model="exportBackupIncludeLogs"
-                class="h-3.5 w-3.5 rounded"
+                class="h-3.5 w-3.5"
                 data-testid="backup-export-include-logs"
               />
               <span>{{ t('systemSettings.exportIncludeAccessLogs') }}</span>

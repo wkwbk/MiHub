@@ -179,7 +179,7 @@ const { t } = useI18n();
                   :aria-label="t('agents.modals.cloudflare.selectAllDnsAria')"
                   :disabled="selectableDnsIds.length === 0 || batchBusy"
                   :model-value="allDnsSelected ? true : someDnsSelected ? 'indeterminate' : false"
-                  class="rounded align-middle"
+                  class="align-middle"
                   data-testid="dns-select-all-checkbox"
                   @update:model-value="emit('toggle-select-all')"
                 />
@@ -366,7 +366,7 @@ const { t } = useI18n();
                   :data-testid="rec.id ? `dns-row-checkbox-${rec.id}` : undefined"
                   :disabled="!rec.id || batchBusy"
                   :model-value="isDnsRowSelected(rec)"
-                  class="rounded align-middle"
+                  class="align-middle"
                   @click.stop="emit('toggle-row-selection', idx, rec, $event.shiftKey)"
                   @keydown.space.prevent.stop="emit('toggle-row-selection', idx, rec, false)"
                 />
