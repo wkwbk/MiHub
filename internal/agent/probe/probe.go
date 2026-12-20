@@ -347,7 +347,7 @@ func engineSupportsProxy(engine string, p *ParsedProxy) bool {
 		}
 		if rawFmt == "clash" {
 			switch p.Scheme {
-			case "openvpn", "masque", "ssr", "mieru", "mierus":
+			case "openvpn", "masque", "ssr":
 				return false
 			}
 		}
@@ -380,7 +380,7 @@ func engineSupportsProxy(engine string, p *ParsedProxy) bool {
 		switch p.Scheme {
 		case "vless", "vmess", "trojan", "ss", "ssr", "socks5", "http",
 			"hysteria", "hysteria2", "tuic", "anytls",
-			"wireguard", "masque", "openvpn", "snell", "mieru", "mierus", "ssh":
+			"wireguard", "masque", "openvpn", "snell", "ssh":
 			return true
 		default:
 			return false
@@ -406,7 +406,7 @@ func requiredCoreLabel(p *ParsedProxy) string {
 		return EngineXray
 	}
 	switch p.Scheme {
-	case "openvpn", "masque", "ssr", "snell", "mieru", "mierus", "hysteria", "wireguard", "ssh":
+	case "openvpn", "masque", "ssr", "snell", "hysteria", "wireguard", "ssh":
 		return EngineMihomo
 	case "tuic", "anytls":
 		return "sing-box / mihomo"
@@ -502,7 +502,7 @@ func selectEngineForProxy(p *ParsedProxy, requestedEngine string, coreMap map[st
 		return c, ok && engineSupportsProxy(EngineXray, p)
 	}
 	switch p.Scheme {
-	case "openvpn", "masque", "ssr", "snell", "mieru", "mierus", "hysteria", "wireguard", "ssh":
+	case "openvpn", "masque", "ssr", "snell", "hysteria", "wireguard", "ssh":
 		c, ok := coreMap[EngineMihomo]
 		return c, ok && engineSupportsProxy(EngineMihomo, p)
 	case "tuic", "anytls":

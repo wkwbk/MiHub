@@ -140,7 +140,6 @@ const PROTOCOL_LABELS: Record<string, string> = {
   openvpn: 'OpenVPN',
   tailscale: 'Tailscale',
   juicity: 'Juicity',
-  mieru: 'Mieru',
   ssh: 'SSH',
   socks5: 'SOCKS5',
   http: 'HTTP',
@@ -152,14 +151,13 @@ const PROTOCOL_LABELS: Record<string, string> = {
 export function getManualNodeProtocol(url: string | null | undefined, fallbackProtocol?: string | null): string {
   const detected = detectNodeProtocol(url || '');
   if (detected !== 'unknown') {
-    const normalized = detected === 'mierus' ? 'mieru' : detected === 'https' ? 'http' : detected;
+    const normalized = detected === 'https' ? 'http' : detected;
     return Object.prototype.hasOwnProperty.call(PROTOCOL_LABELS, normalized) ? normalized : normalized;
   }
   const fb = String(fallbackProtocol || '')
     .trim()
     .toLowerCase();
   if (!fb) return 'unknown';
-  if (fb === 'mierus') return 'mieru';
   if (fb === 'https') return 'http';
   if (fb === 'hy2') return 'hysteria2';
   if (fb === 'hy') return 'hysteria';

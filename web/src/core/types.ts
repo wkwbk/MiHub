@@ -20,7 +20,6 @@ export type NodeIRProtocol =
   | 'naive+https'
   | 'naive+quic'
   | 'naive+http'
-  | 'mierus'
   | 'masque'
   | 'openvpn';
 

@@ -94,14 +94,12 @@ const SUPPORTED_COMPAT_PROTOCOLS = new Set([
   'snell',
   'wireguard',
   'naive',
-  'mierus',
   'http',
 ]);
 
 function detectCompatProtocol(url: string): string {
   const detected = detectNodeProtocol(url);
-  let normalized = detected === 'https' ? 'http' : detected;
-  if (normalized === 'mieru') normalized = 'mierus';
+  const normalized = detected === 'https' ? 'http' : detected;
   return SUPPORTED_COMPAT_PROTOCOLS.has(normalized) ? normalized : 'unknown';
 }
 
@@ -338,7 +336,6 @@ function evaluateMihomo(f: NodeFeatures): CompatibilityDecision {
     case 'wireguard':
     case 'socks5':
     case 'http':
-    case 'mierus':
       return SUPPORTED;
     default:
       return unsupported('clientCompat.reasons.unsupportedProtocol', {

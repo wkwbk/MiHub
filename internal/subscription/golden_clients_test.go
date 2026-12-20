@@ -90,8 +90,8 @@ func TestGoldenClientOutputs(t *testing.T) {
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatalf("unmarshal %s: %v", path, err)
 	}
-	if len(fixture.Cases) != 13 {
-		t.Fatalf("expected 13 golden cases, got %d", len(fixture.Cases))
+	if len(fixture.Cases) != 12 {
+		t.Fatalf("expected 12 golden cases, got %d", len(fixture.Cases))
 	}
 
 	for _, tc := range fixture.Cases {
@@ -126,11 +126,6 @@ func TestGoldenClientOutputs(t *testing.T) {
 				})
 				actual = res.Content
 
-			case "sortShadowrocketNodeList+base64EncodeUtf8":
-				// Fixture case expects PreferredProxyKeys: nil and CompactNames: false.
-				sorted := SortShadowrocketNodeList(nodeList, nil, false)
-				actual = core.UTF8ToBase64(sorted)
-
 			case "cleanNodeUrlsText":
 				actual = core.CleanNodeURLsText(nodeList)
 
@@ -142,36 +137,6 @@ func TestGoldenClientOutputs(t *testing.T) {
 				t.Errorf("%s mismatch:\n%s", tc.ID, firstDiffLine(tc.ExpectedOutput, actual))
 			}
 		})
-	}
-}
-
-func TestShadowrocketManualKeysAndCompactNames(t *testing.T) {
-	tVal := true
-	manualSources := []ManualProxySourceItem{
-		{
-			URL:     "socks5://u:p@nl-socks.example.com:1080#NL-SOCKS5",
-			Name:    "NL-SOCKS5",
-			Enabled: &tVal,
-		},
-	}
-	keys := ManualProxyKeys(manualSources)
-	if len(keys) != 1 {
-		t.Fatalf("expected 1 manual proxy key, got %d", len(keys))
-	}
-	nodes := strings.Join([]string{
-		"trojan://pass@us.example.com:443#%F0%9F%87%BA%F0%9F%87%B8%20%E7%BE%8E%E5%9B%BD%20Trojan%202x",
-		"socks5://u:p@nl-socks.example.com:1080#NL-SOCKS5",
-	}, "\n")
-	sorted := SortShadowrocketNodeList(nodes, keys, true)
-	lines := strings.Split(strings.TrimSpace(sorted), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("expected 2 lines, got %d", len(lines))
-	}
-	if !strings.HasPrefix(lines[0], "socks5://") {
-		t.Fatalf("expected manual NL-SOCKS5 pinned first, got %q", lines[0])
-	}
-	if !strings.Contains(lines[1], "#%F0%9F%87%BA%F0%9F%87%B8") && !strings.Contains(lines[1], "Trojan") {
-		t.Fatalf("unexpected compacted second line: %q", lines[1])
 	}
 }
 

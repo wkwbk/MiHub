@@ -87,8 +87,6 @@ func ParseURLToNodeIRRaw(rawURL string) *NodeIR {
 	switch {
 	case strings.HasPrefix(lower, "v2rayn://"):
 		return ParseV2raynURLToNodeIR(trimmed)
-	case strings.HasPrefix(lower, "mierus://") || strings.HasPrefix(lower, "mieru://"):
-		return ParseMierusURLToNodeIR(trimmed)
 	case strings.HasPrefix(lower, "vless://"):
 		return ParseVLESSURLToNodeIR(trimmed)
 	case strings.HasPrefix(lower, "trojan://"):

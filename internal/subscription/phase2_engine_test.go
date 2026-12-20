@@ -163,7 +163,7 @@ rules:
 	}
 }
 
-func TestMultiSocksLiteAndShadowrocketBundleAndExtractList(t *testing.T) {
+func TestMultiSocksLiteAndExtractList(t *testing.T) {
 	nodeList := strings.Join([]string{
 		"ss://YWVzLTI1Ni1nY206cGFzcw@1.2.3.4:8388#US-Node",
 		"trojan://secret@5.6.7.8:443?sni=hk.example.com#HK-Manual",
@@ -203,16 +203,6 @@ func TestMultiSocksLiteAndShadowrocketBundleAndExtractList(t *testing.T) {
 	var arr []map[string]any
 	if err := json.Unmarshal([]byte(sbList), &arr); err != nil || len(arr) < 2 {
 		t.Fatalf("expected singbox proxy array extraction, err=%v out=%s", err, sbList)
-	}
-
-	// Manual-region ordering places manual node first
-	manualKeys := ManualProxyKeys([]ManualProxySourceItem{{
-		URL: "trojan://secret@5.6.7.8:443?sni=hk.example.com#HK-Manual",
-	}})
-	sorted := SortShadowrocketNodeList(nodeList, manualKeys, true)
-	lines := strings.Split(strings.TrimSpace(sorted), "\n")
-	if len(lines) != 2 || !strings.Contains(lines[0], "HK-Manual") {
-		t.Fatalf("expected HK-Manual sorted first for manual-region, got: %v", lines)
 	}
 
 	// Region overrides test

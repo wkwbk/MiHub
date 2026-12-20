@@ -30,8 +30,6 @@ var clashTypeToIRProtocol = map[string]string{
 	"naive+https":  "naive+https",
 	"naive+quic":   "naive+quic",
 	"naive+http":   "naive+http",
-	"mieru":        "mierus",
-	"mierus":       "mierus",
 	"masque":       "masque",
 	"openvpn":      "openvpn",
 }
@@ -539,18 +537,6 @@ func extractClashProtocolParams(proxy map[string]any, protocol, rawType string) 
 		if proxy["remote-dns-resolve"] != nil {
 			pp["remoteDnsResolve"] = proxy["remote-dns-resolve"]
 		}
-	case "mierus":
-		for _, pair := range [][2]string{
-			{"transport", "transport"},
-			{"multiplexing", "multiplexing"},
-			{"handshake-mode", "handshakeMode"},
-			{"mtu", "mtu"},
-			{"profile", "profile"},
-		} {
-			if proxy[pair[0]] != nil {
-				pp[pair[1]] = proxy[pair[0]]
-			}
-		}
 	}
 	if proxy["shadow-tls-password"] != nil {
 		pp["shadowTlsPassword"] = anyToString(proxy["shadow-tls-password"])
@@ -793,8 +779,6 @@ func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 	protocol := strings.ToLower(ir.Protocol)
 	clashType := protocol
 	switch {
-	case protocol == "mierus":
-		clashType = "mieru"
 	case protocol == "https":
 		clashType = "http"
 	case strings.HasPrefix(protocol, "naive+"):
@@ -1243,22 +1227,6 @@ func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 		}
 		if pp["remoteDnsResolve"] != nil {
 			proxy["remote-dns-resolve"] = pp["remoteDnsResolve"]
-		}
-	case "mierus":
-		if pp["transport"] != nil {
-			proxy["transport"] = pp["transport"]
-		}
-		if pp["multiplexing"] != nil {
-			proxy["multiplexing"] = pp["multiplexing"]
-		}
-		if pp["handshakeMode"] != nil {
-			proxy["handshake-mode"] = pp["handshakeMode"]
-		}
-		if pp["mtu"] != nil {
-			proxy["mtu"] = pp["mtu"]
-		}
-		if pp["profile"] != nil {
-			proxy["profile"] = pp["profile"]
 		}
 	}
 

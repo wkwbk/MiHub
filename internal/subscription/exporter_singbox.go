@@ -30,8 +30,7 @@ func sanitizeSingboxTag(name string) string {
 	if name == "" {
 		return "Untitled"
 	}
-	safe := strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(CleanControlChars(name), "\r", " "), "\n", " "), "\t", " ")
-	safe = strings.TrimSpace(srSpaceRe.ReplaceAllString(safe, " "))
+	safe := strings.Join(strings.Fields(CleanControlChars(name)), " ")
 	if safe == "" {
 		return "Untitled"
 	}
@@ -633,7 +632,7 @@ func BuildSingboxOutboundFromIR(ir *core.NodeIR, allowSnell bool) *OrderedMap {
 	protocol := strings.ToLower(ir.Protocol)
 	if ir.RawFormat == "clash" {
 		switch protocol {
-		case "openvpn", "masque", "ssr", "mierus":
+		case "openvpn", "masque", "ssr":
 			return nil
 		}
 	}

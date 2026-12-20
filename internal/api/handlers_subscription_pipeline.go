@@ -428,7 +428,6 @@ type builtSubscriptionPipeline struct {
 	ClashProxyProviders   []subscription.ClashProxyProviderSpec
 	RealNodeCount         int
 	SkippedAuthSelfHosted int
-	ManualSources         []subscription.ManualProxySourceItem
 	AggregatedUserInfo    map[string]int64
 	SourceResults         []subscription.FetchSubscriptionResult
 	ServedCache           bool
@@ -825,16 +824,10 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 
 	servedCache := false
 	servedStale := false
-	var allManualSources []subscription.ManualProxySourceItem
 
-	buildManualNodeIR := func(mn map[string]any, isFromChild bool) (*core.NodeIR, bool) {
+	buildManualNodeIR := func(mn map[string]any) (*core.NodeIR, bool) {
 		var ir *core.NodeIR
 		nodeName := trimmedStr(mn, "name")
-		isManual := true
-		enabled := true
-		if b, ok := mn["enabled"].(bool); ok {
-			enabled = b
-		}
 
 		if repo.IsRawConfigManualNode(mn) {
 			rawFmt := strings.ToLower(trimmedStr(mn, "rawFormat"))
@@ -874,15 +867,6 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			ir.SourceURL = rawURL
 		}
 
-		if ir.SourceURL != "" {
-			allManualSources = append(allManualSources, subscription.ManualProxySourceItem{
-				URL:              ir.SourceURL,
-				Name:             ir.Name,
-				Enabled:          &enabled,
-				IsFromSubProfile: isFromChild,
-				IsManualNode:     &isManual,
-			})
-		}
 		if enableManualPrefix && manualPrefix != "" {
 			ir = core.PrependNodeIRName(ir, manualPrefix)
 		}
@@ -1021,7 +1005,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 				continue
 			}
 			if repo.IsManualNodeRecord(item) {
-				if ir, ok := buildManualNodeIR(item, false); ok {
+				if ir, ok := buildManualNodeIR(item); ok {
 					combinedIRs = append(combinedIRs, ir)
 				}
 			} else if repo.IsSubscriptionRecord(item) && isClashProxyProviderSub(item) {
@@ -1068,7 +1052,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 								"url":     shNode.URL,
 								"enabled": true,
 							}
-							if ir, ok := buildManualNodeIR(synthNode, isChild); ok {
+							if ir, ok := buildManualNodeIR(synthNode); ok {
 								scopeNodes = append(scopeNodes, ir)
 							}
 						}
@@ -1097,7 +1081,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 						continue
 					}
 					emittedNode[nid] = struct{}{}
-					if ir, ok := buildManualNodeIR(node, isChild); ok {
+					if ir, ok := buildManualNodeIR(node); ok {
 						scopeNodes = append(scopeNodes, ir)
 					}
 				}
@@ -1268,7 +1252,6 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 		ClashProxyProviders:   clashProviders,
 		RealNodeCount:         realCount,
 		SkippedAuthSelfHosted: skippedAuthSelfHosted,
-		ManualSources:         allManualSources,
 		AggregatedUserInfo:    finalInfo,
 		SourceResults:         fetchResults,
 		ServedCache:           servedCache,

@@ -14,7 +14,7 @@ import (
 const virtualInfoNodePassword = "00000000-0000-0000-0000-000000000000"
 
 var (
-	NodeProtocolRegex = regexp.MustCompile(`(?i)^(?:ss|ssr|ssd|vmess|vless|trojan|hysteria|hysteria2|hy|hy2|tuic|anytls|socks5|socks5-tls|socks|snell|naive\+https|naive\+quic|naive\+http|http|https|wireguard|wg|mierus|mieru|v2rayn)://`)
+	NodeProtocolRegex = regexp.MustCompile(`(?i)^(?:ss|ssr|ssd|vmess|vless|trojan|hysteria|hysteria2|hy|hy2|tuic|anytls|socks5|socks5-tls|socks|snell|naive\+https|naive\+quic|naive\+http|http|https|wireguard|wg|v2rayn)://`)
 
 	validMihomoClientFingerprints = map[string]bool{
 		"chrome":     true,

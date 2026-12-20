@@ -128,9 +128,7 @@ type BuiltinGeneratorOptions struct {
 	FileName           string                        `json:"fileName,omitempty"`
 	IsChinaClient      bool                          `json:"isChinaClient,omitempty"`
 	RegionOverrides    []RegionOverrideRule          `json:"regionOverrides,omitempty"`
-	PreferredProxyKeys []string                      `json:"preferredProxyKeys,omitempty"`
-	CompactNames       *bool                    `json:"compactNames,omitempty"`
-	MultiSocks         *MultiSocksConfig        `json:"multiSocks,omitempty"`
+	MultiSocks         *MultiSocksConfig             `json:"multiSocks,omitempty"`
 	PreferMrsRules     *bool                         `json:"preferMrsRules,omitempty"`
 	AddFlagEmoji       *bool                         `json:"addFlagEmoji,omitempty"`
 	EnableUdp          *bool                         `json:"enableUdp,omitempty"`
@@ -140,68 +138,19 @@ type BuiltinGeneratorOptions struct {
 	NodeIRs            []*core.NodeIR                `json:"-"`
 }
 
-// TemplateMeta stores metadata on UnifiedTemplateModel.
-type TemplateMeta struct {
-	Name              string `json:"name"`
-	Source            string `json:"source"`
-	Target            string `json:"target"`
-	InjectSmartGroups bool   `json:"injectSmartGroups"`
-	IsMeta            bool   `json:"isMeta"`
-}
-
-// TemplateGroup represents a policy group in a UnifiedTemplateModel.
+// TemplateGroup represents a policy group parsed from a Clash YAML template.
 type TemplateGroup struct {
 	Name    string         `json:"name"`
 	Type    string         `json:"type"`
 	Members []string       `json:"members"`
-	Filters []string       `json:"filters,omitempty"`
 	Options map[string]any `json:"options,omitempty"`
-	Hidden  bool           `json:"hidden,omitempty"`
 }
 
-// TemplateRule represents a structured or string rule inside UnifiedTemplateModel.
-type TemplateRule struct {
-	Raw      string   `json:"raw,omitempty"`
-	Type     string   `json:"type,omitempty"`
-	Value    string   `json:"value,omitempty"`
-	Policy   string   `json:"policy,omitempty"`
-	Source   string   `json:"source,omitempty"`
-	Extras   []string `json:"extras,omitempty"`
-	IsString bool     `json:"-"`
-}
-
-// ChainProxyConfig configures custom chain proxy deployment on a template model.
+// ChainProxyConfig configures custom chain proxy deployment on a Clash template.
 type ChainProxyConfig struct {
 	Group  string `json:"group,omitempty"`
 	Entry  string `json:"entry,omitempty"`
 	Prefix string `json:"prefix,omitempty"`
-}
-
-// TemplateSettings holds generation settings on UnifiedTemplateModel.
-type TemplateSettings struct {
-	ManagedConfigUrl  string               `json:"managedConfigUrl"`
-	Interval          int                  `json:"interval"`
-	SkipCertVerify    bool                 `json:"skipCertVerify"`
-	EnableUdp         bool                 `json:"enableUdp"`
-	CustomDnsOverride string               `json:"customDnsOverride"`
-	DnsMode           string               `json:"dnsMode"`
-	RegionOverrides   []RegionOverrideRule `json:"regionOverrides"`
-	IsChinaClient     bool                 `json:"isChinaClient,omitempty"`
-}
-
-// TemplateExtras holds extended declarations on UnifiedTemplateModel.
-type TemplateExtras struct {
-	ChainProxy []ChainProxyConfig `json:"chainProxy,omitempty"`
-}
-
-// UnifiedTemplateModel is the client-agnostic intermediate representation of INI/template profiles.
-type UnifiedTemplateModel struct {
-	Meta     TemplateMeta     `json:"meta"`
-	Proxies  []*core.NodeIR   `json:"proxies"`
-	Groups   []TemplateGroup  `json:"groups"`
-	Rules    []TemplateRule   `json:"rules"`
-	Settings TemplateSettings `json:"settings"`
-	Extras   TemplateExtras   `json:"extras"`
 }
 
 // TemplateSourceDescriptor identifies a template source for RenderOutput.

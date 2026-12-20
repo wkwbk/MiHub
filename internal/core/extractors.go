@@ -676,8 +676,6 @@ func SingboxObjectToNodeIR(obj map[string]any, isEndpoint bool) *NodeIR {
 		protocol = "hysteria"
 	case "wg":
 		protocol = "wireguard"
-	case "mieru":
-		protocol = "mierus"
 	case "naive":
 		protocol = "naive+https"
 	}

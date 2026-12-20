@@ -869,9 +869,7 @@ func ParseNodeInfo(nodeURL string) ParsedNodeInfo {
 			if h := strings.IndexByte(body, '#'); h != -1 {
 				body = body[:h]
 			}
-			rawQuery := ""
 			if q := strings.IndexByte(body, '?'); q != -1 {
-				rawQuery = body[q+1:]
 				body = body[:q]
 			}
 			sp := body
@@ -898,12 +896,6 @@ func ParseNodeInfo(nodeURL string) ParsedNodeInfo {
 					port = strings.SplitN(parts[1], "/", 2)[0]
 				} else if len(parts) == 1 && parts[0] != "" {
 					server = strings.SplitN(parts[0], "/", 2)[0]
-				}
-			}
-			if port == "" && (protocol == "mierus" || protocol == "mieru") && rawQuery != "" {
-				qpPort := strings.TrimSpace(ParseQueryString(rawQuery).GetOr("port"))
-				if digitsOnlyRe.MatchString(qpPort) {
-					port = qpPort
 				}
 			}
 		}

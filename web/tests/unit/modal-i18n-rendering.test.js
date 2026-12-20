@@ -108,7 +108,7 @@ describe('modal English translations', () => {
     expectEnglishOnly(wrapper.text());
   });
 
-  it('displays HTTPS, SSD, and Mieru protocol badges accurately in ManualNodeEditModal', () => {
+  it('displays HTTPS and SSD protocol badges accurately in ManualNodeEditModal', () => {
     const mountWithUrl = (url) => {
       const pinia = createPinia();
       setActivePinia(pinia);
@@ -134,13 +134,10 @@ describe('modal English translations', () => {
     const ssdWrapper = mountWithUrl('ssd://eyJzZXJ2ZXJzIjpbXX0=#SSD-Node');
     expect(ssdWrapper.text()).toContain('SSD');
 
-    const mierusWrapper = mountWithUrl('mierus://user:pass@host.example.com?port=19488#Mieru');
-    expect(mierusWrapper.text()).toContain('Mieru');
-
     const multiWrapper = mountWithUrl(
-      'https://user:pass@proxy.example.com:8443#HTTPS-Proxy\nssd://eyJzZXJ2ZXJzIjpbXX0=#SSD-Node\nmierus://user:pass@host.example.com?port=19488#Mieru',
+      'https://user:pass@proxy.example.com:8443#HTTPS-Proxy\nssd://eyJzZXJ2ZXJzIjpbXX0=#SSD-Node',
     );
     const previewBadges = multiWrapper.findAll('span.uppercase').map((el) => el.text().trim());
-    expect(previewBadges).toEqual(['HTTPS', 'SSD', 'Mieru']);
+    expect(previewBadges).toEqual(['HTTPS', 'SSD']);
   });
 });

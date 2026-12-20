@@ -147,34 +147,6 @@ func SerializeNodeIRToURL(ir *NodeIR) string {
 	}
 
 	switch protocol {
-	case "mierus":
-		qp := &QueryParams{}
-		if auth.Username != "" {
-			qp.Set("username", auth.Username)
-		}
-		if auth.Password != "" {
-			qp.Set("password", auth.Password)
-		}
-		if pp["transport"] != nil {
-			qp.Set("transport", anyToString(pp["transport"]))
-		}
-		if ir.UDP != nil {
-			qp.Set("udp", strconv.FormatBool(*ir.UDP))
-		}
-		if pp["multiplexing"] != nil {
-			qp.Set("multiplexing", anyToString(pp["multiplexing"]))
-		}
-		if pp["handshakeMode"] != nil {
-			qp.Set("handshake-mode", anyToString(pp["handshakeMode"]))
-		}
-		if pp["mtu"] != nil {
-			qp.Set("mtu", anyToString(pp["mtu"]))
-		}
-		if pp["profile"] != nil {
-			qp.Set("profile", anyToString(pp["profile"]))
-		}
-		return fmt.Sprintf("mierus://%s:%d?%s#%s", uriServer, port, qp.String(), JSEncodeURIComponent(name))
-
 	case "http", "https":
 		useTLS := protocol == "https" || tls.Enabled
 		scheme := "http"

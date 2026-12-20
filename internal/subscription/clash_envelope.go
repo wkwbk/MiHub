@@ -1,18 +1,10 @@
 package subscription
 
 import (
-	"cmp"
 	"fmt"
-	"regexp"
-	"slices"
-	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/wkwbk/MiHub/internal/core"
-	"github.com/wkwbk/MiHub/internal/repo"
-	"golang.org/x/text/collate"
-	"golang.org/x/text/language"
 )
 
 // --- Clash Config Envelope & Multi-Socks ---
@@ -210,6 +202,21 @@ func ApplyMihomoChainProxyToClashMap(parsed map[string]any, nodeIRs []*core.Node
 	if len(chainConfigs) == 0 || len(nodeIRs) == 0 || len(rawGroups) == 0 {
 		return nodeIRs, rawGroups
 	}
+	proxies := append([]*core.NodeIR(nil), nodeIRs...)
+	baseNames := make([]string, 0, len(proxies))
+	seenBase := make(map[string]bool, len(proxies))
+	usedNames := make(map[string]bool, len(proxies))
+	for _, p := range proxies {
+		if p != nil && p.Name != "" && !seenBase[p.Name] {
+			seenBase[p.Name] = true
+			usedNames[p.Name] = true
+			baseNames = append(baseNames, p.Name)
+		}
+	}
+	if len(baseNames) == 0 {
+		return nodeIRs, rawGroups
+	}
+
 	var tplGroups []TemplateGroup
 	rawByName := make(map[string]map[string]any, len(rawGroups))
 	for _, el := range rawGroups {
@@ -247,12 +254,94 @@ func ApplyMihomoChainProxyToClashMap(parsed map[string]any, nodeIRs []*core.Node
 			Options: optsMap,
 		})
 	}
-	model := &UnifiedTemplateModel{
-		Proxies: append([]*core.NodeIR(nil), nodeIRs...),
-		Groups:  tplGroups,
-		Extras:  TemplateExtras{ChainProxy: chainConfigs},
+
+	ensureGroup := func(name string, members []string) int {
+		for i := range tplGroups {
+			if tplGroups[i].Name == name {
+				return i
+			}
+		}
+		tplGroups = append(tplGroups, TemplateGroup{
+			Name:    name,
+			Type:    "select",
+			Members: append([]string(nil), members...),
+			Options: map[string]any{},
+		})
+		return len(tplGroups) - 1
 	}
-	ApplyMihomoChainProxy(model, enableDialerProxy)
+
+	dynamicKeys := []string{"include-all", "include-all-proxies", "use", "filter", "exclude-filter"}
+	clearDyn := func(g *TemplateGroup) {
+		for _, k := range dynamicKeys {
+			delete(g.Options, k)
+		}
+	}
+
+	landingNames := make(map[string]bool)
+	for _, cfg := range chainConfigs {
+		if g := strings.TrimSpace(cfg.Group); g != "" {
+			landingNames[g] = true
+		}
+	}
+	reservedNames := make(map[string]bool)
+	handledGroups := make(map[string]bool)
+	baseProxiesSnap := append([]*core.NodeIR(nil), proxies...)
+	for _, cfg := range chainConfigs {
+		landingName := strings.TrimSpace(cfg.Group)
+		entryName := strings.TrimSpace(cfg.Entry)
+		if landingName == "" || entryName == "" || landingName == entryName || handledGroups[landingName] || landingNames[entryName] {
+			continue
+		}
+		handledGroups[landingName] = true
+		prefix := cfg.Prefix
+		if prefix == "" {
+			prefix = landingName + " - "
+		}
+		entryIdx := ensureGroup(entryName, baseNames)
+		landingIdx := ensureGroup(landingName, nil)
+		if len(tplGroups[entryIdx].Members) == 0 {
+			tplGroups[entryIdx].Members = append([]string(nil), baseNames...)
+		}
+		if !enableDialerProxy {
+			if len(tplGroups[landingIdx].Members) == 0 {
+				tplGroups[landingIdx].Members = append([]string(nil), baseNames...)
+			}
+			continue
+		}
+
+		copyNames := make([]string, 0, len(baseProxiesSnap))
+		for _, bp := range baseProxiesSnap {
+			if bp == nil || bp.Name == "" {
+				continue
+			}
+			name := prefix + bp.Name
+			suffix := 2
+			for usedNames[name] {
+				name = fmt.Sprintf("%s%s (%d)", prefix, bp.Name, suffix)
+				suffix++
+			}
+			usedNames[name] = true
+			reservedNames[name] = true
+			cp := *bp
+			cp.Name = name
+			cp.DialerProxy = entryName
+			proxies = append(proxies, &cp)
+			copyNames = append(copyNames, name)
+		}
+
+		tplGroups[landingIdx].Type = "select"
+		tplGroups[landingIdx].Members = copyNames
+		clearDyn(&tplGroups[landingIdx])
+
+		filteredEntry := make([]string, 0, len(tplGroups[entryIdx].Members))
+		for _, m := range tplGroups[entryIdx].Members {
+			if m != landingName && !reservedNames[m] {
+				filteredEntry = append(filteredEntry, m)
+			}
+		}
+		tplGroups[entryIdx].Members = filteredEntry
+		clearDyn(&tplGroups[entryIdx])
+	}
 
 	chainGroupNames := make(map[string]bool)
 	for _, cc := range chainConfigs {
@@ -263,9 +352,8 @@ func ApplyMihomoChainProxyToClashMap(parsed map[string]any, nodeIRs []*core.Node
 			chainGroupNames[e] = true
 		}
 	}
-	dynamicKeys := []string{"include-all", "include-all-proxies", "use", "filter", "exclude-filter"}
-	nextGroups := make([]any, 0, len(model.Groups))
-	for _, g := range model.Groups {
+	nextGroups := make([]any, 0, len(tplGroups))
+	for _, g := range tplGroups {
 		rawG := rawByName[g.Name]
 		outG := make(map[string]any)
 		for k, v := range rawG {
@@ -290,477 +378,5 @@ func ApplyMihomoChainProxyToClashMap(parsed map[string]any, nodeIRs []*core.Node
 		}
 		nextGroups = append(nextGroups, outG)
 	}
-	return model.Proxies, nextGroups
-}
-
-// ApplyMihomoChainProxy expands custom_chain_proxy rules in UnifiedTemplateModel.
-func ApplyMihomoChainProxy(model *UnifiedTemplateModel, enableDialerProxy bool) {
-	if model == nil || len(model.Extras.ChainProxy) == 0 || len(model.Proxies) == 0 {
-		return
-	}
-	baseNames := make([]string, 0, len(model.Proxies))
-	seenBase := make(map[string]bool)
-	for _, p := range model.Proxies {
-		if p != nil && p.Name != "" && !seenBase[p.Name] {
-			seenBase[p.Name] = true
-			baseNames = append(baseNames, p.Name)
-		}
-	}
-	if len(baseNames) == 0 {
-		return
-	}
-	usedNames := make(map[string]bool, len(baseNames))
-	for _, n := range baseNames {
-		usedNames[n] = true
-	}
-	reservedNames := make(map[string]bool)
-	handledGroups := make(map[string]bool)
-	landingNames := make(map[string]bool)
-	for _, cfg := range model.Extras.ChainProxy {
-		if g := strings.TrimSpace(cfg.Group); g != "" {
-			landingNames[g] = true
-		}
-	}
-
-	ensureGroup := func(name string, members []string) int {
-		for i := range model.Groups {
-			if model.Groups[i].Name == name {
-				return i
-			}
-		}
-		model.Groups = append(model.Groups, TemplateGroup{
-			Name:    name,
-			Type:    "select",
-			Members: append([]string(nil), members...),
-			Options: map[string]any{},
-		})
-		return len(model.Groups) - 1
-	}
-
-	dynamicKeys := []string{"include-all", "include-all-proxies", "use", "filter", "exclude-filter"}
-	clearDyn := func(g *TemplateGroup) {
-		g.Filters = nil
-		for _, k := range dynamicKeys {
-			delete(g.Options, k)
-		}
-	}
-
-	baseProxiesSnap := append([]*core.NodeIR(nil), model.Proxies...)
-	for _, cfg := range model.Extras.ChainProxy {
-		landingName := strings.TrimSpace(cfg.Group)
-		entryName := strings.TrimSpace(cfg.Entry)
-		if landingName == "" || entryName == "" || landingName == entryName || handledGroups[landingName] || landingNames[entryName] {
-			continue
-		}
-		handledGroups[landingName] = true
-		prefix := cfg.Prefix
-		if prefix == "" {
-			prefix = landingName + " - "
-		}
-		entryIdx := ensureGroup(entryName, baseNames)
-		landingIdx := ensureGroup(landingName, nil)
-		if len(model.Groups[entryIdx].Members) == 0 {
-			model.Groups[entryIdx].Members = append([]string(nil), baseNames...)
-		}
-		if !enableDialerProxy {
-			if len(model.Groups[landingIdx].Members) == 0 {
-				model.Groups[landingIdx].Members = append([]string(nil), baseNames...)
-			}
-			continue
-		}
-
-		copyNames := make([]string, 0, len(baseProxiesSnap))
-		for _, bp := range baseProxiesSnap {
-			if bp == nil || bp.Name == "" {
-				continue
-			}
-			name := prefix + bp.Name
-			suffix := 2
-			for usedNames[name] {
-				name = fmt.Sprintf("%s%s (%d)", prefix, bp.Name, suffix)
-				suffix++
-			}
-			usedNames[name] = true
-			reservedNames[name] = true
-			cp := *bp
-			cp.Name = name
-			cp.DialerProxy = entryName
-			model.Proxies = append(model.Proxies, &cp)
-			copyNames = append(copyNames, name)
-		}
-
-		model.Groups[landingIdx].Type = "select"
-		model.Groups[landingIdx].Members = copyNames
-		clearDyn(&model.Groups[landingIdx])
-
-		filteredEntry := make([]string, 0, len(model.Groups[entryIdx].Members))
-		for _, m := range model.Groups[entryIdx].Members {
-			if m != landingName && !reservedNames[m] {
-				filteredEntry = append(filteredEntry, m)
-			}
-		}
-		model.Groups[entryIdx].Members = filteredEntry
-		clearDyn(&model.Groups[entryIdx])
-	}
-}
-
-// --- Shadowrocket Ordering & Rule Bundle ---
-
-var srRegions = []string{"美国", "香港", "台湾", "日本", "新加坡", "韩国", "英国", "德国", "法国", "加拿大", "澳大利亚"}
-var (
-	srFlagRe       = regexp.MustCompile(`^([\x{1F1E6}-\x{1F1FF}]{2})\s*`)
-	srMultRe       = regexp.MustCompile(`(?i)(?:^|[-\s✨])(\d+(?:\.\d+)?\s*(?:x|×|倍))\s*[-–—]?\s*$`)
-	srOptimizeRe   = regexp.MustCompile(`移动优化|[[\]【】✨]`)
-	srSepRe        = regexp.MustCompile(`\s*[-–—|]+\s*`)
-	srTrimDashRe   = regexp.MustCompile(`^[\s-]+|[\s-]+$`)
-	srMultiDashRe  = regexp.MustCompile(`\s*--+\s*`)
-	srBadNameChars = regexp.MustCompile(`[,="\\]+`)
-	srSpaceRe      = regexp.MustCompile(`\s+`)
-	srInfoNameRe   = regexp.MustCompile(`到期|剩余流量|流量剩余`)
-	srInfoExpiryRe = regexp.MustCompile(`到期|剩余|流量|过期`)
-	srLosAngelesRe = regexp.MustCompile(`(?i)洛杉矶|los\s*angeles`)
-)
-
-// Regional Chinese display names for ISO-3166-1 alpha-2 codes (matching JS Intl.DisplayNames(['zh-Hans'], {type:'region'})).
-var zhHansRegions = map[string]string{
-	"HK": "香港", "MO": "澳门", "TW": "台湾", "CN": "中国",
-	"JP": "日本", "KR": "韩国", "SG": "新加坡", "US": "美国",
-	"GB": "英国", "UK": "英国", "DE": "德国", "FR": "法国",
-	"CA": "加拿大", "AU": "澳大利亚", "BR": "巴西", "ES": "西班牙",
-	"NL": "荷兰", "RU": "俄罗斯", "IN": "印度", "TR": "土耳其",
-	"ID": "印度尼西亚", "MY": "马来西亚", "TH": "泰国", "VN": "越南",
-	"PH": "菲律宾", "IT": "意大利", "CH": "瑞士", "SE": "瑞典",
-	"NO": "挪威", "FI": "芬兰", "DK": "丹麦", "IE": "爱尔兰",
-	"PL": "波兰", "AT": "奥地利", "BE": "比利时", "PT": "葡萄牙",
-	"UA": "乌克兰", "AR": "阿根廷", "MX": "墨西哥", "CL": "智利",
-	"NZ": "新西兰", "ZA": "南非", "AE": "阿联酋", "IL": "以色列",
-}
-
-var zhHansRegionStripRe = func() map[string]*regexp.Regexp {
-	m := make(map[string]*regexp.Regexp, len(zhHansRegions))
-	for _, country := range zhHansRegions {
-		if country == "" {
-			continue
-		}
-		if _, exists := m[country]; !exists {
-			m[country] = regexp.MustCompile(`(^|[-\s])` + regexp.QuoteMeta(country) + `(?:地区)?($|[-\s]|[0-9]|家宽)`)
-		}
-	}
-	return m
-}()
-
-var srRegionRank = func() map[string]int {
-	m := make(map[string]int, len(srRegions))
-	for i, r := range srRegions {
-		m[r] = i
-	}
-	return m
-}()
-
-func compactShadowrocketNodeName(original string) string {
-	text := strings.TrimSpace(original)
-	if text == "" {
-		return "节点"
-	}
-	if srInfoNameRe.MatchString(text) {
-		s := srBadNameChars.ReplaceAllString(text, " ")
-		return strings.TrimSpace(srSpaceRe.ReplaceAllString(s, " "))
-	}
-	flag := ""
-	if m := srFlagRe.FindStringSubmatch(text); m != nil {
-		flag = m[1]
-	}
-	shownFlag := flag
-	if shownFlag == "🇺🇲" {
-		shownFlag = "🇺🇸"
-	}
-	if shownFlag == "🇮🇳" && strings.Contains(text, "印度尼西亚") {
-		shownFlag = "🇮🇩"
-	}
-	multiplier := ""
-	if m := srMultRe.FindStringSubmatch(text); m != nil {
-		multiplier = m[1]
-	}
-	labels := srMultRe.ReplaceAllString(text, "")
-	labels = srFlagRe.ReplaceAllString(labels, "")
-	labels = srOptimizeRe.ReplaceAllString(labels, "")
-	labels = srSepRe.ReplaceAllString(labels, "-")
-	labels = srTrimDashRe.ReplaceAllString(labels, "")
-
-	name := labels
-	if shownFlag != "" {
-		var code []byte
-		for len(shownFlag) > 0 {
-			r, sz := utf8.DecodeRuneInString(shownFlag)
-			shownFlagCopy := r
-			shownFlag = shownFlag[sz:]
-			if shownFlagCopy >= 0x1F1E6 && shownFlagCopy <= 0x1F1FF {
-				code = append(code, byte(shownFlagCopy-0x1F1E6+'A'))
-			}
-		}
-		if len(code) == 2 {
-			if country, ok := zhHansRegions[string(code)]; ok && country != "" {
-				if re := zhHansRegionStripRe[country]; re != nil {
-					name = re.ReplaceAllString(labels, "${1}${2}")
-					name = srMultiDashRe.ReplaceAllString(name, "-")
-					name = srTrimDashRe.ReplaceAllString(name, "")
-				}
-			}
-		}
-	}
-	if flag == "🇺🇲" {
-		shownFlag = "🇺🇸"
-	} else if flag == "🇮🇳" && strings.Contains(text, "印度尼西亚") {
-		shownFlag = "🇮🇩"
-	} else {
-		shownFlag = flag
-	}
-	name = strings.TrimSpace(srSpaceRe.ReplaceAllString(srBadNameChars.ReplaceAllString(name, " "), " "))
-	if name == "" {
-		name = "节点"
-	}
-	var parts []string
-	if shownFlag != "" {
-		parts = append(parts, shownFlag)
-	}
-	parts = append(parts, name)
-	if multiplier != "" {
-		parts = append(parts, multiplier)
-	}
-	return strings.Join(parts, " ")
-}
-
-func safeShadowrocketName(raw string) string {
-	clean := strings.ReplaceAll(strings.ReplaceAll(raw, "\r", " "), "\n", " ")
-	clean = srBadNameChars.ReplaceAllString(clean, " ")
-	clean = strings.TrimSpace(srSpaceRe.ReplaceAllString(clean, " "))
-	if clean == "" {
-		return "Untitled"
-	}
-	return clean
-}
-
-// ShadowrocketProxyNames computes deduplicated Shadowrocket-safe proxy display names.
-func ShadowrocketProxyNames(proxies []*core.NodeIR, reserved []string, compact bool) []string {
-	used := make(map[string]bool)
-	for _, r := range append(append([]string(nil), reserved...), "DIRECT", "PROXY", "REJECT", "REJECT-DROP", "PASS", "COMPATIBLE") {
-		used[strings.ToLower(r)] = true
-	}
-	names := make([]string, len(proxies))
-	var unchanged, changed []int
-	for i, p := range proxies {
-		origName := ""
-		if p != nil {
-			origName = p.Name
-		}
-		if compact {
-			names[i] = compactShadowrocketNodeName(origName)
-		} else {
-			names[i] = safeShadowrocketName(origName)
-		}
-		if names[i] == origName {
-			unchanged = append(unchanged, i)
-		} else {
-			changed = append(changed, i)
-		}
-	}
-	order := append(unchanged, changed...)
-	for _, idx := range order {
-		base := names[idx]
-		if base == "" {
-			base = "节点"
-		}
-		name := base
-		serial := 2
-		for used[strings.ToLower(name)] {
-			name = fmt.Sprintf("%s (%d)", base, serial)
-			serial++
-		}
-		names[idx] = name
-		used[strings.ToLower(name)] = true
-	}
-	return names
-}
-
-func shadowrocketIdentity(ir *core.NodeIR) string {
-	if ir == nil || ir.Server == "" {
-		return ""
-	}
-	secret := ""
-	user := ""
-	if ir.Auth != nil {
-		if ir.Auth.UUID != "" {
-			secret = ir.Auth.UUID
-		} else if ir.Auth.Password != "" {
-			secret = ir.Auth.Password
-		}
-		user = ir.Auth.Username
-	}
-	var b strings.Builder
-	b.Grow(len(ir.Protocol) + len(ir.Server) + len(secret) + len(user) + 16)
-	b.WriteByte('[')
-	b.WriteString(strconv.Quote(strings.ToLower(ir.Protocol)))
-	b.WriteByte(',')
-	b.WriteString(strconv.Quote(strings.ToLower(ir.Server)))
-	b.WriteByte(',')
-	b.WriteString(strconv.Quote(secret))
-	b.WriteByte(',')
-	b.WriteString(strconv.Quote(user))
-	b.WriteByte(']')
-	return b.String()
-}
-
-// ManualProxySourceItem describes a subscription/manual node source entry for ManualProxyKeys.
-type ManualProxySourceItem struct {
-	URL              string
-	Name             string
-	Enabled          *bool
-	IsFromSubProfile bool
-	IsManualNode     *bool
-}
-
-var httpSchemePrefixRe = regexp.MustCompile(`(?i)^https?://`)
-
-func isManualNodeSourceItem(src ManualProxySourceItem) bool {
-	u := strings.TrimSpace(src.URL)
-	if u == "" {
-		return false
-	}
-	if src.IsManualNode != nil {
-		return *src.IsManualNode
-	}
-	if !httpSchemePrefixRe.MatchString(u) {
-		return true
-	}
-	return repo.IsHTTPProxyNodeURL(u)
-}
-
-// ManualProxyKeys extracts deterministic identity keys for enabled manual nodes (Los Angeles first).
-func ManualProxyKeys(sources []ManualProxySourceItem) []string {
-	var manual []ManualProxySourceItem
-	for _, src := range sources {
-		if src.Enabled != nil && !*src.Enabled {
-			continue
-		}
-		if src.IsFromSubProfile || !isManualNodeSourceItem(src) {
-			continue
-		}
-		manual = append(manual, src)
-	}
-	slices.SortStableFunc(manual, func(a, b ManualProxySourceItem) int {
-		li := 0
-		if srLosAngelesRe.MatchString(a.Name) {
-			li = 1
-		}
-		lj := 0
-		if srLosAngelesRe.MatchString(b.Name) {
-			lj = 1
-		}
-		return cmp.Compare(lj, li)
-	})
-	f := false
-	var keys []string
-	for _, src := range manual {
-		irs := core.ParseURLsToNodeIRs([]string{src.URL}, core.BatchParseOptions{AddFlagEmoji: &f})
-		for _, ir := range irs {
-			if k := shadowrocketIdentity(ir); k != "" {
-				keys = append(keys, k)
-			}
-		}
-	}
-	return keys
-}
-
-func shadowrocketRankAndRegion(ir *core.NodeIR, ranks map[string]int, preferredLen int) (int, string) {
-	key := shadowrocketIdentity(ir)
-	if key != "" {
-		if rIdx, ok := ranks[key]; ok {
-			return rIdx - preferredLen - 1, ""
-		}
-	}
-	if ir != nil && srInfoExpiryRe.MatchString(ir.Name) {
-		p := strings.ToLower(ir.Protocol)
-		if p == "http" || p == "trojan" {
-			return 1000, ""
-		}
-	}
-	region := ""
-	if ir != nil {
-		region = core.ExtractNodeRegion(ir.Name)
-	}
-	if idx, ok := srRegionRank[region]; ok {
-		return idx, region
-	}
-	return 100, region
-}
-
-// SortShadowrocketNodeList sorts raw node URL lines for Shadowrocket base64 subscription output.
-func SortShadowrocketNodeList(nodeList string, preferredKeys []string, compactNames bool) string {
-	rawLines := strings.Split(strings.ReplaceAll(nodeList, "\r\n", "\n"), "\n")
-	nonEmpty := make([]string, 0, len(rawLines))
-	for _, l := range rawLines {
-		if strings.TrimSpace(l) != "" {
-			nonEmpty = append(nonEmpty, l)
-		}
-	}
-	if len(nonEmpty) == 0 {
-		return ""
-	}
-	ranks := make(map[string]int, len(preferredKeys))
-	for i, k := range preferredKeys {
-		ranks[k] = i
-	}
-	type entry struct {
-		line   string
-		ir     *core.NodeIR
-		rank   int
-		region string
-	}
-	entries := make([]entry, len(nonEmpty))
-	for i, l := range nonEmpty {
-		ir := core.ParseURLToNodeIR(l, core.ParseNodeIROptions{ExtractMetadata: true})
-		if ir == nil || (!core.IsVirtualInfoNode(ir) && core.IsLocalProxyEndpoint(ir)) {
-			ir = &core.NodeIR{Name: "", Protocol: "unknown"}
-		}
-		r, reg := shadowrocketRankAndRegion(ir, ranks, len(preferredKeys))
-		entries[i] = entry{line: l, ir: ir, rank: r, region: reg}
-	}
-
-	zhCollator := collate.New(language.MustParse("zh-CN"))
-	slices.SortStableFunc(entries, func(a, b entry) int {
-		if c := cmp.Compare(a.rank, b.rank); c != 0 {
-			return c
-		}
-		if a.rank == 100 {
-			return zhCollator.CompareString(a.region, b.region)
-		}
-		return 0
-	})
-
-	var names []string
-	if compactNames {
-		var named []*core.NodeIR
-		for _, e := range entries {
-			if e.ir.Name != "" {
-				named = append(named, e.ir)
-			}
-		}
-		names = ShadowrocketProxyNames(named, nil, true)
-	}
-	namedIdx := 0
-	lines := make([]string, len(entries))
-	for i, e := range entries {
-		if !compactNames || e.ir.Name == "" {
-			lines[i] = e.line
-			continue
-		}
-		name := names[namedIdx]
-		namedIdx++
-		if name == e.ir.Name {
-			lines[i] = e.line
-		} else {
-			lines[i] = core.SetNodeName(e.line, name)
-		}
-	}
-	return strings.Join(lines, "\n") + "\n"
+	return proxies, nextGroups
 }

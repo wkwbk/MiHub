@@ -3,7 +3,7 @@
   "generator": "scripts/export-golden-fixtures.ts",
   "coreVersion": "2.9.3",
   "category": "uri-parse-serialize",
-  "caseCount": 49,
+  "caseCount": 47,
   "cases": [
     {
       "id": "vless-reality-vision",
@@ -1851,104 +1851,6 @@
         },
         "serializedUrl": "naive+http://naiveuser:naivepass@naive-h.example.com:8080#Naive-HTTP",
         "clashProxy": null
-      }
-    },
-    {
-      "id": "mierus-standard",
-      "description": "Mieru (mierus://) with TCP + multiplexing",
-      "protocol": "mierus",
-      "input": "mierus://muser:mpass@mieru.example.com:9443?transport=TCP&multiplexing=MULTIPLEXING_HIGH&mtu=1400#Mieru-TCP",
-      "expected": {
-        "parsedIR": {
-          "name": "Mieru-TCP",
-          "protocol": "mierus",
-          "server": "mieru.example.com",
-          "port": 9443,
-          "auth": {
-            "password": "mpass",
-            "username": "muser"
-          },
-          "transport": {
-            "type": "tcp"
-          },
-          "tls": {
-            "enabled": false,
-            "security": "none"
-          },
-          "protocolParams": {
-            "transport": "TCP",
-            "multiplexing": "MULTIPLEXING_HIGH",
-            "mtu": 1400
-          },
-          "metadata": {
-            "region": "其他",
-            "flag": "🌍",
-            "cleanName": "Mieru-TCP",
-            "tags": [],
-            "originalName": "Mieru-TCP",
-            "multiplier": 1
-          },
-          "sourceUrl": "mierus://muser:mpass@mieru.example.com:9443?transport=TCP&multiplexing=MULTIPLEXING_HIGH&mtu=1400#Mieru-TCP"
-        },
-        "serializedUrl": "mierus://mieru.example.com:9443?username=muser&password=mpass&transport=TCP&multiplexing=MULTIPLEXING_HIGH&mtu=1400#Mieru-TCP",
-        "clashProxy": {
-          "name": "Mieru-TCP",
-          "type": "mieru",
-          "server": "mieru.example.com",
-          "port": 9443,
-          "password": "mpass",
-          "username": "muser",
-          "transport": "TCP",
-          "multiplexing": "MULTIPLEXING_HIGH",
-          "mtu": 1400
-        }
-      }
-    },
-    {
-      "id": "mieru-alias",
-      "description": "Mieru mieru:// alias with UDP",
-      "protocol": "mierus",
-      "input": "mieru://muser:mpass@mieru-udp.example.com:9444?transport=UDP&handshakeMode=HANDSHAKE_NO_WAIT#Mieru-UDP",
-      "expected": {
-        "parsedIR": {
-          "name": "Mieru-UDP",
-          "protocol": "mierus",
-          "server": "mieru-udp.example.com",
-          "port": 9444,
-          "auth": {
-            "password": "mpass",
-            "username": "muser"
-          },
-          "transport": {
-            "type": "tcp"
-          },
-          "tls": {
-            "enabled": false,
-            "security": "none"
-          },
-          "protocolParams": {
-            "transport": "UDP"
-          },
-          "metadata": {
-            "region": "其他",
-            "flag": "🌍",
-            "cleanName": "Mieru-UDP",
-            "tags": [],
-            "originalName": "Mieru-UDP",
-            "multiplier": 1
-          },
-          "sourceUrl": "mieru://muser:mpass@mieru-udp.example.com:9444?transport=UDP&handshakeMode=HANDSHAKE_NO_WAIT#Mieru-UDP"
-        },
-        "serializedUrl": "mierus://mieru-udp.example.com:9444?username=muser&password=mpass&transport=UDP#Mieru-UDP",
-        "clashProxy": {
-          "name": "Mieru-UDP",
-          "type": "mieru",
-          "server": "mieru-udp.example.com",
-          "port": 9444,
-          "password": "mpass",
-          "username": "muser",
-          "transport": "UDP"
-        }
       }
     },
     {

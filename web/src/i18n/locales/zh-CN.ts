@@ -2328,7 +2328,6 @@ export default {
   },
   copyLink: {
     autoDetect: '默认 (自动探测)',
-    shadowrocketNodes: 'Shadowrocket 节点列表 (自建置顶)',
     plainNodes: '纯节点链接（URL 列表）',
     plainNodesHint: '每行一个原始节点链接（纯文本，非 Base64 编码）',
     tokenMissing: '请在设置中配置合法的“订阅 URL 路径”',
@@ -2376,10 +2375,6 @@ export default {
     title: '二维码',
     saveImage: '保存二维码图片',
     generateFailed: '二维码生成失败，请重试',
-    importMode: '导入模式',
-    universal: '通用订阅链接',
-    universalHint: '输出原始订阅链接，由目标客户端自动适配格式。',
-    shadowrocketNodesHint: '扫码添加按「自建置顶 + 地区排序」整理的纯节点列表订阅。',
     privateLinkHint: '此二维码包含私有订阅凭据，请勿分享给未授权人员。',
     nodeScanHint: '使用代理客户端扫描二维码即可导入该节点，请勿随意分享。',
   },

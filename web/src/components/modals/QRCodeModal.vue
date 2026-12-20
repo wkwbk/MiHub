@@ -1,12 +1,10 @@
 <script lang="ts" setup>
 import { useI18n } from '@/i18n/index.js';
-import { computed, nextTick, ref, watch } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import { Download } from '@lucide/vue';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { shadowrocketQrPayload } from '@/core/domain/shadowrocket-links.js';
 import { downloadDataUrlFile } from '@/utils/import-file.js';
 import { renderQrCodeToCanvas, sanitizeQrFilename } from '@/utils/qrcode.js';
 
@@ -35,27 +33,13 @@ const emit = defineEmits<{
 }>();
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
-const importMode = ref('universal');
 let renderSeq = 0;
-
-const importModeOptions = computed(() => [
-  { value: 'universal', label: t('qr.universal') },
-  { value: 'shadowrocket-nodes', label: t('copyLink.shadowrocketNodes') },
-]);
-
-const payload = computed(() =>
-  props.subscription ? shadowrocketQrPayload(props.url, importMode.value, props.title) : props.url,
-);
-
-const importHint = computed(() =>
-  importMode.value === 'shadowrocket-nodes' ? t('qr.shadowrocketNodesHint') : t('qr.universalHint'),
-);
 
 const generateQRCode = async () => {
   if (!props.url || !canvasRef.value) return;
   const seq = ++renderSeq;
   try {
-    const rendered = await renderQrCodeToCanvas(canvasRef.value, payload.value);
+    const rendered = await renderQrCodeToCanvas(canvasRef.value, props.url);
     if (!rendered || seq !== renderSeq) return;
   } catch (err) {
     if (seq !== renderSeq) return;
@@ -66,7 +50,7 @@ const generateQRCode = async () => {
 };
 
 watch(
-  () => [props.show, props.url, importMode.value],
+  () => [props.show, props.url],
   async ([newShow, newUrl]) => {
     if (newShow && newUrl) {
       await nextTick();
@@ -76,20 +60,10 @@ watch(
   { immediate: true },
 );
 
-watch(
-  () => [props.show, props.url],
-  () => {
-    importMode.value = 'universal';
-  },
-);
-
 const downloadQRCode = () => {
   if (!canvasRef.value) return;
   const baseName = sanitizeQrFilename(props.title || 'qrcode');
-  downloadDataUrlFile(
-    canvasRef.value.toDataURL('image/png'),
-    `${baseName}${props.subscription ? `-${importMode.value}` : ''}.png`,
-  );
+  downloadDataUrlFile(canvasRef.value.toDataURL('image/png'), `${baseName}.png`);
 };
 </script>
 
@@ -103,23 +77,6 @@ const downloadQRCode = () => {
       </DialogHeader>
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="flex flex-col items-center gap-5 py-4">
-          <div v-if="subscription" class="w-full space-y-1.5">
-            <label class="block text-xs font-medium text-fg-muted" for="qr-import-mode">
-              {{ t('qr.importMode') }}
-            </label>
-            <Select v-model="importMode">
-              <SelectTrigger id="qr-import-mode" :aria-label="t('qr.importMode')" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="opt in importModeOptions" :key="opt.value" :value="opt.value">
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-            <p class="text-xs text-fg-subtle leading-relaxed">{{ importHint }}</p>
-          </div>
-
           <div class="bg-white p-3 rounded-md border border-line shadow-none">
             <canvas ref="canvasRef" class="w-64 h-64 rounded-sm"></canvas>
           </div>

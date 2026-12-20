@@ -16,12 +16,12 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 	inst := startBatch2App(t)
 	base := inst.BaseURL()
 
-	// Create manual nodes using protocols missing from legacy repo regex (mierus, hy, v2rayn)
+	// Create manual nodes using protocols missing from legacy repo regex (anytls, hy, v2rayn)
 	for _, tc := range []struct {
 		name string
 		url  string
 	}{
-		{"MieruNode", "mierus://user:pass@1.1.1.1:8443?transport=TCP#MieruNode"},
+		{"AnyTLSNode", "anytls://secret@1.1.1.1:443?sni=a.example#AnyTLSNode"},
 		{"HyNode", "hy://1.1.1.1:443?auth=pw#HyNode"},
 		{"V2NNode", "v2rayn://eyJhZGQiOiIxLjEuMS4xIiwicG9ydCI6NDQzfQ=="},
 	} {
@@ -69,8 +69,8 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 	}
 	canonBody, _ := io.ReadAll(respCanon.Body)
 	respCanon.Body.Close()
-	if respCanon.StatusCode != http.StatusOK || !strings.Contains(string(canonBody), "MieruNode") {
-		t.Fatalf("expected 200 & MieruNode on /{subPath}/{myToken}, got %d %s", respCanon.StatusCode, canonBody)
+	if respCanon.StatusCode != http.StatusOK || !strings.Contains(string(canonBody), "AnyTLSNode") {
+		t.Fatalf("expected 200 & AnyTLSNode on /{subPath}/{myToken}, got %d %s", respCanon.StatusCode, canonBody)
 	}
 
 	// 2. Old /sub/{linkId} must NOT leak when profileToken != "sub", and UUID must NEVER resolve /{subPath}/{profID}

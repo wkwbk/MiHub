@@ -28,7 +28,6 @@ var NodeIRProtocols = []string{
 	"naive+https",
 	"naive+quic",
 	"naive+http",
-	"mierus",
 	"masque",
 	"openvpn",
 }

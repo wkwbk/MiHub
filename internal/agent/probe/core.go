@@ -299,7 +299,7 @@ func ParseProbeTarget(t protocol.ProbeTarget) (*ParsedProxy, error) {
 }
 
 // ParseProxyURI parses supported proxy URIs including vless, vmess, trojan, ss, ssr, socks5,
-// http/https proxy, hysteria/hysteria2/hy2, tuic, anytls, wireguard, snell, mieru, naive, ssh, and juicity.
+// http/https proxy, hysteria/hysteria2/hy2, tuic, anytls, wireguard, snell, naive, ssh, and juicity.
 func ParseProxyURI(raw string) (*ParsedProxy, error) {
 	trimmed := strings.TrimSpace(raw)
 	sepIdx := strings.Index(trimmed, "://")
@@ -311,7 +311,7 @@ func ParseProxyURI(raw string) (*ParsedProxy, error) {
 	switch scheme {
 	case "vless", "vmess", "trojan", "ss", "ssr", "socks", "socks5", "socks5-tls",
 		"http", "https", "hysteria", "hy", "hysteria2", "hy2", "tuic", "anytls",
-		"wireguard", "wg", "snell", "mieru", "mierus", "naive", "ssh", "juicity":
+		"wireguard", "wg", "snell", "naive", "ssh", "juicity":
 	default:
 		return nil, fmt.Errorf("unsupported proxy scheme %q", scheme)
 	}

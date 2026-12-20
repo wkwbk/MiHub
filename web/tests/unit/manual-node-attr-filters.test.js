@@ -315,8 +315,7 @@ describe('manual node dynamic attribute filtering', () => {
     });
   });
 
-  it('identifies mierus:// as mieru and ssd:// as ssd protocol', () => {
-    expect(getManualNodeProtocol('mierus://user:pass@host.example.com?port=19488#m')).toBe('mieru');
+  it('identifies ssd:// as ssd protocol', () => {
     expect(getManualNodeProtocol('ssd://eyJzZXJ2ZXJzIjpbXX0=#ssd-node')).toBe('ssd');
     const opts = collectNodeAttributeOptions(
       [{ id: 's1', name: 'SSD-Node', url: 'ssd://eyJzZXJ2ZXJzIjpbXX0=#ssd-node', enabled: true }],
@@ -420,10 +419,6 @@ describe('manual node dynamic attribute filtering', () => {
     ).toEqual({
       host: 'aead-vmess.example.org',
       port: '9443',
-    });
-    expect(extractHostAndPort('mierus://user:pass@host.example.com?port=19488&protocol=TCP#Mieru')).toEqual({
-      host: 'host.example.com',
-      port: '19488',
     });
 
     expect(getCountrySearchAliases('hk')).toContain('香港');

@@ -458,8 +458,6 @@ const protocolStyle = computed(() => {
       return { text: 'TAILSCALE', dot: 'bg-zinc-500' };
     case 'juicity':
       return { text: 'Juicity', dot: 'bg-indigo-500' };
-    case 'mieru':
-      return { text: 'Mieru', dot: 'bg-teal-500' };
     case 'ssh':
       return { text: 'SSH', dot: 'bg-zinc-500' };
     case 'socks5':

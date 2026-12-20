@@ -342,8 +342,6 @@ var clashProxyTopKeyOrder = []string{
 	"padding", "extra-headers", "quic", "scheme",
 	// wireguard
 	"ip", "ipv6", "allowed-ips", "reserved", "mtu", "dns", "persistent-keepalive", "remote-dns-resolve",
-	// mieru
-	"transport", "multiplexing", "handshake-mode", "profile",
 }
 
 // ClashProxyToOrderedMap converts a Clash proxy map[string]any into an OrderedMap

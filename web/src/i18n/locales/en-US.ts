@@ -2395,7 +2395,6 @@ export default {
   },
   copyLink: {
     autoDetect: 'Default (auto-detect)',
-    shadowrocketNodes: 'Shadowrocket Node Feed (standalone first)',
     plainNodes: 'Plain Node Links (URL list)',
     plainNodesHint: 'One raw node URL per line (plain text, not Base64 encoded)',
     tokenMissing: 'Please configure a valid "Subscription URL path" in settings',
@@ -2444,11 +2443,6 @@ export default {
     title: 'QR Code',
     saveImage: 'Save QR code image',
     generateFailed: 'Failed to generate QR code; please retry',
-    importMode: 'Import mode',
-    universal: 'Universal subscription link',
-    universalHint: 'Encodes the universal link so the target client detects the format automatically.',
-    shadowrocketNodesHint:
-      'Scan to subscribe to the node list ordered with standalone nodes first and grouped by region.',
     privateLinkHint: 'This QR code contains private subscription credentials; do not share it publicly.',
     nodeScanHint: 'Scan with a proxy client to import this node. Contains credentials; do not share publicly.',
   },

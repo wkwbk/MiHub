@@ -157,7 +157,6 @@ func (rt *Router) buildGeneratorOptions(
 	}
 
 	isMeta := subscription.IsMetaCore(ua, searchParams) || (multiSocks != nil && multiSocks.Enabled)
-	compactNames := strings.TrimSpace(searchParams["compact"]) != "0"
 	preferMrs := isMeta
 	if rawMrs, exists := settingsMain["preferMrsRules"]; exists {
 		preferMrs = toBoolFlag(rawMrs)
@@ -168,11 +167,6 @@ func (rt *Router) buildGeneratorOptions(
 		}
 	}
 	injectSmart := plan.Mode != "template"
-
-	var preferredProxyKeys []string
-	if strings.EqualFold(searchParams["node-order"], "manual-region") {
-		preferredProxyKeys = subscription.ManualProxyKeys(pipeline.ManualSources)
-	}
 
 	return subscription.BuiltinGeneratorOptions{
 		InjectSmartGroups:  &injectSmart,
@@ -190,8 +184,6 @@ func (rt *Router) buildGeneratorOptions(
 		FileName:           subName,
 		IsChinaClient:      isChinaClient,
 		RegionOverrides:    resolveRegionOverrides(profile, settingsMain),
-		PreferredProxyKeys: preferredProxyKeys,
-		CompactNames:       &compactNames,
 		MultiSocks:         multiSocks,
 		PreferMrsRules:     &preferMrs,
 		AddFlagEmoji:       &addEmoji,
@@ -302,10 +294,6 @@ func (rt *Router) renderPreparedSubscriptionOutput(
 	bOpts := rt.buildGeneratorOptions(r.Context(), profile, settingsMain, targetFormat, ua, searchParams, subName, plan, multiSocks, pipeline, tplSrc, tplText, isChinaClient, intervalSec)
 
 	combinedList := strings.Join(pipeline.Nodes, "\n")
-	if (targetFormat == "base64" || targetFormat == "nodes") && strings.EqualFold(searchParams["node-order"], "manual-region") {
-		compact := bOpts.CompactNames == nil || *bOpts.CompactNames
-		combinedList = subscription.SortShadowrocketNodeList(combinedList, bOpts.PreferredProxyKeys, compact)
-	}
 
 	rendered := subscription.RenderOutput(subscription.RenderOutputOptions{
 		TargetFormat:     targetFormat,
