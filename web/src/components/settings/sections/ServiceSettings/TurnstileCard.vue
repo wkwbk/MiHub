@@ -126,7 +126,12 @@ function updateField<K extends keyof TurnstileConfig>(key: K, value: TurnstileCo
             <div class="flex items-center justify-between gap-4">
               <div class="flex items-center gap-1.5 min-w-0">
                 <p class="text-sm font-medium text-fg">{{ t('settings.turnstileLoginTitle') }}</p>
-                <SettingHelpTip :content="t('settings.turnstileLoginDesc')" />
+                <SettingHelpTip tone="warning">
+                  <div class="space-y-1.5">
+                    <p>{{ t('settings.turnstileLoginDesc') }}</p>
+                    <p>{{ t('settings.turnstileLoginWarning') }}</p>
+                  </div>
+                </SettingHelpTip>
               </div>
               <Switch
                 :aria-label="t('settings.turnstileLoginTitle')"
@@ -135,9 +140,6 @@ function updateField<K extends keyof TurnstileConfig>(key: K, value: TurnstileCo
                 @update:model-value="updateField('enableForLogin', Boolean($event))"
               />
             </div>
-            <p v-if="turnstileConfig.enableForLogin" class="callout-warning">
-              {{ t('settings.turnstileLoginWarning') }}
-            </p>
             <p v-if="turnstileConfig.loginDisabledByEnv" class="callout-warning">
               {{ t('settings.turnstileLoginDisabledByEnvHint') }}
             </p>
