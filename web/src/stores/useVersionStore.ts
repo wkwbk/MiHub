@@ -30,12 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.10)
-  const localChangelog = `✨ **MiHub v1.6.10：支持 Clash YAML / Sing-Box JSON 无损导入、原始配置节点与本地订阅**
-- **Clash YAML 与 Sing-Box JSON 无损解析透传**：支持 \`AmneziaWG\`（\`peers[]\` + \`amnezia-wg-option\`）、\`MASQUE\`、\`OpenVPN\`（多行 PEM 证书与 \`dialer-proxy\`）、Sing-Box 1.11+ \`endpoints\`、单对象及 Base64 包装配置与未来未知协议类型；输出端保留有效依赖并自动剥离悬空或自引用 \`dialer-proxy\` / \`detour\`，\`base64\` / \`nodes\` 目标不泄露伪造链接。
-- **独立节点原始配置与真实预览**：新增独立节点粘贴或导入 YAML/JSON 时调用 \`/api/parse-subscription\` 实时预览并支持按协议勾选；支持原始配置节点卡片展示、YAML/JSON 编辑器、详情弹窗、兼容徽章、去重与 Clash/JSON 导出；修复订阅预览弹窗中无 URI 节点的键冲突问题。
-- **本地配置订阅**：新增 \`sourceType: "local"\` 本地文件/内联配置订阅，支持从文件导入与实时协议统计预览，可与远程订阅在订阅组中混编，并自动跳过远端定时刷新；独立节点导入弹窗新增「存为本地订阅」快捷入口。
-- **交互细节修复**：修复弹窗打开期间无法悬浮展开和交互 Toast 提示的问题。`;
+  // 当前版本本地更新日志 (v1.6.11)
+  const localChangelog = `✨ **MiHub v1.6.11：新增 Mihomo 探测内核，升级为测速三核架构**
+- **新增 Mihomo 探测内核**：新增 \`Mihomo\` 作为第 3 个真连接探测内核（与 \`sing-box\`、\`Xray\` 组成测速三核，Worker 建站入站保持 \`Xray\` + \`sing-box\` 双核），支持 \`MetaCubeX/mihomo\` 版本发现、一键安装、切换与卸载，并支持 \`MIHUB_PROBE_MIHOMO_BIN\` / \`--mihomo-bin\` 显式指定二进制路径。
+- **原始配置节点真连接测速与智能分流**：独立节点面板与订阅预览弹窗支持直接对 Clash YAML 原始节点（\`AmneziaWG\`、\`MASQUE\`、\`OpenVPN\`、\`SSR\`、\`Snell\`、\`Mieru\` 等）与 Sing-Box 1.11+ \`endpoints\` 发起真连接延迟、落地地区识别与下载测速；\`auto\` 模式下三核按协议特性自动分流，Mihomo 配置使用纯 JSON 生成并保持 Worker 零额外依赖。
+- **新增「探测内核偏好」设置**：全局设置页支持在 \`自动分流\`、\`sing-box\`、\`Xray\`、\`Mihomo\` 之间切换偏好引擎；探测内核管理弹窗升级为三核标签页。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
