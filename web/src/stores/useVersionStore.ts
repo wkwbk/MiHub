@@ -30,12 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.13)
-  const localChangelog = `✨ **MiHub v1.6.13：订阅分发并发提速、RFC 5861 SWR 缓存与热路径零写锁优化**
-- **进程内 L1 缓存与冷热分层**：新增有界 LRU+TTL 运行态缓存（\`internal/cache\`），将配置快照、已解析上游节点、渲染产物、冷却守卫、分享宽限与国产云 IP 判定全面迁入 L1 内存，SQLite \`cache\` 表仅保留跨重启保护性缓存，消除热路径全表扫描与大 JSON 重复反序列化。
-- **完整 RFC 5861 SWR 与智能重试预算**：上游订阅超过 \`5m\` 新鲜期且在 \`StaleTTL\`（默认 \`1h\`，开启节点缓存为 \`24h\`）内时，立即返回缓存（\`X-Cache-Status: STALE\`）并经 \`Singleflight\` 后台静默刷新；仅对瞬时网络抖动与 \`429/502/503/504\` 重试并受单条总超时预算约束，\`?refresh=1\` 仍强制同步刷新。
-- **热路径零非必要 SQLite 写锁**：订阅组 \`downloadCount\` 与不限次/不限 IP 分享使用计数升级为线性一致的 Write-Behind 异步批写，读接口自动叠加内存增量，有限次/阅后即焚/限 IP 分享保持 \`BEGIN IMMEDIATE\` 强一致原子校验；订阅运行态字段更新改用 SQLite JSON1 局部更新。
-- **渲染 Singleflight 与标准 HTTP 传输**：渲染缓存默认生效（与冷却限流解耦）并通过 \`Singleflight\` 合并并发渲染，成员流量/配额变化实时生效；支持前置 \`ETag\` / \`304 Not Modified\` 与按需 \`gzip\`（\`Vary: Accept-Encoding\`），代理客户端同时更新多个订阅组显著提速。`;
+  // 当前版本本地更新日志 (v1.6.14)
+  const localChangelog = `✨ **MiHub v1.6.14：修复 Clash YAML 多行 PEM 证书序列化、算子实时 Diff 预览与设置体验优化**
+- **Clash YAML 多行与控制字符转义修复**：修复 \`MarshalYAML\` 输出包含换行符或控制字符（如 OpenVPN 节点的 \`ca\` / \`cert\` / \`key\` 多行 PEM 证书）时错误使用无缩进单引号标量的问题，改为标准 YAML 1.2 双引号转义输出，彻底解决 FlClash / Mihomo 更新订阅时报错 \`invalid indentation in multiline quoted scalar\`。
+- **算子链增强与实时 Diff 预览**：新增 \`set-property\`（节点属性覆写）与 \`resolve-domain\`（DoH 批量域名解析）算子，支持 \`POST /api/operators/preview\` 实时变更预览与预设模板，重设计算子链与筛选器编辑器并清理旧版脚本及冗余兼容代码。
+- **设置面板与界面细节打磨**：探测核心管理弹窗重构为设置页内联卡片，将 Turnstile 登录警告收拢至帮助提示，并统一全站复选框圆角样式为 \`rounded-sm\`。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
