@@ -550,3 +550,23 @@ func (s *MasterServer) getProbeXrayBin() string {
 	s.mu.RUnlock()
 	return bin
 }
+
+// SetProbeMihomoBin configures the explicit mihomo probe binary path.
+func (s *MasterServer) SetProbeMihomoBin(binPath string) {
+	trimmed := strings.TrimSpace(binPath)
+	s.mu.Lock()
+	s.probeMihomoBin = trimmed
+	mgr := s.coreMgr
+	s.mu.Unlock()
+	if mgr != nil {
+		mgr.SetExplicitBin(probe.EngineMihomo, trimmed)
+	}
+	s.invalidateProbeCoresCache()
+}
+
+func (s *MasterServer) getProbeMihomoBin() string {
+	s.mu.RLock()
+	bin := s.probeMihomoBin
+	s.mu.RUnlock()
+	return bin
+}

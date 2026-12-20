@@ -365,7 +365,7 @@ export default {
     pingAgentInstallCore: 'Install Core',
     pingAgentManageCore: 'Manage Cores',
     pingAgentCoresReady: 'Ready: {cores}',
-    pingAgentCoreMissing: 'No sing-box / Xray probe core detected. Install a core before using real probe.',
+    pingAgentCoreMissing: 'No sing-box / Xray / Mihomo probe core detected. Install a core before using real probe.',
     pingAgentTestUrlLabel: 'Connectivity Test URL',
     pingAgentDownloadUrlLabel: 'Speedtest File URL',
     pingAgentDownloadUrlPlaceholder: 'https://speed.cloudflare.com/__down?bytes=25000000',
@@ -1598,6 +1598,8 @@ export default {
     nodeProbeSettingsDesc:
       'Configure the default probe tier, real-connection test URL, and speed test parameters shared by manual nodes and previews.',
     nodeProbeDefaultPreset: 'Default probe tier',
+    nodeProbeEngineLabel: 'Probe engine',
+    nodeProbeEngineAuto: 'Auto route (recommended)',
     regionOverridesTitle: 'Node region override rules',
     regionOverridesDesc:
       'When automatic region detection is wrong, use node-name regex rules to force a target region. Saved rules affect built-in Clash/Surge/Loon/QuanX/sing-box policy groups.',
@@ -3470,8 +3472,8 @@ export default {
         saveAndSync: 'Save & Sync Servers',
       },
       coreManager: {
-        title: 'Probe Core Manager (sing-box / xray)',
-        subtitle: 'Download, switch versions, and configure GitHub Token or proxy for Master probe cores.',
+        title: 'Probe Core Manager (sing-box / xray / mihomo)',
+        subtitle: 'Download, switch versions (including Mihomo for AmneziaWG / MASQUE / OpenVPN), and configure GitHub Token or proxy for Master probe cores.',
         refresh: 'Refresh',
         notDetected: 'Not detected',
         sourceLabel: 'Source: {source}',

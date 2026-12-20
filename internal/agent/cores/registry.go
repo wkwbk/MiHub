@@ -168,6 +168,8 @@ func NormalizeCoreID(raw string) string {
 		return CoreSingbox
 	case "xray-core", "xray_core":
 		return CoreXray
+	case "clash-meta", "clash.meta", "clash_meta", "mihomo-core":
+		return "mihomo"
 	default:
 		return s
 	}

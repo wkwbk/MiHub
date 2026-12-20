@@ -210,6 +210,7 @@ func DefaultSettings() map[string]any {
 		},
 		"nodeProbeConfig": map[string]any{
 			"preset":           "standard",
+			"engine":           "auto",
 			"testUrl":          "https://www.gstatic.com/generate_204",
 			"downloadUrl":      "https://speed.cloudflare.com/__down?bytes=25000000",
 			"speedConcurrency": 2,
@@ -629,6 +630,18 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				nextNPC["preset"] = preset
+			}
+			if eRaw, ok := rawNPC["engine"]; ok && eRaw != nil {
+				engine := strings.ToLower(strings.TrimSpace(fmt.Sprint(eRaw)))
+				switch engine {
+				case "", "auto":
+					nextNPC["engine"] = "auto"
+				case "sing-box", "xray", "mihomo":
+					nextNPC["engine"] = engine
+				default:
+					writeFailMessage(w, http.StatusBadRequest, "探测内核仅支持 auto、sing-box、xray 或 mihomo")
+					return
+				}
 			}
 			for _, urlField := range []string{"testUrl", "downloadUrl"} {
 				if uRaw, ok := rawNPC[urlField]; ok && uRaw != nil {

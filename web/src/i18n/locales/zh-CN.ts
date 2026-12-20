@@ -363,7 +363,7 @@ export default {
     pingAgentInstallCore: '安装内核',
     pingAgentManageCore: '管理内核',
     pingAgentCoresReady: '已就绪：{cores}',
-    pingAgentCoreMissing: '未检测到 sing-box / Xray 探测内核，请先安装内核后再使用真连接测速',
+    pingAgentCoreMissing: '未检测到 sing-box / Xray / Mihomo 探测内核，请先安装内核后再使用真连接测速',
     pingAgentTestUrlLabel: '真连接测试地址',
     pingAgentDownloadUrlLabel: '测速文件地址',
     pingAgentDownloadUrlPlaceholder: 'https://speed.cloudflare.com/__down?bytes=25000000',
@@ -1574,6 +1574,8 @@ export default {
     nodeProbeSettingsTitle: '节点检测与测速配置',
     nodeProbeSettingsDesc: '配置节点探测的默认方案、真连接测试地址与测速参数，独立节点与节点预览共用此配置。',
     nodeProbeDefaultPreset: '默认检测方案',
+    nodeProbeEngineLabel: '探测内核偏好',
+    nodeProbeEngineAuto: '自动分流（推荐）',
     regionOverridesTitle: '节点地区覆盖规则',
     regionOverridesDesc:
       '当自动地区识别不准时，可用节点名称正则强制指定地区；保存后会影响内置 Clash/Surge/Loon/QuanX/sing-box 策略组。',
@@ -3387,8 +3389,8 @@ export default {
         saveAndSync: '保存并同步服务器',
       },
       coreManager: {
-        title: '探测内核管理（sing-box / xray）',
-        subtitle: '为 Master 节点探测下载或切换内核版本，并可配置 GitHub Token 与下载代理。',
+        title: '探测内核管理（sing-box / xray / mihomo）',
+        subtitle: '为 Master 节点探测下载或切换三核版本（支持 AmneziaWG / MASQUE / OpenVPN 等），并可配置 GitHub Token 与下载代理。',
         refresh: '刷新',
         notDetected: '未检测到',
         sourceLabel: '来源: {source}',

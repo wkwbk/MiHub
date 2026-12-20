@@ -54,6 +54,13 @@ func writeStreamToFile(dstPath string, src io.Reader, perm os.FileMode, maxFileB
 
 // ExtractFileFromZip extracts the entry whose base filename matches wantBaseName (case-insensitively) to dstPath.
 func ExtractFileFromZip(zipPath, wantBaseName, dstPath string, perm os.FileMode, maxFileBytes int64) error {
+	return ExtractMatchingFileFromZip(zipPath, dstPath, perm, maxFileBytes, func(baseName string) bool {
+		return strings.EqualFold(baseName, wantBaseName)
+	})
+}
+
+// ExtractMatchingFileFromZip extracts the first regular zip entry whose base filename satisfies match to dstPath.
+func ExtractMatchingFileFromZip(zipPath, dstPath string, perm os.FileMode, maxFileBytes int64, match func(baseName string) bool) error {
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
 		return err
@@ -61,7 +68,7 @@ func ExtractFileFromZip(zipPath, wantBaseName, dstPath string, perm os.FileMode,
 	defer func() { _ = zr.Close() }()
 
 	for _, f := range zr.File {
-		if !f.Mode().IsRegular() || !strings.EqualFold(archiveBaseName(f.Name), wantBaseName) {
+		if !f.Mode().IsRegular() || !match(archiveBaseName(f.Name)) {
 			continue
 		}
 		rc, err := f.Open()
@@ -72,7 +79,24 @@ func ExtractFileFromZip(zipPath, wantBaseName, dstPath string, perm os.FileMode,
 		_ = rc.Close()
 		return writeErr
 	}
-	return fmt.Errorf("%s not found in zip archive", wantBaseName)
+	return fmt.Errorf("matching entry not found in zip archive")
+}
+
+// ExtractSingleGzipFile decompresses a single-file .gz archive directly to dstPath.
+func ExtractSingleGzipFile(gzPath, dstPath string, perm os.FileMode, maxFileBytes int64) error {
+	f, err := os.Open(gzPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+
+	gzr, err := gzip.NewReader(f)
+	if err != nil {
+		return fmt.Errorf("open gzip failed: %w", err)
+	}
+	defer func() { _ = gzr.Close() }()
+
+	return writeStreamToFile(dstPath, gzr, perm, maxFileBytes)
 }
 
 // ExtractFilesFromZipToDir extracts requested base filenames (case-insensitively) into destDir and returns their paths keyed by canonical wantBaseNames entries.

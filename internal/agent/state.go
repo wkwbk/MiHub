@@ -91,6 +91,7 @@ type MasterServer struct {
 	workerToken             string
 	probeCoreBin            string
 	probeXrayBin            string
+	probeMihomoBin          string
 	dataDir                 string
 	coreMgr                 *probe.CoreManager
 	githubConfigProvider    func() (token, proxy string)

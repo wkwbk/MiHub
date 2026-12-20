@@ -73,6 +73,9 @@ func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	if primaryCore.Engine == "" {
 		primaryCore = cores[probe.EngineXray]
 	}
+	if primaryCore.Engine == "" {
+		primaryCore = cores[probe.EngineMihomo]
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":              true,
@@ -731,20 +734,24 @@ func (s *MasterServer) handleWorkerSubroutes(w http.ResponseWriter, r *http.Requ
 	}
 }
 
-func (s *MasterServer) probeRuntimeBins() (coreBin, xrayBin, dataDir string) {
+func (s *MasterServer) probeRuntimeBins() (coreBin, xrayBin, mihomoBin, dataDir string) {
 	s.mu.RLock()
 	coreBin = s.probeCoreBin
 	dataDir = s.dataDir
 	s.mu.RUnlock()
 	xrayBin = s.getProbeXrayBin()
-	return coreBin, xrayBin, dataDir
+	mihomoBin = s.getProbeMihomoBin()
+	return coreBin, xrayBin, mihomoBin, dataDir
 }
 
 func primaryProbeCoreEngine(cores map[string]probe.CoreInfo) string {
 	if c, ok := cores[probe.EngineSingBox]; ok && c.Engine != "" {
 		return c.Engine
 	}
-	if c, ok := cores[probe.EngineXray]; ok {
+	if c, ok := cores[probe.EngineXray]; ok && c.Engine != "" {
+		return c.Engine
+	}
+	if c, ok := cores[probe.EngineMihomo]; ok && c.Engine != "" {
 		return c.Engine
 	}
 	return ""
@@ -760,11 +767,12 @@ func (s *MasterServer) detectProbeCoresCached() map[string]probe.CoreInfo {
 	}
 	s.probeCoresMu.Unlock()
 
-	coreBin, xrayBin, dataDir := s.probeRuntimeBins()
+	coreBin, xrayBin, mihomoBin, dataDir := s.probeRuntimeBins()
 	detected := probe.DetectAllCores(probe.DetectOptions{
-		ExplicitBin:     coreBin,
-		ExplicitXrayBin: xrayBin,
-		DataDir:         dataDir,
+		ExplicitBin:       coreBin,
+		ExplicitXrayBin:   xrayBin,
+		ExplicitMihomoBin: mihomoBin,
+		DataDir:           dataDir,
 	})
 
 	s.probeCoresMu.Lock()

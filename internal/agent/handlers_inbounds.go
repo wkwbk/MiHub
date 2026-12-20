@@ -739,10 +739,11 @@ func (s *MasterServer) handleProbe(w http.ResponseWriter, r *http.Request) {
 	timeout := time.Duration(req.TimeoutMs) * time.Millisecond
 	speedTimeout := time.Duration(req.SpeedTimeoutMs) * time.Millisecond
 	coresMap := s.detectProbeCoresCached()
-	coreBin, xrayBin, dataDir := s.probeRuntimeBins()
+	coreBin, xrayBin, mihomoBin, dataDir := s.probeRuntimeBins()
 	results := probe.RunWithOptions(r.Context(), req.Targets, probe.Options{
 		CoreBin:      coreBin,
 		XrayBin:      xrayBin,
+		MihomoBin:    mihomoBin,
 		DataDir:      dataDir,
 		Engine:       req.Engine,
 		Mode:         req.Mode,
@@ -752,8 +753,8 @@ func (s *MasterServer) handleProbe(w http.ResponseWriter, r *http.Request) {
 		SpeedTimeout: speedTimeout,
 		Concurrency:  req.Concurrency,
 	})
-	usedEngines := make([]string, 0, 2)
-	seenEngine := make(map[string]bool, 2)
+	usedEngines := make([]string, 0, 3)
+	seenEngine := make(map[string]bool, 3)
 	for _, item := range results {
 		if item.CoreEngine != "" && !seenEngine[item.CoreEngine] {
 			seenEngine[item.CoreEngine] = true

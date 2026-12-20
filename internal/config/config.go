@@ -14,6 +14,7 @@ type Config struct {
 	WorkerToken           string
 	ProbeCoreBin          string
 	ProbeXrayBin          string
+	ProbeMihomoBin        string
 	DataDir               string
 	CertsDir              string
 	TLSCertFile           string
@@ -88,6 +89,7 @@ func LoadFromEnv() Config {
 		WorkerToken:           EnvOrDefault("MIHUB_WORKER_TOKEN", ""),
 		ProbeCoreBin:          EnvOrDefault("MIHUB_PROBE_CORE_BIN", ""),
 		ProbeXrayBin:          EnvOrDefault("MIHUB_PROBE_XRAY_BIN", ""),
+		ProbeMihomoBin:        EnvOrDefault("MIHUB_PROBE_MIHOMO_BIN", ""),
 		DataDir:               EnvOrDefault("MIHUB_DATA_DIR", "./data/master"),
 		CertsDir:              EnvOrDefault("MIHUB_CERTS_DIR", ""),
 		TLSCertFile:           EnvOrDefault("MIHUB_TLS_CERT", ""),

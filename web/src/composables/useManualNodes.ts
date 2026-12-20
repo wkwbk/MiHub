@@ -444,7 +444,13 @@ export function useManualNodes() {
   }
 
   async function probeNodesViaAgent(
-    targets: Array<{ id: string; name: string; url: string }>,
+    targets: Array<{
+      id: string;
+      name: string;
+      url: string;
+      rawFormat?: string;
+      rawConfig?: Record<string, unknown>;
+    }>,
     mode: AgentProbeMode,
     signal?: AbortSignal,
     refreshEntry = false,
@@ -557,8 +563,11 @@ export function useManualNodes() {
       effectivePreset === 'speed' ? 'speed' : options?.preset ? 'geo' : agentProbeMode.value;
     const refreshEntry = Boolean(options?.refreshEntry);
 
-    const { host, port } = extractHostAndPort(node.url);
-    if (!host || !port) {
+    const hasRawConfig = Boolean(node.rawFormat && node.rawConfig && typeof node.rawConfig === 'object');
+    const parsedEndpoint = node.url ? extractHostAndPort(node.url) : { host: '', port: 0 };
+    const host = String(parsedEndpoint.host || node.server || '').trim();
+    const port = Number(parsedEndpoint.port || node.port || 0);
+    if (!hasRawConfig && (!host || !port)) {
       setTransientPings({
         [nodeId]: {
           status: 'error',
@@ -570,7 +579,7 @@ export function useManualNodes() {
       return;
     }
 
-    if (!useAgent && typeof isUdpOnlyProtocol === 'function' && isUdpOnlyProtocol(node.url)) {
+    if (!useAgent && (!node.url || (typeof isUdpOnlyProtocol === 'function' && isUdpOnlyProtocol(node.url)))) {
       setTransientPings({
         [nodeId]: {
           status: 'unsupported',
@@ -593,7 +602,14 @@ export function useManualNodes() {
     try {
       if (useAgent) {
         await probeNodesViaAgent(
-          [{ id: node.id, name: node.name || '', url: node.url }],
+          [
+            {
+              id: node.id,
+              name: node.name || '',
+              url: node.url || '',
+              ...(hasRawConfig ? { rawFormat: node.rawFormat, rawConfig: node.rawConfig } : {}),
+            },
+          ],
           effectiveAgentMode,
           undefined,
           refreshEntry,
@@ -672,14 +688,27 @@ export function useManualNodes() {
 
     try {
       if (useAgent) {
-        const agentTargets: Array<{ id: string; name: string; url: string }> = [];
+        const agentTargets: Array<{
+          id: string;
+          name: string;
+          url: string;
+          rawFormat?: string;
+          rawConfig?: Record<string, unknown>;
+        }> = [];
         const initialUpdates: Record<string, PingResult> = {};
         for (const nodeId of nodesToTest) {
           const node = manualNodes.value.find((n) => n.id === nodeId);
-          if (!node?.url) continue;
+          if (!node) continue;
+          const hasRaw = Boolean(node.rawFormat && node.rawConfig && typeof node.rawConfig === 'object');
+          if (!node.url && !hasRaw) continue;
           pingingNodes.value.add(nodeId);
           initialUpdates[nodeId] = { status: 'loading', latency: 0, mode: 'agent' };
-          agentTargets.push({ id: node.id, name: node.name || '', url: node.url });
+          agentTargets.push({
+            id: node.id,
+            name: node.name || '',
+            url: node.url || '',
+            ...(hasRaw ? { rawFormat: node.rawFormat, rawConfig: node.rawConfig } : {}),
+          });
         }
         setTransientPings(initialUpdates);
 

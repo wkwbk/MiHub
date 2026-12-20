@@ -36,6 +36,7 @@ export const DEFAULT_PROBE_DOWNLOAD_URL = 'https://speed.cloudflare.com/__down?b
 
 export const DEFAULT_NODE_PROBE_CONFIG: Readonly<NodeProbeConfig> = Object.freeze({
   preset: 'standard',
+  engine: 'auto',
   testUrl: DEFAULT_PROBE_URL,
   downloadUrl: DEFAULT_PROBE_DOWNLOAD_URL,
   speedConcurrency: 2,

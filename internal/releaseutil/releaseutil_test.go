@@ -244,6 +244,78 @@ func TestArchiveExtractionAndSizeLimit(t *testing.T) {
 	}
 }
 
+func TestMihomoReleaseAssetAndExtractors(t *testing.T) {
+	cases := []struct {
+		goos, goarch string
+		wantAsset    string
+		wantKind     string
+	}{
+		{"linux", "amd64", "mihomo-linux-amd64-compatible-v1.19.10.gz", "gz"},
+		{"linux", "arm64", "mihomo-linux-arm64-v1.19.10.gz", "gz"},
+		{"windows", "amd64", "mihomo-windows-amd64-compatible-v1.19.10.zip", "zip"},
+		{"windows", "arm64", "mihomo-windows-arm64-v1.19.10.zip", "zip"},
+		{"darwin", "amd64", "mihomo-darwin-amd64-compatible-v1.19.10.gz", "gz"},
+		{"darwin", "arm64", "mihomo-darwin-arm64-v1.19.10.gz", "gz"},
+	}
+	for _, tc := range cases {
+		asset, kind, err := MihomoReleaseAssetName("1.19.10", tc.goos, tc.goarch)
+		if err != nil {
+			t.Fatalf("%s/%s unexpected err: %v", tc.goos, tc.goarch, err)
+		}
+		if asset != tc.wantAsset || kind != tc.wantKind {
+			t.Fatalf("%s/%s got (%q, %q), want (%q, %q)", tc.goos, tc.goarch, asset, kind, tc.wantAsset, tc.wantKind)
+		}
+	}
+	if _, _, err := MihomoReleaseAssetName("v1.19.10", "freebsd", "amd64"); err == nil {
+		t.Fatal("expected unsupported platform error for freebsd/amd64")
+	}
+
+	tmp := t.TempDir()
+	// Single-file gzip archive (Linux/macOS mihomo asset)
+	gzPath := filepath.Join(tmp, "mihomo.gz")
+	var gzBuf bytes.Buffer
+	gw := gzip.NewWriter(&gzBuf)
+	if _, err := gw.Write([]byte("fake-mihomo-linux-bin")); err != nil {
+		t.Fatal(err)
+	}
+	_ = gw.Close()
+	if err := os.WriteFile(gzPath, gzBuf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gzDst := filepath.Join(tmp, "mihomo")
+	if err := ExtractSingleGzipFile(gzPath, gzDst, 0o755, 0); err != nil {
+		t.Fatalf("ExtractSingleGzipFile: %v", err)
+	}
+	if got, err := os.ReadFile(gzDst); err != nil || string(got) != "fake-mihomo-linux-bin" {
+		t.Fatalf("ExtractSingleGzipFile content mismatch: %q, %v", string(got), err)
+	}
+
+	// Windows zip archive with variant exe name (mihomo-windows-amd64-compatible.exe)
+	zipPath := filepath.Join(tmp, "mihomo.zip")
+	var zBuf bytes.Buffer
+	zw := zip.NewWriter(&zBuf)
+	w, err := zw.Create("mihomo-windows-amd64-compatible.exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = w.Write([]byte("fake-mihomo-win-bin"))
+	_ = zw.Close()
+	if err := os.WriteFile(zipPath, zBuf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	zipDst := filepath.Join(tmp, "mihomo.exe")
+	if err := ExtractMatchingFileFromZip(zipPath, zipDst, 0o755, 0, func(base string) bool {
+		lower := strings.ToLower(base)
+		return strings.EqualFold(base, "mihomo.exe") ||
+			(strings.HasPrefix(lower, "mihomo") && strings.HasSuffix(lower, ".exe"))
+	}); err != nil {
+		t.Fatalf("ExtractMatchingFileFromZip: %v", err)
+	}
+	if got, err := os.ReadFile(zipDst); err != nil || string(got) != "fake-mihomo-win-bin" {
+		t.Fatalf("ExtractMatchingFileFromZip content mismatch: %q, %v", string(got), err)
+	}
+}
+
 func TestAtomicInstallAndWindowsReplaceRollback(t *testing.T) {
 	tmp := t.TempDir()
 	src := filepath.Join(tmp, "src.bin")

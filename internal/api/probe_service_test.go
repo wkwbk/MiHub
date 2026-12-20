@@ -500,6 +500,7 @@ func TestNodeProbeConfigPersistenceAndSpeedErrorPassthrough(t *testing.T) {
 	saveBody, _ := json.Marshal(map[string]any{
 		"nodeProbeConfig": map[string]any{
 			"preset":           "speed",
+			"engine":           "mihomo",
 			"testUrl":          "https://cp.cloudflare.com/generate_204",
 			"downloadUrl":      "https://cachefly.cachefly.net/10mb.test",
 			"speedConcurrency": 4,
@@ -520,11 +521,22 @@ func TestNodeProbeConfigPersistenceAndSpeedErrorPassthrough(t *testing.T) {
 	}
 	dataMap, _ := saveResp["data"].(map[string]any)
 	npc, _ := dataMap["nodeProbeConfig"].(map[string]any)
-	if npc["preset"] != "speed" || npc["downloadUrl"] != "https://cachefly.cachefly.net/10mb.test" {
+	if npc["preset"] != "speed" || npc["engine"] != "mihomo" || npc["downloadUrl"] != "https://cachefly.cachefly.net/10mb.test" {
 		t.Fatalf("unexpected persisted nodeProbeConfig: %+v", npc)
 	}
 
-	// 2. Reject invalid preset and non-HTTP downloadUrl
+	// 2. Reject invalid preset, engine, and non-HTTP downloadUrl
+	badEngineBody, _ := json.Marshal(map[string]any{
+		"nodeProbeConfig": map[string]any{
+			"engine": "invalid-engine",
+		},
+	})
+	reqBadEngine := httptest.NewRequest(http.MethodPost, "/api/settings", bytes.NewReader(badEngineBody))
+	recBadEngine := httptest.NewRecorder()
+	rt.handleSettingsSave(recBadEngine, reqBadEngine)
+	if recBadEngine.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid engine, got %d: %s", recBadEngine.Code, recBadEngine.Body.String())
+	}
 	badBody, _ := json.Marshal(map[string]any{
 		"nodeProbeConfig": map[string]any{
 			"preset": "invalid-tier",

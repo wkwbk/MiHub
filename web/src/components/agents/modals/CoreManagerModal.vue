@@ -37,7 +37,7 @@ const githubProxy = ref('');
 const hasGithubToken = ref(false);
 const envGithubToken = ref(false);
 
-const activeTab = ref<'sing-box' | 'xray'>('sing-box');
+const activeTab = ref<'sing-box' | 'xray' | 'mihomo'>('sing-box');
 const includePrerelease = ref(false);
 const loadingReleases = ref<Record<string, boolean>>({});
 const releaseError = ref<Record<string, string>>({});
@@ -225,10 +225,15 @@ watch(includePrerelease, () => {
         <Tabs
           :model-value="activeTab"
           class="border-b border-line pb-3"
-          @update:model-value="activeTab = String($event ?? 'sing-box') as 'sing-box' | 'xray'"
+          @update:model-value="activeTab = String($event ?? 'sing-box') as 'sing-box' | 'xray' | 'mihomo'"
         >
           <TabsList class="gap-1.5" variant="modal">
-            <TabsTrigger v-for="eng in ['sing-box', 'xray'] as const" :key="eng" :value="eng" variant="modal">
+            <TabsTrigger
+              v-for="eng in ['sing-box', 'xray', 'mihomo'] as const"
+              :key="eng"
+              :value="eng"
+              variant="modal"
+            >
               <span class="font-mono">{{ eng }}</span>
               <span
                 :class="engines[eng]?.detected?.Path ? 'bg-emerald-500' : 'bg-fg-subtle'"

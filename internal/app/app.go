@@ -55,6 +55,7 @@ type Options struct {
 	DevProxyURL           string
 	ProbeCoreBin          string
 	ProbeXrayBin          string
+	ProbeMihomoBin        string
 	Repo                  string
 	Version               string
 	TurnstileSiteKey      string
@@ -297,6 +298,9 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	}
 	if strings.TrimSpace(opts.ProbeXrayBin) != "" {
 		master.SetProbeXrayBin(opts.ProbeXrayBin)
+	}
+	if strings.TrimSpace(opts.ProbeMihomoBin) != "" {
+		master.SetProbeMihomoBin(opts.ProbeMihomoBin)
 	}
 	if strings.TrimSpace(opts.Repo) != "" {
 		master.SetRepoSlug(opts.Repo)

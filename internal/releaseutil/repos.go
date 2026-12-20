@@ -9,6 +9,7 @@ const (
 	RepoMiHub         = "wkwbk/MiHub"
 	RepoXray          = "XTLS/Xray-core"
 	RepoSingBox       = "SagerNet/sing-box"
+	RepoMihomo        = "MetaCubeX/mihomo"
 	RepoV2RayRulesDat = "Loyalsoldier/v2ray-rules-dat"
 )
 
@@ -128,4 +129,33 @@ func SingboxReleaseAssetName(version, goos, goarch string, opts SingboxAssetOpti
 		return "", false, err
 	}
 	return fmt.Sprintf("sing-box-%s-%s", NormalizeVersion(version), suffix), isZip, nil
+}
+
+// MihomoReleaseAssetName returns the MetaCubeX/mihomo release archive name and archive kind ("gz" or "zip").
+func MihomoReleaseAssetName(version, goos, goarch string) (asset string, archiveKind string, err error) {
+	vTag := "v" + NormalizeVersion(version)
+	switch goos {
+	case "linux":
+		switch goarch {
+		case "amd64":
+			return fmt.Sprintf("mihomo-linux-amd64-compatible-%s.gz", vTag), "gz", nil
+		case "arm64":
+			return fmt.Sprintf("mihomo-linux-arm64-%s.gz", vTag), "gz", nil
+		}
+	case "windows":
+		switch goarch {
+		case "amd64":
+			return fmt.Sprintf("mihomo-windows-amd64-compatible-%s.zip", vTag), "zip", nil
+		case "arm64":
+			return fmt.Sprintf("mihomo-windows-arm64-%s.zip", vTag), "zip", nil
+		}
+	case "darwin":
+		switch goarch {
+		case "amd64":
+			return fmt.Sprintf("mihomo-darwin-amd64-compatible-%s.gz", vTag), "gz", nil
+		case "arm64":
+			return fmt.Sprintf("mihomo-darwin-arm64-%s.gz", vTag), "gz", nil
+		}
+	}
+	return "", "", fmt.Errorf("unsupported platform %s/%s for mihomo", goos, goarch)
 }

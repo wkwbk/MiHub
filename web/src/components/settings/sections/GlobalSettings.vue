@@ -1,7 +1,14 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
 import { getActivePinia } from 'pinia';
-import type { NodeProbeConfig, NodeProbePreset, OperatorRule, ProfilePrefixSettings, RegionOverrideRule } from '@/core/types.js';
+import type {
+  NodeProbeConfig,
+  NodeProbeEngine,
+  NodeProbePreset,
+  OperatorRule,
+  ProfilePrefixSettings,
+  RegionOverrideRule,
+} from '@/core/types.js';
 import { Cpu, Gauge, List, Map, SlidersHorizontal } from '@lucide/vue';
 import OperatorChain from '@/components/operators/OperatorChain.vue';
 import { Button } from '@/components/ui/button/index.js';
@@ -35,7 +42,9 @@ const showCoreManagerModal = ref(false);
 const availableProbeCores = computed(() => agentStore?.availableProbeCores ?? null);
 const isAgentUnavailable = computed(() => availableProbeCores.value !== null && availableProbeCores.value.length === 0);
 const formattedAvailableCores = computed(() =>
-  (availableProbeCores.value || []).map((c) => (c === 'xray' ? 'Xray' : c)).join(' · '),
+  (availableProbeCores.value || [])
+    .map((c) => (c === 'xray' ? 'Xray' : c === 'mihomo' ? 'Mihomo' : c))
+    .join(' · '),
 );
 
 onMounted(() => {
@@ -296,7 +305,7 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
         </div>
       </template>
 
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div>
           <label class="block text-xs font-medium text-fg-muted mb-1.5">{{ t('settings.nodeProbeDefaultPreset') }}</label>
           <Select
@@ -311,6 +320,24 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
               <SelectItem value="tcping">{{ t('manualNodes.probePresetTcpingShort') }}</SelectItem>
               <SelectItem value="standard">{{ t('manualNodes.probePresetStandardShort') }}</SelectItem>
               <SelectItem value="speed">{{ t('manualNodes.probePresetSpeedShort') }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-fg-muted mb-1.5">{{ t('settings.nodeProbeEngineLabel') }}</label>
+          <Select
+            :model-value="nodeProbeConfig.engine || 'auto'"
+            @update:model-value="patchNodeProbeConfig({ engine: $event as NodeProbeEngine })"
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">{{ t('settings.nodeProbeEngineAuto') }}</SelectItem>
+              <SelectItem value="sing-box">sing-box</SelectItem>
+              <SelectItem value="xray">Xray</SelectItem>
+              <SelectItem value="mihomo">Mihomo</SelectItem>
             </SelectContent>
           </Select>
         </div>

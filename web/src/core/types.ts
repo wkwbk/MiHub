@@ -321,9 +321,11 @@ export interface ResourceItem {
 }
 
 export type NodeProbePreset = 'inspect' | 'tcping' | 'standard' | 'speed';
+export type NodeProbeEngine = 'auto' | 'sing-box' | 'xray' | 'mihomo';
 
 export interface NodeProbeConfig {
   preset: NodeProbePreset;
+  engine?: NodeProbeEngine;
   testUrl: string;
   downloadUrl: string;
   speedConcurrency: number;

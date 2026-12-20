@@ -33,8 +33,9 @@ const (
 type Options struct {
 	CoreBin         string
 	XrayBin         string
+	MihomoBin       string
 	DataDir         string
-	Engine          string // "" | "auto" | "sing-box" | "xray"
+	Engine          string // "" | "auto" | "sing-box" | "xray" | "mihomo"
 	Mode            string // latency | geo | speed
 	TestURL         string
 	DownloadURL     string
@@ -61,7 +62,7 @@ type coreBatchConfig struct {
 	concurrency  int
 }
 
-// RunWithOptions executes real multi-protocol probing via local sing-box/xray when available,
+// RunWithOptions executes real multi-protocol probing via local sing-box/xray/mihomo when available,
 // gracefully falling back to TCP/HTTP reachability probing with `probeMode: "tcp-fallback"`.
 func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Options) []protocol.ProbeResult {
 	if opts.Timeout <= 0 || opts.Timeout > 25*time.Second {
@@ -100,9 +101,10 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 
 	results := make([]protocol.ProbeResult, len(targets))
 	detectOpts := DetectOptions{
-		ExplicitBin:     opts.CoreBin,
-		ExplicitXrayBin: opts.XrayBin,
-		DataDir:         opts.DataDir,
+		ExplicitBin:       opts.CoreBin,
+		ExplicitXrayBin:   opts.XrayBin,
+		ExplicitMihomoBin: opts.MihomoBin,
+		DataDir:           opts.DataDir,
 	}
 	if opts.DetectOverrides != nil {
 		detectOpts.ExecutablePath = opts.DetectOverrides.ExecutablePath
@@ -113,13 +115,18 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 
 	singboxItems := make([]coreProbeItem, 0, len(targets))
 	xrayItems := make([]coreProbeItem, 0, len(targets))
+	mihomoItems := make([]coreProbeItem, 0, len(targets))
 	fallbackIndices := make([]int, 0, len(targets))
 	var fallbackMu sync.Mutex
 
 	if len(cores) > 0 {
 		for i, t := range targets {
-			parsed, err := ParseProxyURI(t.URL)
+			parsed, err := ParseProbeTarget(t)
 			if err != nil {
+				if strings.TrimSpace(t.RawFormat) != "" {
+					results[i] = unsupportedProbeResult(t, nil, fmt.Sprintf("原始节点配置解析失败：%v", err))
+					continue
+				}
 				if isUDPOnlyProxyURI(t.URL) {
 					results[i] = unsupportedProbeResult(t, nil, "UDP 协议不支持 TCP 降级探测")
 					continue
@@ -137,14 +144,17 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 				Target: t,
 				Parsed: parsed,
 			}
-			if chosen.Engine == EngineXray {
+			switch chosen.Engine {
+			case EngineXray:
 				xrayItems = append(xrayItems, item)
-			} else {
+			case EngineMihomo:
+				mihomoItems = append(mihomoItems, item)
+			default:
 				singboxItems = append(singboxItems, item)
 			}
 		}
 
-		totalCoreItems := len(singboxItems) + len(xrayItems)
+		totalCoreItems := len(singboxItems) + len(xrayItems) + len(mihomoItems)
 		if totalCoreItems > 0 {
 			ports, portErr := allocateUniquePorts(totalCoreItems)
 			if portErr == nil && len(ports) == totalCoreItems {
@@ -157,14 +167,18 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 					xrayItems[i].LocalPort = ports[idx]
 					idx++
 				}
+				for i := range mihomoItems {
+					mihomoItems[i].LocalPort = ports[idx]
+					idx++
+				}
 			} else {
 				errMsg := "failed to allocate local ports"
 				if portErr != nil {
 					errMsg = portErr.Error()
 				}
-				for _, list := range [][]coreProbeItem{singboxItems, xrayItems} {
+				for _, list := range [][]coreProbeItem{singboxItems, xrayItems, mihomoItems} {
 					for _, it := range list {
-						if isUDPOnlyScheme(it.Parsed.Scheme) {
+						if it.Parsed != nil && (isUDPOnlyScheme(it.Parsed.Scheme) || it.Parsed.RawFormat != "") {
 							results[it.Index] = unsupportedProbeResult(it.Target, it.Parsed, errMsg)
 						} else {
 							fallbackIndices = append(fallbackIndices, it.Index)
@@ -173,12 +187,17 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 				}
 				singboxItems = nil
 				xrayItems = nil
+				mihomoItems = nil
 			}
 		}
 	} else {
 		for i, t := range targets {
+			if strings.TrimSpace(t.RawFormat) != "" {
+				results[i] = unsupportedProbeResult(t, nil, "原始配置节点需要安装 sing-box / xray / mihomo 内核后才能探测")
+				continue
+			}
 			if isUDPOnlyProxyURI(t.URL) {
-				results[i] = unsupportedProbeResult(t, nil, "UDP 协议需要安装 sing-box / xray 内核，不支持 TCP 降级探测")
+				results[i] = unsupportedProbeResult(t, nil, "UDP 协议需要安装 sing-box / xray / mihomo 内核，不支持 TCP 降级探测")
 				continue
 			}
 			fallbackIndices = append(fallbackIndices, i)
@@ -243,7 +262,7 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 					return
 				}
 				it := sub[0]
-				if it.Parsed != nil && isUDPOnlyScheme(it.Parsed.Scheme) {
+				if it.Parsed != nil && (isUDPOnlyScheme(it.Parsed.Scheme) || it.Parsed.RawFormat != "") {
 					results[it.Index] = failedCoreResult(core.Engine, it, err.Error())
 					return
 				}
@@ -259,6 +278,9 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 	}
 	if xrCore, ok := cores[EngineXray]; ok {
 		runEngineBatch(xrCore, xrayItems)
+	}
+	if mhCore, ok := cores[EngineMihomo]; ok {
+		runEngineBatch(mhCore, mihomoItems)
 	}
 	batchWG.Wait()
 
@@ -282,7 +304,7 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 
 func isUDPOnlyScheme(scheme string) bool {
 	switch strings.ToLower(strings.TrimSpace(scheme)) {
-	case "hysteria", "hysteria2", "hy2", "tuic", "wireguard", "wg", "juicity":
+	case "hysteria", "hysteria2", "hy2", "tuic", "wireguard", "wg", "juicity", "masque":
 		return true
 	default:
 		return false
@@ -298,15 +320,36 @@ func isUDPOnlyProxyURI(raw string) bool {
 	return isUDPOnlyScheme(trimmed[:idx])
 }
 
+func hasAmneziaWGOption(p *ParsedProxy) bool {
+	if p == nil || len(p.RawConfig) == 0 {
+		return false
+	}
+	_, ok := p.RawConfig["amnezia-wg-option"]
+	return ok
+}
+
 func engineSupportsProxy(engine string, p *ParsedProxy) bool {
 	if p == nil {
 		return false
 	}
 	netType := strings.ToLower(strings.TrimSpace(p.Network))
+	rawFmt := strings.ToLower(strings.TrimSpace(p.RawFormat))
 	switch engine {
 	case EngineSingBox:
 		if netType == "xhttp" || netType == "splithttp" || netType == "kcp" || strings.TrimSpace(p.ECH) != "" {
 			return false
+		}
+		if rawFmt == "singbox-outbound" || rawFmt == "singbox-endpoint" {
+			return true
+		}
+		if hasAmneziaWGOption(p) {
+			return false
+		}
+		if rawFmt == "clash" {
+			switch p.Scheme {
+			case "openvpn", "masque", "ssr", "mieru", "mierus":
+				return false
+			}
 		}
 		switch p.Scheme {
 		case "vless", "vmess", "trojan", "ss", "socks5", "http", "hysteria2", "tuic", "anytls":
@@ -315,8 +358,29 @@ func engineSupportsProxy(engine string, p *ParsedProxy) bool {
 			return false
 		}
 	case EngineXray:
+		if rawFmt != "" || hasAmneziaWGOption(p) {
+			return false
+		}
 		switch p.Scheme {
 		case "vless", "vmess", "trojan", "ss", "socks5", "http", "hysteria2":
+			return true
+		default:
+			return false
+		}
+	case EngineMihomo:
+		if rawFmt == "clash" {
+			return true
+		}
+		if rawFmt == "singbox-outbound" || rawFmt == "singbox-endpoint" {
+			return false
+		}
+		if netType == "xhttp" || netType == "splithttp" || netType == "kcp" {
+			return false
+		}
+		switch p.Scheme {
+		case "vless", "vmess", "trojan", "ss", "ssr", "socks5", "http",
+			"hysteria", "hysteria2", "tuic", "anytls",
+			"wireguard", "masque", "openvpn", "snell", "mieru", "mierus", "ssh":
 			return true
 		default:
 			return false
@@ -328,17 +392,26 @@ func engineSupportsProxy(engine string, p *ParsedProxy) bool {
 
 func requiredCoreLabel(p *ParsedProxy) string {
 	if p == nil {
-		return "sing-box / xray"
+		return "sing-box / xray / mihomo"
+	}
+	rawFmt := strings.ToLower(strings.TrimSpace(p.RawFormat))
+	if rawFmt == "clash" || hasAmneziaWGOption(p) {
+		return EngineMihomo
+	}
+	if rawFmt == "singbox-outbound" || rawFmt == "singbox-endpoint" {
+		return EngineSingBox
 	}
 	netType := strings.ToLower(strings.TrimSpace(p.Network))
 	if netType == "xhttp" || netType == "splithttp" || netType == "kcp" || strings.TrimSpace(p.ECH) != "" {
 		return EngineXray
 	}
 	switch p.Scheme {
+	case "openvpn", "masque", "ssr", "snell", "mieru", "mierus", "hysteria", "wireguard", "ssh":
+		return EngineMihomo
 	case "tuic", "anytls":
-		return EngineSingBox
+		return "sing-box / mihomo"
 	default:
-		return "sing-box / xray"
+		return "sing-box / xray / mihomo"
 	}
 }
 
@@ -362,7 +435,7 @@ func formatProxyFeatureLabel(p *ParsedProxy) string {
 
 func missingCoreErrorMessage(p *ParsedProxy, requestedEngine string, coreMap map[string]CoreInfo) string {
 	req := cores.NormalizeCoreID(requestedEngine)
-	if req == EngineSingBox || req == EngineXray {
+	if req == EngineSingBox || req == EngineXray || req == EngineMihomo {
 		if _, installed := coreMap[req]; !installed {
 			return fmt.Sprintf("未安装指定内核 %s", req)
 		}
@@ -400,9 +473,26 @@ func selectEngineForProxy(p *ParsedProxy, requestedEngine string, coreMap map[st
 		return CoreInfo{}, false
 	}
 	req := cores.NormalizeCoreID(requestedEngine)
-	if req == EngineSingBox || req == EngineXray {
+	if req == EngineSingBox || req == EngineXray || req == EngineMihomo {
 		c, ok := coreMap[req]
 		return c, ok && engineSupportsProxy(req, p)
+	}
+
+	rawFmt := strings.ToLower(strings.TrimSpace(p.RawFormat))
+	if rawFmt == "clash" || hasAmneziaWGOption(p) {
+		if c, ok := coreMap[EngineMihomo]; ok && engineSupportsProxy(EngineMihomo, p) {
+			return c, true
+		}
+		if c, ok := coreMap[EngineSingBox]; ok && engineSupportsProxy(EngineSingBox, p) {
+			return c, true
+		}
+		return CoreInfo{}, false
+	}
+	if rawFmt == "singbox-outbound" || rawFmt == "singbox-endpoint" {
+		if c, ok := coreMap[EngineSingBox]; ok && engineSupportsProxy(EngineSingBox, p) {
+			return c, true
+		}
+		return CoreInfo{}, false
 	}
 
 	// Auto routing by protocol/transport/TLS feature support.
@@ -412,15 +502,24 @@ func selectEngineForProxy(p *ParsedProxy, requestedEngine string, coreMap map[st
 		return c, ok && engineSupportsProxy(EngineXray, p)
 	}
 	switch p.Scheme {
+	case "openvpn", "masque", "ssr", "snell", "mieru", "mierus", "hysteria", "wireguard", "ssh":
+		c, ok := coreMap[EngineMihomo]
+		return c, ok && engineSupportsProxy(EngineMihomo, p)
 	case "tuic", "anytls":
-		c, ok := coreMap[EngineSingBox]
-		return c, ok && engineSupportsProxy(EngineSingBox, p)
+		if c, ok := coreMap[EngineSingBox]; ok && engineSupportsProxy(EngineSingBox, p) {
+			return c, true
+		}
+		c, ok := coreMap[EngineMihomo]
+		return c, ok && engineSupportsProxy(EngineMihomo, p)
 	default:
 		if c, ok := coreMap[EngineSingBox]; ok && engineSupportsProxy(EngineSingBox, p) {
 			return c, true
 		}
-		c, ok := coreMap[EngineXray]
-		return c, ok && engineSupportsProxy(EngineXray, p)
+		if c, ok := coreMap[EngineXray]; ok && engineSupportsProxy(EngineXray, p) {
+			return c, true
+		}
+		c, ok := coreMap[EngineMihomo]
+		return c, ok && engineSupportsProxy(EngineMihomo, p)
 	}
 }
 
@@ -520,10 +619,17 @@ func runCoreBatch(
 	validItems := make([]coreProbeItem, 0, len(items))
 	for _, it := range items {
 		var buildErr error
-		if core.Engine == EngineXray {
+		switch core.Engine {
+		case EngineXray:
 			_, buildErr = buildXrayOutbound(fmt.Sprintf("out-%d", it.Index), it.Parsed)
-		} else {
-			_, buildErr = buildSingBoxOutbound(fmt.Sprintf("out-%d", it.Index), it.Parsed)
+		case EngineMihomo:
+			_, buildErr = buildMihomoProxy(fmt.Sprintf("out-%d", it.Index), it.Parsed)
+		default:
+			if it.Parsed != nil && strings.EqualFold(strings.TrimSpace(it.Parsed.RawFormat), "singbox-endpoint") && len(it.Parsed.RawConfig) > 0 {
+				buildErr = nil
+			} else {
+				_, buildErr = buildSingBoxOutbound(fmt.Sprintf("out-%d", it.Index), it.Parsed)
+			}
 		}
 		if buildErr != nil {
 			results[it.Index] = failedCoreResult(core.Engine, it, buildErr.Error())
@@ -543,9 +649,12 @@ func runCoreBatch(
 
 	var cfgBytes []byte
 	cfgPath := filepath.Join(tmpDir, "config.json")
-	if core.Engine == EngineXray {
+	switch core.Engine {
+	case EngineXray:
 		cfgBytes, err = BuildXrayProbeConfig(validItems)
-	} else {
+	case EngineMihomo:
+		cfgBytes, err = BuildMihomoProbeConfig(validItems)
+	default:
 		cfgBytes, err = BuildSingBoxProbeConfig(validItems)
 	}
 	if err != nil {
@@ -555,7 +664,12 @@ func runCoreBatch(
 		return err
 	}
 
-	cmd := exec.CommandContext(ctx, core.Path, "run", "-c", cfgPath)
+	var cmd *exec.Cmd
+	if core.Engine == EngineMihomo {
+		cmd = exec.CommandContext(ctx, core.Path, "-f", cfgPath, "-d", tmpDir)
+	} else {
+		cmd = exec.CommandContext(ctx, core.Path, "run", "-c", cfgPath)
+	}
 	applySysProcAttr(cmd)
 	stderrBuf := &limitedBuffer{max: 4096}
 	cmd.Stderr = stderrBuf

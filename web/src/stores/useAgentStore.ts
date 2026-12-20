@@ -227,7 +227,7 @@ export const useAgentStore = defineStore('agent', () => {
       try {
         const res = await fetchProbeCores<ProbeCoresStatus>();
         if (res?.success && res.engines && typeof res.engines === 'object') {
-          const detected = (['sing-box', 'xray'] as const).filter((eng) =>
+          const detected = (['sing-box', 'xray', 'mihomo'] as const).filter((eng) =>
             Boolean(res.engines?.[eng]?.detected?.Engine || res.engines?.[eng]?.detected?.Path),
           );
           availableProbeCores.value = detected;

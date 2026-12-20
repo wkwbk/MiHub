@@ -7,6 +7,7 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import type {
   NodeNetworkRuntime,
   NodeProbeConfig,
+  NodeProbeEngine,
   NodeProbePreset,
   NodeProbeRuntime,
 } from '@/core/types.js';
@@ -21,9 +22,13 @@ import { api, request } from '@/lib/http.js';
 import { type TcpingEntry } from '@/utils/ping.js';
 import { t } from '@/i18n/index.js';
 
-export type { NodeProbeConfig, NodeProbePreset };
+export type { NodeProbeConfig, NodeProbeEngine, NodeProbePreset };
 export type PingMode = 'tcping' | 'agent';
 export type AgentProbeMode = 'latency' | 'geo' | 'speed';
+
+export function isNodeProbeEngine(val: string | null | undefined): val is NodeProbeEngine {
+  return val === 'auto' || val === 'sing-box' || val === 'xray' || val === 'mihomo';
+}
 
 export const PROBE_TEST_URL_OPTIONS = [
   'https://www.gstatic.com/generate_204',
@@ -50,6 +55,7 @@ export function isNodeProbePreset(val: string | null | undefined): val is NodePr
 }
 
 export interface AgentProbeSettings {
+  engine?: NodeProbeEngine;
   testUrl: string;
   downloadUrl: string;
   speedConcurrency: number;
@@ -57,6 +63,7 @@ export interface AgentProbeSettings {
 }
 
 export const DEFAULT_AGENT_PROBE_SETTINGS: AgentProbeSettings = {
+  engine: 'auto',
   testUrl: DEFAULT_PROBE_URL,
   downloadUrl: DEFAULT_PROBE_DOWNLOAD_URL,
   speedConcurrency: DEFAULT_NODE_PROBE_CONFIG.speedConcurrency,
@@ -64,6 +71,7 @@ export const DEFAULT_AGENT_PROBE_SETTINGS: AgentProbeSettings = {
 };
 
 export function normalizeAgentProbeSettings(raw?: Partial<AgentProbeSettings> | null): AgentProbeSettings {
+  const engine: NodeProbeEngine = isNodeProbeEngine(raw?.engine) ? raw.engine : 'auto';
   const testUrl =
     typeof raw?.testUrl === 'string' && raw.testUrl.trim() ? raw.testUrl.trim() : DEFAULT_AGENT_PROBE_SETTINGS.testUrl;
   const downloadUrl =
@@ -78,7 +86,7 @@ export function normalizeAgentProbeSettings(raw?: Partial<AgentProbeSettings> | 
   const speedTimeoutSec = Number.isFinite(timeout)
     ? Math.min(30, Math.max(3, Math.round(timeout)))
     : DEFAULT_AGENT_PROBE_SETTINGS.speedTimeoutSec;
-  return { testUrl, downloadUrl, speedConcurrency, speedTimeoutSec };
+  return { engine, testUrl, downloadUrl, speedConcurrency, speedTimeoutSec };
 }
 
 export function normalizeNodeProbeConfig(raw?: Partial<NodeProbeConfig> | null): NodeProbeConfig {
@@ -202,6 +210,7 @@ export function useProbePreferences() {
   );
   const agentProbeMode = computed<AgentProbeMode>(() => (nodeProbeConfig.value.preset === 'speed' ? 'speed' : 'geo'));
   const agentProbeSettings = computed<AgentProbeSettings>(() => ({
+    engine: isNodeProbeEngine(nodeProbeConfig.value.engine) ? nodeProbeConfig.value.engine : 'auto',
     testUrl: nodeProbeConfig.value.testUrl,
     downloadUrl: nodeProbeConfig.value.downloadUrl,
     speedConcurrency: nodeProbeConfig.value.speedConcurrency,
@@ -324,8 +333,16 @@ export async function executeInspectBatch(
   return { networks, resolvedCount };
 }
 
+export interface AgentProbeTargetInput {
+  id: string;
+  name: string;
+  url: string;
+  rawFormat?: string;
+  rawConfig?: Record<string, unknown>;
+}
+
 export async function executeAgentProbeChunk(
-  targets: Array<{ id: string; name: string; url: string }>,
+  targets: AgentProbeTargetInput[],
   options: {
     mode: AgentProbeMode;
     settings: AgentProbeSettings;
@@ -353,6 +370,7 @@ export async function executeAgentProbeChunk(
     body: JSON.stringify({
       targets,
       mode: options.mode,
+      ...(options.settings.engine && options.settings.engine !== 'auto' ? { engine: options.settings.engine } : {}),
       testUrl: options.settings.testUrl,
       ...(options.refreshEntry ? { refreshEntry: true } : {}),
       ...(options.includeEntry ? { includeEntry: true } : {}),

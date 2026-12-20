@@ -33,6 +33,7 @@ func main() {
 	devProxyFlag := flag.String("dev-proxy", config.EnvOrDefault("MIHUB_DEV_PROXY_URL", ""), "Optional Vite dev server URL for WebUI reverse proxy")
 	probeCoreBinFlag := flag.String("core-bin", config.EnvOrDefault("MIHUB_PROBE_CORE_BIN", ""), "Optional path to sing-box binary for real multi-protocol probing")
 	probeXrayBinFlag := flag.String("xray-bin", config.EnvOrDefault("MIHUB_PROBE_XRAY_BIN", ""), "Optional path to xray binary for XHTTP/ECH/KCP multi-protocol probing")
+	probeMihomoBinFlag := flag.String("mihomo-bin", config.EnvOrDefault("MIHUB_PROBE_MIHOMO_BIN", ""), "Optional path to mihomo binary for Clash/AmneziaWG/MASQUE/OpenVPN multi-protocol probing")
 	flag.Parse()
 
 	mygo.App.SetName("MiHub")
@@ -78,6 +79,7 @@ func main() {
 	}
 
 	desktopOpts := newDesktopAppOptions(dataDir, *devProxyFlag, desktopToken, *probeCoreBinFlag, *probeXrayBinFlag, desktopVersion)
+	desktopOpts.ProbeMihomoBin = strings.TrimSpace(*probeMihomoBinFlag)
 	if logMgr != nil {
 		desktopOpts.LogManager = logMgr
 		desktopOpts.Logger = logMgr.StdLogger()

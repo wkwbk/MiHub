@@ -135,11 +135,12 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 				targets = append(targets, ob)
 			}
 			coresMap := s.detectProbeCoresCached()
-			coreBin, xrayBin, dataDir := s.probeRuntimeBins()
+			coreBin, xrayBin, mihomoBin, dataDir := s.probeRuntimeBins()
 			results := probe.TestOutbounds(r.Context(), coreBin, targets, probe.Options{
-				CoreBin: coreBin,
-				XrayBin: xrayBin,
-				DataDir: dataDir,
+				CoreBin:   coreBin,
+				XrayBin:   xrayBin,
+				MihomoBin: mihomoBin,
+				DataDir:   dataDir,
 				TestURL: req.TestURL,
 				Timeout: time.Duration(req.TimeoutMs) * time.Millisecond,
 			})

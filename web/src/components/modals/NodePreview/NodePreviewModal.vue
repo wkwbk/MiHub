@@ -413,7 +413,8 @@ const testSingleNode = async (node: PreviewNodeItem, presetOverride?: NodeProbeP
   }
 
   if (preset === 'standard' || preset === 'speed') {
-    if (!node.url) {
+    const hasRaw = Boolean(node.rawFormat && node.rawConfig && typeof node.rawConfig === 'object');
+    if (!node.url && !hasRaw) {
       nodePingMap.value = {
         ...nodePingMap.value,
         [key]: { status: 'unsupported', latency: -1, mode: 'agent', testedAt: new Date().toISOString() },
@@ -431,11 +432,18 @@ const testSingleNode = async (node: PreviewNodeItem, presetOverride?: NodeProbeP
     let result: PingResult;
     try {
       const { probes, networks } = await executeAgentProbeChunk(
-        [{ id: key, name: String(node.name || ''), url: node.url }],
+        [
+          {
+            id: key,
+            name: String(node.name || ''),
+            url: node.url || '',
+            ...(hasRaw ? { rawFormat: node.rawFormat, rawConfig: node.rawConfig } : {}),
+          },
+        ],
         {
           mode: preset === 'speed' ? 'speed' : 'geo',
           settings: agentProbeSettings.value,
-          includeEntry: true,
+          includeEntry: Boolean(node.url),
           persist: false,
         },
       );
@@ -540,9 +548,13 @@ const testFilteredNodes = async () => {
   const controller = new AbortController();
   probeController = controller;
   const candidates =
-    preset === 'tcping'
-      ? filteredNodes.value.filter((n) => Boolean(getPreviewNodeKey(n)))
-      : filteredNodes.value.filter((n) => Boolean(n?.url));
+    preset === 'inspect'
+      ? filteredNodes.value.filter((n) => Boolean(n?.url))
+      : preset === 'tcping'
+        ? filteredNodes.value.filter((n) => Boolean(getPreviewNodeKey(n)))
+        : filteredNodes.value.filter((n) =>
+            Boolean(n?.url || (n?.rawFormat && n?.rawConfig && typeof n.rawConfig === 'object')),
+          );
   probeProgress.value = { done: 0, total: candidates.length };
   if (candidates.length === 0) {
     isTestingLatency.value = false;
@@ -602,12 +614,20 @@ const testFilteredNodes = async () => {
           return;
         }
         const chunk = candidates.slice(i, i + chunkSize);
-        const targets = chunk.map((n) => ({ id: getPreviewNodeKey(n), name: String(n.name || ''), url: n.url }));
+        const targets = chunk.map((n) => {
+          const hasRaw = Boolean(n.rawFormat && n.rawConfig && typeof n.rawConfig === 'object');
+          return {
+            id: getPreviewNodeKey(n),
+            name: String(n.name || ''),
+            url: n.url || '',
+            ...(hasRaw ? { rawFormat: n.rawFormat, rawConfig: n.rawConfig } : {}),
+          };
+        });
         try {
           const { probes, networks } = await executeAgentProbeChunk(targets, {
             mode: agentMode,
             settings: agentProbeSettings.value,
-            includeEntry: true,
+            includeEntry: chunk.some((item) => Boolean(item.url)),
             persist: false,
             signal: controller.signal,
           });

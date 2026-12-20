@@ -70,7 +70,7 @@ type cachedReleaseList struct {
 	Releases  []RemoteRelease
 }
 
-// CoreManager handles multi-version installation, switching, and release discovery for sing-box and xray.
+// CoreManager handles multi-version installation, switching, and release discovery for sing-box, xray, and mihomo.
 type CoreManager struct {
 	dataDir              string
 	mu                   sync.RWMutex
@@ -92,6 +92,7 @@ func NewCoreManager(dataDir, explicitSingbox, explicitXray string) *CoreManager 
 		explicitBins: map[string]string{
 			EngineSingBox: strings.TrimSpace(explicitSingbox),
 			EngineXray:    strings.TrimSpace(explicitXray),
+			EngineMihomo:  "",
 		},
 		installLocks: make(map[string]*sync.Mutex),
 		releaseCache: make(map[string]cachedReleaseList),
@@ -222,6 +223,8 @@ func engineRepo(engine string) string {
 		return releaseutil.RepoSingBox
 	case EngineXray:
 		return releaseutil.RepoXray
+	case EngineMihomo:
+		return releaseutil.RepoMihomo
 	default:
 		return ""
 	}
@@ -278,39 +281,43 @@ func (m *CoreManager) DetectEngine(engine string) CoreInfo {
 	cfg := m.loadConfigLocked()
 	explicitSingbox := m.explicitBins[EngineSingBox]
 	explicitXray := m.explicitBins[EngineXray]
+	explicitMihomo := m.explicitBins[EngineMihomo]
 	detectEnv := m.detectOpts
 	m.mu.RUnlock()
 
 	return DetectEngineWithOptions(eng, DetectOptions{
-		ExplicitBin:     explicitSingbox,
-		ExplicitXrayBin: explicitXray,
-		DataDir:         m.dataDir,
-		ActiveVersion:   cfg.Active[eng],
-		ExecutablePath:  detectEnv.ExecutablePath,
-		LookPath:        detectEnv.LookPath,
-		TargetGOOS:      detectEnv.TargetGOOS,
+		ExplicitBin:       explicitSingbox,
+		ExplicitXrayBin:   explicitXray,
+		ExplicitMihomoBin: explicitMihomo,
+		DataDir:           m.dataDir,
+		ActiveVersion:     cfg.Active[eng],
+		ExecutablePath:    detectEnv.ExecutablePath,
+		LookPath:          detectEnv.LookPath,
+		TargetGOOS:        detectEnv.TargetGOOS,
 	})
 }
 
-// Status returns current status for sing-box and xray without exposing the raw GitHub token.
+// Status returns current status for sing-box, xray, and mihomo without exposing the raw GitHub token.
 func (m *CoreManager) Status() CoresStatusResponse {
 	m.mu.RLock()
 	cfg := m.loadConfigLocked()
 	explicitSingbox := m.explicitBins[EngineSingBox]
 	explicitXray := m.explicitBins[EngineXray]
+	explicitMihomo := m.explicitBins[EngineMihomo]
 	detectEnv := m.detectOpts
 	m.mu.RUnlock()
 
-	engines := make(map[string]EngineStatus, 2)
-	for _, eng := range []string{EngineSingBox, EngineXray} {
+	engines := make(map[string]EngineStatus, 3)
+	for _, eng := range []string{EngineSingBox, EngineXray, EngineMihomo} {
 		detected := DetectEngineWithOptions(eng, DetectOptions{
-			ExplicitBin:     explicitSingbox,
-			ExplicitXrayBin: explicitXray,
-			DataDir:         m.dataDir,
-			ActiveVersion:   cfg.Active[eng],
-			ExecutablePath:  detectEnv.ExecutablePath,
-			LookPath:        detectEnv.LookPath,
-			TargetGOOS:      detectEnv.TargetGOOS,
+			ExplicitBin:       explicitSingbox,
+			ExplicitXrayBin:   explicitXray,
+			ExplicitMihomoBin: explicitMihomo,
+			DataDir:           m.dataDir,
+			ActiveVersion:     cfg.Active[eng],
+			ExecutablePath:    detectEnv.ExecutablePath,
+			LookPath:          detectEnv.LookPath,
+			TargetGOOS:        detectEnv.TargetGOOS,
 		})
 		if detected.Path != "" && detected.Version == "" {
 			detected.Version = readBinaryVersion(detected.Path, eng)
@@ -359,6 +366,18 @@ func parseBinaryVersionOutput(raw, engine string) string {
 			return fields[1]
 		}
 	}
+	if engine == EngineMihomo {
+		for _, f := range fields {
+			if strings.HasPrefix(f, "v") && len(f) > 1 && f[1] >= '0' && f[1] <= '9' {
+				return f
+			}
+		}
+		for i, f := range fields {
+			if strings.EqualFold(f, "Meta") && i+1 < len(fields) {
+				return fields[i+1]
+			}
+		}
+	}
 	return first
 }
 
@@ -373,7 +392,11 @@ func compactOutputSnippet(raw string, maxLen int) string {
 func readBinaryVersionOnce(ctx context.Context, binPath, engine string, timeout time.Duration) (string, error) {
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, binPath, "version")
+	versionArg := "version"
+	if engine == EngineMihomo {
+		versionArg = "-v"
+	}
+	cmd := exec.CommandContext(runCtx, binPath, versionArg)
 	applySysProcAttr(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -764,7 +787,7 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 	_, token, githubProxy := m.resolveGitHubConfig()
 
 	goos := m.effectiveTargetGOOS()
-	assetName, isZip, err := coreReleaseAsset(eng, tag, goos, runtime.GOARCH)
+	assetName, archiveKind, err := coreReleaseAsset(eng, tag, goos, runtime.GOARCH)
 	if err != nil {
 		return "", err
 	}
@@ -794,19 +817,33 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 		if err := m.verifyXrayDigest(ctx, dgstURL, archivePath, token, githubProxy == ""); err != nil {
 			return "", err
 		}
-	case EngineSingBox:
-		if err := m.verifySingboxDigest(ctx, repo, tag, assetName, archivePath, token); err != nil {
+	case EngineSingBox, EngineMihomo:
+		if err := m.verifyReleaseAssetDigest(ctx, repo, tag, assetName, archivePath, token); err != nil {
 			return "", err
 		}
 	}
 
 	wantBin := engineBinaryName(eng, goos)
 	tmpBin := filepath.Join(tmpDir, wantBin)
-	if isZip {
-		if err := releaseutil.ExtractFileFromZip(archivePath, wantBin, tmpBin, 0o755, maxCoreArchiveLen); err != nil {
+	switch archiveKind {
+	case "gz":
+		if err := releaseutil.ExtractSingleGzipFile(archivePath, tmpBin, 0o755, maxCoreArchiveLen); err != nil {
+			return "", fmt.Errorf("extract gz (%d bytes): %w", archiveSize, err)
+		}
+	case "zip":
+		if eng == EngineMihomo {
+			err = releaseutil.ExtractMatchingFileFromZip(archivePath, tmpBin, 0o755, maxCoreArchiveLen, func(base string) bool {
+				lower := strings.ToLower(base)
+				return strings.EqualFold(base, wantBin) ||
+					(strings.HasPrefix(lower, "mihomo") && strings.HasSuffix(lower, ".exe"))
+			})
+		} else {
+			err = releaseutil.ExtractFileFromZip(archivePath, wantBin, tmpBin, 0o755, maxCoreArchiveLen)
+		}
+		if err != nil {
 			return "", fmt.Errorf("extract zip (%d bytes): %w", archiveSize, err)
 		}
-	} else {
+	default:
 		if err := releaseutil.ExtractFileFromTarGz(archivePath, wantBin, tmpBin, 0o755, maxCoreArchiveLen); err != nil {
 			return "", err
 		}
@@ -1012,6 +1049,10 @@ func (m *CoreManager) verifyXrayDigest(ctx context.Context, dgstURL, archivePath
 }
 
 func (m *CoreManager) verifySingboxDigest(ctx context.Context, repo, tag, assetName, archivePath, token string) error {
+	return m.verifyReleaseAssetDigest(ctx, repo, tag, assetName, archivePath, token)
+}
+
+func (m *CoreManager) verifyReleaseAssetDigest(ctx context.Context, repo, tag, assetName, archivePath, token string) error {
 	apiURL := fmt.Sprintf("%s/repos/%s/releases/tags/%s", strings.TrimRight(m.apiBaseURL, "/"), repo, url.PathEscape(tag))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	if err != nil {
@@ -1058,7 +1099,7 @@ func installStagedBinary(srcPath, dstPath, goos string) error {
 	return releaseutil.AtomicInstallFile(srcPath, dstPath, 0o755)
 }
 
-func coreReleaseAsset(engine, version, goos, goarch string) (asset string, isZip bool, err error) {
+func coreReleaseAsset(engine, version, goos, goarch string) (asset string, archiveKind string, err error) {
 	switch engine {
 	case EngineSingBox:
 		useMusl := false
@@ -1067,20 +1108,30 @@ func coreReleaseAsset(engine, version, goos, goarch string) (asset string, isZip
 				useMusl = true
 			}
 		}
+		var isZip bool
 		asset, isZip, err = releaseutil.SingboxReleaseAssetName(version, goos, goarch, releaseutil.SingboxAssetOptions{UseMusl: useMusl})
 		if err != nil {
-			return "", false, fmt.Errorf("unsupported sing-box arch %s/%s", goos, goarch)
+			return "", "", fmt.Errorf("unsupported sing-box arch %s/%s", goos, goarch)
 		}
-		return asset, isZip, nil
+		if isZip {
+			return asset, "zip", nil
+		}
+		return asset, "tar.gz", nil
 	case EngineXray:
 		if goarch != "amd64" && goarch != "arm64" {
-			return "", false, fmt.Errorf("unsupported platform %s/%s for %s", goos, goarch, engine)
+			return "", "", fmt.Errorf("unsupported platform %s/%s for %s", goos, goarch, engine)
 		}
 		asset, err = releaseutil.XrayZipAssetName(goos, goarch)
 		if err != nil {
-			return "", false, fmt.Errorf("unsupported platform %s/%s for %s", goos, goarch, engine)
+			return "", "", fmt.Errorf("unsupported platform %s/%s for %s", goos, goarch, engine)
 		}
-		return asset, true, nil
+		return asset, "zip", nil
+	case EngineMihomo:
+		asset, archiveKind, err = releaseutil.MihomoReleaseAssetName(version, goos, goarch)
+		if err != nil {
+			return "", "", fmt.Errorf("unsupported platform %s/%s for %s", goos, goarch, engine)
+		}
+		return asset, archiveKind, nil
 	}
-	return "", false, fmt.Errorf("unsupported platform %s/%s for %s", goos, goarch, engine)
+	return "", "", fmt.Errorf("unsupported platform %s/%s for %s", goos, goarch, engine)
 }

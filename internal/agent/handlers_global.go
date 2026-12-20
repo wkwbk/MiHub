@@ -329,11 +329,12 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 
 		slices.SortFunc(specs, func(a, b protocol.OutboundSpec) int { return cmp.Compare(a.Tag, b.Tag) })
 		coresMap := s.detectProbeCoresCached()
-		coreBin, xrayBin, dataDir := s.probeRuntimeBins()
+		coreBin, xrayBin, mihomoBin, dataDir := s.probeRuntimeBins()
 		results := probe.TestOutbounds(r.Context(), coreBin, specs, probe.Options{
-			CoreBin: coreBin,
-			XrayBin: xrayBin,
-			DataDir: dataDir,
+			CoreBin:   coreBin,
+			XrayBin:   xrayBin,
+			MihomoBin: mihomoBin,
+			DataDir:   dataDir,
 			TestURL: req.TestURL,
 			Timeout: time.Duration(req.TimeoutMs) * time.Millisecond,
 		})

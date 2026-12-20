@@ -22,11 +22,12 @@ import (
 const (
 	EngineSingBox = "sing-box"
 	EngineXray    = "xray"
+	EngineMihomo  = "mihomo"
 )
 
 // CoreInfo describes an available local proxy core binary for real end-to-end probing.
 type CoreInfo struct {
-	Engine  string // "sing-box" | "xray" | ""
+	Engine  string // "sing-box" | "xray" | "mihomo" | ""
 	Path    string
 	Source  string // "explicit" | "managed" | "bundled" | "data_dir" | "path" | ""
 	Version string
@@ -34,13 +35,14 @@ type CoreInfo struct {
 
 // DetectOptions configures the core binary discovery precedence chain.
 type DetectOptions struct {
-	ExplicitBin     string
-	ExplicitXrayBin string
-	DataDir         string
-	ActiveVersion   string
-	ExecutablePath  func() (string, error)
-	LookPath        func(string) (string, error)
-	TargetGOOS      string
+	ExplicitBin       string
+	ExplicitXrayBin   string
+	ExplicitMihomoBin string
+	DataDir           string
+	ActiveVersion     string
+	ExecutablePath    func() (string, error)
+	LookPath          func(string) (string, error)
+	TargetGOOS        string
 }
 
 func (o DetectOptions) resolvedEnv() (func() (string, error), func(string) (string, error), string) {
@@ -59,20 +61,23 @@ func (o DetectOptions) resolvedEnv() (func() (string, error), func(string) (stri
 	return execFn, lookFn, goos
 }
 
-// DetectAllCores detects all supported probing engines (sing-box and xray).
+// DetectAllCores detects all supported probing engines (sing-box, xray, and mihomo).
 func DetectAllCores(opts DetectOptions) map[string]CoreInfo {
-	out := make(map[string]CoreInfo, 2)
+	out := make(map[string]CoreInfo, 3)
 	if sb := DetectEngineWithOptions(EngineSingBox, opts); sb.Engine != "" {
 		out[EngineSingBox] = sb
 	}
 	if xr := DetectEngineWithOptions(EngineXray, opts); xr.Engine != "" {
 		out[EngineXray] = xr
 	}
+	if mh := DetectEngineWithOptions(EngineMihomo, opts); mh.Engine != "" {
+		out[EngineMihomo] = mh
+	}
 	return out
 }
 
 // DetectEngineWithOptions locates a specific probe engine in precedence order:
-// 1. Explicit override (--core-bin / --xray-bin)
+// 1. Explicit override (--core-bin / --xray-bin / --mihomo-bin)
 // 2. Active managed version (<dataDir>/bin/<engine>/<activeVersion>/<bin>)
 // 3. Executable sibling bin/ directory (<exeDir>/bin/<bin>)
 // 4. Flat data directory bin/ (<dataDir>/bin/<bin>)
@@ -86,8 +91,11 @@ func DetectEngineWithOptions(engine string, opts DetectOptions) CoreInfo {
 	execPathFn, lookPathFn, goos := opts.resolvedEnv()
 
 	explicit := opts.ExplicitBin
-	if engine == EngineXray {
+	switch engine {
+	case EngineXray:
 		explicit = opts.ExplicitXrayBin
+	case EngineMihomo:
+		explicit = opts.ExplicitMihomoBin
 	}
 	if trimmed := strings.TrimSpace(explicit); trimmed != "" {
 		if resolved := resolveBinaryCandidate(trimmed, goos, lookPathFn); resolved != "" && identifyEngine(resolved) == engine {
@@ -138,7 +146,7 @@ func DetectEngineWithOptions(engine string, opts DetectOptions) CoreInfo {
 
 func normalizeEngineName(engine string) string {
 	norm := cores.NormalizeCoreID(engine)
-	if norm == EngineSingBox || norm == EngineXray {
+	if norm == EngineSingBox || norm == EngineXray || norm == EngineMihomo {
 		return norm
 	}
 	return ""
@@ -185,6 +193,9 @@ func identifyEngine(binPath string) string {
 	if strings.Contains(base, "xray") {
 		return EngineXray
 	}
+	if strings.Contains(base, "mihomo") {
+		return EngineMihomo
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binPath, "version")
@@ -196,6 +207,16 @@ func identifyEngine(binPath string) string {
 		}
 		if strings.Contains(lower, "xray ") {
 			return EngineXray
+		}
+	}
+	vCtx, vCancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer vCancel()
+	vCmd := exec.CommandContext(vCtx, binPath, "-v")
+	applySysProcAttr(vCmd)
+	if out, err := vCmd.CombinedOutput(); err == nil {
+		lower := strings.ToLower(string(out))
+		if strings.Contains(lower, "mihomo") || strings.Contains(lower, "clash.meta") {
+			return EngineMihomo
 		}
 	}
 	return ""
@@ -233,10 +254,52 @@ type ParsedProxy struct {
 	Obfs        string
 	ObfsPass    string
 	Congestion  string
+	RawFormat   string
+	RawConfig   map[string]any
 	IR          *core.NodeIR
 }
 
-// ParseProxyURI parses vless, vmess, trojan, ss, socks5, http/https proxy, hysteria2/hy2, tuic, and anytls URIs.
+// ParseProbeTarget parses either a raw structured proxy config (Clash YAML / Sing-Box JSON object)
+// or a standard proxy URI into a ParsedProxy.
+func ParseProbeTarget(t protocol.ProbeTarget) (*ParsedProxy, error) {
+	rawFmt := strings.ToLower(strings.TrimSpace(t.RawFormat))
+	if rawFmt != "" && len(t.RawConfig) > 0 {
+		cloned := core.CloneRawMap(t.RawConfig)
+		var ir *core.NodeIR
+		switch rawFmt {
+		case "clash":
+			ir = core.ClashProxyToNodeIR(cloned, core.ParseNodeIROptions{})
+		case "singbox-outbound":
+			ir = core.SingboxObjectToNodeIR(cloned, false)
+		case "singbox-endpoint":
+			ir = core.SingboxObjectToNodeIR(cloned, true)
+		default:
+			return nil, fmt.Errorf("unsupported rawFormat %q", rawFmt)
+		}
+		if ir == nil {
+			return nil, fmt.Errorf("invalid %s raw proxy config", rawFmt)
+		}
+		scheme := strings.ToLower(strings.TrimSpace(ir.Protocol))
+		if scheme == "wg" || scheme == "amneziawg" {
+			scheme = "wireguard"
+		}
+		name := firstNonEmpty(t.Name, ir.Name)
+		ir.Name = name
+		return &ParsedProxy{
+			Scheme:    scheme,
+			Name:      name,
+			Server:    ir.Server,
+			Port:      ir.Port,
+			RawFormat: rawFmt,
+			RawConfig: cloned,
+			IR:        ir,
+		}, nil
+	}
+	return ParseProxyURI(t.URL)
+}
+
+// ParseProxyURI parses supported proxy URIs including vless, vmess, trojan, ss, ssr, socks5,
+// http/https proxy, hysteria/hysteria2/hy2, tuic, anytls, wireguard, snell, mieru, naive, ssh, and juicity.
 func ParseProxyURI(raw string) (*ParsedProxy, error) {
 	trimmed := strings.TrimSpace(raw)
 	sepIdx := strings.Index(trimmed, "://")
@@ -246,7 +309,9 @@ func ParseProxyURI(raw string) (*ParsedProxy, error) {
 
 	scheme := strings.ToLower(trimmed[:sepIdx])
 	switch scheme {
-	case "vless", "vmess", "trojan", "ss", "socks", "socks5", "socks5-tls", "http", "https", "hysteria2", "hy2", "tuic", "anytls":
+	case "vless", "vmess", "trojan", "ss", "ssr", "socks", "socks5", "socks5-tls",
+		"http", "https", "hysteria", "hy", "hysteria2", "hy2", "tuic", "anytls",
+		"wireguard", "wg", "snell", "mieru", "mierus", "naive", "ssh", "juicity":
 	default:
 		return nil, fmt.Errorf("unsupported proxy scheme %q", scheme)
 	}
