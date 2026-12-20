@@ -24,6 +24,7 @@ type shareGraceCachedResp struct {
 	UsedCount   int64             `json:"usedCount"`
 	External    bool              `json:"external,omitempty"`
 	Content     string            `json:"content,omitempty"`
+	GzipContent []byte            `json:"-"`
 	ContentType string            `json:"contentType,omitempty"`
 	Headers     map[string]string `json:"headers,omitempty"`
 }
@@ -85,13 +86,13 @@ func containsAny(haystack string, needles ...string) bool {
 }
 
 func shareGracePrefix(shareID string) string {
-	return repo.CachePrefixShareGrace + strings.TrimSpace(shareID) + ":"
+	return repo.RuntimePrefixShareGrace + strings.TrimSpace(shareID) + ":"
 }
 
 func shareGraceCacheKey(shareID, token, clientIP, ua string) string {
 	tokSum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(token))))
 	fpSum := sha256.Sum256([]byte(strings.TrimSpace(clientIP) + "|" + strings.TrimSpace(ua)))
-	return fmt.Sprintf("%s%s:%s:%s", repo.CachePrefixShareGrace, shareID, hex.EncodeToString(tokSum[:4]), hex.EncodeToString(fpSum[:8]))
+	return fmt.Sprintf("%s%s:%s:%s", repo.RuntimePrefixShareGrace, shareID, hex.EncodeToString(tokSum[:4]), hex.EncodeToString(fpSum[:8]))
 }
 
 func sharePasscodeFailCacheKey(shareID, clientIP string) string {

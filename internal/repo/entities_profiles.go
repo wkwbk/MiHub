@@ -11,7 +11,11 @@ import (
 
 // GetProfileByID looks up a profile by internal id or link_id.
 func (r *DataRepo) GetProfileByID(ctx context.Context, id string) (map[string]any, bool, error) {
-	return getProfileByIDWithQuerier(ctx, r.db.Reader, id)
+	item, found, err := getProfileByIDWithQuerier(ctx, r.db.Reader, id)
+	if err == nil && found {
+		r.overlayProfileDownloadCount(item)
+	}
+	return item, found, err
 }
 
 func getProfileByIDWithQuerier(ctx context.Context, q rowQuerier, id string) (map[string]any, bool, error) {
@@ -62,6 +66,7 @@ func (r *DataRepo) GetProfileByLinkID(ctx context.Context, linkID string) (map[s
 	if err != nil {
 		return nil, false, err
 	}
+	r.overlayProfileDownloadCount(item)
 	return item, true, nil
 }
 
@@ -84,9 +89,13 @@ func (r *DataRepo) PutManyProfiles(ctx context.Context, items []map[string]any) 
 	if len(items) == 0 {
 		return nil
 	}
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		return r.PutManyProfilesInTx(txCtx, tx, items)
 	})
+	if err == nil {
+		r.InvalidateCatalog()
+	}
+	return err
 }
 
 // PutManyProfilesInTx saves profiles inside an already-open transaction.
@@ -153,6 +162,10 @@ func (r *DataRepo) CompareAndSwapProfile(ctx context.Context, id string, expecte
 	if err != nil {
 		return updated, nil, err
 	}
+	if updated {
+		r.InvalidateCatalog()
+		r.overlayProfileDownloadCount(latest)
+	}
 	return updated, latest, nil
 }
 
@@ -161,9 +174,20 @@ func (r *DataRepo) DeleteProfilesByIDs(ctx context.Context, profiles []map[strin
 	if len(profiles) == 0 {
 		return nil
 	}
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		return r.DeleteProfilesByIDsInTx(txCtx, tx, profiles)
 	})
+	if err == nil {
+		for _, p := range profiles {
+			if p != nil {
+				if id, _ := p["id"].(string); id != "" {
+					r.clearPendingDownloads(id)
+				}
+			}
+		}
+		r.InvalidateCatalog()
+	}
+	return err
 }
 
 // DeleteProfilesByIDsInTx removes profiles and their dependent rows within an existing transaction.
@@ -227,14 +251,15 @@ func (r *DataRepo) IncrementProfileDownloadCount(ctx context.Context, idOrLinkID
 
 // ResetProfileDownloadCounts resets downloadCount to 0 without modifying config_version.
 func (r *DataRepo) ResetProfileDownloadCounts(ctx context.Context, profileID string) error {
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		if strings.TrimSpace(profileID) != "" {
+	trimmed := strings.TrimSpace(profileID)
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		if trimmed != "" {
 			_, err := tx.ExecContext(
 				txCtx,
 				`UPDATE profiles
 				 SET data = json_set(data, '$.downloadCount', 0), updated_at = CURRENT_TIMESTAMP
 				 WHERE id = ?`,
-				strings.TrimSpace(profileID),
+				trimmed,
 			)
 			return err
 		}
@@ -244,6 +269,14 @@ func (r *DataRepo) ResetProfileDownloadCounts(ctx context.Context, profileID str
 		)
 		return err
 	})
+	if err == nil {
+		if trimmed != "" {
+			r.clearPendingDownloads(trimmed)
+		} else {
+			r.clearPendingDownloads()
+		}
+	}
+	return err
 }
 
 // UpdateProfileShortLink updates shortLink without modifying config_version and reports whether a row was matched.
@@ -266,6 +299,9 @@ func (r *DataRepo) UpdateProfileShortLink(ctx context.Context, idOrLinkID, short
 		}
 		return nil
 	})
+	if err == nil && updated {
+		r.InvalidateCatalog()
+	}
 	return updated, err
 }
 
@@ -296,6 +332,9 @@ func (r *DataRepo) pruneProfileRefs(ctx context.Context, deletedIDs []string, fi
 	})
 	if err != nil {
 		return nil, err
+	}
+	if len(updated) > 0 {
+		r.InvalidateCatalog()
 	}
 	if updated == nil {
 		return []map[string]any{}, nil

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmedns"
@@ -147,6 +148,7 @@ type MasterServer struct {
 	ipLimitStrikes          map[string]int
 	outboundTests           map[string]protocol.OutboundTestResult // "global:<id>" or "worker:<wid>:<tag>"
 	onNodesSynced           func(ctx context.Context)
+	topologyRev             atomic.Uint64
 	panel                   *panelBroker
 	probeCoresMu            sync.Mutex
 	probeCoresCache         map[string]probe.CoreInfo
@@ -321,6 +323,14 @@ func (s *MasterServer) SetOnNodesSynced(fn func(ctx context.Context)) {
 	s.mu.Lock()
 	s.onNodesSynced = fn
 	s.mu.Unlock()
+}
+
+// TopologyRevision returns a monotonic revision bumped whenever agent topology/users change.
+func (s *MasterServer) TopologyRevision() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.topologyRev.Load()
 }
 
 // SetPanelTLSUsageChecker registers a predicate invoked before deleting a Master cert to prevent breaking Panel HTTPS.

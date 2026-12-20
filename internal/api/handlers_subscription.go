@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -19,7 +21,119 @@ import (
 const (
 	virtualInfoNodeBase   = "trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:443#"
 	expiredProfileNodeURL = virtualInfoNodeBase + "%E6%82%A8%E7%9A%84%E8%AE%A2%E9%98%85%E5%B7%B2%E5%88%B0%E6%9C%9F"
+	defaultRenderCacheTTL = 60 * time.Second
+	minGzipBytes          = 2048
 )
+
+type renderedSubEntry struct {
+	Content            string
+	GzipContent        []byte
+	ContentType        string
+	Headers            map[string]string
+	ETag               string
+	NodeCount          int
+	SourceCount        int
+	FailedSources      int
+	RealNodeCount      int
+	AggregatedUserInfo map[string]int64
+	IsExpired          bool
+	ServedCache        bool
+	ServedStale        bool
+}
+
+func gzipCompressBytes(raw string) []byte {
+	if len(raw) < minGzipBytes {
+		return nil
+	}
+	var buf bytes.Buffer
+	gw, err := gzip.NewWriterLevel(&buf, gzip.DefaultCompression)
+	if err != nil {
+		return nil
+	}
+	if _, err := gw.Write([]byte(raw)); err != nil {
+		_ = gw.Close()
+		return nil
+	}
+	if err := gw.Close(); err != nil {
+		return nil
+	}
+	return buf.Bytes()
+}
+
+func clientAcceptsGzip(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	ae := strings.ToLower(r.Header.Get("Accept-Encoding"))
+	if ae == "" || !strings.Contains(ae, "gzip") {
+		return false
+	}
+	for _, part := range strings.Split(ae, ",") {
+		tok := strings.TrimSpace(part)
+		name, params, hasParams := strings.Cut(tok, ";")
+		if strings.TrimSpace(name) != "gzip" {
+			continue
+		}
+		if !hasParams {
+			return true
+		}
+		for _, p := range strings.Split(params, ";") {
+			k, v, ok := strings.Cut(strings.TrimSpace(p), "=")
+			if ok && strings.TrimSpace(k) == "q" {
+				if q, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && q <= 0 {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func writeSubscriptionResponse(
+	w http.ResponseWriter,
+	r *http.Request,
+	content string,
+	gzipBytes []byte,
+	contentType string,
+	headers map[string]string,
+	extraHeaders map[string]string,
+	etag string,
+	allowConditional304 bool,
+) {
+	for hk, hv := range headers {
+		if hv != "" {
+			w.Header().Set(hk, hv)
+		}
+	}
+	for hk, hv := range extraHeaders {
+		if hv != "" {
+			w.Header().Set(hk, hv)
+		}
+	}
+	if contentType != "" {
+		w.Header().Set("Content-Type", contentType)
+	}
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Add("Vary", "Accept-Encoding")
+	if etag != "" {
+		w.Header().Set("ETag", etag)
+	}
+	if allowConditional304 && etag != "" && ifNoneMatchMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	if r.Method != http.MethodHead && len(gzipBytes) > 0 && clientAcceptsGzip(r) {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(gzipBytes)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write([]byte(content))
+	}
+}
 
 type subRouteMatch struct {
 	matched    bool
@@ -78,7 +192,7 @@ func (rt *Router) tryHandleSubscriptionRequest(w http.ResponseWriter, r *http.Re
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPost {
 		return false
 	}
-	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+	settingsMain, settingsGen, err := rt.settings.GetMainSnapshot(r.Context())
 	if err != nil {
 		settingsMain = map[string]any{}
 	}
@@ -86,7 +200,7 @@ func (rt *Router) tryHandleSubscriptionRequest(w http.ResponseWriter, r *http.Re
 	if !match.matched {
 		return false
 	}
-	rt.serveSubscription(w, r, settingsMain, match)
+	rt.serveSubscription(w, r, settingsMain, settingsGen, match)
 	return true
 }
 
@@ -120,7 +234,7 @@ func (rt *Router) writeSubscriptionBlockedAndLog(
 	)
 }
 
-func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, settingsMain map[string]any, match subRouteMatch) {
+func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, settingsMain map[string]any, settingsGen uint64, match subRouteMatch) {
 	ua := r.Header.Get("User-Agent")
 	q := r.URL.Query()
 	searchParams := make(map[string]string, len(q))
@@ -276,14 +390,18 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		if share.GraceSeconds > 0 && rt.cache != nil {
 			shareGraceKey = shareGraceCacheKey(share.ID, share.Token, clientIP, ua)
 			if memberInactive {
-				_ = rt.cache.Delete(r.Context(), shareGraceKey)
-			} else {
-				var gc shareGraceCachedResp
-				if foundGC, gcErr := rt.cache.GetJSON(r.Context(), shareGraceKey, &gc); gcErr == nil && foundGC &&
+				rt.cache.RuntimeDelete(shareGraceKey)
+			} else if rawGC, foundGC := rt.cache.RuntimeGet(shareGraceKey); foundGC {
+				if gc, ok := rawGC.(shareGraceCachedResp); ok &&
 					strings.EqualFold(gc.Token, share.Token) && gc.UsedCount == share.UsedCount &&
 					(gc.Content != "" || gc.External) {
 					shareGraceHit = true
 					cachedShareGrace = &gc
+				} else if gcPtr, ok := rawGC.(*shareGraceCachedResp); ok && gcPtr != nil &&
+					strings.EqualFold(gcPtr.Token, share.Token) && gcPtr.UsedCount == share.UsedCount &&
+					(gcPtr.Content != "" || gcPtr.External) {
+					shareGraceHit = true
+					cachedShareGrace = gcPtr
 				}
 			}
 		}
@@ -458,12 +576,11 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 				}
 				share = consumeRes.Share
 				if share.GraceSeconds > 0 && rt.cache != nil && shareGraceKey != "" {
-					expMs := time.Now().Add(time.Duration(share.GraceSeconds) * time.Second).UnixMilli()
-					_ = rt.cache.PutJSON(r.Context(), shareGraceKey, shareGraceCachedResp{
+					rt.cache.RuntimeSet(shareGraceKey, shareGraceCachedResp{
 						Token:     share.Token,
 						UsedCount: share.UsedCount,
 						External:  true,
-					}, &expMs)
+					}, time.Duration(share.GraceSeconds)*time.Second)
 				}
 			}
 			if !explicitZero {
@@ -475,7 +592,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			w.Header().Set("Surrogate-Control", "no-store")
 			if profile != nil {
 				if id := trimmedStr(profile, "id"); id != "" {
-					_, _ = rt.data.IncrementProfileDownloadCount(context.Background(), id)
+					rt.recordProfileDownloadAsync(id)
 				}
 			}
 			http.Redirect(w, r, extURL, http.StatusFound)
@@ -490,218 +607,126 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	}
 
 	if share != nil && !memberInactive && shareGraceHit && cachedShareGrace != nil && !cachedShareGrace.External && cachedShareGrace.Content != "" {
-		for hk, hv := range cachedShareGrace.Headers {
-			if hv != "" {
-				w.Header().Set(hk, hv)
-			}
-		}
-		w.Header().Set("Content-Type", cachedShareGrace.ContentType)
-		w.Header().Set("Cache-Control", "private, no-cache")
-		w.Header().Set("X-MiHub-Share-Grace", "HIT")
-		w.Header().Set("X-Cache-Status", "HIT")
-		if etag := cachedShareGrace.Headers["ETag"]; etag != "" && ifNoneMatchMatches(r.Header.Get("If-None-Match"), etag) {
-			w.WriteHeader(http.StatusNotModified)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-		if r.Method != http.MethodHead {
-			_, _ = w.Write([]byte(cachedShareGrace.Content))
-		}
+		writeSubscriptionResponse(
+			w, r,
+			cachedShareGrace.Content,
+			cachedShareGrace.GzipContent,
+			cachedShareGrace.ContentType,
+			cachedShareGrace.Headers,
+			map[string]string{
+				"X-MiHub-Share-Grace": "HIT",
+				"X-Cache-Status":      "HIT",
+			},
+			cachedShareGrace.Headers["ETag"],
+			true,
+		)
 		return
 	}
 
-	// Fetch cooldown guard (subFetchMinInterval / fetchMinInterval is in minutes)
+	// Fetch cooldown guard (subFetchMinInterval / fetchMinInterval is in minutes) + always-on L1 render cache.
 	forceRefresh := searchParams["refresh"] == "1" || searchParams["refresh"] == "true" || searchParams["nocache"] == "1" || searchParams["debug"] == "1"
 	minIntervalMinutes := resolveFetchMinIntervalMinutes(profile, settingsMain)
 	limitMode := resolveFetchLimitMode(profile, settingsMain)
-	respCacheKey := ""
-	var cooldownDur time.Duration
-	skipCooldownForLimitedShare := share != nil && (share.EffectiveMaxUses() > 0 ||
+	cooldownDur := time.Duration(minIntervalMinutes) * time.Minute
+	needsSyncShareConsume := share != nil && (share.EffectiveMaxUses() > 0 ||
 		share.MaxUniqueIPs > 0 ||
 		(share.ExpireMode == "after_first_use" && share.FirstUsedAt == nil))
-	if minIntervalMinutes > 0 && rt.cache != nil && !hasCallbackToken && !skipCooldownForLimitedShare && !memberInactive {
-		idScope := ":anonymous"
-		if identity.MemberID != "" {
-			idScope = ":" + identity.MemberID
-		}
-		cacheScopeID := "global" + idScope
-		if share != nil {
-			cacheScopeID = "share:" + share.ID + idScope
-		} else if profile != nil {
-			cacheScopeID = "profile:" + trimmedStr(profile, "id") + idScope
-		}
-		ipHashBytes := sha256.Sum256([]byte(clientIPSimple(r)))
-		guardKey := fmt.Sprintf("%s%s:%s:%s", repo.CachePrefixSubFetchGuard, cacheScopeID, hex.EncodeToString(ipHashBytes[:8]), targetFormat)
-		uaVariant := buildSubCacheUAVariant(targetFormat, ua, searchParams, match.filename)
-		reqFP := sha256.Sum256([]byte(r.Host + "|" + r.URL.Path + "|" + r.URL.RawQuery))
-		respCacheKey = fmt.Sprintf("%s%s:%s:%s:%s", repo.CachePrefixSubResp, cacheScopeID, targetFormat, uaVariant, hex.EncodeToString(reqFP[:8]))
-		cooldownDur = time.Duration(minIntervalMinutes) * time.Minute
-		if !forceRefresh {
-			if entry, active, err := rt.cache.GetEntry(r.Context(), guardKey); err == nil && active {
-				if limitMode == "strict" {
-					retryAfterSec := int(cooldownDur.Seconds())
-					if entry != nil && entry.ExpiresAt != nil {
-						if rem := (*entry.ExpiresAt - time.Now().UnixMilli() + 999) / 1000; rem > 0 {
-							retryAfterSec = int(rem)
-						}
-					}
-					w.Header().Set("Cache-Control", "no-store, no-cache")
-					w.Header().Set("Retry-After", strconv.Itoa(retryAfterSec))
-					w.Header().Set("X-MiHub-Rate-Limit", "strict")
-					w.Header().Set("X-MiHub-Min-Interval-Minutes", strconv.Itoa(minIntervalMinutes))
-					setRequestRejectReason(w, "rate_limited")
-					writeJSON(w, http.StatusTooManyRequests, map[string]any{
-						"error":      "Too Many Requests",
-						"retryAfter": retryAfterSec,
-					})
-					rt.recordBlockedSubscriptionAccessAsync(r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "rate_limited", http.StatusTooManyRequests)
-					return
-				}
-				// Gentle cache mode: serve cached rendered output if available inside cooldown window.
-				var cachedResp struct {
-					Content     string            `json:"content"`
-					ContentType string            `json:"contentType"`
-					Headers     map[string]string `json:"headers"`
-				}
-				if foundResp, rErr := rt.cache.GetJSON(r.Context(), respCacheKey, &cachedResp); rErr == nil && foundResp && cachedResp.Content != "" {
-					for hk, hv := range cachedResp.Headers {
-						if hv != "" {
-							w.Header().Set(hk, hv)
-						}
-					}
-					w.Header().Set("Content-Type", cachedResp.ContentType)
-					w.Header().Set("Cache-Control", "private, no-cache")
-					w.Header().Set("X-MiHub-Rate-Limit", "cache")
-					w.Header().Set("X-Cache-Status", "HIT")
-					if etag := cachedResp.Headers["ETag"]; etag != "" && ifNoneMatchMatches(r.Header.Get("If-None-Match"), etag) {
-						w.WriteHeader(http.StatusNotModified)
-						return
-					}
-					w.WriteHeader(http.StatusOK)
-					if r.Method != http.MethodHead {
-						_, _ = w.Write([]byte(cachedResp.Content))
-					}
-					return
-				}
-			}
-		}
-		expMs := time.Now().Add(cooldownDur).UnixMilli()
-		_ = rt.cache.PutJSON(r.Context(), guardKey, map[string]any{"ts": time.Now().UnixMilli()}, &expMs)
+
+	idScope := ":anonymous"
+	if identity.MemberID != "" {
+		idScope = ":" + identity.MemberID
+	}
+	cacheScopeID := "global" + idScope
+	if share != nil {
+		cacheScopeID = "share:" + share.ID + idScope
+	} else if profile != nil {
+		cacheScopeID = "profile:" + trimmedStr(profile, "id") + idScope
 	}
 
-	start := time.Now()
-	pipeline := rt.collectAndBuildSubscriptionWithIdentity(r.Context(), profile, effectiveSettings, searchParams, forceRefresh, identity)
+	ipHashBytes := sha256.Sum256([]byte(clientIPSimple(r)))
+	guardKey := ""
+	cooldownEnabled := minIntervalMinutes > 0 && rt.cache != nil && !hasCallbackToken && !needsSyncShareConsume && !memberInactive
+	if cooldownEnabled {
+		guardKey = fmt.Sprintf("%s%s:%s:%s", repo.RuntimePrefixSubGuard, cacheScopeID, hex.EncodeToString(ipHashBytes[:8]), targetFormat)
+	}
 
-	userInfoHdr := applyShareExpiryToUserInfo(&pipeline, share, time.Now().UnixMilli())
-	rendered, tplHeaders := rt.renderPreparedSubscriptionOutput(r, profile, settingsMain, targetFormat, ua, searchParams, subName, plan, multiSocks, pipeline, intervalSec, buildFullRequestURL(r), userInfoHdr)
-
-	if share != nil && r.Method != http.MethodHead && !verifiedShareCallback && !pipeline.IsExpired {
-		failedSources := 0
-		for _, sr := range pipeline.SourceResults {
-			if !sr.Success {
-				failedSources++
-			}
+	isChinaClient := resolveIsChinaClient(r, searchParams)
+	cnFlag := 0
+	if isChinaClient {
+		cnFlag = 1
+	}
+	uaVariant := buildSubCacheUAVariant(targetFormat, ua, searchParams, match.filename)
+	reqFP := sha256.Sum256([]byte(r.Host + "|" + r.URL.Path + "|" + r.URL.RawQuery))
+	var memberTag string
+	if identity.IsMemberShare && rt.master != nil {
+		if u, ok := rt.master.GetUserSnapshot(identity.MemberID); ok {
+			memberTag = fmt.Sprintf("%d_%d_%d_%d_%t_%t", u.Up, u.Down, u.TotalGB, u.ExpiryTime, u.Enable, u.QuotaDisabled)
+		} else {
+			memberTag = "missing"
 		}
-		totalUpstreamFail := len(pipeline.SourceResults) > 0 && failedSources == len(pipeline.SourceResults) && pipeline.RealNodeCount == 0
-		if !totalUpstreamFail {
-			consumeRes, cErr := rt.data.ConsumeProfileShareUse(r.Context(), repo.ConsumeShareInput{
-				ShareID:   share.ID,
-				ClientIP:  clientIP,
-				UserAgent: ua,
-				NowMs:     time.Now().UnixMilli(),
-			})
-			if cErr != nil || !consumeRes.Allowed {
-				reason := consumeRes.Reason
-				if reason == "" {
-					reason = "disabled"
+	}
+	buildRenderCacheKey := func() string {
+		var catalogGen, runtimeEpoch, topoRev uint64
+		if rt.data != nil {
+			catalogGen = rt.data.CatalogGen()
+		}
+		if rt.cache != nil {
+			runtimeEpoch = rt.cache.RuntimeEpoch()
+		}
+		if rt.master != nil {
+			topoRev = rt.master.TopologyRevision()
+		}
+		epochTag := fmt.Sprintf("%d_%d_%d_%d", settingsGen, catalogGen, runtimeEpoch, topoRev)
+		return fmt.Sprintf("%s%s:%s:%s:cn%d:%s:e%s:m%s", repo.RuntimePrefixSubResp, cacheScopeID, targetFormat, uaVariant, cnFlag, hex.EncodeToString(reqFP[:8]), epochTag, memberTag)
+	}
+	renderCacheKey := buildRenderCacheKey()
+
+	if cooldownEnabled && !forceRefresh {
+		if _, remTTL, active := rt.cache.RuntimeGetWithTTL(guardKey); active {
+			if limitMode == "strict" {
+				retryAfterSec := int(cooldownDur.Seconds())
+				if remTTL > 0 {
+					if rem := int((remTTL + time.Second - 1) / time.Second); rem > 0 {
+						retryAfterSec = rem
+					}
 				}
-				rt.writeShareDeniedResponse(w, r, settingsMain, profile, share, reason, targetFormat, subName, match.filename, match.identifier, ua)
+				if retryAfterSec < 1 {
+					retryAfterSec = 1
+				}
+				w.Header().Set("Cache-Control", "no-store, no-cache")
+				w.Header().Set("Retry-After", strconv.Itoa(retryAfterSec))
+				w.Header().Set("X-MiHub-Rate-Limit", "strict")
+				w.Header().Set("X-MiHub-Min-Interval-Minutes", strconv.Itoa(minIntervalMinutes))
+				setRequestRejectReason(w, "rate_limited")
+				writeJSON(w, http.StatusTooManyRequests, map[string]any{
+					"error":      "Too Many Requests",
+					"retryAfter": retryAfterSec,
+				})
+				rt.recordBlockedSubscriptionAccessAsync(r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "rate_limited", http.StatusTooManyRequests)
 				return
 			}
-			share = consumeRes.Share
+			// Gentle cache mode: serve cached rendered output inside cooldown window without bumping counters/logs.
+			if rawEntry, ok := rt.cache.RuntimeGet(renderCacheKey); ok {
+				if entry, ok2 := rawEntry.(renderedSubEntry); ok2 && entry.Content != "" {
+					writeSubscriptionResponse(
+						w, r,
+						entry.Content,
+						entry.GzipContent,
+						entry.ContentType,
+						entry.Headers,
+						map[string]string{
+							"X-MiHub-Rate-Limit": "cache",
+							"X-Cache-Status":     "HIT",
+						},
+						entry.ETag,
+						true,
+					)
+					return
+				}
+			}
 		}
 	}
 
-	for hk, hv := range rendered.Headers {
-		w.Header().Set(hk, hv)
-	}
-	for hk, hv := range tplHeaders {
-		if hv != "" {
-			w.Header().Set(hk, hv)
-		}
-	}
-	if extRedirectWarn != "" {
-		w.Header().Set("X-MiHub-Template-Warning", extRedirectWarn)
-	}
-	w.Header().Set("Content-Type", rendered.ContentType)
-	if !explicitZero {
-		w.Header().Set("Profile-Update-Interval", strconv.Itoa(headerHours))
-	}
-	if profTitle := encodeProfileTitleHeader(subName); profTitle != "" {
-		w.Header().Set("Profile-Title", profTitle)
-	}
-	if webURL := resolveProfileWebPageURL(r); webURL != "" {
-		w.Header().Set("Profile-Web-Page-Url", webURL)
-	}
-	w.Header().Set("Content-Disposition", buildContentDisposition(subName, targetFormat, match.filename))
-	w.Header().Set("X-MiHub-Mode", "builtin-"+targetFormat)
-	w.Header().Set("Cache-Control", "private, no-cache")
-	if pipeline.ServedCache {
-		w.Header().Set("X-Cache-Status", "HIT")
-	} else {
-		w.Header().Set("X-Cache-Status", "MISS")
-	}
-	etag := computeSubscriptionETag(
-		rendered.Content,
-		w.Header().Get("Subscription-Userinfo"),
-		w.Header().Get("Profile-Title"),
-		w.Header().Get("Profile-Update-Interval"),
-	)
-	w.Header().Set("ETag", etag)
-	savedHeaders := make(map[string]string)
-	for _, k := range []string{
-		"Subscription-Userinfo", "Profile-Update-Interval", "Profile-Title", "Profile-Web-Page-Url", "ETag",
-		"Content-Disposition", "X-MiHub-Mode", "X-MiHub-Template-Cache", "X-MiHub-Template-Warning",
-		"X-MiHub-Shadowrocket-Rules", "X-MiHub-Template-Mode",
-	} {
-		if hv := w.Header().Get(k); hv != "" {
-			savedHeaders[k] = hv
-		}
-	}
-	if share != nil && r.Method != http.MethodHead && share.GraceSeconds > 0 && rt.cache != nil && shareGraceKey != "" && !verifiedShareCallback && !pipeline.IsExpired {
-		expMs := time.Now().Add(time.Duration(share.GraceSeconds) * time.Second).UnixMilli()
-		_ = rt.cache.PutJSON(r.Context(), shareGraceKey, shareGraceCachedResp{
-			Token:       share.Token,
-			UsedCount:   share.UsedCount,
-			Content:     rendered.Content,
-			ContentType: rendered.ContentType,
-			Headers:     savedHeaders,
-		}, &expMs)
-	}
-	if !memberInactive && !pipeline.IsExpired && respCacheKey != "" && limitMode == "cache" && rt.cache != nil && cooldownDur > 0 {
-		expMs := time.Now().Add(cooldownDur).UnixMilli()
-		_ = rt.cache.PutJSON(r.Context(), respCacheKey, map[string]any{
-			"content":     rendered.Content,
-			"contentType": rendered.ContentType,
-			"headers":     savedHeaders,
-		}, &expMs)
-	}
-	allowConditional304 := share == nil || shareGraceHit || share.EffectiveMaxUses() == 0
-	if allowConditional304 && ifNoneMatchMatches(r.Header.Get("If-None-Match"), etag) {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
-	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_, _ = w.Write([]byte(rendered.Content))
-	}
-
-	// Best-effort download counter (never increments config_version).
-	if profile != nil {
-		if id := trimmedStr(profile, "id"); id != "" {
-			_, _ = rt.data.IncrementProfileDownloadCount(context.Background(), id)
-		}
-	}
 	enableAccessLog := toBoolFlag(settingsMain["enableAccessLog"]) && rt.analytics != nil && !shouldSkipInternalAccessUA(ua)
 	profileNotifyEnabled := true
 	if profile != nil {
@@ -710,8 +735,226 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		}
 	}
 	shouldNotifyAccess := profileNotifyEnabled && r.Method != http.MethodHead && !hasCallbackToken && !shouldSkipInternalAccessUA(ua)
+	renderEligible := rt.cache != nil && !forceRefresh && !hasCallbackToken && !memberInactive && !isProfileExpired(profile)
+	renderCacheTTL := defaultRenderCacheTTL
+	if cooldownDur > renderCacheTTL {
+		renderCacheTTL = cooldownDur
+	}
+
+	handleShareConsume := func(entry renderedSubEntry) (int64, bool) {
+		var effUsed int64
+		if share != nil {
+			effUsed = share.UsedCount
+		}
+		if share == nil || r.Method == http.MethodHead || verifiedShareCallback || entry.IsExpired {
+			return effUsed, true
+		}
+		totalUpstreamFail := entry.SourceCount > 0 && entry.FailedSources == entry.SourceCount && entry.RealNodeCount == 0
+		if totalUpstreamFail {
+			return effUsed, true
+		}
+		nowMs := time.Now().UnixMilli()
+		in := repo.ConsumeShareInput{
+			ShareID:   share.ID,
+			ClientIP:  clientIP,
+			UserAgent: ua,
+			NowMs:     nowMs,
+		}
+		if needsSyncShareConsume {
+			consumeRes, cErr := rt.data.ConsumeProfileShareUse(r.Context(), in)
+			if cErr != nil || !consumeRes.Allowed {
+				reason := consumeRes.Reason
+				if reason == "" {
+					reason = "disabled"
+				}
+				rt.writeShareDeniedResponse(w, r, settingsMain, profile, share, reason, targetFormat, subName, match.filename, match.identifier, ua)
+				return effUsed, false
+			}
+			share = consumeRes.Share
+			return share.UsedCount, true
+		}
+		rt.recordUnlimitedShareUseAsync(in)
+		effUsed++
+		return effUsed, true
+	}
+
+	savePostRenderState := func(entry renderedSubEntry, effUsed int64) {
+		if cooldownEnabled && guardKey != "" {
+			rt.cache.RuntimeSet(guardKey, true, cooldownDur)
+		}
+		if share != nil && r.Method != http.MethodHead && share.GraceSeconds > 0 && rt.cache != nil && shareGraceKey != "" && !verifiedShareCallback && !entry.IsExpired {
+			rt.cache.RuntimeSet(shareGraceKey, shareGraceCachedResp{
+				Token:       share.Token,
+				UsedCount:   effUsed,
+				Content:     entry.Content,
+				GzipContent: entry.GzipContent,
+				ContentType: entry.ContentType,
+				Headers:     entry.Headers,
+			}, time.Duration(share.GraceSeconds)*time.Second)
+		}
+	}
+
+	start := time.Now()
+	if renderEligible {
+		if rawEntry, ok := rt.cache.RuntimeGet(renderCacheKey); ok {
+			if entry, ok2 := rawEntry.(renderedSubEntry); ok2 && entry.Content != "" {
+				effUsed, allowed := handleShareConsume(entry)
+				if !allowed {
+					return
+				}
+				savePostRenderState(entry, effUsed)
+				cacheStatus := "HIT"
+				if entry.ServedStale {
+					cacheStatus = "STALE"
+				}
+				extraHdrs := map[string]string{"X-Cache-Status": cacheStatus}
+				if entry.Headers["X-MiHub-Template-Cache"] == "MISS" {
+					extraHdrs["X-MiHub-Template-Cache"] = "HIT"
+				}
+				allowConditional304 := share == nil || shareGraceHit || share.EffectiveMaxUses() == 0
+				writeSubscriptionResponse(
+					w, r,
+					entry.Content,
+					entry.GzipContent,
+					entry.ContentType,
+					entry.Headers,
+					extraHdrs,
+					entry.ETag,
+					allowConditional304,
+				)
+				if profile != nil {
+					if id := trimmedStr(profile, "id"); id != "" {
+						rt.recordProfileDownloadAsync(id)
+					}
+				}
+				if enableAccessLog || shouldNotifyAccess {
+					rt.recordSubscriptionAccessWithMetricsAsync(
+						r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua,
+						entry.NodeCount, entry.SourceCount, entry.FailedSources, entry.AggregatedUserInfo, entry.IsExpired,
+						time.Since(start).Milliseconds(), enableAccessLog, shouldNotifyAccess,
+					)
+				}
+				return
+			}
+		}
+	}
+
+	buildEntry := func(buildCtx context.Context) (renderedSubEntry, error) {
+		pipeline := rt.collectAndBuildSubscriptionWithIdentity(buildCtx, profile, effectiveSettings, searchParams, forceRefresh, identity)
+		userInfoHdr := applyShareExpiryToUserInfo(&pipeline, share, time.Now().UnixMilli())
+		rendered, tplHeaders := rt.renderPreparedSubscriptionOutput(r, profile, settingsMain, targetFormat, ua, searchParams, subName, plan, multiSocks, pipeline, intervalSec, buildFullRequestURL(r), userInfoHdr)
+
+		hdrs := make(map[string]string)
+		for hk, hv := range rendered.Headers {
+			if hv != "" {
+				hdrs[hk] = hv
+			}
+		}
+		for hk, hv := range tplHeaders {
+			if hv != "" {
+				hdrs[hk] = hv
+			}
+		}
+		if extRedirectWarn != "" {
+			hdrs["X-MiHub-Template-Warning"] = extRedirectWarn
+		}
+		if !explicitZero {
+			hdrs["Profile-Update-Interval"] = strconv.Itoa(headerHours)
+		}
+		if profTitle := encodeProfileTitleHeader(subName); profTitle != "" {
+			hdrs["Profile-Title"] = profTitle
+		}
+		if webURL := resolveProfileWebPageURL(r); webURL != "" {
+			hdrs["Profile-Web-Page-Url"] = webURL
+		}
+		hdrs["Content-Disposition"] = buildContentDisposition(subName, targetFormat, match.filename)
+		hdrs["X-MiHub-Mode"] = "builtin-" + targetFormat
+
+		etag := computeSubscriptionETag(
+			rendered.Content,
+			hdrs["Subscription-Userinfo"],
+			hdrs["Profile-Title"],
+			hdrs["Profile-Update-Interval"],
+		)
+		hdrs["ETag"] = etag
+
+		failedSources := 0
+		for _, sr := range pipeline.SourceResults {
+			if !sr.Success {
+				failedSources++
+			}
+		}
+
+		return renderedSubEntry{
+			Content:            rendered.Content,
+			GzipContent:        gzipCompressBytes(rendered.Content),
+			ContentType:        rendered.ContentType,
+			Headers:            hdrs,
+			ETag:               etag,
+			NodeCount:          len(pipeline.Nodes),
+			SourceCount:        len(pipeline.SourceResults),
+			FailedSources:      failedSources,
+			RealNodeCount:      pipeline.RealNodeCount,
+			AggregatedUserInfo: pipeline.AggregatedUserInfo,
+			IsExpired:          pipeline.IsExpired,
+			ServedCache:        pipeline.ServedCache,
+			ServedStale:        pipeline.ServedStale,
+		}, nil
+	}
+
+	var entry renderedSubEntry
+	var buildErr error
+	if !forceRefresh {
+		entry, _, buildErr = rt.renderFlights.Do(r.Context(), renderCacheKey, 30*time.Second, buildEntry)
+	} else {
+		entry, buildErr = buildEntry(r.Context())
+	}
+	if buildErr != nil {
+		writeStandardError(w, http.StatusGatewayTimeout, buildErr.Error(), "INTERNAL_ERROR")
+		return
+	}
+
+	effUsed, allowed := handleShareConsume(entry)
+	if !allowed {
+		return
+	}
+
+	totalUpstreamFail := entry.SourceCount > 0 && entry.FailedSources == entry.SourceCount && entry.RealNodeCount == 0
+	if renderEligible && !entry.IsExpired && !totalUpstreamFail {
+		rt.cache.RuntimeSet(buildRenderCacheKey(), entry, renderCacheTTL)
+	}
+	savePostRenderState(entry, effUsed)
+
+	cacheStatus := "MISS"
+	if entry.ServedStale {
+		cacheStatus = "STALE"
+	} else if entry.ServedCache {
+		cacheStatus = "HIT"
+	}
+	allowConditional304 := share == nil || shareGraceHit || share.EffectiveMaxUses() == 0
+	writeSubscriptionResponse(
+		w, r,
+		entry.Content,
+		entry.GzipContent,
+		entry.ContentType,
+		entry.Headers,
+		map[string]string{"X-Cache-Status": cacheStatus},
+		entry.ETag,
+		allowConditional304,
+	)
+
+	// Write-behind download counter (zero SQLite lock on HTTP hot path).
+	if profile != nil {
+		if id := trimmedStr(profile, "id"); id != "" {
+			rt.recordProfileDownloadAsync(id)
+		}
+	}
 	if enableAccessLog || shouldNotifyAccess {
-		rt.recordSubscriptionAccessAsync(r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, pipeline, time.Since(start).Milliseconds(), enableAccessLog, shouldNotifyAccess)
+		rt.recordSubscriptionAccessWithMetricsAsync(
+			r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua,
+			entry.NodeCount, entry.SourceCount, entry.FailedSources, entry.AggregatedUserInfo, entry.IsExpired,
+			time.Since(start).Milliseconds(), enableAccessLog, shouldNotifyAccess,
+		)
 	}
 }
 

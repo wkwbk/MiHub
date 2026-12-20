@@ -1,0 +1,187 @@
+package subscription
+
+import (
+	"context"
+	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/repo"
+)
+
+func openTestCacheAndData(t *testing.T) (*repo.CacheRepo, *repo.DataRepo) {
+	t.Helper()
+	ctx := context.Background()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "mihub.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	return repo.NewCacheRepo(database), repo.NewDataRepo(database)
+}
+
+func TestSWRFreshStaleBackgroundSingleflightAndForceRefresh(t *testing.T) {
+	ctx := context.Background()
+	cacheRepo, dataRepo := openTestCacheAndData(t)
+
+	var hits atomic.Int32
+	var version atomic.Int32
+	version.Store(1)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		v := version.Load()
+		time.Sleep(80 * time.Millisecond)
+		raw := "trojan://pass@1.1.1.1:443#Node-V1"
+		if v == 2 {
+			raw = "trojan://pass@2.2.2.2:443#Node-V2"
+		} else if v == 3 {
+			raw = "trojan://pass@3.3.3.3:443#Node-V3"
+		}
+		_, _ = w.Write([]byte(base64.StdEncoding.EncodeToString([]byte(raw))))
+	}))
+	defer srv.Close()
+
+	sub := map[string]any{
+		"id":   "sub-swr-1",
+		"name": "SWR Airport",
+		"url":  srv.URL + "/sub",
+	}
+	if err := dataRepo.PutResource(ctx, sub); err != nil {
+		t.Fatalf("PutResource: %v", err)
+	}
+	opts := FetchSubscriptionOptions{
+		CacheTTL:       5 * time.Minute,
+		StaleTTL:       1 * time.Hour,
+		AllowPrivate:   true,
+		PersistRuntime: true,
+	}
+
+	// 1. Cold miss: fetches v1 synchronously.
+	r1 := ResolveSubscriptionWithCache(ctx, cacheRepo, dataRepo, sub, opts)
+	if !r1.Success || r1.FromCache || r1.StaleRevalidating || hits.Load() != 1 {
+		t.Fatalf("expected cold MISS v1 (hits=1), got success=%v fromCache=%v stale=%v hits=%d err=%s",
+			r1.Success, r1.FromCache, r1.StaleRevalidating, hits.Load(), r1.Error)
+	}
+
+	// 2. Fresh HIT: 0 additional upstream calls.
+	r2 := ResolveSubscriptionWithCache(ctx, cacheRepo, dataRepo, sub, opts)
+	if !r2.Success || !r2.FromCache || r2.StaleRevalidating || hits.Load() != 1 {
+		t.Fatalf("expected fresh HIT (hits=1), got fromCache=%v stale=%v hits=%d",
+			r2.FromCache, r2.StaleRevalidating, hits.Load())
+	}
+
+	// 3. Age cache past 5m FreshTTL (still within 1h StaleTTL) in SQLite & L1.
+	version.Store(2)
+	cacheKey := repo.BuildSubscriptionNodeCacheKey("sub-swr-1")
+	aged := cachedSubNodesPayload{
+		Nodes:         r1.Nodes,
+		NodeIRs:       r1.NodeIRs,
+		NodeCount:     len(r1.NodeIRs),
+		RealNodeCount: r1.RealNodeCount,
+		UpdatedAt:     time.Now().Add(-10 * time.Minute).UTC().Format("2006-01-02T15:04:05.000Z"),
+		CachedAtMs:    time.Now().Add(-10 * time.Minute).UnixMilli(),
+	}
+	expMs := time.Now().Add(1 * time.Hour).UnixMilli()
+	if err := cacheRepo.PutJSON(ctx, cacheKey, aged, &expMs); err != nil {
+		t.Fatalf("PutJSON aged: %v", err)
+	}
+	cacheRepo.RuntimeSet(repo.RuntimePrefixSubNodes+"sub-swr-1", &aged, time.Hour)
+
+	// 10 concurrent stale reads must return immediately with Node-V1 and trigger only 1 background refresh.
+	start := time.Now()
+	var wg sync.WaitGroup
+	results := make([]FetchSubscriptionResult, 10)
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			results[idx] = ResolveSubscriptionWithCache(ctx, cacheRepo, dataRepo, sub, opts)
+		}(i)
+	}
+	wg.Wait()
+	elapsed := time.Since(start)
+	if elapsed >= 70*time.Millisecond {
+		t.Fatalf("expected immediate stale SWR return (<70ms), took %v", elapsed)
+	}
+	for i, rr := range results {
+		if !rr.Success || !rr.FromCache || !rr.StaleRevalidating {
+			t.Fatalf("caller %d expected stale HIT, got success=%v fromCache=%v stale=%v",
+				i, rr.Success, rr.FromCache, rr.StaleRevalidating)
+		}
+		if len(rr.NodeIRs) == 0 || rr.NodeIRs[0].Name != "Node-V1" {
+			t.Fatalf("caller %d expected Node-V1 stale data, got %+v", i, rr.NodeIRs)
+		}
+	}
+
+	drainCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	DrainBackgroundRefreshes(drainCtx)
+
+	if gotHits := hits.Load(); gotHits != 2 {
+		t.Fatalf("expected exactly 1 coalesced background SWR refresh (total hits=2), got %d", gotHits)
+	}
+
+	// Next read sees fresh Node-V2 from L1 cache.
+	r3 := ResolveSubscriptionWithCache(ctx, cacheRepo, dataRepo, sub, opts)
+	if !r3.Success || !r3.FromCache || r3.StaleRevalidating || len(r3.NodeIRs) == 0 || r3.NodeIRs[0].Name != "Node-V2" {
+		t.Fatalf("expected fresh HIT Node-V2 after SWR, got fromCache=%v stale=%v nodes=%+v",
+			r3.FromCache, r3.StaleRevalidating, r3.NodeIRs)
+	}
+
+	// 4. ForceRefresh bypasses SWR and fetches v3 synchronously.
+	version.Store(3)
+	forceOpts := opts
+	forceOpts.ForceRefresh = true
+	r4 := ResolveSubscriptionWithCache(ctx, cacheRepo, dataRepo, sub, forceOpts)
+	if !r4.Success || r4.FromCache || len(r4.NodeIRs) == 0 || r4.NodeIRs[0].Name != "Node-V3" || hits.Load() != 3 {
+		t.Fatalf("expected synchronous ForceRefresh Node-V3 (hits=3), got fromCache=%v hits=%d nodes=%+v",
+			r4.FromCache, hits.Load(), r4.NodeIRs)
+	}
+}
+
+func TestSmartRetryClassification(t *testing.T) {
+	ctx := context.Background()
+
+	// 404 is deterministic and must NOT retry.
+	var hits404 atomic.Int32
+	srv404 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits404.Add(1)
+		http.Error(w, "not found", http.StatusNotFound)
+	}))
+	defer srv404.Close()
+
+	r404 := FetchSubscription(ctx, map[string]any{"id": "s404", "url": srv404.URL}, FetchSubscriptionOptions{
+		AllowPrivate: true,
+		Timeout:      5 * time.Second,
+	})
+	if r404.Success || hits404.Load() != 1 {
+		t.Fatalf("expected 404 fast-fail on attempt 1, got success=%v hits=%d", r404.Success, hits404.Load())
+	}
+
+	// 503 is transient and MUST retry and succeed.
+	var hits503 atomic.Int32
+	srv503 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits503.Add(1) == 1 {
+			http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte(base64.StdEncoding.EncodeToString([]byte("trojan://pass@1.1.1.1:443#Recovered"))))
+	}))
+	defer srv503.Close()
+
+	r503 := FetchSubscription(ctx, map[string]any{"id": "s503", "url": srv503.URL}, FetchSubscriptionOptions{
+		AllowPrivate: true,
+		Timeout:      5 * time.Second,
+	})
+	if !r503.Success || hits503.Load() != 2 {
+		t.Fatalf("expected 503 to retry once and succeed (hits=2), got success=%v hits=%d err=%s",
+			r503.Success, hits503.Load(), r503.Error)
+	}
+}

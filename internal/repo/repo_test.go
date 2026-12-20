@@ -484,25 +484,45 @@ func TestInvalidateNodeCachesAndMaxSortIndex(t *testing.T) {
 	keepKey := repo.BuildSubscriptionNodeCacheKey("sub-keep")
 	exclKey := repo.BuildSubscriptionNodeCacheKey("sub-excl")
 	plainKey := repo.BuildSubscriptionNodeCacheKey("sub-plain")
-	guardKey := repo.CachePrefixSubFetchGuard + "g1"
-	respKey := repo.CachePrefixSubResp + "r1"
 	prevKey := repo.CachePrefixPublicPreview + "p1"
 
-	for _, k := range []string{keepKey, exclKey, plainKey, guardKey, respKey, prevKey} {
+	for _, k := range []string{keepKey, exclKey, plainKey, prevKey} {
 		if err := cache.PutJSON(ctx, k, map[string]any{"ok": true}, nil); err != nil {
 			t.Fatalf("PutJSON(%s): %v", k, err)
 		}
 	}
+
+	// L1 runtime entries: keep sub-keep parsed nodes; clear sub-excl, sub-plain, guard, and resp.
+	memKeepKey := repo.RuntimePrefixSubNodes + "sub-keep"
+	memExclKey := repo.RuntimePrefixSubNodes + "sub-excl"
+	memPlainKey := repo.RuntimePrefixSubNodes + "sub-plain"
+	guardKey := repo.RuntimePrefixSubGuard + "g1"
+	respKey := repo.RuntimePrefixSubResp + "r1"
+	for _, k := range []string{memKeepKey, memExclKey, memPlainKey, guardKey, respKey} {
+		cache.RuntimeSet(k, true, 0)
+	}
+	epochBefore := cache.RuntimeEpoch()
 
 	repo.InvalidateNodeCaches(ctx, cache, data, "sub-excl")
 
 	if _, found, _ := cache.GetEntry(ctx, keepKey); !found {
 		t.Fatalf("expected %s to be preserved", keepKey)
 	}
-	for _, cleared := range []string{exclKey, plainKey, guardKey, respKey, prevKey} {
+	for _, cleared := range []string{exclKey, plainKey, prevKey} {
 		if _, found, _ := cache.GetEntry(ctx, cleared); found {
 			t.Fatalf("expected %s to be cleared", cleared)
 		}
+	}
+	if _, found := cache.RuntimeGet(memKeepKey); !found {
+		t.Fatalf("expected runtime %s to be preserved", memKeepKey)
+	}
+	for _, cleared := range []string{memExclKey, memPlainKey, guardKey, respKey} {
+		if _, found := cache.RuntimeGet(cleared); found {
+			t.Fatalf("expected runtime %s to be cleared", cleared)
+		}
+	}
+	if cache.RuntimeEpoch() <= epochBefore {
+		t.Fatalf("expected RuntimeEpoch to advance after InvalidateNodeCaches")
 	}
 }
 
@@ -549,21 +569,22 @@ func TestCacheDeleteByPrefixRangeScanBoundaries(t *testing.T) {
 	}
 	defer database.Close()
 
+	const prefix = "test_prefix:"
 	cache := repo.NewCacheRepo(database)
-	for _, k := range []string{"sub_resp_cache:a", "sub_resp_cache:b", "sub_resp_cache_other:c", "unrelated:key"} {
+	for _, k := range []string{prefix + "a", prefix + "b", "test_prefix_other:c", "unrelated:key"} {
 		if err := cache.PutJSON(ctx, k, map[string]any{"k": k}, nil); err != nil {
 			t.Fatalf("PutJSON %s: %v", k, err)
 		}
 	}
-	deleted, err := cache.DeleteByPrefix(ctx, repo.CachePrefixSubResp)
+	deleted, err := cache.DeleteByPrefix(ctx, prefix)
 	if err != nil || deleted != 2 {
-		t.Fatalf("expected 2 deleted for %q, got deleted=%d err=%v", repo.CachePrefixSubResp, deleted, err)
+		t.Fatalf("expected 2 deleted for %q, got deleted=%d err=%v", prefix, deleted, err)
 	}
-	if _, found, _ := cache.GetEntry(ctx, "sub_resp_cache:a"); found {
-		t.Fatal("expected sub_resp_cache:a deleted")
+	if _, found, _ := cache.GetEntry(ctx, prefix+"a"); found {
+		t.Fatalf("expected %sa deleted", prefix)
 	}
-	if _, found, _ := cache.GetEntry(ctx, "sub_resp_cache_other:c"); !found {
-		t.Fatal("expected sub_resp_cache_other:c preserved (outside prefix range)")
+	if _, found, _ := cache.GetEntry(ctx, "test_prefix_other:c"); !found {
+		t.Fatal("expected test_prefix_other:c preserved (outside prefix range)")
 	}
 	if _, found, _ := cache.GetEntry(ctx, "unrelated:key"); !found {
 		t.Fatal("expected unrelated:key preserved")

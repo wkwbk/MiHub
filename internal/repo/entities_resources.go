@@ -114,9 +114,13 @@ func (r *DataRepo) PutManyResources(ctx context.Context, items []map[string]any)
 	if len(items) == 0 {
 		return nil
 	}
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		return r.PutManyResourcesInTx(txCtx, tx, items)
 	})
+	if err == nil {
+		r.InvalidateCatalog()
+	}
+	return err
 }
 
 // PutManyResourcesInTx saves items inside an already-open transaction.
@@ -222,52 +226,82 @@ func (r *DataRepo) CompareAndSwapResource(ctx context.Context, id string, expect
 	if err != nil {
 		return updated, nil, err
 	}
+	if updated {
+		r.InvalidateCatalog()
+	}
 	return updated, latest, nil
 }
 
-// UpdateResourceRuntimeFields updates runtime-only fields in `data` WITHOUT incrementing `config_version`.
+// UpdateResourceRuntimeFields updates runtime-only fields in `data` using SQLite JSON1
+// WITHOUT incrementing `config_version`.
 func (r *DataRepo) UpdateResourceRuntimeFields(ctx context.Context, id string, patch map[string]any) error {
 	if len(patch) == 0 {
 		return nil
 	}
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+	setParts := make([]string, 0, len(patch))
+	setArgs := make([]any, 0, len(patch))
+	removeParts := make([]string, 0, 2)
+	for k, v := range patch {
+		if k == "id" || k == "configVersion" || k == "" {
+			continue
+		}
+		path := `$."` + strings.ReplaceAll(k, `"`, `\"`) + `"`
+		if v == nil && (k == "lastGoodNodeCount" || k == "detectedName") {
+			removeParts = append(removeParts, path)
+			continue
+		}
+		encoded, err := json.Marshal(v)
+		if err != nil {
+			return fmt.Errorf("marshal runtime field %q: %w", k, err)
+		}
+		setParts = append(setParts, path)
+		setArgs = append(setArgs, string(encoded))
+	}
+	if len(setParts) == 0 && len(removeParts) == 0 {
+		return nil
+	}
+
+	expr := "data"
+	args := make([]any, 0, len(setParts)+len(removeParts)+1)
+	if len(removeParts) > 0 {
+		placeholders := strings.TrimRight(strings.Repeat("?,", len(removeParts)), ",")
+		expr = fmt.Sprintf("json_remove(%s, %s)", expr, placeholders)
+		for _, p := range removeParts {
+			args = append(args, p)
+		}
+	}
+	if len(setParts) > 0 {
+		pairs := make([]string, len(setParts))
+		for i := range setParts {
+			pairs[i] = "?, json(?)"
+			args = append(args, setParts[i], setArgs[i])
+		}
+		expr = fmt.Sprintf("json_set(%s, %s)", expr, strings.Join(pairs, ", "))
+	}
+	args = append(args, id)
+
+	var changed bool
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		for _, tbl := range []string{"subscriptions", "nodes"} {
-			var raw string
-			err := tx.QueryRowContext(txCtx, fmt.Sprintf(`SELECT data FROM %s WHERE id = ?`, tbl), id).Scan(&raw)
-			if errors.Is(err, sql.ErrNoRows) {
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			m := make(map[string]any)
-			if err := json.Unmarshal([]byte(raw), &m); err != nil {
-				return err
-			}
-			for k, v := range patch {
-				if k == "id" || k == "configVersion" {
-					continue
-				}
-				if v == nil && (k == "lastGoodNodeCount" || k == "detectedName") {
-					delete(m, k)
-					continue
-				}
-				m[k] = v
-			}
-			nextRaw, err := json.Marshal(m)
-			if err != nil {
-				return err
-			}
-			_, err = tx.ExecContext(
-				txCtx,
-				fmt.Sprintf(`UPDATE %s SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, tbl),
-				string(nextRaw),
-				id,
+			q := fmt.Sprintf(
+				`UPDATE %s SET data = %s, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND json_valid(data)`,
+				tbl, expr,
 			)
-			return err
+			res, execErr := tx.ExecContext(txCtx, q, args...)
+			if execErr != nil {
+				return execErr
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				changed = true
+				return nil
+			}
 		}
 		return nil
 	})
+	if err == nil && changed {
+		r.InvalidateCatalog()
+	}
+	return err
 }
 
 // GetNodesByIDs loads manual nodes from the `nodes` table keyed by ID.
@@ -322,7 +356,7 @@ func (r *DataRepo) BatchUpdateNodeRuntime(ctx context.Context, updates []NodeRun
 	if len(updates) == 0 {
 		return nil
 	}
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		var stmtBoth, stmtProbeOnly, stmtNetworkOnly *sql.Stmt
 		defer func() {
 			if stmtBoth != nil {
@@ -410,6 +444,10 @@ func (r *DataRepo) BatchUpdateNodeRuntime(ctx context.Context, updates []NodeRun
 		}
 		return nil
 	})
+	if err == nil {
+		r.InvalidateCatalog()
+	}
+	return err
 }
 
 // DeleteNodesByIDsInTx removes nodes by ID within an already-open transaction.
@@ -431,9 +469,13 @@ func (r *DataRepo) DeleteResourcesByIDs(ctx context.Context, ids []string) error
 	if len(ids) == 0 {
 		return nil
 	}
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		return r.DeleteResourcesByIDsInTx(txCtx, tx, ids, true)
 	})
+	if err == nil {
+		r.InvalidateCatalog()
+	}
+	return err
 }
 
 // DeleteResourcesByIDsInTx removes items from `subscriptions` and `nodes` (and optionally their node caches) in an existing transaction.

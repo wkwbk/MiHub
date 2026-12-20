@@ -914,8 +914,8 @@ func TestBackupRoundTripsProfileMembersAndClearsCaches(t *testing.T) {
 
 	// Restore into a second service with stale caches and verify afterRestore hook fires even on dataOnly.
 	svc2, _, _, cache2, data2, _, _ := setupBackupService(t)
-	_ = cache2.PutJSON(ctx, repo.CachePrefixSubResp+"stale-key", "stale-body", nil)
-	_ = cache2.PutJSON(ctx, repo.CachePrefixShareGrace+"stale-share", "stale-grace", nil)
+	cache2.RuntimeSet(repo.RuntimePrefixSubResp+"stale-key", "stale-body", 0)
+	cache2.RuntimeSet(repo.RuntimePrefixShareGrace+"stale-share", "stale-grace", 0)
 	hookCalls := 0
 	svc2.SetAfterRestoreHook(func(ctx context.Context, settings map[string]any) {
 		hookCalls++
@@ -943,10 +943,10 @@ func TestBackupRoundTripsProfileMembersAndClearsCaches(t *testing.T) {
 	if err != nil || len(shares2) != 1 || shares2[0].ShareKind != repo.ShareKindMember || shares2[0].MemberID != "usr-alice" {
 		t.Fatalf("expected restored member share, got %+v err=%v", shares2, err)
 	}
-	if _, found, _ := cache2.GetEntry(ctx, repo.CachePrefixSubResp+"stale-key"); found {
-		t.Fatalf("expected sub_resp cache cleared on restore")
+	if _, found := cache2.RuntimeGet(repo.RuntimePrefixSubResp + "stale-key"); found {
+		t.Fatalf("expected runtime sub_resp cache cleared on restore")
 	}
-	if _, found, _ := cache2.GetEntry(ctx, repo.CachePrefixShareGrace+"stale-share"); found {
-		t.Fatalf("expected share_grace cache cleared on restore")
+	if _, found := cache2.RuntimeGet(repo.RuntimePrefixShareGrace + "stale-share"); found {
+		t.Fatalf("expected runtime share_grace cache cleared on restore")
 	}
 }

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
+	"sync/atomic"
 
 	"github.com/wkwbk/MiHub/internal/db"
 )
@@ -23,10 +25,78 @@ const (
 // SettingsRepo manages JSON blobs stored in the settings table.
 type SettingsRepo struct {
 	db *db.DB
+
+	snapMu     sync.RWMutex
+	mainSnap   map[string]any // read-only snapshot; nil when invalidated
+	mainSnapOK bool
+	snapGen    atomic.Uint64
 }
 
 func NewSettingsRepo(database *db.DB) *SettingsRepo {
 	return &SettingsRepo{db: database}
+}
+
+// SnapshotGen returns the current monotonic generation for the main settings snapshot.
+func (r *SettingsRepo) SnapshotGen() uint64 {
+	if r == nil {
+		return 0
+	}
+	return r.snapGen.Load()
+}
+
+// InvalidateSnapshot drops the cached read-only main settings snapshot and bumps SnapshotGen.
+func (r *SettingsRepo) InvalidateSnapshot() {
+	if r == nil {
+		return
+	}
+	r.snapMu.Lock()
+	r.mainSnap = nil
+	r.mainSnapOK = false
+	r.snapMu.Unlock()
+	r.snapGen.Add(1)
+}
+
+// GetMainSnapshot returns a cached, strictly read-only snapshot of SettingsKeyMain and its generation.
+// Callers MUST NOT mutate the returned map; clone it before modifying.
+func (r *SettingsRepo) GetMainSnapshot(ctx context.Context) (map[string]any, uint64, error) {
+	if r == nil {
+		return map[string]any{}, 0, nil
+	}
+	r.snapMu.RLock()
+	if r.mainSnapOK {
+		snap := r.mainSnap
+		gen := r.snapGen.Load()
+		r.snapMu.RUnlock()
+		return snap, gen, nil
+	}
+	r.snapMu.RUnlock()
+
+	genBefore := r.snapGen.Load()
+	m, _, err := r.GetMap(ctx, SettingsKeyMain)
+	if err != nil {
+		return nil, r.snapGen.Load(), err
+	}
+	if m == nil {
+		m = map[string]any{}
+	}
+
+	r.snapMu.Lock()
+	if r.snapGen.Load() == genBefore {
+		r.mainSnap = m
+		r.mainSnapOK = true
+		gen := r.snapGen.Load()
+		r.snapMu.Unlock()
+		return m, gen, nil
+	}
+	if r.mainSnapOK {
+		snap := r.mainSnap
+		gen := r.snapGen.Load()
+		r.snapMu.Unlock()
+		return snap, gen, nil
+	}
+	gen := r.snapGen.Load()
+	r.snapMu.Unlock()
+	return m, gen, nil
 }
 
 // GetRaw fetches the raw JSON string for key. Returns ("", false, nil) if not found.
@@ -91,9 +161,13 @@ func (r *SettingsRepo) GetMap(ctx context.Context, key string) (map[string]any, 
 
 // PutJSON serializes val as JSON and upserts it into settings.
 func (r *SettingsRepo) PutJSON(ctx context.Context, key string, val any) error {
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		return r.PutJSONInTx(txCtx, tx, key, val)
 	})
+	if err == nil && key == SettingsKeyMain {
+		r.InvalidateSnapshot()
+	}
+	return err
 }
 
 // PutJSONInTx serializes val as JSON and upserts it into settings within an existing transaction.
@@ -181,6 +255,9 @@ func (r *SettingsRepo) CompareAndSwapJSON(ctx context.Context, key string, expec
 		updated = true
 		return nil
 	})
+	if err == nil && updated && key == SettingsKeyMain {
+		r.InvalidateSnapshot()
+	}
 	return updated, currentVer, err
 }
 
@@ -242,6 +319,9 @@ func (r *SettingsRepo) UpdateMapAtomicWithVersion(ctx context.Context, key strin
 	}); err != nil {
 		return 0, err
 	}
+	if key == SettingsKeyMain {
+		r.InvalidateSnapshot()
+	}
 	return resultVer, nil
 }
 
@@ -253,19 +333,27 @@ func (r *SettingsRepo) UpdateMapAtomic(ctx context.Context, key string, fn func(
 
 // ResetAll deletes all non-auth and non-panel-TLS rows in the settings table while preserving persisted credentials and HTTPS bindings.
 func (r *SettingsRepo) ResetAll(ctx context.Context) error {
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		return r.resetAllInTx(txCtx, tx)
 	})
+	if err == nil {
+		r.InvalidateSnapshot()
+	}
+	return err
 }
 
 // ResetAllWithMain atomically clears resettable settings rows and seeds the default main settings object in one transaction.
 func (r *SettingsRepo) ResetAllWithMain(ctx context.Context, defaultMain map[string]any) error {
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		if err := r.resetAllInTx(txCtx, tx); err != nil {
 			return err
 		}
 		return r.PutJSONInTx(txCtx, tx, SettingsKeyMain, defaultMain)
 	})
+	if err == nil {
+		r.InvalidateSnapshot()
+	}
+	return err
 }
 
 func (r *SettingsRepo) resetAllInTx(txCtx context.Context, tx *sql.Tx) error {

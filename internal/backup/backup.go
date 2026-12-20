@@ -135,6 +135,9 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 		trigger = "manual"
 	}
 
+	if s.data != nil {
+		_ = s.data.FlushTelemetry(ctx)
+	}
 	subs, err := s.data.ListResources(ctx)
 	if err != nil {
 		return nil, err
@@ -633,10 +636,14 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 
 	if s.cache != nil {
 		_, _ = s.cache.DeleteNodeCaches(ctx, nil)
-		_, _ = s.cache.DeleteByPrefix(ctx, repo.CachePrefixSubResp)
-		_, _ = s.cache.DeleteByPrefix(ctx, repo.CachePrefixSubFetchGuard)
-		_, _ = s.cache.DeleteByPrefix(ctx, repo.CachePrefixShareGrace)
 		_, _ = s.cache.DeleteByPrefix(ctx, repo.CachePrefixPublicPreview)
+		s.cache.RuntimeClear()
+	}
+	if s.data != nil {
+		s.data.InvalidateCatalog()
+	}
+	if s.settings != nil {
+		s.settings.InvalidateSnapshot()
 	}
 
 	agentRestored := false

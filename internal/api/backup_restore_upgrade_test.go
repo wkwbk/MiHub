@@ -73,7 +73,7 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed settings1: %v", err)
 	}
-	_ = cache1.PutJSON(ctx, repo.CachePrefixSubResp+"stale-legacy", "stale-value", nil)
+	cache1.RuntimeSet(repo.RuntimePrefixSubResp+"stale-legacy", "stale-value", 0)
 
 	legacyPayload := map[string]any{
 		"version": 2,
@@ -195,8 +195,8 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 	if !ok || legacySnap.TelemetryKey == "" {
 		t.Fatalf("expected usr-legacy restored with telemetryKey, got %+v", legacySnap)
 	}
-	if _, staleFound, _ := cache1.GetEntry(ctx, repo.CachePrefixSubResp+"stale-legacy"); staleFound {
-		t.Fatalf("expected sub_resp cache cleared after restore")
+	if _, staleFound := cache1.RuntimeGet(repo.RuntimePrefixSubResp + "stale-legacy"); staleFound {
+		t.Fatalf("expected runtime sub_resp cache cleared after restore")
 	}
 
 	// Reconnect wk-1 over WebSocket and verify anonymous /sub/legacy-vip renders only manual node,

@@ -487,8 +487,11 @@ func (s *MasterServer) saveStateWithContextLocked(ctx context.Context) error {
 	s.publishPanelEvent(panelTopicAll)
 	onNodesSynced := s.onNodesSynced
 	s.persistMu.Unlock()
-	if topologyChanged && onNodesSynced != nil {
-		onNodesSynced(context.Background())
+	if topologyChanged {
+		s.topologyRev.Add(1)
+		if onNodesSynced != nil {
+			onNodesSynced(context.Background())
+		}
 	}
 	return nil
 }

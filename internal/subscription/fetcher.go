@@ -3,11 +3,15 @@ package subscription
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -24,10 +28,14 @@ import (
 
 const (
 	DefaultFetchTimeout     = 15 * time.Second
+	DefaultAttemptTimeout   = 10 * time.Second
 	DefaultMaxSubBodyBytes  = 10 * 1024 * 1024
 	DefaultFetchConcurrency = 6
 	ShortCacheTTL           = 5 * time.Minute
+	DefaultStaleServeTTL    = 1 * time.Hour
+	ProtectiveStaleServeTTL = 24 * time.Hour
 	SuspiciousDropRatio     = 0.30
+	defaultSWRConcurrency   = 6
 )
 
 var (
@@ -61,6 +69,8 @@ type FetchSubscriptionOptions struct {
 	MaxBodyBytes       int64
 	Concurrency        int
 	CacheTTL           time.Duration
+	StaleTTL           time.Duration
+	DisableSWR         bool
 	InsecureSkipVerify bool
 	ForceRefresh       bool
 	PersistRuntime     bool
@@ -70,21 +80,22 @@ type FetchSubscriptionOptions struct {
 
 // FetchSubscriptionResult captures upstream nodes, metadata, and error state.
 type FetchSubscriptionResult struct {
-	ID              string
-	Name            string
-	URL             string
-	Success         bool
-	Nodes           []string
-	NodeIRs         []*core.NodeIR
-	RealNodeCount   int
-	UserInfo        map[string]int64
-	DetectedName    string
-	Error           string
-	HTTPStatus      int
-	FromCache       bool
-	ProtectiveCache bool
-	UpdatedAt       string
-	AttemptedAt     string
+	ID                string
+	Name              string
+	URL               string
+	Success           bool
+	Nodes             []string
+	NodeIRs           []*core.NodeIR
+	RealNodeCount     int
+	UserInfo          map[string]int64
+	DetectedName      string
+	Error             string
+	HTTPStatus        int
+	FromCache         bool
+	StaleRevalidating bool
+	ProtectiveCache   bool
+	UpdatedAt         string
+	AttemptedAt       string
 }
 
 // GetProcessedUserAgent resolves the User-Agent string for fetching an upstream subscription.
@@ -352,7 +363,46 @@ func detectSubscriptionBodyError(text string) (int, error) {
 	return 0, nil
 }
 
-// FetchSubscription downloads and extracts nodes and metadata for one remote subscription item.
+func isRetryableHTTPStatus(code int) bool {
+	return code == http.StatusTooManyRequests ||
+		code == http.StatusBadGateway ||
+		code == http.StatusServiceUnavailable ||
+		code == http.StatusGatewayTimeout
+}
+
+func isRetryableFetchError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	if errors.Is(err, netutil.ErrPrivateIP) {
+		return false
+	}
+	var unknownAuth x509.UnknownAuthorityError
+	var hostnameErr x509.HostnameError
+	var certInvalid x509.CertificateInvalidError
+	if errors.As(err, &unknownAuth) || errors.As(err, &hostnameErr) || errors.As(err, &certInvalid) {
+		return false
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+		return false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return netErr.Timeout() || strings.Contains(strings.ToLower(err.Error()), "connection reset")
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "broken pipe") ||
+		strings.Contains(msg, "eof")
+}
+
 // FetchSubscription downloads and extracts nodes and metadata for one remote or local subscription item.
 func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscriptionOptions) FetchSubscriptionResult {
 	id, _ := sub["id"].(string)
@@ -450,14 +500,18 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 		}
 	}
 
-	timeout := opts.Timeout
-	if timeout <= 0 {
-		timeout = DefaultFetchTimeout
+	totalTimeout := opts.Timeout
+	if totalTimeout <= 0 {
+		totalTimeout = DefaultFetchTimeout
 	}
 	maxBytes := opts.MaxBodyBytes
 	if maxBytes <= 0 {
 		maxBytes = DefaultMaxSubBodyBytes
 	}
+
+	budgetCtx, budgetCancel := context.WithTimeout(ctx, totalTimeout)
+	defer budgetCancel()
+	deadline, _ := budgetCtx.Deadline()
 
 	customHdrs := repo.SanitizeCustomHeaders(sub["customHeaders"])
 	var resp *http.Response
@@ -465,6 +519,10 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 	const maxAttempts = 3
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		if attempt > 0 {
+			remaining := time.Until(deadline)
+			if budgetCtx.Err() != nil || remaining < 500*time.Millisecond {
+				break
+			}
 			backoff := time.Duration(100*(1<<(attempt-1))) * time.Millisecond
 			if resp != nil {
 				if ra := strings.TrimSpace(resp.Header.Get("Retry-After")); ra != "" {
@@ -480,17 +538,35 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 				_ = resp.Body.Close()
 				resp = nil
 			}
+			if backoff >= remaining-250*time.Millisecond {
+				break
+			}
 			timer := time.NewTimer(backoff)
 			select {
-			case <-ctx.Done():
+			case <-budgetCtx.Done():
 				timer.Stop()
-				res.Error = ctx.Err().Error()
+				if fetchErr == nil {
+					fetchErr = budgetCtx.Err()
+				}
+				res.Error = fetchErr.Error()
 				res.HTTPStatus = http.StatusBadGateway
 				return res
 			case <-timer.C:
 			}
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+
+		attemptTimeout := DefaultAttemptTimeout
+		if rem := time.Until(deadline); rem > 0 && rem < attemptTimeout {
+			attemptTimeout = rem
+		}
+		if attemptTimeout <= 0 {
+			if fetchErr == nil {
+				fetchErr = context.DeadlineExceeded
+			}
+			break
+		}
+
+		req, err := http.NewRequestWithContext(budgetCtx, http.MethodGet, reqURL, nil)
 		if err != nil {
 			res.Error = err.Error()
 			res.HTTPStatus = http.StatusBadRequest
@@ -503,22 +579,23 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 			req.Header.Set(k, v)
 		}
 
-		resp, fetchErr = netutil.SafeFetch(ctx, req, netutil.FetchOptions{
+		resp, fetchErr = netutil.SafeFetch(budgetCtx, req, netutil.FetchOptions{
 			Validator:          netutil.ValidatePublicNetworkURL,
 			MaxRedirects:       3,
-			Timeout:            timeout,
+			Timeout:            attemptTimeout,
 			InsecureSkipVerify: opts.InsecureSkipVerify,
 			AllowPrivate:       opts.AllowPrivate,
 			Transport:          opts.Transport,
 		})
 		if fetchErr != nil {
+			if !isRetryableFetchError(fetchErr) || budgetCtx.Err() != nil {
+				break
+			}
 			continue
 		}
-		if resp.StatusCode == http.StatusTooManyRequests || (resp.StatusCode >= 500 && resp.StatusCode <= 504) {
-			if attempt < maxAttempts-1 {
-				_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-				continue
-			}
+		if isRetryableHTTPStatus(resp.StatusCode) && attempt < maxAttempts-1 {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+			continue
 		}
 		break
 	}
@@ -614,7 +691,28 @@ type cachedSubNodesPayload struct {
 	FilterFingerprint string           `json:"filterFingerprint,omitempty"`
 }
 
-var subFetchGroup netutil.Singleflight[FetchSubscriptionResult]
+var (
+	subFetchGroup netutil.Singleflight[FetchSubscriptionResult]
+	swrSem        = make(chan struct{}, defaultSWRConcurrency)
+	swrWG         sync.WaitGroup
+)
+
+// DrainBackgroundRefreshes waits for in-flight SWR background refreshes until all finish or ctx expires.
+func DrainBackgroundRefreshes(ctx context.Context) {
+	if ctx == nil {
+		swrWG.Wait()
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		swrWG.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+}
 
 func computeFilterFingerprint(sub map[string]any) string {
 	if sub == nil {
@@ -654,7 +752,106 @@ func scrubURLForLog(raw string) string {
 	return u.Scheme + "://" + u.Host + u.Path
 }
 
-// ResolveSubscriptionWithCache implements SWR/protective node caching + non-version-bumping runtime updates.
+func subNodesL1TTL(enableNodeCache bool, opts FetchSubscriptionOptions) time.Duration {
+	if opts.StaleTTL > 0 {
+		return opts.StaleTTL
+	}
+	if enableNodeCache {
+		return ProtectiveStaleServeTTL
+	}
+	return DefaultStaleServeTTL
+}
+
+func loadCachedSubNodes(
+	ctx context.Context,
+	cacheRepo *repo.CacheRepo,
+	id string,
+	cacheKey string,
+	enableNodeCache bool,
+	opts FetchSubscriptionOptions,
+) *cachedSubNodesPayload {
+	if cacheRepo == nil || id == "" {
+		return nil
+	}
+	memKey := repo.RuntimePrefixSubNodes + id
+	if raw, ok := cacheRepo.RuntimeGet(memKey); ok {
+		if parsed, ok2 := raw.(*cachedSubNodesPayload); ok2 && parsed != nil && (len(parsed.NodeIRs) > 0 || len(parsed.Nodes) > 0) {
+			return parsed
+		}
+	}
+	entry, exists, expired, err := cacheRepo.GetEntryAllowExpired(ctx, cacheKey)
+	if err != nil || !exists || entry == nil {
+		return nil
+	}
+	if expired && !enableNodeCache {
+		return nil
+	}
+	var parsed cachedSubNodesPayload
+	if json.Unmarshal([]byte(entry.RawValue), &parsed) != nil || (len(parsed.NodeIRs) == 0 && len(parsed.Nodes) == 0) {
+		return nil
+	}
+	if len(parsed.NodeIRs) == 0 && len(parsed.Nodes) > 0 {
+		parsed.NodeIRs = hydrateNodeIRsFromURLs(parsed.Nodes)
+	}
+	ptr := &parsed
+	cacheRepo.RuntimeSet(memKey, ptr, subNodesL1TTL(enableNodeCache, opts))
+	return ptr
+}
+
+func cachedResultFromPayload(id string, sub map[string]any, cached *cachedSubNodesPayload, staleRevalidating bool) FetchSubscriptionResult {
+	name, _ := sub["name"].(string)
+	rawURL, _ := sub["url"].(string)
+	return FetchSubscriptionResult{
+		ID:                id,
+		Name:              name,
+		URL:               rawURL,
+		Success:           true,
+		Nodes:             cached.Nodes,
+		NodeIRs:           cached.NodeIRs,
+		RealNodeCount:     cached.RealNodeCount,
+		UserInfo:          cached.UserInfo,
+		DetectedName:      cached.DetectedName,
+		FromCache:         true,
+		StaleRevalidating: staleRevalidating,
+		UpdatedAt:         cached.UpdatedAt,
+		AttemptedAt:       cached.UpdatedAt,
+	}
+}
+
+func scheduleSWRRefresh(
+	cacheRepo *repo.CacheRepo,
+	dataRepo *repo.DataRepo,
+	sub map[string]any,
+	opts FetchSubscriptionOptions,
+	id string,
+	enableNodeCache bool,
+	cacheKey string,
+	curFingerprint string,
+	cached *cachedSubNodesPayload,
+) {
+	if id == "" || cacheRepo == nil {
+		return
+	}
+	select {
+	case swrSem <- struct{}{}:
+	default:
+		return
+	}
+	subCopy := maps.Clone(sub)
+	sfKey := fmt.Sprintf("%p:%s", cacheRepo, cacheKey)
+	swrWG.Add(1)
+	go func() {
+		defer swrWG.Done()
+		defer func() { <-swrSem }()
+		bgCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		_, _, _ = subFetchGroup.Do(bgCtx, sfKey, 20*time.Second, func(leaderCtx context.Context) (FetchSubscriptionResult, error) {
+			return fetchAndPersistSubscription(leaderCtx, cacheRepo, dataRepo, subCopy, opts, id, enableNodeCache, cacheKey, curFingerprint, cached), nil
+		})
+	}()
+}
+
+// ResolveSubscriptionWithCache implements RFC 5861 SWR + L1 parsed cache + protective node caching.
 func ResolveSubscriptionWithCache(
 	ctx context.Context,
 	cacheRepo *repo.CacheRepo,
@@ -667,20 +864,70 @@ func ResolveSubscriptionWithCache(
 	cacheKey := repo.BuildSubscriptionNodeCacheKey(id)
 	curFingerprint := computeFilterFingerprint(sub)
 
+	// Local inline/file subscriptions bypass remote SWR HTTP caching and parse content directly.
+	if repo.IsLocalSubscriptionRecord(sub) {
+		return resolveLocalSubscription(ctx, dataRepo, sub, opts, id)
+	}
+
+	cached := loadCachedSubNodes(ctx, cacheRepo, id, cacheKey, enableNodeCache, opts)
+	cacheTTL := opts.CacheTTL
+	if cacheTTL <= 0 {
+		cacheTTL = ShortCacheTTL
+	}
+	staleTTL := subNodesL1TTL(enableNodeCache, opts)
+
+	if !opts.ForceRefresh && cached != nil {
+		ageMs := time.Now().UnixMilli() - cached.CachedAtMs
+		if ageMs < cacheTTL.Milliseconds() {
+			return cachedResultFromPayload(id, sub, cached, false)
+		}
+		if !opts.DisableSWR && staleTTL > cacheTTL && ageMs < staleTTL.Milliseconds() {
+			scheduleSWRRefresh(cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint, cached)
+			return cachedResultFromPayload(id, sub, cached, true)
+		}
+	}
+
 	if !opts.ForceRefresh && id != "" {
 		sfKey := fmt.Sprintf("%p:%s", cacheRepo, cacheKey)
 		res, _, err := subFetchGroup.Do(ctx, sfKey, 30*time.Second, func(leaderCtx context.Context) (FetchSubscriptionResult, error) {
-			return resolveSubscriptionWithCacheInner(leaderCtx, cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint), nil
+			return fetchAndPersistSubscription(leaderCtx, cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint, cached), nil
 		})
 		if err != nil {
 			return FetchSubscriptionResult{ID: id, Error: err.Error(), HTTPStatus: http.StatusGatewayTimeout}
 		}
 		return res
 	}
-	return resolveSubscriptionWithCacheInner(ctx, cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint)
+	return fetchAndPersistSubscription(ctx, cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint, cached)
 }
 
-func resolveSubscriptionWithCacheInner(
+func resolveLocalSubscription(
+	ctx context.Context,
+	dataRepo *repo.DataRepo,
+	sub map[string]any,
+	opts FetchSubscriptionOptions,
+	id string,
+) FetchSubscriptionResult {
+	res := FetchSubscription(ctx, sub, opts)
+	if opts.PersistRuntime && dataRepo != nil && id != "" {
+		if res.Success {
+			_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, map[string]any{
+				"nodeCount":  res.RealNodeCount,
+				"userInfo":   res.UserInfo,
+				"lastError":  nil,
+				"lastUpdate": res.UpdatedAt,
+			})
+		} else {
+			_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, map[string]any{
+				"nodeCount":  0,
+				"lastError":  res.Error,
+				"lastUpdate": res.UpdatedAt,
+			})
+		}
+	}
+	return res
+}
+
+func fetchAndPersistSubscription(
 	ctx context.Context,
 	cacheRepo *repo.CacheRepo,
 	dataRepo *repo.DataRepo,
@@ -690,68 +937,9 @@ func resolveSubscriptionWithCacheInner(
 	enableNodeCache bool,
 	cacheKey string,
 	curFingerprint string,
+	cached *cachedSubNodesPayload,
 ) FetchSubscriptionResult {
-	// Local inline/file subscriptions bypass remote SWR HTTP caching and parse content directly.
-	if repo.IsLocalSubscriptionRecord(sub) {
-		res := FetchSubscription(ctx, sub, opts)
-		if opts.PersistRuntime && dataRepo != nil && id != "" {
-			if res.Success {
-				_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, map[string]any{
-					"nodeCount":  res.RealNodeCount,
-					"userInfo":   res.UserInfo,
-					"lastError":  nil,
-					"lastUpdate": res.UpdatedAt,
-				})
-			} else {
-				_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, map[string]any{
-					"nodeCount":  0,
-					"lastError":  res.Error,
-					"lastUpdate": res.UpdatedAt,
-				})
-			}
-		}
-		return res
-	}
-
-	var cached *cachedSubNodesPayload
-	if cacheRepo != nil && id != "" {
-		if entry, exists, expired, err := cacheRepo.GetEntryAllowExpired(ctx, cacheKey); err == nil && exists && entry != nil {
-			if !expired || enableNodeCache {
-				var parsed cachedSubNodesPayload
-				if json.Unmarshal([]byte(entry.RawValue), &parsed) == nil && (len(parsed.NodeIRs) > 0 || len(parsed.Nodes) > 0) {
-					if len(parsed.NodeIRs) == 0 && len(parsed.Nodes) > 0 {
-						parsed.NodeIRs = hydrateNodeIRsFromURLs(parsed.Nodes)
-					}
-					cached = &parsed
-				}
-			}
-		}
-	}
-
-	cacheTTL := opts.CacheTTL
-	if cacheTTL <= 0 {
-		cacheTTL = ShortCacheTTL
-	}
-
-	// Fast SWR cache hit when not forced to refresh and within cacheTTL.
-	if !opts.ForceRefresh && cached != nil && time.Now().UnixMilli()-cached.CachedAtMs < cacheTTL.Milliseconds() {
-		name, _ := sub["name"].(string)
-		rawURL, _ := sub["url"].(string)
-		return FetchSubscriptionResult{
-			ID:            id,
-			Name:          name,
-			URL:           rawURL,
-			Success:       true,
-			Nodes:         cached.Nodes,
-			NodeIRs:       cached.NodeIRs,
-			RealNodeCount: cached.RealNodeCount,
-			UserInfo:      cached.UserInfo,
-			DetectedName:  cached.DetectedName,
-			FromCache:     true,
-			UpdatedAt:     cached.UpdatedAt,
-			AttemptedAt:   cached.UpdatedAt,
-		}
-	}
+	l1TTL := subNodesL1TTL(enableNodeCache, opts)
 
 	res := FetchSubscription(ctx, sub, opts)
 	filterChanged := cached != nil && cached.FilterFingerprint != "" && curFingerprint != "" && cached.FilterFingerprint != curFingerprint
@@ -760,7 +948,7 @@ func resolveSubscriptionWithCacheInner(
 		if cacheRepo != nil && id != "" {
 			var expPtr *int64
 			if !enableNodeCache {
-				expMs := time.Now().Add(cacheTTL).UnixMilli()
+				expMs := time.Now().Add(l1TTL).UnixMilli()
 				expPtr = &expMs
 			}
 			payload := cachedSubNodesPayload{
@@ -775,6 +963,8 @@ func resolveSubscriptionWithCacheInner(
 				FilterFingerprint: curFingerprint,
 			}
 			_ = cacheRepo.PutJSON(ctx, cacheKey, payload, expPtr)
+			cacheRepo.RuntimeSet(repo.RuntimePrefixSubNodes+id, &payload, l1TTL)
+			cacheRepo.BumpRuntimeEpoch()
 		}
 		if opts.PersistRuntime && dataRepo != nil && id != "" {
 			patch := map[string]any{

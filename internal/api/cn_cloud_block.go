@@ -8,6 +8,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/netutil"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 // cnResidentialISPAsns lists mainland China consumer/residential/academic ISP ASNs
@@ -119,8 +120,10 @@ func isDomesticCloudGeo(geo geoip.Info) bool {
 	return false
 }
 
+const cnCloudIPCacheTTL = 10 * time.Minute
+
 // isBlockedDomesticCloudIP checks whether clientIP belongs to a mainland China cloud/IDC IP.
-// Uses the existing cached probeService GeoIP lookup with a short fail-open timeout.
+// Uses an L1 TTL cache + Singleflight over the cached probeService GeoIP lookup (fail-open).
 func (rt *Router) isBlockedDomesticCloudIP(ctx context.Context, clientIP string) bool {
 	if rt == nil || rt.probe == nil {
 		return false
@@ -133,12 +136,28 @@ func (rt *Router) isBlockedDomesticCloudIP(ctx context.Context, clientIP string)
 	if parsed == nil || netutil.IsPrivateOrReservedIP(parsed) {
 		return false
 	}
-	lookupCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	geoMap := rt.probe.lookupIPGeoBatch(lookupCtx, map[string]struct{}{ip: {}}, false)
-	geo, ok := geoMap[ip]
-	if !ok {
+	cacheKey := repo.RuntimePrefixCNCloudIP + ip
+	if rt.cache != nil {
+		if v, ok := rt.cache.RuntimeGet(cacheKey); ok {
+			if blocked, ok2 := v.(bool); ok2 {
+				return blocked
+			}
+		}
+	}
+	blocked, _, err := rt.cnCloudIPFlights.Do(ctx, ip, 3*time.Second, func(leaderCtx context.Context) (bool, error) {
+		geoMap := rt.probe.lookupIPGeoBatch(leaderCtx, map[string]struct{}{ip: {}}, false)
+		geo, ok := geoMap[ip]
+		if !ok {
+			return false, nil
+		}
+		res := isDomesticCloudGeo(geo)
+		if rt.cache != nil {
+			rt.cache.RuntimeSet(cacheKey, res, cnCloudIPCacheTTL)
+		}
+		return res, nil
+	})
+	if err != nil {
 		return false
 	}
-	return isDomesticCloudGeo(geo)
+	return blocked
 }

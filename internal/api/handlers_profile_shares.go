@@ -433,6 +433,7 @@ func (rt *Router) invalidateShareCaches(ctx context.Context, shareID string) {
 }
 
 func (rt *Router) invalidateShareCachesBatch(ctx context.Context, shareIDs []string) {
+	_ = ctx
 	if rt.cache == nil || len(shareIDs) == 0 {
 		return
 	}
@@ -444,12 +445,13 @@ func (rt *Router) invalidateShareCachesBatch(ctx context.Context, shareIDs []str
 		}
 		prefixes = append(prefixes,
 			shareGracePrefix(id),
-			repo.CachePrefixSubResp+"share:"+id+":",
-			repo.CachePrefixSubFetchGuard+"share:"+id+":",
+			repo.RuntimePrefixSubResp+"share:"+id+":",
+			repo.RuntimePrefixSubGuard+"share:"+id+":",
 		)
 	}
 	if len(prefixes) > 0 {
-		_, _ = rt.cache.DeleteByPrefixes(ctx, prefixes)
+		rt.cache.RuntimeDeleteByPrefix(prefixes...)
+		rt.cache.BumpRuntimeEpoch()
 	}
 }
 

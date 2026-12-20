@@ -390,6 +390,7 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 		s.mu.Unlock()
 		return nil, err
 	}
+	s.topologyRev.Add(1)
 	for id := range bumpedWorkers {
 		s.signalWorkerSessionLocked(id)
 	}

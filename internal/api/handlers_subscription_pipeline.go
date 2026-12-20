@@ -29,6 +29,35 @@ func (rt *Router) recordSubscriptionAccessAsync(
 	writeAccessLog bool,
 	allowNotify bool,
 ) {
+	nodeCount := len(pipeline.Nodes)
+	sourceCount := len(pipeline.SourceResults)
+	failedSources := 0
+	for _, sr := range pipeline.SourceResults {
+		if !sr.Success {
+			failedSources++
+		}
+	}
+	rt.recordSubscriptionAccessWithMetricsAsync(
+		r, settingsMain, profile, share, routeToken, subName, targetFormat, ua,
+		nodeCount, sourceCount, failedSources, pipeline.AggregatedUserInfo, pipeline.IsExpired,
+		durationMs, writeAccessLog, allowNotify,
+	)
+}
+
+func (rt *Router) recordSubscriptionAccessWithMetricsAsync(
+	r *http.Request,
+	settingsMain map[string]any,
+	profile map[string]any,
+	share *repo.ProfileShare,
+	routeToken string,
+	subName, targetFormat, ua string,
+	nodeCount, sourceCount, failedSources int,
+	aggUserInfo map[string]int64,
+	isExpired bool,
+	durationMs int64,
+	writeAccessLog bool,
+	allowNotify bool,
+) {
 	cfg := telegram.ResolveNotificationSettings(settingsMain)
 	hasTG := cfg.Telegram.Enabled && cfg.Telegram.BotToken != "" && cfg.Telegram.ChatID != ""
 	hasWH := cfg.Webhook.Enabled && cfg.Webhook.URL != ""
@@ -62,28 +91,20 @@ func (rt *Router) recordSubscriptionAccessAsync(
 		clientUA = "Unknown"
 	}
 	profileID := trimmedStr(profile, "id")
-	nodeCount := len(pipeline.Nodes)
-	if pipeline.IsExpired {
+	if isExpired {
 		nodeCount = 0
-	}
-	sourceCount := len(pipeline.SourceResults)
-	failedSources := 0
-	for _, sr := range pipeline.SourceResults {
-		if !sr.Success {
-			failedSources++
-		}
 	}
 	if sourceCount == 0 && nodeCount > 0 {
 		sourceCount = 1
 	}
 	accessStatus := "success"
-	if pipeline.IsExpired || (len(pipeline.SourceResults) > 0 && failedSources == len(pipeline.SourceResults) && nodeCount == 0) {
+	if isExpired || (sourceCount > 0 && failedSources == sourceCount && nodeCount == 0) {
 		accessStatus = "error"
 	} else if failedSources > 0 {
 		accessStatus = "partial"
 	}
 
-	expireStatus, expireTime := formatSubNotifyExpire(profile, pipeline.AggregatedUserInfo, pipeline.IsExpired)
+	expireStatus, expireTime := formatSubNotifyExpire(profile, aggUserInfo, isExpired)
 	if share != nil && share.ExpiresAt != nil {
 		cst := time.FixedZone("UTC+8", 8*3600)
 		expT := time.UnixMilli(*share.ExpiresAt)
@@ -410,6 +431,7 @@ type builtSubscriptionPipeline struct {
 	AggregatedUserInfo    map[string]int64
 	SourceResults         []subscription.FetchSubscriptionResult
 	ServedCache           bool
+	ServedStale           bool
 }
 
 func isProfileExpired(profile map[string]any) bool {
@@ -606,10 +628,17 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 		}
 	}
 
-	allResources, _ := rt.data.ListResources(ctx)
-	allProfiles, _ := rt.data.ListProfiles(ctx)
-	resourceMap := indexByID(allResources)
-	profMap := indexByID(allProfiles)
+	var allResources []map[string]any
+	var resourceMap map[string]map[string]any
+	var profMap map[string]map[string]any
+	if catalog, err := rt.data.GetSubscriptionCatalog(ctx); err == nil && catalog != nil {
+		allResources = catalog.Resources
+		resourceMap = catalog.ResourceByID
+		profMap = catalog.ProfileByID
+	} else {
+		resourceMap = map[string]map[string]any{}
+		profMap = map[string]map[string]any{}
+	}
 
 	var remoteSubs []map[string]any
 	type subOverride struct {
@@ -744,6 +773,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 	}
 
 	servedCache := false
+	servedStale := false
 	var allManualSources []subscription.ManualProxySourceItem
 
 	buildManualNodeIR := func(mn map[string]any, isFromChild bool) (*core.NodeIR, bool) {
@@ -821,6 +851,9 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 		}
 		if res.FromCache {
 			servedCache = true
+		}
+		if res.StaleRevalidating {
+			servedStale = true
 		}
 		subNodes := make([]*core.NodeIR, 0, len(res.NodeIRs))
 		for _, ir := range res.NodeIRs {
@@ -1182,5 +1215,6 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 		AggregatedUserInfo:    finalInfo,
 		SourceResults:         fetchResults,
 		ServedCache:           servedCache,
+		ServedStale:           servedStale,
 	}
 }

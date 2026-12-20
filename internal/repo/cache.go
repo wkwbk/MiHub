@@ -9,16 +9,22 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/cache"
 	"github.com/wkwbk/MiHub/internal/db"
 )
 
 const (
-	CachePrefixSubFetchGuard  = "sub_fetch_guard:"
-	CachePrefixSubResp        = "sub_resp_cache:"
-	CachePrefixShareGrace     = "share_grace:"
 	CachePrefixPublicPreview  = "public_preview_"
 	CacheKeyWebdavLastChecked = "mihub_webdav_backup_last_checked"
 	CacheKeyR2LastChecked     = "mihub_r2_backup_last_checked"
+
+	RuntimePrefixSubNodes   = "mem_sub_nodes:"
+	RuntimePrefixSubResp    = "sub_resp:"
+	RuntimePrefixSubGuard   = "sub_guard:"
+	RuntimePrefixShareGrace = "share_grace:"
+	RuntimePrefixCNCloudIP  = "cn_cloud_ip:"
+
+	defaultRuntimeCacheEntries = 4096
 )
 
 // CacheEntry holds a cache value together with storage metadata.
@@ -29,13 +35,89 @@ type CacheEntry struct {
 	UpdatedAt string
 }
 
-// CacheRepo manages ephemeral and protective entries in the cache table.
+// CacheRepo manages restart-durable SQLite cache entries and bounded in-memory L1 runtime caches.
 type CacheRepo struct {
-	db *db.DB
+	db      *db.DB
+	runtime *cache.Store
 }
 
 func NewCacheRepo(database *db.DB) *CacheRepo {
-	return &CacheRepo{db: database}
+	return &CacheRepo{
+		db:      database,
+		runtime: cache.New(defaultRuntimeCacheEntries),
+	}
+}
+
+// RuntimeGet retrieves an entry from the in-memory L1 runtime cache.
+func (r *CacheRepo) RuntimeGet(key string) (any, bool) {
+	if r == nil || r.runtime == nil {
+		return nil, false
+	}
+	return r.runtime.Get(key)
+}
+
+// RuntimeGetWithTTL retrieves an entry and its remaining TTL from the L1 runtime cache.
+func (r *CacheRepo) RuntimeGetWithTTL(key string) (any, time.Duration, bool) {
+	if r == nil || r.runtime == nil {
+		return nil, 0, false
+	}
+	return r.runtime.GetWithTTL(key)
+}
+
+// RuntimeSet stores an entry in the L1 runtime cache with optional ttl (<= 0 means no expiry).
+func (r *CacheRepo) RuntimeSet(key string, val any, ttl time.Duration) {
+	if r == nil || r.runtime == nil {
+		return
+	}
+	r.runtime.Set(key, val, ttl)
+}
+
+// RuntimeDelete removes a single entry from the L1 runtime cache.
+func (r *CacheRepo) RuntimeDelete(key string) {
+	if r == nil || r.runtime == nil {
+		return
+	}
+	r.runtime.Delete(key)
+}
+
+// RuntimeDeleteByPrefix removes L1 runtime cache entries matching any prefix.
+func (r *CacheRepo) RuntimeDeleteByPrefix(prefixes ...string) int {
+	if r == nil || r.runtime == nil {
+		return 0
+	}
+	return r.runtime.DeleteByPrefix(prefixes...)
+}
+
+// RuntimeDeleteFunc removes L1 runtime cache entries matching fn.
+func (r *CacheRepo) RuntimeDeleteFunc(fn func(key string) bool) int {
+	if r == nil || r.runtime == nil {
+		return 0
+	}
+	return r.runtime.DeleteFunc(fn)
+}
+
+// RuntimeClear clears all L1 runtime cache entries and bumps the runtime epoch.
+func (r *CacheRepo) RuntimeClear() {
+	if r == nil || r.runtime == nil {
+		return
+	}
+	r.runtime.Clear()
+}
+
+// RuntimeEpoch returns the current monotonic L1 runtime invalidation epoch.
+func (r *CacheRepo) RuntimeEpoch() uint64 {
+	if r == nil || r.runtime == nil {
+		return 0
+	}
+	return r.runtime.Epoch()
+}
+
+// BumpRuntimeEpoch increments and returns the L1 runtime invalidation epoch.
+func (r *CacheRepo) BumpRuntimeEpoch() uint64 {
+	if r == nil || r.runtime == nil {
+		return 0
+	}
+	return r.runtime.BumpEpoch()
 }
 
 // GetEntry reads a raw cache entry including updated_at/expires_at metadata.
@@ -614,6 +696,7 @@ func InvalidateNodeCaches(ctx context.Context, cache *CacheRepo, data *DataRepo,
 		}
 	}
 	preserve := make(map[string]struct{})
+	preserveRuntime := make(map[string]struct{})
 	if data != nil {
 		if subs, err := data.ListRemoteSubscriptions(ctx); err == nil {
 			for _, sub := range subs {
@@ -630,6 +713,7 @@ func InvalidateNodeCaches(ctx context.Context, cache *CacheRepo, data *DataRepo,
 					continue
 				}
 				preserve[BuildSubscriptionNodeCacheKey(id)] = struct{}{}
+				preserveRuntime[RuntimePrefixSubNodes+id] = struct{}{}
 			}
 		}
 	}
@@ -637,15 +721,18 @@ func InvalidateNodeCaches(ctx context.Context, cache *CacheRepo, data *DataRepo,
 		if _, err := deleteNodeCachesInTx(txCtx, tx, preserve); err != nil {
 			return err
 		}
-		if _, err := deleteByPrefixInTx(txCtx, tx, CachePrefixSubFetchGuard); err != nil {
-			return err
-		}
-		if _, err := deleteByPrefixInTx(txCtx, tx, CachePrefixSubResp); err != nil {
-			return err
-		}
 		if _, err := deleteByPrefixInTx(txCtx, tx, CachePrefixPublicPreview); err != nil {
 			return err
 		}
 		return nil
 	})
+	cache.RuntimeDeleteByPrefix(RuntimePrefixSubResp, RuntimePrefixSubGuard)
+	cache.RuntimeDeleteFunc(func(key string) bool {
+		if !strings.HasPrefix(key, RuntimePrefixSubNodes) {
+			return false
+		}
+		_, keep := preserveRuntime[key]
+		return !keep
+	})
+	cache.BumpRuntimeEpoch()
 }

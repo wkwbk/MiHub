@@ -395,6 +395,7 @@ func (r *DataRepo) GetProfileShareByID(ctx context.Context, id string) (*Profile
 	if err != nil {
 		return nil, false, fmt.Errorf("get profile share %q: %w", id, err)
 	}
+	r.overlayShareUsage(s)
 	return s, true, nil
 }
 
@@ -416,6 +417,7 @@ func (r *DataRepo) GetProfileShareByToken(ctx context.Context, token string) (*P
 	if err != nil {
 		return nil, false, fmt.Errorf("get profile share by token %q: %w", token, err)
 	}
+	r.overlayShareUsage(s)
 	return s, true, nil
 }
 
@@ -547,6 +549,7 @@ func (r *DataRepo) ListProfileSharesByProfileID(ctx context.Context, profileID s
 	}
 	for i := range shares {
 		shares[i].ActiveIPCount = countsByShareID[shares[i].ID]
+		r.overlayShareUsage(&shares[i])
 	}
 	return shares, nil
 }
@@ -569,6 +572,7 @@ func (r *DataRepo) ListAllProfileShares(ctx context.Context) ([]ProfileShare, er
 		if err != nil {
 			return nil, err
 		}
+		r.overlayShareUsage(s)
 		shares = append(shares, *s)
 	}
 	if err := rows.Err(); err != nil {
@@ -740,6 +744,7 @@ func (r *DataRepo) ResetProfileShareUsage(ctx context.Context, profileID, shareI
 	if err != nil || !updated {
 		return nil, updated, err
 	}
+	r.clearPendingShareUses(shareID)
 	latest, found, err := r.GetProfileShareByID(ctx, shareID)
 	if err != nil {
 		return nil, found, err
@@ -769,6 +774,9 @@ func (r *DataRepo) DeleteProfileShare(ctx context.Context, profileID, shareID st
 		}
 		return nil
 	})
+	if err == nil && deleted {
+		r.clearPendingShareUses(shareID)
+	}
 	return deleted, err
 }
 
@@ -933,6 +941,9 @@ func (r *DataRepo) BatchProfileSharesAction(ctx context.Context, profileID, acti
 	})
 	if err != nil {
 		return 0, nil, err
+	}
+	if (act == "delete" || act == "clean_expired") && len(affectedIDs) > 0 {
+		r.clearPendingShareUses(affectedIDs...)
 	}
 	return len(affectedIDs), affectedIDs, nil
 }
@@ -1199,6 +1210,7 @@ func (r *DataRepo) ListProfileSharesByMemberID(ctx context.Context, memberID str
 		if err != nil {
 			return nil, err
 		}
+		r.overlayShareUsage(s)
 		shares = append(shares, *s)
 	}
 	if err := rows.Err(); err != nil {

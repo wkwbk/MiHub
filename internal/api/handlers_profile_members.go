@@ -103,9 +103,9 @@ func (rt *Router) invalidateMemberShareCaches(ctx context.Context, memberID stri
 			rt.invalidateShareCaches(ctx, sh.ID)
 		}
 	}
-	// Also clear all subscription response & cooldown caches so clients pull fresh credentials immediately.
-	_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixSubResp)
-	_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixSubFetchGuard)
+	// Also clear all L1 subscription response & cooldown caches so clients pull fresh credentials immediately.
+	rt.cache.RuntimeDeleteByPrefix(repo.RuntimePrefixSubResp, repo.RuntimePrefixSubGuard)
+	rt.cache.BumpRuntimeEpoch()
 }
 
 func parseProfileIDList(raw any) ([]string, error) {

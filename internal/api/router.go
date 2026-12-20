@@ -17,6 +17,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/subscription"
 	"github.com/wkwbk/MiHub/internal/telegram"
 	"github.com/wkwbk/MiHub/internal/webui"
 )
@@ -66,53 +67,60 @@ type releaseFetchResult struct {
 
 // Router dispatches MiHub HTTP endpoints, Worker RPC, in-process Agent APIs, and embedded WebUI.
 type Router struct {
-	auth              *auth.Service
-	settings          *repo.SettingsRepo
-	cache             *repo.CacheRepo
-	data              *repo.DataRepo
-	guestbook         *repo.GuestbookRepo
-	analytics         *repo.AnalyticsRepo
-	auditLogs         *repo.AuditLogRepo
-	errorReports      *repo.ErrorReportRepo
-	backup            *backup.Service
-	cron              *cron.Scheduler
-	master            *agent.MasterServer
+	auth                  *auth.Service
+	settings              *repo.SettingsRepo
+	cache                 *repo.CacheRepo
+	data                  *repo.DataRepo
+	guestbook             *repo.GuestbookRepo
+	analytics             *repo.AnalyticsRepo
+	auditLogs             *repo.AuditLogRepo
+	errorReports          *repo.ErrorReportRepo
+	backup                *backup.Service
+	cron                  *cron.Scheduler
+	master                *agent.MasterServer
 	agentProbeTestHandler http.Handler
-	system            SystemControl
-	webui             http.Handler
-	staticFS          fs.FS
-	publicURL         string
-	cronSecret        string
-	githubToken       string
-	logger            *log.Logger
-	logMgr            *logging.Manager
-	errLimiter        *slidingFingerprintLimiter
-	previewLimiter    *publicPreviewRateLimiter
-	releaseLimiter    *publicPreviewRateLimiter
-	blockedLogLimiter *slidingFingerprintLimiter
-	previewFlights    netutil.Singleflight[map[string]any]
-	releaseFlights    netutil.Singleflight[releaseFetchResult]
-	probe             *probeService
-	telegram          *telegram.Service
-	outboundMu        sync.RWMutex
-	outboundPolicy    netutil.OutboundPolicy
-	asyncMu           sync.Mutex
-	asyncClosed       bool
-	asyncStarted      bool
-	asyncCtx          context.Context
-	asyncCancel       context.CancelFunc
-	asyncWG           sync.WaitGroup
-	asyncTasks        chan func(context.Context)
-	analyticsMu       sync.Mutex
-	analyticsStarted  bool
-	analyticsStopped  bool
-	analyticsStopCh   chan struct{}
-	analyticsDoneCh   chan struct{}
-	analyticsEventsCh chan repo.AnalyticsEvent
-	analyticsFlushCh  chan chan struct{}
-	streamStopOnce    sync.Once
-	streamStopCh      chan struct{}
-	handler           http.Handler
+	system                SystemControl
+	webui                 http.Handler
+	staticFS              fs.FS
+	publicURL             string
+	cronSecret            string
+	githubToken           string
+	logger                *log.Logger
+	logMgr                *logging.Manager
+	errLimiter            *slidingFingerprintLimiter
+	previewLimiter        *publicPreviewRateLimiter
+	releaseLimiter        *publicPreviewRateLimiter
+	blockedLogLimiter     *slidingFingerprintLimiter
+	previewFlights        netutil.Singleflight[map[string]any]
+	releaseFlights        netutil.Singleflight[releaseFetchResult]
+	renderFlights         netutil.Singleflight[renderedSubEntry]
+	cnCloudIPFlights      netutil.Singleflight[bool]
+	probe                 *probeService
+	telegram              *telegram.Service
+	outboundMu            sync.RWMutex
+	outboundPolicy        netutil.OutboundPolicy
+	asyncMu               sync.Mutex
+	asyncClosed           bool
+	asyncStarted          bool
+	asyncCtx              context.Context
+	asyncCancel           context.CancelFunc
+	asyncWG               sync.WaitGroup
+	asyncTasks            chan func(context.Context)
+	analyticsMu           sync.Mutex
+	analyticsStarted      bool
+	analyticsStopped      bool
+	analyticsStopCh       chan struct{}
+	analyticsDoneCh       chan struct{}
+	analyticsEventsCh     chan repo.AnalyticsEvent
+	analyticsFlushCh      chan chan struct{}
+	telemetryMu           sync.Mutex
+	telemetryStarted      bool
+	telemetryStopped      bool
+	telemetryStopCh       chan struct{}
+	telemetryDoneCh       chan struct{}
+	streamStopOnce        sync.Once
+	streamStopCh          chan struct{}
+	handler               http.Handler
 }
 
 func (rt *Router) submitAsyncTask(fn func(context.Context)) {
@@ -185,6 +193,8 @@ func (rt *Router) Shutdown(ctx context.Context) {
 	rt.asyncMu.Unlock()
 
 	if !started {
+		rt.stopTelemetryFlusher(ctx)
+		subscription.DrainBackgroundRefreshes(ctx)
 		rt.FlushAnalytics(ctx)
 		return
 	}
@@ -195,6 +205,8 @@ func (rt *Router) Shutdown(ctx context.Context) {
 	}()
 	select {
 	case <-done:
+		rt.stopTelemetryFlusher(ctx)
+		subscription.DrainBackgroundRefreshes(ctx)
 		rt.FlushAnalytics(ctx)
 		if cancel != nil {
 			cancel()
@@ -204,6 +216,8 @@ func (rt *Router) Shutdown(ctx context.Context) {
 			cancel()
 		}
 		<-done
+		rt.stopTelemetryFlusher(ctx)
+		subscription.DrainBackgroundRefreshes(ctx)
 	}
 	rt.stopAnalyticsCollector(ctx)
 }
