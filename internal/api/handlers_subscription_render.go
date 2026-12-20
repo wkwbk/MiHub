@@ -108,6 +108,17 @@ func applyOperators(nodes []string, opsRaw any, ctx *core.OperatorContext) []str
 	return nodes
 }
 
+func applyOperatorsIR(irs []*core.NodeIR, opsRaw any, ctx *core.OperatorContext) []*core.NodeIR {
+	if len(irs) == 0 || opsRaw == nil {
+		return irs
+	}
+	var ops []core.OperatorRule
+	if b, err := json.Marshal(opsRaw); err == nil && json.Unmarshal(b, &ops) == nil && len(ops) > 0 {
+		return core.RunOperatorChainIR(irs, ops, ctx)
+	}
+	return irs
+}
+
 func buildSubCacheUAVariant(targetFormat, ua string, searchParams map[string]string, filename string) string {
 	b2i := func(v bool) int {
 		if v {
@@ -329,6 +340,7 @@ func (rt *Router) renderPreparedSubscriptionOutput(
 		TemplateText:     tplText,
 		ManagedConfigUrl: managedConfigURL,
 		UserInfoHeader:   userInfoHdr,
+		NodeIRs:          pipeline.NodeIRs,
 	})
 
 	listRequested := plan.List

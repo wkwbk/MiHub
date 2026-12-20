@@ -102,19 +102,24 @@ function hasClientProxyConfig(text: string): boolean {
 }
 
 export function needsServerParsing(text: string): boolean {
+  if (!text || typeof text !== 'string') return false;
   if (/^v2rayn:\/\//im.test(text)) return true;
-  if (/^\s*(?:proxies|proxy-providers)\s*:/im.test(text)) return true;
+  if (/^\s*(?:proxies|proxy-providers|Proxy)\s*:/im.test(text)) return true;
   const trimmed = text.trim();
+  if (/^-\s+(?:name|type)\s*:/m.test(trimmed) && /\btype\s*:/m.test(trimmed)) return true;
   if (
     trimmed.startsWith('{') &&
     (/"outbounds"\s*:/.test(trimmed) ||
+      /"endpoints"\s*:/.test(trimmed) ||
       /"nodes"\s*:/.test(trimmed) ||
       /"proxies"\s*:/.test(trimmed) ||
-      /"proxy-providers"\s*:/.test(trimmed))
+      /"proxy-providers"\s*:/.test(trimmed) ||
+      (/"type"\s*:/.test(trimmed) && (/"server"\s*:/.test(trimmed) || /"peers"\s*:/.test(trimmed) || /"tag"\s*:/.test(trimmed))))
   ) {
     return true;
   }
-  if (trimmed.startsWith('[') && /"url"\s*:/.test(trimmed)) return true;
+  if (trimmed.startsWith('[') && (/"url"\s*:/.test(trimmed) || /"type"\s*:/.test(trimmed))) return true;
+  if (!trimmed.includes('://') && /^[A-Za-z0-9+/=_\-\s]{24,}$/.test(trimmed)) return true;
   return hasClientProxyConfig(text);
 }
 
@@ -128,22 +133,37 @@ export function useBulkImportLogic({
   const showModal = ref(false);
   const isImporting = ref(false);
 
-  const convertViaServer = async (importText: string): Promise<string> => {
+  const convertViaServerStructured = async (
+    importText: string,
+  ): Promise<{
+    handled: boolean;
+    parsedNodes: Array<{
+      name?: string;
+      url?: string;
+      protocol?: string;
+      server?: string;
+      port?: number;
+      rawFormat?: string;
+      rawConfig?: Record<string, unknown>;
+      dialerProxy?: string;
+    }>;
+    keptSubUrls: string[];
+  }> => {
     try {
       const parsed = await parseSubscriptionContent(importText);
-      const converted = (parsed?.data?.nodes || []).map((node) => node?.url).filter(Boolean);
-      if (!parsed?.success || converted.length === 0) return importText;
-
-      const convertedSet = new Set(converted);
-      const keptLines = importText
+      const nodes = parsed?.data?.nodes || [];
+      if (!parsed?.success || nodes.length === 0) {
+        return { handled: false, parsedNodes: [], keptSubUrls: [] };
+      }
+      const convertedSet = new Set(nodes.map((n) => n?.url).filter(Boolean));
+      const keptSubUrls = importText
         .split('\n')
         .map((line) => line.trim())
         .filter((line) => isValidHttpUrlString(line) && !convertedSet.has(line));
-
-      return [...converted, ...keptLines].join('\n');
+      return { handled: true, parsedNodes: nodes, keptSubUrls };
     } catch (error: unknown) {
       console.error('[bulk import] 后端解析失败，回退到前端解析:', error);
-      return importText;
+      return { handled: false, parsedNodes: [], keptSubUrls: [] };
     }
   };
 
@@ -157,11 +177,6 @@ export function useBulkImportLogic({
     try {
       const normalizedTags = normalizeTagList(tagsInput);
 
-      let text = importText;
-      if (needsServerParsing(importText)) {
-        text = await convertViaServer(importText);
-      }
-
       const allExisting = dataStore.subscriptions || [];
       const existingSubUrls = new Set(
         allExisting
@@ -171,54 +186,161 @@ export function useBulkImportLogic({
       );
       const existingManualNodes = allExisting.filter(isManualNodeEntry);
 
-      const lines = text
-        .split('\n')
-        .map((line) => cleanNodeUrl(line.trim()))
-        .filter(Boolean);
       const validSubs: StoreResourceItem[] = [];
       const candidateNodeEntries: Array<IncomingManualNodeEntry<StoreResourceItem>> = [];
       let subDuplicateCount = 0;
 
-      lines.forEach((line) => {
-        const baseItem = applyItemTags(
-          {
-            name: extractNodeName(line) || t('bulkImport.unnamed'),
-            url: line,
-            enabled: true,
-            status: 'unchecked',
-            colorTag: null as string | null,
-            exclude: '',
-            customUserAgent: '',
-            notes: '',
-            tags: [] as string[],
-          },
-          normalizedTags,
-        );
-
-        const shouldTreatAsManualHttpProxy =
-          Boolean(options.preferHttpProxyNodes) && /^https?:\/\//i.test(line) && isExplicitManualHttpProxyUrl(line);
-
-        if (!shouldTreatAsManualHttpProxy && isValidRemoteSubscriptionUrl(line)) {
-          if (!existingSubUrls.has(line)) {
-            validSubs.push({ ...baseItem, id: generateSubscriptionId() });
-            existingSubUrls.add(line);
-          } else {
-            subDuplicateCount++;
+      const serverParsed = needsServerParsing(importText) ? await convertViaServerStructured(importText) : null;
+      if (serverParsed?.handled) {
+        for (const subLine of serverParsed.keptSubUrls) {
+          if (isValidRemoteSubscriptionUrl(subLine)) {
+            if (!existingSubUrls.has(subLine)) {
+              validSubs.push(
+                applyItemTags(
+                  {
+                    id: generateSubscriptionId(),
+                    name: extractNodeName(subLine) || t('bulkImport.unnamed'),
+                    url: subLine,
+                    enabled: true,
+                    status: 'unchecked',
+                    colorTag: null as string | null,
+                    exclude: '',
+                    customUserAgent: '',
+                    notes: '',
+                    tags: [] as string[],
+                  },
+                  normalizedTags,
+                ),
+              );
+              existingSubUrls.add(subLine);
+            } else {
+              subDuplicateCount++;
+            }
           }
-        } else if (!/^v2rayn:\/\//i.test(line) && isValidManualNodeUrl(line)) {
-          const explicit = hasExplicitNodeName(line);
-          const explicitName = explicit ? extractNodeName(line) : undefined;
-          const nodeItem = /^https?:\/\//i.test(line)
-            ? { ...baseItem, isManualNode: true, id: generateNodeId() }
-            : { ...baseItem, id: generateNodeId() };
+        }
+        for (const node of serverParsed.parsedNodes) {
+          const cleanedUrl = cleanNodeUrl(String(node?.url || '').trim());
+          const isRaw = Boolean(node?.rawFormat && node?.rawConfig && Object.keys(node.rawConfig).length > 0);
+          if (!cleanedUrl && !isRaw) continue;
+          const nodeProto = String(node?.protocol || '').trim().toLowerCase();
+          const isHttpProxyNode =
+            nodeProto === 'http' ||
+            nodeProto === 'https' ||
+            (Boolean(options.preferHttpProxyNodes) &&
+              /^https?:\/\//i.test(cleanedUrl) &&
+              isExplicitManualHttpProxyUrl(cleanedUrl));
+
+          if (!isRaw && !isHttpProxyNode && isValidRemoteSubscriptionUrl(cleanedUrl)) {
+            if (!existingSubUrls.has(cleanedUrl)) {
+              validSubs.push(
+                applyItemTags(
+                  {
+                    id: generateSubscriptionId(),
+                    name: String(node?.name || extractNodeName(cleanedUrl) || t('bulkImport.unnamed')).trim(),
+                    url: cleanedUrl,
+                    enabled: true,
+                    status: 'unchecked',
+                    colorTag: null as string | null,
+                    exclude: '',
+                    customUserAgent: '',
+                    notes: '',
+                    tags: [] as string[],
+                  },
+                  normalizedTags,
+                ),
+              );
+              existingSubUrls.add(cleanedUrl);
+            } else {
+              subDuplicateCount++;
+            }
+            continue;
+          }
+
+          const nodeName = String(node?.name || (cleanedUrl ? extractNodeName(cleanedUrl) : '') || t('bulkImport.unnamed')).trim();
+          const nodeItem = applyItemTags(
+            {
+              id: generateNodeId(),
+              name: nodeName,
+              url: cleanedUrl,
+              enabled: true,
+              status: 'unchecked',
+              colorTag: null as string | null,
+              exclude: '',
+              customUserAgent: '',
+              notes: '',
+              tags: [] as string[],
+              protocol: node?.protocol || 'unknown',
+              ...(node?.server ? { server: node.server } : {}),
+              ...(node?.port ? { port: node.port } : {}),
+              ...(node?.dialerProxy ? { dialerProxy: node.dialerProxy } : {}),
+              ...(isRaw
+                ? {
+                    rawFormat: node.rawFormat as StoreResourceItem['rawFormat'],
+                    rawConfig: node.rawConfig,
+                    isManualNode: true,
+                  }
+                : /^https?:\/\//i.test(cleanedUrl)
+                  ? { isManualNode: true }
+                  : {}),
+            },
+            normalizedTags,
+          );
           candidateNodeEntries.push({
-            url: line,
-            name: explicitName,
-            hasExplicitName: explicit,
+            url: cleanedUrl,
+            name: nodeName,
+            hasExplicitName: cleanedUrl ? hasExplicitNodeName(cleanedUrl) : Boolean(nodeName),
+            rawFormat: node?.rawFormat,
+            rawConfig: node?.rawConfig,
             item: nodeItem,
           });
         }
-      });
+      } else {
+        const lines = importText
+          .split('\n')
+          .map((line) => cleanNodeUrl(line.trim()))
+          .filter(Boolean);
+
+        lines.forEach((line) => {
+          const baseItem = applyItemTags(
+            {
+              name: extractNodeName(line) || t('bulkImport.unnamed'),
+              url: line,
+              enabled: true,
+              status: 'unchecked',
+              colorTag: null as string | null,
+              exclude: '',
+              customUserAgent: '',
+              notes: '',
+              tags: [] as string[],
+            },
+            normalizedTags,
+          );
+
+          const shouldTreatAsManualHttpProxy =
+            Boolean(options.preferHttpProxyNodes) && /^https?:\/\//i.test(line) && isExplicitManualHttpProxyUrl(line);
+
+          if (!shouldTreatAsManualHttpProxy && isValidRemoteSubscriptionUrl(line)) {
+            if (!existingSubUrls.has(line)) {
+              validSubs.push({ ...baseItem, id: generateSubscriptionId() });
+              existingSubUrls.add(line);
+            } else {
+              subDuplicateCount++;
+            }
+          } else if (!/^v2rayn:\/\//i.test(line) && isValidManualNodeUrl(line)) {
+            const explicit = hasExplicitNodeName(line);
+            const explicitName = explicit ? extractNodeName(line) : undefined;
+            const nodeItem = /^https?:\/\//i.test(line)
+              ? { ...baseItem, isManualNode: true, id: generateNodeId() }
+              : { ...baseItem, id: generateNodeId() };
+            candidateNodeEntries.push({
+              url: line,
+              name: explicitName,
+              hasExplicitName: explicit,
+              item: nodeItem,
+            });
+          }
+        });
+      }
 
       const {
         newItems: validNodes,

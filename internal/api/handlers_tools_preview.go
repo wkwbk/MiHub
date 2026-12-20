@@ -149,13 +149,13 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 
 	respPayload, shared, flightErr := rt.previewFlights.Do(r.Context(), cacheKey, 35*time.Second, func(leaderCtx context.Context) (map[string]any, error) {
 		pipeline := rt.collectAndBuildSubscription(leaderCtx, profile, settingsMain, map[string]string{}, false)
-		realURLs := make([]string, 0, len(pipeline.Nodes))
-		for _, n := range pipeline.Nodes {
-			if subscription.IsRealProxyURL(n) {
-				realURLs = append(realURLs, n)
+		realIRs := make([]*core.NodeIR, 0, len(pipeline.NodeIRs))
+		for _, ir := range pipeline.NodeIRs {
+			if subscription.IsRealProxyNodeIR(ir) {
+				realIRs = append(realIRs, ir)
 			}
 		}
-		parsedNodes := buildPreviewNodesList(realURLs)
+		parsedNodes := buildPreviewNodesListFromIRs(realIRs)
 		payload := map[string]any{
 			"success":       true,
 			"nodes":         parsedNodes,
@@ -184,6 +184,43 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-MiHub-Cache", "MISS")
 	}
 	writeJSON(w, http.StatusOK, respPayload)
+}
+
+func buildPreviewNodesListFromIRs(irs []*core.NodeIR) []map[string]any {
+	out := make([]map[string]any, 0, len(irs))
+	for _, ir := range irs {
+		if ir == nil {
+			continue
+		}
+		proto := strings.ToLower(strings.TrimSpace(ir.Protocol))
+		if proto == "" {
+			proto = "unknown"
+		}
+		name := strings.TrimSpace(ir.Name)
+		meta := core.ExtractNodeMetadata(name)
+		if ir.Metadata != nil && ir.Metadata.Region != "" {
+			meta = *ir.Metadata
+		}
+		item := map[string]any{
+			"url":      strings.TrimSpace(ir.SourceURL),
+			"name":     name,
+			"protocol": proto,
+			"server":   ir.Server,
+			"port":     ir.Port,
+			"region":   meta.Region,
+		}
+		if ir.RawFormat != "" {
+			item["rawFormat"] = ir.RawFormat
+		}
+		if len(ir.RawConfig) > 0 {
+			item["rawConfig"] = core.CloneRawMap(ir.RawConfig)
+		}
+		if ir.DialerProxy != "" {
+			item["dialerProxy"] = ir.DialerProxy
+		}
+		out = append(out, item)
+	}
+	return out
 }
 
 func buildPreviewNodesList(nodeURLs []string) []map[string]any {

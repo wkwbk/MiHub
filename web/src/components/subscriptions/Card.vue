@@ -8,6 +8,7 @@ import {
   Copy,
   ExternalLink,
   Eye,
+  FileCode2,
   Link2,
   Lock,
   MessageSquare,
@@ -22,6 +23,7 @@ import {
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { getItemTags } from '@/utils/tags.js';
 import { isAutoUpdatePaused } from '@/core/domain/auto-update.js';
+import { isLocalSubscriptionItem } from '@/core/utils/url-validators.js';
 import { inferAirportRootDomain } from '@/core/domain/airport-domain.js';
 import { lookupDomainName } from '@/utils/domain-name-memory.js';
 import { detectAirportName } from '@/lib/api.js';
@@ -82,11 +84,20 @@ const copySubscriptionUrl = async () => {
   }
 };
 
+const isLocalSub = computed(() => isLocalSubscriptionItem(props.subscription));
+
+const localContentSummary = computed(() => {
+  if (!isLocalSub.value) return '';
+  const content = String(props.subscription.content || '');
+  const bytes = new TextEncoder().encode(content).length;
+  return t('subscriptions.localInlineSummary', { size: formatBytes(bytes) });
+});
+
 function handleCardContextMenu(event: MouseEvent): void {
   if (props.isSelectionMode) return;
-  openContextMenu(event, [
+  const items: Parameters<typeof openContextMenu>[1] = [
     {
-      label: t('subscriptions.updateNodeInfo'),
+      label: isLocalSub.value ? t('subscriptions.reparseContent') : t('subscriptions.updateNodeInfo'),
       icon: RefreshCw,
       disabled: Boolean(props.subscription.isUpdating),
       action: () => emit('update'),
@@ -96,17 +107,22 @@ function handleCardContextMenu(event: MouseEvent): void {
       icon: Eye,
       action: () => emit('preview'),
     },
-    {
-      label: t('actions.copyLink'),
-      icon: Copy,
-      disabled: !props.subscription?.url,
-      action: copySubscriptionUrl,
-    },
-    {
-      label: t('actions.showQrCode'),
-      icon: QrCode,
-      action: () => emit('qrcode'),
-    },
+  ];
+  if (!isLocalSub.value && props.subscription?.url) {
+    items.push(
+      {
+        label: t('actions.copyLink'),
+        icon: Copy,
+        action: copySubscriptionUrl,
+      },
+      {
+        label: t('actions.showQrCode'),
+        icon: QrCode,
+        action: () => emit('qrcode'),
+      },
+    );
+  }
+  items.push(
     {
       label: t('actions.edit'),
       icon: Pencil,
@@ -119,7 +135,8 @@ function handleCardContextMenu(event: MouseEvent): void {
       destructive: true,
       action: () => emit('delete'),
     },
-  ]);
+  );
+  openContextMenu(event, items);
 }
 
 const subTags = computed(() => getItemTags(props.subscription));
@@ -148,7 +165,7 @@ const detectedName = computed(() => {
 });
 
 // 机场主域名（可点击访问官网）
-const rootDomain = computed(() => inferAirportRootDomain(props.subscription?.url));
+const rootDomain = computed(() => (isLocalSub.value ? '' : inferAirportRootDomain(props.subscription?.url)));
 
 // 按需识别：仅在用户点击时抓取官网标题，避免常规刷新时的额外请求
 const detecting = ref(false);
@@ -197,6 +214,13 @@ const handleDetect = async () => {
 };
 
 const protocolStyle = computed(() => {
+  if (isLocalSub.value) {
+    return {
+      text: t('subscriptions.localBadge'),
+      dot: 'bg-violet-500',
+      style: 'border-violet-500/35 bg-violet-500/10 text-violet-500',
+    };
+  }
   const p = protocol.value;
   switch (p) {
     case 'https':
@@ -523,6 +547,7 @@ const lastUpdateInfo = computed(() => {
                 <span>{{ t('actions.previewNodes') }}</span>
               </button>
               <button
+                v-if="!isLocalSub && subscription.url"
                 class="more-menu-item"
                 data-testid="subscription-menu-qrcode"
                 type="button"
@@ -592,7 +617,7 @@ const lastUpdateInfo = computed(() => {
         </span>
 
         <span
-          v-if="isAutoUpdatePaused(subscription)"
+          v-if="!isLocalSub && isAutoUpdatePaused(subscription)"
           :title="t('subscriptions.autoUpdatePausedHint')"
           class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 text-xs font-medium leading-none text-status-warning"
           data-testid="subscription-auto-update-paused-badge"
@@ -603,6 +628,7 @@ const lastUpdateInfo = computed(() => {
       </div>
 
       <div
+        v-if="!isLocalSub"
         :class="{ 'pointer-events-none': isSelectionMode }"
         class="mt-2.5 mb-2.5 flex items-center gap-1.5 rounded-md border border-line/70 bg-transparent px-2.5 py-1.5 transition-colors hover:border-line-strong"
       >
@@ -624,6 +650,16 @@ const lastUpdateInfo = computed(() => {
           <Check v-if="copiedUrl" class="h-3.5 w-3.5 text-emerald-500" stroke-width="2.5" />
           <Copy v-else class="h-3.5 w-3.5" />
         </button>
+      </div>
+      <div
+        v-else
+        class="mt-2.5 mb-2.5 flex items-center gap-1.5 rounded-md border border-line/70 bg-transparent px-2.5 py-1.5"
+        data-testid="subscription-local-summary"
+      >
+        <FileCode2 class="h-3.5 w-3.5 shrink-0 text-violet-500" />
+        <span class="min-w-0 flex-1 truncate font-mono text-xs text-fg-muted">
+          {{ localContentSummary }}
+        </span>
       </div>
 
       <div
@@ -736,15 +772,33 @@ const lastUpdateInfo = computed(() => {
 
         <div class="flex items-center gap-2">
           <button
-            :aria-label="subscription.isUpdating ? t('subscriptions.updating') : t('subscriptions.updateNodeInfo')"
+            :aria-label="
+              subscription.isUpdating
+                ? t('subscriptions.updating')
+                : isLocalSub
+                  ? t('subscriptions.reparseContent')
+                  : t('subscriptions.updateNodeInfo')
+            "
             :disabled="Boolean(subscription.isUpdating)"
-            :title="subscription.isUpdating ? t('subscriptions.updating') : t('subscriptions.updateNodeInfo')"
+            :title="
+              subscription.isUpdating
+                ? t('subscriptions.updating')
+                : isLocalSub
+                  ? t('subscriptions.reparseContent')
+                  : t('subscriptions.updateNodeInfo')
+            "
             class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50"
             @click.stop="emit('update')"
           >
             <RefreshCw :class="{ 'animate-spin text-fg': subscription.isUpdating }" class="w-3.5 h-3.5 shrink-0" />
             <span>
-              {{ subscription.isUpdating ? t('subscriptions.updating') : t('subscriptions.updateNodeInfo') }}
+              {{
+                subscription.isUpdating
+                  ? t('subscriptions.updating')
+                  : isLocalSub
+                    ? t('subscriptions.reparseContent')
+                    : t('subscriptions.updateNodeInfo')
+              }}
             </span>
           </button>
         </div>

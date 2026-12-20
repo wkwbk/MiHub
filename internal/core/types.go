@@ -29,6 +29,8 @@ var NodeIRProtocols = []string{
 	"naive+quic",
 	"naive+http",
 	"mierus",
+	"masque",
+	"openvpn",
 }
 
 // Supported transport types.
@@ -61,6 +63,131 @@ type NodeIR struct {
 	ProtocolParams map[string]any   `json:"protocolParams,omitempty"`
 	Metadata       *NodeIRMetadata  `json:"metadata,omitempty"`
 	SourceURL      string           `json:"sourceUrl,omitempty"`
+	RawFormat      string           `json:"rawFormat,omitempty"` // "clash" | "singbox-outbound" | "singbox-endpoint"
+	RawConfig      map[string]any   `json:"rawConfig,omitempty"`
+}
+
+// CloneRawMap returns a deep copy of a JSON/YAML-like map so callers never mutate cached raw configs.
+func CloneRawMap(src map[string]any) map[string]any {
+	if src == nil {
+		return nil
+	}
+	out := make(map[string]any, len(src))
+	for k, v := range src {
+		out[k] = cloneRawValue(v)
+	}
+	return out
+}
+
+func cloneRawValue(v any) any {
+	switch tv := v.(type) {
+	case map[string]any:
+		return CloneRawMap(tv)
+	case []any:
+		out := make([]any, len(tv))
+		for i, el := range tv {
+			out[i] = cloneRawValue(el)
+		}
+		return out
+	case []string:
+		return append([]string(nil), tv...)
+	case []int:
+		return append([]int(nil), tv...)
+	case map[string]string:
+		out := make(map[string]string, len(tv))
+		for k, s := range tv {
+			out[k] = s
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+// CloneNodeIR returns a deep copy of ir.
+func CloneNodeIR(ir *NodeIR) *NodeIR {
+	if ir == nil {
+		return nil
+	}
+	cp := *ir
+	if ir.UDP != nil {
+		b := *ir.UDP
+		cp.UDP = &b
+	}
+	if ir.TFO != nil {
+		b := *ir.TFO
+		cp.TFO = &b
+	}
+	if ir.Auth != nil {
+		a := *ir.Auth
+		if ir.Auth.AlterID != nil {
+			aid := *ir.Auth.AlterID
+			a.AlterID = &aid
+		}
+		cp.Auth = &a
+	}
+	if ir.Transport != nil {
+		tr := *ir.Transport
+		if ir.Transport.Headers != nil {
+			tr.Headers = CloneRawMap(ir.Transport.Headers)
+		}
+		if ir.Transport.XhttpOpts != nil {
+			tr.XhttpOpts = CloneRawMap(ir.Transport.XhttpOpts)
+		}
+		if ir.Transport.XdriveOpts != nil {
+			tr.XdriveOpts = CloneRawMap(ir.Transport.XdriveOpts)
+		}
+		cp.Transport = &tr
+	}
+	if ir.TLS != nil {
+		tl := *ir.TLS
+		if ir.TLS.SNI != nil {
+			s := *ir.TLS.SNI
+			tl.SNI = &s
+		}
+		if ir.TLS.ALPN != nil {
+			tl.ALPN = append([]string(nil), ir.TLS.ALPN...)
+		}
+		if ir.TLS.SkipCertVerify != nil {
+			b := *ir.TLS.SkipCertVerify
+			tl.SkipCertVerify = &b
+		}
+		if ir.TLS.DisableSNI != nil {
+			b := *ir.TLS.DisableSNI
+			tl.DisableSNI = &b
+		}
+		if ir.TLS.Reality != nil {
+			r := *ir.TLS.Reality
+			if ir.TLS.Reality.SupportX25519mlkem768 != nil {
+				b := *ir.TLS.Reality.SupportX25519mlkem768
+				r.SupportX25519mlkem768 = &b
+			}
+			tl.Reality = &r
+		}
+		if ir.TLS.ECH != nil {
+			e := *ir.TLS.ECH
+			if ir.TLS.ECH.Enabled != nil {
+				b := *ir.TLS.ECH.Enabled
+				e.Enabled = &b
+			}
+			tl.ECH = &e
+		}
+		cp.TLS = &tl
+	}
+	if ir.ProtocolParams != nil {
+		cp.ProtocolParams = CloneRawMap(ir.ProtocolParams)
+	}
+	if ir.Metadata != nil {
+		m := *ir.Metadata
+		if ir.Metadata.Tags != nil {
+			m.Tags = append([]string(nil), ir.Metadata.Tags...)
+		}
+		cp.Metadata = &m
+	}
+	if ir.RawConfig != nil {
+		cp.RawConfig = CloneRawMap(ir.RawConfig)
+	}
+	return &cp
 }
 
 // NodeIRAuth stores protocol authentication credentials.
@@ -170,10 +297,14 @@ type ParsedNodeInfo struct {
 	URL      string `json:"url,omitempty"`
 }
 
-// ValidateNodeIR enforces the same constraints as Zod NodeIRSchema.
+// ValidateNodeIR enforces the same constraints as Zod NodeIRSchema,
+// while permitting raw-config passthrough nodes (such as masque, openvpn, tailscale, or future types).
 func ValidateNodeIR(ir *NodeIR) bool {
 	if ir == nil {
 		return false
+	}
+	if ir.RawFormat != "" && len(ir.RawConfig) > 0 {
+		return strings.TrimSpace(ir.Name) != "" && strings.TrimSpace(ir.Protocol) != ""
 	}
 	if strings.TrimSpace(ir.Name) == "" || strings.TrimSpace(ir.Server) == "" {
 		return false

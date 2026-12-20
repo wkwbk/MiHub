@@ -2,6 +2,7 @@ package subscription
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -64,9 +65,62 @@ func appendSingboxCommonTLSFields(tlsMap *OrderedMap, ir *core.NodeIR) {
 	}
 }
 
-// BuildSingboxEndpointFromIR exports a WireGuard NodeIR to a Sing-Box 1.11+ top-level endpoint OrderedMap.
+func mapValueToOrdered(v any) any {
+	switch tv := v.(type) {
+	case map[string]any:
+		return mapToOrderedMap(tv)
+	case []any:
+		out := make([]any, len(tv))
+		for i, el := range tv {
+			out[i] = mapValueToOrdered(el)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+func mapToOrderedMap(m map[string]any) *OrderedMap {
+	om := NewOrderedMap()
+	if m == nil {
+		return om
+	}
+	seen := make(map[string]bool, len(m))
+	for _, pk := range []string{"type", "tag", "server", "server_port", "detour"} {
+		if val, ok := m[pk]; ok {
+			om.Set(pk, mapValueToOrdered(val))
+			seen[pk] = true
+		}
+	}
+	rest := make([]string, 0, len(m))
+	for k := range m {
+		if !seen[k] {
+			rest = append(rest, k)
+		}
+	}
+	slices.Sort(rest)
+	for _, k := range rest {
+		om.Set(k, mapValueToOrdered(m[k]))
+	}
+	return om
+}
+
+// BuildSingboxEndpointFromIR exports a WireGuard (or lossless sing-box raw endpoint) NodeIR to a Sing-Box 1.11+ top-level endpoint OrderedMap.
 func BuildSingboxEndpointFromIR(ir *core.NodeIR) *OrderedMap {
-	if ir == nil || ir.Server == "" || ir.Port < 1 || ir.Port > 65535 {
+	if ir == nil {
+		return nil
+	}
+	if ir.RawFormat == "singbox-endpoint" && len(ir.RawConfig) > 0 {
+		cloned := core.CloneRawMap(ir.RawConfig)
+		cloned["tag"] = sanitizeSingboxTag(ir.Name)
+		if ir.DialerProxy != "" {
+			cloned["detour"] = ir.DialerProxy
+		} else {
+			delete(cloned, "detour")
+		}
+		return mapToOrderedMap(cloned)
+	}
+	if ir.Server == "" || ir.Port < 1 || ir.Port > 65535 {
 		return nil
 	}
 	if strings.ToLower(ir.Protocol) != "wireguard" {
@@ -530,10 +584,32 @@ func applySingboxSOCKS5(om *OrderedMap, server string, port int, auth *core.Node
 
 // BuildSingboxOutboundFromIR exports a NodeIR to a Sing-Box outbound OrderedMap.
 func BuildSingboxOutboundFromIR(ir *core.NodeIR, allowSnell bool) *OrderedMap {
-	if ir == nil || ir.Server == "" || ir.Port < 1 || ir.Port > 65535 {
+	if ir == nil {
+		return nil
+	}
+	if ir.RawFormat == "singbox-outbound" && len(ir.RawConfig) > 0 {
+		cloned := core.CloneRawMap(ir.RawConfig)
+		cloned["tag"] = sanitizeSingboxTag(ir.Name)
+		if ir.DialerProxy != "" {
+			cloned["detour"] = ir.DialerProxy
+		} else {
+			delete(cloned, "detour")
+		}
+		return mapToOrderedMap(cloned)
+	}
+	if ir.RawFormat == "singbox-endpoint" {
+		return nil
+	}
+	if ir.Server == "" || ir.Port < 1 || ir.Port > 65535 {
 		return nil
 	}
 	protocol := strings.ToLower(ir.Protocol)
+	if ir.RawFormat == "clash" {
+		switch protocol {
+		case "openvpn", "masque", "ssr", "mierus":
+			return nil
+		}
+	}
 	tag := sanitizeSingboxTag(ir.Name)
 	server := ir.Server
 	port := ir.Port

@@ -34,7 +34,7 @@ var (
 		notFoundMsg:   "订阅不存在",
 		invalidURLMsg: "请输入有效的 http:// 或 https:// 订阅链接",
 		editableFields: []string{
-			"name", "url", "enabled", "autoUpdate", "exclude", "include",
+			"name", "url", "sourceType", "content", "enabled", "autoUpdate", "exclude", "include",
 			"customUserAgent", "customHeaders", "fetchProxy", "plusAsSpace",
 			"tags", "notes", "website",
 			"operators", "disabledNodes", "enableNodeCache",
@@ -46,9 +46,10 @@ var (
 		kind:          kindNode,
 		basePath:      "/api/nodes",
 		notFoundMsg:   "手动节点不存在",
-		invalidURLMsg: "请输入有效的代理节点链接",
+		invalidURLMsg: "请输入有效的代理节点链接或原生配置",
 		editableFields: []string{
-			"name", "url", "enabled", "tags", "notes", "remarks",
+			"name", "url", "rawFormat", "rawConfig", "server", "port", "dialerProxy",
+			"enabled", "tags", "notes", "remarks",
 			"colorTag", "protocol", "source", "sortIndex",
 		},
 		runtimeFields: []string{"probe", "network"},
@@ -144,7 +145,7 @@ func matchesResourceKind(cfg resourceConfig, item map[string]any) bool {
 	if cfg.kind == kindNode {
 		return repo.IsManualNodeRecord(item)
 	}
-	return repo.IsRemoteSubscriptionRecord(item)
+	return repo.IsSubscriptionRecord(item)
 }
 
 func validateKindURL(cfg resourceConfig, rawURL string) bool {
@@ -170,7 +171,7 @@ func parseExpectedConfigVersion(body map[string]any) (hasExpected bool, expected
 }
 
 func (rt *Router) handleResourceCreate(w http.ResponseWriter, r *http.Request, cfg resourceConfig) {
-	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
 	if err != nil {
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
@@ -187,7 +188,7 @@ func (rt *Router) handleResourceCreate(w http.ResponseWriter, r *http.Request, c
 }
 
 func (rt *Router) handleResourcePatch(w http.ResponseWriter, r *http.Request, cfg resourceConfig, id string) {
-	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
 	if err != nil {
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
@@ -418,16 +419,33 @@ func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Reque
 			continue
 		}
 		nextURL := trimmedStr(u, "url")
-		if nextURL == "" {
+		isRawNode := cfg.kind == kindNode && repo.IsRawConfigManualNode(item)
+		if isRawNode {
+			if nextURL == "" {
+				nextURL = strVal(item, "url")
+			}
+			if rawCfg, ok := item["rawConfig"].(map[string]any); ok {
+				clonedCfg := core.CloneRawMap(rawCfg)
+				if strings.EqualFold(trimmedStr(item, "rawFormat"), "clash") {
+					clonedCfg["name"] = nextName
+				} else {
+					clonedCfg["tag"] = nextName
+				}
+				item["rawConfig"] = clonedCfg
+			}
+		} else if nextURL == "" {
 			nextURL = strVal(item, "url")
-			if cfg.kind == kindNode {
+			if cfg.kind == kindNode && nextURL != "" {
 				nextURL = core.SetNodeName(nextURL, nextName)
 			}
 		} else if !validateKindURL(cfg, nextURL) {
 			writeFailMessage(w, http.StatusBadRequest, cfg.invalidURLMsg)
 			return
 		}
-		if strVal(item, "name") == nextName && strVal(item, "url") == nextURL {
+		if !isRawNode && strVal(item, "name") == nextName && strVal(item, "url") == nextURL {
+			continue
+		}
+		if isRawNode && strVal(item, "name") == nextName {
 			continue
 		}
 		item["name"] = nextName

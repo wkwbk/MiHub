@@ -32,13 +32,53 @@ var clashTypeToIRProtocol = map[string]string{
 	"naive+http":   "naive+http",
 	"mieru":        "mierus",
 	"mierus":       "mierus",
+	"masque":       "masque",
+	"openvpn":      "openvpn",
+}
+
+var clashNonProxyGroupTypes = map[string]bool{
+	"select":       true,
+	"url-test":     true,
+	"fallback":     true,
+	"load-balance": true,
+	"relay":        true,
+	"direct":       true,
+	"reject":       true,
+	"reject-drop":  true,
+	"compatible":   true,
+	"pass":         true,
+	"dns":          true,
+}
+
+func isRawOnlyClashProtocol(protocol string, isUnknownRaw bool) bool {
+	return isUnknownRaw || protocol == "masque" || protocol == "openvpn"
+}
+
+func isClashTLSCapableProtocol(protocol string) bool {
+	switch strings.ToLower(protocol) {
+	case "vmess", "vless", "trojan", "ss", "hysteria", "hysteria2", "tuic", "anytls", "http", "https", "socks5", "naive+https", "naive+quic":
+		return true
+	}
+	return false
 }
 
 // ConvertClashProxyToURL converts a parsed Clash proxy map into a standard proxy URI.
+// Non-URI protocols (masque, openvpn, unknown raw types) return "".
 func ConvertClashProxyToURL(rawProxy map[string]any) string {
+	if rawProxy == nil {
+		return ""
+	}
+	rawType := strings.ToLower(strings.TrimSpace(anyToString(rawProxy["type"])))
+	if rawType == "" || clashNonProxyGroupTypes[rawType] {
+		return ""
+	}
+	protocol := resolveProtocolFromClashProxy(rawProxy)
+	if protocol == "" || isRawOnlyClashProtocol(protocol, false) {
+		return ""
+	}
 	validateFalse := false
 	ir := ClashProxyToNodeIR(rawProxy, ParseNodeIROptions{Validate: &validateFalse})
-	if ir == nil {
+	if ir == nil || isRawOnlyClashProtocol(ir.Protocol, false) {
 		return ""
 	}
 	return SerializeNodeIRToURL(ir)
@@ -474,10 +514,20 @@ func extractClashProtocolParams(proxy map[string]any, protocol, rawType string) 
 		if ipv6 != "" {
 			pp["ipv6"] = ipv6
 		}
-		if aips := firstNonNil(proxy["allowed-ips"], proxy["allowedIPs"]); aips != nil {
+		var peer0 map[string]any
+		if peers, ok := proxy["peers"].([]any); ok && len(peers) > 0 {
+			pp["peers"] = cloneRawValue(peers)
+			if p0, ok := peers[0].(map[string]any); ok {
+				peer0 = p0
+			}
+		}
+		if awg, ok := proxy["amnezia-wg-option"].(map[string]any); ok && len(awg) > 0 {
+			pp["amneziaWgOption"] = CloneRawMap(awg)
+		}
+		if aips := firstNonNil(proxy["allowed-ips"], proxy["allowedIPs"], peer0["allowed-ips"], peer0["allowedIPs"]); aips != nil {
 			pp["allowedIps"] = aips
 		}
-		if res := ParseWireguardReserved(proxy["reserved"]); res != nil {
+		if res := ParseWireguardReserved(firstNonNil(proxy["reserved"], peer0["reserved"])); res != nil {
 			pp["reserved"] = res
 		}
 		if proxy["mtu"] != nil {
@@ -486,11 +536,42 @@ func extractClashProtocolParams(proxy map[string]any, protocol, rawType string) 
 		if proxy["dns"] != nil {
 			pp["dns"] = proxy["dns"]
 		}
-		if proxy["persistent-keepalive"] != nil {
-			pp["persistentKeepalive"] = proxy["persistent-keepalive"]
+		if ka := firstNonNil(proxy["persistent-keepalive"], peer0["persistent-keepalive"]); ka != nil {
+			pp["persistentKeepalive"] = ka
 		}
 		if proxy["remote-dns-resolve"] != nil {
 			pp["remoteDnsResolve"] = proxy["remote-dns-resolve"]
+		}
+	case "masque":
+		for _, pair := range [][2]string{
+			{"uri", "uri"},
+			{"network", "network"},
+			{"ip", "ip"},
+			{"congestion-controller", "congestionController"},
+			{"ip-stack", "ipStack"},
+			{"handshake-timeout", "handshakeTimeout"},
+			{"mtu", "mtu"},
+			{"dns", "dns"},
+			{"remote-dns-resolve", "remoteDnsResolve"},
+		} {
+			if proxy[pair[0]] != nil {
+				pp[pair[1]] = cloneRawValue(proxy[pair[0]])
+			}
+		}
+	case "openvpn":
+		for _, pair := range [][2]string{
+			{"proto", "proto"},
+			{"dev", "dev"},
+			{"cipher", "cipher"},
+			{"data-ciphers", "dataCiphers"},
+			{"auth", "auth"},
+			{"ping", "ping"},
+			{"ping-restart", "pingRestart"},
+			{"handshake-timeout", "handshakeTimeout"},
+		} {
+			if proxy[pair[0]] != nil {
+				pp[pair[1]] = cloneRawValue(proxy[pair[0]])
+			}
 		}
 	case "mierus":
 		for _, pair := range [][2]string{
@@ -518,19 +599,63 @@ func extractClashProtocolParams(proxy map[string]any, protocol, rawType string) 
 }
 
 // ClashProxyToNodeIR converts a Clash/Mihomo proxy map into NodeIR.
+// Supports WireGuard peers[], amnezia-wg-option, masque, openvpn, and unknown future Clash types via RawFormat/RawConfig.
 func ClashProxyToNodeIR(proxy map[string]any, opts ParseNodeIROptions) *NodeIR {
 	if proxy == nil {
 		return nil
 	}
-	protocol := resolveProtocolFromClashProxy(proxy)
-	server := strings.TrimSpace(anyToString(proxy["server"]))
-	portFloat, ok := anyToFiniteFloat(proxy["port"])
-	port := int(portFloat)
-	if protocol == "" || server == "" || !ok || float64(port) != portFloat || port < 1 || port > 65535 {
+	rawType := strings.ToLower(strings.TrimSpace(anyToString(proxy["type"])))
+	if rawType == "" || clashNonProxyGroupTypes[rawType] {
 		return nil
 	}
+	protocol := resolveProtocolFromClashProxy(proxy)
+	isUnknownRaw := false
+	if protocol == "" {
+		protocol = rawType
+		isUnknownRaw = true
+	}
+	isRawOnly := isRawOnlyClashProtocol(protocol, isUnknownRaw)
 
-	rawType := strings.ToLower(anyToString(proxy["type"]))
+	server := strings.TrimSpace(anyToString(proxy["server"]))
+	portFloat, portOK := anyToFiniteFloat(proxy["port"])
+	port := int(portFloat)
+	validPort := portOK && float64(port) == portFloat && port >= 1 && port <= 65535
+
+	var peer0 map[string]any
+	var hasPeers bool
+	if peers, ok := proxy["peers"].([]any); ok && len(peers) > 0 {
+		hasPeers = true
+		if p0, ok := peers[0].(map[string]any); ok {
+			peer0 = p0
+		}
+	}
+	if (protocol == "wireguard" || isUnknownRaw) && peer0 != nil {
+		if server == "" {
+			server = strings.TrimSpace(anyToString(peer0["server"]))
+		}
+		if !validPort {
+			pf, ok := anyToFiniteFloat(peer0["port"])
+			p := int(pf)
+			if ok && float64(p) == pf && p >= 1 && p <= 65535 {
+				port = p
+				validPort = true
+			}
+		}
+	}
+
+	if !isRawOnly {
+		if server == "" || !validPort {
+			return nil
+		}
+	} else {
+		if !validPort {
+			port = 0
+		}
+		if server == "" && !hasPeers && strings.TrimSpace(anyToString(proxy["name"])) == "" {
+			return nil
+		}
+	}
+
 	auth := &NodeIRAuth{}
 	hasAuth := false
 	if u := anyToString(firstNonNil(proxy["uuid"], proxy["UUID"])); u != "" {
@@ -569,11 +694,11 @@ func ClashProxyToNodeIR(proxy map[string]any, opts ParseNodeIROptions) *NodeIR {
 		auth.PrivateKey = pk
 		hasAuth = true
 	}
-	if pk := anyToString(firstNonNil(proxy["public-key"], proxy["publicKey"])); pk != "" {
+	if pk := anyToString(firstNonNil(proxy["public-key"], proxy["publicKey"], peer0["public-key"], peer0["publicKey"])); pk != "" {
 		auth.PublicKey = pk
 		hasAuth = true
 	}
-	if psk := anyToString(firstNonNil(proxy["pre-shared-key"], proxy["preshared-key"], proxy["presharedKey"])); psk != "" {
+	if psk := anyToString(firstNonNil(proxy["pre-shared-key"], proxy["preshared-key"], proxy["presharedKey"], peer0["pre-shared-key"], peer0["preshared-key"], peer0["presharedKey"])); psk != "" {
 		auth.PresharedKey = psk
 		hasAuth = true
 	}
@@ -588,7 +713,11 @@ func ClashProxyToNodeIR(proxy map[string]any, opts ParseNodeIROptions) *NodeIR {
 
 	name := strings.TrimSpace(anyToString(proxy["name"]))
 	if name == "" {
-		name = fmt.Sprintf("%s-%s", protocol, server)
+		if server != "" {
+			name = fmt.Sprintf("%s-%s", protocol, server)
+		} else {
+			name = protocol
+		}
 	}
 
 	ir := &NodeIR{
@@ -628,6 +757,14 @@ func ClashProxyToNodeIR(proxy map[string]any, opts ParseNodeIROptions) *NodeIR {
 		ir.ProtocolParams = pp
 	}
 
+	shouldKeepRaw := isRawOnly ||
+		(protocol == "wireguard" && (proxy["peers"] != nil || proxy["amnezia-wg-option"] != nil)) ||
+		strings.TrimSpace(anyToString(proxy["dialer-proxy"])) != ""
+	if shouldKeepRaw {
+		ir.RawFormat = "clash"
+		ir.RawConfig = CloneRawMap(proxy)
+	}
+
 	if opts.Validate != nil && !*opts.Validate {
 		return ir
 	}
@@ -641,6 +778,43 @@ func ClashProxyToNodeIR(proxy map[string]any, opts ParseNodeIROptions) *NodeIR {
 func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 	if ir == nil {
 		return nil
+	}
+	// Lossless passthrough for Clash-origin raw configs (WireGuard peers/AmneziaWG, MASQUE, OpenVPN, dialer-proxy, future types).
+	if ir.RawFormat == "clash" && len(ir.RawConfig) > 0 {
+		out := CloneRawMap(ir.RawConfig)
+		out["name"] = ir.Name
+		if ir.DialerProxy != "" {
+			out["dialer-proxy"] = ir.DialerProxy
+		} else {
+			delete(out, "dialer-proxy")
+		}
+		if ir.UDP != nil && out["udp"] == nil {
+			out["udp"] = *ir.UDP
+		}
+		if ir.TFO != nil && out["tfo"] == nil {
+			out["tfo"] = *ir.TFO
+		}
+		if ir.TLS != nil && ir.TLS.SkipCertVerify != nil && *ir.TLS.SkipCertVerify && isClashTLSCapableProtocol(ir.Protocol) {
+			out["skip-cert-verify"] = true
+		}
+		if opts.StripMetadata {
+			delete(out, "metadata")
+		}
+		return out
+	}
+
+	// Cross-format guard for Sing-Box-origin raw configs.
+	if ir.RawFormat == "singbox-endpoint" || ir.RawFormat == "singbox-outbound" {
+		lowProto := strings.ToLower(strings.TrimSpace(ir.Protocol))
+		if lowProto == "masque" {
+			return singboxMasqueIRToClashProxy(ir, opts)
+		}
+		if _, ok := clashTypeToIRProtocol[lowProto]; !ok {
+			return nil
+		}
+		if lowProto == "openvpn" {
+			return nil
+		}
 	}
 	stripEchFP := opts.StripEchFingerprintConflict == nil || *opts.StripEchFingerprintConflict
 	validateFP := opts.ValidateClientFingerprint == nil || *opts.ValidateClientFingerprint
@@ -1093,6 +1267,9 @@ func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 		if pp["remoteDnsResolve"] != nil {
 			proxy["remote-dns-resolve"] = pp["remoteDnsResolve"]
 		}
+		if pp["amneziaWgOption"] != nil {
+			proxy["amnezia-wg-option"] = cloneRawValue(pp["amneziaWgOption"])
+		}
 	case "mierus":
 		if pp["transport"] != nil {
 			proxy["transport"] = pp["transport"]
@@ -1111,6 +1288,48 @@ func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 		}
 	}
 
+	if !opts.StripMetadata && ir.Metadata != nil {
+		proxy["metadata"] = ir.Metadata
+	}
+	return proxy
+}
+
+func singboxMasqueIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
+	if ir == nil || ir.Auth == nil || ir.Auth.PrivateKey == "" || ir.Auth.PublicKey == "" {
+		return nil
+	}
+	if ir.Server == "" || ir.Port < 1 || ir.Port > 65535 {
+		return nil
+	}
+	proxy := map[string]any{
+		"name":        ir.Name,
+		"type":        "masque",
+		"server":      ir.Server,
+		"port":        ir.Port,
+		"private-key": ir.Auth.PrivateKey,
+		"public-key":  ir.Auth.PublicKey,
+		"udp":         true,
+	}
+	if ir.DialerProxy != "" {
+		proxy["dialer-proxy"] = ir.DialerProxy
+	}
+	if ir.ProtocolParams != nil {
+		if ip := anyToString(ir.ProtocolParams["ip"]); ip != "" {
+			proxy["ip"] = ip
+		}
+		if mtu := ir.ProtocolParams["mtu"]; mtu != nil {
+			proxy["mtu"] = mtu
+		}
+		if uri := anyToString(ir.ProtocolParams["uri"]); uri != "" {
+			proxy["uri"] = uri
+		}
+		if net := anyToString(ir.ProtocolParams["network"]); net != "" {
+			proxy["network"] = net
+		}
+	}
+	if ir.TLS != nil && ir.TLS.SNI != nil && *ir.TLS.SNI != "" {
+		proxy["sni"] = *ir.TLS.SNI
+	}
 	if !opts.StripMetadata && ir.Metadata != nil {
 		proxy["metadata"] = ir.Metadata
 	}

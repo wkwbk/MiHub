@@ -12,7 +12,7 @@ import FileImport from '@/components/modals/ImportModal/FileImport.vue';
 import { useManualNodes } from '@/composables/useManualNodes.js';
 import { extractSubscriptionTagNames } from '@/composables/useSubscriptionBulkImport.js';
 import { isManualNodeEntry } from '@/composables/manual-nodes/filters.js';
-import { hasExplicitNodeName, reconcileImportedManualNodes } from '@/composables/manual-nodes/node-identity.js';
+import { hasExplicitNodeName, normalizeManualNodeIdentity, reconcileImportedManualNodes } from '@/composables/manual-nodes/node-identity.js';
 import { type NodeRenameUpdate, useDataStore } from '@/stores/useDataStore.js';
 import { type ToastType, useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
@@ -153,24 +153,56 @@ interface FetchExternalApiResponse {
 }
 
 const normalizeAndDedupeParsedNodes = (
-  backendNodes: Array<{ name?: string; url: string; protocol?: string }>,
+  backendNodes: Array<{
+    name?: string;
+    url?: string;
+    protocol?: string;
+    server?: string;
+    port?: number;
+    rawFormat?: string;
+    rawConfig?: Record<string, unknown>;
+    dialerProxy?: string;
+  }>,
   targetTags: string[],
   applyTagsDirectly = false,
 ): { uniqueNodes: ManualNodeItem[]; duplicateCount: number } => {
   const mapped: ManualNodeItem[] = (backendNodes || []).map((node) => {
+    const cleanedUrl = node.url ? cleanNodeUrl(node.url) : '';
+    const isRaw = Boolean(node.rawFormat && node.rawConfig && Object.keys(node.rawConfig).length > 0);
     const base: ManualNodeItem = {
       id: generateNodeId(),
       name: node.name || t('common.unknown'),
-      url: cleanNodeUrl(node.url),
+      url: cleanedUrl,
       enabled: true,
       tags: [],
       protocol: node.protocol || 'unknown',
       source: 'import',
+      ...(node.server ? { server: node.server } : {}),
+      ...(node.port ? { port: node.port } : {}),
+      ...(node.dialerProxy ? { dialerProxy: node.dialerProxy } : {}),
+      ...(isRaw
+        ? {
+            rawFormat: node.rawFormat as ManualNodeItem['rawFormat'],
+            rawConfig: node.rawConfig,
+            isManualNode: true,
+          }
+        : {}),
     };
     return applyTagsDirectly ? applyItemTags(base, targetTags) : base;
   });
 
-  const uniqueNodes = mapped.filter((node, index, self) => index === self.findIndex((n) => n.url === node.url));
+  const seenIdentities = new Set<string>();
+  const uniqueNodes: ManualNodeItem[] = [];
+  for (const node of mapped) {
+    const idKey = normalizeManualNodeIdentity({
+      url: node.url,
+      rawFormat: typeof node.rawFormat === 'string' ? node.rawFormat : undefined,
+      rawConfig: node.rawConfig,
+    });
+    if (!idKey || seenIdentities.has(idKey)) continue;
+    seenIdentities.add(idKey);
+    uniqueNodes.push(node);
+  }
   return {
     uniqueNodes,
     duplicateCount: mapped.length - uniqueNodes.length,
@@ -178,7 +210,16 @@ const normalizeAndDedupeParsedNodes = (
 };
 
 const commitParsedNodes = async (
-  backendNodes: Array<{ name?: string; url: string; protocol?: string }>,
+  backendNodes: Array<{
+    name?: string;
+    url?: string;
+    protocol?: string;
+    server?: string;
+    port?: number;
+    rawFormat?: string;
+    rawConfig?: Record<string, unknown>;
+    dialerProxy?: string;
+  }>,
   targetTags: unknown,
   sourceLabel: string,
   { applyTagsDirectly = false } = {},
@@ -202,7 +243,10 @@ const commitParsedNodes = async (
     uniqueNodes.map((node) => ({
       url: node.url,
       name: node.name && node.name !== unknownLabel ? node.name : undefined,
-      hasExplicitName: Boolean(node.name && node.name !== unknownLabel) || hasExplicitNodeName(node.url),
+      hasExplicitName:
+        Boolean(node.name && node.name !== unknownLabel) || (node.url ? hasExplicitNodeName(node.url) : false),
+      rawFormat: typeof node.rawFormat === 'string' ? node.rawFormat : undefined,
+      rawConfig: node.rawConfig,
       item: node,
     })),
   );

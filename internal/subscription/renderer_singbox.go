@@ -320,6 +320,7 @@ func RenderSingboxFromTemplateModel(model *UnifiedTemplateModel, opts BuiltinGen
 		}
 	}
 	dnsConfig := BuildSingboxDnsConfig(model.Settings.CustomDnsOverride, model.Settings.DnsMode, DNSProxyGroup)
+	sanitizeSingboxDetourRefs(proxyOutbounds, endpoints, groupOutbounds)
 	cfg := BuildSingboxConfigEnvelope(dnsConfig, proxyOutbounds, endpoints, groupOutbounds, defaultOutbound, ruleSetObjects, routeRules, nil, useHttpClients)
 	out, _ := MarshalJSONOrdered(cfg)
 	return out

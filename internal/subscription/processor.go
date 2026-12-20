@@ -120,22 +120,35 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 		headers["Subscription-Userinfo"] = opts.UserInfoHeader
 	}
 	norm := normalizeTargetFormat(opts.TargetFormat)
+	effectiveNodeList := opts.CombinedNodeList
+	if strings.TrimSpace(effectiveNodeList) == "" {
+		sourceIRs := opts.NodeIRs
+		if len(sourceIRs) == 0 {
+			sourceIRs = opts.BuiltinOptions.NodeIRs
+		}
+		if len(sourceIRs) > 0 {
+			effectiveNodeList = strings.Join(NodeIRsToURIs(sourceIRs), "\n")
+		}
+	}
 	if norm == "base64" {
 		return RenderOutputResult{
-			Content:     core.UTF8ToBase64(opts.CombinedNodeList),
+			Content:     core.UTF8ToBase64(effectiveNodeList),
 			ContentType: "text/plain; charset=utf-8",
 			Headers:     headers,
 		}
 	}
 	if norm == "nodes" {
 		return RenderOutputResult{
-			Content:     core.CleanNodeURLsText(opts.CombinedNodeList),
+			Content:     core.CleanNodeURLsText(effectiveNodeList),
 			ContentType: "text/plain; charset=utf-8",
 			Headers:     headers,
 		}
 	}
 
 	bOpts := opts.BuiltinOptions
+	if len(opts.NodeIRs) > 0 && len(bOpts.NodeIRs) == 0 {
+		bOpts.NodeIRs = opts.NodeIRs
+	}
 	if opts.ManagedConfigUrl != "" {
 		bOpts.ManagedConfigUrl = opts.ManagedConfigUrl
 	}

@@ -6,6 +6,7 @@ import { type RecordConflictState, useRecordConflict } from '@/composables/useRe
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { cleanNodeUrl } from '@/core/node/node-cleaner.js';
 import { extractNodeName } from '@/core/node/node-name.js';
+import { isRawConfigManualNode } from '@/core/utils/url-validators.js';
 import { generateNodeId } from '@/core/utils/id.js';
 import { getItemTags, normalizeTagList } from '@/utils/tags.js';
 import { appendResourcesToProfiles } from '@/utils/profile-assignment.js';
@@ -75,12 +76,13 @@ export function useNodeForms({ addNode, updateNode }: UseNodeFormsOptions) {
   const handleSave = async (options: { force?: boolean } = {}): Promise<boolean> => {
     if (isSaving.value) return false;
 
-    if (!editingNode.value || !editingNode.value.url) {
+    const isRawNode = isRawConfigManualNode(editingNode.value);
+    if (!editingNode.value || (!editingNode.value.url && !isRawNode)) {
       showToast(t('manualNodes.urlRequired'), 'error');
       return false;
     }
 
-    const cleanedUrl = cleanNodeUrl(editingNode.value.url);
+    const cleanedUrl = editingNode.value.url ? cleanNodeUrl(editingNode.value.url) : '';
     const normalizedTags = normalizeTagList(editingNode.value.tags);
     editingNode.value.url = cleanedUrl;
     editingNode.value.tags = normalizedTags;

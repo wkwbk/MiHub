@@ -151,10 +151,52 @@ export function hasExplicitNodeName(url: string): boolean {
   }
 }
 
+function deepSortValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => deepSortValue(item));
+  }
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    return Object.keys(obj)
+      .sort()
+      .reduce<Record<string, unknown>>((acc, key) => {
+        acc[key] = deepSortValue(obj[key]);
+        return acc;
+      }, {});
+  }
+  return value;
+}
+
+/**
+ * 为 URI 节点或原生 Clash/Sing-Box 配置节点生成稳定的规范化身份键（剔除名称字段）。
+ */
+export function normalizeManualNodeIdentity(entry: {
+  url?: string;
+  rawFormat?: string;
+  rawConfig?: Record<string, unknown>;
+}): string {
+  const url = String(entry?.url || '').trim();
+  if (url) {
+    return normalizeNodeUrlIdentity(url) || url;
+  }
+  const fmt = String(entry?.rawFormat || '')
+    .trim()
+    .toLowerCase();
+  if (fmt && entry?.rawConfig && typeof entry.rawConfig === 'object' && !Array.isArray(entry.rawConfig)) {
+    const cloned: Record<string, unknown> = { ...entry.rawConfig };
+    delete cloned.name;
+    delete cloned.tag;
+    return `raw:${fmt}:${JSON.stringify(deepSortValue(cloned))}`;
+  }
+  return '';
+}
+
 export interface IncomingManualNodeEntry<T extends { url: string; name?: string }> {
   url: string;
   name?: string;
   hasExplicitName?: boolean;
+  rawFormat?: string;
+  rawConfig?: Record<string, unknown>;
   item: T;
 }
 
@@ -170,7 +212,7 @@ export interface ReconciledImportNodesResult<T> {
 
 /**
  * 将待导入的手动节点与现有节点进行比对：
- * - 完全相同的链接 -> 跳过（duplicateCount）
+ * - 完全相同的链接或原生配置 -> 跳过（duplicateCount）
  * - 同一节点（连接参数一致）但显式名称不同 -> 原地更新名称与链接（renameUpdates）
  * - 全新节点 -> 新增（newItems）
  */
@@ -183,13 +225,22 @@ export function reconcileImportedManualNodes<T extends { url: string; name?: str
 
   for (const node of existingNodes || []) {
     const cleaned = cleanNodeUrl(node?.url || '');
-    if (!cleaned) continue;
-    if (!existingByExactUrl.has(cleaned)) {
-      existingByExactUrl.set(cleaned, node);
+    if (cleaned) {
+      if (!existingByExactUrl.has(cleaned)) {
+        existingByExactUrl.set(cleaned, node);
+      }
+      const identity = normalizeNodeUrlIdentity(cleaned) || cleaned;
+      if (!existingByIdentity.has(identity)) {
+        existingByIdentity.set(identity, node);
+      }
+      continue;
     }
-    const identity = normalizeNodeUrlIdentity(cleaned) || cleaned;
-    if (!existingByIdentity.has(identity)) {
-      existingByIdentity.set(identity, node);
+    const rawId = normalizeManualNodeIdentity({
+      rawFormat: typeof node?.rawFormat === 'string' ? node.rawFormat : undefined,
+      rawConfig: node?.rawConfig,
+    });
+    if (rawId && !existingByIdentity.has(rawId)) {
+      existingByIdentity.set(rawId, node);
     }
   }
 
@@ -200,33 +251,38 @@ export function reconcileImportedManualNodes<T extends { url: string; name?: str
   let duplicateCount = 0;
 
   for (const entry of incomingEntries || []) {
-    const cleanedUrl = cleanNodeUrl(entry.url);
-    if (!cleanedUrl) continue;
+    const cleanedUrl = cleanNodeUrl(entry.url || '');
+    const isRaw = !cleanedUrl && Boolean(entry.rawFormat && entry.rawConfig);
+    if (!cleanedUrl && !isRaw) continue;
 
-    const identity = normalizeNodeUrlIdentity(cleanedUrl) || cleanedUrl;
-    if (seenExactUrls.has(cleanedUrl) || seenIdentities.has(identity)) {
+    const identity = cleanedUrl
+      ? normalizeNodeUrlIdentity(cleanedUrl) || cleanedUrl
+      : normalizeManualNodeIdentity({ rawFormat: entry.rawFormat, rawConfig: entry.rawConfig });
+    if (!identity) continue;
+
+    if ((cleanedUrl && seenExactUrls.has(cleanedUrl)) || seenIdentities.has(identity)) {
       duplicateCount++;
       continue;
     }
-    seenExactUrls.add(cleanedUrl);
+    if (cleanedUrl) seenExactUrls.add(cleanedUrl);
     seenIdentities.add(identity);
 
-    if (existingByExactUrl.has(cleanedUrl)) {
+    if (cleanedUrl && existingByExactUrl.has(cleanedUrl)) {
       duplicateCount++;
       continue;
     }
 
     const matchedExisting = existingByIdentity.get(identity);
     if (matchedExisting) {
-      const candidateName = String(entry.name || extractNodeName(cleanedUrl) || '').trim();
-      const isExplicit = entry.hasExplicitName ?? hasExplicitNodeName(cleanedUrl);
+      const candidateName = String(entry.name || (cleanedUrl ? extractNodeName(cleanedUrl) : '') || '').trim();
+      const isExplicit = entry.hasExplicitName ?? (cleanedUrl ? hasExplicitNodeName(cleanedUrl) : Boolean(candidateName));
       const existingName = String(matchedExisting.name || '').trim();
 
       if (isExplicit && candidateName && candidateName !== existingName) {
         renameUpdates.push({
           id: matchedExisting.id,
           name: candidateName,
-          url: applyManualNodeName(cleanedUrl, candidateName),
+          url: cleanedUrl ? applyManualNodeName(cleanedUrl, candidateName) : '',
           previousName: existingName,
         });
       } else {

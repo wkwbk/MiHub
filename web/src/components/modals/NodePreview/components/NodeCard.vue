@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
+import * as yaml from 'js-yaml';
 import type { NodeIR } from '@/core/types.js';
 import { Copy, Gauge, Globe, Info, Zap } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
@@ -18,11 +19,35 @@ interface PreviewNodeItem {
   region?: string;
   server?: string;
   port?: number | string;
+  rawFormat?: string;
+  rawConfig?: Record<string, unknown>;
+  dialerProxy?: string;
   enabled?: boolean;
   ir?: NodeIR;
 
   [key: string]: unknown;
 }
+
+const getPreviewNodeKey = (node: PreviewNodeItem | null | undefined): string => {
+  if (!node) return '';
+  return String(node.url || '').trim() || String(node.name || '').trim();
+};
+
+const getPreviewCopyText = (node: PreviewNodeItem): string => {
+  const url = String(node.url || '').trim();
+  if (url) return url;
+  if (node.rawFormat && node.rawConfig && typeof node.rawConfig === 'object') {
+    if (node.rawFormat === 'clash') {
+      try {
+        return yaml.dump(node.rawConfig, { lineWidth: -1, noRefs: true }).trim();
+      } catch {
+        return JSON.stringify(node.rawConfig, null, 2);
+      }
+    }
+    return JSON.stringify(node.rawConfig, null, 2);
+  }
+  return '';
+};
 
 interface ParsedNodeInfo {
   name?: string;
@@ -73,14 +98,18 @@ const emit = defineEmits<{
 }>();
 
 const rows = computed(() =>
-  (props.nodes || []).map((node, index) => ({
-    node,
-    index,
-    info: props.parseNodeInfo(node),
-    ping: props.nodePingMap[node.url] || undefined,
-    inspect: props.nodeInspectMap[node.url] || null,
-    enabled: props.nodeEnabledMap[node.url] ?? node.enabled !== false,
-  })),
+  (props.nodes || []).map((node, index) => {
+    const key = getPreviewNodeKey(node);
+    return {
+      node,
+      key,
+      index,
+      info: props.parseNodeInfo(node),
+      ping: key ? props.nodePingMap[key] || undefined : undefined,
+      inspect: key ? props.nodeInspectMap[key] || null : null,
+      enabled: (key ? props.nodeEnabledMap[key] : undefined) ?? node.enabled !== false,
+    };
+  }),
 );
 
 function handleCardContextMenu(event: MouseEvent, row: (typeof rows.value)[number]): void {
@@ -121,10 +150,11 @@ function handleCardContextMenu(event: MouseEvent, row: (typeof rows.value)[numbe
     {
       label: t('actions.copyLink'),
       icon: Copy,
-      disabled: !row.node.url,
+      disabled: !getPreviewCopyText(row.node),
       action: async () => {
-        if (!row.node.url) return;
-        const ok = await copyTextToClipboard(row.node.url);
+        const text = getPreviewCopyText(row.node);
+        if (!text) return;
+        const ok = await copyTextToClipboard(text);
         showToast(ok ? t('notices.copied') : t('notices.copyFailed'), ok ? 'success' : 'error');
       },
     },
@@ -139,25 +169,27 @@ function handleCardContextMenu(event: MouseEvent, row: (typeof rows.value)[numbe
     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 auto-rows-fr gap-3.5">
       <NodeDisplayCard
         v-for="row in rows"
-        :key="`${row.node.url}_${row.index}`"
+        :key="`${row.key}_${row.index}`"
         :enabled="!showNodeSwitch || row.enabled"
         flat
         :fallback-region="row.info.region"
         :host="row.info.server"
         :inspect-info="row.inspect"
         :interactive-badges="{ protocol: true, country: false, region: true, network: false, tag: false }"
-        :is-selected="selectedUrls.has(row.node.url)"
+        :is-selected="Boolean(row.key && selectedUrls.has(row.key))"
         :is-selection-mode="selectionMode"
         :name="row.info.name"
         :ping-result="row.ping"
         :port="row.info.port"
         :protocol="row.info.protocol"
-        :url="row.node.url"
+        :raw-config="row.node.rawConfig"
+        :raw-format="row.node.rawFormat"
+        :url="row.node.url || ''"
         test-id-prefix="preview-node"
         @contextmenu="(event) => handleCardContextMenu(event, row)"
         @filter-protocol="emit('filter-protocol', String(row.node.protocol || row.info.protocol || $event))"
         @filter-region="emit('filter-region', $event)"
-        @toggle-select="emit('toggle-select', row.node.url)"
+        @toggle-select="row.key && emit('toggle-select', row.key)"
       >
         <template #actions>
           <div

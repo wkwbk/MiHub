@@ -16,7 +16,11 @@ import { TIMING } from '@/constants/timing.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { t } from '@/i18n/index.js';
 import { isAutoUpdateEnabled } from '@/core/domain/auto-update.js';
-import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
+import {
+  isLocalSubscriptionItem,
+  isRemoteSubscriptionItem,
+  isSubscriptionRecordItem,
+} from '@/core/utils/url-validators.js';
 import { matchesSubscriptionStatus } from '@/utils/dashboard-deeplink.js';
 import { useListPagination } from '@/composables/useListPagination.js';
 import { filterSubscriptions } from '@/utils/subscription-filter.js';
@@ -90,7 +94,7 @@ export function useSubscriptions(options: { statusFilter?: Ref<string> } = {}) {
   const subscriptions = computed<StoreResourceItem[]>(() => {
     const active = updatingSubscriptionIds.value;
     return (allSubscriptions.value || [])
-      .filter((sub) => isRemoteSubscriptionItem(sub))
+      .filter((sub) => isSubscriptionRecordItem(sub))
       .map((sub) => {
         const updating = active.has(sub.id);
         return sub.isUpdating === updating ? sub : { ...sub, isUpdating: updating };
@@ -192,7 +196,8 @@ export function useSubscriptions(options: { statusFilter?: Ref<string> } = {}) {
   async function handleUpdateNodeCount(subId: string, isInitialLoad = false): Promise<boolean> {
     const subToUpdate = subscriptions.value.find((s) => s.id === subId);
     if (!subToUpdate) return false;
-    if (!isRemoteSubscriptionItem(subToUpdate)) return false;
+    const isLocal = isLocalSubscriptionItem(subToUpdate);
+    if (!isLocal && !isRemoteSubscriptionItem(subToUpdate)) return false;
     if (!isInitialLoad && isSubUpdating(subId)) return false;
 
     const controller = new AbortController();
@@ -226,16 +231,16 @@ export function useSubscriptions(options: { statusFilter?: Ref<string> } = {}) {
 
     try {
       const result = (await fetchNodeCount(
-        subToUpdate.url,
-        subToUpdate.fetchProxy,
-        Boolean(subToUpdate.plusAsSpace),
-        subToUpdate.customUserAgent,
+        isLocal ? '' : subToUpdate.url,
+        isLocal ? '' : subToUpdate.fetchProxy,
+        isLocal ? false : Boolean(subToUpdate.plusAsSpace),
+        isLocal ? '' : subToUpdate.customUserAgent,
         {
           subscriptionId: subToUpdate.id,
           persist: true,
           signal: controller.signal,
           timeoutMs: TIMING.REQUEST_TIMEOUT_MS,
-          ...(subToUpdate.customHeaders && Object.keys(subToUpdate.customHeaders).length > 0
+          ...(!isLocal && subToUpdate.customHeaders && Object.keys(subToUpdate.customHeaders).length > 0
             ? { customHeaders: subToUpdate.customHeaders }
             : {}),
         },
@@ -389,7 +394,8 @@ export function useSubscriptions(options: { statusFilter?: Ref<string> } = {}) {
   ): Promise<MutationResult<StoreResourceItem>> {
     const { skipInitialFetch, ...recordOptions } = options;
     const originalSub = subscriptions.value.find((s) => s.id === updatedSub.id);
-    const urlChanged = Boolean(originalSub && originalSub.url !== updatedSub.url);
+    const isLocal = isLocalSubscriptionItem(updatedSub);
+    const urlChanged = Boolean(!isLocal && originalSub && originalSub.url !== updatedSub.url);
     const rawTags = updatedSub.tags !== undefined ? updatedSub.tags : getItemTags(updatedSub);
     const normalized = applyItemTags(updatedSub, rawTags);
     const res = await dataStore.updateSubscriptionRecord(normalized.id, normalized, recordOptions);

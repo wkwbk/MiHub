@@ -33,31 +33,43 @@ func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 		writeBodyReadFail(w, err, "Invalid or missing subscription URL")
 		return
 	}
+	subID := trimmedStr(body, "subscriptionId")
 	rawURL := trimmedStr(body, "url")
-	if !repo.IsValidRemoteSubscriptionURL(rawURL) {
-		writeStandardError(w, http.StatusBadRequest, "Invalid or missing subscription URL", "INTERNAL_ERROR")
-		return
-	}
 	shouldPersist := true
 	if rawPersist, exists := body["persist"]; exists {
 		shouldPersist = toBoolFlag(rawPersist)
 	}
-	subID := trimmedStr(body, "subscriptionId")
 	settingsMain, _, _ := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 
 	var existingSub map[string]any
-	if subID != "" && shouldPersist && rt.data != nil {
+	if subID != "" && rt.data != nil {
 		if existing, table, getErr := rt.data.GetResourceByID(r.Context(), subID); getErr == nil && existing != nil && table == "subscriptions" {
 			existingSub = existing
 		}
 	}
 
+	isLocalReq := (existingSub != nil && repo.IsLocalSubscriptionRecord(existingSub)) ||
+		strings.EqualFold(trimmedStr(body, "sourceType"), "local")
+	if !isLocalReq && !repo.IsValidRemoteSubscriptionURL(rawURL) {
+		writeStandardError(w, http.StatusBadRequest, "Invalid or missing subscription URL", "INTERNAL_ERROR")
+		return
+	}
+
 	subItem := map[string]any{}
-	if existingSub != nil {
+	if existingSub != nil && shouldPersist {
+		subItem = cloneMap(existingSub)
+	} else if existingSub != nil {
 		subItem = cloneMap(existingSub)
 	}
 	subItem["id"] = subID
-	subItem["url"] = rawURL
+	if isLocalReq {
+		subItem["sourceType"] = "local"
+		if rawContent, has := body["content"]; has {
+			subItem["content"] = rawContent
+		}
+	} else {
+		subItem["url"] = rawURL
+	}
 	for _, field := range []string{"customUserAgent", "customHeaders", "fetchProxy", "plusAsSpace"} {
 		if v, ok := body[field]; ok {
 			subItem[field] = v
@@ -71,7 +83,7 @@ func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 		Transport:          policy.Transport,
 	}
 	var res subscription.FetchSubscriptionResult
-	if existingSub != nil {
+	if existingSub != nil && shouldPersist {
 		fetchOpts.ForceRefresh = true
 		fetchOpts.PersistRuntime = true
 		res = subscription.ResolveSubscriptionWithCache(r.Context(), rt.cache, rt.data, subItem, fetchOpts)
@@ -761,13 +773,13 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 			searchParams["__skipTransform"] = "1"
 		}
 		pipeline := rt.collectAndBuildSubscription(r.Context(), profile, settingsMain, searchParams, false)
-		realURLs := make([]string, 0, len(pipeline.Nodes))
-		for _, n := range pipeline.Nodes {
-			if subscription.IsRealProxyURL(n) {
-				realURLs = append(realURLs, n)
+		realIRs := make([]*core.NodeIR, 0, len(pipeline.NodeIRs))
+		for _, ir := range pipeline.NodeIRs {
+			if subscription.IsRealProxyNodeIR(ir) {
+				realIRs = append(realIRs, ir)
 			}
 		}
-		nodes := buildPreviewNodesList(realURLs)
+		nodes := buildPreviewNodesListFromIRs(realIRs)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":       true,
 			"nodes":         nodes,
@@ -787,11 +799,36 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 			return
 		}
 		if repo.IsManualNodeRecord(item) {
-			rawURL := trimmedStr(item, "url")
-			if nm := trimmedStr(item, "name"); nm != "" {
-				rawURL = core.SetNodeName(rawURL, nm)
+			var irs []*core.NodeIR
+			if repo.IsRawConfigManualNode(item) {
+				rawFmt := strings.ToLower(trimmedStr(item, "rawFormat"))
+				rawCfg, _ := item["rawConfig"].(map[string]any)
+				var ir *core.NodeIR
+				switch rawFmt {
+				case "clash":
+					ir = core.ClashProxyToNodeIR(rawCfg, core.ParseNodeIROptions{ExtractMetadata: true})
+				case "singbox-endpoint":
+					ir = core.SingboxObjectToNodeIR(rawCfg, true)
+				case "singbox-outbound":
+					ir = core.SingboxObjectToNodeIR(rawCfg, false)
+				}
+				if ir != nil {
+					if nm := trimmedStr(item, "name"); nm != "" {
+						ir = core.SetNodeIRName(ir, nm)
+					}
+					irs = []*core.NodeIR{ir}
+				}
+			} else {
+				rawURL := trimmedStr(item, "url")
+				if nm := trimmedStr(item, "name"); nm != "" {
+					rawURL = core.SetNodeName(rawURL, nm)
+				}
+				if ir := core.ParseURLToNodeIRRaw(rawURL); ir != nil {
+					ir.SourceURL = rawURL
+					irs = []*core.NodeIR{ir}
+				}
 			}
-			nodes := buildPreviewNodesList([]string{rawURL})
+			nodes := buildPreviewNodesListFromIRs(irs)
 			if len(nodes) > 0 {
 				nodes[0]["enabled"] = item["enabled"] != false
 			}
@@ -834,33 +871,46 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 		})
 		return
 	}
-	previewURLs := append([]string(nil), res.Nodes...)
+	previewIRs := make([]*core.NodeIR, 0, len(res.NodeIRs))
+	for _, ir := range res.NodeIRs {
+		if ir != nil {
+			previewIRs = append(previewIRs, core.CloneNodeIR(ir))
+		}
+	}
 	applyTransform := true
 	if rawApply, exists := body["applyTransform"]; exists {
 		applyTransform = toBoolFlag(rawApply)
 	}
 	if applyTransform {
-		previewURLs = applyOperators(previewURLs, sub["operators"], &core.OperatorContext{
+		previewIRs = applyOperatorsIR(previewIRs, sub["operators"], &core.OperatorContext{
 			SubName: trimmedStr(sub, "name"),
 		})
 	}
 	if excl := trimmedStr(sub, "exclude"); excl != "" {
-		previewURLs = core.ApplyFilterRules(previewURLs, excl)
+		previewIRs = core.ApplyFilterRulesIR(previewIRs, excl)
 	}
 	if incl := trimmedStr(sub, "include"); incl != "" {
 		rs := core.BuildRuleSet(strings.Split(incl, "\n"), false)
-		previewURLs = core.FilterNodes(previewURLs, rs, true)
+		previewIRs = core.FilterNodesIR(previewIRs, rs, true)
 	}
 	disabledSet := toStringSet(sub["disabledNodes"])
-	nodes := buildPreviewNodesList(previewURLs)
+	nodes := buildPreviewNodesListFromIRs(previewIRs)
 	disabledCount := 0
-	for i, u := range previewURLs {
+	for i, ir := range previewIRs {
 		isDisabled := false
-		if len(disabledSet) > 0 {
-			if _, ok := disabledSet[u]; ok {
-				isDisabled = true
-			} else {
-				for _, nm := range extractNodeMatchNames(u) {
+		if len(disabledSet) > 0 && ir != nil {
+			if ir.SourceURL != "" {
+				if _, ok := disabledSet[ir.SourceURL]; ok {
+					isDisabled = true
+				}
+			}
+			if !isDisabled && ir.Name != "" {
+				if _, ok := disabledSet[ir.Name]; ok {
+					isDisabled = true
+				}
+			}
+			if !isDisabled && ir.SourceURL != "" {
+				for _, nm := range extractNodeMatchNames(ir.SourceURL) {
 					if _, ok := disabledSet[nm]; ok {
 						isDisabled = true
 						break
@@ -901,13 +951,15 @@ func (rt *Router) handleParseSubscription(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "请提供有效的订阅内容"})
 		return
 	}
-	urls := core.ExtractValidNodes(content)
-	nodes := buildPreviewNodesList(urls)
+	irs, detectedFormat := core.ExtractNodesWithFormat(content)
+	nodes := buildPreviewNodesListFromIRs(irs)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"data": map[string]any{
-			"nodes":      nodes,
-			"totalCount": len(nodes),
+			"nodes":          nodes,
+			"totalCount":     len(nodes),
+			"detectedFormat": detectedFormat,
+			"stats":          buildPreviewStats(nodes),
 		},
 	})
 }
@@ -1216,28 +1268,77 @@ func (rt *Router) handleToolsParseNode(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	body, err := readJSONWithLimit(w, r, maxAuthBodyBytes)
+	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
 	if err != nil {
 		writeBodyReadFail(w, err, "Invalid JSON format")
 		return
 	}
 	rawURL := trimmedStr(body, "url")
-	if rawURL == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "URL is required"})
-		return
-	}
+	rawFormat := strings.ToLower(trimmedStr(body, "rawFormat"))
+	rawCfg, _ := body["rawConfig"].(map[string]any)
 	fallbackName := trimmedStr(body, "name")
 
-	if subscription.IsClashUnsupportedURL(rawURL) {
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"parsed": false}})
-		return
+	var ir *core.NodeIR
+	if rawFormat != "" && len(rawCfg) > 0 {
+		switch rawFormat {
+		case "clash":
+			ir = core.ClashProxyToNodeIR(rawCfg, core.ParseNodeIROptions{Validate: core.BoolPtr(false)})
+		case "singbox-endpoint":
+			ir = core.SingboxObjectToNodeIR(rawCfg, true)
+		case "singbox-outbound":
+			ir = core.SingboxObjectToNodeIR(rawCfg, false)
+		}
+		if ir == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"parsed": false}})
+			return
+		}
+		if fallbackName != "" {
+			ir = core.SetNodeIRName(ir, fallbackName)
+		}
+	} else {
+		if rawURL == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "URL or rawConfig is required"})
+			return
+		}
+		if subscription.IsClashUnsupportedURL(rawURL) {
+			writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"parsed": false}})
+			return
+		}
+		ir = core.ParseURLToNodeIR(rawURL, core.ParseNodeIROptions{Validate: core.BoolPtr(false)})
+		if ir == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"parsed": false}})
+			return
+		}
 	}
-	ir := core.ParseURLToNodeIR(rawURL, core.ParseNodeIROptions{Validate: core.BoolPtr(false)})
-	if ir == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"parsed": false}})
-		return
-	}
+
 	proxyMap := core.NodeIRToClashProxy(ir, core.ClashProxyOptions{StripMetadata: true})
+	if proxyMap == nil && len(ir.RawConfig) > 0 {
+		// Fall back to displaying the native rawConfig (e.g., sing-box-only endpoint like tailscale).
+		rawMap := core.CloneRawMap(ir.RawConfig)
+		if fallbackName != "" {
+			if strings.HasPrefix(ir.RawFormat, "singbox-") {
+				rawMap["tag"] = fallbackName
+			} else {
+				rawMap["name"] = fallbackName
+			}
+		}
+		om := subscription.ClashProxyToOrderedMap(rawMap)
+		yamlStr, _ := subscription.MarshalYAML(om, subscription.YAMLMarshalOpts{})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success": true,
+			"data": map[string]any{
+				"parsed":    true,
+				"name":      ir.Name,
+				"protocol":  strings.ToUpper(ir.Protocol),
+				"server":    ir.Server,
+				"port":      ir.Port,
+				"rawFormat": ir.RawFormat,
+				"proxy":     om,
+				"yaml":      strings.TrimSpace(subscription.CleanControlChars(yamlStr)),
+			},
+		})
+		return
+	}
 	if proxyMap == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"parsed": false}})
 		return
@@ -1251,13 +1352,14 @@ func (rt *Router) handleToolsParseNode(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"data": map[string]any{
-			"parsed":   true,
-			"name":     strVal(proxyMap, "name"),
-			"protocol": strings.ToUpper(strVal(proxyMap, "type")),
-			"server":   strVal(proxyMap, "server"),
-			"port":     proxyMap["port"],
-			"proxy":    om,
-			"yaml":     strings.TrimSpace(subscription.CleanControlChars(yamlStr)),
+			"parsed":    true,
+			"name":      strVal(proxyMap, "name"),
+			"protocol":  strings.ToUpper(strVal(proxyMap, "type")),
+			"server":    strVal(proxyMap, "server"),
+			"port":      proxyMap["port"],
+			"rawFormat": ir.RawFormat,
+			"proxy":     om,
+			"yaml":      strings.TrimSpace(subscription.CleanControlChars(yamlStr)),
 		},
 	})
 }
@@ -1290,24 +1392,40 @@ func (rt *Router) handleToolsExportClash(w http.ResponseWriter, r *http.Request)
 			continue
 		}
 		rawURL := trimmedStr(item, "url")
-		if rawURL == "" {
-			continue
-		}
+		rawFmt := strings.ToLower(trimmedStr(item, "rawFormat"))
+		rawCfg, _ := item["rawConfig"].(map[string]any)
 		nodeName := trimmedStr(item, "name")
 		skipLabel := nodeName
 		if skipLabel == "" {
 			if len(rawURL) > 32 {
 				skipLabel = rawURL[:32]
-			} else {
+			} else if rawURL != "" {
 				skipLabel = rawURL
+			} else {
+				skipLabel = rawFmt
 			}
 		}
 
-		if subscription.IsClashUnsupportedURL(rawURL) {
-			skippedNames = append(skippedNames, skipLabel)
-			continue
+		var ir *core.NodeIR
+		if rawFmt != "" && len(rawCfg) > 0 {
+			switch rawFmt {
+			case "clash":
+				ir = core.ClashProxyToNodeIR(rawCfg, core.ParseNodeIROptions{Validate: core.BoolPtr(false)})
+			case "singbox-endpoint":
+				ir = core.SingboxObjectToNodeIR(rawCfg, true)
+			case "singbox-outbound":
+				ir = core.SingboxObjectToNodeIR(rawCfg, false)
+			}
+		} else {
+			if rawURL == "" {
+				continue
+			}
+			if subscription.IsClashUnsupportedURL(rawURL) {
+				skippedNames = append(skippedNames, skipLabel)
+				continue
+			}
+			ir = core.ParseURLToNodeIR(rawURL, core.ParseNodeIROptions{Validate: core.BoolPtr(false)})
 		}
-		ir := core.ParseURLToNodeIR(rawURL, core.ParseNodeIROptions{Validate: core.BoolPtr(false)})
 		if ir == nil {
 			skippedNames = append(skippedNames, skipLabel)
 			continue

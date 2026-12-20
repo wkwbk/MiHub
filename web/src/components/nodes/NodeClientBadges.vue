@@ -8,17 +8,29 @@ import { bindElementRef } from '@/utils/template-ref.js';
 const props = withDefaults(
   defineProps<{
     url?: string;
+    protocol?: string;
+    rawFormat?: string;
+    rawConfig?: Record<string, unknown>;
     compact?: boolean;
   }>(),
   {
     url: '',
+    protocol: '',
+    rawFormat: '',
+    rawConfig: undefined,
     compact: false,
   },
 );
 
 const { t } = useI18n();
 
-const compatibility = computed(() => getNodeClientCompatibility(props.url));
+const compatibility = computed(() =>
+  getNodeClientCompatibility(props.url, {
+    protocol: props.protocol,
+    rawFormat: props.rawFormat,
+    rawConfig: props.rawConfig,
+  }),
+);
 
 const { scrollRef, scrollFadeClass, updateScrollFade } = useHorizontalScrollFade({
   enabled: () => props.compact,

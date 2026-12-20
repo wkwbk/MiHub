@@ -536,11 +536,103 @@ const CLIENT_EVALUATORS: Record<string, (f: NodeFeatures) => CompatibilityDecisi
   shadowrocket: evaluateShadowrocket,
 };
 
+export interface NodeCompatibilityExtra {
+  protocol?: string;
+  rawFormat?: string;
+  rawConfig?: Record<string, unknown>;
+}
+
 /**
  * 计算单个节点在各主流客户端/内核下的兼容性
  */
-export function getNodeClientCompatibility(url: string): NodeClientCompatibilityResult {
-  const features = parseNodeFeatures(url);
+export function getNodeClientCompatibility(
+  url: string,
+  extra?: NodeCompatibilityExtra,
+): NodeClientCompatibilityResult {
+  const rawFormat = String(extra?.rawFormat || '')
+    .trim()
+    .toLowerCase();
+  const rawConfig = extra?.rawConfig;
+  const fallbackProto = String(extra?.protocol || '')
+    .trim()
+    .toLowerCase();
+
+  let features = parseNodeFeatures(url);
+  if (features.protocol === 'unknown' && (rawFormat || fallbackProto)) {
+    features = {
+      ...features,
+      protocol: fallbackProto || String(rawConfig?.type || 'unknown').toLowerCase(),
+    };
+  }
+
+  // 原生 Clash / Sing-Box 配置节点精确判定兼容内核
+  if (rawFormat === 'clash' || rawFormat === 'singbox-outbound' || rawFormat === 'singbox-endpoint') {
+    const isClashRaw = rawFormat === 'clash';
+    const isSingboxRaw = rawFormat.startsWith('singbox-');
+    const proto = features.protocol;
+    const hasAmneziaWG = proto === 'wireguard' && Boolean(rawConfig && rawConfig['amnezia-wg-option']);
+
+    if (proto === 'openvpn' || hasAmneziaWG || (isClashRaw && proto === 'masque')) {
+      const clients: ClientCompatibilityItem[] = CLIENT_DEFINITIONS.map((client) => {
+        const supported = client.id === 'mihomo';
+        return {
+          id: client.id,
+          label: client.label,
+          supported,
+          reasonKey: supported ? null : 'clientCompat.reasons.unsupportedProtocol',
+          reasonParams: (supported ? {} : { protocol: hasAmneziaWG ? 'AMNEZIA-WG' : proto.toUpperCase() }) as Record<
+            string,
+            string
+          >,
+        };
+      });
+      return {
+        features,
+        clients,
+        supportedCount: clients.filter((c) => c.supported).length,
+        totalCount: clients.length,
+      };
+    }
+
+    if (isSingboxRaw && (proto === 'masque' || proto === 'tailscale' || !SUPPORTED_COMPAT_PROTOCOLS.has(proto))) {
+      const clients: ClientCompatibilityItem[] = CLIENT_DEFINITIONS.map((client) => {
+        const supported = client.id === 'singbox';
+        return {
+          id: client.id,
+          label: client.label,
+          supported,
+          reasonKey: supported ? null : 'clientCompat.reasons.unsupportedProtocol',
+          reasonParams: (supported ? {} : { protocol: proto.toUpperCase() }) as Record<string, string>,
+        };
+      });
+      return {
+        features,
+        clients,
+        supportedCount: clients.filter((c) => c.supported).length,
+        totalCount: clients.length,
+      };
+    }
+
+    if (isClashRaw && !SUPPORTED_COMPAT_PROTOCOLS.has(proto)) {
+      const clients: ClientCompatibilityItem[] = CLIENT_DEFINITIONS.map((client) => {
+        const supported = client.id === 'mihomo';
+        return {
+          id: client.id,
+          label: client.label,
+          supported,
+          reasonKey: supported ? null : 'clientCompat.reasons.unsupportedProtocol',
+          reasonParams: (supported ? {} : { protocol: proto.toUpperCase() }) as Record<string, string>,
+        };
+      });
+      return {
+        features,
+        clients,
+        supportedCount: clients.filter((c) => c.supported).length,
+        totalCount: clients.length,
+      };
+    }
+  }
+
   if (features.protocol === 'unknown') {
     return {
       features,

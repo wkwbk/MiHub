@@ -75,6 +75,7 @@ type FetchSubscriptionResult struct {
 	URL             string
 	Success         bool
 	Nodes           []string
+	NodeIRs         []*core.NodeIR
 	RealNodeCount   int
 	UserInfo        map[string]int64
 	DetectedName    string
@@ -164,6 +165,21 @@ func FormatUserInfoHeader(info map[string]int64) string {
 	)
 }
 
+// ExtractUserInfoFromNodeIRs extracts remaining traffic or expire date embedded in NodeIR names.
+func ExtractUserInfoFromNodeIRs(irs []*core.NodeIR) map[string]int64 {
+	if len(irs) == 0 {
+		return nil
+	}
+	var sb strings.Builder
+	for _, ir := range irs {
+		if ir != nil && ir.Name != "" {
+			sb.WriteString(ir.Name)
+			sb.WriteByte('\n')
+		}
+	}
+	return extractUserInfoFromText(sb.String())
+}
+
 // ExtractUserInfoFromNodes extracts remaining traffic or expire date embedded in info node names.
 func ExtractUserInfoFromNodes(nodeURLs []string) map[string]int64 {
 	if len(nodeURLs) == 0 {
@@ -177,7 +193,10 @@ func ExtractUserInfoFromNodes(nodeURLs []string) map[string]int64 {
 			sb.WriteByte('\n')
 		}
 	}
-	fullText := sb.String()
+	return extractUserInfoFromText(sb.String())
+}
+
+func extractUserInfoFromText(fullText string) map[string]int64 {
 	if fullText == "" {
 		return nil
 	}
@@ -256,6 +275,42 @@ func ParseContentDispositionFilename(raw string) string {
 	return ""
 }
 
+// IsRealProxyNodeIR returns true if ir represents a real proxy node (excludes virtual info / localhost trap nodes).
+func IsRealProxyNodeIR(ir *core.NodeIR) bool {
+	if ir == nil {
+		return false
+	}
+	if core.IsVirtualInfoNode(ir) || core.IsLocalProxyEndpoint(ir) {
+		return false
+	}
+	return true
+}
+
+// NodeIRsToURIs extracts only valid standard share URIs from irs (never emitting fake URIs for raw-only nodes).
+func NodeIRsToURIs(irs []*core.NodeIR) []string {
+	out := make([]string, 0, len(irs))
+	for _, ir := range irs {
+		if ir == nil {
+			continue
+		}
+		if u := strings.TrimSpace(ir.SourceURL); u != "" {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+func hydrateNodeIRsFromURLs(urls []string) []*core.NodeIR {
+	out := make([]*core.NodeIR, 0, len(urls))
+	for _, u := range urls {
+		if ir := core.ParseURLToNodeIRRaw(u); ir != nil {
+			ir.SourceURL = u
+			out = append(out, ir)
+		}
+	}
+	return out
+}
+
 // IsRealProxyURL returns true if nodeURL represents a real proxy node (excludes virtual info / localhost trap nodes).
 func IsRealProxyURL(nodeURL string) bool {
 	ir := core.ParseURLToNodeIRRaw(nodeURL)
@@ -298,6 +353,7 @@ func detectSubscriptionBodyError(text string) (int, error) {
 }
 
 // FetchSubscription downloads and extracts nodes and metadata for one remote subscription item.
+// FetchSubscription downloads and extracts nodes and metadata for one remote or local subscription item.
 func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscriptionOptions) FetchSubscriptionResult {
 	id, _ := sub["id"].(string)
 	name, _ := sub["name"].(string)
@@ -312,6 +368,48 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 		UpdatedAt:   nowTS,
 		AttemptedAt: nowTS,
 	}
+
+	// Local inline/file subscription (Sub-Store source: local).
+	if repo.IsLocalSubscriptionRecord(sub) {
+		content, _ := sub["content"].(string)
+		if strings.TrimSpace(content) == "" {
+			res.Error = "Local subscription content is empty"
+			res.HTTPStatus = http.StatusBadRequest
+			return res
+		}
+		irs := core.ExtractNodeIRs(content)
+		if len(irs) == 0 {
+			res.Error = "No valid nodes found in local subscription content"
+			return res
+		}
+		if plusAsSpace, _ := sub["plusAsSpace"].(bool); plusAsSpace {
+			for i, ir := range irs {
+				if ir != nil && (strings.Contains(ir.Name, "+") || strings.Contains(ir.SourceURL, "+")) {
+					cp := core.CloneNodeIR(ir)
+					if cp.SourceURL != "" {
+						cp.SourceURL = strings.ReplaceAll(cp.SourceURL, "+", "%20")
+					}
+					if strings.Contains(cp.Name, "+") {
+						cp = core.SetNodeIRName(cp, strings.ReplaceAll(cp.Name, "+", " "))
+					}
+					irs[i] = cp
+				}
+			}
+		}
+		realCount := 0
+		for _, ir := range irs {
+			if IsRealProxyNodeIR(ir) {
+				realCount++
+			}
+		}
+		res.Success = true
+		res.NodeIRs = irs
+		res.Nodes = NodeIRsToURIs(irs)
+		res.RealNodeCount = realCount
+		res.UserInfo = ExtractUserInfoFromNodeIRs(irs)
+		return res
+	}
+
 	if !opts.AllowPrivate {
 		if _, err := netutil.ValidatePublicNetworkURL(rawURL); err != nil {
 			res.Error = err.Error()
@@ -458,27 +556,37 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 	}
 
 	plusAsSpace, _ := sub["plusAsSpace"].(bool)
-	nodes := core.ExtractValidNodes(bodyText)
+	irs := core.ExtractNodeIRs(bodyText)
 	if plusAsSpace {
-		for i, u := range nodes {
-			nodes[i] = strings.ReplaceAll(u, "+", "%20")
+		for i, ir := range irs {
+			if ir != nil && (strings.Contains(ir.Name, "+") || strings.Contains(ir.SourceURL, "+")) {
+				cp := core.CloneNodeIR(ir)
+				if cp.SourceURL != "" {
+					cp.SourceURL = strings.ReplaceAll(cp.SourceURL, "+", "%20")
+				}
+				if strings.Contains(cp.Name, "+") {
+					cp = core.SetNodeIRName(cp, strings.ReplaceAll(cp.Name, "+", " "))
+				}
+				irs[i] = cp
+			}
 		}
 	}
-	if len(nodes) == 0 {
+	if len(irs) == 0 {
 		res.Error = "No valid nodes returned from subscription"
 		return res
 	}
+	nodes := NodeIRsToURIs(irs)
 
 	realCount := 0
-	for _, n := range nodes {
-		if IsRealProxyURL(n) {
+	for _, ir := range irs {
+		if IsRealProxyNodeIR(ir) {
 			realCount++
 		}
 	}
 
 	userInfo := ParseSubscriptionUserInfoHeader(resp.Header.Get("Subscription-Userinfo"))
 	if userInfo == nil {
-		userInfo = ExtractUserInfoFromNodes(nodes)
+		userInfo = ExtractUserInfoFromNodeIRs(irs)
 	}
 	detectedName := ParseContentDispositionFilename(resp.Header.Get("Content-Disposition"))
 	if detectedName == "" {
@@ -487,6 +595,7 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 
 	res.Success = true
 	res.Nodes = nodes
+	res.NodeIRs = irs
 	res.RealNodeCount = realCount
 	res.UserInfo = userInfo
 	res.DetectedName = detectedName
@@ -495,6 +604,7 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 
 type cachedSubNodesPayload struct {
 	Nodes             []string         `json:"nodes"`
+	NodeIRs           []*core.NodeIR   `json:"nodeIRs,omitempty"`
 	NodeCount         int              `json:"nodeCount"`
 	RealNodeCount     int              `json:"realNodeCount"`
 	UserInfo          map[string]int64 `json:"userInfo,omitempty"`
@@ -581,12 +691,37 @@ func resolveSubscriptionWithCacheInner(
 	cacheKey string,
 	curFingerprint string,
 ) FetchSubscriptionResult {
+	// Local inline/file subscriptions bypass remote SWR HTTP caching and parse content directly.
+	if repo.IsLocalSubscriptionRecord(sub) {
+		res := FetchSubscription(ctx, sub, opts)
+		if opts.PersistRuntime && dataRepo != nil && id != "" {
+			if res.Success {
+				_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, map[string]any{
+					"nodeCount":  res.RealNodeCount,
+					"userInfo":   res.UserInfo,
+					"lastError":  nil,
+					"lastUpdate": res.UpdatedAt,
+				})
+			} else {
+				_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, map[string]any{
+					"nodeCount":  0,
+					"lastError":  res.Error,
+					"lastUpdate": res.UpdatedAt,
+				})
+			}
+		}
+		return res
+	}
+
 	var cached *cachedSubNodesPayload
 	if cacheRepo != nil && id != "" {
 		if entry, exists, expired, err := cacheRepo.GetEntryAllowExpired(ctx, cacheKey); err == nil && exists && entry != nil {
 			if !expired || enableNodeCache {
 				var parsed cachedSubNodesPayload
-				if json.Unmarshal([]byte(entry.RawValue), &parsed) == nil && len(parsed.Nodes) > 0 {
+				if json.Unmarshal([]byte(entry.RawValue), &parsed) == nil && (len(parsed.NodeIRs) > 0 || len(parsed.Nodes) > 0) {
+					if len(parsed.NodeIRs) == 0 && len(parsed.Nodes) > 0 {
+						parsed.NodeIRs = hydrateNodeIRsFromURLs(parsed.Nodes)
+					}
 					cached = &parsed
 				}
 			}
@@ -608,6 +743,7 @@ func resolveSubscriptionWithCacheInner(
 			URL:           rawURL,
 			Success:       true,
 			Nodes:         cached.Nodes,
+			NodeIRs:       cached.NodeIRs,
 			RealNodeCount: cached.RealNodeCount,
 			UserInfo:      cached.UserInfo,
 			DetectedName:  cached.DetectedName,
@@ -629,7 +765,8 @@ func resolveSubscriptionWithCacheInner(
 			}
 			payload := cachedSubNodesPayload{
 				Nodes:             res.Nodes,
-				NodeCount:         len(res.Nodes),
+				NodeIRs:           res.NodeIRs,
+				NodeCount:         len(res.NodeIRs),
 				RealNodeCount:     res.RealNodeCount,
 				UserInfo:          res.UserInfo,
 				DetectedName:      res.DetectedName,
@@ -658,7 +795,7 @@ func resolveSubscriptionWithCacheInner(
 	}
 
 	// Protective cache fallback if enabled and cached nodes exist
-	if enableNodeCache && cached != nil && len(cached.Nodes) > 0 {
+	if enableNodeCache && cached != nil && (len(cached.NodeIRs) > 0 || len(cached.Nodes) > 0) {
 		name, _ := sub["name"].(string)
 		rawURL, _ := sub["url"].(string)
 		errMsg := res.Error
@@ -679,6 +816,7 @@ func resolveSubscriptionWithCacheInner(
 			URL:             rawURL,
 			Success:         true,
 			Nodes:           cached.Nodes,
+			NodeIRs:         cached.NodeIRs,
 			RealNodeCount:   cached.RealNodeCount,
 			UserInfo:        cached.UserInfo,
 			DetectedName:    cached.DetectedName,

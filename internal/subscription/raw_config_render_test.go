@@ -1,0 +1,263 @@
+package subscription_test
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/subscription"
+)
+
+func TestGenerateBuiltinClashConfigWithWarpRawIRsAndDialerSanitize(t *testing.T) {
+	yamlInput := `proxies:
+  - name: "AmneziaWG-1"
+    type: wireguard
+    private-key: "priv-1"
+    ip: 172.16.0.2
+    peers:
+      - server: 8.6.112.145
+        port: 2408
+        public-key: "pub-1"
+        allowed-ips: ['0.0.0.0/0']
+    amnezia-wg-option:
+      jc: 5
+      jmin: 11
+      jmax: 77
+      i1: "<r 2>"
+    udp: true
+  - name: "MASQUE-1"
+    type: masque
+    server: 162.159.198.1
+    port: 443
+    network: h2
+    private-key: "mp"
+    public-key: "mpub"
+    ip: 172.16.0.2/32
+  - name: "OpenVPN-Valid"
+    type: openvpn
+    server: 184.14.209.125
+    port: 1538
+    proto: tcp
+    dialer-proxy: "🚀 节点选择"
+  - name: "OpenVPN-Dangling"
+    type: openvpn
+    server: 184.14.209.126
+    port: 1538
+    proto: tcp
+    dialer-proxy: "NON_EXISTENT_GROUP"
+  - name: "OpenVPN-Self"
+    type: openvpn
+    server: 184.14.209.127
+    port: 1538
+    proto: tcp
+    dialer-proxy: "OpenVPN-Self"
+`
+	irs, _ := core.ExtractNodesWithFormat(yamlInput)
+	if len(irs) != 5 {
+		t.Fatalf("expected 5 IRs, got %d", len(irs))
+	}
+
+	out := subscription.GenerateBuiltinClashConfig("", subscription.BuiltinGeneratorOptions{
+		NodeIRs: irs,
+	})
+
+	var doc map[string]any
+	if err := yaml.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatalf("invalid generated clash YAML: %v\n%s", err, out)
+	}
+	proxiesRaw, ok := doc["proxies"].([]any)
+	if !ok || len(proxiesRaw) != 5 {
+		t.Fatalf("expected 5 clash proxies, got %T (%v)", doc["proxies"], len(proxiesRaw))
+	}
+
+	byName := make(map[string]map[string]any)
+	for _, p := range proxiesRaw {
+		pm := p.(map[string]any)
+		byName[pm["name"].(string)] = pm
+	}
+
+	if _, ok := byName["AmneziaWG-1"]["amnezia-wg-option"]; !ok {
+		t.Errorf("AmneziaWG-1 lost amnezia-wg-option: %+v", byName["AmneziaWG-1"])
+	}
+	if byName["MASQUE-1"]["type"] != "masque" {
+		t.Errorf("MASQUE-1 lost type: %+v", byName["MASQUE-1"])
+	}
+	if byName["OpenVPN-Valid"]["dialer-proxy"] != "🚀 节点选择" {
+		t.Errorf("OpenVPN-Valid lost valid dialer-proxy: %+v", byName["OpenVPN-Valid"]["dialer-proxy"])
+	}
+	if _, exists := byName["OpenVPN-Dangling"]["dialer-proxy"]; exists {
+		t.Errorf("OpenVPN-Dangling should have dangling dialer-proxy stripped: %+v", byName["OpenVPN-Dangling"])
+	}
+	if _, exists := byName["OpenVPN-Self"]["dialer-proxy"]; exists {
+		t.Errorf("OpenVPN-Self should have self-referencing dialer-proxy stripped: %+v", byName["OpenVPN-Self"])
+	}
+}
+
+func TestGenerateBuiltinSingboxConfigEndpointsAndSkippingClashOnly(t *testing.T) {
+	sbInput := `{
+  "outbounds": [
+    {
+      "type": "vless",
+      "tag": "SB-VLESS",
+      "server": "v.example.com",
+      "server_port": 443,
+      "uuid": "11111111-1111-1111-1111-111111111111",
+      "detour": "MISSING_DETOUR"
+    }
+  ],
+  "endpoints": [
+    {
+      "type": "wireguard",
+      "tag": "SB-WG-EP",
+      "address": ["172.16.0.2/32"],
+      "private_key": "priv-ep",
+      "peers": [
+        { "address": "162.159.192.1", "port": 2408, "public_key": "pub-ep", "allowed_ips": ["0.0.0.0/0"] }
+      ]
+    }
+  ]
+}`
+	clashInput := `proxies:
+  - name: "Clash-WG-Peers"
+    type: wireguard
+    private-key: "priv-cw"
+    ip: 172.16.0.3
+    peers:
+      - server: 8.6.112.145
+        port: 2408
+        public-key: "pub-cw"
+        allowed-ips: ['0.0.0.0/0']
+  - name: "Clash-OpenVPN"
+    type: openvpn
+    server: 184.14.209.125
+    port: 1538
+`
+	sbIRs, _ := core.ExtractNodesWithFormat(sbInput)
+	clashIRs, _ := core.ExtractNodesWithFormat(clashInput)
+	combined := append(sbIRs, clashIRs...)
+
+	out := subscription.GenerateBuiltinSingboxConfig("", subscription.BuiltinGeneratorOptions{
+		NodeIRs: combined,
+	})
+
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatalf("invalid generated sing-box JSON: %v\n%s", err, out)
+	}
+
+	// OpenVPN must be skipped cleanly
+	if strings.Contains(out, "Clash-OpenVPN") {
+		t.Errorf("Clash-OpenVPN should not be emitted into sing-box config")
+	}
+
+	// Dangling detour must be stripped on SB-VLESS
+	outbounds := doc["outbounds"].([]any)
+	foundVLESS := false
+	for _, ob := range outbounds {
+		m := ob.(map[string]any)
+		tag, _ := m["tag"].(string)
+		if strings.Contains(tag, "SB-VLESS") {
+			foundVLESS = true
+			if _, hasDetour := m["detour"]; hasDetour {
+				t.Errorf("SB-VLESS dangling detour should be stripped: %+v", m)
+			}
+		}
+	}
+	if !foundVLESS {
+		t.Errorf("SB-VLESS missing from sing-box outbounds")
+	}
+
+	// Endpoints must include SB-WG-EP and mapped Clash-WG-Peers
+	endpoints, _ := doc["endpoints"].([]any)
+	foundSBWG, foundClashWG := false, false
+	for _, ep := range endpoints {
+		m := ep.(map[string]any)
+		tag, _ := m["tag"].(string)
+		if strings.Contains(tag, "SB-WG-EP") {
+			foundSBWG = true
+		}
+		if strings.Contains(tag, "Clash-WG-Peers") {
+			foundClashWG = true
+		}
+	}
+	if !foundSBWG {
+		t.Errorf("expected SB-WG-EP in sing-box endpoints, got %+v", endpoints)
+	}
+	if !foundClashWG {
+		t.Errorf("expected Clash-WG-Peers mapped into sing-box endpoints, got %+v", endpoints)
+	}
+}
+
+func TestRenderOutputBase64AndNodesDoNotLeakFakeURIs(t *testing.T) {
+	input := `proxies:
+  - name: "Standard-Trojan"
+    type: trojan
+    server: 1.1.1.1
+    port: 443
+    password: secret
+  - name: "MASQUE-Only"
+    type: masque
+    server: 162.159.198.1
+    port: 443
+    private-key: "mp"
+    public-key: "mpub"
+    ip: 172.16.0.2/32
+  - name: "OpenVPN-Only"
+    type: openvpn
+    server: 184.14.209.125
+    port: 1538
+`
+	irs, _ := core.ExtractNodesWithFormat(input)
+	if len(irs) != 3 {
+		t.Fatalf("expected 3 IRs, got %d", len(irs))
+	}
+
+	nodesRes := subscription.RenderOutput(subscription.RenderOutputOptions{
+		TargetFormat: "nodes",
+		BuiltinOptions: subscription.BuiltinGeneratorOptions{
+			NodeIRs: irs,
+		},
+	})
+	if strings.Contains(nodesRes.Content, "MASQUE-Only") || strings.Contains(nodesRes.Content, "OpenVPN-Only") {
+		t.Errorf("nodes target leaked raw-only node: %q", nodesRes.Content)
+	}
+	if !strings.Contains(nodesRes.Content, "trojan://") {
+		t.Errorf("nodes target missing standard trojan URI: %q", nodesRes.Content)
+	}
+
+	b64Res := subscription.RenderOutput(subscription.RenderOutputOptions{
+		TargetFormat: "base64",
+		BuiltinOptions: subscription.BuiltinGeneratorOptions{
+			NodeIRs: irs,
+		},
+	})
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(b64Res.Content))
+	if err != nil {
+		t.Fatalf("base64 decode failed: %v", err)
+	}
+	decodedStr := string(decoded)
+	if strings.Contains(decodedStr, "masque://") || strings.Contains(decodedStr, "openvpn://") {
+		t.Errorf("base64 target leaked fake URI: %q", decodedStr)
+	}
+	if !strings.Contains(decodedStr, "trojan://") {
+		t.Errorf("base64 target missing standard trojan URI: %q", decodedStr)
+	}
+
+	// EvaluateTargetCompatibilityIR reports skipped raw-only nodes on base64
+	report := subscription.EvaluateTargetCompatibilityIR(irs, "base64", "", nil)
+	if report.TotalNodes != 3 {
+		t.Fatalf("expected compatibility report TotalNodes=3, got %d", report.TotalNodes)
+	}
+	if report.DroppedNodes == 0 {
+		t.Errorf("expected compatibility report to flag dropped raw-only nodes for base64: %+v", report)
+	}
+
+	clashReport := subscription.EvaluateTargetCompatibilityIR(irs, "clash", "clash-verge/v2.0", nil)
+	if clashReport.DroppedNodes != 0 {
+		t.Errorf("expected clash target to keep all 3 nodes, got report=%+v", clashReport)
+	}
+}

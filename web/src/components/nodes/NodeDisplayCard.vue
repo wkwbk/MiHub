@@ -36,6 +36,8 @@ const props = withDefaults(
     protocol?: string;
     host?: string;
     port?: string | number;
+    rawFormat?: string;
+    rawConfig?: Record<string, unknown>;
     fallbackRegion?: string;
     tags?: string[];
     enabled?: boolean;
@@ -52,6 +54,8 @@ const props = withDefaults(
     protocol: '',
     host: '',
     port: '',
+    rawFormat: '',
+    rawConfig: undefined,
     fallbackRegion: '',
     tags: () => [],
     enabled: true,
@@ -86,28 +90,10 @@ const { t } = useI18n();
 const visibleTags = computed(() => (props.tags || []).slice(0, 2));
 const overflowCount = computed(() => Math.max(0, (props.tags || []).length - 2));
 
-const protocol = computed(() => {
-  const parsed = getManualNodeProtocol(props.url);
-  if ((parsed === 'other' || parsed === 'unknown') && props.protocol) {
-    const normalized = props.protocol.trim().toLowerCase();
-    switch (normalized) {
-      case 'hy2':
-        return 'hysteria2';
-      case 'hy':
-        return 'hysteria';
-      case 'socks':
-        return 'socks5';
-      case 'wg':
-        return 'wireguard';
-      default:
-        return normalized || parsed;
-    }
-  }
-  return parsed;
-});
+const protocol = computed(() => getManualNodeProtocol(props.url, props.protocol));
 
 const hostAndPort = computed(() => {
-  const parsed = extractHostAndPort(props.url);
+  const parsed = props.url ? extractHostAndPort(props.url) : { host: '', port: '' };
   return {
     host: String(props.host || parsed.host || '').trim(),
     port: props.port ? String(props.port).trim() : String(parsed.port || '').trim(),
@@ -464,6 +450,12 @@ const protocolStyle = computed(() => {
       return { text: 'VMESS', dot: 'bg-emerald-500' };
     case 'wireguard':
       return { text: 'WG', dot: 'bg-teal-500' };
+    case 'masque':
+      return { text: 'MASQUE', dot: 'bg-violet-500' };
+    case 'openvpn':
+      return { text: 'OPENVPN', dot: 'bg-amber-500' };
+    case 'tailscale':
+      return { text: 'TAILSCALE', dot: 'bg-zinc-500' };
     case 'juicity':
       return { text: 'Juicity', dot: 'bg-indigo-500' };
     case 'mieru':
@@ -688,7 +680,14 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
         </h4>
       </div>
 
-      <NodeClientBadges :url="url" class="mb-2" compact />
+      <NodeClientBadges
+        :protocol="protocol"
+        :raw-config="rawConfig"
+        :raw-format="rawFormat"
+        :url="url"
+        class="mb-2"
+        compact
+      />
 
       <div class="mt-auto flex items-center justify-between gap-2 border-t border-line pt-2">
         <div class="flex min-h-9 min-w-0 flex-1 flex-col justify-center">

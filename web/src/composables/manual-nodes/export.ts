@@ -88,7 +88,16 @@ export async function buildNodesExportPayload(
   const format = options.format;
 
   if (format === 'uri') {
-    const lines = list.map((node) => formatExportNodeUrl(node, { syncNodeName, readableFragment })).filter(Boolean);
+    const lines: string[] = [];
+    const skippedNames: string[] = [];
+    for (const node of list) {
+      const line = formatExportNodeUrl(node, { syncNodeName, readableFragment });
+      if (line) {
+        lines.push(line);
+      } else {
+        skippedNames.push(String(node?.name || '').trim() || 'unnamed');
+      }
+    }
     const content = lines.join('\n');
     const { previewContent, isTruncated } = finalizeNodePreview(content);
     return {
@@ -97,8 +106,8 @@ export async function buildNodesExportPayload(
       previewContent,
       isTruncated,
       exportedCount: lines.length,
-      skippedCount: 0,
-      skippedNames: [],
+      skippedCount: skippedNames.length,
+      skippedNames,
       byteSize: computeUtf8ByteSize(content),
       mimeType: 'text/plain;charset=utf-8',
       extension: 'txt',
@@ -106,9 +115,16 @@ export async function buildNodesExportPayload(
   }
 
   if (format === 'base64') {
-    const lines = list
-      .map((node) => formatExportNodeUrl(node, { syncNodeName, readableFragment: false }))
-      .filter(Boolean);
+    const lines: string[] = [];
+    const skippedNames: string[] = [];
+    for (const node of list) {
+      const line = formatExportNodeUrl(node, { syncNodeName, readableFragment: false });
+      if (line) {
+        lines.push(line);
+      } else {
+        skippedNames.push(String(node?.name || '').trim() || 'unnamed');
+      }
+    }
     const content = lines.length > 0 ? utf8ToBase64(lines.join('\n')) : '';
     const { previewContent, isTruncated } = finalizeNodePreview(content);
     return {
@@ -117,8 +133,8 @@ export async function buildNodesExportPayload(
       previewContent,
       isTruncated,
       exportedCount: lines.length,
-      skippedCount: 0,
-      skippedNames: [],
+      skippedCount: skippedNames.length,
+      skippedNames,
       byteSize: computeUtf8ByteSize(content),
       mimeType: 'text/plain;charset=utf-8',
       extension: 'txt',
@@ -127,11 +143,17 @@ export async function buildNodesExportPayload(
 
   if (format === 'clash') {
     const clashNodes = list
-      .map((node) => ({
-        name: String(node?.name || '').trim(),
-        url: formatExportNodeUrl(node, { syncNodeName, readableFragment: false }),
-      }))
-      .filter((item) => Boolean(item.url));
+      .map((node) => {
+        const url = formatExportNodeUrl(node, { syncNodeName, readableFragment: false });
+        const hasRaw = Boolean(node?.rawFormat && node?.rawConfig && typeof node.rawConfig === 'object');
+        if (!url && !hasRaw) return null;
+        return {
+          name: String(node?.name || '').trim(),
+          ...(url ? { url } : {}),
+          ...(hasRaw ? { rawFormat: node.rawFormat, rawConfig: node.rawConfig } : {}),
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
 
     let content = '';
     let exportedCount = 0;
@@ -164,15 +186,24 @@ export async function buildNodesExportPayload(
   const exportedNodes = list
     .map((node) => {
       const url = formatExportNodeUrl(node, { syncNodeName, readableFragment: false });
-      if (!url) return null;
+      const hasRaw = Boolean(node?.rawFormat && node?.rawConfig && typeof node.rawConfig === 'object');
+      if (!url && !hasRaw) return null;
       const tags = getItemTags(node);
-      const protocol = node.protocol && node.protocol !== 'unknown' ? node.protocol : getManualNodeProtocol(url);
+      const protocol =
+        node.protocol && node.protocol !== 'unknown'
+          ? node.protocol
+          : url
+            ? getManualNodeProtocol(url)
+            : 'unknown';
       return {
         name: String(node.name || '').trim(),
         url,
         enabled: node.enabled !== false,
         tags,
         protocol,
+        ...(hasRaw ? { rawFormat: node.rawFormat, rawConfig: node.rawConfig } : {}),
+        ...(node.server ? { server: node.server } : {}),
+        ...(node.port ? { port: node.port } : {}),
         ...(node.notes && node.notes.trim() ? { notes: node.notes.trim() } : {}),
         ...(node.colorTag ? { colorTag: node.colorTag } : {}),
       };

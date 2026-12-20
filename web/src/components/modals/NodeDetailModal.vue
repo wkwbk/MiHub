@@ -4,7 +4,12 @@ import { Check, Copy, Download, QrCode, X } from '@lucide/vue';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
-import { buildFallbackNodeDetail, fetchNodeDetail, type NodeDetailResult } from '@/utils/node-detail.js';
+import {
+  buildFallbackNodeDetail,
+  fetchNodeDetail,
+  type NodeDetailResult,
+  type NodeDetailTarget,
+} from '@/utils/node-detail.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -31,7 +36,7 @@ interface NetworkDisplayItem {
 const props = withDefaults(
   defineProps<{
     show?: boolean;
-    node?: { url?: string; name?: string } | string | null;
+    node?: NodeDetailTarget | string | null;
     inspectInfo?: NodeInspectInfo | null;
   }>(),
   {
@@ -86,6 +91,10 @@ watch(
   [activeTab, () => props.show, () => detail.value.rawUrl],
   async ([tab, visible, rawUrl]) => {
     const seq = ++qrLoadSeq;
+    if (tab === 'qrcode' && !rawUrl) {
+      activeTab.value = 'structured';
+      return;
+    }
     if (!visible || tab !== 'qrcode' || !rawUrl) return;
     await nextTick();
     if (!qrCanvasRef.value || seq !== qrLoadSeq) return;

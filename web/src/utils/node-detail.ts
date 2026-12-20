@@ -253,13 +253,29 @@ function flattenEntries(prefix: string, value: unknown, target: NodeDetailItem[]
   });
 }
 
+export interface NodeDetailTarget {
+  url?: string;
+  name?: string;
+  rawFormat?: string;
+  rawConfig?: Record<string, unknown>;
+  protocol?: string;
+  server?: string;
+  port?: number | string;
+}
+
 export function buildFallbackNodeDetail(
-  node: { url?: string; name?: string } | string | null | undefined,
+  node: NodeDetailTarget | string | null | undefined,
 ): NodeDetailResult {
   const rawUrl = typeof node === 'string' ? node.trim() : String(node?.url || '').trim();
   const fallbackName = typeof node === 'object' && node ? String(node.name || '').trim() : '';
-  const hostAndPort = rawUrl ? extractHostAndPort(rawUrl) : { host: '', port: '' };
-  const protocol = resolveDetailProtocol(rawUrl);
+  const hostAndPort = rawUrl
+    ? extractHostAndPort(rawUrl)
+    : {
+        host: typeof node === 'object' && node ? String(node.server || '').trim() : '',
+        port: typeof node === 'object' && node && node.port ? String(node.port) : '',
+      };
+  const rawProtocol = typeof node === 'object' && node && node.protocol ? String(node.protocol).trim() : '';
+  const protocol = rawUrl ? resolveDetailProtocol(rawUrl) : rawProtocol || 'unknown';
   const basicItems: NodeDetailItem[] = [];
   if (fallbackName) {
     flattenEntries('name', fallbackName, basicItems);
@@ -274,6 +290,8 @@ export function buildFallbackNodeDetail(
     flattenEntries('port', hostAndPort.port, basicItems);
   }
 
+  const rawCfg = typeof node === 'object' && node && isRecord(node.rawConfig) ? node.rawConfig : null;
+
   return {
     parsed: false,
     name: fallbackName,
@@ -284,12 +302,12 @@ export function buildFallbackNodeDetail(
     sections: basicItems.length > 0 ? [{ id: 'basic', items: basicItems }] : [],
     rawUrl,
     formattedYaml: '',
-    formattedJson: '',
+    formattedJson: rawCfg ? JSON.stringify(rawCfg, null, 2) : '',
   };
 }
 
 export function buildNodeDetailFromProxy(
-  node: { url?: string; name?: string } | string | null | undefined,
+  node: NodeDetailTarget | string | null | undefined,
   parsedProxy: ClashProxy | Record<string, unknown> | null | undefined,
   formattedYaml = '',
 ): NodeDetailResult {
@@ -347,15 +365,22 @@ export function buildNodeDetailFromProxy(
  * 调用后端 SSOT 接口解析节点详情及规范 Clash YAML
  */
 export async function fetchNodeDetail(
-  node: { url?: string; name?: string } | string | null | undefined,
+  node: NodeDetailTarget | string | null | undefined,
 ): Promise<NodeDetailResult> {
   const rawUrl = typeof node === 'string' ? node.trim() : String(node?.url || '').trim();
   const name = typeof node === 'object' && node ? String(node.name || '').trim() : '';
-  if (!rawUrl) {
+  const rawFormat = typeof node === 'object' && node ? String(node.rawFormat || '').trim() : '';
+  const rawConfig = typeof node === 'object' && node && isRecord(node.rawConfig) ? node.rawConfig : undefined;
+  const hasRaw = Boolean(rawFormat && rawConfig && Object.keys(rawConfig).length > 0);
+  if (!rawUrl && !hasRaw) {
     return buildFallbackNodeDetail(node);
   }
   try {
-    const res = await parseNodeDetailApi({ url: rawUrl, ...(name ? { name } : {}) });
+    const res = await parseNodeDetailApi({
+      ...(rawUrl ? { url: rawUrl } : {}),
+      ...(name ? { name } : {}),
+      ...(hasRaw ? { rawFormat, rawConfig } : {}),
+    });
     if (res?.parsed && res.proxy) {
       return buildNodeDetailFromProxy(node, res.proxy, res.yaml || '');
     }

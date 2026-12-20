@@ -1103,13 +1103,16 @@ export interface ParsedNodeDetailPayload {
   protocol?: string;
   server?: string;
   port?: string | number;
+  rawFormat?: string;
   proxy?: Record<string, unknown> | null;
   yaml?: string;
 }
 
 export async function parseNodeDetailApi(payload: {
-  url: string;
+  url?: string;
   name?: string;
+  rawFormat?: string;
+  rawConfig?: Record<string, unknown>;
 }): Promise<ParsedNodeDetailPayload | null> {
   const res = await api.post<{ success?: boolean; data?: ParsedNodeDetailPayload }>(
     API_ENDPOINTS.TOOLS_PARSE_NODE,
@@ -1126,7 +1129,7 @@ export interface ExportClashResultPayload {
 }
 
 export async function exportNodesClashApi(payload: {
-  nodes: Array<{ name?: string; url: string }>;
+  nodes: Array<{ name?: string; url?: string; rawFormat?: string; rawConfig?: Record<string, unknown> }>;
   syncNodeName?: boolean;
 }): Promise<ExportClashResultPayload> {
   const res = await api.post<{ success?: boolean; data?: ExportClashResultPayload }>(

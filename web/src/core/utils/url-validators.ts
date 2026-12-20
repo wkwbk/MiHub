@@ -102,8 +102,32 @@ export function isValidManualNodeUrl(value: unknown): boolean {
   return NODE_PROTOCOL_REGEX.test(trimmed);
 }
 
+const RAW_NODE_CONFIG_FORMATS = new Set(['clash', 'singbox-outbound', 'singbox-endpoint']);
+
+export function isRawConfigManualNode(item: unknown): boolean {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  const record = item as { rawFormat?: unknown; rawConfig?: unknown };
+  const fmt = typeof record.rawFormat === 'string' ? record.rawFormat.trim().toLowerCase() : '';
+  if (!RAW_NODE_CONFIG_FORMATS.has(fmt)) return false;
+  return Boolean(
+    record.rawConfig &&
+    typeof record.rawConfig === 'object' &&
+    !Array.isArray(record.rawConfig) &&
+    Object.keys(record.rawConfig as Record<string, unknown>).length > 0,
+  );
+}
+
+export function isLocalSubscriptionItem(item: unknown): boolean {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  const record = item as { sourceType?: unknown; isManualNode?: unknown };
+  if (record.isManualNode === true) return false;
+  return typeof record.sourceType === 'string' && record.sourceType.trim().toLowerCase() === 'local';
+}
+
 export function isManualNodeItem(item: unknown): boolean {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  if (isRawConfigManualNode(item)) return true;
+  if (isLocalSubscriptionItem(item)) return false;
   const record = item as { url?: unknown; isManualNode?: unknown };
   const url = typeof record.url === 'string' ? record.url.trim() : '';
   if (!url) return false;
@@ -115,8 +139,13 @@ export function isManualNodeItem(item: unknown): boolean {
 
 export function isRemoteSubscriptionItem(item: unknown): boolean {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  if (isLocalSubscriptionItem(item) || isRawConfigManualNode(item)) return false;
   const record = item as { url?: unknown };
   const url = typeof record.url === 'string' ? record.url.trim() : '';
   if (!url || !/^https?:\/\//i.test(url)) return false;
   return !isManualNodeItem(item);
+}
+
+export function isSubscriptionRecordItem(item: unknown): boolean {
+  return isRemoteSubscriptionItem(item) || isLocalSubscriptionItem(item);
 }

@@ -96,6 +96,9 @@ const presetProtocols: RuleTagOption[] = [
   { label: 'VLESS', pattern: 'proto:vless' },
   { label: 'Trojan', pattern: 'proto:trojan' },
   { label: 'Hysteria2', pattern: 'proto:hysteria2,hy2' },
+  { label: 'WireGuard', pattern: 'proto:wireguard,wg' },
+  { label: 'MASQUE', pattern: 'proto:masque' },
+  { label: 'OpenVPN', pattern: 'proto:openvpn' },
 ];
 
 const presetKeywords = computed<RuleTagOption[]>(() => [

@@ -1,5 +1,5 @@
 import { detectNodeProtocol, NODE_PROTOCOL_REGEX } from '@/core/protocols/constants.js';
-import { isManualNodeItem } from '@/core/utils/url-validators.js';
+import { isManualNodeItem, isRawConfigManualNode } from '@/core/utils/url-validators.js';
 import { parseNodeInfo } from '@/core/node/geo-utils.js';
 import { getCountrySearchAliases } from '@/constants/manual-node-country-aliases.js';
 import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-display.js';
@@ -116,7 +116,9 @@ export interface NodeAttributeOptions {
 }
 
 export function isManualNodeEntry(item: Partial<StoreResourceItem> | null | undefined): boolean {
-  if (!item?.url || typeof item.url !== 'string') return false;
+  if (!item) return false;
+  if (isRawConfigManualNode(item)) return true;
+  if (!item.url || typeof item.url !== 'string') return false;
   const trimmedUrl = item.url.trim();
   if (!trimmedUrl) return false;
   if (!/^https?:\/\//i.test(trimmedUrl)) return NODE_PROTOCOL_REGEX.test(trimmedUrl);
@@ -134,6 +136,9 @@ const PROTOCOL_LABELS: Record<string, string> = {
   ss: 'SS',
   vmess: 'VMESS',
   wireguard: 'WG',
+  masque: 'MASQUE',
+  openvpn: 'OpenVPN',
+  tailscale: 'Tailscale',
   juicity: 'Juicity',
   mieru: 'Mieru',
   ssh: 'SSH',
@@ -144,11 +149,23 @@ const PROTOCOL_LABELS: Record<string, string> = {
   ssd: 'SSD',
 };
 
-export function getManualNodeProtocol(url: string | null | undefined): string {
+export function getManualNodeProtocol(url: string | null | undefined, fallbackProtocol?: string | null): string {
   const detected = detectNodeProtocol(url || '');
-  if (detected === 'unknown') return 'unknown';
-  const normalized = detected === 'mierus' ? 'mieru' : detected === 'https' ? 'http' : detected;
-  return Object.prototype.hasOwnProperty.call(PROTOCOL_LABELS, normalized) ? normalized : 'unknown';
+  if (detected !== 'unknown') {
+    const normalized = detected === 'mierus' ? 'mieru' : detected === 'https' ? 'http' : detected;
+    return Object.prototype.hasOwnProperty.call(PROTOCOL_LABELS, normalized) ? normalized : normalized;
+  }
+  const fb = String(fallbackProtocol || '')
+    .trim()
+    .toLowerCase();
+  if (!fb) return 'unknown';
+  if (fb === 'mierus') return 'mieru';
+  if (fb === 'https') return 'http';
+  if (fb === 'hy2') return 'hysteria2';
+  if (fb === 'hy') return 'hysteria';
+  if (fb === 'wg') return 'wireguard';
+  if (fb === 'socks') return 'socks5';
+  return fb;
 }
 
 function getManualNodeProtocolLabel(protocol: string): string {
@@ -159,6 +176,9 @@ export interface FilterableManualNode {
   id?: string;
   name?: string | null;
   url?: string | null;
+  protocol?: string | null;
+  server?: string | null;
+  port?: number | string | null;
   tags?: unknown;
 }
 
@@ -178,7 +198,7 @@ export function matchesNodeAttributeFilters(
     .trim()
     .toLowerCase();
 
-  if (protocolFilter && getManualNodeProtocol(node?.url) !== protocolFilter) {
+  if (protocolFilter && getManualNodeProtocol(node?.url, node?.protocol) !== protocolFilter) {
     return false;
   }
 
@@ -212,7 +232,7 @@ export function collectNodeAttributeOptions(
   const networkCounts = new Map<string, number>();
 
   for (const node of list) {
-    const proto = getManualNodeProtocol(node?.url);
+    const proto = getManualNodeProtocol(node?.url, node?.protocol);
     if (proto && proto !== 'unknown') {
       protocolCounts.set(proto, (protocolCounts.get(proto) || 0) + 1);
     }
@@ -315,7 +335,14 @@ export function filterManualNodes<T extends FilterableManualNode = StoreResource
       if (info.exitOrg && String(info.exitOrg).toLowerCase().includes(searchQuery)) return true;
     }
 
-    const { server: serverHost, port: serverPort } = extractManualNodeServerHostPort(node.url || undefined);
+    const parsedHp = extractManualNodeServerHostPort(node.url || undefined);
+    const serverHost =
+      parsedHp.server ||
+      String(node.server || '')
+        .trim()
+        .replace(/^\[|\]$/g, '')
+        .toLowerCase();
+    const serverPort = parsedHp.port || (node.port ? String(node.port).trim() : '');
     const normalizedHostQuery = searchQuery.replace(/^\[|\]$/g, '');
     if (serverHost) {
       if (serverHost.includes(searchQuery) || (normalizedHostQuery && serverHost.includes(normalizedHostQuery))) {

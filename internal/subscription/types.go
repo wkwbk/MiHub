@@ -126,6 +126,7 @@ type BuiltinGeneratorOptions struct {
 	EnableUdp          *bool                         `json:"enableUdp,omitempty"`
 	EnableTfo          *bool                         `json:"enableTfo,omitempty"`
 	SkipCertVerify     *bool                         `json:"skipCertVerify,omitempty"`
+	NodeIRs            []*core.NodeIR                `json:"-"`
 }
 
 // TemplateMeta stores metadata on UnifiedTemplateModel.
@@ -209,6 +210,7 @@ type RenderOutputOptions struct {
 	TemplateText     string // pre-loaded content for custom/remote templates
 	ManagedConfigUrl string
 	UserInfoHeader   string
+	NodeIRs          []*core.NodeIR
 }
 
 // RenderOutputResult represents rendered subscription output.

@@ -17,6 +17,10 @@ func normalizeOperatorProto(p any) string {
 		return "hysteria2"
 	case "socks5":
 		return "socks"
+	case "wg":
+		return "wireguard"
+	case "amneziawg":
+		return "wireguard"
 	}
 	return lower
 }
@@ -237,6 +241,97 @@ func FilterNodes(nodes []string, rules FilterRuleSet, include bool) []string {
 		}
 	}
 	return out
+}
+
+// FilterNodesIR applies a FilterRuleSet in include or exclude mode directly on NodeIRs.
+func FilterNodesIR(irs []*NodeIR, rules FilterRuleSet, include bool) []*NodeIR {
+	if !rules.HasRules {
+		return irs
+	}
+	out := make([]*NodeIR, 0, len(irs))
+	for _, ir := range irs {
+		if ir == nil {
+			continue
+		}
+		proto := strings.ToLower(strings.TrimSpace(ir.Protocol))
+		protoHit := proto != "" && (rules.Protocols[proto] || rules.Protocols[normalizeOperatorProto(proto)])
+		name := ir.Name
+		region := ""
+		if ir.Metadata != nil {
+			region = ir.Metadata.Region
+		} else {
+			meta := ExtractNodeMetadata(name)
+			region = meta.Region
+		}
+		nameHit := false
+		if rules.NameRegex != nil {
+			nameHit = UserRegexMatch(rules.NameRegex, name) || UserRegexMatch(rules.NameRegex, region)
+		}
+		if include {
+			if protoHit || nameHit {
+				out = append(out, ir)
+			}
+		} else if !protoHit && !nameHit {
+			out = append(out, ir)
+		}
+	}
+	return out
+}
+
+// ApplyFilterRulesIR applies line-based filter rules (--- divider, keep:, proto:, regex) directly to NodeIRs.
+func ApplyFilterRulesIR(irs []*NodeIR, excludeText string) []*NodeIR {
+	if strings.TrimSpace(excludeText) == "" {
+		return irs
+	}
+	rawLines := strings.Split(strings.ReplaceAll(excludeText, "\r\n", "\n"), "\n")
+	lines := make([]string, 0, len(rawLines))
+	for _, l := range rawLines {
+		if t := strings.TrimSpace(l); t != "" {
+			lines = append(lines, t)
+		}
+	}
+	if len(lines) == 0 {
+		return irs
+	}
+
+	divIdx := -1
+	for i, l := range lines {
+		if l == "---" {
+			divIdx = i
+			break
+		}
+	}
+	var excludeLines, keepLines []string
+	if divIdx != -1 {
+		for _, l := range lines[:divIdx] {
+			if strings.HasPrefix(strings.ToLower(l), "keep:") {
+				keepLines = append(keepLines, l)
+			} else {
+				excludeLines = append(excludeLines, l)
+			}
+		}
+		keepLines = append(keepLines, lines[divIdx+1:]...)
+	} else {
+		for _, l := range lines {
+			if strings.HasPrefix(strings.ToLower(l), "keep:") {
+				keepLines = append(keepLines, l)
+			} else {
+				excludeLines = append(excludeLines, l)
+			}
+		}
+	}
+
+	excludeRules := BuildRuleSet(excludeLines, false)
+	keepRules := BuildRuleSet(keepLines, true)
+
+	res := irs
+	if keepRules.HasRules {
+		res = FilterNodesIR(res, keepRules, true)
+	}
+	if excludeRules.HasRules {
+		res = FilterNodesIR(res, excludeRules, false)
+	}
+	return res
 }
 
 // ApplyFilterRules applies line-based filter rules (--- divider, keep:, proto:, regex) to node URLs.

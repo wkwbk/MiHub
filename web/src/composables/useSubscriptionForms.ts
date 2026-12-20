@@ -1,6 +1,6 @@
 import { getActivePinia } from 'pinia';
 import { ref } from 'vue';
-import { isValidRemoteSubscriptionUrl } from '@/core/utils/url-validators.js';
+import { isLocalSubscriptionItem, isValidRemoteSubscriptionUrl } from '@/core/utils/url-validators.js';
 import { sanitizeCustomHeaders, sanitizeCustomUserAgent } from '@/core/utils/custom-headers.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { type MutationResult, type RecordPatchOptions, useDataStore } from '@/stores/useDataStore.js';
@@ -27,6 +27,8 @@ export type SubscriptionConflictState = RecordConflictState<StoreResourceItem>;
 export type EditableSubscriptionForm = Partial<StoreResourceItem> & {
   name: string;
   url: string;
+  sourceType?: 'remote' | 'local';
+  content?: string;
   enabled: boolean;
   tags: string[];
   skipInitialFetch?: boolean;
@@ -53,6 +55,8 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }: Us
     editingSubscription.value = {
       name: '',
       url: '',
+      sourceType: 'remote',
+      content: '',
       enabled: true,
       autoUpdate: true,
       disabledNodes: [],
@@ -84,7 +88,9 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }: Us
     isNew.value = false;
     try {
       const cloned = JSON.parse(JSON.stringify(sub)) as EditableSubscriptionForm;
-      cloned.autoUpdate = cloned.autoUpdate !== false;
+      cloned.sourceType = isLocalSubscriptionItem(cloned) ? 'local' : 'remote';
+      cloned.content = typeof cloned.content === 'string' ? cloned.content : '';
+      cloned.autoUpdate = cloned.sourceType === 'local' ? false : cloned.autoUpdate !== false;
       cloned.disabledNodes = Array.isArray(cloned.disabledNodes) ? cloned.disabledNodes : [];
       cloned.customHeaders = sanitizeCustomHeaders(cloned.customHeaders);
       cloned.skipInitialFetch = false;
@@ -99,14 +105,23 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }: Us
 
   const handleSave = async (options: { force?: boolean } = {}): Promise<boolean> => {
     if (isSaving.value) return false;
+    if (!editingSubscription.value) return false;
 
-    if (!editingSubscription.value || !editingSubscription.value.url) {
-      showToast(t('subscriptions.urlRequired'), 'error');
-      return false;
-    }
-    if (!isValidRemoteSubscriptionUrl(editingSubscription.value.url)) {
-      showToast(t('subscriptions.invalidUrl'), 'error');
-      return false;
+    const isLocal = editingSubscription.value.sourceType === 'local';
+    if (isLocal) {
+      if (!String(editingSubscription.value.content || '').trim()) {
+        showToast(t('subscriptions.localContentRequired'), 'error');
+        return false;
+      }
+    } else {
+      if (!editingSubscription.value.url) {
+        showToast(t('subscriptions.urlRequired'), 'error');
+        return false;
+      }
+      if (!isValidRemoteSubscriptionUrl(editingSubscription.value.url)) {
+        showToast(t('subscriptions.invalidUrl'), 'error');
+        return false;
+      }
     }
 
     const expectedConfigVersion =
@@ -121,17 +136,25 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }: Us
       : [];
 
     const payload = applyItemTags(editableFields as EditableSubscriptionForm, editingSubscription.value.tags);
-    if (typeof payload.customUserAgent === 'string') {
-      payload.customUserAgent = sanitizeCustomUserAgent(payload.customUserAgent);
-    }
-    if (payload.customHeaders !== undefined) {
-      payload.customHeaders = sanitizeCustomHeaders(payload.customHeaders);
+    if (isLocal) {
+      payload.sourceType = 'local';
+      payload.url = '';
+      payload.autoUpdate = false;
+      payload.content = String(editingSubscription.value.content || '');
+    } else {
+      payload.sourceType = 'remote';
+      if (typeof payload.customUserAgent === 'string') {
+        payload.customUserAgent = sanitizeCustomUserAgent(payload.customUserAgent);
+      }
+      if (payload.customHeaders !== undefined) {
+        payload.customHeaders = sanitizeCustomHeaders(payload.customHeaders);
+      }
     }
 
     isSaving.value = true;
     try {
       let result: MutationResult<StoreResourceItem>;
-      const saveOptions = { skipInitialFetch: Boolean(skipInitialFetch) };
+      const saveOptions = { skipInitialFetch: isLocal ? true : Boolean(skipInitialFetch) };
       if (isNew.value) {
         result = await addSubscription({ ...payload, id: generateSubscriptionId() } as StoreResourceItem, saveOptions);
       } else if (payload.id) {

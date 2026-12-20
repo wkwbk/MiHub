@@ -20,7 +20,9 @@ export type NodeIRProtocol =
   | 'naive+https'
   | 'naive+quic'
   | 'naive+http'
-  | 'mierus';
+  | 'mierus'
+  | 'masque'
+  | 'openvpn';
 
 export type NodeIRTransportType =
   'tcp' | 'ws' | 'grpc' | 'http' | 'h2' | 'quic' | 'httpupgrade' | 'xhttp' | 'xdrive' | 'udp';
@@ -122,9 +124,14 @@ export interface NodeIR {
   protocolParams?: Record<string, unknown>;
   metadata?: NodeIRMetadata;
   sourceUrl?: string;
+  rawFormat?: RawNodeConfigFormat;
+  rawConfig?: Record<string, unknown>;
 
   [key: string]: unknown;
 }
+
+export type RawNodeConfigFormat = 'clash' | 'singbox-outbound' | 'singbox-endpoint';
+export type SubscriptionSourceType = 'remote' | 'local';
 
 export interface RegexRuleObject {
   pattern: string;
@@ -301,7 +308,14 @@ export interface ResourceItem {
   targetProfileIds?: string[];
   website?: string;
   source?: string;
+  sourceType?: SubscriptionSourceType;
+  content?: string;
   protocol?: string;
+  rawFormat?: RawNodeConfigFormat;
+  rawConfig?: Record<string, unknown>;
+  server?: string;
+  port?: number;
+  dialerProxy?: string;
 
   [key: string]: unknown;
 }
@@ -910,16 +924,29 @@ export interface RemoteBackupFile {
   lastModified?: string;
 }
 
+export interface ParseSubscriptionNodeItem {
+  name: string;
+  url: string;
+  protocol?: string;
+  server?: string;
+  port?: number;
+  region?: string;
+  rawFormat?: RawNodeConfigFormat;
+  rawConfig?: Record<string, unknown>;
+  dialerProxy?: string;
+  [key: string]: unknown;
+}
+
 export interface ParseSubscriptionResponse {
   success: boolean;
   data?: {
-    nodes: Array<{
-      name: string;
-      url: string;
-      protocol?: string;
-      [key: string]: unknown;
-    }>;
+    nodes: ParseSubscriptionNodeItem[];
     totalCount: number;
+    detectedFormat?: string;
+    stats?: {
+      protocols?: Record<string, number>;
+      regions?: Record<string, number>;
+    };
   };
   error?: string;
 

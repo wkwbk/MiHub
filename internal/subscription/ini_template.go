@@ -358,16 +358,10 @@ func ParseIniTemplate(templateText string, opts BuiltinGeneratorOptions, proxies
 	}
 }
 
-// BuildOptimizedIniTemplateModel parses an INI template + nodeList and applies smart optimizations.
+// BuildOptimizedIniTemplateModel parses an INI template + nodeList (or opts.NodeIRs) and applies smart optimizations.
 func BuildOptimizedIniTemplateModel(templateText string, nodeList string, targetFormat string, opts BuiltinGeneratorOptions) *UnifiedTemplateModel {
-	lines := ParseNodeURLLines(nodeList, false)
-	proxies := core.ParseURLsToNodeIRs(lines, core.BatchParseOptions{
-		AddFlagEmoji:   opts.AddFlagEmoji,
-		EnableUDP:      opts.EnableUdp,
-		EnableTFO:      opts.EnableTfo,
-		SkipCertVerify: boolVal(opts.SkipCertVerify),
-	})
-	DeduplicateNamesCollisionFreeIR(proxies)
+	filterClash := strings.EqualFold(strings.TrimSpace(targetFormat), "clash") || strings.EqualFold(strings.TrimSpace(targetFormat), "clash-proxies")
+	proxies := resolveGeneratorNodeIRs(nodeList, opts, filterClash)
 	model := ParseIniTemplate(templateText, opts, proxies, targetFormat)
 	return ApplySmartModelOptimizations(model)
 }

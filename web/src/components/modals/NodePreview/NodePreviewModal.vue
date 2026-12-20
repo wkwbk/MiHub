@@ -39,11 +39,25 @@ interface PreviewNodeItem {
   region?: string;
   server?: string;
   port?: number | string;
+  rawFormat?: string;
+  rawConfig?: Record<string, unknown>;
+  dialerProxy?: string;
   enabled?: boolean;
   ir?: NodeIR;
 
   [key: string]: unknown;
 }
+
+const getPreviewNodeKey = (node: PreviewNodeItem | null | undefined): string => {
+  if (!node) return '';
+  return String(node.url || '').trim() || String(node.name || '').trim();
+};
+
+const isPreviewNodeUdpOnly = (node: PreviewNodeItem): boolean => {
+  if (node.url) return isUdpOnlyProtocol(node.url);
+  const proto = String(node.protocol || '').trim().toLowerCase();
+  return proto === 'wireguard' || proto === 'wg' || proto === 'hysteria' || proto === 'hysteria2' || proto === 'hy2' || proto === 'tuic';
+};
 
 interface NodePreviewRequestPayload {
   userAgent: string;
@@ -120,16 +134,20 @@ const openNodeDetail = (node: PreviewNodeItem) => {
 const pickingMode = ref(false);
 const selectedUrls = ref(new Set<string>());
 
-const toggleNodeSelection = (url: string) => {
-  if (selectedUrls.value.has(url)) {
-    selectedUrls.value.delete(url);
+const toggleNodeSelection = (key: string) => {
+  if (!key) return;
+  if (selectedUrls.value.has(key)) {
+    selectedUrls.value.delete(key);
   } else {
-    selectedUrls.value.add(url);
+    selectedUrls.value.add(key);
   }
 };
 
 const selectAll = () => {
-  filteredNodes.value.forEach((node) => selectedUrls.value.add(node.url));
+  filteredNodes.value.forEach((node) => {
+    const key = getPreviewNodeKey(node);
+    if (key) selectedUrls.value.add(key);
+  });
 };
 
 const clearSelection = () => {
@@ -173,7 +191,11 @@ const currentSubscriptionRecord = computed<SubscriptionItem | null>(() => {
 });
 
 const disabledCount = computed(
-  () => allNodes.value.filter((node) => (nodeEnabledMap.value[node.url] ?? node.enabled !== false) === false).length,
+  () =>
+    allNodes.value.filter((node) => {
+      const key = getPreviewNodeKey(node);
+      return ((key ? nodeEnabledMap.value[key] : undefined) ?? node.enabled !== false) === false;
+    }).length,
 );
 
 const enabledCount = computed(() => Math.max(0, allNodes.value.length - disabledCount.value));
@@ -181,10 +203,12 @@ const enabledCount = computed(() => Math.max(0, allNodes.value.length - disabled
 const failedFilteredUrls = computed(() =>
   filteredNodes.value
     .filter((node) => {
-      const ping = nodePingMap.value[node.url];
+      const key = getPreviewNodeKey(node);
+      const ping = key ? nodePingMap.value[key] : undefined;
       return ping && ping.status !== 'unsupported' && (ping.status === 'timeout' || ping.status === 'error');
     })
-    .map((node) => node.url),
+    .map((node) => getPreviewNodeKey(node))
+    .filter(Boolean),
 );
 
 const flushDisabledNodesSave = async () => {
@@ -204,8 +228,9 @@ const flushDisabledNodesSave = async () => {
     const disabledSet = getDisabledNodeSet(currentSubscriptionRecord.value);
     const restoredEnabledMap: Record<string, boolean> = {};
     allNodes.value.forEach((node) => {
-      if (!node?.url) return;
-      restoredEnabledMap[node.url] = node.enabled !== false && !disabledSet.has(String(node.url).trim());
+      const key = getPreviewNodeKey(node);
+      if (!key) return;
+      restoredEnabledMap[key] = node.enabled !== false && !disabledSet.has(key);
     });
     nodeEnabledMap.value = restoredEnabledMap;
   }
@@ -215,11 +240,14 @@ const syncDisabledNodesToStore = (immediate = false) => {
   const targetSub = currentSubscriptionRecord.value;
   if (!targetSub) return;
 
-  const knownNodeUrls = new Set(allNodes.value.map((n) => String(n?.url || '').trim()).filter(Boolean));
-  const preservedExternal = normalizeDisabledNodes(targetSub.disabledNodes).filter((u) => !knownNodeUrls.has(u));
+  const knownNodeKeys = new Set(allNodes.value.map((n) => getPreviewNodeKey(n)).filter(Boolean));
+  const preservedExternal = normalizeDisabledNodes(targetSub.disabledNodes).filter((u) => !knownNodeKeys.has(u));
   const nextLocalDisabled = allNodes.value
-    .filter((n) => (nodeEnabledMap.value[n.url] ?? n.enabled !== false) === false)
-    .map((n) => String(n.url || '').trim())
+    .filter((n) => {
+      const key = getPreviewNodeKey(n);
+      return ((key ? nodeEnabledMap.value[key] : undefined) ?? n.enabled !== false) === false;
+    })
+    .map((n) => getPreviewNodeKey(n))
     .filter(Boolean);
   const nextDisabledNodes = Array.from(new Set([...preservedExternal, ...nextLocalDisabled]));
 
@@ -241,10 +269,11 @@ const syncDisabledNodesToStore = (immediate = false) => {
 };
 
 const handleToggleNodeEnabled = (node: PreviewNodeItem, enabled: boolean) => {
-  if (!canManageSubscriptionNodes.value || !node?.url) return;
+  const key = getPreviewNodeKey(node);
+  if (!canManageSubscriptionNodes.value || !key) return;
   nodeEnabledMap.value = {
     ...nodeEnabledMap.value,
-    [node.url]: Boolean(enabled),
+    [key]: Boolean(enabled),
   };
   syncDisabledNodesToStore(false);
 };
@@ -273,7 +302,7 @@ const disableFailedNodes = () => {
 };
 
 const enableAllNodes = () => {
-  const targets = allNodes.value.map((n) => n.url).filter(Boolean);
+  const targets = allNodes.value.map((n) => getPreviewNodeKey(n)).filter(Boolean);
   if (targets.length === 0) return;
   setBatchNodesEnabled(targets, true);
   showToast(t('nodePreview.enabledAllNodes'), 'success');
@@ -360,19 +389,21 @@ const handleToggleRegionFilter = (region: string) => {
 };
 
 const testSingleNode = async (node: PreviewNodeItem, presetOverride?: NodeProbePreset) => {
-  if (!node?.url || !allowPing.value) return;
+  const key = getPreviewNodeKey(node);
+  if (!key || !allowPing.value) return;
   const preset = presetOverride ?? probePreset.value;
 
   if (preset === 'inspect') {
+    if (!node.url) return;
     try {
-      const { networks } = await executeInspectBatch([{ id: node.url, url: node.url }], {
+      const { networks } = await executeInspectBatch([{ id: key, url: node.url }], {
         forceRefresh: true,
         persist: false,
       });
-      if (networks[node.url]) {
+      if (networks[key]) {
         nodeInspectMap.value = {
           ...nodeInspectMap.value,
-          [node.url]: networks[node.url] as NodeInspectInfo,
+          [key]: networks[key] as NodeInspectInfo,
         };
       }
     } catch (err: unknown) {
@@ -382,18 +413,25 @@ const testSingleNode = async (node: PreviewNodeItem, presetOverride?: NodeProbeP
   }
 
   if (preset === 'standard' || preset === 'speed') {
+    if (!node.url) {
+      nodePingMap.value = {
+        ...nodePingMap.value,
+        [key]: { status: 'unsupported', latency: -1, mode: 'agent', testedAt: new Date().toISOString() },
+      };
+      return;
+    }
     if (isAgentUnavailable.value) {
       showToast(t('manualNodes.pingAgentCoreMissing'), 'warning');
       return;
     }
     nodePingMap.value = {
       ...nodePingMap.value,
-      [node.url]: { status: 'loading', latency: 0, mode: 'agent' },
+      [key]: { status: 'loading', latency: 0, mode: 'agent' },
     };
     let result: PingResult;
     try {
       const { probes, networks } = await executeAgentProbeChunk(
-        [{ id: node.url, name: String(node.name || ''), url: node.url }],
+        [{ id: key, name: String(node.name || ''), url: node.url }],
         {
           mode: preset === 'speed' ? 'speed' : 'geo',
           settings: agentProbeSettings.value,
@@ -401,11 +439,11 @@ const testSingleNode = async (node: PreviewNodeItem, presetOverride?: NodeProbeP
           persist: false,
         },
       );
-      const net = networks[node.url] as NodeInspectInfo | undefined;
+      const net = networks[key] as NodeInspectInfo | undefined;
       if (net) {
-        nodeInspectMap.value = { ...nodeInspectMap.value, [node.url]: net };
+        nodeInspectMap.value = { ...nodeInspectMap.value, [key]: net };
       }
-      const probe = probes[node.url];
+      const probe = probes[key];
       result = probe
         ? toPingState(probe, net)
         : { status: 'error', latency: -1, mode: 'agent', testedAt: new Date().toISOString() };
@@ -417,7 +455,7 @@ const testSingleNode = async (node: PreviewNodeItem, presetOverride?: NodeProbeP
 
     nodePingMap.value = {
       ...nodePingMap.value,
-      [node.url]: result,
+      [key]: result,
     };
 
     if (
@@ -425,16 +463,16 @@ const testSingleNode = async (node: PreviewNodeItem, presetOverride?: NodeProbeP
       canManageSubscriptionNodes.value &&
       (result.status === 'timeout' || result.status === 'error')
     ) {
-      setBatchNodesEnabled([node.url], false);
+      setBatchNodesEnabled([key], false);
     }
     return;
   }
 
   // L2: TCPing (+ concurrent entry IP backfill)
-  if (isUdpOnlyProtocol(node.url)) {
+  if (isPreviewNodeUdpOnly(node)) {
     nodePingMap.value = {
       ...nodePingMap.value,
-      [node.url]: { status: 'unsupported', latency: -1, mode: 'tcping' },
+      [key]: { status: 'unsupported', latency: -1, mode: 'tcping' },
     };
     return;
   }
@@ -444,31 +482,31 @@ const testSingleNode = async (node: PreviewNodeItem, presetOverride?: NodeProbeP
   if (!host || !port) {
     nodePingMap.value = {
       ...nodePingMap.value,
-      [node.url]: { status: 'error', latency: -1, mode: 'tcping' },
+      [key]: { status: 'error', latency: -1, mode: 'tcping' },
     };
     return;
   }
 
   nodePingMap.value = {
     ...nodePingMap.value,
-    [node.url]: { status: 'loading', latency: 0, mode: 'tcping' },
+    [key]: { status: 'loading', latency: 0, mode: 'tcping' },
   };
 
   let result: PingResult;
   try {
     const { results, networks, testedAt } = await tcpingNodes(
-      [{ id: node.url, host, port, url: node.url }],
+      [{ id: key, host, port, ...(node.url ? { url: node.url } : {}) }],
       3000,
       false,
-      { includeEntry: true },
+      { includeEntry: Boolean(node.url) },
     );
-    if (networks?.[node.url]) {
+    if (networks?.[key]) {
       nodeInspectMap.value = {
         ...nodeInspectMap.value,
-        [node.url]: networks[node.url] as NodeInspectInfo,
+        [key]: networks[key] as NodeInspectInfo,
       };
     }
-    const entry = results[node.url];
+    const entry = results[key];
     result = toTcpingState(entry ? { ...entry, testedAt: entry.testedAt || testedAt } : undefined);
   } catch {
     result = toTcpingState();
@@ -476,16 +514,16 @@ const testSingleNode = async (node: PreviewNodeItem, presetOverride?: NodeProbeP
 
   nodePingMap.value = {
     ...nodePingMap.value,
-    [node.url]: result,
+    [key]: result,
   };
 
   if (
     autoDisableFailed.value &&
     canManageSubscriptionNodes.value &&
-    !isUdpOnlyProtocol(node.url) &&
+    !isPreviewNodeUdpOnly(node) &&
     (result.status === 'timeout' || result.status === 'error')
   ) {
-    setBatchNodesEnabled([node.url], false);
+    setBatchNodesEnabled([key], false);
   }
 };
 
@@ -501,12 +539,20 @@ const testFilteredNodes = async () => {
   probeController?.abort();
   const controller = new AbortController();
   probeController = controller;
-  const candidates = filteredNodes.value.filter((n) => Boolean(n?.url));
+  const candidates =
+    preset === 'tcping'
+      ? filteredNodes.value.filter((n) => Boolean(getPreviewNodeKey(n)))
+      : filteredNodes.value.filter((n) => Boolean(n?.url));
   probeProgress.value = { done: 0, total: candidates.length };
+  if (candidates.length === 0) {
+    isTestingLatency.value = false;
+    probeController = null;
+    return;
+  }
 
   try {
     if (preset === 'inspect') {
-      const targets = candidates.map((n) => ({ id: n.url, url: n.url }));
+      const targets = candidates.map((n) => ({ id: getPreviewNodeKey(n), url: n.url }));
       const { resolvedCount } = await executeInspectBatch(targets, {
         forceRefresh: true,
         persist: false,
@@ -541,7 +587,7 @@ const testFilteredNodes = async () => {
     if (preset === 'standard' || preset === 'speed') {
       const loadingUpdates: Record<string, PingResult> = {};
       candidates.forEach((n) => {
-        loadingUpdates[n.url] = { status: 'loading', latency: 0, mode: 'agent' };
+        loadingUpdates[getPreviewNodeKey(n)] = { status: 'loading', latency: 0, mode: 'agent' };
       });
       nodePingMap.value = { ...nodePingMap.value, ...loadingUpdates };
 
@@ -552,11 +598,11 @@ const testFilteredNodes = async () => {
 
       for (let i = 0; i < candidates.length; i += chunkSize) {
         if (controller.signal.aborted) {
-          clearLoadingPingStates(candidates.slice(i).map((n) => n.url));
+          clearLoadingPingStates(candidates.slice(i).map((n) => getPreviewNodeKey(n)));
           return;
         }
         const chunk = candidates.slice(i, i + chunkSize);
-        const targets = chunk.map((n) => ({ id: n.url, name: String(n.name || ''), url: n.url }));
+        const targets = chunk.map((n) => ({ id: getPreviewNodeKey(n), name: String(n.name || ''), url: n.url }));
         try {
           const { probes, networks } = await executeAgentProbeChunk(targets, {
             mode: agentMode,
@@ -566,7 +612,7 @@ const testFilteredNodes = async () => {
             signal: controller.signal,
           });
           if (controller.signal.aborted) {
-            clearLoadingPingStates(candidates.slice(i).map((n) => n.url));
+            clearLoadingPingStates(candidates.slice(i).map((n) => getPreviewNodeKey(n)));
             return;
           }
           if (Object.keys(networks).length > 0) {
@@ -577,24 +623,25 @@ const testFilteredNodes = async () => {
           }
           const nextPing: Record<string, PingResult> = {};
           for (const item of chunk) {
-            const probe = probes[item.url];
-            const net = networks[item.url] as NodeInspectInfo | undefined;
-            nextPing[item.url] = probe
+            const key = getPreviewNodeKey(item);
+            const probe = probes[key];
+            const net = networks[key] as NodeInspectInfo | undefined;
+            nextPing[key] = probe
               ? toPingState(probe, net)
               : { status: 'error', latency: -1, mode: 'agent', testedAt: new Date().toISOString() };
-            if (nextPing[item.url].status === 'ok') okCount += 1;
+            if (nextPing[key].status === 'ok') okCount += 1;
           }
           nodePingMap.value = { ...nodePingMap.value, ...nextPing };
         } catch (err: unknown) {
           if (controller.signal.aborted || isAbortError(err)) {
-            clearLoadingPingStates(candidates.slice(i).map((n) => n.url));
+            clearLoadingPingStates(candidates.slice(i).map((n) => getPreviewNodeKey(n)));
             return;
           }
           const msg = extractErrorMessage(err, t('manualNodes.pingAgentFailed'));
           const failUpdates: Record<string, PingResult> = {};
           const now = new Date().toISOString();
           for (let j = i; j < candidates.length; j++) {
-            failUpdates[candidates[j].url] = { status: 'error', latency: -1, mode: 'agent', message: msg, testedAt: now };
+            failUpdates[getPreviewNodeKey(candidates[j])] = { status: 'error', latency: -1, mode: 'agent', message: msg, testedAt: now };
           }
           nodePingMap.value = { ...nodePingMap.value, ...failUpdates };
           showToast(msg, 'error');
@@ -610,10 +657,10 @@ const testFilteredNodes = async () => {
         if (autoDisableFailed.value && canManageSubscriptionNodes.value) {
           const toDisable = candidates
             .filter((node) => {
-              const ping = nodePingMap.value[node.url];
+              const ping = nodePingMap.value[getPreviewNodeKey(node)];
               return ping && (ping.status === 'timeout' || ping.status === 'error');
             })
-            .map((node) => node.url);
+            .map((node) => getPreviewNodeKey(node));
           if (toDisable.length > 0) {
             setBatchNodesEnabled(toDisable, false);
             showToast(t('nodePreview.autoDisabledFailedCount', { count: toDisable.length }), 'info');
@@ -626,21 +673,22 @@ const testFilteredNodes = async () => {
 
     // L2: TCPing (+ concurrent entry IP backfill)
     const udpNodes: PreviewNodeItem[] = [];
-    const testable: Array<{ node: PreviewNodeItem; host: string; port: number }> = [];
+    const testable: Array<{ node: PreviewNodeItem; key: string; host: string; port: number }> = [];
 
     for (const node of candidates) {
-      if (isUdpOnlyProtocol(node.url)) {
+      const key = getPreviewNodeKey(node);
+      if (isPreviewNodeUdpOnly(node)) {
         udpNodes.push(node);
       } else {
         const info = parseNodeInfo(node);
         const host = String(info.server || '').trim();
         const port = Number(info.port) || 0;
         if (host && port) {
-          testable.push({ node, host, port });
+          testable.push({ node, key, host, port });
         } else {
           nodePingMap.value = {
             ...nodePingMap.value,
-            [node.url]: toTcpingState(),
+            [key]: toTcpingState(),
           };
         }
       }
@@ -650,7 +698,7 @@ const testFilteredNodes = async () => {
       const udpUpdates: Record<string, PingResult> = {};
       const now = new Date().toISOString();
       udpNodes.forEach((n) => {
-        udpUpdates[n.url] = { status: 'unsupported', latency: -1, mode: 'tcping', testedAt: now };
+        udpUpdates[getPreviewNodeKey(n)] = { status: 'unsupported', latency: -1, mode: 'tcping', testedAt: now };
       });
       nodePingMap.value = { ...nodePingMap.value, ...udpUpdates };
     }
@@ -661,27 +709,32 @@ const testFilteredNodes = async () => {
 
     if (testable.length > 0) {
       const loadingUpdates: Record<string, PingResult> = {};
-      testable.forEach(({ node }) => {
-        loadingUpdates[node.url] = { status: 'loading', latency: 0, mode: 'tcping' };
+      testable.forEach(({ key }) => {
+        loadingUpdates[key] = { status: 'loading', latency: 0, mode: 'tcping' };
       });
       nodePingMap.value = { ...nodePingMap.value, ...loadingUpdates };
 
       const CHUNK_SIZE = 15;
       for (let i = 0; i < testable.length; i += CHUNK_SIZE) {
         if (controller.signal.aborted) {
-          clearLoadingPingStates(testable.slice(i).map((item) => item.node.url));
+          clearLoadingPingStates(testable.slice(i).map((item) => item.key));
           return;
         }
         const chunk = testable.slice(i, i + CHUNK_SIZE);
         try {
           const { results, networks, testedAt } = await tcpingNodes(
-            chunk.map((item) => ({ id: item.node.url, host: item.host, port: item.port, url: item.node.url })),
+            chunk.map((item) => ({
+              id: item.key,
+              host: item.host,
+              port: item.port,
+              ...(item.node.url ? { url: item.node.url } : {}),
+            })),
             3000,
             false,
-            { signal: controller.signal, includeEntry: true },
+            { signal: controller.signal, includeEntry: chunk.some((item) => Boolean(item.node.url)) },
           );
           if (controller.signal.aborted) {
-            clearLoadingPingStates(testable.slice(i).map((item) => item.node.url));
+            clearLoadingPingStates(testable.slice(i).map((item) => item.key));
             return;
           }
           if (networks && Object.keys(networks).length > 0) {
@@ -691,19 +744,19 @@ const testFilteredNodes = async () => {
             };
           }
           const nextResults: Record<string, PingResult> = {};
-          chunk.forEach(({ node }) => {
-            const entry = results[node.url];
-            nextResults[node.url] = toTcpingState(entry ? { ...entry, testedAt: entry.testedAt || testedAt } : undefined);
+          chunk.forEach(({ key }) => {
+            const entry = results[key];
+            nextResults[key] = toTcpingState(entry ? { ...entry, testedAt: entry.testedAt || testedAt } : undefined);
           });
           nodePingMap.value = { ...nodePingMap.value, ...nextResults };
         } catch (err: unknown) {
           if (controller.signal.aborted || isAbortError(err)) {
-            clearLoadingPingStates(testable.slice(i).map((item) => item.node.url));
+            clearLoadingPingStates(testable.slice(i).map((item) => item.key));
             return;
           }
           const nextResults: Record<string, PingResult> = {};
-          chunk.forEach(({ node }) => {
-            nextResults[node.url] = toTcpingState();
+          chunk.forEach(({ key }) => {
+            nextResults[key] = toTcpingState();
           });
           nodePingMap.value = { ...nodePingMap.value, ...nextResults };
         }
@@ -716,11 +769,11 @@ const testFilteredNodes = async () => {
 
     if (!controller.signal.aborted && autoDisableFailed.value && canManageSubscriptionNodes.value) {
       const toDisable = testable
-        .filter(({ node }) => {
-          const ping = nodePingMap.value[node.url];
+        .filter(({ key }) => {
+          const ping = nodePingMap.value[key];
           return ping && (ping.status === 'timeout' || ping.status === 'error');
         })
-        .map(({ node }) => node.url);
+        .map(({ key }) => key);
       if (toDisable.length > 0) {
         setBatchNodesEnabled(toDisable, false);
         showToast(t('nodePreview.autoDisabledFailedCount', { count: toDisable.length }), 'info');
@@ -745,24 +798,38 @@ const handleSaveSelection = async () => {
   }
 
   try {
-    const urls = Array.from(selectedUrls.value);
+    const keys = Array.from(selectedUrls.value);
 
-    const nodeByUrl = new Map(allNodes.value.map((n) => [n.url, n]));
-    const nodesToAdd = urls.map((url) => {
-      const originalNode = nodeByUrl.get(url);
-      return {
-        name: (originalNode?.name || 'Pick').split('#')[0].trim(),
-        url: url,
-        enabled: true,
-      };
-    });
+    const nodeByKey = new Map(allNodes.value.map((n) => [getPreviewNodeKey(n), n]));
+    const nodesToAdd = keys
+      .map((key) => nodeByKey.get(key))
+      .filter((n): n is PreviewNodeItem => Boolean(n))
+      .map((originalNode) => {
+        const isRaw = Boolean(originalNode.rawFormat && originalNode.rawConfig && typeof originalNode.rawConfig === 'object');
+        return {
+          name: (originalNode.name || 'Pick').split('#')[0].trim(),
+          url: originalNode.url || '',
+          enabled: true,
+          ...(originalNode.protocol ? { protocol: originalNode.protocol } : {}),
+          ...(originalNode.server ? { server: originalNode.server } : {}),
+          ...(originalNode.port ? { port: Number(originalNode.port) || undefined } : {}),
+          ...(originalNode.dialerProxy ? { dialerProxy: originalNode.dialerProxy } : {}),
+          ...(isRaw
+            ? {
+                rawFormat: originalNode.rawFormat,
+                rawConfig: originalNode.rawConfig,
+                isManualNode: true,
+              }
+            : {}),
+        };
+      });
 
     const res = await addNodesFromBulk(nodesToAdd);
     if (!res?.ok) {
       return;
     }
 
-    showToast(t('nodePreview.extractedToManual', { count: urls.length }), 'success');
+    showToast(t('nodePreview.extractedToManual', { count: nodesToAdd.length }), 'success');
 
     pickingMode.value = false;
     selectedUrls.value.clear();
@@ -978,8 +1045,9 @@ const loadNodes = async () => {
     const disabledSet = getDisabledNodeSet(currentSubscriptionRecord.value);
     const nextEnabledMap: Record<string, boolean> = {};
     allNodes.value.forEach((node) => {
-      if (!node?.url) return;
-      nextEnabledMap[node.url] = node.enabled !== false && !disabledSet.has(String(node.url).trim());
+      const key = getPreviewNodeKey(node);
+      if (!key) return;
+      nextEnabledMap[key] = node.enabled !== false && !disabledSet.has(key);
     });
     nodeEnabledMap.value = nextEnabledMap;
     nodePingMap.value = {};
@@ -1392,7 +1460,7 @@ const goToPage = (page: number) => {
 
   <NodeDetailModal
     v-model:show="showDetailModal"
-    :inspect-info="detailNode ? nodeInspectMap[detailNode.url] : undefined"
+    :inspect-info="detailNode ? nodeInspectMap[getPreviewNodeKey(detailNode)] : undefined"
     :node="detailNode!"
   />
 </template>

@@ -8,8 +8,10 @@ import (
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/subscription"
 )
 
 type sortInsertMode uint8
@@ -174,7 +176,7 @@ func (rt *Router) listPeersByKind(ctx context.Context, cfg resourceConfig) ([]ma
 	if cfg.kind == kindNode {
 		return rt.data.ListRemoteManualNodes(ctx)
 	}
-	return rt.data.ListRemoteSubscriptions(ctx)
+	return rt.data.ListSubscriptions(ctx)
 }
 
 func resolveBoolField(raw any, defaultVal bool, strict bool) bool {
@@ -213,21 +215,95 @@ func applyResourceSubscriptionProxyAndUA(dst map[string]any, raw map[string]any,
 	}
 }
 
+func normalizeRawConfigManualNodeFields(item map[string]any) *serviceError {
+	rawFmt := strings.ToLower(trimmedStr(item, "rawFormat"))
+	rawCfg, _ := item["rawConfig"].(map[string]any)
+	var ir *core.NodeIR
+	switch rawFmt {
+	case "clash":
+		ir = core.ClashProxyToNodeIR(rawCfg, core.ParseNodeIROptions{ExtractMetadata: true})
+	case "singbox-endpoint":
+		ir = core.SingboxObjectToNodeIR(rawCfg, true)
+	case "singbox-outbound":
+		ir = core.SingboxObjectToNodeIR(rawCfg, false)
+	default:
+		return &serviceError{status: http.StatusBadRequest, message: "不支持的原生节点配置格式"}
+	}
+	if ir == nil {
+		return &serviceError{status: http.StatusBadRequest, message: "原生节点配置无效或缺少必填字段"}
+	}
+	name := trimmedStr(item, "name")
+	if name == "" {
+		name = ir.Name
+	}
+	clonedCfg := core.CloneRawMap(rawCfg)
+	if rawFmt == "clash" {
+		clonedCfg["name"] = name
+	} else {
+		clonedCfg["tag"] = name
+	}
+	item["rawFormat"] = rawFmt
+	item["rawConfig"] = clonedCfg
+	item["name"] = name
+	item["protocol"] = strings.ToLower(strings.TrimSpace(ir.Protocol))
+	item["server"] = ir.Server
+	item["port"] = ir.Port
+	if ir.DialerProxy != "" {
+		item["dialerProxy"] = ir.DialerProxy
+	} else {
+		delete(item, "dialerProxy")
+	}
+	item["isManualNode"] = true
+	return nil
+}
+
+func validateAndPopulateLocalSubscription(item map[string]any, now string) *serviceError {
+	content := strVal(item, "content")
+	if strings.TrimSpace(content) == "" {
+		return &serviceError{status: http.StatusBadRequest, message: "本地订阅内容不能为空"}
+	}
+	irs := core.ExtractNodeIRs(content)
+	if len(irs) == 0 {
+		return &serviceError{status: http.StatusBadRequest, message: "未能从本地配置中识别出有效节点"}
+	}
+	realCount := 0
+	for _, ir := range irs {
+		if subscription.IsRealProxyNodeIR(ir) {
+			realCount++
+		}
+	}
+	item["sourceType"] = "local"
+	item["url"] = ""
+	item["autoUpdate"] = false
+	item["nodeCount"] = realCount
+	item["lastUpdate"] = now
+	item["lastError"] = nil
+	if info := subscription.ExtractUserInfoFromNodeIRs(irs); info != nil {
+		item["userInfo"] = info
+	}
+	return nil
+}
+
 func buildNewResourceItemWithOpts(cfg resourceConfig, raw map[string]any, sortIdx any, now string, opts resourceMutationOpts) (map[string]any, *serviceError) {
 	name := trimmedStr(raw, "name")
 	if opts.requireName && name == "" {
 		return nil, &serviceError{status: http.StatusBadRequest, code: opts.nameRequiredCode, message: opts.nameRequiredMsg}
 	}
 	rawURL := trimmedStr(raw, "url")
-	if rawURL == "" && opts.urlRequiredCode != "" {
-		return nil, &serviceError{status: http.StatusBadRequest, code: opts.urlRequiredCode, message: opts.urlRequiredMsg}
-	}
-	if !validateKindURL(cfg, rawURL) {
-		msg := opts.invalidURLMsg
-		if msg == "" {
-			msg = cfg.invalidURLMsg
+	isLocalSub := cfg.kind == kindSubscription && strings.EqualFold(trimmedStr(raw, "sourceType"), "local")
+	isRawNode := cfg.kind == kindNode && repo.IsRawConfigManualNode(raw)
+
+	if !isLocalSub && !isRawNode {
+		if rawURL == "" && opts.urlRequiredCode != "" {
+			return nil, &serviceError{status: http.StatusBadRequest, code: opts.urlRequiredCode, message: opts.urlRequiredMsg}
 		}
-		return nil, &serviceError{status: http.StatusBadRequest, code: opts.invalidURLCode, message: msg}
+		if !validateKindURL(cfg, rawURL) {
+			msg := opts.invalidURLMsg
+			if msg == "" {
+				msg = cfg.invalidURLMsg
+			}
+			return nil, &serviceError{status: http.StatusBadRequest, code: opts.invalidURLCode, message: msg}
+		}
 	}
 
 	item := make(map[string]any)
@@ -261,21 +337,35 @@ func buildNewResourceItemWithOpts(cfg resourceConfig, raw map[string]any, sortId
 	item["createdAt"] = now
 	item["updatedAt"] = now
 
-	if cfg.kind == kindSubscription {
-		item["autoUpdate"] = resolveBoolField(raw["autoUpdate"], true, opts.strictBools)
-		applyResourceSubscriptionProxyAndUA(item, raw, opts.canonicalProxyUA)
-		if hdrs, has := raw["customHeaders"]; has || !opts.fullEditableFields {
-			item["customHeaders"] = repo.SanitizeCustomHeaders(hdrs)
-		}
-	} else {
-		lower := strings.ToLower(rawURL)
-		if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
-			item["isManualNode"] = true
-		}
-	}
-
 	for _, rf := range cfg.runtimeFields {
 		delete(item, rf)
+	}
+
+	if cfg.kind == kindSubscription {
+		if isLocalSub {
+			if svcErr := validateAndPopulateLocalSubscription(item, now); svcErr != nil {
+				return nil, svcErr
+			}
+		} else {
+			item["sourceType"] = "remote"
+			delete(item, "content")
+			item["autoUpdate"] = resolveBoolField(raw["autoUpdate"], true, opts.strictBools)
+			applyResourceSubscriptionProxyAndUA(item, raw, opts.canonicalProxyUA)
+			if hdrs, has := raw["customHeaders"]; has || !opts.fullEditableFields {
+				item["customHeaders"] = repo.SanitizeCustomHeaders(hdrs)
+			}
+		}
+	} else {
+		if isRawNode {
+			if svcErr := normalizeRawConfigManualNodeFields(item); svcErr != nil {
+				return nil, svcErr
+			}
+		} else {
+			lower := strings.ToLower(rawURL)
+			if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+				item["isManualNode"] = true
+			}
+		}
 	}
 	return item, nil
 }
@@ -284,16 +374,20 @@ func (rt *Router) createResource(ctx context.Context, cfg resourceConfig, body m
 	if opts.requireName && trimmedStr(body, "name") == "" {
 		return nil, &serviceError{status: http.StatusBadRequest, code: opts.nameRequiredCode, message: opts.nameRequiredMsg}
 	}
+	isLocalSub := cfg.kind == kindSubscription && strings.EqualFold(trimmedStr(body, "sourceType"), "local")
+	isRawNode := cfg.kind == kindNode && repo.IsRawConfigManualNode(body)
 	rawURL := trimmedStr(body, "url")
-	if rawURL == "" && opts.urlRequiredCode != "" {
-		return nil, &serviceError{status: http.StatusBadRequest, code: opts.urlRequiredCode, message: opts.urlRequiredMsg}
-	}
-	if !validateKindURL(cfg, rawURL) {
-		msg := opts.invalidURLMsg
-		if msg == "" {
-			msg = cfg.invalidURLMsg
+	if !isLocalSub && !isRawNode {
+		if rawURL == "" && opts.urlRequiredCode != "" {
+			return nil, &serviceError{status: http.StatusBadRequest, code: opts.urlRequiredCode, message: opts.urlRequiredMsg}
 		}
-		return nil, &serviceError{status: http.StatusBadRequest, code: opts.invalidURLCode, message: msg}
+		if !validateKindURL(cfg, rawURL) {
+			msg := opts.invalidURLMsg
+			if msg == "" {
+				msg = cfg.invalidURLMsg
+			}
+			return nil, &serviceError{status: http.StatusBadRequest, code: opts.invalidURLCode, message: msg}
+		}
 	}
 
 	peers, err := rt.listPeersByKind(ctx, cfg)
@@ -375,51 +469,72 @@ func (rt *Router) patchResource(ctx context.Context, cfg resourceConfig, id stri
 		return nil, &serviceError{status: http.StatusBadRequest, code: opts.nameRequiredCode, message: opts.nameRequiredMsg}
 	}
 
+	isLocalSub := cfg.kind == kindSubscription && repo.IsLocalSubscriptionRecord(next)
+	isRawNode := cfg.kind == kindNode && repo.IsRawConfigManualNode(next)
 	rawURL := trimmedStr(next, "url")
-	if rawURL == "" && opts.urlRequiredCode != "" {
-		return nil, &serviceError{status: http.StatusBadRequest, code: opts.urlRequiredCode, message: opts.urlRequiredMsg}
-	}
-	if !validateKindURL(cfg, rawURL) {
-		msg := opts.invalidURLMsg
-		if msg == "" {
-			msg = cfg.invalidURLMsg
+	now := nowISO()
+	contentChanged := cfg.kind == kindSubscription && strVal(current, "content") != strVal(next, "content")
+
+	if !isLocalSub && !isRawNode {
+		if rawURL == "" && opts.urlRequiredCode != "" {
+			return nil, &serviceError{status: http.StatusBadRequest, code: opts.urlRequiredCode, message: opts.urlRequiredMsg}
 		}
-		return nil, &serviceError{status: http.StatusBadRequest, code: opts.invalidURLCode, message: msg}
+		if !validateKindURL(cfg, rawURL) {
+			msg := opts.invalidURLMsg
+			if msg == "" {
+				msg = cfg.invalidURLMsg
+			}
+			return nil, &serviceError{status: http.StatusBadRequest, code: opts.invalidURLCode, message: msg}
+		}
+		next["url"] = rawURL
+	} else {
+		next["url"] = rawURL
 	}
-	next["url"] = rawURL
 
 	if _, hasTags := body["tags"]; hasTags {
 		next["tags"] = repo.NormalizeTagArray(body["tags"])
 	}
+	urlChanged := trimmedStr(current, "url") != rawURL
 	if cfg.kind == kindSubscription {
-		applyResourceSubscriptionProxyAndUA(next, body, opts.canonicalProxyUA)
-		if hdrs, has := body["customHeaders"]; has {
-			next["customHeaders"] = repo.SanitizeCustomHeaders(hdrs)
+		if isLocalSub {
+			if svcErr := validateAndPopulateLocalSubscription(next, now); svcErr != nil {
+				return nil, svcErr
+			}
+		} else {
+			next["sourceType"] = "remote"
+			delete(next, "content")
+			applyResourceSubscriptionProxyAndUA(next, body, opts.canonicalProxyUA)
+			if hdrs, has := body["customHeaders"]; has {
+				next["customHeaders"] = repo.SanitizeCustomHeaders(hdrs)
+			}
+			if urlChanged {
+				next["nodeCount"] = 0
+				next["userInfo"] = nil
+				next["lastError"] = nil
+				next["lastUpdate"] = nil
+				delete(next, "lastGoodNodeCount")
+				delete(next, "detectedName")
+			}
 		}
 	} else {
-		lower := strings.ToLower(rawURL)
-		if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
-			next["isManualNode"] = true
-		}
-	}
-
-	urlChanged := trimmedStr(current, "url") != rawURL
-	if urlChanged {
-		if cfg.kind == kindSubscription {
-			next["nodeCount"] = 0
-			next["userInfo"] = nil
-			next["lastError"] = nil
-			next["lastUpdate"] = nil
-			delete(next, "lastGoodNodeCount")
-			delete(next, "detectedName")
+		if isRawNode {
+			if svcErr := normalizeRawConfigManualNodeFields(next); svcErr != nil {
+				return nil, svcErr
+			}
 		} else {
+			lower := strings.ToLower(rawURL)
+			if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+				next["isManualNode"] = true
+			}
+		}
+		if urlChanged {
 			for _, rf := range cfg.runtimeFields {
 				delete(next, rf)
 			}
 		}
 	}
 	next["id"] = trimmedStr(current, "id")
-	next["updatedAt"] = nowISO()
+	next["updatedAt"] = now
 
 	var saved map[string]any
 	if opts.enableOCC && hasExpected && !force {
@@ -447,7 +562,7 @@ func (rt *Router) patchResource(ctx context.Context, cfg resourceConfig, id stri
 		saved = next
 	}
 
-	if cfg.kind == kindSubscription && (urlChanged || opts.invalidateIDOnAnySubPatch) {
+	if cfg.kind == kindSubscription && (urlChanged || contentChanged || opts.invalidateIDOnAnySubPatch) {
 		invalidateNodeCaches(ctx, rt.cache, rt.data, id)
 	} else {
 		invalidateNodeCaches(ctx, rt.cache, rt.data)
@@ -545,8 +660,8 @@ func (rt *Router) validateExtProfileRefs(ctx context.Context, subIDs, nodeIDs []
 		if item == nil {
 			return &serviceError{status: http.StatusBadRequest, code: "subscription_id_not_found", message: fmt.Sprintf("Subscription %s not found", sid)}
 		}
-		if !repo.IsRemoteSubscriptionRecord(item) {
-			return &serviceError{status: http.StatusBadRequest, code: "invalid_profile_reference", message: fmt.Sprintf("ID %s is not a remote subscription", sid)}
+		if !repo.IsSubscriptionRecord(item) {
+			return &serviceError{status: http.StatusBadRequest, code: "invalid_profile_reference", message: fmt.Sprintf("ID %s is not a subscription", sid)}
 		}
 	}
 	for _, nid := range nodeIDs {

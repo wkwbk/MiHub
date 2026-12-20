@@ -44,13 +44,75 @@ func IsClashUnsupportedURL(rawURL string) bool {
 	return false
 }
 
-func parseClashNodeIRs(nodeList string, opts BuiltinGeneratorOptions) []*core.NodeIR {
+func isNativeUDPProtocol(protocol string) bool {
+	switch strings.ToLower(strings.TrimSpace(protocol)) {
+	case "hysteria2", "tuic", "hysteria", "wireguard", "masque", "openvpn":
+		return true
+	}
+	return false
+}
+
+func isTLSCapableForSkipCert(protocol string) bool {
+	switch strings.ToLower(strings.TrimSpace(protocol)) {
+	case "wireguard", "openvpn":
+		return false
+	}
+	return true
+}
+
+func resolveGeneratorNodeIRs(nodeList string, opts BuiltinGeneratorOptions, filterClashUnsupported bool) []*core.NodeIR {
+	if len(opts.NodeIRs) > 0 {
+		addEmoji := opts.AddFlagEmoji == nil || *opts.AddFlagEmoji
+		res := make([]*core.NodeIR, 0, len(opts.NodeIRs))
+		for _, rawIR := range opts.NodeIRs {
+			if rawIR == nil {
+				continue
+			}
+			if filterClashUnsupported && rawIR.SourceURL != "" && IsClashUnsupportedURL(rawIR.SourceURL) {
+				continue
+			}
+			if filterClashUnsupported && rawIR.RawFormat == "" {
+				lp := strings.ToLower(strings.TrimSpace(rawIR.Protocol))
+				if lp == "hysteria" || strings.HasPrefix(lp, "naive+") {
+					continue
+				}
+			}
+			ir := core.CloneNodeIR(rawIR)
+			if !core.IsVirtualInfoNode(ir) && ir.Server != "" && core.IsLocalProxyEndpoint(ir) {
+				continue
+			}
+			if opts.EnableTfo != nil && ir.RawFormat == "" {
+				ir.TFO = core.BoolPtr(*opts.EnableTfo)
+			}
+			if opts.EnableUdp != nil && ir.RawFormat == "" {
+				if isNativeUDPProtocol(ir.Protocol) {
+					ir.UDP = core.BoolPtr(true)
+				} else {
+					ir.UDP = core.BoolPtr(*opts.EnableUdp)
+				}
+			}
+			if boolVal(opts.SkipCertVerify) && isTLSCapableForSkipCert(ir.Protocol) {
+				if ir.TLS == nil {
+					ir.TLS = &core.NodeIRTls{Enabled: false, Security: "none"}
+				}
+				ir.TLS.SkipCertVerify = core.BoolPtr(true)
+			}
+			if addEmoji && ir.Metadata != nil && ir.Metadata.Flag != "" && !strings.Contains(ir.Name, ir.Metadata.Flag) {
+				ir = core.SetNodeIRName(ir, ir.Metadata.Flag+" "+ir.Name)
+			}
+			cleanNodeIRControlChars(ir)
+			res = append(res, ir)
+		}
+		DeduplicateNamesCollisionFreeIR(res)
+		return res
+	}
 	rawLines := ParseNodeURLLines(nodeList, true)
 	urls := make([]string, 0, len(rawLines))
 	for _, u := range rawLines {
-		if !IsClashUnsupportedURL(u) {
-			urls = append(urls, u)
+		if filterClashUnsupported && IsClashUnsupportedURL(u) {
+			continue
 		}
+		urls = append(urls, u)
 	}
 	irs := core.ParseURLsToNodeIRs(urls, core.BatchParseOptions{
 		AddFlagEmoji:   opts.AddFlagEmoji,
@@ -65,14 +127,107 @@ func parseClashNodeIRs(nodeList string, opts BuiltinGeneratorOptions) []*core.No
 	return irs
 }
 
+func sanitizeClashDialerProxyRefs(proxies []*OrderedMap, proxyGroups []*OrderedMap) {
+	validNames := map[string]bool{
+		"DIRECT":      true,
+		"REJECT":      true,
+		"REJECT-DROP": true,
+		"PASS":        true,
+		"COMPATIBLE":  true,
+	}
+	for _, p := range proxies {
+		if p == nil {
+			continue
+		}
+		if nm, ok := p.Get("name"); ok {
+			if s := strings.TrimSpace(fmt.Sprintf("%v", nm)); s != "" {
+				validNames[s] = true
+			}
+		}
+	}
+	for _, g := range proxyGroups {
+		if g == nil {
+			continue
+		}
+		if nm, ok := g.Get("name"); ok {
+			if s := strings.TrimSpace(fmt.Sprintf("%v", nm)); s != "" {
+				validNames[s] = true
+			}
+		}
+	}
+	for _, p := range proxies {
+		if p == nil {
+			continue
+		}
+		dpAny, has := p.Get("dialer-proxy")
+		if !has || dpAny == nil {
+			continue
+		}
+		dp := strings.TrimSpace(fmt.Sprintf("%v", dpAny))
+		selfName := ""
+		if nm, ok := p.Get("name"); ok {
+			selfName = strings.TrimSpace(fmt.Sprintf("%v", nm))
+		}
+		if dp == "" || dp == selfName || !validNames[dp] {
+			p.Delete("dialer-proxy")
+		}
+	}
+}
+
+func sanitizeSingboxDetourRefs(outbounds, endpoints, groupOutbounds []*OrderedMap) {
+	validTags := map[string]bool{
+		"direct": true,
+		"block":  true,
+		"DIRECT": true,
+		"REJECT": true,
+	}
+	for _, list := range [][]*OrderedMap{outbounds, endpoints, groupOutbounds} {
+		for _, item := range list {
+			if item == nil {
+				continue
+			}
+			if tv, ok := item.Get("tag"); ok {
+				if s := strings.TrimSpace(fmt.Sprintf("%v", tv)); s != "" {
+					validTags[s] = true
+				}
+			}
+		}
+	}
+	for _, list := range [][]*OrderedMap{outbounds, endpoints} {
+		for _, item := range list {
+			if item == nil {
+				continue
+			}
+			dAny, has := item.Get("detour")
+			if !has || dAny == nil {
+				continue
+			}
+			d := strings.TrimSpace(fmt.Sprintf("%v", dAny))
+			selfTag := ""
+			if tv, ok := item.Get("tag"); ok {
+				selfTag = strings.TrimSpace(fmt.Sprintf("%v", tv))
+			}
+			if d == "" || d == selfTag || !validTags[d] {
+				item.Delete("detour")
+			}
+		}
+	}
+}
+
+func isSingboxEndpointType(t string) bool {
+	switch strings.ToLower(strings.TrimSpace(t)) {
+	case "wireguard", "masque", "tailscale":
+		return true
+	}
+	return false
+}
+
+func parseClashNodeIRs(nodeList string, opts BuiltinGeneratorOptions) []*core.NodeIR {
+	return resolveGeneratorNodeIRs(nodeList, opts, true)
+}
+
 func parseBuiltinNodeIRs(nodeList string, opts BuiltinGeneratorOptions) []*core.NodeIR {
-	nodeUrls := ParseNodeURLLines(nodeList, true)
-	return core.ParseURLsToNodeIRs(nodeUrls, core.BatchParseOptions{
-		AddFlagEmoji:   opts.AddFlagEmoji,
-		EnableUDP:      opts.EnableUdp,
-		EnableTFO:      opts.EnableTfo,
-		SkipCertVerify: boolVal(opts.SkipCertVerify),
-	})
+	return resolveGeneratorNodeIRs(nodeList, opts, false)
 }
 
 func filterUnusedDNSProxyGroup(groups []RegionPolicyGroup, opts BuiltinGeneratorOptions) []RegionPolicyGroup {
@@ -252,6 +407,8 @@ func GenerateBuiltinClashConfig(nodeList string, opts BuiltinGeneratorOptions) s
 	}
 
 	proxyGroups = filterUnusedDNSProxyGroup(proxyGroups, opts)
+	orderedGroups := normalizeClashProxyGroupsToOrdered(proxyGroups)
+	sanitizeClashDialerProxyRefs(publicProxies, orderedGroups)
 
 	dnsConfig := ResolveSafeDnsConfig(opts.CustomDnsOverride, opts.DnsMode, DNSProxyGroup)
 	geoxOM := NewOrderedMap()
@@ -260,7 +417,7 @@ func GenerateBuiltinClashConfig(nodeList string, opts BuiltinGeneratorOptions) s
 	}
 	extraTop := append(append([]OrderedKV(nil), clashApiFields...), OrderedKV{"geox-url", geoxOM})
 
-	cfg := CreateBaseClashConfig(dnsConfig, publicProxies, normalizeClashProxyGroupsToOrdered(proxyGroups), ruleProviders, clashRules, opts.ManagedConfigUrl, extraTop...)
+	cfg := CreateBaseClashConfig(dnsConfig, publicProxies, orderedGroups, ruleProviders, clashRules, opts.ManagedConfigUrl, extraTop...)
 	if adv.BaseConfig != nil {
 		if rawClashYaml, ok := adv.BaseConfig.Clash.(string); ok && rawClashYaml != "" {
 			cfg = ApplyClashBaseConfigOverride(cfg, rawClashYaml)
@@ -344,7 +501,7 @@ func GenerateBuiltinSingboxConfig(nodeList string, opts BuiltinGeneratorOptions)
 			endpoints = nil
 			for _, it := range items {
 				ty, _ := it.Get("type")
-				if fmt.Sprintf("%v", ty) == "wireguard" {
+				if isSingboxEndpointType(fmt.Sprintf("%v", ty)) {
 					endpoints = append(endpoints, it)
 				} else {
 					outbounds = append(outbounds, it)
@@ -398,6 +555,7 @@ func GenerateBuiltinSingboxConfig(nodeList string, opts BuiltinGeneratorOptions)
 	routeRules = append(routeRules, visOut.SingboxRules...)
 
 	dnsConfig := BuildSingboxDnsConfig(opts.CustomDnsOverride, opts.DnsMode, DNSProxyGroup)
+	sanitizeSingboxDetourRefs(outbounds, endpoints, groupOutbounds)
 	var clashApi *OrderedMap
 	if adv.EnableClashApi {
 		ec := adv.ExternalController

@@ -215,9 +215,47 @@ func IsValidManualNodeURL(rawURL string) bool {
 	return core.NodeProtocolRegex.MatchString(trimmed)
 }
 
+// IsRawConfigManualNode reports whether item stores a lossless raw Clash/Sing-Box proxy config.
+func IsRawConfigManualNode(item map[string]any) bool {
+	if item == nil {
+		return false
+	}
+	rawFmt, _ := item["rawFormat"].(string)
+	switch strings.ToLower(strings.TrimSpace(rawFmt)) {
+	case "clash", "singbox-outbound", "singbox-endpoint":
+	default:
+		return false
+	}
+	cfg, ok := item["rawConfig"].(map[string]any)
+	return ok && len(cfg) > 0
+}
+
+// IsLocalSubscriptionRecord reports whether item represents a local inline/file subscription (Sub-Store source: local).
+func IsLocalSubscriptionRecord(item map[string]any) bool {
+	if item == nil {
+		return false
+	}
+	if b, ok := item["isManualNode"].(bool); ok && b {
+		return false
+	}
+	st, _ := item["sourceType"].(string)
+	return strings.EqualFold(strings.TrimSpace(st), "local")
+}
+
+// IsSubscriptionRecord reports whether item is a remote or local subscription.
+func IsSubscriptionRecord(item map[string]any) bool {
+	return IsRemoteSubscriptionRecord(item) || IsLocalSubscriptionRecord(item)
+}
+
 // IsManualNodeRecord determines whether an entity belongs in the `nodes` table instead of `subscriptions`.
 func IsManualNodeRecord(item map[string]any) bool {
 	if item == nil {
+		return false
+	}
+	if IsRawConfigManualNode(item) {
+		return true
+	}
+	if IsLocalSubscriptionRecord(item) {
 		return false
 	}
 	rawURL, _ := item["url"].(string)
@@ -238,6 +276,9 @@ func IsManualNodeRecord(item map[string]any) bool {
 // IsRemoteSubscriptionRecord reports whether item represents a remote HTTP/HTTPS subscription.
 func IsRemoteSubscriptionRecord(item map[string]any) bool {
 	if item == nil {
+		return false
+	}
+	if IsLocalSubscriptionRecord(item) || IsRawConfigManualNode(item) {
 		return false
 	}
 	rawURL, _ := item["url"].(string)

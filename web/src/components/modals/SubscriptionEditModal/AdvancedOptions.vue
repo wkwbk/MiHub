@@ -45,6 +45,7 @@ const updateField = (patch: Partial<EditableSub>) => {
 
 const uaInputRef = ref<HTMLInputElement | null>(null);
 const isCustomUaSelected = ref(false);
+const isLocalSource = computed(() => props.editingSubscription?.sourceType === 'local');
 
 const DEFAULT_UA_SENTINEL = '__default__';
 
@@ -172,8 +173,9 @@ const getRowError = (row: CustomHeaderRow): string => {
 </script>
 
 <template>
-  <div>
-    <label class="block text-xs font-medium text-fg-muted" for="sub-edit-ua">
+  <template v-if="!isLocalSource">
+    <div>
+      <label class="block text-xs font-medium text-fg-muted" for="sub-edit-ua">
       {{ t('subscriptions.uaLabel') }}
       <span class="text-xs text-fg-subtle ml-2">{{ t('subscriptions.optionalDefault') }}</span>
     </label>
@@ -288,6 +290,7 @@ const getRowError = (row: CustomHeaderRow): string => {
       {{ t('subscriptions.customHeadersHint') }}
     </p>
   </div>
+  </template>
 
   <!-- 官网 -->
   <div>
@@ -323,7 +326,7 @@ const getRowError = (row: CustomHeaderRow): string => {
 
   <!-- 开关选项 -->
   <div class="space-y-3 pt-3 border-t border-line">
-    <div class="flex items-center justify-between gap-4">
+    <div v-if="!isLocalSource" class="flex items-center justify-between gap-4">
       <div>
         <span class="text-sm font-medium text-fg">{{ t('subscriptions.autoUpdateTitle') }}</span>
         <p class="text-xs text-fg-subtle mt-0.5">
@@ -337,7 +340,7 @@ const getRowError = (row: CustomHeaderRow): string => {
       />
     </div>
 
-    <div class="flex items-center justify-between gap-4">
+    <div v-if="!isLocalSource" class="flex items-center justify-between gap-4">
       <div>
         <span class="text-sm font-medium text-fg">{{ t('subscriptions.nodeCacheTitle') }}</span>
         <p class="text-xs text-fg-subtle mt-0.5">
@@ -350,7 +353,7 @@ const getRowError = (row: CustomHeaderRow): string => {
       />
     </div>
 
-    <div class="flex items-center justify-between gap-4">
+    <div v-if="!isLocalSource" class="flex items-center justify-between gap-4">
       <div>
         <span class="text-sm font-medium text-fg">{{ t('subscriptions.skipInitialFetchTitle') }}</span>
         <p class="text-xs text-fg-subtle mt-0.5">

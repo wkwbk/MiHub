@@ -403,6 +403,7 @@ func (rt *Router) recordPortalAccessAsync(
 type builtSubscriptionPipeline struct {
 	IsExpired             bool
 	Nodes                 []string
+	NodeIRs               []*core.NodeIR
 	RealNodeCount         int
 	SkippedAuthSelfHosted int
 	ManualSources         []subscription.ManualProxySourceItem
@@ -584,6 +585,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			return builtSubscriptionPipeline{
 				IsExpired:          true,
 				Nodes:              []string{expiredProfileNodeURL},
+				NodeIRs:            core.ExtractNodeIRs(expiredProfileNodeURL),
 				RealNodeCount:      0,
 				AggregatedUserInfo: inactiveInfo,
 			}
@@ -598,6 +600,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 		return builtSubscriptionPipeline{
 			IsExpired:          true,
 			Nodes:              []string{expiredProfileNodeURL},
+			NodeIRs:            core.ExtractNodeIRs(expiredProfileNodeURL),
 			RealNodeCount:      0,
 			AggregatedUserInfo: expiredInfo,
 		}
@@ -626,7 +629,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			if !enabled {
 				continue
 			}
-			if repo.IsRemoteSubscriptionRecord(item) {
+			if repo.IsSubscriptionRecord(item) {
 				remoteSubs = append(remoteSubs, item)
 			}
 		}
@@ -743,42 +746,74 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 	servedCache := false
 	var allManualSources []subscription.ManualProxySourceItem
 
-	buildManualNodeURL := func(mn map[string]any, isFromChild bool) (string, bool) {
-		rawURL := trimmedStr(mn, "url")
-		if rawURL == "" {
-			return "", false
-		}
-		if plusAsSpace {
-			rawURL = applyPlusAsSpaceToManualURL(rawURL)
-		}
+	buildManualNodeIR := func(mn map[string]any, isFromChild bool) (*core.NodeIR, bool) {
+		var ir *core.NodeIR
 		nodeName := trimmedStr(mn, "name")
-		if nodeName != "" {
-			rawURL = core.SetNodeName(rawURL, nodeName)
-		}
 		isManual := true
 		enabled := true
 		if b, ok := mn["enabled"].(bool); ok {
 			enabled = b
 		}
-		allManualSources = append(allManualSources, subscription.ManualProxySourceItem{
-			URL:              rawURL,
-			Name:             nodeName,
-			Enabled:          &enabled,
-			IsFromSubProfile: isFromChild,
-			IsManualNode:     &isManual,
-		})
+
+		if repo.IsRawConfigManualNode(mn) {
+			rawFmt := strings.ToLower(trimmedStr(mn, "rawFormat"))
+			rawCfg, _ := mn["rawConfig"].(map[string]any)
+			switch rawFmt {
+			case "clash":
+				ir = core.ClashProxyToNodeIR(rawCfg, core.ParseNodeIROptions{ExtractMetadata: true})
+			case "singbox-endpoint":
+				ir = core.SingboxObjectToNodeIR(rawCfg, true)
+			case "singbox-outbound":
+				ir = core.SingboxObjectToNodeIR(rawCfg, false)
+			}
+			if ir == nil {
+				return nil, false
+			}
+			if nodeName != "" {
+				ir = core.SetNodeIRName(ir, nodeName)
+			}
+			if ir.SourceURL != "" && plusAsSpace {
+				ir.SourceURL = applyPlusAsSpaceToManualURL(ir.SourceURL)
+			}
+		} else {
+			rawURL := trimmedStr(mn, "url")
+			if rawURL == "" {
+				return nil, false
+			}
+			if plusAsSpace {
+				rawURL = applyPlusAsSpaceToManualURL(rawURL)
+			}
+			if nodeName != "" {
+				rawURL = core.SetNodeName(rawURL, nodeName)
+			}
+			ir = core.ParseURLToNodeIR(rawURL, core.ParseNodeIROptions{ExtractMetadata: true, Validate: core.BoolPtr(false)})
+			if ir == nil {
+				return nil, false
+			}
+			ir.SourceURL = rawURL
+		}
+
+		if ir.SourceURL != "" {
+			allManualSources = append(allManualSources, subscription.ManualProxySourceItem{
+				URL:              ir.SourceURL,
+				Name:             ir.Name,
+				Enabled:          &enabled,
+				IsFromSubProfile: isFromChild,
+				IsManualNode:     &isManual,
+			})
+		}
 		if enableManualPrefix && manualPrefix != "" {
-			rawURL = core.PrependNodeName(rawURL, manualPrefix)
+			ir = core.PrependNodeIRName(ir, manualPrefix)
 		}
 		if prependTagName {
 			if tag := firstTag(mn); tag != "" {
-				rawURL = core.PrependNodeName(rawURL, tag)
+				ir = core.PrependNodeIRName(ir, tag)
 			}
 		}
-		return rawURL, true
+		return ir, true
 	}
 
-	processRemoteSub := func(sub map[string]any, ownerPID string) []string {
+	processSubNodes := func(sub map[string]any, ownerPID string) []*core.NodeIR {
 		subID := trimmedStr(sub, "id")
 		res, ok := fetchBySubID[subID]
 		if !ok || !res.Success {
@@ -787,24 +822,36 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 		if res.FromCache {
 			servedCache = true
 		}
-		subNodes := append([]string(nil), res.Nodes...)
+		subNodes := make([]*core.NodeIR, 0, len(res.NodeIRs))
+		for _, ir := range res.NodeIRs {
+			if ir != nil {
+				subNodes = append(subNodes, core.CloneNodeIR(ir))
+			}
+		}
 
-		// 1. Disabled nodes filter (URL or extracted / parsed name)
+		// 1. Disabled nodes filter (SourceURL, Name, or extracted match names)
 		if disabledSet := toStringSet(sub["disabledNodes"]); len(disabledSet) > 0 {
-			kept := make([]string, 0, len(subNodes))
-			for _, u := range subNodes {
-				if _, disabled := disabledSet[u]; disabled {
+			kept := make([]*core.NodeIR, 0, len(subNodes))
+			for _, ir := range subNodes {
+				if ir.SourceURL != "" {
+					if _, disabled := disabledSet[ir.SourceURL]; disabled {
+						continue
+					}
+				}
+				if _, disabled := disabledSet[ir.Name]; disabled {
 					continue
 				}
 				nameDisabled := false
-				for _, nm := range extractNodeMatchNames(u) {
-					if _, d := disabledSet[nm]; d {
-						nameDisabled = true
-						break
+				if ir.SourceURL != "" {
+					for _, nm := range extractNodeMatchNames(ir.SourceURL) {
+						if _, d := disabledSet[nm]; d {
+							nameDisabled = true
+							break
+						}
 					}
 				}
 				if !nameDisabled {
-					kept = append(kept, u)
+					kept = append(kept, ir)
 				}
 			}
 			subNodes = kept
@@ -822,7 +869,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			opsRaw = ov.Operators
 		}
 		if !skipTransform {
-			subNodes = applyOperators(subNodes, opsRaw, &core.OperatorContext{
+			subNodes = applyOperatorsIR(subNodes, opsRaw, &core.OperatorContext{
 				SubName: subName,
 			})
 		}
@@ -833,7 +880,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			excl = ov.Exclude
 		}
 		if excl != "" {
-			subNodes = core.ApplyFilterRules(subNodes, excl)
+			subNodes = core.ApplyFilterRulesIR(subNodes, excl)
 		}
 		incl := trimmedStr(sub, "include")
 		if ov.Include != "" {
@@ -841,18 +888,18 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 		}
 		if incl != "" {
 			rs := core.BuildRuleSet(strings.Split(incl, "\n"), false)
-			subNodes = core.FilterNodes(subNodes, rs, true)
+			subNodes = core.FilterNodesIR(subNodes, rs, true)
 		}
 
 		if enableSubPrefix && subName != "" {
-			for i, u := range subNodes {
-				subNodes[i] = core.PrependNodeName(u, subName)
+			for i, ir := range subNodes {
+				subNodes[i] = core.PrependNodeIRName(ir, subName)
 			}
 		}
 		if prependTagName {
 			if tag := firstTag(sub); tag != "" {
-				for i, u := range subNodes {
-					subNodes[i] = core.PrependNodeName(u, tag)
+				for i, ir := range subNodes {
+					subNodes[i] = core.PrependNodeIRName(ir, tag)
 				}
 			}
 		}
@@ -880,7 +927,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 		return subNodes
 	}
 
-	var combinedNodes []string
+	var combinedIRs []*core.NodeIR
 	if profile == nil {
 		for _, item := range allResources {
 			enabled := true
@@ -891,21 +938,21 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 				continue
 			}
 			if repo.IsManualNodeRecord(item) {
-				if u, ok := buildManualNodeURL(item, false); ok {
-					combinedNodes = append(combinedNodes, u)
+				if ir, ok := buildManualNodeIR(item, false); ok {
+					combinedIRs = append(combinedIRs, ir)
 				}
 			}
 		}
 		for _, sub := range remoteSubs {
-			combinedNodes = append(combinedNodes, processRemoteSub(sub, "")...)
+			combinedIRs = append(combinedIRs, processSubNodes(sub, "")...)
 		}
 	} else {
 		visitedWalk := make(map[string]struct{})
 		emittedSub := make(map[string]struct{})
 		emittedNode := make(map[string]struct{})
 
-		var assembleProfile func(p map[string]any, depth int, isChild bool) []string
-		assembleProfile = func(p map[string]any, depth int, isChild bool) []string {
+		var assembleProfile func(p map[string]any, depth int, isChild bool) []*core.NodeIR
+		assembleProfile = func(p map[string]any, depth int, isChild bool) []*core.NodeIR {
 			if p == nil || depth > 3 {
 				return nil
 			}
@@ -916,7 +963,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 				}
 				visitedWalk[pid] = struct{}{}
 			}
-			var scopeNodes []string
+			var scopeNodes []*core.NodeIR
 
 			// Source 1: dynamic self-hosted source evaluated with request identity (anonymous emits clientless only).
 			shSrc, hasSelfHosted := profileUsesSelfHostedSource(p)
@@ -936,8 +983,8 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 								"url":     shNode.URL,
 								"enabled": true,
 							}
-							if uStr, ok := buildManualNodeURL(synthNode, isChild); ok {
-								scopeNodes = append(scopeNodes, uStr)
+							if ir, ok := buildManualNodeIR(synthNode, isChild); ok {
+								scopeNodes = append(scopeNodes, ir)
 							}
 						}
 					}
@@ -965,8 +1012,8 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 						continue
 					}
 					emittedNode[nid] = struct{}{}
-					if u, ok := buildManualNodeURL(node, isChild); ok {
-						scopeNodes = append(scopeNodes, u)
+					if ir, ok := buildManualNodeIR(node, isChild); ok {
+						scopeNodes = append(scopeNodes, ir)
 					}
 				}
 			}
@@ -998,7 +1045,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 						continue
 					}
 					emittedSub[subID] = struct{}{}
-					scopeNodes = append(scopeNodes, processRemoteSub(sub, pid)...)
+					scopeNodes = append(scopeNodes, processSubNodes(sub, pid)...)
 				}
 			}
 
@@ -1026,25 +1073,25 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			}
 
 			if isChild && len(scopeNodes) > 0 {
-				scopeNodes = dedupStringSlice(scopeNodes, false)
+				scopeNodes = core.DedupNodeIRs(scopeNodes)
 				if !skipTransform {
-					scopeNodes = applyOperators(scopeNodes, p["operators"], &core.OperatorContext{})
+					scopeNodes = applyOperatorsIR(scopeNodes, p["operators"], &core.OperatorContext{})
 				}
 				if excl := trimmedStr(p, "exclude"); excl != "" {
-					scopeNodes = core.ApplyFilterRules(scopeNodes, excl)
+					scopeNodes = core.ApplyFilterRulesIR(scopeNodes, excl)
 				}
 				if incl := trimmedStr(p, "include"); incl != "" {
 					rs := core.BuildRuleSet(strings.Split(incl, "\n"), false)
-					scopeNodes = core.FilterNodes(scopeNodes, rs, true)
+					scopeNodes = core.FilterNodesIR(scopeNodes, rs, true)
 				}
 			}
 			return scopeNodes
 		}
 
-		combinedNodes = assembleProfile(profile, 0, false)
+		combinedIRs = assembleProfile(profile, 0, false)
 	}
 
-	combinedNodes = dedupStringSlice(combinedNodes, false)
+	combinedIRs = core.DedupNodeIRs(combinedIRs)
 
 	// Profile-level / global operators + ?rename=
 	if !skipTransform {
@@ -1055,42 +1102,42 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 		if !hasNonEmptyOperators(opsRaw) {
 			opsRaw = settingsMain["defaultOperators"]
 		}
-		combinedNodes = applyOperators(combinedNodes, opsRaw, &core.OperatorContext{})
+		combinedIRs = applyOperatorsIR(combinedIRs, opsRaw, &core.OperatorContext{})
 		if renameOp := parseRenameQueryToOperator(searchParams["rename"]); renameOp != nil {
-			combinedNodes = core.RunOperatorChain(combinedNodes, []core.OperatorRule{*renameOp}, &core.OperatorContext{})
+			combinedIRs = core.RunOperatorChainIR(combinedIRs, []core.OperatorRule{*renameOp}, &core.OperatorContext{})
 		}
 	}
 
 	// Profile and global exclude / include rules
 	if profile != nil {
 		if pExcl := trimmedStr(profile, "exclude"); pExcl != "" {
-			combinedNodes = core.ApplyFilterRules(combinedNodes, pExcl)
+			combinedIRs = core.ApplyFilterRulesIR(combinedIRs, pExcl)
 		}
 		if pIncl := trimmedStr(profile, "include"); pIncl != "" {
 			rs := core.BuildRuleSet(strings.Split(pIncl, "\n"), false)
-			combinedNodes = core.FilterNodes(combinedNodes, rs, true)
+			combinedIRs = core.FilterNodesIR(combinedIRs, rs, true)
 		}
 	}
 	if gExcl := trimmedStr(settingsMain, "exclude"); gExcl != "" {
-		combinedNodes = core.ApplyFilterRules(combinedNodes, gExcl)
+		combinedIRs = core.ApplyFilterRulesIR(combinedIRs, gExcl)
 	}
 	if gIncl := trimmedStr(settingsMain, "include"); gIncl != "" {
 		rs := core.BuildRuleSet(strings.Split(gIncl, "\n"), false)
-		combinedNodes = core.FilterNodes(combinedNodes, rs, true)
+		combinedIRs = core.FilterNodesIR(combinedIRs, rs, true)
 	}
 
 	// Query param include / exclude overrides
 	if qExcl := strings.TrimSpace(searchParams["exclude"]); qExcl != "" {
-		combinedNodes = core.ApplyFilterRules(combinedNodes, qExcl)
+		combinedIRs = core.ApplyFilterRulesIR(combinedIRs, qExcl)
 	}
 	if qIncl := strings.TrimSpace(searchParams["include"]); qIncl != "" {
 		rs := core.BuildRuleSet(strings.Split(qIncl, "\n"), false)
-		combinedNodes = core.FilterNodes(combinedNodes, rs, true)
+		combinedIRs = core.FilterNodesIR(combinedIRs, rs, true)
 	}
 
 	realCount := 0
-	for _, n := range combinedNodes {
-		if subscription.IsRealProxyURL(n) {
+	for _, ir := range combinedIRs {
+		if subscription.IsRealProxyNodeIR(ir) {
 			realCount++
 		}
 	}
@@ -1115,11 +1162,20 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 	}
 	if toBoolFlag(settingsMain["enableTrafficNode"]) && len(finalInfo) > 0 {
 		if infoNodes := buildTrafficInfoNodes(finalInfo); len(infoNodes) > 0 {
-			combinedNodes = append(infoNodes, combinedNodes...)
+			infoIRs := make([]*core.NodeIR, 0, len(infoNodes))
+			for _, u := range infoNodes {
+				if ir := core.ParseURLToNodeIRRaw(u); ir != nil {
+					ir.SourceURL = u
+					infoIRs = append(infoIRs, ir)
+				}
+			}
+			combinedIRs = append(infoIRs, combinedIRs...)
 		}
 	}
+	combinedNodes := subscription.NodeIRsToURIs(combinedIRs)
 	return builtSubscriptionPipeline{
 		Nodes:                 combinedNodes,
+		NodeIRs:               combinedIRs,
 		RealNodeCount:         realCount,
 		SkippedAuthSelfHosted: skippedAuthSelfHosted,
 		ManualSources:         allManualSources,

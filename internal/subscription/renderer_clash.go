@@ -356,6 +356,7 @@ func RenderClashFromTemplateModel(model *UnifiedTemplateModel, opts BuiltinGener
 		extraTop = append(extraTop, OrderedKV{"listeners", listeners})
 	}
 
+	sanitizeClashDialerProxyRefs(publicProxies, proxyGroups)
 	dnsCfg := ResolveSafeDnsConfig(model.Settings.CustomDnsOverride, model.Settings.DnsMode, DNSProxyGroup)
 	cfg := CreateBaseClashConfig(dnsCfg, publicProxies, proxyGroups, ruleProviders, rules, model.Settings.ManagedConfigUrl, extraTop...)
 	y, _ := MarshalYAML(cfg, YAMLMarshalOpts{})
@@ -412,14 +413,7 @@ func RenderClashYamlProfileTemplate(templateText, nodeList string, opts BuiltinG
 	}
 	chainConfigs := normalizeYamlChainConfigs(parsed)
 
-	lines := ParseNodeURLLines(nodeList, false)
-	irs := core.ParseURLsToNodeIRs(lines, core.BatchParseOptions{
-		AddFlagEmoji:   opts.AddFlagEmoji,
-		EnableUDP:      opts.EnableUdp,
-		EnableTFO:      opts.EnableTfo,
-		SkipCertVerify: boolVal(opts.SkipCertVerify),
-	})
-	DeduplicateNamesCollisionFreeIR(irs)
+	irs := resolveGeneratorNodeIRs(nodeList, opts, true)
 	enableMeta := true
 	if opts.IsMeta != nil {
 		enableMeta = *opts.IsMeta
@@ -479,7 +473,17 @@ func RenderClashYamlProfileTemplate(templateText, nodeList string, opts BuiltinG
 	}
 	om.Set("external-controller", "127.0.0.1:9090")
 	om.Set("dns", safeDNS)
-	om.Set("proxies", sanitizeClashProxiesForOrderedOutput(irs, true))
+	publicProxies := sanitizeClashProxiesForOrderedOutput(irs, true)
+	var groupOrdered []*OrderedMap
+	if rawPG, ok := parsed["proxy-groups"].([]any); ok {
+		for _, el := range rawPG {
+			if gm, ok := el.(map[string]any); ok {
+				groupOrdered = append(groupOrdered, ClashProxyToOrderedMap(gm))
+			}
+		}
+	}
+	sanitizeClashDialerProxyRefs(publicProxies, groupOrdered)
+	om.Set("proxies", publicProxies)
 	if len(listeners) > 0 {
 		om.Set("listeners", listeners)
 	}

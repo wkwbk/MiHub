@@ -1,9 +1,13 @@
 package core
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"math"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -62,6 +66,7 @@ type NodeRecord struct {
 	Metadata     *NodeIRMetadata
 	RegexGroups  map[string]string
 	ExtraFields  map[string]any
+	IR           *NodeIR
 }
 
 var (
@@ -171,6 +176,166 @@ func RecordsToNodeURLs(records []*NodeRecord) []string {
 	return out
 }
 
+// NodeIRsToRecords converts NodeIR items into NodeRecord items preserving the underlying IR.
+func NodeIRsToRecords(irs []*NodeIR, ensureRegion, enableEmoji bool) []*NodeRecord {
+	res := make([]*NodeRecord, 0, len(irs))
+	for _, ir := range irs {
+		if ir == nil {
+			continue
+		}
+		name := ir.Name
+		meta := ExtractNodeMetadata(name)
+		if ir.Metadata != nil && ir.Metadata.Region != "" {
+			mCopy := *ir.Metadata
+			meta = mCopy
+		}
+		urlStr := strings.TrimSpace(ir.SourceURL)
+		portStr := ""
+		if ir.Port > 0 {
+			portStr = strconv.Itoa(ir.Port)
+		}
+		rec := &NodeRecord{
+			URL:          urlStr,
+			Protocol:     strings.ToLower(strings.TrimSpace(ir.Protocol)),
+			Name:         name,
+			OriginalName: name,
+			Server:       ir.Server,
+			Port:         portStr,
+			Tags:         meta.Tags,
+			Metadata:     &meta,
+			IR:           ir,
+		}
+		if ensureRegion {
+			rec = EnsureRegionInfo(rec, enableEmoji)
+		}
+		res = append(res, rec)
+	}
+	return res
+}
+
+// SetNodeIRName returns a cloned NodeIR with its display name synchronized across Name, SourceURL, and RawConfig.
+func SetNodeIRName(ir *NodeIR, name string) *NodeIR {
+	if ir == nil {
+		return nil
+	}
+	cp := CloneNodeIR(ir)
+	cp.Name = name
+	if cp.SourceURL != "" {
+		cp.SourceURL = SetNodeName(cp.SourceURL, name)
+	}
+	if cp.RawConfig != nil {
+		switch cp.RawFormat {
+		case "clash":
+			cp.RawConfig["name"] = name
+		case "singbox-outbound", "singbox-endpoint":
+			cp.RawConfig["tag"] = name
+		}
+	}
+	meta := ExtractNodeMetadata(name)
+	cp.Metadata = &meta
+	return cp
+}
+
+// PrependNodeIRName prepends prefix to ir's name if not already present.
+func PrependNodeIRName(ir *NodeIR, prefix string) *NodeIR {
+	if ir == nil {
+		return nil
+	}
+	p := strings.TrimSpace(prefix)
+	if p == "" {
+		return ir
+	}
+	name := strings.TrimSpace(ir.Name)
+	if name == "" {
+		return SetNodeIRName(ir, p)
+	}
+	if strings.HasPrefix(name, p+" - ") || strings.HasPrefix(name, p+" ") || strings.HasPrefix(name, "["+p+"]") {
+		return ir
+	}
+	return SetNodeIRName(ir, p+" - "+name)
+}
+
+// RecordsToNodeIRs writes modified NodeRecord names back to cloned NodeIRs.
+func RecordsToNodeIRs(records []*NodeRecord) []*NodeIR {
+	out := make([]*NodeIR, 0, len(records))
+	for _, r := range records {
+		if r == nil {
+			continue
+		}
+		if r.IR != nil {
+			if r.Name != "" && r.Name != r.OriginalName {
+				out = append(out, SetNodeIRName(r.IR, r.Name))
+			} else {
+				out = append(out, CloneNodeIR(r.IR))
+			}
+			continue
+		}
+		if r.URL != "" {
+			u := r.URL
+			if r.Name != "" && r.Name != r.OriginalName {
+				u = SetNodeName(u, r.Name)
+			}
+			if ir := ParseURLToNodeIRRaw(u); ir != nil {
+				out = append(out, ir)
+			}
+		}
+	}
+	return out
+}
+
+func nodeRecordDedupFallbackKey(r *NodeRecord) string {
+	if r.URL != "" {
+		return strings.SplitN(r.URL, "#", 2)[0]
+	}
+	if r.IR != nil && len(r.IR.RawConfig) > 0 {
+		stripped := CloneRawMap(r.IR.RawConfig)
+		delete(stripped, "name")
+		delete(stripped, "tag")
+		b, err := json.Marshal(stripped)
+		if err == nil {
+			sum := sha256.Sum256(b)
+			return "raw:" + r.IR.RawFormat + ":" + hex.EncodeToString(sum[:])
+		}
+	}
+	return r.Protocol + "|" + r.Name
+}
+
+// DedupNodeIRs deduplicates NodeIRs by canonical URI (without fragment) or rawConfig hash.
+func DedupNodeIRs(irs []*NodeIR) []*NodeIR {
+	if len(irs) <= 1 {
+		return irs
+	}
+	seen := make(map[string]struct{}, len(irs))
+	out := make([]*NodeIR, 0, len(irs))
+	for _, ir := range irs {
+		if ir == nil {
+			continue
+		}
+		var key string
+		if ir.SourceURL != "" {
+			key = strings.SplitN(ir.SourceURL, "#", 2)[0]
+		} else if len(ir.RawConfig) > 0 {
+			stripped := CloneRawMap(ir.RawConfig)
+			delete(stripped, "name")
+			delete(stripped, "tag")
+			if b, err := json.Marshal(stripped); err == nil {
+				sum := sha256.Sum256(b)
+				key = "raw:" + ir.RawFormat + ":" + hex.EncodeToString(sum[:])
+			} else {
+				key = ir.Protocol + "|" + ir.Name + "|" + ir.Server + ":" + strconv.Itoa(ir.Port)
+			}
+		} else {
+			key = ir.Protocol + "|" + ir.Name + "|" + ir.Server + ":" + strconv.Itoa(ir.Port)
+		}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, ir)
+	}
+	return out
+}
+
 func stripSingleLeadingEmoji(name string) string {
 	return strings.TrimSpace(leadFlagRe.ReplaceAllString(name, ""))
 }
@@ -198,11 +363,7 @@ func parseSortKeys(raw any) []OperatorSortKey {
 	return out
 }
 
-// RunOperatorChain runs the ordered operator pipeline on nodeURLs.
-func RunOperatorChain(nodeURLs []string, operators []OperatorRule, ctx *OperatorContext) []string {
-	if len(operators) == 0 {
-		return nodeURLs
-	}
+func runOperatorChainOnRecords(records []*NodeRecord, operators []OperatorRule, ctx *OperatorContext) []*NodeRecord {
 	if ctx == nil {
 		ctx = &OperatorContext{}
 	} else {
@@ -232,7 +393,6 @@ func RunOperatorChain(nodeURLs []string, operators []OperatorRule, ctx *Operator
 	if !ctx.IsSingBox && (strings.Contains(lowTarget, "singbox") || strings.Contains(lowTarget, "sing-box") || strings.Contains(lowUA, "sing-box") || strings.Contains(lowUA, "sfa") || strings.Contains(lowUA, "sfi")) {
 		ctx.IsSingBox = true
 	}
-	records := NodeURLsToRecords(nodeURLs, false, false)
 
 	if len(ctx.NodeMetadataByURL) > 0 {
 		for _, rec := range records {
@@ -323,10 +483,10 @@ func RunOperatorChain(nodeURLs []string, operators []OperatorRule, ctx *Operator
 			var keys []string
 			seen := make(map[string]*NodeRecord)
 			for _, r := range records {
-				hasHostPort := r.Server != "" && r.Port != ""
+				hasHostPort := r.Server != "" && r.Port != "" && r.Port != "0"
 				var key string
 				if mode == "url" || !hasHostPort {
-					key = strings.SplitN(r.URL, "#", 2)[0]
+					key = nodeRecordDedupFallbackKey(r)
 				} else if includeProtocol {
 					key = normalizeOperatorProto(r.Protocol) + "|" + r.Server + ":" + r.Port
 				} else {
@@ -361,7 +521,27 @@ func RunOperatorChain(nodeURLs []string, operators []OperatorRule, ctx *Operator
 		}
 	}
 
+	return records
+}
+
+// RunOperatorChain runs the ordered operator pipeline on nodeURLs.
+func RunOperatorChain(nodeURLs []string, operators []OperatorRule, ctx *OperatorContext) []string {
+	if len(operators) == 0 {
+		return nodeURLs
+	}
+	records := NodeURLsToRecords(nodeURLs, false, false)
+	records = runOperatorChainOnRecords(records, operators, ctx)
 	return RecordsToNodeURLs(records)
+}
+
+// RunOperatorChainIR runs the ordered operator pipeline directly on structured NodeIRs without URI downgrade.
+func RunOperatorChainIR(irs []*NodeIR, operators []OperatorRule, ctx *OperatorContext) []*NodeIR {
+	if len(operators) == 0 || len(irs) == 0 {
+		return irs
+	}
+	records := NodeIRsToRecords(irs, false, false)
+	records = runOperatorChainOnRecords(records, operators, ctx)
+	return RecordsToNodeIRs(records)
 }
 
 func readAnySlice(v any) []any {

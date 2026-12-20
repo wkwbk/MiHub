@@ -16,6 +16,22 @@ type NodeRuntimePatch struct {
 	Network map[string]any
 }
 
+// ListSubscriptions reads the subscriptions table directly, returns both remote and local subscriptions, and sorts by sortIndex.
+func (r *DataRepo) ListSubscriptions(ctx context.Context) ([]map[string]any, error) {
+	items, err := r.readEntityTable(ctx, "subscriptions")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		if IsSubscriptionRecord(item) {
+			out = append(out, item)
+		}
+	}
+	SortItemsBySortIndex(out)
+	return out, nil
+}
+
 // ListRemoteSubscriptions reads the subscriptions table directly, filters by IsRemoteSubscriptionRecord, and sorts by sortIndex.
 func (r *DataRepo) ListRemoteSubscriptions(ctx context.Context) ([]map[string]any, error) {
 	items, err := r.readEntityTable(ctx, "subscriptions")

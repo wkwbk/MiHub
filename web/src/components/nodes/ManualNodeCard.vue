@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
+import * as yaml from 'js-yaml';
 import { Copy, Gauge, Globe, Info, Pencil, Trash2, Zap } from '@lucide/vue';
 import { getItemTags } from '@/utils/tags.js';
 import type { NodeInspectInfo } from '@/composables/manual-nodes/filters.js';
@@ -48,6 +49,23 @@ const { t } = useI18n();
 const { showToast } = useToastStore();
 
 const nodeTags = computed(() => getItemTags(props.node));
+const hasRawConfig = computed(() =>
+  Boolean(props.node?.rawFormat && props.node?.rawConfig && typeof props.node.rawConfig === 'object'),
+);
+
+function getCopyableText(): string {
+  const url = String(props.node?.url || '').trim();
+  if (url) return url;
+  if (!hasRawConfig.value || !props.node?.rawConfig) return '';
+  if (props.node.rawFormat === 'clash') {
+    try {
+      return yaml.dump(props.node.rawConfig, { lineWidth: -1, noRefs: true }).trim();
+    } catch {
+      return JSON.stringify(props.node.rawConfig, null, 2);
+    }
+  }
+  return JSON.stringify(props.node.rawConfig, null, 2);
+}
 
 function handleCardContextMenu(event: MouseEvent): void {
   if (props.isSelectionMode) return;
@@ -83,10 +101,11 @@ function handleCardContextMenu(event: MouseEvent): void {
     {
       label: t('actions.copyLink'),
       icon: Copy,
-      disabled: !props.node?.url,
+      disabled: !props.node?.url && !hasRawConfig.value,
       action: async () => {
-        if (!props.node?.url) return;
-        const ok = await copyTextToClipboard(props.node.url);
+        const text = getCopyableText();
+        if (!text) return;
+        const ok = await copyTextToClipboard(text);
         showToast(ok ? t('notices.copied') : t('notices.copyFailed'), ok ? 'success' : 'error');
       },
     },
@@ -110,13 +129,18 @@ function handleCardContextMenu(event: MouseEvent): void {
 <template>
   <NodeDisplayCard
     :enabled="node.enabled !== false"
+    :host="node.server"
     :inspect-info="inspectInfo"
     :is-selected="isSelected"
     :is-selection-mode="isSelectionMode"
     :name="node.name"
     :ping-result="pingResult"
+    :port="node.port"
+    :protocol="node.protocol"
+    :raw-config="node.rawConfig"
+    :raw-format="node.rawFormat"
     :tags="nodeTags"
-    :url="node.url"
+    :url="node.url || ''"
     test-id-prefix="manual-node"
     @contextmenu="handleCardContextMenu"
     @filter-country="emit('filter-country', $event)"
