@@ -261,3 +261,105 @@ func TestRenderOutputBase64AndNodesDoNotLeakFakeURIs(t *testing.T) {
 		t.Errorf("expected clash target to keep all 3 nodes, got report=%+v", clashReport)
 	}
 }
+
+func TestGenerateBuiltinClashConfigOpenVPNMultilinePEMRoundTrip(t *testing.T) {
+	caPEM := "-----BEGIN CERTIFICATE-----\nMIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAw\n-----END CERTIFICATE-----"
+	certPEM := "-----BEGIN CERTIFICATE-----\nMIICxjCCAa4CAQAwDQYJKoZIhvcNAQEFBQAw\n-----END CERTIFICATE-----"
+	keyPEM := "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA5h2lgQQY\nline2\n-----END RSA PRIVATE KEY-----"
+
+	yamlInput := `proxies:
+  - name: "JP住宅-1"
+    type: openvpn
+    server: 60.138.10.206
+    port: 1239
+    proto: tcp
+    dev: tun
+    udp: true
+    dialer-proxy: "🚀 节点选择"
+    cipher: AES-128-CBC
+    data-ciphers: ["AES-128-CBC"]
+    auth: SHA1
+    ca: "-----BEGIN CERTIFICATE-----\nMIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAw\n-----END CERTIFICATE-----"
+    cert: |-
+      -----BEGIN CERTIFICATE-----
+      MIICxjCCAa4CAQAwDQYJKoZIhvcNAQEFBQAw
+      -----END CERTIFICATE-----
+    key: "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA5h2lgQQY\nline2\n-----END RSA PRIVATE KEY-----"
+`
+	irs, _ := core.ExtractNodesWithFormat(yamlInput)
+	if len(irs) != 1 {
+		t.Fatalf("expected 1 IR, got %d", len(irs))
+	}
+
+	out := subscription.GenerateBuiltinClashConfig("", subscription.BuiltinGeneratorOptions{
+		NodeIRs: irs,
+	})
+
+	var doc map[string]any
+	if err := yaml.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatalf("generated clash YAML failed yaml.Unmarshal: %v\n%s", err, out)
+	}
+	proxiesRaw, ok := doc["proxies"].([]any)
+	if !ok || len(proxiesRaw) != 1 {
+		t.Fatalf("expected 1 clash proxy, got %T (%d)", doc["proxies"], len(proxiesRaw))
+	}
+	pm := proxiesRaw[0].(map[string]any)
+	if got := pm["ca"]; got != caPEM {
+		t.Errorf("ca mismatch:\ngot:  %q\nwant: %q", got, caPEM)
+	}
+	if got := pm["cert"]; got != certPEM {
+		t.Errorf("cert mismatch:\ngot:  %q\nwant: %q", got, certPEM)
+	}
+	if got := pm["key"]; got != keyPEM {
+		t.Errorf("key mismatch:\ngot:  %q\nwant: %q", got, keyPEM)
+	}
+	if got := pm["dialer-proxy"]; got != "🚀 节点选择" {
+		t.Errorf("dialer-proxy mismatch: got %q", got)
+	}
+}
+
+func TestMarshalYAMLControlCharsAndMultilineRoundTrip(t *testing.T) {
+	testCases := []struct {
+		name  string
+		input string
+	}{
+		{name: "newline", input: "line1\nline2\nline3"},
+		{name: "crlf", input: "line1\r\nline2"},
+		{name: "tab_quotes_backslash", input: "a\tb\t\"double\"\t'single'\\end"},
+		{name: "nul_and_c0_c1", input: "null:\x00 bell:\a esc:\x1b del:\x7f c1:\u0085"},
+		{name: "unicode_line_separators", input: "before\u2028middle\u2029after"},
+		{name: "multiline_cjk_emoji", input: "🚀 第一行\n第二行: 测试"},
+	}
+
+	for _, opts := range []subscription.YAMLMarshalOpts{
+		{ForceQuotes: false},
+		{ForceQuotes: true},
+	} {
+		for _, tc := range testCases {
+			payload := subscription.NewOrderedMap(
+				subscription.OrderedKV{Key: "val", Value: tc.input},
+				subscription.OrderedKV{Key: "nested", Value: subscription.NewOrderedMap(
+					subscription.OrderedKV{Key: tc.input, Value: tc.input},
+				)},
+			)
+			rendered, err := subscription.MarshalYAML(payload, opts)
+			if err != nil {
+				t.Fatalf("%s (forceQuotes=%v) MarshalYAML error: %v", tc.name, opts.ForceQuotes, err)
+			}
+			var decoded map[string]any
+			if err := yaml.Unmarshal([]byte(rendered), &decoded); err != nil {
+				t.Fatalf("%s (forceQuotes=%v) yaml.Unmarshal failed: %v\n%s", tc.name, opts.ForceQuotes, err, rendered)
+			}
+			if decoded["val"] != tc.input {
+				t.Errorf("%s (forceQuotes=%v) val mismatch:\ngot:  %q\nwant: %q", tc.name, opts.ForceQuotes, decoded["val"], tc.input)
+			}
+			nestedMap, ok := decoded["nested"].(map[string]any)
+			if !ok {
+				t.Fatalf("%s (forceQuotes=%v) nested map missing: %T", tc.name, opts.ForceQuotes, decoded["nested"])
+			}
+			if nestedMap[tc.input] != tc.input {
+				t.Errorf("%s (forceQuotes=%v) nested key/val mismatch:\ngot:  %q\nwant: %q", tc.name, opts.ForceQuotes, nestedMap[tc.input], tc.input)
+			}
+		}
+	}
+}

@@ -369,7 +369,63 @@ func needsYAMLQuotes(s string, isKey bool, forceQuotes bool) bool {
 	return false
 }
 
+func needsYAMLDoubleQuotes(s string) bool {
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) || r == '\u2028' || r == '\u2029' {
+			return true
+		}
+	}
+	return false
+}
+
+func formatYAMLDoubleQuoted(s string) string {
+	var buf strings.Builder
+	buf.Grow(len(s) + 8)
+	buf.WriteByte('"')
+	for _, r := range s {
+		switch r {
+		case '\\':
+			buf.WriteString(`\\`)
+		case '"':
+			buf.WriteString(`\"`)
+		case '\x00':
+			buf.WriteString(`\0`)
+		case '\a':
+			buf.WriteString(`\a`)
+		case '\b':
+			buf.WriteString(`\b`)
+		case '\t':
+			buf.WriteString(`\t`)
+		case '\n':
+			buf.WriteString(`\n`)
+		case '\v':
+			buf.WriteString(`\v`)
+		case '\f':
+			buf.WriteString(`\f`)
+		case '\r':
+			buf.WriteString(`\r`)
+		case '\x1b':
+			buf.WriteString(`\e`)
+		case '\u2028':
+			buf.WriteString(`\u2028`)
+		case '\u2029':
+			buf.WriteString(`\u2029`)
+		default:
+			if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+				fmt.Fprintf(&buf, `\x%02x`, r)
+			} else {
+				buf.WriteRune(r)
+			}
+		}
+	}
+	buf.WriteByte('"')
+	return buf.String()
+}
+
 func formatYAMLScalarString(s string, isKey bool, opts YAMLMarshalOpts) string {
+	if needsYAMLDoubleQuotes(s) {
+		return formatYAMLDoubleQuoted(s)
+	}
 	if !needsYAMLQuotes(s, isKey, opts.ForceQuotes) {
 		return s
 	}
