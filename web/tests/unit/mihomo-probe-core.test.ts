@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import NodeProbeControls from '@/components/nodes/NodeProbeControls.vue';
+import { createI18n } from '@/i18n/index.js';
 import { isNodeProbeEngine, normalizeNodeProbeConfig } from '@/composables/useNodeProbe.js';
 
 vi.mock('@/lib/agent-api.js', () => ({
@@ -38,5 +41,23 @@ describe('mihomo as 3rd probe core', () => {
     const detected = await store.refreshProbeCores(true);
     expect(detected).toEqual(['sing-box', 'mihomo']);
     expect(store.availableProbeCores).toEqual(['sing-box', 'mihomo']);
+  });
+
+  it('shows contextual install-core shortcut in NodeProbeControls when cores are missing', async () => {
+    const i18n = createI18n({ initialLocale: 'zh-CN' });
+    const missing = mount(NodeProbeControls, {
+      props: { preset: 'tcping', isAgentUnavailable: true, showInstallCore: true },
+      global: { plugins: [i18n] },
+    });
+    const btn = missing.find('[data-testid="probe-install-core-btn"]');
+    expect(btn.exists()).toBe(true);
+    await btn.trigger('click');
+    expect(missing.emitted('install-core')).toHaveLength(1);
+
+    const ready = mount(NodeProbeControls, {
+      props: { preset: 'standard', isAgentUnavailable: false, showInstallCore: true },
+      global: { plugins: [i18n] },
+    });
+    expect(ready.find('[data-testid="probe-install-core-btn"]').exists()).toBe(false);
   });
 });

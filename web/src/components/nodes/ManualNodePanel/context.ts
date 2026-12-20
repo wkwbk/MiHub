@@ -68,6 +68,7 @@ export interface ManualNodePanelContext {
   stopProbing: () => void;
   inspectAll: () => void;
   updateProbePreset: (preset: NodeProbePreset) => void;
+  openCoreManager: () => void;
   sortByLatency: () => void;
   manageTags: () => void;
   refresh: () => void;
@@ -145,6 +146,7 @@ export function createManualNodePanelContext(overrides: Partial<ManualNodePanelC
     stopProbing: noop,
     inspectAll: noop,
     updateProbePreset: noop,
+    openCoreManager: noop,
     sortByLatency: noop,
     manageTags: noop,
     refresh: noop,

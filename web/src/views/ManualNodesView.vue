@@ -24,6 +24,7 @@ const ManualNodeEditModal = defineAsyncComponent(loadManualNodeEditModal);
 const ManualNodeDedupModal = defineAsyncComponent(loadManualNodeDedupModal);
 const ImportModal = defineAsyncComponent(loadImportModal);
 const BatchTagModal = defineAsyncComponent(loadBatchTagModal);
+const CoreManagerModal = defineAsyncComponent(() => import('@/components/agents/modals/CoreManagerModal.vue'));
 
 let cancelModalPrefetch = () => {};
 onMounted(() => {
@@ -51,6 +52,7 @@ const dedupPlan = ref<DedupPlan | null>(null);
 const showBatchTagModal = ref(false);
 const batchTagIds = ref<string[]>([]);
 const showTagManagementModal = ref(false);
+const showCoreManagerModal = ref(false);
 
 const {
   manualNodes,
@@ -90,6 +92,7 @@ const {
   setProbePreset,
   availableProbeCores,
   ensureProbeCoresLoaded,
+  refreshProbeCores,
   inspectNodes,
   inspectNodeId,
   pingResults,
@@ -285,6 +288,9 @@ provide(
     stopProbing,
     inspectAll: () => void inspectNodes(manualNodes.value, { force: true }),
     updateProbePreset: setProbePreset,
+    openCoreManager: () => {
+      showCoreManagerModal.value = true;
+    },
     sortByLatency: handleSortByLatency,
     manageTags: handleOpenTagManagement,
     refresh: handleRefreshData,
@@ -344,6 +350,13 @@ provide(
       :tags="manualNodeTags"
       mode="nodes"
       @update:show="showSubscriptionImportModal = $event"
+    />
+
+    <CoreManagerModal
+      v-if="showCoreManagerModal"
+      v-model:show="showCoreManagerModal"
+      @changed="void refreshProbeCores(true)"
+      @flash="(msg: string, isErr?: boolean) => showToast(msg, isErr ? 'error' : 'success')"
     />
   </div>
 </template>

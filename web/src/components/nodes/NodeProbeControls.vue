@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { Loader2, Square, Zap } from '@lucide/vue';
+import { Cpu, Loader2, Square, Zap } from '@lucide/vue';
 import type { NodeProbePreset } from '@/composables/useNodeProbe.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { useI18n } from '@/i18n/index.js';
@@ -13,6 +13,7 @@ withDefaults(
     progress?: { done: number; total: number };
     disabled?: boolean;
     isAgentUnavailable?: boolean;
+    showInstallCore?: boolean;
     selectTestId?: string;
     runTestId?: string;
     stopTestId?: string;
@@ -22,6 +23,7 @@ withDefaults(
     progress: () => ({ done: 0, total: 0 }),
     disabled: false,
     isAgentUnavailable: false,
+    showInstallCore: false,
     selectTestId: 'probe-preset-select',
     runTestId: 'node-check-btn',
     stopTestId: 'stop-probe-btn',
@@ -32,6 +34,7 @@ const emit = defineEmits<{
   'update:preset': [preset: NodeProbePreset];
   run: [];
   stop: [];
+  'install-core': [];
 }>();
 </script>
 
@@ -84,6 +87,17 @@ const emit = defineEmits<{
     >
       <Square aria-hidden="true" class="h-3 w-3 fill-current" />
       <span>{{ t('nodePreview.stopTesting') }}</span>
+    </button>
+
+    <button
+      v-else-if="isAgentUnavailable && showInstallCore"
+      class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 text-xs font-medium text-amber-600 dark:text-amber-400 transition-colors hover:bg-amber-500/20 shadow-none cursor-pointer"
+      data-testid="probe-install-core-btn"
+      type="button"
+      @click="emit('install-core')"
+    >
+      <Cpu aria-hidden="true" class="h-3.5 w-3.5 shrink-0" />
+      <span>{{ t('manualNodes.pingAgentInstallCore') }}</span>
     </button>
   </div>
 </template>

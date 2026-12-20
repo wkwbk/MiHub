@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Cpu,
   Globe,
   Globe2,
   Layers,
@@ -71,7 +70,6 @@ const loadHostOverrideModal = () => import('@/components/agents/modals/HostOverr
 const loadGlobalOutboundModal = () => import('@/components/agents/modals/GlobalOutboundModal.vue');
 const loadRoutingProfileEditorModal = () => import('@/components/agents/modals/RoutingProfileEditorModal.vue');
 const loadBalancerEditorModal = () => import('@/components/agents/modals/BalancerEditorModal.vue');
-const loadCoreManagerModal = () => import('@/components/agents/modals/CoreManagerModal.vue');
 const loadOnboardHostModal = () => import('@/components/agents/modals/OnboardHostModal.vue');
 const loadHostTagsModal = () => import('@/components/agents/modals/HostTagsModal.vue');
 const loadWorkerLogsModal = () => import('@/components/agents/modals/WorkerLogsModal.vue');
@@ -91,7 +89,6 @@ const HostOverrideModal = defineAsyncComponent(loadHostOverrideModal);
 const GlobalOutboundModal = defineAsyncComponent(loadGlobalOutboundModal);
 const RoutingProfileEditorModal = defineAsyncComponent(loadRoutingProfileEditorModal);
 const BalancerEditorModal = defineAsyncComponent(loadBalancerEditorModal);
-const CoreManagerModal = defineAsyncComponent(loadCoreManagerModal);
 const OnboardHostModal = defineAsyncComponent(loadOnboardHostModal);
 const HostTagsModal = defineAsyncComponent(loadHostTagsModal);
 const WorkerLogsModal = defineAsyncComponent(loadWorkerLogsModal);
@@ -164,7 +161,6 @@ const mainTabs = computed<Array<{ id: AgentMainTab; label: string; icon: Compone
 
 // Modals & control state
 const masterPopoverOpen = ref(false);
-const coreManagerModalOpen = ref(false);
 const onboardModalOpen = ref(false);
 const editingDialWorker = ref<WorkerInfo | null>(null);
 const hostTagsModalOpen = ref(false);
@@ -230,7 +226,6 @@ const lazyModals = useLazyModals({
   globalOutbound: globalOutboundModalOpen,
   routingProfile: routingProfileModalOpen,
   balancer: balancerModalOpen,
-  coreManager: coreManagerModalOpen,
   onboard: onboardModalOpen,
   hostTags: hostTagsModalOpen,
   workerLogs: () => logsModalOpen.value || upgradeModalOpen.value,
@@ -249,7 +244,6 @@ let bootAbortController: AbortController | null = null;
 
 const anyModalOpen = computed(
   () =>
-    coreManagerModalOpen.value ||
     onboardModalOpen.value ||
     hostTagsModalOpen.value ||
     inboundModalOpen.value ||
@@ -732,7 +726,6 @@ function scheduleModalPrefetchIfMounted() {
     loadGlobalOutboundModal,
     loadRoutingProfileEditorModal,
     loadBalancerEditorModal,
-    loadCoreManagerModal,
     loadMasterOpsModals,
     loadDeleteWorkerModal,
     loadInboundListTab,
@@ -742,16 +735,6 @@ function scheduleModalPrefetchIfMounted() {
     loadDomainsCertsTab,
     loadNetDiagModal,
   ]);
-}
-
-function openCoreManagerFromMasterPopover() {
-  masterPopoverOpen.value = false;
-  coreManagerModalOpen.value = true;
-}
-
-function handleCoreManagerChanged() {
-  agentStore.invalidateProbeCores();
-  void refreshHealthOnly();
 }
 
 onMounted(async () => {
@@ -1069,17 +1052,6 @@ onUnmounted(() => {
                     {{ probeCoreSummary || t('agents.hub.tcpFallback') }}
                   </span>
                 </div>
-              </div>
-              <div class="border-t border-line pt-2">
-                <button
-                  class="inline-flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-line bg-inset/60 px-2.5 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-                  data-testid="agent-hub-core-manager-btn"
-                  type="button"
-                  @click="openCoreManagerFromMasterPopover"
-                >
-                  <Cpu class="h-3.5 w-3.5 shrink-0" />
-                  <span>{{ t('agents.hub.coreManager') }}</span>
-                </button>
               </div>
             </PopoverContent>
           </Popover>
@@ -1425,12 +1397,6 @@ onUnmounted(() => {
       :workers="workers"
       @flash="setFlash"
       @saved="handleBalancerSaved"
-    />
-    <CoreManagerModal
-      v-if="lazyModals.coreManager"
-      v-model:show="coreManagerModalOpen"
-      @changed="handleCoreManagerChanged"
-      @flash="setFlash"
     />
     <OnboardHostModal
       v-if="lazyModals.onboard"
