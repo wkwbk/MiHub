@@ -30,12 +30,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.9)
-  const localChangelog = `✨ **MiHub v1.6.9：令牌轮换通知异步化、自动轮换设置重构与界面细节修复**
-- **令牌轮换通知异步发送**：令牌轮换的 Telegram 通知（\`token_rotate\`）改为后台派发，Telegram 不可达时不再阻塞轮换接口（此前可能触发 10 秒超时）；轮换生成的订阅令牌统一为 UUID 格式，与前端随机生成器保持一致。
-- **自动轮换设置区块重构**：自动轮换改为“开关 + 展开子设置”的嵌套行样式，新增上次轮换时间与“立即轮换”操作；设置页子选项的显示/隐藏统一使用共享的展开过渡动画。
-- **弹窗布局统一**：对齐各弹窗正文的内边距、滚动与尺寸规范，修复 DNS 导入弹窗的内边距与滚动布局问题。
-- **文本选中样式统一**：输入框选中文字统一使用浏览器默认颜色，并修复设置页数字输入框选中高亮被全局 \`border-radius\` 裁成圆角的问题。`;
+  // 当前版本本地更新日志 (v1.6.10)
+  const localChangelog = `✨ **MiHub v1.6.10：支持 Clash YAML / Sing-Box JSON 无损导入、原始配置节点与本地订阅**
+- **Clash YAML 与 Sing-Box JSON 无损解析透传**：支持 \`AmneziaWG\`（\`peers[]\` + \`amnezia-wg-option\`）、\`MASQUE\`、\`OpenVPN\`（多行 PEM 证书与 \`dialer-proxy\`）、Sing-Box 1.11+ \`endpoints\`、单对象及 Base64 包装配置与未来未知协议类型；输出端保留有效依赖并自动剥离悬空或自引用 \`dialer-proxy\` / \`detour\`，\`base64\` / \`nodes\` 目标不泄露伪造链接。
+- **独立节点原始配置与真实预览**：新增独立节点粘贴或导入 YAML/JSON 时调用 \`/api/parse-subscription\` 实时预览并支持按协议勾选；支持原始配置节点卡片展示、YAML/JSON 编辑器、详情弹窗、兼容徽章、去重与 Clash/JSON 导出；修复订阅预览弹窗中无 URI 节点的键冲突问题。
+- **本地配置订阅**：新增 \`sourceType: "local"\` 本地文件/内联配置订阅，支持从文件导入与实时协议统计预览，可与远程订阅在订阅组中混编，并自动跳过远端定时刷新；独立节点导入弹窗新增「存为本地订阅」快捷入口。
+- **交互细节修复**：修复弹窗打开期间无法悬浮展开和交互 Toast 提示的问题。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
