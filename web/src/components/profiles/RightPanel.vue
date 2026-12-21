@@ -245,43 +245,46 @@ onUnmounted(() => {
 
 <template>
   <div>
-    <div class="bg-surface rounded-md border border-line card-shadow p-5">
-      <h3
-        class="text-base font-semibold text-fg pb-4 mb-4 border-b border-line flex items-center gap-2 list-item-animation"
-        style="--delay-index: 0"
-      >
-        <span :class="isLinkValid ? 'bg-emerald-500' : 'bg-amber-500'" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
-        {{ t('dashboard.linkCard.title') }}
-      </h3>
-
-      <div
-        v-if="hasSetupTasks"
-        class="mb-4 rounded-md border border-line bg-transparent p-2.5 text-fg list-item-animation"
-        style="--delay-index: 1"
-      >
-        <p class="text-xs font-medium text-fg flex items-center gap-2">
-          <span class="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"></span>
-          {{ t('dashboard.linkCard.setupTitle') }}
-        </p>
-        <div class="mt-2 grid gap-1.5">
-          <router-link
-            v-for="task in setupTasks"
-            :key="task.id"
-            :data-testid="`setup-task-${task.id}`"
-            :to="task.to"
-            class="group/task flex items-center justify-between gap-2 rounded-md border border-line bg-transparent px-2.5 py-1.5 text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-          >
-            <span class="min-w-0">
-              <span class="block font-medium text-fg">{{ task.title }}</span>
-              <span class="mt-0.5 block text-xs leading-snug text-fg-muted">{{ task.description }}</span>
-            </span>
-            <ArrowRight
-              aria-hidden="true"
-              class="h-4 w-4 shrink-0 text-fg-subtle transition-all group-hover/task:translate-x-0.5 group-hover/task:text-fg"
-            />
-          </router-link>
-        </div>
+    <div class="bezel-card">
+      <div class="bezel-card-tray-top list-item-animation" style="--delay-index: 0">
+        <h3 class="text-sm font-semibold text-fg flex items-center gap-2">
+          <span
+            :class="isLinkValid ? 'bg-emerald-500' : 'bg-amber-500'"
+            class="h-1.5 w-1.5 rounded-full shrink-0"
+          ></span>
+          {{ t('dashboard.linkCard.title') }}
+        </h3>
       </div>
+
+      <div class="bezel-card-inner p-4">
+        <div
+          v-if="hasSetupTasks"
+          class="bezel-well mb-4 p-2.5 text-fg list-item-animation"
+          style="--delay-index: 1"
+        >
+          <p class="text-xs font-medium text-fg flex items-center gap-2">
+            <span class="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"></span>
+            {{ t('dashboard.linkCard.setupTitle') }}
+          </p>
+          <div class="mt-2 grid gap-1.5">
+            <router-link
+              v-for="task in setupTasks"
+              :key="task.id"
+              :data-testid="`setup-task-${task.id}`"
+              :to="task.to"
+              class="group/task flex items-center justify-between gap-2 rounded-md border border-line bg-card-inner px-2.5 py-1.5 text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+            >
+              <span class="min-w-0">
+                <span class="block font-medium text-fg">{{ task.title }}</span>
+                <span class="mt-0.5 block text-xs leading-snug text-fg-muted">{{ task.description }}</span>
+              </span>
+              <ArrowRight
+                aria-hidden="true"
+                class="h-4 w-4 shrink-0 text-fg-subtle transition-all group-hover/task:translate-x-0.5 group-hover/task:text-fg"
+              />
+            </router-link>
+          </div>
+        </div>
 
       <div class="mb-4 list-item-animation" style="--delay-index: 2">
         <label class="block text-xs font-medium text-fg-muted uppercase tracking-wider mb-1.5">{{
@@ -449,14 +452,15 @@ onUnmounted(() => {
               class="font-medium text-fg underline decoration-line-strong underline-offset-4 transition-colors hover:text-fg-muted"
               >{{ t('dashboard.linkCard.settingsLink') }}</router-link
             >
-            {{
-              t('dashboard.linkCard.fixedTokenHintSuffix', {
-                name: requiredToken.name,
-              })
-            }}
-          </span>
+          {{
+            t('dashboard.linkCard.fixedTokenHintSuffix', {
+              name: requiredToken.name,
+            })
+          }}
         </span>
+      </span>
       </p>
+      </div>
     </div>
   </div>
 </template>

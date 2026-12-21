@@ -375,8 +375,9 @@ const syncTargetVersion = computed(() => {
 </script>
 
 <template>
-  <section class="rounded-md border border-line bg-surface card-shadow p-4 space-y-4">
-    <!-- Header: Row 1 Identity + Controls, Row 2 Metadata Strip + Time Window Selector -->
+  <section class="bezel-card">
+    <div class="bezel-card-inner p-4 space-y-4">
+      <!-- Header: Row 1 Identity + Controls, Row 2 Metadata Strip + Time Window Selector -->
     <div class="space-y-2">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <!-- Host identity & key badges -->
@@ -715,9 +716,7 @@ const syncTargetVersion = computed(() => {
         <!-- Row 1: 4-Column Resource Sparkline Cards -->
         <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
           <!-- CPU Card -->
-          <div
-            class="rounded-md border border-line bg-inset/50 px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0"
-          >
+          <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
             <div class="space-y-1">
               <div class="flex items-center justify-between gap-2">
                 <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
@@ -754,9 +753,7 @@ const syncTargetVersion = computed(() => {
           </div>
 
           <!-- Memory Card -->
-          <div
-            class="rounded-md border border-line bg-inset/50 px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0"
-          >
+          <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
             <div class="space-y-1">
               <div class="flex items-center justify-between gap-2">
                 <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
@@ -793,9 +790,7 @@ const syncTargetVersion = computed(() => {
           </div>
 
           <!-- Swap Card -->
-          <div
-            class="rounded-md border border-line bg-inset/50 px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0"
-          >
+          <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
             <div class="space-y-1">
               <div class="flex items-center justify-between gap-2">
                 <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
@@ -840,9 +835,7 @@ const syncTargetVersion = computed(() => {
           </div>
 
           <!-- Storage Card -->
-          <div
-            class="rounded-md border border-line bg-inset/50 px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0"
-          >
+          <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
             <div class="space-y-1">
               <div class="flex items-center justify-between gap-2">
                 <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
@@ -895,9 +888,7 @@ const syncTargetVersion = computed(() => {
         <!-- Row 2: Network Throughput & Active Sockets -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 text-xs">
           <!-- Network Throughput (Left 7 cols) -->
-          <div
-            class="lg:col-span-7 rounded-md border border-line bg-inset/50 p-3.5 flex flex-col justify-between gap-3 min-w-0"
-          >
+          <div class="lg:col-span-7 bezel-well p-3.5 flex flex-col justify-between gap-3 min-w-0">
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <div class="inline-flex items-center gap-1.5 font-medium text-fg">
@@ -954,9 +945,7 @@ const syncTargetVersion = computed(() => {
           </div>
 
           <!-- Connections / Open Sockets (Right 5 cols) -->
-          <div
-            class="lg:col-span-5 rounded-md border border-line bg-inset/50 p-3.5 flex flex-col justify-between gap-3 min-w-0"
-          >
+          <div class="lg:col-span-5 bezel-well p-3.5 flex flex-col justify-between gap-3 min-w-0">
             <div class="space-y-2">
               <div class="flex items-center justify-between gap-2">
                 <span class="inline-flex items-center gap-1.5 font-medium text-fg">
@@ -996,7 +985,7 @@ const syncTargetVersion = computed(() => {
 
         <!-- Row 3: Compact Runtime Footer Strip (Uptime / Master Panel / Host IP) -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1.5 min-w-0">
+          <div class="bezel-well px-3.5 py-2.5 space-y-1.5 min-w-0">
             <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
               <Clock class="h-3 w-3 text-fg-subtle" />
               {{ t('agents.telemetry.uptime') }}
@@ -1019,7 +1008,7 @@ const syncTargetVersion = computed(() => {
             </div>
           </div>
 
-          <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1.5 min-w-0">
+          <div class="bezel-well px-3.5 py-2.5 space-y-1.5 min-w-0">
             <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
               <Server class="h-3 w-3 text-fg-subtle" />
               {{ t('agents.telemetry.workerProcess') }}
@@ -1060,7 +1049,7 @@ const syncTargetVersion = computed(() => {
             </div>
           </div>
 
-          <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1.5 min-w-0">
+          <div class="bezel-well px-3.5 py-2.5 space-y-1.5 min-w-0">
             <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
               <Globe class="h-3 w-3 text-fg-subtle" />
               {{ t('agents.telemetry.hostAddress') }}
@@ -1250,6 +1239,7 @@ const syncTargetVersion = computed(() => {
       >
         {{ t('agents.telemetry.viewLogs') }}
       </button>
+    </div>
     </div>
   </section>
 </template>

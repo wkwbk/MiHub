@@ -395,230 +395,230 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
 
 <template>
   <section class="w-full space-y-4">
-    <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-2.5 sm:space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
-          <h2 class="text-xs sm:text-sm font-semibold text-fg truncate">
-            {{ t('agents.sidebar.title', { online: onlineWorkers.length, total: workers.length }) }}
-          </h2>
-          <div
-            v-if="onlineWorkers.length > 0"
-            class="hidden sm:inline-flex items-center gap-2 text-[11px] font-mono text-fg-muted tabular-nums"
-          >
-            <span class="text-fg-subtle">·</span>
-            <span>↑ {{ formatRate(clusterLiveSpeed.tx) }}</span>
-            <span>↓ {{ formatRate(clusterLiveSpeed.rx) }}</span>
+    <div class="bezel-card">
+      <div class="bezel-card-inner p-3.5 sm:p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+            <h2 class="text-xs sm:text-sm font-semibold text-fg truncate">
+              {{ t('agents.sidebar.title', { online: onlineWorkers.length, total: workers.length }) }}
+            </h2>
+            <div
+              v-if="onlineWorkers.length > 0"
+              class="hidden sm:inline-flex items-center gap-2 text-[11px] font-mono text-fg-muted tabular-nums"
+            >
+              <span class="text-fg-subtle">·</span>
+              <span>↑ {{ formatRate(clusterLiveSpeed.tx) }}</span>
+              <span>↓ {{ formatRate(clusterLiveSpeed.rx) }}</span>
+            </div>
           </div>
-        </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <!-- View Mode Toggle (Cards / List) -->
-          <div class="inline-flex h-8 items-center rounded-md border border-line bg-inset p-0.5" role="group">
-            <button
-              :aria-label="t('agents.sidebar.viewCards')"
-              :class="viewMode === 'cards' ? 'bg-active text-fg' : 'text-fg-muted hover:text-fg'"
-              :title="t('agents.sidebar.viewCards')"
-              class="inline-flex h-full w-7 items-center justify-center rounded-sm transition-colors cursor-pointer"
-              data-testid="host-sidebar-view-cards"
-              type="button"
-              @click="setViewMode('cards')"
-            >
-              <LayoutGrid class="h-3.5 w-3.5" />
-            </button>
-            <button
-              :aria-label="t('agents.sidebar.viewList')"
-              :class="viewMode === 'list' ? 'bg-active text-fg' : 'text-fg-muted hover:text-fg'"
-              :title="t('agents.sidebar.viewList')"
-              class="inline-flex h-full w-7 items-center justify-center rounded-sm transition-colors cursor-pointer"
-              data-testid="host-sidebar-view-list"
-              type="button"
-              @click="setViewMode('list')"
-            >
-              <Rows3 class="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          <button
-            :aria-label="hideIp ? t('agents.sidebar.showIp') : t('agents.sidebar.hideIp')"
-            :class="
-              hideIp
-                ? 'border-line-strong bg-active text-fg'
-                : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg'
-            "
-            :title="hideIp ? t('agents.sidebar.showIp') : t('agents.sidebar.hideIp')"
-            class="inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors cursor-pointer"
-            type="button"
-            @click="emit('toggle-hide-ip')"
-          >
-            <EyeOff v-if="hideIp" class="h-3.5 w-3.5" />
-            <Eye v-else class="h-3.5 w-3.5" />
-          </button>
-          <button
-            v-if="workers.length > 0"
-            :disabled="onlineWorkers.length === 0 || Boolean(commandBusyWorker) || batchUpgradeBusy"
-            :title="
-              onlineWorkers.length === 0
-                ? t('agents.sidebar.upgradeAllNoOnline')
-                : t('agents.sidebar.upgradeAllTip', { count: onlineWorkers.length })
-            "
-            class="inline-flex h-8 px-2.5 sm:px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            data-testid="host-sidebar-batch-upgrade"
-            type="button"
-            @click="emit('upgrade-all')"
-          >
-            <Download class="h-3.5 w-3.5" />
-            {{ t('agents.sidebar.upgradeAll') }}
-          </button>
-          <button
-            class="inline-flex h-8 px-2.5 sm:px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-            type="button"
-            @click="emit('onboard')"
-          >
-            <Plus class="h-3.5 w-3.5" />
-            {{ t('agents.sidebar.onboardHost') }}
-          </button>
-        </div>
-      </div>
-
-      <!-- Unified Filter & Sort Toolbar -->
-      <div class="flex flex-col lg:flex-row lg:items-center gap-2">
-        <!-- Host Search Box -->
-        <div class="relative w-full lg:flex-1 lg:min-w-50 lg:max-w-sm">
-          <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            v-model="hostSearchQuery"
-            :placeholder="t('agents.sidebar.searchPlaceholder')"
-            class="w-full h-8 pl-8 pr-7 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-            type="text"
-          />
-          <button
-            v-if="hostSearchQuery"
-            :aria-label="t('agents.sidebar.clearSearch')"
-            class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
-            type="button"
-            @click="hostSearchQuery = ''"
-          >
-            <X class="h-3 w-3" />
-          </button>
-        </div>
-
-        <!-- Status Filter Pills -->
-        <div
-          class="grid grid-cols-3 lg:inline-grid lg:shrink-0 gap-0.5 h-8 items-center rounded-md border border-line bg-inset p-0.5 text-[11px] sm:text-xs"
-        >
-          <button
-            :class="
-              hostStatusFilter === 'all'
-                ? 'bg-active text-fg font-semibold'
-                : 'text-fg-muted hover:text-fg hover:bg-hover/60'
-            "
-            class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
-            type="button"
-            @click="hostStatusFilter = 'all'"
-          >
-            {{ t('agents.sidebar.filterAll', { count: tagScopedWorkers.length }) }}
-          </button>
-          <button
-            :class="
-              hostStatusFilter === 'online'
-                ? 'bg-active text-fg font-semibold'
-                : 'text-fg-muted hover:text-fg hover:bg-hover/60'
-            "
-            class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
-            type="button"
-            @click="hostStatusFilter = 'online'"
-          >
-            {{ t('agents.sidebar.filterOnline', { count: tagScopedOnlineWorkers.length }) }}
-          </button>
-          <button
-            :class="
-              hostStatusFilter === 'offline'
-                ? 'bg-active text-fg font-semibold'
-                : 'text-fg-muted hover:text-fg hover:bg-hover/60'
-            "
-            class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
-            type="button"
-            @click="hostStatusFilter = 'offline'"
-          >
-            {{ t('agents.sidebar.filterOffline', { count: tagScopedWorkers.length - tagScopedOnlineWorkers.length }) }}
-          </button>
-        </div>
-
-        <!-- Sort Select & Group Management Trigger -->
-        <div class="flex items-center gap-2 lg:ml-auto lg:shrink-0">
-          <div v-if="workers.length > 1" class="flex-1 min-w-0 lg:flex-none lg:w-40">
-            <Select
-              :model-value="hostSortBy"
-              @update:model-value="
-                (val) => {
-                  if (val) hostSortBy = String(val) as HostSortBy;
-                }
-              "
-            >
-              <SelectTrigger
-                :aria-label="t('agents.sidebar.sortLabel')"
-                class="w-full cursor-pointer"
-                data-testid="host-sidebar-sort"
-                size="sm"
+          <div class="flex items-center gap-1.5 shrink-0">
+            <!-- View Mode Toggle (Cards / List) -->
+            <div class="bezel-well inline-flex h-8 items-center p-0.5" role="group">
+              <button
+                :aria-label="t('agents.sidebar.viewCards')"
+                :class="viewMode === 'cards' ? 'bg-active text-fg' : 'text-fg-muted hover:text-fg'"
+                :title="t('agents.sidebar.viewCards')"
+                class="inline-flex h-full w-7 items-center justify-center rounded-sm transition-colors cursor-pointer"
+                data-testid="host-sidebar-view-cards"
+                type="button"
+                @click="setViewMode('cards')"
               >
-                <span class="inline-flex items-center gap-1.5 min-w-0 truncate">
-                  <ArrowUpDown class="h-3.5 w-3.5 text-fg-muted shrink-0" />
-                  <SelectValue />
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="name">{{ t('agents.sidebar.sortName') }}</SelectItem>
-                <SelectItem value="attention">{{ t('agents.sidebar.sortAttention') }}</SelectItem>
-                <SelectItem value="region">{{ t('agents.sidebar.sortRegion') }}</SelectItem>
-                <SelectItem value="cpu">{{ t('agents.sidebar.sortCpu') }}</SelectItem>
-                <SelectItem value="mem">{{ t('agents.sidebar.sortMem') }}</SelectItem>
-              </SelectContent>
-            </Select>
+                <LayoutGrid class="h-3.5 w-3.5" />
+              </button>
+              <button
+                :aria-label="t('agents.sidebar.viewList')"
+                :class="viewMode === 'list' ? 'bg-active text-fg' : 'text-fg-muted hover:text-fg'"
+                :title="t('agents.sidebar.viewList')"
+                class="inline-flex h-full w-7 items-center justify-center rounded-sm transition-colors cursor-pointer"
+                data-testid="host-sidebar-view-list"
+                type="button"
+                @click="setViewMode('list')"
+              >
+                <Rows3 class="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <button
+              :aria-label="hideIp ? t('agents.sidebar.showIp') : t('agents.sidebar.hideIp')"
+              :class="
+                hideIp
+                  ? 'border-line-strong bg-active text-fg'
+                  : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg'
+              "
+              :title="hideIp ? t('agents.sidebar.showIp') : t('agents.sidebar.hideIp')"
+              class="inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors cursor-pointer"
+              type="button"
+              @click="emit('toggle-hide-ip')"
+            >
+              <EyeOff v-if="hideIp" class="h-3.5 w-3.5" />
+              <Eye v-else class="h-3.5 w-3.5" />
+            </button>
+            <button
+              v-if="workers.length > 0"
+              :disabled="onlineWorkers.length === 0 || Boolean(commandBusyWorker) || batchUpgradeBusy"
+              :title="
+                onlineWorkers.length === 0
+                  ? t('agents.sidebar.upgradeAllNoOnline')
+                  : t('agents.sidebar.upgradeAllTip', { count: onlineWorkers.length })
+              "
+              class="inline-flex h-8 px-2.5 sm:px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              data-testid="host-sidebar-batch-upgrade"
+              type="button"
+              @click="emit('upgrade-all')"
+            >
+              <Download class="h-3.5 w-3.5" />
+              {{ t('agents.sidebar.upgradeAll') }}
+            </button>
+            <button
+              class="inline-flex h-8 px-2.5 sm:px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+              type="button"
+              @click="emit('onboard')"
+            >
+              <Plus class="h-3.5 w-3.5" />
+              {{ t('agents.sidebar.onboardHost') }}
+            </button>
           </div>
-          <button
-            :title="t('agents.sidebar.manageTags')"
-            class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-inset text-xs font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors shrink-0 cursor-pointer"
-            data-testid="host-sidebar-manage-tags"
-            type="button"
-            @click="emit('manage-tags')"
-          >
-            <Tag class="h-3.5 w-3.5 shrink-0" />
-            <span>{{ t('agents.sidebar.manageTags') }}</span>
-          </button>
         </div>
       </div>
 
-      <!-- Tag Filter Bar -->
-      <div v-if="availableTags.length > 0 || activeTagFilters.length > 0" class="pt-0.5">
-        <TagFilterBar
-          :active-filters="activeTagFilters"
-          :show-untagged="hasUntaggedWorkers || activeTagFilters.includes(UNTAGGED_KEY)"
-          :tags="availableTags"
-          test-id-prefix="host-sidebar-tag"
-          @update:active-filters="activeTagFilters = $event"
-        />
+      <!-- Unified Filter & Sort Toolbar (Outer Tray) -->
+      <div class="px-1 pt-1.5 pb-0.5 space-y-2">
+        <div class="flex flex-col lg:flex-row lg:items-center gap-2">
+          <!-- Host Search Box -->
+          <div class="bezel-toolbar-bar relative w-full lg:flex-1 lg:min-w-50 lg:max-w-sm">
+            <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              v-model="hostSearchQuery"
+              :placeholder="t('agents.sidebar.searchPlaceholder')"
+              class="w-full h-8 pl-8 pr-7 rounded-md border-0 bg-transparent text-xs text-fg placeholder:text-fg-subtle focus:outline-none"
+              type="text"
+            />
+            <button
+              v-if="hostSearchQuery"
+              :aria-label="t('agents.sidebar.clearSearch')"
+              class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+              type="button"
+              @click="hostSearchQuery = ''"
+            >
+              <X class="h-3 w-3" />
+            </button>
+          </div>
+
+          <!-- Status Filter Pills -->
+          <div
+            class="bezel-well grid grid-cols-3 lg:inline-grid lg:shrink-0 gap-0.5 h-8 items-center p-0.5 text-[11px] sm:text-xs"
+          >
+            <button
+              :class="
+                hostStatusFilter === 'all'
+                  ? 'bg-card-inner text-fg font-semibold shadow-xs'
+                  : 'text-fg-muted hover:text-fg hover:bg-hover/60'
+              "
+              class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+              type="button"
+              @click="hostStatusFilter = 'all'"
+            >
+              {{ t('agents.sidebar.filterAll', { count: tagScopedWorkers.length }) }}
+            </button>
+            <button
+              :class="
+                hostStatusFilter === 'online'
+                  ? 'bg-card-inner text-fg font-semibold shadow-xs'
+                  : 'text-fg-muted hover:text-fg hover:bg-hover/60'
+              "
+              class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+              type="button"
+              @click="hostStatusFilter = 'online'"
+            >
+              {{ t('agents.sidebar.filterOnline', { count: tagScopedOnlineWorkers.length }) }}
+            </button>
+            <button
+              :class="
+                hostStatusFilter === 'offline'
+                  ? 'bg-card-inner text-fg font-semibold shadow-xs'
+                  : 'text-fg-muted hover:text-fg hover:bg-hover/60'
+              "
+              class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+              type="button"
+              @click="hostStatusFilter = 'offline'"
+            >
+              {{ t('agents.sidebar.filterOffline', { count: tagScopedWorkers.length - tagScopedOnlineWorkers.length }) }}
+            </button>
+          </div>
+
+          <!-- Sort Select & Group Management Trigger -->
+          <div class="flex items-center gap-2 lg:ml-auto lg:shrink-0">
+            <div v-if="workers.length > 1" class="flex-1 min-w-0 lg:flex-none lg:w-40">
+              <Select
+                :model-value="hostSortBy"
+                @update:model-value="
+                  (val) => {
+                    if (val) hostSortBy = String(val) as HostSortBy;
+                  }
+                "
+              >
+                <SelectTrigger
+                  :aria-label="t('agents.sidebar.sortLabel')"
+                  class="w-full cursor-pointer"
+                  data-testid="host-sidebar-sort"
+                  size="sm"
+                >
+                  <span class="inline-flex items-center gap-1.5 min-w-0 truncate">
+                    <ArrowUpDown class="h-3.5 w-3.5 text-fg-muted shrink-0" />
+                    <SelectValue />
+                  </span>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="name">{{ t('agents.sidebar.sortName') }}</SelectItem>
+                  <SelectItem value="attention">{{ t('agents.sidebar.sortAttention') }}</SelectItem>
+                  <SelectItem value="region">{{ t('agents.sidebar.sortRegion') }}</SelectItem>
+                  <SelectItem value="cpu">{{ t('agents.sidebar.sortCpu') }}</SelectItem>
+                  <SelectItem value="mem">{{ t('agents.sidebar.sortMem') }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <button
+              :title="t('agents.sidebar.manageTags')"
+              class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-card-inner text-xs font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors shrink-0 cursor-pointer"
+              data-testid="host-sidebar-manage-tags"
+              type="button"
+              @click="emit('manage-tags')"
+            >
+              <Tag class="h-3.5 w-3.5 shrink-0" />
+              <span>{{ t('agents.sidebar.manageTags') }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tag Filter Bar -->
+        <div v-if="availableTags.length > 0 || activeTagFilters.length > 0" class="px-0.5 pt-0.5">
+          <TagFilterBar
+            :active-filters="activeTagFilters"
+            :show-untagged="hasUntaggedWorkers || activeTagFilters.includes(UNTAGGED_KEY)"
+            :tags="availableTags"
+            test-id-prefix="host-sidebar-tag"
+            @update:active-filters="activeTagFilters = $event"
+          />
+        </div>
       </div>
     </div>
 
-    <div
-      v-if="loading && workers.length === 0"
-      class="rounded-md border border-line bg-surface card-shadow py-10 px-4 flex items-center justify-center gap-2 text-xs text-fg-muted"
-      data-testid="host-sidebar-loading"
-    >
-      <Loader2 class="h-4 w-4 animate-spin shrink-0" />
-      <span>{{ t('agents.sidebar.loading') }}</span>
+    <div v-if="loading && workers.length === 0" class="bezel-card" data-testid="host-sidebar-loading">
+      <div class="bezel-card-inner py-10 px-4 flex items-center justify-center gap-2 text-xs text-fg-muted">
+        <Loader2 class="h-4 w-4 animate-spin shrink-0" />
+        <span>{{ t('agents.sidebar.loading') }}</span>
+      </div>
     </div>
-    <div
-      v-else-if="workers.length === 0"
-      class="rounded-md border border-line bg-surface card-shadow py-10 px-4 text-center text-xs text-fg-muted"
-    >
-      {{ t('agents.sidebar.emptyPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code
-      >{{ t('agents.sidebar.emptySuffix') }}
+    <div v-else-if="workers.length === 0" class="bezel-card">
+      <div class="bezel-card-inner py-10 px-4 text-center text-xs text-fg-muted">
+        {{ t('agents.sidebar.emptyPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code
+        >{{ t('agents.sidebar.emptySuffix') }}
+      </div>
     </div>
-    <div
-      v-else-if="filteredWorkers.length === 0"
-      class="rounded-md border border-line bg-surface card-shadow py-10 px-4 text-center text-xs text-fg-muted"
-    >
-      {{ t('agents.sidebar.noMatch') }}
+    <div v-else-if="filteredWorkers.length === 0" class="bezel-card">
+      <div class="bezel-card-inner py-10 px-4 text-center text-xs text-fg-muted">
+        {{ t('agents.sidebar.noMatch') }}
+      </div>
     </div>
 
     <!-- Host Fleet Container -->
@@ -631,184 +631,185 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
       >
         <div v-for="wk in filteredWorkers" :key="wk.id" class="group relative h-full hover:z-10">
           <button
-            :class="wk.online ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-surface/65'"
+            :class="wk.online ? '' : 'border-dashed opacity-85'"
             :data-online="wk.online ? 'true' : 'false'"
-            class="w-full h-full text-left rounded-md border card-shadow group-hover:-translate-y-0.5 px-3.5 py-3 transition-all duration-200 cursor-pointer flex flex-col @[520px]:flex-row @[520px]:items-stretch gap-3 overflow-hidden"
+            class="bezel-card bezel-card-interactive w-full h-full text-left cursor-pointer flex flex-col overflow-hidden"
             data-testid="host-sidebar-item"
             type="button"
             @click="emit('select', wk.id)"
             @contextmenu="handleHostContextMenu($event, wk)"
           >
-          <!-- Left Identity Block -->
-          <div class="@[520px]:w-41 shrink-0 min-w-0 flex flex-col justify-center space-y-1">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <Wifi
-                v-if="wk.online"
-                :title="t('agents.telemetry.online')"
-                aria-hidden="true"
-                class="h-3.5 w-3.5 text-emerald-500 shrink-0"
-                data-testid="host-status-online-icon"
-              />
-              <WifiOff
-                v-else
-                :title="t('agents.telemetry.offline')"
-                aria-hidden="true"
-                class="h-3.5 w-3.5 text-fg-muted shrink-0"
-                data-testid="host-status-offline-icon"
-              />
-              <CountryFlag :code="wk.region" />
-              <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="text-xs font-semibold truncate">{{
-                wk.name
-              }}</span>
-            </div>
-            <div class="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted min-w-0">
-              <span :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''" class="truncate">
-                {{ getPublicHostText(wk.publicHost) }}
-              </span>
-              <span
-                v-if="wk.connectionMode === 'dial'"
-                class="text-[10px] px-1 py-px rounded border border-line bg-inset/70 text-fg-muted shrink-0"
-              >
-                {{ t('agents.sidebar.modeDial') }}
-              </span>
-            </div>
-            <div class="flex items-center gap-2 text-[11px] font-mono text-fg-muted">
-              <span>{{ t('agents.sidebar.inboundsCount', { count: wk.inboundsCount }) }}</span>
-              <span
-                v-if="
-                  wk.appliedVersion !== wk.configVersion ||
-                  wk.configSync?.state === 'failed' ||
-                  wk.configSync?.state === 'retrying'
-                "
-                :class="wk.configSync?.state === 'failed' ? 'text-status-danger font-semibold' : 'text-amber-500 font-semibold'"
-                :title="wk.configSync?.error || ''"
-              >
-                v{{ wk.appliedVersion }}/v{{ wk.configSync?.targetVersion || wk.configVersion }}
-              </span>
-              <span v-else-if="wk.metrics?.uptimeSec" :title="formatDuration(wk.metrics.uptimeSec)" class="truncate">
-                {{ formatCompactUptime(wk.metrics.uptimeSec) }}
-              </span>
-            </div>
-            <div
-              v-if="getItemTags(wk).length > 0"
-              :title="getItemTags(wk).join(', ')"
-              class="flex flex-wrap items-center gap-1 pt-0.5"
-              data-testid="host-sidebar-item-tags"
-            >
-              <span
-                v-for="tag in getItemTags(wk).slice(0, 3)"
-                :key="tag"
-                class="text-[10px] px-1.5 py-px rounded border border-line bg-inset text-fg-muted truncate max-w-20"
-              >
-                {{ tag }}
-              </span>
-              <span
-                v-if="getItemTags(wk).length > 3"
-                class="text-[10px] px-1 py-px rounded border border-line bg-inset text-fg-subtle font-mono"
-              >
-                +{{ getItemTags(wk).length - 3 }}
-              </span>
-            </div>
-          </div>
+            <div class="bezel-card-inner flex-1 w-full px-3 py-2.5 flex flex-col @[520px]:flex-row @[520px]:items-stretch gap-3">
+              <!-- Left Identity Block -->
+              <div class="@[520px]:w-41 shrink-0 min-w-0 flex flex-col justify-center space-y-1">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <Wifi
+                    v-if="wk.online"
+                    :title="t('agents.telemetry.online')"
+                    aria-hidden="true"
+                    class="h-3.5 w-3.5 text-emerald-500 shrink-0"
+                    data-testid="host-status-online-icon"
+                  />
+                  <WifiOff
+                    v-else
+                    :title="t('agents.telemetry.offline')"
+                    aria-hidden="true"
+                    class="h-3.5 w-3.5 text-fg-muted shrink-0"
+                    data-testid="host-status-offline-icon"
+                  />
+                  <CountryFlag :code="wk.region" />
+                  <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="text-xs font-semibold truncate">{{
+                    wk.name
+                  }}</span>
+                </div>
+                <div class="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted min-w-0">
+                  <span :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''" class="truncate">
+                    {{ getPublicHostText(wk.publicHost) }}
+                  </span>
+                  <span
+                    v-if="wk.connectionMode === 'dial'"
+                    class="text-[10px] px-1 py-px rounded border border-line bg-inset/70 text-fg-muted shrink-0"
+                  >
+                    {{ t('agents.sidebar.modeDial') }}
+                  </span>
+                </div>
+                <div class="flex items-center gap-2 text-[11px] font-mono text-fg-muted">
+                  <span>{{ t('agents.sidebar.inboundsCount', { count: wk.inboundsCount }) }}</span>
+                  <span
+                    v-if="
+                      wk.appliedVersion !== wk.configVersion ||
+                      wk.configSync?.state === 'failed' ||
+                      wk.configSync?.state === 'retrying'
+                    "
+                    :class="wk.configSync?.state === 'failed' ? 'text-status-danger font-semibold' : 'text-amber-500 font-semibold'"
+                    :title="wk.configSync?.error || ''"
+                  >
+                    v{{ wk.appliedVersion }}/v{{ wk.configSync?.targetVersion || wk.configVersion }}
+                  </span>
+                  <span v-else-if="wk.metrics?.uptimeSec" :title="formatDuration(wk.metrics.uptimeSec)" class="truncate">
+                    {{ formatCompactUptime(wk.metrics.uptimeSec) }}
+                  </span>
+                </div>
+              </div>
 
-          <!-- Right Telemetry Grid + Cumulative Traffic Pill -->
-          <div
-            :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
-            class="flex-1 min-w-0 space-y-2 border-t border-line/70 pt-2.5 @[520px]:border-t-0 @[520px]:pt-0 @[520px]:border-l @[520px]:border-line/70 @[520px]:pl-3.5"
-          >
-            <div v-if="wk.metrics" class="grid grid-cols-5 gap-2 font-mono tabular-nums">
-              <!-- CPU -->
-              <div class="min-w-0 space-y-1">
-                <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colCpu') }}</div>
-                <div
-                  :class="wk.metrics.cpuPercent >= 85 ? 'text-rose-500' : 'text-fg'"
-                  class="text-xs font-semibold truncate"
+              <!-- Right Telemetry Grid -->
+              <div
+                :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
+                class="flex-1 min-w-0 flex flex-col justify-center border-t border-line/70 pt-2.5 @[520px]:border-t-0 @[520px]:pt-0 @[520px]:border-l @[520px]:border-line/70 @[520px]:pl-3.5"
+              >
+                <div v-if="wk.metrics" class="grid grid-cols-5 gap-2 font-mono tabular-nums">
+                  <!-- CPU -->
+                  <div class="min-w-0 space-y-1">
+                    <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colCpu') }}</div>
+                    <div
+                      :class="wk.metrics.cpuPercent >= 85 ? 'text-rose-500' : 'text-fg'"
+                      class="text-xs font-semibold truncate"
+                    >
+                      {{ wk.metrics.cpuPercent.toFixed(2) }}%
+                    </div>
+                    <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
+                      <div
+                        :class="cpuBarClass(wk.metrics.cpuPercent)"
+                        :style="{ width: `${Math.min(100, wk.metrics.cpuPercent)}%` }"
+                        class="h-full rounded-full transition-all"
+                      />
+                    </div>
+                  </div>
+
+                  <!-- Memory -->
+                  <div class="min-w-0 space-y-1">
+                    <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colMem') }}</div>
+                    <div
+                      :class="getMemPercent(wk.metrics) >= 85 ? 'text-rose-500' : 'text-fg'"
+                      class="text-xs font-semibold truncate"
+                    >
+                      {{ getMemPercent(wk.metrics).toFixed(2) }}%
+                    </div>
+                    <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
+                      <div
+                        :class="memBarClass(getMemPercent(wk.metrics))"
+                        :style="{ width: `${getMemPercent(wk.metrics)}%` }"
+                        class="h-full rounded-full transition-all"
+                      />
+                    </div>
+                  </div>
+
+                  <!-- Disk -->
+                  <div class="min-w-0 space-y-1">
+                    <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDisk') }}</div>
+                    <div class="text-xs font-semibold text-fg truncate">
+                      {{ wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics).toFixed(2)}%` : '-' }}
+                    </div>
+                    <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
+                      <div
+                        v-if="wk.metrics.diskTotalBytes"
+                        :class="diskBarClass(getDiskPercent(wk.metrics))"
+                        :style="{ width: `${getDiskPercent(wk.metrics)}%` }"
+                        class="h-full rounded-full transition-all"
+                      />
+                    </div>
+                  </div>
+
+                  <!-- Upload Speed -->
+                  <div class="min-w-0 space-y-1">
+                    <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colUpSpeed') }}</div>
+                    <div class="text-xs font-medium text-fg truncate">
+                      {{ wk.online ? formatRate(wk.metrics.txBytesPerSec) : '-' }}
+                    </div>
+                  </div>
+
+                  <!-- Download Speed -->
+                  <div class="min-w-0 space-y-1">
+                    <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDownSpeed') }}</div>
+                    <div class="text-xs font-medium text-fg truncate">
+                      {{ wk.online ? formatRate(wk.metrics.rxBytesPerSec) : '-' }}
+                    </div>
+                  </div>
+                </div>
+
+                <div v-else class="text-[11px] font-mono text-fg-muted py-1">
+                  {{ wk.online ? '-' : t('agents.sidebar.offlineStatus') }}
+                </div>
+              </div>
+            </div>
+
+            <!-- Outer Tray: Cumulative Traffic & Tags -->
+            <div v-if="wk.metrics || getItemTags(wk).length > 0" class="bezel-card-tray w-full flex-wrap">
+              <div
+                v-if="getItemTags(wk).length > 0"
+                :title="getItemTags(wk).join(', ')"
+                class="flex flex-wrap items-center gap-1"
+                data-testid="host-sidebar-item-tags"
+              >
+                <span
+                  v-for="tag in getItemTags(wk).slice(0, 3)"
+                  :key="tag"
+                  class="text-[10px] px-1.5 py-px rounded border border-line bg-card-inner text-fg-muted truncate max-w-20"
                 >
-                  {{ wk.metrics.cpuPercent.toFixed(2) }}%
-                </div>
-                <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
-                  <div
-                    :class="cpuBarClass(wk.metrics.cpuPercent)"
-                    :style="{ width: `${Math.min(100, wk.metrics.cpuPercent)}%` }"
-                    class="h-full rounded-full transition-all"
-                  />
-                </div>
-              </div>
-
-              <!-- Memory -->
-              <div class="min-w-0 space-y-1">
-                <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colMem') }}</div>
-                <div
-                  :class="getMemPercent(wk.metrics) >= 85 ? 'text-rose-500' : 'text-fg'"
-                  class="text-xs font-semibold truncate"
+                  {{ tag }}
+                </span>
+                <span
+                  v-if="getItemTags(wk).length > 3"
+                  class="text-[10px] px-1 py-px rounded border border-line bg-card-inner text-fg-subtle font-mono"
                 >
-                  {{ getMemPercent(wk.metrics).toFixed(2) }}%
-                </div>
-                <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
-                  <div
-                    :class="memBarClass(getMemPercent(wk.metrics))"
-                    :style="{ width: `${getMemPercent(wk.metrics)}%` }"
-                    class="h-full rounded-full transition-all"
-                  />
-                </div>
-              </div>
-
-              <!-- Disk -->
-              <div class="min-w-0 space-y-1">
-                <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDisk') }}</div>
-                <div class="text-xs font-semibold text-fg truncate">
-                  {{ wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics).toFixed(2)}%` : '-' }}
-                </div>
-                <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
-                  <div
-                    v-if="wk.metrics.diskTotalBytes"
-                    :class="diskBarClass(getDiskPercent(wk.metrics))"
-                    :style="{ width: `${getDiskPercent(wk.metrics)}%` }"
-                    class="h-full rounded-full transition-all"
-                  />
-                </div>
-              </div>
-
-              <!-- Upload Speed -->
-              <div class="min-w-0 space-y-1">
-                <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colUpSpeed') }}</div>
-                <div class="text-xs font-medium text-fg truncate">
-                  {{ wk.online ? formatRate(wk.metrics.txBytesPerSec) : '-' }}
-                </div>
-              </div>
-
-              <!-- Download Speed -->
-              <div class="min-w-0 space-y-1">
-                <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDownSpeed') }}</div>
-                <div class="text-xs font-medium text-fg truncate">
-                  {{ wk.online ? formatRate(wk.metrics.rxBytesPerSec) : '-' }}
-                </div>
-              </div>
-            </div>
-
-            <div v-else class="text-[11px] font-mono text-fg-muted py-1">
-              {{ wk.online ? '-' : t('agents.sidebar.offlineStatus') }}
-            </div>
-
-            <!-- Bottom Cumulative Traffic Strip -->
-            <div
-              v-if="wk.metrics"
-              class="grid grid-cols-2 gap-2 rounded border border-line/60 bg-inset/60 px-2.5 py-1 text-[11px] font-mono tabular-nums"
-            >
-              <div class="flex items-center justify-between gap-1.5 min-w-0">
-                <span class="font-sans text-[11px] text-fg-muted shrink-0">{{ t('agents.sidebar.colUpSpeed') }}</span>
-                <span class="font-medium text-fg truncate">
-                  {{ wk.metrics.txTotalBytes ? formatFixedBytes(wk.metrics.txTotalBytes, 2) : '-' }}
+                  +{{ getItemTags(wk).length - 3 }}
                 </span>
               </div>
-              <div class="flex items-center justify-between gap-1.5 min-w-0 border-l border-line/60 pl-2">
-                <span class="font-sans text-[11px] text-fg-muted shrink-0">{{ t('agents.sidebar.colDownSpeed') }}</span>
-                <span class="font-medium text-fg truncate">
+              <div
+                v-if="wk.metrics"
+                class="ml-auto flex items-center gap-2.5 text-[11px] font-mono tabular-nums"
+              >
+                <span class="truncate">
+                  <span class="font-sans text-fg-subtle">↑</span>
+                  {{ wk.metrics.txTotalBytes ? formatFixedBytes(wk.metrics.txTotalBytes, 2) : '-' }}
+                </span>
+                <span class="text-fg-subtle">·</span>
+                <span class="truncate">
+                  <span class="font-sans text-fg-subtle">↓</span>
                   {{ wk.metrics.rxTotalBytes ? formatFixedBytes(wk.metrics.rxTotalBytes, 2) : '-' }}
                 </span>
               </div>
             </div>
-          </div>
           </button>
         </div>
       </div>
@@ -817,14 +818,17 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
       <div v-else-if="viewMode === 'list'" class="space-y-2.5" data-testid="host-sidebar-list-rows">
         <div v-for="wk in filteredWorkers" :key="wk.id" class="group relative hover:z-10">
           <button
-            :class="wk.online ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-surface/65'"
+            :class="wk.online ? '' : 'border-dashed opacity-85'"
             :data-online="wk.online ? 'true' : 'false'"
-            class="w-full text-left rounded-md border card-shadow group-hover:-translate-y-0.5 px-3.5 py-2.5 transition-all duration-200 cursor-pointer grid grid-cols-1 @[700px]:grid-cols-[minmax(140px,1.35fr)_minmax(72px,0.75fr)_repeat(3,minmax(58px,0.72fr))_repeat(2,minmax(68px,0.8fr))_16px] @[960px]:grid-cols-[minmax(160px,1.4fr)_minmax(78px,0.75fr)_minmax(74px,0.75fr)_repeat(3,minmax(62px,0.72fr))_repeat(4,minmax(70px,0.82fr))_16px] items-center gap-x-2.5 @[960px]:gap-x-3 gap-y-2 overflow-hidden"
+            class="bezel-card bezel-card-interactive w-full text-left cursor-pointer overflow-hidden"
             data-testid="host-sidebar-item"
             type="button"
             @click="emit('select', wk.id)"
             @contextmenu="handleHostContextMenu($event, wk)"
           >
+            <div
+              class="bezel-card-inner px-3.5 py-2.5 grid grid-cols-1 @[700px]:grid-cols-[minmax(140px,1.35fr)_minmax(72px,0.75fr)_repeat(3,minmax(58px,0.72fr))_repeat(2,minmax(68px,0.8fr))_16px] @[960px]:grid-cols-[minmax(160px,1.4fr)_minmax(78px,0.75fr)_minmax(74px,0.75fr)_repeat(3,minmax(62px,0.72fr))_repeat(4,minmax(70px,0.82fr))_16px] items-center gap-x-2.5 @[960px]:gap-x-3 gap-y-2 overflow-hidden"
+            >
           <!-- Identity -->
           <div class="min-w-0 space-y-0.5">
             <div class="flex items-center gap-1.5 min-w-0">
@@ -1077,6 +1081,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           <ChevronRight
             class="hidden @[700px]:block h-3.5 w-3.5 text-fg-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-fg justify-self-end"
           />
+            </div>
           </button>
         </div>
       </div>

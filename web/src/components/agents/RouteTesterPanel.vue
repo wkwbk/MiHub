@@ -138,10 +138,11 @@ async function runRouteTest() {
 
 <template>
   <div class="space-y-4 text-xs">
-    <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-3">
-      <div v-if="$slots.subtabs" class="border-b border-line pb-3">
-        <slot name="subtabs" />
-      </div>
+    <div class="bezel-card">
+      <div class="bezel-card-inner p-3.5 sm:p-4 space-y-3">
+        <div v-if="$slots.subtabs" class="border-b border-line pb-3">
+          <slot name="subtabs" />
+        </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
@@ -297,9 +298,11 @@ async function runRouteTest() {
           </SelectContent>
         </Select>
       </div>
+      </div>
     </div>
 
-    <div v-if="result" class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
+    <div v-if="result" class="bezel-card overflow-hidden">
+      <div class="bezel-card-inner overflow-hidden">
       <!-- Decision Banner -->
       <div
         :class="[result.matched ? 'bg-status-success-bg/35' : '', result.trace?.length ? 'border-b border-line' : '']"
@@ -404,6 +407,7 @@ async function runRouteTest() {
             </tr>
           </tbody>
         </table>
+      </div>
       </div>
     </div>
   </div>

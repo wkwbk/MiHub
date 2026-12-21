@@ -158,7 +158,8 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-4">
-    <div class="rounded-md border border-line bg-surface card-shadow p-3 sm:p-3.5 space-y-2.5">
+    <div class="bezel-card">
+      <div class="bezel-card-inner p-3 sm:p-3.5 space-y-2.5">
       <div class="flex flex-wrap items-center justify-between md:justify-start gap-2">
         <div class="order-1 flex-1 min-w-0 sm:w-60 sm:flex-none">
           <Select v-model="selectedWorkerId" :disabled="workers.length === 0">
@@ -290,23 +291,27 @@ onMounted(async () => {
           })
         }}
       </div>
+      </div>
     </div>
 
-    <div class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
-      <div v-if="loadingWorkers || loadingLogs" class="p-10 text-center text-xs text-fg-muted">
-        <Loader2 class="h-5 w-5 animate-spin mx-auto mb-2" />
-        <p>{{ t('logsCenter.workers.loading') }}</p>
+    <div class="bezel-card overflow-hidden">
+      <div class="bezel-card-inner overflow-hidden">
+        <div v-if="loadingWorkers || loadingLogs" class="p-10 text-center text-xs text-fg-muted">
+          <Loader2 class="h-5 w-5 animate-spin mx-auto mb-2" />
+          <p>{{ t('logsCenter.workers.loading') }}</p>
+        </div>
+        <div v-else-if="workers.length === 0" class="p-10 text-center text-xs text-fg-subtle">
+          {{ t('logsCenter.workers.noWorkers') }}
+        </div>
+        <div v-else-if="filteredLines.length === 0" class="p-10 text-center text-xs text-fg-subtle">
+          {{ t('logsCenter.workers.empty') }}
+        </div>
+        <pre
+          v-else
+          class="p-4 font-mono text-xs text-fg leading-relaxed whitespace-pre-wrap break-all max-h-[65vh] overflow-y-auto overflow-x-hidden bg-inset"
+          >{{ filteredLines.join('\n') }}</pre
+        >
       </div>
-      <div v-else-if="workers.length === 0" class="p-10 text-center text-xs text-fg-subtle">
-        {{ t('logsCenter.workers.noWorkers') }}
-      </div>
-      <div v-else-if="filteredLines.length === 0" class="p-10 text-center text-xs text-fg-subtle">
-        {{ t('logsCenter.workers.empty') }}
-      </div>
-      <pre
-        v-else
-        class="p-4 font-mono text-xs text-fg leading-relaxed whitespace-pre-wrap break-all max-h-[65vh] overflow-y-auto overflow-x-hidden bg-inset"
-        >{{ filteredLines.join('\n') }}</pre>
     </div>
   </div>
 </template>

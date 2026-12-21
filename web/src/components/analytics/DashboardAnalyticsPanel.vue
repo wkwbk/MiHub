@@ -387,69 +387,79 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
 <template>
   <div class="space-y-4 text-fg">
     <!-- Top Header & Controls -->
-    <section
-      class="rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
-    >
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2.5">
-            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-fg truncate">
-              {{ t('analytics.title') }}
-            </h1>
-            <span
-              class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-fg-muted shrink-0"
-            >
-              <span :class="autoRefresh ? 'bg-emerald-500' : 'bg-zinc-400'" class="h-1.5 w-1.5 rounded-full shrink-0" />
-              {{ autoRefresh ? t('analytics.autoRefreshOn') : t('analytics.autoRefreshOff') }}
-            </span>
+    <section class="bezel-card">
+      <div class="bezel-card-inner p-4 sm:p-5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-fg truncate">
+                {{ t('analytics.title') }}
+              </h1>
+              <span
+                class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-fg-muted shrink-0"
+              >
+                <span :class="autoRefresh ? 'bg-emerald-500' : 'bg-zinc-400'" class="h-1.5 w-1.5 rounded-full shrink-0" />
+                {{ autoRefresh ? t('analytics.autoRefreshOn') : t('analytics.autoRefreshOff') }}
+              </span>
+            </div>
+            <p class="mt-1.5 text-xs sm:text-sm text-fg-muted">{{ t('analytics.subtitle') }}</p>
           </div>
-          <p class="mt-1.5 text-xs sm:text-sm text-fg-muted">{{ t('analytics.subtitle') }}</p>
+
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              :title="autoRefresh ? t('analytics.autoRefreshOn') : t('analytics.autoRefreshOff')"
+              class="h-8"
+              size="sm"
+              type="button"
+              variant="secondary"
+              @click="autoRefresh = !autoRefresh"
+            >
+              <Pause v-if="autoRefresh" class="h-3.5 w-3.5" />
+              <Play v-else class="h-3.5 w-3.5" />
+              <span class="hidden sm:inline">{{
+                autoRefresh ? t('analytics.autoRefreshOn') : t('analytics.autoRefreshOff')
+              }}</span>
+            </Button>
+            <Button
+              :disabled="isRefreshing"
+              class="h-8"
+              data-testid="analytics-refresh-btn"
+              size="sm"
+              type="button"
+              variant="secondary"
+              @click="handleRefreshAll"
+            >
+              <RefreshCw :class="{ 'animate-spin': isRefreshing }" class="h-3.5 w-3.5" />
+              <span>{{ t('analytics.refresh') }}</span>
+            </Button>
+            <Button
+              :disabled="clearing || (overview.totalVisits === 0 && eventsTotal === 0 && targetProfileDownloadCount === 0)"
+              class="h-8"
+              data-testid="analytics-clear-btn"
+              size="sm"
+              type="button"
+              variant="danger"
+              @click="handleClearAnalytics"
+            >
+              <Trash2 class="h-3.5 w-3.5" />
+              <span class="hidden sm:inline">{{ t('analytics.clearData') }}</span>
+            </Button>
+          </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <Button
-            :title="autoRefresh ? t('analytics.autoRefreshOn') : t('analytics.autoRefreshOff')"
-            class="h-8"
-            size="sm"
-            type="button"
-            variant="secondary"
-            @click="autoRefresh = !autoRefresh"
-          >
-            <Pause v-if="autoRefresh" class="h-3.5 w-3.5" />
-            <Play v-else class="h-3.5 w-3.5" />
-            <span class="hidden sm:inline">{{
-              autoRefresh ? t('analytics.autoRefreshOn') : t('analytics.autoRefreshOff')
-            }}</span>
-          </Button>
-          <Button
-            :disabled="isRefreshing"
-            class="h-8"
-            data-testid="analytics-refresh-btn"
-            size="sm"
-            type="button"
-            variant="secondary"
-            @click="handleRefreshAll"
-          >
-            <RefreshCw :class="{ 'animate-spin': isRefreshing }" class="h-3.5 w-3.5" />
-            <span>{{ t('analytics.refresh') }}</span>
-          </Button>
-          <Button
-            :disabled="clearing || (overview.totalVisits === 0 && eventsTotal === 0 && targetProfileDownloadCount === 0)"
-            class="h-8"
-            data-testid="analytics-clear-btn"
-            size="sm"
-            type="button"
-            variant="danger"
-            @click="handleClearAnalytics"
-          >
-            <Trash2 class="h-3.5 w-3.5" />
-            <span class="hidden sm:inline">{{ t('analytics.clearData') }}</span>
-          </Button>
+        <div
+          v-if="accessLogDisabled"
+          class="mt-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>{{ t('analytics.accessLogDisabledHint') }}</span>
+          <router-link :to="settingsPath" class="font-medium underline hover:opacity-80">
+            {{ t('analytics.goSettings') }}
+          </router-link>
         </div>
       </div>
 
       <!-- Filters -->
-      <div class="mt-4 pt-3.5 border-t border-line flex flex-wrap items-center gap-2.5">
+      <div class="px-1.5 pt-1.5 pb-0.5 flex flex-wrap items-center gap-2">
         <div class="w-full sm:w-52">
           <Select :model-value="selectedProfileId || '__all__'" @update:model-value="selectProfile(String($event))">
             <SelectTrigger data-testid="analytics-profile-select" size="sm">
@@ -464,13 +474,13 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           </Select>
         </div>
 
-        <div class="inline-flex h-8 items-center rounded-md border border-line bg-canvas dark:bg-inset p-0.5">
+        <div class="bezel-well inline-flex h-8 items-center p-0.5">
           <button
             v-for="opt in rangeOptions"
             :key="opt.value"
             :class="
               selectedRange === opt.value
-                ? 'bg-surface dark:bg-active text-fg border-line dark:border-line-strong shadow-xs font-medium'
+                ? 'bg-card-inner text-fg border-line-strong shadow-xs font-medium'
                 : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover/60'
             "
             :data-testid="`analytics-range-${opt.value}`"
@@ -510,151 +520,129 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           </Select>
         </div>
       </div>
-
-      <div
-        v-if="accessLogDisabled"
-        class="mt-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex flex-wrap items-center justify-between gap-2"
-      >
-        <span>{{ t('analytics.accessLogDisabledHint') }}</span>
-        <router-link :to="settingsPath" class="font-medium underline hover:opacity-80">
-          {{ t('analytics.goSettings') }}
-        </router-link>
-      </div>
     </section>
 
     <div :class="isSwitchingFilter ? 'opacity-75' : 'opacity-100'" class="space-y-4 transition-opacity duration-150">
       <!-- 5 KPI Cards -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-        <div
-          class="flex flex-col justify-between rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
-        >
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiRealtime') }}</h3>
-            <Activity class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
+        <div class="bezel-card flex flex-col">
+          <div class="bezel-card-inner flex flex-1 flex-col justify-between p-3.5 sm:p-4">
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiRealtime') }}</h3>
+              <Activity class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
+            </div>
+            <div
+              class="text-2xl font-semibold font-mono tabular-nums tracking-tight leading-none text-fg"
+              data-testid="kpi-realtime"
+            >
+              {{ overview.realtimeVisits5m }}
+            </div>
           </div>
-          <div
-            class="text-2xl font-semibold font-mono tabular-nums tracking-tight leading-none text-fg"
-            data-testid="kpi-realtime"
-          >
-            {{ overview.realtimeVisits5m }}
-          </div>
-          <div
-            class="mt-3 pt-2.5 border-t border-line-subtle flex items-center gap-1.5 text-xs font-mono text-fg-muted"
-          >
+          <div class="bezel-card-tray font-mono">
             <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
-            <span class="truncate">{{ t('analytics.kpiRealtimeSub', { count: overview.realtimeVisits1h }) }}</span>
+            <span class="truncate flex-1">{{ t('analytics.kpiRealtimeSub', { count: overview.realtimeVisits1h }) }}</span>
           </div>
         </div>
 
-        <div
-          class="flex flex-col justify-between rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
-        >
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiTotalVisits') }}</h3>
-            <TrendingUp class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
+        <div class="bezel-card flex flex-col">
+          <div class="bezel-card-inner flex flex-1 flex-col justify-between p-3.5 sm:p-4">
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiTotalVisits') }}</h3>
+              <TrendingUp class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
+            </div>
+            <div
+              class="text-2xl font-semibold font-mono tabular-nums tracking-tight leading-none text-fg"
+              data-testid="kpi-total"
+            >
+              {{ overview.totalVisits }}
+            </div>
           </div>
-          <div
-            class="text-2xl font-semibold font-mono tabular-nums tracking-tight leading-none text-fg"
-            data-testid="kpi-total"
-          >
-            {{ overview.totalVisits }}
-          </div>
-          <div
-            class="mt-3 pt-2.5 border-t border-line-subtle flex items-center gap-1.5 text-xs font-mono text-fg-muted"
-          >
+          <div class="bezel-card-tray font-mono">
             <span class="h-1.5 w-1.5 rounded-full bg-sky-500 shrink-0" />
-            <span class="truncate">{{ t('analytics.kpiAvgDuration', { ms: overview.avgDurationMs }) }}</span>
+            <span class="truncate flex-1">{{ t('analytics.kpiAvgDuration', { ms: overview.avgDurationMs }) }}</span>
           </div>
         </div>
 
-        <div
-          class="flex flex-col justify-between rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
-        >
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiUniqueVisitors') }}</h3>
-            <Users class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
+        <div class="bezel-card flex flex-col">
+          <div class="bezel-card-inner flex flex-1 flex-col justify-between p-3.5 sm:p-4">
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiUniqueVisitors') }}</h3>
+              <Users class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
+            </div>
+            <div
+              class="text-2xl font-semibold font-mono tabular-nums tracking-tight leading-none text-fg"
+              data-testid="kpi-visitors"
+            >
+              {{ overview.uniqueVisitors }}
+            </div>
           </div>
-          <div
-            class="text-2xl font-semibold font-mono tabular-nums tracking-tight leading-none text-fg"
-            data-testid="kpi-visitors"
-          >
-            {{ overview.uniqueVisitors }}
-          </div>
-          <div
-            class="mt-3 pt-2.5 border-t border-line-subtle flex items-center gap-1.5 text-xs font-mono text-fg-muted"
-          >
+          <div class="bezel-card-tray font-mono">
             <span class="h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0" />
-            <span class="truncate">{{ t('analytics.kpiVisitsPerVisitor', { ratio: visitsPerVisitor }) }}</span>
+            <span class="truncate flex-1">{{ t('analytics.kpiVisitsPerVisitor', { ratio: visitsPerVisitor }) }}</span>
           </div>
         </div>
 
-        <div
-          class="flex flex-col justify-between rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
-        >
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiTopCountry') }}</h3>
-            <Globe2 class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
+        <div class="bezel-card flex flex-col">
+          <div class="bezel-card-inner flex flex-1 flex-col justify-between p-3.5 sm:p-4">
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiTopCountry') }}</h3>
+              <Globe2 class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
+            </div>
+            <div
+              class="min-h-6 flex items-center text-lg sm:text-xl font-semibold tracking-tight leading-tight text-fg truncate"
+              data-testid="kpi-top-country"
+              :title="topCountryDisplay"
+            >
+              {{ topCountryDisplay }}
+            </div>
           </div>
-          <div
-            class="min-h-6 flex items-center text-lg sm:text-xl font-semibold tracking-tight leading-tight text-fg truncate"
-            data-testid="kpi-top-country"
-            :title="topCountryDisplay"
-          >
-            {{ topCountryDisplay }}
-          </div>
-          <div
-            class="mt-3 pt-2.5 border-t border-line-subtle flex items-center gap-1.5 text-xs font-mono text-fg-muted"
-          >
+          <div class="bezel-card-tray font-mono">
             <span class="h-1.5 w-1.5 rounded-full bg-cyan-500 shrink-0" />
-            <span class="truncate">{{ t('analytics.visitsLabel', { count: overview.topCountryVisits }) }}</span>
+            <span class="truncate flex-1">{{ t('analytics.visitsLabel', { count: overview.topCountryVisits }) }}</span>
           </div>
         </div>
 
-        <div
-          class="flex flex-col justify-between rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
-        >
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiBlocked') }}</h3>
-            <ShieldAlert class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
+        <div class="bezel-card flex flex-col">
+          <div class="bezel-card-inner flex flex-1 flex-col justify-between p-3.5 sm:p-4">
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiBlocked') }}</h3>
+              <ShieldAlert class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
+            </div>
+            <div
+              class="text-2xl font-semibold font-mono tabular-nums tracking-tight leading-none text-fg"
+              data-testid="kpi-blocked"
+            >
+              {{ overview.blockedVisits }}
+            </div>
           </div>
-          <div
-            class="text-2xl font-semibold font-mono tabular-nums tracking-tight leading-none text-fg"
-            data-testid="kpi-blocked"
-          >
-            {{ overview.blockedVisits }}
-          </div>
-          <div
-            class="mt-3 pt-2.5 border-t border-line-subtle flex items-center gap-1.5 text-xs font-mono text-fg-muted"
-          >
+          <div class="bezel-card-tray font-mono">
             <span
               :class="overview.blockedVisits > 0 ? 'bg-amber-500' : 'bg-zinc-400'"
               class="h-1.5 w-1.5 rounded-full shrink-0"
             />
-            <span class="truncate">{{ t('analytics.kpiBlockRate', { rate: overview.blockRate.toFixed(1) }) }}</span>
+            <span class="truncate flex-1">{{ t('analytics.kpiBlockRate', { rate: overview.blockRate.toFixed(1) }) }}</span>
           </div>
         </div>
       </div>
 
       <!-- Map + Trend + Top Profiles -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <section
-          class="lg:col-span-7 xl:col-span-8 rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 flex flex-col gap-3 min-w-0"
-        >
-          <div class="flex items-center justify-between gap-2 pb-3 border-b border-line">
+        <section class="lg:col-span-7 xl:col-span-8 bezel-card flex flex-col min-w-0">
+          <div class="bezel-card-tray-top">
             <div class="min-w-0">
-              <h2 class="text-sm sm:text-base font-semibold text-fg">{{ t('analytics.mapTitle') }}</h2>
+              <h2 class="text-sm font-semibold text-fg">{{ t('analytics.mapTitle') }}</h2>
               <p class="mt-0.5 text-xs text-fg-muted">{{ t('analytics.mapSubtitle') }}</p>
             </div>
           </div>
-          <div class="flex-1 flex flex-col min-h-[340px] sm:min-h-[380px]">
+          <div class="bezel-card-inner p-3.5 sm:p-4 flex-1 flex flex-col min-h-[340px] sm:min-h-[380px]">
             <AnalyticsWorldMap :cities="geoData.cities" :countries="geoData.countries" />
           </div>
         </section>
 
         <div class="lg:col-span-5 xl:col-span-4 flex flex-col gap-4 min-w-0">
-          <section class="rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 flex flex-col gap-3 shrink-0">
-            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line">
-              <h2 class="text-sm sm:text-base font-semibold text-fg">{{ t('analytics.trendTitle') }}</h2>
+          <section class="bezel-card flex flex-col shrink-0">
+            <div class="bezel-card-tray-top flex-wrap">
+              <h2 class="text-sm font-semibold text-fg">{{ t('analytics.trendTitle') }}</h2>
               <div class="flex flex-wrap items-center gap-3 text-[11px] text-fg-muted">
                 <button
                   v-for="item in trendLegendItems"
@@ -669,43 +657,45 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
                 </button>
               </div>
             </div>
-            <AnalyticsTrendChart :hidden-series="hiddenTrendSeries" :points="timeseries" :range="selectedRange" />
+            <div class="bezel-card-inner p-3.5 sm:p-4">
+              <AnalyticsTrendChart :hidden-series="hiddenTrendSeries" :points="timeseries" :range="selectedRange" />
+            </div>
           </section>
 
-          <section
-            class="rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 flex flex-col gap-3 flex-1 min-h-[168px]"
-          >
-            <div class="flex items-center justify-between gap-2 pb-3 border-b border-line">
-              <h2 class="text-sm sm:text-base font-semibold text-fg">{{ t('analytics.profilesRankTitle') }}</h2>
+          <section class="bezel-card flex flex-col flex-1 min-h-[168px]">
+            <div class="bezel-card-tray-top">
+              <h2 class="text-sm font-semibold text-fg">{{ t('analytics.profilesRankTitle') }}</h2>
               <span class="text-xs text-fg-muted shrink-0">{{ t('analytics.profilesRankSubtitle') }}</span>
             </div>
-            <div
-              v-if="breakdowns.profiles.length === 0"
-              class="flex-1 flex items-center justify-center py-6 text-center text-xs text-fg-subtle"
-            >
-              {{ t('analytics.dimEmpty') }}
+            <div class="bezel-card-inner p-3.5 flex-1 flex flex-col">
+              <div
+                v-if="breakdowns.profiles.length === 0"
+                class="flex-1 flex items-center justify-center py-6 text-center text-xs text-fg-subtle"
+              >
+                {{ t('analytics.dimEmpty') }}
+              </div>
+              <ul v-else class="space-y-1.5 flex-1 max-h-48 overflow-y-auto pr-1">
+                <li v-for="prof in breakdowns.profiles" :key="prof.key">
+                  <button
+                    :class="
+                      selectedProfileId === prof.key
+                        ? 'border-line-strong bg-active font-semibold text-fg'
+                        : 'border-line-subtle bg-card-well text-fg-muted hover:border-line hover:text-fg hover:bg-hover'
+                    "
+                    class="w-full flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-colors cursor-pointer"
+                    type="button"
+                    @click="
+                      selectProfile(prof.key === '__global__' ? '' : selectedProfileId === prof.key ? '' : prof.key)
+                    "
+                  >
+                    <span class="truncate">{{
+                      prof.key === '__global__' ? t('analytics.globalFallback') : prof.label
+                    }}</span>
+                    <span class="font-mono text-[11px] tabular-nums shrink-0">{{ prof.count }}</span>
+                  </button>
+                </li>
+              </ul>
             </div>
-            <ul v-else class="space-y-1.5 flex-1 max-h-48 overflow-y-auto pr-1">
-              <li v-for="prof in breakdowns.profiles" :key="prof.key">
-                <button
-                  :class="
-                    selectedProfileId === prof.key
-                      ? 'border-line-strong bg-active font-semibold text-fg'
-                      : 'border-line-subtle bg-canvas/60 dark:bg-inset/60 text-fg-muted hover:border-line hover:text-fg hover:bg-hover'
-                  "
-                  class="w-full flex items-center justify-between gap-2 rounded border px-2.5 py-1.5 text-xs transition-colors cursor-pointer"
-                  type="button"
-                  @click="
-                    selectProfile(prof.key === '__global__' ? '' : selectedProfileId === prof.key ? '' : prof.key)
-                  "
-                >
-                  <span class="truncate">{{
-                    prof.key === '__global__' ? t('analytics.globalFallback') : prof.label
-                  }}</span>
-                  <span class="font-mono text-[11px] tabular-nums shrink-0">{{ prof.count }}</span>
-                </button>
-              </li>
-            </ul>
           </section>
         </div>
       </div>
@@ -718,83 +708,84 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
       </div>
 
       <!-- Access Events Detail Table -->
-      <section class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
-        <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-line space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <h2 class="text-sm sm:text-base font-semibold text-fg">{{ t('analytics.recentTitle') }}</h2>
-              <p class="mt-0.5 text-xs text-fg-muted">
-                {{ t('analytics.recentSubtitle', { count: eventsTotal }) }}
-              </p>
-            </div>
-            <span
-              class="inline-flex h-7 items-center rounded-md border border-line bg-canvas/60 dark:bg-inset px-2.5 text-xs font-mono font-medium text-fg-muted tabular-nums shrink-0"
-              data-testid="analytics-events-total-badge"
-            >
-              {{ eventsTotal }}
-            </span>
+      <section class="bezel-card overflow-hidden">
+        <div class="bezel-card-tray-top">
+          <div class="min-w-0">
+            <h2 class="text-sm font-semibold text-fg">{{ t('analytics.recentTitle') }}</h2>
+            <p class="mt-0.5 text-xs text-fg-muted">
+              {{ t('analytics.recentSubtitle', { count: eventsTotal }) }}
+            </p>
           </div>
-
-          <div class="relative w-full">
-            <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <Input
-              v-model="searchQuery"
-              :placeholder="t('analytics.eventsSearchPlaceholder')"
-              class="h-8 pl-8 pr-7 text-xs"
-              data-testid="analytics-events-search"
-            />
-            <button
-              v-if="searchQuery"
-              :aria-label="t('analytics.clearSearch')"
-              :title="t('analytics.clearSearch')"
-              class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
-              type="button"
-              @click="
-                searchQuery = '';
-                debouncedSearchQuery = '';
-              "
-            >
-              <X class="h-3 w-3" />
-            </button>
-          </div>
-
-          <div
-            v-if="topRejectReasons.length > 0"
-            class="flex flex-wrap items-center gap-1.5 text-xs"
-            data-testid="analytics-reject-reasons-bar"
+          <span
+            class="bezel-well inline-flex h-6 items-center px-2 text-xs font-mono font-medium text-fg-muted tabular-nums shrink-0"
+            data-testid="analytics-events-total-badge"
           >
-            <span class="text-fg-subtle shrink-0">{{ t('analytics.topRejectReasons') }}:</span>
-            <button
-              v-for="item in topRejectReasons"
-              :key="item.reason"
-              :class="
-                selectedRejectReason === item.reason
-                  ? 'border-status-warning-border bg-status-warning-bg text-status-warning font-medium'
-                  : 'border-line bg-canvas/70 dark:bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
-              "
-              class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 leading-snug transition-colors cursor-pointer"
-              type="button"
-              @click="toggleRejectReasonFilter(item.reason)"
+            {{ eventsTotal }}
+          </span>
+        </div>
+
+        <div class="bezel-card-inner overflow-hidden">
+          <div class="px-3.5 py-3 border-b border-line space-y-2.5">
+            <div class="relative w-full">
+              <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
+                v-model="searchQuery"
+                :placeholder="t('analytics.eventsSearchPlaceholder')"
+                class="h-8 pl-8 pr-7 text-xs"
+                data-testid="analytics-events-search"
+              />
+              <button
+                v-if="searchQuery"
+                :aria-label="t('analytics.clearSearch')"
+                :title="t('analytics.clearSearch')"
+                class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+                type="button"
+                @click="
+                  searchQuery = '';
+                  debouncedSearchQuery = '';
+                "
+              >
+                <X class="h-3 w-3" />
+              </button>
+            </div>
+
+            <div
+              v-if="topRejectReasons.length > 0"
+              class="flex flex-wrap items-center gap-1.5 text-xs"
+              data-testid="analytics-reject-reasons-bar"
             >
-              <span>{{ item.label }}</span>
-              <span class="font-mono tabular-nums opacity-80">{{ item.count }}</span>
-            </button>
-            <button
-              v-if="selectedRejectReason"
-              class="text-fg-subtle hover:text-fg underline cursor-pointer ml-1"
-              type="button"
-              @click="selectedRejectReason = ''"
-            >
-              {{ t('analytics.clearReasonFilter') }}
-            </button>
+              <span class="text-fg-subtle shrink-0">{{ t('analytics.topRejectReasons') }}:</span>
+              <button
+                v-for="item in topRejectReasons"
+                :key="item.reason"
+                :class="
+                  selectedRejectReason === item.reason
+                    ? 'border-status-warning-border bg-status-warning-bg text-status-warning font-medium'
+                    : 'border-line bg-card-well text-fg-muted hover:border-line-strong hover:text-fg'
+                "
+                class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 leading-snug transition-colors cursor-pointer"
+                type="button"
+                @click="toggleRejectReasonFilter(item.reason)"
+              >
+                <span>{{ item.label }}</span>
+                <span class="font-mono tabular-nums opacity-80">{{ item.count }}</span>
+              </button>
+              <button
+                v-if="selectedRejectReason"
+                class="text-fg-subtle hover:text-fg underline cursor-pointer ml-1"
+                type="button"
+                @click="selectedRejectReason = ''"
+              >
+                {{ t('analytics.clearReasonFilter') }}
+              </button>
+            </div>
           </div>
-        </div>
 
-        <div v-if="recentEvents.length === 0" class="py-12 px-4 text-center text-xs text-fg-subtle">
-          {{ t('analytics.recentEmpty') }}
-        </div>
+          <div v-if="recentEvents.length === 0" class="py-12 px-4 text-center text-xs text-fg-subtle">
+            {{ t('analytics.recentEmpty') }}
+          </div>
 
-        <div v-else ref="eventsListRef" class="divide-y divide-line-subtle max-h-[55vh] overflow-y-auto">
+          <div v-else ref="eventsListRef" class="divide-y divide-line-subtle max-h-[55vh] overflow-y-auto">
           <div
             v-for="ev in recentEvents"
             :key="ev.id"
@@ -924,6 +915,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
               <pre class="overflow-x-auto whitespace-pre-wrap break-all">{{ JSON.stringify(ev, null, 2) }}</pre>
             </div>
           </div>
+          </div>
         </div>
 
         <PanelPagination
@@ -931,7 +923,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           :current-page="eventsPage"
           :total-items="eventsTotal"
           :total-pages="eventsTotalPages"
-          class="mt-0 rounded-none border-0 border-t border-line shadow-none"
+          class="mt-1 border-0 bg-transparent p-0 shadow-none"
           show-total-items
           variant="panel"
           @change-page="handleEventsPageChange"

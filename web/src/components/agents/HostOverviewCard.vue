@@ -150,9 +150,9 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
 </script>
 
 <template>
-  <section class="rounded-md border border-line bg-surface card-shadow p-4 space-y-4 text-xs">
-    <!-- Section Header -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
+  <section class="bezel-card text-xs">
+    <!-- Section Header (Outer Top Tray) -->
+    <div class="bezel-card-tray-top flex-wrap">
       <div>
         <h3 class="text-sm font-semibold text-fg">{{ t('agents.overview.title') }}</h3>
         <p class="text-[11px] text-fg-muted mt-0.5">
@@ -161,7 +161,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
       </div>
       <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
         <button
-          class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+          class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-card-inner text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
           type="button"
           @click="emit('preview-config')"
         >
@@ -169,7 +169,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
           {{ t('agents.overview.previewJson') }}
         </button>
         <button
-          class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+          class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-card-inner text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
           type="button"
           @click="emit('deploy-template', worker.id)"
         >
@@ -188,140 +188,142 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
       </div>
     </div>
 
-    <!-- Default Outbound & IP Strategy -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 rounded-md border border-line bg-inset/40 p-3.5">
-      <div class="space-y-1.5">
-        <span class="block text-fg-muted font-medium">{{ t('agents.overview.defaultOutbound') }}</span>
-        <Select
-          :disabled="busy || outboundTagOptions.length === 0"
-          :model-value="defaultOutboundTag || undefined"
-          @update:model-value="(val) => handleDefaultOutboundSelect(String(val ?? ''))"
-        >
-          <SelectTrigger size="sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem v-for="opt in outboundTagOptions" :key="opt.value" :value="opt.value">
-              {{ opt.label }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <div class="space-y-1.5">
-        <span class="block text-fg-muted font-medium">{{ t('agents.overview.directIpStrategy') }}</span>
-        <Select
-          :disabled="busy || !directFreedomOutbound"
-          :model-value="directIPStrategy || undefined"
-          @update:model-value="(val) => handleDirectIPStrategySelect(String(val ?? ''))"
-        >
-          <SelectTrigger size="sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem v-for="opt in OUTBOUND_IP_STRATEGY_OPTIONS" :key="opt.value" :value="opt.value">
-              {{ opt.label }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-    </div>
-
-    <!-- Active Outbounds & Mounted Routing Profiles -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-      <!-- Compiled Outbounds Summary -->
-      <div class="rounded-md border border-line bg-elevated-card p-3.5 space-y-2.5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-semibold text-fg">{{
-            t('agents.overview.activeOutbounds', { count: outbounds.length })
-          }}</span>
-          <button
-            class="text-[11px] text-fg-muted hover:text-fg hover:underline whitespace-nowrap shrink-0"
-            type="button"
-            @click="emit('manage-outbounds')"
+    <div class="bezel-card-inner p-3.5 space-y-3">
+      <!-- Default Outbound & IP Strategy -->
+      <div class="bezel-well grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5">
+        <div class="space-y-1.5">
+          <span class="block text-fg-muted font-medium">{{ t('agents.overview.defaultOutbound') }}</span>
+          <Select
+            :disabled="busy || outboundTagOptions.length === 0"
+            :model-value="defaultOutboundTag || undefined"
+            @update:model-value="(val) => handleDefaultOutboundSelect(String(val ?? ''))"
           >
-            {{ t('agents.overview.manageOutbounds') }}
-          </button>
+            <SelectTrigger size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="opt in outboundTagOptions" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
         </div>
-        <div class="flex flex-wrap gap-1.5">
-          <span
-            v-for="ob in outbounds"
-            :key="ob.id || ob.tag"
-            :class="
-              ob.isDefault
-                ? 'border-status-success-border bg-status-success-bg text-status-success font-medium'
-                : 'border-line bg-inset/60 text-fg'
-            "
-            class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-mono"
+        <div class="space-y-1.5">
+          <span class="block text-fg-muted font-medium">{{ t('agents.overview.directIpStrategy') }}</span>
+          <Select
+            :disabled="busy || !directFreedomOutbound"
+            :model-value="directIPStrategy || undefined"
+            @update:model-value="(val) => handleDirectIPStrategySelect(String(val ?? ''))"
           >
-            <span>{{ ob.tag }}</span>
-            <span class="text-[10px] opacity-75 uppercase">{{ ob.protocol }}</span>
-          </span>
+            <SelectTrigger size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="opt in OUTBOUND_IP_STRATEGY_OPTIONS" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
-      <!-- Routing Profiles Mount Summary -->
-      <div class="rounded-md border border-line bg-elevated-card p-3.5 space-y-2.5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-semibold text-fg inline-flex items-center gap-1.5">
-            <Route class="h-3.5 w-3.5 text-fg-muted" />
-            {{
-              t('agents.overview.routingProfiles', { mounted: mountedProfiles.length, total: routingProfiles.length })
-            }}
-          </span>
-          <button
-            class="text-[11px] text-fg-muted hover:text-fg hover:underline whitespace-nowrap shrink-0"
-            type="button"
-            @click="emit('manage-routing')"
-          >
-            {{ t('agents.overview.manageRouting') }}
-          </button>
-        </div>
-
-        <div v-if="routingProfiles.length === 0" class="text-[11px] text-fg-muted">
-          {{ t('agents.overview.emptyRouting') }}
-        </div>
-        <div v-else class="space-y-1.5">
-          <div
-            v-for="rp in routingProfiles"
-            :key="rp.id"
-            class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded border border-line/60 bg-inset/40 px-2.5 py-1.5"
-          >
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="font-medium text-fg truncate">{{ rp.name }}</span>
-              <span class="font-mono text-[10px] text-fg-muted shrink-0">{{
-                t('agents.overview.rulesCount', { count: (rp.rules || []).length })
-              }}</span>
-              <span
-                v-if="!rp.enabled"
-                class="px-1.5 py-0.5 rounded border border-line bg-hover text-[10px] text-fg-muted"
-              >
-                {{ t('agents.overview.globallyDisabled') }}
-              </span>
-            </div>
-            <span
-              v-if="rp.applyAllWorkers"
-              class="px-2 py-0.5 rounded border border-status-success-border bg-status-success-bg text-status-success text-[10px] shrink-0"
+      <!-- Active Outbounds & Mounted Routing Profiles -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <!-- Compiled Outbounds Summary -->
+        <div class="bezel-well p-3.5 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-semibold text-fg">{{
+              t('agents.overview.activeOutbounds', { count: outbounds.length })
+            }}</span>
+            <button
+              class="text-[11px] text-fg-muted hover:text-fg hover:underline whitespace-nowrap shrink-0"
+              type="button"
+              @click="emit('manage-outbounds')"
             >
-              {{ t('agents.overview.applyAllWorkers') }}
+              {{ t('agents.overview.manageOutbounds') }}
+            </button>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <span
+              v-for="ob in outbounds"
+              :key="ob.id || ob.tag"
+              :class="
+                ob.isDefault
+                  ? 'border-status-success-border bg-status-success-bg text-status-success font-medium'
+                  : 'border-line bg-card-inner text-fg'
+              "
+              class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-mono"
+            >
+              <span>{{ ob.tag }}</span>
+              <span class="text-[10px] opacity-75 uppercase">{{ ob.protocol }}</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Routing Profiles Mount Summary -->
+        <div class="bezel-well p-3.5 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-semibold text-fg inline-flex items-center gap-1.5">
+              <Route class="h-3.5 w-3.5 text-fg-muted" />
+              {{
+                t('agents.overview.routingProfiles', { mounted: mountedProfiles.length, total: routingProfiles.length })
+              }}
             </span>
             <button
-              v-else
-              :class="
-                (rp.workerIds || []).includes(worker.id)
-                  ? 'border-status-success-border bg-status-success-bg text-status-success hover:opacity-80'
-                  : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:text-fg'
-              "
-              :disabled="busy"
-              class="px-2 py-0.5 rounded border text-[10px] transition-colors shrink-0 disabled:opacity-50"
+              class="text-[11px] text-fg-muted hover:text-fg hover:underline whitespace-nowrap shrink-0"
               type="button"
-              @click="toggleProfileMount(rp)"
+              @click="emit('manage-routing')"
             >
-              {{
-                (rp.workerIds || []).includes(worker.id)
-                  ? t('agents.overview.mountedClickUnmount')
-                  : t('agents.overview.unmountedClickMount')
-              }}
+              {{ t('agents.overview.manageRouting') }}
             </button>
+          </div>
+
+          <div v-if="routingProfiles.length === 0" class="text-[11px] text-fg-muted">
+            {{ t('agents.overview.emptyRouting') }}
+          </div>
+          <div v-else class="space-y-1.5">
+            <div
+              v-for="rp in routingProfiles"
+              :key="rp.id"
+              class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded border border-line/60 bg-card-inner px-2.5 py-1.5"
+            >
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="font-medium text-fg truncate">{{ rp.name }}</span>
+                <span class="font-mono text-[10px] text-fg-muted shrink-0">{{
+                  t('agents.overview.rulesCount', { count: (rp.rules || []).length })
+                }}</span>
+                <span
+                  v-if="!rp.enabled"
+                  class="px-1.5 py-0.5 rounded border border-line bg-hover text-[10px] text-fg-muted"
+                >
+                  {{ t('agents.overview.globallyDisabled') }}
+                </span>
+              </div>
+              <span
+                v-if="rp.applyAllWorkers"
+                class="px-2 py-0.5 rounded border border-status-success-border bg-status-success-bg text-status-success text-[10px] shrink-0"
+              >
+                {{ t('agents.overview.applyAllWorkers') }}
+              </span>
+              <button
+                v-else
+                :class="
+                  (rp.workerIds || []).includes(worker.id)
+                    ? 'border-status-success-border bg-status-success-bg text-status-success hover:opacity-80'
+                    : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:text-fg'
+                "
+                :disabled="busy"
+                class="px-2 py-0.5 rounded border text-[10px] transition-colors shrink-0 disabled:opacity-50"
+                type="button"
+                @click="toggleProfileMount(rp)"
+              >
+                {{
+                  (rp.workerIds || []).includes(worker.id)
+                    ? t('agents.overview.mountedClickUnmount')
+                    : t('agents.overview.unmountedClickMount')
+                }}
+              </button>
+            </div>
           </div>
         </div>
       </div>

@@ -567,7 +567,8 @@ onUnmounted(() => {
 <template>
   <div class="space-y-4">
     <!-- Top controls bar -->
-    <div class="rounded-md border border-line bg-surface card-shadow p-3 sm:p-3.5 space-y-2.5">
+    <div class="bezel-card">
+      <div class="bezel-card-inner p-3 sm:p-3.5 space-y-2.5">
       <!-- Row 1: Live Stream + Refresh Pill, Buffer Status, Quick Actions -->
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -804,10 +805,12 @@ onUnmounted(() => {
           {{ bufferSize }}/{{ bufferCap }} · {{ logFormat }}
         </span>
       </div>
+      </div>
     </div>
 
     <!-- Entries list -->
-    <div class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
+    <div class="bezel-card overflow-hidden">
+      <div class="bezel-card-inner overflow-hidden">
       <div v-if="loading && entries.length === 0" class="p-10 text-center text-xs text-fg-muted">
         <Loader2 class="h-5 w-5 animate-spin mx-auto mb-2" />
         <p>{{ t('logsCenter.system.loading') }}</p>
@@ -938,6 +941,7 @@ onUnmounted(() => {
             {{ t('logsCenter.system.showMore', { count: Math.min(remainingCount, INITIAL_VISIBLE_LIMIT) }) }}
           </Button>
         </div>
+      </div>
       </div>
     </div>
   </div>

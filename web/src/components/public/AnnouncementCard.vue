@@ -92,35 +92,32 @@ const typeConfig = computed(() => {
 
 <template>
   <Transition name="fade-slide">
-    <div
-      v-if="isVisible"
-      class="group relative overflow-hidden transition-[color,background-color,border-color,box-shadow] duration-200 rounded-md border border-line bg-surface card-shadow"
-    >
-      <div class="relative p-4 sm:p-5 z-10 flex flex-col gap-2">
-        <div class="flex items-center justify-between gap-4">
-          <div class="flex items-center gap-2 min-w-0">
-            <span :class="typeConfig.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
-            <h3 class="text-sm font-semibold text-fg truncate">
-              {{ announcement.title || t('common.announcementFallbackTitle') }}
-            </h3>
-          </div>
-          <button
-            v-if="announcement.dismissible"
-            :aria-label="t('common.dismissAnnouncement')"
-            :title="t('common.dismissAnnouncement')"
-            class="p-1 rounded-md text-fg-muted hover:text-fg hover:bg-hover transition-colors touch-target"
-            @click="dismiss"
-          >
-            <X class="h-4 w-4" />
-          </button>
+    <div v-if="isVisible" class="bezel-card group relative overflow-hidden">
+      <div class="bezel-card-tray-top">
+        <div class="flex items-center gap-2 min-w-0">
+          <span :class="typeConfig.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
+          <h3 class="text-sm font-semibold text-fg truncate">
+            {{ announcement.title || t('common.announcementFallbackTitle') }}
+          </h3>
         </div>
+        <button
+          v-if="announcement.dismissible"
+          :aria-label="t('common.dismissAnnouncement')"
+          :title="t('common.dismissAnnouncement')"
+          class="p-1 rounded-md text-fg-muted hover:text-fg hover:bg-hover transition-colors touch-target"
+          @click="dismiss"
+        >
+          <X class="h-4 w-4" />
+        </button>
+      </div>
 
+      <div class="bezel-card-inner relative p-3.5 sm:p-4 z-10 flex flex-col gap-2">
         <div
-          class="prose prose-sm max-w-none text-xs text-fg-muted leading-relaxed dark:prose-invert pl-3.5"
+          class="prose prose-sm max-w-none text-xs text-fg-muted leading-relaxed dark:prose-invert"
           v-html="sanitizedContent"
         ></div>
 
-        <div v-if="announcement.updatedAt" class="pt-1 pl-3.5 text-xs font-mono text-fg-subtle flex items-center gap-2">
+        <div v-if="announcement.updatedAt" class="pt-1 text-xs font-mono text-fg-subtle flex items-center gap-2">
           {{
             t('common.updatedAt', {
               time: new Date(announcement.updatedAt).toLocaleString(),

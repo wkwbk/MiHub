@@ -385,28 +385,24 @@ defineExpose({
 
     <div class="app-page-container app-page-top min-w-0 relative">
       <div class="contain-[layout_style]">
-        <div
-          v-if="showLoadingCard"
-          class="text-center p-12 rounded-md border border-line bg-surface card-shadow"
-          data-testid="settings-loading-card"
-        >
-          <Loader2 class="animate-spin h-6 w-6 text-fg-muted mx-auto mb-3" />
-          <p class="text-xs text-fg-subtle">{{ t('settings.loading') }}</p>
+        <div v-if="showLoadingCard" class="bezel-card" data-testid="settings-loading-card">
+          <div class="bezel-card-inner text-center p-12">
+            <Loader2 class="animate-spin h-6 w-6 text-fg-muted mx-auto mb-3" />
+            <p class="text-xs text-fg-subtle">{{ t('settings.loading') }}</p>
+          </div>
         </div>
 
-        <div
-          v-else-if="hasActiveTabLoadError"
-          class="text-center p-12 rounded-md border border-line bg-surface card-shadow"
-          data-testid="settings-load-error-card"
-        >
-          <p class="text-xs text-fg-subtle mb-3">{{ t('settings.loadFailed') }}</p>
-          <button
-            class="h-7 px-3 rounded-md text-xs font-medium border border-line bg-surface text-fg hover:bg-hover hover:border-line-strong transition-colors cursor-pointer"
-            type="button"
-            @click="retryActiveTabSections"
-          >
-            {{ t('common.retry') }}
-          </button>
+        <div v-else-if="hasActiveTabLoadError" class="bezel-card" data-testid="settings-load-error-card">
+          <div class="bezel-card-inner text-center p-12">
+            <p class="text-xs text-fg-subtle mb-3">{{ t('settings.loadFailed') }}</p>
+            <button
+              class="h-7 px-3 rounded-md text-xs font-medium border border-line bg-surface text-fg hover:bg-hover hover:border-line-strong transition-colors cursor-pointer"
+              type="button"
+              @click="retryActiveTabSections"
+            >
+              {{ t('common.retry') }}
+            </button>
+          </div>
         </div>
 
         <div

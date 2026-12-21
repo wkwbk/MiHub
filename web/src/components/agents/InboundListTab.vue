@@ -321,150 +321,152 @@ async function deleteInbound(id: string) {
 <template>
   <div class="space-y-4">
     <!-- Top Global Filter + Action Bar Card -->
-    <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4">
-      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5" data-testid="inbound-toolbar">
-        <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 lg:flex-1 lg:min-w-0">
-          <div class="relative w-full sm:w-56">
-            <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              v-model="searchQuery"
-              :placeholder="t('agents.inbounds.searchPlaceholder')"
-              class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-              type="text"
-            />
+    <div class="bezel-card">
+      <div class="bezel-card-inner p-3.5 sm:p-4">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5" data-testid="inbound-toolbar">
+          <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 lg:flex-1 lg:min-w-0">
+            <div class="relative w-full sm:w-56">
+              <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                v-model="searchQuery"
+                :placeholder="t('agents.inbounds.searchPlaceholder')"
+                class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                type="text"
+              />
+            </div>
+            <div class="grid grid-cols-2 sm:flex sm:items-center gap-2">
+              <div class="min-w-0 sm:w-40 sm:shrink-0">
+                <Select
+                  :model-value="filterWorkerId || ALL_FILTER_VALUE"
+                  @update:model-value="
+                    (val) => emit('update:filter-worker-id', val === ALL_FILTER_VALUE ? '' : String(val ?? ''))
+                  "
+                >
+                  <SelectTrigger :aria-label="t('agents.inbounds.filterHostAria')" size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem
+                      v-for="opt in hostFilterOptions"
+                      :key="opt.value || ALL_FILTER_VALUE"
+                      :value="opt.value || ALL_FILTER_VALUE"
+                    >
+                      {{ opt.label }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div class="min-w-0 sm:w-32 sm:shrink-0">
+                <Select
+                  :model-value="coreFilter || ALL_FILTER_VALUE"
+                  @update:model-value="
+                    (val) => {
+                      coreFilter = val === ALL_FILTER_VALUE ? '' : String(val ?? '');
+                    }
+                  "
+                >
+                  <SelectTrigger :aria-label="t('agents.inbounds.filterCoreAria')" size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem
+                      v-for="opt in coreFilterOptions"
+                      :key="opt.value || ALL_FILTER_VALUE"
+                      :value="opt.value || ALL_FILTER_VALUE"
+                    >
+                      {{ opt.label }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div class="min-w-0 sm:w-36 sm:shrink-0">
+                <Select
+                  :model-value="protocolFilter || ALL_FILTER_VALUE"
+                  @update:model-value="
+                    (val) => {
+                      protocolFilter = val === ALL_FILTER_VALUE ? '' : String(val ?? '');
+                    }
+                  "
+                >
+                  <SelectTrigger :aria-label="t('agents.inbounds.filterProtocolAria')" size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem
+                      v-for="opt in protocolFilterOptions"
+                      :key="opt.value || ALL_FILTER_VALUE"
+                      :value="opt.value || ALL_FILTER_VALUE"
+                    >
+                      {{ opt.label }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
           </div>
-          <div class="grid grid-cols-2 sm:flex sm:items-center gap-2">
-            <div class="min-w-0 sm:w-40 sm:shrink-0">
-              <Select
-                :model-value="filterWorkerId || ALL_FILTER_VALUE"
-                @update:model-value="
-                  (val) => emit('update:filter-worker-id', val === ALL_FILTER_VALUE ? '' : String(val ?? ''))
-                "
-              >
-                <SelectTrigger :aria-label="t('agents.inbounds.filterHostAria')" size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem
-                    v-for="opt in hostFilterOptions"
-                    :key="opt.value || ALL_FILTER_VALUE"
-                    :value="opt.value || ALL_FILTER_VALUE"
-                  >
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div class="min-w-0 sm:w-32 sm:shrink-0">
-              <Select
-                :model-value="coreFilter || ALL_FILTER_VALUE"
-                @update:model-value="
-                  (val) => {
-                    coreFilter = val === ALL_FILTER_VALUE ? '' : String(val ?? '');
-                  }
-                "
-              >
-                <SelectTrigger :aria-label="t('agents.inbounds.filterCoreAria')" size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem
-                    v-for="opt in coreFilterOptions"
-                    :key="opt.value || ALL_FILTER_VALUE"
-                    :value="opt.value || ALL_FILTER_VALUE"
-                  >
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div class="min-w-0 sm:w-36 sm:shrink-0">
-              <Select
-                :model-value="protocolFilter || ALL_FILTER_VALUE"
-                @update:model-value="
-                  (val) => {
-                    protocolFilter = val === ALL_FILTER_VALUE ? '' : String(val ?? '');
-                  }
-                "
-              >
-                <SelectTrigger :aria-label="t('agents.inbounds.filterProtocolAria')" size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem
-                    v-for="opt in protocolFilterOptions"
-                    :key="opt.value || ALL_FILTER_VALUE"
-                    :value="opt.value || ALL_FILTER_VALUE"
-                  >
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+
+          <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 lg:shrink-0">
+            <button
+              :disabled="workers.length === 0"
+              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+              type="button"
+              @click="emit('deploy-template')"
+            >
+              <Sparkles class="h-3.5 w-3.5" />
+              {{ t('agents.inbounds.applyTemplateGroup') }}
+            </button>
+            <button
+              :disabled="workers.length === 0"
+              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
+              type="button"
+              @click="emit('create')"
+            >
+              <Plus class="h-3.5 w-3.5" />
+              {{ t('agents.inbounds.createInbound') }}
+            </button>
           </div>
         </div>
+      </div>
+    </div>
 
-        <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 lg:shrink-0">
+    <div v-if="filteredInbounds.length === 0" class="bezel-card">
+      <div class="bezel-card-inner py-12 px-4 flex flex-col items-center justify-center text-center gap-3">
+        <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
+          <Layers class="h-5 w-5" />
+        </div>
+        <div class="space-y-1 max-w-md">
+          <p class="text-sm font-medium text-fg">
+            {{ inbounds.length === 0 ? t('agents.inbounds.emptyNoInbounds') : t('agents.inbounds.emptyNoMatch') }}
+          </p>
+          <p class="text-xs text-fg-muted leading-relaxed">
+            {{ t('agents.inbounds.emptyDesc') }}
+          </p>
+        </div>
+        <div v-if="inbounds.length === 0" class="flex flex-wrap items-center gap-2">
           <button
             :disabled="workers.length === 0"
-            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+            class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
             type="button"
             @click="emit('deploy-template')"
           >
             <Sparkles class="h-3.5 w-3.5" />
-            {{ t('agents.inbounds.applyTemplateGroup') }}
+            {{ t('agents.inbounds.oneClickApplyTemplate') }}
           </button>
           <button
             :disabled="workers.length === 0"
-            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
+            class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
             type="button"
             @click="emit('create')"
           >
             <Plus class="h-3.5 w-3.5" />
-            {{ t('agents.inbounds.createInbound') }}
+            {{ t('agents.inbounds.createFirstInbound') }}
           </button>
         </div>
       </div>
     </div>
 
-    <div
-      v-if="filteredInbounds.length === 0"
-      class="py-12 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-surface card-shadow"
-    >
-      <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
-        <Layers class="h-5 w-5" />
-      </div>
-      <div class="space-y-1 max-w-md">
-        <p class="text-sm font-medium text-fg">
-          {{ inbounds.length === 0 ? t('agents.inbounds.emptyNoInbounds') : t('agents.inbounds.emptyNoMatch') }}
-        </p>
-        <p class="text-xs text-fg-muted leading-relaxed">
-          {{ t('agents.inbounds.emptyDesc') }}
-        </p>
-      </div>
-      <div v-if="inbounds.length === 0" class="flex flex-wrap items-center gap-2">
-        <button
-          :disabled="workers.length === 0"
-          class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-          type="button"
-          @click="emit('deploy-template')"
-        >
-          <Sparkles class="h-3.5 w-3.5" />
-          {{ t('agents.inbounds.oneClickApplyTemplate') }}
-        </button>
-        <button
-          :disabled="workers.length === 0"
-          class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
-          type="button"
-          @click="emit('create')"
-        >
-          <Plus class="h-3.5 w-3.5" />
-          {{ t('agents.inbounds.createFirstInbound') }}
-        </button>
-      </div>
-    </div>
-
-    <div v-else class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
+    <div v-else class="bezel-card overflow-hidden">
+      <div class="bezel-card-inner overflow-hidden">
       <!-- Contextual Batch Selection Toolbar -->
       <div
         v-if="selectedIds.length > 0"
@@ -770,6 +772,7 @@ async function deleteInbound(id: string) {
             </tr>
           </tbody>
         </table>
+      </div>
       </div>
     </div>
   </div>

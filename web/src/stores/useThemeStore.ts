@@ -114,9 +114,9 @@ export const useThemeStore = defineStore('theme', () => {
     const themeColorMeta = document.querySelector('meta[name="theme-color"]:not([media])');
     if (themeColorMeta) {
       if (theme.value === 'dark') {
-        themeColorMeta.setAttribute('content', '#0f172a');
+        themeColorMeta.setAttribute('content', '#09090b');
       } else {
-        themeColorMeta.setAttribute('content', '#f8fafc');
+        themeColorMeta.setAttribute('content', '#f2f2f4');
       }
     }
 

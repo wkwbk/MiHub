@@ -85,88 +85,89 @@ function handleItemsPerPageChange(value: string | number) {
 </script>
 
 <template>
-  <div
-    v-if="shouldShow && isPanelVariant"
-    class="panel-pagination-shell mt-3 sm:mt-4 px-3 py-2 sm:px-4 sm:py-2.5 bg-surface card-shadow rounded-md border border-line flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 transition-colors"
-  >
+  <div v-if="shouldShow && isPanelVariant" class="panel-pagination-shell bezel-card mt-3 sm:mt-4">
     <div
-      class="w-full sm:w-auto flex min-h-7 sm:min-h-8 shrink-0 items-center justify-between sm:justify-start gap-2.5 sm:gap-4 text-xs font-mono text-fg-muted whitespace-nowrap"
+      class="bezel-card-inner px-3 py-1.5 sm:px-3.5 sm:py-2 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 transition-colors"
     >
-      <span v-if="showTotalItems">{{ t('pagination.totalItems', { total: totalItems }) }}</span>
-      <div v-if="showItemsPerPage" class="flex items-center gap-1.5 sm:gap-2">
-        <span>{{ t('common.perPage') }}</span>
-        <div class="w-18 sm:w-20">
-          <Select
-            :model-value="String(itemsPerPage)"
-            @update:model-value="handleItemsPerPageChange(String($event ?? ''))"
-          >
-            <SelectTrigger class="font-mono text-xs py-1" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent :style="{ minWidth: 'max(var(--reka-select-trigger-width), 96px)' }">
-              <SelectItem v-for="option in LIST_PAGE_SIZE_OPTIONS" :key="option" :value="String(option)">
-                {{ option === -1 ? t('common.all') : String(option) }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
+      <div
+        class="w-full sm:w-auto flex min-h-7 sm:min-h-8 shrink-0 items-center justify-between sm:justify-start gap-2.5 sm:gap-4 text-xs font-mono text-fg-muted whitespace-nowrap"
+      >
+        <span v-if="showTotalItems">{{ t('pagination.totalItems', { total: totalItems }) }}</span>
+        <div v-if="showItemsPerPage" class="flex items-center gap-1.5 sm:gap-2">
+          <span>{{ t('common.perPage') }}</span>
+          <div class="w-18 sm:w-20">
+            <Select
+              :model-value="String(itemsPerPage)"
+              @update:model-value="handleItemsPerPageChange(String($event ?? ''))"
+            >
+              <SelectTrigger class="font-mono text-xs py-1" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent :style="{ minWidth: 'max(var(--reka-select-trigger-width), 96px)' }">
+                <SelectItem v-for="option in LIST_PAGE_SIZE_OPTIONS" :key="option" :value="String(option)">
+                  {{ option === -1 ? t('common.all') : String(option) }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
-      </div>
-      <slot name="panel-left" />
-    </div>
-
-    <div
-      v-if="totalPages > 1"
-      class="w-full sm:w-auto flex shrink-0 items-center justify-center sm:justify-end gap-1 sm:gap-1.5 pt-2 sm:pt-0 border-t border-line/60 sm:border-t-0"
-    >
-      <button
-        :aria-label="t('common.firstPage')"
-        :disabled="currentPage === 1"
-        :title="t('common.firstPage')"
-        class="h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center rounded-md bg-transparent hover:bg-hover disabled:opacity-30 disabled:hover:bg-transparent transition-colors text-fg-muted hover:text-fg border border-line hover:border-line-strong shadow-none"
-        @click="emitPageChange(1)"
-      >
-        <ChevronsLeft class="w-3.5 h-3.5" />
-      </button>
-      <button
-        :aria-label="t('common.prevPage')"
-        :disabled="currentPage === 1"
-        :title="t('common.prevPage')"
-        class="h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center rounded-md bg-transparent hover:bg-hover disabled:opacity-30 disabled:hover:bg-transparent transition-colors text-fg-muted hover:text-fg border border-line hover:border-line-strong shadow-none"
-        @click="emitPageChange(currentPage - 1)"
-      >
-        <ChevronLeft class="w-3.5 h-3.5" />
-      </button>
-
-      <div class="flex shrink-0 items-center gap-1 font-mono px-0.5 whitespace-nowrap">
-        <input
-          v-model="pageInput"
-          :aria-label="t('common.pageNumber')"
-          class="h-7 w-10 sm:h-8 sm:w-12 text-center text-xs font-mono border border-line rounded-md bg-inset text-fg focus:border-line-strong focus-visible:outline-none appearance-none remove-arrow"
-          type="number"
-          @blur="jumpToPage"
-          @keydown.enter="jumpToPage"
-        />
-        <span class="text-xs text-fg-subtle whitespace-nowrap">/ {{ totalPages }}</span>
+        <slot name="panel-left" />
       </div>
 
-      <button
-        :aria-label="t('common.nextPage')"
-        :disabled="currentPage === totalPages"
-        :title="t('common.nextPage')"
-        class="h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center rounded-md bg-transparent hover:bg-hover disabled:opacity-30 disabled:hover:bg-transparent transition-colors text-fg-muted hover:text-fg border border-line hover:border-line-strong shadow-none"
-        @click="emitPageChange(currentPage + 1)"
+      <div
+        v-if="totalPages > 1"
+        class="w-full sm:w-auto flex shrink-0 items-center justify-center sm:justify-end gap-1 sm:gap-1.5 pt-2 sm:pt-0 border-t border-line/60 sm:border-t-0"
       >
-        <ChevronRight class="w-3.5 h-3.5" />
-      </button>
-      <button
-        :aria-label="t('common.lastPage')"
-        :disabled="currentPage === totalPages"
-        :title="t('common.lastPage')"
-        class="h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center rounded-md bg-transparent hover:bg-hover disabled:opacity-30 disabled:hover:bg-transparent transition-colors text-fg-muted hover:text-fg border border-line hover:border-line-strong shadow-none"
-        @click="emitPageChange(totalPages)"
-      >
-        <ChevronsRight class="w-3.5 h-3.5" />
-      </button>
+        <button
+          :aria-label="t('common.firstPage')"
+          :disabled="currentPage === 1"
+          :title="t('common.firstPage')"
+          class="h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center rounded-md bg-transparent hover:bg-hover disabled:opacity-30 disabled:hover:bg-transparent transition-colors text-fg-muted hover:text-fg border border-line hover:border-line-strong shadow-none"
+          @click="emitPageChange(1)"
+        >
+          <ChevronsLeft class="w-3.5 h-3.5" />
+        </button>
+        <button
+          :aria-label="t('common.prevPage')"
+          :disabled="currentPage === 1"
+          :title="t('common.prevPage')"
+          class="h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center rounded-md bg-transparent hover:bg-hover disabled:opacity-30 disabled:hover:bg-transparent transition-colors text-fg-muted hover:text-fg border border-line hover:border-line-strong shadow-none"
+          @click="emitPageChange(currentPage - 1)"
+        >
+          <ChevronLeft class="w-3.5 h-3.5" />
+        </button>
+
+        <div class="flex shrink-0 items-center gap-1 font-mono px-0.5 whitespace-nowrap">
+          <input
+            v-model="pageInput"
+            :aria-label="t('common.pageNumber')"
+            class="h-7 w-10 sm:h-8 sm:w-12 text-center text-xs font-mono border border-line rounded-md bg-inset text-fg focus:border-line-strong focus-visible:outline-none appearance-none remove-arrow"
+            type="number"
+            @blur="jumpToPage"
+            @keydown.enter="jumpToPage"
+          />
+          <span class="text-xs text-fg-subtle whitespace-nowrap">/ {{ totalPages }}</span>
+        </div>
+
+        <button
+          :aria-label="t('common.nextPage')"
+          :disabled="currentPage === totalPages"
+          :title="t('common.nextPage')"
+          class="h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center rounded-md bg-transparent hover:bg-hover disabled:opacity-30 disabled:hover:bg-transparent transition-colors text-fg-muted hover:text-fg border border-line hover:border-line-strong shadow-none"
+          @click="emitPageChange(currentPage + 1)"
+        >
+          <ChevronRight class="w-3.5 h-3.5" />
+        </button>
+        <button
+          :aria-label="t('common.lastPage')"
+          :disabled="currentPage === totalPages"
+          :title="t('common.lastPage')"
+          class="h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center rounded-md bg-transparent hover:bg-hover disabled:opacity-30 disabled:hover:bg-transparent transition-colors text-fg-muted hover:text-fg border border-line hover:border-line-strong shadow-none"
+          @click="emitPageChange(totalPages)"
+        >
+          <ChevronsRight class="w-3.5 h-3.5" />
+        </button>
+      </div>
     </div>
   </div>
 

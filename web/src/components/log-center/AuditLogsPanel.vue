@@ -110,8 +110,9 @@ onMounted(() => {
 
 <template>
   <div class="space-y-4">
-    <div class="rounded-md border border-line bg-surface card-shadow p-3 sm:p-3.5 space-y-2.5">
-      <div class="flex flex-col lg:flex-row lg:items-center gap-2">
+    <div class="bezel-card">
+      <div class="bezel-card-inner p-3 sm:p-3.5">
+        <div class="flex flex-col lg:flex-row lg:items-center gap-2">
         <div class="relative w-full lg:flex-1 lg:min-w-48">
           <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <Input
@@ -199,11 +200,15 @@ onMounted(() => {
           </div>
         </div>
       </div>
+      </div>
 
-      <p class="text-[11px] text-fg-subtle">{{ t('logsCenter.audit.hint') }}</p>
+      <div class="bezel-card-tray">
+        <p class="text-[11px] text-fg-subtle">{{ t('logsCenter.audit.hint') }}</p>
+      </div>
     </div>
 
-    <div class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
+    <div class="bezel-card overflow-hidden">
+      <div class="bezel-card-inner overflow-hidden">
       <div v-if="loading && entries.length === 0" class="p-10 text-center text-xs text-fg-muted">
         <Loader2 class="h-5 w-5 animate-spin mx-auto mb-2" />
         <p>{{ t('logsCenter.audit.loading') }}</p>
@@ -274,6 +279,7 @@ onMounted(() => {
             <pre class="overflow-x-auto whitespace-pre-wrap break-all">{{ JSON.stringify(item, null, 2) }}</pre>
           </div>
         </div>
+      </div>
       </div>
     </div>
   </div>

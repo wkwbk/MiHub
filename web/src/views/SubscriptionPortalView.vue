@@ -151,40 +151,38 @@ const statusLabel = computed(() => {
         useDefaultLayout ? 'grow w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4' : 'grow w-full min-h-dvh'
       "
     >
-      <section
-        v-if="portalData.passcodeRequired"
-        class="mx-auto max-w-md rounded-lg border border-line bg-surface card-shadow p-6 space-y-4 mt-8"
-        data-testid="portal-passcode-gate"
-      >
-        <div class="flex items-center gap-2.5">
-          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg">
-            <Lock class="h-4 w-4" />
+      <section v-if="portalData.passcodeRequired" class="bezel-card mx-auto max-w-md mt-8" data-testid="portal-passcode-gate">
+        <div class="bezel-card-inner p-6 space-y-4">
+          <div class="flex items-center gap-2.5">
+            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg">
+              <Lock class="h-4 w-4" />
+            </div>
+            <div>
+              <h2 class="text-sm font-semibold text-fg">{{ t('portal.passcodeTitle') }}</h2>
+              <p class="text-xs text-fg-muted">{{ t('portal.passcodeDesc') }}</p>
+            </div>
           </div>
-          <div>
-            <h2 class="text-sm font-semibold text-fg">{{ t('portal.passcodeTitle') }}</h2>
-            <p class="text-xs text-fg-muted">{{ t('portal.passcodeDesc') }}</p>
-          </div>
+          <form class="space-y-3" @submit.prevent="handlePasscodeSubmit">
+            <Input
+              v-model="passcodeInput"
+              :aria-label="t('portal.passcodePlaceholder')"
+              :placeholder="t('portal.passcodePlaceholder')"
+              class="font-mono text-xs"
+              data-testid="portal-passcode-input"
+              type="password"
+            />
+            <p v-if="portalData.passcodeError" class="text-xs text-status-danger" data-testid="portal-passcode-error">
+              {{ t('portal.passcodeError') }}
+            </p>
+            <button
+              class="w-full inline-flex items-center justify-center rounded-md border border-accent bg-accent px-4 py-2 text-xs font-semibold text-accent-fg hover:opacity-90 transition-opacity cursor-pointer"
+              data-testid="portal-passcode-submit"
+              type="submit"
+            >
+              {{ t('portal.passcodeUnlock') }}
+            </button>
+          </form>
         </div>
-        <form class="space-y-3" @submit.prevent="handlePasscodeSubmit">
-          <Input
-            v-model="passcodeInput"
-            :aria-label="t('portal.passcodePlaceholder')"
-            :placeholder="t('portal.passcodePlaceholder')"
-            class="font-mono text-xs"
-            data-testid="portal-passcode-input"
-            type="password"
-          />
-          <p v-if="portalData.passcodeError" class="text-xs text-status-danger" data-testid="portal-passcode-error">
-            {{ t('portal.passcodeError') }}
-          </p>
-          <button
-            class="w-full inline-flex items-center justify-center rounded-md border border-accent bg-accent px-4 py-2 text-xs font-semibold text-accent-fg hover:opacity-90 transition-opacity cursor-pointer"
-            data-testid="portal-passcode-submit"
-            type="submit"
-          >
-            {{ t('portal.passcodeUnlock') }}
-          </button>
-        </form>
       </section>
 
       <CustomPortalRenderer

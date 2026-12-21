@@ -52,27 +52,29 @@ const handleDragEnd = (evt: DragEndEvent) => {
   <div v-if="ctx.manualNodes.length > 0" ref="listStartRef" :class="{ 'pb-48': ctx.isSelectionMode }">
     <div
       v-if="(ctx.searchTerm || hasActiveAttrFilters) && ctx.filteredNodes.length === 0"
-      class="rounded-md border border-line bg-surface card-shadow px-6 py-12 text-center"
+      class="bezel-card"
       data-testid="manual-node-no-search-results"
     >
-      <p class="text-sm font-medium text-fg">
-        {{
-          ctx.searchTerm
-            ? t('manualNodes.noSearchResult', { keyword: ctx.searchTerm })
-            : t('manualNodes.noFilterResult')
-        }}
-      </p>
-      <button
-        class="mt-3 inline-flex items-center justify-center rounded-md border border-line-strong bg-elevated-card px-3 py-1.5 text-xs font-medium text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
-        data-testid="clear-manual-node-search"
-        type="button"
-        @click="
-          ctx.updateSearchTerm('');
-          ctx.clearAttrFilters();
-        "
-      >
-        {{ ctx.searchTerm ? t('actions.clearSearch') : t('manualNodes.clearAttrFilters') }}
-      </button>
+      <div class="bezel-card-inner px-6 py-12 text-center">
+        <p class="text-sm font-medium text-fg">
+          {{
+            ctx.searchTerm
+              ? t('manualNodes.noSearchResult', { keyword: ctx.searchTerm })
+              : t('manualNodes.noFilterResult')
+          }}
+        </p>
+        <button
+          class="mt-3 inline-flex items-center justify-center rounded-md border border-line-strong bg-elevated-card px-3 py-1.5 text-xs font-medium text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
+          data-testid="clear-manual-node-search"
+          type="button"
+          @click="
+            ctx.updateSearchTerm('');
+            ctx.clearAttrFilters();
+          "
+        >
+          {{ ctx.searchTerm ? t('actions.clearSearch') : t('manualNodes.clearAttrFilters') }}
+        </button>
+      </div>
     </div>
 
     <div v-if="ctx.isSorting">
@@ -158,24 +160,24 @@ const handleDragEnd = (evt: DragEndEvent) => {
       @update:items-per-page="ctx.updateItemsPerPage($event)"
     />
   </div>
-  <div
-    v-else-if="dataStore.isLoading"
-    class="rounded-md border border-line bg-surface card-shadow px-6 py-12 text-center text-xs text-fg-muted"
-    data-testid="node-table-initial-loading"
-  >
-    <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
-    <span>{{ t('common.loading') }}</span>
+  <div v-else-if="dataStore.isLoading" class="bezel-card" data-testid="node-table-initial-loading">
+    <div class="bezel-card-inner px-6 py-12 text-center text-xs text-fg-muted">
+      <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
+      <span>{{ t('common.loading') }}</span>
+    </div>
   </div>
-  <div v-else class="rounded-md border border-line bg-surface card-shadow py-2">
-    <EmptyState
-      :description="t('manualNodes.emptyDesc')"
-      :primary-action-label="t('manualNodes.createFirst')"
-      :title="t('manualNodes.empty')"
-      :total-count="0"
-      icon="node"
-      @primary-action="ctx.add()"
-      @refresh="dataStore.fetchData(true)"
-    />
+  <div v-else class="bezel-card">
+    <div class="bezel-card-inner py-2">
+      <EmptyState
+        :description="t('manualNodes.emptyDesc')"
+        :primary-action-label="t('manualNodes.createFirst')"
+        :title="t('manualNodes.empty')"
+        :total-count="0"
+        icon="node"
+        @primary-action="ctx.add()"
+        @refresh="dataStore.fetchData(true)"
+      />
+    </div>
   </div>
 </template>
 

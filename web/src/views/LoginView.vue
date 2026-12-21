@@ -155,7 +155,8 @@ const submitLogin = async () => {
 
 <template>
   <div class="w-full max-w-105 relative z-10 px-6">
-    <div class="relative bg-surface card-shadow border border-line rounded-md p-8 overflow-hidden">
+    <div class="bezel-card relative overflow-hidden">
+      <div class="bezel-card-inner p-6 sm:p-7">
       <div class="flex flex-col items-center relative z-10">
         <div class="w-16 h-16 mb-6 relative group cursor-default">
           <div class="w-full h-full flex items-center justify-center relative z-10">
@@ -281,16 +282,17 @@ const submitLogin = async () => {
           }}</span>
         </Button>
       </form>
-    </div>
+      </div>
 
-    <div v-if="showBackHome" class="mt-6 text-center">
-      <router-link
-        class="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-line bg-transparent hover:bg-hover text-xs text-fg-muted hover:text-fg font-medium transition-colors"
-        to="/"
-      >
-        <ArrowLeft class="h-3.5 w-3.5" />
-        {{ t('login.backHome') }}
-      </router-link>
+      <div v-if="showBackHome" class="bezel-card-tray justify-center">
+        <router-link
+          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs text-fg-muted hover:text-fg hover:bg-hover font-medium transition-colors"
+          to="/"
+        >
+          <ArrowLeft class="h-3.5 w-3.5" />
+          {{ t('login.backHome') }}
+        </router-link>
+      </div>
     </div>
   </div>
 </template>

@@ -188,84 +188,84 @@ onUnmounted(() => {
           :key="core.id || core.name"
           class="group relative h-full hover:z-10"
         >
-          <div
-            class="relative flex h-full flex-col bg-surface card-shadow rounded-md p-5 group-hover:-translate-y-1 border border-line transition-all duration-200"
-          >
-          <div class="flex items-start gap-4 pb-4">
-            <div
-              class="h-10 w-10 rounded-md flex items-center justify-center text-xl shadow-none bg-transparent border border-line shrink-0 overflow-hidden"
-            >
-              <img
-                v-if="
-                  resolvePublicCoreIcon(core) &&
-                  (resolvePublicCoreIcon(core).includes('/') ||
-                    resolvePublicCoreIcon(core).startsWith('data:') ||
-                    resolvePublicCoreIcon(core).startsWith('http'))
-                "
-                :alt="core.name"
-                :src="resolvePublicCoreIcon(core)"
-                class="w-full h-full object-contain rounded-md p-1"
-                decoding="async"
-                height="40"
-                loading="lazy"
-                width="40"
-              />
-              <span v-else>{{ core.icon || core.name?.slice(0, 1) || '⚙️' }}</span>
+          <div class="bezel-card bezel-card-interactive relative flex h-full flex-col">
+            <div class="bezel-card-inner flex-1 p-4">
+              <div class="flex items-start gap-3.5">
+                <div
+                  class="bezel-well h-10 w-10 flex items-center justify-center text-xl shadow-none shrink-0 overflow-hidden"
+                >
+                  <img
+                    v-if="
+                      resolvePublicCoreIcon(core) &&
+                      (resolvePublicCoreIcon(core).includes('/') ||
+                        resolvePublicCoreIcon(core).startsWith('data:') ||
+                        resolvePublicCoreIcon(core).startsWith('http'))
+                    "
+                    :alt="core.name"
+                    :src="resolvePublicCoreIcon(core)"
+                    class="w-full h-full object-contain rounded-md p-1"
+                    decoding="async"
+                    height="40"
+                    loading="lazy"
+                    width="40"
+                  />
+                  <span v-else>{{ core.icon || core.name?.slice(0, 1) || '⚙️' }}</span>
+                </div>
+
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center justify-between gap-2 mb-1.5">
+                    <h3 class="text-sm font-semibold text-fg truncate">
+                      {{ core.name }}
+                    </h3>
+                    <span
+                      class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-xs font-medium border border-line bg-transparent text-fg-muted shrink-0"
+                    >
+                      {{ getCoreCategoryLabel(core.category) }}
+                    </span>
+                  </div>
+                  <div v-if="core.tags && core.tags.length > 0" class="flex flex-wrap gap-1 mb-2">
+                    <span
+                      v-for="tag in core.tags"
+                      :key="tag"
+                      class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-xs font-medium border border-line bg-transparent text-fg-muted"
+                    >
+                      {{ tag }}
+                    </span>
+                  </div>
+                  <p class="text-fg-muted text-xs line-clamp-2 leading-relaxed h-9">
+                    {{ core.description }}
+                  </p>
+                </div>
+              </div>
             </div>
 
-            <div class="flex-1 min-w-0">
-              <div class="flex items-center justify-between gap-2 mb-1.5">
-                <h3 class="text-sm font-semibold text-fg truncate">
-                  {{ core.name }}
-                </h3>
+            <div class="bezel-card-tray mt-auto border-t border-transparent pt-2 pb-1.5 px-2">
+              <div class="flex items-center gap-2 min-w-0">
                 <span
-                  class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-xs font-medium border border-line bg-transparent text-fg-muted shrink-0"
+                  :title="getCoreVersionLabel(core)"
+                  class="font-mono text-xs text-fg-muted bg-card-inner border border-line px-2 py-0.5 rounded-md truncate max-w-35 shrink-0"
                 >
-                  {{ getCoreCategoryLabel(core.category) }}
+                  {{ getCoreVersionLabel(core) }}
+                </span>
+                <span
+                  v-if="getCoreUpdatedLabel(core)"
+                  :title="getCoreUpdatedTitle(core)"
+                  class="font-mono text-xs text-fg-subtle truncate"
+                >
+                  {{ getCoreUpdatedLabel(core) }}
                 </span>
               </div>
-              <div v-if="core.tags && core.tags.length > 0" class="flex flex-wrap gap-1 mb-2">
-                <span
-                  v-for="tag in core.tags"
-                  :key="tag"
-                  class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-xs font-medium border border-line bg-transparent text-fg-muted"
-                >
-                  {{ tag }}
-                </span>
-              </div>
-              <p class="text-fg-muted text-xs line-clamp-2 leading-relaxed h-9">
-                {{ core.description }}
-              </p>
-            </div>
-          </div>
 
-          <div class="mt-auto flex items-center justify-between gap-2 pt-3 border-t border-line">
-            <div class="flex items-center gap-2 min-w-0">
-              <span
-                :title="getCoreVersionLabel(core)"
-                class="font-mono text-xs text-fg-muted bg-transparent border border-line px-2 py-0.5 rounded-md truncate max-w-35 shrink-0"
+              <a
+                :href="core.url"
+                class="font-mono text-xs font-semibold text-fg-muted hover:text-fg transition-colors flex items-center gap-1 group/link shrink-0"
+                rel="noopener noreferrer"
+                target="_blank"
               >
-                {{ getCoreVersionLabel(core) }}
-              </span>
-              <span
-                v-if="getCoreUpdatedLabel(core)"
-                :title="getCoreUpdatedTitle(core)"
-                class="font-mono text-xs text-fg-subtle truncate"
-              >
-                {{ getCoreUpdatedLabel(core) }}
-              </span>
+                {{ t('publicProfiles.viewRepo') }}
+                <ArrowRight class="w-3.5 h-3.5 transform group-hover/link:translate-x-0.5 transition-transform" />
+              </a>
             </div>
-
-            <a
-              :href="core.url"
-              class="font-mono text-xs font-semibold text-fg-muted hover:text-fg transition-colors flex items-center gap-1 group/link shrink-0"
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              {{ t('publicProfiles.viewRepo') }}
-              <ArrowRight class="w-3.5 h-3.5 transform group-hover/link:translate-x-0.5 transition-transform" />
-            </a>
-          </div>
           </div>
         </div>
       </div>

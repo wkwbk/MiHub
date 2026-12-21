@@ -390,232 +390,243 @@ const lastUpdateInfo = computed(() => {
   >
     <div
       :class="[
-        isSelectionMode && isSelected ? 'border-line-strong bg-active' : 'border-line bg-surface',
+        isSelectionMode && isSelected ? 'bezel-card-selected' : '',
         {
           'opacity-60': !subscription.enabled && !isSelectionMode,
         },
       ]"
-      class="relative flex h-full flex-col overflow-hidden rounded-md border card-shadow p-3.5 group-hover:-translate-y-0.5 transition-all duration-200"
+      class="bezel-card bezel-card-interactive relative flex h-full flex-col overflow-hidden"
     >
-    <div class="relative z-10 flex flex-col h-full">
-      <div class="flex items-start justify-between gap-2">
-        <div class="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-          <div v-if="isSelectionMode" class="shrink-0">
-            <div
-              :class="isSelected ? 'bg-accent border-accent text-accent-fg' : 'border-line-strong bg-transparent'"
-              class="w-4 h-4 rounded-sm border flex items-center justify-center transition-colors"
+      <div class="bezel-card-inner relative z-10 flex flex-1 flex-col p-3.5">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+            <div v-if="isSelectionMode" class="shrink-0">
+              <div
+                :class="isSelected ? 'bg-accent border-accent text-accent-fg' : 'border-line-strong bg-transparent'"
+                class="w-4 h-4 rounded-sm border flex items-center justify-center transition-colors"
+              >
+                <Check v-if="isSelected" class="h-3 w-3" stroke-width="3" />
+              </div>
+            </div>
+
+            <h3
+              :title="subscription.name || t('subscriptions.unnamed')"
+              class="max-w-full truncate text-base font-semibold leading-snug text-fg"
             >
-              <Check v-if="isSelected" class="h-3 w-3" stroke-width="3" />
+              {{ subscription.name || t('subscriptions.unnamed') }}
+            </h3>
+
+            <div
+              v-if="hasDifferentDetectedName"
+              :title="t('subscriptions.detectedNameHint')"
+              class="flex min-w-0 max-w-full flex-wrap items-center gap-1 text-xs text-fg-muted"
+            >
+              <Lock aria-hidden="true" class="h-3 w-3 shrink-0" />
+              <span class="truncate">{{ detectedName }}</span>
+              <button
+                :title="t('subscriptions.applyDetectedName')"
+                class="shrink-0 font-medium text-fg hover:text-fg-muted underline underline-offset-2 transition-colors"
+                type="button"
+                @click.stop="emit('applyDetectedName', detectedName)"
+              >
+                {{ t('subscriptions.applyDetectedNameShort') }}
+              </button>
             </div>
           </div>
 
-          <h3
-            :title="subscription.name || t('subscriptions.unnamed')"
-            class="max-w-full truncate text-base font-semibold leading-snug text-fg"
-          >
-            {{ subscription.name || t('subscriptions.unnamed') }}
-          </h3>
-
           <div
-            v-if="hasDifferentDetectedName"
-            :title="t('subscriptions.detectedNameHint')"
-            class="flex min-w-0 max-w-full flex-wrap items-center gap-1 text-xs text-fg-muted"
+            v-if="!isSelectionMode"
+            class="shrink-0 flex items-center gap-0.5 opacity-100 md:opacity-75 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity duration-200"
           >
-            <Lock aria-hidden="true" class="h-3 w-3 shrink-0" />
-            <span class="truncate">{{ detectedName }}</span>
             <button
-              :title="t('subscriptions.applyDetectedName')"
-              class="shrink-0 font-medium text-fg hover:text-fg-muted underline underline-offset-2 transition-colors"
+              :aria-label="t('actions.edit')"
+              :title="t('actions.edit')"
+              class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent hover:border-line-strong hover:bg-hover text-fg-muted hover:text-fg transition-colors"
               type="button"
-              @click.stop="emit('applyDetectedName', detectedName)"
+              @click.stop="emit('edit')"
             >
-              {{ t('subscriptions.applyDetectedNameShort') }}
+              <Pencil class="w-4 h-4" />
             </button>
+            <MoreActionsMenu
+              :aria-label="t('actions.moreActions')"
+              :teleport-to-body="true"
+              menu-width-class="w-40"
+              trigger-class="h-7 w-7 border-transparent"
+            >
+              <template #menu="{ close }">
+                <button
+                  class="more-menu-item"
+                  data-testid="subscription-menu-preview"
+                  type="button"
+                  @click="
+                    emit('preview');
+                    close();
+                  "
+                >
+                  <Eye />
+                  <span>{{ t('actions.previewNodes') }}</span>
+                </button>
+                <button
+                  v-if="!isLocalSub && subscription.url"
+                  class="more-menu-item"
+                  data-testid="subscription-menu-qrcode"
+                  type="button"
+                  @click="
+                    emit('qrcode');
+                    close();
+                  "
+                >
+                  <QrCode stroke-width="1.5" />
+                  <span>{{ t('actions.showQrCode') }}</span>
+                </button>
+                <div class="more-menu-separator"></div>
+                <button
+                  class="more-menu-item more-menu-item-destructive"
+                  data-testid="subscription-menu-delete"
+                  type="button"
+                  @click="
+                    emit('delete');
+                    close();
+                  "
+                >
+                  <Trash2 />
+                  <span>{{ t('actions.delete') }}</span>
+                </button>
+              </template>
+            </MoreActionsMenu>
           </div>
         </div>
 
-        <div
-          v-if="!isSelectionMode"
-          class="shrink-0 flex items-center gap-0.5 opacity-100 md:opacity-75 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity duration-200"
-        >
-          <button
-            :aria-label="t('actions.edit')"
-            :title="t('actions.edit')"
-            class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent hover:border-line-strong hover:bg-hover text-fg-muted hover:text-fg transition-colors"
-            type="button"
-            @click.stop="emit('edit')"
-          >
-            <Pencil class="w-4 h-4" />
-          </button>
-          <MoreActionsMenu
-            :aria-label="t('actions.moreActions')"
-            :teleport-to-body="true"
-            menu-width-class="w-40"
-            trigger-class="h-7 w-7 border-transparent"
-          >
-            <template #menu="{ close }">
-              <button
-                class="more-menu-item"
-                data-testid="subscription-menu-preview"
-                type="button"
-                @click="
-                  emit('preview');
-                  close();
-                "
-              >
-                <Eye />
-                <span>{{ t('actions.previewNodes') }}</span>
-              </button>
-              <button
-                v-if="!isLocalSub && subscription.url"
-                class="more-menu-item"
-                data-testid="subscription-menu-qrcode"
-                type="button"
-                @click="
-                  emit('qrcode');
-                  close();
-                "
-              >
-                <QrCode stroke-width="1.5" />
-                <span>{{ t('actions.showQrCode') }}</span>
-              </button>
-              <div class="more-menu-separator"></div>
-              <button
-                class="more-menu-item more-menu-item-destructive"
-                data-testid="subscription-menu-delete"
-                type="button"
-                @click="
-                  emit('delete');
-                  close();
-                "
-              >
-                <Trash2 />
-                <span>{{ t('actions.delete') }}</span>
-              </button>
-            </template>
-          </MoreActionsMenu>
-        </div>
-      </div>
-
-      <div class="mt-2 flex flex-wrap items-center gap-1.5">
-        <span
-          :class="protocolStyle.style"
-          class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border px-2 text-xs font-mono leading-none uppercase tracking-wider"
-        >
-          <span :class="protocolStyle.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
-          {{ protocolStyle.text }}
-        </span>
-
-        <span
-          v-if="subscription.clashProxyProvider && !isLocalSub"
-          :title="t('subscriptions.clashProxyProviderDesc')"
-          class="inline-flex h-5 items-center gap-1 shrink-0 rounded-md border border-sky-500/35 bg-sky-500/10 px-2 text-xs font-medium leading-none text-sky-600 dark:text-sky-400"
-          data-testid="subscription-clash-provider-badge"
-        >
-          {{ t('subscriptions.clashProxyProviderBadge') }}
-        </span>
-
-        <div v-if="subTags.length > 0" class="flex flex-wrap items-center gap-1.5" data-testid="subscription-card-tags">
-          <button
-            v-for="tag in visibleTags"
-            :key="tag"
-            :title="tag"
-            class="inline-flex h-5 max-w-27.5 shrink-0 items-center rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
-            data-testid="subscription-tag-badge"
-            type="button"
-            @click.stop="emit('filter-tag', tag)"
-          >
-            <span class="truncate">{{ tag }}</span>
-          </button>
+        <div class="mt-2 flex flex-wrap items-center gap-1.5">
           <span
-            v-if="overflowCount > 0"
-            :title="subTags.join(', ')"
-            class="inline-flex h-5 shrink-0 items-center rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-subtle"
+            :class="protocolStyle.style"
+            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border px-2 text-xs font-mono leading-none uppercase tracking-wider"
           >
-            +{{ overflowCount }}
+            <span :class="protocolStyle.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
+            {{ protocolStyle.text }}
+          </span>
+
+          <span
+            v-if="subscription.clashProxyProvider && !isLocalSub"
+            :title="t('subscriptions.clashProxyProviderDesc')"
+            class="inline-flex h-5 items-center gap-1 shrink-0 rounded-md border border-sky-500/35 bg-sky-500/10 px-2 text-xs font-medium leading-none text-sky-600 dark:text-sky-400"
+            data-testid="subscription-clash-provider-badge"
+          >
+            {{ t('subscriptions.clashProxyProviderBadge') }}
+          </span>
+
+          <div v-if="subTags.length > 0" class="flex flex-wrap items-center gap-1.5" data-testid="subscription-card-tags">
+            <button
+              v-for="tag in visibleTags"
+              :key="tag"
+              :title="tag"
+              class="inline-flex h-5 max-w-27.5 shrink-0 items-center rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+              data-testid="subscription-tag-badge"
+              type="button"
+              @click.stop="emit('filter-tag', tag)"
+            >
+              <span class="truncate">{{ tag }}</span>
+            </button>
+            <span
+              v-if="overflowCount > 0"
+              :title="subTags.join(', ')"
+              class="inline-flex h-5 shrink-0 items-center rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-subtle"
+            >
+              +{{ overflowCount }}
+            </span>
+          </div>
+
+          <span
+            v-if="expiryInfo"
+            :class="expiryInfo.style"
+            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none"
+          >
+            <span :class="expiryInfo.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
+            {{ expiryInfo.daysRemaining }}
+          </span>
+
+          <span
+            v-if="!isLocalSub && isAutoUpdatePaused(subscription)"
+            :title="t('subscriptions.autoUpdatePausedHint')"
+            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 text-xs font-medium leading-none text-status-warning"
+            data-testid="subscription-auto-update-paused-badge"
+          >
+            <span class="h-1.5 w-1.5 rounded-full shrink-0 bg-amber-400"></span>
+            {{ t('subscriptions.autoUpdatePausedBadge') }}
           </span>
         </div>
 
-        <span
-          v-if="expiryInfo"
-          :class="expiryInfo.style"
-          class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none"
+        <div
+          v-if="!isLocalSub"
+          :class="{ 'pointer-events-none': isSelectionMode }"
+          class="bezel-well mt-2.5 mb-2 flex items-center gap-1.5 px-2.5 py-1.5 transition-colors hover:border-line-strong"
         >
-          <span :class="expiryInfo.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
-          {{ expiryInfo.daysRemaining }}
-        </span>
+          <Link2 class="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
+          <span
+            :aria-label="t('subscriptions.urlLabel')"
+            :title="subscription.url"
+            class="min-w-0 flex-1 truncate font-mono text-xs text-fg-muted select-all"
+          >
+            {{ subscription.url }}
+          </span>
+          <button
+            :aria-label="t('actions.copyLink')"
+            :title="t('actions.copyLink')"
+            class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-subtle transition-colors hover:bg-hover hover:text-fg"
+            type="button"
+            @click.stop="copySubscriptionUrl"
+          >
+            <Check v-if="copiedUrl" class="h-3.5 w-3.5 text-emerald-500" stroke-width="2.5" />
+            <Copy v-else class="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <div
+          v-else
+          class="bezel-well mt-2.5 mb-2 flex items-center gap-1.5 px-2.5 py-1.5"
+          data-testid="subscription-local-summary"
+        >
+          <FileCode2 class="h-3.5 w-3.5 shrink-0 text-violet-500" />
+          <span class="min-w-0 flex-1 truncate font-mono text-xs text-fg-muted">
+            {{ localContentSummary }}
+          </span>
+        </div>
 
-        <span
-          v-if="!isLocalSub && isAutoUpdatePaused(subscription)"
-          :title="t('subscriptions.autoUpdatePausedHint')"
-          class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 text-xs font-medium leading-none text-status-warning"
-          data-testid="subscription-auto-update-paused-badge"
+        <div
+          :class="
+            trafficInfo
+              ? 'bezel-well flex flex-1 flex-col justify-center gap-2 px-3 py-2.5'
+              : 'bezel-well flex flex-1 flex-col justify-center gap-2 px-3 py-2 text-xs'
+          "
         >
-          <span class="h-1.5 w-1.5 rounded-full shrink-0 bg-amber-400"></span>
-          {{ t('subscriptions.autoUpdatePausedBadge') }}
-        </span>
-      </div>
-
-      <div
-        v-if="!isLocalSub"
-        :class="{ 'pointer-events-none': isSelectionMode }"
-        class="mt-2.5 mb-2.5 flex items-center gap-1.5 rounded-md border border-line/70 bg-transparent px-2.5 py-1.5 transition-colors hover:border-line-strong"
-      >
-        <Link2 class="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
-        <span
-          :aria-label="t('subscriptions.urlLabel')"
-          :title="subscription.url"
-          class="min-w-0 flex-1 truncate font-mono text-xs text-fg-muted select-all"
-        >
-          {{ subscription.url }}
-        </span>
-        <button
-          :aria-label="t('actions.copyLink')"
-          :title="t('actions.copyLink')"
-          class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-subtle transition-colors hover:bg-hover hover:text-fg"
-          type="button"
-          @click.stop="copySubscriptionUrl"
-        >
-          <Check v-if="copiedUrl" class="h-3.5 w-3.5 text-emerald-500" stroke-width="2.5" />
-          <Copy v-else class="h-3.5 w-3.5" />
-        </button>
-      </div>
-      <div
-        v-else
-        class="mt-2.5 mb-2.5 flex items-center gap-1.5 rounded-md border border-line/70 bg-transparent px-2.5 py-1.5"
-        data-testid="subscription-local-summary"
-      >
-        <FileCode2 class="h-3.5 w-3.5 shrink-0 text-violet-500" />
-        <span class="min-w-0 flex-1 truncate font-mono text-xs text-fg-muted">
-          {{ localContentSummary }}
-        </span>
-      </div>
-
-      <div
-        :class="
-          trafficInfo
-            ? 'mb-2.5 flex flex-1 flex-col justify-center gap-2 rounded-md border border-line bg-transparent px-3 py-2.5'
-            : 'mb-2.5 flex flex-1 flex-col justify-center gap-2 rounded-md border border-line/70 bg-transparent px-3 py-2 text-xs'
-        "
-      >
-        <template v-if="trafficInfo">
-          <div class="space-y-1.5">
-            <div class="flex items-end justify-between text-xs">
-              <span class="text-fg-muted"
-                >{{ t('subscriptions.usedTraffic') }}
-                <span class="font-mono font-semibold text-fg">{{ trafficInfo.used }}</span></span
-              >
-              <span class="font-mono text-fg-muted">{{ trafficInfo.total }}</span>
+          <template v-if="trafficInfo">
+            <div class="space-y-1.5">
+              <div class="flex items-end justify-between text-xs">
+                <span class="text-fg-muted"
+                  >{{ t('subscriptions.usedTraffic') }}
+                  <span class="font-mono font-semibold text-fg">{{ trafficInfo.used }}</span></span
+                >
+                <span class="font-mono text-fg-muted">{{ trafficInfo.total }}</span>
+              </div>
+              <div class="h-1 w-full overflow-hidden rounded-full bg-active">
+                <div
+                  :style="{ width: trafficInfo.percentage + '%' }"
+                  class="h-full rounded-full bg-accent transition-all duration-500"
+                ></div>
+              </div>
             </div>
-            <div class="h-1 w-full overflow-hidden rounded-none bg-active">
-              <div
-                :style="{ width: trafficInfo.percentage + '%' }"
-                class="h-full bg-accent transition-all duration-500"
-              ></div>
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-fg-muted">{{ t('subscriptions.nodeCountLabel') }}</span>
+              <span class="font-mono font-semibold text-fg">
+                {{
+                  subscription.isUpdating
+                    ? t('subscriptions.updating')
+                    : t('subscriptions.nodeCount', { count: subscription.nodeCount || 0 })
+                }}
+              </span>
             </div>
-          </div>
-          <div class="flex items-center justify-between text-xs">
-            <span class="text-fg-muted">{{ t('subscriptions.nodeCountLabel') }}</span>
+          </template>
+          <div v-else class="flex items-center justify-between gap-2">
+            <span class="text-fg-subtle">{{ t('subscriptions.noTrafficData') }}</span>
             <span class="font-mono font-semibold text-fg">
               {{
                 subscription.isUpdating
@@ -624,77 +635,64 @@ const lastUpdateInfo = computed(() => {
               }}
             </span>
           </div>
-        </template>
-        <div v-else class="flex items-center justify-between gap-2">
-          <span class="text-fg-subtle">{{ t('subscriptions.noTrafficData') }}</span>
-          <span class="font-mono font-semibold text-fg">
-            {{
-              subscription.isUpdating
-                ? t('subscriptions.updating')
-                : t('subscriptions.nodeCount', { count: subscription.nodeCount || 0 })
-            }}
-          </span>
-        </div>
 
-        <div v-if="lastUpdateInfo || errorStatusInfo" class="space-y-1.5 border-t border-line/60 pt-2 text-xs">
-          <div v-if="lastUpdateInfo" class="flex items-center justify-between gap-2">
-            <span class="inline-flex items-center gap-1 text-fg-muted">
-              <span>{{ t('subscriptions.lastUpdateLabel') }}</span>
-              <span
-                v-if="protectiveCacheIndicator"
-                :aria-label="protectiveCacheIndicator.tooltip"
-                :class="protectiveCacheIndicator.hasCache ? 'text-status-success' : 'text-fg-subtle'"
-                :title="protectiveCacheIndicator.tooltip"
-                class="inline-flex items-center"
-                data-testid="subscription-node-cache-indicator"
-              >
-                <ShieldCheck v-if="protectiveCacheIndicator.hasCache" class="h-3 w-3 shrink-0" />
-                <Shield v-else class="h-3 w-3 shrink-0" />
+          <div v-if="lastUpdateInfo || errorStatusInfo" class="space-y-1.5 border-t border-line/60 pt-2 text-xs">
+            <div v-if="lastUpdateInfo" class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1 text-fg-muted">
+                <span>{{ t('subscriptions.lastUpdateLabel') }}</span>
+                <span
+                  v-if="protectiveCacheIndicator"
+                  :aria-label="protectiveCacheIndicator.tooltip"
+                  :class="protectiveCacheIndicator.hasCache ? 'text-status-success' : 'text-fg-subtle'"
+                  :title="protectiveCacheIndicator.tooltip"
+                  class="inline-flex items-center"
+                  data-testid="subscription-node-cache-indicator"
+                >
+                  <ShieldCheck v-if="protectiveCacheIndicator.hasCache" class="h-3 w-3 shrink-0" />
+                  <Shield v-else class="h-3 w-3 shrink-0" />
+                </span>
               </span>
-            </span>
-            <span
-              :title="lastUpdateInfo.tooltip"
-              class="inline-flex items-center gap-1 shrink-0 font-mono text-xs leading-none text-fg-muted"
-              data-testid="subscription-last-update"
-            >
-              <Clock class="h-3 w-3 shrink-0" />
-              <span>{{ lastUpdateInfo.label }}</span>
-            </span>
-          </div>
-
-          <div
-            v-if="errorStatusInfo"
-            :class="
-              errorStatusInfo.isFallback
-                ? 'border-status-warning-border bg-status-warning-bg text-status-warning'
-                : 'border-status-danger-border bg-status-danger-bg text-status-danger'
-            "
-            :title="errorStatusInfo.tooltip"
-            class="space-y-0.5 rounded-md border px-2 py-1.5"
-            data-testid="subscription-error-banner"
-          >
-            <div class="flex items-center gap-1.5 font-medium leading-tight">
-              <ShieldAlert v-if="errorStatusInfo.isFallback" class="h-3.5 w-3.5 shrink-0" />
-              <AlertCircle v-else class="h-3.5 w-3.5 shrink-0" />
-              <span class="truncate">{{ errorStatusInfo.headline }}</span>
+              <span
+                :title="lastUpdateInfo.tooltip"
+                class="inline-flex items-center gap-1 shrink-0 font-mono text-xs leading-none text-fg-muted"
+                data-testid="subscription-last-update"
+              >
+                <Clock class="h-3 w-3 shrink-0" />
+                <span>{{ lastUpdateInfo.label }}</span>
+              </span>
             </div>
-            <p class="truncate pl-5 text-[11px] leading-tight opacity-85">
-              {{ errorStatusInfo.detail }}
-            </p>
+
+            <div
+              v-if="errorStatusInfo"
+              :class="
+                errorStatusInfo.isFallback
+                  ? 'border-status-warning-border bg-status-warning-bg text-status-warning'
+                  : 'border-status-danger-border bg-status-danger-bg text-status-danger'
+              "
+              :title="errorStatusInfo.tooltip"
+              class="space-y-0.5 rounded-md border px-2 py-1.5"
+              data-testid="subscription-error-banner"
+            >
+              <div class="flex items-center gap-1.5 font-medium leading-tight">
+                <ShieldAlert v-if="errorStatusInfo.isFallback" class="h-3.5 w-3.5 shrink-0" />
+                <AlertCircle v-else class="h-3.5 w-3.5 shrink-0" />
+                <span class="truncate">{{ errorStatusInfo.headline }}</span>
+              </div>
+              <p class="truncate pl-5 text-[11px] leading-tight opacity-85">
+                {{ errorStatusInfo.detail }}
+              </p>
+            </div>
           </div>
         </div>
       </div>
 
-      <div
-        :class="{ 'pointer-events-none': isSelectionMode }"
-        class="mt-auto flex items-center justify-between gap-3 border-t border-line pt-2.5"
-      >
-        <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+      <div :class="{ 'pointer-events-none': isSelectionMode }" class="bezel-card-tray flex-wrap">
+        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
           <Switch
             :model-value="Boolean(subscription.enabled)"
             @update:model-value="(val: boolean) => emit('change', val)"
           />
-          <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">
+          <span class="text-xs font-medium text-fg-muted whitespace-nowrap shrink-0">
             {{ subscription.enabled ? t('common.enabled') : t('common.disabled') }}
           </span>
         </label>
@@ -716,7 +714,7 @@ const lastUpdateInfo = computed(() => {
                   ? t('subscriptions.reparseContent')
                   : t('subscriptions.updateNodeInfo')
             "
-            class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50"
+            class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-card-inner px-2.5 py-1 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50"
             @click.stop="emit('update')"
           >
             <RefreshCw :class="{ 'animate-spin text-fg': subscription.isUpdating }" class="w-3.5 h-3.5 shrink-0" />
@@ -735,7 +733,7 @@ const lastUpdateInfo = computed(() => {
 
       <div
         v-if="hasFooterMeta"
-        class="mt-3 flex items-center gap-1 truncate text-xs text-fg-muted"
+        class="flex items-center gap-1.5 truncate border-t border-line-subtle/70 px-2.5 pt-1.5 pb-1 text-xs text-fg-muted"
         data-testid="subscription-footer-meta"
       >
         <MessageSquare class="w-3 h-3 shrink-0" />
@@ -754,7 +752,6 @@ const lastUpdateInfo = computed(() => {
         </a>
         <span v-if="noteWithoutUrl" class="truncate" data-testid="subscription-notes">{{ noteWithoutUrl }}</span>
       </div>
-    </div>
     </div>
   </div>
 </template>

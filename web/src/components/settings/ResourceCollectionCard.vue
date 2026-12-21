@@ -443,58 +443,60 @@ const handleReset = async () => {
           <div
             v-for="(item, index) in filteredItems"
             :key="item.id"
-            class="relative flex h-full flex-col bg-transparent border border-line rounded-md p-4 shadow-none transition-colors hover:border-line-strong group"
+            class="bezel-card bezel-card-interactive relative flex h-full flex-col group"
           >
-            <div class="flex items-start gap-3 min-w-0 pb-4">
-              <div
-                class="h-11 w-11 rounded-md flex items-center justify-center text-lg shrink-0 bg-transparent text-fg-muted overflow-hidden border border-line"
-              >
-                <img
-                  v-if="isImageIcon(item)"
-                  :alt="item.name"
-                  :src="resolveIcon(item)"
-                  class="w-full h-full object-contain rounded-md p-1"
-                  decoding="async"
-                  height="44"
-                  loading="lazy"
-                  width="44"
-                />
-                <span v-else>{{ item.icon || item.name?.slice(0, 1) || fallbackEmoji }}</span>
-              </div>
-
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2">
-                  <h4 class="text-sm font-semibold text-fg truncate">
-                    {{ item.name }}
-                  </h4>
-                  <span
-                    v-if="getCategoryBadge"
-                    class="px-1.5 py-0.5 text-xs rounded-md border border-line bg-transparent text-fg-muted font-mono shrink-0"
-                  >
-                    {{ getCategoryBadge(item) }}
-                  </span>
-                </div>
-                <slot :item="item" name="badges" />
-                <p class="text-xs text-fg-muted truncate mt-1">
-                  {{ item.description }}
-                </p>
-                <a
-                  v-if="item.url"
-                  :href="item.url"
-                  class="inline-flex items-center gap-1 text-xs font-mono text-fg-subtle hover:text-fg-muted mt-1.5 truncate max-w-full"
-                  rel="noopener noreferrer"
-                  target="_blank"
+            <div class="bezel-card-inner flex-1 p-3.5">
+              <div class="flex items-start gap-3 min-w-0">
+                <div
+                  class="bezel-well h-11 w-11 flex items-center justify-center text-lg shrink-0 text-fg-muted overflow-hidden"
                 >
-                  <span class="truncate">{{ getHostname(item.url) }}</span>
-                  <ExternalLink class="w-3 h-3 shrink-0" />
-                </a>
+                  <img
+                    v-if="isImageIcon(item)"
+                    :alt="item.name"
+                    :src="resolveIcon(item)"
+                    class="w-full h-full object-contain rounded-md p-1"
+                    decoding="async"
+                    height="44"
+                    loading="lazy"
+                    width="44"
+                  />
+                  <span v-else>{{ item.icon || item.name?.slice(0, 1) || fallbackEmoji }}</span>
+                </div>
+
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2">
+                    <h4 class="text-sm font-semibold text-fg truncate">
+                      {{ item.name }}
+                    </h4>
+                    <span
+                      v-if="getCategoryBadge"
+                      class="px-1.5 py-0.5 text-xs rounded-md border border-line bg-transparent text-fg-muted font-mono shrink-0"
+                    >
+                      {{ getCategoryBadge(item) }}
+                    </span>
+                  </div>
+                  <slot :item="item" name="badges" />
+                  <p class="text-xs text-fg-muted truncate mt-1">
+                    {{ item.description }}
+                  </p>
+                  <a
+                    v-if="item.url"
+                    :href="item.url"
+                    class="inline-flex items-center gap-1 text-xs font-mono text-fg-subtle hover:text-fg-muted mt-1.5 truncate max-w-full"
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    <span class="truncate">{{ getHostname(item.url) }}</span>
+                    <ExternalLink class="w-3 h-3 shrink-0" />
+                  </a>
+                </div>
               </div>
             </div>
 
-            <div class="mt-auto grid grid-cols-2 sm:flex sm:flex-wrap gap-2 border-t border-line pt-3">
+            <div class="bezel-card-tray mt-auto border-t border-transparent grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 pt-2 pb-1 px-1.5">
               <button
                 :disabled="ordering || index === 0"
-                class="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs bg-transparent border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors disabled:opacity-40"
+                class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors disabled:opacity-40"
                 type="button"
                 @click.stop="moveItem(item.id, -1)"
               >
@@ -503,7 +505,7 @@ const handleReset = async () => {
               </button>
               <button
                 :disabled="ordering || index === filteredItems.length - 1"
-                class="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs bg-transparent border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors disabled:opacity-40"
+                class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors disabled:opacity-40"
                 type="button"
                 @click.stop="moveItem(item.id, 1)"
               >
@@ -511,7 +513,7 @@ const handleReset = async () => {
                 <span>{{ t('actions.moveDown') }}</span>
               </button>
               <button
-                class="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs bg-transparent border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors"
+                class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors"
                 type="button"
                 @click.stop="handleEdit(item)"
               >
@@ -519,7 +521,7 @@ const handleReset = async () => {
                 <span>{{ t('actions.edit') }}</span>
               </button>
               <button
-                class="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs bg-transparent border border-line text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg rounded-md transition-colors"
+                class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg rounded-md transition-colors"
                 type="button"
                 @click.stop="handleDelete(item.id)"
               >

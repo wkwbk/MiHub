@@ -57,33 +57,30 @@ const { t } = useI18n();
 
 <template>
   <div v-if="hasDnsProviders" class="space-y-3">
-    <div
-      v-if="(loadingZones || loadingRecords) && records.length === 0"
-      class="rounded-md border border-line bg-surface card-shadow p-4 text-fg-muted"
-    >
-      {{ t('agents.modals.cloudflare.loadingRecords') }}
+    <div v-if="(loadingZones || loadingRecords) && records.length === 0" class="bezel-card">
+      <div class="bezel-card-inner p-4 text-fg-muted">
+        {{ t('agents.modals.cloudflare.loadingRecords') }}
+      </div>
     </div>
-    <div
-      v-else-if="records.length === 0"
-      class="rounded-md border border-line bg-surface card-shadow p-4 text-fg-muted"
-    >
-      {{ t('agents.modals.cloudflare.emptyRecords') }}
+    <div v-else-if="records.length === 0" class="bezel-card">
+      <div class="bezel-card-inner p-4 text-fg-muted">
+        {{ t('agents.modals.cloudflare.emptyRecords') }}
+      </div>
     </div>
-    <div
-      v-else-if="filteredDnsRecords.length === 0"
-      class="rounded-md border border-line bg-surface card-shadow p-6 flex flex-col items-center justify-center gap-2.5 text-fg-muted"
-      data-testid="dns-empty-filtered"
-    >
-      <span>{{ t('agents.modals.cloudflare.emptyFilteredRecords') }}</span>
-      <button
-        class="inline-flex h-7 px-3 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors cursor-pointer"
-        type="button"
-        @click="emit('reset-filters')"
-      >
-        {{ t('agents.modals.cloudflare.dnsFilterReset') }}
-      </button>
+    <div v-else-if="filteredDnsRecords.length === 0" class="bezel-card" data-testid="dns-empty-filtered">
+      <div class="bezel-card-inner p-6 flex flex-col items-center justify-center gap-2.5 text-fg-muted">
+        <span>{{ t('agents.modals.cloudflare.emptyFilteredRecords') }}</span>
+        <button
+          class="inline-flex h-7 px-3 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors cursor-pointer"
+          type="button"
+          @click="emit('reset-filters')"
+        >
+          {{ t('agents.modals.cloudflare.dnsFilterReset') }}
+        </button>
+      </div>
     </div>
-    <div v-else class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
+    <div v-else class="bezel-card overflow-hidden">
+      <div class="bezel-card-inner overflow-hidden">
       <div
         v-if="selectedDnsIds.length > 0"
         class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-line bg-inset/70"
@@ -452,18 +449,17 @@ const { t } = useI18n();
           </tbody>
         </table>
       </div>
+      </div>
     </div>
   </div>
-  <div
-    v-else
-    class="rounded-md border border-line bg-surface card-shadow py-12 px-4 flex flex-col items-center justify-center text-center gap-3"
-    data-testid="dns-empty-unconfigured"
-  >
-    <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
-      <Cloud class="h-5 w-5" />
+  <div v-else class="bezel-card" data-testid="dns-empty-unconfigured">
+    <div class="bezel-card-inner py-12 px-4 flex flex-col items-center justify-center text-center gap-3">
+      <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
+        <Cloud class="h-5 w-5" />
+      </div>
+      <p class="max-w-lg text-xs text-fg-muted leading-relaxed">
+        {{ t('agents.modals.cloudflare.missingTokenDnsHint') }}
+      </p>
     </div>
-    <p class="max-w-lg text-xs text-fg-muted leading-relaxed">
-      {{ t('agents.modals.cloudflare.missingTokenDnsHint') }}
-    </p>
   </div>
 </template>

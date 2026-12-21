@@ -976,11 +976,12 @@ function handleTopRefresh() {
 <template>
   <div class="space-y-4 text-xs">
     <!-- Top Sub-tab Switcher & Contextual Toolbar -->
-    <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-3">
-      <div
-        :class="showSubToolbar ? 'border-b border-line pb-3' : ''"
-        class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
-      >
+    <div class="bezel-card">
+      <div class="bezel-card-inner p-3.5 sm:p-4 space-y-3">
+        <div
+          :class="showSubToolbar ? 'border-b border-line pb-3' : ''"
+          class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+        >
         <Tabs
           :model-value="activeTab"
           class="w-full sm:w-auto"
@@ -1334,25 +1335,24 @@ function handleTopRefresh() {
                     <span>{{ t('agents.modals.cloudflare.colModifiedOn') }}</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem data-testid="dns-col-reset" @select="resetDnsColumns">
-                    <span>{{ t('agents.modals.cloudflare.dnsColumnsReset') }}</span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-        </template>
+              <DropdownMenuItem data-testid="dns-col-reset" @select="resetDnsColumns">
+                <span>{{ t('agents.modals.cloudflare.dnsColumnsReset') }}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+    </template>
       </template>
+      </div>
     </div>
 
     <!-- Loading State -->
-    <div
-      v-if="loadingInitial || !statusLoaded"
-      class="rounded-md border border-line bg-surface card-shadow p-8 flex flex-col items-center justify-center gap-2 text-fg-muted"
-      data-testid="domains-certs-loading"
-    >
-      <Loader2 class="h-5 w-5 animate-spin" />
-      <span>{{ t('agents.modals.cloudflare.loadingInitial') }}</span>
+    <div v-if="loadingInitial || !statusLoaded" class="bezel-card" data-testid="domains-certs-loading">
+      <div class="bezel-card-inner p-8 flex flex-col items-center justify-center gap-2 text-fg-muted">
+        <Loader2 class="h-5 w-5 animate-spin" />
+        <span>{{ t('agents.modals.cloudflare.loadingInitial') }}</span>
+      </div>
     </div>
 
     <!-- SUB-TAB 1: TLS Certificates (List-First NPM Layout) -->

@@ -90,56 +90,58 @@ async function deleteHost(h: HostOverrideSpec) {
 
 <template>
   <div class="space-y-4 text-xs">
-    <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4">
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-        <div class="relative w-full sm:w-64">
-          <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            v-model="searchQuery"
-            :placeholder="t('agents.hosts.searchPlaceholder')"
-            class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-            type="text"
-          />
+    <div class="bezel-card">
+      <div class="bezel-card-inner p-3.5 sm:p-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <div class="relative w-full sm:w-64">
+            <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              v-model="searchQuery"
+              :placeholder="t('agents.hosts.searchPlaceholder')"
+              class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+              type="text"
+            />
+          </div>
+          <button
+            class="inline-flex h-8 px-3 w-full sm:w-auto sm:shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+            type="button"
+            @click="emit('create')"
+          >
+            <Plus class="h-3.5 w-3.5" />
+            {{ t('agents.hosts.createHost') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="filteredHosts.length === 0" class="bezel-card">
+      <div class="bezel-card-inner py-12 px-4 flex flex-col items-center justify-center text-center gap-3">
+        <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
+          <Network class="h-5 w-5" />
+        </div>
+        <div class="space-y-1 max-w-lg">
+          <p class="text-sm font-medium text-fg">
+            {{ hosts.length === 0 ? t('agents.hosts.emptyNoHosts') : t('agents.hosts.emptyNoMatch') }}
+          </p>
+          <p class="text-xs text-fg-muted leading-relaxed">
+            {{ t('agents.hosts.emptyDesc') }}
+          </p>
         </div>
         <button
-          class="inline-flex h-8 px-3 w-full sm:w-auto sm:shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+          v-if="hosts.length === 0"
+          class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
           type="button"
           @click="emit('create')"
         >
           <Plus class="h-3.5 w-3.5" />
-          {{ t('agents.hosts.createHost') }}
+          {{ t('agents.hosts.createFirstHost') }}
         </button>
       </div>
     </div>
 
-    <div
-      v-if="filteredHosts.length === 0"
-      class="py-12 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-surface card-shadow"
-    >
-      <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
-        <Network class="h-5 w-5" />
-      </div>
-      <div class="space-y-1 max-w-lg">
-        <p class="text-sm font-medium text-fg">
-          {{ hosts.length === 0 ? t('agents.hosts.emptyNoHosts') : t('agents.hosts.emptyNoMatch') }}
-        </p>
-        <p class="text-xs text-fg-muted leading-relaxed">
-          {{ t('agents.hosts.emptyDesc') }}
-        </p>
-      </div>
-      <button
-        v-if="hosts.length === 0"
-        class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
-        type="button"
-        @click="emit('create')"
-      >
-        <Plus class="h-3.5 w-3.5" />
-        {{ t('agents.hosts.createFirstHost') }}
-      </button>
-    </div>
-
-    <div v-else class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
-      <div class="overflow-x-auto">
+    <div v-else class="bezel-card overflow-hidden">
+      <div class="bezel-card-inner overflow-hidden">
+        <div class="overflow-x-auto">
         <table class="w-full text-left text-xs border-collapse">
           <thead>
             <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
@@ -233,6 +235,7 @@ async function deleteHost(h: HostOverrideSpec) {
             </tr>
           </tbody>
         </table>
+      </div>
       </div>
     </div>
   </div>

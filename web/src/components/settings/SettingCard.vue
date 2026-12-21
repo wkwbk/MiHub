@@ -17,11 +17,14 @@ withDefaults(
 </script>
 
 <template>
-  <section
-    :class="danger ? 'border-status-danger-border' : 'border-line'"
-    class="rounded-lg border bg-surface card-shadow p-4 sm:p-6"
-  >
-    <div :class="noMargin ? 'mb-0' : 'mb-4'" class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+  <section :class="danger ? 'bezel-card-danger' : ''" class="bezel-card card-shadow">
+    <div
+      :class="
+        noMargin
+          ? 'bezel-card-inner p-3.5 sm:p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'
+          : 'bezel-card-tray-top flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'
+      "
+    >
       <div class="flex items-center gap-1.5 min-w-0">
         <span v-if="$slots.icon" class="text-fg-muted shrink-0 flex items-center mr-0.5">
           <slot name="icon" />
@@ -33,6 +36,8 @@ withDefaults(
         <slot name="actions" />
       </div>
     </div>
-    <slot />
+    <div :class="noMargin ? '' : 'bezel-card-inner p-3.5 sm:p-4'">
+      <slot />
+    </div>
   </section>
 </template>

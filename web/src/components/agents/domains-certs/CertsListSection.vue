@@ -50,58 +50,56 @@ function getKindLabel(kind: CertKind): string {
 
 <template>
   <div class="space-y-3">
-    <div
-      v-if="(loadingCerts || !certsLoaded) && unifiedCerts.length === 0"
-      class="rounded-md border border-line bg-surface card-shadow p-6 text-center text-fg-muted"
-    >
-      {{ t('agents.modals.cloudflare.loadingCerts') }}
+    <div v-if="(loadingCerts || !certsLoaded) && unifiedCerts.length === 0" class="bezel-card">
+      <div class="bezel-card-inner p-6 text-center text-fg-muted">
+        {{ t('agents.modals.cloudflare.loadingCerts') }}
+      </div>
     </div>
 
     <!-- Empty State -->
-    <div
-      v-else-if="unifiedCerts.length === 0"
-      class="rounded-md border border-line bg-surface card-shadow py-12 px-4 flex flex-col items-center justify-center text-center gap-3"
-    >
-      <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
-        <ShieldCheck class="h-5 w-5" />
-      </div>
-      <p class="max-w-lg text-xs text-fg-muted leading-relaxed">
-        {{ t('agents.modals.cloudflare.emptyCertsPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">./certs/</code
-        >{{ t('agents.modals.cloudflare.emptyCertsSuffix') }}
-      </p>
-      <div class="flex flex-wrap items-center justify-center gap-2">
-        <button
-          class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
-          data-testid="add-cert-btn"
-          type="button"
-          @click="emit('add-cert', 'auto')"
-        >
-          <Plus class="h-3.5 w-3.5" />
-          {{ t('agents.modals.cloudflare.addCertBtn') }}
-        </button>
-        <button
-          class="inline-flex h-8 px-3 items-center gap-1.5 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-          type="button"
-          @click="emit('add-cert', 'custom')"
-        >
-          <Upload class="h-3.5 w-3.5" />
-          {{ t('agents.modals.cloudflare.modeCustom') }}
-        </button>
+    <div v-else-if="unifiedCerts.length === 0" class="bezel-card">
+      <div class="bezel-card-inner py-12 px-4 flex flex-col items-center justify-center text-center gap-3">
+        <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
+          <ShieldCheck class="h-5 w-5" />
+        </div>
+        <p class="max-w-lg text-xs text-fg-muted leading-relaxed">
+          {{ t('agents.modals.cloudflare.emptyCertsPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">./certs/</code
+          >{{ t('agents.modals.cloudflare.emptyCertsSuffix') }}
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <button
+            class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
+            data-testid="add-cert-btn"
+            type="button"
+            @click="emit('add-cert', 'auto')"
+          >
+            <Plus class="h-3.5 w-3.5" />
+            {{ t('agents.modals.cloudflare.addCertBtn') }}
+          </button>
+          <button
+            class="inline-flex h-8 px-3 items-center gap-1.5 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+            type="button"
+            @click="emit('add-cert', 'custom')"
+          >
+            <Upload class="h-3.5 w-3.5" />
+            {{ t('agents.modals.cloudflare.modeCustom') }}
+          </button>
+        </div>
       </div>
     </div>
 
     <!-- No Search Matches -->
-    <div
-      v-else-if="filteredCerts.length === 0"
-      class="rounded-md border border-line bg-surface card-shadow p-6 text-center text-fg-muted"
-    >
-      {{ t('agents.modals.cloudflare.emptySearchCerts') }}
+    <div v-else-if="filteredCerts.length === 0" class="bezel-card">
+      <div class="bezel-card-inner p-6 text-center text-fg-muted">
+        {{ t('agents.modals.cloudflare.emptySearchCerts') }}
+      </div>
     </div>
 
     <template v-else>
       <!-- Desktop Table -->
-      <div class="hidden md:block rounded-md border border-line bg-surface card-shadow overflow-hidden">
-        <div class="overflow-x-auto">
+      <div class="hidden md:block bezel-card overflow-hidden">
+        <div class="bezel-card-inner overflow-hidden">
+          <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
             <thead>
               <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
@@ -310,15 +308,13 @@ function getKindLabel(kind: CertKind): string {
             </tbody>
           </table>
         </div>
+        </div>
       </div>
 
       <!-- Mobile Cards -->
       <div class="md:hidden space-y-2.5">
-        <div
-          v-for="row in filteredCerts"
-          :key="row.id"
-          class="rounded-md border border-line bg-surface card-shadow p-3.5 space-y-2.5"
-        >
+        <div v-for="row in filteredCerts" :key="row.id" class="bezel-card">
+          <div class="bezel-card-inner p-3.5 space-y-2.5">
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0 space-y-1">
               <div class="flex flex-wrap items-center gap-1.5">
@@ -426,8 +422,9 @@ function getKindLabel(kind: CertKind): string {
           <div v-if="row.lastError" class="callout-warning text-[11px]">
             {{ t('agents.modals.cloudflare.lastErrorLabel') }}: {{ row.lastError }}
           </div>
+          </div>
 
-          <div class="flex flex-wrap items-center justify-end gap-2 pt-1 border-t border-line/60">
+          <div class="bezel-card-tray flex-wrap justify-end gap-2">
             <template v-if="row.kind !== 'worker'">
               <button
                 :disabled="busyCertDomain === row.domain"
@@ -441,7 +438,7 @@ function getKindLabel(kind: CertKind): string {
               <button
                 v-if="row.kind === 'dns'"
                 :disabled="busyCertDomain === row.domain"
-                class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-card-inner text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
                 type="button"
                 @click="emit('renew-cert', row.domain)"
               >
@@ -449,7 +446,7 @@ function getKindLabel(kind: CertKind): string {
               </button>
               <button
                 v-else
-                class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-card-inner text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
                 type="button"
                 @click="emit('replace-cert', row.domain)"
               >
@@ -458,7 +455,7 @@ function getKindLabel(kind: CertKind): string {
               <button
                 :disabled="busyCertDomain === row.domain || row.usedByPanelTls"
                 :title="row.usedByPanelTls ? t('agents.modals.cloudflare.usedByPanelTlsDeleteHint') : undefined"
-                class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
+                class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-card-inner text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
                 type="button"
                 @click="emit('delete-cert', row.domain)"
               >
@@ -468,7 +465,7 @@ function getKindLabel(kind: CertKind): string {
             <button
               v-else
               :disabled="busyCertDomain === row.domain"
-              class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+              class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-card-inner text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
               type="button"
               @click="emit('reissue-worker-cert', row)"
             >

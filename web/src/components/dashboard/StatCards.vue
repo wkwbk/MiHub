@@ -57,9 +57,9 @@ const hasProfileWarning = computed(() => props.activeProfilesCount === 0);
 const isVisible = ref(true);
 
 const cardBaseClass =
-  'stat-card group relative flex w-full min-w-0 text-left rounded-md cursor-pointer focus-visible:outline-hidden';
-const normalCardClass = 'border-line';
-const warningCardClass = 'border-line';
+  'stat-card group relative flex w-full min-w-0 text-left rounded-[var(--mihub-radius-card-shell)] cursor-pointer focus-visible:outline-hidden';
+const normalCardClass = '';
+const warningCardClass = '';
 
 const navigate = (path: string, query: Record<string, string> = {}): void => {
   emit('navigate', path, query);
@@ -82,53 +82,59 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
     >
       <div
         :class="hasTrafficWarning ? warningCardClass : normalCardClass"
-        class="stat-card-surface flex h-full w-full flex-col items-stretch bg-surface card-shadow p-4 sm:p-5 rounded-md border border-line group-focus-visible:border-line-strong"
+        class="stat-card-surface bezel-card bezel-card-interactive flex h-full w-full flex-col items-stretch group-focus-visible:border-line-strong"
       >
-        <div class="flex w-full items-center justify-between mb-3">
-          <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
-            {{ t('dashboard.remainingTraffic') }}
-          </h3>
-          <span class="text-fg-subtle group-hover:text-fg transition-colors">
-            <Zap class="h-4 w-4" stroke-width="1.5" />
-          </span>
+        <div class="bezel-card-inner flex flex-1 flex-col p-3.5 sm:p-4">
+          <div class="flex w-full items-center justify-between mb-2.5">
+            <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
+              {{ t('dashboard.remainingTraffic') }}
+            </h3>
+            <span class="text-fg-subtle group-hover:text-fg transition-colors">
+              <Zap class="h-4 w-4" stroke-width="1.5" />
+            </span>
+          </div>
+          <p class="text-2xl font-semibold text-fg tracking-tight leading-none font-mono">
+            {{ trafficDisplay.value }}
+            <span class="ml-1 text-xs font-normal text-fg-subtle font-mono">{{ trafficDisplay.unit }}</span>
+          </p>
+          <div class="mt-auto pt-3 w-full">
+            <div class="w-full bg-active rounded-full h-1 overflow-hidden">
+              <div
+                :class="hasTrafficWarning ? 'bg-amber-500' : 'bg-accent'"
+                :style="{ width: isVisible ? remainingTrafficPercentage + '%' : '0%' }"
+                class="h-1 rounded-full transition-all duration-1000 ease-out"
+              ></div>
+            </div>
+          </div>
         </div>
-        <p class="text-2xl font-semibold text-fg tracking-tight leading-none font-mono">
-          {{ trafficDisplay.value }}
-          <span class="ml-1 text-xs font-normal text-fg-subtle font-mono">{{ trafficDisplay.unit }}</span>
-        </p>
-        <div class="mt-3 w-full bg-active rounded-none h-1 overflow-hidden">
-          <div
-            :class="hasTrafficWarning ? 'bg-amber-500' : 'bg-accent'"
-            :style="{ width: isVisible ? remainingTrafficPercentage + '%' : '0%' }"
-            class="h-1 transition-all duration-1000 ease-out"
-          ></div>
+        <div class="bezel-card-tray">
+          <p class="text-xs flex w-full min-w-0 items-center gap-1.5 text-fg-muted font-mono">
+            <span
+              :class="hasTrafficWarning ? 'bg-amber-500' : 'bg-emerald-500'"
+              class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
+            ></span>
+            <span
+              :title="
+                hasTrafficWarning
+                  ? t('dashboard.trafficLow')
+                  : t('dashboard.trafficUsed', {
+                      used: trafficStats.used,
+                      total: trafficStats.total,
+                    })
+              "
+              class="truncate"
+            >
+              {{
+                hasTrafficWarning
+                  ? t('dashboard.trafficLow')
+                  : t('dashboard.trafficUsed', {
+                      used: trafficStats.used,
+                      total: trafficStats.total,
+                    })
+              }}
+            </span>
+          </p>
         </div>
-        <p class="text-xs mt-auto pt-2 flex w-full min-w-0 items-center gap-1.5 text-fg-muted font-mono">
-          <span
-            :class="hasTrafficWarning ? 'bg-amber-500' : 'bg-emerald-500'"
-            class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
-          ></span>
-          <span
-            :title="
-              hasTrafficWarning
-                ? t('dashboard.trafficLow')
-                : t('dashboard.trafficUsed', {
-                    used: trafficStats.used,
-                    total: trafficStats.total,
-                  })
-            "
-            class="truncate"
-          >
-            {{
-              hasTrafficWarning
-                ? t('dashboard.trafficLow')
-                : t('dashboard.trafficUsed', {
-                    used: trafficStats.used,
-                    total: trafficStats.total,
-                  })
-            }}
-          </span>
-        </p>
       </div>
     </button>
 
@@ -141,48 +147,52 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
     >
       <div
         :class="hasManualNodeWarning ? warningCardClass : normalCardClass"
-        class="stat-card-surface flex h-full w-full flex-col items-stretch bg-surface card-shadow p-4 sm:p-5 rounded-md border border-line group-focus-visible:border-line-strong"
+        class="stat-card-surface bezel-card bezel-card-interactive flex h-full w-full flex-col items-stretch group-focus-visible:border-line-strong"
       >
-        <div class="flex w-full items-center justify-between mb-3">
-          <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
-            {{ t('dashboard.manualNodes') }}
-          </h3>
-          <span class="text-fg-subtle group-hover:text-fg transition-colors">
-            <Server class="h-4 w-4" stroke-width="1.5" />
-          </span>
+        <div class="bezel-card-inner flex flex-1 flex-col p-3.5 sm:p-4">
+          <div class="flex w-full items-center justify-between mb-2.5">
+            <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
+              {{ t('dashboard.manualNodes') }}
+            </h3>
+            <span class="text-fg-subtle group-hover:text-fg transition-colors">
+              <Server class="h-4 w-4" stroke-width="1.5" />
+            </span>
+          </div>
+          <p class="text-2xl font-semibold text-fg tracking-tight leading-none font-mono">
+            {{ enabledManualNodesCount }}
+            <span class="text-xs font-normal text-fg-subtle font-mono">/ {{ manualNodesCount }}</span>
+          </p>
         </div>
-        <p class="text-2xl font-semibold text-fg tracking-tight leading-none font-mono">
-          {{ enabledManualNodesCount }}
-          <span class="text-xs font-normal text-fg-subtle font-mono">/ {{ manualNodesCount }}</span>
-        </p>
-        <p class="text-xs mt-auto pt-2 flex w-full min-w-0 items-center gap-1.5 text-fg-muted font-mono">
-          <span
-            :class="hasManualNodeWarning ? 'bg-amber-500' : manualNodesCount === 0 ? 'bg-zinc-500' : 'bg-emerald-500'"
-            class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
-          ></span>
-          <span
-            :title="
-              hasManualNodeWarning
-                ? t('dashboard.allManualNodesDisabled')
-                : manualNodesCount === 0
-                  ? t('dashboard.noManualNodes')
-                  : t('dashboard.enabledManualNodes', {
-                      count: enabledManualNodesCount,
-                    })
-            "
-            class="truncate"
-          >
-            {{
-              hasManualNodeWarning
-                ? t('dashboard.allManualNodesDisabled')
-                : manualNodesCount === 0
-                  ? t('dashboard.noManualNodes')
-                  : t('dashboard.enabledManualNodes', {
-                      count: enabledManualNodesCount,
-                    })
-            }}
-          </span>
-        </p>
+        <div class="bezel-card-tray">
+          <p class="text-xs flex w-full min-w-0 items-center gap-1.5 text-fg-muted font-mono">
+            <span
+              :class="hasManualNodeWarning ? 'bg-amber-500' : manualNodesCount === 0 ? 'bg-zinc-500' : 'bg-emerald-500'"
+              class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
+            ></span>
+            <span
+              :title="
+                hasManualNodeWarning
+                  ? t('dashboard.allManualNodesDisabled')
+                  : manualNodesCount === 0
+                    ? t('dashboard.noManualNodes')
+                    : t('dashboard.enabledManualNodes', {
+                        count: enabledManualNodesCount,
+                      })
+              "
+              class="truncate"
+            >
+              {{
+                hasManualNodeWarning
+                  ? t('dashboard.allManualNodesDisabled')
+                  : manualNodesCount === 0
+                    ? t('dashboard.noManualNodes')
+                    : t('dashboard.enabledManualNodes', {
+                        count: enabledManualNodesCount,
+                      })
+              }}
+            </span>
+          </p>
+        </div>
       </div>
     </button>
 
@@ -204,43 +214,47 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
     >
       <div
         :class="hasSubscriptionWarning || hasNodeWarning ? warningCardClass : normalCardClass"
-        class="stat-card-surface flex h-full w-full flex-col items-stretch bg-surface card-shadow p-4 sm:p-5 rounded-md border border-line group-focus-visible:border-line-strong"
+        class="stat-card-surface bezel-card bezel-card-interactive flex h-full w-full flex-col items-stretch group-focus-visible:border-line-strong"
       >
-        <div class="flex w-full items-center justify-between mb-3">
-          <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
-            {{ t('dashboard.activeSubscriptions') }}
-          </h3>
-          <span class="text-fg-subtle group-hover:text-fg transition-colors">
-            <Boxes class="h-4 w-4" stroke-width="1.5" />
-          </span>
+        <div class="bezel-card-inner flex flex-1 flex-col p-3.5 sm:p-4">
+          <div class="flex w-full items-center justify-between mb-2.5">
+            <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
+              {{ t('dashboard.activeSubscriptions') }}
+            </h3>
+            <span class="text-fg-subtle group-hover:text-fg transition-colors">
+              <Boxes class="h-4 w-4" stroke-width="1.5" />
+            </span>
+          </div>
+          <p class="text-2xl font-semibold text-fg tracking-tight leading-none font-mono">
+            {{ activeSubscriptionsCount }}
+            <span class="text-xs font-normal text-fg-subtle font-mono">/ {{ subscriptionsCount }}</span>
+          </p>
         </div>
-        <p class="text-2xl font-semibold text-fg tracking-tight leading-none font-mono">
-          {{ activeSubscriptionsCount }}
-          <span class="text-xs font-normal text-fg-subtle font-mono">/ {{ subscriptionsCount }}</span>
-        </p>
-        <p class="text-xs mt-auto pt-2 flex w-full min-w-0 items-center gap-1.5 text-fg-muted font-mono">
-          <span
-            :class="hasSubscriptionWarning || hasNodeWarning ? 'bg-amber-500' : 'bg-emerald-500'"
-            class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
-          ></span>
-          <span
-            :title="
-              hasSubscriptionWarning
-                ? t('dashboard.needsEnableSubscriptions')
-                : hasNodeWarning
-                  ? t('dashboard.needsRefreshNodes')
-                  : t('dashboard.normalRunningWithNodes', { count: totalNodesCount })
-            "
-            class="truncate"
-            >{{
-              hasSubscriptionWarning
-                ? t('dashboard.needsEnableSubscriptions')
-                : hasNodeWarning
-                  ? t('dashboard.needsRefreshNodes')
-                  : t('dashboard.normalRunningWithNodes', { count: totalNodesCount })
-            }}</span
-          >
-        </p>
+        <div class="bezel-card-tray">
+          <p class="text-xs flex w-full min-w-0 items-center gap-1.5 text-fg-muted font-mono">
+            <span
+              :class="hasSubscriptionWarning || hasNodeWarning ? 'bg-amber-500' : 'bg-emerald-500'"
+              class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
+            ></span>
+            <span
+              :title="
+                hasSubscriptionWarning
+                  ? t('dashboard.needsEnableSubscriptions')
+                  : hasNodeWarning
+                    ? t('dashboard.needsRefreshNodes')
+                    : t('dashboard.normalRunningWithNodes', { count: totalNodesCount })
+              "
+              class="truncate"
+              >{{
+                hasSubscriptionWarning
+                  ? t('dashboard.needsEnableSubscriptions')
+                  : hasNodeWarning
+                    ? t('dashboard.needsRefreshNodes')
+                    : t('dashboard.normalRunningWithNodes', { count: totalNodesCount })
+              }}</span
+            >
+          </p>
+        </div>
       </div>
     </button>
 
@@ -258,39 +272,43 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
     >
       <div
         :class="hasProfileWarning ? warningCardClass : normalCardClass"
-        class="stat-card-surface flex h-full w-full flex-col items-stretch bg-surface card-shadow p-4 sm:p-5 rounded-md border border-line group-focus-visible:border-line-strong"
+        class="stat-card-surface bezel-card bezel-card-interactive flex h-full w-full flex-col items-stretch group-focus-visible:border-line-strong"
       >
-        <div class="flex w-full items-center justify-between mb-3">
-          <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
-            {{ t('dashboard.combinedSubscriptions') }}
-          </h3>
-          <span class="text-fg-subtle group-hover:text-fg transition-colors">
-            <ClipboardList class="h-4 w-4" stroke-width="1.5" />
-          </span>
+        <div class="bezel-card-inner flex flex-1 flex-col p-3.5 sm:p-4">
+          <div class="flex w-full items-center justify-between mb-2.5">
+            <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
+              {{ t('dashboard.combinedSubscriptions') }}
+            </h3>
+            <span class="text-fg-subtle group-hover:text-fg transition-colors">
+              <ClipboardList class="h-4 w-4" stroke-width="1.5" />
+            </span>
+          </div>
+          <p class="text-2xl font-semibold text-fg tracking-tight leading-none font-mono">
+            {{ activeProfilesCount }}
+          </p>
         </div>
-        <p class="text-2xl font-semibold text-fg tracking-tight leading-none font-mono">
-          {{ activeProfilesCount }}
-        </p>
-        <p class="text-xs mt-auto pt-2 flex w-full min-w-0 items-center gap-1.5 text-fg-muted font-mono">
-          <span
-            :class="hasProfileWarning ? 'bg-amber-500' : 'bg-emerald-500'"
-            class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
-          ></span>
-          <span
-            :title="
-              hasProfileWarning
-                ? t('dashboard.needsCreateProfile')
-                : t('dashboard.publishedProfiles', { count: activeProfilesCount })
-            "
-            class="truncate"
-          >
-            {{
-              hasProfileWarning
-                ? t('dashboard.needsCreateProfile')
-                : t('dashboard.publishedProfiles', { count: activeProfilesCount })
-            }}
-          </span>
-        </p>
+        <div class="bezel-card-tray">
+          <p class="text-xs flex w-full min-w-0 items-center gap-1.5 text-fg-muted font-mono">
+            <span
+              :class="hasProfileWarning ? 'bg-amber-500' : 'bg-emerald-500'"
+              class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
+            ></span>
+            <span
+              :title="
+                hasProfileWarning
+                  ? t('dashboard.needsCreateProfile')
+                  : t('dashboard.publishedProfiles', { count: activeProfilesCount })
+              "
+              class="truncate"
+            >
+              {{
+                hasProfileWarning
+                  ? t('dashboard.needsCreateProfile')
+                  : t('dashboard.publishedProfiles', { count: activeProfilesCount })
+              }}
+            </span>
+          </p>
+        </div>
       </div>
     </button>
   </div>
@@ -326,7 +344,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
 }
 
 .stat-card-visible:hover .stat-card-surface {
-  transform: translateY(-4px);
+  transform: translateY(-1px);
 }
 
 .stat-card-visible:active .stat-card-surface {

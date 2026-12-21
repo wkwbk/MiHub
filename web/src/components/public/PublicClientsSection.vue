@@ -198,78 +198,78 @@ onUnmounted(() => {
           :key="client.id || client.name"
           class="group relative h-full hover:z-10"
         >
-          <div
-            class="relative flex h-full flex-col bg-surface card-shadow rounded-md p-5 group-hover:-translate-y-1 border border-line transition-all duration-200"
-          >
-          <div class="flex items-start gap-4 pb-4">
-            <div
-              class="h-10 w-10 rounded-md flex items-center justify-center text-xl shadow-none bg-transparent border border-line shrink-0 overflow-hidden"
-            >
-              <img
-                v-if="
-                  resolvePublicClientIcon(client) &&
-                  (resolvePublicClientIcon(client).includes('/') ||
-                    resolvePublicClientIcon(client).startsWith('data:') ||
-                    resolvePublicClientIcon(client).startsWith('http'))
-                "
-                :alt="client.name"
-                :src="resolvePublicClientIcon(client)"
-                class="w-full h-full object-contain rounded-md p-1"
-                decoding="async"
-                height="40"
-                loading="lazy"
-                width="40"
-              />
-              <span v-else>{{ client.icon || client.name?.slice(0, 1) || '💻' }}</span>
+          <div class="bezel-card bezel-card-interactive relative flex h-full flex-col">
+            <div class="bezel-card-inner flex-1 p-4">
+              <div class="flex items-start gap-3.5">
+                <div
+                  class="bezel-well h-10 w-10 flex items-center justify-center text-xl shadow-none shrink-0 overflow-hidden"
+                >
+                  <img
+                    v-if="
+                      resolvePublicClientIcon(client) &&
+                      (resolvePublicClientIcon(client).includes('/') ||
+                        resolvePublicClientIcon(client).startsWith('data:') ||
+                        resolvePublicClientIcon(client).startsWith('http'))
+                    "
+                    :alt="client.name"
+                    :src="resolvePublicClientIcon(client)"
+                    class="w-full h-full object-contain rounded-md p-1"
+                    decoding="async"
+                    height="40"
+                    loading="lazy"
+                    width="40"
+                  />
+                  <span v-else>{{ client.icon || client.name?.slice(0, 1) || '💻' }}</span>
+                </div>
+
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center justify-between gap-2 mb-1.5">
+                    <h3 class="text-sm font-semibold text-fg truncate">
+                      {{ client.name }}
+                    </h3>
+                  </div>
+                  <div v-if="client.platforms && client.platforms.length > 0" class="flex flex-wrap gap-1 mb-2">
+                    <span
+                      v-for="platform in client.platforms"
+                      :key="platform"
+                      class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-xs font-medium border border-line bg-transparent text-fg-muted"
+                    >
+                      {{ getPlatformLabel(platform) }}
+                    </span>
+                  </div>
+                  <p class="text-fg-muted text-xs line-clamp-2 leading-relaxed h-9">
+                    {{ client.description }}
+                  </p>
+                </div>
+              </div>
             </div>
 
-            <div class="flex-1 min-w-0">
-              <div class="flex items-center justify-between gap-2 mb-1.5">
-                <h3 class="text-sm font-semibold text-fg truncate">
-                  {{ client.name }}
-                </h3>
-              </div>
-              <div v-if="client.platforms && client.platforms.length > 0" class="flex flex-wrap gap-1 mb-2">
+            <div class="bezel-card-tray mt-auto border-t border-transparent pt-2 pb-1.5 px-2">
+              <div class="flex items-center gap-2 min-w-0">
                 <span
-                  v-for="platform in client.platforms"
-                  :key="platform"
-                  class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-xs font-medium border border-line bg-transparent text-fg-muted"
+                  class="font-mono text-xs text-fg-muted bg-card-inner border border-line px-2 py-0.5 rounded-md shrink-0"
                 >
-                  {{ getPlatformLabel(platform) }}
+                  {{ getClientVersionLabel(client) }}
+                </span>
+                <span
+                  v-if="getClientUpdatedLabel(client)"
+                  :title="getClientUpdatedTitle(client)"
+                  class="font-mono text-xs text-fg-subtle truncate"
+                >
+                  {{ getClientUpdatedLabel(client) }}
                 </span>
               </div>
-              <p class="text-fg-muted text-xs line-clamp-2 leading-relaxed h-9">
-                {{ client.description }}
-              </p>
-            </div>
-          </div>
 
-          <div class="mt-auto flex items-center justify-between gap-2 pt-3 border-t border-line">
-            <div class="flex items-center gap-2 min-w-0">
-              <span
-                class="font-mono text-xs text-fg-muted bg-transparent border border-line px-2 py-0.5 rounded-md shrink-0"
+              <a
+                :href="client.url"
+                class="font-mono text-xs font-semibold text-fg-muted hover:text-fg transition-colors flex items-center gap-1 group/link shrink-0"
+                rel="noopener noreferrer"
+                target="_blank"
               >
-                {{ getClientVersionLabel(client) }}
-              </span>
-              <span
-                v-if="getClientUpdatedLabel(client)"
-                :title="getClientUpdatedTitle(client)"
-                class="font-mono text-xs text-fg-subtle truncate"
-              >
-                {{ getClientUpdatedLabel(client) }}
-              </span>
+                {{ t('publicProfiles.download') }}
+                <ArrowRight class="w-3.5 h-3.5 transform group-hover/link:translate-x-0.5 transition-transform" />
+              </a>
             </div>
-
-            <a
-              :href="client.url"
-              class="font-mono text-xs font-semibold text-fg-muted hover:text-fg transition-colors flex items-center gap-1 group/link shrink-0"
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              {{ t('publicProfiles.download') }}
-              <ArrowRight class="w-3.5 h-3.5 transform group-hover/link:translate-x-0.5 transition-transform" />
-            </a>
-          </div>
           </div>
         </div>
       </div>

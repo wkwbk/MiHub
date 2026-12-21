@@ -504,187 +504,199 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
   >
     <div
       :class="[
-        isSelectionMode && isSelected ? 'border-line-strong bg-active' : 'border-line bg-surface',
-        flat ? 'shadow-none hover:border-line-strong' : 'card-shadow',
+        flat
+          ? [
+              isSelectionMode && isSelected ? 'border-line-strong bg-active' : 'border-line bg-surface',
+              'rounded-md border p-3 shadow-none hover:border-line-strong group-hover:-translate-y-0.5 transition-all duration-200',
+            ]
+          : ['bezel-card bezel-card-interactive', isSelectionMode && isSelected ? 'bezel-card-selected' : ''],
         {
           'opacity-50': !enabled && !isSelectionMode,
         },
       ]"
-      class="relative flex h-full flex-col justify-between rounded-md border p-3 group-hover:-translate-y-0.5 transition-all duration-200 min-h-24"
+      class="relative flex h-full flex-col justify-between min-h-24"
     >
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex min-w-0 flex-1 items-center gap-1.5">
-          <div v-if="isSelectionMode" class="shrink-0 mr-0.5">
+      <div :class="flat ? 'flex flex-1 flex-col justify-between' : 'bezel-card-inner flex flex-1 flex-col p-2.5'">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex min-w-0 flex-1 items-center gap-1.5">
+            <div v-if="isSelectionMode" class="shrink-0 mr-0.5">
+              <div
+                :class="isSelected ? 'bg-accent border-accent text-accent-fg' : 'border-line-strong bg-transparent'"
+                class="w-4 h-4 rounded-sm border flex items-center justify-center transition-colors"
+              >
+                <Check v-if="isSelected" class="h-3 w-3" stroke-width="3" />
+              </div>
+            </div>
+
             <div
-              :class="isSelected ? 'bg-accent border-accent text-accent-fg' : 'border-line-strong bg-transparent'"
-              class="w-4 h-4 rounded-sm border flex items-center justify-center transition-colors"
+              :ref="setBadgesScrollRef"
+              :class="badgesScrollFadeClass"
+              class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar"
+              @scroll.passive="updateBadgesScrollFade"
             >
-              <Check v-if="isSelected" class="h-3 w-3" stroke-width="3" />
+              <button
+                v-if="interactiveBadges.protocol"
+                :data-testid="`${testIdPrefix}-protocol-badge`"
+                class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+                type="button"
+                @click.stop="emit('filter-protocol', protocol)"
+              >
+                <span :class="protocolStyle.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
+                {{ protocolStyle.text }}
+              </button>
+              <span
+                v-else
+                :data-testid="`${testIdPrefix}-protocol-badge`"
+                class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
+              >
+                <span :class="protocolStyle.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
+                {{ protocolStyle.text }}
+              </span>
+
+              <button
+                v-if="countryBadge && interactiveBadges.country"
+                :class="countryBadge.className"
+                :data-testid="`${testIdPrefix}-country-badge`"
+                :title="countryBadge.title"
+                class="inline-flex h-5 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium leading-none transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+                type="button"
+                @click.stop="emit('filter-country', countryBadge.code)"
+              >
+                <CountryFlag :code="countryBadge.code" decorative size="xs" />
+                <span>{{ countryBadge.label }}</span>
+              </button>
+              <span
+                v-else-if="countryBadge"
+                :class="countryBadge.className"
+                :data-testid="`${testIdPrefix}-country-badge`"
+                :title="countryBadge.title"
+                class="inline-flex h-5 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium leading-none"
+              >
+                <CountryFlag :code="countryBadge.code" decorative size="xs" />
+                <span>{{ countryBadge.label }}</span>
+              </span>
+              <button
+                v-else-if="fallbackRegionBadge && interactiveBadges.region"
+                :data-testid="`${testIdPrefix}-region-badge`"
+                :title="fallbackRegionBadge.title"
+                class="inline-flex h-5 max-w-28 shrink-0 items-center gap-1 rounded-md border border-dashed border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+                type="button"
+                @click.stop="emit('filter-region', fallbackRegionBadge.label)"
+              >
+                <CountryFlag v-if="fallbackRegionBadge.code" :code="fallbackRegionBadge.code" decorative size="xs" />
+                <span class="truncate">{{ fallbackRegionBadge.label }}</span>
+              </button>
+              <span
+                v-else-if="fallbackRegionBadge"
+                :data-testid="`${testIdPrefix}-region-badge`"
+                :title="fallbackRegionBadge.title"
+                class="inline-flex h-5 max-w-28 shrink-0 items-center gap-1 rounded-md border border-dashed border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted"
+              >
+                <CountryFlag v-if="fallbackRegionBadge.code" :code="fallbackRegionBadge.code" decorative size="xs" />
+                <span class="truncate">{{ fallbackRegionBadge.label }}</span>
+              </span>
+
+              <button
+                v-if="networkBadge && interactiveBadges.network"
+                :class="networkBadge.className"
+                :data-testid="`${testIdPrefix}-network-badge`"
+                :title="networkBadge.title"
+                class="inline-flex h-5 shrink-0 items-center rounded-md border px-2 text-xs font-medium leading-none transition-colors hover:opacity-85 cursor-pointer"
+                type="button"
+                @click.stop="emit('filter-network', networkBadge.filterType)"
+              >
+                {{ networkBadge.text }}
+              </button>
+              <span
+                v-else-if="networkBadge"
+                :class="networkBadge.className"
+                :data-testid="`${testIdPrefix}-network-badge`"
+                :title="networkBadge.title"
+                class="inline-flex h-5 shrink-0 items-center rounded-md border px-2 text-xs font-medium leading-none"
+              >
+                {{ networkBadge.text }}
+              </span>
+
+              <template v-for="tag in visibleTags" :key="tag">
+                <div
+                  v-if="interactiveBadges.tag"
+                  :data-testid="`${testIdPrefix}-tag-badge`"
+                  :title="tag"
+                  class="inline-flex h-5 max-w-24 sm:max-w-27.5 shrink-0 items-center truncate rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+                  @click.stop="emit('filter-tag', tag)"
+                >
+                  <span class="truncate">{{ tag }}</span>
+                </div>
+                <div
+                  v-else
+                  :data-testid="`${testIdPrefix}-tag-badge`"
+                  :title="tag"
+                  class="inline-flex h-5 max-w-24 sm:max-w-27.5 shrink-0 items-center truncate rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted"
+                >
+                  <span class="truncate">{{ tag }}</span>
+                </div>
+              </template>
+
+              <span
+                v-if="overflowCount > 0"
+                :title="(tags || []).join(', ')"
+                class="inline-flex h-5 shrink-0 items-center rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-subtle"
+              >
+                +{{ overflowCount }}
+              </span>
             </div>
           </div>
 
           <div
-            :ref="setBadgesScrollRef"
-            :class="badgesScrollFadeClass"
-            class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar"
-            @scroll.passive="updateBadgesScrollFade"
+            v-if="pingResult"
+            :data-testid="`${testIdPrefix}-ping-pill`"
+            :title="pingTooltip"
+            class="flex h-5 shrink-0 items-center gap-1.5 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
           >
-            <button
-              v-if="interactiveBadges.protocol"
-              :data-testid="`${testIdPrefix}-protocol-badge`"
-              class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
-              type="button"
-              @click.stop="emit('filter-protocol', protocol)"
-            >
-              <span :class="protocolStyle.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
-              {{ protocolStyle.text }}
-            </button>
             <span
-              v-else
-              :data-testid="`${testIdPrefix}-protocol-badge`"
-              class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
-            >
-              <span :class="protocolStyle.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
-              {{ protocolStyle.text }}
-            </span>
-
-            <button
-              v-if="countryBadge && interactiveBadges.country"
-              :class="countryBadge.className"
-              :data-testid="`${testIdPrefix}-country-badge`"
-              :title="countryBadge.title"
-              class="inline-flex h-5 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium leading-none transition-colors hover:bg-hover hover:text-fg cursor-pointer"
-              type="button"
-              @click.stop="emit('filter-country', countryBadge.code)"
-            >
-              <CountryFlag :code="countryBadge.code" decorative size="xs" />
-              <span>{{ countryBadge.label }}</span>
-            </button>
-            <span
-              v-else-if="countryBadge"
-              :class="countryBadge.className"
-              :data-testid="`${testIdPrefix}-country-badge`"
-              :title="countryBadge.title"
-              class="inline-flex h-5 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium leading-none"
-            >
-              <CountryFlag :code="countryBadge.code" decorative size="xs" />
-              <span>{{ countryBadge.label }}</span>
-            </span>
-            <button
-              v-else-if="fallbackRegionBadge && interactiveBadges.region"
-              :data-testid="`${testIdPrefix}-region-badge`"
-              :title="fallbackRegionBadge.title"
-              class="inline-flex h-5 max-w-28 shrink-0 items-center gap-1 rounded-md border border-dashed border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
-              type="button"
-              @click.stop="emit('filter-region', fallbackRegionBadge.label)"
-            >
-              <CountryFlag v-if="fallbackRegionBadge.code" :code="fallbackRegionBadge.code" decorative size="xs" />
-              <span class="truncate">{{ fallbackRegionBadge.label }}</span>
-            </button>
-            <span
-              v-else-if="fallbackRegionBadge"
-              :data-testid="`${testIdPrefix}-region-badge`"
-              :title="fallbackRegionBadge.title"
-              class="inline-flex h-5 max-w-28 shrink-0 items-center gap-1 rounded-md border border-dashed border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted"
-            >
-              <CountryFlag v-if="fallbackRegionBadge.code" :code="fallbackRegionBadge.code" decorative size="xs" />
-              <span class="truncate">{{ fallbackRegionBadge.label }}</span>
-            </span>
-
-            <button
-              v-if="networkBadge && interactiveBadges.network"
-              :class="networkBadge.className"
-              :data-testid="`${testIdPrefix}-network-badge`"
-              :title="networkBadge.title"
-              class="inline-flex h-5 shrink-0 items-center rounded-md border px-2 text-xs font-medium leading-none transition-colors hover:opacity-85 cursor-pointer"
-              type="button"
-              @click.stop="emit('filter-network', networkBadge.filterType)"
-            >
-              {{ networkBadge.text }}
-            </button>
-            <span
-              v-else-if="networkBadge"
-              :class="networkBadge.className"
-              :data-testid="`${testIdPrefix}-network-badge`"
-              :title="networkBadge.title"
-              class="inline-flex h-5 shrink-0 items-center rounded-md border px-2 text-xs font-medium leading-none"
-            >
-              {{ networkBadge.text }}
-            </span>
-
-            <template v-for="tag in visibleTags" :key="tag">
-              <div
-                v-if="interactiveBadges.tag"
-                :data-testid="`${testIdPrefix}-tag-badge`"
-                :title="tag"
-                class="inline-flex h-5 max-w-24 sm:max-w-27.5 shrink-0 items-center truncate rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
-                @click.stop="emit('filter-tag', tag)"
-              >
-                <span class="truncate">{{ tag }}</span>
-              </div>
-              <div
-                v-else
-                :data-testid="`${testIdPrefix}-tag-badge`"
-                :title="tag"
-                class="inline-flex h-5 max-w-24 sm:max-w-27.5 shrink-0 items-center truncate rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted"
-              >
-                <span class="truncate">{{ tag }}</span>
-              </div>
+              :class="{
+                'bg-emerald-500': pingResult.status === 'ok' && pingResult.latency < 300,
+                'bg-amber-500': pingResult.status === 'ok' && pingResult.latency >= 300,
+                'bg-red-500': pingResult.status === 'error' || pingResult.status === 'timeout',
+                'bg-zinc-400': pingResult.status === 'unsupported',
+                'bg-sky-500 animate-pulse': pingResult.status === 'loading',
+              }"
+              class="h-1.5 w-1.5 rounded-full shrink-0"
+            ></span>
+            <span v-if="pingResult.status === 'loading'">{{ t('manualNodes.pinging') }}</span>
+            <template v-else-if="pingResult.status === 'ok'">
+              <span v-if="pingResult.country && !inspectInfo?.exitCountryCode" class="text-fg-subtle">{{
+                pingResult.country
+              }}</span>
+              <span>{{ pingResult.latency }}ms</span>
+              <span v-if="pingResult.speedMbps" class="text-sky-500">{{
+                formatSpeedMBs(pingResult.speedMbps, true)
+              }}</span>
             </template>
-
-            <span
-              v-if="overflowCount > 0"
-              :title="(tags || []).join(', ')"
-              class="inline-flex h-5 shrink-0 items-center rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-subtle"
-            >
-              +{{ overflowCount }}
-            </span>
+            <span v-else-if="pingResult.status === 'unsupported'">{{
+              pingResult.mode === 'agent' ? t('manualNodes.pingUnsupportedCoreShort') : 'UDP'
+            }}</span>
+            <span v-else>{{ t('manualNodes.unreachable') }}</span>
           </div>
         </div>
 
-        <div
-          v-if="pingResult"
-          :data-testid="`${testIdPrefix}-ping-pill`"
-          :title="pingTooltip"
-          class="flex h-5 shrink-0 items-center gap-1.5 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
-        >
-          <span
-            :class="{
-              'bg-emerald-500': pingResult.status === 'ok' && pingResult.latency < 300,
-              'bg-amber-500': pingResult.status === 'ok' && pingResult.latency >= 300,
-              'bg-red-500': pingResult.status === 'error' || pingResult.status === 'timeout',
-              'bg-zinc-400': pingResult.status === 'unsupported',
-              'bg-sky-500 animate-pulse': pingResult.status === 'loading',
-            }"
-            class="h-1.5 w-1.5 rounded-full shrink-0"
-          ></span>
-          <span v-if="pingResult.status === 'loading'">{{ t('manualNodes.pinging') }}</span>
-          <template v-else-if="pingResult.status === 'ok'">
-            <span v-if="pingResult.country && !inspectInfo?.exitCountryCode" class="text-fg-subtle">{{
-              pingResult.country
-            }}</span>
-            <span>{{ pingResult.latency }}ms</span>
-            <span v-if="pingResult.speedMbps" class="text-sky-500">{{
-              formatSpeedMBs(pingResult.speedMbps, true)
-            }}</span>
-          </template>
-          <span v-else-if="pingResult.status === 'unsupported'">{{
-            pingResult.mode === 'agent' ? t('manualNodes.pingUnsupportedCoreShort') : 'UDP'
-          }}</span>
-          <span v-else>{{ t('manualNodes.unreachable') }}</span>
+        <div class="my-1.5 min-w-0">
+          <h4 :title="name || t('manualNodes.unnamed')" class="truncate text-sm font-medium text-fg transition-colors">
+            {{ name || t('manualNodes.unnamed') }}
+          </h4>
         </div>
+
+        <NodeClientBadges :clients="clientCompat" class="mb-0.5" compact />
       </div>
 
-      <div class="my-1.5 min-w-0">
-        <h4 :title="name || t('manualNodes.unnamed')" class="truncate text-sm font-medium text-fg transition-colors">
-          {{ name || t('manualNodes.unnamed') }}
-        </h4>
-      </div>
-
-      <NodeClientBadges :clients="clientCompat" class="mb-2" compact />
-
-      <div class="mt-auto flex items-center justify-between gap-2 border-t border-line pt-2">
-        <div class="flex min-h-9 min-w-0 flex-1 flex-col justify-center">
+      <div
+        :class="
+          flat
+            ? 'mt-auto flex items-center justify-between gap-2 border-t border-line pt-2'
+            : 'bezel-card-tray pt-1.5 pb-1 px-2'
+        "
+      >
+        <div class="flex min-h-8 min-w-0 flex-1 flex-col justify-center">
           <span v-if="hostAndPort.host" :title="hostTitle" class="block truncate font-mono text-xs text-fg-subtle">
             {{ hostAndPort.host }}:{{ hostAndPort.port || 'N/A' }}
           </span>

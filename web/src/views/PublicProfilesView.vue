@@ -482,7 +482,9 @@ onUnmounted(() => {
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pt-4">
-            <Skeleton v-for="i in 6" :key="i" class="h-65 bg-surface card-shadow border border-line" />
+            <div v-for="i in 6" :key="i" class="bezel-card">
+              <Skeleton class="h-60 bezel-card-inner rounded-[var(--mihub-radius-card-inner)]" />
+            </div>
           </div>
         </div>
       </div>
@@ -608,40 +610,44 @@ onUnmounted(() => {
           <AnnouncementCard v-if="announcement && announcement.enabled" :announcement="announcement" class="mb-10" />
 
           <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            <div v-for="i in 6" :key="i" class="h-65 bg-surface card-shadow rounded-md p-6 border border-line">
-              <div class="flex items-center gap-4 mb-6">
-                <Skeleton class="h-10 w-10 bg-elevated-card" />
-                <Skeleton class="h-5 bg-elevated-card w-1/2" />
+            <div v-for="i in 6" :key="i" class="bezel-card flex flex-col">
+              <div class="bezel-card-inner flex-1 p-5 flex flex-col">
+                <div class="flex items-center gap-4 mb-6">
+                  <Skeleton class="h-10 w-10 bg-elevated-card" />
+                  <Skeleton class="h-5 bg-elevated-card w-1/2" />
+                </div>
+                <Skeleton class="h-4 bg-elevated-card w-full mb-3" />
+                <Skeleton class="h-4 bg-elevated-card w-5/6 mb-6" />
               </div>
-              <Skeleton class="h-4 bg-elevated-card w-full mb-3" />
-              <Skeleton class="h-4 bg-elevated-card w-5/6 mb-8" />
-              <Skeleton class="mt-auto h-10 bg-elevated-card" />
+              <div class="bezel-card-tray pt-2 pb-1.5 px-1.5">
+                <Skeleton class="h-8 w-full bg-elevated-card" />
+              </div>
             </div>
           </div>
 
-          <div v-else-if="error" class="text-center py-16 bg-transparent rounded-md border border-line">
-            <div
-              class="inline-flex items-center justify-center w-12 h-12 rounded-md border border-line bg-transparent mb-4"
-            >
-              <AlertTriangle class="w-6 h-6 text-status-danger" />
+          <div v-else-if="error" class="bezel-card">
+            <div class="bezel-card-inner text-center py-16">
+              <div
+                class="inline-flex items-center justify-center w-12 h-12 rounded-md border border-line bg-transparent mb-4"
+              >
+                <AlertTriangle class="w-6 h-6 text-status-danger" />
+              </div>
+              <h3 class="text-base font-semibold text-fg mb-2">
+                {{ t('publicProfiles.loadFailed') }}
+              </h3>
+              <p class="text-xs text-fg-muted mb-6">{{ error }}</p>
+              <button
+                class="px-5 py-2 bg-accent hover:opacity-90 text-accent-fg text-xs font-semibold rounded-md shadow-none transition-colors"
+                @click="fetchPublicProfiles"
+              >
+                {{ t('publicProfiles.retry') }}
+              </button>
             </div>
-            <h3 class="text-base font-semibold text-fg mb-2">
-              {{ t('publicProfiles.loadFailed') }}
-            </h3>
-            <p class="text-xs text-fg-muted mb-6">{{ error }}</p>
-            <button
-              class="px-5 py-2 bg-accent hover:opacity-90 text-accent-fg text-xs font-semibold rounded-md shadow-none transition-colors"
-              @click="fetchPublicProfiles"
-            >
-              {{ t('publicProfiles.retry') }}
-            </button>
           </div>
-          <div
-            v-else-if="publicProfiles.length === 0"
-            class="py-14 px-6 text-center text-sm text-fg-subtle bg-surface card-shadow border border-line rounded-md"
-            role="status"
-          >
-            {{ t('publicProfiles.empty') }}
+          <div v-else-if="publicProfiles.length === 0" class="bezel-card" role="status">
+            <div class="bezel-card-inner py-14 px-6 text-center text-sm text-fg-subtle">
+              {{ t('publicProfiles.empty') }}
+            </div>
           </div>
 
           <div v-else-if="publicProfiles.length > 0">

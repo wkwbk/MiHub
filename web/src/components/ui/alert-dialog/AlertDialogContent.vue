@@ -36,7 +36,7 @@ const forwarded = useForwardProps(delegatedProps);
     <AlertDialogContent
       :class="
         cn(
-          'modal-surface text-fg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed inset-0 m-auto h-fit z-(--z-confirm) flex w-full max-w-[calc(100%-2rem)] max-h-[85vh] flex-col gap-0 overflow-hidden rounded-lg p-0 text-left duration-200 focus-visible:outline-none sm:max-w-sm',
+          'modal-surface text-fg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed inset-0 m-auto h-fit z-(--z-confirm) flex w-full max-w-[calc(100%-2rem)] max-h-[85vh] flex-col gap-0 overflow-hidden rounded-[var(--mihub-radius-card-shell)] p-0 text-left duration-200 focus-visible:outline-none sm:max-w-sm',
           props.class,
         )
       "

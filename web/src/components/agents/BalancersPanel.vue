@@ -137,60 +137,62 @@ async function deleteBalancer(b: BalancerSpec) {
 <template>
   <div class="space-y-4 text-xs">
     <!-- Top Bar Card (Sub-tabs + Balancers Toolbar) -->
-    <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-3">
-      <div v-if="$slots.subtabs" class="border-b border-line pb-3">
-        <slot name="subtabs" />
-      </div>
-
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-        <div class="text-fg-muted">
-          {{ t('agents.balancers.headerTipPrefix') }}<code class="px-1 rounded bg-hover">balancer:&lt;tag&gt;</code
-          >{{ t('agents.balancers.headerTipSuffix') }}
+    <div class="bezel-card">
+      <div class="bezel-card-inner p-3.5 sm:p-4 space-y-3">
+        <div v-if="$slots.subtabs" class="border-b border-line pb-3">
+          <slot name="subtabs" />
         </div>
-        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
-          <button
-            class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-            data-testid="open-observatory-modal-btn"
-            type="button"
-            @click="openObsModal"
-          >
-            <Activity class="h-3.5 w-3.5 shrink-0" />
-            <span>{{ t('agents.balancers.obsConfigBtn') }}</span>
-            <span
-              :class="observatory?.enabled ? 'bg-emerald-500' : 'bg-fg-subtle'"
-              class="h-1.5 w-1.5 rounded-full shrink-0"
-            />
-          </button>
-          <button
-            class="flex-1 sm:flex-none inline-flex h-8 px-3 justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
-            type="button"
-            @click="emit('create')"
-          >
-            <Plus class="h-3.5 w-3.5" />
-            {{ t('agents.balancers.createBalancer') }}
-          </button>
+
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <div class="text-fg-muted">
+            {{ t('agents.balancers.headerTipPrefix') }}<code class="px-1 rounded bg-hover">balancer:&lt;tag&gt;</code
+            >{{ t('agents.balancers.headerTipSuffix') }}
+          </div>
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
+            <button
+              class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+              data-testid="open-observatory-modal-btn"
+              type="button"
+              @click="openObsModal"
+            >
+              <Activity class="h-3.5 w-3.5 shrink-0" />
+              <span>{{ t('agents.balancers.obsConfigBtn') }}</span>
+              <span
+                :class="observatory?.enabled ? 'bg-emerald-500' : 'bg-fg-subtle'"
+                class="h-1.5 w-1.5 rounded-full shrink-0"
+              />
+            </button>
+            <button
+              class="flex-1 sm:flex-none inline-flex h-8 px-3 justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
+              type="button"
+              @click="emit('create')"
+            >
+              <Plus class="h-3.5 w-3.5" />
+              {{ t('agents.balancers.createBalancer') }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
 
-    <div
-      v-if="balancers.length === 0"
-      class="py-10 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-surface card-shadow"
-    >
-      <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
-        <GitFork class="h-5 w-5" />
-      </div>
-      <div class="space-y-1 max-w-md">
-        <p class="text-sm font-medium text-fg">{{ t('agents.balancers.emptyTitle') }}</p>
-        <p class="text-xs text-fg-muted">
-          {{ t('agents.balancers.emptyDescPrefix') }}<code class="px-1 rounded bg-hover">hk-</code
-          >{{ t('agents.balancers.emptyDescSuffix') }}
-        </p>
+    <div v-if="balancers.length === 0" class="bezel-card">
+      <div class="bezel-card-inner py-10 px-4 flex flex-col items-center justify-center text-center gap-3">
+        <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
+          <GitFork class="h-5 w-5" />
+        </div>
+        <div class="space-y-1 max-w-md">
+          <p class="text-sm font-medium text-fg">{{ t('agents.balancers.emptyTitle') }}</p>
+          <p class="text-xs text-fg-muted">
+            {{ t('agents.balancers.emptyDescPrefix') }}<code class="px-1 rounded bg-hover">hk-</code
+            >{{ t('agents.balancers.emptyDescSuffix') }}
+          </p>
+        </div>
       </div>
     </div>
 
-    <div v-else class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
-      <div class="overflow-x-auto">
+    <div v-else class="bezel-card overflow-hidden">
+      <div class="bezel-card-inner overflow-hidden">
+        <div class="overflow-x-auto">
         <table class="w-full text-left text-xs border-collapse">
           <thead>
             <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
@@ -276,6 +278,7 @@ async function deleteBalancer(b: BalancerSpec) {
             </tr>
           </tbody>
         </table>
+      </div>
       </div>
     </div>
 

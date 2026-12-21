@@ -144,11 +144,11 @@ defineExpose({
   <section
     v-if="multiSocks.enabled"
     aria-labelledby="portal-multi-socks-heading"
-    class="rounded-lg border border-line bg-surface card-shadow p-5 space-y-4"
+    class="bezel-card"
     data-testid="portal-multi-socks-section"
   >
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="space-y-1">
+    <div class="bezel-card-tray-top flex-wrap">
+      <div class="space-y-0.5">
         <h2 id="portal-multi-socks-heading" class="text-sm font-semibold text-fg tracking-tight">
           {{ t('portal.multiSocksTitle') }}
         </h2>
@@ -159,7 +159,7 @@ defineExpose({
       <div class="flex flex-wrap items-center gap-2">
         <button
           :disabled="filteredBindings.length === 0"
-          class="inline-flex items-center gap-1.5 rounded-md border border-line bg-inset px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong disabled:opacity-50 transition-colors cursor-pointer"
+          class="inline-flex items-center gap-1.5 rounded-md border border-line bg-card-inner px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong disabled:opacity-50 transition-colors cursor-pointer"
           data-testid="portal-copy-all-btn"
           type="button"
           @click="copyAllEndpoints"
@@ -180,9 +180,10 @@ defineExpose({
       </div>
     </div>
 
-    <div
-      class="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-line rounded-md border border-line bg-inset/60"
-    >
+    <div class="bezel-card-inner p-4 space-y-3.5">
+      <div
+        class="bezel-well grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-line"
+      >
       <div class="flex items-center justify-between gap-2 px-3 py-2">
         <span class="text-[11px] text-fg-muted">{{ t('portal.mappedPortsCount') }}</span>
         <span class="font-mono text-xs font-semibold text-fg">
@@ -310,6 +311,7 @@ defineExpose({
       data-testid="portal-socks-empty"
     >
       {{ bindings.length === 0 ? t('portal.noMappedNodes') : t('portal.noMatchingNodes') }}
+    </div>
     </div>
   </section>
 </template>

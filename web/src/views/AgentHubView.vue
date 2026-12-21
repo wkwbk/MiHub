@@ -1170,21 +1170,18 @@ onUnmounted(() => {
         />
 
         <main v-if="hostDetailOpen" class="w-full space-y-4">
-          <div
-            v-if="!initialLoaded && !selectedWorker"
-            class="rounded-md border border-line bg-surface card-shadow p-8 flex flex-col items-center justify-center gap-2 text-xs text-fg-muted"
-            data-testid="agent-hub-loading"
-          >
-            <Loader2 class="h-5 w-5 animate-spin" />
-            <span>{{ t('agents.hub.loadingCluster') }}</span>
+          <div v-if="!initialLoaded && !selectedWorker" class="bezel-card" data-testid="agent-hub-loading">
+            <div class="bezel-card-inner p-8 flex flex-col items-center justify-center gap-2 text-xs text-fg-muted">
+              <Loader2 class="h-5 w-5 animate-spin" />
+              <span>{{ t('agents.hub.loadingCluster') }}</span>
+            </div>
           </div>
 
-          <div
-            v-else-if="!selectedWorker"
-            class="rounded-md border border-line bg-surface card-shadow p-8 text-center text-xs text-fg-muted"
-          >
-            {{ t('agents.hub.emptyWorkersPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code
-            >{{ t('agents.hub.emptyWorkersSuffix') }}
+          <div v-else-if="!selectedWorker" class="bezel-card">
+            <div class="bezel-card-inner p-8 text-center text-xs text-fg-muted">
+              {{ t('agents.hub.emptyWorkersPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code
+              >{{ t('agents.hub.emptyWorkersSuffix') }}
+            </div>
           </div>
 
           <template v-else>

@@ -442,335 +442,420 @@ onUnmounted(() => {
 <template>
   <div class="w-full space-y-4 text-xs" data-testid="members-view">
     <!-- Top Header Card -->
-    <div class="min-w-0 rounded-md border border-line bg-surface card-shadow p-4" data-testid="members-header-card">
-      <div class="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-3 shrink-0">
-            <h2 class="text-lg font-semibold text-fg">用户管理</h2>
-            <span
-              class="rounded-md border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted"
+    <div class="bezel-card min-w-0" data-testid="members-header-card">
+      <div class="bezel-card-inner p-3.5 sm:p-4">
+        <div class="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-3 shrink-0">
+              <h2 class="text-lg font-semibold text-fg">用户管理</h2>
+              <span
+                class="rounded-md border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted"
+              >
+                {{ items.length }}
+              </span>
+            </div>
+            <p
+              class="mt-1 truncate text-xs text-fg-muted"
+              title="创建用户并关联订阅组，为每位用户生成独立订阅链接、独立节点凭据与流量限额。"
             >
-              {{ items.length }}
-            </span>
+              创建用户并关联订阅组，为每位用户生成独立订阅链接、独立节点凭据与流量限额。
+            </p>
           </div>
-          <p
-            class="mt-1 truncate text-xs text-fg-muted"
-            title="创建用户并关联订阅组，为每位用户生成独立订阅链接、独立节点凭据与流量限额。"
-          >
-            创建用户并关联订阅组，为每位用户生成独立订阅链接、独立节点凭据与流量限额。
-          </p>
-        </div>
-        <div class="flex flex-wrap items-center justify-end gap-2 sm:w-auto lg:shrink-0">
-          <button
-            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg shadow-none cursor-pointer"
-            type="button"
-            @click="loadAll(false)"
-          >
-            <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5 shrink-0" stroke-width="1.5" />
-            <span>刷新</span>
-          </button>
-          <button
-            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-transparent bg-accent text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 shadow-none cursor-pointer"
-            data-testid="members-view-create-btn"
-            type="button"
-            @click="openCreateDialog"
-          >
-            <UserPlus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
-            <span>新建用户</span>
-          </button>
+          <div class="flex flex-wrap items-center justify-end gap-2 sm:w-auto lg:shrink-0">
+            <button
+              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg shadow-none cursor-pointer"
+              type="button"
+              @click="loadAll(false)"
+            >
+              <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5 shrink-0" stroke-width="1.5" />
+              <span>刷新</span>
+            </button>
+            <button
+              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-transparent bg-accent text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 shadow-none cursor-pointer"
+              data-testid="members-view-create-btn"
+              type="button"
+              @click="openCreateDialog"
+            >
+              <UserPlus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
+              <span>新建用户</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      <div class="relative mt-4">
-        <Search
-          aria-hidden="true"
-          class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle"
-        />
-        <input
-          v-model="searchQuery"
-          class="w-full rounded-md border border-line bg-transparent py-2 pl-9 pr-20 text-xs text-fg outline-none transition focus:border-line-strong placeholder:text-fg-subtle"
-          placeholder="搜索用户标识、备注或订阅组..."
-          type="text"
-        />
-        <div v-if="searchQuery" class="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
-          <span class="pointer-events-none text-xs font-mono text-fg-muted">
-            {{ filteredItems.length }}/{{ items.length }}
-          </span>
+      <div class="px-1 pt-1.5 pb-0.5 space-y-2">
+        <div class="bezel-toolbar-bar relative">
+          <Search
+            aria-hidden="true"
+            class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle"
+          />
+          <input
+            v-model="searchQuery"
+            class="w-full rounded-md border-0 bg-transparent py-2 pl-9 pr-20 text-xs text-fg outline-none transition placeholder:text-fg-subtle"
+            placeholder="搜索用户标识、备注或订阅组..."
+            type="text"
+          />
+          <div v-if="searchQuery" class="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
+            <span class="pointer-events-none text-xs font-mono text-fg-muted">
+              {{ filteredItems.length }}/{{ items.length }}
+            </span>
+            <button
+              aria-label="清空搜索"
+              class="rounded p-0.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+              type="button"
+              @click="searchQuery = ''"
+            >
+              <X class="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 px-0.5">
           <button
-            aria-label="清空搜索"
-            class="rounded p-0.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+            v-for="tab in statusFilterTabs"
+            :key="tab.id"
+            :class="
+              statusFilter === tab.id
+                ? 'border-line-strong bg-active text-fg font-medium'
+                : 'border-line bg-card-inner text-fg-muted hover:text-fg hover:bg-hover'
+            "
+            class="h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer"
             type="button"
-            @click="searchQuery = ''"
+            @click="statusFilter = tab.id"
           >
-            <X class="h-3.5 w-3.5" />
+            {{ tab.label }}
           </button>
         </div>
-      </div>
-
-      <div class="mt-3 flex flex-wrap items-center gap-1.5">
-        <button
-          v-for="tab in statusFilterTabs"
-          :key="tab.id"
-          :class="
-            statusFilter === tab.id
-              ? 'border-line-strong bg-active text-fg font-medium'
-              : 'border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover'
-          "
-          class="h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer"
-          type="button"
-          @click="statusFilter = tab.id"
-        >
-          {{ tab.label }}
-        </button>
       </div>
     </div>
 
     <!-- Loading / Empty / List -->
-    <div
-      v-if="loading && items.length === 0"
-      class="rounded-md border border-line bg-surface card-shadow px-6 py-12 text-center text-xs text-fg-muted"
-    >
-      <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
-      <span>正在加载用户...</span>
+    <div v-if="loading && items.length === 0" class="bezel-card">
+      <div class="bezel-card-inner px-6 py-12 text-center text-xs text-fg-muted">
+        <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
+        <span>正在加载用户...</span>
+      </div>
     </div>
 
-    <div
-      v-else-if="filteredItems.length === 0"
-      class="rounded-md border border-line bg-surface card-shadow py-2"
-      data-testid="members-view-empty"
-    >
-      <div aria-live="polite" class="flex flex-col items-center justify-center px-6 py-10 text-center" role="status">
-        <div
-          class="mb-5 flex h-10 w-10 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted"
-        >
-          <Users aria-hidden="true" class="h-5 w-5" stroke-width="1.5" />
-        </div>
-        <div class="mb-6 max-w-sm space-y-1.5">
-          <h3 class="text-base font-semibold text-fg">
-            {{ items.length === 0 ? '暂无用户' : '没有符合筛选条件的用户' }}
-          </h3>
-          <p class="text-xs leading-relaxed text-fg-muted">
-            {{
-              items.length === 0
-                ? profiles.length === 0
-                  ? '可以先直接新建用户（支持先建用户再关联订阅组），或先去创建订阅组整理节点来源。'
-                  : '新建用户并关联订阅组后，即可生成专属订阅链接，并为其配置独立节点凭据与流量限额。'
-                : '请调整搜索关键词或状态筛选条件。'
-            }}
-          </p>
-        </div>
-        <div class="flex flex-wrap items-center justify-center gap-2.5">
-          <button
-            v-if="items.length > 0"
-            class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 py-2 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
-            type="button"
-            @click="
-              searchQuery = '';
-              statusFilter = 'all';
-            "
+    <div v-else-if="filteredItems.length === 0" class="bezel-card" data-testid="members-view-empty">
+      <div class="bezel-card-inner py-2">
+        <div aria-live="polite" class="flex flex-col items-center justify-center px-6 py-10 text-center" role="status">
+          <div
+            class="mb-5 flex h-10 w-10 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted"
           >
-            <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" />
-            <span>重置筛选</span>
-          </button>
-          <template v-else>
+            <Users aria-hidden="true" class="h-5 w-5" stroke-width="1.5" />
+          </div>
+          <div class="mb-6 max-w-sm space-y-1.5">
+            <h3 class="text-base font-semibold text-fg">
+              {{ items.length === 0 ? '暂无用户' : '没有符合筛选条件的用户' }}
+            </h3>
+            <p class="text-xs leading-relaxed text-fg-muted">
+              {{
+                items.length === 0
+                  ? profiles.length === 0
+                    ? '可以先直接新建用户（支持先建用户再关联订阅组），或先去创建订阅组整理节点来源。'
+                    : '新建用户并关联订阅组后，即可生成专属订阅链接，并为其配置独立节点凭据与流量限额。'
+                  : '请调整搜索关键词或状态筛选条件。'
+              }}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-2.5">
             <button
-              class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
-              data-testid="members-empty-create-member-btn"
-              type="button"
-              @click="openCreateDialog"
-            >
-              <UserPlus aria-hidden="true" class="h-3.5 w-3.5" stroke-width="2" />
-              <span>新建用户</span>
-            </button>
-            <button
-              v-if="profiles.length === 0"
+              v-if="items.length > 0"
               class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 py-2 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
-              data-testid="members-empty-create-profile-btn"
               type="button"
-              @click="goToProfiles"
+              @click="
+                searchQuery = '';
+                statusFilter = 'all';
+              "
             >
-              <span>去创建订阅组</span>
-              <ArrowRight aria-hidden="true" class="h-3.5 w-3.5" />
+              <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" />
+              <span>重置筛选</span>
             </button>
-          </template>
+            <template v-else>
+              <button
+                class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
+                data-testid="members-empty-create-member-btn"
+                type="button"
+                @click="openCreateDialog"
+              >
+                <UserPlus aria-hidden="true" class="h-3.5 w-3.5" stroke-width="2" />
+                <span>新建用户</span>
+              </button>
+              <button
+                v-if="profiles.length === 0"
+                class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 py-2 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
+                data-testid="members-empty-create-profile-btn"
+                type="button"
+                @click="goToProfiles"
+              >
+                <span>去创建订阅组</span>
+                <ArrowRight aria-hidden="true" class="h-3.5 w-3.5" />
+              </button>
+            </template>
+          </div>
         </div>
       </div>
     </div>
 
-    <div v-else class="space-y-2.5">
+    <div v-else class="space-y-3">
       <div
         v-for="item in filteredItems"
         :key="item.member.id"
         :class="item.member.enable ? '' : 'opacity-70'"
-        class="rounded-md border border-line bg-surface card-shadow p-3.5 space-y-3"
+        class="bezel-card bezel-card-interactive"
         data-testid="global-member-card"
       >
-        <!-- Row Header -->
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <span
-              :class="
-                item.member.online ? 'bg-emerald-500 animate-pulse' : item.member.enable ? 'bg-zinc-400' : 'bg-red-500'
-              "
-              class="h-2 w-2 rounded-full shrink-0"
-            />
-            <span class="font-semibold text-sm text-fg">{{ item.member.email }}</span>
-            <span v-if="item.member.note" class="text-xs text-fg-muted">({{ item.member.note }})</span>
-            <span
-              v-if="item.member.online"
-              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[11px]"
-            >
-              <Activity class="h-3 w-3" />
-              在线{{ item.member.onlineIps?.length ? ` · ${item.member.onlineIps.length} IP` : '' }}
-            </span>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-            <template v-if="primaryShareBinding(item)">
-              <button
-                class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line-strong bg-elevated-card text-xs font-medium text-fg hover:bg-hover transition-colors cursor-pointer"
-                data-testid="member-copy-primary-link"
-                title="复制用户专属订阅链接"
-                type="button"
-                @click="handleCopyProfileShareLink(primaryShareBinding(item)?.shareToken)"
-              >
-                <Copy class="h-3 w-3 shrink-0" />
-                <span>复制链接</span>
-              </button>
-              <button
-                class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-                data-testid="member-qr-primary-link"
-                title="订阅二维码"
-                type="button"
-                @click="
-                  handleOpenProfileShareQR(
-                    item.member.email,
-                    primaryShareBinding(item)?.profileName || '',
-                    primaryShareBinding(item)?.shareToken,
-                  )
+        <div class="bezel-card-inner p-3.5 space-y-2.5">
+          <!-- Row Header -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <span
+                :class="
+                  item.member.online ? 'bg-emerald-500 animate-pulse' : item.member.enable ? 'bg-zinc-400' : 'bg-red-500'
                 "
+                class="h-2 w-2 rounded-full shrink-0"
+              />
+              <span class="font-semibold text-sm text-fg">{{ item.member.email }}</span>
+              <span v-if="item.member.note" class="text-xs text-fg-muted">({{ item.member.note }})</span>
+              <span
+                v-if="item.member.online"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[11px]"
               >
-                <QrCode class="h-3.5 w-3.5" />
-              </button>
-            </template>
-            <Switch
-              :aria-label="`启停 ${item.member.email}`"
-              :disabled="busyId === item.member.id"
-              :model-value="item.member.enable"
-              @update:model-value="handleToggleEnable(item)"
-            />
-            <button
-              class="inline-flex h-7 px-2 items-center gap-1 rounded-md border border-line text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-              data-testid="member-traffic-history-btn"
-              type="button"
-              @click="toggleTrafficHistory(item.member.id)"
-            >
-              <BarChart3 class="h-3.5 w-3.5" />
-              <span>流量明细</span>
-            </button>
-            <button
-              class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-              data-testid="member-edit-btn"
-              title="编辑用户"
-              type="button"
-              @click="openEditDialog(item)"
-            >
-              <Pencil class="h-3.5 w-3.5" />
-            </button>
-            <button
-              :disabled="busyId === item.member.id"
-              class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-              title="重置流量"
-              type="button"
-              @click="handleResetTraffic(item)"
-            >
-              <RotateCcw class="h-3.5 w-3.5" />
-            </button>
-            <button
-              :disabled="busyId === item.member.id"
-              class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-500 transition-colors disabled:opacity-50"
-              title="踢下线"
-              type="button"
-              @click="handleKick(item)"
-            >
-              <WifiOff class="h-3.5 w-3.5" />
-            </button>
-            <ConfirmPopover
-              confirm-text="彻底删除"
-              description="将级联解除所有订阅组关联、吊销全部专属订阅链接，并立即从各服务器剔除凭据。"
-              title="彻底删除此用户？"
-              @confirm="handleDelete(item)"
-            >
-              <template #trigger="{ toggle }">
+                <Activity class="h-3 w-3" />
+                在线{{ item.member.onlineIps?.length ? ` · ${item.member.onlineIps.length} IP` : '' }}
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              <template v-if="primaryShareBinding(item)">
                 <button
-                  :disabled="busyId === item.member.id"
-                  class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger transition-colors disabled:opacity-50"
-                  title="删除用户"
+                  class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line-strong bg-elevated-card text-xs font-medium text-fg hover:bg-hover transition-colors cursor-pointer"
+                  data-testid="member-copy-primary-link"
+                  title="复制用户专属订阅链接"
                   type="button"
-                  @click.stop="toggle"
+                  @click="handleCopyProfileShareLink(primaryShareBinding(item)?.shareToken)"
                 >
-                  <Trash2 class="h-3.5 w-3.5" />
+                  <Copy class="h-3 w-3 shrink-0" />
+                  <span>复制链接</span>
+                </button>
+                <button
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                  data-testid="member-qr-primary-link"
+                  title="订阅二维码"
+                  type="button"
+                  @click="
+                    handleOpenProfileShareQR(
+                      item.member.email,
+                      primaryShareBinding(item)?.profileName || '',
+                      primaryShareBinding(item)?.shareToken,
+                    )
+                  "
+                >
+                  <QrCode class="h-3.5 w-3.5" />
                 </button>
               </template>
-            </ConfirmPopover>
-          </div>
-        </div>
-
-        <!-- Traffic & Quota Summary -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-center text-[11px] text-fg-muted">
-          <div class="md:col-span-2 space-y-1.5">
-            <div class="flex items-center justify-between gap-2 font-mono text-xs tabular-nums">
-              <span>
-                ↑ {{ formatBytes(item.member.up || 0) }} · ↓ {{ formatBytes(item.member.down || 0) }} （合计
-                <span class="font-medium text-fg">{{ formatBytes(usedBytes(item)) }}</span>
-                <template v-if="item.member.totalGB > 0"> / {{ formatBytes(item.member.totalGB) }}</template>
-                <template v-else> / 不限</template>）
-              </span>
-              <span
-                v-if="item.member.totalGB > 0"
-                :class="
-                  quotaPercent(item) >= 95
-                    ? 'text-status-danger'
-                    : quotaPercent(item) >= 80
-                      ? 'text-status-warning'
-                      : 'text-fg'
-                "
-                class="shrink-0 font-semibold"
-              >
-                {{ quotaPercent(item) }}%
-              </span>
-            </div>
-            <div
-              v-if="item.member.totalGB > 0"
-              :aria-valuenow="quotaPercent(item)"
-              aria-valuemax="100"
-              aria-valuemin="0"
-              class="h-2 w-full rounded-full bg-line ring-1 ring-inset ring-line overflow-hidden"
-              role="progressbar"
-            >
-              <div
-                :class="
-                  quotaPercent(item) >= 95 ? 'bg-red-500' : quotaPercent(item) >= 80 ? 'bg-amber-500' : 'bg-emerald-500'
-                "
-                :style="{ width: `${quotaPercent(item)}%` }"
-                class="h-full rounded-full transition-all duration-300"
+              <Switch
+                :aria-label="`启停 ${item.member.email}`"
+                :disabled="busyId === item.member.id"
+                :model-value="item.member.enable"
+                @update:model-value="handleToggleEnable(item)"
               />
+              <button
+                class="inline-flex h-7 px-2 items-center gap-1 rounded-md border border-line text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                data-testid="member-traffic-history-btn"
+                type="button"
+                @click="toggleTrafficHistory(item.member.id)"
+              >
+                <BarChart3 class="h-3.5 w-3.5" />
+                <span>流量明细</span>
+              </button>
+              <button
+                class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                data-testid="member-edit-btn"
+                title="编辑用户"
+                type="button"
+                @click="openEditDialog(item)"
+              >
+                <Pencil class="h-3.5 w-3.5" />
+              </button>
+              <button
+                :disabled="busyId === item.member.id"
+                class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+                title="重置流量"
+                type="button"
+                @click="handleResetTraffic(item)"
+              >
+                <RotateCcw class="h-3.5 w-3.5" />
+              </button>
+              <button
+                :disabled="busyId === item.member.id"
+                class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-500 transition-colors disabled:opacity-50"
+                title="踢下线"
+                type="button"
+                @click="handleKick(item)"
+              >
+                <WifiOff class="h-3.5 w-3.5" />
+              </button>
+              <ConfirmPopover
+                confirm-text="彻底删除"
+                description="将级联解除所有订阅组关联、吊销全部专属订阅链接，并立即从各服务器剔除凭据。"
+                title="彻底删除此用户？"
+                @confirm="handleDelete(item)"
+              >
+                <template #trigger="{ toggle }">
+                  <button
+                    :disabled="busyId === item.member.id"
+                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger transition-colors disabled:opacity-50"
+                    title="删除用户"
+                    type="button"
+                    @click.stop="toggle"
+                  >
+                    <Trash2 class="h-3.5 w-3.5" />
+                  </button>
+                </template>
+              </ConfirmPopover>
             </div>
           </div>
-          <div class="flex flex-wrap items-center md:justify-end gap-2 font-mono">
-            <span>到期: {{ formatExpiry(item.member.expiryTime) }}</span>
-            <span v-if="item.member.resetDay">每月 {{ item.member.resetDay }} 日重置</span>
-            <span v-if="item.member.maxOnlineIps">限 {{ item.member.maxOnlineIps }} IP</span>
+
+          <!-- Traffic & Quota Summary -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-center text-[11px] text-fg-muted">
+            <div class="md:col-span-2 space-y-1.5">
+              <div class="flex items-center justify-between gap-2 font-mono text-xs tabular-nums">
+                <span>
+                  ↑ {{ formatBytes(item.member.up || 0) }} · ↓ {{ formatBytes(item.member.down || 0) }} （合计
+                  <span class="font-medium text-fg">{{ formatBytes(usedBytes(item)) }}</span>
+                  <template v-if="item.member.totalGB > 0"> / {{ formatBytes(item.member.totalGB) }}</template>
+                  <template v-else> / 不限</template>）
+                </span>
+                <span
+                  v-if="item.member.totalGB > 0"
+                  :class="
+                    quotaPercent(item) >= 95
+                      ? 'text-status-danger'
+                      : quotaPercent(item) >= 80
+                        ? 'text-status-warning'
+                        : 'text-fg'
+                  "
+                  class="shrink-0 font-semibold"
+                >
+                  {{ quotaPercent(item) }}%
+                </span>
+              </div>
+              <div
+                v-if="item.member.totalGB > 0"
+                :aria-valuenow="quotaPercent(item)"
+                aria-valuemax="100"
+                aria-valuemin="0"
+                class="h-2 w-full rounded-full bg-line ring-1 ring-inset ring-line overflow-hidden"
+                role="progressbar"
+              >
+                <div
+                  :class="
+                    quotaPercent(item) >= 95 ? 'bg-red-500' : quotaPercent(item) >= 80 ? 'bg-amber-500' : 'bg-emerald-500'
+                  "
+                  :style="{ width: `${quotaPercent(item)}%` }"
+                  class="h-full rounded-full transition-all duration-300"
+                />
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center md:justify-end gap-2 font-mono">
+              <span>到期: {{ formatExpiry(item.member.expiryTime) }}</span>
+              <span v-if="item.member.resetDay">每月 {{ item.member.resetDay }} 日重置</span>
+              <span v-if="item.member.maxOnlineIps">限 {{ item.member.maxOnlineIps }} IP</span>
+            </div>
+          </div>
+
+          <!-- Expandable Cross-Dimensional Traffic History (Worker & Inbound) -->
+          <div
+            v-if="expandedHistoryMemberId === item.member.id"
+            class="bezel-well p-3 space-y-2.5"
+            data-testid="member-traffic-history-panel"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-medium text-fg">按服务器 / 入站流量明细</span>
+              <div class="inline-flex items-center gap-1">
+                <button
+                  v-for="win in [
+                    { hours: 24, label: '24 小时' },
+                    { hours: 168, label: '7 天' },
+                    { hours: 720, label: '30 天' },
+                  ]"
+                  :key="win.hours"
+                  :class="
+                    historyWindowHours === win.hours
+                      ? 'border-line-strong bg-active text-fg font-medium'
+                      : 'border-line bg-card-inner text-fg-muted hover:text-fg'
+                  "
+                  class="px-2 py-0.5 rounded border text-[11px] transition-colors cursor-pointer"
+                  type="button"
+                  @click="changeHistoryWindow(item.member.id, win.hours)"
+                >
+                  {{ win.label }}
+                </button>
+              </div>
+            </div>
+
+            <div v-if="historyLoading" class="py-4 flex items-center justify-center gap-2 text-fg-muted">
+              <Loader2 class="h-3.5 w-3.5 animate-spin" />
+              <span>加载历史流量...</span>
+            </div>
+
+            <template v-else-if="historyCache[`${item.member.id}:${historyWindowHours}`]">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- By Worker -->
+                <div class="rounded border border-line bg-card-inner p-2.5 space-y-1.5">
+                  <div class="text-[11px] font-medium text-fg-muted">按服务器统计</div>
+                  <div
+                    v-if="historyCache[`${item.member.id}:${historyWindowHours}`].byWorker.length === 0"
+                    class="text-[11px] text-fg-subtle py-2"
+                  >
+                    该时间窗暂无服务器流量记录
+                  </div>
+                  <div
+                    v-for="wkRow in historyCache[`${item.member.id}:${historyWindowHours}`].byWorker"
+                    :key="wkRow.id"
+                    class="flex items-center justify-between gap-2 text-[11px] font-mono"
+                  >
+                    <span class="truncate text-fg">{{ workerNameMap.get(wkRow.id) || wkRow.id }}</span>
+                    <span class="text-fg-muted shrink-0">
+                      ↑{{ formatBytes(wkRow.up) }} / ↓{{ formatBytes(wkRow.down) }}
+                    </span>
+                  </div>
+                </div>
+
+                <!-- By Inbound -->
+                <div class="rounded border border-line bg-card-inner p-2.5 space-y-1.5">
+                  <div class="text-[11px] font-medium text-fg-muted">按入站统计</div>
+                  <div
+                    v-if="historyCache[`${item.member.id}:${historyWindowHours}`].byInbound.length === 0"
+                    class="text-[11px] text-fg-subtle py-2"
+                  >
+                    该时间窗暂无细分入站记录
+                  </div>
+                  <div
+                    v-for="ibRow in historyCache[`${item.member.id}:${historyWindowHours}`].byInbound"
+                    :key="ibRow.id"
+                    class="flex items-center justify-between gap-2 text-[11px] font-mono"
+                  >
+                    <span class="truncate text-fg">{{ inboundNameMap.get(ibRow.id) || ibRow.id }}</span>
+                    <span class="text-fg-muted shrink-0">
+                      ↑{{ formatBytes(ibRow.up) }} / ↓{{ formatBytes(ibRow.down) }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </template>
           </div>
         </div>
 
-        <!-- Bound Profiles & N:M Attach / Direct Assignment -->
-        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-line/60">
+        <!-- Bound Profiles & N:M Attach / Direct Assignment (Outer Tray) -->
+        <div class="bezel-card-tray flex-wrap justify-start">
           <span class="text-[11px] text-fg-muted shrink-0">关联订阅组:</span>
 
           <span
             v-if="item.profiles.length === 0"
-            class="inline-flex items-center px-2 py-0.5 rounded-md border border-line bg-inset/40 text-[11px] text-fg-subtle"
+            class="inline-flex items-center px-2 py-0.5 rounded-md border border-line bg-card-inner text-[11px] text-fg-subtle"
             data-testid="member-unbound-badge"
           >
             暂未关联订阅组
@@ -779,7 +864,7 @@ onUnmounted(() => {
           <div
             v-for="bp in item.profiles"
             :key="bp.profileId"
-            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-line bg-inset/60 text-xs text-fg"
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-line bg-card-inner text-xs text-fg"
           >
             <Link2 class="h-3 w-3 text-fg-muted" />
             <span>{{ bp.profileName || bp.profileId }}</span>
@@ -836,7 +921,7 @@ onUnmounted(() => {
 
           <button
             v-else-if="availableProfilesToAttach(item).length > 0"
-            class="inline-flex h-6 px-2 items-center gap-1 rounded-md border border-dashed border-line-strong text-[11px] text-fg-muted hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+            class="inline-flex h-6 px-2 items-center gap-1 rounded-md border border-dashed border-line-strong bg-card-inner text-[11px] text-fg-muted hover:bg-hover hover:text-fg transition-colors cursor-pointer"
             data-testid="member-attach-profile-btn"
             type="button"
             @click="startAttachProfile(item)"
@@ -847,7 +932,7 @@ onUnmounted(() => {
 
           <button
             v-else-if="profiles.length === 0"
-            class="inline-flex h-6 px-2 items-center gap-1 rounded-md border border-line text-[11px] text-fg-muted hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+            class="inline-flex h-6 px-2 items-center gap-1 rounded-md border border-line bg-card-inner text-[11px] text-fg-muted hover:bg-hover hover:text-fg transition-colors cursor-pointer"
             data-testid="member-card-goto-profiles-btn"
             type="button"
             @click="goToProfiles"
@@ -855,88 +940,6 @@ onUnmounted(() => {
             <span>去创建订阅组</span>
             <ArrowRight class="h-3 w-3" />
           </button>
-        </div>
-
-        <!-- Expandable Cross-Dimensional Traffic History (Worker & Inbound) -->
-        <div
-          v-if="expandedHistoryMemberId === item.member.id"
-          class="rounded-md border border-line bg-inset/35 p-3 space-y-2.5"
-          data-testid="member-traffic-history-panel"
-        >
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-medium text-fg">按服务器 / 入站流量明细</span>
-            <div class="inline-flex items-center gap-1">
-              <button
-                v-for="win in [
-                  { hours: 24, label: '24 小时' },
-                  { hours: 168, label: '7 天' },
-                  { hours: 720, label: '30 天' },
-                ]"
-                :key="win.hours"
-                :class="
-                  historyWindowHours === win.hours
-                    ? 'border-line-strong bg-active text-fg font-medium'
-                    : 'border-line bg-surface text-fg-muted hover:text-fg'
-                "
-                class="px-2 py-0.5 rounded border text-[11px] transition-colors cursor-pointer"
-                type="button"
-                @click="changeHistoryWindow(item.member.id, win.hours)"
-              >
-                {{ win.label }}
-              </button>
-            </div>
-          </div>
-
-          <div v-if="historyLoading" class="py-4 flex items-center justify-center gap-2 text-fg-muted">
-            <Loader2 class="h-3.5 w-3.5 animate-spin" />
-            <span>加载历史流量...</span>
-          </div>
-
-          <template v-else-if="historyCache[`${item.member.id}:${historyWindowHours}`]">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <!-- By Worker -->
-              <div class="rounded border border-line bg-surface p-2.5 space-y-1.5">
-                <div class="text-[11px] font-medium text-fg-muted">按服务器统计</div>
-                <div
-                  v-if="historyCache[`${item.member.id}:${historyWindowHours}`].byWorker.length === 0"
-                  class="text-[11px] text-fg-subtle py-2"
-                >
-                  该时间窗暂无服务器流量记录
-                </div>
-                <div
-                  v-for="wkRow in historyCache[`${item.member.id}:${historyWindowHours}`].byWorker"
-                  :key="wkRow.id"
-                  class="flex items-center justify-between gap-2 text-[11px] font-mono"
-                >
-                  <span class="truncate text-fg">{{ workerNameMap.get(wkRow.id) || wkRow.id }}</span>
-                  <span class="text-fg-muted shrink-0">
-                    ↑{{ formatBytes(wkRow.up) }} / ↓{{ formatBytes(wkRow.down) }}
-                  </span>
-                </div>
-              </div>
-
-              <!-- By Inbound -->
-              <div class="rounded border border-line bg-surface p-2.5 space-y-1.5">
-                <div class="text-[11px] font-medium text-fg-muted">按入站统计</div>
-                <div
-                  v-if="historyCache[`${item.member.id}:${historyWindowHours}`].byInbound.length === 0"
-                  class="text-[11px] text-fg-subtle py-2"
-                >
-                  该时间窗暂无细分入站记录
-                </div>
-                <div
-                  v-for="ibRow in historyCache[`${item.member.id}:${historyWindowHours}`].byInbound"
-                  :key="ibRow.id"
-                  class="flex items-center justify-between gap-2 text-[11px] font-mono"
-                >
-                  <span class="truncate text-fg">{{ inboundNameMap.get(ibRow.id) || ibRow.id }}</span>
-                  <span class="text-fg-muted shrink-0">
-                    ↑{{ formatBytes(ibRow.up) }} / ↓{{ formatBytes(ibRow.down) }}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </template>
         </div>
       </div>
     </div>

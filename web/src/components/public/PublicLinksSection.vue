@@ -94,65 +94,65 @@ const getLinkHostname = (rawUrl: string): string => {
           :key="link.id || link.name"
           class="group relative h-full hover:z-10"
         >
-          <div
-            class="relative flex h-full flex-col bg-surface card-shadow rounded-md p-5 group-hover:-translate-y-1 border border-line transition-all duration-200"
-          >
-          <div class="flex items-start gap-4 pb-4">
-            <div
-              class="h-10 w-10 rounded-md flex items-center justify-center text-xl shadow-none bg-transparent border border-line shrink-0 overflow-hidden"
-            >
-              <img
-                v-if="
-                  resolvePublicLinkIcon(link) &&
-                  (resolvePublicLinkIcon(link).includes('/') ||
-                    resolvePublicLinkIcon(link).startsWith('data:') ||
-                    resolvePublicLinkIcon(link).startsWith('http'))
-                "
-                :alt="link.name"
-                :src="resolvePublicLinkIcon(link)"
-                class="w-full h-full object-contain rounded-md p-1"
-                decoding="async"
-                height="40"
-                loading="lazy"
-                width="40"
-              />
-              <span v-else>{{ link.icon || link.name?.slice(0, 1) || '🌐' }}</span>
-            </div>
-
-            <div class="flex-1 min-w-0">
-              <div class="flex items-center justify-between gap-2 mb-1.5">
-                <h3 class="text-sm font-semibold text-fg truncate">
-                  {{ link.name }}
-                </h3>
-                <span
-                  class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-xs font-medium border border-line bg-transparent text-fg-muted shrink-0"
+          <div class="bezel-card bezel-card-interactive relative flex h-full flex-col">
+            <div class="bezel-card-inner flex-1 p-4">
+              <div class="flex items-start gap-3.5">
+                <div
+                  class="bezel-well h-10 w-10 flex items-center justify-center text-xl shadow-none shrink-0 overflow-hidden"
                 >
-                  {{ getLinkCategoryLabel(link.category) }}
-                </span>
+                  <img
+                    v-if="
+                      resolvePublicLinkIcon(link) &&
+                      (resolvePublicLinkIcon(link).includes('/') ||
+                        resolvePublicLinkIcon(link).startsWith('data:') ||
+                        resolvePublicLinkIcon(link).startsWith('http'))
+                    "
+                    :alt="link.name"
+                    :src="resolvePublicLinkIcon(link)"
+                    class="w-full h-full object-contain rounded-md p-1"
+                    decoding="async"
+                    height="40"
+                    loading="lazy"
+                    width="40"
+                  />
+                  <span v-else>{{ link.icon || link.name?.slice(0, 1) || '🌐' }}</span>
+                </div>
+
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center justify-between gap-2 mb-1.5">
+                    <h3 class="text-sm font-semibold text-fg truncate">
+                      {{ link.name }}
+                    </h3>
+                    <span
+                      class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-xs font-medium border border-line bg-transparent text-fg-muted shrink-0"
+                    >
+                      {{ getLinkCategoryLabel(link.category) }}
+                    </span>
+                  </div>
+                  <p class="text-fg-muted text-xs line-clamp-2 leading-relaxed h-9">
+                    {{ link.description }}
+                  </p>
+                </div>
               </div>
-              <p class="text-fg-muted text-xs line-clamp-2 leading-relaxed h-9">
-                {{ link.description }}
-              </p>
             </div>
-          </div>
 
-          <div class="mt-auto flex items-center justify-between pt-3 border-t border-line">
-            <span
-              class="font-mono text-xs text-fg-muted bg-transparent border border-line px-2 py-0.5 rounded-md truncate max-w-[60%]"
-            >
-              {{ getLinkHostname(link.url) }}
-            </span>
+            <div class="bezel-card-tray mt-auto border-t border-transparent pt-2 pb-1.5 px-2">
+              <span
+                class="font-mono text-xs text-fg-muted bg-card-inner border border-line px-2 py-0.5 rounded-md truncate max-w-[60%]"
+              >
+                {{ getLinkHostname(link.url) }}
+              </span>
 
-            <a
-              :href="link.url"
-              class="font-mono text-xs font-semibold text-fg-muted hover:text-fg transition-colors flex items-center gap-1 group/link shrink-0"
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              {{ t('publicProfiles.visitSite') }}
-              <ArrowRight class="w-3.5 h-3.5 transform group-hover/link:translate-x-0.5 transition-transform" />
-            </a>
-          </div>
+              <a
+                :href="link.url"
+                class="font-mono text-xs font-semibold text-fg-muted hover:text-fg transition-colors flex items-center gap-1 group/link shrink-0"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                {{ t('publicProfiles.visitSite') }}
+                <ArrowRight class="w-3.5 h-3.5 transform group-hover/link:translate-x-0.5 transition-transform" />
+              </a>
+            </div>
           </div>
         </div>
       </div>

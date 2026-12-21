@@ -123,70 +123,72 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
 <template>
   <div class="space-y-4 text-xs">
     <!-- Top Bar Card -->
-    <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4">
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-        <div class="relative w-full sm:w-64">
-          <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            v-model="searchQuery"
-            :placeholder="t('agents.outbounds.searchPlaceholder')"
-            class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-            type="text"
-          />
-        </div>
-        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
-          <button
-            v-if="outbounds.length > 0"
-            :disabled="testingAll"
-            class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-            type="button"
-            @click="testGlobalOutbounds()"
-          >
-            <Activity :class="testingAll ? 'animate-pulse text-emerald-500' : ''" class="h-3.5 w-3.5" />
-            {{ testingAll ? t('agents.outbounds.testingAll') : t('agents.outbounds.testAllBtn') }}
-          </button>
-          <button
-            class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
-            type="button"
-            @click="emit('create')"
-          >
-            <Plus class="h-3.5 w-3.5" />
-            {{ t('agents.outbounds.createOutbound') }}
-          </button>
+    <div class="bezel-card">
+      <div class="bezel-card-inner p-3.5 sm:p-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <div class="relative w-full sm:w-64">
+            <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              v-model="searchQuery"
+              :placeholder="t('agents.outbounds.searchPlaceholder')"
+              class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+              type="text"
+            />
+          </div>
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
+            <button
+              v-if="outbounds.length > 0"
+              :disabled="testingAll"
+              class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+              type="button"
+              @click="testGlobalOutbounds()"
+            >
+              <Activity :class="testingAll ? 'animate-pulse text-emerald-500' : ''" class="h-3.5 w-3.5" />
+              {{ testingAll ? t('agents.outbounds.testingAll') : t('agents.outbounds.testAllBtn') }}
+            </button>
+            <button
+              class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+              type="button"
+              @click="emit('create')"
+            >
+              <Plus class="h-3.5 w-3.5" />
+              {{ t('agents.outbounds.createOutbound') }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
 
     <!-- Empty State -->
-    <div
-      v-if="filteredOutbounds.length === 0"
-      class="py-12 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-surface card-shadow"
-    >
-      <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
-        <Globe2 class="h-5 w-5" />
+    <div v-if="filteredOutbounds.length === 0" class="bezel-card">
+      <div class="bezel-card-inner py-12 px-4 flex flex-col items-center justify-center text-center gap-3">
+        <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
+          <Globe2 class="h-5 w-5" />
+        </div>
+        <div class="space-y-1 max-w-md">
+          <p class="text-sm font-medium text-fg">
+            {{ outbounds.length === 0 ? t('agents.outbounds.emptyNoOutbounds') : t('agents.outbounds.emptyNoMatch') }}
+          </p>
+          <p class="text-xs text-fg-muted leading-relaxed">
+            {{ t('agents.outbounds.emptyDesc') }}
+          </p>
+        </div>
+        <button
+          v-if="outbounds.length === 0"
+          class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+          type="button"
+          @click="emit('create')"
+        >
+          <Plus class="h-3.5 w-3.5" />
+          {{ t('agents.outbounds.createFirstOutbound') }}
+        </button>
       </div>
-      <div class="space-y-1 max-w-md">
-        <p class="text-sm font-medium text-fg">
-          {{ outbounds.length === 0 ? t('agents.outbounds.emptyNoOutbounds') : t('agents.outbounds.emptyNoMatch') }}
-        </p>
-        <p class="text-xs text-fg-muted leading-relaxed">
-          {{ t('agents.outbounds.emptyDesc') }}
-        </p>
-      </div>
-      <button
-        v-if="outbounds.length === 0"
-        class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
-        type="button"
-        @click="emit('create')"
-      >
-        <Plus class="h-3.5 w-3.5" />
-        {{ t('agents.outbounds.createFirstOutbound') }}
-      </button>
     </div>
 
     <!-- Table -->
-    <div v-else class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
-      <div class="overflow-x-auto">
+    <div v-else class="bezel-card overflow-hidden">
+      <div class="bezel-card-inner overflow-hidden">
+        <div class="overflow-x-auto">
         <table class="w-full text-left text-xs border-collapse">
           <thead>
             <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
@@ -324,6 +326,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
             </tr>
           </tbody>
         </table>
+      </div>
       </div>
     </div>
   </div>

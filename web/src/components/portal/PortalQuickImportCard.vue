@@ -115,160 +115,153 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
 </script>
 
 <template>
-  <section
-    aria-labelledby="portal-quick-import-heading"
-    class="rounded-lg border border-line bg-surface card-shadow p-5"
-  >
-    <div class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_156px] gap-4 items-stretch">
-      <div class="min-w-0 flex flex-col justify-between gap-3">
-        <div class="space-y-1">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="portal-quick-import-heading" class="text-sm font-semibold text-fg tracking-tight">
-              {{ t('portal.quickImportTitle') }}
-            </h2>
-            <span
-              v-if="detectedPlatform"
-              class="inline-flex items-center gap-1 rounded border border-line bg-inset/70 px-2 py-0.5 text-[11px] font-mono text-fg-muted"
-              data-testid="portal-platform-badge"
-            >
-              <Smartphone class="h-3 w-3 text-emerald-500" />
-              {{ getPlatformLabel(detectedPlatform) }}
-            </span>
-          </div>
-          <p class="text-xs text-fg-muted">
-            {{ t('portal.quickImportDesc') }}
-          </p>
-        </div>
-
-        <CopyableInput
-          :aria-label="t('portal.subUrlInputAria')"
-          :button-text="urlCopied ? t('portal.copied') : t('portal.copyLink')"
-          :copied="urlCopied"
-          :disabled="isPortalExpired"
-          :value="portalData.subscriptionUrl"
-          button-class="border-accent bg-accent px-3.5 py-2 text-xs font-semibold text-accent-fg hover:bg-accent hover:text-accent-fg hover:opacity-90 rounded-md border sm:border-l-0 sm:rounded-l-none cursor-pointer"
-          button-test-id="portal-copy-sub-url-btn"
-          container-class="flex-col sm:flex-row gap-2 sm:gap-0"
-          input-class="outline-none focus:border-line-strong rounded-md sm:rounded-r-none"
-          input-test-id="portal-sub-url-input"
-          @copy="copySubscriptionUrl"
-        >
-          <template #icon>
-            <Check v-if="urlCopied" class="h-3.5 w-3.5" />
-            <Copy v-else class="h-3.5 w-3.5" />
-          </template>
-        </CopyableInput>
-
-        <p
-          v-if="isPortalExpired"
-          class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-1.5 text-[11px] text-status-danger"
-          data-testid="portal-expired-banner"
-        >
-          {{ t('portal.expiredDisabledHint') }}
+  <section aria-labelledby="portal-quick-import-heading" class="bezel-card">
+    <div class="bezel-card-tray-top flex-wrap">
+      <div class="space-y-0.5 min-w-0">
+        <h2 id="portal-quick-import-heading" class="text-sm font-semibold text-fg tracking-tight">
+          {{ t('portal.quickImportTitle') }}
+        </h2>
+        <p class="text-xs text-fg-muted">
+          {{ t('portal.quickImportDesc') }}
         </p>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <a
-            :aria-disabled="!isPrimaryAllowed('clash')"
-            :class="!isPrimaryAllowed('clash') ? 'opacity-45 pointer-events-none' : ''"
-            :href="isPortalExpired ? '#' : clashVergeUrl"
-            :tabindex="isPrimaryAllowed('clash') ? 0 : -1"
-            class="inline-flex items-center gap-1.5 rounded-md border border-line bg-inset/80 px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
-            data-testid="portal-import-clash-verge"
-          >
-            <ExternalLink class="h-3.5 w-3.5 text-fg-subtle" />
-            <span>{{ t('portal.importClashVerge') }}</span>
-          </a>
-          <a
-            :aria-disabled="!isPrimaryAllowed('clash')"
-            :class="!isPrimaryAllowed('clash') ? 'opacity-45 pointer-events-none' : ''"
-            :href="isPortalExpired ? '#' : mihomoUrl"
-            :tabindex="isPrimaryAllowed('clash') ? 0 : -1"
-            class="inline-flex items-center gap-1.5 rounded-md border border-line bg-inset/80 px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
-            data-testid="portal-import-mihomo"
-          >
-            <ExternalLink class="h-3.5 w-3.5 text-fg-subtle" />
-            <span>{{ t('portal.importMihomo') }}</span>
-          </a>
-          <a
-            :aria-disabled="!isPrimaryAllowed('shadowrocket')"
-            :class="!isPrimaryAllowed('shadowrocket') ? 'opacity-45 pointer-events-none' : ''"
-            :href="isPortalExpired ? '#' : shadowrocketUrl"
-            :tabindex="isPrimaryAllowed('shadowrocket') ? 0 : -1"
-            class="inline-flex items-center gap-1.5 rounded-md border border-line bg-inset/80 px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
-            data-testid="portal-import-shadowrocket"
-          >
-            <ExternalLink class="h-3.5 w-3.5 text-fg-subtle" />
-            <span>{{ t('portal.importShadowrocket') }}</span>
-          </a>
-          <button
-            class="inline-flex items-center gap-1 rounded-md border border-line bg-transparent px-2.5 py-1.5 text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg hover:border-line-strong transition-colors cursor-pointer"
-            data-testid="portal-more-clients-toggle"
-            type="button"
-            @click="showAllClients = !showAllClients"
-          >
-            <span>{{ t('portal.moreClientsToggle', { count: CLIENT_IMPORT_CATALOG.length }) }}</span>
-            <ChevronUp v-if="showAllClients" class="h-3.5 w-3.5" />
-            <ChevronDown v-else class="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        <p
-          v-if="hasShareClientRestriction"
-          class="text-[11px] text-amber-600 dark:text-amber-400"
-          data-testid="portal-client-policy-hint"
-        >
-          {{ t('portal.shareClientRestrictedHint') }}
-        </p>
-
-        <div
-          v-if="showAllClients"
-          class="rounded-md border border-line bg-inset/40 p-3 space-y-2.5"
-          data-testid="portal-client-grid"
-        >
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            <a
-              v-for="item in sortedClients"
-              :key="item.client.id"
-              :aria-disabled="!item.allowed"
-              :class="
-                item.allowed
-                  ? 'border-line bg-surface hover:bg-hover hover:border-line-strong text-fg'
-                  : 'border-line/50 bg-inset/40 text-fg-subtle opacity-45 pointer-events-none'
-              "
-              :data-testid="`portal-client-${item.client.id}`"
-              :href="item.allowed ? item.href : '#'"
-              :tabindex="item.allowed ? 0 : -1"
-              class="flex items-center justify-between gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors"
-            >
-              <span class="truncate font-medium">{{ item.client.name }}</span>
-              <span v-if="!item.allowed" class="shrink-0 rounded bg-hover px-1 py-0.5 text-[10px] text-fg-subtle">
-                {{ t('portal.clientDisallowedBadge') }}
-              </span>
-              <span
-                v-else-if="item.recommended"
-                class="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.5 text-[10px] text-emerald-500"
-              >
-                {{ t('portal.clientRecommendedBadge') }}
-              </span>
-            </a>
-          </div>
-        </div>
       </div>
-
-      <div
-        class="mx-auto md:mx-0 flex w-full max-w-42 md:w-39 flex-col items-center justify-center gap-1.5 rounded-md border border-line bg-inset/60 p-2.5"
+      <span
+        v-if="detectedPlatform"
+        class="inline-flex items-center gap-1 rounded border border-line bg-card-inner px-2 py-0.5 text-[11px] font-mono text-fg-muted shrink-0"
+        data-testid="portal-platform-badge"
       >
-        <div class="relative flex h-30 w-30 items-center justify-center overflow-hidden rounded bg-white p-1.5">
-          <canvas ref="qrCanvasRef" class="h-27 w-27 block"></canvas>
-          <div
-            v-if="!qrRendered"
-            class="absolute inset-0 flex flex-col items-center justify-center gap-1 text-neutral-400"
+        <Smartphone class="h-3 w-3 text-emerald-500" />
+        {{ getPlatformLabel(detectedPlatform) }}
+      </span>
+    </div>
+
+    <div class="bezel-card-inner p-4">
+      <div class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_156px] gap-4 items-stretch">
+        <div class="min-w-0 flex flex-col justify-between gap-3">
+          <CopyableInput
+            :aria-label="t('portal.subUrlInputAria')"
+            :button-text="urlCopied ? t('portal.copied') : t('portal.copyLink')"
+            :copied="urlCopied"
+            :disabled="isPortalExpired"
+            :value="portalData.subscriptionUrl"
+            button-class="border-accent bg-accent px-3.5 py-2 text-xs font-semibold text-accent-fg hover:bg-accent hover:text-accent-fg hover:opacity-90 rounded-md border sm:border-l-0 sm:rounded-l-none cursor-pointer"
+            button-test-id="portal-copy-sub-url-btn"
+            container-class="flex-col sm:flex-row gap-2 sm:gap-0"
+            input-class="outline-none focus:border-line-strong rounded-md sm:rounded-r-none"
+            input-test-id="portal-sub-url-input"
+            @copy="copySubscriptionUrl"
           >
-            <QrCode class="h-7 w-7" />
+            <template #icon>
+              <Check v-if="urlCopied" class="h-3.5 w-3.5" />
+              <Copy v-else class="h-3.5 w-3.5" />
+            </template>
+          </CopyableInput>
+
+          <p
+            v-if="isPortalExpired"
+            class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-1.5 text-[11px] text-status-danger"
+            data-testid="portal-expired-banner"
+          >
+            {{ t('portal.expiredDisabledHint') }}
+          </p>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <a
+              :aria-disabled="!isPrimaryAllowed('clash')"
+              :class="!isPrimaryAllowed('clash') ? 'opacity-45 pointer-events-none' : ''"
+              :href="isPortalExpired ? '#' : clashVergeUrl"
+              :tabindex="isPrimaryAllowed('clash') ? 0 : -1"
+              class="bezel-well inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
+              data-testid="portal-import-clash-verge"
+            >
+              <ExternalLink class="h-3.5 w-3.5 text-fg-subtle" />
+              <span>{{ t('portal.importClashVerge') }}</span>
+            </a>
+            <a
+              :aria-disabled="!isPrimaryAllowed('clash')"
+              :class="!isPrimaryAllowed('clash') ? 'opacity-45 pointer-events-none' : ''"
+              :href="isPortalExpired ? '#' : mihomoUrl"
+              :tabindex="isPrimaryAllowed('clash') ? 0 : -1"
+              class="bezel-well inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
+              data-testid="portal-import-mihomo"
+            >
+              <ExternalLink class="h-3.5 w-3.5 text-fg-subtle" />
+              <span>{{ t('portal.importMihomo') }}</span>
+            </a>
+            <a
+              :aria-disabled="!isPrimaryAllowed('shadowrocket')"
+              :class="!isPrimaryAllowed('shadowrocket') ? 'opacity-45 pointer-events-none' : ''"
+              :href="isPortalExpired ? '#' : shadowrocketUrl"
+              :tabindex="isPrimaryAllowed('shadowrocket') ? 0 : -1"
+              class="bezel-well inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
+              data-testid="portal-import-shadowrocket"
+            >
+              <ExternalLink class="h-3.5 w-3.5 text-fg-subtle" />
+              <span>{{ t('portal.importShadowrocket') }}</span>
+            </a>
+            <button
+              class="inline-flex items-center gap-1 rounded-md border border-line bg-transparent px-2.5 py-1.5 text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg hover:border-line-strong transition-colors cursor-pointer"
+              data-testid="portal-more-clients-toggle"
+              type="button"
+              @click="showAllClients = !showAllClients"
+            >
+              <span>{{ t('portal.moreClientsToggle', { count: CLIENT_IMPORT_CATALOG.length }) }}</span>
+              <ChevronUp v-if="showAllClients" class="h-3.5 w-3.5" />
+              <ChevronDown v-else class="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <p
+            v-if="hasShareClientRestriction"
+            class="text-[11px] text-amber-600 dark:text-amber-400"
+            data-testid="portal-client-policy-hint"
+          >
+            {{ t('portal.shareClientRestrictedHint') }}
+          </p>
+
+          <div v-if="showAllClients" class="bezel-well p-3 space-y-2.5" data-testid="portal-client-grid">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <a
+                v-for="item in sortedClients"
+                :key="item.client.id"
+                :aria-disabled="!item.allowed"
+                :class="
+                  item.allowed
+                    ? 'border-line bg-card-inner hover:bg-hover hover:border-line-strong text-fg'
+                    : 'border-line/50 bg-inset/40 text-fg-subtle opacity-45 pointer-events-none'
+                "
+                :data-testid="`portal-client-${item.client.id}`"
+                :href="item.allowed ? item.href : '#'"
+                :tabindex="item.allowed ? 0 : -1"
+                class="flex items-center justify-between gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors"
+              >
+                <span class="truncate font-medium">{{ item.client.name }}</span>
+                <span v-if="!item.allowed" class="shrink-0 rounded bg-hover px-1 py-0.5 text-[10px] text-fg-subtle">
+                  {{ t('portal.clientDisallowedBadge') }}
+                </span>
+                <span
+                  v-else-if="item.recommended"
+                  class="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.5 text-[10px] text-emerald-500"
+                >
+                  {{ t('portal.clientRecommendedBadge') }}
+                </span>
+              </a>
+            </div>
           </div>
         </div>
-        <span class="text-[11px] font-medium text-fg-muted">{{ t('portal.scanQrCode') }}</span>
+
+        <div class="bezel-well mx-auto md:mx-0 flex w-full max-w-42 md:w-39 flex-col items-center justify-center gap-1.5 p-2.5">
+          <div class="relative flex h-30 w-30 items-center justify-center overflow-hidden rounded bg-white p-1.5">
+            <canvas ref="qrCanvasRef" class="h-27 w-27 block"></canvas>
+            <div
+              v-if="!qrRendered"
+              class="absolute inset-0 flex flex-col items-center justify-center gap-1 text-neutral-400"
+            >
+              <QrCode class="h-7 w-7" />
+            </div>
+          </div>
+          <span class="text-[11px] font-medium text-fg-muted">{{ t('portal.scanQrCode') }}</span>
+        </div>
       </div>
     </div>
   </section>
