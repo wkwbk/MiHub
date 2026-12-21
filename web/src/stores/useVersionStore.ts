@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.17)
-  const localChangelog = `✨ **MiHub v1.6.17：全站架构解耦、事件总线与核心稳定性优化**
-- **架构解耦与单一职责重构**：引入进程内事件总线 \`internal/events\` 统一解耦审计日志、面板通知、设置变更及备份恢复事件；清理 \`api\`/\`auth\`/\`backup\`/\`cron\` 跨边界直连 SQL 与具体模块耦合；拆分 \`telegram\`、\`api\` 及前端 \`api\`/\`useDataStore\` 领域模块并移除冗余兼容层。
-- **订阅与协议引擎收敛**：统一 \`NodeIR\` 节点提取与后端客户端兼容评估矩阵，精简过时解析器与重复模板目录，完善保留路径与编解码规范。
-- **关键稳定性修复**：优化 \`OrderedMap\` 查找性能，修复 \`plusAsSpace\` 导致的 URL 破坏问题，稳定覆盖项输出顺序，并实现 Telegram \`/bind\` 原子化配置更新。`;
+  // 当前版本本地更新日志 (v1.7.0)
+  const localChangelog = `✨ **MiHub v1.7.0：全新分层 Bezel 视觉体系、外观自定义面板与渲染性能优化**
+- **分层 Bezel 视觉体系与统一控件规范**：全面重构卡片、弹窗、顶栏与设置页视觉层级，统一圆角阶梯、同心圆角算法、表单标签与控件高度、开关与导航轨道间距，并引入零占宽覆盖式 \`ScrollArea\` 与 \`DialogBody\` 滚动容器。
+- **外观与主题控制面板**：顶部工具栏新增外观设置浮层，支持 12 种强调色、5 档圆角倍率、\`corner-shape\` G2 连续曲率实验开关（全站 / 仅卡片）、浅色/深色/系统/自定义 DIY 色彩预设及实时调色。
+- **交互流畅度与细节打磨**：移除下拉菜单与选择框冗余整页滚动锁定、消除 \`tw-animate-css\` 离屏模糊与弹窗全屏动态模糊、优化主题切换与曲率选择器开销，同时提升菜单悬停对比度、修复高 DPI 下 Switch 圆点对齐并加宽主滚动条点击热区。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
