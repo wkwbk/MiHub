@@ -290,6 +290,24 @@ describe('DashboardAnalyticsPanel blocked visualization, partial status & pagina
     await crawlerChip.trigger('click');
     await flushPromises();
     expect(wrapper.findAll('[data-testid="analytics-event-reject-reason"]')).toHaveLength(2);
+    expect(wrapper.get('[data-testid="analytics-events-total-badge"]').text()).toBe('2');
+
+    // Click clear reason filter -> unfiltered list is restored
+    const clearBtn = reasonsBar.findAll('button').find((b) => b.text().includes('取消原因筛选'));
+    expect(clearBtn).toBeTruthy();
+    await clearBtn.trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="analytics-events-total-badge"]').text()).toBe('58');
+    expect(wrapper.text()).toContain('共 58 项');
+
+    // Toggle reason chip on and back off -> unfiltered list is restored
+    await crawlerChip.trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="analytics-events-total-badge"]').text()).toBe('2');
+
+    await crawlerChip.trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="analytics-events-total-badge"]').text()).toBe('58');
     wrapper.unmount();
   });
 });

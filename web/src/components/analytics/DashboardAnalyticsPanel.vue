@@ -266,7 +266,6 @@ function toggleRejectReasonFilter(reason: string): void {
     return;
   }
   selectedRejectReason.value = reason;
-  selectedOutcome.value = 'blocked';
 }
 
 function handleEventsPageChange(nextPage: number): void {
