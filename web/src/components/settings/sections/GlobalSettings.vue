@@ -17,6 +17,7 @@ import EditableSelect from '@/components/ui/EditableSelect.vue';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import { Switch } from '@/components/ui/switch/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useAgentStore } from '@/stores/useAgentStore.js';
@@ -115,35 +116,27 @@ function patchPrefixSettings(patch: Partial<ProfilePrefixSettings>): void {
   });
 }
 
-const prefixToggleOptions = [
-  { labelKey: 'profiles.optionEnabled', value: true },
-  { labelKey: 'profiles.optionDisabled', value: false },
-];
-
-const resolvedPrefixToggleOptions = computed(() =>
-  prefixToggleOptions.map((o) => ({
-    value: o.value ? 'true' : 'false',
-    label: t(o.labelKey),
-  })),
-);
-
-const globalSwitchSelects = computed(() => [
+const globalSwitches = computed(() => [
   {
+    testId: 'global-switch-manual-node-prefix',
     labelKey: 'settings.globalManualNodePrefixSwitch',
     value: defaultPrefixSettings.value.enableManualNodes !== false,
     update: (val: boolean) => patchPrefixSettings({ enableManualNodes: val }),
   },
   {
+    testId: 'global-switch-subscription-prefix',
     labelKey: 'settings.globalSubscriptionPrefixSwitch',
     value: defaultPrefixSettings.value.enableSubscriptions !== false,
     update: (val: boolean) => patchPrefixSettings({ enableSubscriptions: val }),
   },
   {
+    testId: 'global-switch-prepend-tag-name',
     labelKey: 'settings.globalPrependTagNameSwitch',
     value: Boolean(defaultPrefixSettings.value.prependTagName),
     update: (val: boolean) => patchPrefixSettings({ prependTagName: val }),
   },
   {
+    testId: 'global-switch-flag-emoji',
     labelKey: 'settings.globalFlagEmojiSwitch',
     value: props.settings.enableFlagEmoji !== false,
     update: (val: boolean) => patchSettings({ enableFlagEmoji: val }),
@@ -183,9 +176,8 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
         <List class="h-4 w-4" />
       </template>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-        <!-- 第一排：手动节点文本前缀 与 开关 -->
-        <div>
+      <div class="space-y-4">
+        <div class="max-w-md">
           <Label class="mb-1.5">{{ t('settings.globalManualNodePrefix') }}</Label>
           <Input
             :model-value="defaultPrefixSettings.manualNodePrefix"
@@ -193,18 +185,16 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
           />
         </div>
 
-        <div v-for="item in globalSwitchSelects" :key="item.labelKey">
-          <label class="block text-xs font-medium text-fg-muted mb-1.5">{{ t(item.labelKey) }}</label>
-          <Select :model-value="item.value ? 'true' : 'false'" @update:model-value="item.update($event === 'true')">
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem v-for="opt in resolvedPrefixToggleOptions" :key="opt.value" :value="opt.value">
-                {{ opt.label }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div v-for="item in globalSwitches" :key="item.labelKey" class="setting-switch-card">
+            <span class="truncate text-xs font-medium text-fg-muted">{{ t(item.labelKey) }}</span>
+            <Switch
+              :data-testid="item.testId"
+              :model-value="item.value"
+              class="shrink-0"
+              @update:model-value="item.update(Boolean($event))"
+            />
+          </div>
         </div>
       </div>
     </SettingCard>
@@ -214,49 +204,63 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
         <Map class="h-4 w-4" />
       </template>
       <template #actions>
-        <Button class="shrink-0" size="sm" type="button" variant="primary" @click="addRegionOverride">
+        <Button class="h-7 shrink-0" size="sm" type="button" variant="primary" @click="addRegionOverride">
           {{ t('settings.regionOverrideAdd') }}
         </Button>
       </template>
 
-      <p v-if="!regionOverrides.length" class="text-xs text-fg-muted">
+      <p
+        v-if="!regionOverrides.length"
+        class="rounded-lg border border-dashed border-line bg-card-well/40 py-6 text-center text-xs text-fg-subtle"
+      >
         {{ t('settings.regionOverridesEmpty') }}
       </p>
 
-      <div v-else class="divide-y divide-line-subtle">
+      <div v-else>
         <div
-          v-for="(rule, index) in regionOverrides"
-          :key="index"
-          class="grid grid-cols-1 gap-4 py-4 first:pt-0 last:pb-0 md:grid-cols-[1fr_160px_96px_auto]"
+          class="hidden md:grid md:grid-cols-[1fr_160px_96px_68px] gap-3 pb-1.5 text-xs font-medium text-fg-muted"
         >
-          <div>
-            <Label class="mb-1.5">{{ t('settings.regionOverridePattern') }}</Label>
-            <Input
-              :model-value="rule.pattern"
-              :placeholder="t('settings.regionOverridePatternPlaceholder')"
-              @update:model-value="updateRegionOverride(index, { pattern: String($event ?? '') })"
-            />
-          </div>
-          <div>
-            <Label class="mb-1.5">{{ t('settings.regionOverrideRegion') }}</Label>
-            <Input
-              :model-value="rule.region"
-              :placeholder="t('settings.regionOverrideRegionPlaceholder')"
-              @update:model-value="updateRegionOverride(index, { region: String($event ?? '') })"
-            />
-          </div>
-          <div>
-            <Label class="mb-1.5">{{ t('settings.regionOverrideFlags') }}</Label>
-            <Input
-              :model-value="rule.flags"
-              placeholder="i"
-              @update:model-value="updateRegionOverride(index, { flags: String($event ?? '') })"
-            />
-          </div>
-          <div class="flex items-end">
-            <Button class="w-full" size="sm" type="button" variant="danger" @click="removeRegionOverride(index)">
-              {{ t('actions.delete') }}
-            </Button>
+          <span>{{ t('settings.regionOverridePattern') }}</span>
+          <span>{{ t('settings.regionOverrideRegion') }}</span>
+          <span>{{ t('settings.regionOverrideFlags') }}</span>
+          <span aria-hidden="true"></span>
+        </div>
+
+        <div class="divide-y divide-line-subtle">
+          <div
+            v-for="(rule, index) in regionOverrides"
+            :key="index"
+            class="grid grid-cols-1 gap-3 py-2.5 first:pt-0 last:pb-0 md:grid-cols-[1fr_160px_96px_68px] items-end"
+          >
+            <div>
+              <Label class="mb-1.5 md:hidden">{{ t('settings.regionOverridePattern') }}</Label>
+              <Input
+                :model-value="rule.pattern"
+                :placeholder="t('settings.regionOverridePatternPlaceholder')"
+                @update:model-value="updateRegionOverride(index, { pattern: String($event ?? '') })"
+              />
+            </div>
+            <div>
+              <Label class="mb-1.5 md:hidden">{{ t('settings.regionOverrideRegion') }}</Label>
+              <Input
+                :model-value="rule.region"
+                :placeholder="t('settings.regionOverrideRegionPlaceholder')"
+                @update:model-value="updateRegionOverride(index, { region: String($event ?? '') })"
+              />
+            </div>
+            <div>
+              <Label class="mb-1.5 md:hidden">{{ t('settings.regionOverrideFlags') }}</Label>
+              <Input
+                :model-value="rule.flags"
+                placeholder="i"
+                @update:model-value="updateRegionOverride(index, { flags: String($event ?? '') })"
+              />
+            </div>
+            <div>
+              <Button class="h-9 w-full" size="sm" type="button" variant="danger" @click="removeRegionOverride(index)">
+                {{ t('actions.delete') }}
+              </Button>
+            </div>
           </div>
         </div>
       </div>
@@ -270,10 +274,7 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
         <SlidersHorizontal class="h-4 w-4" />
       </template>
       <template #actions>
-        <span
-          class="rounded-md border border-line bg-transparent px-2 py-0.5 font-mono text-xs font-medium text-fg-muted"
-          >{{ t('settings.globalDefaultBadge') }}</span
-        >
+        <span class="bezel-header-badge font-mono font-medium">{{ t('settings.globalDefaultBadge') }}</span>
       </template>
 
       <OperatorChain
@@ -296,9 +297,7 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
       </template>
       <template #actions>
         <div v-if="agentStore && availableProbeCores !== null" class="flex items-center gap-2 shrink-0">
-          <span
-            class="inline-flex items-center gap-1.5 rounded-md border border-line bg-inset/60 px-2 py-1 text-xs text-fg-muted"
-          >
+          <span class="bezel-header-badge">
             <Cpu v-if="isAgentUnavailable" class="h-3.5 w-3.5 shrink-0 text-amber-500" />
             <span v-else class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"></span>
             <span>{{

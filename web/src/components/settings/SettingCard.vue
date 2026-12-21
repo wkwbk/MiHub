@@ -32,7 +32,7 @@ withDefaults(
         <h3 class="text-sm font-semibold text-fg">{{ title }}</h3>
         <SettingHelpTip v-if="description" :content="description" />
       </div>
-      <div v-if="$slots.actions" class="shrink-0 flex flex-wrap items-center gap-2 sm:self-start">
+      <div v-if="$slots.actions" class="shrink-0 flex flex-wrap items-center gap-2">
         <slot name="actions" />
       </div>
     </div>

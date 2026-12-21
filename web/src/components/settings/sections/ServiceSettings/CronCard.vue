@@ -1,11 +1,11 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
-import { ChevronDown, ChevronRight, Clock } from '@lucide/vue';
+import { Clock } from '@lucide/vue';
 import CopyableInput from '@/components/settings/CopyableInput.vue';
 import SecretInput from '@/components/settings/SecretInput.vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
-import { Button } from '@/components/ui/button/index.js';
+import { Switch } from '@/components/ui/switch/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -111,8 +111,6 @@ const statusBadgeText = computed(() => {
   return '';
 });
 
-const showCronGuide = ref(false);
-
 const livePlainSecret = computed(() => {
   const inputVal = (props.settings.cronSecret || '').trim();
   if (inputVal) return inputVal;
@@ -187,88 +185,67 @@ async function copyText(value: string): Promise<void> {
     <template #icon>
       <Clock class="h-4 w-4" />
     </template>
-    <template #actions>
-      <Button class="shrink-0" size="sm" type="button" variant="secondary" @click="showCronGuide = !showCronGuide">
-        {{ showCronGuide ? t('settings.cronHideGuide') : t('settings.cronShowGuide') }}
-      </Button>
-    </template>
 
     <div class="space-y-4">
-      <div
-        class="rounded-lg border border-sky-500/20 bg-sky-500/5 px-3.5 py-2.5 text-xs text-fg-muted leading-relaxed"
-        data-testid="cron-builtin-notice"
-      >
-        {{ t('settings.cronBuiltinNotice') }}
-      </div>
-
-      <div>
-        <button
-          class="inline-flex items-center gap-1.5 text-xs font-medium text-fg-muted hover:text-fg transition-colors"
-          data-testid="cron-external-toggle"
-          type="button"
-          @click="showExternalCron = !showExternalCron"
-        >
-          <ChevronDown v-if="showExternalCron" class="h-3.5 w-3.5" />
-          <ChevronRight v-else class="h-3.5 w-3.5" />
-          <span>{{ showExternalCron ? t('settings.cronCollapseExternal') : t('settings.cronExpandExternal') }}</span>
-        </button>
-      </div>
-
-      <div v-if="showExternalCron" class="space-y-4 pt-1">
-        <!-- Cron Secret 输入框 -->
-      <SecretInput
-        :clearable="hasSavedCronSecret"
-        :clearing="isClearingCronSecret"
-        :hint="t('settings.cronSecretHint')"
-        :model-value="settings.cronSecret || ''"
-        :placeholder="cronSecretPlaceholder"
-        :status-text="statusBadgeText"
-        clear-test-id="cron-secret-clear-btn"
-        input-id="cron-secret-input"
-        label="Cron Secret"
-        status-test-id="cron-secret-status"
-        @toggle-clear="toggleClearCronSecret"
-        @update:model-value="updateCronSecret"
-      />
-
-      <!-- 按业务拆分的 Cron 任务链接（自动生成） -->
-      <div v-if="cronTasks.length > 0" class="space-y-3">
-        <p v-if="isUsingPlaceholder" class="text-xs text-fg-muted leading-relaxed" data-testid="cron-redacted-hint">
-          {{ t('settings.cronSecretRedactedHint') }}
+      <div class="setting-switch-card flex-col items-start sm:flex-row sm:items-center justify-between gap-3 py-2.5">
+        <p class="text-xs text-fg-muted leading-relaxed" data-testid="cron-builtin-notice">
+          {{ t('settings.cronBuiltinNotice') }}
         </p>
-        <div
-          v-for="task in cronTasks"
-          :key="task.key"
-          class="rounded-md border border-line bg-inset/40 p-3.5 space-y-2.5"
-        >
-          <div class="flex items-center gap-1.5">
-            <h4 class="text-xs font-semibold text-fg">{{ task.title }}</h4>
-            <SettingHelpTip :content="task.desc" />
-          </div>
-
-          <CopyableInput :aria-label="`${task.title} URL`" :value="task.url" @copy="copyText(task.url)" />
-
-          <CopyableInput
-            :aria-label="`${task.title} ${t('settings.cronCommandLabel')}`"
-            :value="task.command"
-            muted
-            @copy="copyText(task.command)"
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="text-xs font-medium text-fg whitespace-nowrap">{{ t('settings.cronExternalLabel') }}</span>
+          <Switch
+            :aria-label="t('settings.cronExternalLabel')"
+            :model-value="showExternalCron"
+            data-testid="cron-external-toggle"
+            @update:model-value="showExternalCron = Boolean($event)"
           />
         </div>
       </div>
-      <p v-else class="text-xs text-fg-muted leading-relaxed" data-testid="cron-empty-hint">
-        {{ t('settings.cronEmptyHint') }}
-      </p>
-      </div>
 
-      <div
-        v-if="showCronGuide"
-        class="text-xs text-fg-muted space-y-1.5 pl-4 border-l-2 border-line py-1 leading-relaxed"
-      >
-        <p>{{ t('settings.cronGuideExternal') }}</p>
-        <p>{{ t('settings.cronGuideBearer') }}</p>
-        <p class="text-fg-subtle">{{ t('settings.cronGuideFrequency') }}</p>
-      </div>
+      <Transition name="setting-reveal">
+        <div v-if="showExternalCron" class="space-y-4">
+          <!-- Cron Secret 输入框 -->
+          <SecretInput
+            :clearable="hasSavedCronSecret"
+            :clearing="isClearingCronSecret"
+            :hint="t('settings.cronSecretHint')"
+            :model-value="settings.cronSecret || ''"
+            :placeholder="cronSecretPlaceholder"
+            :status-text="statusBadgeText"
+            clear-test-id="cron-secret-clear-btn"
+            input-id="cron-secret-input"
+            label="Cron Secret"
+            status-test-id="cron-secret-status"
+            @toggle-clear="toggleClearCronSecret"
+            @update:model-value="updateCronSecret"
+          />
+
+          <!-- 按业务拆分的 Cron 任务链接（自动生成） -->
+          <div v-if="cronTasks.length > 0" class="space-y-3">
+            <p v-if="isUsingPlaceholder" class="text-xs text-fg-muted leading-relaxed" data-testid="cron-redacted-hint">
+              {{ t('settings.cronSecretRedactedHint') }}
+            </p>
+            <div v-for="task in cronTasks" :key="task.key" class="bezel-well p-3.5 space-y-2.5">
+              <div class="flex items-center gap-1.5">
+                <h4 class="text-xs font-semibold text-fg">{{ task.title }}</h4>
+                <SettingHelpTip :content="task.desc" />
+              </div>
+
+              <CopyableInput :aria-label="`${task.title} URL`" :value="task.url" @copy="copyText(task.url)" />
+
+              <CopyableInput
+                :aria-label="`${task.title} ${t('settings.cronCommandLabel')}`"
+                :value="task.command"
+                muted
+                @copy="copyText(task.command)"
+              />
+            </div>
+          </div>
+          <p v-else class="text-xs text-fg-muted leading-relaxed" data-testid="cron-empty-hint">
+            {{ t('settings.cronEmptyHint') }}
+          </p>
+        </div>
+      </Transition>
     </div>
   </SettingCard>
 </template>

@@ -1671,13 +1671,10 @@ export default {
     turnstileLoginDisabledByEnvHint:
       'Environment variable DISABLE_LOGIN_TURNSTILE=true is currently active; admin login verification is temporarily bypassed.',
     cronDesc:
-      'Built-in scheduler runs routine tasks automatically; external trigger endpoints below are optional for manual or third-party scheduling.',
+      'Built-in scheduler runs routine jobs automatically. Enable external triggers below only if needed (Authorization: Bearer recommended; subscriptions every 6-24h, backup/maintenance daily).',
     cronBuiltinNotice:
       'Built-in scheduler runs automatically without external Cron: enabled subscriptions every 6h, remote backup daily at 02:00, and storage cleanup daily at 03:30.',
-    cronExpandExternal: 'Show external trigger endpoints (optional)',
-    cronCollapseExternal: 'Hide external trigger endpoints',
-    cronShowGuide: 'How to configure?',
-    cronHideGuide: 'Hide',
+    cronExternalLabel: 'External triggers',
     cronSecretPlaceholder: 'Set a secret to protect the Cron endpoints',
     cronSecretSaved: 'Saved',
     cronSecretEnvConfigured: 'Configured via env',
@@ -1700,10 +1697,6 @@ export default {
     cronTaskRotateTokenDesc:
       'Rotates the default subscription token when due (or always with &force=1) and sends alerts via enabled notification channels.',
     cronEmptyHint: 'To trigger these HTTP endpoints externally (e.g. GitHub Actions, UptimeRobot), set a Cron Secret first.',
-    cronGuideExternal:
-      'Leave empty if the built-in scheduler meets your needs; to use an external scheduler (Cron-Job.org, UptimeRobot, GitHub Actions), set a Cron Secret and copy the endpoints above.',
-    cronGuideBearer: 'If your service supports custom headers, triggering with Authorization: Bearer is recommended.',
-    cronGuideFrequency: 'Recommended frequency: subscriptions every 6-24h; backup and maintenance once per day.',
     notifyChannelsTitle: 'Notification channels & events',
     notifyChannelsDesc:
       'Configure outbound delivery channels once and route panel lifecycle events and Agent operational alerts separately (saved together at the bottom).',

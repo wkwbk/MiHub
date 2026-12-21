@@ -1645,13 +1645,11 @@ export default {
     turnstileLoginWarning:
       '建议先在留言板测试验证通过后再开启登录验证；若密钥配置有误导致无法登录，可在服务端设置环境变量 DISABLE_LOGIN_TURNSTILE=true 紧急跳过登录验证。',
     turnstileLoginDisabledByEnvHint: '当前环境变量 DISABLE_LOGIN_TURNSTILE=true 生效中，管理员登录验证已临时跳过。',
-    cronDesc: '服务已内置自动调度器按期执行常规任务；下方外部触发接口仅作手动或第三方调度补充。',
+    cronDesc:
+      '服务已内置自动调度器按期执行常规任务；如需外部调度（支持自定义请求头时推荐使用 Authorization: Bearer，订阅建议每 6~24 小时、备份与清理每天一次），可开启下方外部触发接口。',
     cronBuiltinNotice:
       '自部署版本已内置定时调度器，无需配置外部 Cron 即可自动运行：每 6 小时更新启用自动更新的订阅，每天 02:00 执行远程备份，每天 03:30 清理过期缓存与数据。',
-    cronExpandExternal: '展开外部触发接口（可选）',
-    cronCollapseExternal: '收起外部触发接口',
-    cronShowGuide: '如何配置?',
-    cronHideGuide: '收起',
+    cronExternalLabel: '外部触发接口',
     cronSecretPlaceholder: '自定义一个密钥，用于保护定时任务接口',
     cronSecretSaved: '已配置',
     cronSecretEnvConfigured: '已通过环境变量配置',
@@ -1673,10 +1671,6 @@ export default {
     cronTaskRotateTokenTitle: '轮换默认订阅 Token (/cron/rotate-token)',
     cronTaskRotateTokenDesc: '按周期自动（或带 &force=1 强制）轮换默认订阅 Token 并通过已启用的通知渠道推送新链接。',
     cronEmptyHint: '如需从外部（如 GitHub Actions、UptimeRobot）手动或定时调用上述 HTTP 接口，请先配置 Cron Secret。',
-    cronGuideExternal:
-      '若内置调度已满足需求，可留空不配置；如需使用外部调度服务（如 Cron-Job.org、UptimeRobot、GitHub Actions）按需触发，请配置 Cron Secret 后复制上方接口链接。',
-    cronGuideBearer: '如果服务支持自定义请求头，推荐使用 Authorization: Bearer 方式触发。',
-    cronGuideFrequency: '建议频率：订阅更新每 6~24 小时，备份与维护清理每天一次。',
     notifyChannelsTitle: '通知渠道与事件',
     notifyChannelsDesc: '统一配置出站推送渠道，按业务场景订阅面板通知与 Agent 运维告警（随页面底部统一保存）。',
     notifyTelegramEnableLabel: '启用 Telegram 推送渠道',

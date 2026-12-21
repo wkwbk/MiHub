@@ -234,11 +234,7 @@ function handleToggleSwitch(next: boolean) {
       <KeyRound v-else class="h-4 w-4" />
     </template>
     <template #actions>
-      <span
-        v-if="loadingStatus"
-        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-line bg-hover text-fg-muted text-[11px] font-medium"
-        data-testid="two-factor-loading"
-      >
+      <span v-if="loadingStatus" class="bezel-header-badge font-medium" data-testid="two-factor-loading">
         <Loader2 class="h-3 w-3 animate-spin" />
         {{ t('common.loading') }}
       </span>

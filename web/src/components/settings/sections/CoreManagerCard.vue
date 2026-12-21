@@ -221,7 +221,7 @@ watch(includePrerelease, () => {
       <Cpu class="h-4 w-4" />
     </template>
     <template #actions>
-      <Button :disabled="loading" size="sm" type="button" variant="secondary" @click="loadStatus()">
+      <Button :disabled="loading" class="h-7" size="sm" type="button" variant="secondary" @click="loadStatus()">
         <RefreshCw :class="loading ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
         {{ t('agents.modals.coreManager.refresh') }}
       </Button>

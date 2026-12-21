@@ -209,9 +209,9 @@ describe('BasicSettings validation feedback', () => {
     });
 
     expect(wrapper.text()).toContain('订阅标签名附加前缀开关');
-    const selects = wrapper.findAllComponents(PASSIVE_SELECT_STUBS.Select);
-    expect(selects.length).toBeGreaterThanOrEqual(4);
-    await selects[2].vm.$emit('update:modelValue', 'true');
+    const toggle = wrapper.get('[data-testid="global-switch-prepend-tag-name"]');
+    expect(toggle.attributes('aria-checked')).toBe('false');
+    await toggle.trigger('click');
     await nextTick();
     expect(model.defaultPrefixSettings.prependTagName).toBe(true);
   });

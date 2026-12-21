@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import type { Component } from 'vue';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { createReusableTemplate } from '@vueuse/core';
 import type { OperatorRule } from '@/core/types.js';
 import {
   ArrowUpDown,
@@ -54,6 +55,8 @@ const { t, locale } = useI18n();
 const expandedIndex = ref<number | null>(props.modelValue.length > 0 ? props.modelValue.length - 1 : null);
 const showPresetMenu = ref(false);
 const presetMode = ref<'append' | 'replace'>('append');
+const hasHeaderMeta = computed(() => Boolean(props.title || props.description));
+const [DefineChainActions, ReuseChainActions] = createReusableTemplate();
 
 const toggleExpand = (index: number) => {
   expandedIndex.value = expandedIndex.value === index ? null : index;
@@ -201,11 +204,70 @@ const updateOperatorParams = (index: number, params: object) => {
 </script>
 
 <template>
+  <DefineChainActions>
+    <div v-if="modelValue.length > 0 || showPreview" class="flex items-center gap-1.5 shrink-0">
+      <Popover v-if="modelValue.length > 0" v-model:open="showPresetMenu" modal>
+        <PopoverTrigger as-child>
+          <Button class="h-7" data-testid="operator-presets-btn" size="sm" type="button" variant="outline">
+            <Sparkles class="h-3.5 w-3.5" />
+            {{ t('operators.applyPreset') }}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" class="w-64 p-1.5 space-y-1" data-testid="operator-presets-menu">
+          <div class="grid grid-cols-2 gap-0.5 rounded-md border border-line bg-inset p-0.5 text-xs">
+            <button
+              :class="presetMode === 'append' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
+              class="rounded px-2 py-1 cursor-pointer transition-colors"
+              data-testid="preset-mode-append"
+              type="button"
+              @click="presetMode = 'append'"
+            >
+              {{ t('operators.presetAppend') }}
+            </button>
+            <button
+              :class="presetMode === 'replace' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
+              class="rounded px-2 py-1 cursor-pointer transition-colors"
+              data-testid="preset-mode-replace"
+              type="button"
+              @click="presetMode = 'replace'"
+            >
+              {{ t('operators.presetReplace') }}
+            </button>
+          </div>
+
+          <div class="space-y-0.5">
+            <button
+              v-for="preset in OPERATOR_PRESETS"
+              :key="preset.id"
+              :data-testid="`preset-apply-${preset.id}`"
+              :title="t(preset.descKey)"
+              class="w-full rounded px-2.5 py-1.5 text-left text-xs text-fg hover:bg-hover transition-colors cursor-pointer"
+              type="button"
+              @click="applyPreset(preset, presetMode)"
+            >
+              {{ t(preset.labelKey) }}
+            </button>
+          </div>
+        </PopoverContent>
+      </Popover>
+
+      <Button
+        v-if="showPreview"
+        class="h-7"
+        data-testid="operator-diff-preview-btn"
+        size="sm"
+        type="button"
+        variant="outline"
+        @click="emit('preview')"
+      >
+        <Eye class="h-3.5 w-3.5" />
+        {{ t('operators.diffPreview') }}
+      </Button>
+    </div>
+  </DefineChainActions>
+
   <div class="space-y-2.5">
-    <div
-      v-if="title || modelValue.length > 0 || showPreview"
-      class="flex flex-wrap items-center justify-between gap-2"
-    >
+    <div v-if="hasHeaderMeta" class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
         <h3 v-if="title" class="text-xs font-semibold uppercase tracking-wider text-fg shrink-0">
           {{ title }}
@@ -213,71 +275,10 @@ const updateOperatorParams = (index: number, params: object) => {
         <span v-if="description" class="truncate text-xs text-fg-subtle">{{ description }}</span>
       </div>
 
-      <div class="flex items-center gap-1.5 shrink-0">
-        <Popover v-if="modelValue.length > 0" v-model:open="showPresetMenu" modal>
-          <PopoverTrigger as-child>
-            <Button data-testid="operator-presets-btn" size="sm" type="button" variant="outline">
-              <Sparkles class="h-3.5 w-3.5" />
-              {{ t('operators.applyPreset') }}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" class="w-64 p-1.5 space-y-1" data-testid="operator-presets-menu">
-            <div class="grid grid-cols-2 gap-0.5 rounded-md border border-line bg-inset p-0.5 text-xs">
-              <button
-                :class="
-                  presetMode === 'append' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'
-                "
-                class="rounded px-2 py-1 cursor-pointer transition-colors"
-                data-testid="preset-mode-append"
-                type="button"
-                @click="presetMode = 'append'"
-              >
-                {{ t('operators.presetAppend') }}
-              </button>
-              <button
-                :class="
-                  presetMode === 'replace' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'
-                "
-                class="rounded px-2 py-1 cursor-pointer transition-colors"
-                data-testid="preset-mode-replace"
-                type="button"
-                @click="presetMode = 'replace'"
-              >
-                {{ t('operators.presetReplace') }}
-              </button>
-            </div>
-
-            <div class="space-y-0.5">
-              <button
-                v-for="preset in OPERATOR_PRESETS"
-                :key="preset.id"
-                :data-testid="`preset-apply-${preset.id}`"
-                :title="t(preset.descKey)"
-                class="w-full rounded px-2.5 py-1.5 text-left text-xs text-fg hover:bg-hover transition-colors cursor-pointer"
-                type="button"
-                @click="applyPreset(preset, presetMode)"
-              >
-                {{ t(preset.labelKey) }}
-              </button>
-            </div>
-          </PopoverContent>
-        </Popover>
-
-        <Button
-          v-if="showPreview"
-          data-testid="operator-diff-preview-btn"
-          size="sm"
-          type="button"
-          variant="outline"
-          @click="emit('preview')"
-        >
-          <Eye class="h-3.5 w-3.5" />
-          {{ t('operators.diffPreview') }}
-        </Button>
-      </div>
+      <ReuseChainActions />
     </div>
 
-    <div class="rounded-md border border-line bg-transparent overflow-hidden">
+    <div class="rounded-lg border border-line bg-card-well/35 overflow-hidden">
       <div v-if="modelValue.length === 0" class="px-3.5 py-3 space-y-2">
         <p class="text-xs text-fg-subtle">{{ t('operators.emptyCompactHint') }}</p>
         <div class="flex flex-wrap gap-1.5">
@@ -286,7 +287,7 @@ const updateOperatorParams = (index: number, params: object) => {
             :key="preset.id"
             :data-testid="`empty-preset-${preset.id}`"
             :title="t(preset.descKey)"
-            class="rounded-md border border-line bg-transparent px-2.5 py-1 text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+            class="inline-flex items-center h-7 rounded-md border border-[var(--card-inner-border)] bg-card-inner px-2.5 text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
             type="button"
             @click="applyPreset(preset, 'replace')"
           >
@@ -412,18 +413,22 @@ const updateOperatorParams = (index: number, params: object) => {
         </div>
       </div>
 
-      <div class="border-t border-line bg-inset/30 px-2.5 py-2 flex flex-wrap items-center gap-1.5">
-        <button
-          v-for="type in operatorTypes"
-          :key="type"
-          :data-testid="`add-op-${type}`"
-          class="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer whitespace-nowrap"
-          type="button"
-          @click="addOperator(type)"
-        >
-          <Plus class="h-3 w-3 shrink-0 text-fg-subtle" />
-          <span>{{ t(operatorShortLabelKeyMap[type]) }}</span>
-        </button>
+      <div class="border-t border-line bg-card-well/60 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            v-for="type in operatorTypes"
+            :key="type"
+            :data-testid="`add-op-${type}`"
+            class="inline-flex items-center gap-1 h-7 rounded-md border border-[var(--card-inner-border)] bg-card-inner px-2.5 text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer whitespace-nowrap"
+            type="button"
+            @click="addOperator(type)"
+          >
+            <Plus class="h-3 w-3 shrink-0 text-fg-subtle" />
+            <span>{{ t(operatorShortLabelKeyMap[type]) }}</span>
+          </button>
+        </div>
+
+        <ReuseChainActions v-if="!hasHeaderMeta" />
       </div>
     </div>
   </div>

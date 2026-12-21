@@ -365,31 +365,28 @@ onUnmounted(clearRedirectTimer);
       <ShieldOff v-else class="h-4 w-4" />
     </template>
     <template #actions>
-      <span
-        v-if="loading"
-        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-line bg-hover text-fg-muted text-[11px] font-medium"
-      >
+      <span v-if="loading" class="bezel-header-badge font-medium">
         <Loader2 class="h-3 w-3 animate-spin" />
         {{ t('common.loading') }}
       </span>
       <template v-else>
         <span
           v-if="status.active && !status.restartRequired"
-          class="inline-flex items-center px-2.5 py-0.5 rounded-md border bg-status-success-bg text-status-success border-status-success-border text-[11px] font-medium"
+          class="inline-flex h-7 items-center px-2.5 rounded-md border bg-status-success-bg text-status-success border-status-success-border text-xs font-medium"
           data-testid="panel-tls-active-badge"
         >
           {{ t('systemSettings.panelTlsBadgeHttps') }}
         </span>
         <span
           v-if="status.managedByEnv"
-          class="inline-flex items-center px-2.5 py-0.5 rounded-md border border-line bg-hover text-fg-muted text-[11px] font-medium"
+          class="bezel-header-badge font-medium"
           data-testid="panel-tls-env-badge"
         >
           {{ t('systemSettings.panelTlsBadgeEnvManaged') }}
         </span>
         <span
           v-if="status.restartRequired"
-          class="inline-flex items-center px-2.5 py-0.5 rounded-md border border-status-warning-border bg-status-warning-bg text-status-warning text-[11px] font-medium"
+          class="inline-flex h-7 items-center px-2.5 rounded-md border border-status-warning-border bg-status-warning-bg text-status-warning text-xs font-medium"
           data-testid="panel-tls-restart-badge"
         >
           {{ t('systemSettings.panelTlsBadgeRestartRequired') }}
@@ -462,7 +459,7 @@ onUnmounted(clearRedirectTimer);
 
         <div class="grid gap-4 md:grid-cols-2">
           <div>
-            <div class="flex min-h-4 items-center gap-1 mb-1.5">
+            <div class="flex min-h-5 items-center gap-1 mb-1.5">
               <Label for="panel-tls-cert-file">{{ t('systemSettings.panelTlsCertFileLabel') }}</Label>
               <SettingHelpTip :content="t('systemSettings.panelTlsPathsHint')" />
             </div>
@@ -475,7 +472,7 @@ onUnmounted(clearRedirectTimer);
             />
           </div>
           <div>
-            <div class="flex min-h-4 items-center mb-1.5">
+            <div class="flex min-h-5 items-center mb-1.5">
               <Label for="panel-tls-key-file">{{ t('systemSettings.panelTlsKeyFileLabel') }}</Label>
             </div>
             <Input

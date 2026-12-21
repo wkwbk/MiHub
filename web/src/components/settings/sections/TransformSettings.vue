@@ -52,16 +52,12 @@ const activeBadges = computed(() => {
 
       <template #actions>
         <div class="flex flex-wrap items-center gap-2">
-          <span
-            v-for="badge in activeBadges"
-            :key="badge"
-            class="rounded bg-accent/15 px-1.5 py-0.5 text-[11px] font-semibold text-accent"
-          >
+          <span v-for="badge in activeBadges" :key="badge" class="bezel-header-badge font-mono font-medium text-fg">
             {{ badge }}
           </span>
           <button
             :aria-expanded="showAdvanced"
-            class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+            class="inline-flex items-center gap-1.5 whitespace-nowrap h-7 rounded-md border border-[var(--card-inner-border)] bg-card-inner px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
             data-testid="toggle-transform-advanced-btn"
             type="button"
             @click="showAdvanced = !showAdvanced"

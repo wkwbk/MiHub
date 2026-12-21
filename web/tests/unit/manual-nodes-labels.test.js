@@ -56,7 +56,7 @@ describe('manual nodes labels', () => {
     );
     expect(toolbarActions.find('[data-testid="manual-node-search"]').exists()).toBe(false);
     expect(toolbarActions.find('.view-mode-toggle').exists()).toBe(false);
-    expect(search.classes()).toEqual(expect.arrayContaining(['relative', 'mt-4']));
+    expect(search.classes()).toEqual(expect.arrayContaining(['bezel-toolbar-bar', 'relative']));
     expect(searchInput.attributes('type')).toBe('text');
     expect(search.text()).toContain('0/24');
   });

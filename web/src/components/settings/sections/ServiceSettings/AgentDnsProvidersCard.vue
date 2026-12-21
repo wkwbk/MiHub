@@ -60,7 +60,7 @@ onMounted(() => {
     <template #actions>
       <Button
         v-if="!loadingStatus && providers.length === 0"
-        class="h-8"
+        class="h-7"
         data-testid="agent-dns-add-btn"
         size="sm"
         type="button"
@@ -72,7 +72,7 @@ onMounted(() => {
       </Button>
       <Button
         v-else-if="!loadingStatus"
-        class="h-8"
+        class="h-7"
         data-testid="agent-dns-manage-btn"
         size="sm"
         type="button"

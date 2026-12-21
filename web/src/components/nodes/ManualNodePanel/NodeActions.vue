@@ -171,7 +171,10 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
           </MoreActionsMenu>
         </div>
       </div>
-      <div class="bezel-toolbar-bar relative mt-4" data-testid="manual-node-search">
+    </div>
+
+    <div class="px-1 pt-1.5 pb-0.5 space-y-2">
+      <div class="bezel-toolbar-bar relative" data-testid="manual-node-search">
         <Search
           aria-hidden="true"
           class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle"
@@ -198,12 +201,6 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
           </button>
         </div>
       </div>
-    </div>
-
-    <div
-      v-if="ctx.tags.length > 0 || ctx.activeTagFilters.length > 0 || hasAttrOptions || hasActiveAttrFilters"
-      class="px-1 pt-1.5 pb-0.5 space-y-2"
-    >
 
       <div
         v-if="ctx.tags.length > 0 || ctx.activeTagFilters.length > 0"
