@@ -172,6 +172,7 @@ describe('Remote backup settings (WebDAV & Cloudflare R2)', () => {
   });
 
   afterEach(() => {
+    vi.clearAllTimers();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     setPanelBasePath(DEFAULT_PANEL_BASE_PATH);
@@ -347,6 +348,7 @@ describe('Remote backup settings (WebDAV & Cloudflare R2)', () => {
         queryClient.setQueryData(provider.remoteQueryKey, remoteList);
         queryClient.setQueryData(QUERY_KEYS.appData, { resources: [{ id: 'old' }] });
         await flushPromises();
+        vi.useFakeTimers();
         await findButtonByText(wrapper, i18n.t('settings.remoteBackup.restore')).trigger('click');
         await flushPromises();
         expect(provider.restoreBackup).toHaveBeenCalledWith(provider.jsonPath);
