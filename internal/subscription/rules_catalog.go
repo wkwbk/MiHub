@@ -2,7 +2,9 @@ package subscription
 
 import (
 	"encoding/json"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -730,16 +732,17 @@ func ApplyClashBaseConfigOverride(config *OrderedMap, rawYaml string) *OrderedMa
 		return config
 	}
 	next := config.Clone()
-	for k, v := range parsed {
+	for _, k := range slices.Sorted(maps.Keys(parsed)) {
 		if clashProtectedKeys[k] {
 			continue
 		}
+		v := parsed[k]
 		if vMap, ok := v.(map[string]any); ok {
 			if existing, ok := next.Get(k); ok {
 				if eOM, ok := existing.(*OrderedMap); ok {
 					merged := eOM.Clone()
-					for sk, sv := range vMap {
-						merged.Set(sk, sv)
+					for _, sk := range slices.Sorted(maps.Keys(vMap)) {
+						merged.Set(sk, vMap[sk])
 					}
 					next.Set(k, merged)
 					continue
@@ -762,20 +765,21 @@ func ApplySingboxBaseConfigOverride(config *OrderedMap, rawJson string) *Ordered
 		return config
 	}
 	next := config.Clone()
-	for k, v := range parsed {
+	for _, k := range slices.Sorted(maps.Keys(parsed)) {
 		if k == "outbounds" || k == "endpoints" {
 			continue
 		}
+		v := parsed[k]
 		if k == "route" {
 			if rMap, ok := v.(map[string]any); ok {
 				if existing, ok := next.Get("route"); ok {
 					if eOM, ok := existing.(*OrderedMap); ok {
 						merged := eOM.Clone()
-						for rk, rv := range rMap {
+						for _, rk := range slices.Sorted(maps.Keys(rMap)) {
 							if rk == "rule_set" || rk == "rules" {
 								continue
 							}
-							merged.Set(rk, rv)
+							merged.Set(rk, rMap[rk])
 						}
 						next.Set("route", merged)
 					}
@@ -788,8 +792,8 @@ func ApplySingboxBaseConfigOverride(config *OrderedMap, rawJson string) *Ordered
 				if existing, ok := next.Get("experimental"); ok {
 					if eOM, ok := existing.(*OrderedMap); ok {
 						merged := eOM.Clone()
-						for ek, ev := range eMap {
-							merged.Set(ek, ev)
+						for _, ek := range slices.Sorted(maps.Keys(eMap)) {
+							merged.Set(ek, eMap[ek])
 						}
 						next.Set("experimental", merged)
 					}

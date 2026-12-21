@@ -39,16 +39,17 @@ func (m *OrderedMap) lookupIndex(key string) (int, bool) {
 	if m == nil || len(m.Entries) == 0 {
 		return -1, false
 	}
-	if m.index == nil {
+	if m.index == nil || len(m.index) != len(m.Entries) {
 		m.rebuildIndex()
 	}
-	if i, ok := m.index[key]; ok && i >= 0 && i < len(m.Entries) && m.Entries[i].Key == key {
-		return i, true
-	}
-	// Fallback rebuild in case callers mutated Entries directly
-	m.rebuildIndex()
-	if i, ok := m.index[key]; ok && i >= 0 && i < len(m.Entries) && m.Entries[i].Key == key {
-		return i, true
+	if i, ok := m.index[key]; ok {
+		if i >= 0 && i < len(m.Entries) && m.Entries[i].Key == key {
+			return i, true
+		}
+		m.rebuildIndex()
+		if i, ok := m.index[key]; ok && i >= 0 && i < len(m.Entries) && m.Entries[i].Key == key {
+			return i, true
+		}
 	}
 	return -1, false
 }
@@ -120,39 +121,40 @@ func (m *OrderedMap) MarshalJSON() ([]byte, error) {
 		return []byte("null"), nil
 	}
 	var buf bytes.Buffer
+	var tmp bytes.Buffer
+	enc := json.NewEncoder(&tmp)
+	enc.SetEscapeHTML(false)
+	encodeVal := func(v any) error {
+		if om, ok := v.(OrderedMap); ok {
+			v = &om
+		}
+		tmp.Reset()
+		if err := enc.Encode(v); err != nil {
+			return err
+		}
+		b := tmp.Bytes()
+		if len(b) > 0 && b[len(b)-1] == '\n' {
+			b = b[:len(b)-1]
+		}
+		buf.Write(b)
+		return nil
+	}
+
 	buf.WriteByte('{')
 	for i, kv := range m.Entries {
 		if i > 0 {
 			buf.WriteByte(',')
 		}
-		if err := encodeJSONNoEscapeTo(&buf, kv.Key); err != nil {
+		if err := encodeVal(kv.Key); err != nil {
 			return nil, err
 		}
 		buf.WriteByte(':')
-		if err := encodeJSONNoEscapeTo(&buf, kv.Value); err != nil {
+		if err := encodeVal(kv.Value); err != nil {
 			return nil, err
 		}
 	}
 	buf.WriteByte('}')
 	return buf.Bytes(), nil
-}
-
-func encodeJSONNoEscapeTo(buf *bytes.Buffer, v any) error {
-	if om, ok := v.(OrderedMap); ok {
-		v = &om
-	}
-	var tmp bytes.Buffer
-	enc := json.NewEncoder(&tmp)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		return err
-	}
-	b := tmp.Bytes()
-	if len(b) > 0 && b[len(b)-1] == '\n' {
-		b = b[:len(b)-1]
-	}
-	buf.Write(b)
-	return nil
 }
 
 // MarshalJSONOrdered serializes v to indented JSON (2 spaces) without HTML escaping and preserves OrderedMap key order.

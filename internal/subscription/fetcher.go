@@ -375,6 +375,14 @@ func isRetryableFetchError(err error) bool {
 		strings.Contains(msg, "eof")
 }
 
+func applyPlusAsSpaceToNodeIRs(irs []*core.NodeIR) {
+	for i, ir := range irs {
+		if ir != nil && strings.Contains(ir.Name, "+") {
+			irs[i] = core.SetNodeIRName(ir, strings.ReplaceAll(ir.Name, "+", " "))
+		}
+	}
+}
+
 // FetchSubscription downloads and extracts nodes and metadata for one remote or local subscription item.
 func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscriptionOptions) FetchSubscriptionResult {
 	id, _ := sub["id"].(string)
@@ -405,18 +413,7 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 			return res
 		}
 		if plusAsSpace, _ := sub["plusAsSpace"].(bool); plusAsSpace {
-			for i, ir := range irs {
-				if ir != nil && (strings.Contains(ir.Name, "+") || strings.Contains(ir.SourceURL, "+")) {
-					cp := core.CloneNodeIR(ir)
-					if cp.SourceURL != "" {
-						cp.SourceURL = strings.ReplaceAll(cp.SourceURL, "+", "%20")
-					}
-					if strings.Contains(cp.Name, "+") {
-						cp = core.SetNodeIRName(cp, strings.ReplaceAll(cp.Name, "+", " "))
-					}
-					irs[i] = cp
-				}
-			}
+			applyPlusAsSpaceToNodeIRs(irs)
 		}
 		realCount := 0
 		for _, ir := range irs {
@@ -607,18 +604,7 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 	plusAsSpace, _ := sub["plusAsSpace"].(bool)
 	irs := core.ExtractNodeIRs(bodyText)
 	if plusAsSpace {
-		for i, ir := range irs {
-			if ir != nil && (strings.Contains(ir.Name, "+") || strings.Contains(ir.SourceURL, "+")) {
-				cp := core.CloneNodeIR(ir)
-				if cp.SourceURL != "" {
-					cp.SourceURL = strings.ReplaceAll(cp.SourceURL, "+", "%20")
-				}
-				if strings.Contains(cp.Name, "+") {
-					cp = core.SetNodeIRName(cp, strings.ReplaceAll(cp.Name, "+", " "))
-				}
-				irs[i] = cp
-			}
-		}
+		applyPlusAsSpaceToNodeIRs(irs)
 	}
 	if len(irs) == 0 {
 		res.Error = "No valid nodes returned from subscription"

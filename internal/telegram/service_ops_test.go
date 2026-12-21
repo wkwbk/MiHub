@@ -298,3 +298,83 @@ func TestTelegramProfilesDualModeBadgesAndPureNodes(t *testing.T) {
 		t.Fatalf("expected /nodes output to include pure manual node, got:\n%s", joined)
 	}
 }
+
+func TestTelegramAtomicBindPreservesConcurrentSettings(t *testing.T) {
+	ctx := context.Background()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "tg-bind.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer database.Close()
+
+	settings := repo.NewSettingsRepo(database)
+	cache := repo.NewCacheRepo(database)
+	data := repo.NewDataRepo(database)
+
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"subName": "InitialHub",
+		"telegramPushConfig": map[string]any{
+			"enabled":        true,
+			"botToken":       "999999:test-token",
+			"webhookSecret":  "test-secret",
+			"allowedUserIds": []string{"10001"},
+		},
+	}); err != nil {
+		t.Fatalf("PutJSON: %v", err)
+	}
+	if err := data.PutProfile(ctx, map[string]any{
+		"id":      "prof-bind-1",
+		"name":    "BindTarget",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutProfile: %v", err)
+	}
+
+	mockTG := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":1}}`))
+	}))
+	defer mockTG.Close()
+
+	// Simulate an admin changing an unrelated key in SettingsKeyMain right before /bind runs.
+	if err := settings.UpdateMapAtomic(ctx, repo.SettingsKeyMain, func(cur map[string]any) (bool, error) {
+		cur["subName"] = "UpdatedByAdmin"
+		return true, nil
+	}); err != nil {
+		t.Fatalf("UpdateMapAtomic: %v", err)
+	}
+
+	svc := telegram.NewService(telegram.Deps{
+		Settings:    settings,
+		Data:        data,
+		Cache:       cache,
+		TestBaseURL: mockTG.URL,
+	})
+	body, _ := json.Marshal(map[string]any{
+		"message": map[string]any{
+			"from": map[string]any{"id": 10001},
+			"chat": map[string]any{"id": 10001},
+			"text": "/bind BindTarget",
+		},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/telegram/webhook", strings.NewReader(string(body)))
+	req.Header.Set("X-Telegram-Bot-Api-Secret-Token", "test-secret")
+	rec := httptest.NewRecorder()
+	svc.HandleTelegramWebhook(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("HandleTelegramWebhook status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	latest, _, err := settings.GetMap(ctx, repo.SettingsKeyMain)
+	if err != nil {
+		t.Fatalf("GetMap: %v", err)
+	}
+	if latest["subName"] != "UpdatedByAdmin" {
+		t.Fatalf("concurrent subName edit was clobbered: got %v", latest["subName"])
+	}
+	tgCfg, _ := latest["telegramPushConfig"].(map[string]any)
+	bound, _ := tgCfg["boundProfiles"].(map[string]any)
+	if bound["10001"] != "prof-bind-1" {
+		t.Fatalf("expected user 10001 bound to prof-bind-1, got %v", bound)
+	}
+}

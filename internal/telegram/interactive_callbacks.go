@@ -261,14 +261,20 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 	// Bind / unbind profile
 	if strings.HasPrefix(data, "bind_profile_") {
 		pid := strings.TrimPrefix(data, "bind_profile_")
-		profiles, _ := s.data.ListProfiles(ctx)
+		profiles, err := s.data.ListProfiles(ctx)
+		if err != nil {
+			s.answerTelegramCallback(ctx, botToken, cbID, "读取订阅组失败", true)
+			return
+		}
 		profile := tgFindProfileByID(profiles, pid)
 		if profile == nil {
 			s.answerTelegramCallback(ctx, botToken, cbID, "订阅组不存在", true)
 			return
 		}
-		tgSetBoundProfileID(settingsMain, tgCfg, userID, pid)
-		_ = s.settings.PutJSON(ctx, repo.SettingsKeyMain, settingsMain)
+		if err := s.updateTelegramBoundProfileID(ctx, userID, pid); err != nil {
+			s.answerTelegramCallback(ctx, botToken, cbID, "绑定失败", true)
+			return
+		}
 		s.answerTelegramCallback(ctx, botToken, cbID, "已绑定: "+httpx.StrVal(profile, "name"), false)
 		tgSendOrEdit(s, ctx, botToken, chatID, messageID,
 			fmt.Sprintf("✅ <b>绑定成功</b>\n\n已绑定到: <b>%s</b>", html.EscapeString(httpx.StrVal(profile, "name"))),
@@ -276,8 +282,10 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 		return
 	}
 	if data == "unbind_profile" {
-		tgSetBoundProfileID(settingsMain, tgCfg, userID, "")
-		_ = s.settings.PutJSON(ctx, repo.SettingsKeyMain, settingsMain)
+		if err := s.updateTelegramBoundProfileID(ctx, userID, ""); err != nil {
+			s.answerTelegramCallback(ctx, botToken, cbID, "解除绑定失败", true)
+			return
+		}
 		s.answerTelegramCallback(ctx, botToken, cbID, "已解除绑定", false)
 		tgSendOrEdit(s, ctx, botToken, chatID, messageID, "✅ 已解除绑定",
 			tgInlineKeyboard([][]tgInlineButton{{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}}}))

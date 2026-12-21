@@ -188,6 +188,51 @@ func ResolveDnsPolicy(raw string, modeOverride string) (mode string, domestic, f
 	return
 }
 
+var clashDNSOverrideKeyOrder = []string{
+	"enable", "ipv6", "cache-algorithm", "enhanced-mode", "fake-ip-range",
+	"fake-ip-filter-mode", "fake-ip-filter", "fake-ip-ttl", "use-hosts", "use-system-hosts",
+	"respect-rules", "default-nameserver", "nameserver", "nameserver-policy",
+	"proxy-server-nameserver", "direct-nameserver", "direct-nameserver-follow-policy",
+}
+
+func sanitizeDNSResolverValues(v any) any {
+	switch arr := v.(type) {
+	case []any:
+		clean := make([]any, 0, len(arr))
+		for _, el := range arr {
+			if s, ok := el.(string); ok {
+				if valid := isValidSafeDNSResolver(s); valid != "" {
+					clean = append(clean, valid)
+				}
+			}
+		}
+		return clean
+	case []string:
+		clean := make([]string, 0, len(arr))
+		for _, s := range arr {
+			if valid := isValidSafeDNSResolver(s); valid != "" {
+				clean = append(clean, valid)
+			}
+		}
+		return clean
+	default:
+		return v
+	}
+}
+
+func sanitizeOverrideDNSMap(parsed map[string]any) *OrderedMap {
+	sanitized := make(map[string]any, len(parsed))
+	for k, v := range parsed {
+		switch k {
+		case "default-nameserver", "nameserver", "proxy-server-nameserver", "direct-nameserver", "fallback":
+			sanitized[k] = sanitizeDNSResolverValues(v)
+		default:
+			sanitized[k] = v
+		}
+	}
+	return projectMapByKeyOrder(sanitized, clashDNSOverrideKeyOrder)
+}
+
 // ResolveSafeDnsConfig constructs the ordered Clash DNS OrderedMap.
 func ResolveSafeDnsConfig(rawOverride, mode, proxyGroup string) *OrderedMap {
 	if proxyGroup == "" {
@@ -201,41 +246,7 @@ func ResolveSafeDnsConfig(rawOverride, mode, proxyGroup string) *OrderedMap {
 		}
 		_, hasNSPolicy := parsed["nameserver-policy"].(map[string]any)
 		if parsed["enable"] != nil || parsed["enhanced-mode"] != nil || parsed["proxy-server-nameserver"] != nil || (hasNSArr && hasNSPolicy) {
-			sanitized := make(map[string]any, len(parsed))
-			for k, v := range parsed {
-				switch k {
-				case "default-nameserver", "nameserver", "proxy-server-nameserver", "direct-nameserver", "fallback":
-					if arr, ok := v.([]any); ok {
-						clean := make([]any, 0, len(arr))
-						for _, el := range arr {
-							if s, ok := el.(string); ok {
-								if valid := isValidSafeDNSResolver(s); valid != "" {
-									clean = append(clean, valid)
-								}
-							}
-						}
-						sanitized[k] = clean
-					} else if arr, ok := v.([]string); ok {
-						clean := make([]string, 0, len(arr))
-						for _, s := range arr {
-							if valid := isValidSafeDNSResolver(s); valid != "" {
-								clean = append(clean, valid)
-							}
-						}
-						sanitized[k] = clean
-					} else {
-						sanitized[k] = v
-					}
-				default:
-					sanitized[k] = v
-				}
-			}
-			return projectMapByKeyOrder(sanitized, []string{
-				"enable", "ipv6", "cache-algorithm", "enhanced-mode", "fake-ip-range",
-				"fake-ip-filter-mode", "fake-ip-filter", "fake-ip-ttl", "use-hosts", "use-system-hosts",
-				"respect-rules", "default-nameserver", "nameserver", "nameserver-policy",
-				"proxy-server-nameserver", "direct-nameserver", "direct-nameserver-follow-policy",
-			})
+			return sanitizeOverrideDNSMap(parsed)
 		}
 	}
 

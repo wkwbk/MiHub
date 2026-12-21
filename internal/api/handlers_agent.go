@@ -113,7 +113,18 @@ func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request
 	}
 }
 
-func (rt *Router) handleAgentProbeControlPlane(w http.ResponseWriter, r *http.Request, cloned *http.Request) {
+type agentProbeControlReq struct {
+	Targets []struct {
+		ID  string `json:"id"`
+		URL string `json:"url"`
+	} `json:"targets"`
+	Mode         string `json:"mode"`
+	RefreshEntry bool   `json:"refreshEntry"`
+	IncludeEntry bool   `json:"includeEntry"`
+	Persist      *bool  `json:"persist"`
+}
+
+func decodeAgentProbeControlRequest(r *http.Request, cloned *http.Request) (agentProbeControlReq, []string, map[string]string) {
 	var reqBytes []byte
 	if r.Body != nil {
 		var readErr error
@@ -128,20 +139,10 @@ func (rt *Router) handleAgentProbeControlPlane(w http.ResponseWriter, r *http.Re
 		}
 	}
 
-	var probeReq struct {
-		Targets []struct {
-			ID  string `json:"id"`
-			URL string `json:"url"`
-		} `json:"targets"`
-		Mode         string `json:"mode"`
-		RefreshEntry bool   `json:"refreshEntry"`
-		IncludeEntry bool   `json:"includeEntry"`
-		Persist      *bool  `json:"persist"`
-	}
+	var probeReq agentProbeControlReq
 	if len(reqBytes) > 0 && int64(len(reqBytes)) <= maxNormalBodyBytes {
 		_ = json.Unmarshal(reqBytes, &probeReq)
 	}
-	shouldPersist := probeReq.Persist == nil || *probeReq.Persist
 
 	reqURLByID := make(map[string]string, len(probeReq.Targets))
 	reqIDs := make([]string, 0, len(probeReq.Targets))
@@ -160,37 +161,219 @@ func (rt *Router) handleAgentProbeControlPlane(w http.ResponseWriter, r *http.Re
 		seenReqIDs[id] = struct{}{}
 		reqIDs = append(reqIDs, id)
 	}
+	return probeReq, reqIDs, reqURLByID
+}
+
+func collectAgentProbeEntryInputs(probeReq agentProbeControlReq, existingNodes map[string]map[string]any, reqIDs []string, reqURLByID map[string]string) []inspectNodeInput {
+	entryInputs := make([]inspectNodeInput, 0, len(reqIDs))
+	wantEphemeralEntry := probeReq.IncludeEntry || probeReq.RefreshEntry || probeReq.Mode == "geo" || probeReq.Mode == "speed"
+	for _, id := range reqIDs {
+		nodeMap := existingNodes[id]
+		if nodeMap == nil {
+			if wantEphemeralEntry {
+				if rawURL := reqURLByID[id]; rawURL != "" {
+					entryInputs = append(entryInputs, inspectNodeInput{ID: id, URL: rawURL})
+				}
+			}
+			continue
+		}
+		prevNet, _ := nodeMap["network"].(map[string]any)
+		if !probeReq.RefreshEntry && mapStr(prevNet, "ip") != "" {
+			continue
+		}
+		rawURL := trimmedStr(nodeMap, "url")
+		if rawURL == "" {
+			rawURL = reqURLByID[id]
+		}
+		if rawURL != "" {
+			entryInputs = append(entryInputs, inspectNodeInput{ID: id, URL: rawURL})
+		}
+	}
+	return entryInputs
+}
+
+func buildAgentProbeResultMaps(
+	m map[string]any,
+	nodeMap map[string]any,
+	freshEntry map[string]any,
+	fallbackCore, now string,
+	refreshEntry bool,
+) (probeMap map[string]any, storageNet map[string]any) {
+	itemOK, _ := m["ok"].(bool)
+	probeMode := trimmedStr(m, "probeMode")
+	status := "error"
+	if itemOK {
+		status = "ok"
+	} else if probeMode == "unsupported" {
+		status = "unsupported"
+	}
+
+	latency := int64(-1)
+	if itemOK {
+		latency = 1
+		if lat, hasLat := repo.ToInt64(m["latencyMs"]); hasLat && lat > 1 {
+			latency = lat
+		}
+	}
+
+	probeMap = map[string]any{
+		"status":   status,
+		"latency":  latency,
+		"mode":     "agent",
+		"testedAt": now,
+	}
+	if !itemOK {
+		if errMsg := trimmedStr(m, "error"); errMsg != "" {
+			probeMap["message"] = errMsg
+		}
+	}
+	if probeMode != "" {
+		probeMap["probeMode"] = probeMode
+	}
+	coreEngine := trimmedStr(m, "coreEngine")
+	if coreEngine == "" {
+		coreEngine = fallbackCore
+	}
+	if coreEngine != "" {
+		probeMap["coreEngine"] = coreEngine
+	}
+	if spd, okSpd := m["speedMbps"].(float64); okSpd && spd > 0 {
+		probeMap["speedMbps"] = spd
+	}
+	if spdErr := trimmedStr(m, "speedError"); spdErr != "" {
+		probeMap["speedError"] = spdErr
+	}
+	if nodeMap != nil {
+		applyProbeUptimeCounters(nodeMap, probeMap, itemOK)
+	}
+
+	var prevNet map[string]any
+	if nodeMap != nil {
+		prevNet, _ = nodeMap["network"].(map[string]any)
+	}
+	exitIP := trimmedStr(m, "exitIp")
+	hasFreshExit := itemOK && probeMode == "core" && exitIP != ""
+
+	var mergedNet map[string]any
+	if freshEntry != nil && (refreshEntry || mapStr(prevNet, "ip") == "") {
+		if hasFreshExit {
+			mergedNet = mergeExitProbeIntoNetwork(freshEntry, exitIP, trimmedStr(m, "country"), trimmedStr(m, "asn"), trimmedStr(m, "org"), now)
+		} else {
+			mergedNet = mergeEntryNetworkWithExisting(freshEntry, prevNet, now)
+		}
+	} else if hasFreshExit {
+		mergedNet = mergeExitProbeIntoNetwork(prevNet, exitIP, trimmedStr(m, "country"), trimmedStr(m, "asn"), trimmedStr(m, "org"), now)
+	}
+	if mergedNet != nil {
+		storageNet = cloneNetworkForStorage(mergedNet)
+	}
+	return probeMap, storageNet
+}
+
+func (rt *Router) enrichAndPersistAgentProbeResponse(
+	ctx context.Context,
+	w http.ResponseWriter,
+	status int,
+	raw []byte,
+	existingNodes map[string]map[string]any,
+	entryResults map[string]map[string]any,
+	refreshEntry, shouldPersist bool,
+) {
+	if status < 200 || status >= 300 {
+		w.WriteHeader(status)
+		_, _ = w.Write(raw)
+		return
+	}
+	var payload map[string]any
+	if json.Unmarshal(raw, &payload) != nil || payload == nil {
+		w.WriteHeader(status)
+		_, _ = w.Write(raw)
+		return
+	}
+	rawResults, ok := payload["results"].([]any)
+	if !ok || len(rawResults) == 0 {
+		w.WriteHeader(status)
+		_, _ = w.Write(raw)
+		return
+	}
+
+	if rt.data != nil {
+		missingIDs := make([]string, 0, len(rawResults))
+		for _, item := range rawResults {
+			if m, ok := item.(map[string]any); ok {
+				if id := trimmedStr(m, "id"); id != "" && existingNodes[id] == nil {
+					missingIDs = append(missingIDs, id)
+				}
+			}
+		}
+		if len(missingIDs) > 0 {
+			extraNodes, _ := rt.data.GetNodesByIDs(ctx, missingIDs)
+			if existingNodes == nil {
+				existingNodes = extraNodes
+			} else {
+				for k, v := range extraNodes {
+					existingNodes[k] = v
+				}
+			}
+		}
+	}
+
+	now := nowISO()
+	fallbackCore := trimmedStr(payload, "probeCore")
+	patches := make([]repo.NodeRuntimePatch, 0, len(rawResults))
+	persistedProbes := make(map[string]any, len(rawResults))
+	persistedNetworks := make(map[string]any)
+
+	for _, item := range rawResults {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		id := trimmedStr(m, "id")
+		if id == "" {
+			continue
+		}
+		nodeMap := existingNodes[id]
+		probeMap, storageNet := buildAgentProbeResultMaps(m, nodeMap, entryResults[id], fallbackCore, now, refreshEntry)
+		if storageNet != nil {
+			persistedNetworks[id] = storageNet
+		}
+		persistedProbes[id] = probeMap
+		if shouldPersist && nodeMap != nil {
+			patches = append(patches, repo.NodeRuntimePatch{
+				ID:      id,
+				Probe:   probeMap,
+				Network: storageNet,
+			})
+		}
+	}
+
+	if len(patches) > 0 && rt.data != nil {
+		_ = rt.data.BatchUpdateNodeRuntime(ctx, patches)
+	}
+	if len(persistedProbes) > 0 || len(persistedNetworks) > 0 {
+		payload["probes"] = persistedProbes
+		if len(persistedNetworks) > 0 {
+			payload["networks"] = persistedNetworks
+		}
+		payload["testedAt"] = now
+		writeJSON(w, status, payload)
+		return
+	}
+	w.WriteHeader(status)
+	_, _ = w.Write(raw)
+}
+
+func (rt *Router) handleAgentProbeControlPlane(w http.ResponseWriter, r *http.Request, cloned *http.Request) {
+	probeReq, reqIDs, reqURLByID := decodeAgentProbeControlRequest(r, cloned)
+	shouldPersist := probeReq.Persist == nil || *probeReq.Persist
 
 	var existingNodes map[string]map[string]any
 	if rt.data != nil && len(reqIDs) > 0 {
 		existingNodes, _ = rt.data.GetNodesByIDs(r.Context(), reqIDs)
 	}
 
-	entryInputs := make([]inspectNodeInput, 0, len(reqIDs))
-	wantEphemeralEntry := probeReq.IncludeEntry || probeReq.RefreshEntry || probeReq.Mode == "geo" || probeReq.Mode == "speed"
-	for _, id := range reqIDs {
-		nodeMap := existingNodes[id]
-		if nodeMap != nil {
-			prevNet, _ := nodeMap["network"].(map[string]any)
-			if !probeReq.RefreshEntry && mapStr(prevNet, "ip") != "" {
-				continue
-			}
-			rawURL := trimmedStr(nodeMap, "url")
-			if rawURL == "" {
-				rawURL = reqURLByID[id]
-			}
-			if rawURL != "" {
-				entryInputs = append(entryInputs, inspectNodeInput{ID: id, URL: rawURL})
-			}
-			continue
-		}
-		if wantEphemeralEntry {
-			if rawURL := reqURLByID[id]; rawURL != "" {
-				entryInputs = append(entryInputs, inspectNodeInput{ID: id, URL: rawURL})
-			}
-		}
-	}
-
+	entryInputs := collectAgentProbeEntryInputs(probeReq, existingNodes, reqIDs, reqURLByID)
 	var entryResults map[string]map[string]any
 	var entryWG sync.WaitGroup
 	if len(entryInputs) > 0 && rt.probe != nil {
@@ -214,171 +397,10 @@ func (rt *Router) handleAgentProbeControlPlane(w http.ResponseWriter, r *http.Re
 			w.Header().Add(k, v)
 		}
 	}
-
-	raw := capW.body.Bytes()
-	if capW.status >= 200 && capW.status < 300 {
-		var payload map[string]any
-		if json.Unmarshal(raw, &payload) == nil && payload != nil {
-			if rawResults, ok := payload["results"].([]any); ok && len(rawResults) > 0 {
-				if rt.data != nil {
-					missingIDs := make([]string, 0, len(rawResults))
-					for _, item := range rawResults {
-						if m, ok := item.(map[string]any); ok {
-							if id := trimmedStr(m, "id"); id != "" && existingNodes[id] == nil {
-								missingIDs = append(missingIDs, id)
-							}
-						}
-					}
-					if len(missingIDs) > 0 {
-						extraNodes, _ := rt.data.GetNodesByIDs(r.Context(), missingIDs)
-						if existingNodes == nil {
-							existingNodes = extraNodes
-						} else {
-							for k, v := range extraNodes {
-								existingNodes[k] = v
-							}
-						}
-					}
-				}
-
-				now := nowISO()
-				fallbackCore := trimmedStr(payload, "probeCore")
-				patches := make([]repo.NodeRuntimePatch, 0, len(rawResults))
-				persistedProbes := make(map[string]any, len(rawResults))
-				persistedNetworks := make(map[string]any)
-
-				for _, item := range rawResults {
-					m, ok := item.(map[string]any)
-					if !ok {
-						continue
-					}
-					id := trimmedStr(m, "id")
-					if id == "" {
-						continue
-					}
-					nodeMap := existingNodes[id]
-
-					itemOK, _ := m["ok"].(bool)
-					probeMode := trimmedStr(m, "probeMode")
-					status := "error"
-					if itemOK {
-						status = "ok"
-					} else if probeMode == "unsupported" {
-						status = "unsupported"
-					}
-
-					latency := int64(-1)
-					if itemOK {
-						if lat, hasLat := repo.ToInt64(m["latencyMs"]); hasLat {
-							if lat < 1 {
-								lat = 1
-							}
-							latency = lat
-						} else {
-							latency = 1
-						}
-					}
-
-					probeMap := map[string]any{
-						"status":   status,
-						"latency":  latency,
-						"mode":     "agent",
-						"testedAt": now,
-					}
-					if !itemOK {
-						if errMsg := trimmedStr(m, "error"); errMsg != "" {
-							probeMap["message"] = errMsg
-						}
-					}
-					if probeMode != "" {
-						probeMap["probeMode"] = probeMode
-					}
-					coreEngine := trimmedStr(m, "coreEngine")
-					if coreEngine == "" {
-						coreEngine = fallbackCore
-					}
-					if coreEngine != "" {
-						probeMap["coreEngine"] = coreEngine
-					}
-					if spd, okSpd := m["speedMbps"].(float64); okSpd && spd > 0 {
-						probeMap["speedMbps"] = spd
-					}
-					if spdErr := trimmedStr(m, "speedError"); spdErr != "" {
-						probeMap["speedError"] = spdErr
-					}
-					if nodeMap != nil {
-						applyProbeUptimeCounters(nodeMap, probeMap, itemOK)
-					}
-
-					var prevNet map[string]any
-					if nodeMap != nil {
-						prevNet, _ = nodeMap["network"].(map[string]any)
-					}
-					freshEntry := entryResults[id]
-					exitIP := trimmedStr(m, "exitIp")
-					hasFreshExit := itemOK && probeMode == "core" && exitIP != ""
-
-					var mergedNet map[string]any
-					if freshEntry != nil && (probeReq.RefreshEntry || mapStr(prevNet, "ip") == "") {
-						if hasFreshExit {
-							mergedNet = mergeExitProbeIntoNetwork(
-								freshEntry,
-								exitIP,
-								trimmedStr(m, "country"),
-								trimmedStr(m, "asn"),
-								trimmedStr(m, "org"),
-								now,
-							)
-						} else {
-							mergedNet = mergeEntryNetworkWithExisting(freshEntry, prevNet, now)
-						}
-					} else if hasFreshExit {
-						mergedNet = mergeExitProbeIntoNetwork(
-							prevNet,
-							exitIP,
-							trimmedStr(m, "country"),
-							trimmedStr(m, "asn"),
-							trimmedStr(m, "org"),
-							now,
-						)
-					}
-
-					var storageNet map[string]any
-					if mergedNet != nil {
-						storageNet = cloneNetworkForStorage(mergedNet)
-						if storageNet != nil {
-							persistedNetworks[id] = storageNet
-						}
-					}
-
-					persistedProbes[id] = probeMap
-					if shouldPersist && nodeMap != nil {
-						patches = append(patches, repo.NodeRuntimePatch{
-							ID:      id,
-							Probe:   probeMap,
-							Network: storageNet,
-						})
-					}
-				}
-
-				if len(patches) > 0 && rt.data != nil {
-					_ = rt.data.BatchUpdateNodeRuntime(r.Context(), patches)
-				}
-				if len(persistedProbes) > 0 || len(persistedNetworks) > 0 {
-					payload["probes"] = persistedProbes
-					if len(persistedNetworks) > 0 {
-						payload["networks"] = persistedNetworks
-					}
-					payload["testedAt"] = now
-					writeJSON(w, capW.status, payload)
-					return
-				}
-			}
-		}
-	}
-
-	w.WriteHeader(capW.status)
-	_, _ = w.Write(raw)
+	rt.enrichAndPersistAgentProbeResponse(
+		r.Context(), w, capW.status, capW.body.Bytes(),
+		existingNodes, entryResults, probeReq.RefreshEntry, shouldPersist,
+	)
 }
 
 func applyProbeUptimeCounters(existingNode map[string]any, probeMap map[string]any, itemOK bool) {
