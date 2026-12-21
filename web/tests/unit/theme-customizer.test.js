@@ -122,6 +122,16 @@ describe('ThemeCustomizer control panel', () => {
     expect(store.customColors.canvas).toBe('#0B1324');
     expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#0B1324');
 
+    // DIY color hex input renders flat inside composite field without curved bottom border
+    const cardInput = popover.querySelector('[data-testid="theme-diy-input-card"]');
+    expect(cardInput).not.toBeNull();
+    expect(cardInput.classList.contains('rounded-none')).toBe(true);
+    expect(cardInput.classList.contains('border-b')).toBe(false);
+    cardInput.value = '#223344';
+    cardInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushUi();
+    expect(store.customColors.card).toBe('#223344');
+
     // Reset DIY colors
     popover.querySelector('[data-testid="theme-diy-reset"]').click();
     await flushUi();

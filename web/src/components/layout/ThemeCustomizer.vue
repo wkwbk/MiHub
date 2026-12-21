@@ -324,15 +324,17 @@ function tileClass(active: boolean): string {
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-x-3 gap-y-2.5">
+          <div class="grid grid-cols-2 gap-x-2.5 gap-y-2.5">
             <div v-for="field in CUSTOM_COLOR_FIELDS" :key="field.key" class="space-y-1 min-w-0">
               <label :for="`diy-color-${field.key}`" class="block text-[11px] text-fg-muted truncate">
                 {{ t(field.labelKey) }}
               </label>
-              <div class="flex items-center gap-2">
+              <div
+                class="flex items-center gap-2 h-8 px-1.5 rounded-md border border-line bg-inset/60 transition-colors hover:border-line-strong focus-within:border-line-strong focus-within:bg-inset"
+              >
                 <label
                   :style="{ backgroundColor: customColors[field.key] }"
-                  class="relative h-6 w-6 shrink-0 rounded-sm border border-line-strong overflow-hidden cursor-pointer"
+                  class="relative size-5 shrink-0 rounded-sm ring-1 ring-inset ring-black/15 dark:ring-white/20 overflow-hidden cursor-pointer"
                 >
                   <input
                     :aria-label="t(field.labelKey)"
@@ -346,7 +348,7 @@ function tileClass(active: boolean): string {
                   :id="`diy-color-${field.key}`"
                   :data-testid="`theme-diy-input-${field.key}`"
                   :value="hexDrafts[field.key]"
-                  class="w-full min-w-0 bg-transparent text-xs font-mono text-fg focus:outline-none border-b border-transparent focus:border-line-strong py-0.5"
+                  class="w-full min-w-0 h-full bg-transparent text-xs font-mono uppercase tracking-wide text-fg rounded-none border-0 p-0 focus:outline-none"
                   maxlength="7"
                   spellcheck="false"
                   type="text"
