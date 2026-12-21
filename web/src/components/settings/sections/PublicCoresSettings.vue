@@ -29,6 +29,19 @@ interface CollectionCoreItem {
 
 const { t } = useI18n();
 
+withDefaults(
+  defineProps<{
+    embedded?: boolean;
+  }>(),
+  {
+    embedded: false,
+  },
+);
+
+const emit = defineEmits<{
+  'update:enabled': [value: boolean];
+}>();
+
 const categoryTabs = computed(() => [
   { value: 'all', label: t('publicProfiles.allCategories') },
   ...PUBLIC_CORE_CATEGORIES.map((cat) => ({
@@ -108,6 +121,7 @@ const validateAndBuildItem = (
   <ResourceCollectionCard
     :create-new-item="createNewItem"
     :description="t('publicCores.managerDesc')"
+    :embedded="embedded"
     :endpoint="API_ENDPOINTS.PUBLIC_CORES"
     :filter-item="filterItem"
     :get-category-badge="(item) => getCategoryLabel(item.category)"
@@ -120,17 +134,18 @@ const validateAndBuildItem = (
     :title="t('publicCores.managerTitle')"
     :validate-and-build-item="validateAndBuildItem"
     fallback-emoji="⚙️"
+    @update:enabled="emit('update:enabled', $event)"
   >
     <template #icon>
       <Cpu class="h-4 w-4" />
     </template>
 
     <template #badges="{ item }">
-      <div v-if="item.tags && item.tags.length > 0" class="flex flex-wrap gap-1 mt-1.5">
+      <div v-if="item.tags && item.tags.length > 0" class="flex flex-wrap gap-1 mt-1">
         <span
           v-for="tag in item.tags"
           :key="tag"
-          class="px-1.5 py-0.5 text-xs rounded-md border border-line bg-elevated-card text-fg-muted font-mono"
+          class="px-1.5 py-0.5 text-[11px] leading-tight rounded-md border border-line bg-elevated-card text-fg-muted font-mono"
         >
           {{ tag }}
         </span>

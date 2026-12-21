@@ -6,6 +6,21 @@ export type OverlayLayerKind = 'dialog' | 'alert-dialog' | 'popover';
 export interface OverlayLayerEntry {
   id: symbol;
   kind: OverlayLayerKind;
+  dismiss?: () => void;
+  containsElement?: (el: Element | null) => boolean;
+}
+
+export interface RegisterOverlayOptions {
+  dismiss?: () => void;
+  getTriggerElement?: () => Element | null;
+  containsElement?: (el: Element | null) => boolean;
+}
+
+export interface PopoverRootLike {
+  open: { readonly value: boolean };
+  onOpenChange: (open: boolean) => void;
+  triggerElement: { readonly value: HTMLElement | undefined };
+  contentId: string;
 }
 
 export const DIALOG_LAYER_ID_KEY: InjectionKey<symbol> = Symbol('dialog-layer-id');
@@ -26,17 +41,44 @@ function armUpperDismissGuard() {
   });
 }
 
-export function registerOverlay(id: symbol, kind: OverlayLayerKind) {
+export function registerOverlay(id: symbol, kind: OverlayLayerKind, options?: RegisterOverlayOptions) {
+  const nextEntry: OverlayLayerEntry = {
+    id,
+    kind,
+    dismiss: options?.dismiss,
+    containsElement: options?.containsElement,
+  };
+
+  if (kind === 'popover') {
+    const triggerEl = options?.getTriggerElement?.() ?? null;
+    const displaced = overlayStack.value.filter(
+      (entry) =>
+        entry.id !== id &&
+        entry.kind === 'popover' &&
+        Boolean(entry.dismiss) &&
+        !(triggerEl && entry.containsElement?.(triggerEl)),
+    );
+
+    const displacedSet = new Set(displaced);
+    const nextStack = overlayStack.value.filter((entry) => entry.id !== id && !displacedSet.has(entry));
+    overlayStack.value = [...nextStack, nextEntry];
+
+    for (const entry of displaced) {
+      entry.dismiss?.();
+    }
+    return;
+  }
+
   const existingIndex = overlayStack.value.findIndex((entry) => entry.id === id);
   if (existingIndex !== -1) {
     overlayStack.value = [
       ...overlayStack.value.slice(0, existingIndex),
       ...overlayStack.value.slice(existingIndex + 1),
-      { id, kind },
+      nextEntry,
     ];
     return;
   }
-  overlayStack.value = [...overlayStack.value, { id, kind }];
+  overlayStack.value = [...overlayStack.value, nextEntry];
 }
 
 export function unregisterOverlay(id: symbol) {
@@ -123,12 +165,13 @@ export function useOverlayLayer(
   kind: OverlayLayerKind,
   isOpen: () => boolean,
   layerId: symbol = Symbol(`${kind}-layer`),
+  options?: RegisterOverlayOptions,
 ) {
   watch(
     isOpen,
     (open) => {
       if (open) {
-        registerOverlay(layerId, kind);
+        registerOverlay(layerId, kind, options);
       } else {
         unregisterOverlay(layerId);
       }
@@ -151,6 +194,62 @@ export function useOverlayLayer(
   return {
     layerId,
     guardDismiss,
+  };
+}
+
+export function usePopoverOverlayLayer(
+  rootContext: PopoverRootLike | null | undefined,
+  emitCloseAutoFocus: (event: Event) => void,
+) {
+  let dismissedBySibling = false;
+
+  if (rootContext) {
+    watch(
+      () => rootContext.open.value,
+      (open) => {
+        if (open) {
+          dismissedBySibling = false;
+        }
+      },
+      { flush: 'sync' },
+    );
+  }
+
+  const options: RegisterOverlayOptions | undefined = rootContext
+    ? {
+        getTriggerElement: () => rootContext.triggerElement.value ?? null,
+        containsElement: (el) =>
+          Boolean(el && rootContext.contentId && document.getElementById(rootContext.contentId)?.contains(el)),
+        dismiss: () => {
+          dismissedBySibling = true;
+          const contentEl = rootContext.contentId ? document.getElementById(rootContext.contentId) : null;
+          if (contentEl && document.activeElement instanceof HTMLElement && contentEl.contains(document.activeElement)) {
+            document.activeElement.blur();
+          }
+          rootContext.onOpenChange(false);
+        },
+      }
+    : undefined;
+
+  const { guardDismiss } = useOverlayLayer(
+    'popover',
+    () => Boolean(rootContext ? rootContext.open.value : true),
+    undefined,
+    options,
+  );
+
+  function handleCloseAutoFocus(event: Event) {
+    if (dismissedBySibling) {
+      dismissedBySibling = false;
+      event.preventDefault();
+      return;
+    }
+    emitCloseAutoFocus(event);
+  }
+
+  return {
+    guardDismiss,
+    handleCloseAutoFocus,
   };
 }
 

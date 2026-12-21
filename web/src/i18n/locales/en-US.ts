@@ -351,9 +351,7 @@ export default {
     probePresetTcpingShort: 'Quick TCPing',
     probePresetStandardShort: 'Standard Check',
     probePresetSpeedShort: 'Full Speedtest',
-    pingAgentCoreNotInstalled: 'No Core Installed',
     pingAgentInstallCore: 'Install Core',
-    pingAgentCoresReady: 'Ready: {cores}',
     pingAgentCoreMissing: 'No sing-box / Xray / Mihomo probe core detected. Install a core before using real probe.',
     pingAgentTestUrlLabel: 'Connectivity Test URL',
     pingAgentDownloadUrlLabel: 'Speedtest File URL',
@@ -1603,6 +1601,12 @@ export default {
     homeHeroDescription: 'Subtitle / description',
     homeHeroDescriptionPlaceholder:
       'Default: Browse curated profiles shared by the admin and import them into your client with one click.',
+    publicResourcesTitle: 'Public page resources',
+    publicResourcesDesc:
+      'Manage recommended clients, cores, and websites shown on the public page. Each module can be toggled independently.',
+    publicResourcesTabClients: 'Clients',
+    publicResourcesTabCores: 'Cores',
+    publicResourcesTabLinks: 'Websites',
     guestbookTitle: 'Guestbook management',
     guestbookEnableDesc: 'Allow users to submit feedback and suggestions on the public page',
     guestbookList: 'Guestbook messages',
@@ -1671,9 +1675,7 @@ export default {
     turnstileLoginDisabledByEnvHint:
       'Environment variable DISABLE_LOGIN_TURNSTILE=true is currently active; admin login verification is temporarily bypassed.',
     cronDesc:
-      'Built-in scheduler runs routine jobs automatically. Enable external triggers below only if needed (Authorization: Bearer recommended; subscriptions every 6-24h, backup/maintenance daily).',
-    cronBuiltinNotice:
-      'Built-in scheduler runs automatically without external Cron: enabled subscriptions every 6h, remote backup daily at 02:00, and storage cleanup daily at 03:30.',
+      'Built-in scheduler runs automatically without external Cron: enabled subscriptions every 6h, remote backup daily at 02:00, and storage cleanup daily at 03:30. Enable external triggers only if needed (Authorization: Bearer recommended; subscriptions every 6-24h, backup/maintenance daily).',
     cronExternalLabel: 'External triggers',
     cronSecretPlaceholder: 'Set a secret to protect the Cron endpoints',
     cronSecretSaved: 'Saved',

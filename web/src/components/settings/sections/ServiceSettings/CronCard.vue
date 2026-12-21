@@ -181,71 +181,62 @@ async function copyText(value: string): Promise<void> {
 </script>
 
 <template>
-  <SettingCard :description="t('settings.cronDesc')" :title="t('settings.cronTitle')">
+  <SettingCard :description="t('settings.cronDesc')" :no-margin="!showExternalCron" :title="t('settings.cronTitle')">
     <template #icon>
       <Clock class="h-4 w-4" />
     </template>
+    <template #actions>
+      <Switch
+        :aria-label="t('settings.cronExternalLabel')"
+        :model-value="showExternalCron"
+        data-testid="cron-external-toggle"
+        @update:model-value="showExternalCron = Boolean($event)"
+      />
+    </template>
 
-    <div class="space-y-4">
-      <div class="setting-switch-card flex-col items-start sm:flex-row sm:items-center justify-between gap-3 py-2.5">
-        <p class="text-xs text-fg-muted leading-relaxed" data-testid="cron-builtin-notice">
-          {{ t('settings.cronBuiltinNotice') }}
-        </p>
-        <div class="flex items-center gap-2 shrink-0">
-          <span class="text-xs font-medium text-fg whitespace-nowrap">{{ t('settings.cronExternalLabel') }}</span>
-          <Switch
-            :aria-label="t('settings.cronExternalLabel')"
-            :model-value="showExternalCron"
-            data-testid="cron-external-toggle"
-            @update:model-value="showExternalCron = Boolean($event)"
-          />
-        </div>
-      </div>
+    <Transition name="setting-reveal">
+      <div v-if="showExternalCron" class="space-y-4">
+        <!-- Cron Secret 输入框 -->
+        <SecretInput
+          :clearable="hasSavedCronSecret"
+          :clearing="isClearingCronSecret"
+          :hint="t('settings.cronSecretHint')"
+          :model-value="settings.cronSecret || ''"
+          :placeholder="cronSecretPlaceholder"
+          :status-text="statusBadgeText"
+          clear-test-id="cron-secret-clear-btn"
+          input-id="cron-secret-input"
+          label="Cron Secret"
+          status-test-id="cron-secret-status"
+          @toggle-clear="toggleClearCronSecret"
+          @update:model-value="updateCronSecret"
+        />
 
-      <Transition name="setting-reveal">
-        <div v-if="showExternalCron" class="space-y-4">
-          <!-- Cron Secret 输入框 -->
-          <SecretInput
-            :clearable="hasSavedCronSecret"
-            :clearing="isClearingCronSecret"
-            :hint="t('settings.cronSecretHint')"
-            :model-value="settings.cronSecret || ''"
-            :placeholder="cronSecretPlaceholder"
-            :status-text="statusBadgeText"
-            clear-test-id="cron-secret-clear-btn"
-            input-id="cron-secret-input"
-            label="Cron Secret"
-            status-test-id="cron-secret-status"
-            @toggle-clear="toggleClearCronSecret"
-            @update:model-value="updateCronSecret"
-          />
-
-          <!-- 按业务拆分的 Cron 任务链接（自动生成） -->
-          <div v-if="cronTasks.length > 0" class="space-y-3">
-            <p v-if="isUsingPlaceholder" class="text-xs text-fg-muted leading-relaxed" data-testid="cron-redacted-hint">
-              {{ t('settings.cronSecretRedactedHint') }}
-            </p>
-            <div v-for="task in cronTasks" :key="task.key" class="bezel-well p-3.5 space-y-2.5">
-              <div class="flex items-center gap-1.5">
-                <h4 class="text-xs font-semibold text-fg">{{ task.title }}</h4>
-                <SettingHelpTip :content="task.desc" />
-              </div>
-
-              <CopyableInput :aria-label="`${task.title} URL`" :value="task.url" @copy="copyText(task.url)" />
-
-              <CopyableInput
-                :aria-label="`${task.title} ${t('settings.cronCommandLabel')}`"
-                :value="task.command"
-                muted
-                @copy="copyText(task.command)"
-              />
-            </div>
-          </div>
-          <p v-else class="text-xs text-fg-muted leading-relaxed" data-testid="cron-empty-hint">
-            {{ t('settings.cronEmptyHint') }}
+        <!-- 按业务拆分的 Cron 任务链接（自动生成） -->
+        <div v-if="cronTasks.length > 0" class="space-y-3">
+          <p v-if="isUsingPlaceholder" class="text-xs text-fg-muted leading-relaxed" data-testid="cron-redacted-hint">
+            {{ t('settings.cronSecretRedactedHint') }}
           </p>
+          <div v-for="task in cronTasks" :key="task.key" class="bezel-well p-3.5 space-y-2.5">
+            <div class="flex items-center gap-1.5">
+              <h4 class="text-xs font-semibold text-fg">{{ task.title }}</h4>
+              <SettingHelpTip :content="task.desc" />
+            </div>
+
+            <CopyableInput :aria-label="`${task.title} URL`" :value="task.url" @copy="copyText(task.url)" />
+
+            <CopyableInput
+              :aria-label="`${task.title} ${t('settings.cronCommandLabel')}`"
+              :value="task.command"
+              muted
+              @copy="copyText(task.command)"
+            />
+          </div>
         </div>
-      </Transition>
-    </div>
+        <p v-else class="text-xs text-fg-muted leading-relaxed" data-testid="cron-empty-hint">
+          {{ t('settings.cronEmptyHint') }}
+        </p>
+      </div>
+    </Transition>
   </SettingCard>
 </template>

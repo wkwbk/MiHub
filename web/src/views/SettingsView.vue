@@ -363,7 +363,7 @@ defineExpose({
             "
             :disabled="saveDisabled"
             :title="saveButtonTitle"
-            class="h-7 px-2.5 sm:px-3 rounded-md text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 border whitespace-nowrap"
+            class="h-8 sm:h-7 px-2.5 sm:px-3 rounded-md text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 border whitespace-nowrap"
             data-testid="settings-save-button"
             type="button"
             @click="handleSaveClick"

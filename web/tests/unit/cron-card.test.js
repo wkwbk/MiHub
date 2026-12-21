@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { createI18n, setLocale } from '@/i18n/index.js';
 import CronCard from '@/components/settings/sections/ServiceSettings/CronCard.vue';
+import { resetOverlayStack } from '@/components/ui/overlay-stack.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 
 const showToast = vi.fn();
@@ -11,7 +12,9 @@ vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast }),
 }));
 
-function mountCronCard(overrides = {}) {
+const mountedWrappers = [];
+
+function mountCronCard(overrides = {}, mountOptions = {}) {
   const settings = {
     ...DEFAULT_SETTINGS,
     cronSecret: '',
@@ -22,6 +25,7 @@ function mountCronCard(overrides = {}) {
   };
 
   const wrapper = mount(CronCard, {
+    ...mountOptions,
     props: {
       settings,
       'onUpdate:settings': (next) => {
@@ -33,6 +37,7 @@ function mountCronCard(overrides = {}) {
     },
   });
 
+  mountedWrappers.push(wrapper);
   return wrapper;
 }
 
@@ -42,12 +47,31 @@ describe('CronCard', () => {
     setLocale('zh-CN');
   });
 
-  it('shows built-in scheduler notice and collapses external trigger endpoints by default when unconfigured', async () => {
-    const wrapper = mountCronCard();
+  afterEach(() => {
+    while (mountedWrappers.length > 0) {
+      mountedWrappers.pop().unmount();
+    }
+    resetOverlayStack();
+    document.body.innerHTML = '';
+  });
 
-    expect(wrapper.find('[data-testid="cron-builtin-notice"]').text()).toContain('自部署版本已内置定时调度器');
+  it('moves built-in scheduler notice into header help tip and collapses external trigger endpoints by default when unconfigured', async () => {
+    const wrapper = mountCronCard({}, { attachTo: document.body });
+
+    expect(wrapper.find('[data-testid="cron-builtin-notice"]').exists()).toBe(false);
     expect(wrapper.find('#cron-secret-input').exists()).toBe(false);
     expect(wrapper.find('.callout-warning').exists()).toBe(false);
+
+    const helpBtn = wrapper.find('button[aria-label="查看说明"]');
+    expect(helpBtn.exists()).toBe(true);
+    await helpBtn.trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    const popover = document.body.querySelector('[data-slot="popover-content"]');
+    expect(popover).not.toBeNull();
+    expect(popover.textContent).toContain('自部署版本已内置定时调度器');
+    expect(popover.textContent).toContain('每 6 小时更新启用自动更新的订阅');
 
     const toggle = wrapper.find('[data-testid="cron-external-toggle"]');
     expect(toggle.exists()).toBe(true);

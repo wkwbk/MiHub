@@ -79,7 +79,10 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
 
 <template>
   <div class="flex items-center gap-2">
-    <div class="bezel-nav-track inline-flex items-center gap-0.5">
+    <div
+      :class="isDesktop ? 'bezel-nav-track' : 'bezel-nav-track bezel-nav-track-mobile-plain'"
+      class="inline-flex items-center gap-0.5"
+    >
       <router-link
         v-if="canShowExplore"
         :aria-label="t('nav.explore')"

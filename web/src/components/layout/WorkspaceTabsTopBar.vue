@@ -12,8 +12,8 @@ const props = defineProps<{
   testIdPrefix: string;
   navLabel: string;
   setTabsWrapperRef: VNodeRef;
-  canScrollLeft: boolean;
-  canScrollRight: boolean;
+  canScrollLeft?: boolean;
+  canScrollRight?: boolean;
   onTabChange: (value: string | number) => void;
   onPrefetchTab?: (tabId: string) => void;
   topBarTestId?: string;
@@ -80,16 +80,6 @@ function handleTabClick(tabId: string): void {
           </TabsTrigger>
         </TabsList>
       </Tabs>
-      <div
-        v-if="canScrollLeft"
-        aria-hidden="true"
-        class="pointer-events-none lg:hidden absolute inset-y-0 left-0 w-6 app-chrome-fade-left"
-      />
-      <div
-        v-if="canScrollRight"
-        aria-hidden="true"
-        class="pointer-events-none lg:hidden absolute inset-y-0 right-0 w-7 app-chrome-fade-right"
-      />
     </div>
     <template v-if="$slots.actions" #actions>
       <slot name="actions" />

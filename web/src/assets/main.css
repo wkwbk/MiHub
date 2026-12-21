@@ -596,6 +596,15 @@
     padding: var(--mihub-bezel-track-padding);
   }
 
+  @media (max-width: 767px) {
+    .bezel-nav-track-mobile-plain {
+      background-color: transparent;
+      border-color: transparent;
+      border-width: 0;
+      padding: 0;
+    }
+  }
+
   .bezel-pill-idle {
     border: 1px solid transparent;
     color: var(--fg-muted);
@@ -871,8 +880,8 @@
   }
 
   .nav-action-btn {
-    min-width: 2.25rem;
-    min-height: 2.25rem;
+    min-width: 2rem;
+    min-height: 2rem;
   }
 }
 

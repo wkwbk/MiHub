@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { useI18n } from '@/i18n/index.js';
 import {
@@ -290,34 +291,22 @@ function handleCustomRuleJsonInput(event: Event) {
           <h4 class="text-xs font-semibold text-fg">{{ t('settings.visualCustomRulesTitle') }}</h4>
           <p class="mt-0.5 text-xs text-fg-muted">{{ t('settings.visualCustomRulesDesc') }}</p>
         </div>
-        <div class="flex shrink-0 gap-0.5 rounded-md border border-line bg-inset p-0.5">
-          <button
-            :class="
-              customRuleMode === 'form'
-                ? 'border-line-strong bg-active font-semibold text-fg'
-                : 'border-transparent text-fg-muted hover:bg-hover hover:text-fg'
-            "
-            class="inline-flex min-h-8 shrink-0 whitespace-nowrap items-center gap-1 rounded border px-2.5 py-1 text-xs font-medium transition-colors"
-            type="button"
-            @click="customRuleMode = 'form'"
-          >
-            <Sliders class="h-3 w-3 shrink-0" />
-            {{ t('settings.visualModeForm') }}
-          </button>
-          <button
-            :class="
-              customRuleMode === 'json'
-                ? 'border-line-strong bg-active font-semibold text-fg'
-                : 'border-transparent text-fg-muted hover:bg-hover hover:text-fg'
-            "
-            class="inline-flex min-h-8 shrink-0 whitespace-nowrap items-center gap-1 rounded border px-2.5 py-1 text-xs font-medium transition-colors"
-            type="button"
-            @click="customRuleMode = 'json'"
-          >
-            <Code2 class="h-3 w-3 shrink-0" />
-            {{ t('settings.visualModeJson') }}
-          </button>
-        </div>
+        <Tabs
+          :model-value="customRuleMode"
+          class="shrink-0"
+          @update:model-value="(val) => (customRuleMode = val === 'json' ? 'json' : 'form')"
+        >
+          <TabsList data-testid="visual-custom-rules-mode-tabs">
+            <TabsTrigger data-testid="visual-custom-rules-mode-form" value="form">
+              <Sliders class="h-3.5 w-3.5 shrink-0" />
+              <span>{{ t('settings.visualModeForm') }}</span>
+            </TabsTrigger>
+            <TabsTrigger data-testid="visual-custom-rules-mode-json" value="json">
+              <Code2 class="h-3.5 w-3.5 shrink-0" />
+              <span>{{ t('settings.visualModeJson') }}</span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
 
       <div v-if="customRuleMode === 'form'" class="space-y-3">

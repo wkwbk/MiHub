@@ -26,6 +26,19 @@ interface CollectionLinkItem {
 
 const { t } = useI18n();
 
+withDefaults(
+  defineProps<{
+    embedded?: boolean;
+  }>(),
+  {
+    embedded: false,
+  },
+);
+
+const emit = defineEmits<{
+  'update:enabled': [value: boolean];
+}>();
+
 const categoryTabs = computed(() => [
   { value: 'all', label: t('publicProfiles.allCategories') },
   ...PUBLIC_LINK_CATEGORIES.map((cat) => ({
@@ -100,6 +113,7 @@ const validateAndBuildItem = (
   <ResourceCollectionCard
     :create-new-item="createNewItem"
     :description="t('publicLinks.managerDesc')"
+    :embedded="embedded"
     :endpoint="API_ENDPOINTS.PUBLIC_LINKS"
     :filter-item="filterItem"
     :get-category-badge="(item) => getCategoryLabel(item.category)"
@@ -112,6 +126,7 @@ const validateAndBuildItem = (
     :title="t('publicLinks.managerTitle')"
     :validate-and-build-item="validateAndBuildItem"
     fallback-emoji="🌐"
+    @update:enabled="emit('update:enabled', $event)"
   >
     <template #icon>
       <Compass class="h-4 w-4" />

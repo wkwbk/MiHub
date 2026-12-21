@@ -21,8 +21,8 @@ withDefaults(
     <div
       :class="
         noMargin
-          ? 'bezel-card-inner p-3.5 sm:p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'
-          : 'bezel-card-tray-top flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'
+          ? 'bezel-card-inner p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2'
+          : 'bezel-card-tray-top flex-wrap gap-x-3 gap-y-2'
       "
     >
       <div class="flex items-center gap-1.5 min-w-0">
@@ -32,7 +32,7 @@ withDefaults(
         <h3 class="text-sm font-semibold text-fg">{{ title }}</h3>
         <SettingHelpTip v-if="description" :content="description" />
       </div>
-      <div v-if="$slots.actions" class="shrink-0 flex flex-wrap items-center gap-2">
+      <div v-if="$slots.actions" class="shrink-0 max-w-full flex flex-wrap items-center gap-2">
         <slot name="actions" />
       </div>
     </div>

@@ -5,10 +5,8 @@ import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import AnnouncementSettings from '@/components/settings/sections/AnnouncementSettings.vue';
-import ClientSettings from '@/components/settings/sections/ClientSettings.vue';
 import GuestbookManagement from '@/components/settings/sections/GuestbookManagement.vue';
-import PublicCoresSettings from '@/components/settings/sections/PublicCoresSettings.vue';
-import PublicLinksSettings from '@/components/settings/sections/PublicLinksSettings.vue';
+import PublicResourcesCard from '@/components/settings/sections/PublicResourcesCard.vue';
 import { useI18n } from '@/i18n/index.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
@@ -61,11 +59,7 @@ const heroDescription = computed({
       </div>
     </SettingCard>
 
-    <ClientSettings />
-
-    <PublicCoresSettings />
-
-    <PublicLinksSettings />
+    <PublicResourcesCard />
 
     <AnnouncementSettings v-model:settings="settingsModel" />
 

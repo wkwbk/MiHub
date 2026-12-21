@@ -99,7 +99,7 @@ const tabGroups: SidebarGroup[] = [
 const flatTabs = computed(() => tabGroups.flatMap((group) => group.tabs));
 
 const isMobileMenuOpen = ref(false);
-const { wrapperRef, canScrollLeft, canScrollRight } = useScrollableTabs(toRef(props, 'activeTab'));
+const { wrapperRef } = useScrollableTabs(toRef(props, 'activeTab'));
 const setWrapperRef = bindElementRef(wrapperRef);
 
 let activeTabOnMouseDown: string | null = null;
@@ -137,12 +137,6 @@ function selectTab(tabId: string) {
   <!-- 统一单行下划线标签栏（网页端与桌面客户端一致，移动端提供横向滚动与分类速查浮层） -->
   <div class="flex items-center gap-1.5">
     <div :ref="setWrapperRef" class="relative flex-1 min-w-0">
-      <div
-        v-show="canScrollLeft"
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 app-chrome-fade-left"
-      ></div>
-
       <Tabs
         :model-value="activeTab"
         orientation="horizontal"
@@ -172,12 +166,6 @@ function selectTab(tabId: string) {
           </TabsTrigger>
         </TabsList>
       </Tabs>
-
-      <div
-        v-show="canScrollRight"
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-y-0 right-0 z-10 w-5 sm:w-7 app-chrome-fade-right"
-      ></div>
     </div>
 
     <!-- 移动端全部分类速查按钮与浮层 -->
@@ -193,7 +181,7 @@ function selectTab(tabId: string) {
                 : 'border-[var(--card-inner-border)] bg-card-inner text-fg-muted hover:bg-hover hover:text-fg shadow-[var(--shadow-card-inner)]'
             "
             :title="t('settings.allSections')"
-            class="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors"
+            class="inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors"
             data-testid="settings-mobile-menu-trigger"
             type="button"
           >

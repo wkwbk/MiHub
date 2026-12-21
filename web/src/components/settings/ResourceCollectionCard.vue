@@ -34,9 +34,11 @@ interface CollectionLabels {
 </script>
 
 <script generic="TItem extends CollectionItemBase = CollectionItemBase" lang="ts" setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { createReusableTemplate } from '@vueuse/core';
 import { ChevronDown, ChevronUp, ExternalLink, Loader2, SquarePen, Trash2, Upload } from '@lucide/vue';
 import { confirmAction } from '@/composables/useConfirm.js';
+import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
@@ -44,9 +46,12 @@ import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { fetchPublicResource, initPublicResource, savePublicResource } from '@/lib/api/resources.js';
+import { handleHorizontalWheelScroll } from '@/utils/desktop.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { pickLocalFile, readFileAsDataUrl } from '@/utils/import-file.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 
 const props = withDefaults(
   defineProps<{
@@ -64,6 +69,7 @@ const props = withDefaults(
     prepareEditItem?: (item: TItem) => TItem;
     validateAndBuildItem: (item: TItem) => { item: TItem; error?: undefined } | { error: string; item?: undefined };
     labels: CollectionLabels;
+    embedded?: boolean;
   }>(),
   {
     description: '',
@@ -72,13 +78,29 @@ const props = withDefaults(
     iconPlaceholder: '',
     getCategoryBadge: null,
     prepareEditItem: (item: TItem) => item,
+    embedded: false,
   },
 );
 
+const emit = defineEmits<{
+  'update:enabled': [value: boolean];
+}>();
+
 const { t } = useI18n();
 const { showToast } = useToastStore();
+const [DefineToggleSwitch, ReuseToggleSwitch] = createReusableTemplate();
+const [DefineActionButtons, ReuseActionButtons] = createReusableTemplate();
+const [DefineCollectionBody, ReuseCollectionBody] = createReusableTemplate();
 
 const config = ref<CollectionConfig<TItem>>(props.normalizeConfig({ enabled: false, items: [] }));
+
+watch(
+  () => Boolean(config.value.enabled),
+  (val) => {
+    emit('update:enabled', val);
+  },
+  { immediate: true },
+);
 const hasLoaded = ref(false);
 const loading = ref(false);
 const activeTab = ref('all');
@@ -88,6 +110,15 @@ const saving = ref(false);
 const ordering = ref(false);
 const uploadingIcon = ref(false);
 const editingItem = ref<TItem>(props.createNewItem('all'));
+
+const {
+  scrollRef: filterScrollRef,
+  scrollFadeClass: filterScrollFadeClass,
+  updateScrollFade: updateFilterScrollFade,
+} = useHorizontalScrollFade({
+  deps: () => [props.tabs.length, hasLoaded.value, config.value.enabled],
+});
+const setFilterScrollRef = bindElementRef(filterScrollRef);
 
 const isDataIcon = computed(() => {
   const icon = editingItem.value?.icon;
@@ -352,16 +383,10 @@ const handleReset = async () => {
 </script>
 
 <template>
-  <SettingCard
-    :description="description"
-    :no-margin="!hasLoaded || !config.enabled"
-    :title="title"
-  >
-    <template #icon>
-      <slot name="icon" />
-    </template>
-    <template #actions>
+  <div>
+    <DefineToggleSwitch>
       <Switch
+        :aria-label="title"
         :disabled="loading && !hasLoaded"
         :model-value="Boolean(config.enabled)"
         @update:model-value="
@@ -371,104 +396,118 @@ const handleReset = async () => {
           }
         "
       />
-    </template>
+    </DefineToggleSwitch>
 
-    <Transition name="setting-reveal">
-      <div v-if="hasLoaded && config.enabled" class="space-y-4">
-        <div class="bezel-toolbar-bar px-3 py-2 flex flex-wrap items-center justify-between gap-2.5">
-          <Tabs
-            v-if="tabs.length > 0"
-            :model-value="activeTab"
-            class="items-start"
-            @update:model-value="activeTab = String($event ?? 'all')"
-          >
-            <TabsList class="flex flex-wrap gap-1">
-              <TabsTrigger v-for="tab in tabs" :key="tab.value" :value="tab.value">
-                {{ tab.label }}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <span
-            v-else
-            class="px-2 py-0.5 rounded-md border border-[var(--card-inner-border)] bg-card-inner font-mono text-xs text-fg-muted"
-          >
-            {{ filteredItems.length }}
-          </span>
-
-          <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              class="whitespace-nowrap h-8 px-3 text-xs font-medium text-fg-muted bg-card-inner hover:bg-hover hover:text-fg rounded-md border border-[var(--card-inner-border)] transition-colors"
-              type="button"
-              @click="handleReset"
-            >
-              {{ labels.resetBtn }}
-            </button>
-            <button
-              class="whitespace-nowrap h-8 px-3 text-xs font-semibold text-accent-fg bg-accent hover:opacity-90 rounded-md border border-accent shadow-none transition-opacity"
-              type="button"
-              @click="handleAdd"
-            >
-              {{ labels.addBtn }}
-            </button>
-          </div>
-        </div>
-
-        <div v-if="loading" class="flex items-center justify-center gap-2 py-8 text-xs text-fg-muted">
-          <Loader2 class="w-4 h-4 animate-spin" />
-          <span>{{ t('common.loading') }}</span>
-        </div>
-
-        <div
-          v-else-if="filteredItems.length === 0"
-          class="py-8 text-center text-xs text-fg-muted border border-dashed border-line rounded-md"
+    <DefineActionButtons>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button
+          class="whitespace-nowrap h-7 px-2.5 text-xs font-medium text-fg-muted bg-card-inner hover:bg-hover hover:text-fg rounded-md border border-[var(--card-inner-border)] transition-colors"
+          type="button"
+          @click="handleReset"
         >
-          {{ labels.emptyText }}
-        </div>
+          {{ labels.resetBtn }}
+        </button>
+        <button
+          class="whitespace-nowrap h-7 px-2.5 text-xs font-semibold text-accent-fg bg-accent hover:opacity-90 rounded-md border border-accent shadow-none transition-opacity"
+          type="button"
+          @click="handleAdd"
+        >
+          {{ labels.addBtn }}
+        </button>
+      </div>
+    </DefineActionButtons>
 
-        <div v-else class="grid grid-cols-1 md:grid-cols-2 auto-rows-fr gap-4">
+    <DefineCollectionBody>
+      <Transition name="setting-reveal">
+        <div v-if="hasLoaded && config.enabled" class="space-y-3">
+          <div v-if="tabs.length > 0 || !embedded" class="flex flex-wrap items-center justify-between gap-2.5">
+            <Tabs
+              v-if="tabs.length > 0"
+              :model-value="activeTab"
+              class="min-w-0 max-w-full flex-1 items-start"
+              @update:model-value="activeTab = String($event ?? 'all')"
+            >
+              <TabsList
+                :ref="setFilterScrollRef"
+                :class="[filterScrollFadeClass, 'w-full border-0 bg-transparent p-0 gap-1.5 flex-nowrap justify-start']"
+                @scroll.passive="updateFilterScrollFade"
+                @wheel="handleHorizontalWheelScroll"
+              >
+                <TabsTrigger
+                  v-for="tab in tabs"
+                  :key="tab.value"
+                  :value="tab.value"
+                  class="min-h-7 rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg data-[state=active]:border-line-strong data-[state=active]:bg-active data-[state=active]:text-fg"
+                >
+                  {{ tab.label }}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <span
+              v-else
+              class="px-2 py-0.5 rounded-md border border-[var(--card-inner-border)] bg-card-inner font-mono text-xs text-fg-muted"
+            >
+              {{ filteredItems.length }}
+            </span>
+
+            <ReuseActionButtons v-if="!embedded" />
+          </div>
+
+          <div v-if="loading" class="flex items-center justify-center gap-2 py-8 text-xs text-fg-muted">
+            <Loader2 class="w-4 h-4 animate-spin" />
+            <span>{{ t('common.loading') }}</span>
+          </div>
+
+          <div
+            v-else-if="filteredItems.length === 0"
+            class="py-8 text-center text-xs text-fg-muted border border-dashed border-line rounded-md"
+          >
+            {{ labels.emptyText }}
+          </div>
+
+          <div
+            v-else
+            class="rounded-lg border border-line bg-card-well/40 divide-y divide-line-subtle overflow-hidden"
+            data-testid="resource-collection-list"
+          >
             <div
               v-for="(item, index) in filteredItems"
               :key="item.id"
-              class="bezel-card bezel-card-interactive relative flex h-full flex-col group"
+              class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 px-3 py-2.5 transition-colors hover:bg-hover/40"
+              data-testid="resource-collection-row"
             >
-              <div class="bezel-card-inner flex-1 p-3.5">
-                <div class="flex items-start gap-3 min-w-0">
-                  <div
-                    class="bezel-well h-11 w-11 flex items-center justify-center text-lg shrink-0 text-fg-muted overflow-hidden"
-                  >
-                    <img
-                      v-if="isImageIcon(item)"
-                      :alt="item.name"
-                      :src="resolveIcon(item)"
-                      class="w-full h-full object-contain rounded-md p-1"
-                      decoding="async"
-                      height="44"
-                      loading="lazy"
-                      width="44"
-                    />
-                    <span v-else>{{ item.icon || item.name?.slice(0, 1) || fallbackEmoji }}</span>
-                  </div>
+              <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                <div
+                  class="bezel-well h-9 w-9 flex items-center justify-center text-base shrink-0 text-fg-muted overflow-hidden"
+                >
+                  <img
+                    v-if="isImageIcon(item)"
+                    :alt="item.name"
+                    :src="resolveIcon(item)"
+                    class="w-full h-full object-contain rounded-md p-1"
+                    decoding="async"
+                    height="36"
+                    loading="lazy"
+                    width="36"
+                  />
+                  <span v-else>{{ item.icon || item.name?.slice(0, 1) || fallbackEmoji }}</span>
+                </div>
 
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-2">
-                      <h4 class="text-sm font-semibold text-fg truncate">
-                        {{ item.name }}
-                      </h4>
-                      <span
-                        v-if="getCategoryBadge"
-                        class="px-1.5 py-0.5 text-xs rounded-md border border-line bg-transparent text-fg-muted font-mono shrink-0"
-                      >
-                        {{ getCategoryBadge(item) }}
-                      </span>
-                    </div>
-                    <slot :item="item" name="badges" />
-                    <p class="text-xs text-fg-muted truncate mt-1">
-                      {{ item.description }}
-                    </p>
+                <div class="min-w-0 flex-1 space-y-0.5">
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <h4 class="text-sm font-semibold text-fg truncate">
+                      {{ item.name }}
+                    </h4>
+                    <span
+                      v-if="getCategoryBadge"
+                      class="px-1.5 py-0.5 text-[11px] leading-none rounded border border-line text-fg-muted font-mono shrink-0"
+                    >
+                      {{ getCategoryBadge(item) }}
+                    </span>
                     <a
                       v-if="item.url"
                       :href="item.url"
-                      class="inline-flex items-center gap-1 text-xs font-mono text-fg-subtle hover:text-fg-muted mt-1.5 truncate max-w-full"
+                      class="inline-flex items-center gap-1 text-xs font-mono text-fg-subtle hover:text-fg-muted truncate max-w-full"
                       rel="noopener noreferrer"
                       target="_blank"
                     >
@@ -476,49 +515,94 @@ const handleReset = async () => {
                       <ExternalLink class="w-3 h-3 shrink-0" />
                     </a>
                   </div>
+                  <p v-if="item.description" class="text-xs text-fg-muted truncate">
+                    {{ item.description }}
+                  </p>
+                  <slot :item="item" name="badges" />
                 </div>
               </div>
 
-              <div class="bezel-card-tray mt-auto border-t border-transparent grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 pt-2 pb-1 px-1.5">
+              <div class="flex items-center justify-end gap-1 shrink-0 pl-11 sm:pl-0">
                 <button
+                  :aria-label="t('actions.moveUp')"
                   :disabled="ordering || index === 0"
-                  class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors disabled:opacity-40"
+                  :title="t('actions.moveUp')"
+                  class="h-7 w-7 inline-flex items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-card-inner hover:text-fg transition-colors disabled:opacity-35"
                   type="button"
                   @click.stop="moveItem(item.id, -1)"
                 >
                   <ChevronUp class="w-3.5 h-3.5" />
-                  <span>{{ t('actions.moveUp') }}</span>
+                  <span class="sr-only">{{ t('actions.moveUp') }}</span>
                 </button>
                 <button
+                  :aria-label="t('actions.moveDown')"
                   :disabled="ordering || index === filteredItems.length - 1"
-                  class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors disabled:opacity-40"
+                  :title="t('actions.moveDown')"
+                  class="h-7 w-7 inline-flex items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-card-inner hover:text-fg transition-colors disabled:opacity-35"
                   type="button"
                   @click.stop="moveItem(item.id, 1)"
                 >
                   <ChevronDown class="w-3.5 h-3.5" />
-                  <span>{{ t('actions.moveDown') }}</span>
+                  <span class="sr-only">{{ t('actions.moveDown') }}</span>
                 </button>
                 <button
-                  class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors"
+                  :aria-label="t('actions.edit')"
+                  :title="t('actions.edit')"
+                  class="h-7 w-7 inline-flex items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-card-inner hover:text-fg transition-colors"
                   type="button"
                   @click.stop="handleEdit(item)"
                 >
                   <SquarePen class="w-3.5 h-3.5" />
-                  <span>{{ t('actions.edit') }}</span>
+                  <span class="sr-only">{{ t('actions.edit') }}</span>
                 </button>
                 <button
-                  class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg rounded-md transition-colors"
+                  :aria-label="t('actions.delete')"
+                  :title="t('actions.delete')"
+                  class="h-7 w-7 inline-flex items-center justify-center rounded-md border border-transparent text-fg-muted hover:text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors"
                   type="button"
                   @click.stop="handleDelete(item.id)"
                 >
                   <Trash2 class="w-3.5 h-3.5" />
-                  <span>{{ t('actions.delete') }}</span>
+                  <span class="sr-only">{{ t('actions.delete') }}</span>
                 </button>
               </div>
             </div>
           </div>
+        </div>
+      </Transition>
+    </DefineCollectionBody>
+
+    <SettingCard
+      v-if="!embedded"
+      :description="description"
+      :no-margin="!hasLoaded || !config.enabled"
+      :title="title"
+    >
+      <template #icon>
+        <slot name="icon" />
+      </template>
+      <template #actions>
+        <ReuseToggleSwitch />
+      </template>
+      <ReuseCollectionBody />
+    </SettingCard>
+
+    <div v-else class="space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <ReuseToggleSwitch />
+          <span class="text-xs font-medium text-fg-muted">
+            {{ config.enabled ? t('common.enabled') : t('common.disabled') }}
+          </span>
+          <span v-if="hasLoaded && config.enabled" class="font-mono text-xs text-fg-subtle">
+            ({{ config.items.length }})
+          </span>
+          <SettingHelpTip v-if="description" :content="description" />
+        </div>
+        <ReuseActionButtons v-if="hasLoaded && config.enabled" />
       </div>
-    </Transition>
+      <ReuseCollectionBody />
+    </div>
 
     <Dialog v-model:open="showEditModal">
       <DialogContent :aria-describedby="undefined" size="4xl">
@@ -609,5 +693,5 @@ const handleReset = async () => {
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  </SettingCard>
+  </div>
 </template>

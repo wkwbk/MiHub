@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { getActivePinia } from 'pinia';
 import type {
   NodeProbeConfig,
@@ -9,7 +9,7 @@ import type {
   ProfilePrefixSettings,
   RegionOverrideRule,
 } from '@/core/types.js';
-import { Cpu, Gauge, List, Map, SlidersHorizontal } from '@lucide/vue';
+import { Gauge, List, Map, SlidersHorizontal } from '@lucide/vue';
 import OperatorChain from '@/components/operators/OperatorChain.vue';
 import OperatorDiffModal from '@/components/modals/OperatorDiffModal.vue';
 import { Button } from '@/components/ui/button/index.js';
@@ -39,20 +39,6 @@ const { t } = useI18n();
 const hasPinia = Boolean(getActivePinia());
 const agentStore = hasPinia ? useAgentStore() : null;
 const toastStore = hasPinia ? useToastStore() : null;
-
-const availableProbeCores = computed(() => agentStore?.availableProbeCores ?? null);
-const isAgentUnavailable = computed(() => availableProbeCores.value !== null && availableProbeCores.value.length === 0);
-const formattedAvailableCores = computed(() =>
-  (availableProbeCores.value || [])
-    .map((c) => (c === 'xray' ? 'Xray' : c === 'mihomo' ? 'Mihomo' : c))
-    .join(' · '),
-);
-
-onMounted(() => {
-  if (agentStore) {
-    void agentStore.refreshProbeCores(false);
-  }
-});
 
 function handleCoreManagerFlash(message: string, isError = false): void {
   toastStore?.showToast(message, isError ? 'error' : 'success');
@@ -294,19 +280,6 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
     <SettingCard :description="t('settings.nodeProbeSettingsDesc')" :title="t('settings.nodeProbeSettingsTitle')">
       <template #icon>
         <Gauge class="h-4 w-4" />
-      </template>
-      <template #actions>
-        <div v-if="agentStore && availableProbeCores !== null" class="flex items-center gap-2 shrink-0">
-          <span class="bezel-header-badge">
-            <Cpu v-if="isAgentUnavailable" class="h-3.5 w-3.5 shrink-0 text-amber-500" />
-            <span v-else class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"></span>
-            <span>{{
-              isAgentUnavailable
-                ? t('manualNodes.pingAgentCoreNotInstalled')
-                : t('manualNodes.pingAgentCoresReady', { cores: formattedAvailableCores })
-            }}</span>
-          </span>
-        </div>
       </template>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

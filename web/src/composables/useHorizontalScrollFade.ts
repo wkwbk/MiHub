@@ -14,6 +14,7 @@ export function useHorizontalScrollFade(options: UseHorizontalScrollFadeOptions 
   const canScrollRight = ref(false);
 
   let resizeObserver: ResizeObserver | null = null;
+  let scrollListenerEl: HTMLElement | null = null;
   let rafId: number | null = null;
 
   const scheduleUpdateScrollFade = (): void => {
@@ -52,6 +53,10 @@ export function useHorizontalScrollFade(options: UseHorizontalScrollFadeOptions 
       cancelAnimationFrame(rafId);
       rafId = null;
     }
+    if (scrollListenerEl) {
+      scrollListenerEl.removeEventListener('scroll', scheduleUpdateScrollFade);
+      scrollListenerEl = null;
+    }
     if (resizeObserver) {
       resizeObserver.disconnect();
       resizeObserver = null;
@@ -68,6 +73,8 @@ export function useHorizontalScrollFade(options: UseHorizontalScrollFadeOptions 
         return;
       }
 
+      scrollListenerEl = el;
+      el.addEventListener('scroll', scheduleUpdateScrollFade, { passive: true });
       nextTick(updateScrollFade);
 
       if (typeof ResizeObserver !== 'undefined') {

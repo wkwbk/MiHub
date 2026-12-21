@@ -4,7 +4,7 @@ import { SelectContent, SelectPortal, SelectViewport, injectSelectRootContext, u
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from '@/lib/cn.js';
-import { useOverlayLayer } from '../overlay-stack.js';
+import { usePopoverOverlayLayer } from '../overlay-stack.js';
 import { SelectScrollDownButton, SelectScrollUpButton } from '.';
 
 defineOptions({
@@ -20,7 +20,9 @@ const props = withDefaults(defineProps<SelectContentProps & { class?: HTMLAttrib
 const emits = defineEmits<SelectContentEmits>();
 
 const rootContext = injectSelectRootContext(null);
-const { guardDismiss } = useOverlayLayer('popover', () => Boolean(rootContext ? rootContext.open.value : true));
+const { guardDismiss, handleCloseAutoFocus } = usePopoverOverlayLayer(rootContext, (event) =>
+  emits('closeAutoFocus', event),
+);
 
 const delegatedProps = reactiveOmit(props, 'class');
 
@@ -40,7 +42,7 @@ const forwarded = useForwardProps(delegatedProps);
       "
       data-slot="select-content"
       v-bind="{ ...$attrs, ...forwarded }"
-      @close-auto-focus="emits('closeAutoFocus', $event)"
+      @close-auto-focus="handleCloseAutoFocus"
       @escape-key-down="guardDismiss($event, () => emits('escapeKeyDown', $event))"
       @pointer-down-outside="guardDismiss($event, () => emits('pointerDownOutside', $event))"
     >

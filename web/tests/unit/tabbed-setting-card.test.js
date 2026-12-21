@@ -6,6 +6,8 @@ import { createI18n, i18n, setLocale } from '@/i18n/index.js';
 import TabbedSettingCard from '@/components/settings/TabbedSettingCard.vue';
 import CloudBackupSettings from '@/components/settings/sections/CloudBackupSettings.vue';
 import CustomPagesSettings from '@/components/settings/sections/CustomPagesSettings.vue';
+import PublicResourcesCard from '@/components/settings/sections/PublicResourcesCard.vue';
+import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 
 vi.mock('@/stores/useToastStore.js', () => ({
@@ -14,6 +16,65 @@ vi.mock('@/stores/useToastStore.js', () => ({
 
 vi.mock('@/composables/useConfirm.js', () => ({
   confirmAction: vi.fn().mockResolvedValue(true),
+}));
+
+vi.mock('@/lib/api/resources.js', () => ({
+  fetchPublicResource: vi.fn((endpoint) => {
+    if (endpoint === API_ENDPOINTS.CLIENTS) {
+      return Promise.resolve({
+        success: true,
+        data: {
+          enabled: true,
+          items: [
+            {
+              id: 'clash-verge',
+              name: 'Clash Verge Rev',
+              description: 'Desktop client',
+              platforms: ['windows'],
+              url: 'https://github.com/clash-verge-rev/clash-verge-rev',
+              enabled: true,
+            },
+          ],
+        },
+      });
+    }
+    if (endpoint === API_ENDPOINTS.PUBLIC_CORES) {
+      return Promise.resolve({
+        success: true,
+        data: {
+          enabled: false,
+          items: [
+            {
+              id: 'mihomo',
+              name: 'Mihomo',
+              category: 'multipurpose',
+              description: 'Rule-based proxy core',
+              url: 'https://github.com/MetaCubeX/mihomo',
+              enabled: true,
+            },
+          ],
+        },
+      });
+    }
+    return Promise.resolve({
+      success: true,
+      data: {
+        enabled: true,
+        items: [
+          {
+            id: 'fast',
+            name: 'FAST',
+            category: 'speedtest',
+            description: 'Speed test',
+            url: 'https://fast.com',
+            enabled: true,
+          },
+        ],
+      },
+    });
+  }),
+  savePublicResource: vi.fn((_endpoint, nextConfig) => Promise.resolve({ success: true, data: nextConfig })),
+  initPublicResource: vi.fn(),
 }));
 
 vi.mock('@/lib/api/backup.js', () => ({
@@ -162,5 +223,41 @@ describe('TabbedSettingCard & unified card-embedded tabs', () => {
     await flushPromises();
     expect(wrapper.find('[data-testid="portal-custom-page-enable-switch"]').exists()).toBe(true);
     expect(wrapper.findAll('section.card-shadow')).toHaveLength(1);
+  });
+
+  it('merges Clients, Cores, and Websites into a single PublicResourcesCard with status dots and compact list rows', async () => {
+    const wrapper = mount(PublicResourcesCard, {
+      global: {
+        plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    await flushPromises();
+
+    expect(wrapper.findAll('section.card-shadow')).toHaveLength(1);
+    expect(wrapper.find('[data-testid="public-resources-tab-clients"] span.bg-emerald-500').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="public-resources-tab-cores"] span.bg-line-strong').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="public-resources-tab-links"] span.bg-emerald-500').exists()).toBe(true);
+
+    expect(wrapper.text()).not.toContain('客户端管理');
+    expect(wrapper.text()).toContain('已启用');
+    expect(wrapper.text()).toContain('重置默认');
+    expect(wrapper.text()).toContain('新增客户端');
+    expect(wrapper.text()).toContain('Clash Verge Rev');
+    expect(wrapper.findAll('[data-testid="resource-collection-row"]')).toHaveLength(2);
+
+    await wrapper
+      .find('[data-testid="public-resources-tab-cores"]')
+      .trigger('mousedown', { button: 0, ctrlKey: false });
+    await flushPromises();
+    expect(wrapper.findAll('section.card-shadow')).toHaveLength(1);
+    expect(wrapper.text()).toContain('已禁用');
+
+    await wrapper
+      .find('[data-testid="public-resources-tab-links"]')
+      .trigger('mousedown', { button: 0, ctrlKey: false });
+    await flushPromises();
+    expect(wrapper.text()).toContain('FAST');
+
+    wrapper.unmount();
   });
 });

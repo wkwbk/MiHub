@@ -4,7 +4,7 @@ import { PopoverContent, PopoverPortal, injectPopoverRootContext, useForwardProp
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from '@/lib/cn.js';
-import { useOverlayLayer } from '../overlay-stack.js';
+import { usePopoverOverlayLayer } from '../overlay-stack.js';
 
 defineOptions({
   inheritAttrs: false,
@@ -18,7 +18,9 @@ const props = withDefaults(defineProps<PopoverContentProps & { class?: HTMLAttri
 const emits = defineEmits<PopoverContentEmits>();
 
 const rootContext = injectPopoverRootContext(null);
-const { guardDismiss } = useOverlayLayer('popover', () => Boolean(rootContext ? rootContext.open.value : true));
+const { guardDismiss, handleCloseAutoFocus } = usePopoverOverlayLayer(rootContext, (event) =>
+  emits('closeAutoFocus', event),
+);
 
 const delegatedProps = reactiveOmit(props, 'class');
 
@@ -36,7 +38,7 @@ const forwarded = useForwardProps(delegatedProps);
       "
       data-slot="popover-content"
       v-bind="{ ...$attrs, ...forwarded }"
-      @close-auto-focus="emits('closeAutoFocus', $event)"
+      @close-auto-focus="handleCloseAutoFocus"
       @escape-key-down="guardDismiss($event, () => emits('escapeKeyDown', $event))"
       @focus-outside="guardDismiss($event, () => emits('focusOutside', $event))"
       @interact-outside="guardDismiss($event, () => emits('interactOutside', $event))"

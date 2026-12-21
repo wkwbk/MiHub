@@ -25,6 +25,19 @@ interface CollectionClientItem {
 
 const { t } = useI18n();
 
+withDefaults(
+  defineProps<{
+    embedded?: boolean;
+  }>(),
+  {
+    embedded: false,
+  },
+);
+
+const emit = defineEmits<{
+  'update:enabled': [value: boolean];
+}>();
+
 const platformOptions = CLIENT_PLATFORMS.map((p) => ({
   ...p,
   class: 'border border-line bg-transparent text-fg-muted font-mono',
@@ -111,6 +124,7 @@ const getPlatformClass = (platform: string): string => {
   <ResourceCollectionCard
     :create-new-item="createNewItem"
     :description="t('settings.clientManagerDesc')"
+    :embedded="embedded"
     :endpoint="API_ENDPOINTS.CLIENTS"
     :filter-item="filterItem"
     :icon-placeholder="t('settings.clientIconPlaceholder')"
@@ -122,18 +136,19 @@ const getPlatformClass = (platform: string): string => {
     :title="t('settings.clientManagerTitle')"
     :validate-and-build-item="validateAndBuildItem"
     fallback-emoji="💻"
+    @update:enabled="emit('update:enabled', $event)"
   >
     <template #icon>
       <Monitor class="h-4 w-4" />
     </template>
 
     <template #badges="{ item }">
-      <div v-if="item.platforms && item.platforms.length > 0" class="flex flex-wrap gap-1 mt-1.5">
+      <div v-if="item.platforms && item.platforms.length > 0" class="flex flex-wrap gap-1 mt-1">
         <span
           v-for="p in item.platforms"
           :key="p"
           :class="getPlatformClass(p)"
-          class="px-1.5 py-0.5 text-xs rounded-md"
+          class="px-1.5 py-0.5 text-[11px] leading-tight rounded-md"
         >
           {{ platformOptions.find((opt) => opt.value === p)?.label || p }}
         </span>

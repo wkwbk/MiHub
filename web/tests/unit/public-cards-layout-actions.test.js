@@ -158,9 +158,8 @@ describe('public and settings card layout & action consolidation', () => {
     });
     await flushPromises();
     expect(fetchPublicResource).toHaveBeenCalledTimes(1);
-    expect(resourceWrapper.find('.auto-rows-fr').exists()).toBe(true);
-    expect(resourceWrapper.find('.flex.h-full.flex-col').exists()).toBe(true);
-    expect(resourceWrapper.find('.mt-auto.border-t').exists()).toBe(true);
+    expect(resourceWrapper.find('[data-testid="resource-collection-list"]').exists()).toBe(true);
+    expect(resourceWrapper.findAll('[data-testid="resource-collection-row"]')).toHaveLength(1);
 
     const switchBtn = resourceWrapper.get('[role="switch"]');
     expect(switchBtn.attributes('aria-checked')).toBe('true');
@@ -168,14 +167,14 @@ describe('public and settings card layout & action consolidation', () => {
     await flushPromises();
 
     expect(switchBtn.attributes('aria-checked')).toBe('false');
-    expect(resourceWrapper.find('.auto-rows-fr').exists()).toBe(false);
+    expect(resourceWrapper.find('[data-testid="resource-collection-list"]').exists()).toBe(false);
 
     // Enabling again should reuse loaded data without refetching
     await switchBtn.trigger('click');
     await flushPromises();
     expect(switchBtn.attributes('aria-checked')).toBe('true');
     expect(fetchPublicResource).toHaveBeenCalledTimes(1);
-    expect(resourceWrapper.find('.auto-rows-fr').exists()).toBe(true);
+    expect(resourceWrapper.find('[data-testid="resource-collection-list"]').exists()).toBe(true);
 
     const gridWrapper = mount(ProfileGrid, {
       props: {
