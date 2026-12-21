@@ -18,7 +18,7 @@ const tabsTriggerVariants = cva(
         surface:
           'min-w-0 gap-1.5 sm:gap-2 rounded-md border border-transparent px-2 sm:px-3 py-2 text-xs sm:text-sm text-fg-muted hover:bg-hover hover:text-fg data-[state=active]:bg-active data-[state=active]:text-fg data-[state=active]:border-line-strong',
         underline:
-          'relative inline-flex min-w-0 items-center gap-1.5 rounded-md border border-transparent px-2.5 py-1 text-xs font-medium text-fg-muted transition-all duration-150 hover:bg-hover hover:text-fg data-[state=active]:border-[var(--card-inner-border)] data-[state=active]:bg-card-inner data-[state=active]:text-fg data-[state=active]:font-semibold data-[state=active]:shadow-[var(--shadow-card-inner)]',
+          'relative inline-flex min-w-0 items-center gap-1.5 h-7 rounded-md border border-transparent px-2.5 text-xs font-medium text-fg-muted transition-all duration-150 hover:bg-hover hover:text-fg data-[state=active]:border-[var(--card-inner-border)] data-[state=active]:bg-card-inner data-[state=active]:text-fg data-[state=active]:font-semibold data-[state=active]:shadow-[var(--shadow-card-inner)]',
       },
     },
     defaultVariants: {

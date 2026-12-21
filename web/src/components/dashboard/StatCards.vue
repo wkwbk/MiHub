@@ -327,7 +327,6 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
 
 .stat-card-surface {
   transition:
-    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 0.2s ease,
     background-color 0.2s ease,
     border-color 0.2s ease,
@@ -336,19 +335,11 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
 
 .stat-card-visible {
   opacity: 1;
-  transform: translateY(0) scale(1);
+  transform: none;
 }
 
 .stat-card-visible:hover {
   z-index: 10;
-}
-
-.stat-card-visible:hover .stat-card-surface {
-  transform: translateY(-1px);
-}
-
-.stat-card-visible:active .stat-card-surface {
-  transform: translateY(0);
 }
 
 @media (prefers-reduced-motion: reduce) {

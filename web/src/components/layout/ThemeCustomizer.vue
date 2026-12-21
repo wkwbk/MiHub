@@ -1,0 +1,363 @@
+<script lang="ts" setup>
+import { computed, inject, reactive, ref, watch } from 'vue';
+import { piniaSymbol, type Pinia } from 'pinia';
+import { Check, Monitor, Moon, Palette, RotateCcw, Sun } from '@lucide/vue';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
+import { useI18n } from '@/i18n/index.js';
+import { useThemeStore } from '@/stores/useThemeStore.js';
+import {
+  ACCENT_COLOR_PRESETS,
+  CORNER_SHAPE_PRESETS,
+  CORNER_SHAPE_SCOPE_OPTIONS,
+  CUSTOM_COLOR_FIELDS,
+  CUSTOM_THEME_PRESETS,
+  RADIUS_SCALE_OPTIONS,
+  normalizeHexColor,
+  type CornerShapeId,
+  type CustomThemeColors,
+  type ThemePreferenceMode,
+} from '@/constants/theme-presets.js';
+
+const props = withDefaults(
+  defineProps<{
+    roundedClass?: string;
+    withFocusRing?: boolean;
+  }>(),
+  {
+    roundedClass: 'rounded-md',
+    withFocusRing: false,
+  },
+);
+
+const { t } = useI18n();
+const open = ref(false);
+
+const pinia = inject<Pinia | null>(piniaSymbol, null);
+const themeStore = pinia ? useThemeStore(pinia) : null;
+
+const themeMode = computed(() => themeStore?.themeMode ?? 'light');
+const accentColor = computed(() => themeStore?.accentColor ?? 'neutral');
+const radiusScale = computed(() => themeStore?.radiusScale ?? 0.5);
+const cornerShape = computed(() => themeStore?.cornerShape ?? 'round');
+const cornerShapeScope = computed(() => themeStore?.cornerShapeScope ?? 'all');
+const customColors = computed<CustomThemeColors>(
+  () =>
+    themeStore?.customColors ?? {
+      canvas: '#0D1B15',
+      card: '#162A20',
+      cardHover: '#1F3B2D',
+      textMuted: '#A2BEB0',
+      textPrimary: '#E2F1EA',
+      accent: '#10B981',
+    },
+);
+
+const supportsCornerShape = computed(
+  () => typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('corner-shape', 'squircle'),
+);
+
+const triggerBtnClass = computed(() => {
+  const classes = [
+    'nav-action-btn',
+    props.roundedClass,
+    open.value ? 'nav-action-btn-active' : 'nav-action-btn-neutral',
+  ];
+  if (props.withFocusRing) classes.push('nav-action-focus');
+  return classes;
+});
+
+const modeOptions: ReadonlyArray<{
+  id: ThemePreferenceMode;
+  labelKey: string;
+  icon: typeof Sun;
+}> = [
+  { id: 'light', labelKey: 'themePanel.modes.light', icon: Sun },
+  { id: 'dark', labelKey: 'themePanel.modes.dark', icon: Moon },
+  { id: 'system', labelKey: 'themePanel.modes.system', icon: Monitor },
+  { id: 'custom', labelKey: 'themePanel.modes.custom', icon: Palette },
+];
+
+const cornerGlyphPaths: Record<CornerShapeId, string> = {
+  round: 'M2.5 13.5V7.5A5 5 0 0 1 7.5 2.5H13.5',
+  smooth: 'M2.5 13.5V8.5C2.5 3.6 3.6 2.5 8.5 2.5H13.5',
+  squircle: 'M2.5 13.5V9.5C2.5 3 3 2.5 9.5 2.5H13.5',
+};
+
+const hexDrafts = reactive<CustomThemeColors>({ ...customColors.value });
+
+watch(
+  customColors,
+  (next) => {
+    for (const field of CUSTOM_COLOR_FIELDS) {
+      hexDrafts[field.key] = next[field.key];
+    }
+  },
+  { deep: true, immediate: true },
+);
+
+function handleHexInput(key: keyof CustomThemeColors, rawValue: string): void {
+  hexDrafts[key] = rawValue;
+  const normalized = normalizeHexColor(rawValue);
+  if (normalized) {
+    themeStore?.setCustomColor(key, normalized);
+  }
+}
+
+function handleHexBlur(key: keyof CustomThemeColors): void {
+  const normalized = normalizeHexColor(hexDrafts[key]);
+  if (normalized) {
+    themeStore?.setCustomColor(key, normalized);
+    hexDrafts[key] = normalized;
+  } else {
+    hexDrafts[key] = customColors.value[key];
+  }
+}
+
+function handleColorPickerInput(key: keyof CustomThemeColors, event: Event): void {
+  const target = event.target as HTMLInputElement | null;
+  if (!target) return;
+  hexDrafts[key] = target.value.toUpperCase();
+  themeStore?.setCustomColor(key, target.value);
+}
+
+function tileClass(active: boolean): string {
+  return active
+    ? 'border-line-strong bg-active text-fg font-medium shadow-xs'
+    : 'border-line bg-inset/60 text-fg-muted hover:bg-hover hover:text-fg';
+}
+</script>
+
+<template>
+  <Popover v-model:open="open">
+    <PopoverTrigger as-child>
+      <button
+        :aria-expanded="open"
+        :aria-label="t('themePanel.trigger')"
+        :class="triggerBtnClass"
+        :title="t('themePanel.trigger')"
+        data-testid="theme-customizer-trigger"
+        type="button"
+      >
+        <Palette class="h-4 w-4" />
+      </button>
+    </PopoverTrigger>
+
+    <PopoverContent
+      :side-offset="8"
+      align="end"
+      class="w-96 max-w-[calc(100vw-1.5rem)] p-0 overflow-hidden"
+      data-testid="theme-customizer-popover"
+    >
+      <div class="px-4 py-2.5 border-b border-line flex items-center justify-between gap-2">
+        <span class="text-xs font-semibold text-fg flex items-center gap-1.5">
+          <Palette class="h-3.5 w-3.5 text-fg-muted" />
+          {{ t('themePanel.title') }}
+        </span>
+        <button
+          class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+          data-testid="theme-customizer-reset-all"
+          type="button"
+          @click="themeStore?.resetAppearance()"
+        >
+          <RotateCcw class="h-3 w-3" />
+          {{ t('themePanel.resetAll') }}
+        </button>
+      </div>
+
+      <ScrollArea class="max-h-[75vh]" content-class="p-4 space-y-4">
+        <!-- 颜色 / Color -->
+        <section class="space-y-2">
+          <div class="text-xs font-medium text-fg-muted">{{ t('themePanel.color') }}</div>
+          <div class="grid grid-cols-3 gap-2">
+            <button
+              v-for="preset in ACCENT_COLOR_PRESETS"
+              :key="preset.id"
+              :class="tileClass(accentColor === preset.id)"
+              :data-testid="`theme-color-${preset.id}`"
+              class="h-8 px-2.5 rounded-md border flex items-center gap-2 text-xs transition-colors cursor-pointer min-w-0"
+              type="button"
+              @click="themeStore?.setAccentColor(preset.id)"
+            >
+              <span
+                :style="{ backgroundColor: preset.swatch }"
+                class="h-4 w-4 shrink-0 rounded-full flex items-center justify-center border border-black/10 dark:border-white/15"
+                data-corner-shape-preserve="round"
+              >
+                <Check v-if="accentColor === preset.id" class="h-2.5 w-2.5 text-white drop-shadow-xs" />
+              </span>
+              <span class="truncate">{{ preset.label }}</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 圆角 / Radius -->
+        <section class="space-y-2">
+          <div class="text-xs font-medium text-fg-muted">{{ t('themePanel.radius') }}</div>
+          <div class="grid grid-cols-5 gap-1.5">
+            <button
+              v-for="scale in RADIUS_SCALE_OPTIONS"
+              :key="scale"
+              :class="tileClass(radiusScale === scale)"
+              :data-testid="`theme-radius-${scale}`"
+              class="h-8 rounded-md border text-xs font-mono transition-colors cursor-pointer"
+              type="button"
+              @click="themeStore?.setRadiusScale(scale)"
+            >
+              {{ scale }}
+            </button>
+          </div>
+        </section>
+
+        <!-- 曲率 / Curvature (corner-shape experiment) -->
+        <section class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-xs font-medium text-fg-muted">{{ t('themePanel.curvature') }}</span>
+              <span
+                v-if="!supportsCornerShape"
+                class="px-1.5 py-0.5 rounded-sm bg-status-warning-bg text-status-warning border border-status-warning-border text-[10px] leading-none shrink-0"
+                data-testid="theme-curvature-unsupported"
+              >
+                {{ t('themePanel.curvatureUnsupported') }}
+              </span>
+            </div>
+
+            <div class="inline-flex items-center rounded-md border border-line bg-inset p-0.5 shrink-0">
+              <button
+                v-for="opt in CORNER_SHAPE_SCOPE_OPTIONS"
+                :key="opt.id"
+                :class="
+                  cornerShapeScope === opt.id
+                    ? 'bg-active text-fg font-medium shadow-2xs'
+                    : 'text-fg-muted hover:text-fg'
+                "
+                :data-testid="`theme-curvature-scope-${opt.id}`"
+                class="px-2 py-0.5 rounded-sm text-[11px] leading-tight transition-colors cursor-pointer"
+                type="button"
+                @click="themeStore?.setCornerShapeScope(opt.id)"
+              >
+                {{ t(opt.labelKey) }}
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5">
+            <button
+              v-for="shape in CORNER_SHAPE_PRESETS"
+              :key="shape.id"
+              :class="tileClass(cornerShape === shape.id)"
+              :data-testid="`theme-curvature-${shape.id}`"
+              class="h-8 px-2 rounded-md border flex items-center gap-1.5 text-[11px] transition-colors cursor-pointer min-w-0"
+              type="button"
+              @click="themeStore?.setCornerShape(shape.id)"
+            >
+              <svg aria-hidden="true" class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 16 16">
+                <path
+                  :d="cornerGlyphPaths[shape.id]"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.6"
+                />
+              </svg>
+              <span class="truncate">{{ t(shape.labelKey) }}</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 主题模式 / Theme Mode -->
+        <section class="space-y-2">
+          <div class="text-xs font-medium text-fg-muted">{{ t('themePanel.mode') }}</div>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button
+              v-for="mode in modeOptions"
+              :key="mode.id"
+              :class="tileClass(themeMode === mode.id)"
+              :data-testid="`theme-mode-${mode.id}`"
+              class="h-8 px-2 rounded-md border flex items-center justify-center gap-1.5 text-xs transition-colors cursor-pointer min-w-0"
+              type="button"
+              @click="themeStore?.setThemeMode(mode.id)"
+            >
+              <component :is="mode.icon" class="h-3.5 w-3.5 shrink-0" />
+              <span class="truncate">{{ t(mode.labelKey) }}</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- DIY 自定义色彩 / Custom Colors -->
+        <section
+          v-if="themeMode === 'custom'"
+          class="border-l border-dashed border-line-strong pl-3 space-y-3 pt-0.5"
+          data-testid="theme-diy-section"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-fg">{{ t('themePanel.diyTitle') }}</span>
+            <button
+              class="text-xs font-medium text-status-danger hover:underline cursor-pointer"
+              data-testid="theme-diy-reset"
+              type="button"
+              @click="themeStore?.resetCustomColors()"
+            >
+              {{ t('themePanel.diyReset') }}
+            </button>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-[11px] text-fg-muted">{{ t('themePanel.recommendedPresets') }}</div>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="preset in CUSTOM_THEME_PRESETS"
+                :key="preset.id"
+                :data-testid="`theme-diy-preset-${preset.id}`"
+                class="h-7 px-2.5 rounded-md border border-line bg-inset/70 hover:bg-hover text-xs text-fg flex items-center gap-1.5 transition-colors cursor-pointer"
+                type="button"
+                @click="themeStore?.applyCustomPreset(preset.id)"
+              >
+                <span
+                  :style="{ backgroundColor: preset.swatch }"
+                  class="h-2.5 w-2.5 rounded-full shrink-0"
+                  data-corner-shape-preserve="round"
+                ></span>
+                <span>{{ t(preset.labelKey) }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-x-3 gap-y-2.5">
+            <div v-for="field in CUSTOM_COLOR_FIELDS" :key="field.key" class="space-y-1 min-w-0">
+              <label :for="`diy-color-${field.key}`" class="block text-[11px] text-fg-muted truncate">
+                {{ t(field.labelKey) }}
+              </label>
+              <div class="flex items-center gap-2">
+                <label
+                  :style="{ backgroundColor: customColors[field.key] }"
+                  class="relative h-6 w-6 shrink-0 rounded-sm border border-line-strong overflow-hidden cursor-pointer"
+                >
+                  <input
+                    :aria-label="t(field.labelKey)"
+                    :value="customColors[field.key]"
+                    class="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                    type="color"
+                    @input="handleColorPickerInput(field.key, $event)"
+                  />
+                </label>
+                <input
+                  :id="`diy-color-${field.key}`"
+                  :data-testid="`theme-diy-input-${field.key}`"
+                  :value="hexDrafts[field.key]"
+                  class="w-full min-w-0 bg-transparent text-xs font-mono text-fg focus:outline-none border-b border-transparent focus:border-line-strong py-0.5"
+                  maxlength="7"
+                  spellcheck="false"
+                  type="text"
+                  @blur="handleHexBlur(field.key)"
+                  @input="handleHexInput(field.key, ($event.target as HTMLInputElement).value)"
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+      </ScrollArea>
+    </PopoverContent>
+  </Popover>
+</template>

@@ -21,7 +21,7 @@ const isDesktop = isDesktopApp();
   >
     <div
       :class="stackActionsOnMobile ? 'gap-y-0 md:gap-y-2' : 'gap-y-2'"
-      class="app-page-container flex flex-wrap items-center justify-between gap-x-1.5 sm:gap-x-4 py-1.5"
+      class="app-page-container flex flex-wrap items-center justify-between gap-x-1.5 sm:gap-x-4 py-2"
     >
       <slot></slot>
       <div

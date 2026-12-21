@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { Compass, LogOut, MessageSquare } from '@lucide/vue';
 import ThemeToggle from '@/components/layout/ThemeToggle.vue';
+import ThemeCustomizer from '@/components/layout/ThemeCustomizer.vue';
 import LoginEntryButton from '@/components/layout/LoginEntryButton.vue';
 import ExternalRepoButton from '@/components/layout/ExternalRepoButton.vue';
 import LanguageSwitcher from '@/components/layout/LanguageSwitcher.vue';
@@ -102,6 +103,8 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
       <VersionUpdateNotice v-if="isLoggedIn" :rounded-class="roundedClass" :with-focus-ring="withFocusRing" />
 
       <LanguageSwitcher />
+
+      <ThemeCustomizer :rounded-class="roundedClass" :with-focus-ring="withFocusRing" />
 
       <ThemeToggle />
 

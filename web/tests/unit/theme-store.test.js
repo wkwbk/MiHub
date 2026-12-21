@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { useThemeStore } from '@/stores/useThemeStore.js';
@@ -11,6 +13,9 @@ describe('useThemeStore', () => {
     setActivePinia(createPinia());
     localStorage.clear();
     document.documentElement.className = '';
+    document.documentElement.style.cssText = '';
+    delete document.documentElement.dataset.cornerShape;
+    delete document.documentElement.dataset.cornerShapeScope;
     originalStartViewTransition = document.startViewTransition;
     originalMatchMedia = window.matchMedia;
     originalRaf = globalThis.requestAnimationFrame;
@@ -155,5 +160,147 @@ describe('useThemeStore', () => {
 
     expect(store.theme).toBe('dark');
     expect(document.documentElement.classList.contains('dark')).toBe(true);
+  });
+
+  it('supports system and custom theme modes', () => {
+    delete document.startViewTransition;
+    window.matchMedia = vi.fn().mockImplementation((query) => ({
+      matches: query === '(prefers-color-scheme: dark)',
+    }));
+
+    const store = useThemeStore();
+    store.setThemeMode('system', { instant: true });
+    expect(store.themeMode).toBe('system');
+    expect(store.theme).toBe('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+    store.setThemeMode('custom', { instant: true });
+    expect(store.themeMode).toBe('custom');
+    expect(store.theme).toBe('dark');
+    expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#0D1B15');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#10B981');
+
+    store.setThemeMode('light', { instant: true });
+    expect(store.theme).toBe('light');
+    expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('');
+  });
+
+  it('applies accent color presets and clears overrides on neutral', () => {
+    const store = useThemeStore();
+    store.setAccentColor('blue');
+
+    expect(store.accentColor).toBe('blue');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#2563eb');
+    expect(document.documentElement.style.getPropertyValue('--accent-fg')).toBe('#ffffff');
+
+    store.setAccentColor('neutral');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--accent-fg')).toBe('');
+  });
+
+  it('scales radius tokens concentrically and resets inline overrides at default 0.5', () => {
+    const store = useThemeStore();
+    store.setRadiusScale(1);
+    expect(document.documentElement.style.getPropertyValue('--mihub-radius-md')).toBe('0.75rem');
+    expect(document.documentElement.style.getPropertyValue('--mihub-radius-card-shell')).toBe('1.5rem');
+    expect(document.documentElement.style.getPropertyValue('--mihub-radius-card-inner')).toBe('1.25rem');
+    expect(document.documentElement.style.getPropertyValue('--mihub-radius-nav-track')).toBe('');
+
+    store.setRadiusScale(0.3);
+    expect(document.documentElement.style.getPropertyValue('--mihub-radius-card-shell')).toBe('0.45rem');
+    expect(document.documentElement.style.getPropertyValue('--mihub-radius-card-inner')).toBe('0.2rem');
+    expect(document.documentElement.style.getPropertyValue('--mihub-radius-nav-track')).toBe('');
+
+    store.setRadiusScale(0);
+    expect(document.documentElement.style.getPropertyValue('--mihub-radius-md')).toBe('0rem');
+    expect(document.documentElement.style.getPropertyValue('--mihub-radius-card-inner')).toBe('0rem');
+    expect(document.documentElement.style.getPropertyValue('--mihub-radius-nav-track')).toBe('0rem');
+
+    store.setRadiusScale(0.5);
+    expect(document.documentElement.style.getPropertyValue('--mihub-radius-md')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--mihub-radius-card-inner')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--mihub-radius-nav-track')).toBe('');
+  });
+
+  it('sets corner-shape CSS variable and dataset attributes for shape and scope', () => {
+    const store = useThemeStore();
+    store.setCornerShape('squircle');
+    store.setCornerShapeScope('cards');
+
+    expect(document.documentElement.dataset.cornerShape).toBe('squircle');
+    expect(document.documentElement.dataset.cornerShapeScope).toBe('cards');
+    expect(document.documentElement.style.getPropertyValue('--mihub-corner-shape')).toBe('squircle');
+
+    store.setCornerShape('smooth');
+    expect(document.documentElement.style.getPropertyValue('--mihub-corner-shape')).toBe('superellipse(1.5)');
+
+    store.setCornerShape('round');
+    expect(document.documentElement.style.getPropertyValue('--mihub-corner-shape')).toBe('');
+  });
+
+  it('applies custom presets and updates individual custom colors', () => {
+    const store = useThemeStore();
+    store.applyCustomPreset('purple');
+
+    expect(store.themeMode).toBe('custom');
+    expect(store.customColors.canvas).toBe('#141021');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#A855F7');
+
+    expect(store.setCustomColor('canvas', '#ffffff')).toBe(true);
+    expect(store.theme).toBe('light');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+    expect(store.setCustomColor('canvas', 'not-a-color')).toBe(false);
+  });
+
+  it('restores saved appearance preferences during initTheme', () => {
+    localStorage.setItem('theme', 'custom');
+    localStorage.setItem(
+      'mihub:theme-appearance',
+      JSON.stringify({
+        accentColor: 'blue',
+        radiusScale: 0.75,
+        cornerShape: 'squircle',
+        cornerShapeScope: 'cards',
+        customColors: {
+          canvas: '#0B1324',
+          card: '#121E36',
+          cardHover: '#1B2C4D',
+          textMuted: '#99B0D1',
+          textPrimary: '#E6F0FF',
+          accent: '#3B82F6',
+        },
+      }),
+    );
+
+    const store = useThemeStore();
+    store.initTheme();
+
+    expect(store.themeMode).toBe('custom');
+    expect(store.accentColor).toBe('blue');
+    expect(store.radiusScale).toBe(0.75);
+    expect(store.cornerShape).toBe('squircle');
+    expect(store.cornerShapeScope).toBe('cards');
+    expect(document.documentElement.dataset.cornerShape).toBe('squircle');
+    expect(document.documentElement.dataset.cornerShapeScope).toBe('cards');
+    expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#0B1324');
+  });
+
+  it('scopes dark token definitions in main.css to :root.dark so inline custom theme overrides cascade into #app', () => {
+    const css = readFileSync(resolve(__dirname, '../../src/assets/main.css'), 'utf8');
+    expect(css).toMatch(/:root\.dark\s*\{\s*--canvas:\s*#09090b;/);
+    expect(css).not.toMatch(/:root\.dark,\s*\.dark\s*\{\s*--canvas:\s*#09090b;/);
+  });
+
+  it('removes inner top highlight artifacts and wires --card-inner-hover in custom mode', () => {
+    const css = readFileSync(resolve(__dirname, '../../src/assets/main.css'), 'utf8');
+    expect(css).not.toContain('inset 0 1px 0');
+
+    const store = useThemeStore();
+    store.applyCustomPreset('emerald');
+    expect(document.documentElement.style.getPropertyValue('--card-inner-hover')).toBe('#1F3B2D');
+
+    store.setThemeMode('dark', { instant: true });
+    expect(document.documentElement.style.getPropertyValue('--card-inner-hover')).toBe('');
   });
 });

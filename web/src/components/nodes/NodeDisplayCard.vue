@@ -507,7 +507,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
         flat
           ? [
               isSelectionMode && isSelected ? 'border-line-strong bg-active' : 'border-line bg-surface',
-              'rounded-md border p-3 shadow-none hover:border-line-strong group-hover:-translate-y-0.5 transition-all duration-200',
+              'rounded-md border p-3 shadow-none hover:border-line-strong hover:bg-hover transition-colors duration-200',
             ]
           : ['bezel-card bezel-card-interactive', isSelectionMode && isSelected ? 'bezel-card-selected' : ''],
         {
