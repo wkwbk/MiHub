@@ -96,8 +96,6 @@ export default {
     deselectAll: 'Deselect',
     exit: 'Exit',
     viewDetail: 'View details',
-    expand: 'Expand',
-    collapse: 'Collapse',
     close: 'Close',
     show: 'Show',
     hide: 'Hide',

@@ -10,9 +10,9 @@ const tabsListVariants = cva('inline-flex items-center', {
   variants: {
     variant: {
       default: 'max-w-full overflow-x-auto no-scrollbar gap-1 rounded-md border border-line bg-inset p-1',
-      modal: 'modal-inset-surface max-w-full flex-nowrap gap-0.5 overflow-x-auto no-scrollbar rounded-md p-1',
-      surface: 'gap-1 rounded-[var(--mihub-radius-card-inner)] border border-line bg-card-shell p-1',
-      underline: 'max-w-full overflow-x-auto no-scrollbar gap-1 bg-transparent p-0',
+      modal: 'bezel-track max-w-full flex-nowrap gap-0.5 overflow-x-auto no-scrollbar rounded-lg p-0.5',
+      surface: 'gap-1 rounded-lg border border-line bg-card-shell p-1',
+      underline: 'bezel-track self-start w-fit max-w-full overflow-x-auto no-scrollbar gap-0.5 rounded-lg p-0.5',
     },
   },
   defaultVariants: {

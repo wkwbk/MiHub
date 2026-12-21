@@ -187,13 +187,13 @@ onMounted(() => {
 
     <!-- 留言板区域 -->
     <Transition name="setting-reveal">
-      <div v-if="guestbookConfig.enabled" class="pt-6 border-t border-line">
-        <div class="pb-4 border-b border-line flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div v-if="guestbookConfig.enabled" class="space-y-3">
+        <div class="bezel-toolbar-bar px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div class="flex items-center gap-2">
-            <h3 class="text-sm font-semibold text-fg">
+            <h3 class="text-xs font-semibold text-fg">
               {{ t('settings.guestbookList') }}
             </h3>
-            <span class="px-2 py-0.5 rounded-md border border-line bg-transparent font-mono text-xs text-fg-muted">{{
+            <span class="px-1.5 py-0.5 rounded-md border border-[var(--card-inner-border)] bg-card-inner font-mono text-xs text-fg-muted">{{
               messages.length
             }}</span>
           </div>
@@ -214,23 +214,23 @@ onMounted(() => {
             </div>
             <button
               :aria-label="t('actions.refresh')"
-              class="p-1.5 rounded-md border border-line text-fg-muted hover:bg-hover hover:text-fg"
+              class="h-8 w-8 inline-flex items-center justify-center rounded-md border border-[var(--card-inner-border)] bg-card-inner text-fg-muted hover:bg-hover hover:text-fg transition-colors"
               @click="fetchMessages"
             >
-              <RefreshCw class="h-4 w-4" />
+              <RefreshCw class="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
 
-        <div class="divide-y divide-line-subtle">
-          <div v-if="loading" class="py-8 text-center text-xs text-fg-muted">
-            {{ t('settings.guestbookLoading') }}
-          </div>
-          <div v-else-if="filteredMessages.length === 0" class="py-8 text-center text-xs text-fg-muted">
-            {{ t('settings.guestbookEmpty') }}
-          </div>
+        <div v-if="loading" class="rounded-lg border border-dashed border-line bg-card-well/40 py-8 text-center text-xs text-fg-subtle">
+          {{ t('settings.guestbookLoading') }}
+        </div>
+        <div v-else-if="filteredMessages.length === 0" class="rounded-lg border border-dashed border-line bg-card-well/40 py-8 text-center text-xs text-fg-subtle">
+          {{ t('settings.guestbookEmpty') }}
+        </div>
 
-          <div v-for="msg in filteredMessages" :key="msg.id" class="py-5 first:pt-4 last:pb-0 transition-colors">
+        <div v-else class="divide-y divide-line-subtle">
+          <div v-for="msg in filteredMessages" :key="msg.id" class="py-3.5 first:pt-1 last:pb-0 transition-colors">
             <div class="flex flex-wrap items-start justify-between gap-2 mb-2">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-sm font-medium text-fg">{{ msg.nickname || t('settings.guestbookAnonymous') }}</span>
@@ -248,7 +248,7 @@ onMounted(() => {
               {{ msg.content }}
             </div>
 
-            <div v-if="msg.reply && replyingId !== msg.id" class="mb-3 pl-4 border-l-2 border-line py-1">
+            <div v-if="msg.reply && replyingId !== msg.id" class="bezel-well px-3 py-2 mb-3">
               <div class="text-xs text-fg-muted font-medium mb-0.5 flex flex-wrap justify-between gap-1">
                 <span>{{ t('settings.guestbookAdminReply') }}</span>
                 <span class="text-fg-subtle font-mono font-normal">{{ formatDate(msg.replyAt) }}</span>
@@ -256,7 +256,7 @@ onMounted(() => {
               <div class="text-xs text-fg-muted leading-relaxed">{{ msg.reply }}</div>
             </div>
 
-            <div v-if="replyingId === msg.id" class="mb-3 pl-4 border-l-2 border-line">
+            <div v-if="replyingId === msg.id" class="bezel-well p-3 mb-3">
               <Textarea
                 v-model="replyContent"
                 :placeholder="t('settings.guestbookReplyPlaceholder')"

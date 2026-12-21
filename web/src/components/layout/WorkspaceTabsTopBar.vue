@@ -48,12 +48,12 @@ function handleTabClick(tabId: string): void {
     :data-testid="topBarTestId ?? `${testIdPrefix}-topbar`"
     :stack-actions-on-mobile="stackActionsOnMobile"
   >
-    <div :ref="setTabsWrapperRef" class="relative min-w-0 max-w-full flex-1 -mb-px">
+    <div :ref="setTabsWrapperRef" class="relative min-w-0 max-w-full flex-1">
       <Tabs :model-value="activeTab" orientation="horizontal" @update:model-value="handleModelValueUpdate">
         <TabsList
           :aria-label="navLabel"
           as="nav"
-          class="flex flex-nowrap justify-start"
+          class="flex-nowrap justify-start"
           :data-testid="`${testIdPrefix}-tablist`"
           variant="underline"
           @mousedown.capture="handleTabsListMouseDown"

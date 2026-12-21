@@ -136,7 +136,7 @@ function selectTab(tabId: string) {
 <template>
   <!-- 统一单行下划线标签栏（网页端与桌面客户端一致，移动端提供横向滚动与分类速查浮层） -->
   <div class="flex items-center gap-1.5">
-    <div :ref="setWrapperRef" class="relative flex-1 min-w-0 -mb-px">
+    <div :ref="setWrapperRef" class="relative flex-1 min-w-0">
       <div
         v-show="canScrollLeft"
         aria-hidden="true"
@@ -151,7 +151,7 @@ function selectTab(tabId: string) {
         <TabsList
           :aria-label="t('settings.navLabel')"
           as="nav"
-          class="flex flex-nowrap justify-start"
+          class="flex-nowrap justify-start"
           data-testid="settings-tablist"
           variant="underline"
           @mousedown.capture="handleTabsListMouseDown"
@@ -181,7 +181,7 @@ function selectTab(tabId: string) {
     </div>
 
     <!-- 移动端全部分类速查按钮与浮层 -->
-    <div class="sm:hidden shrink-0 flex items-center gap-1.5 py-1.5">
+    <div class="sm:hidden shrink-0 flex items-center gap-1.5 py-0.5">
       <span aria-hidden="true" class="h-4 w-px bg-line/70"></span>
       <Popover v-model:open="isMobileMenuOpen">
         <PopoverTrigger as-child>
@@ -189,8 +189,8 @@ function selectTab(tabId: string) {
             :aria-label="t('settings.allSections')"
             :class="
               isMobileMenuOpen
-                ? 'bg-active text-fg border-line-strong'
-                : 'border-line bg-surface text-fg-muted hover:bg-hover hover:text-fg hover:border-line-strong shadow-[0_1px_2px_rgba(0,0,0,0.04)]'
+                ? 'bezel-pill-active'
+                : 'border-[var(--card-inner-border)] bg-card-inner text-fg-muted hover:bg-hover hover:text-fg shadow-[var(--shadow-card-inner)]'
             "
             :title="t('settings.allSections')"
             class="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors"

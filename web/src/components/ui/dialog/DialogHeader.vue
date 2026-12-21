@@ -9,7 +9,7 @@ const props = defineProps<{
 
 <template>
   <div
-    :class="cn('modal-chrome-header px-4 py-3.5 sm:px-6 sm:py-4 shrink-0 text-left', props.class)"
+    :class="cn('modal-chrome-header px-1.5 pt-1.5 pb-2 sm:px-2 sm:pt-2 sm:pb-2.5 shrink-0 text-left', props.class)"
     data-slot="dialog-header"
   >
     <slot />

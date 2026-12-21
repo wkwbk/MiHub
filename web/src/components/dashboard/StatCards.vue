@@ -57,7 +57,7 @@ const hasProfileWarning = computed(() => props.activeProfilesCount === 0);
 const isVisible = ref(true);
 
 const cardBaseClass =
-  'stat-card group relative flex w-full min-w-0 text-left rounded-[var(--mihub-radius-card-shell)] cursor-pointer focus-visible:outline-hidden';
+  'stat-card group relative flex w-full min-w-0 text-left rounded-xl cursor-pointer focus-visible:outline-hidden';
 const normalCardClass = '';
 const warningCardClass = '';
 

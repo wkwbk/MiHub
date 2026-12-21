@@ -29,7 +29,7 @@ import { Skeleton } from '@/components/ui/skeleton/index.js';
     <!-- 内容区域 -->
     <div class="space-y-3">
       <div v-for="i in 4" :key="i" class="bezel-card">
-        <Skeleton class="h-14 bezel-card-inner rounded-[var(--mihub-radius-card-inner)]" />
+        <Skeleton class="h-14 bezel-card-inner rounded-lg" />
       </div>
     </div>
   </div>

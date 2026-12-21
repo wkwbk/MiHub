@@ -157,25 +157,23 @@ describe('public and settings card layout & action consolidation', () => {
       global: { plugins: [i18n] },
     });
     await flushPromises();
-    expect(fetchPublicResource).not.toHaveBeenCalled();
-    expect(resourceWrapper.find('.auto-rows-fr').exists()).toBe(false);
-
-    const toggleBtn = resourceWrapper.get('[data-testid="resource-collection-toggle"]');
-    expect(toggleBtn.attributes('aria-expanded')).toBe('false');
-    await toggleBtn.trigger('click');
-    await flushPromises();
-
     expect(fetchPublicResource).toHaveBeenCalledTimes(1);
-    expect(toggleBtn.attributes('aria-expanded')).toBe('true');
     expect(resourceWrapper.find('.auto-rows-fr').exists()).toBe(true);
     expect(resourceWrapper.find('.flex.h-full.flex-col').exists()).toBe(true);
     expect(resourceWrapper.find('.mt-auto.border-t').exists()).toBe(true);
 
-    // Collapsing and expanding again should reuse loaded data without refetching
-    await toggleBtn.trigger('click');
-    expect(resourceWrapper.find('.auto-rows-fr').exists()).toBe(false);
-    await toggleBtn.trigger('click');
+    const switchBtn = resourceWrapper.get('[role="switch"]');
+    expect(switchBtn.attributes('aria-checked')).toBe('true');
+    await switchBtn.trigger('click');
     await flushPromises();
+
+    expect(switchBtn.attributes('aria-checked')).toBe('false');
+    expect(resourceWrapper.find('.auto-rows-fr').exists()).toBe(false);
+
+    // Enabling again should reuse loaded data without refetching
+    await switchBtn.trigger('click');
+    await flushPromises();
+    expect(switchBtn.attributes('aria-checked')).toBe('true');
     expect(fetchPublicResource).toHaveBeenCalledTimes(1);
     expect(resourceWrapper.find('.auto-rows-fr').exists()).toBe(true);
 

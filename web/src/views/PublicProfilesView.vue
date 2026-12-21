@@ -483,7 +483,7 @@ onUnmounted(() => {
 
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pt-4">
             <div v-for="i in 6" :key="i" class="bezel-card">
-              <Skeleton class="h-60 bezel-card-inner rounded-[var(--mihub-radius-card-inner)]" />
+              <Skeleton class="h-60 bezel-card-inner rounded-lg" />
             </div>
           </div>
         </div>

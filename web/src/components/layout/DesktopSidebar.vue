@@ -55,7 +55,7 @@ function shortcutLabel(index: number): string {
 <template>
   <aside
     :aria-label="t('nav.main')"
-    class="desktop-sidebar w-52 shrink-0 h-full flex flex-col justify-between border-r border-line bg-surface/65 select-none"
+    class="desktop-sidebar w-52 shrink-0 h-full flex flex-col justify-between border-r border-line bg-canvas select-none"
   >
     <nav class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 space-y-1">
       <router-link
@@ -63,11 +63,11 @@ function shortcutLabel(index: number): string {
         :key="item.path"
         :class="
           isActive(item.path)
-            ? 'bg-active text-fg font-semibold border-line-strong shadow-xs'
+            ? 'bg-active text-fg font-semibold border-transparent'
             : 'text-fg-muted border-transparent hover:text-fg hover:bg-hover'
         "
         :to="item.path"
-        class="group flex items-center justify-between gap-2 px-3 py-2 rounded-md text-[13px] font-medium border transition-colors duration-150"
+        class="group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border text-[13px] font-medium transition-colors duration-150"
         @click="handleNavClick($event, item.path)"
         @focus="prefetchRoute(item.path)"
         @mouseenter="prefetchRoute(item.path)"
@@ -76,7 +76,9 @@ function shortcutLabel(index: number): string {
           <component :is="item.icon" class="h-4 w-4 shrink-0" />
           <span class="truncate">{{ t(item.key) }}</span>
         </span>
-        <span class="text-[10px] font-mono text-fg-subtle opacity-0 group-hover:opacity-75 transition-opacity shrink-0">
+        <span
+          class="bezel-well px-1.5 py-0.5 text-[10px] font-mono leading-none text-fg-subtle opacity-0 group-hover:opacity-90 transition-opacity shrink-0"
+        >
           {{ shortcutLabel(index) }}
         </span>
       </router-link>

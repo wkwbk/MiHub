@@ -938,11 +938,11 @@ onUnmounted(() => {
         <div
           v-else
           :ref="setMainTabsWrapperRef"
-          class="relative basis-full md:basis-auto min-w-0 max-w-full md:flex-1 -mb-px"
+          class="relative basis-full md:basis-auto min-w-0 max-w-full md:flex-1"
         >
           <Tabs v-model="activeMainTab">
             <TabsList
-              class="flex flex-nowrap justify-start"
+              class="flex-nowrap justify-start"
               variant="underline"
               @mousedown.capture="handleMainTabsListMouseDown"
             >
@@ -962,7 +962,7 @@ onUnmounted(() => {
                   v-if="tab.count !== undefined"
                   :class="
                     tab.count > 0
-                      ? 'rounded px-1.5 py-0.5 bg-active/80 text-fg-muted group-hover:bg-surface/90 group-data-[state=active]:bg-active group-data-[state=active]:text-fg'
+                      ? 'rounded px-1.5 py-0.5 bg-card-well text-fg-muted group-data-[state=active]:bg-active group-data-[state=active]:text-fg'
                       : 'text-fg-subtle'
                   "
                   class="shrink-0 text-[11px] font-mono tabular-nums leading-none"

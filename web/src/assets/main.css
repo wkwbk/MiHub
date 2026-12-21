@@ -75,10 +75,11 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: var(--radius);
+  --radius-sm: var(--mihub-radius-sm);
+  --radius-md: var(--mihub-radius-md);
   --radius-lg: var(--mihub-radius-lg);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: var(--mihub-radius-card-shell);
+  --radius-2xl: var(--mihub-radius-modal-shell);
   --radius-card-shell: var(--mihub-radius-card-shell);
   --radius-card-inner: var(--mihub-radius-card-inner);
 }
@@ -108,6 +109,8 @@
   --card-inner-border-hover: rgba(0, 0, 0, 0.13);
   --card-well: #f6f6f7;
   --card-well-border: rgba(0, 0, 0, 0.065);
+  --nav-track: #e8e8ec;
+  --nav-track-border: rgba(0, 0, 0, 0.075);
 
   --status-warning-fg: #92400e;
   --status-warning-bg: #fffbeb;
@@ -120,14 +123,15 @@
   --status-danger-border: #fecaca;
   --status-info-fg: #0284c7;
 
-  --surface-modal: #ffffff;
-  --surface-modal-chrome: #fafafa;
-  --surface-modal-card: #f5f5f5;
-  --surface-modal-inset: #efefef;
+  --surface-modal: #f3f3f5;
+  --surface-modal-chrome: transparent;
+  --surface-modal-body: #ffffff;
+  --surface-modal-card: #f6f6f7;
+  --surface-modal-inset: #eaeaee;
   --surface-modal-active: #ffffff;
   --surface-modal-hover: rgba(0, 0, 0, 0.04);
   --surface-popover: #ffffff;
-  --border-modal-outer: rgba(0, 0, 0, 0.12);
+  --border-modal-outer: rgba(0, 0, 0, 0.11);
   --border-modal-divider: rgba(0, 0, 0, 0.08);
   --border-modal-hairline: rgba(0, 0, 0, 0.06);
   --border-popover: rgba(0, 0, 0, 0.12);
@@ -137,9 +141,9 @@
   --scrollbar-thumb: rgba(0, 0, 0, 0.16);
   --scrollbar-thumb-hover: rgba(0, 0, 0, 0.28);
 
-  --surface-glass: rgba(255, 255, 255, 0.72);
-  --surface-glass-nav: rgba(255, 255, 255, 0.8);
-  --surface-chrome: #ffffff;
+  --surface-glass: rgba(242, 242, 244, 0.84);
+  --surface-glass-nav: rgba(242, 242, 244, 0.9);
+  --surface-chrome: #f2f2f4;
   --border-chrome: rgba(0, 0, 0, 0.08);
   --chrome-nav-height: 3.5rem;
   --mobile-bottom-nav-height: calc(4rem + max(env(safe-area-inset-bottom, 0px), 12px));
@@ -159,10 +163,12 @@
     'Twemoji Country Flags', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
     monospace;
 
+  --mihub-radius-sm: 0.25rem;
   --mihub-radius-md: 0.375rem;
-  --mihub-radius-lg: 0.75rem;
+  --mihub-radius-lg: 0.5rem;
   --mihub-radius-card-shell: 0.75rem;
-  --mihub-radius-card-inner: 0.5rem;
+  --mihub-radius-card-inner: var(--mihub-radius-lg);
+  --mihub-radius-modal-shell: 0.875rem;
 
   --z-nav: 50;
   --z-modal: 1000000;
@@ -217,6 +223,8 @@
   --card-inner-border-hover: rgba(255, 255, 255, 0.14);
   --card-well: #0d0d0f;
   --card-well-border: rgba(255, 255, 255, 0.065);
+  --nav-track: #101013;
+  --nav-track-border: rgba(255, 255, 255, 0.085);
 
   --status-warning-fg: #fcd34d;
   --status-warning-bg: rgba(245, 158, 11, 0.08);
@@ -233,14 +241,15 @@
   --shadow-card-inner: 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.045);
   --shadow-card-inner-hover: 0 3px 10px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 
-  --surface-modal: #141417;
-  --surface-modal-chrome: #0f0f11;
-  --surface-modal-card: #1a1a1e;
-  --surface-modal-inset: #0d0d0f;
-  --surface-modal-active: #2c2c2c;
+  --surface-modal: #0e0e11;
+  --surface-modal-chrome: transparent;
+  --surface-modal-body: #16161a;
+  --surface-modal-card: #111114;
+  --surface-modal-inset: #0c0c0f;
+  --surface-modal-active: #222228;
   --surface-modal-hover: rgba(255, 255, 255, 0.045);
   --surface-popover: #1e1e1e;
-  --border-modal-outer: rgba(255, 255, 255, 0.13);
+  --border-modal-outer: rgba(255, 255, 255, 0.11);
   --border-modal-divider: rgba(255, 255, 255, 0.085);
   --border-modal-hairline: rgba(255, 255, 255, 0.055);
   --border-popover: rgba(255, 255, 255, 0.13);
@@ -253,10 +262,10 @@
   --scrollbar-thumb: rgba(255, 255, 255, 0.16);
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
 
-  --surface-glass: rgba(14, 14, 14, 0.75);
-  --surface-glass-nav: rgba(14, 14, 14, 0.85);
-  --surface-chrome: #0c0c0e;
-  --border-chrome: rgba(255, 255, 255, 0.08);
+  --surface-glass: rgba(9, 9, 11, 0.84);
+  --surface-glass-nav: rgba(9, 9, 11, 0.9);
+  --surface-chrome: #09090b;
+  --border-chrome: rgba(255, 255, 255, 0.085);
 
   --background: var(--canvas);
   --foreground: var(--fg);
@@ -461,6 +470,29 @@
     border-radius: var(--mihub-radius-card-inner);
   }
 
+  .bezel-track {
+    background-color: var(--nav-track);
+    border: 1px solid var(--nav-track-border);
+  }
+
+  .bezel-nav-track {
+    background-color: var(--nav-track);
+    border: 1px solid var(--nav-track-border);
+    border-radius: var(--mihub-radius-lg);
+    padding: 0.1875rem;
+    min-height: 2.25rem;
+  }
+
+  .bezel-pill-idle {
+    border: 1px solid transparent;
+    color: var(--fg-muted);
+  }
+
+  .bezel-pill-idle:hover {
+    background-color: var(--hover);
+    color: var(--fg);
+  }
+
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
@@ -484,9 +516,11 @@
     mask-image: linear-gradient(to right, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
   }
 
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar-thumb) transparent;
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
   }
 
   *::-webkit-scrollbar {
@@ -515,6 +549,13 @@
     --surface: var(--elevated-card);
   }
 
+  .modal-surface > .modal-scrollbar {
+    background-color: var(--surface-modal-body);
+    border: 1px solid var(--card-inner-border);
+    border-radius: var(--mihub-radius-card-inner);
+    box-shadow: var(--shadow-card-inner);
+  }
+
   .dark .modal-surface {
     --inset: var(--surface-modal-inset);
   }
@@ -538,12 +579,12 @@
   }
 
   .modal-chrome-header {
-    border-bottom: 1px solid var(--border-modal-divider);
+    border-bottom: none;
   }
 
   .modal-chrome-footer {
     background-color: var(--surface-modal-chrome);
-    border-top: 1px solid var(--border-modal-divider);
+    border-top: none;
   }
 
   .modal-section-card {
@@ -566,13 +607,12 @@
 
   .modal-tab-active {
     background-color: var(--surface-modal-active);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    border: 1px solid var(--card-inner-border);
+    box-shadow: var(--shadow-card-inner);
   }
 
   .dark .modal-tab-active {
-    box-shadow:
-      0 1px 3px rgba(0, 0, 0, 0.4),
-      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    box-shadow: var(--shadow-card-inner);
   }
 
   .nav-brand-wrap {
@@ -596,9 +636,9 @@
   }
 
   .nav-action-btn {
-    @apply inline-flex items-center justify-center p-1.5 rounded-md border border-transparent transition-colors duration-200 focus-visible:outline-none cursor-pointer;
-    width: 2rem;
-    height: 2rem;
+    @apply inline-flex items-center justify-center p-1 rounded-md border border-transparent transition-colors duration-200 focus-visible:outline-none cursor-pointer;
+    width: 1.75rem;
+    height: 1.75rem;
   }
 
   .nav-action-btn-neutral {
@@ -606,7 +646,10 @@
   }
 
   .nav-action-btn-active {
-    @apply bg-active text-fg border-line-strong;
+    background-color: var(--card-inner);
+    border-color: var(--card-inner-border);
+    box-shadow: var(--shadow-card-inner);
+    color: var(--fg);
   }
 
   .nav-action-btn-danger {
@@ -642,7 +685,11 @@
   }
 
   .nav-mobile-item-active .nav-mobile-icon-wrap {
-    @apply bg-active text-fg;
+    background-color: var(--card-inner);
+    border: 1px solid var(--card-inner-border);
+    box-shadow: var(--shadow-card-inner);
+    color: var(--fg);
+    border-radius: var(--mihub-radius-card-inner);
   }
 
   .mihub-radius-md {
@@ -650,7 +697,7 @@
   }
 
   .panel-pagination-shell {
-    border-radius: var(--mihub-radius-lg);
+    border-radius: var(--mihub-radius-card-shell);
   }
 
   .app-nav-bar {
@@ -961,6 +1008,13 @@ html.theme-view-transition-sweep::view-transition-new(root) {
     border: 0;
     border-top: 1px solid var(--border);
   }
+}
+
+.bezel-pill-active {
+  background-color: var(--card-inner);
+  border: 1px solid var(--card-inner-border);
+  box-shadow: var(--shadow-card-inner);
+  color: var(--fg);
 }
 
 /* ============================================

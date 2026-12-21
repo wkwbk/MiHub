@@ -77,51 +77,51 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
 </script>
 
 <template>
-  <div class="flex items-center gap-0.5 sm:gap-1.5">
-    <router-link
-      v-if="canShowExplore"
-      :aria-label="t('nav.explore')"
-      :class="exploreBtnClass"
-      :title="t('nav.explore')"
-      to="/"
-    >
-      <Compass class="h-4 w-4" />
-    </router-link>
-
-    <button
-      v-if="showPublicFeedback"
-      :aria-label="t('nav.feedback')"
-      :class="buildBtnClass('neutral')"
-      :title="t('nav.feedback')"
-      @click="handlePublicFeedback"
-    >
-      <MessageSquare class="h-4 w-4" />
-    </button>
-
-    <VersionUpdateNotice v-if="isLoggedIn" :rounded-class="roundedClass" :with-focus-ring="withFocusRing" />
-
-    <LanguageSwitcher />
-
-    <ThemeToggle />
-
-    <div v-if="showActionDivider" class="h-4 w-px bg-line mx-0.5"></div>
-
-    <template v-if="isLoggedIn">
-      <button
-        v-if="showLogoutAction"
-        :aria-label="t('actions.logout')"
-        :class="buildBtnClass('danger')"
-        :title="t('actions.logout')"
-        @click="emit('logout')"
+  <div class="flex items-center gap-2">
+    <div class="bezel-nav-track inline-flex items-center gap-0.5">
+      <router-link
+        v-if="canShowExplore"
+        :aria-label="t('nav.explore')"
+        :class="exploreBtnClass"
+        :title="t('nav.explore')"
+        to="/"
       >
-        <LogOut class="h-4 w-4" />
+        <Compass class="h-4 w-4" />
+      </router-link>
+
+      <button
+        v-if="showPublicFeedback"
+        :aria-label="t('nav.feedback')"
+        :class="buildBtnClass('neutral')"
+        :title="t('nav.feedback')"
+        @click="handlePublicFeedback"
+      >
+        <MessageSquare class="h-4 w-4" />
       </button>
-    </template>
 
-    <template v-else>
-      <ExternalRepoButton v-if="!hideExternalRepo" :class-name="buildBtnClass('neutral')" />
+      <VersionUpdateNotice v-if="isLoggedIn" :rounded-class="roundedClass" :with-focus-ring="withFocusRing" />
 
-      <LoginEntryButton v-if="showLoginButton" />
-    </template>
+      <LanguageSwitcher />
+
+      <ThemeToggle />
+
+      <div v-if="showActionDivider" class="h-3.5 w-px bg-line mx-0.5"></div>
+
+      <template v-if="isLoggedIn">
+        <button
+          v-if="showLogoutAction"
+          :aria-label="t('actions.logout')"
+          :class="buildBtnClass('danger')"
+          :title="t('actions.logout')"
+          @click="emit('logout')"
+        >
+          <LogOut class="h-4 w-4" />
+        </button>
+      </template>
+
+      <ExternalRepoButton v-else-if="!hideExternalRepo" :class-name="buildBtnClass('neutral')" />
+    </div>
+
+    <LoginEntryButton v-if="!isLoggedIn && showLoginButton" />
   </div>
 </template>

@@ -17,9 +17,7 @@ const props = withDefaults(
 
 <template>
   <div
-    :class="
-      cn('modal-chrome-footer px-4 py-3 sm:px-6 sm:py-3.5 flex justify-end items-center gap-2.5 shrink-0', props.class)
-    "
+    :class="cn('modal-chrome-footer px-0 pt-2 pb-0.5 flex justify-end items-center gap-2 shrink-0', props.class)"
     data-slot="dialog-footer"
   >
     <slot />

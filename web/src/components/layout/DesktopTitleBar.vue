@@ -39,7 +39,7 @@ const dashboardPath = computed(() => getPanelDashboardPath(panelBasePathRef.valu
 <template>
   <header
     :aria-label="t('nav.top')"
-    class="app-nav-bar desktop-app-titlebar shrink-0 z-50 w-full bg-surface/90 backdrop-blur-md border-b border-line transition-colors duration-200 select-none"
+    class="app-nav-bar desktop-app-titlebar shrink-0 z-50 w-full bg-canvas border-b border-line transition-colors duration-200 select-none"
   >
     <div class="desktop-titlebar-inner h-12 flex items-center justify-between gap-3">
       <div class="flex items-center gap-3 min-w-0">

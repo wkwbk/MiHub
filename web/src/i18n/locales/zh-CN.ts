@@ -96,8 +96,6 @@ export default {
     deselectAll: '取消全选',
     exit: '退出',
     viewDetail: '查看详情',
-    expand: '展开',
-    collapse: '收起',
     close: '关闭',
     show: '显示',
     hide: '隐藏',

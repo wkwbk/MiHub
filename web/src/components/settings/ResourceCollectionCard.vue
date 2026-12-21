@@ -34,7 +34,7 @@ interface CollectionLabels {
 </script>
 
 <script generic="TItem extends CollectionItemBase = CollectionItemBase" lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { ChevronDown, ChevronUp, ExternalLink, Loader2, SquarePen, Trash2, Upload } from '@lucide/vue';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
@@ -78,8 +78,7 @@ const props = withDefaults(
 const { t } = useI18n();
 const { showToast } = useToastStore();
 
-const config = ref<CollectionConfig<TItem>>(props.normalizeConfig({ enabled: true, items: [] }));
-const isExpanded = ref(false);
+const config = ref<CollectionConfig<TItem>>(props.normalizeConfig({ enabled: false, items: [] }));
 const hasLoaded = ref(false);
 const loading = ref(false);
 const activeTab = ref('all');
@@ -150,20 +149,6 @@ const fetchItems = async () => {
   }
 };
 
-const toggleExpanded = async () => {
-  if (isExpanded.value) {
-    isExpanded.value = false;
-    return;
-  }
-  isExpanded.value = true;
-  if (!hasLoaded.value) {
-    const loaded = await fetchItems();
-    if (!loaded) {
-      isExpanded.value = false;
-    }
-  }
-};
-
 const persistConfig = async (nextConfig = config.value) => {
   try {
     const res = await savePublicResource(props.endpoint, nextConfig);
@@ -188,6 +173,10 @@ const persistConfig = async (nextConfig = config.value) => {
 const handleEnabledToggle = async () => {
   await persistConfig();
 };
+
+onMounted(() => {
+  void fetchItems();
+});
 
 const triggerIconFileSelect = async () => {
   const [file] = await pickLocalFile({
@@ -365,174 +354,171 @@ const handleReset = async () => {
 <template>
   <SettingCard
     :description="description"
-    :no-margin="!isExpanded || (!loading && (!hasLoaded || !config.enabled))"
+    :no-margin="!hasLoaded || !config.enabled"
     :title="title"
   >
     <template #icon>
       <slot name="icon" />
     </template>
     <template #actions>
-      <div class="flex flex-wrap items-center gap-2">
-        <template v-if="isExpanded && hasLoaded">
-          <Switch
-            :model-value="Boolean(config.enabled)"
-            @update:model-value="
-              (val) => {
-                config.enabled = Boolean(val);
-                handleEnabledToggle();
-              }
-            "
-          />
-          <template v-if="config.enabled">
+      <Switch
+        :disabled="loading && !hasLoaded"
+        :model-value="Boolean(config.enabled)"
+        @update:model-value="
+          (val) => {
+            config.enabled = Boolean(val);
+            handleEnabledToggle();
+          }
+        "
+      />
+    </template>
+
+    <Transition name="setting-reveal">
+      <div v-if="hasLoaded && config.enabled" class="space-y-4">
+        <div class="bezel-toolbar-bar px-3 py-2 flex flex-wrap items-center justify-between gap-2.5">
+          <Tabs
+            v-if="tabs.length > 0"
+            :model-value="activeTab"
+            class="items-start"
+            @update:model-value="activeTab = String($event ?? 'all')"
+          >
+            <TabsList class="flex flex-wrap gap-1">
+              <TabsTrigger v-for="tab in tabs" :key="tab.value" :value="tab.value">
+                {{ tab.label }}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <span
+            v-else
+            class="px-2 py-0.5 rounded-md border border-[var(--card-inner-border)] bg-card-inner font-mono text-xs text-fg-muted"
+          >
+            {{ filteredItems.length }}
+          </span>
+
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
             <button
-              class="whitespace-nowrap px-3 py-1.5 text-center text-xs font-medium text-fg-muted bg-transparent hover:bg-hover hover:text-fg rounded-md border border-line"
+              class="whitespace-nowrap h-8 px-3 text-xs font-medium text-fg-muted bg-card-inner hover:bg-hover hover:text-fg rounded-md border border-[var(--card-inner-border)] transition-colors"
               type="button"
               @click="handleReset"
             >
               {{ labels.resetBtn }}
             </button>
             <button
-              class="whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold text-accent-fg bg-accent hover:opacity-90 rounded-md border border-accent shadow-none"
+              class="whitespace-nowrap h-8 px-3 text-xs font-semibold text-accent-fg bg-accent hover:opacity-90 rounded-md border border-accent shadow-none transition-opacity"
               type="button"
               @click="handleAdd"
             >
               {{ labels.addBtn }}
             </button>
-          </template>
-        </template>
-        <button
-          :aria-expanded="isExpanded"
-          class="inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-xs font-medium text-fg-muted bg-transparent hover:bg-hover hover:text-fg rounded-md border border-line transition-colors"
-          data-testid="resource-collection-toggle"
-          type="button"
-          @click="toggleExpanded"
-        >
-          <span>{{ isExpanded ? t('actions.collapse') : t('actions.expand') }}</span>
-          <ChevronDown :class="{ 'rotate-180': isExpanded }" class="w-3.5 h-3.5 transition-transform duration-200" />
-        </button>
-      </div>
-    </template>
+          </div>
+        </div>
 
-    <div v-if="isExpanded && (loading || (hasLoaded && config.enabled))" class="space-y-4">
-      <div v-if="loading" class="flex items-center justify-center gap-2 py-8 text-xs text-fg-muted">
-        <Loader2 class="w-4 h-4 animate-spin" />
-        <span>{{ t('common.loading') }}</span>
-      </div>
-
-      <template v-else>
-        <Tabs
-          :model-value="activeTab"
-          class="items-start pb-2 border-b border-line"
-          @update:model-value="activeTab = String($event ?? 'all')"
-        >
-          <TabsList class="flex flex-wrap gap-1">
-            <TabsTrigger v-for="tab in tabs" :key="tab.value" :value="tab.value">
-              {{ tab.label }}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div v-if="loading" class="flex items-center justify-center gap-2 py-8 text-xs text-fg-muted">
+          <Loader2 class="w-4 h-4 animate-spin" />
+          <span>{{ t('common.loading') }}</span>
+        </div>
 
         <div
-          v-if="filteredItems.length === 0"
+          v-else-if="filteredItems.length === 0"
           class="py-8 text-center text-xs text-fg-muted border border-dashed border-line rounded-md"
         >
           {{ labels.emptyText }}
         </div>
 
         <div v-else class="grid grid-cols-1 md:grid-cols-2 auto-rows-fr gap-4">
-          <div
-            v-for="(item, index) in filteredItems"
-            :key="item.id"
-            class="bezel-card bezel-card-interactive relative flex h-full flex-col group"
-          >
-            <div class="bezel-card-inner flex-1 p-3.5">
-              <div class="flex items-start gap-3 min-w-0">
-                <div
-                  class="bezel-well h-11 w-11 flex items-center justify-center text-lg shrink-0 text-fg-muted overflow-hidden"
-                >
-                  <img
-                    v-if="isImageIcon(item)"
-                    :alt="item.name"
-                    :src="resolveIcon(item)"
-                    class="w-full h-full object-contain rounded-md p-1"
-                    decoding="async"
-                    height="44"
-                    loading="lazy"
-                    width="44"
-                  />
-                  <span v-else>{{ item.icon || item.name?.slice(0, 1) || fallbackEmoji }}</span>
-                </div>
-
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-2">
-                    <h4 class="text-sm font-semibold text-fg truncate">
-                      {{ item.name }}
-                    </h4>
-                    <span
-                      v-if="getCategoryBadge"
-                      class="px-1.5 py-0.5 text-xs rounded-md border border-line bg-transparent text-fg-muted font-mono shrink-0"
-                    >
-                      {{ getCategoryBadge(item) }}
-                    </span>
-                  </div>
-                  <slot :item="item" name="badges" />
-                  <p class="text-xs text-fg-muted truncate mt-1">
-                    {{ item.description }}
-                  </p>
-                  <a
-                    v-if="item.url"
-                    :href="item.url"
-                    class="inline-flex items-center gap-1 text-xs font-mono text-fg-subtle hover:text-fg-muted mt-1.5 truncate max-w-full"
-                    rel="noopener noreferrer"
-                    target="_blank"
+            <div
+              v-for="(item, index) in filteredItems"
+              :key="item.id"
+              class="bezel-card bezel-card-interactive relative flex h-full flex-col group"
+            >
+              <div class="bezel-card-inner flex-1 p-3.5">
+                <div class="flex items-start gap-3 min-w-0">
+                  <div
+                    class="bezel-well h-11 w-11 flex items-center justify-center text-lg shrink-0 text-fg-muted overflow-hidden"
                   >
-                    <span class="truncate">{{ getHostname(item.url) }}</span>
-                    <ExternalLink class="w-3 h-3 shrink-0" />
-                  </a>
+                    <img
+                      v-if="isImageIcon(item)"
+                      :alt="item.name"
+                      :src="resolveIcon(item)"
+                      class="w-full h-full object-contain rounded-md p-1"
+                      decoding="async"
+                      height="44"
+                      loading="lazy"
+                      width="44"
+                    />
+                    <span v-else>{{ item.icon || item.name?.slice(0, 1) || fallbackEmoji }}</span>
+                  </div>
+
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                      <h4 class="text-sm font-semibold text-fg truncate">
+                        {{ item.name }}
+                      </h4>
+                      <span
+                        v-if="getCategoryBadge"
+                        class="px-1.5 py-0.5 text-xs rounded-md border border-line bg-transparent text-fg-muted font-mono shrink-0"
+                      >
+                        {{ getCategoryBadge(item) }}
+                      </span>
+                    </div>
+                    <slot :item="item" name="badges" />
+                    <p class="text-xs text-fg-muted truncate mt-1">
+                      {{ item.description }}
+                    </p>
+                    <a
+                      v-if="item.url"
+                      :href="item.url"
+                      class="inline-flex items-center gap-1 text-xs font-mono text-fg-subtle hover:text-fg-muted mt-1.5 truncate max-w-full"
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      <span class="truncate">{{ getHostname(item.url) }}</span>
+                      <ExternalLink class="w-3 h-3 shrink-0" />
+                    </a>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div class="bezel-card-tray mt-auto border-t border-transparent grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 pt-2 pb-1 px-1.5">
-              <button
-                :disabled="ordering || index === 0"
-                class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors disabled:opacity-40"
-                type="button"
-                @click.stop="moveItem(item.id, -1)"
-              >
-                <ChevronUp class="w-3.5 h-3.5" />
-                <span>{{ t('actions.moveUp') }}</span>
-              </button>
-              <button
-                :disabled="ordering || index === filteredItems.length - 1"
-                class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors disabled:opacity-40"
-                type="button"
-                @click.stop="moveItem(item.id, 1)"
-              >
-                <ChevronDown class="w-3.5 h-3.5" />
-                <span>{{ t('actions.moveDown') }}</span>
-              </button>
-              <button
-                class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors"
-                type="button"
-                @click.stop="handleEdit(item)"
-              >
-                <SquarePen class="w-3.5 h-3.5" />
-                <span>{{ t('actions.edit') }}</span>
-              </button>
-              <button
-                class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg rounded-md transition-colors"
-                type="button"
-                @click.stop="handleDelete(item.id)"
-              >
-                <Trash2 class="w-3.5 h-3.5" />
-                <span>{{ t('actions.delete') }}</span>
-              </button>
+              <div class="bezel-card-tray mt-auto border-t border-transparent grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 pt-2 pb-1 px-1.5">
+                <button
+                  :disabled="ordering || index === 0"
+                  class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors disabled:opacity-40"
+                  type="button"
+                  @click.stop="moveItem(item.id, -1)"
+                >
+                  <ChevronUp class="w-3.5 h-3.5" />
+                  <span>{{ t('actions.moveUp') }}</span>
+                </button>
+                <button
+                  :disabled="ordering || index === filteredItems.length - 1"
+                  class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors disabled:opacity-40"
+                  type="button"
+                  @click.stop="moveItem(item.id, 1)"
+                >
+                  <ChevronDown class="w-3.5 h-3.5" />
+                  <span>{{ t('actions.moveDown') }}</span>
+                </button>
+                <button
+                  class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-fg-muted hover:bg-hover hover:text-fg rounded-md transition-colors"
+                  type="button"
+                  @click.stop="handleEdit(item)"
+                >
+                  <SquarePen class="w-3.5 h-3.5" />
+                  <span>{{ t('actions.edit') }}</span>
+                </button>
+                <button
+                  class="flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs bg-card-inner border border-line text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg rounded-md transition-colors"
+                  type="button"
+                  @click.stop="handleDelete(item.id)"
+                >
+                  <Trash2 class="w-3.5 h-3.5" />
+                  <span>{{ t('actions.delete') }}</span>
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </template>
-    </div>
+      </div>
+    </Transition>
 
     <Dialog v-model:open="showEditModal">
       <DialogContent :aria-describedby="undefined" size="4xl">

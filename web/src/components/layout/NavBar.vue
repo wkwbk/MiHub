@@ -87,18 +87,14 @@ function handleNavClick(event: MouseEvent, path: string): void {
 
       <nav
         :aria-label="t('nav.main')"
-        class="nav-tab-shell min-w-0 flex items-center gap-0.5 md:gap-1 lg:gap-1.5 overflow-x-auto no-scrollbar"
+        class="nav-tab-shell bezel-nav-track min-w-0 flex items-center gap-0.5 overflow-x-auto no-scrollbar"
       >
         <router-link
           v-for="item in navItems"
           :key="item.path"
-          :class="
-            isActive(item.path)
-              ? 'bg-active text-fg border-line-strong font-semibold'
-              : 'text-fg-muted border-transparent hover:text-fg hover:bg-hover'
-          "
+          :class="isActive(item.path) ? 'bg-active bezel-pill-active font-semibold' : 'bezel-pill-idle'"
           :to="item.path"
-          class="relative inline-flex items-center gap-1.5 lg:gap-2 px-2.5 lg:px-3 py-1.5 rounded-md text-xs lg:text-sm font-medium border transition-colors duration-200 whitespace-nowrap shrink-0 select-none"
+          class="relative inline-flex items-center gap-1.5 lg:gap-2 h-7 px-2.5 lg:px-3 rounded-md text-xs lg:text-sm font-medium transition-all duration-150 whitespace-nowrap shrink-0 select-none"
           @click="handleNavClick($event, item.path)"
           @focus="prefetchRoute(item.path)"
           @mouseenter="prefetchRoute(item.path)"
