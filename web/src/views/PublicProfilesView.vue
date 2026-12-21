@@ -28,6 +28,7 @@ import { fetchPublicResource, fetchReleasesBatch } from '@/lib/api/resources.js'
 import { downloadDataUrlFile } from '@/utils/import-file.js';
 import { usePublicProfilesQuery } from '@/queries/usePublicProfilesQuery.js';
 import ProfileGrid from '@/components/public/ProfileGrid.vue';
+import QRCodeOverlay from '@/components/public/QRCodeOverlay.vue';
 import PublicClientsSection from '@/components/public/PublicClientsSection.vue';
 import PublicCoresSection from '@/components/public/PublicCoresSection.vue';
 import PublicLinksSection from '@/components/public/PublicLinksSection.vue';
@@ -395,38 +396,68 @@ const lazyModals = useLazyModals({
   quickImport: showQuickImportModal,
 });
 
-const expandedQRCards = ref<Set<string>>(new Set());
+const showQrModal = ref(false);
+const activeQrProfile = ref<PublicProfileItem | null>(null);
 const qrCanvasRefs = ref<Record<string, HTMLCanvasElement>>({});
+let qrRenderSeq = 0;
+let lastRenderedCanvas: HTMLCanvasElement | null = null;
+let lastRenderedKey = '';
 
-const registerQrCanvas = (profileId: string, canvas: Element | ComponentPublicInstance | null) => {
-  if (!(canvas instanceof HTMLCanvasElement)) return;
-  qrCanvasRefs.value[profileId] = canvas;
-};
-
-const toggleQRCode = async (profile: PublicProfileItem) => {
-  const profileId = profile.id;
-  if (expandedQRCards.value.has(profileId)) {
-    expandedQRCards.value.delete(profileId);
-  } else {
-    expandedQRCards.value.add(profileId);
-    await nextTick();
-    const canvas = qrCanvasRefs.value[profileId];
-    if (canvas) {
-      const token = config.value.profileToken || 'sub';
-      const identifier = getProfileLinkId(profile);
-      const link = `${window.location.origin}/${token}/${identifier}`;
-      try {
-        await renderQrCodeToCanvas(canvas, link, 200);
-      } catch (err) {
-        // 生成失败时卡片内是空白，访客会以为功能坏了，需给出提示
-        console.error('Failed to generate QR code:', err);
-        showToast(t('publicProfiles.qrGenerateFailed'), 'error');
-      }
+const renderQrForProfile = async (profile: PublicProfileItem, canvas: HTMLCanvasElement) => {
+  const token = config.value.profileToken || 'sub';
+  const identifier = getProfileLinkId(profile);
+  const link = `${window.location.origin}/${token}/${identifier}`;
+  const renderKey = `${profile.id}:${link}`;
+  if (lastRenderedCanvas === canvas && lastRenderedKey === renderKey) {
+    return;
+  }
+  lastRenderedCanvas = canvas;
+  lastRenderedKey = renderKey;
+  const seq = ++qrRenderSeq;
+  try {
+    await renderQrCodeToCanvas(canvas, link, 200);
+  } catch (err) {
+    if (lastRenderedCanvas === canvas) {
+      lastRenderedCanvas = null;
+      lastRenderedKey = '';
     }
+    if (seq !== qrRenderSeq) return;
+    // 生成失败时卡片内是空白，访客会以为功能坏了，需给出提示
+    console.error('Failed to generate QR code:', err);
+    showToast(t('publicProfiles.qrGenerateFailed'), 'error');
   }
 };
 
-const isQRExpanded = (profileId: string) => expandedQRCards.value.has(profileId);
+const registerQrCanvas = (profileId: string, canvas: Element | ComponentPublicInstance | null) => {
+  if (canvas instanceof HTMLCanvasElement) {
+    qrCanvasRefs.value[profileId] = canvas;
+    if (showQrModal.value && activeQrProfile.value?.id === profileId) {
+      void renderQrForProfile(activeQrProfile.value, canvas);
+    }
+  } else {
+    if (qrCanvasRefs.value[profileId] === lastRenderedCanvas) {
+      lastRenderedCanvas = null;
+      lastRenderedKey = '';
+    }
+    delete qrCanvasRefs.value[profileId];
+  }
+};
+
+const toggleQRCode = async (profile: PublicProfileItem) => {
+  if (showQrModal.value && activeQrProfile.value?.id === profile.id) {
+    showQrModal.value = false;
+    return;
+  }
+  activeQrProfile.value = profile;
+  showQrModal.value = true;
+  await nextTick();
+  const canvas = qrCanvasRefs.value[profile.id];
+  if (canvas?.isConnected) {
+    void renderQrForProfile(profile, canvas);
+  }
+};
+
+const isQRExpanded = (profileId: string) => showQrModal.value && activeQrProfile.value?.id === profileId;
 
 const downloadQRCode = (profile: PublicProfileItem) => {
   const canvas = qrCanvasRefs.value[profile.id];
@@ -548,8 +579,6 @@ onUnmounted(() => {
           @quick-import="handleQuickImport"
           @toggle-qr="toggleQRCode"
           @copy-link="copyLink"
-          @download-qr="downloadQRCode"
-          @register-canvas="registerQrCanvas"
         />
       </template>
 
@@ -659,8 +688,6 @@ onUnmounted(() => {
               @toggle-qr="toggleQRCode"
               @copy-link="copyLink"
               @copy-short-link="copyShortLink"
-              @download-qr="downloadQRCode"
-              @register-canvas="registerQrCanvas"
             />
           </div>
         </div>
@@ -708,6 +735,15 @@ onUnmounted(() => {
       :profile-token="config.profileToken || 'sub'"
       :show="showQuickImportModal"
       @close="showQuickImportModal = false"
+    />
+
+    <QRCodeOverlay
+      v-if="activeQrProfile"
+      :is-expanded="showQrModal"
+      :profile="activeQrProfile"
+      @close="showQrModal = false"
+      @download="downloadQRCode(activeQrProfile)"
+      @register-canvas="registerQrCanvas"
     />
   </div>
 </template>

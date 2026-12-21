@@ -50,9 +50,9 @@ const generateQRCode = async () => {
 };
 
 watch(
-  () => [props.show, props.url],
-  async ([newShow, newUrl]) => {
-    if (newShow && newUrl) {
+  [() => props.show, () => props.url, canvasRef],
+  async ([newShow, newUrl, canvas]) => {
+    if (newShow && newUrl && canvas) {
       await nextTick();
       generateQRCode();
     }

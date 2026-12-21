@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { type ComponentPublicInstance, computed } from 'vue';
+import { computed } from 'vue';
 import type { PublicProfileItem } from '@/core/types.js';
 import ProfileCard from '@/components/public/ProfileCard.vue';
 import HeroProfileCard from '@/components/public/HeroProfileCard.vue';
@@ -20,8 +20,6 @@ const emit = defineEmits<{
   preview: [profile: PublicProfileItem];
   'copy-link': [profile: PublicProfileItem];
   'copy-short-link': [profile: PublicProfileItem];
-  'download-qr': [profile: PublicProfileItem];
-  'register-canvas': [id: string, el: Element | ComponentPublicInstance | null];
 }>();
 
 // 计算布局类型
@@ -49,8 +47,6 @@ const gridClass = computed(() => {
         @toggle-qr="emit('toggle-qr', profiles[0])"
         @copy-link="emit('copy-link', profiles[0])"
         @copy-short-link="emit('copy-short-link', profiles[0])"
-        @download-qr="emit('download-qr', profiles[0])"
-        @register-canvas="(id, el) => emit('register-canvas', id, el)"
       />
     </div>
     <!-- 桌面端：使用 Hero 样式 -->
@@ -63,8 +59,6 @@ const gridClass = computed(() => {
         @toggle-qr="emit('toggle-qr', profiles[0])"
         @copy-link="emit('copy-link', profiles[0])"
         @copy-short-link="emit('copy-short-link', profiles[0])"
-        @download-qr="emit('download-qr', profiles[0])"
-        @register-canvas="(id, el) => emit('register-canvas', id, el)"
       />
     </div>
   </div>
@@ -81,8 +75,6 @@ const gridClass = computed(() => {
       @toggle-qr="emit('toggle-qr', profile)"
       @copy-link="emit('copy-link', profile)"
       @copy-short-link="emit('copy-short-link', profile)"
-      @download-qr="emit('download-qr', profile)"
-      @register-canvas="(id, el) => emit('register-canvas', id, el)"
     />
   </div>
 </template>

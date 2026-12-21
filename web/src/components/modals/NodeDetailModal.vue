@@ -89,14 +89,14 @@ watch(
 );
 
 watch(
-  [activeTab, () => props.show, () => detail.value.rawUrl],
-  async ([tab, visible, rawUrl]) => {
+  [activeTab, () => props.show, () => detail.value.rawUrl, qrCanvasRef],
+  async ([tab, visible, rawUrl, canvas]) => {
     const seq = ++qrLoadSeq;
     if (tab === 'qrcode' && !rawUrl) {
       activeTab.value = 'structured';
       return;
     }
-    if (!visible || tab !== 'qrcode' || !rawUrl) return;
+    if (!visible || tab !== 'qrcode' || !rawUrl || !canvas) return;
     await nextTick();
     if (!qrCanvasRef.value || seq !== qrLoadSeq) return;
     try {

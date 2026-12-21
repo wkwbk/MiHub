@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import type { ComponentPublicInstance } from 'vue';
+import { ref, watch, type ComponentPublicInstance } from 'vue';
 import type { PublicProfileItem } from '@/core/types.js';
 import { Download, X } from '@lucide/vue';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog/index.js';
@@ -7,7 +7,7 @@ import { useI18n } from '@/i18n/index.js';
 
 const { t } = useI18n();
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     profile: PublicProfileItem;
     isExpanded?: boolean;
@@ -22,6 +22,19 @@ const emit = defineEmits<{
   download: [];
   'register-canvas': [id: string, el: Element | ComponentPublicInstance | null];
 }>();
+
+const canvasRef = ref<HTMLCanvasElement | null>(null);
+
+watch(
+  [canvasRef, () => props.profile.id],
+  ([el, profileId], prev) => {
+    if (prev && prev[1] && prev[1] !== profileId) {
+      emit('register-canvas', prev[1], null);
+    }
+    emit('register-canvas', profileId, el);
+  },
+  { flush: 'post' },
+);
 </script>
 
 <template>
@@ -56,14 +69,7 @@ const emit = defineEmits<{
         </DialogDescription>
 
         <div class="bg-white p-3 rounded-md shadow-none border border-line w-64 h-64 flex items-center justify-center">
-          <canvas
-            :ref="
-              (el) => {
-                if (el) emit('register-canvas', profile.id, el);
-              }
-            "
-            class="max-w-full h-auto rounded-sm"
-          ></canvas>
+          <canvas ref="canvasRef" class="max-w-full h-auto rounded-sm"></canvas>
         </div>
 
         <button

@@ -1,8 +1,7 @@
 <script lang="ts" setup>
-import { type ComponentPublicInstance, computed } from 'vue';
+import { computed } from 'vue';
 import type { PublicProfileItem } from '@/core/types.js';
 import { Download, Eye, Link2, QrCode } from '@lucide/vue';
-import QRCodeOverlay from '@/components/public/QRCodeOverlay.vue';
 import { getItemTags } from '@/utils/tags.js';
 import { useI18n } from '@/i18n/index.js';
 
@@ -26,8 +25,6 @@ const emit = defineEmits<{
   preview: [profile: PublicProfileItem];
   'copy-link': [profile: PublicProfileItem];
   'copy-short-link': [profile: PublicProfileItem];
-  'download-qr': [profile: PublicProfileItem];
-  'register-canvas': [id: string, el: Element | ComponentPublicInstance | null];
 }>();
 </script>
 
@@ -106,14 +103,6 @@ const emit = defineEmits<{
           <Link2 class="w-4 h-4" />
         </button>
       </div>
-
-      <QRCodeOverlay
-        :is-expanded="isQrExpanded"
-        :profile="profile"
-        @close="emit('toggle-qr', profile)"
-        @download="emit('download-qr', profile)"
-        @register-canvas="(id, el) => emit('register-canvas', id, el)"
-      />
     </div>
   </div>
 </template>

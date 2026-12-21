@@ -6,6 +6,20 @@ import PublicLinksSettings from '@/components/settings/sections/PublicLinksSetti
 import ClientSettings from '@/components/settings/sections/ClientSettings.vue';
 import { api } from '@/lib/http.js';
 import { appQueryClient } from '@/lib/query-client.js';
+import { resetOverlayStack } from '@/components/ui/overlay-stack.js';
+import { renderQrCodeToCanvas } from '@/utils/qrcode.js';
+
+const { renderQrCodeMock } = vi.hoisted(() => ({
+  renderQrCodeMock: vi.fn(async () => true),
+}));
+
+vi.mock('@/utils/qrcode.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    renderQrCodeToCanvas: renderQrCodeMock,
+  };
+});
 
 vi.mock('@/lib/http.js', () => ({
   api: {
@@ -43,6 +57,7 @@ describe('PublicProfilesView hero loading state', () => {
     appQueryClient.clear();
     api.get.mockReset();
     api.post.mockReset();
+    renderQrCodeMock.mockClear();
     api.post.mockResolvedValue({ github: {}, appstore: {} });
     api.get.mockImplementation((url) => {
       if (url === '/api/clients') {
@@ -55,6 +70,9 @@ describe('PublicProfilesView hero loading state', () => {
   afterEach(async () => {
     await vi.dynamicImportSettled();
     wrapper?.unmount();
+    resetOverlayStack();
+    document.body.style.overflow = '';
+    document.body.innerHTML = '';
     appQueryClient.clear();
     vi.clearAllMocks();
   });
@@ -720,5 +738,75 @@ describe('PublicProfilesView hero loading state', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('mounts only one QRCodeOverlay dialog for single-profile layout, renders QR onto the live canvas, and closes cleanly', async () => {
+    localStorage.clear();
+    api.get.mockImplementation((url) => {
+      if (url === '/api/public/profiles') {
+        return Promise.resolve({
+          success: true,
+          data: [{ id: 'p-free', name: '免费', linkId: 'free', enabled: true }],
+          config: { defaultLocale: 'zh-CN', profileToken: 'sub' },
+        });
+      }
+      return Promise.resolve({ success: true, data: [] });
+    });
+
+    wrapper = mount(PublicProfilesView, {
+      attachTo: document.body,
+      global: {
+        plugins: [pinia],
+        stubs: {
+          AnnouncementCard: true,
+          GuestbookModal: true,
+          QuickImportModal: true,
+          NodePreviewModal: true,
+          PublicClientsSection: true,
+          PublicCoresSection: true,
+          PublicLinksSection: true,
+        },
+      },
+    });
+
+    await flushPromises();
+    await vi.dynamicImportSettled();
+
+    const qrBtn = wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('显示二维码') || btn.attributes('aria-label') === '显示二维码');
+    expect(qrBtn).toBeTruthy();
+
+    await qrBtn.trigger('click');
+    await flushPromises();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const dialogs = document.body.querySelectorAll('[role="dialog"]');
+    expect(dialogs).toHaveLength(1);
+
+    const canvas = dialogs[0].querySelector('canvas');
+    expect(canvas).not.toBeNull();
+    expect(renderQrCodeToCanvas).toHaveBeenCalledTimes(1);
+    expect(renderQrCodeToCanvas).toHaveBeenCalledWith(canvas, `${window.location.origin}/sub/free`, 200);
+
+    const closeBtn = dialogs[0].querySelector('button[aria-label="关闭"]');
+    expect(closeBtn).not.toBeNull();
+    closeBtn.click();
+    await flushPromises();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    expect(document.body.style.overflow).toBe('');
+
+    // Reopen to confirm fresh canvas ref registration and re-render
+    await qrBtn.trigger('click');
+    await flushPromises();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const reopenedDialogs = document.body.querySelectorAll('[role="dialog"]');
+    expect(reopenedDialogs).toHaveLength(1);
+    const reopenedCanvas = reopenedDialogs[0].querySelector('canvas');
+    expect(renderQrCodeToCanvas).toHaveBeenCalledTimes(2);
+    expect(renderQrCodeToCanvas).toHaveBeenLastCalledWith(reopenedCanvas, `${window.location.origin}/sub/free`, 200);
   });
 });
