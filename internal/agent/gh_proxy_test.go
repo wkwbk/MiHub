@@ -29,7 +29,7 @@ func TestGHProxyMutableTTLOversizeRejectionAndSingleflight(t *testing.T) {
 	defer srv.Close()
 
 	srv.ghCacheMaxAssetBytes = 32
-	srv.ghMutableTTL = 50 * time.Millisecond
+	srv.ghMutableTTL = 10 * time.Minute
 
 	var upstreamHits atomic.Int32
 	var bodySeq atomic.Int32

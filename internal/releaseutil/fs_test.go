@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -26,7 +27,7 @@ func TestAtomicWriteFileCreatesOverwritesAndLeavesNoTemps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stat first: %v", err)
 	}
-	if info.Mode().Perm() != 0o640 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o640 {
 		t.Fatalf("first mode=%#o, want 0640", info.Mode().Perm())
 	}
 
@@ -45,7 +46,7 @@ func TestAtomicWriteFileCreatesOverwritesAndLeavesNoTemps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stat second: %v", err)
 	}
-	if info.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Fatalf("second mode=%#o, want 0600", info.Mode().Perm())
 	}
 
