@@ -54,33 +54,6 @@ func extractAccessLogClientMeta(r *http.Request, ua string) accessLogClientMeta 
 	}
 }
 
-func (rt *Router) recordSubscriptionAccessAsync(
-	r *http.Request,
-	settingsMain map[string]any,
-	profile map[string]any,
-	share *repo.ProfileShare,
-	routeToken string,
-	subName, targetFormat, ua string,
-	pipeline builtSubscriptionPipeline,
-	durationMs int64,
-	writeAccessLog bool,
-	allowNotify bool,
-) {
-	nodeCount := len(pipeline.Nodes)
-	sourceCount := len(pipeline.SourceResults)
-	failedSources := 0
-	for _, sr := range pipeline.SourceResults {
-		if !sr.Success {
-			failedSources++
-		}
-	}
-	rt.recordSubscriptionAccessWithMetricsAsync(
-		r, settingsMain, profile, share, routeToken, subName, targetFormat, ua,
-		nodeCount, sourceCount, failedSources, pipeline.AggregatedUserInfo, pipeline.IsExpired,
-		durationMs, writeAccessLog, allowNotify,
-	)
-}
-
 func (rt *Router) recordSubscriptionAccessWithMetricsAsync(
 	r *http.Request,
 	settingsMain map[string]any,

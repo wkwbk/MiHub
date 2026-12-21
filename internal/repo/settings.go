@@ -36,15 +36,7 @@ func NewSettingsRepo(database *db.DB) *SettingsRepo {
 	return &SettingsRepo{db: database}
 }
 
-// SnapshotGen returns the current monotonic generation for the main settings snapshot.
-func (r *SettingsRepo) SnapshotGen() uint64 {
-	if r == nil {
-		return 0
-	}
-	return r.snapGen.Load()
-}
-
-// InvalidateSnapshot drops the cached read-only main settings snapshot and bumps SnapshotGen.
+// InvalidateSnapshot drops the cached read-only main settings snapshot and bumps the monotonic generation.
 func (r *SettingsRepo) InvalidateSnapshot() {
 	if r == nil {
 		return
@@ -328,17 +320,6 @@ func (r *SettingsRepo) UpdateMapAtomicWithVersion(ctx context.Context, key strin
 // UpdateMapAtomic atomically reads, transforms, and writes a JSON map settings key inside a single transaction.
 func (r *SettingsRepo) UpdateMapAtomic(ctx context.Context, key string, fn func(cur map[string]any) (save bool, err error)) error {
 	_, err := r.UpdateMapAtomicWithVersion(ctx, key, fn)
-	return err
-}
-
-// ResetAll deletes all non-auth and non-panel-TLS rows in the settings table while preserving persisted credentials and HTTPS bindings.
-func (r *SettingsRepo) ResetAll(ctx context.Context) error {
-	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		return r.resetAllInTx(txCtx, tx)
-	})
-	if err == nil {
-		r.InvalidateSnapshot()
-	}
 	return err
 }
 

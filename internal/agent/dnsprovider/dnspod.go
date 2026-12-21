@@ -336,29 +336,5 @@ func (c *DNSPodClient) UpsertDNSRecord(ctx context.Context, zoneID string, rec c
 }
 
 func (c *DNSPodClient) PresentTXT(ctx context.Context, domain, fqdn, value string) (func(context.Context) error, error) {
-	zones, err := c.ListZones(ctx)
-	if err != nil {
-		return nil, err
-	}
-	zone, err := matchBestZone(zones, domain)
-	if err != nil {
-		return nil, err
-	}
-	created, err := c.CreateDNSRecord(ctx, zone.ID, cloudflare.DNSRecord{
-		Type:    "TXT",
-		Name:    fqdn,
-		Content: value,
-		TTL:     600,
-	})
-	if err != nil {
-		return nil, err
-	}
-	recID := created.ID
-	zoneID := zone.ID
-	return func(cleanupCtx context.Context) error {
-		if recID == "" {
-			return nil
-		}
-		return c.DeleteDNSRecord(cleanupCtx, zoneID, recID)
-	}, nil
+	return presentTXTRecord(ctx, c, domain, fqdn, value)
 }

@@ -27,25 +27,25 @@ var (
 )
 
 func parseR2Config(raw map[string]any) R2Config {
+	common := parseCommonRemoteBackupConfig(raw)
 	cfg := R2Config{
-		Region:           "auto",
-		Prefix:           "MiHub",
-		FilenameTemplate: "mihub-backup-{datetime}.json",
-		BackupScope:      "dataOnly",
-		Interval:         "daily",
-		RetentionCount:   7,
+		Enabled:             common.Enabled,
+		Endpoint:            common.Endpoint,
+		Region:              "auto",
+		Prefix:              "MiHub",
+		FilenameTemplate:    common.FilenameTemplate,
+		BackupScope:         common.BackupScope,
+		IncludeAgentState:   common.IncludeAgentState,
+		IncludeSQLiteBackup: common.IncludeSQLiteBackup,
+		AutoBackup:          common.AutoBackup,
+		Interval:            common.Interval,
+		RetentionCount:      common.RetentionCount,
 	}
 	if raw == nil {
 		return cfg
 	}
-	if b, ok := raw["enabled"].(bool); ok {
-		cfg.Enabled = b
-	}
 	if s, ok := raw["accountId"].(string); ok {
 		cfg.AccountID = strings.TrimSpace(s)
-	}
-	if s, ok := raw["endpoint"].(string); ok {
-		cfg.Endpoint = strings.TrimSpace(s)
 	}
 	if s, ok := raw["region"].(string); ok && strings.TrimSpace(s) != "" {
 		cfg.Region = strings.TrimSpace(s)
@@ -61,27 +61,6 @@ func parseR2Config(raw map[string]any) R2Config {
 	}
 	if s, ok := raw["prefix"].(string); ok {
 		cfg.Prefix = strings.TrimSpace(s)
-	}
-	if s, ok := raw["filenameTemplate"].(string); ok && strings.TrimSpace(s) != "" {
-		cfg.FilenameTemplate = strings.TrimSpace(s)
-	}
-	if s, ok := raw["backupScope"].(string); ok && s == "dataAndSettings" {
-		cfg.BackupScope = "dataAndSettings"
-	}
-	if b, ok := raw["includeAgentState"].(bool); ok {
-		cfg.IncludeAgentState = b
-	}
-	if b, ok := raw["includeSqliteBackup"].(bool); ok {
-		cfg.IncludeSQLiteBackup = b
-	}
-	if b, ok := raw["autoBackup"].(bool); ok {
-		cfg.AutoBackup = b
-	}
-	if s, ok := raw["interval"].(string); ok && strings.TrimSpace(s) != "" {
-		cfg.Interval = strings.TrimSpace(s)
-	}
-	if n, ok := repo.ToInt64(raw["retentionCount"]); ok && n >= 0 {
-		cfg.RetentionCount = int(n)
 	}
 	return cfg
 }

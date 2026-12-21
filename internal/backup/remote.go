@@ -22,6 +22,58 @@ const (
 	maxRemoteJSONDownloadBytes = 20 * 1024 * 1024
 )
 
+type commonRemoteBackupConfig struct {
+	Enabled             bool
+	Endpoint            string
+	FilenameTemplate    string
+	BackupScope         string
+	IncludeAgentState   bool
+	IncludeSQLiteBackup bool
+	AutoBackup          bool
+	Interval            string
+	RetentionCount      int
+}
+
+func parseCommonRemoteBackupConfig(raw map[string]any) commonRemoteBackupConfig {
+	cfg := commonRemoteBackupConfig{
+		FilenameTemplate: "mihub-backup-{datetime}.json",
+		BackupScope:      "dataOnly",
+		Interval:         "daily",
+		RetentionCount:   7,
+	}
+	if raw == nil {
+		return cfg
+	}
+	if b, ok := raw["enabled"].(bool); ok {
+		cfg.Enabled = b
+	}
+	if s, ok := raw["endpoint"].(string); ok {
+		cfg.Endpoint = strings.TrimSpace(s)
+	}
+	if s, ok := raw["filenameTemplate"].(string); ok && strings.TrimSpace(s) != "" {
+		cfg.FilenameTemplate = strings.TrimSpace(s)
+	}
+	if s, ok := raw["backupScope"].(string); ok && s == "dataAndSettings" {
+		cfg.BackupScope = "dataAndSettings"
+	}
+	if b, ok := raw["includeAgentState"].(bool); ok {
+		cfg.IncludeAgentState = b
+	}
+	if b, ok := raw["includeSqliteBackup"].(bool); ok {
+		cfg.IncludeSQLiteBackup = b
+	}
+	if b, ok := raw["autoBackup"].(bool); ok {
+		cfg.AutoBackup = b
+	}
+	if s, ok := raw["interval"].(string); ok && strings.TrimSpace(s) != "" {
+		cfg.Interval = strings.TrimSpace(s)
+	}
+	if n, ok := repo.ToInt64(raw["retentionCount"]); ok && n >= 0 {
+		cfg.RetentionCount = int(n)
+	}
+	return cfg
+}
+
 type remoteFileRef struct {
 	Path string
 	Kind string
