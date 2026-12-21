@@ -467,7 +467,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <!-- 手动节点文本前缀 -->
             <div>
-              <Label class="mb-1">{{ t('profileModal.manualPrefixText') }}</Label>
+              <Label class="mb-1.5">{{ t('profileModal.manualPrefixText') }}</Label>
               <Input
                 :model-value="localProfile.prefixSettings?.manualNodePrefix ?? ''"
                 :placeholder="t('profileModal.followGlobalEmpty')"
@@ -477,8 +477,8 @@ const subscriptionOverridePreviewUrl = computed(() => {
             </div>
 
             <!-- {{ t('profileModal.manualNodeDisplay') }}开关 -->
-            <div class="space-y-1">
-              <label class="block text-xs font-medium text-fg-muted">{{ t('profileModal.manualNodeDisplay') }}</label>
+            <div>
+              <Label class="mb-1.5">{{ t('profileModal.manualNodeDisplay') }}</Label>
               <Select
                 :model-value="encodeTriState(localProfile.prefixSettings?.enableManualNodes)"
                 @update:model-value="updatePrefixSettings({ enableManualNodes: decodeTriState($event) })"
@@ -499,8 +499,8 @@ const subscriptionOverridePreviewUrl = computed(() => {
             </div>
 
             <!-- 机场订阅展示开关 (自动机场名) -->
-            <div class="space-y-1">
-              <label class="block text-xs font-medium text-fg-muted">{{ t('profileModal.subscriptionPrefix') }}</label>
+            <div>
+              <Label class="mb-1.5">{{ t('profileModal.subscriptionPrefix') }}</Label>
               <Select
                 :model-value="encodeTriState(localProfile.prefixSettings?.enableSubscriptions)"
                 @update:model-value="updatePrefixSettings({ enableSubscriptions: decodeTriState($event) })"
@@ -521,8 +521,8 @@ const subscriptionOverridePreviewUrl = computed(() => {
             </div>
 
             <!-- 首个标签前缀开关 -->
-            <div class="space-y-1">
-              <label class="block text-xs font-medium text-fg-muted">{{ t('profileModal.tagPrefix') }}</label>
+            <div>
+              <Label class="mb-1.5">{{ t('profileModal.tagPrefix') }}</Label>
               <Select
                 :model-value="encodeTriState(localProfile.prefixSettings?.prependTagName)"
                 @update:model-value="updatePrefixSettings({ prependTagName: decodeTriState($event) })"
@@ -579,8 +579,8 @@ const subscriptionOverridePreviewUrl = computed(() => {
       <div class="border-t border-line p-4 space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <!-- 浏览器打开行为 -->
-          <div class="space-y-1.5">
-            <label class="block text-xs font-medium text-fg-muted">{{ t('profileModal.portalModeLabel') }}</label>
+          <div>
+            <Label class="mb-1.5">{{ t('profileModal.portalModeLabel') }}</Label>
             <Select
               :model-value="localProfile.portalMode ?? 'inherit'"
               @update:model-value="
@@ -599,7 +599,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
                 <SelectItem value="raw">{{ t('profileModal.portalModeRaw') }}</SelectItem>
               </SelectContent>
             </Select>
-            <div v-if="(localProfile.portalMode ?? 'inherit') === 'inherit'" class="flex items-center gap-1.5 mt-1">
+            <div v-if="(localProfile.portalMode ?? 'inherit') === 'inherit'" class="flex items-center gap-1.5 mt-1.5">
               <span class="w-1.5 h-1.5 rounded-full bg-zinc-400"></span>
               <span class="text-xs text-fg-muted">
                 {{ t('profileModal.currentGlobal', { value: globalPortalModeLabel }) }}
@@ -609,7 +609,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
 
           <!-- 自定义跳转网址 -->
           <div>
-            <Label class="mb-1" for="profile-portal-redirect-url">{{ t('profileModal.portalRedirectUrlLabel') }}</Label>
+            <Label class="mb-1.5" for="profile-portal-redirect-url">{{ t('profileModal.portalRedirectUrlLabel') }}</Label>
             <Input
               id="profile-portal-redirect-url"
               :aria-invalid="Boolean(portalRedirectUrlError) || undefined"
@@ -627,9 +627,9 @@ const subscriptionOverridePreviewUrl = computed(() => {
 
           <!-- 单订阅组专属公告 -->
           <div class="sm:col-span-2">
-            <label class="block text-xs font-medium text-fg-muted mb-1.5" for="profile-portal-notice">
+            <Label class="mb-1.5" for="profile-portal-notice">
               {{ t('profileModal.portalNoticeLabel') }}
-            </label>
+            </Label>
             <Textarea
               id="profile-portal-notice"
               :model-value="localProfile.portalNotice ?? ''"
@@ -656,10 +656,10 @@ const subscriptionOverridePreviewUrl = computed(() => {
       <div class="border-t border-line p-4 space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <!-- 多端口 SOCKS5 开关 -->
-          <div class="space-y-1.5">
-            <label class="block text-xs font-medium text-fg-muted">{{
+          <div>
+            <Label class="mb-1.5">{{
               t('profileModal.multiSocksEnabledLabel')
-            }}</label>
+            }}</Label>
             <Select
               :model-value="encodeTriState(localProfile.multiSocksEnabled)"
               @update:model-value="updateLocalProfile({ multiSocksEnabled: decodeTriState($event) })"
@@ -675,7 +675,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
             </Select>
             <div
               v-if="localProfile.multiSocksEnabled === null || localProfile.multiSocksEnabled === undefined"
-              class="flex items-center gap-1.5 mt-1"
+              class="flex items-center gap-1.5 mt-1.5"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-zinc-400"></span>
               <span class="text-xs text-fg-muted">
@@ -685,8 +685,8 @@ const subscriptionOverridePreviewUrl = computed(() => {
           </div>
 
           <!-- 轻量模式 (Lite) -->
-          <div class="space-y-1.5 sm:col-span-2">
-            <label class="block text-xs font-medium text-fg-muted">{{ t('profileModal.multiSocksLiteLabel') }}</label>
+          <div class="sm:col-span-2">
+            <Label class="mb-1.5">{{ t('profileModal.multiSocksLiteLabel') }}</Label>
             <Select
               :model-value="encodeTriState(localProfile.multiSocksLite)"
               @update:model-value="updateLocalProfile({ multiSocksLite: decodeTriState($event) })"
@@ -700,7 +700,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
                 <SelectItem value="false">{{ t('profileModal.off') }}</SelectItem>
               </SelectContent>
             </Select>
-            <p class="text-xs text-fg-subtle">
+            <p class="mt-1.5 text-xs text-fg-subtle">
               {{
                 localProfile.multiSocksLite === null || localProfile.multiSocksLite === undefined
                   ? `${t('profileModal.currentGlobal', { value: globalMultiSocksLiteLabel })} · ${t('profileModal.multiSocksLiteHint')}`
@@ -710,8 +710,8 @@ const subscriptionOverridePreviewUrl = computed(() => {
           </div>
 
           <!-- 监听地址 -->
-          <div class="space-y-1.5">
-            <label class="block text-xs font-medium text-fg-muted">{{ t('profileModal.multiSocksListenLabel') }}</label>
+          <div>
+            <Label class="mb-1.5">{{ t('profileModal.multiSocksListenLabel') }}</Label>
             <Select
               :model-value="localProfile.multiSocksListen || FOLLOW_GLOBAL_SENTINEL"
               @update:model-value="
@@ -736,7 +736,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
 
           <!-- 起始端口 -->
           <div>
-            <Label class="mb-1" for="profile-multisocks-start-port">{{
+            <Label class="mb-1.5" for="profile-multisocks-start-port">{{
               t('profileModal.multiSocksStartPortLabel')
             }}</Label>
             <Input
@@ -756,7 +756,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
 
           <!-- 最大端口数 -->
           <div>
-            <Label class="mb-1" for="profile-multisocks-max-ports">{{
+            <Label class="mb-1.5" for="profile-multisocks-max-ports">{{
               t('profileModal.multiSocksMaxPortsLabel')
             }}</Label>
             <Input
@@ -776,7 +776,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
 
           <!-- 可选鉴权账号密码 -->
           <div>
-            <Label class="mb-1" for="profile-multisocks-username">{{
+            <Label class="mb-1.5" for="profile-multisocks-username">{{
               t('profileModal.multiSocksUsernameLabel')
             }}</Label>
             <Input
@@ -788,7 +788,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
             />
           </div>
           <div>
-            <Label class="mb-1" for="profile-multisocks-password">{{
+            <Label class="mb-1.5" for="profile-multisocks-password">{{
               t('profileModal.multiSocksPasswordLabel')
             }}</Label>
             <Input

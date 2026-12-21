@@ -14,7 +14,7 @@ const delegatedProps = useForwardProps(() => {
   <RekaLabel
     :class="
       cn(
-        'block text-xs font-medium text-fg-muted leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70',
+        'block text-xs font-medium text-fg-muted leading-4 peer-disabled:cursor-not-allowed peer-disabled:opacity-70',
         props.class,
       )
     "

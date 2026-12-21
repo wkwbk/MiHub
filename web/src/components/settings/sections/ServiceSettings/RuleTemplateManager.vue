@@ -296,7 +296,7 @@ defineExpose({
             }}</span>
             <input
               v-model="selectedTemplate.name"
-              class="block w-full rounded-md border border-line bg-inset px-3 py-2 text-sm text-fg focus:border-line-strong focus:outline-hidden"
+              class="block h-9 w-full rounded-md border border-line bg-inset px-3 py-1.5 text-sm text-fg focus:border-line-strong focus:outline-hidden"
             />
           </label>
           <label class="block">
@@ -305,7 +305,7 @@ defineExpose({
             }}</span>
             <input
               v-model="selectedTemplateId"
-              class="block w-full rounded-md border border-line bg-inset px-3 py-2 font-mono text-sm text-fg focus:border-line-strong focus:outline-hidden"
+              class="block h-9 w-full rounded-md border border-line bg-inset px-3 py-1.5 font-mono text-sm text-fg focus:border-line-strong focus:outline-hidden"
             />
           </label>
         </div>
@@ -318,7 +318,7 @@ defineExpose({
             <input
               v-model="selectedTemplate.description"
               :placeholder="t('settings.ruleTemplateDescriptionPlaceholder')"
-              class="block w-full rounded-md border border-line bg-inset px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-hidden"
+              class="block h-9 w-full rounded-md border border-line bg-inset px-3 py-1.5 text-sm text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-hidden"
             />
           </label>
           <div class="block">

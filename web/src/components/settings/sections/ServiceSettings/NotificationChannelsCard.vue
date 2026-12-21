@@ -356,7 +356,7 @@ function testAgentOverrideChat(): Promise<void> {
           />
 
           <div>
-            <div class="flex items-center gap-1 mb-1.5">
+            <div class="flex min-h-5 items-center gap-1 mb-1.5">
               <Label for="notify-tg-chat">{{ t('settings.notifyDefaultChatIdLabel') }}</Label>
               <SettingHelpTip :content="t('settings.telegramChatIdHint')" />
             </div>
@@ -419,7 +419,9 @@ function testAgentOverrideChat(): Promise<void> {
           </div>
 
           <div>
-            <Label class="mb-1.5" for="notify-webhook-url">{{ t('settings.agentNotifyWebhookUrlLabel') }}</Label>
+            <div class="flex min-h-5 items-center mb-1.5">
+              <Label for="notify-webhook-url">{{ t('settings.agentNotifyWebhookUrlLabel') }}</Label>
+            </div>
             <Input
               id="notify-webhook-url"
               :model-value="notifications.webhook.url"
@@ -647,7 +649,7 @@ function testAgentOverrideChat(): Promise<void> {
               />
               <Button
                 :disabled="!canTestAgentChat"
-                class="shrink-0"
+                class="h-9 shrink-0"
                 data-testid="notify-test-agent-chat-btn"
                 size="sm"
                 type="button"

@@ -812,7 +812,7 @@ async function saveDialWorker() {
                 />
               </label>
               <label class="space-y-1">
-                <div class="flex items-center justify-between gap-2">
+                <div class="flex min-h-4 items-center justify-between gap-2">
                   <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialToken') }}</span>
                   <button
                     class="inline-flex items-center gap-1 text-[11px] text-fg-muted hover:text-fg transition-colors"
@@ -835,7 +835,7 @@ async function saveDialWorker() {
                 />
               </label>
               <label class="space-y-1">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialProxy') }}</span>
+                <span class="flex min-h-4 items-center text-fg-muted">{{ t('agents.modals.onboard.dialProxy') }}</span>
                 <input
                   v-model="dialForm.dialProxy"
                   :placeholder="t('agents.modals.onboard.dialProxyPlaceholder')"

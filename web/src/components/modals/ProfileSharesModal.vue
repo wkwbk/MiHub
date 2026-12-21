@@ -920,7 +920,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
                         :placeholder="t('profileShares.passcodePlaceholder')"
                         class="h-8 text-xs font-mono"
                       />
-                      <Button size="sm" type="button" variant="secondary" @click="generateRandomPasscode">
+                      <Button class="h-8 shrink-0" size="sm" type="button" variant="secondary" @click="generateRandomPasscode">
                         <KeyRound class="h-3.5 w-3.5" />
                         <span>{{ t('profileShares.generatePasscode') }}</span>
                       </Button>

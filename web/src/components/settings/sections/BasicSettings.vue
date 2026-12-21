@@ -891,9 +891,9 @@ function handleAccessLogRetentionDaysBlur(): void {
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label class="block text-xs font-medium text-fg-muted mb-1.5">{{
+                  <Label class="mb-1.5">{{
                     t('settings.subPortalModeTitle')
-                  }}</label>
+                  }}</Label>
                   <Select
                     :model-value="settings.subPortalMode || 'portal'"
                     @update:model-value="

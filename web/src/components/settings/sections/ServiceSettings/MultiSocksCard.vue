@@ -72,9 +72,9 @@ const defaultMultiSocksStartPortError = computed(() => {
         </div>
 
         <div>
-          <label class="block text-xs font-medium text-fg-muted mb-1.5">{{
+          <Label class="mb-1.5">{{
             t('settings.defaultMultiSocksListenLabel')
-          }}</label>
+          }}</Label>
           <Select
             :model-value="settings.defaultMultiSocksListen || '127.0.0.1'"
             @update:model-value="
