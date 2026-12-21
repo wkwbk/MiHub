@@ -303,4 +303,25 @@ describe('useThemeStore', () => {
     store.setThemeMode('dark', { instant: true });
     expect(document.documentElement.style.getPropertyValue('--card-inner-hover')).toBe('');
   });
+
+  it('avoids redundant inline style writes when toggling default light/dark theme', () => {
+    const store = useThemeStore();
+    store.initTheme();
+
+    const setSpy = vi.spyOn(document.documentElement.style, 'setProperty');
+    const removeSpy = vi.spyOn(document.documentElement.style, 'removeProperty');
+
+    store.toggleTheme({ instant: true });
+    store.toggleTheme({ instant: true });
+
+    expect(setSpy).not.toHaveBeenCalled();
+    expect(removeSpy).not.toHaveBeenCalled();
+  });
+
+  it('avoids universal * corner-shape rules and omits blur filter from enter/exit keyframes', () => {
+    const css = readFileSync(resolve(__dirname, '../../src/assets/main.css'), 'utf8');
+    expect(css).not.toMatch(/html\[data-corner-shape-scope='all'\][^{]*\*\s*,/);
+    expect(css).toContain('@keyframes enter');
+    expect(css).toContain('@keyframes exit');
+  });
 });

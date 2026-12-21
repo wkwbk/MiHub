@@ -17,7 +17,7 @@ const isDesktop = isDesktopApp();
   <header
     v-bind="$attrs"
     :class="isDesktop ? 'top-0' : 'top-(--chrome-nav-height)'"
-    class="app-chrome-bar sticky z-20 w-full will-change-transform"
+    class="app-chrome-bar sticky z-20 w-full"
   >
     <div
       :class="stackActionsOnMobile ? 'gap-y-0 md:gap-y-2' : 'gap-y-2'"

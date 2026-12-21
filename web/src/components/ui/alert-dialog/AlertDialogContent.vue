@@ -30,7 +30,7 @@ const forwarded = useForwardProps(delegatedProps);
 <template>
   <AlertDialogPortal>
     <AlertDialogOverlay
-      class="data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:pointer-events-none! fixed inset-0 z-(--z-confirm) bg-black/50 backdrop-blur-sm"
+      class="data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:pointer-events-none! fixed inset-0 z-(--z-confirm) bg-black/55"
       data-slot="alert-dialog-overlay"
     />
     <AlertDialogContent

@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<SelectContentProps & { class?: HTMLAttrib
   position: 'popper',
   sideOffset: 6,
   collisionPadding: 8,
+  bodyLock: false,
 });
 const emits = defineEmits<SelectContentEmits>();
 

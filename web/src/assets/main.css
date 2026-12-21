@@ -63,6 +63,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-popover-hover: var(--surface-popover-hover);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -82,6 +83,25 @@
   --radius-2xl: var(--mihub-radius-modal-shell);
   --radius-card-shell: var(--mihub-radius-card-shell);
   --radius-card-inner: var(--mihub-radius-card-inner);
+
+  /* 覆盖 tw-animate-css 默认动画，移除空闲 filter: blur(0) 以避免触发离屏渲染 */
+  @keyframes enter {
+    from {
+      opacity: var(--tw-enter-opacity, 1);
+      transform: translate3d(var(--tw-enter-translate-x, 0), var(--tw-enter-translate-y, 0), 0)
+        scale3d(var(--tw-enter-scale, 1), var(--tw-enter-scale, 1), var(--tw-enter-scale, 1))
+        rotate(var(--tw-enter-rotate, 0));
+    }
+  }
+
+  @keyframes exit {
+    to {
+      opacity: var(--tw-exit-opacity, 1);
+      transform: translate3d(var(--tw-exit-translate-x, 0), var(--tw-exit-translate-y, 0), 0)
+        scale3d(var(--tw-exit-scale, 1), var(--tw-exit-scale, 1), var(--tw-exit-scale, 1))
+        rotate(var(--tw-exit-rotate, 0));
+    }
+  }
 }
 
 :root {
@@ -132,6 +152,7 @@
   --surface-modal-active: #ffffff;
   --surface-modal-hover: rgba(0, 0, 0, 0.04);
   --surface-popover: #ffffff;
+  --surface-popover-hover: #ebebef;
   --border-modal-outer: rgba(0, 0, 0, 0.11);
   --border-modal-divider: rgba(0, 0, 0, 0.08);
   --border-modal-hairline: rgba(0, 0, 0, 0.06);
@@ -254,6 +275,7 @@
   --surface-modal-active: #222228;
   --surface-modal-hover: rgba(255, 255, 255, 0.045);
   --surface-popover: #1e1e1e;
+  --surface-popover-hover: #2d2d34;
   --border-modal-outer: rgba(255, 255, 255, 0.11);
   --border-modal-divider: rgba(255, 255, 255, 0.085);
   --border-modal-hairline: rgba(255, 255, 255, 0.055);
@@ -401,8 +423,8 @@
   }
 
   *::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 10px;
+    height: 10px;
   }
 
   *::-webkit-scrollbar-track {
@@ -420,7 +442,7 @@
   *::-webkit-scrollbar-thumb {
     background-color: var(--scrollbar-thumb);
     border-radius: 9999px;
-    border: 1px solid transparent;
+    border: 2px solid transparent;
     background-clip: content-box;
   }
 
@@ -448,6 +470,15 @@
 
   *::-webkit-scrollbar-corner {
     background: transparent;
+  }
+
+  html::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  html::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
   }
 
   html::-webkit-scrollbar-track:vertical {
@@ -759,7 +790,6 @@
 
   .app-nav-bar {
     border-radius: 0 !important;
-    backdrop-filter: blur(8px);
   }
 
   .mobile-nav-glass {
@@ -1021,7 +1051,7 @@ html.theme-view-transition-sweep::view-transition-new(root) {
 
   .more-menu-item:hover,
   .more-menu-item:focus-visible {
-    background-color: var(--hover);
+    background-color: var(--surface-popover-hover);
     color: var(--fg);
   }
 
@@ -1291,18 +1321,36 @@ html.desktop-app .app-page-top {
  * - scope="all"   : 全站除正圆/胶囊/开关外全部应用 --mihub-corner-shape
  * - scope="cards" : 仅卡片、弹窗、浮层与大圆角容器应用
  * ============================================================================ */
-html[data-corner-shape-scope='all']:not([data-corner-shape='round']) *,
-html[data-corner-shape-scope='all']:not([data-corner-shape='round']) *::before,
-html[data-corner-shape-scope='all']:not([data-corner-shape='round']) *::after {
+html[data-corner-shape-scope='all']:not([data-corner-shape='round'])
+  :where(
+    .bezel-card,
+    .bezel-card-inner,
+    .bezel-well,
+    .bezel-toolbar-bar,
+    .bezel-nav-track,
+    .bezel-header-badge,
+    .modal-surface,
+    .modal-surface > .modal-scrollbar,
+    .modal-section-card,
+    .modal-inset-surface,
+    .popover-surface,
+    .toast-surface,
+    .setting-switch-card,
+    .panel-pagination-shell,
+    .callout-warning,
+    .callout-success,
+    .callout-danger,
+    button,
+    input,
+    select,
+    textarea,
+    [class*='rounded-']
+  ) {
   corner-shape: var(--mihub-corner-shape);
 }
 
-html[data-corner-shape-scope='all']:not([data-corner-shape='round']) .rounded-full,
-html[data-corner-shape-scope='all']:not([data-corner-shape='round']) [data-corner-shape-preserve='round'],
-html[data-corner-shape-scope='all']:not([data-corner-shape='round']) [role='switch'],
-html[data-corner-shape-scope='all']:not([data-corner-shape='round']) [role='switch'] *,
-html[data-corner-shape-scope='all']:not([data-corner-shape='round']) [role='radio'],
-html[data-corner-shape-scope='all']:not([data-corner-shape='round']) [role='radio'] * {
+html[data-corner-shape-scope='all']:not([data-corner-shape='round'])
+  :where(.rounded-full, [data-corner-shape-preserve='round'], [role='switch'], [role='radio']) {
   corner-shape: round;
 }
 

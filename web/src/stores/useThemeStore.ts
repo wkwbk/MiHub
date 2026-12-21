@@ -72,6 +72,7 @@ const CUSTOM_THEME_CSS_VARS = [
   '--surface-modal-active',
   '--surface-modal-hover',
   '--surface-popover',
+  '--surface-popover-hover',
   '--border-modal-outer',
   '--border-modal-divider',
   '--border-modal-hairline',
@@ -140,6 +141,13 @@ export const useThemeStore = defineStore('theme', () => {
 
   let activeTransitionId = 0;
   let mediaQueryBound = false;
+  let appliedRadiusScale: RadiusScale | null = null;
+  let appliedCornerShape: CornerShapeId | null = null;
+  let appliedCornerShapeScope: CornerShapeScope | null = null;
+  let hasCustomInlineVars = false;
+  let lastCustomColorsKey = '';
+  let appliedAccentKey = '';
+  let appliedThemeColorMeta = '';
 
   function persistAppearance(): void {
     writePreference(APPEARANCE_STORAGE_KEY, {
@@ -174,148 +182,179 @@ export const useThemeStore = defineStore('theme', () => {
     });
   }
 
-  function applyAppearanceStyles(): void {
+  function applyAppearanceStyles(force = false): void {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
 
     // 1. Radius scale (0.5 keeps default CSS tokens untouched)
-    if (radiusScale.value === 0.5) {
-      for (const prop of Object.keys(RADIUS_BASE_REM)) {
-        root.style.removeProperty(prop);
-      }
-      root.style.removeProperty('--mihub-radius-card-inner');
-      root.style.removeProperty('--mihub-radius-nav-track');
-    } else {
-      const multiplier = radiusScale.value / 0.5;
-      for (const [prop, baseRem] of Object.entries(RADIUS_BASE_REM)) {
-        const computedRem = Number((baseRem * multiplier).toFixed(4));
-        root.style.setProperty(prop, `${computedRem}rem`);
-      }
-
-      const cardShellRem = Number((RADIUS_BASE_REM['--mihub-radius-card-shell'] * multiplier).toFixed(4));
-      const cardInnerRem = Number(Math.max(0, cardShellRem - 0.25).toFixed(4));
-      root.style.setProperty('--mihub-radius-card-inner', `${cardInnerRem}rem`);
-
-      if (radiusScale.value === 0) {
-        root.style.setProperty('--mihub-radius-nav-track', '0rem');
+    if (force || appliedRadiusScale !== radiusScale.value) {
+      if (radiusScale.value === 0.5) {
+        if (force || appliedRadiusScale !== null) {
+          for (const prop of Object.keys(RADIUS_BASE_REM)) {
+            root.style.removeProperty(prop);
+          }
+          root.style.removeProperty('--mihub-radius-card-inner');
+          root.style.removeProperty('--mihub-radius-nav-track');
+        }
+        appliedRadiusScale = 0.5;
       } else {
-        root.style.removeProperty('--mihub-radius-nav-track');
+        const multiplier = radiusScale.value / 0.5;
+        for (const [prop, baseRem] of Object.entries(RADIUS_BASE_REM)) {
+          const computedRem = Number((baseRem * multiplier).toFixed(4));
+          root.style.setProperty(prop, `${computedRem}rem`);
+        }
+
+        const cardShellRem = Number((RADIUS_BASE_REM['--mihub-radius-card-shell'] * multiplier).toFixed(4));
+        const cardInnerRem = Number(Math.max(0, cardShellRem - 0.25).toFixed(4));
+        root.style.setProperty('--mihub-radius-card-inner', `${cardInnerRem}rem`);
+
+        if (radiusScale.value === 0) {
+          root.style.setProperty('--mihub-radius-nav-track', '0rem');
+        } else {
+          root.style.removeProperty('--mihub-radius-nav-track');
+        }
+        appliedRadiusScale = radiusScale.value;
       }
     }
 
     // 2. Corner shape & scope
-    root.dataset.cornerShape = cornerShape.value;
-    root.dataset.cornerShapeScope = cornerShapeScope.value;
-    if (cornerShape.value === 'round') {
-      root.style.removeProperty('--mihub-corner-shape');
-    } else {
-      const preset = CORNER_SHAPE_PRESETS.find((item) => item.id === cornerShape.value);
-      root.style.setProperty('--mihub-corner-shape', preset?.cssValue ?? 'round');
+    if (force || appliedCornerShape !== cornerShape.value || appliedCornerShapeScope !== cornerShapeScope.value) {
+      root.dataset.cornerShape = cornerShape.value;
+      root.dataset.cornerShapeScope = cornerShapeScope.value;
+      if (cornerShape.value === 'round') {
+        if (force || appliedCornerShape !== null) {
+          root.style.removeProperty('--mihub-corner-shape');
+        }
+      } else {
+        const preset = CORNER_SHAPE_PRESETS.find((item) => item.id === cornerShape.value);
+        root.style.setProperty('--mihub-corner-shape', preset?.cssValue ?? 'round');
+      }
+      appliedCornerShape = cornerShape.value;
+      appliedCornerShapeScope = cornerShapeScope.value;
     }
 
     // 3. Custom colors vs Accent preset
     if (themeMode.value === 'custom') {
       const { canvas, card, cardHover, textMuted, textPrimary, accent } = customColors.value;
-      const lineNormal = `color-mix(in srgb, ${textPrimary} 13%, transparent)`;
-      const lineSubtle = `color-mix(in srgb, ${textPrimary} 7%, transparent)`;
-      const lineStrong = `color-mix(in srgb, ${textPrimary} 24%, transparent)`;
-      const shellBg = `color-mix(in srgb, ${card} 72%, ${canvas})`;
-      const wellBg = `color-mix(in srgb, ${canvas} 82%, ${card})`;
-      const modalSurface = `color-mix(in srgb, ${canvas} 88%, ${card})`;
-      const subtleText = `color-mix(in srgb, ${textMuted} 78%, ${canvas})`;
+      const nextCustomKey = `${canvas}|${card}|${cardHover}|${textMuted}|${textPrimary}|${accent}`;
+      if (force || !hasCustomInlineVars || lastCustomColorsKey !== nextCustomKey) {
+        const lineNormal = `color-mix(in srgb, ${textPrimary} 13%, transparent)`;
+        const lineSubtle = `color-mix(in srgb, ${textPrimary} 7%, transparent)`;
+        const lineStrong = `color-mix(in srgb, ${textPrimary} 24%, transparent)`;
+        const shellBg = `color-mix(in srgb, ${card} 72%, ${canvas})`;
+        const wellBg = `color-mix(in srgb, ${canvas} 82%, ${card})`;
+        const modalSurface = `color-mix(in srgb, ${canvas} 88%, ${card})`;
+        const subtleText = `color-mix(in srgb, ${textMuted} 78%, ${canvas})`;
 
-      root.style.setProperty('--canvas', canvas);
-      root.style.setProperty('--surface', card);
-      root.style.setProperty('--elevated', card);
-      root.style.setProperty('--elevated-card', card);
-      root.style.setProperty('--inset', wellBg);
-      root.style.setProperty('--active', cardHover);
-      root.style.setProperty('--hover', cardHover);
-      root.style.setProperty('--fg', textPrimary);
-      root.style.setProperty('--fg-muted', textMuted);
-      root.style.setProperty('--fg-subtle', subtleText);
-      root.style.setProperty('--line', lineNormal);
-      root.style.setProperty('--line-strong', lineStrong);
-      root.style.setProperty('--line-subtle', lineSubtle);
+        root.style.setProperty('--canvas', canvas);
+        root.style.setProperty('--surface', card);
+        root.style.setProperty('--elevated', card);
+        root.style.setProperty('--elevated-card', card);
+        root.style.setProperty('--inset', wellBg);
+        root.style.setProperty('--active', cardHover);
+        root.style.setProperty('--hover', cardHover);
+        root.style.setProperty('--fg', textPrimary);
+        root.style.setProperty('--fg-muted', textMuted);
+        root.style.setProperty('--fg-subtle', subtleText);
+        root.style.setProperty('--line', lineNormal);
+        root.style.setProperty('--line-strong', lineStrong);
+        root.style.setProperty('--line-subtle', lineSubtle);
 
-      root.style.setProperty('--card-shell', shellBg);
-      root.style.setProperty('--card-shell-border', lineNormal);
-      root.style.setProperty('--card-shell-border-hover', lineStrong);
-      root.style.setProperty('--card-inner', card);
-      root.style.setProperty('--card-inner-hover', cardHover);
-      root.style.setProperty('--card-inner-border', lineNormal);
-      root.style.setProperty('--card-inner-border-hover', lineStrong);
-      root.style.setProperty('--card-well', wellBg);
-      root.style.setProperty('--card-well-border', lineSubtle);
-      root.style.setProperty('--nav-track', wellBg);
-      root.style.setProperty('--nav-track-border', lineNormal);
+        root.style.setProperty('--card-shell', shellBg);
+        root.style.setProperty('--card-shell-border', lineNormal);
+        root.style.setProperty('--card-shell-border-hover', lineStrong);
+        root.style.setProperty('--card-inner', card);
+        root.style.setProperty('--card-inner-hover', cardHover);
+        root.style.setProperty('--card-inner-border', lineNormal);
+        root.style.setProperty('--card-inner-border-hover', lineStrong);
+        root.style.setProperty('--card-well', wellBg);
+        root.style.setProperty('--card-well-border', lineSubtle);
+        root.style.setProperty('--nav-track', wellBg);
+        root.style.setProperty('--nav-track-border', lineNormal);
 
-      root.style.setProperty('--surface-modal', modalSurface);
-      root.style.setProperty('--surface-modal-body', card);
-      root.style.setProperty('--surface-modal-card', shellBg);
-      root.style.setProperty('--surface-modal-inset', wellBg);
-      root.style.setProperty('--surface-modal-active', cardHover);
-      root.style.setProperty('--surface-modal-hover', cardHover);
-      root.style.setProperty('--surface-popover', card);
-      root.style.setProperty('--border-modal-outer', lineNormal);
-      root.style.setProperty('--border-modal-divider', lineNormal);
-      root.style.setProperty('--border-modal-hairline', lineSubtle);
-      root.style.setProperty('--border-popover', lineNormal);
+        root.style.setProperty('--surface-modal', modalSurface);
+        root.style.setProperty('--surface-modal-body', card);
+        root.style.setProperty('--surface-modal-card', shellBg);
+        root.style.setProperty('--surface-modal-inset', wellBg);
+        root.style.setProperty('--surface-modal-active', cardHover);
+        root.style.setProperty('--surface-modal-hover', cardHover);
+        root.style.setProperty('--surface-popover', card);
+        root.style.setProperty('--surface-popover-hover', cardHover);
+        root.style.setProperty('--border-modal-outer', lineNormal);
+        root.style.setProperty('--border-modal-divider', lineNormal);
+        root.style.setProperty('--border-modal-hairline', lineSubtle);
+        root.style.setProperty('--border-popover', lineNormal);
 
-      root.style.setProperty('--surface-glass', hexToRgba(canvas, 0.86));
-      root.style.setProperty('--surface-glass-nav', hexToRgba(canvas, 0.92));
-      root.style.setProperty('--surface-chrome', canvas);
-      root.style.setProperty('--border-chrome', lineNormal);
+        root.style.setProperty('--surface-glass', hexToRgba(canvas, 0.86));
+        root.style.setProperty('--surface-glass-nav', hexToRgba(canvas, 0.92));
+        root.style.setProperty('--surface-chrome', canvas);
+        root.style.setProperty('--border-chrome', lineNormal);
 
-      root.style.setProperty('--accent', accent);
-      root.style.setProperty('--accent-fg', getContrastForeground(accent));
-    } else {
-      for (const prop of CUSTOM_THEME_CSS_VARS) {
-        root.style.removeProperty(prop);
+        root.style.setProperty('--accent', accent);
+        root.style.setProperty('--accent-fg', getContrastForeground(accent));
+
+        hasCustomInlineVars = true;
+        lastCustomColorsKey = nextCustomKey;
+        appliedAccentKey = `custom:${accent}`;
       }
-      if (accentColor.value === 'neutral') {
-        root.style.removeProperty('--accent');
-        root.style.removeProperty('--accent-fg');
-      } else {
-        const preset = ACCENT_COLOR_PRESETS.find((item) => item.id === accentColor.value);
-        if (preset) {
-          const palette = theme.value === 'dark' ? preset.dark : preset.light;
-          root.style.setProperty('--accent', palette.accent);
-          root.style.setProperty('--accent-fg', palette.accentFg);
+    } else {
+      if (force || hasCustomInlineVars) {
+        for (const prop of CUSTOM_THEME_CSS_VARS) {
+          root.style.removeProperty(prop);
         }
+        hasCustomInlineVars = false;
+        lastCustomColorsKey = '';
+      }
+
+      const nextAccentKey = accentColor.value === 'neutral' ? '' : `${theme.value}:${accentColor.value}`;
+      if (force || appliedAccentKey !== nextAccentKey) {
+        if (accentColor.value === 'neutral') {
+          root.style.removeProperty('--accent');
+          root.style.removeProperty('--accent-fg');
+        } else {
+          const preset = ACCENT_COLOR_PRESETS.find((item) => item.id === accentColor.value);
+          if (preset) {
+            const palette = theme.value === 'dark' ? preset.dark : preset.light;
+            root.style.setProperty('--accent', palette.accent);
+            root.style.setProperty('--accent-fg', palette.accentFg);
+          }
+        }
+        appliedAccentKey = nextAccentKey;
       }
     }
   }
 
-  function updateStatusBarTheme(): void {
+  function updateStatusBarTheme(force = false): void {
     if (typeof document === 'undefined') return;
     const themeColorMeta = document.querySelector('meta[name="theme-color"]:not([media])');
     if (themeColorMeta) {
-      if (themeMode.value === 'custom') {
-        themeColorMeta.setAttribute('content', customColors.value.canvas);
-      } else if (theme.value === 'dark') {
-        themeColorMeta.setAttribute('content', '#09090b');
-      } else {
-        themeColorMeta.setAttribute('content', '#f2f2f4');
+      const nextColor =
+        themeMode.value === 'custom'
+          ? customColors.value.canvas
+          : theme.value === 'dark'
+            ? '#09090b'
+            : '#f2f2f4';
+      if (force || appliedThemeColorMeta !== nextColor) {
+        themeColorMeta.setAttribute('content', nextColor);
+        appliedThemeColorMeta = nextColor;
       }
     }
 
     const statusBarMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-    if (statusBarMeta) {
+    if (statusBarMeta && (force || statusBarMeta.getAttribute('content') !== 'black-translucent')) {
       statusBarMeta.setAttribute('content', 'black-translucent');
     }
   }
 
-  function syncDocumentTheme(): void {
+  function syncDocumentTheme(force = false): void {
     theme.value = resolveEffectiveTheme();
     if (typeof document !== 'undefined') {
-      if (theme.value === 'dark') {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
+      const isDark = theme.value === 'dark';
+      if (document.documentElement.classList.contains('dark') !== isDark) {
+        document.documentElement.classList.toggle('dark', isDark);
       }
-      applyAppearanceStyles();
-      updateStatusBarTheme();
+      applyAppearanceStyles(force);
+      updateStatusBarTheme(force);
     }
   }
 
@@ -412,7 +451,7 @@ export const useThemeStore = defineStore('theme', () => {
     customColors.value = { ...savedAppearance.customColors };
 
     bindSystemThemeListener();
-    syncDocumentTheme();
+    syncDocumentTheme(true);
   }
 
   function applyTheme(nextMode: ThemePreferenceMode): void {
@@ -491,7 +530,7 @@ export const useThemeStore = defineStore('theme', () => {
   function resetCustomColors(): void {
     customColors.value = { ...DEFAULT_CUSTOM_COLORS };
     persistAppearance();
-    syncDocumentTheme();
+    syncDocumentTheme(true);
   }
 
   function resetAppearance(): void {
@@ -503,7 +542,7 @@ export const useThemeStore = defineStore('theme', () => {
     cornerShapeScope.value = 'all';
     customColors.value = { ...DEFAULT_CUSTOM_COLORS };
     persistAppearance();
-    syncDocumentTheme();
+    syncDocumentTheme(true);
   }
 
   return {
