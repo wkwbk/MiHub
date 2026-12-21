@@ -181,6 +181,9 @@ func (rt *Router) handleResourceCreate(w http.ResponseWriter, r *http.Request, c
 		rt.writeAdminServiceError(w, r, svcErr)
 		return
 	}
+	if cfg.kind == kindNode {
+		item = attachManualNodeClientCompat(item)
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"success": true,
 		"data":    item,
@@ -197,6 +200,9 @@ func (rt *Router) handleResourcePatch(w http.ResponseWriter, r *http.Request, cf
 	if svcErr != nil {
 		rt.writeAdminServiceError(w, r, svcErr)
 		return
+	}
+	if cfg.kind == kindNode {
+		saved = attachManualNodeClientCompat(saved)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
@@ -260,9 +266,13 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 			return
 		}
 		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
+		outCreated := created
+		if cfg.kind == kindNode {
+			outCreated = attachManualNodesClientCompat(created)
+		}
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"success": true,
-			"data":    created,
+			"data":    outCreated,
 		})
 		return
 	}
@@ -291,9 +301,13 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 		if cfg.kind == kindSubscription {
 			changed = attachProtectiveCacheMeta(r.Context(), rt.cache, changed)
 		}
+		outChanged := rt.enrichProfilesPayload(r.Context(), changed)
+		if cfg.kind == kindNode {
+			outChanged = attachManualNodesClientCompat(outChanged)
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,
-			"data":    rt.enrichProfilesPayload(r.Context(), changed),
+			"data":    outChanged,
 		})
 	default:
 		writeFailMessage(w, http.StatusBadRequest, "不支持的批量操作")
@@ -379,6 +393,9 @@ func (rt *Router) handleResourceBatchTags(w http.ResponseWriter, r *http.Request
 	if cfg.kind == kindSubscription {
 		updated = attachProtectiveCacheMeta(r.Context(), rt.cache, updated)
 	}
+	if cfg.kind == kindNode {
+		updated = attachManualNodesClientCompat(updated)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"data":    updated,
@@ -461,6 +478,9 @@ func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Reque
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	if cfg.kind == kindSubscription {
 		updated = attachProtectiveCacheMeta(r.Context(), rt.cache, updated)
+	}
+	if cfg.kind == kindNode {
+		updated = attachManualNodesClientCompat(updated)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,

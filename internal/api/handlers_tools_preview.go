@@ -18,7 +18,6 @@ import (
 
 var (
 	ghRepoPattern  = regexp.MustCompile(`^[\w\-.]+\/[\w\-.]+$`)
-	htmlTitleRe    = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 	appIDPattern   = regexp.MustCompile(`^\d+$`)
 	countryPattern = regexp.MustCompile(`^[A-Za-z]{2}$`)
 	shortSlugRe    = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
@@ -218,7 +217,67 @@ func buildPreviewNodesListFromIRs(irs []*core.NodeIR) []map[string]any {
 		if ir.DialerProxy != "" {
 			item["dialerProxy"] = ir.DialerProxy
 		}
+		if compat := subscription.EvaluateNodeClientBadges(ir); len(compat) > 0 {
+			item["clientCompat"] = compat
+		}
 		out = append(out, item)
+	}
+	return out
+}
+
+func buildManualNodeIR(item map[string]any) *core.NodeIR {
+	if item == nil {
+		return nil
+	}
+	if repo.IsRawConfigManualNode(item) {
+		rawFmt := trimmedStr(item, "rawFormat")
+		rawCfg, _ := item["rawConfig"].(map[string]any)
+		ir := parseRawConfigNodeIR(rawFmt, rawCfg, core.ParseNodeIROptions{Validate: core.BoolPtr(false)})
+		if ir != nil {
+			if nm := trimmedStr(item, "name"); nm != "" {
+				ir = core.SetNodeIRName(ir, nm)
+			}
+		}
+		return ir
+	}
+	rawURL := trimmedStr(item, "url")
+	if rawURL == "" {
+		return nil
+	}
+	if nm := trimmedStr(item, "name"); nm != "" {
+		rawURL = core.SetNodeName(rawURL, nm)
+	}
+	ir := core.ParseURLToNodeIR(rawURL, core.ParseNodeIROptions{Validate: core.BoolPtr(false)})
+	if ir != nil && ir.SourceURL == "" {
+		ir.SourceURL = rawURL
+	}
+	return ir
+}
+
+func attachManualNodeClientCompat(item map[string]any) map[string]any {
+	if item == nil || !repo.IsManualNodeRecord(item) {
+		return item
+	}
+	compat := subscription.EvaluateNodeClientBadges(buildManualNodeIR(item))
+	if len(compat) == 0 {
+		return item
+	}
+	cp := cloneMap(item)
+	cp["clientCompat"] = compat
+	return cp
+}
+
+func attachManualNodesClientCompat(items []map[string]any) []map[string]any {
+	if len(items) == 0 {
+		return items
+	}
+	out := make([]map[string]any, len(items))
+	for i, item := range items {
+		if item != nil && repo.IsManualNodeRecord(item) {
+			out[i] = attachManualNodeClientCompat(item)
+		} else {
+			out[i] = item
+		}
 	}
 	return out
 }

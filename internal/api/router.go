@@ -460,7 +460,6 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/sub-access/records", RequireAdmin(opts.Auth, rt.handleAnalyticsEvents))
 	mux.HandleFunc("/api/sub-access", RequireAdmin(opts.Auth, rt.handleAnalyticsRoot))
 	mux.HandleFunc("/api/node-count", RequireAdmin(opts.Auth, rt.handleNodeCount))
-	mux.HandleFunc("/api/detect-airport-name", RequireAdmin(opts.Auth, rt.handleDetectAirportName))
 	mux.HandleFunc("/api/fetch-external-url", RequireAdmin(opts.Auth, rt.handleFetchExternalURL))
 	mux.HandleFunc("/api/batch-update-nodes", RequireAdmin(opts.Auth, rt.handleBatchUpdateNodes))
 	mux.HandleFunc("/api/subscription-nodes", RequireAdmin(opts.Auth, rt.handleSubscriptionNodes))

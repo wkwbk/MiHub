@@ -11,7 +11,6 @@ import {
   normalizeManualNodeIdentity,
   reconcileImportedManualNodes,
 } from '@/composables/manual-nodes/node-identity.js';
-import { getNodeClientCompatibility } from '@/core/node/client-compatibility.js';
 
 describe('raw-config nodes & local subscriptions', () => {
   describe('needsServerParsing', () => {
@@ -136,61 +135,6 @@ describe('raw-config nodes & local subscriptions', () => {
       expect(rec.renameUpdates).toHaveLength(1);
       expect(rec.renameUpdates[0].id).toBe('raw-1');
       expect(rec.renameUpdates[0].name).toBe('New-MASQUE');
-    });
-  });
-
-  describe('getNodeClientCompatibility for raw-config protocols', () => {
-    const clientMap = (res: ReturnType<typeof getNodeClientCompatibility>) =>
-      Object.fromEntries(res.clients.map((c) => [c.id, c.supported]));
-
-    it('marks masque as supported on Mihomo and unsupported on Xray/Sing-box', () => {
-      const compat = clientMap(
-        getNodeClientCompatibility('', {
-          protocol: 'masque',
-          rawFormat: 'clash',
-          rawConfig: { type: 'masque' },
-        }),
-      );
-      expect(compat.mihomo).toBe(true);
-      expect(compat.xray).toBe(false);
-    });
-
-    it('marks openvpn as Mihomo-only', () => {
-      const compat = clientMap(
-        getNodeClientCompatibility('', {
-          protocol: 'openvpn',
-          rawFormat: 'clash',
-          rawConfig: { type: 'openvpn' },
-        }),
-      );
-      expect(compat.mihomo).toBe(true);
-      expect(compat.singbox).toBe(false);
-      expect(compat.xray).toBe(false);
-    });
-
-    it('marks wireguard with amnezia-wg-option as Mihomo-only', () => {
-      const compat = clientMap(
-        getNodeClientCompatibility('', {
-          protocol: 'wireguard',
-          rawFormat: 'clash',
-          rawConfig: { type: 'wireguard', 'amnezia-wg-option': { jc: 5 } },
-        }),
-      );
-      expect(compat.mihomo).toBe(true);
-      expect(compat.singbox).toBe(false);
-    });
-
-    it('marks unknown Clash raw type as Mihomo-only', () => {
-      const compat = clientMap(
-        getNodeClientCompatibility('', {
-          protocol: 'trusttunnel',
-          rawFormat: 'clash',
-          rawConfig: { type: 'trusttunnel' },
-        }),
-      );
-      expect(compat.mihomo).toBe(true);
-      expect(compat.singbox).toBe(false);
-      expect(compat.xray).toBe(false);
     });
   });
 });

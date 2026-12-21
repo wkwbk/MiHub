@@ -26,6 +26,14 @@ export type NodeIRProtocol =
 export type NodeIRTransportType =
   'tcp' | 'ws' | 'grpc' | 'http' | 'h2' | 'quic' | 'httpupgrade' | 'xhttp' | 'xdrive' | 'udp';
 
+export interface ClientCompatibilityItem {
+  id: string;
+  label: string;
+  supported: boolean;
+  reasonKey?: string | null;
+  reasonParams?: Record<string, string>;
+}
+
 export interface NodeIRAuth {
   uuid?: string;
   password?: string;
@@ -364,6 +372,7 @@ export interface ResourceItem {
   colorTag?: string | null;
   probe?: NodeProbeRuntime | null;
   network?: NodeNetworkRuntime | null;
+  clientCompat?: readonly ClientCompatibilityItem[];
   isUpdating?: boolean;
   enableNodeCache?: boolean;
   nodeCacheUpdatedAt?: string | null;

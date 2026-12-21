@@ -146,6 +146,9 @@ func BuildSingboxEndpointFromIR(ir *core.NodeIR) *OrderedMap {
 	if strings.ToLower(ir.Protocol) != "wireguard" {
 		return nil
 	}
+	if ir.RawFormat == "clash" && len(ir.RawConfig) > 0 && ir.RawConfig["amnezia-wg-option"] != nil {
+		return nil
+	}
 	tag := sanitizeSingboxTag(ir.Name)
 	auth := ir.Auth
 	if auth == nil {

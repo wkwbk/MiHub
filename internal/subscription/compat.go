@@ -254,3 +254,246 @@ func EvaluateTargetCompatibilityIR(nodeIRs []*core.NodeIR, proxyProviders []Clas
 	}
 	return report
 }
+
+// NodeClientCompatItem describes single-node compatibility for one client/core badge.
+type NodeClientCompatItem struct {
+	ID           string            `json:"id"`
+	Label        string            `json:"label"`
+	Supported    bool              `json:"supported"`
+	ReasonKey    string            `json:"reasonKey,omitempty"`
+	ReasonParams map[string]string `json:"reasonParams,omitempty"`
+}
+
+func compatDisplayProtocol(ir *core.NodeIR) string {
+	if ir == nil {
+		return "UNKNOWN"
+	}
+	proto := strings.ToLower(strings.TrimSpace(ir.Protocol))
+	if proto == "wireguard" && len(ir.RawConfig) > 0 && ir.RawConfig["amnezia-wg-option"] != nil {
+		return "AMNEZIA-WG"
+	}
+	if proto == "" {
+		return "UNKNOWN"
+	}
+	return strings.ToUpper(proto)
+}
+
+func compatNormalizedTransport(ir *core.NodeIR) string {
+	if ir == nil || ir.Transport == nil {
+		return "tcp"
+	}
+	t := strings.ToLower(strings.TrimSpace(ir.Transport.Type))
+	switch t {
+	case "", "tcp", "raw", "none":
+		return "tcp"
+	case "ws", "websocket":
+		return "ws"
+	case "grpc":
+		return "grpc"
+	case "h2", "http", "http2":
+		return "h2"
+	case "httpupgrade":
+		return "httpupgrade"
+	case "xhttp", "splithttp":
+		return "xhttp"
+	case "xdrive":
+		return "xdrive"
+	case "kcp", "mkcp":
+		return "kcp"
+	case "quic":
+		return "quic"
+	default:
+		return t
+	}
+}
+
+func compatHasVlessEncryption(ir *core.NodeIR) bool {
+	if ir == nil || ir.Auth == nil {
+		return false
+	}
+	enc := strings.TrimSpace(ir.Auth.Encryption)
+	return enc != "" && !strings.EqualFold(enc, "none")
+}
+
+func compatIsRealityTLS(ir *core.NodeIR) bool {
+	if ir == nil || ir.TLS == nil {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(ir.TLS.Security), "reality") ||
+		(ir.TLS.Reality != nil && strings.TrimSpace(ir.TLS.Reality.PublicKey) != "")
+}
+
+func compatSupportedItem(id, label string) NodeClientCompatItem {
+	return NodeClientCompatItem{ID: id, Label: label, Supported: true}
+}
+
+func compatUnsupportedItem(id, label, reasonKey string, reasonParams map[string]string) NodeClientCompatItem {
+	return NodeClientCompatItem{
+		ID:           id,
+		Label:        label,
+		Supported:    false,
+		ReasonKey:    reasonKey,
+		ReasonParams: reasonParams,
+	}
+}
+
+func compatUnsupportedProtocol(id, label string, ir *core.NodeIR) NodeClientCompatItem {
+	return compatUnsupportedItem(id, label, "clientCompat.reasons.unsupportedProtocol", map[string]string{
+		"protocol": compatDisplayProtocol(ir),
+	})
+}
+
+func compatUnsupportedTransport(id, label, transport string) NodeClientCompatItem {
+	return compatUnsupportedItem(id, label, "clientCompat.reasons.unsupportedTransport", map[string]string{
+		"transport": transport,
+	})
+}
+
+// EvaluateNodeClientBadges evaluates single-node compatibility across the 7 mainstream clients
+// using MiHub's real built-in exporters and structured NodeIR metadata.
+func EvaluateNodeClientBadges(ir *core.NodeIR) []NodeClientCompatItem {
+	if ir == nil {
+		return nil
+	}
+	proto := strings.ToLower(strings.TrimSpace(ir.Protocol))
+	if proto == "" || proto == "unknown" {
+		return nil
+	}
+	if ir.RawFormat == "" && ir.Server == "" && ir.Port == 0 {
+		return nil
+	}
+
+	transport := compatNormalizedTransport(ir)
+	hasRawOnly := ir.RawFormat != "" && strings.TrimSpace(ir.SourceURL) == ""
+	trueVal := true
+
+	// 1. Xray (Base64 URI consumer)
+	var xrayItem NodeClientCompatItem
+	if strings.TrimSpace(ir.SourceURL) == "" {
+		xrayItem = compatUnsupportedProtocol("xray", "Xray", ir)
+	} else {
+		switch proto {
+		case "vless", "vmess", "trojan", "socks5", "socks", "http", "https", "wireguard":
+			xrayItem = compatSupportedItem("xray", "Xray")
+		case "ss":
+			plugin := strings.ToLower(ppString(ir.ProtocolParams, "plugin"))
+			if strings.HasPrefix(plugin, "shadow-tls") || ppString(ir.ProtocolParams, "shadowTlsPassword") != "" {
+				xrayItem = compatUnsupportedItem("xray", "Xray", "clientCompat.reasons.unsupportedPlugin", map[string]string{
+					"plugin": "shadow-tls",
+				})
+			} else {
+				xrayItem = compatSupportedItem("xray", "Xray")
+			}
+		default:
+			xrayItem = compatUnsupportedProtocol("xray", "Xray", ir)
+		}
+	}
+
+	// 2. Sing-box (real built-in exporter dry-run)
+	var singboxItem NodeClientCompatItem
+	singboxSupported := false
+	if proto == "wireguard" || proto == "masque" || proto == "tailscale" || ir.RawFormat == "singbox-endpoint" {
+		singboxSupported = BuildSingboxEndpointFromIR(ir) != nil
+	} else {
+		singboxSupported = BuildSingboxOutboundFromIR(ir, true) != nil
+	}
+	if singboxSupported {
+		singboxItem = compatSupportedItem("singbox", "Sing-box")
+	} else if proto == "vless" && compatHasVlessEncryption(ir) {
+		singboxItem = compatUnsupportedItem("singbox", "Sing-box", "clientCompat.reasons.unsupportedVlessEncryption", nil)
+	} else if (proto == "vless" || proto == "vmess" || proto == "trojan") && (transport == "xhttp" || transport == "xdrive" || transport == "kcp") {
+		singboxItem = compatUnsupportedTransport("singbox", "Sing-box", transport)
+	} else {
+		singboxItem = compatUnsupportedProtocol("singbox", "Sing-box", ir)
+	}
+
+	// 3. Mihomo (real built-in Clash/Mihomo exporter dry-run)
+	var mihomoItem NodeClientCompatItem
+	clashProxy := core.NodeIRToClashProxy(ir, core.ClashProxyOptions{
+		StripMetadata:               true,
+		StripEchFingerprintConflict: &trueVal,
+		ValidateClientFingerprint:   &trueVal,
+	})
+	if clashProxy != nil {
+		mihomoItem = compatSupportedItem("mihomo", "Mihomo")
+	} else if (proto == "vless" || proto == "vmess" || proto == "trojan") && (transport == "kcp" || transport == "xdrive") {
+		mihomoItem = compatUnsupportedTransport("mihomo", "Mihomo", transport)
+	} else {
+		mihomoItem = compatUnsupportedProtocol("mihomo", "Mihomo", ir)
+	}
+
+	// 4. Surge (real built-in Surge exporter dry-run)
+	var surgeItem NodeClientCompatItem
+	if hasRawOnly {
+		surgeItem = compatUnsupportedProtocol("surge", "Surge", ir)
+	} else if BuildSurgeProxyFromIR(ir, "builtin") != nil {
+		surgeItem = compatSupportedItem("surge", "Surge")
+	} else if proto == "trojan" && compatIsRealityTLS(ir) {
+		surgeItem = compatUnsupportedItem("surge", "Surge", "clientCompat.reasons.unsupportedReality", nil)
+	} else if (proto == "vless" || proto == "vmess" || proto == "trojan") && transport != "" && transport != "tcp" {
+		surgeItem = compatUnsupportedTransport("surge", "Surge", transport)
+	} else {
+		surgeItem = compatUnsupportedProtocol("surge", "Surge", ir)
+	}
+
+	// 5. Loon (real built-in Loon exporter dry-run)
+	var loonItem NodeClientCompatItem
+	if hasRawOnly {
+		loonItem = compatUnsupportedProtocol("loon", "Loon", ir)
+	} else if BuildLoonProxyLineFromIR(ir, "builtin") != "" {
+		loonItem = compatSupportedItem("loon", "Loon")
+	} else if proto == "vless" && compatHasVlessEncryption(ir) {
+		loonItem = compatUnsupportedItem("loon", "Loon", "clientCompat.reasons.unsupportedVlessEncryption", nil)
+	} else if (proto == "vless" || proto == "vmess" || proto == "trojan") && transport != "" && transport != "tcp" {
+		loonItem = compatUnsupportedTransport("loon", "Loon", transport)
+	} else {
+		loonItem = compatUnsupportedProtocol("loon", "Loon", ir)
+	}
+
+	// 6. QuanX (real built-in Quantumult X exporter dry-run)
+	var quanxItem NodeClientCompatItem
+	if hasRawOnly {
+		quanxItem = compatUnsupportedProtocol("quanx", "QuanX", ir)
+	} else if BuildQuanxProxyLineFromIR(ir, true, false) != "" {
+		quanxItem = compatSupportedItem("quanx", "QuanX")
+	} else if proto == "vless" && compatHasVlessEncryption(ir) {
+		quanxItem = compatUnsupportedItem("quanx", "QuanX", "clientCompat.reasons.unsupportedVlessEncryption", nil)
+	} else if proto == "trojan" && compatIsRealityTLS(ir) {
+		quanxItem = compatUnsupportedItem("quanx", "QuanX", "clientCompat.reasons.unsupportedReality", nil)
+	} else if proto == "ss" && ir.Auth != nil && strings.HasPrefix(strings.ToLower(strings.TrimSpace(ir.Auth.Cipher)), "2022-") {
+		quanxItem = compatUnsupportedItem("quanx", "QuanX", "clientCompat.reasons.unsupportedSS2022", nil)
+	} else if (proto == "vless" || proto == "vmess" || proto == "trojan") && transport != "" && transport != "tcp" {
+		quanxItem = compatUnsupportedTransport("quanx", "QuanX", transport)
+	} else {
+		quanxItem = compatUnsupportedProtocol("quanx", "QuanX", ir)
+	}
+
+	// 7. Shadowrocket (Base64 URI consumer)
+	var srItem NodeClientCompatItem
+	if strings.TrimSpace(ir.SourceURL) == "" {
+		srItem = compatUnsupportedProtocol("shadowrocket", "Shadowrocket", ir)
+	} else {
+		switch proto {
+		case "vless", "vmess", "trojan":
+			if transport == "kcp" || transport == "xdrive" {
+				srItem = compatUnsupportedTransport("shadowrocket", "Shadowrocket", transport)
+			} else {
+				srItem = compatSupportedItem("shadowrocket", "Shadowrocket")
+			}
+		case "ss", "ssr", "hysteria2", "tuic", "anytls", "http", "https", "socks5", "socks", "wireguard":
+			srItem = compatSupportedItem("shadowrocket", "Shadowrocket")
+		default:
+			srItem = compatUnsupportedProtocol("shadowrocket", "Shadowrocket", ir)
+		}
+	}
+
+	return []NodeClientCompatItem{
+		xrayItem,
+		singboxItem,
+		mihomoItem,
+		surgeItem,
+		loonItem,
+		quanxItem,
+		srItem,
+	}
+}

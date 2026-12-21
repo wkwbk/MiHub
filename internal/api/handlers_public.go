@@ -125,6 +125,7 @@ func (rt *Router) handleData(w http.ResponseWriter, r *http.Request) {
 			enrichedResources[i] = cp
 		}
 	}
+	enrichedResources = attachManualNodesClientCompat(enrichedResources)
 	configOut := rt.redactSettings(r.Context(), settingsMain, "data")
 	enrichedProfiles := rt.enrichProfilesPayload(r.Context(), profiles)
 

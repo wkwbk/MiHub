@@ -1,8 +1,6 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
-import { inferAirportRootDomain } from '@/core/domain/airport-domain.js';
 import { useRoute, useRouter } from 'vue-router';
-import { rememberDomainName } from '@/utils/domain-name-memory.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
 import { useSortingMode } from '@/composables/useSortingMode.js';
@@ -168,8 +166,6 @@ const handleApplyDetectedName = async (subscriptionId: string | undefined, name:
   if (!targetSub) return;
   const res = await dataStore.patchSubscription(subscriptionId, { name: target });
   if (res.ok) {
-    const domain = inferAirportRootDomain(targetSub.url);
-    if (domain) rememberDomainName(domain, target);
     showToast(t('subscriptions.nameApplied', { name: target }), 'success');
   }
 };

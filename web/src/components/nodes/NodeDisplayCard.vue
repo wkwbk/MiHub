@@ -13,6 +13,7 @@ import {
 import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-display.js';
 import { COUNTRY_CATALOG, REGION_ZH_TO_CODE } from '@/core/node/country-catalog.js';
 import { countryCodeToFlagEmoji } from '@/utils/country-flag.js';
+import type { ClientCompatibilityItem } from '@/core/types.js';
 import type { PingResult } from '@/composables/useNodeProbe.js';
 import { useI18n } from '@/i18n/index.js';
 import { formatSpeedMBs } from '@/utils/ping.js';
@@ -38,6 +39,7 @@ const props = withDefaults(
     port?: string | number;
     rawFormat?: string;
     rawConfig?: Record<string, unknown>;
+    clientCompat?: readonly ClientCompatibilityItem[];
     fallbackRegion?: string;
     tags?: string[];
     enabled?: boolean;
@@ -56,6 +58,7 @@ const props = withDefaults(
     port: '',
     rawFormat: '',
     rawConfig: undefined,
+    clientCompat: () => [],
     fallbackRegion: '',
     tags: () => [],
     enabled: true,
@@ -678,14 +681,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
         </h4>
       </div>
 
-      <NodeClientBadges
-        :protocol="protocol"
-        :raw-config="rawConfig"
-        :raw-format="rawFormat"
-        :url="url"
-        class="mb-2"
-        compact
-      />
+      <NodeClientBadges :clients="clientCompat" class="mb-2" compact />
 
       <div class="mt-auto flex items-center justify-between gap-2 border-t border-line pt-2">
         <div class="flex min-h-9 min-w-0 flex-1 flex-col justify-center">

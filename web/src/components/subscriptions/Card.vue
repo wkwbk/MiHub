@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import type { SubscriptionItem } from '@/core/types.js';
 import {
   AlertCircle,
@@ -24,9 +24,6 @@ import { formatBytes } from '@/core/utils/format-utils.js';
 import { getItemTags } from '@/utils/tags.js';
 import { isAutoUpdatePaused } from '@/core/domain/auto-update.js';
 import { isLocalSubscriptionItem } from '@/core/utils/url-validators.js';
-import { inferAirportRootDomain } from '@/core/domain/airport-domain.js';
-import { lookupDomainName } from '@/utils/domain-name-memory.js';
-import { detectAirportName } from '@/lib/api.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { TIMING } from '@/constants/timing.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -164,54 +161,11 @@ const detectedName = computed(() => {
   return typeof value === 'string' ? value.trim() : '';
 });
 
-// 机场主域名（可点击访问官网）
-const rootDomain = computed(() => (isLocalSub.value ? '' : inferAirportRootDomain(props.subscription?.url)));
-
-// 按需识别：仅在用户点击时抓取官网标题，避免常规刷新时的额外请求
-const detecting = ref(false);
-const localDetectedName = ref('');
-
-// 该域名记住的名称（用户此前确认过），优先级高于自动识别
-const rememberedName = computed(() => (rootDomain.value ? lookupDomainName(rootDomain.value) : ''));
-
-// 展示优先级：用户记住的名称 > 响应头自报名称 > 本次识别结果
-const effectiveDetectedName = computed(() => rememberedName.value || detectedName.value || localDetectedName.value);
+// 展示优先级：响应头自报名称（仅作提示，不覆盖用户命名）
 const normalizedSubscriptionName = computed(() => String(props.subscription?.name || '').trim());
 const hasDifferentDetectedName = computed(
-  () => Boolean(effectiveDetectedName.value) && effectiveDetectedName.value !== normalizedSubscriptionName.value,
+  () => Boolean(detectedName.value) && detectedName.value !== normalizedSubscriptionName.value,
 );
-
-watch(
-  () => props.subscription?.url,
-  () => {
-    localDetectedName.value = '';
-  },
-);
-
-const handleDetect = async () => {
-  if (detecting.value || !rootDomain.value) return;
-  detecting.value = true;
-  try {
-    const result = await detectAirportName(props.subscription.url);
-    const name = String(result?.name || '').trim();
-    if (name) {
-      localDetectedName.value = name;
-      const currentName = String(props.subscription?.name || '').trim();
-      if (!currentName) {
-        emit('applyDetectedName', name);
-      } else {
-        showToast(t('subscriptions.detectNameFound', { name }), 'info');
-      }
-    } else {
-      const domain = String(result?.rootDomain || '').trim() || rootDomain.value;
-      showToast(t('subscriptions.detectNameNotFound', { domain }), 'warning');
-    }
-  } catch {
-    showToast(t('subscriptions.detectNameFailed'), 'error');
-  } finally {
-    detecting.value = false;
-  }
-};
 
 const protocolStyle = computed(() => {
   if (isLocalSub.value) {
@@ -463,54 +417,20 @@ const lastUpdateInfo = computed(() => {
           </h3>
 
           <div
-            v-if="rootDomain || hasDifferentDetectedName"
-            class="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-fg-muted"
+            v-if="hasDifferentDetectedName"
+            :title="t('subscriptions.detectedNameHint')"
+            class="flex min-w-0 max-w-full flex-wrap items-center gap-1 text-xs text-fg-muted"
           >
-            <!-- 机场主域名：可点击访问官网 -->
-            <a
-              v-if="rootDomain"
-              :href="`https://${rootDomain}`"
-              :title="t('subscriptions.visitSite', { domain: rootDomain })"
-              class="inline-flex min-w-0 items-center gap-1 font-mono text-fg-muted hover:text-fg"
-              rel="noopener noreferrer"
-              target="_blank"
-              @click.stop
+            <Lock aria-hidden="true" class="h-3 w-3 shrink-0" />
+            <span class="truncate">{{ detectedName }}</span>
+            <button
+              :title="t('subscriptions.applyDetectedName')"
+              class="shrink-0 font-medium text-fg hover:text-fg-muted underline underline-offset-2 transition-colors"
+              type="button"
+              @click.stop="emit('applyDetectedName', detectedName)"
             >
-              <ExternalLink class="h-3 w-3 shrink-0" />
-              <span class="truncate">{{ rootDomain }}</span>
-            </a>
-            <!-- 机场识别结果：优先响应头自报名称，其次官网标题。仅作提示，不覆盖用户命名。 -->
-            <template v-if="hasDifferentDetectedName">
-              <span v-if="rootDomain" aria-hidden="true" class="text-fg-subtle">·</span>
-              <div
-                :title="t('subscriptions.detectedNameHint')"
-                class="inline-flex min-w-0 items-center gap-1 text-fg-muted"
-              >
-                <Lock aria-hidden="true" class="h-3 w-3 shrink-0" />
-                <span class="truncate">{{ effectiveDetectedName }}</span>
-                <button
-                  :title="t('subscriptions.applyDetectedName')"
-                  class="shrink-0 font-medium text-fg hover:text-fg-muted underline underline-offset-2 transition-colors"
-                  type="button"
-                  @click.stop="emit('applyDetectedName', effectiveDetectedName)"
-                >
-                  {{ t('subscriptions.applyDetectedNameShort') }}
-                </button>
-              </div>
-            </template>
-            <!-- 未识别到名称时：提供手动触发识别（抓官网标题），按需请求 -->
-            <template v-else-if="!effectiveDetectedName && rootDomain && !localDetectedName">
-              <span aria-hidden="true" class="text-fg-subtle">·</span>
-              <button
-                :disabled="detecting"
-                :title="t('subscriptions.detectNameHint')"
-                class="shrink-0 text-fg-subtle hover:text-fg transition-colors"
-                type="button"
-                @click.stop="handleDetect"
-              >
-                {{ detecting ? t('subscriptions.detecting') : t('subscriptions.detectName') }}
-              </button>
-            </template>
+              {{ t('subscriptions.applyDetectedNameShort') }}
+            </button>
           </div>
         </div>
 

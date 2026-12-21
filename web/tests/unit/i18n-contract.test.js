@@ -146,6 +146,7 @@ describe('MiHub i18n contract', () => {
       'resourceBatchRename.presets.',
       'subscriptions.ruleTag.',
       'operators.',
+      'clientCompat.reasons.',
     ];
     const srcCorpus = [];
     const collectSrc = (dir) => {

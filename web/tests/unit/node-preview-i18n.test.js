@@ -356,6 +356,10 @@ describe('NodePreviewModal English translations', () => {
       port: 443,
       region: '香港',
       enabled: true,
+      clientCompat: [
+        { id: 'xray', label: 'Xray', supported: true },
+        { id: 'singbox', label: 'Sing-box', supported: true },
+      ],
     };
 
     const unprobedWrapper = mount(NodeCard, {

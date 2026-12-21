@@ -139,6 +139,7 @@ function handleCardContextMenu(event: MouseEvent): void {
     :protocol="node.protocol"
     :raw-config="node.rawConfig"
     :raw-format="node.rawFormat"
+    :client-compat="node.clientCompat"
     :tags="nodeTags"
     :url="node.url || ''"
     test-id-prefix="manual-node"

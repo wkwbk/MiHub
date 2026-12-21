@@ -9,21 +9,22 @@ import (
 
 var ssrRemarksRe = regexp.MustCompile(`(?:^|&)remarks=([^&]*)`)
 
-type regionKeywordEntry struct {
-	Region   string
-	Keywords []string
+// RegionKeywordEntry defines a region name and its ordered matching keywords.
+type RegionKeywordEntry struct {
+	Region   string   `json:"region"`
+	Keywords []string `json:"keywords"`
 }
 
 // Ordered list of region keywords used for node name matching.
-var regionKeywords = []regionKeywordEntry{
+var regionKeywords = []RegionKeywordEntry{
 	{"香港", []string{"HK", "HKG", "HKT", "香港", "Hong Kong", "HongKong"}},
 	{"台湾", []string{"TW", "TPE", "台湾", "台北", "Taiwan", "Taipei"}},
-	{"新加坡", []string{"SG", "SIN", "新加坡", "Singapore"}},
+	{"新加坡", []string{"SG", "SIN", "新加坡", "狮城", "Singapore"}},
 	{"日本", []string{"JP", "JPN", "NRT", "HND", "KIX", "FUK", "东京", "大阪", "日本", "Japan", "Tokyo", "Osaka", "Fukuoka", "Yokohama"}},
 	{"美国", []string{"US", "USA", "LAX", "SFO", "SEA", "JFK", "NYC", "ORD", "DFW", "IAD", "美国", "United States", "America", "Los Angeles", "New York", "San Francisco", "Seattle", "Chicago", "洛杉矶", "纽约", "旧金山", "西雅图", "芝加哥"}},
 	{"朝鲜", []string{"KP", "PRK", "朝鲜", "北朝鲜", "平壤", "North Korea", "DPRK", "Pyongyang"}},
 	{"韩国", []string{"KR", "KOR", "ICN", "韩国", "首尔", "Korea", "Seoul"}},
-	{"英国", []string{"UK", "GB", "LHR", "LGW", "LON", "英国", "Britain", "London", "Manchester", "伦敦", "曼彻斯特"}},
+	{"英国", []string{"UK", "GB", "LHR", "LGW", "LON", "英国", "United Kingdom", "Britain", "London", "Manchester", "伦敦", "曼彻斯特"}},
 	{"德国", []string{"DE", "DEU", "FRA", "MUC", "德国", "Germany", "Frankfurt", "Berlin", "Munich", "法兰克福", "柏林", "慕尼黑"}},
 	{"法国", []string{"FR", "CDG", "ORY", "法国", "France", "Paris", "Lyon", "Marseille", "巴黎", "里昂", "马赛"}},
 	{"加拿大", []string{"CA", "CAN", "YVR", "YYZ", "加拿大", "Canada", "Toronto", "Vancouver", "Montreal", "多伦多", "温哥华", "蒙特利尔"}},

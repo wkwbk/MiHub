@@ -158,30 +158,7 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 		t.Fatalf("expected direct url with customHeaders+exclude to yield 1 node, got %d %+v", code, snDirect)
 	}
 
-	// 3. /api/detect-airport-name noisy rejection + html unescape (fetches root '/' of origin)
-	noisyAirportSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("<html><head><title>Just a moment...</title></head></html>"))
-	}))
-	defer noisyAirportSrv.Close()
-	cleanAirportSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("<html><head><title>Fast &amp; Clean Cloud</title></head></html>"))
-	}))
-	defer cleanAirportSrv.Close()
-
-	code, noisyRes := doAdminJSON(t, base, http.MethodPost, "/api/detect-airport-name", map[string]any{
-		"url": noisyAirportSrv.URL + "/sub?token=1",
-	})
-	if code != http.StatusOK || noisyRes["name"] != "" {
-		t.Fatalf("expected noisy title rejected, got %d %+v", code, noisyRes)
-	}
-	code, cleanRes := doAdminJSON(t, base, http.MethodPost, "/api/detect-airport-name", map[string]any{
-		"url": cleanAirportSrv.URL + "/sub?token=1",
-	})
-	if code != http.StatusOK || cleanRes["name"] != "Fast & Clean Cloud" {
-		t.Fatalf("expected unescaped clean title, got %d %+v", code, cleanRes)
-	}
-
-	// 4. Create public profile and test gentle cooldown cached response + public preview MISS -> HIT + invalidation
+	// 3. Create public profile and test gentle cooldown cached response + public preview MISS -> HIT + invalidation
 	code, pRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":             "Pub4",
 		"linkId":           "pub4",

@@ -1,0 +1,247 @@
+{
+  "categories": [
+    {
+      "id": "ad_block",
+      "emoji": "🛑",
+      "labelZh": "广告拦截",
+      "labelEn": "Ad Block",
+      "groupName": "🛑 广告拦截",
+      "defaultAction": "reject"
+    },
+    {
+      "id": "ai_services",
+      "emoji": "💬",
+      "labelZh": "AI 服务",
+      "labelEn": "AI Services",
+      "groupName": "💬 AI 服务",
+      "defaultAction": "proxy",
+      "domains": [
+        "chatgpt.com",
+        "openai.com",
+        "claude.ai",
+        "anthropic.com",
+        "gemini.google.com",
+        "perplexity.ai",
+        "x.ai",
+        "grok.com"
+      ]
+    },
+    {
+      "id": "bilibili",
+      "emoji": "📺",
+      "labelZh": "哔哩哔哩",
+      "labelEn": "Bilibili",
+      "groupName": "📺 哔哩哔哩",
+      "defaultAction": "direct"
+    },
+    {
+      "id": "youtube",
+      "emoji": "📹",
+      "labelZh": "油管视频",
+      "labelEn": "YouTube",
+      "groupName": "📹 油管视频",
+      "defaultAction": "proxy"
+    },
+    {
+      "id": "google",
+      "emoji": "🔍",
+      "labelZh": "谷歌服务",
+      "labelEn": "Google",
+      "groupName": "🔍 谷歌服务",
+      "defaultAction": "proxy"
+    },
+    {
+      "id": "private",
+      "emoji": "🏠",
+      "labelZh": "私有网络",
+      "labelEn": "Private",
+      "groupName": "🏠 私有网络",
+      "defaultAction": "direct",
+      "geoip": [
+        "private"
+      ],
+      "domains": [
+        "localhost",
+        "local"
+      ],
+      "ipCidrs": [
+        "127.0.0.0/8",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16"
+      ]
+    },
+    {
+      "id": "cn_services",
+      "emoji": "🔒",
+      "labelZh": "国内服务",
+      "labelEn": "CN Services",
+      "groupName": "🔒 国内服务",
+      "defaultAction": "direct",
+      "geoip": [
+        "cn"
+      ]
+    },
+    {
+      "id": "telegram",
+      "emoji": "📲",
+      "labelZh": "电报消息",
+      "labelEn": "Telegram",
+      "groupName": "📲 电报消息",
+      "defaultAction": "proxy",
+      "geoip": [
+        "telegram"
+      ]
+    },
+    {
+      "id": "github",
+      "emoji": "🐱",
+      "labelZh": "Github",
+      "labelEn": "GitHub",
+      "groupName": "🐱 Github",
+      "defaultAction": "proxy",
+      "domains": [
+        "github.com",
+        "githubusercontent.com",
+        "githubassets.com"
+      ]
+    },
+    {
+      "id": "microsoft",
+      "emoji": "Ⓜ️",
+      "labelZh": "微软服务",
+      "labelEn": "Microsoft",
+      "groupName": "Ⓜ️ 微软服务",
+      "defaultAction": "direct"
+    },
+    {
+      "id": "apple",
+      "emoji": "🍏",
+      "labelZh": "苹果服务",
+      "labelEn": "Apple",
+      "groupName": "🍏 苹果服务",
+      "defaultAction": "direct"
+    },
+    {
+      "id": "social_media",
+      "emoji": "🌐",
+      "labelZh": "社交媒体",
+      "labelEn": "Social Media",
+      "groupName": "🌐 社交媒体",
+      "defaultAction": "proxy",
+      "domains": [
+        "x.com",
+        "twitter.com",
+        "facebook.com",
+        "instagram.com",
+        "reddit.com",
+        "discord.com"
+      ]
+    },
+    {
+      "id": "streaming",
+      "emoji": "🎬",
+      "labelZh": "流媒体",
+      "labelEn": "Streaming",
+      "groupName": "🎬 流媒体",
+      "defaultAction": "proxy"
+    },
+    {
+      "id": "gaming",
+      "emoji": "🎮",
+      "labelZh": "游戏平台",
+      "labelEn": "Gaming",
+      "groupName": "🎮 游戏平台",
+      "defaultAction": "direct"
+    },
+    {
+      "id": "education",
+      "emoji": "📚",
+      "labelZh": "教育资源",
+      "labelEn": "Education",
+      "groupName": "📚 教育资源",
+      "defaultAction": "direct",
+      "domains": [
+        "coursera.org",
+        "edx.org",
+        "arxiv.org",
+        "ieee.org",
+        "scholar.google.com"
+      ]
+    },
+    {
+      "id": "finance",
+      "emoji": "💰",
+      "labelZh": "金融服务",
+      "labelEn": "Finance",
+      "groupName": "💰 金融服务",
+      "defaultAction": "proxy",
+      "domains": [
+        "paypal.com",
+        "stripe.com",
+        "wise.com",
+        "binance.com",
+        "okx.com"
+      ]
+    },
+    {
+      "id": "cloud",
+      "emoji": "☁️",
+      "labelZh": "云服务",
+      "labelEn": "Cloud Services",
+      "groupName": "☁️ 云服务",
+      "defaultAction": "proxy",
+      "domains": [
+        "cloudflare.com",
+        "amazonaws.com",
+        "digitalocean.com",
+        "vercel.com"
+      ]
+    },
+    {
+      "id": "non_cn",
+      "emoji": "🌍",
+      "labelZh": "非中国",
+      "labelEn": "Non-CN",
+      "groupName": "🌍 非中国",
+      "defaultAction": "proxy"
+    }
+  ],
+  "presets": {
+    "balanced": [
+      "ai_services",
+      "youtube",
+      "google",
+      "private",
+      "cn_services",
+      "telegram",
+      "github",
+      "non_cn"
+    ],
+    "full": [
+      "ad_block",
+      "ai_services",
+      "bilibili",
+      "youtube",
+      "google",
+      "private",
+      "cn_services",
+      "telegram",
+      "github",
+      "microsoft",
+      "apple",
+      "social_media",
+      "streaming",
+      "gaming",
+      "education",
+      "finance",
+      "cloud",
+      "non_cn"
+    ],
+    "minimal": [
+      "private",
+      "cn_services",
+      "non_cn"
+    ]
+  }
+}

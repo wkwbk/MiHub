@@ -1,0 +1,3009 @@
+{
+  "countries": [
+    {
+      "code": "HK",
+      "zh": "香港",
+      "searchAliases": [
+        "HK"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "TW",
+      "zh": "台湾",
+      "searchAliases": [
+        "臺灣"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "MO",
+      "zh": "澳门"
+    },
+    {
+      "code": "SG",
+      "zh": "新加坡",
+      "searchAliases": [
+        "狮城"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "JP",
+      "zh": "日本",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "US",
+      "zh": "美国",
+      "searchAliases": [
+        "美國"
+      ],
+      "searchCodes": [
+        "usa"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "KR",
+      "zh": "韩国",
+      "searchAliases": [
+        "韓國"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "GB",
+      "zh": "英国",
+      "altCodes": [
+        "UK"
+      ],
+      "templateCode": "UK",
+      "searchAliases": [
+        "英國"
+      ],
+      "searchCodes": [
+        "uk"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "DE",
+      "zh": "德国",
+      "searchAliases": [
+        "德國"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "FR",
+      "zh": "法国",
+      "searchAliases": [
+        "法國"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "CA",
+      "zh": "加拿大",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "AU",
+      "zh": "澳大利亚",
+      "searchAliases": [
+        "澳洲",
+        "澳大利亞"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "CN",
+      "zh": "中国",
+      "searchAliases": [
+        "大陸",
+        "内地"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "MY",
+      "zh": "马来西亚",
+      "searchAliases": [
+        "馬來西亞"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "TH",
+      "zh": "泰国",
+      "searchAliases": [
+        "泰國"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "VN",
+      "zh": "越南",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "PH",
+      "zh": "菲律宾",
+      "searchAliases": [
+        "菲律賓"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "ID",
+      "zh": "印尼",
+      "searchAliases": [
+        "印度尼西亚"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "IN",
+      "zh": "印度",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "PK",
+      "zh": "巴基斯坦",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "BD",
+      "zh": "孟加拉",
+      "displayZh": "孟加拉国",
+      "searchAliases": [
+        "孟加拉國"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "AE",
+      "zh": "阿联酋",
+      "searchAliases": [
+        "阿聯酋"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "SA",
+      "zh": "沙特",
+      "displayZh": "沙特阿拉伯",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "TR",
+      "zh": "土耳其",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "RU",
+      "zh": "俄罗斯",
+      "searchAliases": [
+        "俄羅斯"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "BR",
+      "zh": "巴西",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "MX",
+      "zh": "墨西哥",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "AR",
+      "zh": "阿根廷",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "CL",
+      "zh": "智利",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "ZA",
+      "zh": "南非",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "EG",
+      "zh": "埃及",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "NG",
+      "zh": "尼日利亚",
+      "searchAliases": [
+        "尼日利亞"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "KE",
+      "zh": "肯尼亚",
+      "searchAliases": [
+        "肯尼亞"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "IL",
+      "zh": "以色列",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "IR",
+      "zh": "伊朗",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "IQ",
+      "zh": "伊拉克",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "UA",
+      "zh": "乌克兰",
+      "searchAliases": [
+        "烏克蘭"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "PL",
+      "zh": "波兰",
+      "searchAliases": [
+        "波蘭"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "CZ",
+      "zh": "捷克",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "HU",
+      "zh": "匈牙利",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "RO",
+      "zh": "罗马尼亚",
+      "searchAliases": [
+        "羅馬尼亞"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "GR",
+      "zh": "希腊",
+      "searchAliases": [
+        "希臘"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "PT",
+      "zh": "葡萄牙",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "ES",
+      "zh": "西班牙",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "IT",
+      "zh": "意大利",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "NL",
+      "zh": "荷兰",
+      "searchAliases": [
+        "荷蘭"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "BE",
+      "zh": "比利时",
+      "searchAliases": [
+        "比利時"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "SE",
+      "zh": "瑞典",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "NO",
+      "zh": "挪威",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "DK",
+      "zh": "丹麦",
+      "searchAliases": [
+        "丹麥"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "FI",
+      "zh": "芬兰",
+      "searchAliases": [
+        "芬蘭"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "CH",
+      "zh": "瑞士",
+      "includeInSearchMap": true
+    },
+    {
+      "code": "AT",
+      "zh": "奥地利",
+      "searchAliases": [
+        "奧地利"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "IE",
+      "zh": "爱尔兰",
+      "searchAliases": [
+        "愛爾蘭"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "NZ",
+      "zh": "新西兰",
+      "searchAliases": [
+        "紐西蘭"
+      ],
+      "includeInSearchMap": true
+    },
+    {
+      "code": "LU",
+      "zh": "卢森堡"
+    },
+    {
+      "code": "IS",
+      "zh": "冰岛"
+    },
+    {
+      "code": "EE",
+      "zh": "爱沙尼亚"
+    },
+    {
+      "code": "LV",
+      "zh": "拉脱维亚"
+    },
+    {
+      "code": "LT",
+      "zh": "立陶宛"
+    },
+    {
+      "code": "MD",
+      "zh": "摩尔多瓦"
+    },
+    {
+      "code": "KZ",
+      "zh": "哈萨克斯坦"
+    },
+    {
+      "code": "CO",
+      "zh": "哥伦比亚"
+    },
+    {
+      "code": "PE",
+      "zh": "秘鲁"
+    },
+    {
+      "code": "KH",
+      "zh": "柬埔寨"
+    },
+    {
+      "code": "MM",
+      "zh": "缅甸"
+    },
+    {
+      "code": "LA",
+      "zh": "老挝"
+    },
+    {
+      "code": "MN",
+      "zh": "蒙古"
+    },
+    {
+      "code": "NP",
+      "zh": "尼泊尔"
+    },
+    {
+      "code": "RS",
+      "zh": "塞尔维亚"
+    },
+    {
+      "code": "HR",
+      "zh": "克罗地亚"
+    },
+    {
+      "code": "SK",
+      "zh": "斯洛伐克"
+    },
+    {
+      "code": "SI",
+      "zh": "斯洛文尼亚"
+    },
+    {
+      "code": "CY",
+      "zh": "塞浦路斯"
+    },
+    {
+      "code": "MT",
+      "zh": "马耳他"
+    }
+  ],
+  "regionEmoji": {
+    "不丹": "🇧🇹",
+    "东帝汶": "🇹🇱",
+    "中国": "🇨🇳",
+    "中非共和国": "🇨🇫",
+    "丹麦": "🇩🇰",
+    "乌克兰": "🇺🇦",
+    "乌兹别克斯坦": "🇺🇿",
+    "乌干达": "🇺🇬",
+    "乌拉圭": "🇺🇾",
+    "乍得": "🇹🇩",
+    "也门": "🇾🇪",
+    "亚美尼亚": "🇦🇲",
+    "以色列": "🇮🇱",
+    "伊拉克": "🇮🇶",
+    "伊朗": "🇮🇷",
+    "伯利兹": "🇧🇿",
+    "佛得角": "🇨🇻",
+    "俄罗斯": "🇷🇺",
+    "保加利亚": "🇧🇬",
+    "克罗地亚": "🇭🇷",
+    "关岛": "🇬🇺",
+    "其他": "🌍",
+    "冈比亚": "🇬🇲",
+    "冰岛": "🇮🇸",
+    "几内亚": "🇬🇳",
+    "几内亚比绍": "🇬🇼",
+    "列支敦士登": "🇱🇮",
+    "刚果（布）": "🇨🇬",
+    "刚果（金）": "🇨🇩",
+    "利比亚": "🇱🇾",
+    "利比里亚": "🇱🇷",
+    "加拿大": "🇨🇦",
+    "加纳": "🇬🇭",
+    "加蓬": "🇬🇦",
+    "匈牙利": "🇭🇺",
+    "北马其顿": "🇲🇰",
+    "北马里亚纳群岛": "🇲🇵",
+    "南乔治亚和南桑威奇群岛": "🇬🇸",
+    "南极洲": "🇦🇶",
+    "南苏丹": "🇸🇸",
+    "南非": "🇿🇦",
+    "博茨瓦纳": "🇧🇼",
+    "卡塔尔": "🇶🇦",
+    "卢旺达": "🇷🇼",
+    "卢森堡": "🇱🇺",
+    "印尼": "🇮🇩",
+    "印度": "🇮🇳",
+    "危地马拉": "🇬🇹",
+    "厄瓜多尔": "🇪🇨",
+    "厄立特里亚": "🇪🇷",
+    "叙利亚": "🇸🇾",
+    "古巴": "🇨🇺",
+    "台湾": "🇨🇳",
+    "吉尔吉斯斯坦": "🇰🇬",
+    "吉布提": "🇩🇯",
+    "哈萨克斯坦": "🇰🇿",
+    "哥伦比亚": "🇨🇴",
+    "哥斯达黎加": "🇨🇷",
+    "喀麦隆": "🇨🇲",
+    "图瓦卢": "🇹🇻",
+    "土库曼斯坦": "🇹🇲",
+    "土耳其": "🇹🇷",
+    "圣卢西亚": "🇱🇨",
+    "圣基茨和尼维斯": "🇰🇳",
+    "圣多美和普林西比": "🇸🇹",
+    "圣巴泰勒米": "🇧🇱",
+    "圣文森特和格林纳丁斯": "🇻🇨",
+    "圣皮埃尔和密克隆群岛": "🇵🇲",
+    "圣诞岛": "🇨🇽",
+    "圣赫勒拿": "🇸🇭",
+    "圣马力诺": "🇸🇲",
+    "圭亚那": "🇬🇾",
+    "坦桑尼亚": "🇹🇿",
+    "埃及": "🇪🇬",
+    "埃塞俄比亚": "🇪🇹",
+    "基里巴斯": "🇰🇮",
+    "塔吉克斯坦": "🇹🇯",
+    "塞内加尔": "🇸🇳",
+    "塞尔维亚": "🇷🇸",
+    "塞拉利昂": "🇸🇱",
+    "塞浦路斯": "🇨🇾",
+    "塞舌尔": "🇸🇨",
+    "墨西哥": "🇲🇽",
+    "多哥": "🇹🇬",
+    "多米尼克": "🇩🇲",
+    "多米尼加": "🇩🇴",
+    "奥兰群岛": "🇦🇽",
+    "奥地利": "🇦🇹",
+    "委内瑞拉": "🇻🇪",
+    "孟加拉": "🇧🇩",
+    "安哥拉": "🇦🇴",
+    "安圭拉": "🇦🇮",
+    "安提瓜和巴布达": "🇦🇬",
+    "安道尔": "🇦🇩",
+    "密克罗尼西亚": "🇫🇲",
+    "尼加拉瓜": "🇳🇮",
+    "尼日利亚": "🇳🇬",
+    "尼日尔": "🇳🇪",
+    "尼泊尔": "🇳🇵",
+    "巴勒斯坦": "🇵🇸",
+    "巴哈马": "🇧🇸",
+    "巴基斯坦": "🇵🇰",
+    "巴巴多斯": "🇧🇧",
+    "巴布亚新几内亚": "🇵🇬",
+    "巴拉圭": "🇵🇾",
+    "巴拿马": "🇵🇦",
+    "巴林": "🇧🇭",
+    "巴西": "🇧🇷",
+    "布基纳法索": "🇧🇫",
+    "布隆迪": "🇧🇮",
+    "布韦岛": "🇧🇻",
+    "希腊": "🇬🇷",
+    "帕劳": "🇵🇼",
+    "库克群岛": "🇨🇰",
+    "库拉索": "🇨🇼",
+    "开曼群岛": "🇰🇾",
+    "德国": "🇩🇪",
+    "意大利": "🇮🇹",
+    "所罗门群岛": "🇸🇧",
+    "托克劳": "🇹🇰",
+    "拉脱维亚": "🇱🇻",
+    "挪威": "🇳🇴",
+    "捷克": "🇨🇿",
+    "摩尔多瓦": "🇲🇩",
+    "摩洛哥": "🇲🇦",
+    "摩纳哥": "🇲🇨",
+    "文莱": "🇧🇳",
+    "斐济": "🇫🇯",
+    "斯威士兰": "🇸🇿",
+    "斯洛伐克": "🇸🇰",
+    "斯洛文尼亚": "🇸🇮",
+    "斯瓦尔巴和扬马延": "🇸🇯",
+    "斯里兰卡": "🇱🇰",
+    "新加坡": "🇸🇬",
+    "新喀里多尼亚": "🇳🇨",
+    "新西兰": "🇳🇿",
+    "日本": "🇯🇵",
+    "智利": "🇨🇱",
+    "朝鲜": "🇰🇵",
+    "柬埔寨": "🇰🇭",
+    "根西岛": "🇬🇬",
+    "格林纳达": "🇬🇩",
+    "格陵兰": "🇬🇱",
+    "格鲁吉亚": "🇬🇪",
+    "梵蒂冈": "🇻🇦",
+    "比利时": "🇧🇪",
+    "毛里塔尼亚": "🇲🇷",
+    "毛里求斯": "🇲🇺",
+    "汤加": "🇹🇴",
+    "沙特": "🇸🇦",
+    "法国": "🇫🇷",
+    "法属南部领地": "🇹🇫",
+    "法属圣马丁": "🇲🇫",
+    "法属圭亚那": "🇬🇫",
+    "法属波利尼西亚": "🇵🇫",
+    "法罗群岛": "🇫🇴",
+    "波兰": "🇵🇱",
+    "波多黎各": "🇵🇷",
+    "波黑": "🇧🇦",
+    "泰国": "🇹🇭",
+    "泽西岛": "🇯🇪",
+    "津巴布韦": "🇿🇼",
+    "洪都拉斯": "🇭🇳",
+    "海地": "🇭🇹",
+    "澳大利亚": "🇦🇺",
+    "澳门": "🇲🇴",
+    "爱尔兰": "🇮🇪",
+    "爱沙尼亚": "🇪🇪",
+    "牙买加": "🇯🇲",
+    "特克斯和凯科斯群岛": "🇹🇨",
+    "特立尼达和多巴哥": "🇹🇹",
+    "玻利维亚": "🇧🇴",
+    "瑙鲁": "🇳🇷",
+    "瑞典": "🇸🇪",
+    "瑞士": "🇨🇭",
+    "瓜德罗普": "🇬🇵",
+    "瓦利斯和富图纳": "🇼🇫",
+    "瓦努阿图": "🇻🇺",
+    "留尼汪": "🇷🇪",
+    "白俄罗斯": "🇧🇾",
+    "百慕大": "🇧🇲",
+    "皮特凯恩群岛": "🇵🇳",
+    "直布罗陀": "🇬🇮",
+    "福克兰群岛": "🇫🇰",
+    "科威特": "🇰🇼",
+    "科摩罗": "🇰🇲",
+    "科特迪瓦": "🇨🇮",
+    "科科斯（基林）群岛": "🇨🇨",
+    "科索沃": "🇽🇰",
+    "秘鲁": "🇵🇪",
+    "突尼斯": "🇹🇳",
+    "立陶宛": "🇱🇹",
+    "索马里": "🇸🇴",
+    "约旦": "🇯🇴",
+    "纳米比亚": "🇳🇦",
+    "纽埃": "🇳🇺",
+    "缅甸": "🇲🇲",
+    "罗马尼亚": "🇷🇴",
+    "美国": "🇺🇸",
+    "美国本土外小岛屿": "🇺🇲",
+    "美属维尔京群岛": "🇻🇮",
+    "美属萨摩亚": "🇦🇸",
+    "老挝": "🇱🇦",
+    "肯尼亚": "🇰🇪",
+    "芬兰": "🇫🇮",
+    "苏丹": "🇸🇩",
+    "苏里南": "🇸🇷",
+    "英国": "🇬🇧",
+    "英属印度洋领地": "🇮🇴",
+    "英属维尔京群岛": "🇻🇬",
+    "荷兰": "🇳🇱",
+    "荷属加勒比区": "🇧🇶",
+    "荷属圣马丁": "🇸🇽",
+    "莫桑比克": "🇲🇿",
+    "莱索托": "🇱🇸",
+    "菲律宾": "🇵🇭",
+    "萨尔瓦多": "🇸🇻",
+    "萨摩亚": "🇼🇸",
+    "葡萄牙": "🇵🇹",
+    "蒙古": "🇲🇳",
+    "蒙特塞拉特": "🇲🇸",
+    "西撒哈拉": "🇪🇭",
+    "西班牙": "🇪🇸",
+    "诺福克岛": "🇳🇫",
+    "贝宁": "🇧🇯",
+    "赞比亚": "🇿🇲",
+    "赤道几内亚": "🇬🇶",
+    "赫德岛和麦克唐纳群岛": "🇭🇲",
+    "越南": "🇻🇳",
+    "阿塞拜疆": "🇦🇿",
+    "阿富汗": "🇦🇫",
+    "阿尔及利亚": "🇩🇿",
+    "阿尔巴尼亚": "🇦🇱",
+    "阿曼": "🇴🇲",
+    "阿根廷": "🇦🇷",
+    "阿联酋": "🇦🇪",
+    "阿鲁巴": "🇦🇼",
+    "韩国": "🇰🇷",
+    "香港": "🇭🇰",
+    "马尔代夫": "🇲🇻",
+    "马恩岛": "🇮🇲",
+    "马拉维": "🇲🇼",
+    "马提尼克": "🇲🇶",
+    "马来西亚": "🇲🇾",
+    "马约特": "🇾🇹",
+    "马绍尔群岛": "🇲🇭",
+    "马耳他": "🇲🇹",
+    "马达加斯加": "🇲🇬",
+    "马里": "🇲🇱",
+    "黎巴嫩": "🇱🇧",
+    "黑山": "🇲🇪"
+  },
+  "regionKeywords": [
+    {
+      "region": "香港",
+      "keywords": [
+        "HK",
+        "HKG",
+        "HKT",
+        "香港",
+        "Hong Kong",
+        "HongKong"
+      ]
+    },
+    {
+      "region": "台湾",
+      "keywords": [
+        "TW",
+        "TPE",
+        "台湾",
+        "台北",
+        "Taiwan",
+        "Taipei"
+      ]
+    },
+    {
+      "region": "新加坡",
+      "keywords": [
+        "SG",
+        "SIN",
+        "新加坡",
+        "狮城",
+        "Singapore"
+      ]
+    },
+    {
+      "region": "日本",
+      "keywords": [
+        "JP",
+        "JPN",
+        "NRT",
+        "HND",
+        "KIX",
+        "FUK",
+        "东京",
+        "大阪",
+        "日本",
+        "Japan",
+        "Tokyo",
+        "Osaka",
+        "Fukuoka",
+        "Yokohama"
+      ]
+    },
+    {
+      "region": "美国",
+      "keywords": [
+        "US",
+        "USA",
+        "LAX",
+        "SFO",
+        "SEA",
+        "JFK",
+        "NYC",
+        "ORD",
+        "DFW",
+        "IAD",
+        "美国",
+        "United States",
+        "America",
+        "Los Angeles",
+        "New York",
+        "San Francisco",
+        "Seattle",
+        "Chicago",
+        "洛杉矶",
+        "纽约",
+        "旧金山",
+        "西雅图",
+        "芝加哥"
+      ]
+    },
+    {
+      "region": "朝鲜",
+      "keywords": [
+        "KP",
+        "PRK",
+        "朝鲜",
+        "北朝鲜",
+        "平壤",
+        "North Korea",
+        "DPRK",
+        "Pyongyang"
+      ]
+    },
+    {
+      "region": "韩国",
+      "keywords": [
+        "KR",
+        "KOR",
+        "ICN",
+        "韩国",
+        "首尔",
+        "Korea",
+        "Seoul"
+      ]
+    },
+    {
+      "region": "英国",
+      "keywords": [
+        "UK",
+        "GB",
+        "LHR",
+        "LGW",
+        "LON",
+        "英国",
+        "United Kingdom",
+        "Britain",
+        "London",
+        "Manchester",
+        "伦敦",
+        "曼彻斯特"
+      ]
+    },
+    {
+      "region": "德国",
+      "keywords": [
+        "DE",
+        "DEU",
+        "FRA",
+        "MUC",
+        "德国",
+        "Germany",
+        "Frankfurt",
+        "Berlin",
+        "Munich",
+        "法兰克福",
+        "柏林",
+        "慕尼黑"
+      ]
+    },
+    {
+      "region": "法国",
+      "keywords": [
+        "FR",
+        "CDG",
+        "ORY",
+        "法国",
+        "France",
+        "Paris",
+        "Lyon",
+        "Marseille",
+        "巴黎",
+        "里昂",
+        "马赛"
+      ]
+    },
+    {
+      "region": "加拿大",
+      "keywords": [
+        "CA",
+        "CAN",
+        "YVR",
+        "YYZ",
+        "加拿大",
+        "Canada",
+        "Toronto",
+        "Vancouver",
+        "Montreal",
+        "多伦多",
+        "温哥华",
+        "蒙特利尔"
+      ]
+    },
+    {
+      "region": "澳大利亚",
+      "keywords": [
+        "AU",
+        "AUS",
+        "SYD",
+        "MEL",
+        "BNE",
+        "PER",
+        "澳大利亚",
+        "Australia",
+        "Sydney",
+        "Melbourne",
+        "Brisbane",
+        "Perth",
+        "悉尼",
+        "墨尔本",
+        "布里斯班",
+        "珀斯"
+      ]
+    },
+    {
+      "region": "荷兰",
+      "keywords": [
+        "NL",
+        "NLD",
+        "AMS",
+        "荷兰",
+        "Netherlands",
+        "Amsterdam",
+        "Rotterdam",
+        "阿姆斯特丹",
+        "鹿特丹"
+      ]
+    },
+    {
+      "region": "俄罗斯",
+      "keywords": [
+        "RU",
+        "RUS",
+        "SVO",
+        "DME",
+        "俄罗斯",
+        "Russia",
+        "Moscow",
+        "Saint Petersburg",
+        "莫斯科",
+        "圣彼得堡"
+      ]
+    },
+    {
+      "region": "印度",
+      "keywords": [
+        "IN",
+        "IND",
+        "BOM",
+        "DEL",
+        "BLR",
+        "印度",
+        "India",
+        "Mumbai",
+        "Delhi",
+        "Bangalore",
+        "孟买",
+        "德里",
+        "班加罗尔"
+      ]
+    },
+    {
+      "region": "土耳其",
+      "keywords": [
+        "TR",
+        "TUR",
+        "IST",
+        "土耳其",
+        "Turkey",
+        "Istanbul",
+        "Ankara",
+        "伊斯坦布尔",
+        "安卡拉"
+      ]
+    },
+    {
+      "region": "孟加拉",
+      "keywords": [
+        "BD",
+        "BGD",
+        "DAC",
+        "孟加拉",
+        "孟加拉国",
+        "Bangladesh",
+        "Dhaka",
+        "达卡"
+      ]
+    },
+    {
+      "region": "巴基斯坦",
+      "keywords": [
+        "PK",
+        "PAK",
+        "ISB",
+        "LHE",
+        "巴基斯坦",
+        "Pakistan",
+        "Islamabad",
+        "Lahore",
+        "伊斯兰堡",
+        "拉合尔"
+      ]
+    },
+    {
+      "region": "马来西亚",
+      "keywords": [
+        "MY",
+        "MYS",
+        "KUL",
+        "马来西亚",
+        "Malaysia",
+        "Kuala Lumpur",
+        "吉隆坡"
+      ]
+    },
+    {
+      "region": "泰国",
+      "keywords": [
+        "TH",
+        "THA",
+        "BKK",
+        "泰国",
+        "Thailand",
+        "Bangkok",
+        "Pattaya",
+        "曼谷",
+        "芭提雅"
+      ]
+    },
+    {
+      "region": "越南",
+      "keywords": [
+        "VN",
+        "VNM",
+        "SGN",
+        "HAN",
+        "越南",
+        "Vietnam",
+        "Ho Chi Minh City",
+        "Hanoi",
+        "胡志明市",
+        "河内"
+      ]
+    },
+    {
+      "region": "菲律宾",
+      "keywords": [
+        "PH",
+        "PHL",
+        "MNL",
+        "CEB",
+        "菲律宾",
+        "Philippines",
+        "Manila",
+        "Cebu",
+        "马尼拉",
+        "宿务"
+      ]
+    },
+    {
+      "region": "印尼",
+      "keywords": [
+        "ID",
+        "IDN",
+        "CGK",
+        "印尼",
+        "印度尼西亚",
+        "Indonesia",
+        "Jakarta",
+        "Surabaya",
+        "Bandung",
+        "雅加达",
+        "泗水",
+        "万隆"
+      ]
+    },
+    {
+      "region": "文莱",
+      "keywords": [
+        "BN",
+        "BRN",
+        "BWN",
+        "文莱",
+        "Brunei",
+        "Bandar Seri Begawan",
+        "斯里巴加湾市"
+      ]
+    },
+    {
+      "region": "柬埔寨",
+      "keywords": [
+        "KH",
+        "KHM",
+        "PNH",
+        "柬埔寨",
+        "Cambodia",
+        "Phnom Penh",
+        "金边"
+      ]
+    },
+    {
+      "region": "老挝",
+      "keywords": [
+        "LA",
+        "LAO",
+        "VTE",
+        "老挝",
+        "Laos",
+        "Vientiane",
+        "万象"
+      ]
+    },
+    {
+      "region": "缅甸",
+      "keywords": [
+        "MM",
+        "MMR",
+        "RGN",
+        "缅甸",
+        "Myanmar",
+        "Burma",
+        "Yangon",
+        "Rangoon",
+        "仰光"
+      ]
+    },
+    {
+      "region": "瑞士",
+      "keywords": [
+        "CH",
+        "CHE",
+        "ZRH",
+        "GVA",
+        "瑞士",
+        "Switzerland",
+        "Zurich",
+        "Geneva",
+        "苏黎世",
+        "日内瓦"
+      ]
+    },
+    {
+      "region": "意大利",
+      "keywords": [
+        "IT",
+        "ITA",
+        "FCO",
+        "MXP",
+        "意大利",
+        "Italy",
+        "Rome",
+        "Milan",
+        "Naples",
+        "罗马",
+        "米兰",
+        "那不勒斯"
+      ]
+    },
+    {
+      "region": "西班牙",
+      "keywords": [
+        "ES",
+        "ESP",
+        "MAD",
+        "BCN",
+        "西班牙",
+        "Spain",
+        "Madrid",
+        "Barcelona",
+        "马德里",
+        "巴塞罗那"
+      ]
+    },
+    {
+      "region": "巴西",
+      "keywords": [
+        "BR",
+        "BRA",
+        "GRU",
+        "GIG",
+        "巴西",
+        "Brazil",
+        "São Paulo",
+        "Rio de Janeiro",
+        "圣保罗",
+        "里约"
+      ]
+    },
+    {
+      "region": "阿根廷",
+      "keywords": [
+        "AR",
+        "ARG",
+        "EZE",
+        "阿根廷",
+        "Argentina",
+        "Buenos Aires",
+        "布宜诺斯艾利斯"
+      ]
+    },
+    {
+      "region": "墨西哥",
+      "keywords": [
+        "MX",
+        "MEX",
+        "墨西哥",
+        "Mexico",
+        "Mexico City",
+        "墨西哥城"
+      ]
+    },
+    {
+      "region": "哥伦比亚",
+      "keywords": [
+        "CO",
+        "COL",
+        "BOG",
+        "哥伦比亚",
+        "Colombia",
+        "Bogota",
+        "Bogotá",
+        "波哥大"
+      ]
+    },
+    {
+      "region": "秘鲁",
+      "keywords": [
+        "PE",
+        "PER",
+        "LIM",
+        "秘鲁",
+        "Peru",
+        "Lima",
+        "利马"
+      ]
+    },
+    {
+      "region": "南非",
+      "keywords": [
+        "ZA",
+        "ZAF",
+        "JNB",
+        "CPT",
+        "南非",
+        "South Africa",
+        "Johannesburg",
+        "Cape Town",
+        "约翰内斯堡",
+        "开普敦"
+      ]
+    },
+    {
+      "region": "埃及",
+      "keywords": [
+        "EG",
+        "EGY",
+        "CAI",
+        "埃及",
+        "Egypt",
+        "Cairo",
+        "开罗"
+      ]
+    },
+    {
+      "region": "以色列",
+      "keywords": [
+        "IL",
+        "ISR",
+        "TLV",
+        "以色列",
+        "Israel",
+        "Tel Aviv",
+        "Jerusalem",
+        "特拉维夫",
+        "耶路撒冷"
+      ]
+    },
+    {
+      "region": "阿联酋",
+      "keywords": [
+        "AE",
+        "ARE",
+        "DXB",
+        "AUH",
+        "阿联酋",
+        "UAE",
+        "Dubai",
+        "Abu Dhabi",
+        "Sharjah",
+        "迪拜",
+        "阿布扎比",
+        "沙迦"
+      ]
+    },
+    {
+      "region": "阿曼",
+      "keywords": [
+        "OM",
+        "OMN",
+        "MCT",
+        "阿曼",
+        "Oman",
+        "Muscat",
+        "马斯喀特"
+      ]
+    },
+    {
+      "region": "沙特",
+      "keywords": [
+        "SA",
+        "SAU",
+        "RUH",
+        "JED",
+        "沙特",
+        "Saudi Arabia",
+        "Riyadh",
+        "Jeddah",
+        "利雅得",
+        "吉达"
+      ]
+    },
+    {
+      "region": "波兰",
+      "keywords": [
+        "PL",
+        "POL",
+        "WAW",
+        "波兰",
+        "Poland",
+        "Warsaw",
+        "Krakow",
+        "华沙",
+        "克拉科夫"
+      ]
+    },
+    {
+      "region": "捷克",
+      "keywords": [
+        "CZ",
+        "CZE",
+        "PRG",
+        "捷克",
+        "Czech Republic",
+        "Prague",
+        "布拉格"
+      ]
+    },
+    {
+      "region": "匈牙利",
+      "keywords": [
+        "HU",
+        "HUN",
+        "BUD",
+        "匈牙利",
+        "Hungary",
+        "Budapest",
+        "布达佩斯"
+      ]
+    },
+    {
+      "region": "罗马尼亚",
+      "keywords": [
+        "RO",
+        "ROU",
+        "OTP",
+        "罗马尼亚",
+        "Romania",
+        "Bucharest",
+        "布加勒斯特"
+      ]
+    },
+    {
+      "region": "保加利亚",
+      "keywords": [
+        "BG",
+        "BGR",
+        "SOF",
+        "保加利亚",
+        "Bulgaria",
+        "Sofia",
+        "索非亚"
+      ]
+    },
+    {
+      "region": "希腊",
+      "keywords": [
+        "GR",
+        "GRC",
+        "ATH",
+        "希腊",
+        "Greece",
+        "Athens",
+        "Thessaloniki",
+        "雅典",
+        "塞萨洛尼基"
+      ]
+    },
+    {
+      "region": "葡萄牙",
+      "keywords": [
+        "PT",
+        "PRT",
+        "LIS",
+        "葡萄牙",
+        "Portugal",
+        "Lisbon",
+        "Porto",
+        "里斯本",
+        "波尔图"
+      ]
+    },
+    {
+      "region": "瑞典",
+      "keywords": [
+        "SE",
+        "SWE",
+        "ARN",
+        "瑞典",
+        "Sweden",
+        "Stockholm",
+        "Gothenburg",
+        "斯德哥尔摩",
+        "哥德堡"
+      ]
+    },
+    {
+      "region": "挪威",
+      "keywords": [
+        "NO",
+        "NOR",
+        "OSL",
+        "挪威",
+        "Norway",
+        "Oslo",
+        "Bergen",
+        "奥斯陆",
+        "卑尔根"
+      ]
+    },
+    {
+      "region": "丹麦",
+      "keywords": [
+        "DK",
+        "DNK",
+        "CPH",
+        "丹麦",
+        "Denmark",
+        "Copenhagen",
+        "Aarhus",
+        "哥本哈根",
+        "奥胡斯"
+      ]
+    },
+    {
+      "region": "芬兰",
+      "keywords": [
+        "FI",
+        "FIN",
+        "HEL",
+        "芬兰",
+        "Finland",
+        "Helsinki",
+        "赫尔辛基"
+      ]
+    },
+    {
+      "region": "奥地利",
+      "keywords": [
+        "AT",
+        "AUT",
+        "VIE",
+        "奥地利",
+        "Austria",
+        "Vienna",
+        "Salzburg",
+        "维也纳",
+        "萨尔茨堡"
+      ]
+    },
+    {
+      "region": "爱尔兰",
+      "keywords": [
+        "IE",
+        "IRL",
+        "DUB",
+        "爱尔兰",
+        "Ireland",
+        "Dublin",
+        "都柏林"
+      ]
+    },
+    {
+      "region": "冰岛",
+      "keywords": [
+        "IS",
+        "ISL",
+        "KEF",
+        "冰岛",
+        "Iceland",
+        "Reykjavik",
+        "雷克雅未克"
+      ]
+    },
+    {
+      "region": "卢森堡",
+      "keywords": [
+        "LU",
+        "LUX",
+        "卢森堡",
+        "Luxembourg",
+        "Luxembourg City",
+        "卢森堡市"
+      ]
+    },
+    {
+      "region": "马耳他",
+      "keywords": [
+        "MT",
+        "MLT",
+        "MLA",
+        "马耳他",
+        "Malta",
+        "Valletta",
+        "瓦莱塔"
+      ]
+    },
+    {
+      "region": "斯洛伐克",
+      "keywords": [
+        "SK",
+        "SVK",
+        "BTS",
+        "斯洛伐克",
+        "Slovakia",
+        "Bratislava",
+        "布拉迪斯拉发"
+      ]
+    },
+    {
+      "region": "斯洛文尼亚",
+      "keywords": [
+        "SI",
+        "SVN",
+        "LJU",
+        "斯洛文尼亚",
+        "Slovenia",
+        "Ljubljana",
+        "卢布尔雅那"
+      ]
+    },
+    {
+      "region": "克罗地亚",
+      "keywords": [
+        "HR",
+        "HRV",
+        "ZAG",
+        "克罗地亚",
+        "Croatia",
+        "Zagreb",
+        "萨格勒布"
+      ]
+    },
+    {
+      "region": "拉脱维亚",
+      "keywords": [
+        "LV",
+        "LVA",
+        "RIX",
+        "拉脱维亚",
+        "Latvia",
+        "Riga",
+        "里加"
+      ]
+    },
+    {
+      "region": "立陶宛",
+      "keywords": [
+        "LT",
+        "LTU",
+        "VNO",
+        "立陶宛",
+        "Lithuania",
+        "Vilnius",
+        "维尔纽斯"
+      ]
+    },
+    {
+      "region": "爱沙尼亚",
+      "keywords": [
+        "EE",
+        "EST",
+        "TLL",
+        "爱沙尼亚",
+        "Estonia",
+        "Tallinn",
+        "塔林"
+      ]
+    },
+    {
+      "region": "塞浦路斯",
+      "keywords": [
+        "CY",
+        "CYP",
+        "LCA",
+        "塞浦路斯",
+        "Cyprus",
+        "Nicosia",
+        "尼科西亚"
+      ]
+    },
+    {
+      "region": "列支敦士登",
+      "keywords": [
+        "LI",
+        "LIE",
+        "列支敦士登",
+        "Liechtenstein",
+        "Vaduz",
+        "瓦杜兹"
+      ]
+    },
+    {
+      "region": "阿尔巴尼亚",
+      "keywords": [
+        "AL",
+        "ALB",
+        "TIA",
+        "阿尔巴尼亚",
+        "Albania",
+        "Tirana",
+        "地拉那"
+      ]
+    },
+    {
+      "region": "安道尔",
+      "keywords": [
+        "AD",
+        "AND",
+        "安道尔",
+        "Andorra",
+        "Andorra la Vella",
+        "安道尔城"
+      ]
+    },
+    {
+      "region": "白俄罗斯",
+      "keywords": [
+        "BY",
+        "BLR",
+        "MSQ",
+        "白俄罗斯",
+        "Belarus",
+        "Minsk",
+        "明斯克"
+      ]
+    },
+    {
+      "region": "波黑",
+      "keywords": [
+        "BA",
+        "BIH",
+        "SJJ",
+        "波黑",
+        "波斯尼亚",
+        "Bosnia",
+        "Bosnia and Herzegovina",
+        "Sarajevo",
+        "萨拉热窝"
+      ]
+    },
+    {
+      "region": "摩尔多瓦",
+      "keywords": [
+        "MD",
+        "MDA",
+        "KIV",
+        "摩尔多瓦",
+        "Moldova",
+        "Chisinau",
+        "Chișinău",
+        "基希讷乌"
+      ]
+    },
+    {
+      "region": "摩纳哥",
+      "keywords": [
+        "MC",
+        "MCO",
+        "摩纳哥",
+        "Monaco",
+        "Monte Carlo",
+        "蒙特卡洛"
+      ]
+    },
+    {
+      "region": "黑山",
+      "keywords": [
+        "ME",
+        "MNE",
+        "TGD",
+        "黑山",
+        "Montenegro",
+        "Podgorica",
+        "波德戈里察"
+      ]
+    },
+    {
+      "region": "北马其顿",
+      "keywords": [
+        "MK",
+        "MKD",
+        "SKP",
+        "北马其顿",
+        "North Macedonia",
+        "Macedonia",
+        "Skopje",
+        "斯科普里"
+      ]
+    },
+    {
+      "region": "塞尔维亚",
+      "keywords": [
+        "RS",
+        "SRB",
+        "BEG",
+        "塞尔维亚",
+        "Serbia",
+        "Belgrade",
+        "贝尔格莱德"
+      ]
+    },
+    {
+      "region": "乌克兰",
+      "keywords": [
+        "UA",
+        "UKR",
+        "KBP",
+        "乌克兰",
+        "Ukraine",
+        "Kyiv",
+        "Kiev",
+        "基辅"
+      ]
+    },
+    {
+      "region": "科索沃",
+      "keywords": [
+        "XK",
+        "XKS",
+        "PRN",
+        "科索沃",
+        "Kosovo",
+        "Pristina",
+        "普里什蒂纳"
+      ]
+    },
+    {
+      "region": "圣马力诺",
+      "keywords": [
+        "SM",
+        "SMR",
+        "圣马力诺",
+        "San Marino"
+      ]
+    },
+    {
+      "region": "梵蒂冈",
+      "keywords": [
+        "VA",
+        "VAT",
+        "梵蒂冈",
+        "Vatican",
+        "Vatican City",
+        "梵蒂冈城"
+      ]
+    },
+    {
+      "region": "格鲁吉亚",
+      "keywords": [
+        "GE",
+        "GEO",
+        "TBS",
+        "格鲁吉亚",
+        "Georgia",
+        "Tbilisi",
+        "第比利斯"
+      ]
+    },
+    {
+      "region": "亚美尼亚",
+      "keywords": [
+        "AM",
+        "ARM",
+        "EVN",
+        "亚美尼亚",
+        "Armenia",
+        "Yerevan",
+        "埃里温"
+      ]
+    },
+    {
+      "region": "阿塞拜疆",
+      "keywords": [
+        "AZ",
+        "AZE",
+        "GYD",
+        "阿塞拜疆",
+        "Azerbaijan",
+        "Baku",
+        "巴库"
+      ]
+    },
+    {
+      "region": "比利时",
+      "keywords": [
+        "BE",
+        "BEL",
+        "BRU",
+        "比利时",
+        "Belgium",
+        "Brussels",
+        "安特卫普",
+        "布鲁塞尔",
+        "Antwerp"
+      ]
+    },
+    {
+      "region": "南乔治亚和南桑威奇群岛",
+      "keywords": [
+        "南乔治亚和南桑威奇群岛",
+        "South Georgia \u0026 South Sandwich Islands"
+      ]
+    },
+    {
+      "region": "赫德岛和麦克唐纳群岛",
+      "keywords": [
+        "赫德岛和麦克唐纳群岛",
+        "Heard \u0026 McDonald Islands"
+      ]
+    },
+    {
+      "region": "圣皮埃尔和密克隆群岛",
+      "keywords": [
+        "圣皮埃尔和密克隆群岛",
+        "St. Pierre \u0026 Miquelon"
+      ]
+    },
+    {
+      "region": "圣文森特和格林纳丁斯",
+      "keywords": [
+        "圣文森特和格林纳丁斯",
+        "St. Vincent \u0026 Grenadines"
+      ]
+    },
+    {
+      "region": "科科斯（基林）群岛",
+      "keywords": [
+        "科科斯（基林）群岛",
+        "Cocos (Keeling) Islands"
+      ]
+    },
+    {
+      "region": "特克斯和凯科斯群岛",
+      "keywords": [
+        "特克斯和凯科斯群岛",
+        "Turks \u0026 Caicos Islands"
+      ]
+    },
+    {
+      "region": "美国本土外小岛屿",
+      "keywords": [
+        "美国本土外小岛屿",
+        "U.S. Outlying Islands"
+      ]
+    },
+    {
+      "region": "圣多美和普林西比",
+      "keywords": [
+        "圣多美和普林西比",
+        "São Tomé \u0026 Príncipe"
+      ]
+    },
+    {
+      "region": "斯瓦尔巴和扬马延",
+      "keywords": [
+        "斯瓦尔巴和扬马延",
+        "Svalbard \u0026 Jan Mayen"
+      ]
+    },
+    {
+      "region": "特立尼达和多巴哥",
+      "keywords": [
+        "特立尼达和多巴哥",
+        "Trinidad \u0026 Tobago"
+      ]
+    },
+    {
+      "region": "安提瓜和巴布达",
+      "keywords": [
+        "安提瓜和巴布达",
+        "Antigua \u0026 Barbuda"
+      ]
+    },
+    {
+      "region": "巴布亚新几内亚",
+      "keywords": [
+        "巴布亚新几内亚",
+        "Papua New Guinea"
+      ]
+    },
+    {
+      "region": "北马里亚纳群岛",
+      "keywords": [
+        "北马里亚纳群岛",
+        "Northern Mariana Islands"
+      ]
+    },
+    {
+      "region": "法属波利尼西亚",
+      "keywords": [
+        "法属波利尼西亚",
+        "French Polynesia"
+      ]
+    },
+    {
+      "region": "美属维尔京群岛",
+      "keywords": [
+        "美属维尔京群岛",
+        "U.S. Virgin Islands"
+      ]
+    },
+    {
+      "region": "圣基茨和尼维斯",
+      "keywords": [
+        "圣基茨和尼维斯",
+        "St. Kitts \u0026 Nevis"
+      ]
+    },
+    {
+      "region": "瓦利斯和富图纳",
+      "keywords": [
+        "瓦利斯和富图纳",
+        "Wallis \u0026 Futuna"
+      ]
+    },
+    {
+      "region": "英属维尔京群岛",
+      "keywords": [
+        "英属维尔京群岛",
+        "British Virgin Islands"
+      ]
+    },
+    {
+      "region": "英属印度洋领地",
+      "keywords": [
+        "英属印度洋领地",
+        "British Indian Ocean Territory"
+      ]
+    },
+    {
+      "region": "法属南部领地",
+      "keywords": [
+        "法属南部领地",
+        "French Southern Territories"
+      ]
+    },
+    {
+      "region": "荷属加勒比区",
+      "keywords": [
+        "荷属加勒比区",
+        "Caribbean Netherlands"
+      ]
+    },
+    {
+      "region": "吉尔吉斯斯坦",
+      "keywords": [
+        "吉尔吉斯斯坦",
+        "Kyrgyzstan"
+      ]
+    },
+    {
+      "region": "密克罗尼西亚",
+      "keywords": [
+        "密克罗尼西亚",
+        "Micronesia"
+      ]
+    },
+    {
+      "region": "皮特凯恩群岛",
+      "keywords": [
+        "皮特凯恩群岛",
+        "Pitcairn Islands"
+      ]
+    },
+    {
+      "region": "乌兹别克斯坦",
+      "keywords": [
+        "乌兹别克斯坦",
+        "Uzbekistan"
+      ]
+    },
+    {
+      "region": "新喀里多尼亚",
+      "keywords": [
+        "新喀里多尼亚",
+        "New Caledonia"
+      ]
+    },
+    {
+      "region": "阿尔及利亚",
+      "keywords": [
+        "阿尔及利亚",
+        "Algeria"
+      ]
+    },
+    {
+      "region": "埃塞俄比亚",
+      "keywords": [
+        "埃塞俄比亚",
+        "Ethiopia"
+      ]
+    },
+    {
+      "region": "布基纳法索",
+      "keywords": [
+        "布基纳法索",
+        "Burkina Faso"
+      ]
+    },
+    {
+      "region": "赤道几内亚",
+      "keywords": [
+        "赤道几内亚",
+        "Equatorial Guinea"
+      ]
+    },
+    {
+      "region": "厄立特里亚",
+      "keywords": [
+        "厄立特里亚",
+        "Eritrea"
+      ]
+    },
+    {
+      "region": "法属圭亚那",
+      "keywords": [
+        "法属圭亚那",
+        "French Guiana"
+      ]
+    },
+    {
+      "region": "法属圣马丁",
+      "keywords": [
+        "法属圣马丁",
+        "St. Martin"
+      ]
+    },
+    {
+      "region": "福克兰群岛",
+      "keywords": [
+        "福克兰群岛",
+        "Falkland Islands"
+      ]
+    },
+    {
+      "region": "刚果（布）",
+      "keywords": [
+        "刚果（布）",
+        "Congo-Brazzaville",
+        "刚果布",
+        "Brazzaville"
+      ]
+    },
+    {
+      "region": "刚果（金）",
+      "keywords": [
+        "刚果（金）",
+        "DR Congo",
+        "刚果金",
+        "Congo-Kinshasa",
+        "Kinshasa"
+      ]
+    },
+    {
+      "region": "哥斯达黎加",
+      "keywords": [
+        "哥斯达黎加",
+        "Costa Rica"
+      ]
+    },
+    {
+      "region": "哈萨克斯坦",
+      "keywords": [
+        "哈萨克斯坦",
+        "Kazakhstan"
+      ]
+    },
+    {
+      "region": "荷属圣马丁",
+      "keywords": [
+        "荷属圣马丁",
+        "Sint Maarten"
+      ]
+    },
+    {
+      "region": "几内亚比绍",
+      "keywords": [
+        "几内亚比绍",
+        "Guinea-Bissau"
+      ]
+    },
+    {
+      "region": "马达加斯加",
+      "keywords": [
+        "马达加斯加",
+        "Madagascar"
+      ]
+    },
+    {
+      "region": "马绍尔群岛",
+      "keywords": [
+        "马绍尔群岛",
+        "Marshall Islands"
+      ]
+    },
+    {
+      "region": "毛里塔尼亚",
+      "keywords": [
+        "毛里塔尼亚",
+        "Mauritania"
+      ]
+    },
+    {
+      "region": "美属萨摩亚",
+      "keywords": [
+        "美属萨摩亚",
+        "American Samoa"
+      ]
+    },
+    {
+      "region": "蒙特塞拉特",
+      "keywords": [
+        "蒙特塞拉特",
+        "Montserrat"
+      ]
+    },
+    {
+      "region": "圣巴泰勒米",
+      "keywords": [
+        "圣巴泰勒米",
+        "St. Barthélemy"
+      ]
+    },
+    {
+      "region": "所罗门群岛",
+      "keywords": [
+        "所罗门群岛",
+        "Solomon Islands"
+      ]
+    },
+    {
+      "region": "塔吉克斯坦",
+      "keywords": [
+        "塔吉克斯坦",
+        "Tajikistan"
+      ]
+    },
+    {
+      "region": "土库曼斯坦",
+      "keywords": [
+        "土库曼斯坦",
+        "Turkmenistan"
+      ]
+    },
+    {
+      "region": "中非共和国",
+      "keywords": [
+        "中非共和国",
+        "Central African Republic"
+      ]
+    },
+    {
+      "region": "奥兰群岛",
+      "keywords": [
+        "奥兰群岛",
+        "Åland Islands"
+      ]
+    },
+    {
+      "region": "巴巴多斯",
+      "keywords": [
+        "巴巴多斯",
+        "Barbados"
+      ]
+    },
+    {
+      "region": "巴勒斯坦",
+      "keywords": [
+        "巴勒斯坦",
+        "Palestine",
+        "巴勒斯坦领土"
+      ]
+    },
+    {
+      "region": "波多黎各",
+      "keywords": [
+        "波多黎各",
+        "Puerto Rico"
+      ]
+    },
+    {
+      "region": "玻利维亚",
+      "keywords": [
+        "玻利维亚",
+        "Bolivia"
+      ]
+    },
+    {
+      "region": "博茨瓦纳",
+      "keywords": [
+        "博茨瓦纳",
+        "Botswana"
+      ]
+    },
+    {
+      "region": "多米尼加",
+      "keywords": [
+        "多米尼加",
+        "Dominican Republic",
+        "Dominican",
+        "多米尼加共和国"
+      ]
+    },
+    {
+      "region": "多米尼克",
+      "keywords": [
+        "多米尼克",
+        "Dominica"
+      ]
+    },
+    {
+      "region": "厄瓜多尔",
+      "keywords": [
+        "厄瓜多尔",
+        "Ecuador"
+      ]
+    },
+    {
+      "region": "法罗群岛",
+      "keywords": [
+        "法罗群岛",
+        "Faroe Islands"
+      ]
+    },
+    {
+      "region": "格林纳达",
+      "keywords": [
+        "格林纳达",
+        "Grenada"
+      ]
+    },
+    {
+      "region": "瓜德罗普",
+      "keywords": [
+        "瓜德罗普",
+        "Guadeloupe"
+      ]
+    },
+    {
+      "region": "洪都拉斯",
+      "keywords": [
+        "洪都拉斯",
+        "Honduras"
+      ]
+    },
+    {
+      "region": "基里巴斯",
+      "keywords": [
+        "基里巴斯",
+        "Kiribati"
+      ]
+    },
+    {
+      "region": "津巴布韦",
+      "keywords": [
+        "津巴布韦",
+        "Zimbabwe"
+      ]
+    },
+    {
+      "region": "开曼群岛",
+      "keywords": [
+        "开曼群岛",
+        "Cayman Islands"
+      ]
+    },
+    {
+      "region": "科特迪瓦",
+      "keywords": [
+        "科特迪瓦",
+        "Cote d'Ivoire",
+        "Ivory Coast"
+      ]
+    },
+    {
+      "region": "库克群岛",
+      "keywords": [
+        "库克群岛",
+        "Cook Islands"
+      ]
+    },
+    {
+      "region": "利比里亚",
+      "keywords": [
+        "利比里亚",
+        "Liberia"
+      ]
+    },
+    {
+      "region": "马尔代夫",
+      "keywords": [
+        "马尔代夫",
+        "Maldives"
+      ]
+    },
+    {
+      "region": "马提尼克",
+      "keywords": [
+        "马提尼克",
+        "Martinique"
+      ]
+    },
+    {
+      "region": "毛里求斯",
+      "keywords": [
+        "毛里求斯",
+        "Mauritius"
+      ]
+    },
+    {
+      "region": "莫桑比克",
+      "keywords": [
+        "莫桑比克",
+        "Mozambique"
+      ]
+    },
+    {
+      "region": "纳米比亚",
+      "keywords": [
+        "纳米比亚",
+        "Namibia"
+      ]
+    },
+    {
+      "region": "尼加拉瓜",
+      "keywords": [
+        "尼加拉瓜",
+        "Nicaragua"
+      ]
+    },
+    {
+      "region": "尼日利亚",
+      "keywords": [
+        "尼日利亚",
+        "Nigeria"
+      ]
+    },
+    {
+      "region": "诺福克岛",
+      "keywords": [
+        "诺福克岛",
+        "Norfolk Island"
+      ]
+    },
+    {
+      "region": "萨尔瓦多",
+      "keywords": [
+        "萨尔瓦多",
+        "El Salvador"
+      ]
+    },
+    {
+      "region": "塞拉利昂",
+      "keywords": [
+        "塞拉利昂",
+        "Sierra Leone"
+      ]
+    },
+    {
+      "region": "塞内加尔",
+      "keywords": [
+        "塞内加尔",
+        "Senegal"
+      ]
+    },
+    {
+      "region": "圣赫勒拿",
+      "keywords": [
+        "圣赫勒拿",
+        "St. Helena"
+      ]
+    },
+    {
+      "region": "圣卢西亚",
+      "keywords": [
+        "圣卢西亚",
+        "St. Lucia"
+      ]
+    },
+    {
+      "region": "斯里兰卡",
+      "keywords": [
+        "斯里兰卡",
+        "Sri Lanka"
+      ]
+    },
+    {
+      "region": "斯威士兰",
+      "keywords": [
+        "斯威士兰",
+        "Eswatini"
+      ]
+    },
+    {
+      "region": "坦桑尼亚",
+      "keywords": [
+        "坦桑尼亚",
+        "Tanzania"
+      ]
+    },
+    {
+      "region": "瓦努阿图",
+      "keywords": [
+        "瓦努阿图",
+        "Vanuatu"
+      ]
+    },
+    {
+      "region": "危地马拉",
+      "keywords": [
+        "危地马拉",
+        "Guatemala"
+      ]
+    },
+    {
+      "region": "委内瑞拉",
+      "keywords": [
+        "委内瑞拉",
+        "Venezuela"
+      ]
+    },
+    {
+      "region": "西撒哈拉",
+      "keywords": [
+        "西撒哈拉",
+        "Western Sahara"
+      ]
+    },
+    {
+      "region": "直布罗陀",
+      "keywords": [
+        "直布罗陀",
+        "Gibraltar"
+      ]
+    },
+    {
+      "region": "阿富汗",
+      "keywords": [
+        "阿富汗",
+        "Afghanistan"
+      ]
+    },
+    {
+      "region": "阿鲁巴",
+      "keywords": [
+        "阿鲁巴",
+        "Aruba"
+      ]
+    },
+    {
+      "region": "安哥拉",
+      "keywords": [
+        "安哥拉",
+        "Angola"
+      ]
+    },
+    {
+      "region": "安圭拉",
+      "keywords": [
+        "安圭拉",
+        "Anguilla"
+      ]
+    },
+    {
+      "region": "巴哈马",
+      "keywords": [
+        "巴哈马",
+        "Bahamas"
+      ]
+    },
+    {
+      "region": "巴拉圭",
+      "keywords": [
+        "巴拉圭",
+        "Paraguay"
+      ]
+    },
+    {
+      "region": "巴拿马",
+      "keywords": [
+        "巴拿马",
+        "Panama"
+      ]
+    },
+    {
+      "region": "百慕大",
+      "keywords": [
+        "百慕大",
+        "Bermuda"
+      ]
+    },
+    {
+      "region": "伯利兹",
+      "keywords": [
+        "伯利兹",
+        "Belize"
+      ]
+    },
+    {
+      "region": "布隆迪",
+      "keywords": [
+        "布隆迪",
+        "Burundi"
+      ]
+    },
+    {
+      "region": "布韦岛",
+      "keywords": [
+        "布韦岛",
+        "Bouvet Island"
+      ]
+    },
+    {
+      "region": "东帝汶",
+      "keywords": [
+        "东帝汶",
+        "Timor-Leste"
+      ]
+    },
+    {
+      "region": "佛得角",
+      "keywords": [
+        "佛得角",
+        "Cape Verde"
+      ]
+    },
+    {
+      "region": "冈比亚",
+      "keywords": [
+        "冈比亚",
+        "Gambia"
+      ]
+    },
+    {
+      "region": "格陵兰",
+      "keywords": [
+        "格陵兰",
+        "Greenland"
+      ]
+    },
+    {
+      "region": "根西岛",
+      "keywords": [
+        "根西岛",
+        "Guernsey"
+      ]
+    },
+    {
+      "region": "圭亚那",
+      "keywords": [
+        "圭亚那",
+        "Guyana"
+      ]
+    },
+    {
+      "region": "吉布提",
+      "keywords": [
+        "吉布提",
+        "Djibouti"
+      ]
+    },
+    {
+      "region": "几内亚",
+      "keywords": [
+        "几内亚",
+        "Guinea"
+      ]
+    },
+    {
+      "region": "喀麦隆",
+      "keywords": [
+        "喀麦隆",
+        "Cameroon"
+      ]
+    },
+    {
+      "region": "卡塔尔",
+      "keywords": [
+        "卡塔尔",
+        "Qatar"
+      ]
+    },
+    {
+      "region": "科摩罗",
+      "keywords": [
+        "科摩罗",
+        "Comoros"
+      ]
+    },
+    {
+      "region": "科威特",
+      "keywords": [
+        "科威特",
+        "Kuwait"
+      ]
+    },
+    {
+      "region": "肯尼亚",
+      "keywords": [
+        "肯尼亚",
+        "Kenya"
+      ]
+    },
+    {
+      "region": "库拉索",
+      "keywords": [
+        "库拉索",
+        "Curaçao"
+      ]
+    },
+    {
+      "region": "莱索托",
+      "keywords": [
+        "莱索托",
+        "Lesotho"
+      ]
+    },
+    {
+      "region": "黎巴嫩",
+      "keywords": [
+        "黎巴嫩",
+        "Lebanon"
+      ]
+    },
+    {
+      "region": "利比亚",
+      "keywords": [
+        "利比亚",
+        "Libya"
+      ]
+    },
+    {
+      "region": "留尼汪",
+      "keywords": [
+        "留尼汪",
+        "Réunion"
+      ]
+    },
+    {
+      "region": "卢旺达",
+      "keywords": [
+        "卢旺达",
+        "Rwanda"
+      ]
+    },
+    {
+      "region": "马恩岛",
+      "keywords": [
+        "马恩岛",
+        "Isle of Man"
+      ]
+    },
+    {
+      "region": "马拉维",
+      "keywords": [
+        "马拉维",
+        "Malawi"
+      ]
+    },
+    {
+      "region": "马约特",
+      "keywords": [
+        "马约特",
+        "Mayotte"
+      ]
+    },
+    {
+      "region": "摩洛哥",
+      "keywords": [
+        "摩洛哥",
+        "Morocco"
+      ]
+    },
+    {
+      "region": "南极洲",
+      "keywords": [
+        "南极洲",
+        "Antarctica"
+      ]
+    },
+    {
+      "region": "南苏丹",
+      "keywords": [
+        "南苏丹",
+        "South Sudan"
+      ]
+    },
+    {
+      "region": "尼泊尔",
+      "keywords": [
+        "尼泊尔",
+        "Nepal"
+      ]
+    },
+    {
+      "region": "尼日尔",
+      "keywords": [
+        "尼日尔",
+        "Niger"
+      ]
+    },
+    {
+      "region": "萨摩亚",
+      "keywords": [
+        "萨摩亚",
+        "Samoa"
+      ]
+    },
+    {
+      "region": "塞舌尔",
+      "keywords": [
+        "塞舌尔",
+        "Seychelles"
+      ]
+    },
+    {
+      "region": "圣诞岛",
+      "keywords": [
+        "圣诞岛",
+        "Christmas Island"
+      ]
+    },
+    {
+      "region": "苏里南",
+      "keywords": [
+        "苏里南",
+        "Suriname"
+      ]
+    },
+    {
+      "region": "索马里",
+      "keywords": [
+        "索马里",
+        "Somalia"
+      ]
+    },
+    {
+      "region": "突尼斯",
+      "keywords": [
+        "突尼斯",
+        "Tunisia"
+      ]
+    },
+    {
+      "region": "图瓦卢",
+      "keywords": [
+        "图瓦卢",
+        "Tuvalu"
+      ]
+    },
+    {
+      "region": "托克劳",
+      "keywords": [
+        "托克劳",
+        "Tokelau"
+      ]
+    },
+    {
+      "region": "乌干达",
+      "keywords": [
+        "乌干达",
+        "Uganda"
+      ]
+    },
+    {
+      "region": "乌拉圭",
+      "keywords": [
+        "乌拉圭",
+        "Uruguay"
+      ]
+    },
+    {
+      "region": "新西兰",
+      "keywords": [
+        "新西兰",
+        "New Zealand"
+      ]
+    },
+    {
+      "region": "叙利亚",
+      "keywords": [
+        "叙利亚",
+        "Syria"
+      ]
+    },
+    {
+      "region": "牙买加",
+      "keywords": [
+        "牙买加",
+        "Jamaica"
+      ]
+    },
+    {
+      "region": "伊拉克",
+      "keywords": [
+        "伊拉克",
+        "Iraq"
+      ]
+    },
+    {
+      "region": "赞比亚",
+      "keywords": [
+        "赞比亚",
+        "Zambia"
+      ]
+    },
+    {
+      "region": "泽西岛",
+      "keywords": [
+        "泽西岛"
+      ]
+    },
+    {
+      "region": "澳门",
+      "keywords": [
+        "澳门",
+        "Macao",
+        "Macau",
+        "澳門",
+        "中国澳门特别行政区"
+      ]
+    },
+    {
+      "region": "巴林",
+      "keywords": [
+        "巴林",
+        "Bahrain"
+      ]
+    },
+    {
+      "region": "贝宁",
+      "keywords": [
+        "贝宁",
+        "Benin"
+      ]
+    },
+    {
+      "region": "不丹",
+      "keywords": [
+        "不丹",
+        "Bhutan"
+      ]
+    },
+    {
+      "region": "多哥",
+      "keywords": [
+        "多哥",
+        "Togo"
+      ]
+    },
+    {
+      "region": "斐济",
+      "keywords": [
+        "斐济",
+        "Fiji"
+      ]
+    },
+    {
+      "region": "古巴",
+      "keywords": [
+        "古巴",
+        "Cuba"
+      ]
+    },
+    {
+      "region": "关岛",
+      "keywords": [
+        "关岛",
+        "Guam"
+      ]
+    },
+    {
+      "region": "海地",
+      "keywords": [
+        "海地",
+        "Haiti"
+      ]
+    },
+    {
+      "region": "加纳",
+      "keywords": [
+        "加纳",
+        "Ghana"
+      ]
+    },
+    {
+      "region": "加蓬",
+      "keywords": [
+        "加蓬",
+        "Gabon"
+      ]
+    },
+    {
+      "region": "马里",
+      "keywords": [
+        "马里",
+        "Mali"
+      ]
+    },
+    {
+      "region": "蒙古",
+      "keywords": [
+        "蒙古",
+        "Mongolia"
+      ]
+    },
+    {
+      "region": "瑙鲁",
+      "keywords": [
+        "瑙鲁",
+        "Nauru"
+      ]
+    },
+    {
+      "region": "纽埃",
+      "keywords": [
+        "纽埃",
+        "Niue"
+      ]
+    },
+    {
+      "region": "帕劳",
+      "keywords": [
+        "帕劳",
+        "Palau"
+      ]
+    },
+    {
+      "region": "苏丹",
+      "keywords": [
+        "苏丹",
+        "Sudan"
+      ]
+    },
+    {
+      "region": "汤加",
+      "keywords": [
+        "汤加",
+        "Tonga"
+      ]
+    },
+    {
+      "region": "也门",
+      "keywords": [
+        "也门",
+        "Yemen"
+      ]
+    },
+    {
+      "region": "伊朗",
+      "keywords": [
+        "伊朗",
+        "Iran"
+      ]
+    },
+    {
+      "region": "约旦",
+      "keywords": [
+        "约旦",
+        "Jordan"
+      ]
+    },
+    {
+      "region": "乍得",
+      "keywords": [
+        "乍得",
+        "Chad"
+      ]
+    },
+    {
+      "region": "智利",
+      "keywords": [
+        "智利",
+        "Chile"
+      ]
+    },
+    {
+      "region": "中国",
+      "keywords": [
+        "中国",
+        "China",
+        "PRC"
+      ]
+    }
+  ]
+}

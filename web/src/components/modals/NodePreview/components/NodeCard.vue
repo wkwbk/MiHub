@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import * as yaml from 'js-yaml';
-import type { NodeIR } from '@/core/types.js';
+import type { ClientCompatibilityItem, NodeIR } from '@/core/types.js';
 import { Copy, Gauge, Globe, Info, Zap } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import type { NodeInspectInfo } from '@/composables/manual-nodes/filters.js';
@@ -21,6 +21,7 @@ interface PreviewNodeItem {
   port?: number | string;
   rawFormat?: string;
   rawConfig?: Record<string, unknown>;
+  clientCompat?: readonly ClientCompatibilityItem[];
   dialerProxy?: string;
   enabled?: boolean;
   ir?: NodeIR;
@@ -184,6 +185,7 @@ function handleCardContextMenu(event: MouseEvent, row: (typeof rows.value)[numbe
         :protocol="row.info.protocol"
         :raw-config="row.node.rawConfig"
         :raw-format="row.node.rawFormat"
+        :client-compat="row.node.clientCompat"
         :url="row.node.url || ''"
         test-id-prefix="preview-node"
         @contextmenu="(event) => handleCardContextMenu(event, row)"

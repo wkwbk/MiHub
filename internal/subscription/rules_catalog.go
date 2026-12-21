@@ -246,6 +246,51 @@ var VisualRulePresets = map[string][]string{
 	}(),
 }
 
+// FrontendVisualRuleCategory describes the frontend-consumed subset of a built-in visual rule category.
+type FrontendVisualRuleCategory struct {
+	ID            string   `json:"id"`
+	Emoji         string   `json:"emoji"`
+	LabelZh       string   `json:"labelZh"`
+	LabelEn       string   `json:"labelEn"`
+	GroupName     string   `json:"groupName"`
+	DefaultAction string   `json:"defaultAction"`
+	Geoip         []string `json:"geoip,omitempty"`
+	Domains       []string `json:"domains,omitempty"`
+	IpCidrs       []string `json:"ipCidrs,omitempty"`
+}
+
+// FrontendVisualRulesCatalogPayload is the canonical JSON schema generated for web/src/core/domain/visual-rules-catalog.generated.json.
+type FrontendVisualRulesCatalogPayload struct {
+	Categories []FrontendVisualRuleCategory `json:"categories"`
+	Presets    map[string][]string          `json:"presets"`
+}
+
+// FrontendVisualRulesCatalog builds a deterministic copy of the visual rule categories and presets for frontend codegen.
+func FrontendVisualRulesCatalog() FrontendVisualRulesCatalogPayload {
+	categories := make([]FrontendVisualRuleCategory, 0, len(VisualRuleCategories))
+	for _, cat := range VisualRuleCategories {
+		categories = append(categories, FrontendVisualRuleCategory{
+			ID:            cat.ID,
+			Emoji:         cat.Emoji,
+			LabelZh:       cat.LabelZh,
+			LabelEn:       cat.LabelEn,
+			GroupName:     cat.GroupName,
+			DefaultAction: cat.DefaultAction,
+			Geoip:         append([]string(nil), cat.Geoip...),
+			Domains:       append([]string(nil), cat.Domains...),
+			IpCidrs:       append([]string(nil), cat.IpCidrs...),
+		})
+	}
+	presets := make(map[string][]string, len(VisualRulePresets))
+	for k, list := range VisualRulePresets {
+		presets[k] = append([]string(nil), list...)
+	}
+	return FrontendVisualRulesCatalogPayload{
+		Categories: categories,
+		Presets:    presets,
+	}
+}
+
 // GetSmartPresetRuleIds resolves preset category IDs.
 func GetSmartPresetRuleIds(preset string) []string {
 	norm := strings.ToLower(strings.TrimSpace(preset))

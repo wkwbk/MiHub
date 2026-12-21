@@ -1,40 +1,28 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { type ClientCompatibilityItem, getNodeClientCompatibility } from '@/core/node/client-compatibility.js';
+import type { ClientCompatibilityItem } from '@/core/types.js';
 import { useI18n } from '@/i18n/index.js';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 import { bindElementRef } from '@/utils/template-ref.js';
 
 const props = withDefaults(
   defineProps<{
-    url?: string;
-    protocol?: string;
-    rawFormat?: string;
-    rawConfig?: Record<string, unknown>;
+    clients?: readonly ClientCompatibilityItem[];
     compact?: boolean;
   }>(),
   {
-    url: '',
-    protocol: '',
-    rawFormat: '',
-    rawConfig: undefined,
+    clients: () => [],
     compact: false,
   },
 );
 
 const { t } = useI18n();
 
-const compatibility = computed(() =>
-  getNodeClientCompatibility(props.url, {
-    protocol: props.protocol,
-    rawFormat: props.rawFormat,
-    rawConfig: props.rawConfig,
-  }),
-);
+const clientItems = computed(() => (Array.isArray(props.clients) ? props.clients : []));
 
 const { scrollRef, scrollFadeClass, updateScrollFade } = useHorizontalScrollFade({
   enabled: () => props.compact,
-  deps: () => compatibility.value.clients.length,
+  deps: () => clientItems.value.length,
 });
 const setScrollRef = bindElementRef(scrollRef);
 
@@ -42,7 +30,7 @@ const getTooltip = (client: ClientCompatibilityItem): string => {
   if (client.supported) {
     return t('clientCompat.supportedTooltip', { client: client.label });
   }
-  const reason = client.reasonKey ? t(client.reasonKey, client.reasonParams) : '';
+  const reason = client.reasonKey ? t(client.reasonKey, client.reasonParams || {}) : '';
   return t('clientCompat.unsupportedTooltip', {
     client: client.label,
     reason,
@@ -52,7 +40,7 @@ const getTooltip = (client: ClientCompatibilityItem): string => {
 
 <template>
   <div
-    v-if="compatibility.clients.length > 0"
+    v-if="clientItems.length > 0"
     :ref="setScrollRef"
     :class="compact ? ['flex-nowrap overflow-x-auto no-scrollbar', scrollFadeClass] : 'flex-wrap'"
     class="flex min-w-0 items-center gap-1"
@@ -60,7 +48,7 @@ const getTooltip = (client: ClientCompatibilityItem): string => {
     @scroll.passive="updateScrollFade"
   >
     <span
-      v-for="client in compatibility.clients"
+      v-for="client in clientItems"
       :key="client.id"
       :class="[
         compact ? 'px-1 py-0 text-xs shrink-0 whitespace-nowrap' : 'px-1.5 py-0.5 text-xs',

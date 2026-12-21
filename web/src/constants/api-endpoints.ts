@@ -56,7 +56,6 @@ export const API_ENDPOINTS = {
   FETCH_EXTERNAL: '/api/fetch-external-url',
   PARSE_SUBSCRIPTION: '/api/parse-subscription',
   BATCH_UPDATE: '/api/batch-update-nodes',
-  DETECT_AIRPORT_NAME: '/api/detect-airport-name',
 
   // 短链服务
   SHORTLINK_TEST: '/api/shortlink/test',
