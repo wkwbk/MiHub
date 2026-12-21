@@ -1,7 +1,6 @@
 import { base64ToUtf8 } from '@/core/utils/base64.js';
 import { applyManualNodeName, cleanNodeUrl } from '@/core/node/node-cleaner.js';
 import { extractNodeName } from '@/core/node/node-name.js';
-import { decodeV2raynNodeUrl, getV2raynRemarks, isV2raynUrl } from '@/core/protocols/v2rayn-utils.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
 
@@ -35,15 +34,6 @@ export function normalizeNodeUrlIdentity(url: string): string {
   try {
     const raw = String(url || '').trim();
     if (!raw) return '';
-
-    if (isV2raynUrl(raw)) {
-      const decoded = decodeV2raynNodeUrl(raw);
-      if (!decoded) return raw.split('#')[0];
-      const config = { ...decoded.config };
-      delete config.Remarks;
-      delete config.remarks;
-      return `v2rayn://${decoded.protocol}/${JSON.stringify(sortObjectKeys(config))}`;
-    }
 
     if (raw.startsWith('vmess://')) {
       const payload = raw.substring('vmess://'.length);
@@ -106,16 +96,12 @@ export function normalizeNodeUrlIdentity(url: string): string {
 }
 
 /**
- * 判断节点链接是否显式携带了名称（例如 URI #fragment、VMess ps、SSR remarks、v2rayn Remarks）。
+ * 判断节点链接是否显式携带了名称（例如 URI #fragment、VMess ps、SSR remarks）。
  * 若未显式携带名称（仅依赖 host 回退名），批量导入时不应用回退名覆盖已有节点名称。
  */
 export function hasExplicitNodeName(url: string): boolean {
   const raw = String(url || '').trim();
   if (!raw) return false;
-
-  if (isV2raynUrl(raw)) {
-    return Boolean(getV2raynRemarks(raw).trim());
-  }
 
   if (raw.startsWith('vmess://')) {
     const hashIdx = raw.indexOf('#');

@@ -218,17 +218,12 @@ func applyResourceSubscriptionProxyAndUA(dst map[string]any, raw map[string]any,
 func normalizeRawConfigManualNodeFields(item map[string]any) *serviceError {
 	rawFmt := strings.ToLower(trimmedStr(item, "rawFormat"))
 	rawCfg, _ := item["rawConfig"].(map[string]any)
-	var ir *core.NodeIR
 	switch rawFmt {
-	case "clash":
-		ir = core.ClashProxyToNodeIR(rawCfg, core.ParseNodeIROptions{ExtractMetadata: true})
-	case "singbox-endpoint":
-		ir = core.SingboxObjectToNodeIR(rawCfg, true)
-	case "singbox-outbound":
-		ir = core.SingboxObjectToNodeIR(rawCfg, false)
+	case "clash", "singbox-endpoint", "singbox-outbound":
 	default:
 		return &serviceError{status: http.StatusBadRequest, message: "不支持的原生节点配置格式"}
 	}
+	ir := parseRawConfigNodeIR(rawFmt, rawCfg, core.ParseNodeIROptions{ExtractMetadata: true})
 	if ir == nil {
 		return &serviceError{status: http.StatusBadRequest, message: "原生节点配置无效或缺少必填字段"}
 	}

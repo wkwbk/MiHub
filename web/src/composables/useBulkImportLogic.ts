@@ -36,74 +36,8 @@ function isBatchOutcomeOk(result: unknown): boolean {
   return true;
 }
 
-const SURGE_LINE_PROTOCOLS = new Set([
-  'vmess',
-  'ss',
-  'shadowsocks',
-  'trojan',
-  'http',
-  'https',
-  'http-proxy',
-  'https-proxy',
-  'snell',
-  'hysteria2',
-  'hy2',
-  'tuic',
-  'tuic-v5',
-  'vless',
-  'anytls',
-  'wireguard',
-  'socks5',
-]);
-
-const QX_LINE_PROTOCOLS = new Set([
-  'vmess',
-  'vless',
-  'shadowsocks',
-  'ss',
-  'trojan',
-  'hysteria2',
-  'hy2',
-  'tuic',
-  'anytls',
-  'socks5',
-  'http',
-  'https',
-]);
-
-/**
- * 判断单行文本是否为 Surge 或 Quantumult X 代理配置行（用于按需交由后端解析）。
- * 排除代理 URI / 订阅 URL（含 `://`）与注释/节头行。
- */
-export function isClientProxyConfigLine(rawLine: string): boolean {
-  if (!rawLine || typeof rawLine !== 'string') return false;
-  const line = rawLine.trim();
-  if (!line || line.startsWith('#') || line.startsWith(';') || line.startsWith('//') || line.startsWith('[')) {
-    return false;
-  }
-  const eqIndex = line.indexOf('=');
-  if (eqIndex <= 0) return false;
-
-  const lhs = line.slice(0, eqIndex).trim();
-  if (!lhs || lhs.includes('://')) return false;
-
-  const rhs = line.slice(eqIndex + 1).trim();
-  if (!rhs) return false;
-
-  const rhsParts = rhs.split(',');
-  if (rhsParts.length >= 3 && SURGE_LINE_PROTOCOLS.has(rhsParts[0].trim().toLowerCase())) {
-    return true;
-  }
-  return QX_LINE_PROTOCOLS.has(lhs.toLowerCase()) && rhs.includes(',');
-}
-
-function hasClientProxyConfig(text: string): boolean {
-  return text.split(/\r?\n/).some((line) => isClientProxyConfigLine(line));
-}
-
 export function needsServerParsing(text: string): boolean {
   if (!text || typeof text !== 'string') return false;
-  if (/^v2rayn:\/\//im.test(text)) return true;
   if (/^\s*(?:proxies|proxy-providers|Proxy)\s*:/im.test(text)) return true;
   const trimmed = text.trim();
   if (/^-\s+(?:name|type)\s*:/m.test(trimmed) && /\btype\s*:/m.test(trimmed)) return true;
@@ -120,7 +54,7 @@ export function needsServerParsing(text: string): boolean {
   }
   if (trimmed.startsWith('[') && (/"url"\s*:/.test(trimmed) || /"type"\s*:/.test(trimmed))) return true;
   if (!trimmed.includes('://') && /^[A-Za-z0-9+/=_\-\s]{24,}$/.test(trimmed)) return true;
-  return hasClientProxyConfig(text);
+  return false;
 }
 
 export function useBulkImportLogic({
@@ -326,7 +260,7 @@ export function useBulkImportLogic({
             } else {
               subDuplicateCount++;
             }
-          } else if (!/^v2rayn:\/\//i.test(line) && isValidManualNodeUrl(line)) {
+          } else if (isValidManualNodeUrl(line)) {
             const explicit = hasExplicitNodeName(line);
             const explicitName = explicit ? extractNodeName(line) : undefined;
             const nodeItem = /^https?:\/\//i.test(line)

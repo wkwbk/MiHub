@@ -1,9 +1,11 @@
+import generatedReservedPaths from './reserved-paths.generated.json';
+
 /**
- * 系统保留一级路径列表（前后端共用）
+ * 系统保留一级路径列表（由 Go internal/repo/entities.go 生成，go run ./scripts/gen-reserved-paths.go）
  * 这些路径与公开页、订阅路由或静态资源/API 冲突，
  * 不允许用作自定义管理后台路径（默认 /panel 除外）或订阅 URL 路径（默认 /sub 除外）。
  */
-const RESERVED_PATH_ROOTS = Object.freeze(['api', 'cron', 'panel', 'sub', 'assets', 'icons', '_desktop', '@vite']);
+const RESERVED_PATH_ROOTS: readonly string[] = Object.freeze(generatedReservedPaths.reservedPathRoots);
 
 const RESERVED_PATH_ROOT_SET: ReadonlySet<string> = new Set(RESERVED_PATH_ROOTS);
 

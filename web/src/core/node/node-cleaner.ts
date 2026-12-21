@@ -3,7 +3,6 @@
  */
 
 import { base64ToUtf8, utf8ToBase64 } from '../utils/base64.js';
-import { isV2raynUrl, renameV2raynNodeUrl } from '../protocols/v2rayn-utils.js';
 
 function base64UrlSafeEncodeUtf8(str: string): string {
   return utf8ToBase64(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
@@ -79,10 +78,6 @@ export function applyManualNodeName(
 
   const trimmedName = customName.replace(/[\r\n]+/g, ' ').trim();
   if (!trimmedName) return nodeUrl;
-
-  if (isV2raynUrl(nodeUrl)) {
-    return renameV2raynNodeUrl(nodeUrl, trimmedName);
-  }
 
   if (nodeUrl.toLowerCase().startsWith('ssr://')) {
     return updateSsrRemarks(nodeUrl, () => trimmedName);

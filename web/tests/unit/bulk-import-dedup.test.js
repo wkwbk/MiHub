@@ -62,10 +62,21 @@ ss://new@server2.com:8388`;
     expect(urls).toContain('ss://new@server2.com:8388');
   });
 
-  it('应避免重复导入已存在的Surge格式节点', async () => {
-    // 已存在节点的Surge表示
-    const importText = `ExistingNode = ss, server1.com, 443, encrypt-method=chacha20-ietf-poly1305, password=existing
-NewNode = ss, server3.com, 8388, encrypt-method=aes-256-gcm, password=newpass`;
+  it('应避免重复导入已存在的 Clash YAML 格式节点', async () => {
+    // 已存在节点的 Clash YAML 表示
+    const importText = `proxies:
+  - name: ExistingNode
+    type: ss
+    server: server1.com
+    port: 443
+    cipher: chacha20-ietf-poly1305
+    password: existing
+  - name: NewNode
+    type: ss
+    server: server3.com
+    port: 8388
+    cipher: aes-256-gcm
+    password: newpass`;
 
     post.mockResolvedValueOnce({
       success: true,
@@ -95,9 +106,15 @@ NewNode = ss, server3.com, 8388, encrypt-method=aes-256-gcm, password=newpass`;
     expect(allNodes.some((n) => n.url.includes('server3.com'))).toBe(true);
   });
 
-  it('混合导入标准URL和Surge格式时应正确去重', async () => {
+  it('混合导入标准URL和 Clash YAML 格式时应正确去重', async () => {
     const importText = `ss://existing@server1.com:443
-NewSurge = ss, server4.com, 9000, encrypt-method=aes-256-gcm, password=test
+proxies:
+  - name: NewClash
+    type: ss
+    server: server4.com
+    port: 9000
+    cipher: aes-256-gcm
+    password: test
 ss://new@server5.com:10000`;
 
     post.mockResolvedValueOnce({
@@ -106,8 +123,8 @@ ss://new@server5.com:10000`;
         nodes: [
           { name: 'Existing Node', url: 'ss://existing@server1.com:443' },
           {
-            name: 'NewSurge',
-            url: 'ss://YWVzLTI1Ni1nY206dGVzdA==@server4.com:9000#NewSurge',
+            name: 'NewClash',
+            url: 'ss://YWVzLTI1Ni1nY206dGVzdA==@server4.com:9000#NewClash',
           },
           { name: 'server5', url: 'ss://new@server5.com:10000' },
         ],
@@ -118,7 +135,7 @@ ss://new@server5.com:10000`;
     await bulkImport.handleBulkImport(importText, '');
     expect(post).toHaveBeenCalledTimes(1);
 
-    // 应该只添加 2 个新节点（NewSurge 和 server5）
+    // 应该只添加 2 个新节点（NewClash 和 server5）
     expect(dataStore.subscriptions.length).toBe(initialCount + 2);
   });
 

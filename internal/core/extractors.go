@@ -11,7 +11,6 @@ import (
 
 var (
 	clashYAMLHeaderRe = regexp.MustCompile(`(?im)^\s*(?:proxies|proxy-providers|Proxy)\s*:`)
-	v2raynPrefixRe    = regexp.MustCompile(`(?i)^v2rayn://`)
 
 	singboxNonProxyTypes = map[string]bool{
 		"":         true,
@@ -239,7 +238,7 @@ func extractNodesWithFormatDepth(text string, depth int) ([]*NodeIR, string) {
 					if rawURL == "" {
 						continue
 					}
-					if !NodeProtocolRegex.MatchString(rawURL) && !v2raynPrefixRe.MatchString(rawURL) {
+					if !NodeProtocolRegex.MatchString(rawURL) {
 						continue
 					}
 					itemName := strings.TrimSpace(anyToString(m["name"]))
@@ -296,60 +295,31 @@ func extractNodesWithFormatDepth(text string, depth int) ([]*NodeIR, string) {
 		}
 	}
 
-	// 4. Plain text lines: URI / v2rayn:// / Surge / Quantumult X.
+	// 4. Plain text URI lines.
 	processed := strings.ReplaceAll(text, "\r\n", "\n")
 	lines := strings.Split(processed, "\n")
 	irs := make([]*NodeIR, 0)
-	sawSurge, sawQX, sawURI := false, false, false
 	for _, rawLine := range lines {
 		line := strings.TrimSpace(rawLine)
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
 			continue
 		}
-		var u string
-		switch {
-		case v2raynPrefixRe.MatchString(line):
-			sawURI = true
-			if conv := ParseV2rayNLink(line); conv != "" {
-				u = conv
-			} else {
-				u = line
-			}
-		case NodeProtocolRegex.MatchString(line):
-			sawURI = true
-			u = line
-		default:
-			if surgeURL := ParseSurgeLine(line); surgeURL != "" {
-				sawSurge = true
-				u = surgeURL
-			} else if qxURL := ParseQuantumultXLine(line, true); qxURL != "" {
-				sawQX = true
-				u = qxURL
-			}
-		}
-		if u == "" {
+		if !NodeProtocolRegex.MatchString(line) {
 			continue
 		}
-		if ir := ParseURLToNodeIR(u, ParseNodeIROptions{ExtractMetadata: true, Validate: BoolPtr(false)}); ir != nil {
+		if ir := ParseURLToNodeIR(line, ParseNodeIROptions{ExtractMetadata: true, Validate: BoolPtr(false)}); ir != nil {
 			irs = append(irs, ir)
 		}
 	}
 	fmtLabel := ""
-	switch {
-	case len(irs) == 0:
-		fmtLabel = ""
-	case sawSurge && !sawURI && !sawQX:
-		fmtLabel = "surge"
-	case sawQX && !sawURI && !sawSurge:
-		fmtLabel = "quanx"
-	default:
+	if len(irs) > 0 {
 		fmtLabel = "uri"
 	}
 	return irs, fmtLabel
 }
 
 // ExtractValidNodes extracts valid node URLs from Clash YAML, Sing-Box JSON,
-// raw JSON lists, Base64 subscriptions, Surge INI, Quantumult X INI, or plain line lists.
+// raw JSON lists, Base64 subscriptions, or plain URI line lists.
 func ExtractValidNodes(text string) []string {
 	return extractValidNodesDepth(text, 0)
 }
@@ -392,7 +362,7 @@ func extractValidNodesDepth(text string, depth int) []string {
 					if rawURL == "" {
 						continue
 					}
-					if !NodeProtocolRegex.MatchString(rawURL) && !v2raynPrefixRe.MatchString(rawURL) {
+					if !NodeProtocolRegex.MatchString(rawURL) {
 						continue
 					}
 					itemName := strings.TrimSpace(anyToString(m["name"]))
@@ -439,24 +409,8 @@ func extractValidNodesDepth(text string, depth int) []string {
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
 			continue
 		}
-		if v2raynPrefixRe.MatchString(line) {
-			if conv := ParseV2rayNLink(line); conv != "" {
-				nodes = append(nodes, conv)
-			} else {
-				nodes = append(nodes, line)
-			}
-			continue
-		}
 		if NodeProtocolRegex.MatchString(line) {
 			nodes = append(nodes, line)
-			continue
-		}
-		if surgeURL := ParseSurgeLine(line); surgeURL != "" {
-			nodes = append(nodes, surgeURL)
-			continue
-		}
-		if qxURL := ParseQuantumultXLine(line, true); qxURL != "" {
-			nodes = append(nodes, qxURL)
 		}
 	}
 	return nodes

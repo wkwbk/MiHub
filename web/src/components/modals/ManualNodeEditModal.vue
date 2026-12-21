@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input/index.js';
 import TagInput from '@/components/ui/TagInput.vue';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
-import { isClientProxyConfigLine, needsServerParsing, useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
+import { needsServerParsing, useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
 import { useManualNodes } from '@/composables/useManualNodes.js';
 import { isManualNodeEntry } from '@/composables/manual-nodes/filters.js';
 import { detectNodeProtocol } from '@/core/protocols/constants.js';
@@ -588,10 +588,7 @@ const handleConfirm = async () => {
     return;
   }
 
-  // 新增模式下粘贴/上传 YAML / JSON / Base64 / Surge / QX：优先使用真实后端解析结果
-  const rawUrl = (props.editingNode?.url || '').trim();
-  const isSingleClientConfig = props.isNew && !isServerParseInput.value && !isMultiLine.value && isClientProxyConfigLine(rawUrl);
-
+  // 新增模式下粘贴/上传 YAML / JSON / Base64：优先使用真实后端解析结果
   if (props.isNew && props.editingNode && isServerParseInput.value) {
     if (isImportingBulk.value) return;
     isImportingBulk.value = true;
@@ -632,31 +629,9 @@ const handleConfirm = async () => {
     return;
   }
 
-  // 单行模式下检测 Surge/Quantumult X 配置格式并交由后端转换，再对节点链接做导入前清洗
+  // 单行模式下对节点链接做导入前清洗
   if (!isMultiLine.value && props.editingNode?.url) {
-    const patch: Partial<ManualNodeItem> = {
-      url: props.editingNode.url,
-    };
-    if (isSingleClientConfig) {
-      if (isImportingBulk.value) return;
-      isImportingBulk.value = true;
-      try {
-        const parsed = await parseSubscriptionContent(rawUrl);
-        const nodes = parsed?.data?.nodes;
-        if (parsed?.success && Array.isArray(nodes) && nodes.length === 1 && nodes[0]?.url) {
-          patch.url = nodes[0].url;
-          if (!props.editingNode.name && nodes[0].name) {
-            patch.name = nodes[0].name;
-          }
-        }
-      } catch (err: unknown) {
-        console.error('[manual node edit] 客户端配置后端解析失败，保留原输入:', err);
-      } finally {
-        isImportingBulk.value = false;
-      }
-    }
-    patch.url = cleanNodeUrl(patch.url || '');
-    updateEditingNode(patch);
+    updateEditingNode({ url: cleanNodeUrl(props.editingNode.url || '') });
   }
 
   emit('confirm');

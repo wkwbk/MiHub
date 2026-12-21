@@ -32,11 +32,18 @@ var (
 	}
 	forbiddenHeaderPrefixes = []string{"proxy-", "sec-", "cf-"}
 	headerNamePattern       = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
-	profileLinkIDPattern    = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-	reservedPathRootSet     = map[string]struct{}{
-		"api": {}, "cron": {}, "panel": {}, "sub": {},
-		"assets": {}, "icons": {}, "_desktop": {}, "@vite": {},
-	}
+	profileLinkIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+	// ReservedPathRoots defines the top-level path segments reserved for panel, API, static assets, and subscription routes.
+	ReservedPathRoots = []string{"api", "cron", "panel", "sub", "assets", "icons", "_desktop", "@vite"}
+
+	reservedPathRootSet = func() map[string]struct{} {
+		m := make(map[string]struct{}, len(ReservedPathRoots))
+		for _, r := range ReservedPathRoots {
+			m[r] = struct{}{}
+		}
+		return m
+	}()
 	extraReservedProfileAliases = map[string]struct{}{
 		"sub": {}, "profile": {}, "profiles": {}, "token": {}, "default": {}, "all": {},
 	}

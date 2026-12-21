@@ -832,14 +832,7 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 		if repo.IsRawConfigManualNode(mn) {
 			rawFmt := strings.ToLower(trimmedStr(mn, "rawFormat"))
 			rawCfg, _ := mn["rawConfig"].(map[string]any)
-			switch rawFmt {
-			case "clash":
-				ir = core.ClashProxyToNodeIR(rawCfg, core.ParseNodeIROptions{ExtractMetadata: true})
-			case "singbox-endpoint":
-				ir = core.SingboxObjectToNodeIR(rawCfg, true)
-			case "singbox-outbound":
-				ir = core.SingboxObjectToNodeIR(rawCfg, false)
-			}
+			ir = parseRawConfigNodeIR(rawFmt, rawCfg, core.ParseNodeIROptions{ExtractMetadata: true})
 			if ir == nil {
 				return nil, false
 			}

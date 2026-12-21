@@ -1,0 +1,12 @@
+{
+  "reservedPathRoots": [
+    "api",
+    "cron",
+    "panel",
+    "sub",
+    "assets",
+    "icons",
+    "_desktop",
+    "@vite"
+  ]
+}

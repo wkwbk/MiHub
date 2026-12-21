@@ -5,7 +5,6 @@
 import type { ParsedNodeInfo } from '../types.js';
 import { base64ToUtf8, normalizeBase64String } from '../utils/base64.js';
 import { REGION_EMOJI } from './region-emoji.js';
-import { decodeV2raynNodeUrl } from '../protocols/v2rayn-utils.js';
 import generatedGeoCatalog from './geo-catalog.generated.json';
 
 /**
@@ -301,21 +300,6 @@ export function parseNodeInfo(nodeUrl: string): ParsedNodeInfo {
         const parsed = parseHostPort(addrPart);
         server = parsed.server;
         port = parsed.port;
-      }
-    } else if (protocol === 'v2rayn') {
-      const decoded = decodeV2raynNodeUrl(nodeUrl);
-      if (decoded) {
-        const innerProtocol = decoded.config?.Protocol || decoded.config?.protocol || decoded.protocol;
-        if (innerProtocol) protocol = String(innerProtocol).toLowerCase();
-        if (decoded.config?.Remarks) {
-          nodeName = String(decoded.config.Remarks).replace(/🇹🇼/g, '🇨🇳');
-        } else {
-          nodeName = `${protocol || 'v2rayn'} 节点`;
-        }
-        server = String(decoded.config?.Address ?? '');
-        port = String(decoded.config?.Port ?? '');
-      } else {
-        nodeName = 'v2rayn 节点';
       }
     } else {
       // 通用格式: protocol://user@host:port... 或 protocol://host:port...

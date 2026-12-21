@@ -1,5 +1,4 @@
 import { base64ToUtf8 } from '../utils/base64.js';
-import { getV2raynRemarks, isV2raynUrl } from '../protocols/v2rayn-utils.js';
 
 /**
  * 从节点链接或订阅链接中提取名称（通用无端依赖实现）
@@ -8,9 +7,6 @@ export function extractNodeName(url: string): string {
   if (!url) return '';
   const trimmed = url.trim();
   try {
-    if (isV2raynUrl(trimmed)) {
-      return getV2raynRemarks(trimmed) || '';
-    }
     const hashIndex = trimmed.indexOf('#');
     if (hashIndex !== -1 && hashIndex < trimmed.length - 1) {
       return decodeURIComponent(trimmed.substring(hashIndex + 1)).trim();

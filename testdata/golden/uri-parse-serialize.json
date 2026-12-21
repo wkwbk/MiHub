@@ -3,7 +3,7 @@
   "generator": "scripts/export-golden-fixtures.ts",
   "coreVersion": "2.9.3",
   "category": "uri-parse-serialize",
-  "caseCount": 47,
+  "caseCount": 44,
   "cases": [
     {
       "id": "vless-reality-vision",
@@ -1854,59 +1854,6 @@
       }
     },
     {
-      "id": "v2rayn-hy2-ipv6",
-      "description": "v2rayn:// JSON wrapper for IPv6 Hysteria2",
-      "protocol": "hysteria2",
-      "input": "v2rayn://hy2/eyJSZW1hcmtzIjoiVjJSYXlOIElQdjYgSFkyIiwiU2VydmVyIjoiMjAwMTpkYjg6OjIiLCJQb3J0Ijo4NDQzLCJQYXNzd29yZCI6InNlY3JldC1wYXNzd29yZCIsIlNuaSI6Imh5LmV4YW1wbGUuY29tIiwiVXBNYnBzIjo1MCwiRG93bk1icHMiOjEwMCwiT2JmcyI6InNhbGFtYW5kZXIiLCJPYmZzUGFzc3dvcmQiOiJvYmZzLXNlY3JldCJ9",
-      "expected": {
-        "parsedIR": {
-          "name": "V2RayN IPv6 HY2",
-          "protocol": "hysteria2",
-          "server": "2001:db8::2",
-          "port": 8443,
-          "auth": {
-            "password": "secret-password"
-          },
-          "transport": {
-            "type": "tcp"
-          },
-          "tls": {
-            "enabled": true,
-            "security": "tls",
-            "sni": "hy.example.com"
-          },
-          "protocolParams": {
-            "up": "50 Mbps",
-            "down": "100 Mbps"
-          },
-          "metadata": {
-            "region": "其他",
-            "flag": "🌍",
-            "cleanName": "V2RayN IPv6 HY2",
-            "tags": [
-              "IPv6"
-            ],
-            "originalName": "V2RayN IPv6 HY2",
-            "multiplier": 1
-          },
-          "sourceUrl": "v2rayn://hy2/eyJSZW1hcmtzIjoiVjJSYXlOIElQdjYgSFkyIiwiU2VydmVyIjoiMjAwMTpkYjg6OjIiLCJQb3J0Ijo4NDQzLCJQYXNzd29yZCI6InNlY3JldC1wYXNzd29yZCIsIlNuaSI6Imh5LmV4YW1wbGUuY29tIiwiVXBNYnBzIjo1MCwiRG93bk1icHMiOjEwMCwiT2JmcyI6InNhbGFtYW5kZXIiLCJPYmZzUGFzc3dvcmQiOiJvYmZzLXNlY3JldCJ9"
-        },
-        "serializedUrl": "hysteria2://secret-password@[2001:db8::2]:8443?sni=hy.example.com&up=50%20Mbps&down=100%20Mbps#V2RayN%20IPv6%20HY2",
-        "clashProxy": {
-          "name": "V2RayN IPv6 HY2",
-          "type": "hysteria2",
-          "server": "2001:db8::2",
-          "port": 8443,
-          "password": "secret-password",
-          "auth": "secret-password",
-          "servername": "hy.example.com",
-          "sni": "hy.example.com",
-          "up": "50 Mbps",
-          "down": "100 Mbps"
-        }
-      }
-    },
-    {
       "id": "edge-malformed-percent-fragment",
       "description": "Malformed percent-encoding in fragment falls back without throwing",
       "protocol": "trojan",
@@ -2073,26 +2020,6 @@
       "expectedUrls": [
         "vless://11111111-1111-4111-8111-111111111111@[2001:db8::1]:443?sni=sb.example.com&security=tls&encryption=none#SB-VLESS",
         "hysteria2://hypwd@hy.example.com:8443?sni=hy.example.com&allowInsecure=1&security=tls#SB-HY2"
-      ]
-    },
-    {
-      "id": "extract-surge-ini",
-      "description": "Surge [Proxy] INI extraction",
-      "format": "surge-ini",
-      "input": "[Proxy]\nSG-Trojan = trojan, sg.example.com, 443, password=trpass, sni=sg.example.com\nDE-Snell = snell, de.example.com, 443, psk=snellpsk, version=4",
-      "expectedUrls": [
-        "trojan://trpass@sg.example.com:443?sni=sg.example.com#SG-Trojan",
-        "snell://snellpsk@de.example.com:443?version=4&reuse=true&tfo=false#DE-Snell"
-      ]
-    },
-    {
-      "id": "extract-quanx-ini",
-      "description": "Quantumult X [server_local] extraction",
-      "format": "quanx-ini",
-      "input": "[server_local]\nshadowsocks=ss.example.com:8388, method=aes-256-gcm, password=secret, tag=QX-SS\nanytls=any.example.com:443, password=anypass, sni=any.example.com, tag=QX-AnyTLS",
-      "expectedUrls": [
-        "ss://YWVzLTI1Ni1nY206c2VjcmV0@ss.example.com:8388#QX-SS",
-        "anytls://anypass@any.example.com:443?sni=any.example.com#QX-AnyTLS"
       ]
     }
   ],

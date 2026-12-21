@@ -849,21 +849,6 @@ func ParseNodeInfo(nodeURL string) ParsedNodeInfo {
 			sp := strings.SplitN(body[at+1:], "?", 2)[0]
 			server, port = parseHostPortRawString(sp)
 		}
-	case "v2rayn":
-		if dec := DecodeV2raynNodeURL(nodeURL); dec != nil {
-			if inner := anyToString(firstNonNil(dec.Config["Protocol"], dec.Config["protocol"], dec.Protocol)); inner != "" {
-				protocol = strings.ToLower(inner)
-			}
-			if rem := anyToString(dec.Config["Remarks"]); rem != "" {
-				nodeName = strings.ReplaceAll(rem, "🇹🇼", "🇨🇳")
-			} else {
-				nodeName = protocol + " 节点"
-			}
-			server = anyToString(dec.Config["Address"])
-			port = anyToString(dec.Config["Port"])
-		} else {
-			nodeName = "v2rayn 节点"
-		}
 	default:
 		if idx := strings.Index(nodeURL, "://"); idx != -1 {
 			body := nodeURL[idx+3:]

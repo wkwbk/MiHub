@@ -26,7 +26,6 @@ const COMMON_NODE_PROTOCOLS = [
   'wireguard',
   'wg',
   'ssd',
-  'v2rayn',
 ];
 
 const UDP_ONLY_SCHEMES = new Set(['hysteria', 'hysteria2', 'hy', 'hy2', 'tuic', 'wireguard', 'wg']);

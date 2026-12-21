@@ -16,14 +16,13 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 	inst := startBatch2App(t)
 	base := inst.BaseURL()
 
-	// Create manual nodes using protocols missing from legacy repo regex (anytls, hy, v2rayn)
+	// Create manual nodes using modern protocols (anytls, hy)
 	for _, tc := range []struct {
 		name string
 		url  string
 	}{
 		{"AnyTLSNode", "anytls://secret@1.1.1.1:443?sni=a.example#AnyTLSNode"},
 		{"HyNode", "hy://1.1.1.1:443?auth=pw#HyNode"},
-		{"V2NNode", "v2rayn://eyJhZGQiOiIxLjEuMS4xIiwicG9ydCI6NDQzfQ=="},
 	} {
 		code, res := doAdminJSON(t, base, http.MethodPost, "/api/nodes", map[string]any{
 			"name": tc.name,
