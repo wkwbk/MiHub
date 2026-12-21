@@ -32,6 +32,10 @@ export interface AccentColorPreset {
     accent: string;
     accentFg: string;
   };
+  surface?: {
+    light: Omit<CustomThemeColors, 'accent'>;
+    dark: Omit<CustomThemeColors, 'accent'>;
+  };
 }
 
 export const ACCENT_COLOR_PRESETS: readonly AccentColorPreset[] = [
@@ -41,6 +45,10 @@ export const ACCENT_COLOR_PRESETS: readonly AccentColorPreset[] = [
     swatch: '#71717a',
     light: { accent: '#18181b', accentFg: '#fafafa' },
     dark: { accent: '#f4f4f5', accentFg: '#18181b' },
+    surface: {
+      light: { canvas: '#f1f1f5', card: '#ffffff', cardHover: '#e4e4ec', textMuted: '#52525b', textPrimary: '#18181b' },
+      dark: { canvas: '#0d0d12', card: '#181820', cardHover: '#272732', textMuted: '#a1a1aa', textPrimary: '#fafafa' },
+    },
   },
   {
     id: 'slate',
@@ -48,6 +56,10 @@ export const ACCENT_COLOR_PRESETS: readonly AccentColorPreset[] = [
     swatch: '#64748b',
     light: { accent: '#0f172a', accentFg: '#f8fafc' },
     dark: { accent: '#f1f5f9', accentFg: '#0f172a' },
+    surface: {
+      light: { canvas: '#ebf0f7', card: '#f8fafc', cardHover: '#e2e8f0', textMuted: '#475569', textPrimary: '#0f172a' },
+      dark: { canvas: '#080e1c', card: '#111b2e', cardHover: '#1e2c45', textMuted: '#94a3b8', textPrimary: '#f1f5f9' },
+    },
   },
   {
     id: 'stone',
@@ -55,6 +67,10 @@ export const ACCENT_COLOR_PRESETS: readonly AccentColorPreset[] = [
     swatch: '#78716c',
     light: { accent: '#1c1917', accentFg: '#fafaf9' },
     dark: { accent: '#f5f5f4', accentFg: '#1c1917' },
+    surface: {
+      light: { canvas: '#f3f0ec', card: '#fcfbf9', cardHover: '#e7e3dc', textMuted: '#57534e', textPrimary: '#1c1917' },
+      dark: { canvas: '#12100e', card: '#1d1a17', cardHover: '#2c2723', textMuted: '#a8a29e', textPrimary: '#fafaf9' },
+    },
   },
   {
     id: 'gray',
@@ -62,6 +78,10 @@ export const ACCENT_COLOR_PRESETS: readonly AccentColorPreset[] = [
     swatch: '#6b7280',
     light: { accent: '#111827', accentFg: '#f9fafb' },
     dark: { accent: '#f3f4f6', accentFg: '#111827' },
+    surface: {
+      light: { canvas: '#eef0f4', card: '#ffffff', cardHover: '#e5e7eb', textMuted: '#4b5563', textPrimary: '#111827' },
+      dark: { canvas: '#0b0f17', card: '#151c28', cardHover: '#222d3f', textMuted: '#9ca3af', textPrimary: '#f9fafb' },
+    },
   },
   {
     id: 'neutral',

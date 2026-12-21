@@ -181,10 +181,10 @@ function tileClass(active: boolean): string {
             >
               <span
                 :style="{ backgroundColor: preset.swatch }"
-                class="h-4 w-4 shrink-0 rounded-full flex items-center justify-center border border-black/10 dark:border-white/15"
+                class="size-4 shrink-0 rounded-full flex items-center justify-center ring-1 ring-inset ring-black/10 dark:ring-white/15"
                 data-corner-shape-preserve="round"
               >
-                <Check v-if="accentColor === preset.id" class="h-2.5 w-2.5 text-white drop-shadow-xs" />
+                <Check v-if="accentColor === preset.id" :stroke-width="3" class="size-3 text-white" />
               </span>
               <span class="truncate">{{ preset.label }}</span>
             </button>

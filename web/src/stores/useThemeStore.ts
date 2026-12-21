@@ -145,9 +145,72 @@ export const useThemeStore = defineStore('theme', () => {
   let appliedCornerShape: CornerShapeId | null = null;
   let appliedCornerShapeScope: CornerShapeScope | null = null;
   let hasCustomInlineVars = false;
-  let lastCustomColorsKey = '';
+  let lastSurfaceKey = '';
   let appliedAccentKey = '';
   let appliedThemeColorMeta = '';
+
+  function applySurfacePalette(
+    root: HTMLElement,
+    colors: Omit<CustomThemeColors, 'accent'>,
+    accent: string,
+    accentFg: string,
+  ): void {
+    const { canvas, card, cardHover, textMuted, textPrimary } = colors;
+    const lineNormal = `color-mix(in srgb, ${textPrimary} 13%, transparent)`;
+    const lineSubtle = `color-mix(in srgb, ${textPrimary} 7%, transparent)`;
+    const lineStrong = `color-mix(in srgb, ${textPrimary} 24%, transparent)`;
+    const shellBg = `color-mix(in srgb, ${card} 72%, ${canvas})`;
+    const wellBg = `color-mix(in srgb, ${canvas} 82%, ${card})`;
+    const modalSurface = `color-mix(in srgb, ${canvas} 88%, ${card})`;
+    const subtleText = `color-mix(in srgb, ${textMuted} 78%, ${canvas})`;
+
+    root.style.setProperty('--canvas', canvas);
+    root.style.setProperty('--surface', card);
+    root.style.setProperty('--elevated', card);
+    root.style.setProperty('--elevated-card', card);
+    root.style.setProperty('--inset', wellBg);
+    root.style.setProperty('--active', cardHover);
+    root.style.setProperty('--hover', cardHover);
+    root.style.setProperty('--fg', textPrimary);
+    root.style.setProperty('--fg-muted', textMuted);
+    root.style.setProperty('--fg-subtle', subtleText);
+    root.style.setProperty('--line', lineNormal);
+    root.style.setProperty('--line-strong', lineStrong);
+    root.style.setProperty('--line-subtle', lineSubtle);
+
+    root.style.setProperty('--card-shell', shellBg);
+    root.style.setProperty('--card-shell-border', lineNormal);
+    root.style.setProperty('--card-shell-border-hover', lineStrong);
+    root.style.setProperty('--card-inner', card);
+    root.style.setProperty('--card-inner-hover', cardHover);
+    root.style.setProperty('--card-inner-border', lineNormal);
+    root.style.setProperty('--card-inner-border-hover', lineStrong);
+    root.style.setProperty('--card-well', wellBg);
+    root.style.setProperty('--card-well-border', lineSubtle);
+    root.style.setProperty('--nav-track', wellBg);
+    root.style.setProperty('--nav-track-border', lineNormal);
+
+    root.style.setProperty('--surface-modal', modalSurface);
+    root.style.setProperty('--surface-modal-body', card);
+    root.style.setProperty('--surface-modal-card', shellBg);
+    root.style.setProperty('--surface-modal-inset', wellBg);
+    root.style.setProperty('--surface-modal-active', cardHover);
+    root.style.setProperty('--surface-modal-hover', cardHover);
+    root.style.setProperty('--surface-popover', card);
+    root.style.setProperty('--surface-popover-hover', cardHover);
+    root.style.setProperty('--border-modal-outer', lineNormal);
+    root.style.setProperty('--border-modal-divider', lineNormal);
+    root.style.setProperty('--border-modal-hairline', lineSubtle);
+    root.style.setProperty('--border-popover', lineNormal);
+
+    root.style.setProperty('--surface-glass', hexToRgba(canvas, 0.86));
+    root.style.setProperty('--surface-glass-nav', hexToRgba(canvas, 0.92));
+    root.style.setProperty('--surface-chrome', canvas);
+    root.style.setProperty('--border-chrome', lineNormal);
+
+    root.style.setProperty('--accent', accent);
+    root.style.setProperty('--accent-fg', accentFg);
+  }
 
   function persistAppearance(): void {
     writePreference(APPEARANCE_STORAGE_KEY, {
@@ -233,93 +296,49 @@ export const useThemeStore = defineStore('theme', () => {
       appliedCornerShapeScope = cornerShapeScope.value;
     }
 
-    // 3. Custom colors vs Accent preset
+    // 3. Custom colors vs Accent / tinted-neutral surface preset
     if (themeMode.value === 'custom') {
       const { canvas, card, cardHover, textMuted, textPrimary, accent } = customColors.value;
-      const nextCustomKey = `${canvas}|${card}|${cardHover}|${textMuted}|${textPrimary}|${accent}`;
-      if (force || !hasCustomInlineVars || lastCustomColorsKey !== nextCustomKey) {
-        const lineNormal = `color-mix(in srgb, ${textPrimary} 13%, transparent)`;
-        const lineSubtle = `color-mix(in srgb, ${textPrimary} 7%, transparent)`;
-        const lineStrong = `color-mix(in srgb, ${textPrimary} 24%, transparent)`;
-        const shellBg = `color-mix(in srgb, ${card} 72%, ${canvas})`;
-        const wellBg = `color-mix(in srgb, ${canvas} 82%, ${card})`;
-        const modalSurface = `color-mix(in srgb, ${canvas} 88%, ${card})`;
-        const subtleText = `color-mix(in srgb, ${textMuted} 78%, ${canvas})`;
-
-        root.style.setProperty('--canvas', canvas);
-        root.style.setProperty('--surface', card);
-        root.style.setProperty('--elevated', card);
-        root.style.setProperty('--elevated-card', card);
-        root.style.setProperty('--inset', wellBg);
-        root.style.setProperty('--active', cardHover);
-        root.style.setProperty('--hover', cardHover);
-        root.style.setProperty('--fg', textPrimary);
-        root.style.setProperty('--fg-muted', textMuted);
-        root.style.setProperty('--fg-subtle', subtleText);
-        root.style.setProperty('--line', lineNormal);
-        root.style.setProperty('--line-strong', lineStrong);
-        root.style.setProperty('--line-subtle', lineSubtle);
-
-        root.style.setProperty('--card-shell', shellBg);
-        root.style.setProperty('--card-shell-border', lineNormal);
-        root.style.setProperty('--card-shell-border-hover', lineStrong);
-        root.style.setProperty('--card-inner', card);
-        root.style.setProperty('--card-inner-hover', cardHover);
-        root.style.setProperty('--card-inner-border', lineNormal);
-        root.style.setProperty('--card-inner-border-hover', lineStrong);
-        root.style.setProperty('--card-well', wellBg);
-        root.style.setProperty('--card-well-border', lineSubtle);
-        root.style.setProperty('--nav-track', wellBg);
-        root.style.setProperty('--nav-track-border', lineNormal);
-
-        root.style.setProperty('--surface-modal', modalSurface);
-        root.style.setProperty('--surface-modal-body', card);
-        root.style.setProperty('--surface-modal-card', shellBg);
-        root.style.setProperty('--surface-modal-inset', wellBg);
-        root.style.setProperty('--surface-modal-active', cardHover);
-        root.style.setProperty('--surface-modal-hover', cardHover);
-        root.style.setProperty('--surface-popover', card);
-        root.style.setProperty('--surface-popover-hover', cardHover);
-        root.style.setProperty('--border-modal-outer', lineNormal);
-        root.style.setProperty('--border-modal-divider', lineNormal);
-        root.style.setProperty('--border-modal-hairline', lineSubtle);
-        root.style.setProperty('--border-popover', lineNormal);
-
-        root.style.setProperty('--surface-glass', hexToRgba(canvas, 0.86));
-        root.style.setProperty('--surface-glass-nav', hexToRgba(canvas, 0.92));
-        root.style.setProperty('--surface-chrome', canvas);
-        root.style.setProperty('--border-chrome', lineNormal);
-
-        root.style.setProperty('--accent', accent);
-        root.style.setProperty('--accent-fg', getContrastForeground(accent));
-
+      const nextSurfaceKey = `custom:${canvas}|${card}|${cardHover}|${textMuted}|${textPrimary}|${accent}`;
+      if (force || !hasCustomInlineVars || lastSurfaceKey !== nextSurfaceKey) {
+        applySurfacePalette(root, customColors.value, accent, getContrastForeground(accent));
         hasCustomInlineVars = true;
-        lastCustomColorsKey = nextCustomKey;
+        lastSurfaceKey = nextSurfaceKey;
         appliedAccentKey = `custom:${accent}`;
       }
     } else {
-      if (force || hasCustomInlineVars) {
-        for (const prop of CUSTOM_THEME_CSS_VARS) {
-          root.style.removeProperty(prop);
+      const preset = ACCENT_COLOR_PRESETS.find((item) => item.id === accentColor.value);
+      if (preset?.surface) {
+        const surface = theme.value === 'dark' ? preset.surface.dark : preset.surface.light;
+        const palette = theme.value === 'dark' ? preset.dark : preset.light;
+        const nextSurfaceKey = `preset:${preset.id}:${theme.value}`;
+        if (force || !hasCustomInlineVars || lastSurfaceKey !== nextSurfaceKey) {
+          applySurfacePalette(root, surface, palette.accent, palette.accentFg);
+          hasCustomInlineVars = true;
+          lastSurfaceKey = nextSurfaceKey;
+          appliedAccentKey = `${theme.value}:${preset.id}`;
         }
-        hasCustomInlineVars = false;
-        lastCustomColorsKey = '';
-      }
+      } else {
+        if (force || hasCustomInlineVars) {
+          for (const prop of CUSTOM_THEME_CSS_VARS) {
+            root.style.removeProperty(prop);
+          }
+          hasCustomInlineVars = false;
+          lastSurfaceKey = '';
+        }
 
-      const nextAccentKey = accentColor.value === 'neutral' ? '' : `${theme.value}:${accentColor.value}`;
-      if (force || appliedAccentKey !== nextAccentKey) {
-        if (accentColor.value === 'neutral') {
-          root.style.removeProperty('--accent');
-          root.style.removeProperty('--accent-fg');
-        } else {
-          const preset = ACCENT_COLOR_PRESETS.find((item) => item.id === accentColor.value);
-          if (preset) {
+        const nextAccentKey = accentColor.value === 'neutral' ? '' : `${theme.value}:${accentColor.value}`;
+        if (force || appliedAccentKey !== nextAccentKey) {
+          if (accentColor.value === 'neutral') {
+            root.style.removeProperty('--accent');
+            root.style.removeProperty('--accent-fg');
+          } else if (preset) {
             const palette = theme.value === 'dark' ? preset.dark : preset.light;
             root.style.setProperty('--accent', palette.accent);
             root.style.setProperty('--accent-fg', palette.accentFg);
           }
+          appliedAccentKey = nextAccentKey;
         }
-        appliedAccentKey = nextAccentKey;
       }
     }
   }
@@ -328,12 +347,15 @@ export const useThemeStore = defineStore('theme', () => {
     if (typeof document === 'undefined') return;
     const themeColorMeta = document.querySelector('meta[name="theme-color"]:not([media])');
     if (themeColorMeta) {
-      const nextColor =
-        themeMode.value === 'custom'
-          ? customColors.value.canvas
-          : theme.value === 'dark'
-            ? '#09090b'
-            : '#f2f2f4';
+      let nextColor = theme.value === 'dark' ? '#09090b' : '#f2f2f4';
+      if (themeMode.value === 'custom') {
+        nextColor = customColors.value.canvas;
+      } else {
+        const preset = ACCENT_COLOR_PRESETS.find((item) => item.id === accentColor.value);
+        if (preset?.surface) {
+          nextColor = theme.value === 'dark' ? preset.surface.dark.canvas : preset.surface.light.canvas;
+        }
+      }
       if (force || appliedThemeColorMeta !== nextColor) {
         themeColorMeta.setAttribute('content', nextColor);
         appliedThemeColorMeta = nextColor;
@@ -483,24 +505,28 @@ export const useThemeStore = defineStore('theme', () => {
     }
     persistAppearance();
     applyAppearanceStyles();
+    updateStatusBarTheme();
   }
 
   function setRadiusScale(scale: RadiusScale): void {
     radiusScale.value = scale;
     persistAppearance();
     applyAppearanceStyles();
+    updateStatusBarTheme();
   }
 
   function setCornerShape(shape: CornerShapeId): void {
     cornerShape.value = shape;
     persistAppearance();
     applyAppearanceStyles();
+    updateStatusBarTheme();
   }
 
   function setCornerShapeScope(scope: CornerShapeScope): void {
     cornerShapeScope.value = scope;
     persistAppearance();
     applyAppearanceStyles();
+    updateStatusBarTheme();
   }
 
   function setCustomColor(key: keyof CustomThemeColors, value: string): boolean {

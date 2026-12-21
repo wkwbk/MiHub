@@ -324,4 +324,25 @@ describe('useThemeStore', () => {
     expect(css).toContain('@keyframes enter');
     expect(css).toContain('@keyframes exit');
   });
+
+  it('applies distinct surface palettes for zinc/slate/stone/gray presets and clears them on neutral or chromatic accents', () => {
+    const store = useThemeStore();
+    store.initTheme();
+
+    store.setAccentColor('slate');
+    expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#ebf0f7');
+    expect(document.documentElement.style.getPropertyValue('--card-inner')).toBe('#f8fafc');
+
+    store.setThemeMode('dark', { instant: true });
+    expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#080e1c');
+    expect(document.documentElement.style.getPropertyValue('--card-inner')).toBe('#111b2e');
+
+    store.setAccentColor('stone');
+    expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#12100e');
+    expect(document.documentElement.style.getPropertyValue('--card-inner')).toBe('#1d1a17');
+
+    store.setAccentColor('blue');
+    expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#3b82f6');
+  });
 });
