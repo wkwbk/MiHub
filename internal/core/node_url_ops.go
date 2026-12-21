@@ -28,7 +28,6 @@ var (
 	loopbackV4Re  = regexp.MustCompile(`^127(?:\.\d{1,3}){3}$`)
 	loopbackV6Re  = regexp.MustCompile(`^::ffff:127(?:\.\d{1,3}){3}$`)
 	virtualInfoRe = regexp.MustCompile(`(?:流量剩余|到期时间|您的订阅已到期)`)
-	hasAnyFlagRe  = regexp.MustCompile(`[\x{1F1E6}-\x{1F1FF}]{2}|\x{1F3F4}[\x{E0061}-\x{E007A}]{2,}\x{E007F}|[\x{1F30D}-\x{1F30F}]`)
 	colonEncRe    = regexp.MustCompile(`(?i)%3a`)
 )
 
@@ -275,129 +274,6 @@ func updateSSRRemarks(link string, updater func(string) string) string {
 	}
 	qp.Set("remarks", UTF8ToBase64URL(newRem))
 	return "ssr://" + UTF8ToBase64URL(mainPart+qp.String())
-}
-
-// PrependNodeName prepends a prefix ("prefix - originalName") across all link types.
-func PrependNodeName(link, prefix string) string {
-	if prefix == "" || link == "" {
-		return link
-	}
-	lower := strings.ToLower(link)
-	if strings.HasPrefix(lower, "ssr://") {
-		return updateSSRRemarks(link, func(orig string) string {
-			if strings.HasPrefix(orig, prefix) {
-				return orig
-			}
-			if orig != "" {
-				return prefix + " - " + orig
-			}
-			return prefix
-		})
-	}
-	appendToFrag := func(baseLink, namePrefix string) string {
-		hIdx := strings.LastIndexByte(baseLink, '#')
-		orig := ""
-		base := baseLink
-		if hIdx != -1 {
-			base = baseLink[:hIdx]
-			orig = JSDecodeURIComponent(baseLink[hIdx+1:])
-		}
-		if strings.HasPrefix(orig, namePrefix) {
-			return baseLink
-		}
-		newName := namePrefix
-		if orig != "" {
-			newName = namePrefix + " - " + orig
-		}
-		return base + "#" + JSEncodeURIComponent(newName)
-	}
-	if strings.HasPrefix(link, "vmess://") {
-		if next, ok := rewriteVMessPS(link, func(ps string) (string, bool) {
-			if strings.HasPrefix(ps, prefix) {
-				return ps, false
-			}
-			if ps != "" {
-				return prefix + " - " + ps, true
-			}
-			return prefix, true
-		}); ok {
-			return next
-		}
-		return appendToFrag(link, prefix)
-	}
-	return appendToFrag(link, prefix)
-}
-
-// AddFlagEmoji adds the detected regional flag emoji if missing.
-func AddFlagEmoji(link string) string {
-	if link == "" {
-		return link
-	}
-	appendEmoji := func(name string) string {
-		if name == "" {
-			return name
-		}
-		if hasAnyFlagRe.MatchString(name) {
-			return name
-		}
-		meta := ExtractNodeMetadata(name)
-		if meta.Flag == "" {
-			return name
-		}
-		return meta.Flag + " " + name
-	}
-	lower := strings.ToLower(link)
-	if strings.HasPrefix(lower, "ssr://") {
-		return updateSSRRemarks(link, appendEmoji)
-	}
-	if strings.HasPrefix(link, "vmess://") {
-		next, ok := rewriteVMessPS(link, func(ps string) (string, bool) {
-			if ps == "" {
-				return ps, false
-			}
-			upd := appendEmoji(ps)
-			return upd, upd != ps
-		})
-		if ok {
-			return next
-		}
-		return link
-	}
-	hIdx := strings.LastIndexByte(link, '#')
-	orig := ""
-	base := link
-	if hIdx != -1 {
-		base = link[:hIdx]
-		raw := link[hIdx+1:]
-		orig = JSDecodeURIComponent(raw)
-		if strings.ContainsRune(orig, '%') {
-			orig = JSDecodeURIComponent(orig)
-		}
-	} else if m := schemeMatchRe.FindStringSubmatch(link); m != nil {
-		rest := link[len(m[1])+3:]
-		atIdx := strings.LastIndexByte(rest, '@')
-		hp := rest
-		if atIdx != -1 {
-			hp = rest[atIdx+1:]
-		}
-		if end := strings.IndexAny(hp, "?#"); end != -1 {
-			hp = hp[:end]
-		}
-		host := strings.SplitN(hp, ":", 2)[0]
-		if host != "" {
-			orig = host
-		} else {
-			orig = "Node"
-		}
-	}
-	if orig == "" {
-		return link
-	}
-	newName := appendEmoji(orig)
-	if newName == orig && hIdx == -1 {
-		return link
-	}
-	return base + "#" + JSEncodeURIComponent(newName)
 }
 
 // rewriteVMessPS updates the "ps" property while preserving exact JSON key insertion order.

@@ -1,4 +1,4 @@
-import { base64ToUtf8 } from '../utils/base64.js';
+import { decodeVmessJson } from './node-uri-codec.js';
 
 /**
  * 从节点链接或订阅链接中提取名称（通用无端依赖实现）
@@ -17,13 +17,8 @@ export function extractNodeName(url: string): string {
     const mainPart = trimmed.substring(protocolIndex + 3).split('#')[0];
     switch (protocol) {
       case 'vmess': {
-        try {
-          const jsonString = base64ToUtf8(mainPart);
-          const node = JSON.parse(jsonString) as { ps?: unknown };
-          return typeof node.ps === 'string' ? node.ps : '';
-        } catch {
-          return '';
-        }
+        const node = decodeVmessJson(trimmed);
+        return node && typeof node.ps === 'string' ? node.ps : '';
       }
       case 'trojan':
       case 'vless':

@@ -489,26 +489,6 @@ func MaterializeRelayChainNodes(nameKey, linkKey, linkTarget string, publicItems
 	return combined, SanitizePolicyGroupGraph(nextGroups, pruneCandidates)
 }
 
-// FilterAutoGroupMembers removes direct/Terminal tokens from auto url-test/fallback/load-balance/urltest groups.
-func FilterAutoGroupMembers(groupType string, members []string) []string {
-	var clean []string
-	for _, m := range members {
-		if m != "" {
-			clean = append(clean, m)
-		}
-	}
-	if !autoGroupTypes[strings.ToLower(strings.TrimSpace(groupType))] {
-		return clean
-	}
-	var out []string
-	for _, m := range clean {
-		if !directPolicyTokens[strings.ToUpper(m)] {
-			out = append(out, m)
-		}
-	}
-	return out
-}
-
 // FormatIniProxyGroupLine formats a Surge/Loon INI [Proxy Group] line.
 func FormatIniProxyGroupLine(g RegionPolicyGroup, iconMap map[string]string, fallbackEmptyDirect, includeFilters bool, members []string) string {
 	rawType := strings.ToLower(strings.TrimSpace(g.Type))

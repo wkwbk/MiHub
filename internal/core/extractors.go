@@ -95,15 +95,6 @@ func extractClashProxyMapsFromObject(obj map[string]any) []map[string]any {
 	return res
 }
 
-func extractClashProxiesFromObject(obj map[string]any) []string {
-	var res []string
-	for _, m := range extractClashProxyMapsFromObject(obj) {
-		if u := ConvertClashProxyToURL(m); u != "" {
-			res = append(res, u)
-		}
-	}
-	return res
-}
 
 func extractClashNodeIRsFromMaps(items []map[string]any) []*NodeIR {
 	var res []*NodeIR
@@ -318,295 +309,24 @@ func extractNodesWithFormatDepth(text string, depth int) ([]*NodeIR, string) {
 	return irs, fmtLabel
 }
 
-// ExtractValidNodes extracts valid node URLs from Clash YAML, Sing-Box JSON,
+// ExtractValidNodes extracts valid proxy URIs from Clash YAML, Sing-Box JSON,
 // raw JSON lists, Base64 subscriptions, or plain URI line lists.
 func ExtractValidNodes(text string) []string {
-	return extractValidNodesDepth(text, 0)
-}
-
-func extractValidNodesDepth(text string, depth int) []string {
-	if text == "" || depth > 2 {
-		return []string{}
-	}
-	trimmed := strings.TrimSpace(text)
-
-	if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
-		var jsonVal any
-		if err := json.Unmarshal([]byte(trimmed), &jsonVal); err == nil {
-			if jsonObj, ok := jsonVal.(map[string]any); ok {
-				if _, hasOut := jsonObj["outbounds"]; hasOut {
-					if nodes := ExtractSingboxNodes(jsonObj); len(nodes) > 0 {
-						return nodes
-					}
-				}
-				if nodes := extractClashProxiesFromObject(jsonObj); len(nodes) > 0 {
-					return nodes
-				}
-			}
-			var rawNodeList []any
-			if arr, ok := jsonVal.([]any); ok {
-				rawNodeList = arr
-			} else if jsonObj, ok := jsonVal.(map[string]any); ok {
-				if arr, ok := jsonObj["nodes"].([]any); ok {
-					rawNodeList = arr
-				}
-			}
-			if rawNodeList != nil {
-				var nodes []string
-				for _, item := range rawNodeList {
-					m, ok := item.(map[string]any)
-					if !ok {
-						continue
-					}
-					rawURL := strings.TrimSpace(anyToString(m["url"]))
-					if rawURL == "" {
-						continue
-					}
-					if !NodeProtocolRegex.MatchString(rawURL) {
-						continue
-					}
-					itemName := strings.TrimSpace(anyToString(m["name"]))
-					if itemName != "" {
-						rawURL = SetNodeName(rawURL, itemName)
-					}
-					nodes = append(nodes, rawURL)
-				}
-				if len(nodes) > 0 {
-					return nodes
-				}
-			}
-		}
-	}
-
-	if clashYAMLHeaderRe.MatchString(text) {
-		var loaded any
-		if err := yaml.Unmarshal([]byte(text), &loaded); err == nil {
-			if yamlObj, ok := loaded.(map[string]any); ok {
-				if nodes := extractClashProxiesFromObject(yamlObj); len(nodes) > 0 {
-					return nodes
-				}
-			}
-		}
-	}
-
-	processed := text
-	if cleanedNorm, ok := extractBase64Candidate(text); ok {
-		if dec, err := Base64ToUTF8(cleanedNorm); err == nil {
-			if clashYAMLHeaderRe.MatchString(dec) || strings.HasPrefix(strings.TrimSpace(dec), "{") || strings.HasPrefix(strings.TrimSpace(dec), "[") {
-				if nodes := extractValidNodesDepth(dec, depth+1); len(nodes) > 0 {
-					return nodes
-				}
-			}
-			processed = dec
-		}
-	}
-
-	processed = strings.ReplaceAll(processed, "\r\n", "\n")
-	lines := strings.Split(processed, "\n")
-	nodes := make([]string, 0)
-	for _, rawLine := range lines {
-		line := strings.TrimSpace(rawLine)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+	irs := ExtractNodeIRs(text)
+	out := make([]string, 0, len(irs))
+	for _, ir := range irs {
+		if ir == nil {
 			continue
 		}
-		if NodeProtocolRegex.MatchString(line) {
-			nodes = append(nodes, line)
+		u := strings.TrimSpace(ir.SourceURL)
+		if u == "" && ir.RawFormat == "" {
+			u = strings.TrimSpace(SerializeNodeIRToURL(ir))
+		}
+		if u != "" {
+			out = append(out, u)
 		}
 	}
-	return nodes
-}
-
-// --- Sing-Box outbound -> URI extraction ---
-
-func singboxTLSParams(ob map[string]any) [][2]string {
-	var params [][2]string
-	if tlsObj, ok := ob["tls"].(map[string]any); ok && tlsObj["enabled"] == true {
-		if sn := anyToString(tlsObj["server_name"]); sn != "" {
-			params = append(params, [2]string{"sni", sn})
-		}
-		if tlsObj["insecure"] == true {
-			params = append(params, [2]string{"allowInsecure", "1"})
-		}
-		if alpn := readStringList(tlsObj["alpn"]); len(alpn) > 0 {
-			params = append(params, [2]string{"alpn", strings.Join(alpn, ",")})
-		}
-		if utls, ok := tlsObj["utls"].(map[string]any); ok && anyToString(utls["fingerprint"]) != "" {
-			params = append(params, [2]string{"fp", anyToString(utls["fingerprint"])})
-		}
-		if reality, ok := tlsObj["reality"].(map[string]any); ok && reality["enabled"] == true {
-			params = append(params, [2]string{"security", "reality"})
-			if pbk := anyToString(reality["public_key"]); pbk != "" {
-				params = append(params, [2]string{"pbk", pbk})
-			}
-			if sid := anyToString(reality["short_id"]); sid != "" {
-				params = append(params, [2]string{"sid", sid})
-			}
-		} else {
-			params = append(params, [2]string{"security", "tls"})
-		}
-	}
-	if flow := anyToString(ob["flow"]); flow != "" {
-		params = append(params, [2]string{"flow", flow})
-	}
-	if tr, ok := ob["transport"].(map[string]any); ok {
-		if t := anyToString(tr["type"]); t != "" && t != "tcp" {
-			params = append(params, [2]string{"type", t})
-			if p := anyToString(tr["path"]); p != "" {
-				params = append(params, [2]string{"path", p})
-			}
-			hdrs, _ := tr["headers"].(map[string]any)
-			var th string
-			switch hv := tr["host"].(type) {
-			case []any:
-				if len(hv) > 0 {
-					th = anyToString(hv[0])
-				}
-			case []string:
-				if len(hv) > 0 {
-					th = hv[0]
-				}
-			default:
-				th = anyToString(firstNonNil(tr["host"], hdrs["Host"], hdrs["host"]))
-			}
-			if th != "" {
-				params = append(params, [2]string{"host", th})
-			}
-			if sn := anyToString(tr["service_name"]); sn != "" {
-				params = append(params, [2]string{"serviceName", sn})
-			}
-		}
-	}
-	return params
-}
-
-func buildSingboxQuery(params [][2]string) string {
-	qp := &QueryParams{}
-	for _, kv := range params {
-		if kv[1] != "" {
-			qp.Set(kv[0], kv[1])
-		}
-	}
-	qs := qp.String()
-	if qs == "" {
-		return ""
-	}
-	return "?" + qs
-}
-
-// SingboxOutboundToURL converts a sing-box outbound object to a share URI.
-func SingboxOutboundToURL(ob map[string]any) string {
-	if ob == nil {
-		return ""
-	}
-	typ := strings.ToLower(anyToString(ob["type"]))
-	server := anyToString(ob["server"])
-	portRaw := firstNonNil(ob["server_port"], ob["port"])
-	portNum, portOK := anyToFiniteFloat(portRaw)
-	port := anyToString(portRaw)
-	name := anyToString(ob["tag"])
-	if server == "" || port == "" || (portOK && (portNum < 1 || portNum > 65535)) || port == "0" {
-		return ""
-	}
-	uriServer := FormatURIServer(server)
-	hash := ""
-	if name != "" {
-		hash = "#" + JSEncodeURIComponent(name)
-	}
-
-	switch typ {
-	case "vless":
-		params := singboxTLSParams(ob)
-		if enc := anyToString(ob["encryption"]); enc != "" {
-			params = append(params, [2]string{"encryption", enc})
-		} else {
-			params = append(params, [2]string{"encryption", "none"})
-		}
-		return fmt.Sprintf("vless://%s@%s:%s%s%s", anyToString(ob["uuid"]), uriServer, port, buildSingboxQuery(params), hash)
-	case "vmess":
-		tr, _ := ob["transport"].(map[string]any)
-		hdrs, _ := tr["headers"].(map[string]any)
-		tlsObj, _ := ob["tls"].(map[string]any)
-		var tHost string
-		switch hv := tr["host"].(type) {
-		case []any:
-			if len(hv) > 0 {
-				tHost = anyToString(hv[0])
-			}
-		default:
-			tHost = anyToString(firstNonNil(tr["host"], hdrs["Host"], hdrs["host"]))
-		}
-		netType := anyToString(tr["type"])
-		if netType == "" {
-			netType = "tcp"
-		}
-		tlsVal := ""
-		if tlsObj["enabled"] == true {
-			tlsVal = "tls"
-		}
-		obj := &OrderedObject{}
-		obj.Set("v", "2")
-		obj.Set("ps", name)
-		obj.Set("add", server)
-		obj.Set("port", port)
-		obj.Set("id", ob["uuid"])
-		obj.Set("aid", anyToString(firstNonNil(ob["alter_id"], 0)))
-		scy := anyToString(ob["security"])
-		if scy == "" {
-			scy = "auto"
-		}
-		obj.Set("scy", scy)
-		obj.Set("net", netType)
-		obj.Set("type", "none")
-		obj.Set("host", tHost)
-		obj.Set("path", anyToString(tr["path"]))
-		obj.Set("tls", tlsVal)
-		obj.Set("sni", anyToString(tlsObj["server_name"]))
-		js, _ := MarshalOrderedJSON(obj)
-		return "vmess://" + UTF8ToBase64URL(js)
-	case "trojan":
-		params := singboxTLSParams(ob)
-		return fmt.Sprintf("trojan://%s@%s:%s%s%s", JSEncodeURIComponent(anyToString(ob["password"])), uriServer, port, buildSingboxQuery(params), hash)
-	case "shadowsocks":
-		method := anyToString(ob["method"])
-		if method == "" {
-			method = "aes-256-gcm"
-		}
-		pwd := anyToString(ob["password"])
-		ui := strings.TrimRight(UTF8ToBase64(method+":"+pwd), "=")
-		qp := &QueryParams{}
-		if plugin := anyToString(ob["plugin"]); plugin != "" {
-			pv := plugin
-			if opts := anyToString(ob["plugin_opts"]); opts != "" {
-				pv += ";" + opts
-			}
-			qp.Set("plugin", pv)
-		}
-		qs := qp.String()
-		if qs != "" {
-			qs = "?" + qs
-		}
-		return fmt.Sprintf("ss://%s@%s:%s%s%s", ui, uriServer, port, qs, hash)
-	case "hysteria2", "hy2":
-		params := singboxTLSParams(ob)
-		if obfs, ok := ob["obfs"].(map[string]any); ok && anyToString(obfs["type"]) != "" {
-			params = append(params, [2]string{"obfs", anyToString(obfs["type"])})
-			if p := anyToString(obfs["password"]); p != "" {
-				params = append(params, [2]string{"obfs-password", p})
-			}
-		}
-		return fmt.Sprintf("hysteria2://%s@%s:%s%s%s", JSEncodeURIComponent(anyToString(ob["password"])), uriServer, port, buildSingboxQuery(params), hash)
-	case "tuic":
-		params := singboxTLSParams(ob)
-		if cc := anyToString(ob["congestion_control"]); cc != "" {
-			params = append(params, [2]string{"congestion_control", cc})
-		}
-		auth := JSEncodeURIComponent(anyToString(ob["uuid"])) + ":" + JSEncodeURIComponent(anyToString(ob["password"]))
-		return fmt.Sprintf("tuic://%s@%s:%s%s%s", auth, uriServer, port, buildSingboxQuery(params), hash)
-	case "anytls":
-		params := singboxTLSParams(ob)
-		return fmt.Sprintf("anytls://%s@%s:%s%s%s", JSEncodeURIComponent(anyToString(ob["password"])), uriServer, port, buildSingboxQuery(params), hash)
-	}
-	return ""
+	return out
 }
 
 // SingboxObjectToNodeIR converts a sing-box outbound or 1.11+ endpoint object into a lossless NodeIR.
@@ -879,8 +599,6 @@ func SingboxObjectToNodeIR(obj map[string]any, isEndpoint bool) *NodeIR {
 	if server != "" && port > 0 && protocol != "masque" && protocol != "openvpn" && protocol != "tailscale" && protocol != "ssh" {
 		if u := SerializeNodeIRToURL(ir); u != "" {
 			ir.SourceURL = u
-		} else if u := SingboxOutboundToURL(obj); u != "" {
-			ir.SourceURL = u
 		}
 	}
 	return ir
@@ -960,50 +678,4 @@ func ExtractSingboxNodeIRs(jsonVal any) []*NodeIR {
 		}
 	}
 	return res
-}
-
-// ExtractSingboxNodes extracts supported outbounds from a sing-box JSON config object.
-func ExtractSingboxNodes(config map[string]any) []string {
-	if config == nil {
-		return nil
-	}
-	var outbounds []any
-	switch ov := config["outbounds"].(type) {
-	case []any:
-		outbounds = ov
-	case map[string]any:
-		outbounds = []any{ov}
-	default:
-		return nil
-	}
-	var res []string
-	for _, item := range outbounds {
-		if ob, ok := item.(map[string]any); ok {
-			if u := SingboxOutboundToURL(ob); u != "" {
-				res = append(res, u)
-			}
-		}
-	}
-	return res
-}
-
-func uniqueStrings(in []string) []string {
-	seen := make(map[string]bool, len(in))
-	out := make([]string, 0, len(in))
-	for _, s := range in {
-		if !seen[s] {
-			seen[s] = true
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
-func firstNonEmptyString(vals ...string) string {
-	for _, v := range vals {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
 }

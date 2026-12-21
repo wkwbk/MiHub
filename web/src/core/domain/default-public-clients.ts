@@ -1,4 +1,5 @@
 import { isRecord } from '../utils/guards.js';
+import { resolvePublicItemIcon } from './public-icon.js';
 
 export const CLIENT_PLATFORMS = [
   { value: 'windows', label: 'Windows' },
@@ -29,15 +30,7 @@ export interface PublicClientsConfig {
 }
 
 export function resolvePublicClientIcon(client: Partial<PublicClientItem> | null | undefined): string {
-  const rawIcon = String(client?.icon || '').trim();
-  if (rawIcon) return rawIcon;
-  try {
-    const hostname = new URL(client?.url || '').hostname;
-    if (hostname) {
-      return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=128`;
-    }
-  } catch {}
-  return '';
+  return resolvePublicItemIcon(client);
 }
 
 export function normalizePublicClientsConfig(value: unknown): PublicClientsConfig {

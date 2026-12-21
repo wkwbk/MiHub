@@ -26,44 +26,6 @@ type CompatibilityReport struct {
 	Warnings       []string          `json:"warnings,omitempty"`
 }
 
-func extractNodeFallbackMeta(raw string) (string, string) {
-	proto := "unknown"
-	if idx := strings.Index(raw, "://"); idx > 0 {
-		proto = strings.ToLower(strings.TrimSpace(raw[:idx]))
-	}
-	name := proto
-	if fragIdx := strings.LastIndexByte(raw, '#'); fragIdx >= 0 && fragIdx+1 < len(raw) {
-		cand := strings.TrimSpace(raw[fragIdx+1:])
-		if cand != "" {
-			name = cand
-		}
-	}
-	if len(name) > 80 {
-		name = name[:80] + "..."
-	}
-	return name, proto
-}
-
-// EvaluateTargetCompatibility checks each node URI against the real built-in exporter for targetFormat.
-func EvaluateTargetCompatibility(nodeLines []string, targetFormat, ua string, params map[string]string) CompatibilityReport {
-	lines := ParseNodeURLLines(strings.Join(nodeLines, "\n"), true)
-	irs := make([]*core.NodeIR, 0, len(lines))
-	for _, raw := range lines {
-		parsed := core.ParseURLsToNodeIRs([]string{raw}, core.BatchParseOptions{})
-		if len(parsed) == 0 || parsed[0] == nil {
-			fbName, fbProto := extractNodeFallbackMeta(raw)
-			irs = append(irs, &core.NodeIR{
-				Name:      fbName,
-				Protocol:  fbProto,
-				SourceURL: raw,
-			})
-			continue
-		}
-		irs = append(irs, parsed[0])
-	}
-	return EvaluateTargetCompatibilityIR(irs, nil, targetFormat, ua, params)
-}
-
 // EvaluateTargetCompatibilityIR checks each structured NodeIR and Clash proxy-provider against the real built-in exporter for targetFormat.
 func EvaluateTargetCompatibilityIR(nodeIRs []*core.NodeIR, proxyProviders []ClashProxyProviderSpec, targetFormat, ua string, params map[string]string) CompatibilityReport {
 	norm := normalizeTargetFormat(targetFormat)

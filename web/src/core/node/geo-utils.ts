@@ -4,6 +4,7 @@
  */
 import type { ParsedNodeInfo } from '../types.js';
 import { base64ToUtf8, normalizeBase64String } from '../utils/base64.js';
+import { decodeSsrPayload, decodeSsrRemarks, decodeVmessJson } from './node-uri-codec.js';
 import { REGION_EMOJI } from './region-emoji.js';
 import generatedGeoCatalog from './geo-catalog.generated.json';
 
@@ -174,18 +175,13 @@ export function parseNodeInfo(nodeUrl: string): ParsedNodeInfo {
         server = parsed.server;
         port = parsed.port;
       } else if (base64Part) {
-        try {
-          const decodedStr = base64ToUtf8(base64Part);
-
-          const config = JSON.parse(decodedStr);
-          server = config.add || config.host || '';
-          port = config.port || '';
-          // [Fix] 提取名称
-          if (config.ps) {
+        const config = decodeVmessJson(nodeUrl);
+        if (config) {
+          server = String(config.add || config.host || '');
+          port = (config.port as string | number | undefined) ? String(config.port) : '';
+          if (typeof config.ps === 'string' && config.ps) {
             nodeName = config.ps;
           }
-        } catch (e) {
-          console.debug('[GeoUtils] VMess base64 decode failed:', e);
         }
       }
     } else if (protocol === 'ss') {
@@ -216,65 +212,33 @@ export function parseNodeInfo(nodeUrl: string): ParsedNodeInfo {
     } else if (protocol === 'ssr') {
       // SSR 格式: ssr://base64(server:port:protocol:method:obfs:base64(password)/?params)
       // params 中包含 remarks=base64(name), obfsparam=..., protoparam=...
-      try {
-        let payload = nodeUrl.substring(6); // 去掉 ssr://
-        // 去掉可能存在的 # fragment
-        const hIdx = payload.indexOf('#');
-        if (hIdx !== -1) payload = payload.substring(0, hIdx);
-        // 去掉外层查询参数（不常见但防御性处理）
-        const qIdx = payload.indexOf('?');
-        if (qIdx !== -1) payload = payload.substring(0, qIdx);
-
-        const decoded = tryDecodeBase64(payload);
-        if (decoded) {
-          // 解析 server:port:protocol:method:obfs:password_base64/?params
-          // server 可能是 IPv6 [::1]
-          let ssrServer = '',
-            ssrPort = '';
-          if (decoded.startsWith('[')) {
-            // IPv6 格式: [ipv6]:port:...
-            const closeBracket = decoded.indexOf(']');
-            if (closeBracket !== -1) {
-              ssrServer = decoded.substring(1, closeBracket);
-              const afterBracket = decoded.substring(closeBracket + 1);
-              const portMatch = afterBracket.match(/^:(\d+):/);
-              if (portMatch) ssrPort = portMatch[1];
-            }
-          } else {
-            // IPv4/domain 格式: host:port:...
-            const colonParts = decoded.split(':');
-            if (colonParts.length >= 2) {
-              ssrServer = colonParts[0];
-              ssrPort = colonParts[1];
-            }
+      const ssr = decodeSsrPayload(nodeUrl);
+      if (ssr) {
+        const decoded = ssr.decoded;
+        let ssrServer = '';
+        let ssrPort = '';
+        if (decoded.startsWith('[')) {
+          const closeBracket = decoded.indexOf(']');
+          if (closeBracket !== -1) {
+            ssrServer = decoded.substring(1, closeBracket);
+            const afterBracket = decoded.substring(closeBracket + 1);
+            const portMatch = afterBracket.match(/^:(\d+):/);
+            if (portMatch) ssrPort = portMatch[1];
           }
-          server = ssrServer;
-          port = ssrPort;
-
-          // 提取 remarks 名称（SSR 名称在 Base64 编码的 remarks 参数中）
-          const slashQ = decoded.indexOf('/?');
-          const paramStart = slashQ !== -1 ? slashQ + 2 : decoded.indexOf('?') !== -1 ? decoded.indexOf('?') + 1 : -1;
-          if (paramStart !== -1) {
-            const paramStr = decoded.substring(paramStart);
-            const remarksMatch = paramStr.match(/(?:^|&)remarks=([^&]*)/);
-            if (remarksMatch && remarksMatch[1]) {
-              const remarksB64 = remarksMatch[1].replace(/\s+/g, '');
-              // remarks 通常包含中文，需要 UTF-8 安全解码
-              try {
-                const remarksDecoded = base64ToUtf8(remarksB64);
-                if (remarksDecoded) {
-                  nodeName = remarksDecoded.trim();
-                }
-              } catch {
-                // Base64 解码失败，尝试使用原始值
-                const fallback = tryDecodeBase64(remarksB64);
-                if (fallback) nodeName = fallback.trim();
-              }
-            }
+        } else {
+          const colonParts = decoded.split(':');
+          if (colonParts.length >= 2) {
+            ssrServer = colonParts[0];
+            ssrPort = colonParts[1];
           }
         }
-      } catch (e) {
-        console.debug('[GeoUtils] SSR decode failed:', e);
+        server = ssrServer;
+        port = ssrPort;
+
+        const remarksName = decodeSsrRemarks(ssr.query);
+        if (remarksName) {
+          nodeName = remarksName;
+        }
       }
     } else if (protocol === 'wireguard') {
       // WireGuard 格式: wireguard://privatekey@server:port?params#name

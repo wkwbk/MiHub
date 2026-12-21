@@ -46,26 +46,10 @@ func TestPhase3ParsersIRAndCleanupParity(t *testing.T) {
 	}
 
 	// 5. Sing-box extractor: rejects server_port: 0, accepts single outbound object
-	if res := ExtractSingboxNodes(map[string]any{
-		"outbounds": map[string]any{
-			"type":        "trojan",
-			"tag":         "ZeroPort",
-			"server":      "1.1.1.1",
-			"server_port": 0,
-			"password":    "p",
-		},
-	}); len(res) != 0 {
+	if res := ExtractValidNodes(`{"outbounds":{"type":"trojan","tag":"ZeroPort","server":"1.1.1.1","server_port":0,"password":"p"}}`); len(res) != 0 {
 		t.Fatalf("expected server_port: 0 to be rejected, got %v", res)
 	}
-	if res := ExtractSingboxNodes(map[string]any{
-		"outbounds": map[string]any{
-			"type":        "trojan",
-			"tag":         "SingleObj",
-			"server":      "1.1.1.1",
-			"server_port": 443,
-			"password":    "p",
-		},
-	}); len(res) != 1 {
+	if res := ExtractValidNodes(`{"outbounds":{"type":"trojan","tag":"SingleObj","server":"1.1.1.1","server_port":443,"password":"p"}}`); len(res) != 1 {
 		t.Fatalf("expected single outbound object extracted, got %v", res)
 	}
 }

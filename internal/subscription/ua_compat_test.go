@@ -1,6 +1,14 @@
 package subscription
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/wkwbk/MiHub/internal/core"
+)
+
+func evalCompatURLs(nodes []string, targetFormat, ua string) CompatibilityReport {
+	return EvaluateTargetCompatibilityIR(core.ParseURLsToNodeIRs(nodes, core.BatchParseOptions{}), nil, targetFormat, ua, nil)
+}
 
 func TestModernClientUserAgentDetection(t *testing.T) {
 	cases := []struct {
@@ -47,33 +55,33 @@ func TestEvaluateTargetCompatibilityWithRealExporters(t *testing.T) {
 		"hysteria2://secret@198.51.100.3:443?sni=hy2.example.com#Hy2-Node",
 	}
 
-	clashMeta := EvaluateTargetCompatibility(nodes, "clash", "clash-verge/v2.2.3", nil)
+	clashMeta := evalCompatURLs(nodes, "clash", "clash-verge/v2.2.3")
 	if clashMeta.TotalNodes != 3 || clashMeta.SupportedNodes != 3 || clashMeta.DroppedNodes != 0 {
 		t.Fatalf("expected all 3 nodes supported in Clash Meta, got %+v", clashMeta)
 	}
 
-	clashLegacy := EvaluateTargetCompatibility(nodes, "clash", "Clash-for-Windows/0.20.39", nil)
+	clashLegacy := evalCompatURLs(nodes, "clash", "Clash-for-Windows/0.20.39")
 	if clashLegacy.TotalNodes != 3 || len(clashLegacy.Warnings) == 0 {
 		t.Fatalf("expected legacy non-Meta Clash warning, got %+v", clashLegacy)
 	}
 
-	sb := EvaluateTargetCompatibility(nodes, "singbox", "SFA/1.12.0", nil)
+	sb := evalCompatURLs(nodes, "singbox", "SFA/1.12.0")
 	if sb.TotalNodes != 3 || sb.SupportedNodes != 3 || sb.DroppedNodes != 0 {
 		t.Fatalf("expected all 3 nodes supported in sing-box, got %+v", sb)
 	}
 
 	snellNodes := []string{"snell://psk@198.51.100.4:443?version=4#Snell-Node"}
-	sbOld := EvaluateTargetCompatibility(snellNodes, "singbox", "SFA/1.12.0", nil)
+	sbOld := evalCompatURLs(snellNodes, "singbox", "SFA/1.12.0")
 	if sbOld.DroppedNodes != 1 || sbOld.SupportedNodes != 0 {
 		t.Fatalf("expected snell dropped on sing-box <1.14, got %+v", sbOld)
 	}
-	sbNew := EvaluateTargetCompatibility(snellNodes, "singbox", "SFA/1.14.0", nil)
+	sbNew := evalCompatURLs(snellNodes, "singbox", "SFA/1.14.0")
 	if sbNew.DroppedNodes != 0 || sbNew.SupportedNodes != 1 {
 		t.Fatalf("expected snell supported on sing-box >=1.14, got %+v", sbNew)
 	}
 
 	// Quantumult X does not support Hysteria2 -> exporter drops it cleanly.
-	qx := EvaluateTargetCompatibility(nodes, "quanx", "Quantumult%20X/1.4.2", nil)
+	qx := evalCompatURLs(nodes, "quanx", "Quantumult%20X/1.4.2")
 	if qx.TotalNodes != 3 || qx.SupportedNodes != 2 || qx.DroppedNodes != 1 || len(qx.Dropped) != 1 || len(qx.Warnings) == 0 {
 		t.Fatalf("expected Quantumult X to drop 1 unsupported node cleanly, got %+v", qx)
 	}

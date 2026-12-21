@@ -1,16 +1,8 @@
-import { base64ToUtf8 } from '@/core/utils/base64.js';
 import { applyManualNodeName, cleanNodeUrl } from '@/core/node/node-cleaner.js';
 import { extractNodeName } from '@/core/node/node-name.js';
+import { decodeSsrPayload, decodeVmessJson } from '@/core/node/node-uri-codec.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
-
-const safeBase64Decode = (input: string): string => {
-  try {
-    return base64ToUtf8(input);
-  } catch {
-    return '';
-  }
-};
 
 const buildSortedQuery = (params: URLSearchParams): string => {
   const items = Array.from(params.entries()).sort(([a], [b]) => a.localeCompare(b));
@@ -36,10 +28,8 @@ export function normalizeNodeUrlIdentity(url: string): string {
     if (!raw) return '';
 
     if (raw.startsWith('vmess://')) {
-      const payload = raw.substring('vmess://'.length);
-      const decoded = safeBase64Decode(payload);
-      if (!decoded) return raw;
-      const nodeConfig = JSON.parse(decoded) as Record<string, unknown>;
+      const nodeConfig = decodeVmessJson(raw);
+      if (!nodeConfig) return raw;
       delete nodeConfig.ps;
       delete nodeConfig.remark;
       delete nodeConfig.remarks;
@@ -48,19 +38,15 @@ export function normalizeNodeUrlIdentity(url: string): string {
     }
 
     if (raw.startsWith('ssr://')) {
-      const payload = raw.substring('ssr://'.length);
-      const decoded = safeBase64Decode(payload);
-      if (!decoded) return raw.split('#')[0];
-      const parts = decoded.split('/?');
-      const base = parts[0] || decoded;
-      const query = parts[1] || '';
-      const params = new URLSearchParams(query);
+      const ssr = decodeSsrPayload(raw);
+      if (!ssr) return raw.split('#')[0];
+      const params = new URLSearchParams(ssr.query);
       params.delete('remarks');
       params.delete('remark');
       params.delete('group');
       params.delete('name');
       const normalizedQuery = buildSortedQuery(params).replace('?', '');
-      return normalizedQuery ? `ssr://${base}/?${normalizedQuery}` : `ssr://${base}`;
+      return normalizedQuery ? `ssr://${ssr.base}/?${normalizedQuery}` : `ssr://${ssr.base}`;
     }
 
     const hashIndex = raw.indexOf('#');
@@ -104,26 +90,16 @@ export function hasExplicitNodeName(url: string): boolean {
   if (!raw) return false;
 
   if (raw.startsWith('vmess://')) {
-    const hashIdx = raw.indexOf('#');
-    const payload = hashIdx !== -1 ? raw.substring('vmess://'.length, hashIdx) : raw.substring('vmess://'.length);
-    const decoded = safeBase64Decode(payload);
-    if (!decoded) return false;
-    try {
-      const config = JSON.parse(decoded) as Record<string, unknown>;
-      const candidate = config.ps ?? config.remark ?? config.remarks ?? config.name;
-      return typeof candidate === 'string' && candidate.trim().length > 0;
-    } catch {
-      return false;
-    }
+    const config = decodeVmessJson(raw);
+    if (!config) return false;
+    const candidate = config.ps ?? config.remark ?? config.remarks ?? config.name;
+    return typeof candidate === 'string' && candidate.trim().length > 0;
   }
 
   if (raw.startsWith('ssr://')) {
-    const payload = raw.substring('ssr://'.length).split('#')[0];
-    const decoded = safeBase64Decode(payload);
-    if (!decoded) return false;
-    const parts = decoded.split('/?');
-    if (parts.length < 2) return false;
-    const params = new URLSearchParams(parts[1]);
+    const ssr = decodeSsrPayload(raw);
+    if (!ssr || !ssr.query) return false;
+    const params = new URLSearchParams(ssr.query);
     return Boolean((params.get('remarks') || '').trim());
   }
 

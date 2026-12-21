@@ -1,4 +1,5 @@
 import { isRecord } from '../utils/guards.js';
+import { resolvePublicItemIcon } from './public-icon.js';
 
 export const PUBLIC_CORE_CATEGORIES = [
   { value: 'multipurpose', labelKey: 'publicCores.categories.multipurpose' },
@@ -37,15 +38,7 @@ export function normalizeCoreTags(tags: unknown): string[] {
 }
 
 export function resolvePublicCoreIcon(core: Partial<PublicCoreItem> | null | undefined): string {
-  const rawIcon = String(core?.icon || '').trim();
-  if (rawIcon) return rawIcon;
-  try {
-    const hostname = new URL(core?.url || '').hostname;
-    if (hostname) {
-      return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=128`;
-    }
-  } catch {}
-  return '';
+  return resolvePublicItemIcon(core);
 }
 
 export function normalizePublicCoresConfig(value: unknown): PublicCoresConfig {

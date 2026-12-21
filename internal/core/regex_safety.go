@@ -212,13 +212,3 @@ func userRegexReplaceCompiled(re *regexp2.Regexp, global bool, input, replacemen
 	}
 	return replaced, groups, true
 }
-
-// UserRegexReplace replaces matches using JS flags ('g' replaces all, otherwise first match).
-func UserRegexReplace(pattern, flags, input, replacement string) (out string, groups map[string]string, ok bool) {
-	flagsNoG := strings.ReplaceAll(strings.ReplaceAll(flags, "g", ""), "y", "")
-	re, err := CompileUserRegex(pattern, flagsNoG)
-	if err != nil {
-		return input, nil, false
-	}
-	return userRegexReplaceCompiled(re, strings.ContainsRune(flags, 'g'), input, replacement)
-}

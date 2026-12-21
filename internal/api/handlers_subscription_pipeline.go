@@ -3,423 +3,14 @@ package api
 import (
 	"context"
 	"fmt"
-	"html"
-	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/core"
-	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
-	"github.com/wkwbk/MiHub/internal/telegram"
 )
-
-func (rt *Router) recordSubscriptionAccessAsync(
-	r *http.Request,
-	settingsMain map[string]any,
-	profile map[string]any,
-	share *repo.ProfileShare,
-	routeToken string,
-	subName, targetFormat, ua string,
-	pipeline builtSubscriptionPipeline,
-	durationMs int64,
-	writeAccessLog bool,
-	allowNotify bool,
-) {
-	nodeCount := len(pipeline.Nodes)
-	sourceCount := len(pipeline.SourceResults)
-	failedSources := 0
-	for _, sr := range pipeline.SourceResults {
-		if !sr.Success {
-			failedSources++
-		}
-	}
-	rt.recordSubscriptionAccessWithMetricsAsync(
-		r, settingsMain, profile, share, routeToken, subName, targetFormat, ua,
-		nodeCount, sourceCount, failedSources, pipeline.AggregatedUserInfo, pipeline.IsExpired,
-		durationMs, writeAccessLog, allowNotify,
-	)
-}
-
-func (rt *Router) recordSubscriptionAccessWithMetricsAsync(
-	r *http.Request,
-	settingsMain map[string]any,
-	profile map[string]any,
-	share *repo.ProfileShare,
-	routeToken string,
-	subName, targetFormat, ua string,
-	nodeCount, sourceCount, failedSources int,
-	aggUserInfo map[string]int64,
-	isExpired bool,
-	durationMs int64,
-	writeAccessLog bool,
-	allowNotify bool,
-) {
-	cfg := telegram.ResolveNotificationSettings(settingsMain)
-	hasTG := cfg.Telegram.Enabled && cfg.Telegram.BotToken != "" && cfg.Telegram.ChatID != ""
-	hasWH := cfg.Webhook.Enabled && cfg.Webhook.URL != ""
-	shouldNotify := allowNotify && cfg.PanelEvents.Enabled && cfg.PanelEvents.SubscriptionAccess && (hasTG || hasWH)
-
-	if !writeAccessLog && !shouldNotify {
-		return
-	}
-
-	clientIP := strings.TrimSpace(clientIPSimple(r))
-	if clientIP == "" {
-		clientIP = "N/A"
-	}
-	cfGeo := extractTrustedCFGeo(r)
-	cfCountry := cfGeo.CountryCode
-	refererHost := ""
-	acceptLang := ""
-	if r != nil {
-		refererHost = extractRefererHost(r.Header.Get("Referer"))
-		acceptLang = extractPrimaryLanguage(r.Header.Get("Accept-Language"))
-	}
-	domain := strings.TrimSpace(r.Host)
-	if domain == "" && r.URL != nil {
-		domain = strings.TrimSpace(r.URL.Host)
-	}
-	if domain == "" {
-		domain = "N/A"
-	}
-	clientUA := strings.TrimSpace(clampStr(ua, 200))
-	if clientUA == "" {
-		clientUA = "Unknown"
-	}
-	profileID := trimmedStr(profile, "id")
-	if isExpired {
-		nodeCount = 0
-	}
-	if sourceCount == 0 && nodeCount > 0 {
-		sourceCount = 1
-	}
-	accessStatus := "success"
-	if isExpired || (sourceCount > 0 && failedSources == sourceCount && nodeCount == 0) {
-		accessStatus = "error"
-	} else if failedSources > 0 {
-		accessStatus = "partial"
-	}
-
-	expireStatus, expireTime := formatSubNotifyExpire(profile, aggUserInfo, isExpired)
-	if share != nil && share.ExpiresAt != nil {
-		cst := time.FixedZone("UTC+8", 8*3600)
-		expT := time.UnixMilli(*share.ExpiresAt)
-		expireTime = expT.In(cst).Format("2006-01-02 15:04:05")
-		if !expT.After(time.Now()) {
-			expireStatus = "已到期"
-		} else if days := int(time.Until(expT).Hours() / 24); days <= 0 {
-			expireStatus = "即将到期 (<1天)"
-		} else {
-			expireStatus = fmt.Sprintf("正常 (剩余 %d 天)", days)
-		}
-	}
-	var shareID, shareRemark, shareUsageText string
-	if share != nil {
-		shareID = share.ID
-		shareRemark = share.Remark
-		effMax := share.EffectiveMaxUses()
-		if effMax > 0 {
-			shareUsageText = fmt.Sprintf("%d/%d", share.UsedCount, effMax)
-		} else {
-			shareUsageText = fmt.Sprintf("%d/不限", share.UsedCount)
-		}
-	}
-	settingsCopy := cloneMap(settingsMain)
-	tsMs := time.Now().UnixMilli()
-
-	rt.submitAsyncTask(func(ctx context.Context) {
-		var geo geoip.Info
-		var hasGeo bool
-		if rt.probe != nil && clientIP != "N/A" {
-			geoCtx, geoCancel := context.WithTimeout(ctx, 8*time.Second)
-			geo, hasGeo = rt.probe.LookupClientGeo(geoCtx, clientIP, cfCountry)
-			geoCancel()
-		}
-		geo = mergeGeoForAnalytics(geo, cfGeo)
-		if !hasGeo && geo.HasData() {
-			hasGeo = true
-		}
-		displayCity := geoip.FormatCityDisplay(geo)
-
-		logType := "token"
-		if shareID != "" {
-			logType = "share"
-		} else if profile != nil {
-			logType = "profile"
-		}
-
-		if writeAccessLog && rt.analytics != nil {
-			outcome := "allowed"
-			if accessStatus == "error" {
-				outcome = "error"
-			}
-			succSources := sourceCount - failedSources
-			if succSources < 0 {
-				succSources = 0
-			}
-			rt.submitAnalyticsEvent(buildAnalyticsEventFromContext(
-				tsMs,
-				profileID, subName, shareID, shareRemark, logType, outcome, "",
-				http.StatusOK,
-				clientIP, clientUA, domain, targetFormat, refererHost, acceptLang,
-				geo, durationMs, nodeCount, sourceCount, succSources, failedSources,
-			))
-		}
-		_ = routeToken
-
-		if !shouldNotify {
-			return
-		}
-
-		cst := time.FixedZone("UTC+8", 8*3600)
-		nowStr := time.Now().In(cst).Format("2006-01-02 15:04:05")
-
-		var htmlBuf strings.Builder
-		var plainBuf strings.Builder
-		htmlBuf.WriteString("🛰️ <b>订阅被访问</b>\n\n")
-		htmlBuf.WriteString("<b>IP 地址:</b> <code>" + html.EscapeString(clientIP) + "</code>")
-		plainBuf.WriteString("IP 地址: " + clientIP)
-
-		if hasGeo {
-			country := strings.TrimSpace(geo.Country)
-			if country == "" {
-				country = strings.TrimSpace(geo.CountryCode)
-			}
-			if country != "" {
-				htmlBuf.WriteString("\n<b>国家:</b> <code>" + html.EscapeString(country) + "</code>")
-				plainBuf.WriteString("\n国家: " + country)
-			}
-			if displayCity != "" {
-				htmlBuf.WriteString("\n<b>城市:</b> <code>" + html.EscapeString(displayCity) + "</code>")
-				plainBuf.WriteString("\n城市: " + displayCity)
-			}
-			isp := strings.TrimSpace(geo.ISP)
-			if isp == "" {
-				isp = strings.TrimSpace(geo.Org)
-			}
-			if isp != "" {
-				htmlBuf.WriteString("\n<b>ISP:</b> <code>" + html.EscapeString(isp) + "</code>")
-				plainBuf.WriteString("\nISP: " + isp)
-			}
-			if asn := strings.TrimSpace(geo.ASN); asn != "" {
-				htmlBuf.WriteString("\n<b>ASN:</b> <code>" + html.EscapeString(asn) + "</code>")
-				plainBuf.WriteString("\nASN: " + asn)
-			}
-		}
-
-		htmlBuf.WriteString(fmt.Sprintf(
-			"\n\n<b>域名:</b> <code>%s</code>\n<b>请求格式:</b> <code>%s</code>\n<b>客户端:</b> <code>%s</code>\n<b>订阅组:</b> <code>%s</code>\n<b>节点数:</b> <code>%d</code>\n<b>状态:</b> <code>%s</code>\n<b>到期时间:</b> <code>%s</code>",
-			html.EscapeString(domain),
-			html.EscapeString(targetFormat),
-			html.EscapeString(clientUA),
-			html.EscapeString(subName),
-			nodeCount,
-			html.EscapeString(expireStatus),
-			html.EscapeString(expireTime),
-		))
-		plainBuf.WriteString(fmt.Sprintf(
-			"\n域名: %s\n请求格式: %s\n客户端: %s\n订阅组: %s\n节点数: %d\n状态: %s\n到期时间: %s",
-			domain, targetFormat, clientUA, subName, nodeCount, expireStatus, expireTime,
-		))
-		if shareID != "" {
-			if shareRemark != "" {
-				htmlBuf.WriteString("\n<b>分享备注:</b> <code>" + html.EscapeString(shareRemark) + "</code>")
-				plainBuf.WriteString("\n分享备注: " + shareRemark)
-			}
-			htmlBuf.WriteString("\n<b>分享次数:</b> <code>" + html.EscapeString(shareUsageText) + "</code>")
-			plainBuf.WriteString("\n分享次数: " + shareUsageText)
-		}
-		htmlBuf.WriteString("\n\n<b>时间:</b> <code>" + html.EscapeString(nowStr) + " (UTC+8)</code>")
-		plainBuf.WriteString("\n时间: " + nowStr + " (UTC+8)")
-
-		_ = rt.DispatchPanelNotification(ctx, settingsCopy, "subscription_access", "订阅被访问", htmlBuf.String(), plainBuf.String())
-	})
-}
-
-func extractRefererHost(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ""
-	}
-	u, err := url.Parse(trimmed)
-	if err != nil {
-		return ""
-	}
-	return clampStr(strings.TrimSpace(u.Host), 120)
-}
-
-func extractPrimaryLanguage(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ""
-	}
-	first := strings.SplitN(trimmed, ",", 2)[0]
-	first = strings.SplitN(first, ";", 2)[0]
-	return clampStr(strings.TrimSpace(first), 32)
-}
-
-func (rt *Router) recordBlockedSubscriptionAccessAsync(
-	r *http.Request,
-	settingsMain map[string]any,
-	profile map[string]any,
-	share *repo.ProfileShare,
-	routeToken, subName, targetFormat, ua, reason string,
-	httpStatus int,
-) {
-	if !toBoolFlag(settingsMain["enableAccessLog"]) || rt.analytics == nil || !parseBoolOrDefault(settingsMain, "recordBlockedSubAccess", true) {
-		return
-	}
-	if shouldSkipInternalAccessUA(ua) {
-		return
-	}
-	reason = strings.TrimSpace(reason)
-	if reason == "" {
-		reason = "blocked"
-	}
-
-	clientIP := strings.TrimSpace(clientIPSimple(r))
-	if clientIP == "" {
-		clientIP = "N/A"
-	}
-	cfGeo := extractTrustedCFGeo(r)
-	cfCountry := cfGeo.CountryCode
-	var refererHost, acceptLang, domain string
-	if r != nil {
-		refererHost = extractRefererHost(r.Header.Get("Referer"))
-		acceptLang = extractPrimaryLanguage(r.Header.Get("Accept-Language"))
-		domain = strings.TrimSpace(r.Host)
-		if domain == "" && r.URL != nil {
-			domain = strings.TrimSpace(r.URL.Host)
-		}
-	}
-	if domain == "" {
-		domain = "N/A"
-	}
-	clientUA := strings.TrimSpace(clampStr(ua, 200))
-	if clientUA == "" {
-		clientUA = "Unknown"
-	}
-
-	profileID := trimmedStr(profile, "id")
-	profileName := strings.TrimSpace(subName)
-	if profileName == "" && profile != nil {
-		profileName = trimmedStr(profile, "name")
-	}
-
-	var shareID, shareRemark string
-	if share != nil {
-		shareID = share.ID
-		shareRemark = share.Remark
-	}
-
-	logType := "unknown"
-	switch {
-	case shareID != "":
-		logType = "share"
-	case profile != nil:
-		logType = "profile"
-	case routeToken != "" && reason != "profile_not_found":
-		logType = "token"
-	}
-
-	tsMs := time.Now().UnixMilli()
-
-	rt.submitAsyncTask(func(ctx context.Context) {
-		fpKey := fmt.Sprintf("blocked|%s|%s|%s|%s", clientIP, profileID, shareID, reason)
-		if rt.blockedLogLimiter != nil && !allowBlockedAccessLog(rt.blockedLogLimiter, fpKey) {
-			return
-		}
-
-		geoCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-
-		var geo geoip.Info
-		if rt.probe != nil && clientIP != "N/A" {
-			geo, _ = rt.probe.LookupCachedClientGeo(geoCtx, clientIP, cfCountry)
-		}
-		geo = mergeGeoForAnalytics(geo, cfGeo)
-
-		rt.submitAnalyticsEvent(buildAnalyticsEventFromContext(
-			tsMs,
-			profileID, profileName, shareID, shareRemark, logType, "blocked", reason,
-			httpStatus,
-			clientIP, clientUA, domain, targetFormat, refererHost, acceptLang,
-			geo, 0, 0, 0, 0, 0,
-		))
-	})
-}
-
-func (rt *Router) recordPortalAccessAsync(
-	r *http.Request,
-	settingsMain map[string]any,
-	profile map[string]any,
-	share *repo.ProfileShare,
-	routeToken, subName, ua string,
-	nodeCount int,
-	durationMs int64,
-) {
-	if rt.analytics == nil || !toBoolFlag(settingsMain["enableAccessLog"]) || shouldSkipInternalAccessUA(ua) {
-		return
-	}
-	if r != nil && r.Method == http.MethodHead {
-		return
-	}
-	clientIP := strings.TrimSpace(clientIPSimple(r))
-	if clientIP == "" {
-		clientIP = "N/A"
-	}
-	cfGeo := extractTrustedCFGeo(r)
-	var refererHost, acceptLang, domain string
-	if r != nil {
-		refererHost = extractRefererHost(r.Header.Get("Referer"))
-		acceptLang = extractPrimaryLanguage(r.Header.Get("Accept-Language"))
-		domain = strings.TrimSpace(r.Host)
-		if domain == "" && r.URL != nil {
-			domain = strings.TrimSpace(r.URL.Host)
-		}
-	}
-	if domain == "" {
-		domain = "N/A"
-	}
-	clientUA := strings.TrimSpace(clampStr(ua, 200))
-	if clientUA == "" {
-		clientUA = "Unknown"
-	}
-	profileID := trimmedStr(profile, "id")
-	profileName := strings.TrimSpace(subName)
-	if profileName == "" && profile != nil {
-		profileName = trimmedStr(profile, "name")
-	}
-	var shareID, shareRemark string
-	if share != nil {
-		shareID = share.ID
-		shareRemark = share.Remark
-	}
-	tsMs := time.Now().UnixMilli()
-	_ = routeToken
-
-	rt.submitAsyncTask(func(ctx context.Context) {
-		var geo geoip.Info
-		if rt.probe != nil && clientIP != "N/A" {
-			geoCtx, geoCancel := context.WithTimeout(ctx, 6*time.Second)
-			geo, _ = rt.probe.LookupClientGeo(geoCtx, clientIP, cfGeo.CountryCode)
-			geoCancel()
-		}
-		geo = mergeGeoForAnalytics(geo, cfGeo)
-
-		rt.submitAnalyticsEvent(buildAnalyticsEventFromContext(
-			tsMs,
-			profileID, profileName, shareID, shareRemark, "portal", "allowed", "",
-			http.StatusOK,
-			clientIP, clientUA, domain, "portal", refererHost, acceptLang,
-			geo, durationMs, nodeCount, 0, 0, 0,
-		))
-	})
-}
 
 type builtSubscriptionPipeline struct {
 	IsExpired             bool
@@ -576,68 +167,120 @@ func (rt *Router) collectAndBuildSubscription(
 	)
 }
 
-func (rt *Router) collectAndBuildSubscriptionWithIdentity(
+type subItemOverride struct {
+	Exclude   string
+	Include   string
+	Operators any
+}
+
+type subscriptionPipelineBuilder struct {
+	rt           *Router
+	ctx          context.Context
+	profile      map[string]any
+	settingsMain map[string]any
+	searchParams map[string]string
+	forceRefresh bool
+	identity     subscriptionRequestIdentity
+
+	aggInfo               map[string]int64
+	hasAggInfo            bool
+	isolateMemberUserInfo bool
+	sawSelfHostedSource   bool
+	skippedAuthSelfHosted int
+	unlimitedUserSnapshot *protocol.UserSpec
+	mergeStrategy         string
+	countedAgentUsers     map[string]struct{}
+
+	allResources []map[string]any
+	resourceMap  map[string]map[string]any
+	profMap      map[string]map[string]any
+
+	remoteSubs        []map[string]any
+	subOverridesByKey map[string]subItemOverride
+	prefixCfg         effectivePrefixSettings
+	plusAsSpace       bool
+	skipTransform     bool
+
+	fetchResults  []subscription.FetchSubscriptionResult
+	fetchBySubID  map[string]subscription.FetchSubscriptionResult
+	servedCache   bool
+	servedStale   bool
+	clashProvider []subscription.ClashProxyProviderSpec
+}
+
+func newSubscriptionPipelineBuilder(
+	rt *Router,
 	ctx context.Context,
 	profile map[string]any,
 	settingsMain map[string]any,
 	searchParams map[string]string,
 	forceRefresh bool,
 	identity subscriptionRequestIdentity,
-) builtSubscriptionPipeline {
-	nowMs := time.Now().UnixMilli()
-	var aggInfo = make(map[string]int64)
-	hasAggInfo := false
-	isolateMemberUserInfo := false
-	sawSelfHostedSource := false
-	skippedAuthSelfHosted := 0
-	var unlimitedUserSnapshot *protocol.UserSpec
-	mergeStrategy := strings.ToLower(trimmedStr(settingsMain, "mergeExpireStrategy"))
-	countedAgentUsers := make(map[string]struct{})
-	mergeAgentUserInfo := func(u protocol.UserSpec) {
-		if u.ID == "" {
-			return
-		}
-		if _, seen := countedAgentUsers[u.ID]; seen {
-			return
-		}
-		countedAgentUsers[u.ID] = struct{}{}
-		hasAggInfo = true
-		aggInfo["upload"] += u.Up
-		aggInfo["download"] += u.Down
-		aggInfo["total"] += u.TotalGB
-		if u.ExpiryTime > 0 {
-			expSec := u.ExpiryTime / 1000
-			if aggInfo["expire"] == 0 {
-				aggInfo["expire"] = expSec
-			} else if mergeStrategy == "min" {
-				if expSec < aggInfo["expire"] {
-					aggInfo["expire"] = expSec
-				}
-			} else if expSec > aggInfo["expire"] {
-				aggInfo["expire"] = expSec
+) *subscriptionPipelineBuilder {
+	return &subscriptionPipelineBuilder{
+		rt:                rt,
+		ctx:               ctx,
+		profile:           profile,
+		settingsMain:      settingsMain,
+		searchParams:      searchParams,
+		forceRefresh:      forceRefresh,
+		identity:          identity,
+		aggInfo:           make(map[string]int64),
+		mergeStrategy:     strings.ToLower(trimmedStr(settingsMain, "mergeExpireStrategy")),
+		countedAgentUsers: make(map[string]struct{}),
+		subOverridesByKey: make(map[string]subItemOverride),
+		prefixCfg:         resolveEffectivePrefixSettings(settingsMain, profile),
+		plusAsSpace:       toBoolFlag(settingsMain["plusAsSpace"]),
+		skipTransform:     searchParams["__skipTransform"] == "1",
+	}
+}
+
+func (b *subscriptionPipelineBuilder) mergeAgentUserInfo(u protocol.UserSpec) {
+	if u.ID == "" {
+		return
+	}
+	if _, seen := b.countedAgentUsers[u.ID]; seen {
+		return
+	}
+	b.countedAgentUsers[u.ID] = struct{}{}
+	b.hasAggInfo = true
+	b.aggInfo["upload"] += u.Up
+	b.aggInfo["download"] += u.Down
+	b.aggInfo["total"] += u.TotalGB
+	if u.ExpiryTime > 0 {
+		expSec := u.ExpiryTime / 1000
+		if b.aggInfo["expire"] == 0 {
+			b.aggInfo["expire"] = expSec
+		} else if b.mergeStrategy == "min" {
+			if expSec < b.aggInfo["expire"] {
+				b.aggInfo["expire"] = expSec
 			}
+		} else if expSec > b.aggInfo["expire"] {
+			b.aggInfo["expire"] = expSec
 		}
 	}
+}
 
+func (b *subscriptionPipelineBuilder) checkInactiveOrExpired(nowMs int64) (builtSubscriptionPipeline, bool) {
 	// Enforce user UserInfo isolation & full-subscription block when a concrete user is inactive.
-	if identity.IsMemberShare && rt.master != nil {
-		u, uFound := rt.master.GetUserSnapshot(identity.MemberID)
+	if b.identity.IsMemberShare && b.rt.master != nil {
+		u, uFound := b.rt.master.GetUserSnapshot(b.identity.MemberID)
 		if uFound {
 			if u.TotalGB > 0 || u.ExpiryTime > 0 {
-				isolateMemberUserInfo = true
-				hasAggInfo = true
-				countedAgentUsers[u.ID] = struct{}{}
-				aggInfo["upload"] = u.Up
-				aggInfo["download"] = u.Down
+				b.isolateMemberUserInfo = true
+				b.hasAggInfo = true
+				b.countedAgentUsers[u.ID] = struct{}{}
+				b.aggInfo["upload"] = u.Up
+				b.aggInfo["download"] = u.Down
 				if u.TotalGB > 0 {
-					aggInfo["total"] = u.TotalGB
+					b.aggInfo["total"] = u.TotalGB
 				}
 				if u.ExpiryTime > 0 {
-					aggInfo["expire"] = u.ExpiryTime / 1000
+					b.aggInfo["expire"] = u.ExpiryTime / 1000
 				}
 			} else {
 				uCopy := u
-				unlimitedUserSnapshot = &uCopy
+				b.unlimitedUserSnapshot = &uCopy
 			}
 		}
 		inactive := !uFound
@@ -645,12 +288,12 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			inactive, _ = isBoundAgentUserInactive(u, nowMs)
 		}
 		if inactive {
-			if !hasAggInfo && uFound {
-				mergeAgentUserInfo(u)
+			if !b.hasAggInfo && uFound {
+				b.mergeAgentUserInfo(u)
 			}
 			var inactiveInfo map[string]int64
-			if hasAggInfo {
-				inactiveInfo = aggInfo
+			if b.hasAggInfo {
+				inactiveInfo = b.aggInfo
 			}
 			return builtSubscriptionPipeline{
 				IsExpired:          true,
@@ -658,14 +301,14 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 				NodeIRs:            core.ExtractNodeIRs(expiredProfileNodeURL),
 				RealNodeCount:      0,
 				AggregatedUserInfo: inactiveInfo,
-			}
+			}, true
 		}
 	}
 
-	if isProfileExpired(profile) {
+	if isProfileExpired(b.profile) {
 		var expiredInfo map[string]int64
-		if hasAggInfo {
-			expiredInfo = aggInfo
+		if b.hasAggInfo {
+			expiredInfo = b.aggInfo
 		}
 		return builtSubscriptionPipeline{
 			IsExpired:          true,
@@ -673,533 +316,445 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			NodeIRs:            core.ExtractNodeIRs(expiredProfileNodeURL),
 			RealNodeCount:      0,
 			AggregatedUserInfo: expiredInfo,
-		}
+		}, true
 	}
 
-	var allResources []map[string]any
-	var resourceMap map[string]map[string]any
-	var profMap map[string]map[string]any
-	if catalog, err := rt.data.GetSubscriptionCatalog(ctx); err == nil && catalog != nil {
-		allResources = catalog.Resources
-		resourceMap = catalog.ResourceByID
-		profMap = catalog.ProfileByID
+	return builtSubscriptionPipeline{}, false
+}
+
+func (b *subscriptionPipelineBuilder) loadCatalogAndCollectRemoteSubs() {
+	if catalog, err := b.rt.data.GetSubscriptionCatalog(b.ctx); err == nil && catalog != nil {
+		b.allResources = catalog.Resources
+		b.resourceMap = catalog.ResourceByID
+		b.profMap = catalog.ProfileByID
 	} else {
-		resourceMap = map[string]map[string]any{}
-		profMap = map[string]map[string]any{}
+		b.resourceMap = map[string]map[string]any{}
+		b.profMap = map[string]map[string]any{}
 	}
 
-	var remoteSubs []map[string]any
-	type subOverride struct {
-		Exclude   string
-		Include   string
-		Operators any
-	}
-	subOverridesByKey := make(map[string]subOverride)
-
-	if profile == nil {
+	if b.profile == nil {
 		// Global myToken mode: all enabled items
-		for _, item := range allResources {
-			enabled := true
-			if b, ok := item["enabled"].(bool); ok {
-				enabled = b
-			}
-			if !enabled {
+		for _, item := range b.allResources {
+			if !recordEnabledDefaultTrue(item) {
 				continue
 			}
 			if repo.IsSubscriptionRecord(item) && !isClashProxyProviderSub(item) {
-				remoteSubs = append(remoteSubs, item)
+				b.remoteSubs = append(b.remoteSubs, item)
 			}
 		}
-	} else {
-		visitedCollect := make(map[string]struct{})
-		seenSub := make(map[string]struct{})
-		var collectSubs func(p map[string]any, depth int)
-		collectSubs = func(p map[string]any, depth int) {
-			if p == nil || depth > 3 {
-				return
-			}
-			pid := trimmedStr(p, "id")
-			if pid != "" {
-				if _, seen := visitedCollect[pid]; seen {
-					return
-				}
-				visitedCollect[pid] = struct{}{}
-			}
-			if refs, ok := p["subscriptions"].([]any); ok {
-				for _, ref := range refs {
-					subID := ""
-					var ov subOverride
-					switch v := ref.(type) {
-					case string:
-						subID = strings.TrimSpace(v)
-					case map[string]any:
-						subID = trimmedStr(v, "id")
-						ov = subOverride{
-							Exclude:   trimmedStr(v, "exclude"),
-							Include:   trimmedStr(v, "include"),
-							Operators: v["operators"],
-						}
-					}
-					if subID == "" {
-						continue
-					}
-					sub := resourceMap[subID]
-					if sub == nil {
-						continue
-					}
-					enabled := true
-					if b, ok := sub["enabled"].(bool); ok {
-						enabled = b
-					}
-					if !enabled {
-						continue
-					}
-					if _, dup := seenSub[subID]; !dup {
-						seenSub[subID] = struct{}{}
-						if !isClashProxyProviderSub(sub) {
-							remoteSubs = append(remoteSubs, sub)
-						}
-					}
-					ovKey := pid + "::" + subID
-					if _, exists := subOverridesByKey[ovKey]; !exists {
-						subOverridesByKey[ovKey] = ov
-					}
-				}
-			}
-			if depth < 3 {
-				if subProfs, ok := p["subProfiles"].([]any); ok {
-					for _, spRef := range subProfs {
-						spID := strings.TrimSpace(fmt.Sprint(spRef))
-						if spID == "" {
-							continue
-						}
-						child := profMap[spID]
-						if child == nil || isProfileExpired(child) {
-							continue
-						}
-						childEnabled := true
-						if b, ok := child["enabled"].(bool); ok {
-							childEnabled = b
-						}
-						if !childEnabled {
-							continue
-						}
-						collectSubs(child, depth+1)
-					}
-				}
-			}
-		}
-		collectSubs(profile, 0)
+		return
 	}
 
-	prefixCfg := resolveEffectivePrefixSettings(settingsMain, profile)
-	enableManualPrefix := prefixCfg.EnableManualNodes
-	manualPrefix := prefixCfg.ManualNodePrefix
-	enableSubPrefix := prefixCfg.EnableSubscriptions
-	prependTagName := prefixCfg.PrependTagName
-	plusAsSpace := toBoolFlag(settingsMain["plusAsSpace"])
-	skipTransform := searchParams["__skipTransform"] == "1"
+	visitedCollect := make(map[string]struct{})
+	seenSub := make(map[string]struct{})
+	var collectSubs func(p map[string]any, depth int)
+	collectSubs = func(p map[string]any, depth int) {
+		if p == nil || depth > 3 {
+			return
+		}
+		pid := trimmedStr(p, "id")
+		if pid != "" {
+			if _, seen := visitedCollect[pid]; seen {
+				return
+			}
+			visitedCollect[pid] = struct{}{}
+		}
+		if refs, ok := p["subscriptions"].([]any); ok {
+			for _, ref := range refs {
+				subID := ""
+				var ov subItemOverride
+				switch v := ref.(type) {
+				case string:
+					subID = strings.TrimSpace(v)
+				case map[string]any:
+					subID = trimmedStr(v, "id")
+					ov = subItemOverride{
+						Exclude:   trimmedStr(v, "exclude"),
+						Include:   trimmedStr(v, "include"),
+						Operators: v["operators"],
+					}
+				}
+				if subID == "" {
+					continue
+				}
+				sub := b.resourceMap[subID]
+				if sub == nil || !recordEnabledDefaultTrue(sub) {
+					continue
+				}
+				if _, dup := seenSub[subID]; !dup {
+					seenSub[subID] = struct{}{}
+					if !isClashProxyProviderSub(sub) {
+						b.remoteSubs = append(b.remoteSubs, sub)
+					}
+				}
+				ovKey := pid + "::" + subID
+				if _, exists := b.subOverridesByKey[ovKey]; !exists {
+					b.subOverridesByKey[ovKey] = ov
+				}
+			}
+		}
+		if depth < 3 {
+			if subProfs, ok := p["subProfiles"].([]any); ok {
+				for _, spRef := range subProfs {
+					spID := strings.TrimSpace(fmt.Sprint(spRef))
+					if spID == "" {
+						continue
+					}
+					child := b.profMap[spID]
+					if child == nil || isProfileExpired(child) || !recordEnabledDefaultTrue(child) {
+						continue
+					}
+					collectSubs(child, depth+1)
+				}
+			}
+		}
+	}
+	collectSubs(b.profile, 0)
+}
 
+func (b *subscriptionPipelineBuilder) fetchUpstreamSubs() {
 	cacheTTL := subscription.ShortCacheTTL
-	if mins := resolveFetchMinIntervalMinutes(profile, settingsMain); mins > 0 {
+	if mins := resolveFetchMinIntervalMinutes(b.profile, b.settingsMain); mins > 0 {
 		if d := time.Duration(mins) * time.Minute; d > cacheTTL {
 			cacheTTL = d
 		}
 	}
-	policy := rt.getOutboundPolicy()
-	fetchResults := subscription.FetchSubscriptionsConcurrent(ctx, rt.cache, rt.data, remoteSubs, subscription.FetchSubscriptionOptions{
+	policy := b.rt.getOutboundPolicy()
+	b.fetchResults = subscription.FetchSubscriptionsConcurrent(b.ctx, b.rt.cache, b.rt.data, b.remoteSubs, subscription.FetchSubscriptionOptions{
 		CacheTTL:           cacheTTL,
-		InsecureSkipVerify: toBoolFlag(settingsMain["skipCertVerify"]),
-		ForceRefresh:       forceRefresh,
+		InsecureSkipVerify: toBoolFlag(b.settingsMain["skipCertVerify"]),
+		ForceRefresh:       b.forceRefresh,
 		PersistRuntime:     true,
 		AllowPrivate:       policy.AllowPrivate,
 		Transport:          policy.Transport,
 	})
-	fetchBySubID := make(map[string]subscription.FetchSubscriptionResult, len(remoteSubs))
-	for idx, sub := range remoteSubs {
-		if idx < len(fetchResults) {
-			fetchBySubID[trimmedStr(sub, "id")] = fetchResults[idx]
+	b.fetchBySubID = make(map[string]subscription.FetchSubscriptionResult, len(b.remoteSubs))
+	for idx, sub := range b.remoteSubs {
+		if idx < len(b.fetchResults) {
+			b.fetchBySubID[trimmedStr(sub, "id")] = b.fetchResults[idx]
 		}
 	}
+}
 
-	servedCache := false
-	servedStale := false
+func (b *subscriptionPipelineBuilder) buildManualNodeIR(mn map[string]any) (*core.NodeIR, bool) {
+	var ir *core.NodeIR
+	nodeName := trimmedStr(mn, "name")
 
-	buildManualNodeIR := func(mn map[string]any) (*core.NodeIR, bool) {
-		var ir *core.NodeIR
-		nodeName := trimmedStr(mn, "name")
-
-		if repo.IsRawConfigManualNode(mn) {
-			rawFmt := strings.ToLower(trimmedStr(mn, "rawFormat"))
-			rawCfg, _ := mn["rawConfig"].(map[string]any)
-			ir = parseRawConfigNodeIR(rawFmt, rawCfg, core.ParseNodeIROptions{ExtractMetadata: true})
-			if ir == nil {
-				return nil, false
-			}
-			if nodeName != "" {
-				ir = core.SetNodeIRName(ir, nodeName)
-			}
-			if ir.SourceURL != "" && plusAsSpace {
-				ir.SourceURL = applyPlusAsSpaceToManualURL(ir.SourceURL)
-			}
-		} else {
-			rawURL := trimmedStr(mn, "url")
-			if rawURL == "" {
-				return nil, false
-			}
-			if plusAsSpace {
-				rawURL = applyPlusAsSpaceToManualURL(rawURL)
-			}
-			if nodeName != "" {
-				rawURL = core.SetNodeName(rawURL, nodeName)
-			}
-			ir = core.ParseURLToNodeIR(rawURL, core.ParseNodeIROptions{ExtractMetadata: true, Validate: core.BoolPtr(false)})
-			if ir == nil {
-				return nil, false
-			}
-			ir.SourceURL = rawURL
+	if repo.IsRawConfigManualNode(mn) {
+		rawFmt := strings.ToLower(trimmedStr(mn, "rawFormat"))
+		rawCfg, _ := mn["rawConfig"].(map[string]any)
+		ir = parseRawConfigNodeIR(rawFmt, rawCfg, core.ParseNodeIROptions{ExtractMetadata: true})
+		if ir == nil {
+			return nil, false
 		}
-
-		if enableManualPrefix && manualPrefix != "" {
-			ir = core.PrependNodeIRName(ir, manualPrefix)
+		if nodeName != "" {
+			ir = core.SetNodeIRName(ir, nodeName)
 		}
-		if prependTagName {
-			if tag := firstTag(mn); tag != "" {
-				ir = core.PrependNodeIRName(ir, tag)
-			}
-		}
-		return ir, true
-	}
-
-	processSubNodes := func(sub map[string]any, ownerPID string) []*core.NodeIR {
-		subID := trimmedStr(sub, "id")
-		res, ok := fetchBySubID[subID]
-		if !ok || !res.Success {
-			return nil
-		}
-		if res.FromCache {
-			servedCache = true
-		}
-		if res.StaleRevalidating {
-			servedStale = true
-		}
-		subNodes := make([]*core.NodeIR, 0, len(res.NodeIRs))
-		for _, ir := range res.NodeIRs {
-			if ir != nil {
-				subNodes = append(subNodes, core.CloneNodeIR(ir))
-			}
-		}
-
-		// 1. Disabled nodes filter (SourceURL, Name, or extracted match names)
-		if disabledSet := toStringSet(sub["disabledNodes"]); len(disabledSet) > 0 {
-			kept := make([]*core.NodeIR, 0, len(subNodes))
-			for _, ir := range subNodes {
-				if ir.SourceURL != "" {
-					if _, disabled := disabledSet[ir.SourceURL]; disabled {
-						continue
-					}
-				}
-				if _, disabled := disabledSet[ir.Name]; disabled {
-					continue
-				}
-				nameDisabled := false
-				if ir.SourceURL != "" {
-					for _, nm := range extractNodeMatchNames(ir.SourceURL) {
-						if _, d := disabledSet[nm]; d {
-							nameDisabled = true
-							break
-						}
-					}
-				}
-				if !nameDisabled {
-					kept = append(kept, ir)
-				}
-			}
-			subNodes = kept
-		}
-
-		ov := subOverridesByKey[ownerPID+"::"+subID]
-		subName := trimmedStr(sub, "name")
-		if subName == "" {
-			subName = res.DetectedName
-		}
-
-		// 2. Operators before per-sub exclude/include
-		opsRaw := sub["operators"]
-		if hasNonEmptyOperators(ov.Operators) {
-			opsRaw = ov.Operators
-		}
-		if !skipTransform {
-			subNodes = applyOperatorsIR(subNodes, opsRaw, rt.newOperatorContext(ctx, subName))
-		}
-
-		// 3. Per-sub exclude / include (respecting profile item overrides)
-		excl := trimmedStr(sub, "exclude")
-		if ov.Exclude != "" {
-			excl = ov.Exclude
-		}
-		if excl != "" {
-			subNodes = core.ApplyFilterRulesIR(subNodes, excl)
-		}
-		incl := trimmedStr(sub, "include")
-		if ov.Include != "" {
-			incl = ov.Include
-		}
-		if incl != "" {
-			rs := core.BuildRuleSet(strings.Split(incl, "\n"), false)
-			subNodes = core.FilterNodesIR(subNodes, rs, true)
-		}
-
-		if enableSubPrefix && subName != "" {
-			for i, ir := range subNodes {
-				subNodes[i] = core.PrependNodeIRName(ir, subName)
-			}
-		}
-		if prependTagName {
-			if tag := firstTag(sub); tag != "" {
-				for i, ir := range subNodes {
-					subNodes[i] = core.PrependNodeIRName(ir, tag)
-				}
-			}
-		}
-
-		if !isolateMemberUserInfo && len(res.UserInfo) > 0 {
-			if !toBoolFlag(sub["excludeTraffic"]) {
-				hasAggInfo = true
-				aggInfo["upload"] += res.UserInfo["upload"]
-				aggInfo["download"] += res.UserInfo["download"]
-				aggInfo["total"] += res.UserInfo["total"]
-			}
-			if exp := res.UserInfo["expire"]; exp > 0 {
-				hasAggInfo = true
-				if aggInfo["expire"] == 0 {
-					aggInfo["expire"] = exp
-				} else if mergeStrategy == "min" {
-					if exp < aggInfo["expire"] {
-						aggInfo["expire"] = exp
-					}
-				} else if exp > aggInfo["expire"] {
-					aggInfo["expire"] = exp
-				}
-			}
-		}
-		return subNodes
-	}
-
-	var combinedIRs []*core.NodeIR
-	var clashProviders []subscription.ClashProxyProviderSpec
-	if profile == nil {
-		for _, item := range allResources {
-			enabled := true
-			if b, ok := item["enabled"].(bool); ok {
-				enabled = b
-			}
-			if !enabled {
-				continue
-			}
-			if repo.IsManualNodeRecord(item) {
-				if ir, ok := buildManualNodeIR(item); ok {
-					combinedIRs = append(combinedIRs, ir)
-				}
-			} else if repo.IsSubscriptionRecord(item) && isClashProxyProviderSub(item) {
-				clashProviders = append(clashProviders, buildClashProxyProviderSpec(item, prefixCfg))
-			}
-		}
-		for _, sub := range remoteSubs {
-			combinedIRs = append(combinedIRs, processSubNodes(sub, "")...)
+		if ir.SourceURL != "" && b.plusAsSpace {
+			ir.SourceURL = applyPlusAsSpaceToManualURL(ir.SourceURL)
 		}
 	} else {
-		visitedWalk := make(map[string]struct{})
-		emittedSub := make(map[string]struct{})
-		emittedNode := make(map[string]struct{})
-
-		var assembleProfile func(p map[string]any, depth int, isChild bool) []*core.NodeIR
-		assembleProfile = func(p map[string]any, depth int, isChild bool) []*core.NodeIR {
-			if p == nil || depth > 3 {
-				return nil
-			}
-			pid := trimmedStr(p, "id")
-			if pid != "" {
-				if _, seen := visitedWalk[pid]; seen {
-					return nil
-				}
-				visitedWalk[pid] = struct{}{}
-			}
-			var scopeNodes []*core.NodeIR
-
-			// Source 1: dynamic self-hosted source evaluated with request identity (anonymous emits clientless only).
-			shSrc, hasSelfHosted := profileUsesSelfHostedSource(p)
-			if hasSelfHosted && rt.master != nil {
-				sawSelfHostedSource = true
-				shRes, shErr := rt.master.ResolveProfileNodesForMember(ctx, shSrc, identity.MemberID)
-				if shErr == nil {
-					skippedAuthSelfHosted += shRes.SkippedAuthRequired
-					if !shRes.MemberInactive {
-						for _, shNode := range shRes.Nodes {
-							if _, dup := emittedNode[shNode.Key]; dup {
-								continue
-							}
-							emittedNode[shNode.Key] = struct{}{}
-							synthNode := map[string]any{
-								"name":    shNode.Name,
-								"url":     shNode.URL,
-								"enabled": true,
-							}
-							if ir, ok := buildManualNodeIR(synthNode); ok {
-								scopeNodes = append(scopeNodes, ir)
-							}
-						}
-					}
-				}
-			}
-
-			if refs, ok := p["manualNodes"].([]any); ok {
-				for _, ref := range refs {
-					nid := strings.TrimSpace(fmt.Sprint(ref))
-					if nid == "" {
-						continue
-					}
-					if _, dup := emittedNode[nid]; dup {
-						continue
-					}
-					node := resourceMap[nid]
-					if node == nil {
-						continue
-					}
-					enabled := true
-					if b, ok := node["enabled"].(bool); ok {
-						enabled = b
-					}
-					if !enabled {
-						continue
-					}
-					emittedNode[nid] = struct{}{}
-					if ir, ok := buildManualNodeIR(node); ok {
-						scopeNodes = append(scopeNodes, ir)
-					}
-				}
-			}
-
-			if refs, ok := p["subscriptions"].([]any); ok {
-				for _, ref := range refs {
-					subID := ""
-					switch v := ref.(type) {
-					case string:
-						subID = strings.TrimSpace(v)
-					case map[string]any:
-						subID = trimmedStr(v, "id")
-					}
-					if subID == "" {
-						continue
-					}
-					if _, dup := emittedSub[subID]; dup {
-						continue
-					}
-					sub := resourceMap[subID]
-					if sub == nil {
-						continue
-					}
-					enabled := true
-					if b, ok := sub["enabled"].(bool); ok {
-						enabled = b
-					}
-					if !enabled {
-						continue
-					}
-					emittedSub[subID] = struct{}{}
-					if isClashProxyProviderSub(sub) {
-						clashProviders = append(clashProviders, buildClashProxyProviderSpec(sub, prefixCfg))
-					} else {
-						scopeNodes = append(scopeNodes, processSubNodes(sub, pid)...)
-					}
-				}
-			}
-
-			if depth < 3 {
-				if subProfs, ok := p["subProfiles"].([]any); ok {
-					for _, spRef := range subProfs {
-						spID := strings.TrimSpace(fmt.Sprint(spRef))
-						if spID == "" {
-							continue
-						}
-						child := profMap[spID]
-						if child == nil || isProfileExpired(child) {
-							continue
-						}
-						childEnabled := true
-						if b, ok := child["enabled"].(bool); ok {
-							childEnabled = b
-						}
-						if !childEnabled {
-							continue
-						}
-						scopeNodes = append(scopeNodes, assembleProfile(child, depth+1, true)...)
-					}
-				}
-			}
-
-			if isChild && len(scopeNodes) > 0 {
-				scopeNodes = core.DedupNodeIRs(scopeNodes)
-				if !skipTransform {
-					scopeNodes = applyOperatorsIR(scopeNodes, p["operators"], rt.newOperatorContext(ctx, ""))
-				}
-				if excl := trimmedStr(p, "exclude"); excl != "" {
-					scopeNodes = core.ApplyFilterRulesIR(scopeNodes, excl)
-				}
-				if incl := trimmedStr(p, "include"); incl != "" {
-					rs := core.BuildRuleSet(strings.Split(incl, "\n"), false)
-					scopeNodes = core.FilterNodesIR(scopeNodes, rs, true)
-				}
-			}
-			return scopeNodes
+		rawURL := trimmedStr(mn, "url")
+		if rawURL == "" {
+			return nil, false
 		}
-
-		combinedIRs = assembleProfile(profile, 0, false)
+		if b.plusAsSpace {
+			rawURL = applyPlusAsSpaceToManualURL(rawURL)
+		}
+		if nodeName != "" {
+			rawURL = core.SetNodeName(rawURL, nodeName)
+		}
+		ir = core.ParseURLToNodeIR(rawURL, core.ParseNodeIROptions{ExtractMetadata: true, Validate: core.BoolPtr(false)})
+		if ir == nil {
+			return nil, false
+		}
+		ir.SourceURL = rawURL
 	}
 
+	if b.prefixCfg.EnableManualNodes && b.prefixCfg.ManualNodePrefix != "" {
+		ir = core.PrependNodeIRName(ir, b.prefixCfg.ManualNodePrefix)
+	}
+	if b.prefixCfg.PrependTagName {
+		if tag := firstTag(mn); tag != "" {
+			ir = core.PrependNodeIRName(ir, tag)
+		}
+	}
+	return ir, true
+}
+
+func (b *subscriptionPipelineBuilder) processSubNodes(sub map[string]any, ownerPID string) []*core.NodeIR {
+	subID := trimmedStr(sub, "id")
+	res, ok := b.fetchBySubID[subID]
+	if !ok || !res.Success {
+		return nil
+	}
+	if res.FromCache {
+		b.servedCache = true
+	}
+	if res.StaleRevalidating {
+		b.servedStale = true
+	}
+	subNodes := make([]*core.NodeIR, 0, len(res.NodeIRs))
+	for _, ir := range res.NodeIRs {
+		if ir != nil {
+			subNodes = append(subNodes, core.CloneNodeIR(ir))
+		}
+	}
+
+	// 1. Disabled nodes filter (SourceURL, Name, or extracted match names)
+	if disabledSet := toStringSet(sub["disabledNodes"]); len(disabledSet) > 0 {
+		kept := make([]*core.NodeIR, 0, len(subNodes))
+		for _, ir := range subNodes {
+			if isSubNodeDisabled(ir, disabledSet) {
+				continue
+			}
+			kept = append(kept, ir)
+		}
+		subNodes = kept
+	}
+
+	ov := b.subOverridesByKey[ownerPID+"::"+subID]
+	subName := trimmedStr(sub, "name")
+	if subName == "" {
+		subName = res.DetectedName
+	}
+
+	// 2. Operators before per-sub exclude/include
+	opsRaw := sub["operators"]
+	if hasNonEmptyOperators(ov.Operators) {
+		opsRaw = ov.Operators
+	}
+	if !b.skipTransform {
+		subNodes = applyOperatorsIR(subNodes, opsRaw, b.rt.newOperatorContext(b.ctx, subName))
+	}
+
+	// 3. Per-sub exclude / include (respecting profile item overrides)
+	excl := trimmedStr(sub, "exclude")
+	if ov.Exclude != "" {
+		excl = ov.Exclude
+	}
+	if excl != "" {
+		subNodes = core.ApplyFilterRulesIR(subNodes, excl)
+	}
+	incl := trimmedStr(sub, "include")
+	if ov.Include != "" {
+		incl = ov.Include
+	}
+	if incl != "" {
+		rs := core.BuildRuleSet(strings.Split(incl, "\n"), false)
+		subNodes = core.FilterNodesIR(subNodes, rs, true)
+	}
+
+	if b.prefixCfg.EnableSubscriptions && subName != "" {
+		for i, ir := range subNodes {
+			subNodes[i] = core.PrependNodeIRName(ir, subName)
+		}
+	}
+	if b.prefixCfg.PrependTagName {
+		if tag := firstTag(sub); tag != "" {
+			for i, ir := range subNodes {
+				subNodes[i] = core.PrependNodeIRName(ir, tag)
+			}
+		}
+	}
+
+	if !b.isolateMemberUserInfo && len(res.UserInfo) > 0 {
+		if !toBoolFlag(sub["excludeTraffic"]) {
+			b.hasAggInfo = true
+			b.aggInfo["upload"] += res.UserInfo["upload"]
+			b.aggInfo["download"] += res.UserInfo["download"]
+			b.aggInfo["total"] += res.UserInfo["total"]
+		}
+		if exp := res.UserInfo["expire"]; exp > 0 {
+			b.hasAggInfo = true
+			if b.aggInfo["expire"] == 0 {
+				b.aggInfo["expire"] = exp
+			} else if b.mergeStrategy == "min" {
+				if exp < b.aggInfo["expire"] {
+					b.aggInfo["expire"] = exp
+				}
+			} else if exp > b.aggInfo["expire"] {
+				b.aggInfo["expire"] = exp
+			}
+		}
+	}
+	return subNodes
+}
+
+func (b *subscriptionPipelineBuilder) assembleGlobalNodes() []*core.NodeIR {
+	var combinedIRs []*core.NodeIR
+	for _, item := range b.allResources {
+		if !recordEnabledDefaultTrue(item) {
+			continue
+		}
+		if repo.IsManualNodeRecord(item) {
+			if ir, ok := b.buildManualNodeIR(item); ok {
+				combinedIRs = append(combinedIRs, ir)
+			}
+		} else if repo.IsSubscriptionRecord(item) && isClashProxyProviderSub(item) {
+			b.clashProvider = append(b.clashProvider, buildClashProxyProviderSpec(item, b.prefixCfg))
+		}
+	}
+	for _, sub := range b.remoteSubs {
+		combinedIRs = append(combinedIRs, b.processSubNodes(sub, "")...)
+	}
+	return combinedIRs
+}
+
+func (b *subscriptionPipelineBuilder) assembleProfileNodes() []*core.NodeIR {
+	visitedWalk := make(map[string]struct{})
+	emittedSub := make(map[string]struct{})
+	emittedNode := make(map[string]struct{})
+
+	var assembleProfile func(p map[string]any, depth int, isChild bool) []*core.NodeIR
+	assembleProfile = func(p map[string]any, depth int, isChild bool) []*core.NodeIR {
+		if p == nil || depth > 3 {
+			return nil
+		}
+		pid := trimmedStr(p, "id")
+		if pid != "" {
+			if _, seen := visitedWalk[pid]; seen {
+				return nil
+			}
+			visitedWalk[pid] = struct{}{}
+		}
+		var scopeNodes []*core.NodeIR
+
+		// Source 1: dynamic self-hosted source evaluated with request identity (anonymous emits clientless only).
+		shSrc, hasSelfHosted := profileUsesSelfHostedSource(p)
+		if hasSelfHosted && b.rt.master != nil {
+			b.sawSelfHostedSource = true
+			shRes, shErr := b.rt.master.ResolveProfileNodesForMember(b.ctx, shSrc, b.identity.MemberID)
+			if shErr == nil {
+				b.skippedAuthSelfHosted += shRes.SkippedAuthRequired
+				if !shRes.MemberInactive {
+					for _, shNode := range shRes.Nodes {
+						if _, dup := emittedNode[shNode.Key]; dup {
+							continue
+						}
+						emittedNode[shNode.Key] = struct{}{}
+						synthNode := map[string]any{
+							"name":    shNode.Name,
+							"url":     shNode.URL,
+							"enabled": true,
+						}
+						if ir, ok := b.buildManualNodeIR(synthNode); ok {
+							scopeNodes = append(scopeNodes, ir)
+						}
+					}
+				}
+			}
+		}
+
+		if refs, ok := p["manualNodes"].([]any); ok {
+			for _, ref := range refs {
+				nid := strings.TrimSpace(fmt.Sprint(ref))
+				if nid == "" {
+					continue
+				}
+				if _, dup := emittedNode[nid]; dup {
+					continue
+				}
+				node := b.resourceMap[nid]
+				if node == nil || !recordEnabledDefaultTrue(node) {
+					continue
+				}
+				emittedNode[nid] = struct{}{}
+				if ir, ok := b.buildManualNodeIR(node); ok {
+					scopeNodes = append(scopeNodes, ir)
+				}
+			}
+		}
+
+		if refs, ok := p["subscriptions"].([]any); ok {
+			for _, ref := range refs {
+				subID := ""
+				switch v := ref.(type) {
+				case string:
+					subID = strings.TrimSpace(v)
+				case map[string]any:
+					subID = trimmedStr(v, "id")
+				}
+				if subID == "" {
+					continue
+				}
+				if _, dup := emittedSub[subID]; dup {
+					continue
+				}
+				sub := b.resourceMap[subID]
+				if sub == nil || !recordEnabledDefaultTrue(sub) {
+					continue
+				}
+				emittedSub[subID] = struct{}{}
+				if isClashProxyProviderSub(sub) {
+					b.clashProvider = append(b.clashProvider, buildClashProxyProviderSpec(sub, b.prefixCfg))
+				} else {
+					scopeNodes = append(scopeNodes, b.processSubNodes(sub, pid)...)
+				}
+			}
+		}
+
+		if depth < 3 {
+			if subProfs, ok := p["subProfiles"].([]any); ok {
+				for _, spRef := range subProfs {
+					spID := strings.TrimSpace(fmt.Sprint(spRef))
+					if spID == "" {
+						continue
+					}
+					child := b.profMap[spID]
+					if child == nil || isProfileExpired(child) || !recordEnabledDefaultTrue(child) {
+						continue
+					}
+					scopeNodes = append(scopeNodes, assembleProfile(child, depth+1, true)...)
+				}
+			}
+		}
+
+		if isChild && len(scopeNodes) > 0 {
+			scopeNodes = core.DedupNodeIRs(scopeNodes)
+			if !b.skipTransform {
+				scopeNodes = applyOperatorsIR(scopeNodes, p["operators"], b.rt.newOperatorContext(b.ctx, ""))
+			}
+			if excl := trimmedStr(p, "exclude"); excl != "" {
+				scopeNodes = core.ApplyFilterRulesIR(scopeNodes, excl)
+			}
+			if incl := trimmedStr(p, "include"); incl != "" {
+				rs := core.BuildRuleSet(strings.Split(incl, "\n"), false)
+				scopeNodes = core.FilterNodesIR(scopeNodes, rs, true)
+			}
+		}
+		return scopeNodes
+	}
+
+	return assembleProfile(b.profile, 0, false)
+}
+
+func (b *subscriptionPipelineBuilder) finalizeNodes(combinedIRs []*core.NodeIR) builtSubscriptionPipeline {
 	combinedIRs = core.DedupNodeIRs(combinedIRs)
 
 	// Profile-level / global operators + ?rename=
-	if !skipTransform {
+	if !b.skipTransform {
 		var opsRaw any
-		if profile != nil {
-			opsRaw = profile["operators"]
+		if b.profile != nil {
+			opsRaw = b.profile["operators"]
 		}
 		if !hasNonEmptyOperators(opsRaw) {
-			opsRaw = settingsMain["defaultOperators"]
+			opsRaw = b.settingsMain["defaultOperators"]
 		}
-		combinedIRs = applyOperatorsIR(combinedIRs, opsRaw, rt.newOperatorContext(ctx, ""))
-		if renameOp := parseRenameQueryToOperator(searchParams["rename"]); renameOp != nil {
+		combinedIRs = applyOperatorsIR(combinedIRs, opsRaw, b.rt.newOperatorContext(b.ctx, ""))
+		if renameOp := parseRenameQueryToOperator(b.searchParams["rename"]); renameOp != nil {
 			combinedIRs = core.RunOperatorChainIR(combinedIRs, []core.OperatorRule{*renameOp}, &core.OperatorContext{})
 		}
 	}
 
 	// Profile and global exclude / include rules
-	if profile != nil {
-		if pExcl := trimmedStr(profile, "exclude"); pExcl != "" {
-			combinedIRs = core.ApplyFilterRulesIR(combinedIRs, pExcl)
-		}
-		if pIncl := trimmedStr(profile, "include"); pIncl != "" {
-			rs := core.BuildRuleSet(strings.Split(pIncl, "\n"), false)
-			combinedIRs = core.FilterNodesIR(combinedIRs, rs, true)
-		}
+	if b.profile != nil {
+		combinedIRs = applyIncludeExcludeIR(combinedIRs, trimmedStr(b.profile, "exclude"), trimmedStr(b.profile, "include"))
 	}
-	if gExcl := trimmedStr(settingsMain, "exclude"); gExcl != "" {
-		combinedIRs = core.ApplyFilterRulesIR(combinedIRs, gExcl)
-	}
-	if gIncl := trimmedStr(settingsMain, "include"); gIncl != "" {
-		rs := core.BuildRuleSet(strings.Split(gIncl, "\n"), false)
-		combinedIRs = core.FilterNodesIR(combinedIRs, rs, true)
-	}
+	combinedIRs = applyIncludeExcludeIR(combinedIRs, trimmedStr(b.settingsMain, "exclude"), trimmedStr(b.settingsMain, "include"))
 
 	// Query param include / exclude overrides
-	if qExcl := strings.TrimSpace(searchParams["exclude"]); qExcl != "" {
-		combinedIRs = core.ApplyFilterRulesIR(combinedIRs, qExcl)
-	}
-	if qIncl := strings.TrimSpace(searchParams["include"]); qIncl != "" {
-		rs := core.BuildRuleSet(strings.Split(qIncl, "\n"), false)
-		combinedIRs = core.FilterNodesIR(combinedIRs, rs, true)
-	}
+	combinedIRs = applyIncludeExcludeIR(combinedIRs, strings.TrimSpace(b.searchParams["exclude"]), strings.TrimSpace(b.searchParams["include"]))
 
 	realCount := 0
 	for _, ir := range combinedIRs {
@@ -1210,23 +765,23 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 
 	// For unlimited/non-expiring users on pure self-hosted profiles (no airport UserInfo aggregated),
 	// emit the user's own traffic counters cleanly.
-	if !isolateMemberUserInfo && !hasAggInfo && sawSelfHostedSource && unlimitedUserSnapshot != nil {
-		mergeAgentUserInfo(*unlimitedUserSnapshot)
+	if !b.isolateMemberUserInfo && !b.hasAggInfo && b.sawSelfHostedSource && b.unlimitedUserSnapshot != nil {
+		b.mergeAgentUserInfo(*b.unlimitedUserSnapshot)
 	}
 
-	if expTime, ok := parseProfileExpiresAt(profile); ok {
+	if expTime, ok := parseProfileExpiresAt(b.profile); ok {
 		pExp := expTime.Unix()
-		if aggInfo["expire"] == 0 || pExp < aggInfo["expire"] {
-			aggInfo["expire"] = pExp
+		if b.aggInfo["expire"] == 0 || pExp < b.aggInfo["expire"] {
+			b.aggInfo["expire"] = pExp
 		}
-		hasAggInfo = true
+		b.hasAggInfo = true
 	}
 
 	var finalInfo map[string]int64
-	if hasAggInfo {
-		finalInfo = aggInfo
+	if b.hasAggInfo {
+		finalInfo = b.aggInfo
 	}
-	if toBoolFlag(settingsMain["enableTrafficNode"]) && len(finalInfo) > 0 {
+	if toBoolFlag(b.settingsMain["enableTrafficNode"]) && len(finalInfo) > 0 {
 		if infoNodes := buildTrafficInfoNodes(finalInfo); len(infoNodes) > 0 {
 			infoIRs := make([]*core.NodeIR, 0, len(infoNodes))
 			for _, u := range infoNodes {
@@ -1238,16 +793,77 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 			combinedIRs = append(infoIRs, combinedIRs...)
 		}
 	}
-	combinedNodes := subscription.NodeIRsToURIs(combinedIRs)
+
 	return builtSubscriptionPipeline{
-		Nodes:                 combinedNodes,
+		Nodes:                 subscription.NodeIRsToURIs(combinedIRs),
 		NodeIRs:               combinedIRs,
-		ClashProxyProviders:   clashProviders,
+		ClashProxyProviders:   b.clashProvider,
 		RealNodeCount:         realCount,
-		SkippedAuthSelfHosted: skippedAuthSelfHosted,
+		SkippedAuthSelfHosted: b.skippedAuthSelfHosted,
 		AggregatedUserInfo:    finalInfo,
-		SourceResults:         fetchResults,
-		ServedCache:           servedCache,
-		ServedStale:           servedStale,
+		SourceResults:         b.fetchResults,
+		ServedCache:           b.servedCache,
+		ServedStale:           b.servedStale,
 	}
+}
+
+func recordEnabledDefaultTrue(item map[string]any) bool {
+	if b, ok := item["enabled"].(bool); ok {
+		return b
+	}
+	return true
+}
+
+func isSubNodeDisabled(ir *core.NodeIR, disabledSet map[string]struct{}) bool {
+	if ir.SourceURL != "" {
+		if _, disabled := disabledSet[ir.SourceURL]; disabled {
+			return true
+		}
+	}
+	if _, disabled := disabledSet[ir.Name]; disabled {
+		return true
+	}
+	if ir.SourceURL != "" {
+		for _, nm := range extractNodeMatchNames(ir.SourceURL) {
+			if _, disabled := disabledSet[nm]; disabled {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func applyIncludeExcludeIR(nodes []*core.NodeIR, excludeStr, includeStr string) []*core.NodeIR {
+	if excludeStr != "" {
+		nodes = core.ApplyFilterRulesIR(nodes, excludeStr)
+	}
+	if includeStr != "" {
+		rs := core.BuildRuleSet(strings.Split(includeStr, "\n"), false)
+		nodes = core.FilterNodesIR(nodes, rs, true)
+	}
+	return nodes
+}
+
+func (rt *Router) collectAndBuildSubscriptionWithIdentity(
+	ctx context.Context,
+	profile map[string]any,
+	settingsMain map[string]any,
+	searchParams map[string]string,
+	forceRefresh bool,
+	identity subscriptionRequestIdentity,
+) builtSubscriptionPipeline {
+	b := newSubscriptionPipelineBuilder(rt, ctx, profile, settingsMain, searchParams, forceRefresh, identity)
+	if res, blocked := b.checkInactiveOrExpired(time.Now().UnixMilli()); blocked {
+		return res
+	}
+	b.loadCatalogAndCollectRemoteSubs()
+	b.fetchUpstreamSubs()
+
+	var combinedIRs []*core.NodeIR
+	if b.profile == nil {
+		combinedIRs = b.assembleGlobalNodes()
+	} else {
+		combinedIRs = b.assembleProfileNodes()
+	}
+	return b.finalizeNodes(combinedIRs)
 }

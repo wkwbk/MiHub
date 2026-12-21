@@ -2018,8 +2018,8 @@
       "format": "singbox-json",
       "input": "{\"outbounds\":[{\"type\":\"direct\",\"tag\":\"DIRECT\"},{\"type\":\"vless\",\"tag\":\"SB-VLESS\",\"server\":\"2001:db8::1\",\"server_port\":443,\"uuid\":\"11111111-1111-4111-8111-111111111111\",\"tls\":{\"enabled\":true,\"server_name\":\"sb.example.com\"}},{\"type\":\"hysteria2\",\"tag\":\"SB-HY2\",\"server\":\"hy.example.com\",\"server_port\":8443,\"password\":\"hypwd\",\"tls\":{\"enabled\":true,\"server_name\":\"hy.example.com\",\"insecure\":true}}]}",
       "expectedUrls": [
-        "vless://11111111-1111-4111-8111-111111111111@[2001:db8::1]:443?sni=sb.example.com&security=tls&encryption=none#SB-VLESS",
-        "hysteria2://hypwd@hy.example.com:8443?sni=hy.example.com&allowInsecure=1&security=tls#SB-HY2"
+        "vless://11111111-1111-4111-8111-111111111111@[2001:db8::1]:443?encryption=none&security=tls&sni=sb.example.com#SB-VLESS",
+        "hysteria2://hypwd@hy.example.com:8443?sni=hy.example.com&insecure=1#SB-HY2"
       ]
     }
   ],

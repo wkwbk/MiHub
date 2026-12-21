@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  countSubscriptionsByStatus,
   getSubscriptionTrafficState,
   matchesSubscriptionStatus,
   resolveProfileFocus,
@@ -78,12 +77,6 @@ describe('dashboard deep-link helpers', () => {
       expect(matchesSubscriptionStatus(sub({ enabled: false }), 'all')).toBe(true);
       expect(matchesSubscriptionStatus(sub(), '')).toBe(true);
       expect(matchesSubscriptionStatus(sub(), undefined)).toBe(true);
-    });
-
-    it('counts the subscriptions a filter would show', () => {
-      const list = [sub({ id: 'a', lastError: 'x' }), sub({ id: 'b' }), sub({ id: 'c', lastError: 'y' })];
-      expect(countSubscriptionsByStatus(list, 'error')).toBe(2);
-      expect(countSubscriptionsByStatus(list, 'all')).toBe(3);
     });
   });
 

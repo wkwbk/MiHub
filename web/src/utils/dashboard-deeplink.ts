@@ -118,10 +118,3 @@ export function resolveProfileFocus(focus: unknown): ProfileFocusTarget {
   }
   return { kind: 'profile', profileId: trimmed };
 }
-
-export function countSubscriptionsByStatus(
-  subscriptions: Array<Partial<SubscriptionItem>> = [],
-  filter: string | null | undefined,
-): number {
-  return subscriptions.filter((sub) => matchesSubscriptionStatus(sub, filter)).length;
-}

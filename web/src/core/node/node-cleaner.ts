@@ -3,33 +3,28 @@
  */
 
 import { base64ToUtf8, utf8ToBase64 } from '../utils/base64.js';
-
-function base64UrlSafeEncodeUtf8(str: string): string {
-  return utf8ToBase64(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
+import { base64UrlSafeEncodeUtf8, decodeSsrPayload, decodeVmessJson } from './node-uri-codec.js';
 
 function updateSsrRemarks(link: string, updater: (name: string) => string): string {
   if (!link || !link.toLowerCase().startsWith('ssr://')) return link;
   try {
-    const rawPayload = link.substring('ssr://'.length).split('#')[0];
-    const decoded = base64ToUtf8(rawPayload);
-    const queryMarker = '/?';
-    const queryIndex = decoded.indexOf(queryMarker);
-    if (queryIndex === -1) {
+    const ssr = decodeSsrPayload(link);
+    if (!ssr) return link;
+    if (!ssr.queryDelimiter) {
       const newRemarks = updater('');
       if (!newRemarks) return link;
-      const base = decoded.endsWith('/') ? decoded.slice(0, -1) : decoded;
+      const base = ssr.base.endsWith('/') ? ssr.base.slice(0, -1) : ssr.base;
       const params = new URLSearchParams();
       params.set('remarks', base64UrlSafeEncodeUtf8(newRemarks));
-      return `ssr://${base64UrlSafeEncodeUtf8(`${base}${queryMarker}${params.toString()}`)}`;
+      return `ssr://${base64UrlSafeEncodeUtf8(`${base}/?${params.toString()}`)}`;
     }
 
-    const mainPart = decoded.substring(0, queryIndex + queryMarker.length);
-    const params = new URLSearchParams(decoded.substring(queryIndex + queryMarker.length));
+    const mainPart = `${ssr.base}${ssr.queryDelimiter}`;
+    const params = new URLSearchParams(ssr.query);
     const remarksParam = params.get('remarks');
     const oldRemarks = remarksParam ? base64ToUtf8(remarksParam) : '';
     const newRemarks = updater(oldRemarks);
-    if (!newRemarks || newRemarks === oldRemarks) return `ssr://${base64UrlSafeEncodeUtf8(decoded)}`;
+    if (!newRemarks || newRemarks === oldRemarks) return `ssr://${base64UrlSafeEncodeUtf8(ssr.decoded)}`;
     params.set('remarks', base64UrlSafeEncodeUtf8(newRemarks));
     return `ssr://${base64UrlSafeEncodeUtf8(mainPart + params.toString())}`;
   } catch {
@@ -84,17 +79,10 @@ export function applyManualNodeName(
   }
 
   if (nodeUrl.startsWith('vmess://')) {
-    try {
-      const hashIndex = nodeUrl.indexOf('#');
-      const base64Part = hashIndex !== -1 ? nodeUrl.substring(8, hashIndex) : nodeUrl.substring(8);
-      const jsonStr = base64ToUtf8(base64Part);
-      const config = JSON.parse(jsonStr);
-      if (config && typeof config === 'object') {
-        config.ps = trimmedName;
-        return 'vmess://' + utf8ToBase64(JSON.stringify(config));
-      }
-    } catch {
-      // 解码失败时降级按通用 fragment 更新
+    const config = decodeVmessJson(nodeUrl);
+    if (config) {
+      config.ps = trimmedName;
+      return 'vmess://' + utf8ToBase64(JSON.stringify(config));
     }
   }
 

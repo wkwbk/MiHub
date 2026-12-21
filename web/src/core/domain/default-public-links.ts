@@ -1,4 +1,5 @@
 import { isRecord } from '../utils/guards.js';
+import { resolvePublicItemIcon } from './public-icon.js';
 
 export const PUBLIC_LINK_CATEGORIES = [
   { value: 'speedtest', labelKey: 'publicLinks.categories.speedtest' },
@@ -23,15 +24,7 @@ export interface PublicLinksConfig {
 }
 
 export function resolvePublicLinkIcon(link: Partial<PublicLinkItem> | null | undefined): string {
-  const rawIcon = String(link?.icon || '').trim();
-  if (rawIcon) return rawIcon;
-  try {
-    const hostname = new URL(link?.url || '').hostname;
-    if (hostname) {
-      return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=128`;
-    }
-  } catch {}
-  return '';
+  return resolvePublicItemIcon(link);
 }
 
 export function normalizePublicLinksConfig(value: unknown): PublicLinksConfig {
