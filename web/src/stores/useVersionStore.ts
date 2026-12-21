@@ -30,10 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.6.16)
-  const localChangelog = `✨ **MiHub v1.6.16：订阅引擎深度精简与 LRU 缓存单测确定性修复**
-- **订阅核心精简与架构收敛**：结合 \`v1.6.15\` 的标准 \`yaml.v3\` 编码器与 Clash \`proxy-providers\` 直通能力，进一步移除 Shadowrocket \`manual-region\` 专有排序器与二维码模式切换、\`UnifiedTemplateModel\` 历史包装壳及小众 \`mieru\` 协议解析器（Clash \`type: mieru\` 仍可通过 \`RawConfig\` 透传；Surge / Loon / QuanX、Shadowrocket Base64、Sink 短链、留言板与自定义页模板完整保留）。
-- **修复发布流水线测试稳定性**：修复 \`internal/cache\` 中 \`TestStoreLRUEviction\` 因 Go \`map\` 随机遍历导致 LRU 顺序被随机改写的偶发失败，确保 CI 发布流水线 100% 稳定通过。`;
+  // 当前版本本地更新日志 (v1.6.17)
+  const localChangelog = `✨ **MiHub v1.6.17：全站架构解耦、事件总线与核心稳定性优化**
+- **架构解耦与单一职责重构**：引入进程内事件总线 \`internal/events\` 统一解耦审计日志、面板通知、设置变更及备份恢复事件；清理 \`api\`/\`auth\`/\`backup\`/\`cron\` 跨边界直连 SQL 与具体模块耦合；拆分 \`telegram\`、\`api\` 及前端 \`api\`/\`useDataStore\` 领域模块并移除冗余兼容层。
+- **订阅与协议引擎收敛**：统一 \`NodeIR\` 节点提取与后端客户端兼容评估矩阵，精简过时解析器与重复模板目录，完善保留路径与编解码规范。
+- **关键稳定性修复**：优化 \`OrderedMap\` 查找性能，修复 \`plusAsSpace\` 导致的 URL 破坏问题，稳定覆盖项输出顺序，并实现 Telegram \`/bind\` 原子化配置更新。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
