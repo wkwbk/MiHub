@@ -226,6 +226,136 @@ func (r *DataRepo) DeleteProfileMembersByMemberIDInTx(txCtx context.Context, tx 
 	return n, nil
 }
 
+func deleteProfileMemberSharesInTx(txCtx context.Context, tx *sql.Tx, profileID, memberID string) ([]string, error) {
+	profileID = strings.TrimSpace(profileID)
+	memberID = strings.TrimSpace(memberID)
+	rows, err := tx.QueryContext(
+		txCtx,
+		`SELECT id FROM profile_shares WHERE profile_id = ? AND member_id = ? AND share_kind = ?`,
+		profileID, memberID, ShareKindMember,
+	)
+	if err != nil {
+		return nil, err
+	}
+	var shareIDs []string
+	for rows.Next() {
+		var sid string
+		if scanErr := rows.Scan(&sid); scanErr != nil {
+			rows.Close()
+			return nil, scanErr
+		}
+		shareIDs = append(shareIDs, sid)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	if len(shareIDs) > 0 {
+		if _, err := tx.ExecContext(
+			txCtx,
+			`DELETE FROM profile_share_ips WHERE share_id IN (SELECT id FROM profile_shares WHERE profile_id = ? AND member_id = ? AND share_kind = ?)`,
+			profileID, memberID, ShareKindMember,
+		); err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(
+			txCtx,
+			`DELETE FROM profile_shares WHERE profile_id = ? AND member_id = ? AND share_kind = ?`,
+			profileID, memberID, ShareKindMember,
+		); err != nil {
+			return nil, err
+		}
+	}
+	return shareIDs, nil
+}
+
+// AttachProfileMemberWithShare atomically creates a member share and binds the member to the profile.
+func (r *DataRepo) AttachProfileMemberWithShare(ctx context.Context, share ProfileShare, memberRec ProfileMemberRecord) (ProfileShare, error) {
+	var createdShare ProfileShare
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		var sErr error
+		createdShare, sErr = r.CreateProfileShareInTx(txCtx, tx, share)
+		if sErr != nil {
+			return sErr
+		}
+		memberRec.PrimaryShareID = createdShare.ID
+		return r.UpsertProfileMemberInTx(txCtx, tx, memberRec)
+	})
+	return createdShare, err
+}
+
+// DetachProfileMemberAndShares atomically removes a profile-member binding and its associated member shares/IP records.
+func (r *DataRepo) DetachProfileMemberAndShares(ctx context.Context, profileID, memberID string) (bool, []string, error) {
+	var removedBinding bool
+	var removedShareIDs []string
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		var dErr error
+		removedBinding, dErr = r.DeleteProfileMemberInTx(txCtx, tx, profileID, memberID)
+		if dErr != nil {
+			return dErr
+		}
+		var sErr error
+		removedShareIDs, sErr = deleteProfileMemberSharesInTx(txCtx, tx, profileID, memberID)
+		return sErr
+	})
+	return removedBinding, removedShareIDs, err
+}
+
+// SyncMemberProfileBindings atomically attaches pendingShares and detaches removeProfileIDs (including shares) for memberID.
+func (r *DataRepo) SyncMemberProfileBindings(
+	ctx context.Context,
+	memberID string,
+	pendingShares []ProfileShare,
+	removeProfileIDs []string,
+	nowMs int64,
+) ([]string, error) {
+	var removedShareIDs []string
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		for _, sh := range pendingShares {
+			createdShare, sErr := r.CreateProfileShareInTx(txCtx, tx, sh)
+			if sErr != nil {
+				return sErr
+			}
+			if uErr := r.UpsertProfileMemberInTx(txCtx, tx, ProfileMemberRecord{
+				ProfileID:      createdShare.ProfileID,
+				MemberID:       memberID,
+				PrimaryShareID: createdShare.ID,
+				CreatedAt:      nowMs,
+				UpdatedAt:      nowMs,
+			}); uErr != nil {
+				return uErr
+			}
+		}
+		for _, pid := range removeProfileIDs {
+			if _, dErr := r.DeleteProfileMemberInTx(txCtx, tx, pid, memberID); dErr != nil {
+				return dErr
+			}
+			pidShares, sErr := deleteProfileMemberSharesInTx(txCtx, tx, pid, memberID)
+			if sErr != nil {
+				return sErr
+			}
+			removedShareIDs = append(removedShareIDs, pidShares...)
+		}
+		return nil
+	})
+	return removedShareIDs, err
+}
+
+// DeleteMemberBindingsAndShares atomically deletes all profile bindings and shares owned by memberID.
+func (r *DataRepo) DeleteMemberBindingsAndShares(ctx context.Context, memberID string) ([]string, error) {
+	var deletedShareIDs []string
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		if _, err := r.DeleteProfileMembersByMemberIDInTx(txCtx, tx, memberID); err != nil {
+			return err
+		}
+		var sErr error
+		deletedShareIDs, sErr = r.DeleteProfileSharesByMemberIDInTx(txCtx, tx, memberID)
+		return sErr
+	})
+	return deletedShareIDs, err
+}
+
 // ReplaceAllProfileMembersInTx clears and replaces all profile_members bindings inside a transaction (for backup restore).
 func (r *DataRepo) ReplaceAllProfileMembersInTx(txCtx context.Context, tx *sql.Tx, records []ProfileMemberRecord) error {
 	if _, err := tx.ExecContext(txCtx, `DELETE FROM profile_members`); err != nil {

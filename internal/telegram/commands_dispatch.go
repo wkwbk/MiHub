@@ -414,14 +414,14 @@ func (c tgCmdContext) handleBackup(args []string) {
 	}
 	switch target {
 	case "r2":
-		res, err := c.s.backup.RunR2Backup(c.ctx, "telegram", "")
+		res, err := c.s.backup.RunR2BackupDefault(c.ctx, "telegram")
 		if err != nil {
 			c.reply("❌ R2 备份失败: " + html.EscapeString(err.Error()))
 			return
 		}
 		c.reply(fmt.Sprintf("💾 <b>R2 备份完成</b>\n文件: <code>%s</code>", html.EscapeString(fmt.Sprint(res["file"]))))
 	case "webdav":
-		res, err := c.s.backup.RunWebdavBackup(c.ctx, "telegram", "")
+		res, err := c.s.backup.RunWebdavBackupDefault(c.ctx, "telegram")
 		if err != nil {
 			c.reply("❌ WebDAV 备份失败: " + html.EscapeString(err.Error()))
 			return
@@ -438,14 +438,14 @@ func (c tgCmdContext) handleBackup(args []string) {
 		}
 		var lines []string
 		if wdEnabled {
-			if res, err := c.s.backup.RunWebdavBackup(c.ctx, "telegram", ""); err != nil {
+			if res, err := c.s.backup.RunWebdavBackupDefault(c.ctx, "telegram"); err != nil {
 				lines = append(lines, "❌ WebDAV 备份失败: "+html.EscapeString(err.Error()))
 			} else {
 				lines = append(lines, fmt.Sprintf("✅ WebDAV: <code>%s</code>", html.EscapeString(fmt.Sprint(res["file"]))))
 			}
 		}
 		if r2Enabled {
-			if res, err := c.s.backup.RunR2Backup(c.ctx, "telegram", ""); err != nil {
+			if res, err := c.s.backup.RunR2BackupDefault(c.ctx, "telegram"); err != nil {
 				lines = append(lines, "❌ R2 备份失败: "+html.EscapeString(err.Error()))
 			} else {
 				lines = append(lines, fmt.Sprintf("✅ Cloudflare R2: <code>%s</code>", html.EscapeString(fmt.Sprint(res["file"]))))

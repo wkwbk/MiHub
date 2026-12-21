@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -66,40 +67,126 @@ func (rt *Router) recordAuditCtx(ctx context.Context, actor, ip, category, actio
 }
 
 func (rt *Router) recordAuditInternal(ctx context.Context, actor, ip, reqID, category, action, target, status string, detail map[string]any) {
-	if rt.auditLogs != nil {
-		_ = rt.auditLogs.Append(ctx, repo.AuditLogEntry{
-			Timestamp: time.Now().UnixMilli(),
-			Action:    action,
-			Category:  category,
-			Actor:     actor,
-			IP:        ip,
-			ReqID:     reqID,
-			Target:    target,
-			Status:    status,
-			Detail:    detail,
-		})
+	if rt == nil || rt.bus == nil {
+		return
 	}
-	if rt.logMgr != nil {
+	rt.bus.Publish(ctx, events.TopicAudit, events.AuditEvent{
+		Timestamp: time.Now().UnixMilli(),
+		Category:  category,
+		Action:    action,
+		Actor:     actor,
+		IP:        ip,
+		ReqID:     reqID,
+		Target:    target,
+		Status:    status,
+		Detail:    detail,
+	})
+}
+
+func (rt *Router) registerEventSubscribers() {
+	if rt == nil || rt.bus == nil {
+		return
+	}
+	rt.bus.Subscribe(events.TopicAudit, func(ctx context.Context, payload any) {
+		ev, ok := payload.(events.AuditEvent)
+		if !ok || rt.auditLogs == nil {
+			return
+		}
+		_ = rt.auditLogs.Append(ctx, repo.AuditLogEntry{
+			Timestamp: ev.Timestamp,
+			Action:    ev.Action,
+			Category:  ev.Category,
+			Actor:     ev.Actor,
+			IP:        ev.IP,
+			ReqID:     ev.ReqID,
+			Target:    ev.Target,
+			Status:    ev.Status,
+			Detail:    ev.Detail,
+		})
+	})
+	rt.bus.Subscribe(events.TopicAudit, func(ctx context.Context, payload any) {
+		ev, ok := payload.(events.AuditEvent)
+		if !ok || rt.logMgr == nil {
+			return
+		}
 		attrs := []any{
-			"category", category,
-			"action", action,
-			"actor", actor,
-			"ip", ip,
-			"status", status,
+			"category", ev.Category,
+			"action", ev.Action,
+			"actor", ev.Actor,
+			"ip", ev.IP,
+			"status", ev.Status,
 		}
-		if strings.TrimSpace(target) != "" {
-			attrs = append(attrs, "target", target)
+		if strings.TrimSpace(ev.Target) != "" {
+			attrs = append(attrs, "target", ev.Target)
 		}
-		if len(detail) > 0 {
-			for k, v := range detail {
+		if len(ev.Detail) > 0 {
+			for k, v := range ev.Detail {
 				attrs = append(attrs, k, v)
 			}
 		}
 		logger := rt.logMgr.Module("audit")
-		if strings.EqualFold(status, "failure") {
+		if strings.EqualFold(ev.Status, "failure") {
 			logger.WarnContext(ctx, "audit event", attrs...)
 		} else {
 			logger.InfoContext(ctx, "audit event", attrs...)
 		}
-	}
+	})
+	rt.bus.Subscribe(events.TopicPanelNotify, func(ctx context.Context, payload any) {
+		ev, ok := payload.(events.PanelNotificationEvent)
+		if !ok {
+			return
+		}
+		delivered := rt.DispatchPanelNotification(ctx, ev.SettingsMain, ev.EventType, ev.Title, ev.HTMLBody, ev.PlainBody)
+		if !delivered && ev.OnUndelivered != nil {
+			ev.OnUndelivered(ctx)
+		}
+	})
+	rt.bus.Subscribe(events.TopicSettingsUpdated, func(_ context.Context, payload any) {
+		ev, ok := payload.(events.SettingsUpdatedEvent)
+		if !ok {
+			return
+		}
+		if !ev.PreferencesOnly {
+			rt.notifySettingsUpdatedAsync(ev.NewSettings)
+		}
+		if rt.analytics != nil {
+			oldMax, oldAge := repo.ResolveAnalyticsRetention(ev.OldSettings)
+			newMax, newAge := repo.ResolveAnalyticsRetention(ev.NewSettings)
+			if newMax < oldMax || newAge < oldAge {
+				rt.bus.SubmitAsync(func(ctx context.Context) {
+					pruneCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+					defer cancel()
+					_, _ = rt.analytics.Prune(pruneCtx, newMax, newAge)
+				})
+			}
+		}
+	})
+	rt.bus.Subscribe(events.TopicBackupRestored, func(ctx context.Context, payload any) {
+		ev, ok := payload.(events.BackupRestoredEvent)
+		if !ok {
+			return
+		}
+		if rt.auth != nil {
+			rt.auth.InvalidateAuthCache()
+			if rt.master != nil {
+				wt := ""
+				if rt.settings != nil {
+					if authMap, ok, _ := rt.settings.GetMap(ctx, repo.SettingsKeyAuth); ok {
+						wt, _ = authMap["workerToken"].(string)
+					}
+				}
+				if strings.TrimSpace(wt) != "" {
+					rt.master.SetGlobalWorkerToken(strings.TrimSpace(wt))
+				} else if strings.TrimSpace(rt.master.WorkerToken()) == "" {
+					if tok, err := rt.auth.EnsureWorkerToken(ctx); err == nil {
+						rt.master.SetGlobalWorkerToken(tok)
+					}
+				}
+			}
+		}
+		if rt.master != nil {
+			rt.SyncAgentNotifyFromSettings(ctx, ev.SettingsMain)
+			_, _ = rt.SyncMasterProfileBindings(ctx)
+		}
+	})
 }

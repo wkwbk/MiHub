@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -149,17 +150,21 @@ func (rt *Router) handlePublicGuestbook(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		settingsCopy := cloneMap(settingsMain)
-		rt.submitAsyncTask(func(ctx context.Context) {
-			visLabel := "🟢 已显示"
-			if !isVisible {
-				visLabel = "🔴 待审核"
-			}
-			htmlMsg := fmt.Sprintf(
-				"<b>💬 收到新的留言板消息</b>\n昵称: <code>%s</code>\n类型: <code>%s</code>\n状态: %s\n内容: %s",
-				html.EscapeString(nickname), html.EscapeString(msgType), visLabel, html.EscapeString(content),
-			)
-			plainMsg := fmt.Sprintf("昵称: %s\n类型: %s\n状态: %s\n内容: %s", nickname, msgType, visLabel, content)
-			_ = rt.DispatchPanelNotification(ctx, settingsCopy, "guestbook", "收到新的留言板消息", htmlMsg, plainMsg)
+		visLabel := "🟢 已显示"
+		if !isVisible {
+			visLabel = "🔴 待审核"
+		}
+		htmlMsg := fmt.Sprintf(
+			"<b>💬 收到新的留言板消息</b>\n昵称: <code>%s</code>\n类型: <code>%s</code>\n状态: %s\n内容: %s",
+			html.EscapeString(nickname), html.EscapeString(msgType), visLabel, html.EscapeString(content),
+		)
+		plainMsg := fmt.Sprintf("昵称: %s\n类型: %s\n状态: %s\n内容: %s", nickname, msgType, visLabel, content)
+		rt.bus.PublishAsync(events.TopicPanelNotify, events.PanelNotificationEvent{
+			SettingsMain: settingsCopy,
+			EventType:    "guestbook",
+			Title:        "收到新的留言板消息",
+			HTMLBody:     htmlMsg,
+			PlainBody:    plainMsg,
 		})
 		msg := "留言提交成功"
 		if !isVisible {

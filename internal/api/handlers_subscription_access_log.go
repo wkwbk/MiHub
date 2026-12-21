@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/telegram"
@@ -119,7 +120,7 @@ func (rt *Router) recordSubscriptionAccessWithMetricsAsync(
 	settingsCopy := cloneMap(settingsMain)
 	tsMs := time.Now().UnixMilli()
 
-	rt.submitAsyncTask(func(ctx context.Context) {
+	rt.bus.SubmitAsync(func(ctx context.Context) {
 		var geo geoip.Info
 		var hasGeo bool
 		if rt.probe != nil && meta.clientIP != "N/A" {
@@ -168,7 +169,13 @@ func (rt *Router) recordSubscriptionAccessWithMetricsAsync(
 			targetFormat, subName, nodeCount, expireStatus, expireTime,
 			shareID, shareRemark, shareUsageText,
 		)
-		_ = rt.DispatchPanelNotification(ctx, settingsCopy, "subscription_access", "订阅被访问", htmlText, plainText)
+		rt.bus.Publish(ctx, events.TopicPanelNotify, events.PanelNotificationEvent{
+			SettingsMain: settingsCopy,
+			EventType:    "subscription_access",
+			Title:        "订阅被访问",
+			HTMLBody:     htmlText,
+			PlainBody:    plainText,
+		})
 	})
 }
 
@@ -310,7 +317,7 @@ func (rt *Router) recordBlockedSubscriptionAccessAsync(
 
 	tsMs := time.Now().UnixMilli()
 
-	rt.submitAsyncTask(func(ctx context.Context) {
+	rt.bus.SubmitAsync(func(ctx context.Context) {
 		fpKey := fmt.Sprintf("blocked|%s|%s|%s|%s", meta.clientIP, profileID, shareID, reason)
 		if rt.blockedLogLimiter != nil && !allowBlockedAccessLog(rt.blockedLogLimiter, fpKey) {
 			return
@@ -364,7 +371,7 @@ func (rt *Router) recordPortalAccessAsync(
 	tsMs := time.Now().UnixMilli()
 	_ = routeToken
 
-	rt.submitAsyncTask(func(ctx context.Context) {
+	rt.bus.SubmitAsync(func(ctx context.Context) {
 		var geo geoip.Info
 		if rt.probe != nil && meta.clientIP != "N/A" {
 			geoCtx, geoCancel := context.WithTimeout(ctx, 6*time.Second)

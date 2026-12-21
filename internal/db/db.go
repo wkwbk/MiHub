@@ -218,6 +218,15 @@ func (d *DB) BackupTo(ctx context.Context, destPath string) error {
 	return nil
 }
 
+// Optimize runs SQLite query planner maintenance on the writer handle.
+func (d *DB) Optimize(ctx context.Context) error {
+	if d == nil || d.Writer == nil {
+		return fmt.Errorf("database writer not initialized")
+	}
+	_, err := d.Writer.ExecContext(ctx, `PRAGMA optimize`)
+	return err
+}
+
 // Close closes Reader, runs WAL checkpoint(TRUNCATE) on Writer, and closes Writer.
 func (d *DB) Close() error {
 	if d == nil {

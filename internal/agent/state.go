@@ -24,7 +24,6 @@ import (
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
-	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 const (
@@ -108,7 +107,6 @@ type MasterServer struct {
 	ghMutableTTL            time.Duration
 	ghProxyFlights          netutil.Singleflight[ghProxyCacheFill]
 	store                   *db.DB
-	dataRepo                *repo.DataRepo
 	ownsDB                  bool
 	dirtyWorkers            map[string]bool
 	dirtyInbounds           map[string]bool
@@ -188,7 +186,6 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		repoSlug:                releaseutil.RepoMiHub,
 		ghCacheDir:              filepath.Join(dataDir, "gh-cache"),
 		store:                   database,
-		dataRepo:                repo.NewDataRepo(database),
 		dirtyWorkers:            make(map[string]bool),
 		dirtyInbounds:           make(map[string]bool),
 		dirtyUsers:              make(map[string]bool),

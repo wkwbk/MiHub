@@ -12,8 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/backup"
-	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/netutil"
@@ -33,16 +31,27 @@ const (
 	cronLockTTL          = 10 * time.Minute
 )
 
+// DBOptimizer abstracts SQLite maintenance optimization without exposing raw DB handles.
+type DBOptimizer interface {
+	Optimize(ctx context.Context) error
+}
+
+// BackupRunner abstracts scheduled remote backup triggers without coupling to concrete backup implementations.
+type BackupRunner interface {
+	RunWebdavBackupDefault(ctx context.Context, trigger string) (map[string]any, error)
+	RunR2BackupDefault(ctx context.Context, trigger string) (map[string]any, error)
+}
+
 // Deps supplies repositories, services, and injected runtime hooks for scheduled tasks.
 type Deps struct {
-	DB             *db.DB
+	DB             DBOptimizer
 	Settings       *repo.SettingsRepo
 	Cache          *repo.CacheRepo
 	Data           *repo.DataRepo
 	Analytics      *repo.AnalyticsRepo
 	AuditLogs      *repo.AuditLogRepo
 	ErrorReports   *repo.ErrorReportRepo
-	Backup         *backup.Service
+	Backup         BackupRunner
 	RotateToken    func(ctx context.Context, force bool, source string) (map[string]any, int)
 	PanelNotify    func(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool
 	Probe          func(ctx context.Context) (map[string]any, error)
@@ -607,7 +616,7 @@ func (s *Scheduler) RunBackupForTarget(ctx context.Context, force bool, target s
 			lockKey:        webdavLockKey,
 			disabledReason: "webdav_disabled",
 			run: func(c context.Context) (map[string]any, error) {
-				return s.deps.Backup.RunWebdavBackup(c, "cron", "")
+				return s.deps.Backup.RunWebdavBackupDefault(c, "cron")
 			},
 		})
 	}
@@ -619,7 +628,7 @@ func (s *Scheduler) RunBackupForTarget(ctx context.Context, force bool, target s
 			lockKey:        r2LockKey,
 			disabledReason: "r2_disabled",
 			run: func(c context.Context) (map[string]any, error) {
-				return s.deps.Backup.RunR2Backup(c, "cron", "")
+				return s.deps.Backup.RunR2BackupDefault(c, "cron")
 			},
 		})
 	}
@@ -845,7 +854,7 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 		}
 	}
 
-	if _, err := s.deps.DB.Writer.ExecContext(ctx, `PRAGMA optimize`); err != nil {
+	if err := s.deps.DB.Optimize(ctx); err != nil {
 		return nil, fmt.Errorf("pragma optimize: %w", err)
 	}
 

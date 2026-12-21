@@ -162,12 +162,46 @@ func (r *SettingsRepo) PutJSON(ctx context.Context, key string, val any) error {
 	return err
 }
 
+// SettingsBatchEntry represents one key-value pair written together in a single transaction.
+type SettingsBatchEntry struct {
+	Key string
+	Val any
+}
+
+// PutJSONBatch serializes and upserts multiple settings entries atomically in a single transaction.
+func (r *SettingsRepo) PutJSONBatch(ctx context.Context, entries []SettingsBatchEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	touchedMain := false
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		for _, entry := range entries {
+			if entry.Key == SettingsKeyMain {
+				touchedMain = true
+			}
+			if err := r.PutJSONInTx(txCtx, tx, entry.Key, entry.Val); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil && touchedMain {
+		r.InvalidateSnapshot()
+	}
+	return err
+}
+
 // PutJSONInTx serializes val as JSON and upserts it into settings within an existing transaction.
 func (r *SettingsRepo) PutJSONInTx(txCtx context.Context, tx *sql.Tx, key string, val any) error {
 	encoded, err := json.Marshal(val)
 	if err != nil {
 		return fmt.Errorf("settings marshal %q: %w", key, err)
 	}
+	return r.PutRawJSONInTx(txCtx, tx, key, encoded)
+}
+
+// PutRawJSONInTx upserts pre-encoded JSON bytes into settings within an existing transaction.
+func (r *SettingsRepo) PutRawJSONInTx(txCtx context.Context, tx *sql.Tx, key string, rawJSON json.RawMessage) error {
 	_, execErr := tx.ExecContext(
 		txCtx,
 		`INSERT INTO settings (key, value, config_version, created_at, updated_at)
@@ -177,7 +211,7 @@ func (r *SettingsRepo) PutJSONInTx(txCtx context.Context, tx *sql.Tx, key string
 		   config_version = COALESCE(settings.config_version, 1) + 1,
 		   updated_at = CURRENT_TIMESTAMP`,
 		key,
-		string(encoded),
+		string(rawJSON),
 	)
 	return execErr
 }

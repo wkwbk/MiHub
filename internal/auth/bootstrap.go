@@ -3,9 +3,7 @@ package auth
 import (
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -275,26 +273,9 @@ func InitDatabase(ctx context.Context, database *db.DB, dataDir string, force bo
 	mainMap["panelBasePath"] = panelPath
 	mainMap["myToken"] = subToken
 
-	authJSON, err := json.Marshal(nextAuth)
-	if err != nil {
-		return nil, fmt.Errorf("marshal settings[%s]: %w", repo.SettingsKeyAuth, err)
-	}
-	mainJSON, err := json.Marshal(mainMap)
-	if err != nil {
-		return nil, fmt.Errorf("marshal settings[%s]: %w", repo.SettingsKeyMain, err)
-	}
-
-	const upsertSQL = `INSERT INTO settings (key, value, created_at, updated_at)
-		VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`
-	if err := database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(txCtx, upsertSQL, repo.SettingsKeyAuth, string(authJSON)); err != nil {
-			return fmt.Errorf("persist settings[%s]: %w", repo.SettingsKeyAuth, err)
-		}
-		if _, err := tx.ExecContext(txCtx, upsertSQL, repo.SettingsKeyMain, string(mainJSON)); err != nil {
-			return fmt.Errorf("persist settings[%s]: %w", repo.SettingsKeyMain, err)
-		}
-		return nil
+	if err := settingsRepo.PutJSONBatch(ctx, []repo.SettingsBatchEntry{
+		{Key: repo.SettingsKeyAuth, Val: nextAuth},
+		{Key: repo.SettingsKeyMain, Val: mainMap},
 	}); err != nil {
 		return nil, err
 	}

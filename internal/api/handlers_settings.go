@@ -9,9 +9,9 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/telegram"
@@ -527,20 +527,13 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
-		rt.notifySettingsUpdatedAsync(finalSettings)
 		shortLinkSync = rt.syncSinkOnSettingsUpdated(r.Context(), oldSettings, finalSettings)
 	}
-	if rt.analytics != nil {
-		oldMax, oldAge := repo.ResolveAnalyticsRetention(oldSettings)
-		newMax, newAge := repo.ResolveAnalyticsRetention(finalSettings)
-		if newMax < oldMax || newAge < oldAge {
-			rt.submitAsyncTask(func(ctx context.Context) {
-				pruneCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-				defer cancel()
-				_, _ = rt.analytics.Prune(pruneCtx, newMax, newAge)
-			})
-		}
-	}
+	rt.bus.Publish(r.Context(), events.TopicSettingsUpdated, events.SettingsUpdatedEvent{
+		OldSettings:     oldSettings,
+		NewSettings:     finalSettings,
+		PreferencesOnly: preferencesOnly,
+	})
 
 	changedKeys := make([]string, 0, len(incoming))
 	for k := range incoming {
@@ -720,14 +713,16 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 	// network access) never block the rotation response. The token is already persisted.
 	notifyQueued := rt.WillDispatchPanelNotification(settingsMain, "token_rotate")
 	if notifyQueued {
-		notifyCtx := context.WithoutCancel(ctx)
-		go func() {
-			dctx, cancel := context.WithTimeout(notifyCtx, 30*time.Second)
-			defer cancel()
-			if !rt.DispatchPanelNotification(dctx, settingsMain, "token_rotate", "MiHub 订阅 Token 已轮换", htmlMsg, plainMsg) {
+		rt.bus.PublishAsync(events.TopicPanelNotify, events.PanelNotificationEvent{
+			SettingsMain: cloneMap(settingsMain),
+			EventType:    "token_rotate",
+			Title:        "MiHub 订阅 Token 已轮换",
+			HTMLBody:     htmlMsg,
+			PlainBody:    plainMsg,
+			OnUndelivered: func(dctx context.Context) {
 				rt.logInternalErrorCtx(dctx, "settings.rotate_token.notify", errors.New("token rotation notification was not delivered to any channel"))
-			}
-		}()
+			},
+		})
 	}
 	rt.recordAuditCtx(ctx, source, "", "settings", "token.rotate", "myToken", "success", map[string]any{"source": source})
 
@@ -782,15 +777,11 @@ func (rt *Router) resolveGitHubToken(ctx context.Context) string {
 }
 
 func (rt *Router) notifySettingsUpdatedAsync(finalSettings map[string]any) {
-	settingsCopy := cloneMap(finalSettings)
-	rt.submitAsyncTask(func(ctx context.Context) {
-		_ = rt.DispatchPanelNotification(
-			ctx,
-			settingsCopy,
-			"settings_update",
-			"MiHub 设置更新",
-			"<b>⚙️ MiHub 设置更新</b>\n系统设置已保存并生效。",
-			"系统设置已保存并生效。",
-		)
+	rt.bus.PublishAsync(events.TopicPanelNotify, events.PanelNotificationEvent{
+		SettingsMain: cloneMap(finalSettings),
+		EventType:    "settings_update",
+		Title:        "MiHub 设置更新",
+		HTMLBody:     "<b>⚙️ MiHub 设置更新</b>\n系统设置已保存并生效。",
+		PlainBody:    "系统设置已保存并生效。",
 	})
 }

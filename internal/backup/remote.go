@@ -448,3 +448,13 @@ func (s *Service) deleteRemoteBackup(ctx context.Context, b remoteBackend, fileP
 	}
 	return b.delete(ctx, safePath)
 }
+
+// RunWebdavBackupDefault triggers a WebDAV backup using the default configured scope.
+func (s *Service) RunWebdavBackupDefault(ctx context.Context, trigger string) (map[string]any, error) {
+	return s.RunWebdavBackup(ctx, trigger, "")
+}
+
+// RunR2BackupDefault triggers a Cloudflare R2 backup using the default configured scope.
+func (s *Service) RunR2BackupDefault(ctx context.Context, trigger string) (map[string]any, error) {
+	return s.RunR2Backup(ctx, trigger, "")
+}

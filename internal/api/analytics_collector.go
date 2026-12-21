@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/auth"
@@ -79,22 +80,38 @@ func buildVisitorHash(tsMs int64, clientIP, ua string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-func (rt *Router) ensureAnalyticsCollectorLocked() bool {
-	if rt.analyticsStopped {
+type analyticsCollector struct {
+	repo *repo.AnalyticsRepo
+
+	mu       sync.Mutex
+	started  bool
+	stopped  bool
+	stopCh   chan struct{}
+	doneCh   chan struct{}
+	eventsCh chan repo.AnalyticsEvent
+	flushCh  chan chan struct{}
+}
+
+func newAnalyticsCollector(analyticsRepo *repo.AnalyticsRepo) *analyticsCollector {
+	return &analyticsCollector{repo: analyticsRepo}
+}
+
+func (c *analyticsCollector) ensureLocked() bool {
+	if c.stopped {
 		return false
 	}
-	if rt.analyticsStarted {
+	if c.started {
 		return true
 	}
-	rt.analyticsStarted = true
+	c.started = true
 	eventsCh := make(chan repo.AnalyticsEvent, 512)
 	flushCh := make(chan chan struct{}, 8)
 	stopCh := make(chan struct{})
 	doneCh := make(chan struct{})
-	rt.analyticsEventsCh = eventsCh
-	rt.analyticsFlushCh = flushCh
-	rt.analyticsStopCh = stopCh
-	rt.analyticsDoneCh = doneCh
+	c.eventsCh = eventsCh
+	c.flushCh = flushCh
+	c.stopCh = stopCh
+	c.doneCh = doneCh
 
 	go func() {
 		defer close(doneCh)
@@ -102,12 +119,12 @@ func (rt *Router) ensureAnalyticsCollectorLocked() bool {
 		defer ticker.Stop()
 		batch := make([]repo.AnalyticsEvent, 0, 32)
 		flush := func() {
-			if len(batch) == 0 || rt.analytics == nil {
+			if len(batch) == 0 || c.repo == nil {
 				batch = batch[:0]
 				return
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			_ = rt.analytics.InsertBatch(ctx, batch)
+			_ = c.repo.InsertBatch(ctx, batch)
 			cancel()
 			batch = batch[:0]
 		}
@@ -143,46 +160,14 @@ func (rt *Router) ensureAnalyticsCollectorLocked() bool {
 	return true
 }
 
-func (rt *Router) stopAnalyticsCollector(ctx context.Context) {
-	if rt == nil {
+func (c *analyticsCollector) Submit(ev repo.AnalyticsEvent) {
+	if c == nil || c.repo == nil {
 		return
 	}
-	rt.analyticsMu.Lock()
-	if rt.analyticsStopped {
-		doneCh := rt.analyticsDoneCh
-		rt.analyticsMu.Unlock()
-		if doneCh != nil {
-			select {
-			case <-doneCh:
-			case <-ctx.Done():
-			}
-		}
-		return
-	}
-	rt.analyticsStopped = true
-	started := rt.analyticsStarted
-	stopCh := rt.analyticsStopCh
-	doneCh := rt.analyticsDoneCh
-	rt.analyticsMu.Unlock()
-
-	if !started || stopCh == nil || doneCh == nil {
-		return
-	}
-	close(stopCh)
-	select {
-	case <-doneCh:
-	case <-ctx.Done():
-	}
-}
-
-func (rt *Router) submitAnalyticsEvent(ev repo.AnalyticsEvent) {
-	if rt == nil || rt.analytics == nil {
-		return
-	}
-	rt.analyticsMu.Lock()
-	ok := rt.ensureAnalyticsCollectorLocked()
-	eventsCh := rt.analyticsEventsCh
-	rt.analyticsMu.Unlock()
+	c.mu.Lock()
+	ok := c.ensureLocked()
+	eventsCh := c.eventsCh
+	c.mu.Unlock()
 	if !ok || eventsCh == nil {
 		return
 	}
@@ -192,19 +177,18 @@ func (rt *Router) submitAnalyticsEvent(ev repo.AnalyticsEvent) {
 	}
 }
 
-// FlushAnalytics forces buffered analytics events to be written to SQLite (used in tests and shutdown).
-func (rt *Router) FlushAnalytics(ctx context.Context) {
-	if rt == nil || rt.analytics == nil {
+func (c *analyticsCollector) Flush(ctx context.Context) {
+	if c == nil || c.repo == nil {
 		return
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	rt.analyticsMu.Lock()
-	started := rt.analyticsStarted && !rt.analyticsStopped
-	flushCh := rt.analyticsFlushCh
-	doneCh := rt.analyticsDoneCh
-	rt.analyticsMu.Unlock()
+	c.mu.Lock()
+	started := c.started && !c.stopped
+	flushCh := c.flushCh
+	doneCh := c.doneCh
+	c.mu.Unlock()
 	if !started || flushCh == nil {
 		return
 	}
@@ -221,6 +205,53 @@ func (rt *Router) FlushAnalytics(ctx context.Context) {
 	case <-doneCh:
 	case <-ctx.Done():
 	}
+}
+
+func (c *analyticsCollector) Stop(ctx context.Context) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	if c.stopped {
+		doneCh := c.doneCh
+		c.mu.Unlock()
+		if doneCh != nil {
+			select {
+			case <-doneCh:
+			case <-ctx.Done():
+			}
+		}
+		return
+	}
+	c.stopped = true
+	started := c.started
+	stopCh := c.stopCh
+	doneCh := c.doneCh
+	c.mu.Unlock()
+
+	if !started || stopCh == nil || doneCh == nil {
+		return
+	}
+	close(stopCh)
+	select {
+	case <-doneCh:
+	case <-ctx.Done():
+	}
+}
+
+func (rt *Router) submitAnalyticsEvent(ev repo.AnalyticsEvent) {
+	if rt == nil || rt.analyticsBuf == nil {
+		return
+	}
+	rt.analyticsBuf.Submit(ev)
+}
+
+// FlushAnalytics forces buffered analytics events to be written to SQLite (used in tests and shutdown).
+func (rt *Router) FlushAnalytics(ctx context.Context) {
+	if rt == nil || rt.analyticsBuf == nil {
+		return
+	}
+	rt.analyticsBuf.Flush(ctx)
 }
 
 func buildAnalyticsEventFromContext(

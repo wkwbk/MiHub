@@ -8,12 +8,12 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/cron"
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -35,6 +35,7 @@ type RouterOptions struct {
 	Backup         *backup.Service
 	Cron           *cron.Scheduler
 	Master         *agent.MasterServer
+	Events         *events.Bus
 	System         SystemControl
 	WebUI          http.Handler
 	StaticFS       fs.FS
@@ -97,77 +98,14 @@ type Router struct {
 	cnCloudIPFlights      netutil.Singleflight[bool]
 	probe                 *probeService
 	telegram              *telegram.Service
+	bus                   *events.Bus
 	outboundMu            sync.RWMutex
 	outboundPolicy        netutil.OutboundPolicy
-	asyncMu               sync.Mutex
-	asyncClosed           bool
-	asyncStarted          bool
-	asyncCtx              context.Context
-	asyncCancel           context.CancelFunc
-	asyncWG               sync.WaitGroup
-	asyncTasks            chan func(context.Context)
-	analyticsMu           sync.Mutex
-	analyticsStarted      bool
-	analyticsStopped      bool
-	analyticsStopCh       chan struct{}
-	analyticsDoneCh       chan struct{}
-	analyticsEventsCh     chan repo.AnalyticsEvent
-	analyticsFlushCh      chan chan struct{}
-	telemetryMu           sync.Mutex
-	telemetryStarted      bool
-	telemetryStopped      bool
-	telemetryStopCh       chan struct{}
-	telemetryDoneCh       chan struct{}
+	analyticsBuf          *analyticsCollector
+	telemetry             *telemetryFlusher
 	streamStopOnce        sync.Once
 	streamStopCh          chan struct{}
 	handler               http.Handler
-}
-
-func (rt *Router) submitAsyncTask(fn func(context.Context)) {
-	if rt == nil || fn == nil {
-		return
-	}
-	rt.asyncMu.Lock()
-	defer rt.asyncMu.Unlock()
-	if rt.asyncClosed {
-		return
-	}
-	if !rt.asyncStarted {
-		rt.asyncStarted = true
-		baseCtx, cancel := context.WithCancel(context.Background())
-		rt.asyncCtx = baseCtx
-		rt.asyncCancel = cancel
-		ch := make(chan func(context.Context), 256)
-		rt.asyncTasks = ch
-		for i := 0; i < 2; i++ {
-			rt.asyncWG.Add(1)
-			go func() {
-				defer rt.asyncWG.Done()
-				for task := range ch {
-					rt.runAsyncTask(baseCtx, task)
-				}
-			}()
-		}
-	}
-
-	select {
-	case rt.asyncTasks <- fn:
-	default:
-	}
-}
-
-func (rt *Router) runAsyncTask(baseCtx context.Context, task func(context.Context)) {
-	defer func() {
-		if rec := recover(); rec != nil && rt.logger != nil {
-			rt.logger.Printf("[api] panic recovered in async task: %v", rec)
-		}
-	}()
-	if baseCtx == nil {
-		baseCtx = context.Background()
-	}
-	taskCtx, cancel := context.WithTimeout(baseCtx, 15*time.Second)
-	defer cancel()
-	task(taskCtx)
 }
 
 // Shutdown drains pending asynchronous tasks until completion or ctx expiry.
@@ -178,48 +116,17 @@ func (rt *Router) Shutdown(ctx context.Context) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	rt.asyncMu.Lock()
-	if rt.asyncClosed {
-		rt.asyncMu.Unlock()
-		return
+	if rt.bus != nil {
+		rt.bus.Shutdown(ctx)
 	}
-	rt.asyncClosed = true
-	started := rt.asyncStarted
-	ch := rt.asyncTasks
-	cancel := rt.asyncCancel
-	if started && ch != nil {
-		close(ch)
+	if rt.telemetry != nil {
+		rt.telemetry.Stop(ctx)
 	}
-	rt.asyncMu.Unlock()
-
-	if !started {
-		rt.stopTelemetryFlusher(ctx)
-		subscription.DrainBackgroundRefreshes(ctx)
-		rt.FlushAnalytics(ctx)
-		return
+	subscription.DrainBackgroundRefreshes(ctx)
+	rt.FlushAnalytics(ctx)
+	if rt.analyticsBuf != nil {
+		rt.analyticsBuf.Stop(ctx)
 	}
-	done := make(chan struct{})
-	go func() {
-		rt.asyncWG.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-		rt.stopTelemetryFlusher(ctx)
-		subscription.DrainBackgroundRefreshes(ctx)
-		rt.FlushAnalytics(ctx)
-		if cancel != nil {
-			cancel()
-		}
-	case <-ctx.Done():
-		if cancel != nil {
-			cancel()
-		}
-		<-done
-		rt.stopTelemetryFlusher(ctx)
-		subscription.DrainBackgroundRefreshes(ctx)
-	}
-	rt.stopAnalyticsCollector(ctx)
 }
 
 // StopStreams closes active WebSocket stream loops so graceful HTTP server shutdown can drain immediately.
@@ -302,6 +209,11 @@ func NewRouter(opts RouterOptions) *Router {
 		effectiveLogger = logMgr.StdLogger()
 	}
 
+	eventBus := opts.Events
+	if eventBus == nil {
+		eventBus = events.NewBus(effectiveLogger, 2, 256)
+	}
+
 	rt := &Router{
 		auth:              opts.Auth,
 		settings:          opts.Settings,
@@ -314,6 +226,7 @@ func NewRouter(opts RouterOptions) *Router {
 		backup:            opts.Backup,
 		cron:              opts.Cron,
 		master:            opts.Master,
+		bus:               eventBus,
 		system:            opts.System,
 		webui:             opts.WebUI,
 		staticFS:          opts.StaticFS,
@@ -328,8 +241,11 @@ func NewRouter(opts RouterOptions) *Router {
 		blockedLogLimiter: newSlidingFingerprintLimiter(),
 		probe:             newProbeService(opts.Cache, opts.OutboundPolicy),
 		outboundPolicy:    opts.OutboundPolicy,
+		analyticsBuf:      newAnalyticsCollector(opts.Analytics),
+		telemetry:         newTelemetryFlusher(opts.Data),
 		streamStopCh:      make(chan struct{}),
 	}
+	rt.registerEventSubscribers()
 	rt.telegram = telegram.NewService(telegram.Deps{
 		Settings:                opts.Settings,
 		Data:                    opts.Data,
@@ -345,28 +261,9 @@ func NewRouter(opts RouterOptions) *Router {
 	})
 	if opts.Backup != nil {
 		opts.Backup.SetAfterRestoreHook(func(ctx context.Context, settings map[string]any) {
-			if rt.auth != nil {
-				rt.auth.InvalidateAuthCache()
-				if rt.master != nil {
-					wt := ""
-					if rt.settings != nil {
-						if authMap, ok, _ := rt.settings.GetMap(ctx, repo.SettingsKeyAuth); ok {
-							wt, _ = authMap["workerToken"].(string)
-						}
-					}
-					if strings.TrimSpace(wt) != "" {
-						rt.master.SetGlobalWorkerToken(strings.TrimSpace(wt))
-					} else if strings.TrimSpace(rt.master.WorkerToken()) == "" {
-						if tok, err := rt.auth.EnsureWorkerToken(ctx); err == nil {
-							rt.master.SetGlobalWorkerToken(tok)
-						}
-					}
-				}
-			}
-			if rt.master != nil {
-				rt.SyncAgentNotifyFromSettings(ctx, settings)
-				_, _ = rt.SyncMasterProfileBindings(ctx)
-			}
+			rt.bus.Publish(ctx, events.TopicBackupRestored, events.BackupRestoredEvent{
+				SettingsMain: settings,
+			})
 		})
 	}
 

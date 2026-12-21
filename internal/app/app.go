@@ -21,6 +21,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/cron"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -354,9 +355,13 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	outboundPolicy := netutil.OutboundPolicy{
 		AllowPrivate: opts.AllowPrivateFetch,
 	}
+	eventBus := events.NewBus(effectiveLogger, 2, 256)
+	eventBus.Subscribe(events.TopicNodesSynced, func(ctx context.Context, _ any) {
+		repo.InvalidateNodeCaches(ctx, cacheRepo, dataRepo)
+	})
 	master.SetOutboundPolicy(outboundPolicy)
 	master.SetOnNodesSynced(func(ctx context.Context) {
-		repo.InvalidateNodeCaches(ctx, cacheRepo, dataRepo)
+		eventBus.Publish(ctx, events.TopicNodesSynced, events.NodesSyncedEvent{})
 	})
 	master.SetPanelTLSUsageChecker(a.IsPanelTLSUsingPaths)
 	backupSvc := backup.NewService(database, settingsRepo, cacheRepo, dataRepo, guestbookRepo, master)
@@ -388,6 +393,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		Backup:         backupSvc,
 		Cron:           cronScheduler,
 		Master:         master,
+		Events:         eventBus,
 		System:         a,
 		WebUI:          webHandler,
 		StaticFS:       opts.StaticFS,

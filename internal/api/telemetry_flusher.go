@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -9,20 +10,34 @@ import (
 
 const telemetryFlushInterval = 2 * time.Second
 
-func (rt *Router) ensureTelemetryFlusher() {
-	if rt == nil || rt.data == nil {
+type telemetryFlusher struct {
+	data *repo.DataRepo
+
+	mu      sync.Mutex
+	started bool
+	stopped bool
+	stopCh  chan struct{}
+	doneCh  chan struct{}
+}
+
+func newTelemetryFlusher(data *repo.DataRepo) *telemetryFlusher {
+	return &telemetryFlusher{data: data}
+}
+
+func (f *telemetryFlusher) Ensure() {
+	if f == nil || f.data == nil {
 		return
 	}
-	rt.telemetryMu.Lock()
-	defer rt.telemetryMu.Unlock()
-	if rt.telemetryStopped || rt.telemetryStarted {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.stopped || f.started {
 		return
 	}
-	rt.telemetryStarted = true
+	f.started = true
 	stopCh := make(chan struct{})
 	doneCh := make(chan struct{})
-	rt.telemetryStopCh = stopCh
-	rt.telemetryDoneCh = doneCh
+	f.stopCh = stopCh
+	f.doneCh = doneCh
 
 	go func() {
 		defer close(doneCh)
@@ -30,7 +45,7 @@ func (rt *Router) ensureTelemetryFlusher() {
 		defer ticker.Stop()
 		flush := func() {
 			flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			_ = rt.data.FlushTelemetry(flushCtx)
+			_ = f.data.FlushTelemetry(flushCtx)
 			cancel()
 		}
 		for {
@@ -45,14 +60,14 @@ func (rt *Router) ensureTelemetryFlusher() {
 	}()
 }
 
-func (rt *Router) stopTelemetryFlusher(ctx context.Context) {
-	if rt == nil || rt.data == nil {
+func (f *telemetryFlusher) Stop(ctx context.Context) {
+	if f == nil || f.data == nil {
 		return
 	}
-	rt.telemetryMu.Lock()
-	if rt.telemetryStopped {
-		doneCh := rt.telemetryDoneCh
-		rt.telemetryMu.Unlock()
+	f.mu.Lock()
+	if f.stopped {
+		doneCh := f.doneCh
+		f.mu.Unlock()
 		if doneCh != nil {
 			select {
 			case <-doneCh:
@@ -61,11 +76,11 @@ func (rt *Router) stopTelemetryFlusher(ctx context.Context) {
 		}
 		return
 	}
-	rt.telemetryStopped = true
-	started := rt.telemetryStarted
-	stopCh := rt.telemetryStopCh
-	doneCh := rt.telemetryDoneCh
-	rt.telemetryMu.Unlock()
+	f.stopped = true
+	started := f.started
+	stopCh := f.stopCh
+	doneCh := f.doneCh
+	f.mu.Unlock()
 
 	if started && stopCh != nil {
 		close(stopCh)
@@ -79,7 +94,7 @@ func (rt *Router) stopTelemetryFlusher(ctx context.Context) {
 	}
 	flushCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	_ = rt.data.FlushTelemetry(flushCtx)
+	_ = f.data.FlushTelemetry(flushCtx)
 }
 
 func (rt *Router) recordProfileDownloadAsync(profileID string) {
@@ -87,7 +102,7 @@ func (rt *Router) recordProfileDownloadAsync(profileID string) {
 		return
 	}
 	rt.data.RecordProfileDownloadPending(profileID)
-	rt.ensureTelemetryFlusher()
+	rt.telemetry.Ensure()
 }
 
 func (rt *Router) recordUnlimitedShareUseAsync(in repo.ConsumeShareInput) {
@@ -95,5 +110,5 @@ func (rt *Router) recordUnlimitedShareUseAsync(in repo.ConsumeShareInput) {
 		return
 	}
 	rt.data.RecordUnlimitedShareUsePending(in)
-	rt.ensureTelemetryFlusher()
+	rt.telemetry.Ensure()
 }

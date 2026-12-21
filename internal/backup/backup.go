@@ -609,16 +609,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				if k == "" || len(rawVal) == 0 || !json.Valid(rawVal) {
 					continue
 				}
-				if _, execErr := tx.ExecContext(
-					txCtx,
-					`INSERT INTO settings (key, value, config_version, created_at, updated_at)
-					 VALUES (?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-					 ON CONFLICT(key) DO UPDATE SET
-					   value = excluded.value,
-					   config_version = COALESCE(settings.config_version, 1) + 1,
-					   updated_at = CURRENT_TIMESTAMP`,
-					k, string(rawVal),
-				); execErr != nil {
+				if execErr := s.settings.PutRawJSONInTx(txCtx, tx, k, rawVal); execErr != nil {
 					return execErr
 				}
 			}
