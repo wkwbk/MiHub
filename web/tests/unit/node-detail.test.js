@@ -8,7 +8,7 @@ const { parseNodeDetailApiMock } = vi.hoisted(() => ({
   parseNodeDetailApiMock: vi.fn(),
 }));
 
-vi.mock('@/lib/api.js', () => ({
+vi.mock('@/lib/api/resources.js', () => ({
   parseNodeDetailApi: (...args) => parseNodeDetailApiMock(...args),
 }));
 

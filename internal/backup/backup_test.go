@@ -20,6 +20,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 	_ "modernc.org/sqlite"
@@ -44,7 +45,7 @@ func setupBackupService(t *testing.T) (*backup.Service, *db.DB, *repo.SettingsRe
 	}
 	t.Cleanup(func() { _ = master.Close() })
 
-	svc := backup.NewService(database, settings, cache, data, gb, master)
+	svc := backup.NewService(database, settings, cache, data, gb, master, nil)
 	svc.SetOutboundPolicy(netutil.OutboundPolicy{AllowPrivate: true})
 	return svc, database, settings, cache, data, gb, master
 }
@@ -663,7 +664,7 @@ func TestWebdavSecretsAndSQLiteSnapshotLifecycle(t *testing.T) {
 	}
 
 	incSQLite := true
-	runRes, err := svc.RunWebdavBackupWithOptions(ctx, "manual", backup.WebdavRunOptions{
+	runRes, err := svc.RunWebdavBackupWithOptions(ctx, "manual", backup.RemoteRunOptions{
 		Scope:               "dataAndSettings",
 		IncludeSQLiteBackup: &incSQLite,
 	})
@@ -762,7 +763,7 @@ func TestWebdavSecretsAndSQLiteSnapshotLifecycle(t *testing.T) {
 
 func TestRestoreRunsAfterRestoreHookWithV3Settings(t *testing.T) {
 	ctx := context.Background()
-	svc, _, settings, _, _, _, _ := setupBackupService(t)
+	_, database, settings, cache, data, gb, _ := setupBackupService(t)
 
 	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
 		"fileName": "Target",
@@ -774,11 +775,17 @@ func TestRestoreRunsAfterRestoreHookWithV3Settings(t *testing.T) {
 		t.Fatalf("PutJSON target settings: %v", err)
 	}
 
+	bus := events.NewBus(nil, 2, 16)
+	svc := backup.NewService(database, settings, cache, data, gb, nil, bus)
 	var hookCalled bool
 	var hookFileName string
-	svc.SetAfterRestoreHook(func(_ context.Context, latest map[string]any) {
+	bus.Subscribe(events.TopicBackupRestored, func(_ context.Context, payload any) {
+		ev, ok := payload.(events.BackupRestoredEvent)
+		if !ok {
+			return
+		}
 		hookCalled = true
-		hookFileName, _ = latest["fileName"].(string)
+		hookFileName, _ = ev.SettingsMain["fileName"].(string)
 	})
 
 	payload := map[string]any{
@@ -912,12 +919,14 @@ func TestBackupRoundTripsProfileMembersAndClearsCaches(t *testing.T) {
 		t.Fatalf("expected member shareKind/memberId in export, got %+v", exported.Data.ProfileShares)
 	}
 
-	// Restore into a second service with stale caches and verify afterRestore hook fires even on dataOnly.
-	svc2, _, _, cache2, data2, _, _ := setupBackupService(t)
+	// Restore into a second service with stale caches and verify TopicBackupRestored fires even on dataOnly.
+	_, db2, settings2, cache2, data2, gb2, _ := setupBackupService(t)
 	cache2.RuntimeSet(repo.RuntimePrefixSubResp+"stale-key", "stale-body", 0)
 	cache2.RuntimeSet(repo.RuntimePrefixShareGrace+"stale-share", "stale-grace", 0)
+	bus2 := events.NewBus(nil, 2, 16)
+	svc2 := backup.NewService(db2, settings2, cache2, data2, gb2, nil, bus2)
 	hookCalls := 0
-	svc2.SetAfterRestoreHook(func(ctx context.Context, settings map[string]any) {
+	bus2.Subscribe(events.TopicBackupRestored, func(_ context.Context, _ any) {
 		hookCalls++
 	})
 

@@ -21,7 +21,7 @@ import { useSelectionMode } from '@/composables/useSelectionMode.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { collectNodeAttributeOptions, filterManualNodes } from '@/composables/manual-nodes/filters.js';
 import type { NodeExportScope } from '@/composables/manual-nodes/export.js';
-import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
+import type { NodeRenameUpdate } from '@/stores/data-store/types.js';
 
 const loadNodeDetailModal = () => import('@/components/modals/NodeDetailModal.vue');
 const loadManualNodeExportModal = () => import('@/components/modals/ManualNodeExportModal.vue');

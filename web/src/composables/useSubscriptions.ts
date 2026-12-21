@@ -1,16 +1,16 @@
 import { computed, getCurrentInstance, onUnmounted, ref, type Ref } from 'vue';
 import { storeToRefs } from 'pinia';
-import {
-  type MutationResult,
-  type RecordPatchOptions,
-  type ResourceRenameUpdate,
-  type SubscriptionRuntimePatch,
-  useDataStore,
-} from '@/stores/useDataStore.js';
+import type {
+  MutationResult,
+  RecordPatchOptions,
+  ResourceRenameUpdate,
+  SubscriptionRuntimePatch,
+} from '@/stores/data-store/types.js';
+import { useDataStore } from '@/stores/useDataStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { useResourceTags } from '@/composables/useResourceTags.js';
-import { batchUpdateNodes, fetchNodeCount } from '@/lib/api.js';
+import { batchUpdateNodes, fetchNodeCount } from '@/lib/api/resources.js';
 import { handleError } from '@/utils/error-handler.js';
 import { TIMING } from '@/constants/timing.js';
 import { confirmAction } from '@/composables/useConfirm.js';

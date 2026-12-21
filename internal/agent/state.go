@@ -22,6 +22,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
@@ -145,7 +146,7 @@ type MasterServer struct {
 	metricsHistory          map[string]*metricsRingBuffer // workerID -> in-memory 1h real-time metrics ring buffer
 	ipLimitStrikes          map[string]int
 	outboundTests           map[string]protocol.OutboundTestResult // "global:<id>" or "worker:<wid>:<tag>"
-	onNodesSynced           func(ctx context.Context)
+	eventBus                *events.Bus
 	topologyRev             atomic.Uint64
 	panel                   *panelBroker
 	probeCoresMu            sync.Mutex
@@ -312,13 +313,13 @@ func (s *MasterServer) SetEnvGitHubToken(token string) {
 	}
 }
 
-// SetOnNodesSynced registers a callback invoked after Agent Hub node synchronization inserts/removes rows in SQLite.
-func (s *MasterServer) SetOnNodesSynced(fn func(ctx context.Context)) {
+// SetEventBus registers the shared event bus used to publish topology sync notifications.
+func (s *MasterServer) SetEventBus(bus *events.Bus) {
 	if s == nil {
 		return
 	}
 	s.mu.Lock()
-	s.onNodesSynced = fn
+	s.eventBus = bus
 	s.mu.Unlock()
 }
 

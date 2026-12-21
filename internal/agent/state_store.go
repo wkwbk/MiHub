@@ -16,6 +16,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/notify"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/logging"
 )
 
@@ -485,12 +486,12 @@ func (s *MasterServer) saveStateWithContextLocked(ctx context.Context) error {
 	s.clearDirtyMapsLocked()
 	s.notifyAllPendingConfigPushesLocked()
 	s.publishPanelEvent(panelTopicAll)
-	onNodesSynced := s.onNodesSynced
+	bus := s.eventBus
 	s.persistMu.Unlock()
 	if topologyChanged {
 		s.topologyRev.Add(1)
-		if onNodesSynced != nil {
-			onNodesSynced(context.Background())
+		if bus != nil {
+			bus.Publish(context.Background(), events.TopicNodesSynced, events.NodesSyncedEvent{})
 		}
 	}
 	return nil

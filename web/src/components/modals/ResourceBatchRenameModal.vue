@@ -5,7 +5,7 @@ import BaseBatchRenameModal, {
   type BatchRenameTestIds,
 } from '@/components/modals/BaseBatchRenameModal.vue';
 import { useI18n } from '@/i18n/index.js';
-import type { ResourceRenameUpdate } from '@/stores/useDataStore.js';
+import type { ResourceRenameUpdate } from '@/stores/data-store/types.js';
 import { resolveScopedResources, type ResourceScope } from '@/composables/common/batch-rename-core.js';
 import {
   buildResourceBatchRenamePlan,

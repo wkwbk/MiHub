@@ -12,7 +12,8 @@ import type {
   TransformMode,
 } from '@/core/types.js';
 import { api } from '@/lib/http.js';
-import { type ApiResult, fetchSettings } from '@/lib/api.js';
+import { fetchSettings } from '@/lib/api/settings.js';
+import type { ApiResult } from '@/lib/api/shared.js';
 import { QUERY_KEYS } from '@/lib/query-client.js';
 import { TIMING } from '@/constants/timing.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';

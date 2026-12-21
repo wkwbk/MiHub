@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
-import { testShortLinkConnection } from '@/lib/api.js';
+import { testShortLinkConnection } from '@/lib/api/resources.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 import { useI18n } from '@/i18n/index.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';

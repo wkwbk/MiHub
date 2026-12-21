@@ -25,7 +25,7 @@ type tgCmdContext struct {
 
 func (c tgCmdContext) reply(htmlMsg string) {
 	if c.botToken != "" {
-		_ = c.s.sendTelegramHTML(c.ctx, c.botToken, c.chatID, htmlMsg)
+		_ = c.s.notifier.sendTelegramHTML(c.ctx, c.botToken, c.chatID, htmlMsg)
 	}
 }
 

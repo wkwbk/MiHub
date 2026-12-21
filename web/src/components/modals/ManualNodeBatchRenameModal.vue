@@ -8,7 +8,7 @@ import BaseBatchRenameModal, {
   type BatchRenameTestIds,
 } from '@/components/modals/BaseBatchRenameModal.vue';
 import { useI18n } from '@/i18n/index.js';
-import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
+import type { NodeRenameUpdate } from '@/stores/data-store/types.js';
 import type { NodeInspectMap } from '@/composables/manual-nodes/filters.js';
 import { type NodeExportScope, resolveExportNodes } from '@/composables/manual-nodes/export.js';
 import {

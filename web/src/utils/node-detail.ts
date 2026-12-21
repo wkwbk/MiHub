@@ -1,6 +1,6 @@
 import type { ClashProxy } from '@/core/types.js';
 import { detectNodeProtocol } from '@/core/protocols/constants.js';
-import { parseNodeDetailApi } from '@/lib/api.js';
+import { parseNodeDetailApi } from '@/lib/api/resources.js';
 import { extractHostAndPort } from '@/lib/utils.js';
 
 import { isRecord } from '@/core/utils/guards.js';

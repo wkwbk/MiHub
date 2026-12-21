@@ -23,7 +23,7 @@ vi.mock('@/lib/http.js', async (importOriginal) => {
   };
 });
 
-vi.mock('@/lib/api.js', async (importOriginal) => {
+vi.mock('@/lib/api/settings.js', async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,

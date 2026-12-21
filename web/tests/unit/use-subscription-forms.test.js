@@ -16,7 +16,7 @@ vi.mock('@/stores/useToastStore.js', () => ({
   }),
 }));
 
-vi.mock('@/lib/api.js', async (importOriginal) => ({
+vi.mock('@/lib/api/resources.js', async (importOriginal) => ({
   ...(await importOriginal()),
   fetchNodeCount: mockFetchNodeCount,
   batchUpdateNodes: vi.fn(),

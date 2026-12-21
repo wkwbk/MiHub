@@ -16,7 +16,7 @@ vi.mock('@/composables/useConfirm.js', () => ({
   confirmAction: vi.fn().mockResolvedValue(true),
 }));
 
-vi.mock('@/lib/api.js', () => ({
+vi.mock('@/lib/api/backup.js', () => ({
   testWebdavConnection: vi.fn(),
   runWebdavBackup: vi.fn(),
   runWebdavSqliteBackup: vi.fn(),

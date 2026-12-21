@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import ProfileSharesModal from '@/components/modals/ProfileSharesModal.vue';
 import ProfileMembersTab from '@/components/modals/ProfileSharesModal/ProfileMembersTab.vue';
-import { createProfileShare } from '@/lib/api.js';
+import { createProfileShare } from '@/lib/api/shares.js';
 import { createAppQueryClient } from '@/lib/query-client.js';
 import { setLocale } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';

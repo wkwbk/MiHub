@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { ArrowRight } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
-import { fetchReleasesBatch } from '@/lib/api.js';
+import { fetchReleasesBatch } from '@/lib/api/resources.js';
 import {
   collectPublicReleaseQueries,
   getCoreReleaseKey,

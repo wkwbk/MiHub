@@ -20,6 +20,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -48,7 +49,8 @@ func setupPhase5TestEnv(t *testing.T) (*api.Router, *httptest.Server, *backup.Se
 	}
 	t.Cleanup(func() { _ = master.Close() })
 
-	backupSvc := backup.NewService(database, settings, cache, data, gb, master)
+	eventBus := events.NewBus(nil, 2, 16)
+	backupSvc := backup.NewService(database, settings, cache, data, gb, master, eventBus)
 	rt := api.NewRouter(api.RouterOptions{
 		Settings:  settings,
 		Cache:     cache,
@@ -57,6 +59,7 @@ func setupPhase5TestEnv(t *testing.T) (*api.Router, *httptest.Server, *backup.Se
 		Auth:      authSvc,
 		Backup:    backupSvc,
 		Master:    master,
+		Events:    eventBus,
 	})
 	srv := httptest.NewServer(rt)
 	t.Cleanup(srv.Close)

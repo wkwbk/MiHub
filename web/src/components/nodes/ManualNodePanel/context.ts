@@ -3,7 +3,7 @@ import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
 import type { ManualNodeItem } from '@/core/types.js';
 import type { NodeAttributeFilters, NodeAttributeOptions, NodeInspectMap } from '@/composables/manual-nodes/filters.js';
 import type { NodeProbePreset, PingResult } from '@/composables/useManualNodes.js';
-import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
+import type { NodeRenameUpdate } from '@/stores/data-store/types.js';
 
 export interface ManualNodePanelContext {
   manualNodes: ManualNodeItem[];

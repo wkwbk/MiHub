@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Button } from '@/components/ui/button/index.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
 import ProfileAssignSelector from '@/components/shared/ProfileAssignSelector.vue';
-import type { RecordConflictBannerModel } from '@/stores/useDataStore.js';
+import type { RecordConflictBannerModel } from '@/stores/data-store/types.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Input } from '@/components/ui/input/index.js';
@@ -23,7 +23,7 @@ import { isRawConfigManualNode } from '@/core/utils/url-validators.js';
 import { generateNodeId, generateSubscriptionId } from '@/core/utils/id.js';
 import { appendResourcesToProfiles } from '@/utils/profile-assignment.js';
 import { useI18n } from '@/i18n/index.js';
-import { parseSubscriptionContent } from '@/lib/api.js';
+import { parseSubscriptionContent } from '@/lib/api/resources.js';
 import { IMPORT_FILE_ACCEPT, pickLocalFile, readFilesAsText } from '@/utils/import-file.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { buildAutoTagName } from '@/utils/auto-tag-name.js';

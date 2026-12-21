@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import type { GuestbookConfig } from '@/core/types.js';
 import { Eye, EyeOff, MessageSquare, RefreshCw, Reply, Trash2 } from '@lucide/vue';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { fetchGuestbookMessages, type GuestbookManageItem, manageGuestbookMessage } from '@/lib/api.js';
+import { fetchGuestbookMessages, type GuestbookManageItem, manageGuestbookMessage } from '@/lib/api/resources.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';

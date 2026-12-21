@@ -21,7 +21,7 @@ import {
   normalizeSelfHostedMode,
 } from '@/core/domain/self-hosted-source.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
-import type { RecordConflictBannerModel } from '@/stores/useDataStore.js';
+import type { RecordConflictBannerModel } from '@/stores/data-store/types.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import ProfileForm from '@/components/modals/ProfileModal/ProfileForm.vue';
 import SelfHostedSourceSelector from '@/components/modals/ProfileModal/SelfHostedSourceSelector.vue';

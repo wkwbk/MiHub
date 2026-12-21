@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
-import { fetchGithubLatestRelease } from '@/lib/api.js';
+import { fetchGithubLatestRelease } from '@/lib/api/resources.js';
 import { QUERY_KEYS, resolvePiniaQueryClient } from '@/lib/query-client.js';
 import { t } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';

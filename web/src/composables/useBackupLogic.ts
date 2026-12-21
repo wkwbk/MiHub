@@ -4,7 +4,7 @@ import {
   exportLocalBackup,
   type LocalBackupExportParams,
   restoreLocalBackup,
-} from '@/lib/api.js';
+} from '@/lib/api/backup.js';
 import { t } from '@/i18n/index.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile, downloadJsonFile } from '@/utils/import-file.js';

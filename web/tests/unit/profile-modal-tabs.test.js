@@ -27,7 +27,7 @@ vi.mock('@/lib/agent-api.js', async (importOriginal) => {
   };
 });
 
-vi.mock('@/lib/api.js', async (importOriginal) => {
+vi.mock('@/lib/api/resources.js', async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,

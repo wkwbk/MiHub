@@ -2,7 +2,7 @@ import { applyManualNodeName, cleanNodeUrl } from '@/core/node/node-cleaner.js';
 import { extractNodeName } from '@/core/node/node-name.js';
 import { decodeSsrPayload, decodeVmessJson } from '@/core/node/node-uri-codec.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
+import type { NodeRenameUpdate } from '@/stores/data-store/types.js';
 
 const buildSortedQuery = (params: URLSearchParams): string => {
   const items = Array.from(params.entries()).sort(([a], [b]) => a.localeCompare(b));

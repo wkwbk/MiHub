@@ -235,7 +235,7 @@ func (s *Service) tgImportMixedContent(ctx context.Context, rawText, userID, tag
 func (s *Service) tgHandlePlainTextImport(ctx context.Context, botToken, chatID, userID, text string, tgCfg map[string]any) {
 	reply := func(msg string) {
 		if botToken != "" {
-			_ = s.sendTelegramHTML(ctx, botToken, chatID, msg)
+			_ = s.notifier.sendTelegramHTML(ctx, botToken, chatID, msg)
 		}
 	}
 	addedNodes, addedSubs, skippedDups, err := s.tgImportMixedContent(ctx, text, userID, "", true, tgCfg)
@@ -257,7 +257,7 @@ func (s *Service) tgHandlePlainTextImport(ctx context.Context, botToken, chatID,
 func (s *Service) tgHandleDocumentMessage(ctx context.Context, botToken, chatID, userID string, msg map[string]any, tgCfg map[string]any) {
 	reply := func(text string) {
 		if botToken != "" {
-			_ = s.sendTelegramHTML(ctx, botToken, chatID, text)
+			_ = s.notifier.sendTelegramHTML(ctx, botToken, chatID, text)
 		}
 	}
 	if allowed, rateReason := s.checkTelegramRateLimit(ctx, userID, tgCfg); !allowed {
@@ -276,7 +276,7 @@ func (s *Service) tgHandleDocumentMessage(ctx context.Context, botToken, chatID,
 	if fileID == "" {
 		return
 	}
-	res := callTelegramBotAPI(ctx, s.telegramHTTPClient(10*time.Second), s.telegramBaseURL(), botToken, "getFile", map[string]any{
+	res := callTelegramBotAPI(ctx, s.notifier.telegramHTTPClient(10*time.Second), s.notifier.telegramBaseURL(), botToken, "getFile", map[string]any{
 		"file_id": fileID,
 	})
 	if !res.Ok {
@@ -290,13 +290,13 @@ func (s *Service) tgHandleDocumentMessage(ctx context.Context, botToken, chatID,
 		reply("❌ 无法获取 Telegram 文件路径")
 		return
 	}
-	dlURL := strings.TrimRight(s.telegramBaseURL(), "/") + "/file/bot" + botToken + "/" + strings.TrimLeft(filePath, "/")
+	dlURL := strings.TrimRight(s.notifier.telegramBaseURL(), "/") + "/file/bot" + botToken + "/" + strings.TrimLeft(filePath, "/")
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, dlURL, nil)
 	if err != nil {
 		reply("❌ 构造下载请求失败")
 		return
 	}
-	client := s.telegramHTTPClient(15 * time.Second)
+	client := s.notifier.telegramHTTPClient(15 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		reply("❌ 下载文件失败: " + html.EscapeString(notify.SanitizeTelegramError(err)))
@@ -327,7 +327,7 @@ func (s *Service) tgHandleDocumentMessage(ctx context.Context, botToken, chatID,
 func (s *Service) tgHandleImportCmd(ctx context.Context, botToken, chatID, userID string, args []string, settingsMain, tgCfg map[string]any) {
 	reply := func(text string) {
 		if botToken != "" {
-			_ = s.sendTelegramHTML(ctx, botToken, chatID, text)
+			_ = s.notifier.sendTelegramHTML(ctx, botToken, chatID, text)
 		}
 	}
 	if len(args) == 0 {
@@ -340,7 +340,7 @@ func (s *Service) tgHandleImportCmd(ctx context.Context, botToken, chatID, userI
 	}
 	raw := strings.TrimSpace(strings.Join(args, " "))
 	if repo.IsValidRemoteSubscriptionURL(raw) {
-		policy := s.getOutboundPolicy()
+		policy := s.notifier.getOutboundPolicy()
 		res := subscription.FetchSubscription(ctx, map[string]any{"url": raw}, subscription.FetchSubscriptionOptions{
 			InsecureSkipVerify: httpx.ToBoolFlag(settingsMain["skipCertVerify"]),
 			AllowPrivate:       policy.AllowPrivate,
@@ -370,7 +370,7 @@ func (s *Service) tgHandleImportCmd(ctx context.Context, botToken, chatID, userI
 func (s *Service) tgHandleExportCmd(ctx context.Context, botToken, chatID string, args []string) {
 	reply := func(text string) {
 		if botToken != "" {
-			_ = s.sendTelegramHTML(ctx, botToken, chatID, text)
+			_ = s.notifier.sendTelegramHTML(ctx, botToken, chatID, text)
 		}
 	}
 	mode := "base64"
@@ -413,7 +413,7 @@ func (s *Service) tgHandleExportCmd(ctx context.Context, botToken, chatID string
 func (s *Service) tgHandleSortCmd(ctx context.Context, botToken, chatID string, args []string) {
 	reply := func(text string) {
 		if botToken != "" {
-			_ = s.sendTelegramHTML(ctx, botToken, chatID, text)
+			_ = s.notifier.sendTelegramHTML(ctx, botToken, chatID, text)
 		}
 	}
 	if len(args) == 0 {
@@ -519,13 +519,13 @@ func (s *Service) tgHandleDupCmd(ctx context.Context, botToken, chatID string, a
 		sub := strings.ToLower(strings.TrimSpace(args[0]))
 		if sub == "clean" || sub == "remove" {
 			n := s.tgCleanDuplicates(ctx)
-			_ = s.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("🧹 已清理 <b>%d</b> 个重复手动节点", n))
+			_ = s.notifier.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("🧹 已清理 <b>%d</b> 个重复手动节点", n))
 			return
 		}
 	}
 	groups := s.tgFindDuplicateGroups(ctx)
 	if len(groups) == 0 {
-		_ = s.sendTelegramHTML(ctx, botToken, chatID, "✨ 未发现重复手动节点")
+		_ = s.notifier.sendTelegramHTML(ctx, botToken, chatID, "✨ 未发现重复手动节点")
 		return
 	}
 	var sb strings.Builder

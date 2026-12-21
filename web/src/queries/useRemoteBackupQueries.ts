@@ -24,7 +24,7 @@ import {
   runWebdavSqliteBackup,
   testR2Connection,
   testWebdavConnection,
-} from '@/lib/api.js';
+} from '@/lib/api/backup.js';
 import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 import { t } from '@/i18n/index.js';
 

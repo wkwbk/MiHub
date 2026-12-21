@@ -66,8 +66,8 @@ func (s *Service) HandleTelegramSetup(w http.ResponseWriter, r *http.Request) {
 		webhookSecret = httpx.TrimmedStr(tgCfg, "webhookSecret")
 	}
 
-	client := s.telegramHTTPClient(8 * time.Second)
-	baseURL := s.telegramBaseURL()
+	client := s.notifier.telegramHTTPClient(8 * time.Second)
+	baseURL := s.notifier.telegramBaseURL()
 	cmdRes := callTelegramBotAPI(r.Context(), client, baseURL, botToken, "setMyCommands", map[string]any{
 		"commands": telegramBotCommands,
 	})
@@ -299,7 +299,7 @@ func (s *Service) processTelegramUpdate(r *http.Request, body, settingsMain, tgC
 
 	if allowed, reason := checkTelegramUserAllowed(userID, tgCfg); !allowed {
 		if botToken != "" {
-			_ = s.sendTelegramHTML(ctx, botToken, chatID, "⛔ "+html.EscapeString(reason))
+			_ = s.notifier.sendTelegramHTML(ctx, botToken, chatID, "⛔ "+html.EscapeString(reason))
 		}
 		return
 	}
@@ -341,8 +341,8 @@ func (s *Service) PollOnce(ctx context.Context, offset int64, timeoutSec int) (i
 	if timeoutSec < 0 {
 		timeoutSec = 0
 	}
-	client := s.telegramHTTPClient(time.Duration(timeoutSec+10) * time.Second)
-	res := callTelegramBotAPI(ctx, client, s.telegramBaseURL(), botToken, "getUpdates", map[string]any{
+	client := s.notifier.telegramHTTPClient(time.Duration(timeoutSec+10) * time.Second)
+	res := callTelegramBotAPI(ctx, client, s.notifier.telegramBaseURL(), botToken, "getUpdates", map[string]any{
 		"offset":          offset,
 		"timeout":         timeoutSec,
 		"allowed_updates": []string{"message", "callback_query"},
@@ -400,7 +400,7 @@ func (s *Service) StartPolling(ctx context.Context) {
 		}
 
 		if deletedForToken != botToken {
-			_ = callTelegramBotAPI(ctx, s.telegramHTTPClient(8*time.Second), s.telegramBaseURL(), botToken, "deleteWebhook", map[string]any{
+			_ = callTelegramBotAPI(ctx, s.notifier.telegramHTTPClient(8*time.Second), s.notifier.telegramBaseURL(), botToken, "deleteWebhook", map[string]any{
 				"drop_pending_updates": false,
 			})
 			deletedForToken = botToken

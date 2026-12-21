@@ -19,7 +19,7 @@ import type {
   PanelNotifyEventsConfig,
 } from '@/core/types.js';
 import { useI18n } from '@/i18n/index.js';
-import { testNotificationChannel } from '@/lib/api.js';
+import { testNotificationChannel } from '@/lib/api/settings.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 

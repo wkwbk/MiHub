@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { AlertTriangle, RefreshCw, ShieldAlert } from '@lucide/vue';
-import type { RecordConflictBannerModel } from '@/stores/useDataStore.js';
+import type { RecordConflictBannerModel } from '@/stores/data-store/types.js';
 import { useI18n } from '@/i18n/index.js';
 
 const props = withDefaults(

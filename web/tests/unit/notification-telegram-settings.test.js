@@ -11,7 +11,7 @@ const { mockTestNotificationChannel, mockSetupTelegramPushBot } = vi.hoisted(() 
   mockSetupTelegramPushBot: vi.fn(),
 }));
 
-vi.mock('@/lib/api.js', () => ({
+vi.mock('@/lib/api/settings.js', () => ({
   testNotificationChannel: (...args) => mockTestNotificationChannel(...args),
   setupTelegramPushBot: (...args) => mockSetupTelegramPushBot(...args),
 }));

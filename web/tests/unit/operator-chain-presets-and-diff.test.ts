@@ -13,7 +13,7 @@ import type { OperatorRule, OperatorTraceResult } from '@/core/types.js';
 
 const mockPreviewOperators = vi.fn();
 
-vi.mock('@/lib/api.js', () => ({
+vi.mock('@/lib/api/resources.js', () => ({
   previewOperators: (...args: unknown[]) => mockPreviewOperators(...args),
 }));
 

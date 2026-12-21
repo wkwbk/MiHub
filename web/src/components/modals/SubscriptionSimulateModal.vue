@@ -2,12 +2,8 @@
 import { computed, ref, watch } from 'vue';
 import { AlertTriangle, Check, CheckCircle2, Copy, Loader2, Play, ShieldAlert } from '@lucide/vue';
 import type { ProfileConfig } from '@/core/types.js';
-import {
-  fetchMembers,
-  simulateSubscription,
-  type GlobalMemberItem,
-  type SubscriptionSimulateResponse,
-} from '@/lib/api.js';
+import { fetchMembers, type GlobalMemberItem } from '@/lib/api/members.js';
+import { simulateSubscription, type SubscriptionSimulateResponse } from '@/lib/api/resources.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { useI18n } from '@/i18n/index.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';

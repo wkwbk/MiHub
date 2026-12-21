@@ -23,7 +23,7 @@ vi.mock('@/utils/ping.js', async (importOriginal) => {
   };
 });
 
-vi.mock('@/lib/api.js', () => ({
+vi.mock('@/lib/api/resources.js', () => ({
   fetchNodeCount: (...args) => mockFetchNodeCount(...args),
   batchUpdateNodes: vi.fn(),
 }));

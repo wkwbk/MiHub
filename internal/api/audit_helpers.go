@@ -133,10 +133,10 @@ func (rt *Router) registerEventSubscribers() {
 	})
 	rt.bus.Subscribe(events.TopicPanelNotify, func(ctx context.Context, payload any) {
 		ev, ok := payload.(events.PanelNotificationEvent)
-		if !ok {
+		if !ok || rt.notifier == nil {
 			return
 		}
-		delivered := rt.DispatchPanelNotification(ctx, ev.SettingsMain, ev.EventType, ev.Title, ev.HTMLBody, ev.PlainBody)
+		delivered := rt.notifier.DispatchPanelNotification(ctx, ev.SettingsMain, ev.EventType, ev.Title, ev.HTMLBody, ev.PlainBody)
 		if !delivered && ev.OnUndelivered != nil {
 			ev.OnUndelivered(ctx)
 		}

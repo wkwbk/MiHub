@@ -10,7 +10,9 @@ const apiMocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
 }));
 
-vi.mock('@/lib/api', () => apiMocks);
+vi.mock('@/lib/api/auth.js', () => apiMocks);
+vi.mock('@/lib/api/resources.js', () => apiMocks);
+vi.mock('@/lib/api/settings.js', () => apiMocks);
 vi.mock('@/lib/http.js', () => ({
   api: { get: apiMocks.apiGet },
 }));

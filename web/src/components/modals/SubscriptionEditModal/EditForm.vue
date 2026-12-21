@@ -6,7 +6,7 @@ import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 import TagInput from '@/components/ui/TagInput.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { FileUp, Loader2, Zap } from '@lucide/vue';
-import { fetchNodeCount, parseSubscriptionContent } from '@/lib/api.js';
+import { fetchNodeCount, parseSubscriptionContent } from '@/lib/api/resources.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { extractSubscriptionTagNames } from '@/composables/useSubscriptionBulkImport.js';
 import { getItemTags, normalizeTagList } from '@/utils/tags.js';

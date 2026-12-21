@@ -23,7 +23,7 @@ vi.mock('@/stores/useToastStore.js', () => ({
   }),
 }));
 
-vi.mock('@/lib/api.js', () => ({
+vi.mock('@/lib/api/resources.js', () => ({
   parseNodeDetailApi: vi.fn().mockResolvedValue({ parsed: false }),
 }));
 

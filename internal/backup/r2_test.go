@@ -213,7 +213,7 @@ func setupInternalBackupService(t *testing.T) (*Service, *repo.SettingsRepo, *re
 	cache := repo.NewCacheRepo(database)
 	data := repo.NewDataRepo(database)
 	gb := repo.NewGuestbookRepo(database)
-	svc := NewService(database, settings, cache, data, gb, nil)
+	svc := NewService(database, settings, cache, data, gb, nil, nil)
 	svc.SetOutboundPolicy(netutil.OutboundPolicy{AllowPrivate: true})
 	return svc, settings, data
 }
@@ -520,7 +520,7 @@ func TestR2SecretsAndSQLiteSnapshotLifecycle(t *testing.T) {
 
 	// Run with live overrides (simulating unsaved UI toggles).
 	incSQLite := true
-	runRes, err := svc.RunR2BackupWithOptions(ctx, "manual", R2RunOptions{
+	runRes, err := svc.RunR2BackupWithOptions(ctx, "manual", RemoteRunOptions{
 		Scope:               "dataAndSettings",
 		IncludeSQLiteBackup: &incSQLite,
 	})

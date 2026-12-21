@@ -6,13 +6,14 @@ import {
   isValidRemoteSubscriptionUrl,
 } from '@/core/utils/url-validators.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { type NodeRenameUpdate, useDataStore } from '@/stores/useDataStore.js';
+import type { NodeRenameUpdate } from '@/stores/data-store/types.js';
+import { useDataStore } from '@/stores/useDataStore.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { cleanNodeUrl } from '@/core/node/node-cleaner.js';
 import { extractNodeName } from '@/core/node/node-name.js';
 import { generateNodeId, generateSubscriptionId } from '@/core/utils/id.js';
 import { applyItemTags, normalizeTagList } from '@/utils/tags.js';
-import { parseSubscriptionContent } from '@/lib/api.js';
+import { parseSubscriptionContent } from '@/lib/api/resources.js';
 import { isManualNodeEntry } from '@/composables/manual-nodes/filters.js';
 import {
   hasExplicitNodeName,

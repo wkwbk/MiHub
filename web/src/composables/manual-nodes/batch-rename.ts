@@ -4,7 +4,7 @@ import { countryCodeToFlagEmoji } from '@/utils/country-flag.js';
 import { extractNodeRegion, getRegionEmoji } from '@/core/node/geo-utils.js';
 import { extractNodeMetadata } from '@/core/node/metadata-extractor.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
+import type { NodeRenameUpdate } from '@/stores/data-store/types.js';
 import { extractHostAndPort } from '@/lib/utils.js';
 import { getItemTags } from '@/utils/tags.js';
 import { getEffectiveCountryInfo, getManualNodeProtocol, type NodeInspectMap } from './filters.js';

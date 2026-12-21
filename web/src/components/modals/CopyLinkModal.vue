@@ -24,7 +24,7 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
-import { createShortLink } from '@/lib/api.js';
+import { createShortLink } from '@/lib/api/resources.js';
 import { isReservedSubPath, normalizeSubPath } from '@/core/domain/reserved-paths.js';
 import { getProfileLinkId } from '@/core/domain/profile-link.js';
 

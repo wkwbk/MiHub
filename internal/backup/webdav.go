@@ -423,12 +423,12 @@ func (b webdavBackend) delete(ctx context.Context, remotePath string) error {
 
 // RunWebdavBackup exports data, uploads JSON to WebDAV, enforces retentionCount pruning, and updates backup metadata.
 func (s *Service) RunWebdavBackup(ctx context.Context, trigger, scopeOverride string) (map[string]any, error) {
-	return s.RunWebdavBackupWithOptions(ctx, trigger, WebdavRunOptions{Scope: scopeOverride})
+	return s.RunWebdavBackupWithOptions(ctx, trigger, RemoteRunOptions{Scope: scopeOverride})
 }
 
 // RunWebdavBackupWithOptions exports data with optional live UI overrides, uploads JSON (and optional SQLite snapshot) to WebDAV,
 // enforces retentionCount pruning per file kind, and updates backup metadata.
-func (s *Service) RunWebdavBackupWithOptions(ctx context.Context, trigger string, opts WebdavRunOptions) (map[string]any, error) {
+func (s *Service) RunWebdavBackupWithOptions(ctx context.Context, trigger string, opts RemoteRunOptions) (map[string]any, error) {
 	settingsMain, _, err := s.settings.GetMap(ctx, repo.SettingsKeyMain)
 	if err != nil {
 		return nil, err

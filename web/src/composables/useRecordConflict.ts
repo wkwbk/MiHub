@@ -1,5 +1,5 @@
 import { ref, watch, type Ref } from 'vue';
-import type { MutationConflict, RecordConflictBannerModel } from '@/stores/useDataStore.js';
+import type { MutationConflict, RecordConflictBannerModel } from '@/stores/data-store/types.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { t } from '@/i18n/index.js';
 

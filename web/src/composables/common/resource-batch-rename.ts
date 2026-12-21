@@ -1,4 +1,4 @@
-import type { ResourceRenameUpdate } from '@/stores/useDataStore.js';
+import type { ResourceRenameUpdate } from '@/stores/data-store/types.js';
 import { getItemTags } from '@/utils/tags.js';
 import {
   type BatchRenameMode,

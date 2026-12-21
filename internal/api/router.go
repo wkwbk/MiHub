@@ -97,6 +97,7 @@ type Router struct {
 	renderFlights         netutil.Singleflight[renderedSubEntry]
 	cnCloudIPFlights      netutil.Singleflight[bool]
 	probe                 *probeService
+	notifier              *telegram.NotificationDispatcher
 	telegram              *telegram.Service
 	bus                   *events.Bus
 	outboundMu            sync.RWMutex
@@ -159,10 +160,10 @@ func (rt *Router) ConfigureTestNetwork(cfg NetworkTestConfig) {
 	if rt.cron != nil {
 		rt.cron.SetOutboundPolicy(cfg.Outbound)
 	}
-	if rt.telegram != nil {
-		rt.telegram.SetOutboundPolicy(cfg.Outbound)
+	if rt.notifier != nil {
+		rt.notifier.SetOutboundPolicy(cfg.Outbound)
 		if strings.TrimSpace(cfg.TelegramBaseURL) != "" {
-			rt.telegram.SetBaseURL(cfg.TelegramBaseURL)
+			rt.notifier.SetBaseURL(cfg.TelegramBaseURL)
 		}
 	}
 	if rt.backup != nil {
@@ -171,22 +172,6 @@ func (rt *Router) ConfigureTestNetwork(cfg NetworkTestConfig) {
 	if rt.master != nil {
 		rt.master.SetOutboundPolicy(cfg.Outbound)
 	}
-}
-
-// DispatchPanelNotification routes a panel event to enabled outbound channels (Telegram and/or Webhook).
-func (rt *Router) DispatchPanelNotification(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool {
-	if rt.telegram == nil {
-		return false
-	}
-	return rt.telegram.DispatchPanelNotification(ctx, settingsMain, eventType, title, htmlBody, plainBody)
-}
-
-// WillDispatchPanelNotification reports whether a panel event would be delivered to any channel.
-func (rt *Router) WillDispatchPanelNotification(settingsMain map[string]any, eventType string) bool {
-	if rt.telegram == nil {
-		return false
-	}
-	return rt.telegram.WillDispatchPanelNotification(settingsMain, eventType)
 }
 
 // NewRouter constructs the root HTTP handler with full security and routing middleware stack.
@@ -214,6 +199,8 @@ func NewRouter(opts RouterOptions) *Router {
 		eventBus = events.NewBus(effectiveLogger, 2, 256)
 	}
 
+	notifier := telegram.NewNotificationDispatcher(opts.Settings, opts.OutboundPolicy, "")
+
 	rt := &Router{
 		auth:              opts.Auth,
 		settings:          opts.Settings,
@@ -240,6 +227,7 @@ func NewRouter(opts RouterOptions) *Router {
 		releaseLimiter:    newPublicPreviewRateLimiterWithLimit(60),
 		blockedLogLimiter: newSlidingFingerprintLimiter(),
 		probe:             newProbeService(opts.Cache, opts.OutboundPolicy),
+		notifier:          notifier,
 		outboundPolicy:    opts.OutboundPolicy,
 		analyticsBuf:      newAnalyticsCollector(opts.Analytics),
 		telemetry:         newTelemetryFlusher(opts.Data),
@@ -253,19 +241,13 @@ func NewRouter(opts RouterOptions) *Router {
 		Backup:                  opts.Backup,
 		Cron:                    opts.Cron,
 		Agent:                   newAgentTelegramOps(opts.Master),
+		Notifier:                notifier,
 		PublicURL:               opts.PublicURL,
 		Logger:                  effectiveLogger,
 		LogManager:              logMgr,
 		OutboundPolicy:          opts.OutboundPolicy,
 		RotateSubscriptionToken: rt.RotateSubscriptionToken,
 	})
-	if opts.Backup != nil {
-		opts.Backup.SetAfterRestoreHook(func(ctx context.Context, settings map[string]any) {
-			rt.bus.Publish(ctx, events.TopicBackupRestored, events.BackupRestoredEvent{
-				SettingsMain: settings,
-			})
-		})
-	}
 
 	mux := http.NewServeMux()
 
@@ -364,7 +346,7 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/parse-subscription", RequireAdmin(opts.Auth, rt.handleParseSubscription))
 	mux.HandleFunc("/api/shortlink/test", RequireAdmin(opts.Auth, rt.handleShortlinkTest))
 	mux.HandleFunc("/api/shortlink/create", RequireAdmin(opts.Auth, rt.handleShortlinkCreate))
-	mux.HandleFunc("/api/test-notification", RequireAdmin(opts.Auth, rt.telegram.HandleTestNotification))
+	mux.HandleFunc("/api/test-notification", RequireAdmin(opts.Auth, rt.notifier.HandleTestNotification))
 	mux.HandleFunc("/api/telegram/setup", RequireAdmin(opts.Auth, rt.telegram.HandleTelegramSetup))
 	mux.HandleFunc("/api/system/tls", RequireAdmin(opts.Auth, rt.handleSystemTLS))
 	mux.HandleFunc("/api/system/tls/test", RequireAdmin(opts.Auth, rt.handleSystemTLSTest))

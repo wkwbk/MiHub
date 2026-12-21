@@ -711,7 +711,7 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 	)
 	// Deliver notifications asynchronously so slow/unreachable channels (e.g. Telegram without
 	// network access) never block the rotation response. The token is already persisted.
-	notifyQueued := rt.WillDispatchPanelNotification(settingsMain, "token_rotate")
+	notifyQueued := rt.notifier != nil && rt.notifier.WillDispatchPanelNotification(settingsMain, "token_rotate")
 	if notifyQueued {
 		rt.bus.PublishAsync(events.TopicPanelNotify, events.PanelNotificationEvent{
 			SettingsMain: cloneMap(settingsMain),

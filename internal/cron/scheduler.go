@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/netutil"
@@ -52,8 +53,8 @@ type Deps struct {
 	AuditLogs      *repo.AuditLogRepo
 	ErrorReports   *repo.ErrorReportRepo
 	Backup         BackupRunner
+	Events         *events.Bus
 	RotateToken    func(ctx context.Context, force bool, source string) (map[string]any, int)
-	PanelNotify    func(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool
 	Probe          func(ctx context.Context) (map[string]any, error)
 	Logger         *log.Logger
 	LogManager     *logging.Manager
@@ -83,27 +84,18 @@ func NewScheduler(deps Deps) *Scheduler {
 	return &Scheduler{deps: deps}
 }
 
-// ConfigureHooks attaches post-construction router hooks (such as token rotation and unified panel notifications).
-func (s *Scheduler) ConfigureHooks(
+// AttachRuntimeCallbacks registers post-construction router callbacks for token rotation and scheduled probes.
+func (s *Scheduler) AttachRuntimeCallbacks(
 	rotateToken func(ctx context.Context, force bool, source string) (map[string]any, int),
-	panelNotify func(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool,
+	probe func(ctx context.Context) (map[string]any, error),
 ) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if rotateToken != nil {
 		s.deps.RotateToken = rotateToken
 	}
-	if panelNotify != nil {
-		s.deps.PanelNotify = panelNotify
-	}
-}
-
-// ConfigureProbeHook attaches the post-construction node probe runner used by scheduled light probes.
-func (s *Scheduler) ConfigureProbeHook(fn func(ctx context.Context) (map[string]any, error)) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if fn != nil {
-		s.deps.Probe = fn
+	if probe != nil {
+		s.deps.Probe = probe
 	}
 }
 
@@ -301,13 +293,12 @@ func (s *Scheduler) Stop() {
 
 func (s *Scheduler) snapshotHooks() (
 	func(context.Context, bool, string) (map[string]any, int),
-	func(context.Context, map[string]any, string, string, string, string) bool,
 	bool,
 	http.RoundTripper,
 ) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.deps.RotateToken, s.deps.PanelNotify, s.deps.OutboundPolicy.AllowPrivate, s.deps.OutboundPolicy.Transport
+	return s.deps.RotateToken, s.deps.OutboundPolicy.AllowPrivate, s.deps.OutboundPolicy.Transport
 }
 
 // RunSubscriptions refreshes enabled remote subscriptions with autoUpdate != false (unless force) and checks alerts/tokenAutoRotate.
@@ -382,7 +373,7 @@ func (s *Scheduler) runSubscriptions(ctx context.Context, force bool, notify boo
 		}
 	}
 
-	_, panelNotifyFn, allowPrivate, tr := s.snapshotHooks()
+	_, allowPrivate, tr := s.snapshotHooks()
 	skipCert, _ := settingsMain["skipCertVerify"].(bool)
 	fetchOpts := subscription.FetchSubscriptionOptions{
 		InsecureSkipVerify: skipCert,
@@ -521,7 +512,7 @@ func (s *Scheduler) runSubscriptions(ctx context.Context, force bool, notify boo
 	}
 
 	elapsed := time.Since(syncStart).Round(time.Millisecond)
-	if notify && panelNotifyFn != nil && len(targets) > 0 {
+	if notify && s.deps.Events != nil && len(targets) > 0 {
 		htmlMsg := fmt.Sprintf("⏱️ <b>定时订阅同步完成</b>\n成功: <b>%d</b> / 失败: <b>%d</b> / 跳过: <b>%d</b>\n耗时: <code>%s</code>", refreshed, failed, skipped, elapsed.String())
 		plainMsg := fmt.Sprintf("成功: %d / 失败: %d / 跳过: %d\n耗时: %s", refreshed, failed, skipped, elapsed.String())
 		if len(nodeChanges) > 0 {
@@ -552,7 +543,13 @@ func (s *Scheduler) runSubscriptions(ctx context.Context, force bool, notify boo
 				plainMsg += "\n" + fd
 			}
 		}
-		_ = panelNotifyFn(ctx, settingsMain, "subscription_sync", "定时订阅同步完成", htmlMsg, plainMsg)
+		s.deps.Events.Publish(ctx, events.TopicPanelNotify, events.PanelNotificationEvent{
+			SettingsMain: settingsMain,
+			EventType:    "subscription_sync",
+			Title:        "定时订阅同步完成",
+			HTMLBody:     htmlMsg,
+			PlainBody:    plainMsg,
+		})
 	}
 
 	return map[string]any{
@@ -705,19 +702,20 @@ func (s *Scheduler) RunBackupForTarget(ctx context.Context, force bool, target s
 		executedTargets = append(executedTargets, targetOut)
 	}
 
-	if len(errList) > 0 {
-		s.mu.Lock()
-		panelNotifyFn := s.deps.PanelNotify
-		s.mu.Unlock()
-		if panelNotifyFn != nil {
-			plainMsg := "云端定时备份失败：\n" + strings.Join(failedDetails, "\n")
-			htmlLines := make([]string, 0, len(failedDetails))
-			for _, d := range failedDetails {
-				htmlLines = append(htmlLines, html.EscapeString(d))
-			}
-			htmlMsg := "⚠️ <b>定时云端备份失败</b>\n" + strings.Join(htmlLines, "\n")
-			_ = panelNotifyFn(ctx, settingsMain, "backup_failed", "定时云端备份失败", htmlMsg, plainMsg)
+	if len(errList) > 0 && s.deps.Events != nil {
+		plainMsg := "云端定时备份失败：\n" + strings.Join(failedDetails, "\n")
+		htmlLines := make([]string, 0, len(failedDetails))
+		for _, d := range failedDetails {
+			htmlLines = append(htmlLines, html.EscapeString(d))
 		}
+		htmlMsg := "⚠️ <b>定时云端备份失败</b>\n" + strings.Join(htmlLines, "\n")
+		s.deps.Events.Publish(ctx, events.TopicPanelNotify, events.PanelNotificationEvent{
+			SettingsMain: settingsMain,
+			EventType:    "backup_failed",
+			Title:        "定时云端备份失败",
+			HTMLBody:     htmlMsg,
+			PlainBody:    plainMsg,
+		})
 	}
 
 	if attempted > 0 && len(errList) == attempted {
@@ -951,7 +949,7 @@ func (s *Scheduler) RunProbe(ctx context.Context, force bool) (map[string]any, e
 
 // RunRotateToken invokes subscription token rotation when enabled/due or forced.
 func (s *Scheduler) RunRotateToken(ctx context.Context, force bool) (map[string]any, int) {
-	rotateFn, _, _, _ := s.snapshotHooks()
+	rotateFn, _, _ := s.snapshotHooks()
 	if rotateFn == nil {
 		return map[string]any{
 			"success": false,

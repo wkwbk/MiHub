@@ -9,7 +9,7 @@ import {
   resetProfileShareUsage,
   rotateProfileShareToken,
   updateProfileShare,
-} from '@/lib/api.js';
+} from '@/lib/api/shares.js';
 import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 

@@ -16,7 +16,7 @@ import { getActivePinia } from 'pinia';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
-import { rotateMyToken } from '@/lib/api.js';
+import { rotateMyToken } from '@/lib/api/settings.js';
 import { useI18n } from '@/i18n/index.js';
 import {
   getPathRootSegment,

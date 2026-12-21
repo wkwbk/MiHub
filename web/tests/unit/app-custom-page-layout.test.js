@@ -20,11 +20,17 @@ vi.mock('@/router/index.js', () => ({
   translateRouteTitle: () => 'MiHub',
 }));
 
-vi.mock('@/lib/api.js', () => ({
-  fetchInitialData: vi.fn().mockResolvedValue({ success: false }),
-  fetchPublicConfig: vi.fn().mockResolvedValue({ success: false }),
+vi.mock('@/lib/api/auth.js', () => ({
   login: vi.fn().mockResolvedValue({ success: false }),
   logoutSession: vi.fn().mockResolvedValue({ success: true }),
+}));
+
+vi.mock('@/lib/api/resources.js', () => ({
+  fetchInitialData: vi.fn().mockResolvedValue({ success: false }),
+}));
+
+vi.mock('@/lib/api/settings.js', () => ({
+  fetchPublicConfig: vi.fn().mockResolvedValue({ success: false }),
 }));
 
 function makeRouter() {

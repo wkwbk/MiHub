@@ -35,7 +35,7 @@ func (s *Service) sendTelegramHTMLWithMarkup(ctx context.Context, botToken, chat
 	if markup != nil {
 		payload["reply_markup"] = markup
 	}
-	return callTelegramBotAPI(ctx, s.telegramHTTPClient(10*time.Second), s.telegramBaseURL(), botToken, "sendMessage", payload)
+	return callTelegramBotAPI(ctx, s.notifier.telegramHTTPClient(10*time.Second), s.notifier.telegramBaseURL(), botToken, "sendMessage", payload)
 }
 
 func (s *Service) editTelegramHTMLWithMarkup(ctx context.Context, botToken, chatID string, messageID int64, htmlText string, markup map[string]any) tgAPIResult {
@@ -52,7 +52,7 @@ func (s *Service) editTelegramHTMLWithMarkup(ctx context.Context, botToken, chat
 	if markup != nil {
 		payload["reply_markup"] = markup
 	}
-	res := callTelegramBotAPI(ctx, s.telegramHTTPClient(10*time.Second), s.telegramBaseURL(), botToken, "editMessageText", payload)
+	res := callTelegramBotAPI(ctx, s.notifier.telegramHTTPClient(10*time.Second), s.notifier.telegramBaseURL(), botToken, "editMessageText", payload)
 	if !res.Ok && !strings.Contains(strings.ToLower(res.Description), "message is not modified") {
 		return s.sendTelegramHTMLWithMarkup(ctx, botToken, chatID, htmlText, markup)
 	}
@@ -72,7 +72,7 @@ func (s *Service) answerTelegramCallback(ctx context.Context, botToken, cbID, te
 	if showAlert {
 		payload["show_alert"] = true
 	}
-	_ = callTelegramBotAPI(ctx, s.telegramHTTPClient(8*time.Second), s.telegramBaseURL(), botToken, "answerCallbackQuery", payload)
+	_ = callTelegramBotAPI(ctx, s.notifier.telegramHTTPClient(8*time.Second), s.notifier.telegramBaseURL(), botToken, "answerCallbackQuery", payload)
 }
 
 func tgSendOrEdit(s *Service, ctx context.Context, botToken, chatID string, messageID int64, htmlText string, markup map[string]any) {

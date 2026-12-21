@@ -30,7 +30,7 @@ vi.mock('@/lib/http.js', () => ({
   request: (...args) => mockRequest(...args),
 }));
 
-vi.mock('@/lib/api.js', async (importOriginal) => {
+vi.mock('@/lib/api/backup.js', async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,

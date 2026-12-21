@@ -28,7 +28,7 @@ import {
   type SaveSettingsResponse,
 } from '@/queries/useAppDataQueries.js';
 import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
-import { fetchSettings, resetSettings } from '@/lib/api.js';
+import { fetchSettings, resetSettings } from '@/lib/api/settings.js';
 import { useBackupLogic } from '@/composables/useBackupLogic.js';
 import { setLocale, t } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';

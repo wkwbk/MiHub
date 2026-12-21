@@ -24,7 +24,7 @@ import {
   updateProfileMember,
   type GlobalMemberItem,
   type ProfileMemberItem,
-} from '@/lib/api.js';
+} from '@/lib/api/members.js';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { normalizeSubPath } from '@/core/domain/reserved-paths.js';

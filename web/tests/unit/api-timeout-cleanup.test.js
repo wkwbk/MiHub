@@ -33,10 +33,10 @@ describe('API request timeout cleanup', () => {
   });
 
   it.each([
-    ['fetchInitialData', 'get', () => import('@/lib/api.js')],
-    ['fetchPublicConfig', 'get', () => import('@/lib/api.js')],
-    ['fetchNodeCount', 'post', () => import('@/lib/api.js')],
-    ['batchUpdateNodes', 'post', () => import('@/lib/api.js')],
+    ['fetchInitialData', 'get', () => import('@/lib/api/resources.js')],
+    ['fetchPublicConfig', 'get', () => import('@/lib/api/settings.js')],
+    ['fetchNodeCount', 'post', () => import('@/lib/api/resources.js')],
+    ['batchUpdateNodes', 'post', () => import('@/lib/api/resources.js')],
   ])('%s clears its timeout when the request rejects', async (name, method, loadApi) => {
     mocks[method].mockRejectedValue(new Error('network down'));
     const apiModule = await loadApi();

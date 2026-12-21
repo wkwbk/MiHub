@@ -11,6 +11,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -362,9 +363,11 @@ func TestInboundQuotaExpiryDeactivationAndProfilePrune(t *testing.T) {
 	t.Cleanup(func() { _ = srv.Close() })
 
 	var syncCallbacks atomic.Int32
-	srv.SetOnNodesSynced(func(context.Context) {
+	bus := events.NewBus(nil, 2, 16)
+	bus.Subscribe(events.TopicNodesSynced, func(_ context.Context, _ any) {
 		syncCallbacks.Add(1)
 	})
+	srv.SetEventBus(bus)
 
 	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
 		ID:         "wk-1",
@@ -566,7 +569,8 @@ func TestNaturalInboundExpiryDisablesAndPrunesSyncedNodes(t *testing.T) {
 	}
 	defer srv.Close()
 
-	srv.SetOnNodesSynced(func(context.Context) {})
+	bus := events.NewBus(nil, 2, 16)
+	srv.SetEventBus(bus)
 
 	baseNow := time.Now()
 	srv.mu.Lock()

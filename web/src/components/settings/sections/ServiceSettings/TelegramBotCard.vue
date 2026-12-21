@@ -13,7 +13,7 @@ import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { normalizeNotificationsConfig, normalizeTelegramPushConfig } from '@/core/domain/default-settings.js';
 import type { TelegramPushConfig } from '@/core/types.js';
 import { useI18n } from '@/i18n/index.js';
-import { setupTelegramPushBot } from '@/lib/api.js';
+import { setupTelegramPushBot } from '@/lib/api/settings.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';

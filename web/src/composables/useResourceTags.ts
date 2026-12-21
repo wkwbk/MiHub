@@ -1,6 +1,6 @@
 import { computed, ref, type Ref } from 'vue';
 import { isRecord } from '@/core/utils/guards.js';
-import type { MutationResult } from '@/stores/useDataStore.js';
+import type { MutationResult } from '@/stores/data-store/types.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';

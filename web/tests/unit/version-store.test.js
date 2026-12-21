@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { useVersionStore } from '@/stores/useVersionStore.js';
-import { fetchGithubLatestRelease } from '@/lib/api.js';
+import { fetchGithubLatestRelease } from '@/lib/api/resources.js';
 
-vi.mock('@/lib/api.js', () => ({
+vi.mock('@/lib/api/resources.js', () => ({
   fetchGithubLatestRelease: vi.fn(),
 }));
 

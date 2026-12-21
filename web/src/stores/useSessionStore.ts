@@ -1,7 +1,9 @@
 import { computed, ref, shallowRef } from 'vue';
 import { defineStore } from 'pinia';
 import router from '@/router';
-import { fetchInitialData, fetchPublicConfig, login as apiLogin, logoutSession } from '@/lib/api.js';
+import { login as apiLogin, logoutSession } from '@/lib/api/auth.js';
+import { fetchInitialData } from '@/lib/api/resources.js';
+import { fetchPublicConfig } from '@/lib/api/settings.js';
 import { handleError } from '@/utils/error-handler.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';

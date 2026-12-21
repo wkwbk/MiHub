@@ -20,7 +20,7 @@ import type {
   SelfHostedSourcePreviewResult,
 } from '@/core/types.js';
 import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
-import { previewSelfHostedSource } from '@/lib/api.js';
+import { previewSelfHostedSource } from '@/lib/api/resources.js';
 import { deriveSelfHostedEnabled, normalizeSelfHostedMode } from '@/core/domain/self-hosted-source.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';

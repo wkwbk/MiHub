@@ -44,7 +44,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
-import { fetchPublicResource, initPublicResource, savePublicResource } from '@/lib/api.js';
+import { fetchPublicResource, initPublicResource, savePublicResource } from '@/lib/api/resources.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { pickLocalFile, readFileAsDataUrl } from '@/utils/import-file.js';
 

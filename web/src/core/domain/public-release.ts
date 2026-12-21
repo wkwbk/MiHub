@@ -1,4 +1,4 @@
-import type { ReleasesBatchResponse } from '@/lib/api.js';
+import type { ReleasesBatchResponse } from '@/lib/api/resources.js';
 
 export interface PublicReleaseMeta {
   version: string;

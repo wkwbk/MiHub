@@ -118,6 +118,7 @@ type Deps struct {
 	Backup                  BackupOps
 	Cron                    SubscriptionSyncOps
 	Agent                   AgentOps
+	Notifier                *NotificationDispatcher
 	PublicURL               string
 	Logger                  *log.Logger
 	LogManager              *logging.Manager
@@ -126,9 +127,10 @@ type Deps struct {
 	RotateSubscriptionToken func(ctx context.Context, baseOrigin string, force bool, source string) (map[string]any, int)
 }
 
-// Service orchestrates interactive Telegram Bot commands and embeds NotificationDispatcher for outbound panel notifications.
+// Service orchestrates interactive Telegram Bot commands and delegates outbound delivery to NotificationDispatcher.
 type Service struct {
-	*NotificationDispatcher
+	settings                *repo.SettingsRepo
+	notifier                *NotificationDispatcher
 	data                    *repo.DataRepo
 	cache                   *repo.CacheRepo
 	backup                  BackupOps
@@ -140,10 +142,15 @@ type Service struct {
 	rotateSubscriptionToken func(ctx context.Context, baseOrigin string, force bool, source string) (map[string]any, int)
 }
 
-// NewService constructs a Telegram notification and bot service.
+// NewService constructs a Telegram bot service.
 func NewService(deps Deps) *Service {
+	notifier := deps.Notifier
+	if notifier == nil {
+		notifier = NewNotificationDispatcher(deps.Settings, deps.OutboundPolicy, deps.TestBaseURL)
+	}
 	return &Service{
-		NotificationDispatcher:  NewNotificationDispatcher(deps.Settings, deps.OutboundPolicy, deps.TestBaseURL),
+		settings:                deps.Settings,
+		notifier:                notifier,
 		data:                    deps.Data,
 		cache:                   deps.Cache,
 		backup:                  deps.Backup,

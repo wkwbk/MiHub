@@ -24,7 +24,7 @@ import type { PublicLinksConfig } from '@/core/domain/default-public-links.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { hasStoredLocale, useI18n } from '@/i18n/index.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
-import { fetchPublicResource, fetchReleasesBatch } from '@/lib/api.js';
+import { fetchPublicResource, fetchReleasesBatch } from '@/lib/api/resources.js';
 import { downloadDataUrlFile } from '@/utils/import-file.js';
 import { usePublicProfilesQuery } from '@/queries/usePublicProfilesQuery.js';
 import ProfileGrid from '@/components/public/ProfileGrid.vue';

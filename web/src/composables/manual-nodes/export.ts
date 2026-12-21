@@ -1,6 +1,6 @@
 import type { ManualNodeItem } from '@/core/types.js';
 import { applyManualNodeName, cleanNodeUrl } from '@/core/node/node-cleaner.js';
-import { exportNodesClashApi } from '@/lib/api.js';
+import { exportNodesClashApi } from '@/lib/api/resources.js';
 import { utf8ToBase64 } from '@/core/utils/base64.js';
 import { getItemTags } from '@/utils/tags.js';
 import { resolveScopedResources, type ResourceScope } from '@/composables/common/batch-rename-core.js';

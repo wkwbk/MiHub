@@ -1,7 +1,8 @@
 import { getActivePinia } from 'pinia';
 import { ref } from 'vue';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { type MutationResult, type RecordPatchOptions, useDataStore } from '@/stores/useDataStore.js';
+import type { MutationResult, RecordPatchOptions } from '@/stores/data-store/types.js';
+import { useDataStore } from '@/stores/useDataStore.js';
 import { type RecordConflictState, useRecordConflict } from '@/composables/useRecordConflict.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { cleanNodeUrl } from '@/core/node/node-cleaner.js';

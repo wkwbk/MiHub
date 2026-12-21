@@ -5,7 +5,7 @@ import { createI18n } from '@/i18n/index.js';
 import ManualNodeCard from '@/components/nodes/ManualNodeCard.vue';
 import NodeDetailModal from '@/components/modals/NodeDetailModal.vue';
 
-vi.mock('@/lib/api.js', () => ({
+vi.mock('@/lib/api/resources.js', () => ({
   parseNodeDetailApi: vi.fn().mockResolvedValue({ parsed: false }),
 }));
 

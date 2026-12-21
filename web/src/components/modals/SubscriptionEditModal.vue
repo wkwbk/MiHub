@@ -9,7 +9,7 @@ import { useI18n } from '@/i18n/index.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
-import type { RecordConflictBannerModel } from '@/stores/useDataStore.js';
+import type { RecordConflictBannerModel } from '@/stores/data-store/types.js';
 import EditForm from '@/components/modals/SubscriptionEditModal/EditForm.vue';
 import RuleSection from '@/components/modals/SubscriptionEditModal/RuleSection.vue';
 import AdvancedOptions from '@/components/modals/SubscriptionEditModal/AdvancedOptions.vue';

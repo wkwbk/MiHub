@@ -2,7 +2,7 @@
 import { computed, inject } from 'vue';
 import type { UseMutationReturnType, UseQueryReturnType } from '@tanstack/vue-query';
 import type { RemoteBackupFile } from '@/core/types.js';
-import type { RemoteBackupActionResponse, RemoteRunBackupParams } from '@/lib/api.js';
+import type { RemoteBackupActionResponse, RemoteRunBackupParams } from '@/lib/api/backup.js';
 import { SETTINGS_SERVER_SYNC_KEY } from '@/constants/settings-sync.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';

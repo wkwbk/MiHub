@@ -154,7 +154,7 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 		if itemType == "sub" {
 			label = "订阅链接"
 		}
-		_ = s.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("📋 <b>%s</b>\n\n<code>%s</code>", label, html.EscapeString(httpx.StrVal(items[idx], "url"))))
+		_ = s.notifier.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("📋 <b>%s</b>\n\n<code>%s</code>", label, html.EscapeString(httpx.StrVal(items[idx], "url"))))
 		return
 	}
 
@@ -211,9 +211,9 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 		idx, _ := strconv.Atoi(idxStr)
 		s.answerTelegramCallback(ctx, botToken, cbID, "请发送重命名命令", false)
 		if itemType == "sub" {
-			_ = s.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("✏️ 请回复以下格式重命名订阅：\n<code>/rename sub %d 新名称</code>", idx+1))
+			_ = s.notifier.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("✏️ 请回复以下格式重命名订阅：\n<code>/rename sub %d 新名称</code>", idx+1))
 		} else {
-			_ = s.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("✏️ 请回复以下格式重命名节点：\n<code>/rename %d 新名称</code>", idx+1))
+			_ = s.notifier.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("✏️ 请回复以下格式重命名节点：\n<code>/rename %d 新名称</code>", idx+1))
 		}
 		return
 	}
@@ -336,7 +336,7 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 			tgInlineKeyboard([][]tgInlineButton{{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}}}))
 	case "prompt_search":
 		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		_ = s.sendTelegramHTML(ctx, botToken, chatID, "🔍 <b>搜索节点或订阅</b>\n\n请发送：<code>/search 关键词</code>\n例：<code>/search 香港</code>")
+		_ = s.notifier.sendTelegramHTML(ctx, botToken, chatID, "🔍 <b>搜索节点或订阅</b>\n\n请发送：<code>/search 关键词</code>\n例：<code>/search 香港</code>")
 	case "cmd_enable_all":
 		if !isTelegramAdminCommandAllowed(userID, chatID, settingsMain, tgCfg) {
 			s.answerTelegramCallback(ctx, botToken, cbID, "仅管理员可执行全量启停", true)

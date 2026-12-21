@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/netutil"
@@ -35,7 +36,7 @@ type Service struct {
 	guestbook      *repo.GuestbookRepo
 	analytics      *repo.AnalyticsRepo
 	agent          AgentStateSyncer
-	afterRestore   func(ctx context.Context, settings map[string]any)
+	events         *events.Bus
 	outboundPolicy netutil.OutboundPolicy
 }
 
@@ -47,6 +48,7 @@ func NewService(
 	data *repo.DataRepo,
 	guestbook *repo.GuestbookRepo,
 	agent AgentStateSyncer,
+	bus *events.Bus,
 ) *Service {
 	var analytics *repo.AnalyticsRepo
 	if database != nil {
@@ -60,6 +62,7 @@ func NewService(
 		guestbook: guestbook,
 		analytics: analytics,
 		agent:     agent,
+		events:    bus,
 	}
 }
 
@@ -70,16 +73,6 @@ func (s *Service) SetOutboundPolicy(policy netutil.OutboundPolicy) {
 	}
 	s.mu.Lock()
 	s.outboundPolicy = policy
-	s.mu.Unlock()
-}
-
-// SetAfterRestoreHook registers a callback invoked after a non-dry-run restore updates settings or agent state.
-func (s *Service) SetAfterRestoreHook(fn func(ctx context.Context, settings map[string]any)) {
-	if s == nil {
-		return
-	}
-	s.mu.Lock()
-	s.afterRestore = fn
 	s.mu.Unlock()
 }
 
@@ -643,15 +636,14 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		}
 	}
 
-	s.mu.RLock()
-	hook := s.afterRestore
-	s.mu.RUnlock()
-	if hook != nil {
+	if s.events != nil {
 		var latestSettings map[string]any
 		if s.settings != nil {
 			latestSettings, _, _ = s.settings.GetMap(ctx, repo.SettingsKeyMain)
 		}
-		hook(ctx, latestSettings)
+		s.events.Publish(ctx, events.TopicBackupRestored, events.BackupRestoredEvent{
+			SettingsMain: latestSettings,
+		})
 	}
 
 	restoredMap := map[string]any{

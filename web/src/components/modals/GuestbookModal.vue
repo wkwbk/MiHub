@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { Check, RefreshCw } from '@lucide/vue';
 import type { GuestbookConfig, TurnstileConfig } from '@/core/types.js';
-import { submitPublicGuestbook } from '@/lib/api.js';
+import { submitPublicGuestbook } from '@/lib/api/resources.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';

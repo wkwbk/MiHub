@@ -1,4 +1,4 @@
-import type { MutationResult, RecordPatchOptions } from '@/stores/useDataStore.js';
+import type { MutationResult, RecordPatchOptions } from '@/stores/data-store/types.js';
 import type { StoreProfileConfig } from '@/queries/useAppDataQueries.js';
 
 export type ProfileAssignmentField = 'subscriptions' | 'manualNodes';

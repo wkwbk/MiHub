@@ -17,11 +17,12 @@ import (
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/cron"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-func setupCronTestEnv(t *testing.T) (*cron.Scheduler, *db.DB, *repo.SettingsRepo, *repo.CacheRepo, *repo.DataRepo, *repo.AnalyticsRepo, *repo.ErrorReportRepo) {
+func setupCronTestEnv(t *testing.T) (*cron.Scheduler, *db.DB, *repo.SettingsRepo, *repo.CacheRepo, *repo.DataRepo, *repo.AnalyticsRepo, *repo.ErrorReportRepo, *events.Bus) {
 	t.Helper()
 	database, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "mihub.db"))
 	if err != nil {
@@ -34,6 +35,7 @@ func setupCronTestEnv(t *testing.T) (*cron.Scheduler, *db.DB, *repo.SettingsRepo
 	data := repo.NewDataRepo(database)
 	analytics := repo.NewAnalyticsRepo(database)
 	errs := repo.NewErrorReportRepo(database)
+	bus := events.NewBus(nil, 2, 16)
 
 	sched := cron.NewScheduler(cron.Deps{
 		DB:           database,
@@ -42,8 +44,9 @@ func setupCronTestEnv(t *testing.T) (*cron.Scheduler, *db.DB, *repo.SettingsRepo
 		Data:         data,
 		Analytics:    analytics,
 		ErrorReports: errs,
+		Events:       bus,
 	})
-	return sched, database, settings, cache, data, analytics, errs
+	return sched, database, settings, cache, data, analytics, errs, bus
 }
 
 func TestShouldRunSlot(t *testing.T) {
@@ -93,7 +96,7 @@ func TestShouldRunSubscriptionsInterval(t *testing.T) {
 
 func TestRunMaintenancePruneOptimizeAndThrottle(t *testing.T) {
 	ctx := context.Background()
-	sched, database, _, cache, _, analytics, _ := setupCronTestEnv(t)
+	sched, database, _, cache, _, analytics, _, _ := setupCronTestEnv(t)
 
 	nowMs := time.Now().UnixMilli()
 	expiredAt := nowMs - 60_000
@@ -183,20 +186,20 @@ func TestRunMaintenancePruneOptimizeAndThrottle(t *testing.T) {
 
 func TestRunSubscriptionsAndStartStop(t *testing.T) {
 	ctx := context.Background()
-	sched, _, settings, _, data, _, _ := setupCronTestEnv(t)
+	sched, _, settings, _, data, _, _, bus := setupCronTestEnv(t)
 	sched.SetOutboundPolicy(netutil.OutboundPolicy{AllowPrivate: true})
 
 	var rotateCalled atomic.Int32
 	var notifyCalled atomic.Int32
-	sched.ConfigureHooks(
+	bus.Subscribe(events.TopicPanelNotify, func(_ context.Context, _ any) {
+		notifyCalled.Add(1)
+	})
+	sched.AttachRuntimeCallbacks(
 		func(ctx context.Context, force bool, source string) (map[string]any, int) {
 			rotateCalled.Add(1)
 			return map[string]any{"success": true, "data": map[string]any{"rotated": true}}, http.StatusOK
 		},
-		func(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool {
-			notifyCalled.Add(1)
-			return true
-		},
+		nil,
 	)
 
 	upSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -290,20 +293,25 @@ func TestRunBackupDualTargetsAndPartialFailureIsolation(t *testing.T) {
 	cache := repo.NewCacheRepo(database)
 	data := repo.NewDataRepo(database)
 	gb := repo.NewGuestbookRepo(database)
-	bkpSvc := backup.NewService(database, settings, cache, data, gb, nil)
+	bkpSvc := backup.NewService(database, settings, cache, data, gb, nil, nil)
 	bkpSvc.SetOutboundPolicy(netutil.OutboundPolicy{AllowPrivate: true})
 
+	bus := events.NewBus(nil, 2, 16)
 	sched := cron.NewScheduler(cron.Deps{
 		DB:       database,
 		Settings: settings,
 		Cache:    cache,
 		Data:     data,
 		Backup:   bkpSvc,
+		Events:   bus,
 	})
 	var notifyEvents []string
-	sched.ConfigureHooks(nil, func(_ context.Context, _ map[string]any, eventType, title, _, plainBody string) bool {
-		notifyEvents = append(notifyEvents, eventType+"|"+title+"|"+plainBody)
-		return true
+	bus.Subscribe(events.TopicPanelNotify, func(_ context.Context, payload any) {
+		ev, ok := payload.(events.PanelNotificationEvent)
+		if !ok {
+			return
+		}
+		notifyEvents = append(notifyEvents, ev.EventType+"|"+ev.Title+"|"+ev.PlainBody)
 	})
 
 	var r2PutCount atomic.Int32
@@ -381,7 +389,7 @@ func TestRunBackupDualTargetsAndPartialFailureIsolation(t *testing.T) {
 
 func TestRunMaintenanceUsesConfiguredAccessLogRetention(t *testing.T) {
 	ctx := context.Background()
-	sched, database, settings, _, _, analytics, _ := setupCronTestEnv(t)
+	sched, database, settings, _, _, analytics, _, _ := setupCronTestEnv(t)
 
 	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
 		"accessLogRetentionDays": 7,

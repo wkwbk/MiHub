@@ -97,9 +97,6 @@ type RemoteRunOptions struct {
 	IncludeSQLiteBackup *bool
 }
 
-// WebdavRunOptions configures optional per-run overrides for WebDAV backups.
-type WebdavRunOptions = RemoteRunOptions
-
 // WebdavFileEntry describes one remote WebDAV backup file.
 type WebdavFileEntry struct {
 	Path string `json:"path"`
@@ -125,9 +122,6 @@ type R2Config struct {
 	Interval            string
 	RetentionCount      int
 }
-
-// R2RunOptions configures optional per-run overrides for R2 backups.
-type R2RunOptions = RemoteRunOptions
 
 // R2FileEntry describes one remote R2 backup object.
 type R2FileEntry struct {

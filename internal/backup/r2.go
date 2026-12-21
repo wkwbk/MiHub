@@ -500,12 +500,12 @@ func (b r2Backend) delete(ctx context.Context, remotePath string) error {
 
 // RunR2Backup exports data, uploads JSON to R2, enforces retentionCount pruning, and updates backup metadata.
 func (s *Service) RunR2Backup(ctx context.Context, trigger, scopeOverride string) (map[string]any, error) {
-	return s.RunR2BackupWithOptions(ctx, trigger, R2RunOptions{Scope: scopeOverride})
+	return s.RunR2BackupWithOptions(ctx, trigger, RemoteRunOptions{Scope: scopeOverride})
 }
 
 // RunR2BackupWithOptions exports data with optional live UI overrides, uploads JSON (and optional SQLite snapshot) to R2,
 // enforces retentionCount pruning per file kind, and updates backup metadata.
-func (s *Service) RunR2BackupWithOptions(ctx context.Context, trigger string, opts R2RunOptions) (map[string]any, error) {
+func (s *Service) RunR2BackupWithOptions(ctx context.Context, trigger string, opts RemoteRunOptions) (map[string]any, error) {
 	settingsMain, _, err := s.settings.GetMap(ctx, repo.SettingsKeyMain)
 	if err != nil {
 		return nil, err

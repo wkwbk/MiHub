@@ -42,10 +42,8 @@ import type {
   BatchDeleteResultPayload,
   DeleteRecordPayload,
   EditableResourceKind,
-  MutationConflict,
   MutationResult,
   NodeRenameUpdate,
-  RecordConflictBannerModel,
   RecordPatchOptions,
   ResourceEndpointGroup,
   ResourceKind,
@@ -64,18 +62,6 @@ import {
   unwrapApiData,
   upsertItemInList,
 } from './data-store/serialization.js';
-
-export type {
-  BatchDeleteResultPayload,
-  DeleteRecordPayload,
-  MutationConflict,
-  MutationResult,
-  NodeRenameUpdate,
-  RecordConflictBannerModel,
-  RecordPatchOptions,
-  ResourceRenameUpdate,
-  SubscriptionRuntimePatch,
-};
 
 interface CollectionAdapter<T extends { id: string; tags?: string[] }> {
   kind: ResourceKind;

@@ -35,7 +35,7 @@ import {
   type GlobalMemberBoundProfile,
   type GlobalMemberItem,
   type MemberTrafficHistoryResponse,
-} from '@/lib/api.js';
+} from '@/lib/api/members.js';
 import { fetchAgentInbounds, fetchAgentWorkers } from '@/lib/agent-api.js';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import type { ExternalApiConfig, ExternalApiToken } from '@/core/types.js';
 import { AlertTriangle, Archive, FileUp, Loader2, Lock, ShieldCheck } from '@lucide/vue';
-import { downloadLocalSqliteBackup, type LocalBackupExportParams } from '@/lib/api.js';
+import { downloadLocalSqliteBackup, type LocalBackupExportParams } from '@/lib/api/backup.js';
 import { request } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { useToastStore } from '@/stores/useToastStore.js';

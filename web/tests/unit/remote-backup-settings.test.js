@@ -39,7 +39,7 @@ vi.mock('@/composables/useConfirm.js', () => ({
   confirmAction: (...args) => confirmAction(...args),
 }));
 
-vi.mock('@/lib/api.js', () => ({
+vi.mock('@/lib/api/backup.js', () => ({
   testWebdavConnection: (...args) => backupApi.testWebdavConnection(...args),
   runWebdavBackup: (...args) => backupApi.runWebdavBackup(...args),
   runWebdavSqliteBackup: (...args) => backupApi.runWebdavSqliteBackup(...args),

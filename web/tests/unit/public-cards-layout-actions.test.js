@@ -9,9 +9,9 @@ import ResourceCollectionCard from '@/components/settings/ResourceCollectionCard
 import ProfileGrid from '@/components/public/ProfileGrid.vue';
 import PublicProfileCard from '@/components/public/ProfileCard.vue';
 import HeroProfileCard from '@/components/public/HeroProfileCard.vue';
-import { fetchPublicResource } from '@/lib/api.js';
+import { fetchPublicResource } from '@/lib/api/resources.js';
 
-vi.mock('@/lib/api.js', () => ({
+vi.mock('@/lib/api/resources.js', () => ({
   fetchPublicResource: vi.fn(async () => ({
     success: true,
     data: {

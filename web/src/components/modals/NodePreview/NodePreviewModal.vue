@@ -3,7 +3,9 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } fr
 import { useRouter } from 'vue-router';
 import type { NodeIR, SubscriptionItem } from '@/core/types.js';
 import { X } from '@lucide/vue';
-import { checkAdminSession, fetchNodePreview, isUnauthorizedApiError } from '@/lib/api.js';
+import { checkAdminSession } from '@/lib/api/auth.js';
+import { fetchNodePreview } from '@/lib/api/resources.js';
+import { isUnauthorizedApiError } from '@/lib/api/shared.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { useToastStore } from '@/stores/useToastStore.js';

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { ArrowRight, Loader2, RefreshCw, Search, X } from '@lucide/vue';
 import type { OperatorRule, OperatorTraceResult } from '@/core/types.js';
-import { previewOperators } from '@/lib/api.js';
+import { previewOperators } from '@/lib/api/resources.js';
 import { useI18n } from '@/i18n/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';

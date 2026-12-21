@@ -20,7 +20,9 @@ const apiMocks = vi.hoisted(() => ({
   logoutSession: vi.fn(),
 }));
 
-vi.mock('@/lib/api', () => apiMocks);
+vi.mock('@/lib/api/auth.js', () => apiMocks);
+vi.mock('@/lib/api/resources.js', () => apiMocks);
+vi.mock('@/lib/api/settings.js', () => apiMocks);
 vi.mock('@/router', () => ({
   default: { push: vi.fn() },
 }));

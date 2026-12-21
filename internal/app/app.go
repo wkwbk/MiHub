@@ -360,11 +360,9 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		repo.InvalidateNodeCaches(ctx, cacheRepo, dataRepo)
 	})
 	master.SetOutboundPolicy(outboundPolicy)
-	master.SetOnNodesSynced(func(ctx context.Context) {
-		eventBus.Publish(ctx, events.TopicNodesSynced, events.NodesSyncedEvent{})
-	})
+	master.SetEventBus(eventBus)
 	master.SetPanelTLSUsageChecker(a.IsPanelTLSUsingPaths)
-	backupSvc := backup.NewService(database, settingsRepo, cacheRepo, dataRepo, guestbookRepo, master)
+	backupSvc := backup.NewService(database, settingsRepo, cacheRepo, dataRepo, guestbookRepo, master, eventBus)
 	backupSvc.SetOutboundPolicy(outboundPolicy)
 	cronScheduler := cron.NewScheduler(cron.Deps{
 		DB:             database,
@@ -375,6 +373,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		AuditLogs:      auditLogRepo,
 		ErrorReports:   errorReportRepo,
 		Backup:         backupSvc,
+		Events:         eventBus,
 		Logger:         opts.Logger,
 		LogManager:     logMgr,
 		OutboundPolicy: outboundPolicy,
@@ -406,13 +405,12 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		LogManager:     logMgr,
 		OutboundPolicy: outboundPolicy,
 	})
-	cronScheduler.ConfigureHooks(
+	cronScheduler.AttachRuntimeCallbacks(
 		func(ctx context.Context, force bool, source string) (map[string]any, int) {
 			return router.RotateSubscriptionToken(ctx, opts.PublicURL, force, source)
 		},
-		router.DispatchPanelNotification,
+		router.RunScheduledNodeProbe,
 	)
-	cronScheduler.ConfigureProbeHook(router.RunScheduledNodeProbe)
 
 	if _, syncErr := router.SyncMasterProfileBindings(ctx); syncErr != nil {
 		logMgr.Module("system").Warn("initial profile auth bindings sync failed", "op", "auth_matrix.init", "err", syncErr.Error())

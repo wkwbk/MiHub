@@ -13,7 +13,7 @@ const { copyMock, downloadTextMock, toastMock, exportNodesClashApiMock } = vi.ho
   exportNodesClashApiMock: vi.fn(),
 }));
 
-vi.mock('@/lib/api.js', () => ({
+vi.mock('@/lib/api/resources.js', () => ({
   exportNodesClashApi: (...args) => exportNodesClashApiMock(...args),
 }));
 
