@@ -33,7 +33,13 @@ func TestGHProxyMutableTTLOversizeRejectionAndSingleflight(t *testing.T) {
 
 	var upstreamHits atomic.Int32
 	var bodySeq atomic.Int32
+	coalStarted := make(chan struct{}, 1)
 	gate := make(chan struct{})
+	var closeGateOnce sync.Once
+	openGate := func() {
+		closeGateOnce.Do(func() { close(gate) })
+	}
+	t.Cleanup(openGate)
 
 	srv.SetOutboundPolicy(netutil.OutboundPolicy{
 		AllowPrivate: true,
@@ -61,6 +67,10 @@ func TestGHProxyMutableTTLOversizeRejectionAndSingleflight(t *testing.T) {
 					ContentLength: -1, // chunked / unknown length to exercise LimitReader+1 overflow
 				}, nil
 			case "/XTLS/Xray-core/releases/download/v1.0.0/coalesce.zip":
+				select {
+				case coalStarted <- struct{}{}:
+				default:
+				}
 				<-gate
 				payload := "coalesced-ok"
 				return &http.Response{
@@ -79,7 +89,8 @@ func TestGHProxyMutableTTLOversizeRejectionAndSingleflight(t *testing.T) {
 	})
 
 	// 1. Mutable /releases/latest/* caches within TTL, then refreshes after TTL expiry.
-	latestURL := "/api/v1/worker/gh-proxy/https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat"
+	latestTarget := "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat"
+	latestURL := "/api/v1/worker/gh-proxy/" + latestTarget
 	rec1 := httptest.NewRecorder()
 	srv.handleWorkerGitHubProxy(rec1, httptest.NewRequest(http.MethodGet, latestURL, nil))
 	if rec1.Code != http.StatusOK || rec1.Body.String() != "geoip-v1" || rec1.Header().Get("X-MiHub-Cache") != "MISS" {
@@ -92,7 +103,12 @@ func TestGHProxyMutableTTLOversizeRejectionAndSingleflight(t *testing.T) {
 		t.Fatalf("expected HIT geoip-v1 within TTL, got code=%d cache=%q body=%q", rec2.Code, rec2.Header().Get("X-MiHub-Cache"), rec2.Body.String())
 	}
 
-	time.Sleep(70 * time.Millisecond)
+	// Backdate cached file mtime past mutable TTL instead of sleeping for wall-clock expiry.
+	latestCacheFile := filepath.Join(srv.ghCacheDir, sha256Hex(latestTarget))
+	expiredAt := time.Now().Add(-srv.ghMutableTTL - time.Second)
+	if err := os.Chtimes(latestCacheFile, expiredAt, expiredAt); err != nil {
+		t.Fatalf("os.Chtimes: %v", err)
+	}
 	rec3 := httptest.NewRecorder()
 	srv.handleWorkerGitHubProxy(rec3, httptest.NewRequest(http.MethodGet, latestURL, nil))
 	if rec3.Code != http.StatusOK || rec3.Body.String() != "geoip-v2" || rec3.Header().Get("X-MiHub-Cache") != "MISS" {
@@ -128,8 +144,12 @@ func TestGHProxyMutableTTLOversizeRejectionAndSingleflight(t *testing.T) {
 			bodies[idx] = rec.Body.String()
 		}(i)
 	}
-	time.Sleep(25 * time.Millisecond)
-	close(gate)
+	select {
+	case <-coalStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for singleflight leader to start upstream fetch")
+	}
+	openGate()
 	wg.Wait()
 
 	if gotDelta := upstreamHits.Load() - hitsBefore; gotDelta != 1 {

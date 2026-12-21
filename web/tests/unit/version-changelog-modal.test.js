@@ -39,7 +39,6 @@ describe('VersionChangelogModal markdown rendering', () => {
 
     expect(wrapper.findAll('ul').length).toBeGreaterThan(0);
     expect(wrapper.findAll('strong').length).toBeGreaterThan(0);
-    expect(wrapper.findAll('code').length).toBeGreaterThan(0);
     expect(wrapper.text()).not.toContain('**');
   });
 

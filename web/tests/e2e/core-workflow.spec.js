@@ -162,8 +162,13 @@ test.describe('MiHub Core E2E Workflows', () => {
   }) => {
     await loginAsAdmin(page);
 
-    // Import subscription + manual node
+    // Import subscription + manual node and wait for the post-import node-count refresh to settle,
+    // so it cannot race with the edit below.
+    const nodeCountDone = page.waitForResponse(
+      (res) => res.url().includes('/api/node-count') && res.request().method() === 'POST',
+    );
     await submitBulkImportAndWaitSave(page, `${E2E_SUB_URL}\n${E2E_MANUAL_NODE}`);
+    await nodeCountDone;
 
     // Configure exclude rule '官网' on imported subscription
     await page.goto('/panel/sources?tab=airports');

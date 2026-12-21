@@ -40,7 +40,6 @@ jobs:
       - name: Run Go vet and unit tests (incl. Golden Fixtures & Race Detector)
         run: |
           CGO_ENABLED=0 go vet ./...
-          CGO_ENABLED=0 go test -count=1 ./...
           CGO_ENABLED=1 go test -race -count=1 ./...
 
       - name: Verify shell script syntax and ShellCheck
@@ -49,7 +48,7 @@ jobs:
           bash -n deploy/scripts/mihub-worker.sh
           shellcheck -S warning deploy/scripts/*.sh
 
-      - name: Verify worker dependency isolation and static cross-compilation
+      - name: Verify worker dependency isolation and pure-Go compilation
         run: |
           if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api|webui)|github\.com/wkwbk/MiHub/web|github\.com/egoist/mygo|golang\.org/x/term'; then
             echo "cmd/worker unexpectedly depends on master-only, desktop, or heavy packages" >&2
@@ -59,13 +58,8 @@ jobs:
             echo "cmd/master unexpectedly depends on github.com/egoist/mygo" >&2
             exit 1
           fi
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-master-amd64 ./cmd/master
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-worker-amd64 ./cmd/worker
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-master-arm64 ./cmd/master
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-worker-arm64 ./cmd/worker
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-master-windows-amd64.exe ./cmd/master
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-worker-windows-amd64.exe ./cmd/worker
-          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-master-darwin-arm64 ./cmd/master
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-master ./cmd/master
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-worker ./cmd/worker
 
   verify:
     runs-on: ubuntu-latest

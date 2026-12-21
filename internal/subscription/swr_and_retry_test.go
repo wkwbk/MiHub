@@ -34,10 +34,25 @@ func TestSWRFreshStaleBackgroundSingleflightAndForceRefresh(t *testing.T) {
 	var version atomic.Int32
 	version.Store(1)
 
+	var blockV2 atomic.Bool
+	v2Started := make(chan struct{}, 1)
+	releaseV2 := make(chan struct{})
+	var closeV2Once sync.Once
+	unblockV2 := func() {
+		closeV2Once.Do(func() { close(releaseV2) })
+	}
+	t.Cleanup(unblockV2)
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		v := version.Load()
-		time.Sleep(80 * time.Millisecond)
+		if v == 2 && blockV2.Load() {
+			select {
+			case v2Started <- struct{}{}:
+			default:
+			}
+			<-releaseV2
+		}
 		raw := "trojan://pass@1.1.1.1:443#Node-V1"
 		if v == 2 {
 			raw = "trojan://pass@2.2.2.2:443#Node-V2"
@@ -94,8 +109,8 @@ func TestSWRFreshStaleBackgroundSingleflightAndForceRefresh(t *testing.T) {
 	}
 	cacheRepo.RuntimeSet(repo.RuntimePrefixSubNodes+"sub-swr-1", &aged, time.Hour)
 
-	// 10 concurrent stale reads must return immediately with Node-V1 and trigger only 1 background refresh.
-	start := time.Now()
+	// 10 concurrent stale reads must return immediately with Node-V1 while the single background v2 fetch is still blocked.
+	blockV2.Store(true)
 	var wg sync.WaitGroup
 	results := make([]FetchSubscriptionResult, 10)
 	for i := 0; i < 10; i++ {
@@ -106,10 +121,6 @@ func TestSWRFreshStaleBackgroundSingleflightAndForceRefresh(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
-	elapsed := time.Since(start)
-	if elapsed >= 70*time.Millisecond {
-		t.Fatalf("expected immediate stale SWR return (<70ms), took %v", elapsed)
-	}
 	for i, rr := range results {
 		if !rr.Success || !rr.FromCache || !rr.StaleRevalidating {
 			t.Fatalf("caller %d expected stale HIT, got success=%v fromCache=%v stale=%v",
@@ -119,6 +130,13 @@ func TestSWRFreshStaleBackgroundSingleflightAndForceRefresh(t *testing.T) {
 			t.Fatalf("caller %d expected Node-V1 stale data, got %+v", i, rr.NodeIRs)
 		}
 	}
+
+	select {
+	case <-v2Started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for background SWR refresh to hit upstream")
+	}
+	unblockV2()
 
 	drainCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
