@@ -10,7 +10,7 @@ import {
   URL_SCHEME_MAP,
 } from '@/core/domain/client-import.js';
 import { X } from '@lucide/vue';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { useI18n } from '@/i18n/index.js';
 
 interface ImportClientItem {
@@ -142,7 +142,7 @@ onMounted(() => {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div v-if="groupedClients.length === 0" class="py-12 text-center text-sm text-fg-subtle">
           {{ t('quickImport.empty') }}
         </div>
@@ -197,7 +197,7 @@ onMounted(() => {
             </div>
           </button>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <div class="w-full rounded-md border border-line bg-transparent px-4 py-3 text-xs text-fg-subtle">

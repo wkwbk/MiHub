@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import type { ManualNodeItem } from '@/core/types.js';
 import { getActivePinia } from 'pinia';
 import { Layers } from '@lucide/vue';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import TagInput from '@/components/ui/TagInput.vue';
@@ -482,7 +482,7 @@ const importSubscriptionUrl = async () => {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div :class="isNodesMode ? 'space-y-4' : 'space-y-5'">
           <!-- 来源 Tab 切换（subscriptions 仅文本批量模式无需切换） -->
           <Tabs
@@ -613,7 +613,7 @@ const importSubscriptionUrl = async () => {
             @files="handleFiles"
           />
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button size="sm" type="button" variant="secondary" @click="emit('update:show', false)">

@@ -1,7 +1,8 @@
 <script lang="ts" setup>
 import { computed, nextTick, ref, watch } from 'vue';
 import { Check, Copy, Download, QrCode, X } from '@lucide/vue';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import {
@@ -334,7 +335,7 @@ const closeModal = (): void => {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-6 sm:py-4">
+      <DialogBody class="py-3.5 sm:py-4">
         <div class="space-y-5">
           <Tabs v-if="detail.parsed || detail.rawUrl" v-model="activeTab">
             <TabsList data-testid="node-detail-tabs" variant="modal">
@@ -451,9 +452,12 @@ const closeModal = (): void => {
                 {{ t('nodeDetail.rawUrl') }}
               </h4>
               <div class="modal-inset-surface rounded-md overflow-hidden">
-                <pre
-                  class="modal-scrollbar max-h-28 overflow-auto whitespace-pre-wrap break-all px-3.5 py-2.5 font-mono text-xs leading-relaxed text-fg-muted"
-                  >{{ detail.rawUrl }}</pre>
+                <ScrollArea class="max-h-28">
+                  <pre
+                    class="whitespace-pre-wrap break-all px-3.5 py-2.5 font-mono text-xs leading-relaxed text-fg-muted"
+                    >{{ detail.rawUrl }}</pre
+                  >
+                </ScrollArea>
               </div>
             </section>
           </div>
@@ -472,9 +476,12 @@ const closeModal = (): void => {
               </button>
             </div>
             <div class="modal-inset-surface rounded-md overflow-hidden">
-              <pre
-                class="modal-scrollbar max-h-105 overflow-auto px-3.5 py-3 font-mono text-xs leading-relaxed text-fg"
-                >{{ displayedYaml }}</pre>
+              <ScrollArea class="max-h-105" horizontal>
+                <pre
+                  class="px-3.5 py-3 font-mono text-xs leading-relaxed text-fg"
+                  >{{ displayedYaml }}</pre
+                >
+              </ScrollArea>
             </div>
           </div>
 
@@ -492,9 +499,12 @@ const closeModal = (): void => {
               </button>
             </div>
             <div class="modal-inset-surface rounded-md overflow-hidden">
-              <pre
-                class="modal-scrollbar max-h-105 overflow-auto px-3.5 py-3 font-mono text-xs leading-relaxed text-fg"
-                >{{ detail.formattedJson }}</pre>
+              <ScrollArea class="max-h-105" horizontal>
+                <pre
+                  class="px-3.5 py-3 font-mono text-xs leading-relaxed text-fg"
+                  >{{ detail.formattedJson }}</pre
+                >
+              </ScrollArea>
             </div>
           </div>
 
@@ -515,7 +525,7 @@ const closeModal = (): void => {
             </button>
           </div>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter v-if="detail.rawUrl">
         <Button

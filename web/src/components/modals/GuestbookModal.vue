@@ -4,7 +4,7 @@ import { Check, RefreshCw } from '@lucide/vue';
 import type { GuestbookConfig, TurnstileConfig } from '@/core/types.js';
 import { submitPublicGuestbook } from '@/lib/api/resources.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
@@ -192,7 +192,7 @@ const submitMessage = async () => {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div v-if="showSuccess" class="flex flex-col items-center justify-center py-8 text-center animate-fade-in">
           <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-md border border-line bg-transparent">
             <Check class="w-6 h-6 text-emerald-500" />
@@ -280,7 +280,7 @@ const submitMessage = async () => {
             {{ errorMsg }}
           </div>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <div class="flex w-full justify-end gap-2">

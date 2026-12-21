@@ -3,7 +3,7 @@ import { useI18n } from '@/i18n/index.js';
 import { computed } from 'vue';
 import { ExternalLink, RefreshCw } from '@lucide/vue';
 import { type GithubReleaseInfo, useVersionStore } from '@/stores/useVersionStore.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { renderChangelogMarkdown } from '@/utils/changelog-markdown.js';
 
 const { t } = useI18n();
@@ -82,7 +82,7 @@ const handleRecheck = async () => {
         </p>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-4">
           <div class="rounded-md border border-line bg-transparent px-4 py-3 text-sm text-fg">
             <div class="font-semibold font-mono text-xs">
@@ -119,7 +119,7 @@ const handleRecheck = async () => {
             <ExternalLink class="w-3.5 h-3.5" />
           </a>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <div class="flex w-full items-center justify-between gap-2">

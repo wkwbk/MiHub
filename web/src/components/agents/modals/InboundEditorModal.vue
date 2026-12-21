@@ -2,7 +2,7 @@
 import { Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import RealityScannerModal from './RealityScannerModal.vue';
@@ -131,9 +131,7 @@ const {
         </div>
       </DialogHeader>
 
-      <div
-        class="modal-scrollbar grow min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-4 sm:px-6 sm:py-5"
-      >
+      <DialogBody>
         <div class="space-y-4 text-xs">
           <Tabs
             :model-value="activeModalTab"
@@ -228,7 +226,7 @@ const {
             @generate-vless-enc-keys="generateVlessEncryptionKeys"
           />
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">

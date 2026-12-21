@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { Tag } from '@lucide/vue';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import TagInput from '@/components/ui/TagInput.vue';
 import { useI18n } from '@/i18n/index.js';
@@ -80,7 +80,7 @@ const handleConfirm = () => {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-4 py-2">
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
             <button
@@ -110,7 +110,7 @@ const handleConfirm = () => {
             <TagInput v-model="selectedTags" :placeholder="t('tags.placeholder')" :suggestions="tags" />
           </div>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">

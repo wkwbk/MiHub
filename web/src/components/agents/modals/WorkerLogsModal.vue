@@ -4,7 +4,7 @@ import { Loader2, RefreshCw, Wifi } from '@lucide/vue';
 import { fetchAgentWorkerLogs } from '@/lib/agent-api.js';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -237,7 +237,7 @@ function submitUpgrade() {
           </div>
         </div>
       </DialogHeader>
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-2.5 text-xs">
           <div v-if="logsMeta.lastError" class="callout-danger font-mono wrap-break-word">
             {{ t('agents.modals.workerLogs.lastErrorPrefix') }} {{ logsMeta.lastError }}
@@ -264,7 +264,7 @@ function submitUpgrade() {
                   : t('agents.modals.workerLogs.emptyLogs')
             }}</pre>
         </div>
-      </div>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:logsShow', false)">
           {{ t('agents.modals.workerLogs.close') }}
@@ -288,7 +288,7 @@ function submitUpgrade() {
           {{ t('agents.modals.workerLogs.upgradeSubtitle') }}
         </p>
       </DialogHeader>
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-3 text-xs">
           <div class="space-y-1">
             <span class="block text-fg-muted">{{ t('agents.modals.workerLogs.selectTargetLabel') }}</span>
@@ -375,7 +375,7 @@ function submitUpgrade() {
             />
           </label>
         </div>
-      </div>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:upgradeShow', false)">
           {{ t('actions.cancel') }}

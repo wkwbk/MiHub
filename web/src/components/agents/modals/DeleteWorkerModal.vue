@@ -3,7 +3,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { Check, Copy, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { deleteAgentWorker } from '@/lib/agent-api.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { BLURRED_IP_CLASS, getPublicHostText } from '@/components/agents/constants.js';
@@ -115,7 +115,7 @@ async function confirmDeleteWorker() {
       <DialogHeader>
         <DialogTitle class="text-base font-semibold text-fg">{{ t('agents.hub.removeWorkerTitle') }}</DialogTitle>
       </DialogHeader>
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-2.5 text-xs">
           <p class="text-fg">
             {{ t('agents.hub.removeWorkerConfirmPrefix') }}
@@ -173,7 +173,7 @@ async function confirmDeleteWorker() {
             }}{{ t('agents.hub.removeWorkerDangerAfter') }}
           </div>
         </div>
-      </div>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)"
           >{{ t('agents.hub.cancel') }}

@@ -4,7 +4,7 @@ import type { ProfileConfig } from '@/core/types.js';
 import { getActivePinia } from 'pinia';
 import { BarChart3, ChevronDown, ClipboardList, Loader2 } from '@lucide/vue';
 import { buildPanelPath } from '@/utils/panel-path.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
@@ -332,7 +332,7 @@ watch([() => props.show, () => props.filterProfileId, () => props.filterProfileN
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="flex flex-col h-[60vh]">
           <div ref="logListScrollRef" class="flex-1 overflow-y-auto pr-2 min-h-0">
             <div v-if="isLoading" class="py-12 text-center text-fg-subtle">
@@ -489,7 +489,7 @@ watch([() => props.show, () => props.filterProfileId, () => props.filterProfileN
             "
           />
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">

@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import RuleTemplateManager from '@/components/settings/sections/ServiceSettings/RuleTemplateManager.vue';
 import { useI18n } from '@/i18n/index.js';
@@ -76,9 +76,9 @@ async function handleConfirmSave() {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <RuleTemplateManager ref="managerRef" @saved="handleManagerSaved" />
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">

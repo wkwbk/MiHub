@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { Loader2, Wifi, WifiOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentOutbound } from '@/lib/agent-api.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -251,7 +251,7 @@ async function submitOutbound() {
         </p>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-4 text-xs">
           <!-- Site-wide segmented modal tabs -->
           <Tabs
@@ -546,7 +546,7 @@ async function submitOutbound() {
             </div>
           </div>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">

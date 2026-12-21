@@ -5,7 +5,7 @@ import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { deleteAgentBalancer, saveAgentObservatory, toggleAgentBalancer } from '@/lib/agent-api.js';
 import { Button } from '@/components/ui/button/index.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import { splitCommaList } from './constants.js';
@@ -297,9 +297,7 @@ async function deleteBalancer(b: BalancerSpec) {
           </p>
         </DialogHeader>
 
-        <div
-          class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4 text-xs"
-        >
+        <DialogBody class="space-y-4 text-xs">
           <div class="flex items-center justify-between gap-3 rounded-md border border-line bg-inset/60 px-3 py-2.5">
             <span class="font-medium text-fg">{{ t('agents.balancers.obsGlobalEnable') }}</span>
             <Switch v-model="obsForm.enabled" />
@@ -334,7 +332,7 @@ async function deleteBalancer(b: BalancerSpec) {
             <span class="font-medium text-fg">{{ t('agents.balancers.concurrentProbe') }}</span>
             <Switch v-model="obsForm.enableConcurrency" />
           </div>
-        </div>
+        </DialogBody>
 
         <DialogFooter>
           <Button type="button" variant="secondary" @click="obsModalOpen = false">

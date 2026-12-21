@@ -2,7 +2,7 @@
 import { useI18n } from '@/i18n/index.js';
 import { nextTick, ref, watch } from 'vue';
 import { Download } from '@lucide/vue';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { downloadDataUrlFile } from '@/utils/import-file.js';
@@ -75,7 +75,7 @@ const downloadQRCode = () => {
           {{ title || t('qr.title') }}
         </DialogTitle>
       </DialogHeader>
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="flex flex-col items-center gap-5 py-4">
           <div class="bg-white p-3 rounded-md border border-line shadow-none">
             <canvas ref="canvasRef" class="w-64 h-64 rounded-sm"></canvas>
@@ -94,7 +94,7 @@ const downloadQRCode = () => {
             {{ t('qr.saveImage') }}
           </button>
         </div>
-      </div>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">
           {{ t('common.close') }}

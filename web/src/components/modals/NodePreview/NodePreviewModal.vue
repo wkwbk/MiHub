@@ -27,7 +27,7 @@ import { isUdpOnlyProtocol } from '@/core/protocols/constants.js';
 import { tcpingNodes } from '@/utils/ping.js';
 import { getDisabledNodeSet, normalizeDisabledNodes } from '@/core/domain/disabled-nodes.js';
 import { parseNodeInfo as parseCoreNodeInfo } from '@/core/node/geo-utils.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import NodeProbeControls from '@/components/nodes/NodeProbeControls.vue';
 import NodeFilters from '@/components/modals/NodePreview/components/NodeFilters.vue';
@@ -1268,7 +1268,7 @@ const goToPage = (page: number) => {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <!-- 统计信息 (Exposed Hairline Grid Style) -->
         <div
           v-if="!loading && !error && Object.keys(protocolStats).length > 0"
@@ -1453,7 +1453,7 @@ const goToPage = (page: number) => {
           variant="panel"
           @change-page="goToPage"
         />
-      </div>
+      </DialogBody>
 
       <DialogFooter v-if="pickingMode">
         <div class="flex w-full flex-wrap items-center justify-between gap-3">

@@ -6,7 +6,7 @@ import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { Link2, Loader2 } from '@lucide/vue';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
 import type { RecordConflictBannerModel } from '@/stores/data-store/types.js';
@@ -441,7 +441,7 @@ const switchToVisual = () => {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div v-if="editingSubscriptionModel" class="space-y-4">
           <RecordConflictBanner
             :conflict="conflict"
@@ -486,7 +486,7 @@ const switchToVisual = () => {
 
           <AdvancedOptions v-model:editing-subscription="editingSubscriptionModel" />
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">

@@ -4,7 +4,7 @@ import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { Compass, Copy, GitFork, Pencil, Plus, Route, Search, Sparkles, Trash2 } from '@lucide/vue';
 import { deleteAgentRoutingProfile, saveAgentRoutingProfile, toggleAgentRoutingProfile } from '@/lib/agent-api.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
@@ -502,7 +502,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
             <DialogTitle v-else class="sr-only">{{ t('agents.routing.modalFallbackTitle') }}</DialogTitle>
           </DialogHeader>
 
-          <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+          <DialogBody>
             <div v-if="rulesModalProfile">
               <div
                 v-if="(rulesModalProfile.rules || []).length === 0"
@@ -557,7 +557,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                 </div>
               </div>
             </div>
-          </div>
+          </DialogBody>
           <DialogFooter>
             <Button type="button" variant="secondary" @click="rulesModalProfileId = ''"
               >{{ t('agents.routing.close') }}

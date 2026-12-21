@@ -7,6 +7,7 @@ import { getItemTags, normalizeTagName } from '@/utils/tags.js';
 import { Button } from '@/components/ui/button/index.js';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -287,7 +288,7 @@ async function handleSave() {
         <DialogDescription>{{ t('agents.hostTagsModal.description') }}</DialogDescription>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-5">
+      <DialogBody class="space-y-5">
         <!-- Add New Tag -->
         <form class="flex items-center gap-2" @submit.prevent="handleAddTag">
           <input
@@ -481,7 +482,7 @@ async function handleSave() {
             </div>
           </div>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button :disabled="saving" type="button" variant="secondary" @click="emit('update:show', false)">

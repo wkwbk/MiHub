@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, ref } from 'vue';
 import { Braces, Check, Copy } from '@lucide/vue';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -139,7 +139,7 @@ onUnmounted(() => {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="grid gap-4 md:grid-cols-2">
           <div
             v-for="group in templateVariableGroups"
@@ -176,7 +176,7 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button size="sm" type="button" variant="primary" @click="emit('update:show', false)">

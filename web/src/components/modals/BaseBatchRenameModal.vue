@@ -1,7 +1,8 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { ArrowRight, Check, Copy, RotateCcw, X } from '@lucide/vue';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -315,7 +316,7 @@ function updateIndexStart(val: number): void {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-4">
           <!-- 顶部统一工具栏：左侧重命名模式 Tabs，右侧目标范围胶囊 -->
           <div class="flex flex-wrap items-center justify-between gap-2.5">
@@ -609,9 +610,10 @@ function updateIndexStart(val: number): void {
                 <span></span>
                 <span>{{ t('batchRename.colNewName') }}</span>
               </div>
-              <div
-                :data-testid="testIds.previewList"
-                class="modal-scrollbar max-h-60 overflow-y-auto divide-y divide-line-subtle"
+              <ScrollArea
+                :viewport-test-id="testIds.previewList"
+                class="max-h-60"
+                content-class="divide-y divide-line-subtle"
               >
                 <div
                   v-for="(item, idx) in previewItems"
@@ -648,11 +650,11 @@ function updateIndexStart(val: number): void {
                 >
                   {{ copy.moreItemsText(overflowPreviewCount) }}
                 </div>
-              </div>
+              </ScrollArea>
             </template>
           </div>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button size="sm" type="button" variant="secondary" @click="emit('update:show', false)">

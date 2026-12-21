@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { Loader2, Send, Wifi, WifiOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { pushAgentCert } from '@/lib/agent-api.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
@@ -90,7 +90,7 @@ async function handlePush(pushAll: boolean) {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-3 text-xs">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-fg-muted">{{ t('agents.modals.cloudflare.pushTargetsHint') }}</span>
@@ -131,7 +131,7 @@ async function handlePush(pushAll: boolean) {
             </label>
           </div>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">

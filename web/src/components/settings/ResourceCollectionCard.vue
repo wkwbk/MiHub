@@ -39,7 +39,7 @@ import { ChevronDown, ChevronUp, ExternalLink, Loader2, SquarePen, Trash2, Uploa
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
@@ -527,7 +527,7 @@ const handleReset = async () => {
             {{ isNew ? labels.addModalTitle : labels.editModalTitle }}
           </DialogTitle>
         </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+        <DialogBody>
           <div class="grid grid-cols-1 md:grid-cols-12 gap-8">
             <div class="md:col-span-5 lg:col-span-4">
               <div class="bg-transparent rounded-md p-6 flex flex-col items-center gap-6 h-full border border-line">
@@ -596,7 +596,7 @@ const handleReset = async () => {
               <slot :editing-item="editingItem as TItem" :is-new="isNew" name="form" />
             </div>
           </div>
-        </div>
+        </DialogBody>
         <DialogFooter>
           <div class="flex justify-end gap-2">
             <Button size="sm" type="button" variant="secondary" @click="showEditModal = false">

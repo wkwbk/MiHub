@@ -31,7 +31,7 @@ import {
   UserX,
   X,
 } from '@lucide/vue';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Input } from '@/components/ui/input/index.js';
@@ -678,7 +678,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-5">
+      <DialogBody class="space-y-5">
         <ProfileMembersTab
           v-if="activeModalTab === 'members'"
           :active="show && activeModalTab === 'members'"
@@ -1335,7 +1335,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
             </div>
           </div>
         </template>
-      </div>
+      </DialogBody>
     </DialogContent>
   </Dialog>
 </template>

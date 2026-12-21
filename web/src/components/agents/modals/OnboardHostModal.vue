@@ -5,7 +5,7 @@ import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { createAgentDialWorker, updateAgentWorker } from '@/lib/agent-api.js';
 import { Switch } from '@/components/ui/switch/index.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import TagInput from '@/components/ui/TagInput.vue';
@@ -491,7 +491,7 @@ async function saveDialWorker() {
         </DialogTitle>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-4 text-xs">
           <!-- Mode Switcher (hidden/locked in edit mode) -->
           <Tabs
@@ -919,7 +919,7 @@ async function saveDialWorker() {
             </div>
           </template>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">

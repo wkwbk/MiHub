@@ -8,7 +8,7 @@ import { useI18n } from '@/i18n/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { Button } from '@/components/ui/button/index.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -639,7 +639,7 @@ onUnmounted(clearRedirectTimer);
         <DialogHeader>
           <DialogTitle>{{ t('systemSettings.panelTlsRestartDialogTitle') }}</DialogTitle>
         </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+        <DialogBody>
           <div class="space-y-3 text-xs">
             <p class="text-fg-muted leading-relaxed">
               {{ t('systemSettings.panelTlsRestartDialogDesc') }}
@@ -652,7 +652,7 @@ onUnmounted(clearRedirectTimer);
               {{ t('systemSettings.panelTlsRestartSelfSignedHint') }}
             </div>
           </div>
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="secondary" @click="restartModalOpen = false">
             {{ t('actions.cancel') }}

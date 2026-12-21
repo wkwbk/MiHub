@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { Check, Copy, Download, Loader2, X } from '@lucide/vue';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { useI18n } from '@/i18n/index.js';
@@ -178,7 +179,7 @@ function handleDownload(): void {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-4">
           <!-- 顶部统一工具栏：左侧导出格式 Tabs，右侧导出范围胶囊 -->
           <div class="flex flex-wrap items-center justify-between gap-2.5">
@@ -249,11 +250,14 @@ function handleDownload(): void {
             </div>
 
             <template v-else>
-              <pre
-                :class="wrapPreview ? 'whitespace-pre-wrap break-all' : 'whitespace-pre overflow-x-auto'"
-                :data-testid="testIds.preview"
-                class="modal-scrollbar max-h-72 overflow-y-auto px-4 py-3 font-mono text-xs leading-6 text-fg"
-                >{{ result.previewContent }}</pre>
+              <ScrollArea :horizontal="!wrapPreview" class="max-h-72">
+                <pre
+                  :class="wrapPreview ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'"
+                  :data-testid="testIds.preview"
+                  class="px-4 py-3 font-mono text-xs leading-6 text-fg"
+                  >{{ result.previewContent }}</pre
+                >
+              </ScrollArea>
               <div
                 v-if="result.isTruncated"
                 class="border-t border-line bg-surface/30 px-3.5 py-2 text-xs text-fg-subtle"
@@ -265,7 +269,7 @@ function handleDownload(): void {
 
           <slot name="footer-notice" />
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button

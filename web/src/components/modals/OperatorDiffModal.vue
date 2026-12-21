@@ -5,7 +5,7 @@ import type { OperatorRule, OperatorTraceResult } from '@/core/types.js';
 import { previewOperators } from '@/lib/api/resources.js';
 import { useI18n } from '@/i18n/index.js';
 import { Button } from '@/components/ui/button/index.js';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 
 const props = withDefaults(
   defineProps<{
@@ -164,7 +164,7 @@ const changedCount = computed(
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4">
+      <DialogBody class="space-y-4">
         <div v-if="isLoading" class="flex items-center justify-center gap-2 py-12 text-xs text-fg-muted">
           <Loader2 class="h-4 w-4 animate-spin" />
           <span>{{ t('operators.diffLoading') }}</span>
@@ -344,7 +344,7 @@ const changedCount = computed(
             </div>
           </div>
         </template>
-      </div>
+      </DialogBody>
     </DialogContent>
   </Dialog>
 </template>

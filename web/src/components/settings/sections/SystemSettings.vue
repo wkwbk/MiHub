@@ -8,7 +8,7 @@ import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -592,7 +592,7 @@ async function confirmImportAgentState(): Promise<void> {
         <DialogHeader>
           <DialogTitle>{{ t('systemSettings.agentStateImportTitle') }}</DialogTitle>
         </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+        <DialogBody>
           <div class="space-y-3 text-xs">
             <div class="modal-section-card rounded-md p-3.5 space-y-1.5 font-mono">
               <div class="text-fg">
@@ -614,7 +614,7 @@ async function confirmImportAgentState(): Promise<void> {
               {{ t('systemSettings.agentStateImportWarning') }}
             </div>
           </div>
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="secondary" @click="importConfirmModalOpen = false">
             {{ t('systemSettings.agentStateImportCancel') }}
@@ -636,7 +636,7 @@ async function confirmImportAgentState(): Promise<void> {
             <DialogTitle>{{ t('systemSettings.exportDialogTitle') }}</DialogTitle>
           </div>
         </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+        <DialogBody>
           <div class="space-y-4 text-xs">
             <div class="space-y-1.5">
               <Label class="text-xs font-medium text-fg">{{ t('systemSettings.exportFormatLabel') }}</Label>
@@ -734,7 +734,7 @@ async function confirmImportAgentState(): Promise<void> {
               {{ exportBackupError }}
             </div>
           </div>
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="secondary" @click="exportBackupModalOpen = false">
             {{ t('systemSettings.importCancelBtn') }}
@@ -764,7 +764,7 @@ async function confirmImportAgentState(): Promise<void> {
             <DialogTitle>{{ t('systemSettings.importDialogTitle') }}</DialogTitle>
           </div>
         </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+        <DialogBody>
           <div class="space-y-3 text-xs">
             <div
               class="rounded-md border border-line bg-inset/40 px-3 py-2 font-mono text-[11px] text-fg-muted break-all"
@@ -805,7 +805,7 @@ async function confirmImportAgentState(): Promise<void> {
               {{ importBackupError }}
             </div>
           </div>
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="secondary" @click="importBackupModalOpen = false">
             {{ t('systemSettings.importCancelBtn') }}

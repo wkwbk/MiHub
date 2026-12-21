@@ -7,6 +7,7 @@ import { prefetchRoute } from '@/router/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 import { useVersionStore, APP_VERSION } from '@/stores/useVersionStore.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 
 const props = withDefaults(
   defineProps<{
@@ -57,7 +58,7 @@ function shortcutLabel(index: number): string {
     :aria-label="t('nav.main')"
     class="desktop-sidebar w-52 shrink-0 h-full flex flex-col justify-between border-r border-line bg-canvas select-none"
   >
-    <nav class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 space-y-1">
+    <ScrollArea as="nav" class="flex-1 min-h-0" content-class="p-2.5 space-y-1">
       <router-link
         v-for="(item, index) in navItems"
         :key="item.path"
@@ -82,7 +83,7 @@ function shortcutLabel(index: number): string {
           {{ shortcutLabel(index) }}
         </span>
       </router-link>
-    </nav>
+    </ScrollArea>
 
     <div class="p-2.5 border-t border-line">
       <button

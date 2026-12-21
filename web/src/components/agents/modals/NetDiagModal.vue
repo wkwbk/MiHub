@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, Loader2, RefreshCw } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { fetchAgentWorkerNetdiag, sendAgentWorkerCommand } from '@/lib/agent-api.js';
 import { formatBytes } from '@/core/utils/format-utils.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import type { NetDiagHistoryPoint, NetDiagReport, TrafficBucket, WorkerInfo } from '../types.js';
 
@@ -277,7 +277,7 @@ function toggleHops(key: string) {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-4 text-xs">
           <!-- Three-carrier route & latency diagnostics -->
           <div class="modal-section-card rounded-md p-3.5 space-y-3">
@@ -482,7 +482,7 @@ function toggleHops(key: string) {
             </div>
           </div>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">

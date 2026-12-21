@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentHost } from '@/lib/agent-api.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -189,7 +189,7 @@ async function submitHost() {
         </p>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-4 text-xs">
           <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
             <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.enabledStatus') }}</span>
@@ -409,7 +409,7 @@ async function submitHost() {
             </div>
           </div>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">

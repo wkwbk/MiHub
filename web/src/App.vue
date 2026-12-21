@@ -15,6 +15,7 @@ import { useVersionStore } from '@/stores/useVersionStore.js';
 import { storeToRefs } from 'pinia';
 import NavBar from '@/components/layout/NavBar.vue';
 import DesktopContextMenu from '@/components/ui/DesktopContextMenu.vue';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { configureAuthGuard, translateRouteTitle } from '@/router/index.js';
 import { getPanelDashboardPath } from '@/utils/panel-path.js';
@@ -294,9 +295,13 @@ const isCustomPageFullWidth = computed(() => {
         <div :class="useDesktopShell ? 'flex flex-1 min-h-0 overflow-hidden' : 'contents'">
           <DesktopSidebar v-if="useDesktopShell && isLoggedIn" :pending-path="pendingPath" />
 
-          <div
-            :class="useDesktopShell ? 'flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain' : 'contents'"
-            :data-desktop-scroll-container="useDesktopShell ? 'true' : undefined"
+          <component
+            :is="useDesktopShell ? ScrollArea : 'div'"
+            v-bind="
+              useDesktopShell
+                ? { inset: false, desktopScrollContainer: true, class: 'flex-1 min-w-0 min-h-0' }
+                : { class: 'contents' }
+            "
           >
             <main
               :class="[
@@ -368,7 +373,7 @@ const isCustomPageFullWidth = computed(() => {
                 </router-view>
               </template>
             </main>
-          </div>
+          </component>
         </div>
 
         <Toast :has-bottom-nav="showModernNavBar && !useDesktopShell" />

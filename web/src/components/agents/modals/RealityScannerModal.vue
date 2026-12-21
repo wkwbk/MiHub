@@ -3,7 +3,7 @@ import { ref, watch } from 'vue';
 import { RefreshCw, Search } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { scanAgentRealityTargets } from '@/lib/agent-api.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import type { RealityScanResult } from '../types.js';
 
@@ -117,7 +117,7 @@ watch(
         </p>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-3 text-xs">
           <div class="flex flex-col sm:flex-row sm:items-center gap-2">
             <div class="relative w-full sm:flex-1 sm:min-w-55">
@@ -257,7 +257,7 @@ watch(
             </div>
           </div>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">

@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { Check, GripVertical, Pencil, Tag, Trash2, X } from '@lucide/vue';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
@@ -123,7 +123,7 @@ const isDraggable = computed(() => localTags.value.length > 1);
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-3">
           <div v-if="localTags.length === 0" class="text-center py-8 text-fg-subtle">
             <Tag class="h-8 w-8 mx-auto mb-2 text-fg-subtle" />
@@ -217,7 +217,7 @@ const isDraggable = computed(() => localTags.value.length > 1);
             </template>
           </draggable>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <div class="flex justify-end w-full">

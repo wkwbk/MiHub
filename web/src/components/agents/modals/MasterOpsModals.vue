@@ -3,7 +3,7 @@ import { ref, watch } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { fetchAgentWorkerConfigPreview } from '@/lib/agent-api.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import type { ConfigPreviewData, WorkerInfo } from '../types.js';
@@ -131,7 +131,7 @@ async function copyPreviewConfig() {
           </div>
         </div>
       </DialogHeader>
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <pre
           class="max-h-[60vh] overflow-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre"
           >{{
@@ -141,7 +141,7 @@ async function copyPreviewConfig() {
                 ? configPreviewData?.xrayConfig || t('agents.modals.masterOps.noXrayConfig')
                 : configPreviewData?.singboxConfig || t('agents.modals.masterOps.noSingboxConfig')
           }}</pre>
-      </div>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:previewShow', false)">
           {{ t('agents.modals.masterOps.close') }}

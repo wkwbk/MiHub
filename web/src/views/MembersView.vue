@@ -49,7 +49,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 
@@ -950,7 +950,7 @@ onUnmounted(() => {
         <DialogHeader>
           <DialogTitle>{{ editingMemberId ? '编辑用户' : '新建用户' }}</DialogTitle>
         </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+        <DialogBody>
           <div class="space-y-3 text-xs">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label class="space-y-1">
@@ -1043,7 +1043,7 @@ onUnmounted(() => {
               </div>
             </div>
           </div>
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button size="sm" type="button" variant="secondary" @click="memberDialogOpen = false">取消</Button>
           <Button

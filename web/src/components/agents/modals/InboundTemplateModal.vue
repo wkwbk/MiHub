@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { AlertTriangle, CheckCircle2, Loader2, ShieldCheck, Wifi, WifiOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { deployAgentInboundTemplate } from '@/lib/agent-api.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
@@ -288,7 +288,7 @@ async function deployTemplates() {
         </p>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div class="space-y-4 text-xs">
           <!-- Target Hosts -->
           <div class="space-y-2">
@@ -527,7 +527,7 @@ async function deployTemplates() {
             </label>
           </div>
         </div>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">

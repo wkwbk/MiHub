@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import type { Ref } from 'vue';
+import { DialogBody } from '@/components/ui/dialog/index.js';
 import { onMounted, onUnmounted } from 'vue';
 import {
   AlertDialog,
@@ -49,11 +50,11 @@ const handleDismiss = () => settleConfirm(false);
         </AlertDialogTitle>
       </AlertDialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <AlertDialogDescription>
           {{ pending ? pending.message : '' }}
         </AlertDialogDescription>
-      </div>
+      </DialogBody>
 
       <AlertDialogFooter>
         <AlertDialogCancel @click="handleDismiss">

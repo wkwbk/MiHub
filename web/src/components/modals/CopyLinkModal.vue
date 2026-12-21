@@ -19,7 +19,7 @@ import {
   X,
   Zap,
 } from '@lucide/vue';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
@@ -206,7 +206,7 @@ const handleCreateShortLink = async () => {
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <DialogBody>
         <div v-if="!baseUrl">
           <div
             class="flex items-center gap-2 text-status-danger text-xs bg-transparent p-3 rounded-md border border-line"
@@ -355,7 +355,7 @@ const handleCreateShortLink = async () => {
             </div>
           </div>
         </div>
-      </div>
+      </DialogBody>
     </DialogContent>
   </Dialog>
 </template>

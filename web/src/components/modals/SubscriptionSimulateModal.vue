@@ -6,7 +6,7 @@ import { fetchMembers, type GlobalMemberItem } from '@/lib/api/members.js';
 import { simulateSubscription, type SubscriptionSimulateResponse } from '@/lib/api/resources.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { useI18n } from '@/i18n/index.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 
@@ -156,9 +156,7 @@ watch(
         </p>
       </DialogHeader>
 
-      <div
-        class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4 text-xs"
-      >
+      <DialogBody class="space-y-4 text-xs">
         <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
           <div class="md:col-span-3 space-y-1">
             <span class="block text-fg-muted font-medium">{{ t('simulateModal.presetLabel') }}</span>
@@ -373,7 +371,7 @@ watch(
               >{{ result.preview }}</pre>
           </div>
         </template>
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">

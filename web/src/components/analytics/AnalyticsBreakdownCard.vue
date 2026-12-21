@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { Maximize2, Search, X } from '@lucide/vue';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import type { AnalyticsDimItem } from '@/queries/useAnalyticsQueries.js';
@@ -212,9 +212,7 @@ function itemPercentage(count: number): string {
           </div>
         </DialogHeader>
 
-        <div
-          class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4"
-        >
+        <DialogBody class="space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <Tabs :model-value="activeTab?.key || ''" @update:model-value="selectTab(String($event ?? ''))">
               <TabsList class="flex flex-nowrap justify-start gap-0.5 bg-canvas dark:bg-inset p-0.5">
@@ -292,7 +290,7 @@ function itemPercentage(count: number): string {
               </div>
             </li>
           </ul>
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   </section>
