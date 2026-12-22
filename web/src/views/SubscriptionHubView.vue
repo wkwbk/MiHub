@@ -26,8 +26,7 @@ const TAB_LOADERS: Partial<Record<SubscriptionHubTab, PrefetchLoader>> = {
 const { t } = useI18n();
 const tabsWithIcons = computed(() => SUBSCRIPTION_HUB_TABS.map((tab) => ({ ...tab, icon: TAB_ICONS[tab.id] })));
 
-const { activeTab, setTabsWrapperRef, canScrollLeft, canScrollRight, handleTabChange, prefetchTab } =
-  useWorkspaceTabs<SubscriptionHubTab>({
+const { activeTab, setTabsWrapperRef, handleTabChange, prefetchTab } = useWorkspaceTabs<SubscriptionHubTab>({
     tabs: ['users', 'profiles'],
     defaultTab: 'users',
     storageKey: SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY,
@@ -51,8 +50,6 @@ onUnmounted(() => {
     <WorkspaceTabsTopBar
       :active-tab="activeTab"
       :nav-label="t('subscriptionHub.navLabel')"
-      :can-scroll-left="canScrollLeft"
-      :can-scroll-right="canScrollRight"
       :on-prefetch-tab="prefetchTab"
       :on-tab-change="handleTabChange"
       :set-tabs-wrapper-ref="setTabsWrapperRef"

@@ -21,6 +21,7 @@ const forwardedProps = useForwardProps(delegatedProps);
         props.class,
       )
     "
+    data-corner="round"
     data-slot="radio-group-item"
     v-bind="forwardedProps"
   >

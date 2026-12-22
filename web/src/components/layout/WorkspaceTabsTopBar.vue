@@ -12,8 +12,6 @@ const props = defineProps<{
   testIdPrefix: string;
   navLabel: string;
   setTabsWrapperRef: VNodeRef;
-  canScrollLeft?: boolean;
-  canScrollRight?: boolean;
   onTabChange: (value: string | number) => void;
   onPrefetchTab?: (tabId: string) => void;
   topBarTestId?: string;

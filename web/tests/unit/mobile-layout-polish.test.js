@@ -12,7 +12,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { useAgentStore } from '@/stores/useAgentStore.js';
 import { resetOverlayStack } from '@/components/ui/overlay-stack.js';
-import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 
 async function flushUi() {
@@ -73,54 +72,6 @@ describe('Mobile layout polish', () => {
       expect(innerHeader.classes()).toContain('flex-wrap');
       expect(innerHeader.classes()).toContain('justify-between');
       expect(innerHeader.classes()).not.toContain('flex-col');
-    });
-  });
-
-  describe('useHorizontalScrollFade scroll listener', () => {
-    it('updates canScrollLeft and canScrollRight on scroll events and removes listener on unmount', async () => {
-      let exposed;
-      const TestHost = defineComponent({
-        setup() {
-          exposed = useHorizontalScrollFade({ threshold: 2 });
-          return { setScrollRef: exposed.scrollRef };
-        },
-        template: '<div ref="setScrollRef" />',
-      });
-
-      const wrapper = trackMount(TestHost);
-      const el = wrapper.element;
-
-      Object.defineProperty(el, 'scrollWidth', { value: 400, configurable: true });
-      Object.defineProperty(el, 'clientWidth', { value: 180, configurable: true });
-      let currentScrollLeft = 0;
-      Object.defineProperty(el, 'scrollLeft', {
-        get: () => currentScrollLeft,
-        set: (val) => {
-          currentScrollLeft = val;
-        },
-        configurable: true,
-      });
-
-      const removeSpy = vi.spyOn(el, 'removeEventListener');
-
-      exposed.updateScrollFade();
-      expect(exposed.canScrollLeft.value).toBe(false);
-      expect(exposed.canScrollRight.value).toBe(true);
-
-      currentScrollLeft = 100;
-      el.dispatchEvent(new Event('scroll'));
-      await flushUi();
-      expect(exposed.canScrollLeft.value).toBe(true);
-      expect(exposed.canScrollRight.value).toBe(true);
-
-      currentScrollLeft = 220;
-      el.dispatchEvent(new Event('scroll'));
-      await flushUi();
-      expect(exposed.canScrollLeft.value).toBe(true);
-      expect(exposed.canScrollRight.value).toBe(false);
-
-      wrapper.unmount();
-      expect(removeSpy).toHaveBeenCalledWith('scroll', expect.any(Function));
     });
   });
 

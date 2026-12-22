@@ -23,6 +23,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
         props.class,
       )
     "
+    data-corner="round"
     data-slot="switch"
     v-bind="forwarded"
   >
@@ -32,6 +33,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
           'bg-fg-subtle data-[state=checked]:bg-primary-foreground pointer-events-none block size-4 rounded-full ring-0 transition-transform data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0',
         )
       "
+      data-corner="round"
       data-slot="switch-thumb"
     >
       <slot name="thumb" v-bind="slotProps" />

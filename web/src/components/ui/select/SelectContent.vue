@@ -40,6 +40,7 @@ const forwarded = useForwardProps(delegatedProps);
           props.class,
         )
       "
+      data-corner="surface"
       data-slot="select-content"
       v-bind="{ ...$attrs, ...forwarded }"
       @close-auto-focus="handleCloseAutoFocus"

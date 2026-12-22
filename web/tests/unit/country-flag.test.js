@@ -97,8 +97,8 @@ describe('country flag emoji & polyfill font setup', () => {
     expect(countryButtons[1].text()).toContain('香港');
   });
 
-  it('prepends Twemoji Country Flags to global font stacks in main.css', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/assets/main.css'), 'utf8');
+  it('prepends Twemoji Country Flags to global font stacks in tokens.css', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/assets/styles/tokens.css'), 'utf8');
     expect(css).toMatch(/--font-display:\s*'Twemoji Country Flags',/);
     expect(css).toMatch(/--font-body:\s*'Twemoji Country Flags',/);
     expect(css).toMatch(/--font-mono:\s*'Twemoji Country Flags',/);

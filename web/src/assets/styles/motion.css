@@ -1,0 +1,95 @@
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-pulse,
+  .animate-spin {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+
+  .bezel-card-interactive,
+  .bezel-card-interactive:hover {
+    transition: none !important;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.2s;
+}
+
+::view-transition-old(root) {
+  animation-name: fade-out;
+}
+
+::view-transition-new(root) {
+  animation-name: fade-in;
+}
+
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 设置页二级设置统一显隐过渡：配合 <Transition name="setting-reveal"> 使用 */
+.setting-reveal-enter-active,
+.setting-reveal-leave-active {
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.setting-reveal-enter-from,
+.setting-reveal-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+:where(.bg-surface:not([class*='transition-']), .bg-inset:not([class*='transition-'])) {
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+html.theme-view-transition-sweep::view-transition-old(root),
+html.theme-view-transition-sweep::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html.theme-view-transition-sweep::view-transition-old(root) {
+  z-index: 1;
+}
+
+html.theme-view-transition-sweep::view-transition-new(root) {
+  z-index: 2;
+}

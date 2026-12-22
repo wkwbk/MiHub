@@ -60,13 +60,14 @@ function closeMenu() {
         v-else
         :class="
           cn(
-            'popover-surface text-fg min-w-32 max-h-(--reka-dropdown-menu-content-available-height) overflow-x-hidden overflow-y-auto rounded-md p-1 outline-none',
+            'popover-surface text-fg min-w-32 max-h-(--reka-dropdown-menu-content-available-height) overflow-x-hidden overflow-y-auto rounded-lg p-1 outline-none',
             menuWidthClass,
           )
         "
         :collision-padding="8"
         :side-offset="6"
         align="end"
+        data-corner="surface"
         style="z-index: var(--z-modal-popover)"
         @click.stop
       >

@@ -1,0 +1,89 @@
+/* ============================================================================
+ * 连续曲率控制（CSS corner-shape: Chrome / Edge 139+）
+ * 声明式语义契约：
+ * - data-corner="surface" : 卡片、弹窗、浮层、菜单项、轨道外壳（cards & all 均生效）
+ * - data-corner="control" : 按钮、输入框、筛选芯片、徽章（仅 all 生效）
+ * - data-corner="round"   : 正圆、胶囊、开关、单选框、加载圈（直接排除，永不匹配）
+ * ============================================================================ */
+html[data-corner-shape-scope='cards']:not([data-corner-shape='round'])
+  :where(
+    [data-corner='surface'],
+    .bezel-card,
+    .bezel-card-inner,
+    .bezel-well,
+    .bezel-toolbar-bar,
+    .bezel-nav-track,
+    .nav-mobile-icon-wrap,
+    .modal-surface,
+    .modal-surface > .modal-scrollbar,
+    .modal-section-card,
+    .modal-inset-surface,
+    .popover-surface,
+    .more-menu-item,
+    .rounded-popover-item,
+    .rounded-track-item,
+    .toast-surface,
+    [data-sonner-toast].mihub-toast,
+    .setting-switch-card,
+    .panel-pagination-shell,
+    .rounded-lg,
+    .rounded-xl,
+    .rounded-2xl,
+    .rounded-card-shell,
+    .rounded-card-inner
+  ):not([data-corner='round'], .rounded-full, .rounded-none, [role='switch'], [role='radio']) {
+  corner-shape: var(--mihub-corner-shape);
+}
+
+html[data-corner-shape-scope='all']:not([data-corner-shape='round'])
+  :where(
+    [data-corner='surface'],
+    [data-corner='control'],
+    .bezel-card,
+    .bezel-card-inner,
+    .bezel-well,
+    .bezel-toolbar-bar,
+    .bezel-nav-track,
+    .bezel-header-badge,
+    .segmented-track,
+    .segmented-track-item,
+    .nav-mobile-item,
+    .nav-mobile-icon-wrap,
+    .nav-action-btn,
+    .nav-brand-wrap,
+    .modal-surface,
+    .modal-surface > .modal-scrollbar,
+    .modal-section-card,
+    .modal-inset-surface,
+    .popover-surface,
+    .toast-surface,
+    [data-sonner-toast].mihub-toast,
+    [data-sonner-toast].mihub-toast [data-close-button],
+    .setting-switch-card,
+    .panel-pagination-shell,
+    .callout-warning,
+    .callout-success,
+    .callout-danger,
+    .badge-success,
+    .more-menu-item,
+    .prose code,
+    button,
+    input,
+    select,
+    textarea,
+    .rounded,
+    .rounded-xs,
+    .rounded-sm,
+    .rounded-md,
+    .rounded-lg,
+    .rounded-xl,
+    .rounded-2xl,
+    .rounded-l-md,
+    .rounded-r-md,
+    .rounded-card-shell,
+    .rounded-card-inner,
+    .rounded-popover-item,
+    .rounded-track-item
+  ):not([data-corner='round'], .rounded-full, .rounded-none, [role='switch'], [role='radio']) {
+  corner-shape: var(--mihub-corner-shape);
+}

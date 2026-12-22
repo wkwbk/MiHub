@@ -38,7 +38,6 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { createReusableTemplate } from '@vueuse/core';
 import { ChevronDown, ChevronUp, ExternalLink, Loader2, SquarePen, Trash2, Upload } from '@lucide/vue';
 import { confirmAction } from '@/composables/useConfirm.js';
-import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
@@ -51,7 +50,6 @@ import { fetchPublicResource, initPublicResource, savePublicResource } from '@/l
 import { handleHorizontalWheelScroll } from '@/utils/desktop.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { pickLocalFile, readFileAsDataUrl } from '@/utils/import-file.js';
-import { bindElementRef } from '@/utils/template-ref.js';
 
 const props = withDefaults(
   defineProps<{
@@ -110,15 +108,6 @@ const saving = ref(false);
 const ordering = ref(false);
 const uploadingIcon = ref(false);
 const editingItem = ref<TItem>(props.createNewItem('all'));
-
-const {
-  scrollRef: filterScrollRef,
-  scrollFadeClass: filterScrollFadeClass,
-  updateScrollFade: updateFilterScrollFade,
-} = useHorizontalScrollFade({
-  deps: () => [props.tabs.length, hasLoaded.value, config.value.enabled],
-});
-const setFilterScrollRef = bindElementRef(filterScrollRef);
 
 const isDataIcon = computed(() => {
   const icon = editingItem.value?.icon;
@@ -428,9 +417,7 @@ const handleReset = async () => {
               @update:model-value="activeTab = String($event ?? 'all')"
             >
               <TabsList
-                :ref="setFilterScrollRef"
-                :class="[filterScrollFadeClass, 'w-full border-0 bg-transparent p-0 gap-1.5 flex-nowrap justify-start']"
-                @scroll.passive="updateFilterScrollFade"
+                class="w-full border-0 bg-transparent p-0 gap-1.5 flex-nowrap justify-start"
                 @wheel="handleHorizontalWheelScroll"
               >
                 <TabsTrigger

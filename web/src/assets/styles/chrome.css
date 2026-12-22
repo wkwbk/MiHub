@@ -1,0 +1,291 @@
+@layer components {
+  .nav-brand-wrap {
+    @apply flex items-center gap-2 rounded-md transition-opacity duration-150;
+  }
+
+  .nav-brand-wrap:hover {
+    @apply opacity-90;
+  }
+
+  .nav-brand-badge {
+    @apply flex items-center justify-center;
+  }
+
+  .nav-brand-badge-sm {
+    @apply w-8 h-8;
+  }
+
+  .nav-brand-text {
+    @apply font-display font-semibold tracking-tight text-fg;
+  }
+
+  .nav-action-btn {
+    @apply inline-flex items-center justify-center p-1 rounded-md border border-transparent transition-colors duration-200 focus-visible:outline-none cursor-pointer;
+    width: var(--mihub-nav-item-height);
+    height: var(--mihub-nav-item-height);
+  }
+
+  .nav-action-btn-neutral {
+    @apply text-fg-muted hover:text-fg hover:bg-hover;
+  }
+
+  .nav-action-btn-active {
+    background-color: var(--card-inner);
+    border-color: var(--card-inner-border);
+    box-shadow: var(--shadow-card-inner);
+    color: var(--fg);
+  }
+
+  .nav-action-btn-danger {
+    @apply text-fg-muted hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10;
+  }
+
+  .nav-action-focus {
+    @apply focus-visible:ring-1 focus-visible:ring-line-strong;
+  }
+
+  .nav-action-focus-danger {
+    @apply focus-visible:ring-1 focus-visible:ring-red-500;
+  }
+
+  .nav-mobile-item {
+    @apply flex flex-col items-center justify-center w-full h-full gap-1 rounded-md cursor-pointer;
+  }
+
+  .nav-mobile-item-active {
+    @apply text-fg font-semibold;
+  }
+
+  .nav-mobile-item-inactive {
+    @apply text-fg-muted hover:text-fg;
+  }
+
+  .nav-mobile-icon-wrap {
+    @apply flex h-8 w-10 items-center justify-center rounded-md;
+  }
+
+  .nav-mobile-item-active .nav-mobile-icon-wrap {
+    background-color: var(--card-inner);
+    border: 1px solid var(--card-inner-border);
+    box-shadow: var(--shadow-card-inner);
+    color: var(--fg);
+  }
+
+  .panel-pagination-shell {
+    border-radius: var(--mihub-radius-card-shell);
+  }
+
+  .app-nav-bar {
+    border-radius: 0 !important;
+  }
+
+  .mobile-nav-glass {
+    @apply left-0 right-0;
+    position: fixed;
+    z-index: var(--z-nav);
+    bottom: 0;
+    min-height: var(--mobile-bottom-nav-height);
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 12px);
+    background: var(--surface-glass-nav);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -8px 24px rgba(17, 24, 39, 0.06);
+    box-sizing: border-box;
+    overflow: visible;
+  }
+
+  .mobile-nav-inner {
+    @apply flex justify-around items-center h-16 max-w-lg mx-auto px-2;
+    min-height: 4rem;
+  }
+
+  .dark .mobile-nav-glass {
+    border-top: 1px solid var(--border-modal-divider);
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
+  }
+
+  .safe-top-inset {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .ios-status-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: calc(env(safe-area-inset-top, 0px) + 2px);
+    background: inherit;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  @supports (-webkit-touch-callout: none) {
+    .ios-fixed-header {
+      position: fixed !important;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: var(--z-nav);
+      background: var(--surface-glass) !important;
+      backdrop-filter: blur(8px);
+      transition: background-color 0.2s ease;
+      min-height: calc(env(safe-area-inset-top, 0px) + 80px);
+    }
+
+    .ios-status-overlay {
+      background: var(--surface-glass);
+      backdrop-filter: blur(8px);
+    }
+  }
+}
+
+/* ============================================
+   触控目标（Touch Target）
+   粗指针设备（手机 / 平板 / 触屏本）下保证最小可点击尺寸，避免图标按钮过小导致误触。
+   桌面端（fine pointer）不受影响，视觉密度保持不变。
+   - .touch-target     → 44px（图标按钮 / 主操作，Apple HIG 建议值）
+   - .touch-target-min → 24px（密集芯片按钮，WCAG 2.5.8 AA 底线）
+   ============================================ */
+@media (pointer: coarse) {
+  .touch-target {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .touch-target-min {
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 767px) {
+  .nav-action-btn {
+    min-width: 2rem;
+    min-height: 2rem;
+  }
+}
+
+/* ============================================
+   桌面客户端模式（MyGo Desktop Shell）
+   放在无 @layer 顶层，确保高于 Tailwind @layer utilities（如 px-8 / max-w-7xl），
+   使标题栏按钮安全区避让与无边框拖拽规则始终生效。
+   ============================================ */
+html.desktop-app,
+html.desktop-app body {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html.desktop-app [data-sonner-toast] {
+  --app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+html.desktop-app [data-sonner-toast] [data-title],
+html.desktop-app [data-sonner-toast] [data-description] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+html.desktop-app input,
+html.desktop-app textarea,
+html.desktop-app [contenteditable='true'],
+html.desktop-app code,
+html.desktop-app pre,
+html.desktop-app .select-text,
+html.desktop-app .select-all {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+html.desktop-app img,
+html.desktop-app a {
+  -webkit-user-drag: none;
+}
+
+html.desktop-app .app-nav-bar {
+  --app-region: drag;
+  -webkit-app-region: drag;
+  min-height: max(3rem, var(--mygo-titlebar-height, 3rem));
+}
+
+html.desktop-app .app-nav-bar button,
+html.desktop-app .app-nav-bar a,
+html.desktop-app .app-nav-bar input,
+html.desktop-app .app-nav-bar select,
+html.desktop-app .app-nav-bar [role='button'] {
+  --app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+html.desktop-app .desktop-titlebar-inner {
+  max-width: none;
+  padding-left: calc(1rem + var(--mygo-titlebar-inset-left, 0px));
+  padding-right: calc(0.75rem + var(--mygo-titlebar-inset-right, 0px));
+}
+
+/* ============================================================================
+ * 统一顶栏与页面布局容器（Chrome Bar & Page Container）
+ * ============================================================================ */
+.app-chrome-bar {
+  background-color: var(--surface-chrome);
+  transition: background-color 200ms ease;
+}
+
+.app-chrome-bar::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  background-color: var(--border-chrome);
+  pointer-events: none;
+}
+
+.app-page-container {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+@media (min-width: 640px) {
+  .app-page-container {
+    padding-inline: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-page-container {
+    padding-inline: 2rem;
+  }
+}
+
+.app-page-top {
+  padding-top: 1rem;
+}
+
+@media (min-width: 640px) {
+  .app-page-top {
+    padding-top: 1.5rem;
+  }
+}
+
+.app-page-bottom-nav {
+  padding-bottom: calc(var(--mobile-bottom-nav-height) + 1rem);
+}
+
+@media (min-width: 768px) {
+  .app-page-bottom-nav {
+    padding-bottom: 1.5rem;
+  }
+}
+
+html.desktop-app .app-page-container {
+  max-width: none;
+  padding-inline: 1.5rem;
+}
+
+html.desktop-app .app-page-top {
+  padding-top: 1.25rem;
+}

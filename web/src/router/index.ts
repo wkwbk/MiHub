@@ -212,6 +212,16 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'pageTitles.publicPage', isPublic: true },
   },
   ...buildPanelRoutes(currentRegisteredPanelBase),
+  ...(import.meta.env.DEV
+    ? [
+        {
+          path: '/dev/design-system',
+          name: 'DevDesignSystem',
+          component: () => import('@/views/DevDesignSystemView.vue'),
+          meta: { title: 'Design System Gallery', isPublic: true },
+        },
+      ]
+    : []),
   ENTRANCE_ROUTE,
 ];
 

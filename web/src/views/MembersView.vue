@@ -14,13 +14,13 @@ import {
   QrCode,
   RefreshCw,
   RotateCcw,
-  Search,
   Trash2,
   UserPlus,
   Users,
   WifiOff,
-  X,
 } from '@lucide/vue';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
+import { SearchInput } from '@/components/ui/search-input/index.js';
 import type { ProfileConfig } from '@/core/types.js';
 import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
 import {
@@ -484,47 +484,22 @@ onUnmounted(() => {
       </div>
 
       <div class="px-1 pt-1.5 pb-0.5 space-y-2">
-        <div class="bezel-toolbar-bar relative">
-          <Search
-            aria-hidden="true"
-            class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle"
-          />
-          <input
-            v-model="searchQuery"
-            class="w-full rounded-md border-0 bg-transparent py-2 pl-9 pr-20 text-xs text-fg outline-none transition placeholder:text-fg-subtle"
-            placeholder="搜索用户标识、备注或订阅组..."
-            type="text"
-          />
-          <div v-if="searchQuery" class="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
-            <span class="pointer-events-none text-xs font-mono text-fg-muted">
-              {{ filteredItems.length }}/{{ items.length }}
-            </span>
-            <button
-              aria-label="清空搜索"
-              class="rounded p-0.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
-              type="button"
-              @click="searchQuery = ''"
-            >
-              <X class="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+        <SearchInput
+          v-model="searchQuery"
+          :count-text="`${filteredItems.length}/${items.length}`"
+          clear-label="清空搜索"
+          placeholder="搜索用户标识、备注或订阅组..."
+        />
 
         <div class="flex flex-wrap items-center gap-1.5 px-0.5">
-          <button
+          <FilterChip
             v-for="tab in statusFilterTabs"
             :key="tab.id"
-            :class="
-              statusFilter === tab.id
-                ? 'border-line-strong bg-active text-fg font-medium'
-                : 'border-line bg-card-inner text-fg-muted hover:text-fg hover:bg-hover'
-            "
-            class="h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer"
-            type="button"
+            :active="statusFilter === tab.id"
             @click="statusFilter = tab.id"
           >
             {{ tab.label }}
-          </button>
+          </FilterChip>
         </div>
       </div>
     </div>

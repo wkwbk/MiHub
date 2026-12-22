@@ -1,15 +1,15 @@
 <script lang="ts" setup>
 import { computed, inject } from 'vue';
-import { Plus, Search, X } from '@lucide/vue';
+import { Plus, X } from '@lucide/vue';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
+import { SearchInput } from '@/components/ui/search-input/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import NodeProbeControls from '@/components/nodes/NodeProbeControls.vue';
 import { MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
-import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 import { handleHorizontalWheelScroll } from '@/utils/desktop.js';
-import { bindElementRef } from '@/utils/template-ref.js';
 import { useI18n } from '@/i18n/index.js';
 
 const { t } = useI18n();
@@ -42,21 +42,6 @@ const searchModel = computed({
   get: () => ctx.searchTerm,
   set: (val: string) => ctx.updateSearchTerm(val),
 });
-
-const {
-  scrollRef: attrScrollRef,
-  scrollFadeClass: attrScrollFadeClass,
-  updateScrollFade: updateAttrScrollFade,
-} = useHorizontalScrollFade({
-  deps: () => [
-    ctx.attributeOptions?.protocols?.length,
-    ctx.attributeOptions?.networks?.length,
-    ctx.attributeOptions?.countries?.length,
-    hasAttrOptions.value,
-    hasActiveAttrFilters.value,
-  ],
-});
-const setAttrScrollRef = bindElementRef(attrScrollRef);
 </script>
 
 <template>
@@ -174,33 +159,15 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
     </div>
 
     <div class="px-1 pt-1.5 pb-0.5 space-y-2">
-      <div class="bezel-toolbar-bar relative" data-testid="manual-node-search">
-        <Search
-          aria-hidden="true"
-          class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle"
-        />
-        <input
-          v-model="searchModel"
-          :aria-label="t('manualNodes.searchLabel')"
-          :disabled="ctx.isSorting"
-          :placeholder="t('manualNodes.searchPlaceholder')"
-          class="w-full rounded-md border-0 bg-transparent py-2 pl-9 pr-24 text-xs text-fg outline-none transition disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-fg-subtle"
-          type="text"
-        />
-        <div v-if="ctx.searchTerm" class="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
-          <span class="pointer-events-none text-xs font-mono text-fg-muted">
-            {{ ctx.filteredNodesCount }}/{{ ctx.manualNodesCount }}
-          </span>
-          <button
-            :aria-label="t('actions.clearSearch')"
-            class="rounded p-0.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
-            type="button"
-            @click="searchModel = ''"
-          >
-            <X class="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
+      <SearchInput
+        v-model="searchModel"
+        :aria-label="t('manualNodes.searchLabel')"
+        :clear-label="t('actions.clearSearch')"
+        :count-text="`${ctx.filteredNodesCount}/${ctx.manualNodesCount}`"
+        :disabled="ctx.isSorting"
+        :placeholder="t('manualNodes.searchPlaceholder')"
+        data-testid="manual-node-search"
+      />
 
       <div
         v-if="ctx.tags.length > 0 || ctx.activeTagFilters.length > 0"
@@ -229,29 +196,20 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
 
       <div
         v-if="hasAttrOptions || hasActiveAttrFilters"
-        :ref="setAttrScrollRef"
-        :class="attrScrollFadeClass"
         class="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar px-0.5"
         data-testid="manual-node-attr-filters"
         @wheel="handleHorizontalWheelScroll"
-        @scroll.passive="updateAttrScrollFade"
       >
-        <button
+        <FilterChip
           v-for="item in ctx.attributeOptions.protocols"
           :key="`proto-${item.value}`"
-          :class="
-            ctx.attrFilters?.protocol === item.value
-              ? 'bg-active text-fg border-line-strong font-semibold'
-              : 'bg-card-inner text-fg-muted border-line hover:text-fg hover:bg-hover'
-          "
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs leading-4 font-medium rounded-md transition-colors border shrink-0 whitespace-nowrap cursor-pointer"
+          :active="ctx.attrFilters?.protocol === item.value"
           data-testid="attr-filter-protocol"
-          type="button"
           @click="ctx.toggleProtocolFilter(item.value)"
         >
           <span class="font-mono">{{ item.label }}</span>
           <span class="font-mono text-xs leading-none text-fg-subtle">{{ item.count }}</span>
-        </button>
+        </FilterChip>
 
         <span
           v-if="
@@ -262,17 +220,11 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
           class="mx-0.5 h-4 w-px shrink-0 bg-line"
         ></span>
 
-        <button
+        <FilterChip
           v-for="item in ctx.attributeOptions.networks"
           :key="`net-${item.value}`"
-          :class="
-            ctx.attrFilters?.network === item.value
-              ? 'bg-active text-fg border-line-strong font-semibold'
-              : 'bg-card-inner text-fg-muted border-line hover:text-fg hover:bg-hover'
-          "
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs leading-4 font-medium rounded-md transition-colors border shrink-0 whitespace-nowrap cursor-pointer"
+          :active="ctx.attrFilters?.network === item.value"
           data-testid="attr-filter-network"
-          type="button"
           @click="ctx.toggleNetworkFilter(item.value)"
         >
           <span
@@ -285,7 +237,7 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
           ></span>
           <span>{{ networkLabel(item.value) }}</span>
           <span class="font-mono text-xs leading-none text-fg-subtle">{{ item.count }}</span>
-        </button>
+        </FilterChip>
 
         <span
           v-if="ctx.attributeOptions.networks?.length > 0 && ctx.attributeOptions.countries?.length > 0"
@@ -293,34 +245,28 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
           class="mx-0.5 h-4 w-px shrink-0 bg-line"
         ></span>
 
-        <button
+        <FilterChip
           v-for="item in ctx.attributeOptions.countries"
           :key="`country-${item.value}`"
-          :class="
-            ctx.attrFilters?.country === item.value
-              ? 'bg-active text-fg border-line-strong font-semibold'
-              : 'bg-card-inner text-fg-muted border-line hover:text-fg hover:bg-hover'
-          "
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs leading-4 font-medium rounded-md transition-colors border shrink-0 whitespace-nowrap cursor-pointer"
+          :active="ctx.attrFilters?.country === item.value"
           data-testid="attr-filter-country"
-          type="button"
           @click="ctx.toggleCountryFilter(item.value)"
         >
           <CountryFlag :code="item.value" decorative size="xs" />
           <span>{{ item.label }}</span>
           <span class="font-mono text-xs leading-none text-fg-subtle">{{ item.count }}</span>
-        </button>
+        </FilterChip>
 
-        <button
+        <FilterChip
           v-if="hasActiveAttrFilters"
-          class="inline-flex items-center gap-1 px-2.5 py-1 text-xs leading-4 font-medium rounded-md border border-transparent text-fg-subtle transition-colors hover:bg-hover hover:text-fg shrink-0 whitespace-nowrap cursor-pointer"
+          class="gap-1"
           data-testid="clear-attr-filters-btn"
-          type="button"
+          variant="ghost"
           @click="ctx.clearAttrFilters()"
         >
           <X class="h-3.5 w-3.5" />
           {{ t('manualNodes.clearAttrFilters') }}
-        </button>
+        </FilterChip>
       </div>
     </div>
   </div>

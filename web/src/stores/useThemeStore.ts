@@ -32,15 +32,6 @@ interface PersistedAppearance {
 
 const APPEARANCE_STORAGE_KEY = 'mihub:theme-appearance';
 
-const RADIUS_BASE_REM = {
-  '--mihub-radius-xs': 0.125,
-  '--mihub-radius-sm': 0.25,
-  '--mihub-radius-md': 0.375,
-  '--mihub-radius-lg': 0.5,
-  '--mihub-radius-card-shell': 0.75,
-  '--mihub-radius-modal-shell': 0.875,
-} as const;
-
 const CUSTOM_THEME_CSS_VARS = [
   '--canvas',
   '--surface',
@@ -250,35 +241,10 @@ export const useThemeStore = defineStore('theme', () => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
 
-    // 1. Radius scale (0.5 keeps default CSS tokens untouched)
+    // 1. Radius scale (pure CSS single source of truth via html[data-radius-scale])
     if (force || appliedRadiusScale !== radiusScale.value) {
-      if (radiusScale.value === 0.5) {
-        if (force || appliedRadiusScale !== null) {
-          for (const prop of Object.keys(RADIUS_BASE_REM)) {
-            root.style.removeProperty(prop);
-          }
-          root.style.removeProperty('--mihub-radius-card-inner');
-          root.style.removeProperty('--mihub-radius-nav-track');
-        }
-        appliedRadiusScale = 0.5;
-      } else {
-        const multiplier = radiusScale.value / 0.5;
-        for (const [prop, baseRem] of Object.entries(RADIUS_BASE_REM)) {
-          const computedRem = Number((baseRem * multiplier).toFixed(4));
-          root.style.setProperty(prop, `${computedRem}rem`);
-        }
-
-        const cardShellRem = Number((RADIUS_BASE_REM['--mihub-radius-card-shell'] * multiplier).toFixed(4));
-        const cardInnerRem = Number(Math.max(0, cardShellRem - 0.25).toFixed(4));
-        root.style.setProperty('--mihub-radius-card-inner', `${cardInnerRem}rem`);
-
-        if (radiusScale.value === 0) {
-          root.style.setProperty('--mihub-radius-nav-track', '0rem');
-        } else {
-          root.style.removeProperty('--mihub-radius-nav-track');
-        }
-        appliedRadiusScale = radiusScale.value;
-      }
+      root.dataset.radiusScale = String(radiusScale.value);
+      appliedRadiusScale = radiusScale.value;
     }
 
     // 2. Corner shape & scope

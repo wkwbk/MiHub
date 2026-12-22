@@ -29,6 +29,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
           props.class,
         )
       "
+      data-corner="surface"
       data-slot="tooltip-content"
       v-bind="{ ...forwarded, ...$attrs }"
     >

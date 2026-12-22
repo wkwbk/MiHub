@@ -11,7 +11,6 @@ const tabsListVariants = cva('inline-flex items-center', {
     variant: {
       default: 'max-w-full overflow-x-auto no-scrollbar gap-1 rounded-md border border-line bg-inset p-1',
       modal: 'bezel-nav-track max-w-full flex-nowrap gap-0.5 overflow-x-auto no-scrollbar',
-      surface: 'gap-1 rounded-lg border border-line bg-card-shell p-1',
       underline: 'bezel-nav-track self-start w-fit max-w-full overflow-x-auto no-scrollbar gap-0.5',
     },
   },
@@ -39,7 +38,12 @@ const delegatedProps = reactiveOmit(props, 'class', 'variant');
 </script>
 
 <template>
-  <TabsList :class="cn(tabsListVariants({ variant }), props.class)" data-slot="tabs-list" v-bind="delegatedProps">
+  <TabsList
+    :class="cn(tabsListVariants({ variant }), props.class)"
+    data-corner="surface"
+    data-slot="tabs-list"
+    v-bind="delegatedProps"
+  >
     <slot />
   </TabsList>
 </template>

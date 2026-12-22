@@ -138,9 +138,6 @@ const router = useRouter();
 const orderedWorkerIds = ref<string[]>([]);
 const {
   setTabsWrapperRef: setMainTabsWrapperRef,
-  canScrollLeft: tabsCanScrollLeft,
-  canScrollRight: tabsCanScrollRight,
-  updateScrollHints: updateTabsScrollHints,
   syncTabToRoute: syncMainTabToRoute,
 } = useWorkspaceTabs<AgentMainTab>({
   tabs: ['hosts', 'inbounds', 'endpoints', 'outbounds', 'routing', 'domains'],
@@ -752,7 +749,6 @@ onMounted(async () => {
 
   if (initialLoaded.value) {
     loadingData.value = false;
-    updateTabsScrollHints();
     const streamHealthy = liveEnabled.value && streamStatus.value === 'connected';
     if (!streamHealthy || resourcesDirty.value || !secondaryLoaded.value || hostDetailOpen.value) {
       void revalidateOnReturn();
@@ -792,7 +788,6 @@ onMounted(async () => {
     }
   } finally {
     loadingData.value = false;
-    updateTabsScrollHints();
     scheduleModalPrefetchIfMounted();
   }
 });
@@ -972,16 +967,6 @@ onUnmounted(() => {
               </TabsTrigger>
             </TabsList>
           </Tabs>
-          <div
-            v-if="tabsCanScrollLeft"
-            aria-hidden="true"
-            class="pointer-events-none lg:hidden absolute inset-y-0 left-0 w-6 app-chrome-fade-left"
-          />
-          <div
-            v-if="tabsCanScrollRight"
-            aria-hidden="true"
-            class="pointer-events-none lg:hidden absolute inset-y-0 right-0 w-7 app-chrome-fade-right"
-          />
         </div>
 
         <!-- Right Zone: Compact Master Status Popover + Live WebSocket Push + Refresh -->

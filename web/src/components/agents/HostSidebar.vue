@@ -17,14 +17,14 @@ import {
   RefreshCw,
   RotateCcw,
   Rows3,
-  Search,
   Tag,
   Terminal,
   Trash2,
   Wifi,
   WifiOff,
-  X,
 } from '@lucide/vue';
+import { SearchInput } from '@/components/ui/search-input/index.js';
+import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import { formatDuration } from '@/core/utils/format-utils.js';
@@ -257,6 +257,17 @@ const tagScopedWorkers = computed(() => {
 
 const tagScopedOnlineWorkers = computed(() => tagScopedWorkers.value.filter((w) => w.online));
 
+const hostStatusFilterOptions = computed(() => [
+  { value: 'all', label: t('agents.sidebar.filterAll', { count: tagScopedWorkers.value.length }) },
+  { value: 'online', label: t('agents.sidebar.filterOnline', { count: tagScopedOnlineWorkers.value.length }) },
+  {
+    value: 'offline',
+    label: t('agents.sidebar.filterOffline', {
+      count: tagScopedWorkers.value.length - tagScopedOnlineWorkers.value.length,
+    }),
+  },
+]);
+
 const filteredWorkers = computed(() => {
   const q = hostSearchQuery.value.trim().toLowerCase();
   return tagScopedWorkers.value
@@ -485,66 +496,22 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
       <div class="px-1 pt-1.5 pb-0.5 space-y-2">
         <div class="flex flex-col lg:flex-row lg:items-center gap-2">
           <!-- Host Search Box -->
-          <div class="bezel-toolbar-bar relative w-full lg:flex-1 lg:min-w-50 lg:max-w-sm">
-            <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              v-model="hostSearchQuery"
-              :placeholder="t('agents.sidebar.searchPlaceholder')"
-              class="w-full h-8 pl-8 pr-7 rounded-md border-0 bg-transparent text-xs text-fg placeholder:text-fg-subtle focus:outline-none"
-              type="text"
-            />
-            <button
-              v-if="hostSearchQuery"
-              :aria-label="t('agents.sidebar.clearSearch')"
-              class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
-              type="button"
-              @click="hostSearchQuery = ''"
-            >
-              <X class="h-3 w-3" />
-            </button>
-          </div>
+          <SearchInput
+            v-model="hostSearchQuery"
+            :clear-label="t('agents.sidebar.clearSearch')"
+            :placeholder="t('agents.sidebar.searchPlaceholder')"
+            class="w-full lg:flex-1 lg:min-w-50 lg:max-w-sm"
+          />
 
           <!-- Status Filter Pills -->
-          <div
-            class="bezel-well grid grid-cols-3 lg:inline-grid lg:shrink-0 gap-1 h-8 items-center p-1 text-[11px] sm:text-xs"
-          >
-            <button
-              :class="
-                hostStatusFilter === 'all'
-                  ? 'bg-card-inner text-fg font-semibold shadow-xs'
-                  : 'text-fg-muted hover:text-fg hover:bg-hover/60'
-              "
-              class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
-              type="button"
-              @click="hostStatusFilter = 'all'"
-            >
-              {{ t('agents.sidebar.filterAll', { count: tagScopedWorkers.length }) }}
-            </button>
-            <button
-              :class="
-                hostStatusFilter === 'online'
-                  ? 'bg-card-inner text-fg font-semibold shadow-xs'
-                  : 'text-fg-muted hover:text-fg hover:bg-hover/60'
-              "
-              class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
-              type="button"
-              @click="hostStatusFilter = 'online'"
-            >
-              {{ t('agents.sidebar.filterOnline', { count: tagScopedOnlineWorkers.length }) }}
-            </button>
-            <button
-              :class="
-                hostStatusFilter === 'offline'
-                  ? 'bg-card-inner text-fg font-semibold shadow-xs'
-                  : 'text-fg-muted hover:text-fg hover:bg-hover/60'
-              "
-              class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
-              type="button"
-              @click="hostStatusFilter = 'offline'"
-            >
-              {{ t('agents.sidebar.filterOffline', { count: tagScopedWorkers.length - tagScopedOnlineWorkers.length }) }}
-            </button>
-          </div>
+          <SegmentedControl
+            :model-value="hostStatusFilter"
+            :options="hostStatusFilterOptions"
+            class="lg:inline-grid lg:shrink-0"
+            full-width
+            size="sm"
+            @update:model-value="(val) => (hostStatusFilter = val as 'all' | 'online' | 'offline')"
+          />
 
           <!-- Sort Select & Group Management Trigger -->
           <div class="flex items-center gap-2 lg:ml-auto lg:shrink-0">

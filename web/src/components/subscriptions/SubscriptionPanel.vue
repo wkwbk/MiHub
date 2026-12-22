@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import { Loader2, Plus, Search, Upload, X } from '@lucide/vue';
+import { Loader2, Plus, Upload } from '@lucide/vue';
 import Card from '@/components/subscriptions/Card.vue';
 import BulkOperationsBar from '@/components/shared/BulkOperationsBar.vue';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
@@ -9,6 +9,7 @@ import PanelPagination from '@/components/shared/PanelPagination.vue';
 import SortingBanner from '@/components/shared/SortingBanner.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
+import { SearchInput } from '@/components/ui/search-input/index.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { useListPagination } from '@/composables/useListPagination.js';
 import { useSelectionMode } from '@/composables/useSelectionMode.js';
@@ -449,35 +450,17 @@ const handleItemsPerPageChange = (value: unknown) => {
         v-if="searchable || availableTags.length > 0 || currentTagFilters.length > 0 || statusFilter"
         class="px-1 pt-1.5 pb-0.5 space-y-2"
       >
-        <div v-if="searchable" class="bezel-toolbar-bar relative">
-          <Search
-            aria-hidden="true"
-            class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle"
-          />
-          <input
-            v-model="searchModel"
-            :aria-label="t('subscriptions.searchPlaceholder')"
-            :disabled="isSorting"
-            :placeholder="t('subscriptions.listSearchPlaceholder')"
-            class="w-full rounded-md border-0 bg-transparent py-2 pl-9 pr-24 text-xs text-fg outline-none transition disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-fg-subtle"
-            data-testid="subscription-search"
-            type="text"
-          />
-          <div v-if="searchQuery" class="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
-            <span class="pointer-events-none text-xs font-mono text-fg-muted">
-              {{ visibleCount }}/{{ subscriptions.length }}
-            </span>
-            <button
-              :aria-label="t('actions.clearSearch')"
-              class="rounded p-0.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
-              data-testid="clear-subscription-search"
-              type="button"
-              @click="searchModel = ''"
-            >
-              <X aria-hidden="true" class="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+        <SearchInput
+          v-if="searchable"
+          v-model="searchModel"
+          :aria-label="t('subscriptions.searchPlaceholder')"
+          :clear-label="t('actions.clearSearch')"
+          :count-text="`${visibleCount}/${subscriptions.length}`"
+          :disabled="isSorting"
+          :placeholder="t('subscriptions.listSearchPlaceholder')"
+          clear-test-id="clear-subscription-search"
+          input-test-id="subscription-search"
+        />
 
         <div v-if="availableTags.length > 0 || currentTagFilters.length > 0" class="px-0.5">
           <TagFilterBar

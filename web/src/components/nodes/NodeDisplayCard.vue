@@ -17,10 +17,9 @@ import type { ClientCompatibilityItem } from '@/core/types.js';
 import type { PingResult } from '@/composables/useNodeProbe.js';
 import { useI18n } from '@/i18n/index.js';
 import { formatSpeedMBs } from '@/utils/ping.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import NodeClientBadges from '@/components/nodes/NodeClientBadges.vue';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
-import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
-import { bindElementRef } from '@/utils/template-ref.js';
 
 interface InteractiveBadgesConfig {
   protocol?: boolean;
@@ -475,24 +474,6 @@ const protocolStyle = computed(() => {
       return { text: 'LINK', dot: 'bg-fg-subtle' };
   }
 });
-
-const {
-  scrollRef: badgesScrollRef,
-  scrollFadeClass: badgesScrollFadeClass,
-  updateScrollFade: updateBadgesScrollFade,
-} = useHorizontalScrollFade({
-  deps: () => [
-    protocol.value,
-    countryBadge.value?.label,
-    props.fallbackRegion,
-    networkBadge.value?.text,
-    visibleTags.value.join(','),
-    overflowCount.value,
-    Boolean(props.pingResult),
-    props.isSelectionMode,
-  ],
-});
-const setBadgesScrollRef = bindElementRef(badgesScrollRef);
 </script>
 
 <template>
@@ -528,94 +509,92 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
               </div>
             </div>
 
-            <div
-              :ref="setBadgesScrollRef"
-              :class="badgesScrollFadeClass"
-              class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar"
-              @scroll.passive="updateBadgesScrollFade"
-            >
-              <button
-                v-if="interactiveBadges.protocol"
+            <div class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <Badge
+                :as="interactiveBadges.protocol ? 'button' : 'span'"
                 :data-testid="`${testIdPrefix}-protocol-badge`"
-                class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
-                type="button"
-                @click.stop="emit('filter-protocol', protocol)"
+                :interactive="interactiveBadges.protocol"
+                class="gap-1.5 px-2 font-mono font-normal"
+                size="sm"
+                variant="default"
+                @click="
+                  (e: MouseEvent) => {
+                    if (interactiveBadges.protocol) {
+                      e.stopPropagation();
+                      emit('filter-protocol', protocol);
+                    }
+                  }
+                "
               >
                 <span :class="protocolStyle.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
                 {{ protocolStyle.text }}
-              </button>
-              <span
-                v-else
-                :data-testid="`${testIdPrefix}-protocol-badge`"
-                class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
-              >
-                <span :class="protocolStyle.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
-                {{ protocolStyle.text }}
-              </span>
+              </Badge>
 
-              <button
-                v-if="countryBadge && interactiveBadges.country"
+              <Badge
+                v-if="countryBadge"
+                :as="interactiveBadges.country ? 'button' : 'span'"
                 :class="countryBadge.className"
                 :data-testid="`${testIdPrefix}-country-badge`"
+                :interactive="interactiveBadges.country"
                 :title="countryBadge.title"
-                class="inline-flex h-5 shrink-0 items-center gap-1 rounded-sm border px-2 text-xs font-medium leading-none transition-colors hover:bg-hover hover:text-fg cursor-pointer"
-                type="button"
-                @click.stop="emit('filter-country', countryBadge.code)"
+                class="px-2"
+                size="sm"
+                variant="default"
+                @click="
+                  (e: MouseEvent) => {
+                    if (interactiveBadges.country && countryBadge) {
+                      e.stopPropagation();
+                      emit('filter-country', countryBadge.code);
+                    }
+                  }
+                "
               >
                 <CountryFlag :code="countryBadge.code" decorative size="xs" />
                 <span>{{ countryBadge.label }}</span>
-              </button>
-              <span
-                v-else-if="countryBadge"
-                :class="countryBadge.className"
-                :data-testid="`${testIdPrefix}-country-badge`"
-                :title="countryBadge.title"
-                class="inline-flex h-5 shrink-0 items-center gap-1 rounded-sm border px-2 text-xs font-medium leading-none"
-              >
-                <CountryFlag :code="countryBadge.code" decorative size="xs" />
-                <span>{{ countryBadge.label }}</span>
-              </span>
-              <button
-                v-else-if="fallbackRegionBadge && interactiveBadges.region"
-                :data-testid="`${testIdPrefix}-region-badge`"
-                :title="fallbackRegionBadge.title"
-                class="inline-flex h-5 max-w-28 shrink-0 items-center gap-1 rounded-sm border border-dashed border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
-                type="button"
-                @click.stop="emit('filter-region', fallbackRegionBadge.label)"
-              >
-                <CountryFlag v-if="fallbackRegionBadge.code" :code="fallbackRegionBadge.code" decorative size="xs" />
-                <span class="truncate">{{ fallbackRegionBadge.label }}</span>
-              </button>
-              <span
+              </Badge>
+              <Badge
                 v-else-if="fallbackRegionBadge"
+                :as="interactiveBadges.region ? 'button' : 'span'"
                 :data-testid="`${testIdPrefix}-region-badge`"
+                :interactive="interactiveBadges.region"
                 :title="fallbackRegionBadge.title"
-                class="inline-flex h-5 max-w-28 shrink-0 items-center gap-1 rounded-sm border border-dashed border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted"
+                class="max-w-28 px-2"
+                size="sm"
+                variant="dashed"
+                @click="
+                  (e: MouseEvent) => {
+                    if (interactiveBadges.region && fallbackRegionBadge) {
+                      e.stopPropagation();
+                      emit('filter-region', fallbackRegionBadge.label);
+                    }
+                  }
+                "
               >
                 <CountryFlag v-if="fallbackRegionBadge.code" :code="fallbackRegionBadge.code" decorative size="xs" />
                 <span class="truncate">{{ fallbackRegionBadge.label }}</span>
-              </span>
+              </Badge>
 
-              <button
-                v-if="networkBadge && interactiveBadges.network"
+              <Badge
+                v-if="networkBadge"
+                :as="interactiveBadges.network ? 'button' : 'span'"
                 :class="networkBadge.className"
                 :data-testid="`${testIdPrefix}-network-badge`"
+                :interactive="interactiveBadges.network"
                 :title="networkBadge.title"
-                class="inline-flex h-5 shrink-0 items-center rounded-sm border px-2 text-xs font-medium leading-none transition-colors hover:opacity-85 cursor-pointer"
-                type="button"
-                @click.stop="emit('filter-network', networkBadge.filterType)"
+                class="px-2"
+                size="sm"
+                variant="default"
+                @click="
+                  (e: MouseEvent) => {
+                    if (interactiveBadges.network && networkBadge) {
+                      e.stopPropagation();
+                      emit('filter-network', networkBadge.filterType);
+                    }
+                  }
+                "
               >
                 {{ networkBadge.text }}
-              </button>
-              <span
-                v-else-if="networkBadge"
-                :class="networkBadge.className"
-                :data-testid="`${testIdPrefix}-network-badge`"
-                :title="networkBadge.title"
-                class="inline-flex h-5 shrink-0 items-center rounded-sm border px-2 text-xs font-medium leading-none"
-              >
-                {{ networkBadge.text }}
-              </span>
+              </Badge>
 
               <template v-for="tag in visibleTags" :key="tag">
                 <div

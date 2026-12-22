@@ -1,8 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import { useI18n } from '@/i18n/index.js';
-import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
-import { bindElementRef } from '@/utils/template-ref.js';
 import { handleHorizontalWheelScroll } from '@/utils/desktop.js';
 import { normalizeActiveTagFilters, normalizeTagList, toggleTagFilterValue, UNTAGGED_KEY } from '@/utils/tags.js';
 
@@ -52,66 +51,43 @@ const handleSelect = (target: string | null): void => {
   emit('update:activeFilters', next);
   emit('toggle', target, next);
 };
-
-const { scrollRef, scrollFadeClass, updateScrollFade } = useHorizontalScrollFade({
-  deps: () => [displayTags.value.length, props.showUntagged, shouldRender.value],
-});
-const setScrollRef = bindElementRef(scrollRef);
 </script>
 
 <template>
   <div
     v-if="shouldRender"
-    :ref="setScrollRef"
-    :class="scrollFadeClass"
     :data-testid="`${testIdPrefix}-tabs`"
     class="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar"
     @wheel="handleHorizontalWheelScroll"
-    @scroll.passive="updateScrollFade"
   >
-    <button
-      :class="
-        isAllActive
-          ? 'bg-active text-fg border-line-strong font-semibold'
-          : 'bg-transparent text-fg-muted border-line hover:text-fg hover:bg-hover'
-      "
+    <FilterChip
+      :active="isAllActive"
       :data-testid="`${testIdPrefix}-tab-all`"
-      class="px-2.5 py-1 text-xs leading-4 font-medium rounded-md transition-colors border shrink-0 whitespace-nowrap cursor-pointer"
-      type="button"
+      variant="subtle"
       @click="handleSelect(null)"
     >
       {{ t('tags.all') }}
-    </button>
+    </FilterChip>
 
-    <button
+    <FilterChip
       v-if="showUntagged"
-      :class="
-        isUntaggedActive
-          ? 'bg-active text-fg border-line-strong font-semibold'
-          : 'bg-transparent text-fg-muted border-line hover:text-fg hover:bg-hover'
-      "
+      :active="isUntaggedActive"
       :data-testid="`${testIdPrefix}-tab-untagged`"
-      class="px-2.5 py-1 text-xs leading-4 font-medium rounded-md transition-colors border shrink-0 whitespace-nowrap cursor-pointer"
-      type="button"
+      variant="subtle"
       @click="handleSelect(UNTAGGED_KEY)"
     >
       {{ t('tags.untagged') }}
-    </button>
+    </FilterChip>
 
-    <button
+    <FilterChip
       v-for="tag in displayTags"
       :key="tag"
-      :class="
-        activeSet.has(tag)
-          ? 'bg-active text-fg border-line-strong font-semibold'
-          : 'bg-transparent text-fg-muted border-line hover:text-fg hover:bg-hover'
-      "
+      :active="activeSet.has(tag)"
       :data-testid="`${testIdPrefix}-tab-item`"
-      class="px-2.5 py-1 text-xs leading-4 font-medium rounded-md transition-colors border shrink-0 whitespace-nowrap cursor-pointer"
-      type="button"
+      variant="subtle"
       @click="handleSelect(tag)"
     >
       {{ tag }}
-    </button>
+    </FilterChip>
   </div>
 </template>

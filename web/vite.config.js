@@ -213,6 +213,7 @@ export default defineConfig({
   },
   // 开发服务器配置
   server: {
+    allowedHosts: process.env.MIHUB_DEV_ALLOWED_HOSTS === 'true' ? true : undefined,
     proxy: {
       '/api': {
         target: masterTarget,
@@ -227,7 +228,7 @@ export default defineConfig({
         target: masterTarget,
         changeOrigin: true,
       },
-      '^/(?!@|api/|cron/|sub/|panel/|assets/|@vite/|src/|icons/|images/)[^/]+/[^/]+$': {
+      '^/(?!@|api/|cron/|sub/|panel/|dev/|assets/|@vite/|src/|icons/|images/)[^/]+/[^/]+$': {
         target: masterTarget,
         changeOrigin: true,
       },

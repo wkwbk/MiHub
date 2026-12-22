@@ -1,0 +1,359 @@
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display:
+    'Twemoji Country Flags', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-body:
+    'Twemoji Country Flags', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-sans:
+    'Twemoji Country Flags', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --font-mono:
+    'Twemoji Country Flags', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
+
+  /* 保留 primary-400..600；基础 --color-primary 在下方 @theme inline 中映射到语义变量 --primary */
+  --color-primary-400: #929bff;
+  --color-primary-500: #7170ff;
+  --color-primary-600: #5e6ad2;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03);
+  --default-transition-duration: 200ms;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-elevated: var(--elevated);
+  --color-elevated-card: var(--elevated-card);
+  --color-inset: var(--inset);
+  --color-card-shell: var(--card-shell);
+  --color-card-inner: var(--card-inner);
+  --color-card-well: var(--card-well);
+  --color-active: var(--active);
+  --color-hover: var(--hover);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-subtle: var(--line-subtle);
+  --color-status-warning: var(--status-warning-fg);
+  --color-status-warning-bg: var(--status-warning-bg);
+  --color-status-warning-border: var(--status-warning-border);
+  --color-status-success: var(--status-success-fg);
+  --color-status-success-bg: var(--status-success-bg);
+  --color-status-success-border: var(--status-success-border);
+  --color-status-danger: var(--status-danger-fg);
+  --color-status-danger-bg: var(--status-danger-bg);
+  --color-status-danger-border: var(--status-danger-border);
+  --color-status-info: var(--status-info-fg);
+
+  /* shadcn-vue semantic token bridge -> MiHub design system */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover-hover: var(--surface-popover-hover);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius: var(--mihub-radius-sm);
+  --radius-xs: var(--mihub-radius-xs);
+  --radius-sm: var(--mihub-radius-sm);
+  --radius-md: var(--mihub-radius-md);
+  --radius-lg: var(--mihub-radius-lg);
+  --radius-xl: var(--mihub-radius-card-shell);
+  --radius-2xl: var(--mihub-radius-modal-shell);
+  --radius-card-shell: var(--mihub-radius-card-shell);
+  --radius-card-inner: var(--mihub-radius-card-inner);
+  --radius-popover-item: var(--mihub-radius-popover-item);
+  --radius-track-item: var(--mihub-radius-track-item);
+
+  /* 覆盖 tw-animate-css 默认动画，移除空闲 filter: blur(0) 以避免触发离屏渲染 */
+  @keyframes enter {
+    from {
+      opacity: var(--tw-enter-opacity, 1);
+      transform: translate3d(var(--tw-enter-translate-x, 0), var(--tw-enter-translate-y, 0), 0)
+        scale3d(var(--tw-enter-scale, 1), var(--tw-enter-scale, 1), var(--tw-enter-scale, 1))
+        rotate(var(--tw-enter-rotate, 0));
+    }
+  }
+
+  @keyframes exit {
+    to {
+      opacity: var(--tw-exit-opacity, 1);
+      transform: translate3d(var(--tw-exit-translate-x, 0), var(--tw-exit-translate-y, 0), 0)
+        scale3d(var(--tw-exit-scale, 1), var(--tw-exit-scale, 1), var(--tw-exit-scale, 1))
+        rotate(var(--tw-exit-rotate, 0));
+    }
+  }
+}
+
+:root {
+  --canvas: #f2f2f4;
+  --surface: #ffffff;
+  --elevated: #ffffff;
+  --elevated-card: #f5f5f6;
+  --inset: #f6f6f7;
+  --active: #e6e6e9;
+  --hover: #ededef;
+  --accent: #171717;
+  --accent-fg: #ffffff;
+  --fg: #0a0a0a;
+  --fg-muted: #525252;
+  --fg-subtle: #737373;
+  --line: rgba(0, 0, 0, 0.09);
+  --line-strong: rgba(0, 0, 0, 0.18);
+  --line-subtle: rgba(0, 0, 0, 0.055);
+
+  --card-shell: #f7f7f8;
+  --card-shell-border: rgba(0, 0, 0, 0.085);
+  --card-shell-border-hover: rgba(0, 0, 0, 0.16);
+  --card-inner: #ffffff;
+  --card-inner-hover: #fbfbfc;
+  --card-inner-border: rgba(0, 0, 0, 0.075);
+  --card-inner-border-hover: rgba(0, 0, 0, 0.13);
+  --card-well: #f6f6f7;
+  --card-well-border: rgba(0, 0, 0, 0.065);
+  --nav-track: #e8e8ec;
+  --nav-track-border: rgba(0, 0, 0, 0.075);
+
+  --status-warning-fg: #92400e;
+  --status-warning-bg: #fffbeb;
+  --status-warning-border: #fde68a;
+  --status-success-fg: #065f46;
+  --status-success-bg: #ecfdf5;
+  --status-success-border: #a7f3d0;
+  --status-danger-fg: #991b1b;
+  --status-danger-bg: #fef2f2;
+  --status-danger-border: #fecaca;
+  --status-info-fg: #0284c7;
+
+  --surface-modal: #f3f3f5;
+  --surface-modal-chrome: transparent;
+  --surface-modal-body: #ffffff;
+  --surface-modal-card: #f6f6f7;
+  --surface-modal-inset: #eaeaee;
+  --surface-modal-active: #ffffff;
+  --surface-modal-hover: rgba(0, 0, 0, 0.04);
+  --surface-popover: #ffffff;
+  --surface-popover-hover: #ebebef;
+  --border-modal-outer: rgba(0, 0, 0, 0.11);
+  --border-modal-divider: rgba(0, 0, 0, 0.08);
+  --border-modal-hairline: rgba(0, 0, 0, 0.06);
+  --border-popover: rgba(0, 0, 0, 0.12);
+  --shadow-modal: 0 24px 64px -12px rgba(0, 0, 0, 0.18), 0 4px 16px -4px rgba(0, 0, 0, 0.08);
+  --shadow-popover: 0 12px 32px -6px rgba(0, 0, 0, 0.14), 0 4px 12px -4px rgba(0, 0, 0, 0.08);
+  --shadow-toast: 0 4px 14px -2px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.05);
+  --scrollbar-thumb: rgba(0, 0, 0, 0.14);
+  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.28);
+  --scrollbar-thumb-active: rgba(0, 0, 0, 0.42);
+
+  --surface-glass: rgba(242, 242, 244, 0.84);
+  --surface-glass-nav: rgba(242, 242, 244, 0.9);
+  --surface-chrome: #f2f2f4;
+  --border-chrome: rgba(0, 0, 0, 0.08);
+  --chrome-nav-height: 3.5rem;
+  --mobile-bottom-nav-height: calc(4rem + max(env(safe-area-inset-bottom, 0px), 12px));
+  --toast-offset-bottom: calc(var(--mobile-bottom-nav-height) + 0.75rem);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03);
+  --shadow-card-inner: none;
+  --shadow-card-inner-hover: none;
+
+  --font-display:
+    'Twemoji Country Flags', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-body:
+    'Twemoji Country Flags', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-mono:
+    'Twemoji Country Flags', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
+
+  --mihub-radius-xs: 0.125rem;
+  --mihub-radius-sm: 0.25rem;
+  --mihub-radius-md: 0.375rem;
+  --mihub-radius-lg: 0.5rem;
+  --mihub-radius-card-shell: 0.75rem;
+  --mihub-radius-modal-shell: 0.875rem;
+  --mihub-radius-card-inner: max(0px, calc(var(--mihub-radius-card-shell) - 0.25rem));
+  --mihub-radius-popover-item: max(0px, calc(var(--mihub-radius-lg) - 0.25rem));
+  --mihub-radius-track-item: max(0px, calc(var(--mihub-radius-md) - 0.25rem));
+  --mihub-bezel-track-padding: 0.25rem;
+  --mihub-nav-item-height: 1.75rem;
+  --mihub-nav-track-height: calc(var(--mihub-nav-item-height) + var(--mihub-bezel-track-padding) * 2 + 2px);
+  --mihub-radius-nav-track: calc(var(--mihub-radius-md) + var(--mihub-bezel-track-padding));
+  --mihub-corner-shape: round;
+
+  --z-nav: 50;
+  --z-modal: 1000000;
+  --z-modal-popover: 1100000;
+  --z-confirm: 1200000;
+  --z-toast: 1300000;
+
+  --background: var(--canvas);
+  --foreground: var(--fg);
+  --card: var(--surface);
+  --card-foreground: var(--fg);
+  --popover: var(--surface-popover);
+  --popover-foreground: var(--fg);
+  --primary: var(--accent);
+  --primary-foreground: var(--accent-fg);
+  --secondary: var(--active);
+  --secondary-foreground: var(--fg);
+  --muted: var(--hover);
+  --muted-foreground: var(--fg-muted);
+  --accent-foreground: var(--accent-fg);
+  --destructive: var(--status-danger-fg);
+  --destructive-foreground: #ffffff;
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--line-strong);
+  --radius: var(--mihub-radius-md);
+}
+
+/* Explicit damped radius scale: 0.5 uses :root defaults; 0.75/1.0 grow cards generously
+ * while keeping small badges (sm <= 8px) and buttons/chips (md <= 11px) below pill saturation. */
+html[data-radius-scale='0'] {
+  --mihub-radius-xs: 0rem;
+  --mihub-radius-sm: 0rem;
+  --mihub-radius-md: 0rem;
+  --mihub-radius-lg: 0rem;
+  --mihub-radius-card-shell: 0rem;
+  --mihub-radius-modal-shell: 0rem;
+  --mihub-radius-nav-track: 0rem;
+}
+
+html[data-radius-scale='0.3'] {
+  --mihub-radius-xs: 0.075rem;
+  --mihub-radius-sm: 0.15rem;
+  --mihub-radius-md: 0.225rem;
+  --mihub-radius-lg: 0.3rem;
+  --mihub-radius-card-shell: 0.45rem;
+  --mihub-radius-modal-shell: 0.525rem;
+}
+
+html[data-radius-scale='0.75'] {
+  --mihub-radius-xs: 0.1563rem;
+  --mihub-radius-sm: 0.3125rem;
+  --mihub-radius-md: 0.4688rem;
+  --mihub-radius-lg: 0.6875rem;
+  --mihub-radius-card-shell: 1rem;
+  --mihub-radius-modal-shell: 1.1875rem;
+}
+
+html[data-radius-scale='1'] {
+  --mihub-radius-xs: 0.1875rem;
+  --mihub-radius-sm: 0.375rem;
+  --mihub-radius-md: 0.5625rem;
+  --mihub-radius-lg: 0.875rem;
+  --mihub-radius-card-shell: 1.25rem;
+  --mihub-radius-modal-shell: 1.5rem;
+}
+
+:root.dark {
+  --canvas: #09090b;
+  --surface: #151518;
+  --elevated: #1a1a1e;
+  --elevated-card: #1d1d21;
+  --inset: #0d0d0f;
+  --active: #27272d;
+  --hover: #202025;
+  --accent: #f5f5f5;
+  --accent-fg: #0a0a0a;
+  --fg: #fafafa;
+  --fg-muted: #a3a3a3;
+  --fg-subtle: #737373;
+  --line: rgba(255, 255, 255, 0.095);
+  --line-strong: rgba(255, 255, 255, 0.18);
+  --line-subtle: rgba(255, 255, 255, 0.055);
+
+  --card-shell: #0f0f11;
+  --card-shell-border: rgba(255, 255, 255, 0.085);
+  --card-shell-border-hover: rgba(255, 255, 255, 0.16);
+  --card-inner: #151518;
+  --card-inner-hover: #1a1a1f;
+  --card-inner-border: rgba(255, 255, 255, 0.08);
+  --card-inner-border-hover: rgba(255, 255, 255, 0.14);
+  --card-well: #0d0d0f;
+  --card-well-border: rgba(255, 255, 255, 0.065);
+  --nav-track: #101013;
+  --nav-track-border: rgba(255, 255, 255, 0.085);
+
+  --status-warning-fg: #fcd34d;
+  --status-warning-bg: rgba(245, 158, 11, 0.08);
+  --status-warning-border: rgba(245, 158, 11, 0.25);
+  --status-success-fg: #6ee7b7;
+  --status-success-bg: rgba(16, 185, 129, 0.08);
+  --status-success-border: rgba(16, 185, 129, 0.25);
+  --status-danger-fg: #fca5a5;
+  --status-danger-bg: rgba(239, 68, 68, 0.08);
+  --status-danger-border: rgba(239, 68, 68, 0.25);
+  --status-info-fg: #38bdf8;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.38);
+  --shadow-card-inner: none;
+  --shadow-card-inner-hover: none;
+
+  --surface-modal: #0e0e11;
+  --surface-modal-chrome: transparent;
+  --surface-modal-body: #16161a;
+  --surface-modal-card: #111114;
+  --surface-modal-inset: #0c0c0f;
+  --surface-modal-active: #222228;
+  --surface-modal-hover: rgba(255, 255, 255, 0.045);
+  --surface-popover: #1e1e1e;
+  --surface-popover-hover: #2d2d34;
+  --border-modal-outer: rgba(255, 255, 255, 0.11);
+  --border-modal-divider: rgba(255, 255, 255, 0.085);
+  --border-modal-hairline: rgba(255, 255, 255, 0.055);
+  --border-popover: rgba(255, 255, 255, 0.13);
+  --shadow-modal: 0 28px 72px -12px rgba(0, 0, 0, 0.82), 0 10px 28px -8px rgba(0, 0, 0, 0.6);
+  --shadow-popover: 0 20px 48px -8px rgba(0, 0, 0, 0.72), 0 8px 20px -6px rgba(0, 0, 0, 0.5);
+  --shadow-toast: 0 8px 24px -4px rgba(0, 0, 0, 0.55), 0 2px 6px -1px rgba(0, 0, 0, 0.35);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.15);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
+  --scrollbar-thumb-active: rgba(255, 255, 255, 0.42);
+
+  --surface-glass: rgba(9, 9, 11, 0.84);
+  --surface-glass-nav: rgba(9, 9, 11, 0.9);
+  --surface-chrome: #09090b;
+  --border-chrome: rgba(255, 255, 255, 0.085);
+
+  --background: var(--canvas);
+  --foreground: var(--fg);
+  --card: var(--surface);
+  --card-foreground: var(--fg);
+  --popover: var(--surface-popover);
+  --popover-foreground: var(--fg);
+  --primary: var(--accent);
+  --primary-foreground: var(--accent-fg);
+  --secondary: var(--active);
+  --secondary-foreground: var(--fg);
+  --muted: var(--hover);
+  --muted-foreground: var(--fg-muted);
+  --accent-foreground: var(--accent-fg);
+  --destructive: var(--status-danger-fg);
+  --destructive-foreground: #ffffff;
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--line-strong);
+  --radius: var(--mihub-radius-md);
+}

@@ -101,8 +101,6 @@ const dashboardTabs = computed(() => [
 const {
   activeTab,
   setTabsWrapperRef,
-  canScrollLeft: tabsCanScrollLeft,
-  canScrollRight: tabsCanScrollRight,
   handleTabChange,
   prefetchTab,
 } = useWorkspaceTabs<DashboardTab>({
@@ -354,8 +352,6 @@ const lazyModals = useLazyModals({
     <WorkspaceTabsTopBar
       :active-tab="activeTab"
       :nav-label="t('dashboard.navLabel')"
-      :can-scroll-left="tabsCanScrollLeft"
-      :can-scroll-right="tabsCanScrollRight"
       :on-prefetch-tab="prefetchTab"
       :on-tab-change="handleTabChange"
       :set-tabs-wrapper-ref="setTabsWrapperRef"

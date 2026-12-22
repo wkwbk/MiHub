@@ -23,6 +23,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
         props.class,
       )
     "
+    data-corner="control"
     data-slot="checkbox"
     v-bind="forwarded"
   >

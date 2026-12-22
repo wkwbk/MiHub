@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { nextTick } from 'vue';
+import { readDesignSystemCss } from './helpers/design-system-css.js';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -29,7 +28,7 @@ describe('Toast layering and vue-sonner integration', () => {
   });
 
   it('defines --z-toast above modal, modal-popover, and confirm z-index tokens', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/assets/main.css'), 'utf8');
+    const css = readDesignSystemCss();
     const zToast = readZIndexToken(css, '--z-toast');
     const zModal = readZIndexToken(css, '--z-modal');
     const zModalPopover = readZIndexToken(css, '--z-modal-popover');
@@ -41,7 +40,7 @@ describe('Toast layering and vue-sonner integration', () => {
   });
 
   it('styles vue-sonner toaster with MiHub radius, surface tokens, z-index, and desktop no-drag', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/assets/main.css'), 'utf8');
+    const css = readDesignSystemCss();
     expect(css).toMatch(/--toast-offset-bottom:\s*calc\(var\(--mobile-bottom-nav-height\)\s*\+\s*0\.75rem\);/);
     expect(css).toMatch(/\.mihub-toaster-with-bottom-nav\[data-y-position='bottom'\]/);
     expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?z-index:\s*var\(--z-toast\);/);

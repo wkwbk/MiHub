@@ -24,6 +24,7 @@ const props = withDefaults(defineProps<Props>(), {
     :class="cn(buttonVariants({ variant, size }), props.class)"
     :data-size="size"
     :data-variant="variant"
+    data-corner="control"
     data-slot="button"
   >
     <slot />

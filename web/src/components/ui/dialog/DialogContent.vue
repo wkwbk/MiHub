@@ -86,6 +86,7 @@ const forwarded = useForwardProps(delegatedProps);
     <DialogContent
       :class="cn(dialogContentVariants({ size }), props.class)"
       :style="{ zIndex: resolvedZIndex }"
+      data-corner="surface"
       data-slot="dialog-content"
       v-bind="{ ...$attrs, ...forwarded }"
       @close-auto-focus="emits('closeAutoFocus', $event)"

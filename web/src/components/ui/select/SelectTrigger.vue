@@ -44,6 +44,7 @@ const forwardedProps = useForwardProps(delegatedProps);
   <SelectTrigger
     :class="cn(selectTriggerVariants({ size }), props.class)"
     :data-size="size"
+    data-corner="control"
     data-slot="select-trigger"
     v-bind="forwardedProps"
   >

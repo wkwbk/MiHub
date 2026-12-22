@@ -97,7 +97,8 @@ describe('ThemeCustomizer control panel', () => {
     popover.querySelector('[data-testid="theme-radius-1"]').click();
     await flushUi();
     expect(store.radiusScale).toBe(1);
-    expect(document.documentElement.style.getPropertyValue('--mihub-radius-card-shell')).toBe('1.5rem');
+    expect(document.documentElement.dataset.radiusScale).toBe('1');
+    expect(document.documentElement.style.getPropertyValue('--mihub-radius-card-shell')).toBe('');
 
     // Curvature & scope
     popover.querySelector('[data-testid="theme-curvature-squircle"]').click();

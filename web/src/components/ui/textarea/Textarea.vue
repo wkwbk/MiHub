@@ -28,6 +28,7 @@ const modelValue = useVModel(props, 'modelValue', emits, {
         props.class,
       )
     "
+    data-corner="control"
     data-slot="textarea"
     spellcheck="false"
   />

@@ -1,0 +1,132 @@
+import { createPinia, setActivePinia } from 'pinia';
+import { mount } from '@vue/test-utils';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { Badge } from '@/components/ui/badge/index.js';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group/index.js';
+import { SearchInput } from '@/components/ui/search-input/index.js';
+import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
+import { Switch } from '@/components/ui/switch/index.js';
+import DevDesignSystemView from '@/views/DevDesignSystemView.vue';
+
+describe('Core UI primitives', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+  });
+
+  it('renders Badge as span or button with data-corner="control" and size classes', () => {
+    const staticBadge = mount(Badge, {
+      props: { variant: 'success', size: 'sm' },
+      slots: { default: 'OK' },
+    });
+    expect(staticBadge.element.tagName).toBe('SPAN');
+    expect(staticBadge.attributes('data-corner')).toBe('control');
+    expect(staticBadge.attributes('data-variant')).toBe('success');
+    expect(staticBadge.classes()).toContain('h-5');
+    expect(staticBadge.classes()).toContain('rounded-sm');
+
+    const btnBadge = mount(Badge, {
+      props: { as: 'button', size: 'md', interactive: true },
+      slots: { default: 'HY2' },
+    });
+    expect(btnBadge.element.tagName).toBe('BUTTON');
+    expect(btnBadge.attributes('type')).toBe('button');
+    expect(btnBadge.classes()).toContain('h-6');
+    expect(btnBadge.classes()).toContain('cursor-pointer');
+  });
+
+  it('renders FilterChip with active state, aria-pressed, and ghost variant', () => {
+    const chip = mount(FilterChip, {
+      props: { active: true, variant: 'subtle' },
+      slots: { default: '全部' },
+    });
+    expect(chip.attributes('data-corner')).toBe('control');
+    expect(chip.attributes('aria-pressed')).toBe('true');
+    expect(chip.attributes('data-active')).toBe('');
+    expect(chip.classes()).toContain('h-7');
+    expect(chip.classes()).toContain('rounded-md');
+
+    const ghost = mount(FilterChip, {
+      props: { variant: 'ghost' },
+      slots: { default: '清除' },
+    });
+    expect(ghost.attributes('aria-pressed')).toBeUndefined();
+    expect(ghost.classes()).toContain('border-transparent');
+  });
+
+  it('renders SearchInput with v-model, countText, clear button, and data-corner attributes', async () => {
+    const wrapper = mount(SearchInput, {
+      props: {
+        modelValue: 'hk',
+        countText: '2/10',
+        placeholder: 'Search nodes',
+        clearLabel: 'Clear',
+        inputTestId: 'node-search-input',
+        clearTestId: 'node-search-clear',
+      },
+    });
+    expect(wrapper.attributes('data-corner')).toBe('surface');
+    expect(wrapper.classes()).toContain('bezel-toolbar-bar');
+    expect(wrapper.text()).toContain('2/10');
+
+    const input = wrapper.get('[data-testid="node-search-input"]');
+    expect(input.attributes('data-corner')).toBe('control');
+    await input.setValue('sg');
+    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['sg']);
+
+    await wrapper.get('[data-testid="node-search-clear"]').trigger('click');
+    expect(wrapper.emitted('update:modelValue')?.[1]).toEqual(['']);
+    expect(wrapper.emitted('clear')).toHaveLength(1);
+  });
+
+  it('renders SegmentedControl with tablist/tab semantics (not radio) and emits updates', async () => {
+    const wrapper = mount(SegmentedControl, {
+      props: {
+        modelValue: 'all',
+        size: 'sm',
+        options: [
+          { value: 'all', label: 'All', testId: 'seg-all' },
+          { value: 'online', label: 'Online', testId: 'seg-online' },
+          { value: 'offline', label: 'Offline', disabled: true, testId: 'seg-offline' },
+        ],
+      },
+    });
+    expect(wrapper.attributes('role')).toBe('tablist');
+    expect(wrapper.attributes('data-corner')).toBe('surface');
+
+    const onlineTab = wrapper.get('[data-testid="seg-online"]');
+    expect(onlineTab.attributes('role')).toBe('tab');
+    expect(onlineTab.attributes('data-corner')).toBe('control');
+    expect(onlineTab.attributes('aria-selected')).toBe('false');
+
+    await onlineTab.trigger('click');
+    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['online']);
+
+    await wrapper.get('[data-testid="seg-offline"]').trigger('click');
+    expect(wrapper.emitted('update:modelValue')).toHaveLength(1);
+  });
+
+  it('declares data-corner="round" on Switch and RadioGroupItem so corner-shape never leaks onto them', () => {
+    const sw = mount(Switch, { props: { modelValue: true } });
+    expect(sw.get('[data-slot="switch"]').attributes('data-corner')).toBe('round');
+    expect(sw.get('[data-slot="switch-thumb"]').attributes('data-corner')).toBe('round');
+
+    const radio = mount({
+      components: { RadioGroup, RadioGroupItem },
+      template: '<RadioGroup model-value="a"><RadioGroupItem value="a" /></RadioGroup>',
+    });
+    expect(radio.get('[data-slot="radio-group-item"]').attributes('data-corner')).toBe('round');
+  });
+
+  it('mounts DevDesignSystemView cleanly with Pinia', () => {
+    const wrapper = mount(DevDesignSystemView, {
+      global: {
+        stubs: {
+          teleport: true,
+        },
+      },
+    });
+    expect(wrapper.find('[data-testid="dev-design-system-view"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('Design System Gallery (DEV)');
+  });
+});
