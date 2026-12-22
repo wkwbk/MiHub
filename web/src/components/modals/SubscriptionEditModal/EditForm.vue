@@ -261,14 +261,14 @@ const testProxyConnectivity = async (): Promise<void> => {
   <!-- 来源类型 -->
   <div>
     <Label class="mb-1.5">{{ t('subscriptions.sourceType') }}</Label>
-    <div class="grid grid-cols-2 gap-1 rounded-md border border-line bg-inset p-1">
+    <div class="segmented-track grid grid-cols-2">
       <button
         :class="
           !isLocalSource
             ? 'bg-surface text-fg border-line shadow-xs'
             : 'border-transparent text-fg-muted hover:text-fg'
         "
-        class="h-8 rounded-sm border text-xs font-medium transition-colors cursor-pointer"
+        class="segmented-track-item h-8 border text-xs font-medium"
         data-testid="subscription-source-remote"
         type="button"
         @click="setSourceType('remote')"
@@ -281,7 +281,7 @@ const testProxyConnectivity = async (): Promise<void> => {
             ? 'bg-surface text-fg border-line shadow-xs'
             : 'border-transparent text-fg-muted hover:text-fg'
         "
-        class="h-8 rounded-sm border text-xs font-medium transition-colors cursor-pointer"
+        class="segmented-track-item h-8 border text-xs font-medium"
         data-testid="subscription-source-local"
         type="button"
         @click="setSourceType('local')"

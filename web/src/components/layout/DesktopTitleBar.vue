@@ -59,7 +59,6 @@ const dashboardPath = computed(() => getPanelDashboardPath(panelBasePathRef.valu
           :show-divider="false"
           :show-explore="showExploreEntry"
           :with-focus-ring="true"
-          rounded-class="rounded-md"
           @logout="emit('logout')"
         />
       </div>

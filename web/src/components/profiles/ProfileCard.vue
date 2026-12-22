@@ -244,7 +244,7 @@ function handleCardContextMenu(event: MouseEvent): void {
             v-if="!isEnabled"
             class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
           >
-            <span class="h-1.5 w-1.5 rounded-full bg-zinc-500 shrink-0"></span>
+            <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle shrink-0"></span>
             {{ t('profiles.disabled') }}
           </span>
           <span
@@ -258,7 +258,7 @@ function handleCardContextMenu(event: MouseEvent): void {
             v-else
             class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
           >
-            <span class="h-1.5 w-1.5 rounded-full bg-zinc-500 shrink-0"></span>
+            <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle shrink-0"></span>
             {{ t('profiles.private') }}
           </span>
 

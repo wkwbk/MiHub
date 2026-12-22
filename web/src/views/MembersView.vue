@@ -612,7 +612,7 @@ onUnmounted(() => {
             <div class="flex flex-wrap items-center gap-2 min-w-0">
               <span
                 :class="
-                  item.member.online ? 'bg-emerald-500 animate-pulse' : item.member.enable ? 'bg-zinc-400' : 'bg-red-500'
+                  item.member.online ? 'bg-emerald-500 animate-pulse' : item.member.enable ? 'bg-fg-subtle' : 'bg-red-500'
                 "
                 class="h-2 w-2 rounded-full shrink-0"
               />

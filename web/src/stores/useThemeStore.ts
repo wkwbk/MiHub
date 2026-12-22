@@ -33,6 +33,7 @@ interface PersistedAppearance {
 const APPEARANCE_STORAGE_KEY = 'mihub:theme-appearance';
 
 const RADIUS_BASE_REM = {
+  '--mihub-radius-xs': 0.125,
   '--mihub-radius-sm': 0.25,
   '--mihub-radius-md': 0.375,
   '--mihub-radius-lg': 0.5,
@@ -512,21 +513,18 @@ export const useThemeStore = defineStore('theme', () => {
     radiusScale.value = scale;
     persistAppearance();
     applyAppearanceStyles();
-    updateStatusBarTheme();
   }
 
   function setCornerShape(shape: CornerShapeId): void {
     cornerShape.value = shape;
     persistAppearance();
     applyAppearanceStyles();
-    updateStatusBarTheme();
   }
 
   function setCornerShapeScope(scope: CornerShapeScope): void {
     cornerShapeScope.value = scope;
     persistAppearance();
     applyAppearanceStyles();
-    updateStatusBarTheme();
   }
 
   function setCustomColor(key: keyof CustomThemeColors, value: string): boolean {

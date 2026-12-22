@@ -321,6 +321,9 @@ describe('useThemeStore', () => {
   it('avoids universal * corner-shape rules and omits blur filter from enter/exit keyframes', () => {
     const css = readFileSync(resolve(__dirname, '../../src/assets/main.css'), 'utf8');
     expect(css).not.toMatch(/html\[data-corner-shape-scope='all'\][^{]*\*\s*,/);
+    expect(css).toContain('.nav-mobile-icon-wrap');
+    expect(css).toContain('[data-sonner-toast].mihub-toast');
+    expect(css).toContain('--radius-xs: var(--mihub-radius-xs)');
     expect(css).toContain('@keyframes enter');
     expect(css).toContain('@keyframes exit');
   });

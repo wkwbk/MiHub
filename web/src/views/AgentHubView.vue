@@ -989,7 +989,7 @@ onUnmounted(() => {
           <!-- Master Status Pill -->
           <span
             v-if="!initialLoaded"
-            class="inline-flex h-7 items-center gap-1.5 px-2 rounded-md border text-xs bg-surface text-fg-muted border-line"
+            class="inline-flex h-(--mihub-nav-track-height) items-center gap-1.5 px-3 rounded-md border text-xs bg-surface text-fg-muted border-line"
             data-testid="agent-hub-header-loading"
           >
             <Loader2 class="h-3 w-3 animate-spin shrink-0" />
@@ -1003,7 +1003,7 @@ onUnmounted(() => {
                     ? 'border-line bg-surface/80 text-fg-muted hover:border-line-strong hover:text-fg'
                     : 'border-status-warning-border bg-status-warning-bg text-status-warning'
                 "
-                class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors cursor-pointer"
+                class="inline-flex h-(--mihub-nav-track-height) items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors cursor-pointer"
                 type="button"
               >
                 <span
@@ -1057,7 +1057,7 @@ onUnmounted(() => {
           </Popover>
 
           <!-- Combined Live WebSocket Push + Refresh Pill -->
-          <div class="inline-flex h-7 items-center rounded-md border border-line bg-surface/80 p-0.5 gap-0.5 shrink-0">
+          <div class="inline-flex h-(--mihub-nav-track-height) items-center rounded-md border border-line bg-surface/80 p-1 gap-1 shrink-0">
             <Tooltip>
               <TooltipTrigger as-child>
                 <button

@@ -575,7 +575,7 @@ function handleOpenQr(item: ProfileShareItem) {
 function statusDotClass(status: string): string {
   if (status === 'active') return 'bg-emerald-500';
   if (status === 'pending') return 'bg-amber-500';
-  if (status === 'disabled') return 'bg-zinc-500';
+  if (status === 'disabled') return 'bg-fg-subtle';
   return 'bg-red-500';
 }
 

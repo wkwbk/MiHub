@@ -27,7 +27,7 @@ const isDesktop = isDesktopApp();
         v-if="$slots.actions"
         :class="stackActionsOnMobile ? 'w-full md:w-auto justify-between md:justify-end' : ''"
         :data-testid="actionsTestId"
-        class="flex items-center gap-2 shrink-0 py-0.5"
+        class="flex items-center gap-2 shrink-0"
       >
         <slot name="actions"></slot>
       </div>

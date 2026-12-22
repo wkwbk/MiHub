@@ -557,7 +557,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
           <!-- 全屏左侧代码区 -->
           <div class="min-h-0 h-full flex flex-col bg-inset overflow-hidden">
             <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-line bg-surface/70 shrink-0">
-              <div class="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-inset p-1">
+              <div class="segmented-track shrink-0">
                 <button
                   :aria-pressed="activeCodeTab === 'html'"
                   :class="
@@ -565,7 +565,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                       ? 'border-line-strong bg-active font-semibold text-fg'
                       : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
                   "
-                  class="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 py-1 rounded-sm border text-xs font-mono font-medium transition-colors"
+                  class="segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 py-1 border text-xs font-mono font-medium"
                   type="button"
                   @click="activeCodeTab = 'html'"
                 >
@@ -579,7 +579,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                       ? 'border-line-strong bg-active font-semibold text-fg'
                       : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
                   "
-                  class="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 py-1 rounded-sm border text-xs font-mono font-medium transition-colors"
+                  class="segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 py-1 border text-xs font-mono font-medium"
                   type="button"
                   @click="activeCodeTab = 'css'"
                 >

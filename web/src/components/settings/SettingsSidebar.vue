@@ -169,7 +169,7 @@ function selectTab(tabId: string) {
     </div>
 
     <!-- 移动端全部分类速查按钮与浮层 -->
-    <div class="sm:hidden shrink-0 flex items-center gap-1.5 py-0.5">
+    <div class="sm:hidden shrink-0 flex items-center gap-1.5">
       <span aria-hidden="true" class="h-4 w-px bg-line/70"></span>
       <Popover v-model:open="isMobileMenuOpen">
         <PopoverTrigger as-child>
@@ -181,7 +181,7 @@ function selectTab(tabId: string) {
                 : 'border-[var(--card-inner-border)] bg-card-inner text-fg-muted hover:bg-hover hover:text-fg shadow-[var(--shadow-card-inner)]'
             "
             :title="t('settings.allSections')"
-            class="inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors"
+            class="inline-flex h-(--mihub-nav-track-height) w-(--mihub-nav-track-height) items-center justify-center rounded-md border transition-colors"
             data-testid="settings-mobile-menu-trigger"
             type="button"
           >

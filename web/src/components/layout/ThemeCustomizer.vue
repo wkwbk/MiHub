@@ -21,11 +21,9 @@ import {
 
 const props = withDefaults(
   defineProps<{
-    roundedClass?: string;
     withFocusRing?: boolean;
   }>(),
   {
-    roundedClass: 'rounded-md',
     withFocusRing: false,
   },
 );
@@ -58,11 +56,7 @@ const supportsCornerShape = computed(
 );
 
 const triggerBtnClass = computed(() => {
-  const classes = [
-    'nav-action-btn',
-    props.roundedClass,
-    open.value ? 'nav-action-btn-active' : 'nav-action-btn-neutral',
-  ];
+  const classes = ['nav-action-btn', open.value ? 'nav-action-btn-active' : 'nav-action-btn-neutral'];
   if (props.withFocusRing) classes.push('nav-action-focus');
   return classes;
 });
@@ -223,7 +217,7 @@ function tileClass(active: boolean): string {
               </span>
             </div>
 
-            <div class="inline-flex items-center gap-1 rounded-md border border-line bg-inset p-1 shrink-0">
+            <div class="segmented-track shrink-0">
               <button
                 v-for="opt in CORNER_SHAPE_SCOPE_OPTIONS"
                 :key="opt.id"
@@ -233,7 +227,7 @@ function tileClass(active: boolean): string {
                     : 'text-fg-muted hover:text-fg'
                 "
                 :data-testid="`theme-curvature-scope-${opt.id}`"
-                class="px-2 py-0.5 rounded-sm text-[11px] leading-tight transition-colors cursor-pointer"
+                class="segmented-track-item px-2 py-0.5 text-[11px] leading-tight"
                 type="button"
                 @click="themeStore?.setCornerShapeScope(opt.id)"
               >

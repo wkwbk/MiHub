@@ -520,7 +520,7 @@ const importSubscriptionUrl = async () => {
           <template v-if="activeTab === 'url'">
             <div class="bg-transparent border border-line rounded-md p-3">
               <h4 class="text-xs font-semibold text-fg mb-2 flex items-center gap-2">
-                <span class="h-1.5 w-1.5 rounded-full bg-zinc-400"></span>
+                <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle"></span>
                 {{ t('formatDetector.heading') }}
               </h4>
               <ul class="text-xs text-fg-muted space-y-1">

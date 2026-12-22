@@ -17,7 +17,6 @@ const props = withDefaults(
     isLoggedIn?: boolean;
     showExplore?: boolean;
     showLoginButton?: boolean;
-    roundedClass?: string;
     withFocusRing?: boolean;
     showDivider?: boolean;
     hideExternalRepo?: boolean;
@@ -26,7 +25,6 @@ const props = withDefaults(
     isLoggedIn: false,
     showExplore: false,
     showLoginButton: true,
-    roundedClass: 'mihub-radius-md',
     withFocusRing: false,
     showDivider: false,
     hideExternalRepo: false,
@@ -49,7 +47,7 @@ const canShowExplore = computed(() => props.showExplore);
 const isExploreActive = computed(() => route.path === '/');
 const exploreBtnClass = computed(() => {
   if (isExploreActive.value) {
-    const base = ['nav-action-btn', props.roundedClass, 'nav-action-btn-active'];
+    const base = ['nav-action-btn', 'nav-action-btn-active'];
     if (props.withFocusRing) base.push('nav-action-focus');
     return base;
   }
@@ -63,7 +61,7 @@ function handlePublicFeedback(): void {
 }
 
 function buildBtnClass(type: 'neutral' | 'danger'): string[] {
-  const base = ['nav-action-btn', props.roundedClass];
+  const base = ['nav-action-btn'];
 
   if (type === 'danger') {
     base.push('nav-action-btn-danger');
@@ -103,11 +101,11 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
         <MessageSquare class="h-4 w-4" />
       </button>
 
-      <VersionUpdateNotice v-if="isLoggedIn" :rounded-class="roundedClass" :with-focus-ring="withFocusRing" />
+      <VersionUpdateNotice v-if="isLoggedIn" :with-focus-ring="withFocusRing" />
 
       <LanguageSwitcher />
 
-      <ThemeCustomizer :rounded-class="roundedClass" :with-focus-ring="withFocusRing" />
+      <ThemeCustomizer :with-focus-ring="withFocusRing" />
 
       <ThemeToggle />
 

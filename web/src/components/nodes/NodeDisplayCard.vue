@@ -434,7 +434,7 @@ const protocolStyle = computed(() => {
   const p = protocol.value;
   switch (p) {
     case 'anytls':
-      return { text: 'AnyTLS', dot: 'bg-zinc-400' };
+      return { text: 'AnyTLS', dot: 'bg-fg-subtle' };
     case 'vless':
       return { text: 'VLESS', dot: 'bg-sky-500' };
     case 'hysteria2':
@@ -458,11 +458,11 @@ const protocolStyle = computed(() => {
     case 'openvpn':
       return { text: 'OPENVPN', dot: 'bg-amber-500' };
     case 'tailscale':
-      return { text: 'TAILSCALE', dot: 'bg-zinc-500' };
+      return { text: 'TAILSCALE', dot: 'bg-fg-subtle' };
     case 'juicity':
       return { text: 'Juicity', dot: 'bg-indigo-500' };
     case 'ssh':
-      return { text: 'SSH', dot: 'bg-zinc-500' };
+      return { text: 'SSH', dot: 'bg-fg-subtle' };
     case 'socks5':
       return { text: 'SOCKS5', dot: 'bg-lime-500' };
     case 'http':
@@ -472,7 +472,7 @@ const protocolStyle = computed(() => {
     case 'naive':
       return { text: 'NAIVE', dot: 'bg-pink-500' };
     default:
-      return { text: 'LINK', dot: 'bg-zinc-500' };
+      return { text: 'LINK', dot: 'bg-fg-subtle' };
   }
 });
 
@@ -658,7 +658,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
                 'bg-emerald-500': pingResult.status === 'ok' && pingResult.latency < 300,
                 'bg-amber-500': pingResult.status === 'ok' && pingResult.latency >= 300,
                 'bg-red-500': pingResult.status === 'error' || pingResult.status === 'timeout',
-                'bg-zinc-400': pingResult.status === 'unsupported',
+                'bg-fg-subtle': pingResult.status === 'unsupported',
                 'bg-sky-500 animate-pulse': pingResult.status === 'loading',
               }"
               class="h-1.5 w-1.5 rounded-full shrink-0"

@@ -214,10 +214,10 @@ const updateOperatorParams = (index: number, params: object) => {
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" class="w-64 p-1.5 space-y-1" data-testid="operator-presets-menu">
-          <div class="grid grid-cols-2 gap-1 rounded-md border border-line bg-inset p-1 text-xs">
+          <div class="segmented-track grid grid-cols-2 text-xs">
             <button
               :class="presetMode === 'append' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-              class="rounded-sm px-2 py-1 cursor-pointer transition-colors"
+              class="segmented-track-item px-2 py-1"
               data-testid="preset-mode-append"
               type="button"
               @click="presetMode = 'append'"
@@ -226,7 +226,7 @@ const updateOperatorParams = (index: number, params: object) => {
             </button>
             <button
               :class="presetMode === 'replace' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-              class="rounded-sm px-2 py-1 cursor-pointer transition-colors"
+              class="segmented-track-item px-2 py-1"
               data-testid="preset-mode-replace"
               type="button"
               @click="presetMode = 'replace'"

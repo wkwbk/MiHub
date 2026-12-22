@@ -166,7 +166,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
         <div class="bezel-card-tray">
           <p class="text-xs flex w-full min-w-0 items-center gap-1.5 text-fg-muted font-mono">
             <span
-              :class="hasManualNodeWarning ? 'bg-amber-500' : manualNodesCount === 0 ? 'bg-zinc-500' : 'bg-emerald-500'"
+              :class="hasManualNodeWarning ? 'bg-amber-500' : manualNodesCount === 0 ? 'bg-fg-subtle' : 'bg-emerald-500'"
               class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
             ></span>
             <span

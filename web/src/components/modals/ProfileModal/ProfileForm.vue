@@ -600,7 +600,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
               </SelectContent>
             </Select>
             <div v-if="(localProfile.portalMode ?? 'inherit') === 'inherit'" class="flex items-center gap-1.5 mt-1.5">
-              <span class="w-1.5 h-1.5 rounded-full bg-zinc-400"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-fg-subtle"></span>
               <span class="text-xs text-fg-muted">
                 {{ t('profileModal.currentGlobal', { value: globalPortalModeLabel }) }}
               </span>
@@ -677,7 +677,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
               v-if="localProfile.multiSocksEnabled === null || localProfile.multiSocksEnabled === undefined"
               class="flex items-center gap-1.5 mt-1.5"
             >
-              <span class="w-1.5 h-1.5 rounded-full bg-zinc-400"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-fg-subtle"></span>
               <span class="text-xs text-fg-muted">
                 {{ t('profileModal.currentGlobal', { value: globalMultiSocksLabel }) }}
               </span>

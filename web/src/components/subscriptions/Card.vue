@@ -198,7 +198,7 @@ const protocolStyle = computed(() => {
     default:
       return {
         text: 'SUB',
-        dot: 'bg-zinc-500',
+        dot: 'bg-fg-subtle',
         style: 'border-line bg-transparent text-fg-muted',
       };
   }
@@ -239,7 +239,7 @@ const expiryInfo = computed(() => {
     return null;
   }
   let style = 'text-fg-muted';
-  let dot = 'bg-zinc-500';
+  let dot = 'bg-fg-subtle';
   if (diffDays < 0) {
     style = 'text-status-danger font-semibold';
     dot = 'bg-red-500';

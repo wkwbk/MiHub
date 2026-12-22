@@ -85,14 +85,14 @@ const toggleProtocol = (protocol: string): void => {
         <label class="block text-xs font-semibold uppercase tracking-tight text-fg-muted">{{
           t('operators.includeProtocolDedup')
         }}</label>
-        <div class="grid h-9 grid-cols-2 gap-1 rounded-md border border-line bg-inset p-1">
+        <div class="segmented-track grid h-9 grid-cols-2">
           <button
             :class="
               params.includeProtocol
                 ? 'border-line-strong bg-active font-semibold text-fg'
                 : 'border-transparent text-fg-muted hover:bg-hover hover:text-fg'
             "
-            class="rounded-sm border px-2.5 text-xs font-medium transition-colors whitespace-nowrap"
+            class="segmented-track-item border px-2.5 text-xs font-medium whitespace-nowrap"
             type="button"
             @click="updateValue({ includeProtocol: true })"
           >
@@ -104,7 +104,7 @@ const toggleProtocol = (protocol: string): void => {
                 ? 'border-line-strong bg-active font-semibold text-fg'
                 : 'border-transparent text-fg-muted hover:bg-hover hover:text-fg'
             "
-            class="rounded-sm border px-2.5 text-xs font-medium transition-colors whitespace-nowrap"
+            class="segmented-track-item border px-2.5 text-xs font-medium whitespace-nowrap"
             type="button"
             @click="updateValue({ includeProtocol: false })"
           >

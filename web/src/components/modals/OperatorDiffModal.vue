@@ -232,10 +232,10 @@ const changedCount = computed(
 
           <!-- Filter tabs & search -->
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="inline-flex items-center gap-1 rounded-md border border-line bg-inset p-1 text-xs">
+            <div class="segmented-track text-xs">
               <button
                 :class="activeTab === 'kept' ? 'bg-surface text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-                class="rounded-sm px-2.5 py-1 cursor-pointer transition-colors"
+                class="segmented-track-item px-2.5 py-1"
                 data-testid="diff-tab-kept"
                 type="button"
                 @click="activeTab = 'kept'"
@@ -244,7 +244,7 @@ const changedCount = computed(
               </button>
               <button
                 :class="activeTab === 'changed' ? 'bg-surface text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-                class="rounded-sm px-2.5 py-1 cursor-pointer transition-colors"
+                class="segmented-track-item px-2.5 py-1"
                 data-testid="diff-tab-changed"
                 type="button"
                 @click="activeTab = 'changed'"
@@ -253,7 +253,7 @@ const changedCount = computed(
               </button>
               <button
                 :class="activeTab === 'removed' ? 'bg-surface text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-                class="rounded-sm px-2.5 py-1 cursor-pointer transition-colors"
+                class="segmented-track-item px-2.5 py-1"
                 data-testid="diff-tab-removed"
                 type="button"
                 @click="activeTab = 'removed'"

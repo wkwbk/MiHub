@@ -249,10 +249,10 @@ const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(()
 
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
           <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.certInputModeLabel') }}</span>
-          <div class="inline-flex items-center gap-1 rounded-md border border-line bg-inset p-1 w-fit">
+          <div class="segmented-track w-fit">
             <button
               :class="form.tlsCertMode === 'file' ? 'bg-active text-fg' : 'text-fg-muted'"
-              class="px-2.5 py-1 rounded-sm text-[11px] font-medium"
+              class="segmented-track-item px-2.5 py-1 text-[11px] font-medium"
               type="button"
               @click="form.tlsCertMode = 'file'"
             >
@@ -260,7 +260,7 @@ const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(()
             </button>
             <button
               :class="form.tlsCertMode === 'content' ? 'bg-active text-fg' : 'text-fg-muted'"
-              class="px-2.5 py-1 rounded-sm text-[11px] font-medium"
+              class="segmented-track-item px-2.5 py-1 text-[11px] font-medium"
               type="button"
               @click="form.tlsCertMode = 'content'"
             >

@@ -74,7 +74,7 @@ watch(
 const typeConfig = computed(() => {
   const types: Record<string, { dot: string }> = {
     info: {
-      dot: 'bg-zinc-400',
+      dot: 'bg-fg-subtle',
     },
     success: {
       dot: 'bg-emerald-500',
@@ -154,13 +154,9 @@ const typeConfig = computed(() => {
 }
 
 :deep(.prose code) {
-  background: rgba(0, 0, 0, 0.05);
+  background: var(--hover);
   padding: 2px 4px;
-  border-radius: 4px;
+  border-radius: var(--mihub-radius-sm);
   font-size: 0.9em;
-}
-
-.dark :deep(.prose code) {
-  background: rgba(255, 255, 255, 0.1);
 }
 </style>

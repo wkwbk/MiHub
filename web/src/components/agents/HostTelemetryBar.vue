@@ -490,14 +490,14 @@ const syncTargetVersion = computed(() => {
           <!-- Time Window Segmented Control -->
           <div
             v-if="worker.metrics"
-            class="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-inset p-1 text-[11px] font-mono"
+            class="segmented-track h-8 text-[11px] font-mono"
             role="group"
           >
             <button
               v-for="opt in WINDOW_OPTIONS"
               :key="opt.value"
               :class="selectedWindow === opt.value ? 'bg-active text-fg font-semibold' : 'text-fg-muted hover:text-fg'"
-              class="inline-flex h-full items-center justify-center px-2 rounded-sm transition-colors cursor-pointer"
+              class="segmented-track-item inline-flex h-full items-center justify-center px-2"
               type="button"
               @click="selectedWindow = opt.value"
             >

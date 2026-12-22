@@ -376,10 +376,10 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
         <span class="font-semibold text-fg">
           {{ editingMemberId ? '编辑用户' : '添加用户' }}
         </span>
-        <div v-if="!editingMemberId" class="inline-flex items-center gap-1 rounded-md border border-line bg-surface p-1">
+        <div v-if="!editingMemberId" class="segmented-track bg-surface">
           <button
             :class="addMode === 'create' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-            class="px-2.5 py-1 rounded-sm text-[11px] transition-colors cursor-pointer"
+            class="segmented-track-item px-2.5 py-1 text-[11px]"
             data-testid="profile-member-mode-create"
             type="button"
             @click="addMode = 'create'"
@@ -388,7 +388,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
           </button>
           <button
             :class="addMode === 'attach' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-            class="px-2.5 py-1 rounded-sm text-[11px] transition-colors cursor-pointer"
+            class="segmented-track-item px-2.5 py-1 text-[11px]"
             data-testid="profile-member-mode-attach"
             type="button"
             @click="addMode = 'attach'"
@@ -504,7 +504,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
           <div class="flex items-center gap-2 min-w-0">
             <span
               :class="
-                item.member.online ? 'bg-emerald-500 animate-pulse' : item.member.enable ? 'bg-zinc-400' : 'bg-red-500'
+                item.member.online ? 'bg-emerald-500 animate-pulse' : item.member.enable ? 'bg-fg-subtle' : 'bg-red-500'
               "
               :title="item.member.online ? '当前在线' : '离线'"
               class="h-2 w-2 rounded-full shrink-0"

@@ -583,7 +583,7 @@ const lazyModals = useLazyModals({
               <section v-if="showFullGuide" class="bezel-card">
                 <div class="bezel-card-tray-top">
                   <h3 class="text-sm font-semibold text-fg flex items-center gap-2">
-                    <span class="h-1.5 w-1.5 rounded-full bg-zinc-400 shrink-0"></span>
+                    <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle shrink-0"></span>
                     {{ t('dashboard.guide.title') }}
                   </h3>
                 </div>

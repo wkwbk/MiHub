@@ -54,7 +54,7 @@ const getTooltip = (client: ClientCompatibilityItem): string => {
         compact ? 'px-1 py-0 text-xs shrink-0 whitespace-nowrap' : 'px-1.5 py-0.5 text-xs',
         client.supported
           ? 'border-emerald-500/25 bg-emerald-500/8 text-emerald-700 dark:text-emerald-300'
-          : 'border-transparent bg-transparent text-fg-muted/60 dark:text-zinc-600 line-through decoration-zinc-400/60 dark:decoration-zinc-600/60',
+          : 'border-transparent bg-transparent text-fg-subtle/70 line-through decoration-fg-subtle/50',
       ]"
       :data-supported="String(client.supported)"
       :data-testid="`client-badge-${client.id}`"
@@ -62,7 +62,7 @@ const getTooltip = (client: ClientCompatibilityItem): string => {
       class="inline-flex items-center gap-1 rounded border font-mono leading-tight select-none transition-colors"
     >
       <span
-        :class="client.supported ? 'bg-emerald-500' : 'bg-zinc-400/50 dark:bg-zinc-600/70'"
+        :class="client.supported ? 'bg-emerald-500' : 'bg-fg-subtle/50'"
         class="h-1 w-1 rounded-full shrink-0"
       ></span>
       <span>{{ client.label }}</span>

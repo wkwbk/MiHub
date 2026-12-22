@@ -71,7 +71,6 @@ function handleNavClick(event: MouseEvent, path: string): void {
       :is-logged-in="isLoggedIn"
       :show-explore="showExploreEntry"
       :with-focus-ring="true"
-      rounded-class="rounded-md"
       @logout="emit('logout')"
     />
   </header>
@@ -87,7 +86,7 @@ function handleNavClick(event: MouseEvent, path: string): void {
 
       <nav
         :aria-label="t('nav.main')"
-        class="nav-tab-shell bezel-nav-track min-w-0 flex items-center gap-0.5 overflow-x-auto no-scrollbar"
+        class="bezel-nav-track min-w-0 flex items-center gap-0.5 overflow-x-auto no-scrollbar"
       >
         <router-link
           v-for="item in navItems"
@@ -111,7 +110,6 @@ function handleNavClick(event: MouseEvent, path: string): void {
           :show-divider="true"
           :show-explore="showExploreEntry"
           :with-focus-ring="true"
-          rounded-class="rounded-md"
           @logout="emit('logout')"
         />
       </div>
@@ -132,11 +130,7 @@ function handleNavClick(event: MouseEvent, path: string): void {
         @touchstart.passive="prefetchRoute(item.path)"
       >
         <span class="nav-mobile-icon-wrap">
-          <component
-            :is="item.icon"
-            :class="isActive(item.path) ? 'scale-110' : ''"
-            class="w-5 h-5 transition-transform duration-300"
-          />
+          <component :is="item.icon" class="w-5 h-5" />
         </span>
 
         <span class="text-[clamp(0.625rem,2.6vw,0.75rem)] font-medium tracking-tight leading-tight text-center">{{

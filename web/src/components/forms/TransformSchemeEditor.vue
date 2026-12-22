@@ -485,7 +485,7 @@ const globalSummaryLabel = computed(() => {
           </SelectContent>
         </Select>
         <div v-if="model?.enableRelay == null" class="flex items-center gap-1.5 text-xs text-fg-muted">
-          <span class="h-1.5 w-1.5 rounded-full bg-zinc-400"></span>
+          <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle"></span>
           <span>
             {{
               t('profileModal.currentGlobal', {
@@ -514,7 +514,7 @@ const globalSummaryLabel = computed(() => {
           </SelectContent>
         </Select>
         <div v-if="model?.enableUdp == null" class="flex items-center gap-1.5 text-xs text-fg-muted">
-          <span class="h-1.5 w-1.5 rounded-full bg-zinc-400"></span>
+          <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle"></span>
           <span>
             {{
               t('profileModal.currentGlobal', {
@@ -543,7 +543,7 @@ const globalSummaryLabel = computed(() => {
           </SelectContent>
         </Select>
         <div v-if="model?.skipCertVerify == null" class="flex items-center gap-1.5 text-xs text-fg-muted">
-          <span class="h-1.5 w-1.5 rounded-full bg-zinc-400"></span>
+          <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle"></span>
           <span>
             {{
               t('profileModal.currentGlobal', {

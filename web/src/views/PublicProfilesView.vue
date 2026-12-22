@@ -507,9 +507,9 @@ onUnmounted(() => {
           <Skeleton class="h-9 w-36" />
           <div class="space-y-3">
             <Skeleton class="h-10 w-full max-w-3xl" />
-            <Skeleton class="h-10 w-full max-w-2xl bg-zinc-200/70 dark:bg-zinc-800/70" />
-            <Skeleton class="h-4 w-full max-w-4xl bg-zinc-200/60 dark:bg-zinc-800/60" />
-            <Skeleton class="h-4 w-full max-w-3xl bg-zinc-200/50 dark:bg-zinc-800/50" />
+            <Skeleton class="h-10 w-full max-w-2xl bg-active/70" />
+            <Skeleton class="h-4 w-full max-w-4xl bg-active/60" />
+            <Skeleton class="h-4 w-full max-w-3xl bg-active/50" />
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pt-4">

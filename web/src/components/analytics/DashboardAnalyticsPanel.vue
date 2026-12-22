@@ -397,7 +397,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
               <span
                 class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-fg-muted shrink-0"
               >
-                <span :class="autoRefresh ? 'bg-emerald-500' : 'bg-zinc-400'" class="h-1.5 w-1.5 rounded-full shrink-0" />
+                <span :class="autoRefresh ? 'bg-emerald-500' : 'bg-fg-subtle'" class="h-1.5 w-1.5 rounded-full shrink-0" />
                 {{ autoRefresh ? t('analytics.autoRefreshOn') : t('analytics.autoRefreshOff') }}
               </span>
             </div>
@@ -616,7 +616,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           </div>
           <div class="bezel-card-tray font-mono">
             <span
-              :class="overview.blockedVisits > 0 ? 'bg-amber-500' : 'bg-zinc-400'"
+              :class="overview.blockedVisits > 0 ? 'bg-amber-500' : 'bg-fg-subtle'"
               class="h-1.5 w-1.5 rounded-full shrink-0"
             />
             <span class="truncate flex-1">{{ t('analytics.kpiBlockRate', { rate: overview.blockRate.toFixed(1) }) }}</span>

@@ -23,7 +23,7 @@ const loginPath = computed(() => props.to || getPanelLoginPath());
     :aria-label="t('actions.login')"
     :title="t('actions.login')"
     :to="loginPath"
-    class="inline-flex items-center gap-1.5 px-3 h-9 text-xs font-semibold text-accent-fg bg-accent hover:opacity-90 rounded-lg transition-colors"
+    class="inline-flex items-center gap-1.5 px-3 h-(--mihub-nav-track-height) text-xs font-semibold text-accent-fg bg-accent hover:opacity-90 rounded-lg transition-colors"
   >
     <LogIn class="h-4 w-4" />
     <span>{{ t('actions.login') }}</span>

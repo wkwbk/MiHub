@@ -8,11 +8,9 @@ import { useVersionStore } from '@/stores/useVersionStore.js';
 
 const props = withDefaults(
   defineProps<{
-    roundedClass?: string;
     withFocusRing?: boolean;
   }>(),
   {
-    roundedClass: 'rounded-md',
     withFocusRing: false,
   },
 );
@@ -34,12 +32,7 @@ const triggerLabel = computed(() =>
 );
 
 const triggerBtnClass = computed(() => {
-  const classes = [
-    'relative',
-    'nav-action-btn',
-    props.roundedClass,
-    open.value ? 'nav-action-btn-active' : 'nav-action-btn-neutral',
-  ];
+  const classes = ['relative', 'nav-action-btn', open.value ? 'nav-action-btn-active' : 'nav-action-btn-neutral'];
   if (props.withFocusRing) classes.push('nav-action-focus');
   return classes;
 });
