@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.2)
-  const localChangelog = `✨ **MiHub v1.7.2：移动端布局与交互打磨、设置页整合及筛选修复**
-- **移动端布局与交互打磨**：移除 \`WorkspaceTopBar\` 移动端胶囊标签下方的冗余分割线并统一纵向间距，优化设置卡片头部水平对齐与导航栏边框表现，新增触控设备浮层互斥关闭，并修复横向滚动渐隐提示更新。
-- **设置页整合与外观细节优化**：将客户端、内核与推荐网站收敛为统一的公开资源卡片，精简定时任务、可视化转换与探测设置卡片布局，并统一外观面板自定义 DIY 色值输入框样式。
-- **访问日志筛选修复与发布流程优化**：修复切换拒绝原因筛选时意外重置结果筛选状态的问题，并合并 Release 与多架构 Docker 镜像发布流程。`;
+  // 当前版本本地更新日志 (v1.7.3)
+  const localChangelog = `✨ **MiHub v1.7.3：全站 Tab/工具栏视觉统一与外观面板全覆盖**
+- **全站分段 Tab 与顶部工具栏对齐**：提炼 \`.segmented-track\` / \`.segmented-track-item\` 与 \`--mihub-nav-track-height\` 单一设计源，统一全站分段控件边距、间距、同心圆角及顶部 Tab 与右侧工具按钮高度，并移除手机端底部导航切换动画。
+- **外观面板全站覆盖补齐**：将手机端底部导航框、Sonner 提示浮层、无后缀 \`.rounded\` 元素与自定义圆角类全部纳入连续曲率控制，新增 \`--mihub-radius-xs\` 缩放支持，并将门户顶栏、骨架屏、错误页按钮与中性状态圆点统一迁移至语义色板。
+- **样式架构收敛**：清理 \`.bezel-track\`、\`.modal-tab-active\`、\`.nav-tab-shell\`、\`.mihub-radius-md\` 等废弃样式及导航组件冗余 \`roundedClass\` 透传，降低耦合提升可维护性。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
