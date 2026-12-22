@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.6)
-  const localChangelog = `✨ **MiHub v1.7.6：设计系统模块化、核心 UI 原语收口与曲率根源修复**
-- **样式体系模块化与纯 CSS 圆角刻度**：将 \`main.css\` 拆分为 5 个高内聚模块（\`tokens\` / \`surfaces\` / \`chrome\` / \`motion\` / \`corner-shape\`），圆角刻度与同心派生公式（\`card-inner\` / \`popover-item\` / \`track-item\`）全部收归纯 CSS \`data-radius-scale\` 单一事实源并阻尼防饱和，精简 \`useThemeStore\` 内联样式写入。
-- **核心 UI 原语收口与曲率根源修复**：新增 \`Badge\` / \`FilterChip\` / \`SearchInput\` / \`SegmentedControl\` 并统一 \`Button\` 显式高度，收口独立节点、机场订阅、用户管理、订阅组与自建节点列表；全面落地声明式 \`data-corner\` 语义契约并从选择器源头排除开关、单选框与加载圈，彻底移除 \`[class*='rounded-']\` 通配匹配与失效补丁。
-- **界面细节与架构护栏升级**：下拉菜单选中项统一使用同心圆角 \`--mihub-radius-popover-item\`，彻底移除全站横向滚动左右渐变遮罩，新增开发期 \`/dev/design-system\` 组件矩阵页及数学防饱和/棘轮护栏单测。`;
+  // 当前版本本地更新日志 (v1.7.7)
+  const localChangelog = `✨ **MiHub v1.7.7：全站圆角与控件高度彻底统一、筛选托盘与移动端适配**
+- **四级圆角刻度与曲率统一**：移除曲率“全站 / 仅卡片”作用域区分，统一全站应用 \`corner-shape\`；收简圆角层级，所有按钮、输入框、搜索框与 Tab/分段轨道外框统一为 \`rounded-md\`，轨道内项统一为 \`rounded-sm\`（与 \`p-1\` 边距严格同心），浮层菜单保持 \`rounded-lg\`，并恢复横向滚动渐变遮罩与外容器圆角裁剪。
+- **全站控件高度标准化与清理兼容代码**：新增 \`--mihub-badge-h-*\` / \`--mihub-control-h-*\` 标准高度令牌与 \`Input\` CVA 变体，移除 \`Button\` / \`SelectTrigger\` 旧别名（\`primary\` / \`danger\` / \`md\`）及冗余手动高度覆盖，将 \`ResourceCollectionCard\` 筛选标签迁移至 \`FilterChip\` 并修正 \`role="group"\` 语义，清理手写切换条。
+- **筛选托盘与移动端布局一致性**：将全站 6 个列表筛选托盘统一收口为 \`.bezel-card-filter-tray\`（消除 \`px-0.5\` 二次缩进并保持大圆角过渡留白），同步规范公开页卡片底部托盘边距；数据大屏筛选栏时间切换改用 \`SegmentedControl\`，手机端三行筛选控件铺满宽度。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
