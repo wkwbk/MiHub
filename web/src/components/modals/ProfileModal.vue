@@ -828,13 +828,11 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
               ></span>
             </TabsTrigger>
             <TabsTrigger data-testid="profile-tab-resources" value="resources" variant="modal">
-              <span>{{ t('profileModal.sectionTabResources') }}</span>
-              <span
-                v-if="totalSelectedResourcesCount > 0"
-                class="px-1.5 py-0.5 rounded-sm font-mono text-[11px] leading-none border border-line bg-transparent text-fg-muted font-semibold"
-                data-testid="profile-tab-resources-count"
-              >
-                {{ totalSelectedResourcesCount }}
+              <span>
+                {{ t('profileModal.sectionTabResources')
+                }}<span v-if="totalSelectedResourcesCount > 0" data-testid="profile-tab-resources-count">
+                  ({{ totalSelectedResourcesCount }})</span
+                >
               </span>
             </TabsTrigger>
             <TabsTrigger data-testid="profile-tab-transform" value="transform" variant="modal">

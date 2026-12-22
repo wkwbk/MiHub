@@ -664,15 +664,12 @@ function describeShareExpiry(item: ProfileShareItem): string {
           >
             <TabsList variant="modal">
               <TabsTrigger data-testid="profile-shares-tab-members" value="members" variant="modal">
-                <Users class="h-3.5 w-3.5 mr-1.5" />
+                <Users class="h-3.5 w-3.5 shrink-0" />
                 <span>关联用户</span>
               </TabsTrigger>
               <TabsTrigger data-testid="profile-shares-tab-temporary" value="temporary" variant="modal">
-                <Flame class="h-3.5 w-3.5 mr-1.5" />
-                <span>临时分享</span>
-                <span v-if="shares.length > 0" class="ml-1 font-mono text-[10px] opacity-80"
-                  >({{ shares.length }})</span
-                >
+                <Flame class="h-3.5 w-3.5 shrink-0" />
+                <span>临时分享{{ shares.length > 0 ? ` (${shares.length})` : '' }}</span>
               </TabsTrigger>
             </TabsList>
           </Tabs>

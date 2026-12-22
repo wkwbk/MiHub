@@ -140,7 +140,7 @@ describe('ProfileModal 4-tab editor', () => {
     expect(isVisibleSection(resourcesSection)).toBe(false);
     expect(isVisibleSection(transformSection)).toBe(false);
     expect(isVisibleSection(extensionsSection)).toBe(false);
-    expect(wrapper.get('[data-testid="profile-tab-resources-count"]').text()).toBe('2');
+    expect(wrapper.get('[data-testid="profile-tab-resources-count"]').text().trim()).toBe('(2)');
 
     await activateTab(resourcesTab);
     expect(resourcesTab.attributes('data-state')).toBe('active');
