@@ -127,7 +127,7 @@ describe('Async initial load no-flash guards', () => {
     });
     await flushPromises();
 
-    // Pending initial load: must NOT flash empty cert UI, unconfigured prompt, status pill, or count "(0)"
+    // Pending initial load: must NOT flash empty cert UI, unconfigured prompt, status pill, or cert sub-tab
     expect(wrapper.find('[data-testid="domains-certs-loading"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="manage-dns-providers-btn"]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('DNS 凭据已就绪');
@@ -143,7 +143,8 @@ describe('Async initial load no-flash guards', () => {
 
     expect(wrapper.find('[data-testid="domains-certs-loading"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="manage-dns-providers-btn"]').text()).toContain('配置 DNS 凭据');
-    expect(wrapper.text()).toContain('TLS 证书 (0)');
+    expect(wrapper.text()).toContain('TLS 证书');
+    expect(wrapper.text()).not.toContain('TLS 证书 (0)');
     expect(wrapper.text()).toContain('暂无 TLS 证书');
 
     // Switch to DNS 解析 sub-tab while token is still unconfigured: fixed top-bar CTA + clean centered empty state

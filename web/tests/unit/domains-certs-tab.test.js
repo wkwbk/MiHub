@@ -355,7 +355,8 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await nextTick();
 
     // 默认子 Tab 为 TLS 证书，主视图直接展示证书资产与列表（无常驻大表单）
-    expect(wrapper.text()).toContain('TLS 证书 (3)');
+    expect(wrapper.text()).toContain('TLS 证书');
+    expect(wrapper.text()).not.toContain('TLS 证书 (3)');
     expect(wrapper.text()).toContain('example.com');
     expect(wrapper.text()).toContain('*.example.com');
     expect(wrapper.text()).toContain('cf timeout once');
@@ -699,6 +700,8 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     const hostsTabBtn = tabs.find((b) => b.text().includes('服务器'));
     expect(domainsTabBtn).toBeDefined();
     expect(domainsTabBtn.text().trim()).toBe('域名与证书');
+    expect(hostsTabBtn).toBeDefined();
+    expect(hostsTabBtn.text().trim()).toBe('服务器');
 
     // 点击顶栏 Tab 后懒挂载 DomainsCertsTab，默认停留在 TLS 证书子 Tab
     await activateTab(domainsTabBtn);

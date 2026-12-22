@@ -988,9 +988,7 @@ function handleTopRefresh() {
           <TabsList class="grid w-full grid-cols-2 sm:inline-flex sm:w-auto" data-testid="domains-subtabs">
             <TabsTrigger value="certs">
               <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
-              {{
-                t('agents.modals.cloudflare.tabCerts', { countSuffix: certsLoaded ? ` (${unifiedCerts.length})` : '' })
-              }}
+              {{ t('agents.modals.cloudflare.tabCerts') }}
             </TabsTrigger>
             <TabsTrigger value="dns">
               <Cloud class="h-3.5 w-3.5 shrink-0" />

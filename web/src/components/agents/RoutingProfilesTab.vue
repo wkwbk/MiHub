@@ -164,11 +164,11 @@ async function deleteProfile(rp: RoutingProfileSpec) {
           >
             <TabsTrigger value="profiles">
               <Route class="h-3.5 w-3.5 shrink-0" />
-              {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
+              {{ t('agents.routing.tabProfiles') }}
             </TabsTrigger>
             <TabsTrigger value="balancers">
               <GitFork class="h-3.5 w-3.5 shrink-0" />
-              {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
+              {{ t('agents.routing.tabBalancers') }}
             </TabsTrigger>
             <TabsTrigger value="tester">
               <Compass class="h-3.5 w-3.5 shrink-0" />
@@ -193,11 +193,11 @@ async function deleteProfile(rp: RoutingProfileSpec) {
           >
             <TabsTrigger value="profiles">
               <Route class="h-3.5 w-3.5 shrink-0" />
-              {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
+              {{ t('agents.routing.tabProfiles') }}
             </TabsTrigger>
             <TabsTrigger value="balancers">
               <GitFork class="h-3.5 w-3.5 shrink-0" />
-              {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
+              {{ t('agents.routing.tabBalancers') }}
             </TabsTrigger>
             <TabsTrigger value="tester">
               <Compass class="h-3.5 w-3.5 shrink-0" />
@@ -221,11 +221,11 @@ async function deleteProfile(rp: RoutingProfileSpec) {
               >
                 <TabsTrigger value="profiles">
                   <Route class="h-3.5 w-3.5 shrink-0" />
-                  {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
+                  {{ t('agents.routing.tabProfiles') }}
                 </TabsTrigger>
                 <TabsTrigger value="balancers">
                   <GitFork class="h-3.5 w-3.5 shrink-0" />
-                  {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
+                  {{ t('agents.routing.tabBalancers') }}
                 </TabsTrigger>
                 <TabsTrigger value="tester">
                   <Compass class="h-3.5 w-3.5 shrink-0" />

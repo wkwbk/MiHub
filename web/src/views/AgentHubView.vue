@@ -153,12 +153,12 @@ const {
 });
 const inboundFilterWorkerId = ref('');
 
-const mainTabs = computed<Array<{ id: AgentMainTab; label: string; icon: Component; count?: number }>>(() => [
-  { id: 'hosts', label: t('agents.hub.tabHosts'), icon: Server, count: workers.value.length },
-  { id: 'inbounds', label: t('agents.hub.tabInbounds'), icon: Layers, count: inbounds.value.length },
-  { id: 'endpoints', label: t('agents.hub.tabEndpoints'), icon: Network, count: hostOverrides.value.length },
-  { id: 'outbounds', label: t('agents.hub.tabOutbounds'), icon: Globe2, count: globalOutbounds.value.length },
-  { id: 'routing', label: t('agents.hub.tabRouting'), icon: Route, count: routingProfiles.value.length },
+const mainTabs = computed<Array<{ id: AgentMainTab; label: string; icon: Component }>>(() => [
+  { id: 'hosts', label: t('agents.hub.tabHosts'), icon: Server },
+  { id: 'inbounds', label: t('agents.hub.tabInbounds'), icon: Layers },
+  { id: 'endpoints', label: t('agents.hub.tabEndpoints'), icon: Network },
+  { id: 'outbounds', label: t('agents.hub.tabOutbounds'), icon: Globe2 },
+  { id: 'routing', label: t('agents.hub.tabRouting'), icon: Route },
   { id: 'domains', label: t('agents.hub.domainCerts'), icon: Globe },
 ]);
 
@@ -964,7 +964,7 @@ onUnmounted(() => {
                 v-for="tab in mainTabs"
                 :key="tab.id"
                 :value="tab.id"
-                class="group shrink-0"
+                class="shrink-0"
                 variant="underline"
                 @click="handleMainTabClick(tab.id)"
                 @focus="tab.id === 'domains' && prefetchLoader(loadDomainsCertsTab)"
@@ -972,17 +972,6 @@ onUnmounted(() => {
               >
                 <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
                 <span class="truncate">{{ tab.label }}</span>
-                <span
-                  v-if="tab.count !== undefined"
-                  :class="
-                    tab.count > 0
-                      ? 'rounded-sm px-1.5 py-0.5 bg-card-well text-fg-muted group-data-[state=active]:bg-active group-data-[state=active]:text-fg'
-                      : 'text-fg-subtle'
-                  "
-                  class="shrink-0 text-[11px] font-mono tabular-nums leading-none"
-                >
-                  {{ tab.count }}
-                </span>
               </TabsTrigger>
             </TabsList>
           </Tabs>
