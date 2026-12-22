@@ -311,7 +311,7 @@ const handleCreateShortLink = async () => {
                 <span class="truncate">{{ t('copyLink.independentShareHint') }}</span>
               </div>
               <button
-                class="inline-flex shrink-0 items-center gap-1 rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-fg hover:bg-hover transition-colors whitespace-nowrap"
+                class="h-7 inline-flex shrink-0 items-center gap-1 rounded-md border border-line-strong bg-surface px-2.5 text-xs font-medium text-fg hover:bg-hover transition-colors whitespace-nowrap"
                 data-testid="copy-link-open-shares-btn"
                 type="button"
                 @click="emit('open-shares')"
@@ -340,7 +340,7 @@ const handleCreateShortLink = async () => {
                     {{ client.name }}
                   </p>
                   <button
-                    class="shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-accent-fg bg-accent rounded-md opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                    class="h-7 shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 text-xs font-medium text-accent-fg bg-accent rounded-md opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
                     type="button"
                   >
                     <Copy class="h-3 w-3 shrink-0" />

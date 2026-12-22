@@ -508,7 +508,7 @@ async function deployTemplates() {
                       ? t('agents.modals.inboundTemplate.clickFillWildcardTitle', { domain: d.slice(2) })
                       : t('agents.modals.inboundTemplate.clickFillDomainTitle', { domain: d })
                   "
-                  class="px-1.5 py-0.5 rounded border border-line bg-inset hover:border-line-strong hover:bg-hover font-mono text-fg-muted hover:text-fg transition-colors"
+                  class="h-6 inline-flex items-center justify-center px-1.5 rounded border border-line bg-inset hover:border-line-strong hover:bg-hover font-mono text-fg-muted hover:text-fg transition-colors"
                   type="button"
                   @click="applyQuickDomain(d)"
                 >
@@ -536,7 +536,7 @@ async function deployTemplates() {
         <Button
           :disabled="deploying || form.workerIds.length === 0 || form.presets.length === 0 || certIssues.length > 0"
           type="button"
-          variant="primary"
+          variant="default"
           @click="deployTemplates"
         >
           <Loader2 v-if="deploying" class="h-3.5 w-3.5 animate-spin shrink-0" />

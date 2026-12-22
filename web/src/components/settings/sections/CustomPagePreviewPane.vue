@@ -208,7 +208,7 @@ const desktopIframeStyle = computed<CSSProperties>(() => {
                 : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
             "
             :title="t('settings.customPagePreviewDesktop')"
-            class="segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2 py-1 border text-[11px] font-medium"
+            class="h-7 segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2 border text-[11px] font-medium"
             data-testid="preview-viewport-desktop"
             type="button"
             @click="emit('update:viewport', 'desktop')"
@@ -224,7 +224,7 @@ const desktopIframeStyle = computed<CSSProperties>(() => {
                 : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
             "
             :title="t('settings.customPagePreviewMobile')"
-            class="segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2 py-1 border text-[11px] font-medium"
+            class="h-7 segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2 border text-[11px] font-medium"
             data-testid="preview-viewport-mobile"
             type="button"
             @click="emit('update:viewport', 'mobile')"
@@ -243,7 +243,7 @@ const desktopIframeStyle = computed<CSSProperties>(() => {
                 : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
             "
             :title="t('settings.customPagePreviewLight')"
-            class="segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2 py-1 border text-[11px] font-medium"
+            class="h-7 segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2 border text-[11px] font-medium"
             data-testid="preview-theme-light"
             type="button"
             @click="emit('update:theme', 'light')"
@@ -259,7 +259,7 @@ const desktopIframeStyle = computed<CSSProperties>(() => {
                 : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
             "
             :title="t('settings.customPagePreviewDark')"
-            class="segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2 py-1 border text-[11px] font-medium"
+            class="h-7 segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2 border text-[11px] font-medium"
             data-testid="preview-theme-dark"
             type="button"
             @click="emit('update:theme', 'dark')"

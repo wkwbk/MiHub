@@ -91,7 +91,7 @@ const handleConfirm = () => {
                   ? 'bg-active text-fg border-line-strong font-semibold'
                   : 'bg-transparent text-fg-muted border-line hover:bg-hover'
               "
-              class="px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap"
+              class="h-8 inline-flex items-center justify-center px-2.5 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap"
               type="button"
               @click="mode = item.key"
             >
@@ -119,7 +119,7 @@ const handleConfirm = () => {
         <Button
           :disabled="mode !== 'clear' && selectedTags.length === 0"
           type="button"
-          variant="primary"
+          variant="default"
           @click="handleConfirm"
         >
           {{ t('actions.confirm') }}

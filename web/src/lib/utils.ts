@@ -44,7 +44,7 @@ export function getClientInfo(userAgent: string): ClientInfo {
   if (!userAgent)
     return {
       name: 'Unknown',
-      className: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
+      className: 'bg-inset text-fg-muted',
     };
   const ua = userAgent.toLowerCase();
 
@@ -197,11 +197,11 @@ export function getClientInfo(userAgent: string): ClientInfo {
   if (ua.includes('curl') || ua.includes('wget') || ua.includes('python') || ua.includes('go-http-client'))
     return {
       name: t('utils.commandLine'),
-      className: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
+      className: 'bg-inset text-fg-muted',
     };
 
   return {
     name: 'Other',
-    className: 'bg-gray-50 text-gray-500 dark:bg-gray-800/50 dark:text-gray-500',
+    className: 'bg-card-well text-fg-subtle',
   };
 }

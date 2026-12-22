@@ -14,12 +14,12 @@ const selectTriggerVariants = cva(
       size: {
         xs: 'h-7 px-2 text-xs gap-1.5',
         sm: 'h-8 px-2.5 text-xs gap-2',
-        md: 'h-9 px-3 text-sm gap-2',
+        default: 'h-9 px-3 text-sm gap-2',
         lg: 'h-10 px-3.5 text-sm gap-2',
       },
     },
     defaultVariants: {
-      size: 'md',
+      size: 'default',
     },
   },
 );
@@ -33,7 +33,7 @@ const props = withDefaults(
       size?: SelectTriggerVariants['size'];
     }
   >(),
-  { size: 'md' },
+  { size: 'default' },
 );
 
 const delegatedProps = reactiveOmit(props, 'class', 'size');

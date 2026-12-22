@@ -625,7 +625,7 @@ function handleAccessLogRetentionDaysBlur(): void {
               </div>
               <Button
                 :disabled="isRotatingNow"
-                class="h-8 w-full sm:w-40 shrink-0"
+                class="w-full sm:w-40 shrink-0"
                 data-testid="rotate-mytoken-now-btn"
                 size="sm"
                 type="button"

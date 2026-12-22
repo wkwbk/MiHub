@@ -20,7 +20,7 @@
   }
 
   .nav-action-btn {
-    @apply inline-flex items-center justify-center p-1 rounded-md border border-transparent transition-colors duration-200 focus-visible:outline-none cursor-pointer;
+    @apply inline-flex items-center justify-center p-1 rounded-sm border border-transparent transition-colors duration-200 focus-visible:outline-none cursor-pointer;
     width: var(--mihub-nav-item-height);
     height: var(--mihub-nav-item-height);
   }

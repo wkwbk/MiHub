@@ -72,7 +72,7 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
             ]"
             :key="item.id"
             :class="realClientIpPreset === item.id ? 'bg-active text-fg shadow-xs' : 'text-fg-muted hover:text-fg'"
-            class="segmented-track-item px-2.5 py-1 whitespace-nowrap shrink-0 text-[11px] font-medium"
+            class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5 whitespace-nowrap shrink-0 text-[11px] font-medium"
             type="button"
             @click="applyRealClientIpPreset(item.id as 'off' | 'cloudflare' | 'proxy')"
           >

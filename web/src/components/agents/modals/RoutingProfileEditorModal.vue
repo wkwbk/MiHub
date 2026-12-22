@@ -771,7 +771,7 @@ async function submitProfile() {
         <Button type="button" variant="secondary" @click="emit('update:show', false)">
           {{ t('agents.modals.routingProfile.cancel') }}
         </Button>
-        <Button :disabled="saving" type="button" variant="primary" @click="submitProfile">
+        <Button :disabled="saving" type="button" variant="default" @click="submitProfile">
           <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin shrink-0" />
           <span>{{
             saving ? t('agents.modals.routingProfile.saving') : t('agents.modals.routingProfile.saveAndSync')

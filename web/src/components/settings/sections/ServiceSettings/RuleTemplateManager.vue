@@ -250,7 +250,7 @@ defineExpose({
         {{ t('settings.ruleTemplatesEmptyHint') }}
       </p>
       <button
-        class="mt-4 inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-fg transition hover:opacity-90"
+        class="h-8 mt-4 inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 text-xs font-semibold text-accent-fg transition hover:opacity-90"
         data-testid="empty-create-rule-template"
         type="button"
         @click="createTemplate"
@@ -329,7 +329,7 @@ defineExpose({
               :model-value="selectedTemplate.type === 'yaml' ? 'yaml' : 'ini'"
               @update:model-value="handleTemplateTypeChange(String($event ?? 'ini'))"
             >
-              <SelectTrigger data-testid="rule-template-type-select" size="md">
+              <SelectTrigger data-testid="rule-template-type-select" size="default">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -348,7 +348,7 @@ defineExpose({
                 : t('settings.ruleTemplateContent')
             }}</span>
             <button
-              class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+              class="h-6 inline-flex items-center gap-1 rounded px-1.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
               type="button"
               @click="showTemplateVariables = true"
             >
@@ -374,14 +374,14 @@ defineExpose({
           </label>
           <div class="flex gap-2">
             <button
-              class="rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg"
+              class="h-8 inline-flex items-center justify-center rounded-md border border-line bg-transparent px-3 text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg"
               type="button"
               @click="duplicateTemplate(selectedTemplate)"
             >
               {{ t('actions.copy') }}
             </button>
             <button
-              class="rounded-md border border-status-danger-border bg-transparent px-3 py-1.5 text-xs font-medium text-status-danger hover:bg-status-danger-bg"
+              class="h-8 inline-flex items-center justify-center rounded-md border border-status-danger-border bg-transparent px-3 text-xs font-medium text-status-danger hover:bg-status-danger-bg"
               type="button"
               @click="removeTemplate(selectedTemplate)"
             >

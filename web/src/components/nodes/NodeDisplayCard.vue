@@ -697,7 +697,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
         :class="
           flat
             ? 'mt-auto flex items-center justify-between gap-2 border-t border-line pt-2'
-            : 'bezel-card-tray pt-1.5 pb-1 px-2'
+            : 'bezel-card-tray'
         "
       >
         <div class="flex min-h-8 min-w-0 flex-1 flex-col justify-center">

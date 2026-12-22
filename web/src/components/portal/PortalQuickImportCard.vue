@@ -171,7 +171,7 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
               :class="!isPrimaryAllowed('clash') ? 'opacity-45 pointer-events-none' : ''"
               :href="isPortalExpired ? '#' : clashVergeUrl"
               :tabindex="isPrimaryAllowed('clash') ? 0 : -1"
-              class="bezel-well inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
+              class="bezel-well h-8 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
               data-testid="portal-import-clash-verge"
             >
               <ExternalLink class="h-3.5 w-3.5 text-fg-subtle" />
@@ -182,7 +182,7 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
               :class="!isPrimaryAllowed('clash') ? 'opacity-45 pointer-events-none' : ''"
               :href="isPortalExpired ? '#' : mihomoUrl"
               :tabindex="isPrimaryAllowed('clash') ? 0 : -1"
-              class="bezel-well inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
+              class="bezel-well h-8 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
               data-testid="portal-import-mihomo"
             >
               <ExternalLink class="h-3.5 w-3.5 text-fg-subtle" />
@@ -193,14 +193,14 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
               :class="!isPrimaryAllowed('shadowrocket') ? 'opacity-45 pointer-events-none' : ''"
               :href="isPortalExpired ? '#' : shadowrocketUrl"
               :tabindex="isPrimaryAllowed('shadowrocket') ? 0 : -1"
-              class="bezel-well inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
+              class="bezel-well h-8 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
               data-testid="portal-import-shadowrocket"
             >
               <ExternalLink class="h-3.5 w-3.5 text-fg-subtle" />
               <span>{{ t('portal.importShadowrocket') }}</span>
             </a>
             <button
-              class="inline-flex items-center gap-1 rounded-md border border-line bg-transparent px-2.5 py-1.5 text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg hover:border-line-strong transition-colors cursor-pointer"
+              class="h-8 inline-flex items-center gap-1 rounded-md border border-line bg-transparent px-2.5 text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg hover:border-line-strong transition-colors cursor-pointer"
               data-testid="portal-more-clients-toggle"
               type="button"
               @click="showAllClients = !showAllClients"
@@ -233,7 +233,7 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
                 :data-testid="`portal-client-${item.client.id}`"
                 :href="item.allowed ? item.href : '#'"
                 :tabindex="item.allowed ? 0 : -1"
-                class="flex items-center justify-between gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors"
+                class="flex h-8 items-center justify-between gap-1.5 rounded-md border px-2.5 text-xs transition-colors"
               >
                 <span class="truncate font-medium">{{ item.client.name }}</span>
                 <span v-if="!item.allowed" class="shrink-0 rounded bg-hover px-1 py-0.5 text-[10px] text-fg-subtle">

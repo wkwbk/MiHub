@@ -189,7 +189,7 @@ function clearActiveBaseConfig(): void {
           class="ml-auto shrink-0"
           size="xs"
           type="button"
-          variant="danger"
+          variant="destructive"
           @click="clearActiveBaseConfig"
         >
           <Trash2 class="h-3 w-3" />

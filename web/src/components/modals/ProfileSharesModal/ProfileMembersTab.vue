@@ -358,7 +358,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
         data-testid="profile-member-add-btn"
         size="sm"
         type="button"
-        variant="primary"
+        variant="default"
         @click="openCreatePanel"
       >
         <UserPlus class="h-3.5 w-3.5 shrink-0" />
@@ -379,7 +379,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
         <div v-if="!editingMemberId" class="segmented-track bg-surface">
           <button
             :class="addMode === 'create' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-            class="segmented-track-item px-2.5 py-1 text-[11px]"
+            class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5 text-[11px]"
             data-testid="profile-member-mode-create"
             type="button"
             @click="addMode = 'create'"
@@ -388,7 +388,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
           </button>
           <button
             :class="addMode === 'attach' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-            class="segmented-track-item px-2.5 py-1 text-[11px]"
+            class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5 text-[11px]"
             data-testid="profile-member-mode-attach"
             type="button"
             @click="addMode = 'attach'"
@@ -459,7 +459,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
           data-testid="profile-member-submit-btn"
           size="sm"
           type="button"
-          variant="primary"
+          variant="default"
           @click="handleSubmit"
         >
           <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin shrink-0" />

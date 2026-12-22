@@ -243,6 +243,13 @@
     color: var(--fg-muted);
   }
 
+  .bezel-card-filter-tray {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.375rem 0.375rem 0.125rem;
+  }
+
   .bezel-header-badge {
     display: inline-flex;
     align-items: center;
@@ -272,11 +279,11 @@
   }
 
   .segmented-track {
-    @apply inline-flex gap-1 rounded-lg border border-line bg-inset p-1;
+    @apply inline-flex gap-1 rounded-md border border-line bg-inset p-1;
   }
 
   .segmented-track-item {
-    @apply rounded-md transition-colors cursor-pointer;
+    @apply rounded-sm transition-colors cursor-pointer;
   }
 
   @media (max-width: 767px) {

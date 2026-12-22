@@ -275,7 +275,7 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
                 v-model="customKeywordModel"
                 :aria-label="t('subscriptions.keywordPlaceholder')"
                 :placeholder="t('subscriptions.keywordPlaceholder')"
-                class="w-full sm:flex-1 min-w-0 px-3 py-1.5 text-sm bg-inset border border-line rounded-md focus-visible:outline-hidden focus:border-line-strong text-fg"
+                class="w-full sm:flex-1 min-w-0 h-9 px-3 text-sm bg-inset border border-line rounded-md focus-visible:outline-hidden focus:border-line-strong text-fg"
                 type="text"
                 @keyup.enter="addCustomKeyword"
               />

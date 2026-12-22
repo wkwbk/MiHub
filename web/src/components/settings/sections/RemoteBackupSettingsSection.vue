@@ -414,7 +414,7 @@ const copyCronHint = async (): Promise<void> => {
               {{ t('settings.remoteBackup.recentStatus') }}
             </h4>
             <div class="flex flex-wrap items-center gap-2">
-              <Button :disabled="isBackingUp" size="sm" type="button" variant="primary" @click="runBackup">
+              <Button :disabled="isBackingUp" size="sm" type="button" variant="default" @click="runBackup">
                 {{ isBackingUp ? t('settings.remoteBackup.backingUp') : t('settings.remoteBackup.runBackup') }}
               </Button>
               <Button

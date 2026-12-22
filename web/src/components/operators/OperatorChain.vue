@@ -208,7 +208,7 @@ const updateOperatorParams = (index: number, params: object) => {
     <div v-if="modelValue.length > 0 || showPreview" class="flex items-center gap-1.5 shrink-0">
       <Popover v-if="modelValue.length > 0" v-model:open="showPresetMenu" modal>
         <PopoverTrigger as-child>
-          <Button class="h-7" data-testid="operator-presets-btn" size="sm" type="button" variant="outline">
+          <Button data-testid="operator-presets-btn" size="xs" type="button" variant="outline">
             <Sparkles class="h-3.5 w-3.5" />
             {{ t('operators.applyPreset') }}
           </Button>
@@ -217,7 +217,7 @@ const updateOperatorParams = (index: number, params: object) => {
           <div class="segmented-track grid grid-cols-2 text-xs">
             <button
               :class="presetMode === 'append' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-              class="segmented-track-item px-2 py-1"
+              class="h-7 inline-flex items-center justify-center segmented-track-item px-2"
               data-testid="preset-mode-append"
               type="button"
               @click="presetMode = 'append'"
@@ -226,7 +226,7 @@ const updateOperatorParams = (index: number, params: object) => {
             </button>
             <button
               :class="presetMode === 'replace' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-              class="segmented-track-item px-2 py-1"
+              class="h-7 inline-flex items-center justify-center segmented-track-item px-2"
               data-testid="preset-mode-replace"
               type="button"
               @click="presetMode = 'replace'"
@@ -253,9 +253,8 @@ const updateOperatorParams = (index: number, params: object) => {
 
       <Button
         v-if="showPreview"
-        class="h-7"
         data-testid="operator-diff-preview-btn"
-        size="sm"
+        size="xs"
         type="button"
         variant="outline"
         @click="emit('preview')"

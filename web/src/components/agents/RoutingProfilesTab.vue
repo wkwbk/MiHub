@@ -360,7 +360,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                 <td class="py-2.5 px-3 whitespace-nowrap">
                   <button
                     :title="t('agents.routing.viewRulesShortTip')"
-                    class="inline-flex items-center px-2 py-0.5 rounded-md border border-line bg-inset/60 font-mono text-fg hover:border-line-strong hover:bg-hover transition-colors"
+                    class="h-6 inline-flex items-center px-2 rounded-md border border-line bg-inset/60 font-mono text-fg hover:border-line-strong hover:bg-hover transition-colors"
                     type="button"
                     @click="openRulesModal(rp)"
                   >

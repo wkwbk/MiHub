@@ -483,7 +483,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div class="px-1 pt-1.5 pb-0.5 space-y-2">
+      <div class="bezel-card-filter-tray">
         <SearchInput
           v-model="searchQuery"
           :count-text="`${filteredItems.length}/${items.length}`"
@@ -491,7 +491,7 @@ onUnmounted(() => {
           placeholder="搜索用户标识、备注或订阅组..."
         />
 
-        <div class="flex flex-wrap items-center gap-1.5 px-0.5">
+        <div class="flex flex-wrap items-center gap-1.5">
           <FilterChip
             v-for="tab in statusFilterTabs"
             :key="tab.id"
@@ -549,7 +549,7 @@ onUnmounted(() => {
             </button>
             <template v-else>
               <button
-                class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
+                class="h-9 inline-flex items-center gap-2 rounded-md bg-accent px-4 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
                 data-testid="members-empty-create-member-btn"
                 type="button"
                 @click="openCreateDialog"
@@ -559,7 +559,7 @@ onUnmounted(() => {
               </button>
               <button
                 v-if="profiles.length === 0"
-                class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 py-2 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
+                class="h-9 inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
                 data-testid="members-empty-create-profile-btn"
                 type="button"
                 @click="goToProfiles"
@@ -762,7 +762,7 @@ onUnmounted(() => {
                       ? 'border-line-strong bg-active text-fg font-medium'
                       : 'border-line bg-card-inner text-fg-muted hover:text-fg'
                   "
-                  class="px-2 py-0.5 rounded border text-[11px] transition-colors cursor-pointer"
+                  class="h-5 inline-flex items-center justify-center px-2 rounded border text-[11px] transition-colors cursor-pointer"
                   type="button"
                   @click="changeHistoryWindow(item.member.id, win.hours)"
                 >
@@ -872,7 +872,7 @@ onUnmounted(() => {
             data-testid="member-attach-profile-inline"
           >
             <Select v-model="selectedAttachProfileId">
-              <SelectTrigger class="w-44 h-7 text-xs" size="sm">
+              <SelectTrigger class="w-44" size="xs">
                 <SelectValue placeholder="选择订阅组..." />
               </SelectTrigger>
               <SelectContent>
@@ -885,7 +885,7 @@ onUnmounted(() => {
               :disabled="!selectedAttachProfileId || attachBusy"
               size="sm"
               type="button"
-              variant="primary"
+              variant="default"
               @click="confirmAttachProfile(item)"
             >
               <CheckCircle2 class="h-3 w-3" />
@@ -965,14 +965,14 @@ onUnmounted(() => {
                 </span>
                 <div v-if="profiles.length > 1" class="flex items-center gap-1.5">
                   <button
-                    class="rounded border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                    class="h-5 inline-flex items-center justify-center rounded border border-line bg-surface px-2 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
                     type="button"
                     @click="memberForm.profileIds = profiles.map((p) => p.id)"
                   >
                     全选
                   </button>
                   <button
-                    class="rounded border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                    class="h-5 inline-flex items-center justify-center rounded border border-line bg-surface px-2 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
                     type="button"
                     @click="memberForm.profileIds = []"
                   >
@@ -1026,7 +1026,7 @@ onUnmounted(() => {
             data-testid="member-dialog-submit-btn"
             size="sm"
             type="button"
-            variant="primary"
+            variant="default"
             @click="submitMemberDialog"
           >
             <Loader2 v-if="savingMember" class="h-3.5 w-3.5 animate-spin" />

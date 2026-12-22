@@ -73,7 +73,7 @@ watch(
         </div>
 
         <button
-          class="mt-6 w-full flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-medium text-accent-fg bg-accent hover:opacity-90 rounded-md transition-colors shadow-none"
+          class="h-9 mt-6 w-full flex items-center justify-center gap-2 px-5 text-xs font-medium text-accent-fg bg-accent hover:opacity-90 rounded-md transition-colors shadow-none"
           type="button"
           @click="emit('download')"
         >

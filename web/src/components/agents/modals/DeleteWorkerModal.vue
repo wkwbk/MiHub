@@ -178,7 +178,7 @@ async function confirmDeleteWorker() {
         <Button type="button" variant="secondary" @click="emit('update:show', false)"
           >{{ t('agents.hub.cancel') }}
         </Button>
-        <Button :disabled="deletingWorker" type="button" variant="danger" @click="confirmDeleteWorker">
+        <Button :disabled="deletingWorker" type="button" variant="destructive" @click="confirmDeleteWorker">
           <Loader2 v-if="deletingWorker" class="h-3.5 w-3.5 animate-spin shrink-0" />
           <span>{{ t('agents.hub.confirmRemove') }}</span>
         </Button>

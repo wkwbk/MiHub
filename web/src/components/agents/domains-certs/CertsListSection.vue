@@ -125,7 +125,7 @@ function getKindLabel(kind: CertKind): string {
                 <td class="py-3 px-4 align-middle min-w-[200px]">
                   <div class="flex flex-col gap-1">
                     <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="font-mono text-[13px] font-semibold text-fg">{{ row.domain }}</span>
+                      <span class="font-mono text-sm font-semibold text-fg">{{ row.domain }}</span>
                       <span
                         v-if="row.usedByPanelTls"
                         class="px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-[10px] text-status-warning"

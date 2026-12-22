@@ -409,10 +409,9 @@ async function submitOutbound() {
                       class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
                       type="text"
                     />
-                    <Input
+                    <Input size="sm"
                       v-model="form.socksPass"
                       :placeholder="t('agents.modals.globalOutbound.socksPassPlaceholder')"
-                      class="h-8 text-xs"
                       type="password"
                     />
                   </div>
@@ -552,7 +551,7 @@ async function submitOutbound() {
         <Button type="button" variant="secondary" @click="emit('update:show', false)">
           {{ t('agents.modals.globalOutbound.cancel') }}
         </Button>
-        <Button :disabled="saving" type="button" variant="primary" @click="submitOutbound">
+        <Button :disabled="saving" type="button" variant="default" @click="submitOutbound">
           <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin shrink-0" />
           <span>{{
             saving ? t('agents.modals.globalOutbound.saving') : t('agents.modals.globalOutbound.saveAndSync')

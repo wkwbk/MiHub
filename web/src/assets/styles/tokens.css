@@ -192,9 +192,15 @@
   --mihub-radius-modal-shell: 0.875rem;
   --mihub-bezel-track-padding: 0.25rem;
   --mihub-radius-lg: calc(var(--mihub-radius-md) + var(--mihub-bezel-track-padding));
-  --mihub-radius-nav-track: var(--mihub-radius-lg);
+  --mihub-radius-nav-track: var(--mihub-radius-md);
   --mihub-radius-card-inner: max(0px, calc(var(--mihub-radius-card-shell) - 0.25rem));
-  --mihub-nav-item-height: 1.75rem;
+  --mihub-badge-h-sm: 1.25rem;
+  --mihub-badge-h-md: 1.5rem;
+  --mihub-control-h-xs: 1.75rem;
+  --mihub-control-h-sm: 2rem;
+  --mihub-control-h-md: 2.25rem;
+  --mihub-control-h-lg: 2.5rem;
+  --mihub-nav-item-height: var(--mihub-control-h-xs);
   --mihub-nav-track-height: calc(var(--mihub-nav-item-height) + var(--mihub-bezel-track-padding) * 2 + 2px);
   --mihub-corner-shape: round;
 
@@ -226,7 +232,7 @@
 }
 
 /* Unified 4-tier radius scale: 0.5 uses :root defaults; 0.3 = 0.6x, 0.75 = 1.5x, 1 = 2x.
- * Outer p-1 tracks/popovers (lg) auto-derive as md + 0.25rem; card-inner auto-derives as card-shell - 0.25rem. */
+ * Popovers (lg) auto-derive as md + 0.25rem; controls and control tracks share md (inner track items use sm); card-inner auto-derives as card-shell - 0.25rem. */
 html[data-radius-scale='0'] {
   --mihub-radius-xs: 0rem;
   --mihub-radius-sm: 0rem;

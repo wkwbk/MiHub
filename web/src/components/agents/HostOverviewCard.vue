@@ -313,7 +313,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
                     : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:text-fg'
                 "
                 :disabled="busy"
-                class="px-2 py-0.5 rounded border text-[10px] transition-colors shrink-0 disabled:opacity-50"
+                class="h-5 inline-flex items-center justify-center px-2 rounded border text-[10px] transition-colors shrink-0 disabled:opacity-50"
                 type="button"
                 @click="toggleProfileMount(rp)"
               >

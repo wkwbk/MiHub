@@ -44,7 +44,7 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { fetchPublicResource, initPublicResource, savePublicResource } from '@/lib/api/resources.js';
@@ -421,28 +421,24 @@ const handleReset = async () => {
       <Transition name="setting-reveal">
         <div v-if="hasLoaded && config.enabled" class="space-y-3">
           <div v-if="tabs.length > 0 || !embedded" class="flex flex-wrap items-center justify-between gap-2.5">
-            <Tabs
+            <div
               v-if="tabs.length > 0"
-              :model-value="activeTab"
-              class="min-w-0 max-w-full flex-1 items-start"
-              @update:model-value="activeTab = String($event ?? 'all')"
+              :ref="setFilterScrollRef"
+              :class="[filterScrollFadeClass, 'flex min-w-0 max-w-full flex-1 flex-nowrap items-center justify-start gap-1.5 overflow-x-auto no-scrollbar']"
+              role="tablist"
+              @scroll.passive="updateFilterScrollFade"
+              @wheel="handleHorizontalWheelScroll"
             >
-              <TabsList
-                :ref="setFilterScrollRef"
-                :class="[filterScrollFadeClass, 'w-full rounded-none border-0 bg-transparent p-0 gap-1.5 flex-nowrap justify-start']"
-                @scroll.passive="updateFilterScrollFade"
-                @wheel="handleHorizontalWheelScroll"
+              <FilterChip
+                v-for="tab in tabs"
+                :key="tab.value"
+                :active="activeTab === tab.value"
+                variant="subtle"
+                @click="activeTab = tab.value"
               >
-                <TabsTrigger
-                  v-for="tab in tabs"
-                  :key="tab.value"
-                  :value="tab.value"
-                  class="h-7 rounded-md border border-line bg-transparent px-2.5 py-0 text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg data-[state=active]:border-line-strong data-[state=active]:bg-active data-[state=active]:text-fg"
-                >
-                  {{ tab.label }}
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+                {{ tab.label }}
+              </FilterChip>
+            </div>
             <span
               v-else
               class="px-2 py-0.5 rounded-sm border border-[var(--card-inner-border)] bg-card-inner font-mono text-xs text-fg-muted"
@@ -636,7 +632,7 @@ const handleReset = async () => {
                     <div class="flex gap-2 justify-center">
                       <button
                         :disabled="uploadingIcon"
-                        class="flex items-center gap-1.5 px-3 py-1.5 text-xs text-fg-muted bg-transparent border border-line rounded-md hover:bg-hover hover:text-fg transition-colors"
+                        class="h-8 flex items-center gap-1.5 px-3 text-xs text-fg-muted bg-transparent border border-line rounded-md hover:bg-hover hover:text-fg transition-colors"
                         type="button"
                         @click="triggerIconFileSelect"
                       >
@@ -648,7 +644,7 @@ const handleReset = async () => {
                       </button>
                       <button
                         v-if="editingItem.icon"
-                        class="flex items-center gap-1.5 px-3 py-1.5 text-xs text-status-danger bg-transparent border border-line rounded-md hover:border-status-danger-border hover:bg-status-danger-bg transition-colors"
+                        class="h-8 flex items-center gap-1.5 px-3 text-xs text-status-danger bg-transparent border border-line rounded-md hover:border-status-danger-border hover:bg-status-danger-bg transition-colors"
                         type="button"
                         @click="clearIcon"
                       >
@@ -668,7 +664,7 @@ const handleReset = async () => {
                     <input
                       v-model="iconInputValue"
                       :placeholder="iconPlaceholder"
-                      class="block w-full px-3 py-2 rounded-md border border-line bg-inset text-fg font-mono focus:border-line-strong focus-visible:ring-1 focus-visible:ring-line-strong sm:text-xs"
+                      class="block h-8 w-full px-3 rounded-md border border-line bg-inset text-fg font-mono focus:border-line-strong focus-visible:ring-1 focus-visible:ring-line-strong sm:text-xs"
                       type="text"
                     />
                   </div>
@@ -686,7 +682,7 @@ const handleReset = async () => {
             <Button size="sm" type="button" variant="secondary" @click="showEditModal = false">
               {{ t('actions.cancel') }}
             </Button>
-            <Button :disabled="saving" size="sm" type="button" variant="primary" @click="handleSave">
+            <Button :disabled="saving" size="sm" type="button" variant="default" @click="handleSave">
               {{ saving ? t('settings.saving') : t('actions.save') }}
             </Button>
           </div>

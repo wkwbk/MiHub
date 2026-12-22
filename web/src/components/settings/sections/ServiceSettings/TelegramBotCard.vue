@@ -408,7 +408,7 @@ async function syncPushBot(): Promise<void> {
               data-testid="telegram-bot-sync-btn"
               size="sm"
               type="button"
-              variant="primary"
+              variant="default"
               @click="syncPushBot"
             >
               <Loader2 v-if="isSyncingBot" class="animate-spin h-4 w-4 text-fg-subtle" />
@@ -444,7 +444,7 @@ async function syncPushBot(): Promise<void> {
                   ? 'bg-accent border-accent text-accent-fg'
                   : 'bg-transparent border-line text-fg-muted hover:bg-hover hover:text-fg'
               "
-              class="flex items-center justify-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-md border transition-colors"
+              class="h-8 flex items-center justify-center gap-2 px-3.5 text-xs font-medium rounded-md border transition-colors"
               type="button"
               @click="showSetupGuide = !showSetupGuide"
             >
@@ -457,7 +457,7 @@ async function syncPushBot(): Promise<void> {
                   ? 'bg-accent border-accent text-accent-fg'
                   : 'bg-transparent border-line text-fg-muted hover:bg-hover hover:text-fg'
               "
-              class="flex items-center justify-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-md border transition-colors"
+              class="h-8 flex items-center justify-center gap-2 px-3.5 text-xs font-medium rounded-md border transition-colors"
               type="button"
               @click="showUsageGuide = !showUsageGuide"
             >

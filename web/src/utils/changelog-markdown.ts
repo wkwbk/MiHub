@@ -15,7 +15,7 @@ function formatInlineMarkdown(rawText: string): string {
   const withPlaceholders = escaped.replace(/`([^`]+)`/g, (_, code: string) => {
     const index = codeTokens.length;
     codeTokens.push(
-      `<code class="px-1.5 py-0.5 mx-0.5 rounded bg-zinc-200/80 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-mono text-xs">${code}</code>`,
+      `<code class="px-1.5 py-0.5 mx-0.5 rounded bg-inset text-fg font-mono text-xs">${code}</code>`,
     );
     return `%%MIHUB_CODE_${index}%%`;
   });
@@ -23,9 +23,9 @@ function formatInlineMarkdown(rawText: string): string {
   const formatted = withPlaceholders
     .replace(
       /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-      '<a href="$2" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 text-zinc-900 dark:text-zinc-100 hover:opacity-80">$1</a>',
+      '<a href="$2" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 text-fg hover:opacity-80">$1</a>',
     )
-    .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-zinc-900 dark:text-zinc-100">$1</strong>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-fg">$1</strong>')
     .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
 
   return formatted.replace(/%%MIHUB_CODE_(\d+)%%/g, (_, idx: string) => codeTokens[Number(idx)] || '');
@@ -62,8 +62,8 @@ export function renderChangelogMarkdown(markdown: string | null | undefined): st
       const level = headingMatch[1].length;
       const headingClass =
         level === 1
-          ? 'text-sm font-semibold text-zinc-900 dark:text-zinc-100 mb-2'
-          : 'text-xs font-semibold text-zinc-900 dark:text-zinc-100 mt-3 mb-1.5';
+          ? 'text-sm font-semibold text-fg mb-2'
+          : 'text-xs font-semibold text-fg mt-3 mb-1.5';
       htmlBlocks.push(
         `<h${level + 1} class="${headingClass}">${formatInlineMarkdown(headingMatch[2])}</h${level + 1}>`,
       );

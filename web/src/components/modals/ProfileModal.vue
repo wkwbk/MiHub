@@ -1209,7 +1209,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
           :disabled="Boolean(isSaving)"
           data-testid="profile-modal-confirm"
           type="button"
-          variant="primary"
+          variant="default"
           @click="handleConfirm"
         >
           <Loader2 v-if="Boolean(isSaving)" class="h-3.5 w-3.5 animate-spin shrink-0" />

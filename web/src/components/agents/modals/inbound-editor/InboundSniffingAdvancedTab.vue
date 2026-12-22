@@ -139,7 +139,7 @@ const expiryPresets = computed(() => [
                 ? 'border-accent bg-accent/15 text-fg font-medium'
                 : 'border-line bg-inset text-fg-muted'
             "
-            class="px-2.5 py-1 rounded border text-[11px] font-mono transition-colors"
+            class="h-7 inline-flex items-center justify-center px-2.5 rounded border text-[11px] font-mono transition-colors"
             type="button"
             @click="emit('toggle-sniff-dest', dest)"
           >

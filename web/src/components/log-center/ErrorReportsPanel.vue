@@ -92,10 +92,10 @@ onMounted(() => {
         <div class="flex flex-col sm:flex-row sm:items-center gap-2">
         <div class="relative w-full sm:flex-1 sm:min-w-0">
           <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <Input
+          <Input size="sm"
             v-model="searchQuery"
             :placeholder="t('logsCenter.errors.searchPlaceholder')"
-            class="h-8 pl-8 pr-7 text-xs"
+            class="pl-8 pr-7"
           />
           <button
             v-if="searchQuery"
@@ -114,7 +114,7 @@ onMounted(() => {
             :aria-label="t('logsCenter.errors.refresh')"
             :disabled="loading"
             :title="t('logsCenter.errors.refresh')"
-            class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
+            class="w-8 px-0 sm:w-auto sm:px-2.5"
             data-testid="error-reports-refresh-btn"
             size="sm"
             type="button"
@@ -128,11 +128,11 @@ onMounted(() => {
             :aria-label="t('logsCenter.errors.clearAll')"
             :disabled="clearing || reports.length === 0"
             :title="t('logsCenter.errors.clearAll')"
-            class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
+            class="w-8 px-0 sm:w-auto sm:px-2.5"
             data-testid="error-reports-clear-btn"
             size="sm"
             type="button"
-            variant="danger"
+            variant="destructive"
             @click="handleClear"
           >
             <Trash2 class="h-3.5 w-3.5 shrink-0" />

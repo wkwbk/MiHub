@@ -147,7 +147,7 @@ function tileClass(active: boolean): string {
           {{ t('themePanel.title') }}
         </span>
         <button
-          class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+          class="h-7 inline-flex items-center gap-1 px-2 rounded-md text-[11px] font-medium text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
           data-testid="theme-customizer-reset-all"
           type="button"
           @click="themeStore?.resetAppearance()"

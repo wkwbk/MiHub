@@ -147,7 +147,7 @@ const changedCount = computed(
             <p class="mt-0.5 text-xs text-fg-muted">{{ t('operators.diffPreviewSubtitle') }}</p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <Button :disabled="isLoading" class="h-8" size="sm" type="button" variant="outline" @click="runPreview">
+            <Button :disabled="isLoading" size="sm" type="button" variant="outline" @click="runPreview">
               <RefreshCw :class="{ 'animate-spin': isLoading }" class="h-3.5 w-3.5" />
               {{ t('operators.diffRerun') }}
             </Button>
@@ -235,7 +235,7 @@ const changedCount = computed(
             <div class="segmented-track text-xs">
               <button
                 :class="activeTab === 'kept' ? 'bg-surface text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-                class="segmented-track-item px-2.5 py-1"
+                class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5"
                 data-testid="diff-tab-kept"
                 type="button"
                 @click="activeTab = 'kept'"
@@ -244,7 +244,7 @@ const changedCount = computed(
               </button>
               <button
                 :class="activeTab === 'changed' ? 'bg-surface text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-                class="segmented-track-item px-2.5 py-1"
+                class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5"
                 data-testid="diff-tab-changed"
                 type="button"
                 @click="activeTab = 'changed'"
@@ -253,7 +253,7 @@ const changedCount = computed(
               </button>
               <button
                 :class="activeTab === 'removed' ? 'bg-surface text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-                class="segmented-track-item px-2.5 py-1"
+                class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5"
                 data-testid="diff-tab-removed"
                 type="button"
                 @click="activeTab = 'removed'"

@@ -314,7 +314,7 @@ watch([() => props.show, () => props.filterProfileId, () => props.filterProfileN
             </Select>
             <button
               :disabled="isLoading || isClearing"
-              class="whitespace-nowrap text-xs px-2.5 py-1 rounded-md border border-line bg-transparent hover:bg-hover transition-colors text-fg-muted hover:text-fg disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+              class="h-7 inline-flex items-center justify-center whitespace-nowrap text-xs px-2.5 rounded-md border border-line bg-transparent hover:bg-hover transition-colors text-fg-muted hover:text-fg disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
               type="button"
               @click="fetchLogs"
             >
@@ -322,7 +322,7 @@ watch([() => props.show, () => props.filterProfileId, () => props.filterProfileN
             </button>
             <button
               :disabled="!canClearLogs"
-              class="whitespace-nowrap text-xs px-2.5 py-1 rounded-md border border-status-danger-border bg-transparent hover:bg-status-danger-bg transition-colors text-status-danger disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+              class="h-7 inline-flex items-center justify-center whitespace-nowrap text-xs px-2.5 rounded-md border border-status-danger-border bg-transparent hover:bg-status-danger-bg transition-colors text-status-danger disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
               type="button"
               @click="clearLogs"
             >

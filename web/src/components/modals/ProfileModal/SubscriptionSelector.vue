@@ -134,7 +134,7 @@ const orderedSelectedSubs = computed({
           v-model="searchModel"
           :aria-label="t('subscriptions.searchPlaceholder')"
           :placeholder="t('subscriptions.searchPlaceholder')"
-          class="w-full pl-9 pr-3 py-1.5 text-xs bg-inset border border-line rounded-md shadow-none text-fg placeholder:text-fg-subtle focus-visible:outline-hidden focus:border-line-strong"
+          class="h-8 w-full pl-9 pr-3 text-xs bg-inset border border-line rounded-md shadow-none text-fg placeholder:text-fg-subtle focus-visible:outline-hidden focus:border-line-strong"
           type="text"
         />
         <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />

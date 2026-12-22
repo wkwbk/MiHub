@@ -219,9 +219,9 @@ watch(
           </div>
 
           <div class="md:col-span-1">
-            <Button
+            <Button size="sm"
               :disabled="loading"
-              class="w-full h-8"
+              class="w-full"
               data-testid="simulate-run-btn"
               type="button"
               @click="runSimulation"

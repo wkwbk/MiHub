@@ -474,7 +474,7 @@ async function confirmImportAgentState(): Promise<void> {
           </div>
 
           <div class="flex flex-wrap gap-2.5">
-            <Button size="sm" type="button" variant="primary" @click="handleGenerateExternalApiToken">
+            <Button size="sm" type="button" variant="default" @click="handleGenerateExternalApiToken">
               {{ t('systemSettings.externalApiGenerateToken') }}
             </Button>
             <Button size="sm" type="button" variant="secondary" @click="handleCopyExternalApiToken">
@@ -503,7 +503,7 @@ async function confirmImportAgentState(): Promise<void> {
                 data-testid="export-panel-backup-btn"
                 size="sm"
                 type="button"
-                variant="primary"
+                variant="default"
                 @click="openExportBackupDialog"
               >
                 {{ t('systemSettings.exportBackup') }}
@@ -619,7 +619,7 @@ async function confirmImportAgentState(): Promise<void> {
           <Button type="button" variant="secondary" @click="importConfirmModalOpen = false">
             {{ t('systemSettings.agentStateImportCancel') }}
           </Button>
-          <Button :disabled="importingAgentState" type="button" variant="danger" @click="confirmImportAgentState">
+          <Button :disabled="importingAgentState" type="button" variant="destructive" @click="confirmImportAgentState">
             <Loader2 v-if="importingAgentState" class="h-3.5 w-3.5 animate-spin shrink-0" />
             <span>{{ t('systemSettings.agentStateImportConfirm') }}</span>
           </Button>
@@ -647,7 +647,7 @@ async function confirmImportAgentState(): Promise<void> {
                       ? 'border-fg bg-inset text-fg font-semibold'
                       : 'border-line bg-surface text-fg-muted hover:border-line-strong'
                   "
-                  class="flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs transition-colors cursor-pointer"
+                  class="h-9 flex items-center justify-center gap-1.5 rounded-md border px-3 text-xs transition-colors cursor-pointer"
                   data-testid="backup-export-format-encrypted"
                   type="button"
                   @click="
@@ -664,7 +664,7 @@ async function confirmImportAgentState(): Promise<void> {
                       ? 'border-fg bg-inset text-fg font-semibold'
                       : 'border-line bg-surface text-fg-muted hover:border-line-strong'
                   "
-                  class="flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs transition-colors cursor-pointer"
+                  class="h-9 flex items-center justify-center gap-1.5 rounded-md border px-3 text-xs transition-colors cursor-pointer"
                   data-testid="backup-export-format-plaintext"
                   type="button"
                   @click="
@@ -743,7 +743,7 @@ async function confirmImportAgentState(): Promise<void> {
             :disabled="exportingBackup"
             data-testid="backup-export-confirm-btn"
             type="button"
-            variant="primary"
+            variant="default"
             @click="confirmExportBackup"
           >
             <Loader2 v-if="exportingBackup" class="h-3.5 w-3.5 animate-spin shrink-0" />
@@ -814,7 +814,7 @@ async function confirmImportAgentState(): Promise<void> {
             :disabled="importingBackup"
             data-testid="backup-import-confirm-btn"
             type="button"
-            variant="danger"
+            variant="destructive"
             @click="confirmImportBackup"
           >
             <Loader2 v-if="importingBackup" class="h-3.5 w-3.5 animate-spin shrink-0" />
@@ -842,7 +842,7 @@ async function confirmImportAgentState(): Promise<void> {
           </p>
         </div>
         <div class="shrink-0">
-          <Button size="sm" type="button" variant="danger" @click="onHandleReset">
+          <Button size="sm" type="button" variant="destructive" @click="onHandleReset">
             {{ t('systemSettings.factoryResetTitle') }}
           </Button>
         </div>

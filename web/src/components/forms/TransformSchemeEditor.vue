@@ -354,7 +354,7 @@ const globalSummaryLabel = computed(() => {
               }
             "
           >
-            <SelectTrigger :size="isGlobalScope ? 'md' : 'sm'" data-testid="smart-preset-select">
+            <SelectTrigger :size="isGlobalScope ? 'default' : 'sm'" data-testid="smart-preset-select">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

@@ -104,7 +104,7 @@ describe('Design System Radius & Architecture Guards', () => {
     expect(tokens).toContain(
       '--mihub-radius-lg: calc(var(--mihub-radius-md) + var(--mihub-bezel-track-padding));',
     );
-    expect(tokens).toContain('--mihub-radius-nav-track: var(--mihub-radius-lg);');
+    expect(tokens).toContain('--mihub-radius-nav-track: var(--mihub-radius-md);');
     expect(tokens).toContain(
       '--mihub-radius-card-inner: max(0px, calc(var(--mihub-radius-card-shell) - 0.25rem));',
     );
@@ -112,6 +112,19 @@ describe('Design System Radius & Architecture Guards', () => {
 
     expect(css).toContain('.bezel-nav-track');
     expect(css).toContain('.segmented-track');
+    const surfaces = readStyleModule('surfaces.css');
+    expect(surfaces).toMatch(/\.segmented-track\s*\{[^}]*\brounded-md\b/);
+    expect(surfaces).toMatch(/\.segmented-track-item\s*\{[^}]*\brounded-sm\b/);
+    expect(surfaces).toMatch(/\.bezel-card-filter-tray\s*\{[^}]*padding:\s*0\.375rem 0\.375rem 0\.125rem;/);
+    const tabsList = readFileSync(resolve(SRC_DIR, 'components/ui/tabs/TabsList.vue'), 'utf8');
+    expect(tabsList).not.toContain('rounded-lg');
+    const tabsTrigger = readFileSync(resolve(SRC_DIR, 'components/ui/tabs/TabsTrigger.vue'), 'utf8');
+    expect(tabsTrigger).not.toContain('rounded-md');
+    const legacyFilterTrayHits = collectSourceFiles(SRC_DIR)
+      .filter((p) => p.endsWith('.vue'))
+      .filter((p) => readFileSync(p, 'utf8').includes('px-1 pt-1.5 pb-0.5 space-y-2'))
+      .map((p) => relative(WEB_ROOT, p));
+    expect(legacyFilterTrayHits).toEqual([]);
   });
 
   it('guarantees bounded and monotonic radius scales across all data-radius-scale tiers', () => {
@@ -176,5 +189,92 @@ describe('Design System Radius & Architecture Guards', () => {
     expect(storeCode).not.toContain('RADIUS_SCALE_TABLE');
     expect(storeCode).not.toMatch(/setProperty\(['"]--mihub-radius-/);
     expect(storeCode).toContain('root.dataset.radiusScale');
+  });
+
+  it('defines canonical height tokens and removes Button/SelectTrigger compatibility aliases', () => {
+    const tokens = readStyleModule('tokens.css');
+    expect(tokens).toContain('--mihub-badge-h-sm: 1.25rem;');
+    expect(tokens).toContain('--mihub-badge-h-md: 1.5rem;');
+    expect(tokens).toContain('--mihub-control-h-xs: 1.75rem;');
+    expect(tokens).toContain('--mihub-control-h-sm: 2rem;');
+    expect(tokens).toContain('--mihub-control-h-md: 2.25rem;');
+    expect(tokens).toContain('--mihub-control-h-lg: 2.5rem;');
+    expect(tokens).toContain('--mihub-nav-item-height: var(--mihub-control-h-xs);');
+
+    const buttonIndex = readFileSync(resolve(SRC_DIR, 'components/ui/button/index.ts'), 'utf8');
+    expect(buttonIndex).not.toMatch(/\bprimary\s*:/);
+    expect(buttonIndex).not.toMatch(/\bdanger\s*:/);
+    expect(buttonIndex).not.toMatch(/\bmd\s*:/);
+
+    const selectTrigger = readFileSync(resolve(SRC_DIR, 'components/ui/select/SelectTrigger.vue'), 'utf8');
+    expect(selectTrigger).toContain("size: 'default'");
+    expect(selectTrigger).not.toMatch(/\bmd\s*:/);
+  });
+
+  it('forbids off-grid py-* buttons (static/dynamic), button-styled links, standalone py-* inputs, manual primitive h-*, and bad fonts', () => {
+    const files = collectSourceFiles(SRC_DIR);
+    const btnViolations = [];
+    const linkViolations = [];
+    const inputViolations = [];
+    const primitiveHeightViolations = [];
+    const fontViolations = [];
+
+    for (const filePath of files) {
+      const rel = relative(WEB_ROOT, filePath).replaceAll('\\', '/');
+      const content = readFileSync(filePath, 'utf8');
+
+      const badFonts = content.match(/\btext-\[(?:9|13)px\]/g);
+      if (badFonts) {
+        fontViolations.push(`${rel}: ${badFonts.join(', ')}`);
+      }
+
+      if (!filePath.endsWith('.vue')) continue;
+
+      for (const m of content.matchAll(/<button\b[^>]*>/gs)) {
+        const tag = m[0];
+        const scls = (tag.match(/(?<!:)\bclass="([^"]*)"/) || [])[1] || '';
+        const dcls = (tag.match(/:class="([^"]*)"/) || [])[1] || '';
+        const combined = `${scls} ${dcls}`;
+        if (!/(?:^|[\s'"])py-(?:0\.5|1\.5|2\.5|1|2|3)(?=[\s'"]|$)/.test(combined)) continue;
+        if (/\b(?:h-\d+|h-full|h-auto|h-\(|size-\d+|min-h-)\b/.test(combined)) continue;
+        if (/\bflex-col\b|\btext-left\b|\bw-full\b.*\bjustify-between\b/.test(combined)) continue;
+        btnViolations.push(`${rel}: ${combined.replace(/\s+/g, ' ').trim().slice(0, 100)}`);
+      }
+
+      for (const m of content.matchAll(/<(?:a|RouterLink)\b[^>]*>/gs)) {
+        const cls = (m[0].match(/(?<!:)\bclass="([^"]*)"/) || [])[1] || '';
+        if (!/\b(?:border|bezel-well|bg-accent|bg-card-inner|bg-surface|bg-inset)\b/.test(cls)) continue;
+        if (!/(?:^|\s)py-(?:0\.5|1\.5|2\.5|1|2|3)(?=\s|$)/.test(cls)) continue;
+        if (/\b(?:h-\d+|h-full|h-auto|h-\(|size-\d+|min-h-|flex-col)\b/.test(cls)) continue;
+        linkViolations.push(`${rel}: ${cls}`);
+      }
+
+      for (const m of content.matchAll(/<(Button|Input|SelectTrigger)\b[^>]*>/gs)) {
+        const cls = (m[0].match(/(?<!:)\bclass="([^"]*)"/) || [])[1] || '';
+        if (/(?:^|\s)h-(?:7|8|9)(?=\s|$)/.test(cls)) {
+          primitiveHeightViolations.push(`${rel}: <${m[1]}> ${cls}`);
+        }
+      }
+
+      if (rel === 'src/components/ui/TagInput.vue') continue;
+      for (const m of content.matchAll(/<input\b[^>]*>/gs)) {
+        if (/type="(?:checkbox|radio|file|hidden|color|range)"/.test(m[0])) continue;
+        const cls = (m[0].match(/(?<!:)\bclass="([^"]*)"/) || [])[1] || '';
+        if (!/(?:^|\s)py-(?:0\.5|1\.5|2\.5|1|2|3)(?=\s|$)/.test(cls)) continue;
+        if (/\b(?:h-\d+|h-full|h-auto|h-\(|min-h-)\b/.test(cls)) continue;
+        inputViolations.push(`${rel}: ${cls}`);
+      }
+    }
+
+    expect(btnViolations).toEqual([]);
+    expect(linkViolations).toEqual([]);
+    expect(inputViolations).toEqual([]);
+    expect(primitiveHeightViolations).toEqual([]);
+    expect(fontViolations).toEqual([]);
+
+    const utilsCode = readFileSync(resolve(SRC_DIR, 'lib/utils.ts'), 'utf8');
+    expect(utilsCode).not.toMatch(/\b(?:bg|text)-gray-\d+/);
+    const changelogCode = readFileSync(resolve(SRC_DIR, 'utils/changelog-markdown.ts'), 'utf8');
+    expect(changelogCode).not.toMatch(/\b(?:bg|text)-zinc-\d+/);
   });
 });

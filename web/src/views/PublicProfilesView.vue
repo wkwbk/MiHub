@@ -585,7 +585,7 @@ onUnmounted(() => {
       <template #guestbook>
         <button
           v-if="guestbookConfig?.enabled !== false"
-          class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-md bg-accent text-accent-fg text-sm font-medium border border-accent hover:opacity-90 transition-opacity"
+          class="h-9 inline-flex items-center justify-center gap-2 px-5 rounded-md bg-accent text-accent-fg text-sm font-medium border border-accent hover:opacity-90 transition-opacity"
           @click="handleGuestbookTrigger"
         >
           {{ t('publicProfiles.guestbook') }}
@@ -648,7 +648,7 @@ onUnmounted(() => {
                 <Skeleton class="h-4 bg-elevated-card w-full mb-3" />
                 <Skeleton class="h-4 bg-elevated-card w-5/6 mb-6" />
               </div>
-              <div class="bezel-card-tray pt-2 pb-1.5 px-1.5">
+              <div class="flex items-center px-1.5 pt-1.5 pb-0.5">
                 <Skeleton class="h-8 w-full bg-elevated-card" />
               </div>
             </div>
@@ -666,7 +666,7 @@ onUnmounted(() => {
               </h3>
               <p class="text-xs text-fg-muted mb-6">{{ error }}</p>
               <button
-                class="px-5 py-2 bg-accent hover:opacity-90 text-accent-fg text-xs font-semibold rounded-md shadow-none transition-colors"
+                class="h-9 inline-flex items-center justify-center px-5 bg-accent hover:opacity-90 text-accent-fg text-xs font-semibold rounded-md shadow-none transition-colors"
                 @click="fetchPublicProfiles"
               >
                 {{ t('publicProfiles.retry') }}

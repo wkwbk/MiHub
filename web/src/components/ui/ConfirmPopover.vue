@@ -70,7 +70,7 @@ const handleCancel = () => {
       </p>
       <div class="mt-3 flex items-center justify-end gap-2">
         <button
-          class="px-2.5 py-1 text-xs rounded-md border border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg transition-colors"
+          class="h-7 inline-flex items-center justify-center px-2.5 text-xs rounded-md border border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg transition-colors"
           type="button"
           @click="handleCancel"
         >
@@ -82,7 +82,7 @@ const handleCancel = () => {
               ? 'bg-red-600 hover:bg-red-500 text-white'
               : 'bg-accent hover:opacity-90 text-accent-fg'
           "
-          class="px-2.5 py-1 text-xs font-medium rounded-md transition-colors"
+          class="h-7 inline-flex items-center justify-center px-2.5 text-xs font-medium rounded-md transition-colors"
           data-testid="confirm-popover-confirm"
           type="button"
           @click="handleConfirm"

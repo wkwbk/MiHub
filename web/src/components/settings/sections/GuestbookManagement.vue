@@ -265,13 +265,13 @@ onMounted(() => {
               />
               <div class="mt-2.5 flex justify-end gap-2">
                 <button
-                  class="px-3 py-1.5 text-xs font-medium text-fg-muted border border-line bg-transparent hover:bg-hover rounded-md"
+                  class="h-8 inline-flex items-center justify-center px-3 text-xs font-medium text-fg-muted border border-line bg-transparent hover:bg-hover rounded-md"
                   @click="cancelReply"
                 >
                   {{ t('actions.cancel') }}
                 </button>
                 <button
-                  class="px-3 py-1.5 text-xs font-semibold text-accent-fg bg-accent border border-accent hover:opacity-90 rounded-md shadow-none"
+                  class="h-8 inline-flex items-center justify-center px-3 text-xs font-semibold text-accent-fg bg-accent border border-accent hover:opacity-90 rounded-md shadow-none"
                   @click="submitReply(msg.id)"
                 >
                   {{ t('settings.guestbookSendReply') }}

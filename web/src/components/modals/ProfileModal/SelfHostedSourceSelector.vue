@@ -494,7 +494,7 @@ onUnmounted(() => {
           <strong class="font-mono text-fg">{{ source.inboundIds?.length || 0 }}</strong> 个入站），可在下方高级区调整。
         </span>
         <button
-          class="rounded border border-line bg-surface px-2 py-0.5 font-medium text-fg hover:border-line-strong transition-colors cursor-pointer shrink-0"
+          class="h-6 inline-flex items-center justify-center rounded border border-line bg-surface px-2 font-medium text-fg hover:border-line-strong transition-colors cursor-pointer shrink-0"
           data-testid="self-hosted-switch-to-selector-btn"
           type="button"
           @click="patchSource({ mode: 'selector' })"
@@ -623,7 +623,7 @@ onUnmounted(() => {
                         ? 'border-accent bg-accent/15 text-fg font-medium'
                         : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
                     "
-                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border text-[11px] font-mono transition-colors cursor-pointer"
+                    class="h-5 inline-flex items-center gap-1 px-2 rounded-sm border text-[11px] font-mono transition-colors cursor-pointer"
                     type="button"
                     @click="toggleArrayItem('regions', r, true)"
                   >
@@ -645,7 +645,7 @@ onUnmounted(() => {
                         ? 'border-accent bg-accent/15 text-fg font-medium'
                         : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
                     "
-                    class="px-2 py-0.5 rounded-sm border text-[11px] transition-colors cursor-pointer"
+                    class="h-5 inline-flex items-center justify-center px-2 rounded-sm border text-[11px] transition-colors cursor-pointer"
                     type="button"
                     @click="toggleArrayItem('workerTags', tag, true)"
                   >
@@ -666,7 +666,7 @@ onUnmounted(() => {
                         ? 'border-accent bg-accent/15 text-fg font-medium'
                         : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
                     "
-                    class="px-2 py-0.5 rounded-sm border text-[11px] transition-colors cursor-pointer"
+                    class="h-5 inline-flex items-center justify-center px-2 rounded-sm border text-[11px] transition-colors cursor-pointer"
                     type="button"
                     @click="toggleArrayItem('inboundTags', tag, true)"
                   >
@@ -687,7 +687,7 @@ onUnmounted(() => {
                         ? 'border-accent bg-accent/15 text-fg font-medium'
                         : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
                     "
-                    class="px-2 py-0.5 rounded-sm border text-[11px] font-mono uppercase transition-colors cursor-pointer"
+                    class="h-5 inline-flex items-center justify-center px-2 rounded-sm border text-[11px] font-mono uppercase transition-colors cursor-pointer"
                     type="button"
                     @click="toggleArrayItem('protocols', proto, true)"
                   >
@@ -708,7 +708,7 @@ onUnmounted(() => {
                         ? 'border-accent bg-accent/15 text-fg font-medium'
                         : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
                     "
-                    class="px-2 py-0.5 rounded-sm border text-[11px] font-mono transition-colors cursor-pointer"
+                    class="h-5 inline-flex items-center justify-center px-2 rounded-sm border text-[11px] font-mono transition-colors cursor-pointer"
                     type="button"
                     @click="toggleArrayItem('cores', core, true)"
                   >

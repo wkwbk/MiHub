@@ -641,7 +641,7 @@ onUnmounted(() => {
             :aria-label="t('logsCenter.system.downloadBtn')"
             :disabled="downloading"
             :title="t('logsCenter.system.downloadBtn')"
-            class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
+            class="w-8 px-0 sm:w-auto sm:px-2.5"
             data-testid="system-logs-download-btn"
             size="sm"
             type="button"
@@ -659,11 +659,11 @@ onUnmounted(() => {
             :aria-label="t('logsCenter.system.clearBuffer')"
             :disabled="clearing"
             :title="t('logsCenter.system.clearBuffer')"
-            class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
+            class="w-8 px-0 sm:w-auto sm:px-2.5"
             data-testid="system-logs-clear-btn"
             size="sm"
             type="button"
-            variant="danger"
+            variant="destructive"
             @click="handleClearBuffer"
           >
             <Trash2 class="h-3.5 w-3.5 shrink-0" />
@@ -676,10 +676,10 @@ onUnmounted(() => {
       <div class="flex flex-col lg:flex-row lg:items-center gap-2" data-testid="system-logs-filter-bar">
         <div class="relative w-full lg:flex-1 lg:min-w-48">
           <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <Input
+          <Input size="sm"
             v-model="searchQuery"
             :placeholder="t('logsCenter.system.searchPlaceholder')"
-            class="h-8 pl-8 pr-7 text-xs"
+            class="pl-8 pr-7"
             data-testid="system-logs-search-input"
           />
           <button
@@ -778,7 +778,7 @@ onUnmounted(() => {
 
           <button
             :title="t('logsCenter.system.sortToggleTip')"
-            class="inline-flex items-center gap-1 rounded-md border border-line bg-inset px-2 py-0.5 text-xs text-fg-muted hover:text-fg hover:bg-hover cursor-pointer"
+            class="h-6 inline-flex items-center gap-1 rounded-md border border-line bg-inset px-2 text-xs text-fg-muted hover:text-fg hover:bg-hover cursor-pointer"
             data-testid="system-logs-sort-toggle"
             type="button"
             @click="sortOrder = sortOrder === 'desc' ? 'asc' : 'desc'"
@@ -791,7 +791,7 @@ onUnmounted(() => {
             v-if="activeReqId"
             :aria-label="t('logsCenter.system.clearReqId')"
             :title="t('logsCenter.system.clearReqId')"
-            class="inline-flex items-center gap-1 rounded-md border border-line-strong bg-active px-2 py-0.5 text-xs font-mono text-fg hover:bg-hover cursor-pointer"
+            class="h-6 inline-flex items-center gap-1 rounded-md border border-line-strong bg-active px-2 text-xs font-mono text-fg hover:bg-hover cursor-pointer"
             data-testid="active-reqid-chip"
             type="button"
             @click="activeReqId = ''"
@@ -846,7 +846,7 @@ onUnmounted(() => {
               <button
                 v-if="item.reqId"
                 :title="t('logsCenter.system.reqIdBadge', { id: item.reqId })"
-                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none text-[11px] text-status-info hover:border-line-strong max-w-full truncate cursor-pointer"
+                class="h-5 leading-5 rounded border border-line bg-inset px-1.5 text-[11px] text-status-info hover:border-line-strong max-w-full truncate cursor-pointer"
                 data-testid="log-reqid-btn"
                 type="button"
                 @click.stop="activeReqId = activeReqId === item.reqId ? '' : item.reqId || ''"

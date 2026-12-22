@@ -125,7 +125,7 @@ const handleRecheck = async () => {
         <div class="flex w-full items-center justify-between gap-2">
           <button
             :disabled="versionStore.isChecking"
-            class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
+            class="h-8 inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent px-3 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
             data-testid="changelog-recheck-btn"
             type="button"
             @click="handleRecheck"
@@ -135,13 +135,13 @@ const handleRecheck = async () => {
           </button>
           <div class="flex items-center gap-2">
             <button
-              class="whitespace-nowrap rounded-md border border-line bg-transparent px-4 py-1.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover"
+              class="h-8 inline-flex items-center justify-center whitespace-nowrap rounded-md border border-line bg-transparent px-4 text-xs font-medium text-fg-muted transition-colors hover:bg-hover"
               @click="emit('suppress')"
             >
               {{ t('changelog.dontShowAgain') }}
             </button>
             <button
-              class="whitespace-nowrap rounded-md border border-accent bg-accent px-4 py-1.5 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90"
+              class="h-8 inline-flex items-center justify-center whitespace-nowrap rounded-md border border-accent bg-accent px-4 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90"
               @click="emit('confirm')"
             >
               {{ t('actions.confirm') }}

@@ -570,7 +570,7 @@ const importSubscriptionUrl = async () => {
                 id="subscription-url"
                 v-model="subscriptionUrl"
                 :disabled="isProcessing"
-                class="w-full px-3 py-2 text-sm font-mono border border-line rounded-md bg-inset text-fg focus-visible:outline-hidden focus:border-line-strong disabled:opacity-50"
+                class="w-full h-9 px-3 text-sm font-mono border border-line rounded-md bg-inset text-fg focus-visible:outline-hidden focus:border-line-strong disabled:opacity-50"
                 placeholder="https://example.com/subscription-link"
                 type="url"
                 @keyup.enter="importSubscriptionUrl"
@@ -624,7 +624,7 @@ const importSubscriptionUrl = async () => {
           :disabled="isProcessing || !subscriptionUrl.trim()"
           size="sm"
           type="button"
-          variant="primary"
+          variant="default"
           @click="importSubscriptionUrl"
         >
           {{ t('actions.import') }}
@@ -634,7 +634,7 @@ const importSubscriptionUrl = async () => {
           :disabled="isProcessing || (isSubscriptionsMode && !importText.trim())"
           size="sm"
           type="button"
-          variant="primary"
+          variant="default"
           @click="handleTextConfirm"
         >
           {{ t('actions.confirm') }}

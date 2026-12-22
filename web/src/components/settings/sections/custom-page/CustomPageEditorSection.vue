@@ -172,7 +172,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                 <PopoverTrigger as-child>
                   <button
                     :data-testid="`${config.testIdPrefix}-security-tooltip-trigger`"
-                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-line bg-transparent text-xs text-fg-muted hover:text-fg hover:bg-hover hover:border-line-strong transition-colors"
+                    class="h-7 inline-flex items-center gap-1.5 px-2.5 rounded-md border border-line bg-transparent text-xs text-fg-muted hover:text-fg hover:bg-hover hover:border-line-strong transition-colors"
                     type="button"
                   >
                     <ShieldCheck class="w-3.5 h-3.5 text-emerald-500 shrink-0" />
@@ -208,7 +208,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
             <div class="flex items-center gap-1.5 flex-wrap">
               <button
                 :data-testid="`${config.testIdPrefix}-import-html-btn`"
-                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                class="h-7 inline-flex items-center gap-1.5 px-2.5 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
                 type="button"
                 @click="triggerHtmlImport"
               >
@@ -218,7 +218,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
 
               <button
                 :data-testid="`${config.testIdPrefix}-normalize-btn`"
-                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                class="h-7 inline-flex items-center gap-1.5 px-2.5 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
                 type="button"
                 @click="normalizeFullPageSource"
               >
@@ -228,7 +228,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
 
               <button
                 :data-testid="`${config.testIdPrefix}-copy-ai-prompt`"
-                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                class="h-7 inline-flex items-center gap-1.5 px-2.5 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
                 type="button"
                 @click="copyAiPrompt"
               >
@@ -241,7 +241,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
 
               <button
                 :data-testid="`${config.testIdPrefix}-fullscreen-btn`"
-                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-accent text-accent-fg border border-accent text-xs font-medium hover:opacity-90 transition-opacity"
+                class="h-7 inline-flex items-center gap-1.5 px-2.5 rounded-md bg-accent text-accent-fg border border-accent text-xs font-medium hover:opacity-90 transition-opacity"
                 type="button"
                 @click="isFullscreen = true"
               >
@@ -262,7 +262,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                 <button
                   v-for="p in config.placeholderChips"
                   :key="p"
-                  class="shrink-0 text-[11px] font-mono px-2 py-0.5 bg-transparent text-fg-muted rounded border border-line hover:bg-hover hover:text-fg transition-colors"
+                  class="h-5 inline-flex items-center justify-center shrink-0 text-[11px] font-mono px-2 bg-transparent text-fg-muted rounded border border-line hover:bg-hover hover:text-fg transition-colors"
                   type="button"
                   @click="insertPlaceholder(p)"
                 >
@@ -565,7 +565,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                       ? 'border-line-strong bg-active font-semibold text-fg'
                       : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
                   "
-                  class="segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 py-1 border text-xs font-mono font-medium"
+                  class="h-7 segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 border text-xs font-mono font-medium"
                   type="button"
                   @click="activeCodeTab = 'html'"
                 >
@@ -579,7 +579,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                       ? 'border-line-strong bg-active font-semibold text-fg'
                       : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
                   "
-                  class="segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 py-1 border text-xs font-mono font-medium"
+                  class="h-7 segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 border text-xs font-mono font-medium"
                   type="button"
                   @click="activeCodeTab = 'css'"
                 >
@@ -591,7 +591,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                 <button
                   v-for="p in config.placeholderChips"
                   :key="`fs-chip-${p}`"
-                  class="shrink-0 text-[11px] font-mono px-2 py-0.5 bg-transparent text-fg-muted rounded border border-line hover:bg-hover hover:text-fg transition-colors"
+                  class="h-5 inline-flex items-center justify-center shrink-0 text-[11px] font-mono px-2 bg-transparent text-fg-muted rounded border border-line hover:bg-hover hover:text-fg transition-colors"
                   type="button"
                   @click="insertPlaceholder(p)"
                 >

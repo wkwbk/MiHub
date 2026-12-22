@@ -293,7 +293,7 @@ const resolvedHelperText = computed(() => props.helperText || t('transformSelect
       <button
         v-if="!hideVariablesButton"
         :aria-expanded="showTemplateVariables"
-        class="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+        class="h-6 inline-flex shrink-0 items-center gap-1 rounded px-1.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
         data-testid="open-template-variables"
         type="button"
         @click="showTemplateVariables = true"

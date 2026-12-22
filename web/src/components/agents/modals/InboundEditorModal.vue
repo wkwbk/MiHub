@@ -232,7 +232,7 @@ const {
         <Button type="button" variant="secondary" @click="emit('update:show', false)">
           {{ t('agents.modals.inboundEditor.cancel') }}
         </Button>
-        <Button :disabled="savingInbound" type="button" variant="primary" @click="submitInbound">
+        <Button :disabled="savingInbound" type="button" variant="default" @click="submitInbound">
           <Loader2 v-if="savingInbound" class="h-3.5 w-3.5 animate-spin shrink-0" />
           <span>{{
             savingInbound

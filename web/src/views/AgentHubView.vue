@@ -822,7 +822,7 @@ onUnmounted(() => {
         >
           <div class="flex min-w-0 items-center gap-1">
             <button
-              class="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 sm:px-2 py-1 text-xs sm:text-sm font-medium text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
+              class="h-7 inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 sm:px-2 text-xs sm:text-sm font-medium text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
               data-testid="agent-hub-detail-back-btn"
               type="button"
               @click="hostDetailOpen = false"
@@ -837,7 +837,7 @@ onUnmounted(() => {
               <DropdownMenuTrigger as-child>
                 <button
                   :aria-label="t('agents.hub.switchHost')"
-                  class="inline-flex min-w-0 items-center gap-1.5 rounded-md px-1.5 sm:px-2 py-1 text-xs sm:text-sm font-semibold text-fg hover:bg-active data-[state=open]:bg-active transition-colors cursor-pointer"
+                  class="h-7 inline-flex min-w-0 items-center gap-1.5 rounded-md px-1.5 sm:px-2 text-xs sm:text-sm font-semibold text-fg hover:bg-active data-[state=open]:bg-active transition-colors cursor-pointer"
                   type="button"
                 >
                   <Wifi

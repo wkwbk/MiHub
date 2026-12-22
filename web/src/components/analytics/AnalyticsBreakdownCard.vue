@@ -232,10 +232,10 @@ function itemPercentage(count: number): string {
               <Search
                 class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-subtle"
               />
-              <Input
+              <Input size="sm"
                 v-model="modalSearch"
                 :placeholder="t('analytics.searchDimPlaceholder')"
-                class="h-8 pl-8 pr-7 text-xs"
+                class="pl-8 pr-7"
                 data-testid="breakdown-modal-search"
               />
               <button

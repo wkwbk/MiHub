@@ -649,9 +649,8 @@ function testAgentOverrideChat(): Promise<void> {
               />
               <Button
                 :disabled="!canTestAgentChat"
-                class="h-9 shrink-0"
+                class="shrink-0"
                 data-testid="notify-test-agent-chat-btn"
-                size="sm"
                 type="button"
                 variant="secondary"
                 @click="testAgentOverrideChat"

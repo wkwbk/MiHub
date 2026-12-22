@@ -384,7 +384,7 @@ function submitUpgrade() {
           :disabled="commandBusy || (isBatchUpgrade && selectedUpgradeWorkers.length === 0)"
           data-testid="upgrade-dispatch-btn"
           type="button"
-          variant="primary"
+          variant="default"
           @click="submitUpgrade"
         >
           <Loader2 v-if="commandBusy" class="h-3.5 w-3.5 animate-spin shrink-0" />

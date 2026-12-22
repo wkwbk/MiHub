@@ -184,7 +184,7 @@ onUnmounted(() => {
               ? 'bg-accent text-accent-fg border-accent font-semibold'
               : 'bg-surface text-fg-muted border-line hover:border-line-strong hover:text-fg'
           "
-          class="px-3.5 py-1.5 rounded-md font-mono text-xs font-medium transition-colors border whitespace-nowrap"
+          class="h-8 inline-flex items-center justify-center px-3.5 rounded-md font-mono text-xs font-medium transition-colors border whitespace-nowrap"
           type="button"
           @click="activeClientPlatform = tab.value"
         >
@@ -244,7 +244,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <div class="bezel-card-tray mt-auto border-t border-transparent pt-2 pb-1.5 px-2">
+            <div class="bezel-card-tray mt-auto">
               <div class="flex items-center gap-2 min-w-0">
                 <span
                   class="font-mono text-xs text-fg-muted bg-card-inner border border-line px-2 py-0.5 rounded-sm shrink-0"

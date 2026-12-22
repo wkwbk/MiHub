@@ -45,7 +45,7 @@ const emit = defineEmits<{
       :model-value="preset"
       @update:model-value="emit('update:preset', $event as NodeProbePreset)"
     >
-      <SelectTrigger :data-testid="selectTestId" class="h-8 w-auto min-w-26 bg-surface text-xs" size="sm">
+      <SelectTrigger :data-testid="selectTestId" class="w-auto min-w-26 bg-surface" size="sm">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

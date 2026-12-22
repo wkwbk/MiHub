@@ -361,7 +361,7 @@ function handleCardContextMenu(event: MouseEvent): void {
       <div :class="{ 'pointer-events-none': isSelectionMode }" class="bezel-card-tray flex-wrap">
         <div class="flex items-center gap-2 sm:gap-4">
           <button
-            class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-card-inner px-3 py-1 text-xs font-medium text-fg transition-colors hover:bg-hover"
+            class="h-7 inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-card-inner px-3 text-xs font-medium text-fg transition-colors hover:bg-hover"
             @click="emit('open-copy')"
           >
             <Copy class="h-3.5 w-3.5 shrink-0" />
@@ -371,7 +371,7 @@ function handleCardContextMenu(event: MouseEvent): void {
         <div class="flex items-center gap-1.5 transition-opacity duration-200">
           <button
             :title="t('actions.viewLogs')"
-            class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-card-inner px-2.5 py-1 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg"
+            class="h-7 inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-card-inner px-2.5 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg"
             @click.stop="emit('view-logs')"
           >
             <FileText class="h-3.5 w-3.5 shrink-0" />

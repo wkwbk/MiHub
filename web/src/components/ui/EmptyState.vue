@@ -86,7 +86,7 @@ const currentIcon = computed(() => iconComponents[props.icon] || iconComponents.
       <button
         v-if="showResetButton"
         :aria-label="t('common.resetFiltersAria')"
-        class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 py-2 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
+        class="h-9 inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
         @click="emit('reset')"
       >
         <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" />
@@ -95,7 +95,7 @@ const currentIcon = computed(() => iconComponents[props.icon] || iconComponents.
 
       <template v-else-if="primaryActionLabel">
         <button
-          class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
+          class="h-9 inline-flex items-center gap-2 rounded-md bg-accent px-4 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
           data-testid="empty-state-primary-action"
           type="button"
           @click="emit('primary-action')"
@@ -107,7 +107,7 @@ const currentIcon = computed(() => iconComponents[props.icon] || iconComponents.
         <button
           v-if="showRefresh === true"
           :aria-label="t('common.refreshListAria')"
-          class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-3.5 py-2 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
+          class="h-9 inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-3.5 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
           type="button"
           @click="emit('refresh')"
         >
@@ -119,7 +119,7 @@ const currentIcon = computed(() => iconComponents[props.icon] || iconComponents.
       <button
         v-else
         :aria-label="t('common.refreshListAria')"
-        class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
+        class="h-9 inline-flex items-center gap-2 rounded-md bg-accent px-4 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
         @click="emit('refresh')"
       >
         <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" />

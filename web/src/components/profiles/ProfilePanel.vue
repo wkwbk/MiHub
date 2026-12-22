@@ -350,7 +350,7 @@ const draggableProfiles = computed({
 
         <div
           v-if="searchable || availableTags.length > 0 || currentTagFilters.length > 0"
-          class="px-1 pt-1.5 pb-0.5 space-y-2"
+          class="bezel-card-filter-tray"
         >
           <SearchInput
             v-if="searchable"
@@ -363,7 +363,7 @@ const draggableProfiles = computed({
             input-test-id="profile-search"
           />
 
-          <div v-if="availableTags.length > 0 || currentTagFilters.length > 0" class="px-0.5">
+          <div v-if="availableTags.length > 0 || currentTagFilters.length > 0">
             <TagFilterBar
               :active-filters="currentTagFilters"
               :tags="availableTags"
@@ -444,7 +444,7 @@ const draggableProfiles = computed({
           <div class="mt-3 flex items-center justify-center gap-2">
             <button
               v-if="searchQuery"
-              class="inline-flex items-center justify-center rounded-md border border-line-strong bg-elevated-card px-3 py-1.5 text-xs font-medium text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
+              class="h-8 inline-flex items-center justify-center rounded-md border border-line-strong bg-elevated-card px-3 text-xs font-medium text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
               type="button"
               @click="searchModel = ''"
             >

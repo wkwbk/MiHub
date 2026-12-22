@@ -206,7 +206,7 @@ function handleDownload(): void {
                     ? 'border-line-strong bg-active text-fg font-semibold'
                     : 'border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg'
                 "
-                class="rounded-md border px-2.5 py-1.5 text-xs transition-colors whitespace-nowrap cursor-pointer"
+                class="h-8 inline-flex items-center justify-center rounded-md border px-2.5 text-xs transition-colors whitespace-nowrap cursor-pointer"
                 type="button"
                 @click="emit('update:scope', item.key)"
               >
@@ -288,7 +288,7 @@ function handleDownload(): void {
           :disabled="!canExport"
           size="sm"
           type="button"
-          variant="primary"
+          variant="default"
           @click="handleCopy"
         >
           <Check v-if="copied" class="h-3.5 w-3.5 shrink-0 text-emerald-500" />

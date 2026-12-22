@@ -159,7 +159,7 @@ defineExpose({
       <div class="flex flex-wrap items-center gap-2">
         <button
           :disabled="filteredBindings.length === 0"
-          class="inline-flex items-center gap-1.5 rounded-md border border-line bg-card-inner px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong disabled:opacity-50 transition-colors cursor-pointer"
+          class="h-8 inline-flex items-center gap-1.5 rounded-md border border-line bg-card-inner px-3 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong disabled:opacity-50 transition-colors cursor-pointer"
           data-testid="portal-copy-all-btn"
           type="button"
           @click="copyAllEndpoints"
@@ -169,7 +169,7 @@ defineExpose({
         </button>
         <button
           :disabled="filteredBindings.length === 0"
-          class="inline-flex items-center gap-1.5 rounded-md border border-accent bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+          class="h-8 inline-flex items-center gap-1.5 rounded-md border border-accent bg-accent px-3 text-xs font-semibold text-accent-fg hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
           data-testid="portal-export-csv-btn"
           type="button"
           @click="exportCsv"
@@ -230,7 +230,7 @@ defineExpose({
           v-model="searchQuery"
           :aria-label="t('portal.searchAria')"
           :placeholder="t('portal.searchPlaceholder')"
-          class="w-full rounded-md border border-line bg-inset pl-8 pr-3 py-2 text-xs text-fg placeholder:text-fg-subtle outline-none focus:border-line-strong"
+          class="w-full rounded-md border border-line bg-inset h-8 pl-8 pr-3 text-xs text-fg placeholder:text-fg-subtle outline-none focus:border-line-strong"
           data-testid="portal-socks-search-input"
           type="search"
         />
@@ -287,7 +287,7 @@ defineExpose({
             </td>
             <td class="px-3 py-2 whitespace-nowrap text-right">
               <button
-                class="inline-flex items-center gap-1 rounded border border-line bg-inset px-2 py-1 font-mono text-[11px] text-fg hover:bg-hover hover:border-line-strong cursor-pointer"
+                class="h-7 inline-flex items-center gap-1 rounded border border-line bg-inset px-2 font-mono text-[11px] text-fg hover:bg-hover hover:border-line-strong cursor-pointer"
                 data-testid="portal-copy-row-btn"
                 type="button"
                 @click="copyEndpoint(item.listen, item.port)"

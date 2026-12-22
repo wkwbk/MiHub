@@ -658,7 +658,7 @@ async function deleteInbound(id: string) {
                   <Popover v-if="(ib.referencedProfiles || []).length > 0">
                     <PopoverTrigger as-child>
                       <button
-                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[11px] font-medium hover:bg-sky-500/15 transition-colors"
+                        class="h-5 inline-flex items-center gap-1 px-2 rounded-md border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[11px] font-medium hover:bg-sky-500/15 transition-colors"
                         data-testid="inbound-referenced-profiles-trigger"
                         type="button"
                       >

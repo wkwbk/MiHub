@@ -500,7 +500,7 @@ const switchToVisual = () => {
               : t('actions.confirm')
           "
           type="button"
-          variant="primary"
+          variant="default"
           @click="handleConfirm"
         >
           <Loader2 v-if="Boolean(isSaving)" class="h-3.5 w-3.5 animate-spin shrink-0" />

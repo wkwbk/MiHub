@@ -62,7 +62,7 @@ const toggleProfile = (profileId: string) => {
             : 'border-line bg-inset text-fg-muted hover:text-fg hover:border-line-strong'
         "
         :data-testid="`profile-assign-option-${profile.id}`"
-        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer"
+        class="h-7 inline-flex items-center gap-1.5 px-2.5 rounded-md border text-xs transition-colors cursor-pointer"
         type="button"
         @click="toggleProfile(profile.id)"
       >

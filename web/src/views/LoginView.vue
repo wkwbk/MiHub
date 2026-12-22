@@ -275,7 +275,7 @@ const submitLogin = async () => {
           />
         </div>
 
-        <Button :disabled="isLoading" class="w-full relative overflow-hidden" size="md" type="submit" variant="primary">
+        <Button :disabled="isLoading" class="w-full relative overflow-hidden" type="submit" variant="default">
           <Loader2 v-if="isLoading" class="h-4 w-4 animate-spin shrink-0 relative z-10" />
           <span class="relative z-10">{{
             isLoading ? t('login.verifying') : requires2FA ? t('login.totpVerifySubmit') : t('login.authorizeLogin')

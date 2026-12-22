@@ -466,7 +466,7 @@ const closeModal = (): void => {
             <div class="mb-1.5 flex items-center justify-between px-1">
               <h4 class="text-xs font-medium uppercase tracking-wider text-fg-muted">Clash Proxy YAML</h4>
               <button
-                class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+                class="h-5 inline-flex items-center gap-1 rounded-sm px-2 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
                 type="button"
                 @click="copyText(displayedYaml, '__yaml__')"
               >
@@ -489,7 +489,7 @@ const closeModal = (): void => {
             <div class="mb-1.5 flex items-center justify-between px-1">
               <h4 class="text-xs font-medium uppercase tracking-wider text-fg-muted">JSON</h4>
               <button
-                class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+                class="h-5 inline-flex items-center gap-1 rounded-sm px-2 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
                 type="button"
                 @click="copyText(detail.formattedJson, '__json__')"
               >
@@ -516,7 +516,7 @@ const closeModal = (): void => {
               {{ t('qr.nodeScanHint') }}
             </p>
             <button
-              class="inline-flex items-center gap-2 rounded-md bg-accent px-5 py-2 text-xs font-medium text-accent-fg transition-opacity hover:opacity-90"
+              class="h-9 inline-flex items-center gap-2 rounded-md bg-accent px-5 text-xs font-medium text-accent-fg transition-opacity hover:opacity-90"
               type="button"
               @click="downloadNodeQrCode"
             >
@@ -531,7 +531,7 @@ const closeModal = (): void => {
         <Button
           class="w-full sm:w-auto"
           type="button"
-          variant="primary"
+          variant="default"
           @click="copyText(detail.rawUrl, '__footer_url__')"
         >
           <Check v-if="copiedKey === '__footer_url__'" class="h-4 w-4 shrink-0 text-emerald-500" />

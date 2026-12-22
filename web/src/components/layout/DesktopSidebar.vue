@@ -68,7 +68,7 @@ function shortcutLabel(index: number): string {
             : 'text-fg-muted border-transparent hover:text-fg hover:bg-hover'
         "
         :to="item.path"
-        class="group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border text-[13px] font-medium transition-colors duration-150"
+        class="group flex items-center justify-between gap-2 px-2.5 h-8 rounded-md border text-sm font-medium transition-colors duration-150"
         @click="handleNavClick($event, item.path)"
         @focus="prefetchRoute(item.path)"
         @mouseenter="prefetchRoute(item.path)"

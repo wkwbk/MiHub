@@ -151,6 +151,7 @@ function handleCornerShapeChange(val: string): void {
         <div class="flex flex-wrap items-center gap-2">
           <Button size="xs" variant="secondary">xs (h-7)</Button>
           <FilterChip :active="true">FilterChip (h-7)</FilterChip>
+          <Input class="w-40" model-value="Input xs (h-7)" size="xs" />
           <Select v-model="selectValue">
             <SelectTrigger class="w-32" size="xs">
               <SelectValue />
@@ -168,7 +169,8 @@ function handleCornerShapeChange(val: string): void {
         <div class="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="secondary">sm (h-8)</Button>
           <Button size="sm">Primary (h-8)</Button>
-          <SearchInput v-model="searchText" class="w-60" count-text="12/80" placeholder="SearchInput (h-8)" />
+          <SearchInput v-model="searchText" class="w-48" count-text="12/80" placeholder="SearchInput (h-8)" />
+          <Input class="w-40" model-value="Input sm (h-8)" size="sm" />
           <Select v-model="selectValue">
             <SelectTrigger class="w-36" size="sm">
               <SelectValue />
@@ -186,9 +188,9 @@ function handleCornerShapeChange(val: string): void {
         <div class="flex flex-wrap items-center gap-2">
           <Button>default (h-9)</Button>
           <Button variant="outline">Outline (h-9)</Button>
-          <Input class="w-52" model-value="Input (h-9)" />
+          <Input class="w-48" model-value="Input default (h-9)" />
           <Select v-model="selectValue">
-            <SelectTrigger class="w-36" size="md">
+            <SelectTrigger class="w-36" size="default">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -203,6 +205,7 @@ function handleCornerShapeChange(val: string): void {
 
         <div class="flex flex-wrap items-center gap-2">
           <Button size="lg">lg (h-10)</Button>
+          <Input class="w-48" model-value="Input lg (h-10)" size="lg" />
           <Select v-model="selectValue">
             <SelectTrigger class="w-36" size="lg">
               <SelectValue />

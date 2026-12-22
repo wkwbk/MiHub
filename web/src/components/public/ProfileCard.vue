@@ -75,7 +75,7 @@ const emit = defineEmits<{
         </div>
       </div>
 
-      <div class="bezel-card-tray pt-2 pb-1.5 px-1.5 gap-1.5">
+      <div class="flex items-center gap-1.5 px-1.5 pt-1.5 pb-0.5">
         <button
           :aria-label="t('public.quickImportSubscription')"
           class="flex h-8 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-accent bg-accent hover:opacity-90 px-3 text-xs font-medium text-accent-fg transition-colors shadow-none"

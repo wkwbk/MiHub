@@ -466,7 +466,7 @@ function toggleHops(key: string) {
                       class="w-full bg-sky-500/80"
                     />
                   </div>
-                  <span class="text-[9px] font-mono text-fg-subtle truncate w-full text-center">
+                  <span class="text-[10px] font-mono text-fg-subtle truncate w-full text-center">
                     {{ formatShortHour(b.hour) }}
                   </span>
                 </div>

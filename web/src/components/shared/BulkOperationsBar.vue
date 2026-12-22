@@ -42,7 +42,7 @@ const emit = defineEmits<{
                 ? 'border-line-strong bg-active text-fg'
                 : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg'
             "
-            class="inline-flex items-center justify-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md border whitespace-nowrap transition-colors cursor-pointer"
+            class="h-8 inline-flex items-center justify-center gap-1.5 text-xs font-medium px-3 rounded-md border whitespace-nowrap transition-colors cursor-pointer"
             data-testid="bulk-toggle-select-all-btn"
             type="button"
             @click="emit('toggle-select-all')"
@@ -68,7 +68,7 @@ const emit = defineEmits<{
           >
             <button
               :disabled="selectedCount === 0"
-              class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md border border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
+              class="h-8 flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-medium px-3 rounded-md border border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
               data-testid="bulk-tag-btn"
               type="button"
               @click="emit('batch-tag')"
@@ -78,7 +78,7 @@ const emit = defineEmits<{
             </button>
             <button
               :disabled="selectedCount === 0"
-              class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md border border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
+              class="h-8 flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-medium px-3 rounded-md border border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
               data-testid="bulk-rename-nodes-btn"
               type="button"
               @click="emit('batch-rename')"
@@ -88,7 +88,7 @@ const emit = defineEmits<{
             </button>
             <button
               :disabled="selectedCount === 0"
-              class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md border border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
+              class="h-8 flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-medium px-3 rounded-md border border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
               data-testid="bulk-export-nodes-btn"
               type="button"
               @click="emit('batch-export')"
@@ -103,7 +103,7 @@ const emit = defineEmits<{
           >
             <button
               :disabled="selectedCount === 0"
-              class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md border border-line bg-transparent text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
+              class="h-8 flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-medium px-3 rounded-md border border-line bg-transparent text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
               data-testid="bulk-delete-btn"
               type="button"
               @click="emit('batch-delete')"
@@ -112,7 +112,7 @@ const emit = defineEmits<{
               {{ t('actions.delete') }}
             </button>
             <button
-              class="flex-1 sm:flex-none inline-flex items-center justify-center text-xs font-medium px-3 py-1.5 rounded-md border border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors whitespace-nowrap cursor-pointer"
+              class="h-8 flex-1 sm:flex-none inline-flex items-center justify-center text-xs font-medium px-3 rounded-md border border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors whitespace-nowrap cursor-pointer"
               type="button"
               @click="emit('exit')"
             >

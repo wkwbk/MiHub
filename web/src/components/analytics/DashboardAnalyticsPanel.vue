@@ -19,6 +19,7 @@ import {
 import type { ProfileConfig } from '@/core/types.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
+import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import AnalyticsBreakdownCard, { type BreakdownTab } from '@/components/analytics/AnalyticsBreakdownCard.vue';
@@ -298,6 +299,14 @@ const rangeOptions: Array<{ value: AnalyticsRange; labelKey: string }> = [
   { value: '30d', labelKey: 'analytics.range30d' },
 ];
 
+const rangeControlOptions = computed<SegmentedControlOption[]>(() =>
+  rangeOptions.map((opt) => ({
+    value: opt.value,
+    label: t(opt.labelKey),
+    testId: `analytics-range-${opt.value}`,
+  })),
+);
+
 const geoTabs = computed<BreakdownTab[]>(() => [
   { key: 'countries', label: t('analytics.tabCountries'), items: breakdowns.value.countries, kind: 'country' },
   { key: 'cities', label: t('analytics.tabCities'), items: breakdowns.value.cities, kind: 'city' },
@@ -407,7 +416,6 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           <div class="flex flex-wrap items-center gap-2 shrink-0">
             <Button
               :title="autoRefresh ? t('analytics.autoRefreshOn') : t('analytics.autoRefreshOff')"
-              class="h-8"
               size="sm"
               type="button"
               variant="secondary"
@@ -421,7 +429,6 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
             </Button>
             <Button
               :disabled="isRefreshing"
-              class="h-8"
               data-testid="analytics-refresh-btn"
               size="sm"
               type="button"
@@ -433,11 +440,10 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
             </Button>
             <Button
               :disabled="clearing || (overview.totalVisits === 0 && eventsTotal === 0 && targetProfileDownloadCount === 0)"
-              class="h-8"
               data-testid="analytics-clear-btn"
               size="sm"
               type="button"
-              variant="danger"
+              variant="destructive"
               @click="handleClearAnalytics"
             >
               <Trash2 class="h-3.5 w-3.5" />
@@ -458,7 +464,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
       </div>
 
       <!-- Filters -->
-      <div class="px-1.5 pt-1.5 pb-0.5 flex flex-wrap items-center gap-2">
+      <div class="bezel-card-filter-tray sm:flex-row sm:flex-wrap sm:items-center">
         <div class="w-full sm:w-52">
           <Select :model-value="selectedProfileId || '__all__'" @update:model-value="selectProfile(String($event))">
             <SelectTrigger data-testid="analytics-profile-select" size="sm">
@@ -473,50 +479,43 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           </Select>
         </div>
 
-        <div class="bezel-well inline-flex h-8 items-center gap-1 p-1">
-          <button
-            v-for="opt in rangeOptions"
-            :key="opt.value"
-            :class="
-              selectedRange === opt.value
-                ? 'bg-card-inner text-fg border-line-strong shadow-xs font-medium'
-                : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover/60'
-            "
-            :data-testid="`analytics-range-${opt.value}`"
-            class="inline-flex h-full items-center px-2.5 rounded-sm border text-xs transition-colors cursor-pointer whitespace-nowrap"
-            type="button"
-            @click="selectedRange = opt.value"
-          >
-            {{ t(opt.labelKey) }}
-          </button>
-        </div>
+        <SegmentedControl
+          :model-value="selectedRange"
+          :options="rangeControlOptions"
+          class="w-full sm:inline-flex sm:w-auto"
+          full-width
+          size="sm"
+          @update:model-value="(val) => (selectedRange = val as AnalyticsRange)"
+        />
 
-        <div class="w-36">
-          <Select v-model="selectedOutcome">
-            <SelectTrigger data-testid="analytics-outcome-select" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{{ t('analytics.outcomeAll') }}</SelectItem>
-              <SelectItem value="allowed">{{ t('analytics.outcomeAllowed') }}</SelectItem>
-              <SelectItem value="partial">{{ t('analytics.outcomePartial') }}</SelectItem>
-              <SelectItem value="blocked">{{ t('analytics.outcomeBlocked') }}</SelectItem>
-              <SelectItem value="error">{{ t('analytics.outcomeError') }}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        <div class="grid w-full grid-cols-2 gap-2 sm:contents">
+          <div class="min-w-0 sm:w-36">
+            <Select v-model="selectedOutcome">
+              <SelectTrigger data-testid="analytics-outcome-select" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{{ t('analytics.outcomeAll') }}</SelectItem>
+                <SelectItem value="allowed">{{ t('analytics.outcomeAllowed') }}</SelectItem>
+                <SelectItem value="partial">{{ t('analytics.outcomePartial') }}</SelectItem>
+                <SelectItem value="blocked">{{ t('analytics.outcomeBlocked') }}</SelectItem>
+                <SelectItem value="error">{{ t('analytics.outcomeError') }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
-        <div class="w-40">
-          <Select v-model="selectedClientKind">
-            <SelectTrigger data-testid="analytics-client-kind-select" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{{ t('analytics.clientAll') }}</SelectItem>
-              <SelectItem value="proxy">{{ t('analytics.clientProxy') }}</SelectItem>
-              <SelectItem value="browser">{{ t('analytics.clientBrowser') }}</SelectItem>
-            </SelectContent>
-          </Select>
+          <div class="min-w-0 sm:w-40">
+            <Select v-model="selectedClientKind">
+              <SelectTrigger data-testid="analytics-client-kind-select" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{{ t('analytics.clientAll') }}</SelectItem>
+                <SelectItem value="proxy">{{ t('analytics.clientProxy') }}</SelectItem>
+                <SelectItem value="browser">{{ t('analytics.clientBrowser') }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </div>
     </section>
@@ -727,10 +726,10 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           <div class="px-3.5 py-3 border-b border-line space-y-2.5">
             <div class="relative w-full">
               <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <Input
+              <Input size="sm"
                 v-model="searchQuery"
                 :placeholder="t('analytics.eventsSearchPlaceholder')"
-                class="h-8 pl-8 pr-7 text-xs"
+                class="pl-8 pr-7"
                 data-testid="analytics-events-search"
               />
               <button
@@ -762,7 +761,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
                     ? 'border-status-warning-border bg-status-warning-bg text-status-warning font-medium'
                     : 'border-line bg-card-well text-fg-muted hover:border-line-strong hover:text-fg'
                 "
-                class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 leading-snug transition-colors cursor-pointer"
+                class="h-7 inline-flex items-center gap-1.5 rounded-md border px-2.5 leading-snug transition-colors cursor-pointer"
                 type="button"
                 @click="toggleRejectReasonFilter(item.reason)"
               >

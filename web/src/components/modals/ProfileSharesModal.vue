@@ -640,7 +640,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
               data-testid="share-create-toggle-btn"
               size="sm"
               type="button"
-              variant="primary"
+              variant="default"
               @click="openCreateForm"
             >
               <Plus class="h-3.5 w-3.5 shrink-0" />
@@ -723,7 +723,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
               </h3>
               <div class="flex flex-wrap items-center gap-1.5">
                 <button
-                  class="rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  class="h-7 inline-flex items-center justify-center rounded-md border border-line bg-surface px-2 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
                   data-testid="share-preset-burn"
                   type="button"
                   @click="applyPreset('burn')"
@@ -731,7 +731,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
                   {{ t('profileShares.presetBurn') }}
                 </button>
                 <button
-                  class="rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  class="h-7 inline-flex items-center justify-center rounded-md border border-line bg-surface px-2 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
                   data-testid="share-preset-temp3"
                   type="button"
                   @click="applyPreset('temp3')"
@@ -739,7 +739,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
                   {{ t('profileShares.presetTemp3') }}
                 </button>
                 <button
-                  class="rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  class="h-7 inline-flex items-center justify-center rounded-md border border-line bg-surface px-2 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
                   data-testid="share-preset-7d-2ip"
                   type="button"
                   @click="applyPreset('week2ip')"
@@ -747,7 +747,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
                   {{ t('profileShares.presetWeek2Ip') }}
                 </button>
                 <button
-                  class="rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  class="h-7 inline-flex items-center justify-center rounded-md border border-line bg-surface px-2 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
                   data-testid="share-preset-permanent"
                   type="button"
                   @click="applyPreset('permanent')"
@@ -760,29 +760,27 @@ function describeShareExpiry(item: ProfileShareItem): string {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <Label class="mb-1" for="share-remark">{{ t('profileShares.remarkLabel') }}</Label>
-                <Input
+                <Input size="sm"
                   id="share-remark"
                   v-model="form.remark"
                   :placeholder="t('profileShares.remarkPlaceholder')"
-                  class="h-8 text-xs"
                 />
               </div>
               <div>
                 <Label class="mb-1" for="share-display-name">{{ t('profileShares.displayNameLabel') }}</Label>
-                <Input
+                <Input size="sm"
                   id="share-display-name"
                   v-model="form.displayName"
                   :placeholder="t('profileShares.displayNamePlaceholder')"
-                  class="h-8 text-xs"
                 />
               </div>
               <div class="sm:col-span-2">
                 <Label class="mb-1" for="share-custom-token">{{ t('profileShares.tokenLabel') }}</Label>
-                <Input
+                <Input size="sm"
                   id="share-custom-token"
                   v-model="form.token"
                   :placeholder="t('profileShares.tokenPlaceholder')"
-                  class="h-8 text-xs font-mono"
+                  class="font-mono"
                 />
                 <p class="mt-1 text-[11px] text-fg-subtle font-mono truncate">
                   {{ tokenPreviewUrl }}
@@ -806,11 +804,11 @@ function describeShareExpiry(item: ProfileShareItem): string {
               </div>
               <div>
                 <Label class="mb-1" for="share-max-uses">{{ t('profileShares.maxUsesLabel') }}</Label>
-                <Input
+                <Input size="sm"
                   id="share-max-uses"
                   v-model.number="form.maxUses"
                   :disabled="form.burnAfterRead"
-                  class="h-8 text-xs font-mono"
+                  class="font-mono"
                   data-testid="share-max-uses-input"
                   min="0"
                   type="number"
@@ -819,10 +817,10 @@ function describeShareExpiry(item: ProfileShareItem): string {
               </div>
               <div>
                 <Label class="mb-1" for="share-grace-seconds">{{ t('profileShares.graceSecondsLabel') }}</Label>
-                <Input
+                <Input size="sm"
                   id="share-grace-seconds"
                   v-model.number="form.graceSeconds"
-                  class="h-8 text-xs font-mono"
+                  class="font-mono"
                   max="600"
                   min="0"
                   type="number"
@@ -854,10 +852,10 @@ function describeShareExpiry(item: ProfileShareItem): string {
               <template v-if="form.expireMode === 'duration' || form.expireMode === 'after_first_use'">
                 <div>
                   <Label class="mb-1" for="share-duration-amount">{{ t('profileShares.durationAmountLabel') }}</Label>
-                  <Input
+                  <Input size="sm"
                     id="share-duration-amount"
                     v-model.number="form.durationAmount"
-                    class="h-8 text-xs font-mono"
+                    class="font-mono"
                     min="1"
                     type="number"
                   />
@@ -914,13 +912,13 @@ function describeShareExpiry(item: ProfileShareItem): string {
                   <div>
                     <Label class="mb-1" for="share-passcode">{{ t('profileShares.passcodeLabel') }}</Label>
                     <div class="flex items-center gap-1.5">
-                      <Input
+                      <Input size="sm"
                         id="share-passcode"
                         v-model="form.passcode"
                         :placeholder="t('profileShares.passcodePlaceholder')"
-                        class="h-8 text-xs font-mono"
+                        class="font-mono"
                       />
-                      <Button class="h-8 shrink-0" size="sm" type="button" variant="secondary" @click="generateRandomPasscode">
+                      <Button class="shrink-0" size="sm" type="button" variant="secondary" @click="generateRandomPasscode">
                         <KeyRound class="h-3.5 w-3.5" />
                         <span>{{ t('profileShares.generatePasscode') }}</span>
                       </Button>
@@ -973,10 +971,10 @@ function describeShareExpiry(item: ProfileShareItem): string {
 
                   <div>
                     <Label class="mb-1" for="share-max-ips">{{ t('profileShares.maxUniqueIpsLabel') }}</Label>
-                    <Input
+                    <Input size="sm"
                       id="share-max-ips"
                       v-model.number="form.maxUniqueIps"
-                      class="h-8 text-xs font-mono"
+                      class="font-mono"
                       min="0"
                       type="number"
                     />
@@ -984,10 +982,10 @@ function describeShareExpiry(item: ProfileShareItem): string {
 
                   <div>
                     <Label class="mb-1" for="share-ip-window">{{ t('profileShares.ipWindowHoursLabel') }}</Label>
-                    <Input
+                    <Input size="sm"
                       id="share-ip-window"
                       v-model.number="form.ipWindowHours"
-                      class="h-8 text-xs font-mono"
+                      class="font-mono"
                       max="720"
                       min="1"
                       type="number"
@@ -1021,7 +1019,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
                             ? 'border-accent bg-accent text-accent-fg'
                             : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:text-fg'
                         "
-                        class="rounded-md border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+                        class="h-7 inline-flex items-center justify-center rounded-md border px-2 text-[11px] font-medium transition-colors cursor-pointer"
                         type="button"
                         @click="toggleAllowedClient(clientOpt.id)"
                       >
@@ -1043,7 +1041,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
                 data-testid="share-form-submit"
                 size="sm"
                 type="button"
-                variant="primary"
+                variant="default"
                 @click="handleSaveForm"
               >
                 {{ editingShareId ? t('actions.save') : t('profileShares.createConfirmBtn') }}

@@ -161,7 +161,7 @@ const isDraggable = computed(() => localTags.value.length > 1);
                     v-model="editingName"
                     :aria-label="t('tags.renameTag')"
                     autofocus
-                    class="w-full px-3 py-1.5 text-sm border border-line-strong rounded-md focus-visible:outline-none bg-surface text-fg"
+                    class="h-9 w-full px-3 text-sm border border-line-strong rounded-md focus-visible:outline-none bg-surface text-fg"
                     type="text"
                     @keyup.enter="confirmEdit"
                     @keyup.esc="cancelEdit"
@@ -221,7 +221,7 @@ const isDraggable = computed(() => localTags.value.length > 1);
 
       <DialogFooter>
         <div class="flex justify-end w-full">
-          <Button size="sm" type="button" variant="primary" @click="handleClose">
+          <Button size="sm" type="button" variant="default" @click="handleClose">
             {{ t('actions.confirm') }}
           </Button>
         </div>

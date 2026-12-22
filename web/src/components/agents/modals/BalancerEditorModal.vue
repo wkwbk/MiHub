@@ -239,7 +239,7 @@ async function submitBalancer() {
                 <button
                   v-for="ob in globalOutbounds"
                   :key="ob.id"
-                  class="px-1.5 py-0.5 rounded border border-line bg-inset text-[11px] font-mono text-fg-muted hover:text-fg hover:border-line-strong"
+                  class="h-5 inline-flex items-center justify-center px-1.5 rounded border border-line bg-inset text-[11px] font-mono text-fg-muted hover:text-fg hover:border-line-strong"
                   type="button"
                   @click="appendSelectorTag(ob.tag)"
                 >
@@ -329,7 +329,7 @@ async function submitBalancer() {
         <Button type="button" variant="secondary" @click="emit('update:show', false)">
           {{ t('agents.modals.balancer.cancel') }}
         </Button>
-        <Button :disabled="saving" type="button" variant="primary" @click="submitBalancer">
+        <Button :disabled="saving" type="button" variant="default" @click="submitBalancer">
           <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin shrink-0" />
           <span>{{ saving ? t('agents.modals.balancer.saving') : t('agents.modals.balancer.saveAndSync') }}</span>
         </Button>

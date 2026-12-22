@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Badge } from '@/components/ui/badge/index.js';
 import { FilterChip } from '@/components/ui/filter-chip/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
@@ -67,6 +68,7 @@ describe('Core UI primitives', () => {
     });
     expect(wrapper.attributes('data-corner')).toBe('surface');
     expect(wrapper.classes()).toContain('bezel-toolbar-bar');
+    expect(wrapper.classes()).toContain('h-8');
     expect(wrapper.text()).toContain('2/10');
 
     const input = wrapper.get('[data-testid="node-search-input"]');
@@ -116,6 +118,21 @@ describe('Core UI primitives', () => {
       template: '<RadioGroup model-value="a"><RadioGroupItem value="a" /></RadioGroup>',
     });
     expect(radio.get('[data-slot="radio-group-item"]').attributes('data-corner')).toBe('round');
+  });
+
+  it('renders Input with canonical size heights (xs/sm/default/lg)', () => {
+    const expected = [
+      ['xs', 'h-7'],
+      ['sm', 'h-8'],
+      ['default', 'h-9'],
+      ['lg', 'h-10'],
+    ];
+    for (const [size, heightClass] of expected) {
+      const w = mount(Input, { props: { size } });
+      expect(w.attributes('data-size')).toBe(size);
+      expect(w.attributes('data-corner')).toBe('control');
+      expect(w.classes()).toContain(heightClass);
+    }
   });
 
   it('mounts DevDesignSystemView cleanly with Pinia', () => {

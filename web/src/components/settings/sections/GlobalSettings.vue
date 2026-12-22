@@ -190,7 +190,7 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
         <Map class="h-4 w-4" />
       </template>
       <template #actions>
-        <Button class="h-7 shrink-0" size="sm" type="button" variant="primary" @click="addRegionOverride">
+        <Button class="shrink-0" size="xs" type="button" variant="default" @click="addRegionOverride">
           {{ t('settings.regionOverrideAdd') }}
         </Button>
       </template>
@@ -243,7 +243,7 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
               />
             </div>
             <div>
-              <Button class="h-9 w-full" size="sm" type="button" variant="danger" @click="removeRegionOverride(index)">
+              <Button class="w-full" type="button" variant="destructive" @click="removeRegionOverride(index)">
                 {{ t('actions.delete') }}
               </Button>
             </div>

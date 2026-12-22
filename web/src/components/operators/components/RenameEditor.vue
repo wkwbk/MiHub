@@ -134,7 +134,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
           </div>
           <button
             v-if="props.modelValue.regex?.enabled"
-            class="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+            class="h-6 inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
             @click="addRule"
           >
             <Plus class="h-3 w-3 shrink-0 text-fg-subtle" />
@@ -142,7 +142,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
           </button>
           <button
             :class="[
-              'rounded px-1.5 py-0.5 text-xs font-medium transition-colors hover:bg-hover hover:text-fg',
+              'inline-flex h-6 items-center rounded px-1.5 text-xs font-medium transition-colors hover:bg-hover hover:text-fg',
               props.modelValue.regex?.enabled ? 'text-fg' : 'text-fg-subtle',
             ]"
             @click="
@@ -177,7 +177,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
                 :aria-label="t('operators.regexFindPlaceholder')"
                 :placeholder="t('operators.regexFindPlaceholder')"
                 :value="rule.pattern"
-                class="w-full px-2 py-1.5 font-mono text-xs rounded-md bg-inset border border-line text-fg placeholder:text-fg-subtle outline-none focus:border-line-strong"
+                class="h-8 w-full px-2 font-mono text-xs rounded-md bg-inset border border-line text-fg placeholder:text-fg-subtle outline-none focus:border-line-strong"
                 @change="normalizeRuleFlags(idx)"
                 @input="
                   (e) => {
@@ -192,7 +192,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
                 :aria-label="t('operators.regexReplacePlaceholder')"
                 :placeholder="t('operators.regexReplacePlaceholder')"
                 :value="rule.replacement"
-                class="w-full px-2 py-1.5 font-mono text-xs rounded-md bg-inset border border-line text-fg placeholder:text-fg-subtle outline-none focus:border-line-strong"
+                class="h-8 w-full px-2 font-mono text-xs rounded-md bg-inset border border-line text-fg placeholder:text-fg-subtle outline-none focus:border-line-strong"
                 @change="normalizeRuleFlags(idx)"
                 @input="
                   (e) => {
@@ -220,7 +220,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
         }}</label>
         <button
           :class="[
-            'rounded px-1.5 py-0.5 text-xs font-medium transition-colors hover:bg-hover hover:text-fg',
+            'inline-flex h-6 items-center rounded px-1.5 text-xs font-medium transition-colors hover:bg-hover hover:text-fg',
             props.modelValue.template?.enabled ? 'text-fg' : 'text-fg-subtle',
           ]"
           @click="updateTemplate({ enabled: !props.modelValue.template?.enabled })"
@@ -235,7 +235,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
             <input
               :aria-label="t('operators.templateRewrite')"
               :value="props.modelValue.template.template || ''"
-              class="w-full px-3 py-2 font-mono text-xs rounded-md bg-inset border border-line text-fg placeholder:text-fg-subtle outline-none focus:border-line-strong"
+              class="h-8 w-full px-3 font-mono text-xs rounded-md bg-inset border border-line text-fg placeholder:text-fg-subtle outline-none focus:border-line-strong"
               placeholder="{emoji}{region}-{index}"
               @input="(e) => updateTemplate({ template: (e.target as HTMLInputElement).value })"
             />
@@ -256,7 +256,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
                   '{server}',
                 ]"
                 :key="tag"
-                class="font-mono text-xs bg-transparent text-fg-muted px-1.5 py-0.5 rounded-sm border border-line hover:bg-hover hover:text-fg transition-colors touch-target-min"
+                class="h-5 inline-flex items-center justify-center font-mono text-xs bg-transparent text-fg-muted px-1.5 rounded-sm border border-line hover:bg-hover hover:text-fg transition-colors touch-target-min"
                 @click="
                   updateTemplate({
                     template: (props.modelValue.template.template || '') + tag,
@@ -271,7 +271,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
               <button
                 v-for="tpl in presetTemplates"
                 :key="tpl.nameKey"
-                class="text-xs px-2 py-0.5 rounded-md border border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg transition-colors touch-target-min"
+                class="h-6 inline-flex items-center justify-center text-xs px-2 rounded-md border border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg transition-colors touch-target-min"
                 @click="applyPresetTemplate(tpl.template)"
               >
                 {{ t(tpl.nameKey) }}
@@ -284,7 +284,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
             <input
               :aria-label="t('operators.startIndex')"
               :value="props.modelValue.template.offset || 1"
-              class="w-14 px-2 py-1 font-mono text-xs rounded-md bg-inset border border-line text-fg outline-none focus:border-line-strong"
+              class="h-7 w-14 px-2 font-mono text-xs rounded-md bg-inset border border-line text-fg outline-none focus:border-line-strong"
               type="number"
               @input="(e) => updateTemplate({ offset: parseInt((e.target as HTMLInputElement).value) || 1 })"
             />

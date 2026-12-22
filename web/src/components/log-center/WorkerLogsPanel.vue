@@ -181,7 +181,7 @@ onMounted(async () => {
             :aria-label="t('logsCenter.workers.copyAll')"
             :disabled="filteredLines.length === 0"
             :title="t('logsCenter.workers.copyAll')"
-            class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
+            class="w-8 px-0 sm:w-auto sm:px-2.5"
             size="sm"
             type="button"
             variant="secondary"
@@ -195,7 +195,7 @@ onMounted(async () => {
             :aria-label="t('logsCenter.workers.refresh')"
             :disabled="loadingLogs || !selectedWorkerId"
             :title="t('logsCenter.workers.refresh')"
-            class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
+            class="w-8 px-0 sm:w-auto sm:px-2.5"
             size="sm"
             type="button"
             variant="secondary"
@@ -247,10 +247,10 @@ onMounted(async () => {
 
       <div class="relative">
         <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <Input
+        <Input size="sm"
           v-model="searchQuery"
           :placeholder="t('logsCenter.workers.searchPlaceholder')"
-          class="h-8 pl-8 pr-7 text-xs"
+          class="pl-8 pr-7"
         />
         <button
           v-if="searchQuery"

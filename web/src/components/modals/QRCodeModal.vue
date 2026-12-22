@@ -86,7 +86,7 @@ const downloadQRCode = () => {
           </p>
 
           <button
-            class="flex items-center gap-2 px-5 py-2 bg-accent hover:opacity-90 text-accent-fg rounded-md text-xs font-medium transition-colors shadow-none"
+            class="h-9 flex items-center gap-2 px-5 bg-accent hover:opacity-90 text-accent-fg rounded-md text-xs font-medium transition-colors shadow-none"
             type="button"
             @click="downloadQRCode"
           >

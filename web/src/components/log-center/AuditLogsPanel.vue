@@ -115,10 +115,10 @@ onMounted(() => {
         <div class="flex flex-col lg:flex-row lg:items-center gap-2">
         <div class="relative w-full lg:flex-1 lg:min-w-48">
           <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <Input
+          <Input size="sm"
             v-model="searchQuery"
             :placeholder="t('logsCenter.audit.searchPlaceholder')"
-            class="h-8 pl-8 pr-7 text-xs"
+            class="pl-8 pr-7"
             data-testid="audit-logs-search-input"
           />
           <button
@@ -173,7 +173,7 @@ onMounted(() => {
               :aria-label="t('logsCenter.audit.refresh')"
               :disabled="loading"
               :title="t('logsCenter.audit.refresh')"
-              class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
+              class="w-8 px-0 sm:w-auto sm:px-2.5"
               data-testid="audit-logs-refresh-btn"
               size="sm"
               type="button"
@@ -187,11 +187,11 @@ onMounted(() => {
               :aria-label="t('logsCenter.audit.clearAll')"
               :disabled="clearing || entries.length === 0"
               :title="t('logsCenter.audit.clearAll')"
-              class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
+              class="w-8 px-0 sm:w-auto sm:px-2.5"
               data-testid="audit-logs-clear-btn"
               size="sm"
               type="button"
-              variant="danger"
+              variant="destructive"
               @click="handleClear"
             >
               <Trash2 class="h-3.5 w-3.5 shrink-0" />
@@ -244,7 +244,7 @@ onMounted(() => {
               <button
                 v-if="item.reqId"
                 :title="t('logsCenter.audit.traceReqId', { id: item.reqId })"
-                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none text-[11px] text-status-info hover:border-line-strong max-w-full truncate cursor-pointer"
+                class="h-5 leading-5 rounded border border-line bg-inset px-1.5 text-[11px] text-status-info hover:border-line-strong max-w-full truncate cursor-pointer"
                 data-testid="audit-reqid-btn"
                 type="button"
                 @click.stop="emit('trace-req-id', item.reqId || '')"

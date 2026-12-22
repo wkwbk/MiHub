@@ -252,7 +252,7 @@ const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(()
           <div class="segmented-track w-fit">
             <button
               :class="form.tlsCertMode === 'file' ? 'bg-active text-fg' : 'text-fg-muted'"
-              class="segmented-track-item px-2.5 py-1 text-[11px] font-medium"
+              class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5 text-[11px] font-medium"
               type="button"
               @click="form.tlsCertMode = 'file'"
             >
@@ -260,7 +260,7 @@ const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(()
             </button>
             <button
               :class="form.tlsCertMode === 'content' ? 'bg-active text-fg' : 'text-fg-muted'"
-              class="segmented-track-item px-2.5 py-1 text-[11px] font-medium"
+              class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5 text-[11px] font-medium"
               type="button"
               @click="form.tlsCertMode = 'content'"
             >

@@ -448,7 +448,7 @@ const handleItemsPerPageChange = (value: unknown) => {
 
       <div
         v-if="searchable || availableTags.length > 0 || currentTagFilters.length > 0 || statusFilter"
-        class="px-1 pt-1.5 pb-0.5 space-y-2"
+        class="bezel-card-filter-tray"
       >
         <SearchInput
           v-if="searchable"
@@ -462,7 +462,7 @@ const handleItemsPerPageChange = (value: unknown) => {
           input-test-id="subscription-search"
         />
 
-        <div v-if="availableTags.length > 0 || currentTagFilters.length > 0" class="px-0.5">
+        <div v-if="availableTags.length > 0 || currentTagFilters.length > 0">
           <TagFilterBar
             :active-filters="currentTagFilters"
             :tags="availableTags"
@@ -481,7 +481,7 @@ const handleItemsPerPageChange = (value: unknown) => {
             <span class="font-mono text-fg-muted">{{ visibleCount }}/{{ subscriptions.length }}</span>
           </div>
           <button
-            class="rounded border border-line-strong px-2 py-0.5 text-xs text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
+            class="h-6 inline-flex items-center justify-center rounded border border-line-strong px-2 text-xs text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
             data-testid="clear-subscription-status-filter"
             type="button"
             @click="emit('clearStatusFilter')"
@@ -588,7 +588,7 @@ const handleItemsPerPageChange = (value: unknown) => {
         <div class="mt-3 flex items-center justify-center gap-2">
           <button
             v-if="searchQuery"
-            class="inline-flex items-center justify-center rounded-md border border-line-strong bg-elevated-card px-3 py-1.5 text-xs font-medium text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
+            class="h-8 inline-flex items-center justify-center rounded-md border border-line-strong bg-elevated-card px-3 text-xs font-medium text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
             data-testid="clear-subscription-search"
             type="button"
             @click="searchModel = ''"

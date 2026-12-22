@@ -714,7 +714,7 @@ const lastUpdateInfo = computed(() => {
                   ? t('subscriptions.reparseContent')
                   : t('subscriptions.updateNodeInfo')
             "
-            class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-card-inner px-2.5 py-1 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50"
+            class="h-7 inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-card-inner px-2.5 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50"
             @click.stop="emit('update')"
           >
             <RefreshCw :class="{ 'animate-spin text-fg': subscription.isUpdating }" class="w-3.5 h-3.5 shrink-0" />

@@ -1399,7 +1399,7 @@ const goToPage = (page: number) => {
                   <span>{{ error }}</span>
                 </div>
                 <button
-                  class="mt-4 rounded-md bg-accent px-4 py-1.5 text-xs font-medium text-accent-fg transition-colors hover:opacity-90"
+                  class="h-8 inline-flex items-center justify-center mt-4 rounded-md bg-accent px-4 text-xs font-medium text-accent-fg transition-colors hover:opacity-90"
                   @click="loadNodes"
                 >
                   {{ t('common.retry') }}
@@ -1469,21 +1469,21 @@ const goToPage = (page: number) => {
           </div>
           <div class="flex flex-wrap items-center justify-end gap-3">
             <button
-              class="whitespace-nowrap px-4 py-2 bg-transparent hover:bg-hover border border-line text-fg-muted hover:text-fg font-medium text-sm rounded-md transition-colors"
+              class="h-9 inline-flex items-center justify-center whitespace-nowrap px-4 bg-transparent hover:bg-hover border border-line text-fg-muted hover:text-fg font-medium text-sm rounded-md transition-colors"
               type="button"
               @click="selectAll"
             >
               {{ t('actions.selectAll') }}
             </button>
             <button
-              class="whitespace-nowrap px-4 py-2 bg-transparent hover:bg-hover border border-line text-fg-muted hover:text-fg font-medium text-sm rounded-md transition-colors"
+              class="h-9 inline-flex items-center justify-center whitespace-nowrap px-4 bg-transparent hover:bg-hover border border-line text-fg-muted hover:text-fg font-medium text-sm rounded-md transition-colors"
               type="button"
               @click="clearSelection"
             >
               {{ t('common.clear') }}
             </button>
             <button
-              class="whitespace-nowrap px-4 py-2 font-semibold text-sm rounded-md transition-colors bg-accent text-accent-fg hover:opacity-90 border border-accent"
+              class="h-9 inline-flex items-center justify-center whitespace-nowrap px-4 font-semibold text-sm rounded-md transition-colors bg-accent text-accent-fg hover:opacity-90 border border-accent"
               type="button"
               @click="handleSaveSelection"
             >

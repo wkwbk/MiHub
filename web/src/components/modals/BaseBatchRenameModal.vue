@@ -350,7 +350,7 @@ function updateIndexStart(val: number): void {
                     ? 'border-line-strong bg-active text-fg font-semibold'
                     : 'border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg'
                 "
-                class="rounded-md border px-2.5 py-1.5 text-xs transition-colors whitespace-nowrap cursor-pointer"
+                class="h-8 inline-flex items-center justify-center rounded-md border px-2.5 text-xs transition-colors whitespace-nowrap cursor-pointer"
                 type="button"
                 @click="scope = item.key"
               >
@@ -478,7 +478,7 @@ function updateIndexStart(val: number): void {
                   <button
                     v-for="tag in templateConfig.vars"
                     :key="tag"
-                    class="rounded border border-line bg-inset/80 px-2 py-0.5 font-mono text-xs text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
+                    class="h-6 inline-flex items-center justify-center rounded border border-line bg-inset/80 px-2 font-mono text-xs text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
                     type="button"
                     @click="templateStr = `${templateStr}${tag}`"
                   >
@@ -501,7 +501,7 @@ function updateIndexStart(val: number): void {
                         : 'border-line bg-surface/70 text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg'
                     "
                     :title="preset.template"
-                    class="rounded-md border px-2.5 py-1 text-xs transition-colors cursor-pointer"
+                    class="h-7 inline-flex items-center justify-center rounded-md border px-2.5 text-xs transition-colors cursor-pointer"
                     type="button"
                     @click="templateStr = preset.template"
                   >
@@ -520,7 +520,7 @@ function updateIndexStart(val: number): void {
               <span class="text-xs text-fg-muted">{{ copy.linesHint }}</span>
               <div class="flex items-center gap-2">
                 <button
-                  class="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-xs text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
+                  class="h-7 inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 text-xs text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
                   type="button"
                   @click="handleCopyLines"
                 >
@@ -529,7 +529,7 @@ function updateIndexStart(val: number): void {
                   {{ t('batchRename.copyNames') }}
                 </button>
                 <button
-                  class="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-xs text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
+                  class="h-7 inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 text-xs text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
                   type="button"
                   @click="resetLinesFromScope"
                 >
@@ -665,7 +665,7 @@ function updateIndexStart(val: number): void {
           :disabled="!canApply"
           size="sm"
           type="button"
-          variant="primary"
+          variant="default"
           @click="handleApply"
         >
           {{ t('batchRename.applyButton', { count: plan.changedCount }) }}

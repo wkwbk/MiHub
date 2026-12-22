@@ -179,7 +179,7 @@ onUnmounted(() => {
       </DialogBody>
 
       <DialogFooter>
-        <Button size="sm" type="button" variant="primary" @click="emit('update:show', false)">
+        <Button size="sm" type="button" variant="default" @click="emit('update:show', false)">
           {{ t('actions.close') }}
         </Button>
       </DialogFooter>

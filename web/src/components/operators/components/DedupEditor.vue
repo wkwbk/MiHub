@@ -130,7 +130,7 @@ const toggleProtocol = (protocol: string): void => {
               ? 'border-line-strong bg-active font-semibold text-fg'
               : 'border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg'
           "
-          class="rounded-md border px-3 py-1.5 font-mono text-xs font-medium uppercase transition-colors cursor-pointer"
+          class="h-8 inline-flex items-center justify-center rounded-md border px-3 font-mono text-xs font-medium uppercase transition-colors cursor-pointer"
           @click="toggleProtocol(protocol)"
         >
           {{ protocol }}

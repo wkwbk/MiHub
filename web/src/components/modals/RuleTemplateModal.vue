@@ -57,7 +57,7 @@ async function handleConfirmSave() {
           <div class="flex shrink-0 items-center gap-2">
             <button
               :disabled="isLoading"
-              class="rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-medium text-fg-muted transition hover:bg-hover hover:text-fg disabled:opacity-50"
+              class="h-8 inline-flex items-center justify-center rounded-md border border-line bg-transparent px-3 text-xs font-medium text-fg-muted transition hover:bg-hover hover:text-fg disabled:opacity-50"
               data-testid="modal-refresh-rule-templates"
               type="button"
               @click="managerRef?.refreshTemplates?.()"
@@ -65,7 +65,7 @@ async function handleConfirmSave() {
               {{ isLoading ? t('settings.ruleTemplatesRefreshing') : t('settings.ruleTemplatesRefresh') }}
             </button>
             <button
-              class="rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-medium text-fg transition hover:bg-hover hover:text-fg"
+              class="h-8 inline-flex items-center justify-center rounded-md border border-line bg-transparent px-3 text-xs font-medium text-fg transition hover:bg-hover hover:text-fg"
               data-testid="modal-new-rule-template"
               type="button"
               @click="managerRef?.createTemplate?.()"
@@ -84,7 +84,7 @@ async function handleConfirmSave() {
         <Button type="button" variant="secondary" @click="emit('update:show', false)">
           {{ t('actions.cancel') }}
         </Button>
-        <Button :disabled="isSaving" type="button" variant="primary" @click="handleConfirmSave">
+        <Button :disabled="isSaving" type="button" variant="default" @click="handleConfirmSave">
           {{ isSaving ? t('settings.ruleTemplatesSaving') : t('settings.ruleTemplatesSave') }}
         </Button>
       </DialogFooter>

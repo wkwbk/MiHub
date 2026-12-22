@@ -468,10 +468,9 @@ const subscriptionOverridePreviewUrl = computed(() => {
             <!-- 手动节点文本前缀 -->
             <div>
               <Label class="mb-1.5">{{ t('profileModal.manualPrefixText') }}</Label>
-              <Input
+              <Input size="sm"
                 :model-value="localProfile.prefixSettings?.manualNodePrefix ?? ''"
                 :placeholder="t('profileModal.followGlobalEmpty')"
-                class="h-8 py-1 text-xs px-2.5"
                 @update:model-value="updatePrefixSettings({ manualNodePrefix: String($event ?? '') })"
               />
             </div>
@@ -610,13 +609,12 @@ const subscriptionOverridePreviewUrl = computed(() => {
           <!-- 自定义跳转网址 -->
           <div>
             <Label class="mb-1.5" for="profile-portal-redirect-url">{{ t('profileModal.portalRedirectUrlLabel') }}</Label>
-            <Input
+            <Input size="sm"
               id="profile-portal-redirect-url"
               :aria-invalid="Boolean(portalRedirectUrlError) || undefined"
               :class="portalRedirectUrlError && 'border-red-500 focus:border-red-500'"
               :model-value="localProfile.portalRedirectUrl ?? ''"
               :placeholder="t('profileModal.portalRedirectUrlPlaceholder')"
-              class="h-8 py-1 text-xs px-2.5"
               type="url"
               @update:model-value="updateLocalProfile({ portalRedirectUrl: String($event ?? '') })"
             />
@@ -739,13 +737,12 @@ const subscriptionOverridePreviewUrl = computed(() => {
             <Label class="mb-1.5" for="profile-multisocks-start-port">{{
               t('profileModal.multiSocksStartPortLabel')
             }}</Label>
-            <Input
+            <Input size="sm"
               id="profile-multisocks-start-port"
               :aria-invalid="Boolean(multiSocksStartPortError) || undefined"
               :class="multiSocksStartPortError && 'border-red-500 focus:border-red-500'"
               :model-value="localProfile.multiSocksStartPort ?? ''"
               :placeholder="t('profileModal.multiSocksStartPortPlaceholder', { port: globalMultiSocksStartPort })"
-              class="h-8 py-1 text-xs px-2.5"
               type="number"
               @update:model-value="updateLocalProfile({ multiSocksStartPort: String($event ?? '') })"
             />
@@ -759,13 +756,12 @@ const subscriptionOverridePreviewUrl = computed(() => {
             <Label class="mb-1.5" for="profile-multisocks-max-ports">{{
               t('profileModal.multiSocksMaxPortsLabel')
             }}</Label>
-            <Input
+            <Input size="sm"
               id="profile-multisocks-max-ports"
               :aria-invalid="Boolean(multiSocksMaxPortsError) || undefined"
               :class="multiSocksMaxPortsError && 'border-red-500 focus:border-red-500'"
               :model-value="localProfile.multiSocksMaxPorts ?? ''"
               :placeholder="t('profileModal.multiSocksMaxPortsPlaceholder')"
-              class="h-8 py-1 text-xs px-2.5"
               type="number"
               @update:model-value="updateLocalProfile({ multiSocksMaxPorts: String($event ?? '') })"
             />
@@ -779,11 +775,10 @@ const subscriptionOverridePreviewUrl = computed(() => {
             <Label class="mb-1.5" for="profile-multisocks-username">{{
               t('profileModal.multiSocksUsernameLabel')
             }}</Label>
-            <Input
+            <Input size="sm"
               id="profile-multisocks-username"
               :model-value="localProfile.multiSocksUsername ?? ''"
               :placeholder="t('profileModal.multiSocksUsernamePlaceholder')"
-              class="h-8 py-1 text-xs px-2.5"
               @update:model-value="updateLocalProfile({ multiSocksUsername: String($event ?? '') })"
             />
           </div>
@@ -791,11 +786,10 @@ const subscriptionOverridePreviewUrl = computed(() => {
             <Label class="mb-1.5" for="profile-multisocks-password">{{
               t('profileModal.multiSocksPasswordLabel')
             }}</Label>
-            <Input
+            <Input size="sm"
               id="profile-multisocks-password"
               :model-value="localProfile.multiSocksPassword ?? ''"
               :placeholder="t('profileModal.multiSocksPasswordPlaceholder')"
-              class="h-8 py-1 text-xs px-2.5"
               type="text"
               @update:model-value="updateLocalProfile({ multiSocksPassword: String($event ?? '') })"
             />

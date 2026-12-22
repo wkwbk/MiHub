@@ -152,7 +152,7 @@ const toggleValue = (type: ValueSectionKey, value: string): void => {
         :key="pill.key"
         :aria-pressed="params[pill.key].enabled"
         :class="[
-          'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
+          'inline-flex h-7 items-center rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
           params[pill.key].enabled
             ? 'border-line-strong bg-active font-medium text-fg'
             : 'border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg',
@@ -184,7 +184,7 @@ const toggleValue = (type: ValueSectionKey, value: string): void => {
             v-for="p in commonProtocols"
             :key="p"
             :class="[
-              'px-2 py-1 rounded-md border font-mono text-xs transition-colors cursor-pointer',
+              'inline-flex h-7 items-center px-2 rounded-md border font-mono text-xs transition-colors cursor-pointer',
               params.protocols.values?.includes(p)
                 ? 'border-line-strong bg-active font-medium text-fg'
                 : 'border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg',
@@ -204,7 +204,7 @@ const toggleValue = (type: ValueSectionKey, value: string): void => {
             v-for="r in commonRegions"
             :key="r"
             :class="[
-              'px-2 py-1 rounded-md border text-xs transition-colors cursor-pointer',
+              'inline-flex h-7 items-center px-2 rounded-md border text-xs transition-colors cursor-pointer',
               params.regions.values?.includes(r)
                 ? 'border-line-strong bg-active font-medium text-fg'
                 : 'border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg',
@@ -224,7 +224,7 @@ const toggleValue = (type: ValueSectionKey, value: string): void => {
               {{ t(type === 'include' ? 'operators.includeRegex' : 'operators.excludeRegex') }}
             </label>
             <button
-              class="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+              class="h-6 inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
               type="button"
               @click="addRule(type)"
             >
@@ -239,7 +239,7 @@ const toggleValue = (type: ValueSectionKey, value: string): void => {
                 v-model="rule.pattern"
                 :aria-label="t('operators.regexPlaceholder')"
                 :placeholder="t('operators.regexPlaceholder')"
-                class="flex-1 px-3 py-1.5 font-mono text-xs rounded-md bg-inset border border-line text-fg placeholder:text-fg-subtle focus:border-line-strong transition-colors outline-none"
+                class="h-8 flex-1 px-3 font-mono text-xs rounded-md bg-inset border border-line text-fg placeholder:text-fg-subtle focus:border-line-strong transition-colors outline-none"
                 @input="normalizeRuleFlags(type, idx)"
               />
               <button

@@ -840,7 +840,7 @@ const handleConfirm = async () => {
                     ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                     : 'border-line bg-transparent text-fg-subtle line-through'
                 "
-                class="inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 font-mono text-xs transition-colors cursor-pointer"
+                class="h-5 inline-flex items-center gap-1 rounded-sm border px-2 font-mono text-xs transition-colors cursor-pointer"
                 type="button"
                 @click="toggleServerProtocol(stat.protocol)"
               >
@@ -964,7 +964,7 @@ const handleConfirm = async () => {
         <Button
           :disabled="Boolean(isSaving) || isImportingBulk || isReadingFile || isParsingPreview || isSavingAsLocalSub || (isNew && isServerParseInput && filteredServerParsedNodes.length === 0)"
           type="button"
-          variant="primary"
+          variant="default"
           @click="handleConfirm"
         >
           <Loader2 v-if="Boolean(isSaving) || isImportingBulk" class="h-3.5 w-3.5 animate-spin shrink-0" />

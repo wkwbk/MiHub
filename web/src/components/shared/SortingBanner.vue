@@ -24,7 +24,7 @@ const { t } = useI18n();
     </div>
     <button
       :data-testid="buttonTestId"
-      class="shrink-0 rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-xs font-medium text-sky-300 transition-colors hover:bg-sky-500/20 hover:text-sky-200 cursor-pointer"
+      class="h-7 inline-flex items-center justify-center shrink-0 rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 text-xs font-medium text-sky-300 transition-colors hover:bg-sky-500/20 hover:text-sky-200 cursor-pointer"
       type="button"
       @click="emit('finish')"
     >

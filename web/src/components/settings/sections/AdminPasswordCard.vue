@@ -109,7 +109,7 @@ async function submitPasswordChange() {
 
       <div class="flex items-center justify-end gap-2 pt-1">
         <SettingHelpTip :content="t('systemSettings.adminPasswordRevokeHint')" align="end" />
-        <Button :disabled="submitting" data-testid="admin-password-submit" size="sm" type="submit" variant="primary">
+        <Button :disabled="submitting" data-testid="admin-password-submit" size="sm" type="submit" variant="default">
           {{ submitting ? t('systemSettings.adminPasswordSubmitting') : t('systemSettings.adminPasswordSubmit') }}
         </Button>
       </div>

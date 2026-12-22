@@ -141,11 +141,10 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
       <div class="space-y-1.5">
         <Label>{{ t('operators.propDialerProxy') }}</Label>
-        <Input
+        <Input size="sm"
           :disabled="params.clearDialerProxy"
           :model-value="params.dialerProxy"
           :placeholder="t('operators.propDialerProxyPlaceholder')"
-          class="h-8 text-xs"
           data-testid="set-prop-dialer"
           @update:model-value="patch({ dialerProxy: String($event ?? '') })"
         />
@@ -162,10 +161,9 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
 
       <div class="space-y-1.5">
         <Label>{{ t('operators.propInterfaceName') }}</Label>
-        <Input
+        <Input size="sm"
           :model-value="params.interfaceName"
           :placeholder="t('operators.propInterfaceNamePlaceholder')"
-          class="h-8 text-xs"
           data-testid="set-prop-interface"
           @update:model-value="patch({ interfaceName: String($event ?? '') })"
         />
@@ -219,10 +217,10 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
       <div v-if="showScope" class="border-t border-line p-3 space-y-3">
         <div class="space-y-1.5">
           <Label>{{ t('operators.propScopePattern') }}</Label>
-          <Input
+          <Input size="sm"
             :model-value="params.match.pattern"
             :placeholder="t('operators.propScopePatternPlaceholder')"
-            class="h-8 font-mono text-xs"
+            class="font-mono"
             @update:model-value="patchMatch({ pattern: String($event ?? '') })"
           />
         </div>
@@ -237,7 +235,7 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
                   ? 'border-line-strong bg-active font-medium text-fg'
                   : 'border-line bg-transparent text-fg-muted hover:text-fg'
               "
-              class="rounded-sm border px-2 py-0.5 text-xs font-mono transition-colors cursor-pointer"
+              class="h-5 inline-flex items-center justify-center rounded-sm border px-2 text-xs font-mono transition-colors cursor-pointer"
               type="button"
               @click="toggleMatchList('protocols', proto)"
             >
@@ -256,7 +254,7 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
                   ? 'border-line-strong bg-active font-medium text-fg'
                   : 'border-line bg-transparent text-fg-muted hover:text-fg'
               "
-              class="rounded-sm border px-2 py-0.5 text-xs transition-colors cursor-pointer"
+              class="h-5 inline-flex items-center justify-center rounded-sm border px-2 text-xs transition-colors cursor-pointer"
               type="button"
               @click="toggleMatchList('regions', rg)"
             >

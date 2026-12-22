@@ -113,7 +113,7 @@ function handleDismiss(): void {
             </div>
             <button
               v-if="showUpdateBadge"
-              class="rounded-md border border-line bg-transparent px-2 py-1 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0 cursor-pointer"
+              class="h-7 inline-flex items-center justify-center rounded-md border border-line bg-transparent px-2 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0 cursor-pointer"
               data-testid="version-update-dismiss"
               type="button"
               @click="handleDismiss"

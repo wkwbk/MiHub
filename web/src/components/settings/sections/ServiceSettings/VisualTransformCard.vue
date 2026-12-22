@@ -380,11 +380,11 @@ function handleCustomRuleJsonInput(event: Event) {
                 </button>
                 <Button
                   :aria-label="t('actions.delete')"
-                  class="h-7 px-2.5"
+                  class="px-2.5"
                   data-testid="remove-custom-rule-btn"
-                  size="sm"
+                  size="xs"
                   type="button"
-                  variant="danger"
+                  variant="destructive"
                   @click="removeCustomRule(index)"
                 >
                   <Trash2 class="h-3.5 w-3.5" />

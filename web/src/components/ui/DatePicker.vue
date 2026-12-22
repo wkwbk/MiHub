@@ -445,7 +445,7 @@ const handleTriggerKeydown = (event: KeyboardEvent) => {
           <button
             v-for="(preset, idx) in presets"
             :key="idx"
-            class="rounded-md border border-line-subtle bg-hover/50 px-2 py-1 text-[11px] font-medium text-fg-muted hover:border-line hover:bg-active hover:text-fg transition-colors"
+            class="h-7 inline-flex items-center justify-center rounded-md border border-line-subtle bg-hover/50 px-2 text-[11px] font-medium text-fg-muted hover:border-line hover:bg-active hover:text-fg transition-colors"
             type="button"
             @click="selectPreset(preset)"
           >
@@ -458,7 +458,7 @@ const handleTriggerKeydown = (event: KeyboardEvent) => {
           <button
             v-if="clearable"
             :disabled="!hasValue"
-            class="rounded-md px-2 py-1 text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-35 transition-colors"
+            class="h-7 inline-flex items-center justify-center rounded-md px-2 text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-35 transition-colors"
             type="button"
             @click="clearValue"
           >
@@ -469,7 +469,7 @@ const handleTriggerKeydown = (event: KeyboardEvent) => {
           <div class="flex items-center gap-1.5">
             <button
               :disabled="isDateOutOfBounds(getTodayDate())"
-              class="rounded-md px-2 py-1 text-xs font-medium text-fg hover:bg-hover disabled:cursor-not-allowed disabled:opacity-35 transition-colors"
+              class="h-7 inline-flex items-center justify-center rounded-md px-2 text-xs font-medium text-fg hover:bg-hover disabled:cursor-not-allowed disabled:opacity-35 transition-colors"
               type="button"
               @click="selectToday"
             >
@@ -477,7 +477,7 @@ const handleTriggerKeydown = (event: KeyboardEvent) => {
             </button>
             <button
               v-if="showTime"
-              class="rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-accent-fg hover:opacity-90 transition-opacity"
+              class="h-7 inline-flex items-center justify-center rounded-md bg-accent px-2.5 text-xs font-medium text-accent-fg hover:opacity-90 transition-opacity"
               data-testid="datepicker-confirm-btn"
               type="button"
               @click="confirmAndClose"

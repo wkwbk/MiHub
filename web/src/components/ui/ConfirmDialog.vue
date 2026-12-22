@@ -61,8 +61,7 @@ const handleDismiss = () => settleConfirm(false);
           {{ pending && pending.cancelText ? pending.cancelText : t('actions.cancel') }}
         </AlertDialogCancel>
         <Button
-          :variant="pending?.variant === 'danger' ? 'danger' : 'primary'"
-          size="md"
+          :variant="pending?.variant === 'danger' ? 'destructive' : 'default'"
           type="button"
           @click="handleConfirm"
         >

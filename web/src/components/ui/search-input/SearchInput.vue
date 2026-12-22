@@ -51,7 +51,7 @@ function handleClear(): void {
 </script>
 
 <template>
-  <div :class="cn('bezel-toolbar-bar relative', props.class)" data-corner="surface" data-slot="search-input">
+  <div :class="cn('bezel-toolbar-bar relative flex h-8 items-center', props.class)" data-corner="surface" data-slot="search-input">
     <Search
       aria-hidden="true"
       class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle"
@@ -64,7 +64,7 @@ function handleClear(): void {
       :disabled="disabled"
       :placeholder="placeholder"
       :value="modelValue"
-      class="w-full h-8 rounded-md border-0 bg-transparent pl-9 text-xs text-fg outline-none transition disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-fg-subtle"
+      class="w-full h-full rounded-md border-0 bg-transparent pl-9 text-xs text-fg outline-none transition disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-fg-subtle"
       data-corner="control"
       spellcheck="false"
       type="text"

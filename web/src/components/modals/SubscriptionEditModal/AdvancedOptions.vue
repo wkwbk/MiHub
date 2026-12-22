@@ -203,7 +203,7 @@ const getRowError = (row: CustomHeaderRow): string => {
         ref="uaInputRef"
         :placeholder="t('subscriptions.customUaPlaceholder')"
         :value="editingSubscription.customUserAgent ?? ''"
-        class="block w-full px-3 py-2 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
+        class="block h-8 w-full px-3 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
         data-testid="subscription-custom-ua-input"
         type="text"
         @input="handleCustomUaInput"
@@ -222,7 +222,7 @@ const getRowError = (row: CustomHeaderRow): string => {
         <span class="text-xs text-fg-subtle ml-2">{{ t('subscriptions.customHeadersOptional') }}</span>
       </div>
       <button
-        class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+        class="h-7 inline-flex items-center gap-1 px-2.5 text-xs font-medium rounded-md border border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
         data-testid="add-custom-header-btn"
         type="button"
         @click="addHeaderRow()"
@@ -237,7 +237,7 @@ const getRowError = (row: CustomHeaderRow): string => {
         v-for="headerName in COMMON_CUSTOM_HEADER_NAMES"
         :key="headerName"
         :data-testid="`quick-header-chip-${headerName}`"
-        class="px-2 py-0.5 text-xs font-mono rounded-md border border-line bg-inset text-fg-muted hover:text-fg hover:border-line-strong transition-colors cursor-pointer"
+        class="h-6 inline-flex items-center justify-center px-2 text-xs font-mono rounded-md border border-line bg-inset text-fg-muted hover:text-fg hover:border-line-strong transition-colors cursor-pointer"
         type="button"
         @click="addHeaderRow(headerName)"
       >
@@ -252,7 +252,7 @@ const getRowError = (row: CustomHeaderRow): string => {
             :data-testid="`custom-header-name-${index}`"
             :placeholder="t('subscriptions.customHeadersNamePlaceholder')"
             :value="row.name"
-            class="w-full sm:w-44 sm:shrink-0 px-2.5 py-1.5 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
+            class="w-full sm:w-44 sm:shrink-0 h-8 px-2.5 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
             type="text"
             @input="updateHeaderRow(index, { name: ($event.target as HTMLInputElement).value })"
           />
@@ -261,7 +261,7 @@ const getRowError = (row: CustomHeaderRow): string => {
               :data-testid="`custom-header-value-${index}`"
               :placeholder="t('subscriptions.customHeadersValuePlaceholder')"
               :value="row.value"
-              class="flex-1 min-w-0 px-2.5 py-1.5 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
+              class="flex-1 min-w-0 h-8 px-2.5 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
               type="text"
               @input="updateHeaderRow(index, { value: ($event.target as HTMLInputElement).value })"
             />
@@ -301,7 +301,7 @@ const getRowError = (row: CustomHeaderRow): string => {
     <input
       id="sub-edit-website"
       :value="editingSubscription.website ?? ''"
-      class="mt-1 block w-full px-3 py-2 bg-inset border border-line rounded-md text-fg font-mono text-sm focus:outline-hidden focus:border-line-strong"
+      class="mt-1 block h-9 w-full px-3 bg-inset border border-line rounded-md text-fg font-mono text-sm focus:outline-hidden focus:border-line-strong"
       inputmode="url"
       placeholder="https://example.com"
       type="url"

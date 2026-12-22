@@ -60,11 +60,10 @@ onMounted(() => {
     <template #actions>
       <Button
         v-if="!loadingStatus && providers.length === 0"
-        class="h-7"
         data-testid="agent-dns-add-btn"
-        size="sm"
+        size="xs"
         type="button"
-        variant="primary"
+        variant="default"
         @click="modalOpen = true"
       >
         <Plus class="h-3.5 w-3.5" />
@@ -72,9 +71,8 @@ onMounted(() => {
       </Button>
       <Button
         v-else-if="!loadingStatus"
-        class="h-7"
         data-testid="agent-dns-manage-btn"
-        size="sm"
+        size="xs"
         type="button"
         variant="secondary"
         @click="modalOpen = true"

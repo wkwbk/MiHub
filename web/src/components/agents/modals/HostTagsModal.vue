@@ -471,7 +471,7 @@ async function handleSave() {
                   "
                   :data-testid="`host-tag-assign-${wk.id}-${tagName}`"
                   :disabled="saving"
-                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border text-[11px] transition-colors cursor-pointer disabled:opacity-50"
+                  class="h-5 inline-flex items-center gap-1 px-2 rounded-sm border text-[11px] transition-colors cursor-pointer disabled:opacity-50"
                   type="button"
                   @click="toggleWorkerTag(wk.id, tagName)"
                 >

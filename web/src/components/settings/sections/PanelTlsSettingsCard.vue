@@ -587,7 +587,7 @@ onUnmounted(clearRedirectTimer);
           <Button
             v-if="!isLocked && (formEnabled || hasPendingToggleChange)"
             :disabled="saving"
-            :variant="status.restartRequired ? 'secondary' : 'primary'"
+            :variant="status.restartRequired ? 'secondary' : 'default'"
             data-testid="panel-tls-save-btn"
             size="sm"
             type="button"
@@ -613,7 +613,7 @@ onUnmounted(clearRedirectTimer);
           <Button
             v-if="!status.desktopMode && (status.active || status.restartRequired || status.managedByEnv)"
             :disabled="restarting"
-            :variant="status.restartRequired ? 'primary' : 'secondary'"
+            :variant="status.restartRequired ? 'default' : 'secondary'"
             data-testid="panel-tls-restart-btn"
             size="sm"
             type="button"
@@ -661,7 +661,7 @@ onUnmounted(clearRedirectTimer);
             :disabled="restarting"
             data-testid="panel-tls-restart-confirm-btn"
             type="button"
-            variant="primary"
+            variant="default"
             @click="confirmRestartServer"
           >
             <Loader2 v-if="restarting" class="h-3.5 w-3.5 animate-spin shrink-0" />

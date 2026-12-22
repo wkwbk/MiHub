@@ -223,7 +223,7 @@ const submitMessage = async () => {
               v-model="form.nickname"
               :aria-label="t('settings.guestbookNickname')"
               :placeholder="t('guestbook.nicknamePlaceholder')"
-              class="block w-full rounded-md border border-line shadow-none focus:border-line-strong focus:outline-hidden bg-inset text-fg py-2 px-3 text-sm"
+              class="block w-full rounded-md border border-line shadow-none focus:border-line-strong focus:outline-hidden bg-inset text-fg h-9 px-3 text-sm"
               type="text"
             />
           </div>
@@ -259,7 +259,7 @@ const submitMessage = async () => {
                 v-model="form.captcha"
                 :aria-label="t('settings.guestbookCaptchaAnswer')"
                 :placeholder="t('guestbook.captchaPlaceholder')"
-                class="block w-24 rounded-md border border-line shadow-none focus:border-line-strong focus:outline-hidden bg-inset text-fg font-mono py-2 px-3 text-sm"
+                class="block w-24 rounded-md border border-line shadow-none focus:border-line-strong focus:outline-hidden bg-inset text-fg font-mono h-9 px-3 text-sm"
                 type="number"
                 @keydown.enter="submitMessage"
               />
@@ -292,7 +292,7 @@ const submitMessage = async () => {
             :disabled="submitting || !form.content"
             size="sm"
             type="button"
-            variant="primary"
+            variant="default"
             @click="submitMessage"
           >
             {{ submitting ? t('guestbook.submitting') : t('guestbook.submitFeedback') }}

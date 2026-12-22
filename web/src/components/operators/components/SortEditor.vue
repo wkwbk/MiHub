@@ -287,7 +287,7 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
         t('operators.sortWeights')
       }}</label>
       <button
-        class="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+        class="h-6 inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
         @click="addKey"
       >
         <Plus class="h-3 w-3 shrink-0 text-fg-subtle" />
@@ -375,7 +375,7 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
             </span>
             <button
               v-if="item.key === 'region' || item.key === 'protocol'"
-              class="rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+              class="h-6 inline-flex items-center justify-center rounded-md border border-line bg-surface px-2 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
               type="button"
               @click="resetToDefaultOrder(idx, item.key)"
             >
@@ -396,7 +396,7 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
               <input
                 v-model="regexDrafts[idx]"
                 :class="[
-                  'flex-1 px-2.5 py-1 text-xs rounded-md bg-canvas border text-fg focus:bg-inset transition-all outline-none',
+                  'h-7 flex-1 px-2.5 text-xs rounded-md bg-canvas border text-fg focus:bg-inset transition-all outline-none',
                   regexErrors[idx]
                     ? 'border-rose-400 dark:border-rose-500/70 focus:border-rose-500'
                     : 'border-line focus:border-line-strong',
@@ -407,7 +407,7 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
                 @keydown.enter="handleRegexEnter($event, idx)"
               />
               <button
-                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-accent hover:opacity-90 text-accent-fg text-xs font-bold transition-colors shrink-0 cursor-pointer"
+                class="h-7 inline-flex items-center gap-1 px-2.5 rounded-md bg-accent hover:opacity-90 text-accent-fg text-xs font-bold transition-colors shrink-0 cursor-pointer"
                 type="button"
                 @click="addCustomOrderItem(idx)"
               >

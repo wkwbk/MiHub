@@ -175,7 +175,7 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
       </div>
     </div>
 
-    <div class="px-1 pt-1.5 pb-0.5 space-y-2">
+    <div class="bezel-card-filter-tray">
       <SearchInput
         v-model="searchModel"
         :aria-label="t('manualNodes.searchLabel')"
@@ -188,7 +188,7 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
 
       <div
         v-if="ctx.tags.length > 0 || ctx.activeTagFilters.length > 0"
-        class="flex w-full min-w-0 items-center gap-1.5 px-0.5 md:hidden"
+        class="flex w-full min-w-0 items-center gap-1.5 md:hidden"
         data-testid="manual-node-mobile-tags"
       >
         <TagFilterBar
@@ -201,7 +201,7 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
 
       <div
         v-if="ctx.tags.length > 0 || ctx.activeTagFilters.length > 0"
-        class="hidden md:flex w-full min-w-0 items-center gap-1.5 px-0.5"
+        class="hidden md:flex w-full min-w-0 items-center gap-1.5"
       >
         <TagFilterBar
           :active-filters="ctx.activeTagFilters"
@@ -215,7 +215,7 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
         v-if="hasAttrOptions || hasActiveAttrFilters"
         :ref="setAttrScrollRef"
         :class="attrScrollFadeClass"
-        class="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar px-0.5"
+        class="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar"
         data-testid="manual-node-attr-filters"
         @wheel="handleHorizontalWheelScroll"
         @scroll.passive="updateAttrScrollFade"

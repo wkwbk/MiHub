@@ -424,12 +424,12 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <!-- View Mode Toggle (Cards / List) -->
-            <div class="bezel-well inline-flex h-8 items-center gap-1 p-1" role="group">
+            <div class="segmented-track h-8 items-center" role="group">
               <button
                 :aria-label="t('agents.sidebar.viewCards')"
                 :class="viewMode === 'cards' ? 'bg-active text-fg' : 'text-fg-muted hover:text-fg'"
                 :title="t('agents.sidebar.viewCards')"
-                class="inline-flex h-full w-7 items-center justify-center rounded-sm transition-colors cursor-pointer"
+                class="segmented-track-item inline-flex h-full w-7 items-center justify-center"
                 data-testid="host-sidebar-view-cards"
                 type="button"
                 @click="setViewMode('cards')"
@@ -440,7 +440,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 :aria-label="t('agents.sidebar.viewList')"
                 :class="viewMode === 'list' ? 'bg-active text-fg' : 'text-fg-muted hover:text-fg'"
                 :title="t('agents.sidebar.viewList')"
-                class="inline-flex h-full w-7 items-center justify-center rounded-sm transition-colors cursor-pointer"
+                class="segmented-track-item inline-flex h-full w-7 items-center justify-center"
                 data-testid="host-sidebar-view-list"
                 type="button"
                 @click="setViewMode('list')"
@@ -493,7 +493,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
       </div>
 
       <!-- Unified Filter & Sort Toolbar (Outer Tray) -->
-      <div class="px-1 pt-1.5 pb-0.5 space-y-2">
+      <div class="bezel-card-filter-tray">
         <div class="flex flex-col lg:flex-row lg:items-center gap-2">
           <!-- Host Search Box -->
           <SearchInput
@@ -558,7 +558,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
         </div>
 
         <!-- Tag Filter Bar -->
-        <div v-if="availableTags.length > 0 || activeTagFilters.length > 0" class="px-0.5 pt-0.5">
+        <div v-if="availableTags.length > 0 || activeTagFilters.length > 0">
           <TagFilterBar
             :active-filters="activeTagFilters"
             :show-untagged="hasUntaggedWorkers || activeTagFilters.includes(UNTAGGED_KEY)"

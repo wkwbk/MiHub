@@ -275,7 +275,7 @@ function handleToggleSwitch(next: boolean) {
                 >
                   {{ setupSecret }}
                 </code>
-                <Button class="h-8 shrink-0" size="sm" type="button" variant="secondary" @click="copySecret">
+                <Button class="shrink-0" size="sm" type="button" variant="secondary" @click="copySecret">
                   <Check v-if="copiedSecret" class="h-3.5 w-3.5 text-emerald-500" />
                   <Copy v-else class="h-3.5 w-3.5" />
                   {{ t('systemSettings.twoFactorCopySecret') }}
@@ -289,15 +289,14 @@ function handleToggleSwitch(next: boolean) {
               </div>
               <Button
                 :disabled="enabling"
-                class="h-9 px-4"
-                size="sm"
+                class="px-4"
                 type="button"
-                variant="primary"
+                variant="default"
                 @click="confirmEnable"
               >
                 {{ enabling ? t('systemSettings.twoFactorVerifying') : t('systemSettings.twoFactorConfirmEnable') }}
               </Button>
-              <Button class="h-9" size="sm" type="button" variant="secondary" @click="setupOpen = false">
+              <Button type="button" variant="secondary" @click="setupOpen = false">
                 {{ t('actions.cancel') }}
               </Button>
             </div>
@@ -313,7 +312,7 @@ function handleToggleSwitch(next: boolean) {
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="font-semibold text-status-warning">{{ t('systemSettings.twoFactorRecoveryTitle') }}</div>
           <Button
-            class="h-7 border-status-warning-border bg-surface text-fg"
+            class="border-status-warning-border bg-surface text-fg"
             size="xs"
             type="button"
             variant="secondary"
@@ -361,15 +360,15 @@ function handleToggleSwitch(next: boolean) {
           </div>
         </div>
         <div class="flex items-center justify-end gap-2">
-          <Button class="h-8" size="sm" type="button" variant="secondary" @click="disableOpen = false">
+          <Button size="sm" type="button" variant="secondary" @click="disableOpen = false">
             {{ t('actions.cancel') }}
           </Button>
           <Button
             :disabled="disabling"
-            class="h-8 font-semibold border-status-danger-border bg-status-danger-bg"
+            class="font-semibold border-status-danger-border bg-status-danger-bg"
             size="sm"
             type="button"
-            variant="danger"
+            variant="destructive"
             @click="confirmDisable"
           >
             {{ disabling ? t('systemSettings.twoFactorDisabling') : t('systemSettings.twoFactorConfirmDisable') }}

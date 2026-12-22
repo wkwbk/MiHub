@@ -72,7 +72,7 @@ const emit = defineEmits<{
 
           <div class="shrink-0 w-full lg:w-auto flex flex-col gap-2 min-w-50">
             <button
-              class="group flex w-full items-center justify-center rounded-md bg-accent hover:opacity-90 px-5 py-2.5 text-xs font-medium text-accent-fg transition-colors shadow-none"
+              class="h-9 group flex w-full items-center justify-center rounded-md bg-accent hover:opacity-90 px-5 text-xs font-medium text-accent-fg transition-colors shadow-none"
               @click="emit('quick-import', profile)"
             >
               <Download class="mr-2 w-4 h-4" />
@@ -81,7 +81,7 @@ const emit = defineEmits<{
 
             <div class="grid grid-cols-2 gap-2">
               <button
-                class="flex items-center justify-center rounded-md border border-line bg-transparent px-3 py-2 text-xs font-medium text-fg-muted transition-colors hover:bg-hover"
+                class="h-9 flex items-center justify-center rounded-md border border-line bg-transparent px-3 text-xs font-medium text-fg-muted transition-colors hover:bg-hover"
                 @click="emit('preview', profile)"
               >
                 <Eye class="w-3.5 h-3.5 mr-1.5" />
@@ -90,7 +90,7 @@ const emit = defineEmits<{
               <button
                 :aria-label="profile.shortLink ? t('public.copyShortLink') : t('public.copySubscriptionLink')"
                 :title="profile.shortLink ? `${t('public.copyShortLink')}: ${profile.shortLink}` : t('actions.copyLink')"
-                class="flex items-center justify-center rounded-md border border-line bg-transparent px-3 py-2 text-xs font-medium text-fg-muted transition-colors hover:bg-hover"
+                class="h-9 flex items-center justify-center rounded-md border border-line bg-transparent px-3 text-xs font-medium text-fg-muted transition-colors hover:bg-hover"
                 @click="profile.shortLink ? emit('copy-short-link', profile) : emit('copy-link', profile)"
               >
                 <Link2 class="w-3.5 h-3.5 mr-1.5" />

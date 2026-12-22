@@ -46,7 +46,7 @@ const { t } = useI18n();
         <div class="flex flex-wrap items-center gap-2 pt-0.5">
           <button
             :disabled="props.isSaving"
-            class="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-fg hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+            class="h-8 inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-fg hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
             type="button"
             @click="emit('reload')"
           >
@@ -55,7 +55,7 @@ const { t } = useI18n();
           </button>
           <button
             :disabled="props.isSaving"
-            class="inline-flex items-center gap-1.5 rounded-md border border-red-500/40 bg-red-500/15 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-500/25 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-300"
+            class="h-8 inline-flex items-center gap-1.5 rounded-md border border-red-500/40 bg-red-500/15 px-2.5 text-xs font-semibold text-red-700 hover:bg-red-500/25 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-300"
             type="button"
             @click="emit('force-save')"
           >

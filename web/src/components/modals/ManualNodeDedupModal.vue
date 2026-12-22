@@ -73,7 +73,7 @@ const previewList = computed<DedupNodeItem[]>(() => {
         </Button>
         <Button
           type="button"
-          variant="primary"
+          variant="default"
           @click="
             () => {
               emit('confirm');
