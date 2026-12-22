@@ -7,6 +7,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTi
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { formatPublicHost } from '../constants.js';
 import type { DnsRecord, DnsZone, WorkerInfo } from '../types.js';
 
@@ -290,13 +291,12 @@ function handleSubmit() {
                   : t('agents.modals.cloudflare.createRecordTitle')
             }}
           </DialogTitle>
+          <SettingHelpTip v-if="mode === 'quick-bind'" :content="t('agents.modals.cloudflare.quickBindHint')" />
         </div>
       </DialogHeader>
 
       <DialogBody>
         <div v-if="mode === 'quick-bind'" class="space-y-3.5 text-xs">
-          <p class="text-[11px] text-fg-muted">{{ t('agents.modals.cloudflare.quickBindHint') }}</p>
-
           <label class="flex flex-col gap-1.5">
             <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.bindWorkerLabel') }}</span>
             <Select
@@ -338,30 +338,40 @@ function handleSubmit() {
           </div>
 
           <div class="space-y-2">
-            <label v-if="isCloudflareProvider" class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-              <Switch v-model="bindProxied" />
+            <div
+              v-if="isCloudflareProvider"
+              class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2"
+            >
               <span class="text-xs font-medium text-fg-muted">{{
                 t('agents.modals.cloudflare.enableProxiedLabel')
               }}</span>
-            </label>
-            <label class="flex items-center gap-2.5 cursor-pointer select-none">
-              <Switch v-model="bindSyncWorkerHost" data-testid="dns-quick-bind-sync-host-switch" />
+              <Switch v-model="bindProxied" class="shrink-0" />
+            </div>
+            <div class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2">
               <span class="text-xs font-medium text-fg-muted">{{
                 t('agents.modals.cloudflare.syncWorkerHostLabel')
               }}</span>
-            </label>
-            <label
-              :class="isCnameBindTarget ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'"
-              class="flex items-center gap-2.5 select-none"
+              <Switch v-model="bindSyncWorkerHost" class="shrink-0" data-testid="dns-quick-bind-sync-host-switch" />
+            </div>
+            <div
+              :class="isCnameBindTarget ? 'opacity-60' : ''"
+              class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2"
             >
-              <Switch v-model="bindEnableDdns" :disabled="isCnameBindTarget" data-testid="dns-enable-ddns-switch" />
-              <span class="text-xs font-medium text-fg-muted">{{ t('agents.modals.cloudflare.enableDdnsLabel') }}</span>
-            </label>
-            <p v-if="isCnameBindTarget" class="text-[11px] text-fg-subtle pl-10" data-testid="dns-ddns-cname-hint">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-xs font-medium text-fg-muted truncate">{{
+                  t('agents.modals.cloudflare.enableDdnsLabel')
+                }}</span>
+                <SettingHelpTip :content="t('agents.modals.cloudflare.enableDdnsHint')" />
+              </div>
+              <Switch
+                v-model="bindEnableDdns"
+                :disabled="isCnameBindTarget"
+                class="shrink-0"
+                data-testid="dns-enable-ddns-switch"
+              />
+            </div>
+            <p v-if="isCnameBindTarget" class="text-[11px] text-fg-subtle pl-1" data-testid="dns-ddns-cname-hint">
               {{ t('agents.modals.cloudflare.ddnsCnameUnsupportedHint') }}
-            </p>
-            <p v-else-if="bindEnableDdns" class="text-[11px] text-fg-subtle pl-10">
-              {{ t('agents.modals.cloudflare.enableDdnsHint') }}
             </p>
           </div>
         </div>

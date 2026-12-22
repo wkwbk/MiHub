@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button/index.js';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type {
@@ -517,7 +518,10 @@ function updateIndexStart(val: number): void {
           <!-- 模式 3: 逐行编辑 -->
           <div v-else class="space-y-3 rounded-md border border-line bg-inset/30 p-3.5 sm:p-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs text-fg-muted">{{ copy.linesHint }}</span>
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-medium text-fg-muted">{{ t('batchRename.modeLines') }}</span>
+                <SettingHelpTip v-if="copy.linesHint" :content="copy.linesHint" />
+              </div>
               <div class="flex items-center gap-2">
                 <button
                   class="h-7 inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 text-xs text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"

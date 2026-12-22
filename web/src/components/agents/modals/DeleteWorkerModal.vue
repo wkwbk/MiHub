@@ -6,6 +6,7 @@ import { deleteAgentWorker } from '@/lib/agent-api.js';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { BLURRED_IP_CLASS, getPublicHostText } from '@/components/agents/constants.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import type { WorkerInfo } from '@/components/agents/types.js';
@@ -135,14 +136,12 @@ async function confirmDeleteWorker() {
             v-if="worker && worker.connectionMode !== 'dial'"
             class="rounded-md border border-line bg-inset p-2.5 space-y-2"
           >
-            <div class="space-y-1">
-              <label class="flex items-center justify-between gap-3 cursor-pointer">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-1.5 min-w-0">
                 <span class="text-xs font-medium text-fg">{{ t('agents.hub.removeWorkerRevokeLabel') }}</span>
-                <Switch v-model="deleteRevokeReconnect" />
-              </label>
-              <p class="text-[11px] text-fg-muted leading-relaxed">
-                {{ t('agents.hub.removeWorkerRevokeHint') }}
-              </p>
+                <SettingHelpTip :content="t('agents.hub.removeWorkerRevokeHint')" />
+              </div>
+              <Switch v-model="deleteRevokeReconnect" class="shrink-0" />
             </div>
             <div class="border-t border-line/70 pt-2 space-y-1.5">
               <div class="flex items-center justify-between gap-2">

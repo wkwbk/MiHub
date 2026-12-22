@@ -10,6 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { formatCoreVersion } from '../constants.js';
 import type {
   CoreRuntimeStatus,
@@ -357,11 +358,9 @@ function submitUpgrade() {
             </p>
           </div>
           <div class="modal-section-card rounded-md px-3.5 py-2.5 flex items-center justify-between gap-4">
-            <div class="min-w-0">
+            <div class="flex items-center gap-1.5 min-w-0">
               <p class="font-medium text-fg">{{ t('agents.modals.workerLogs.useMasterProxyTitle') }}</p>
-              <p class="text-[11px] text-fg-muted mt-0.5">
-                {{ t('agents.modals.workerLogs.useMasterProxyDesc') }}
-              </p>
+              <SettingHelpTip :content="t('agents.modals.workerLogs.useMasterProxyDesc')" />
             </div>
             <Switch v-model="useMasterProxy" :aria-label="t('agents.modals.workerLogs.useMasterProxyTitle')" />
           </div>

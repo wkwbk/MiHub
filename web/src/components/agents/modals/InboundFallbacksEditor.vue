@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { ArrowDown, ArrowUp, Plus, Trash2 } from '@lucide/vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useI18n } from '@/i18n/index.js';
 import type { FallbackSpec } from '../types.js';
 
@@ -42,9 +43,9 @@ function updateRow(index: number, patch: Partial<FallbackSpec>) {
 <template>
   <div class="rounded-md border border-line bg-inset/50 p-3 space-y-2.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
+      <div class="flex items-center gap-1.5">
         <div class="text-xs font-medium text-fg">{{ t('agents.modals.inboundEditor.fallbacksTitle') }}</div>
-        <div class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.fallbacksDesc') }}</div>
+        <SettingHelpTip :content="t('agents.modals.inboundEditor.fallbacksDesc')" />
       </div>
       <button
         class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors"

@@ -1,10 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import TagInput from '@/components/ui/TagInput.vue';
 
 describe('TagInput', () => {
+  let wrapper = null;
+
+  afterEach(() => {
+    if (wrapper) {
+      wrapper.unmount();
+      wrapper = null;
+    }
+    document.body.innerHTML = '';
+  });
+
   it('opens suggestion dropdown on focus and toggles existing tags', async () => {
-    const wrapper = mount(TagInput, {
+    wrapper = mount(TagInput, {
       props: {
         modelValue: ['主力'],
         suggestions: ['主力', '流媒体', '家宽'],
@@ -31,12 +41,41 @@ describe('TagInput', () => {
     await wrapper.vm.$nextTick();
 
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([['主力', '流媒体']]);
-    wrapper.unmount();
-    document.body.innerHTML = '';
+  });
+
+  it('toggles dropdown cleanly on full mousedown -> mouseup -> click sequence without reopening', async () => {
+    wrapper = mount(TagInput, {
+      props: {
+        modelValue: ['WARP'],
+        suggestions: ['WARP', '免费', 'EDT'],
+        placeholder: '输入或选择标签...',
+      },
+      attachTo: document.body,
+    });
+
+    const toggleBtn = wrapper.get('[data-testid="tag-input-toggle"]').element;
+    const dispatchFullClick = async () => {
+      toggleBtn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      toggleBtn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+      toggleBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      await flushPromises();
+      await wrapper.vm.$nextTick();
+    };
+
+    expect(document.body.querySelector('[data-testid="tag-input-dropdown"]')).toBeNull();
+
+    await dispatchFullClick();
+    expect(document.body.querySelector('[data-testid="tag-input-dropdown"]')).not.toBeNull();
+
+    await dispatchFullClick();
+    expect(document.body.querySelector('[data-testid="tag-input-dropdown"]')).toBeNull();
+
+    await dispatchFullClick();
+    expect(document.body.querySelector('[data-testid="tag-input-dropdown"]')).not.toBeNull();
   });
 
   it('creates a new tag on Enter and removes last tag on Backspace when input is empty', async () => {
-    const wrapper = mount(TagInput, {
+    wrapper = mount(TagInput, {
       props: {
         modelValue: ['香港', '家宽'],
         suggestions: ['香港'],
@@ -53,7 +92,5 @@ describe('TagInput', () => {
     await input.setValue('');
     await input.trigger('keydown', { key: 'Backspace' });
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([['香港']]);
-
-    wrapper.unmount();
   });
 });

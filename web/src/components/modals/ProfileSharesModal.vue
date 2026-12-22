@@ -41,6 +41,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 import DatePicker from '@/components/ui/DatePicker.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import ProfileMembersTab from '@/components/modals/ProfileSharesModal/ProfileMembersTab.vue';
 import { useProfileSharesQuery } from '@/queries/useProfileSharesQuery.js';
 import { createShortLink } from '@/lib/api/resources.js';
@@ -791,19 +792,23 @@ function describeShareExpiry(item: ProfileShareItem): string {
             <!-- Burn & Usage Limits -->
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-2 border-t border-line">
               <div class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-2">
-                <div class="min-w-0">
-                  <div class="text-xs font-medium text-fg">{{ t('profileShares.burnAfterReadLabel') }}</div>
-                  <div class="text-[11px] text-fg-subtle truncate">{{ t('profileShares.burnAfterReadHint') }}</div>
+                <div class="flex items-center gap-1 min-w-0">
+                  <span class="text-xs font-medium text-fg truncate">{{ t('profileShares.burnAfterReadLabel') }}</span>
+                  <SettingHelpTip :content="t('profileShares.burnAfterReadHint')" />
                 </div>
                 <Switch
                   :aria-label="t('profileShares.burnAfterReadLabel')"
                   :model-value="form.burnAfterRead"
+                  class="shrink-0"
                   data-testid="share-burn-switch"
                   @update:model-value="onToggleBurnAfterRead"
                 />
               </div>
               <div>
-                <Label class="mb-1" for="share-max-uses">{{ t('profileShares.maxUsesLabel') }}</Label>
+                <div class="flex items-center gap-1.5 mb-1">
+                  <Label for="share-max-uses">{{ t('profileShares.maxUsesLabel') }}</Label>
+                  <SettingHelpTip :content="t('profileShares.maxUsesHint')" />
+                </div>
                 <Input size="sm"
                   id="share-max-uses"
                   v-model.number="form.maxUses"
@@ -813,10 +818,12 @@ function describeShareExpiry(item: ProfileShareItem): string {
                   min="0"
                   type="number"
                 />
-                <p class="mt-1 text-[11px] text-fg-subtle">{{ t('profileShares.maxUsesHint') }}</p>
               </div>
               <div>
-                <Label class="mb-1" for="share-grace-seconds">{{ t('profileShares.graceSecondsLabel') }}</Label>
+                <div class="flex items-center gap-1.5 mb-1">
+                  <Label for="share-grace-seconds">{{ t('profileShares.graceSecondsLabel') }}</Label>
+                  <SettingHelpTip :content="t('profileShares.graceSecondsHint')" />
+                </div>
                 <Input size="sm"
                   id="share-grace-seconds"
                   v-model.number="form.graceSeconds"
@@ -825,7 +832,6 @@ function describeShareExpiry(item: ProfileShareItem): string {
                   min="0"
                   type="number"
                 />
-                <p class="mt-1 text-[11px] text-fg-subtle">{{ t('profileShares.graceSecondsHint') }}</p>
               </div>
             </div>
 
@@ -942,13 +948,14 @@ function describeShareExpiry(item: ProfileShareItem): string {
                   <div
                     class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2"
                   >
-                    <div class="min-w-0">
-                      <div class="text-xs font-medium text-fg">{{ t('profileShares.hideTrafficLabel') }}</div>
-                      <div class="text-[11px] text-fg-subtle truncate">{{ t('profileShares.hideTrafficHint') }}</div>
+                    <div class="flex items-center gap-1 min-w-0">
+                      <span class="text-xs font-medium text-fg truncate">{{ t('profileShares.hideTrafficLabel') }}</span>
+                      <SettingHelpTip :content="t('profileShares.hideTrafficHint')" />
                     </div>
                     <Switch
                       :aria-label="t('profileShares.hideTrafficLabel')"
                       :model-value="form.hideTrafficInfo"
+                      class="shrink-0"
                       @update:model-value="form.hideTrafficInfo = Boolean($event)"
                     />
                   </div>
@@ -1009,7 +1016,10 @@ function describeShareExpiry(item: ProfileShareItem): string {
                   </div>
 
                   <div class="sm:col-span-2">
-                    <Label class="mb-1.5">{{ t('profileShares.allowedClientsLabel') }}</Label>
+                    <div class="flex items-center gap-1.5 mb-1.5">
+                      <Label>{{ t('profileShares.allowedClientsLabel') }}</Label>
+                      <SettingHelpTip :content="t('profileShares.allowedClientsHint')" />
+                    </div>
                     <div class="flex flex-wrap gap-1.5">
                       <button
                         v-for="clientOpt in CLIENT_FAMILY_OPTIONS"
@@ -1026,7 +1036,6 @@ function describeShareExpiry(item: ProfileShareItem): string {
                         {{ clientOpt.label }}
                       </button>
                     </div>
-                    <p class="mt-1 text-[11px] text-fg-subtle">{{ t('profileShares.allowedClientsHint') }}</p>
                   </div>
                 </div>
               </div>

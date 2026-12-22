@@ -6,6 +6,7 @@ import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { ChevronRight, X } from '@lucide/vue';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { countryCodeToFlagEmoji } from '@/utils/country-flag.js';
 import { useI18n } from '@/i18n/index.js';
 
@@ -143,7 +144,7 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
         <!-- 可视化模式 -->
         <div v-if="!isAdvancedMode" class="space-y-3">
           <!-- 模式选择（保留白名单 vs 剔除黑名单） -->
-          <div class="flex gap-2">
+          <div class="flex items-center gap-2">
             <button
               :aria-pressed="ruleModeModel === 'keep'"
               :class="[
@@ -184,6 +185,7 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
                 {{ excludeRules.length }}
               </span>
             </button>
+            <SettingHelpTip :content="ruleModeModel === 'keep' ? t('subscriptions.keepHint') : t('subscriptions.excludeHint')" />
           </div>
 
           <!-- 地区标签 -->
@@ -345,11 +347,6 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
               </div>
             </div>
           </div>
-
-          <!-- 提示 -->
-          <p class="text-xs text-fg-subtle">
-            {{ ruleModeModel === 'keep' ? t('subscriptions.keepHint') : t('subscriptions.excludeHint') }}
-          </p>
         </div>
 
         <!-- 高级模式（简化版文本编辑器） -->
@@ -358,6 +355,15 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
             <span class="text-xs px-2 py-0.5 rounded-sm border border-line text-fg-muted font-mono">{{
               excludeRuleState.tag
             }}</span>
+            <SettingHelpTip content-class="w-80">
+              <div class="space-y-1.5">
+                <p>
+                  {{ t('subscriptions.ruleLineHelp') }}
+                  <code class="font-mono text-fg">proto:</code>
+                </p>
+                <p>{{ t('subscriptions.ruleKeepHelp') }}</p>
+              </div>
+            </SettingHelpTip>
           </div>
           <Textarea
             id="sub-edit-exclude"
@@ -381,13 +387,6 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
             role="alert"
           >
             {{ t('subscriptions.ruleInvalid', { message: excludeRuleState.errorsText }) }}
-          </div>
-          <div class="mt-2 text-xs text-fg-subtle space-y-1">
-            <p>
-              {{ t('subscriptions.ruleLineHelp') }}
-              <code class="font-mono">proto:</code>
-            </p>
-            <p>{{ t('subscriptions.ruleKeepHelp') }}</p>
           </div>
         </div>
       </div>

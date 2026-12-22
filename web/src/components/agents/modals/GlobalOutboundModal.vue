@@ -12,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import {
   BLURRED_IP_CLASS,
   getPublicHostText,
@@ -472,9 +473,9 @@ async function submitOutbound() {
           <!-- TAB: scope -->
           <div v-else class="space-y-3">
             <div class="rounded-md border border-line bg-inset/40 p-3 flex items-center justify-between gap-3">
-              <div>
+              <div class="flex items-center gap-1.5 min-w-0">
                 <div class="font-medium text-fg">{{ t('agents.modals.globalOutbound.applyAllWorkers') }}</div>
-                <div class="text-[11px] text-fg-muted mt-0.5">{{ t('agents.modals.globalOutbound.applyAllHint') }}</div>
+                <SettingHelpTip :content="t('agents.modals.globalOutbound.applyAllHint')" />
               </div>
               <Switch v-model="form.applyAllWorkers" :aria-label="t('agents.modals.globalOutbound.applyAllAria')" />
             </div>

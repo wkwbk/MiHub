@@ -4,6 +4,7 @@ import { Plus, Trash2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { HY2_OBFS_OPTIONS, SS_METHOD_OPTIONS, TUIC_CC_OPTIONS } from '../../constants.js';
 import type { CoreProtocolCapability } from '../../types.js';
 import InboundFallbacksEditor from '../InboundFallbacksEditor.vue';
@@ -58,7 +59,10 @@ const mixedAuthOptions = computed(() =>
   <div class="space-y-3">
     <template v-if="mode === 'advanced' && form.protocol === 'vless'">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.vlessEncActionLabel') }}</span>
+        <div class="flex items-center gap-1 sm:justify-end">
+          <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.vlessEncActionLabel') }}</span>
+          <SettingHelpTip :content="t('agents.modals.inboundEditor.vlessEncActionHint')" />
+        </div>
         <div class="flex flex-wrap items-center gap-2">
           <button
             :disabled="generatingVlessEnc"
@@ -73,7 +77,6 @@ const mixedAuthOptions = computed(() =>
                 : t('agents.modals.inboundEditor.generateVlessEncKeypair')
             }}
           </button>
-          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.vlessEncActionHint') }}</span>
         </div>
       </div>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
@@ -318,39 +321,41 @@ const mixedAuthOptions = computed(() =>
         </Select>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">FollowRedirect</span>
+        <div class="flex items-center gap-1 sm:justify-end">
+          <span class="text-fg-muted">FollowRedirect</span>
+          <SettingHelpTip :content="t('agents.modals.inboundEditor.followRedirectHint')" />
+        </div>
         <div class="flex items-center gap-2">
           <Switch v-model="form.tunnelFollowRedirect" />
-          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.followRedirectHint') }}</span>
         </div>
       </div>
     </template>
 
     <template v-else-if="mode !== 'advanced' && (form.protocol === 'hysteria2' || form.protocol === 'hysteria')">
-      <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2UpLabel') }}</span>
-        <div class="flex items-center gap-2">
-          <input
-            v-model.number="form.hy2UpMbps"
-            class="w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-            min="0"
-            type="number"
-          />
-          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.hy2MbpsHint') }}</span>
+      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+        <div class="flex items-center gap-1 sm:justify-end">
+          <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.hy2UpLabel') }}</span>
+          <SettingHelpTip :content="t('agents.modals.inboundEditor.hy2MbpsHint')" />
         </div>
-      </label>
-      <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2DownLabel') }}</span>
-        <div class="flex items-center gap-2">
-          <input
-            v-model.number="form.hy2DownMbps"
-            class="w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-            min="0"
-            type="number"
-          />
-          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.hy2MbpsHint') }}</span>
+        <input
+          v-model.number="form.hy2UpMbps"
+          class="w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          min="0"
+          type="number"
+        />
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+        <div class="flex items-center gap-1 sm:justify-end">
+          <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.hy2DownLabel') }}</span>
+          <SettingHelpTip :content="t('agents.modals.inboundEditor.hy2MbpsHint')" />
         </div>
-      </label>
+        <input
+          v-model.number="form.hy2DownMbps"
+          class="w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          min="0"
+          type="number"
+        />
+      </div>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2ObfsModeLabel') }}</span>
         <Select
@@ -397,13 +402,15 @@ const mixedAuthOptions = computed(() =>
         />
       </label>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2IgnoreClientLabel') }}</span>
+        <div class="flex items-center gap-1 sm:justify-end">
+          <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.hy2IgnoreClientLabel') }}</span>
+          <SettingHelpTip :content="t('agents.modals.inboundEditor.hy2IgnoreClientHint')" />
+        </div>
         <div class="flex flex-wrap items-center gap-2.5">
           <Switch
             v-model="form.hy2IgnoreClientBandwidth"
             :aria-label="t('agents.modals.inboundEditor.hy2IgnoreClientAria')"
           />
-          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.hy2IgnoreClientHint') }}</span>
         </div>
       </div>
     </template>

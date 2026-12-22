@@ -5,10 +5,12 @@ import { getActivePinia } from 'pinia';
 import { Layers } from '@lucide/vue';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Label } from '@/components/ui/label/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import TagInput from '@/components/ui/TagInput.vue';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 import FileImport from '@/components/modals/ImportModal/FileImport.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useManualNodes } from '@/composables/useManualNodes.js';
 import { extractSubscriptionTagNames } from '@/composables/useSubscriptionBulkImport.js';
 import { isManualNodeEntry } from '@/composables/manual-nodes/filters.js';
@@ -505,9 +507,9 @@ const importSubscriptionUrl = async () => {
 
           <div class="relative">
             <div class="flex flex-col gap-1.5">
-              <label class="text-xs font-semibold text-fg-muted mb-1 block">
+              <Label class="mb-1">
                 {{ tagsLabel }}
-              </label>
+              </Label>
               <TagInput
                 v-model="selectedTags"
                 :placeholder="tagsPlaceholder"
@@ -518,54 +520,55 @@ const importSubscriptionUrl = async () => {
           </div>
 
           <template v-if="activeTab === 'url'">
-            <div class="bg-transparent border border-line rounded-md p-3">
-              <h4 class="text-xs font-semibold text-fg mb-2 flex items-center gap-2">
-                <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle"></span>
-                {{ t('formatDetector.heading') }}
-              </h4>
-              <ul class="text-xs text-fg-muted space-y-1">
-                <li>
-                  • <strong class="font-mono text-fg">{{ t('formatDetector.base64') }}</strong>：{{
-                    t('formatDetector.base64Desc')
-                  }}
-                </li>
-                <li>
-                  • <strong class="font-mono text-fg">{{ t('formatDetector.clash') }}</strong>：{{
-                    t('formatDetector.clashDesc')
-                  }}
-                </li>
-                <li>
-                  • <strong class="font-mono text-fg">{{ t('formatDetector.singbox') }}</strong>：{{
-                    t('formatDetector.singboxDesc')
-                  }}
-                </li>
-                <li>
-                  • <strong class="font-mono text-fg">{{ t('formatDetector.surge') }}</strong>：{{
-                    t('formatDetector.surgeDesc')
-                  }}
-                </li>
-                <li>
-                  • <strong class="font-mono text-fg">{{ t('formatDetector.quantumultx') }}</strong>：{{
-                    t('formatDetector.quantumultxDesc')
-                  }}
-                </li>
-                <li>
-                  • <strong class="font-mono text-fg">{{ t('formatDetector.plainText') }}</strong>：{{
-                    t('formatDetector.plainTextDesc')
-                  }}
-                </li>
-                <li>
-                  • <strong class="text-fg">{{ t('formatDetector.protocols') }}</strong>：<span class="font-mono"
-                    >VMess、VLESS、Trojan、Shadowsocks、ShadowsocksR、Hysteria、TUIC、SOCKS5、HTTP</span
-                  >
-                </li>
-              </ul>
-            </div>
-
             <div>
-              <label class="block text-xs font-medium text-fg-muted mb-2" for="subscription-url">
-                {{ t('importNodes.subscriptionUrl') }}
-              </label>
+              <div class="flex items-center gap-1.5 mb-2">
+                <label class="block text-xs font-medium text-fg-muted" for="subscription-url">
+                  {{ t('importNodes.subscriptionUrl') }}
+                </label>
+                <SettingHelpTip content-class="w-80" test-id="import-url-formats-tip">
+                  <div class="space-y-2">
+                    <p class="font-medium text-fg">{{ t('formatDetector.heading') }}</p>
+                    <ul class="space-y-1 text-fg-muted">
+                      <li>
+                        • <strong class="font-mono text-fg">{{ t('formatDetector.base64') }}</strong>：{{
+                          t('formatDetector.base64Desc')
+                        }}
+                      </li>
+                      <li>
+                        • <strong class="font-mono text-fg">{{ t('formatDetector.clash') }}</strong>：{{
+                          t('formatDetector.clashDesc')
+                        }}
+                      </li>
+                      <li>
+                        • <strong class="font-mono text-fg">{{ t('formatDetector.singbox') }}</strong>：{{
+                          t('formatDetector.singboxDesc')
+                        }}
+                      </li>
+                      <li>
+                        • <strong class="font-mono text-fg">{{ t('formatDetector.surge') }}</strong>：{{
+                          t('formatDetector.surgeDesc')
+                        }}
+                      </li>
+                      <li>
+                        • <strong class="font-mono text-fg">{{ t('formatDetector.quantumultx') }}</strong>：{{
+                          t('formatDetector.quantumultxDesc')
+                        }}
+                      </li>
+                      <li>
+                        • <strong class="font-mono text-fg">{{ t('formatDetector.plainText') }}</strong>：{{
+                          t('formatDetector.plainTextDesc')
+                        }}
+                      </li>
+                      <li>
+                        • <strong class="text-fg">{{ t('formatDetector.protocols') }}</strong>：<span class="font-mono"
+                          >VMess、VLESS、Trojan、Shadowsocks、ShadowsocksR、Hysteria、TUIC、SOCKS5、HTTP</span
+                        >
+                      </li>
+                    </ul>
+                    <p class="border-t border-line pt-1.5 text-fg-subtle">{{ t('importNodes.importHint') }}</p>
+                  </div>
+                </SettingHelpTip>
+              </div>
               <input
                 id="subscription-url"
                 v-model="subscriptionUrl"
@@ -575,10 +578,6 @@ const importSubscriptionUrl = async () => {
                 type="url"
                 @keyup.enter="importSubscriptionUrl"
               />
-            </div>
-
-            <div class="text-xs text-fg-subtle">
-              <p>{{ t('importNodes.importHint') }}</p>
             </div>
 
             <div v-if="isProcessing || parseStatus || errorMessage || successMessage" class="space-y-2">
@@ -598,10 +597,14 @@ const importSubscriptionUrl = async () => {
           </template>
 
           <div v-else-if="activeTab === 'text'" class="relative group space-y-1.5">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-medium text-fg-muted">{{ t('importNodes.tabPaste') }}</span>
+              <SettingHelpTip
+                :content="isSubscriptionsMode ? t('subscriptionBulkImport.helper') : t('bulkImport.helper')"
+                test-id="import-text-helper-tip"
+              />
+            </div>
             <LineNumberTextarea v-model="importText" :placeholder="textPlaceholder" :rows="8" />
-            <p class="text-xs text-fg-subtle">
-              {{ isSubscriptionsMode ? t('subscriptionBulkImport.helper') : t('bulkImport.helper') }}
-            </p>
           </div>
 
           <FileImport

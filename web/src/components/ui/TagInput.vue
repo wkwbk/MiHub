@@ -199,8 +199,9 @@ const toggleDropdown = () => {
 };
 
 const handleInteractOutside = (event: Event) => {
-  const target = event.target as Node | null;
-  if (containerRef.value?.contains(target)) {
+  const target = ((event as CustomEvent<{ originalEvent?: Event }>).detail?.originalEvent?.target ??
+    event.target) as Node | null;
+  if (target && containerRef.value?.contains(target)) {
     event.preventDefault();
     return;
   }
@@ -245,6 +246,7 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
               class="rounded-sm text-fg-subtle hover:text-fg focus:outline-none cursor-pointer"
               type="button"
               @click.stop="removeTag(tag)"
+              @mousedown.prevent
             >
               <X class="h-3 w-3" />
             </button>
@@ -268,10 +270,14 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
           />
 
           <button
+            :aria-expanded="isDropdownVisible"
+            :aria-label="placeholder"
             class="absolute right-2 top-2 rounded-sm p-0.5 text-fg-subtle hover:text-fg transition-colors cursor-pointer"
+            data-testid="tag-input-toggle"
             tabindex="-1"
             type="button"
-            @mousedown.prevent="toggleDropdown"
+            @click.stop="toggleDropdown"
+            @mousedown.prevent
           >
             <ChevronDown
               :class="{ 'rotate-180': isDropdownVisible }"

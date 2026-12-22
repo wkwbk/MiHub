@@ -753,7 +753,6 @@ export default {
     customHeaderFormatError: 'Header name may only contain letters, digits, and hyphens (-)',
     customHeaderControlError: 'Header value cannot contain newlines or control characters',
     websiteLabel: 'Website',
-    websiteOptional: '(optional, used for card link)',
     websiteHint: 'Enter provider website or user center. Missing protocol opens as https://.',
     notesLabel: 'Notes',
     notesPlaceholder: 'e.g. Price: $3/mo | Expires: 2024-12-31',

@@ -9,6 +9,7 @@ import DatePicker from '@/components/ui/DatePicker.vue';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -254,7 +255,10 @@ const subscriptionOverridePreviewUrl = computed(() => {
         />
       </div>
       <div>
-        <Label class="mb-1.5" for="profile-link-id">{{ t('profiles.linkIdLabel') }}</Label>
+        <div class="flex items-center gap-1.5 mb-1.5">
+          <Label for="profile-link-id">{{ t('profiles.linkIdLabel') }}</Label>
+          <SettingHelpTip :content="t('profiles.linkIdHint')" />
+        </div>
         <div class="relative group">
           <Input
             id="profile-link-id"
@@ -290,9 +294,8 @@ const subscriptionOverridePreviewUrl = computed(() => {
         <p v-if="linkIdError" class="mt-1 text-xs text-status-danger">
           {{ linkIdError }}
         </p>
-        <p class="text-xs text-fg-subtle mt-1">
-          {{ t('profiles.linkIdHint') }}
-          <span class="font-mono text-fg-muted ml-1">({{ activeShareSuffix }})</span>
+        <p class="text-xs font-mono text-fg-muted mt-1">
+          {{ activeShareSuffix }}
         </p>
       </div>
     </div>
@@ -310,7 +313,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
     </div>
 
     <div class="bg-transparent rounded-md p-4 border border-line">
-      <div class="flex items-center justify-between mb-3">
+      <div :class="{ 'mb-3': localProfile.isPublic }" class="flex items-center justify-between">
         <div class="flex items-center">
           <Checkbox
             id="profile-is-public"
@@ -320,6 +323,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
           <label class="ml-2 block text-xs font-medium text-fg cursor-pointer" for="profile-is-public">
             {{ t('profiles.publicDisplay') }}
           </label>
+          <SettingHelpTip :content="t('profiles.publicDisplayHint')" class="ml-1" />
         </div>
         <span
           v-if="localProfile.isPublic"
@@ -340,31 +344,26 @@ const subscriptionOverridePreviewUrl = computed(() => {
           @update:model-value="updateLocalProfile({ description: String($event ?? '') })"
         />
         <div v-if="globalSettings?.shortLink?.enabled || localProfile.shortLink">
-          <Label class="mb-1.5" for="profile-short-link">{{ t('profiles.shortLinkLabel') }}</Label>
+          <div class="flex items-center gap-1.5 mb-1.5">
+            <Label for="profile-short-link">{{ t('profiles.shortLinkLabel') }}</Label>
+            <SettingHelpTip :content="t('profiles.shortLinkHint')" />
+          </div>
           <Input
             id="profile-short-link"
             :model-value="localProfile.shortLink"
             :placeholder="t('profiles.shortLinkPlaceholder')"
             @update:model-value="updateLocalProfile({ shortLink: String($event ?? '') })"
           />
-          <p class="text-xs text-fg-subtle mt-1">
-            {{ t('profiles.shortLinkHint') }}
-          </p>
         </div>
-      </div>
-      <div v-else class="text-xs text-fg-subtle">
-        {{ t('profiles.publicDisplayHint') }}
       </div>
     </div>
 
     <div class="flex items-center justify-between gap-3 rounded-md border border-line bg-transparent px-4 py-3">
-      <div class="min-w-0">
+      <div class="flex items-center gap-1.5 min-w-0">
         <label class="block text-xs font-medium text-fg cursor-pointer" for="profile-notify-on-access">
           {{ t('profileModal.notifyOnAccessLabel') }}
         </label>
-        <p class="mt-0.5 text-xs text-fg-subtle">
-          {{ t('profileModal.notifyOnAccessHint') }}
-        </p>
+        <SettingHelpTip :content="t('profileModal.notifyOnAccessHint')" />
       </div>
       <Switch
         id="profile-notify-on-access"
@@ -380,11 +379,11 @@ const subscriptionOverridePreviewUrl = computed(() => {
   <div v-show="activeSection === 'transform'" class="space-y-6" data-testid="profile-section-transform">
     <!-- === 区块 A：渲染核心配置 (Core Logic) === -->
     <div class="space-y-3">
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-1.5">
         <h3 class="text-xs font-semibold uppercase tracking-wider text-fg">
           {{ t('profileModal.coreConfig') }}
         </h3>
-        <span class="text-xs text-fg-subtle">{{ t('profileModal.coreConfigDesc') }}</span>
+        <SettingHelpTip :content="t('profileModal.coreConfigDesc')" />
       </div>
 
       <TransformSchemeEditor
@@ -397,11 +396,11 @@ const subscriptionOverridePreviewUrl = computed(() => {
 
     <!-- === 区块 B：参数微调与后处理 (Parameter Tuning) === -->
     <div class="space-y-3 border-t border-line pt-5">
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-1.5">
         <h3 class="text-xs font-semibold uppercase tracking-wider text-fg">
           {{ t('profileModal.tuningTitle') }}
         </h3>
-        <span class="text-xs text-fg-subtle">{{ t('profileModal.tuningDesc') }}</span>
+        <SettingHelpTip :content="t('profileModal.tuningDesc')" />
       </div>
 
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -569,10 +568,10 @@ const subscriptionOverridePreviewUrl = computed(() => {
   <div v-show="activeSection === 'extensions'" class="space-y-4" data-testid="profile-section-extensions">
     <!-- === 浏览器访问与门户配置 === -->
     <div class="rounded-md border border-line bg-transparent overflow-hidden">
-      <div class="flex items-center gap-2.5 px-4 py-3">
+      <div class="flex items-center gap-2 px-4 py-3">
         <Globe class="h-3.5 w-3.5 shrink-0 text-fg-muted" />
         <span class="text-xs font-medium text-fg shrink-0">{{ t('profileModal.portalSectionTitle') }}</span>
-        <span class="hidden sm:inline truncate text-xs text-fg-subtle">{{ t('profileModal.portalSectionDesc') }}</span>
+        <SettingHelpTip :content="t('profileModal.portalSectionDesc')" />
       </div>
 
       <div class="border-t border-line p-4 space-y-4">
@@ -643,12 +642,10 @@ const subscriptionOverridePreviewUrl = computed(() => {
 
     <!-- === Mihomo 多端口 SOCKS5 出站配置 === -->
     <div class="rounded-md border border-line bg-transparent overflow-hidden">
-      <div class="flex items-center gap-2.5 px-4 py-3">
+      <div class="flex items-center gap-2 px-4 py-3">
         <Network class="h-3.5 w-3.5 shrink-0 text-fg-muted" />
         <span class="text-xs font-medium text-fg shrink-0">{{ t('profileModal.multiSocksSectionTitle') }}</span>
-        <span class="hidden sm:inline truncate text-xs text-fg-subtle">{{
-          t('profileModal.multiSocksSectionDesc')
-        }}</span>
+        <SettingHelpTip :content="t('profileModal.multiSocksSectionDesc')" />
       </div>
 
       <div class="border-t border-line p-4 space-y-4">
@@ -683,8 +680,11 @@ const subscriptionOverridePreviewUrl = computed(() => {
           </div>
 
           <!-- 轻量模式 (Lite) -->
-          <div class="sm:col-span-2">
-            <Label class="mb-1.5">{{ t('profileModal.multiSocksLiteLabel') }}</Label>
+          <div>
+            <div class="flex items-center gap-1.5 mb-1.5">
+              <Label>{{ t('profileModal.multiSocksLiteLabel') }}</Label>
+              <SettingHelpTip :content="t('profileModal.multiSocksLiteHint')" />
+            </div>
             <Select
               :model-value="encodeTriState(localProfile.multiSocksLite)"
               @update:model-value="updateLocalProfile({ multiSocksLite: decodeTriState($event) })"
@@ -698,13 +698,15 @@ const subscriptionOverridePreviewUrl = computed(() => {
                 <SelectItem value="false">{{ t('profileModal.off') }}</SelectItem>
               </SelectContent>
             </Select>
-            <p class="mt-1.5 text-xs text-fg-subtle">
-              {{
-                localProfile.multiSocksLite === null || localProfile.multiSocksLite === undefined
-                  ? `${t('profileModal.currentGlobal', { value: globalMultiSocksLiteLabel })} · ${t('profileModal.multiSocksLiteHint')}`
-                  : t('profileModal.multiSocksLiteHint')
-              }}
-            </p>
+            <div
+              v-if="localProfile.multiSocksLite === null || localProfile.multiSocksLite === undefined"
+              class="flex items-center gap-1.5 mt-1.5"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-fg-subtle"></span>
+              <span class="text-xs text-fg-muted">
+                {{ t('profileModal.currentGlobal', { value: globalMultiSocksLiteLabel }) }}
+              </span>
+            </div>
           </div>
 
           <!-- 监听地址 -->

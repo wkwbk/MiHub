@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { getActivePinia } from 'pinia';
 import { Check, Layers } from '@lucide/vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useDataStore } from '@/stores/useDataStore.js';
 
 const props = withDefaults(
@@ -49,6 +50,7 @@ const toggleProfile = (profileId: string) => {
     <div class="flex items-center gap-1.5 text-xs font-medium text-fg-muted">
       <Layers class="h-3.5 w-3.5 shrink-0" />
       <span>{{ label }}</span>
+      <SettingHelpTip v-if="hint" :content="hint" />
     </div>
 
     <div class="mt-2 flex flex-wrap gap-1.5">
@@ -70,9 +72,5 @@ const toggleProfile = (profileId: string) => {
         <span>{{ profile.name || profile.id }}</span>
       </button>
     </div>
-
-    <p v-if="hint" class="mt-1.5 text-xs text-fg-subtle">
-      {{ hint }}
-    </p>
   </div>
 </template>

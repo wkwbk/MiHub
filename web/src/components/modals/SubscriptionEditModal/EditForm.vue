@@ -5,6 +5,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 import TagInput from '@/components/ui/TagInput.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { FileUp, Loader2, Zap } from '@lucide/vue';
 import { fetchNodeCount, parseSubscriptionContent } from '@/lib/api/resources.js';
@@ -359,9 +360,9 @@ const testProxyConnectivity = async (): Promise<void> => {
 
   <!-- 订阅标签 (可选) -->
   <div>
-    <label class="block text-sm font-medium text-fg mb-1.5">
+    <Label class="mb-1.5">
       {{ t('subscriptionBulkImport.tagsLabel') }}
-    </label>
+    </Label>
     <TagInput
       v-model="selectedTags"
       :placeholder="t('subscriptionBulkImport.tagsPlaceholder')"
@@ -371,10 +372,13 @@ const testProxyConnectivity = async (): Promise<void> => {
 
   <!-- 专属拉取代理 -->
   <div v-if="!isLocalSource" class="pt-3 border-t border-line">
-    <div class="flex items-center justify-between mb-2">
-      <div>
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5 min-w-0">
         <span class="text-sm font-medium text-fg">{{ t('subscriptions.fetchProxyTitle') }}</span>
-        <p class="text-xs text-fg-subtle mt-0.5">{{ t('subscriptions.fetchProxyDesc') }}</p>
+        <SettingHelpTip test-id="sub-fetch-proxy-tip">
+          <p>{{ t('subscriptions.fetchProxyDesc') }}</p>
+          <p class="mt-1.5 text-fg-subtle">{{ t('subscriptions.fetchProxyHint') }}</p>
+        </SettingHelpTip>
       </div>
       <Switch v-model="useFetchProxy" />
     </div>
@@ -399,9 +403,6 @@ const testProxyConnectivity = async (): Promise<void> => {
           {{ isTestingProxy ? t('subscriptions.testing') : t('subscriptions.testProxy') }}
         </button>
       </div>
-      <p class="text-xs text-fg-subtle">
-        {{ t('subscriptions.fetchProxyHint') }}
-      </p>
     </div>
   </div>
 </template>

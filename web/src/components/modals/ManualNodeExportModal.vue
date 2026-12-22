@@ -1,8 +1,8 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import type { ManualNodeItem } from '@/core/types.js';
-import { Info } from '@lucide/vue';
 import { Switch } from '@/components/ui/switch/index.js';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import BaseExportModal, { type BaseExportTestIds } from '@/components/modals/BaseExportModal.vue';
 import { useI18n } from '@/i18n/index.js';
 import { resolveInitialResourceScope } from '@/composables/common/export-utils.js';
@@ -197,24 +197,29 @@ watch(
   >
     <template #options>
       <div :class="exportSwitchGridClass" class="grid grid-cols-1 gap-2">
-        <div class="flex h-10 items-center justify-between gap-3 rounded-md border border-line bg-surface/80 px-3">
-          <span class="truncate text-xs font-medium text-fg">{{ t('nodeExport.syncNodeName') }}</span>
-          <Switch v-model="syncNodeName" />
+        <div class="flex h-10 items-center justify-between gap-2 rounded-md border border-line bg-surface/80 px-3">
+          <div class="flex items-center gap-1 min-w-0">
+            <span class="truncate text-xs font-medium text-fg">{{ t('nodeExport.syncNodeName') }}</span>
+            <SettingHelpTip :content="t('nodeExport.reimportRenameTip')" />
+          </div>
+          <Switch v-model="syncNodeName" class="shrink-0" />
         </div>
         <div
           v-if="format === 'uri'"
-          :title="t('nodeExport.readableFragmentDesc')"
-          class="flex h-10 items-center justify-between gap-3 rounded-md border border-line bg-surface/80 px-3"
+          class="flex h-10 items-center justify-between gap-2 rounded-md border border-line bg-surface/80 px-3"
         >
-          <span class="truncate text-xs font-medium text-fg">{{ t('nodeExport.readableFragment') }}</span>
-          <Switch v-model="readableFragment" />
+          <div class="flex items-center gap-1 min-w-0">
+            <span class="truncate text-xs font-medium text-fg">{{ t('nodeExport.readableFragment') }}</span>
+            <SettingHelpTip :content="t('nodeExport.readableFragmentDesc')" />
+          </div>
+          <Switch v-model="readableFragment" class="shrink-0" />
         </div>
         <div
           v-if="hasDisabledInScope"
-          class="flex h-10 items-center justify-between gap-3 rounded-md border border-line bg-surface/80 px-3"
+          class="flex h-10 items-center justify-between gap-2 rounded-md border border-line bg-surface/80 px-3"
         >
           <span class="truncate text-xs font-medium text-fg">{{ t('nodeExport.onlyEnabled') }}</span>
-          <Switch v-model="onlyEnabled" />
+          <Switch v-model="onlyEnabled" class="shrink-0" />
         </div>
       </div>
     </template>
@@ -230,15 +235,6 @@ watch(
             names: exportResult.skippedNames.slice(0, 3).join(', '),
           })
         }}
-      </div>
-    </template>
-
-    <template #footer-notice>
-      <div
-        class="flex items-start gap-2 rounded-md border border-line/70 bg-inset/40 px-3.5 py-2.5 text-xs text-fg-muted"
-      >
-        <Info class="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-subtle" />
-        <span class="leading-relaxed">{{ t('nodeExport.reimportRenameTip') }}</span>
       </div>
     </template>
   </BaseExportModal>

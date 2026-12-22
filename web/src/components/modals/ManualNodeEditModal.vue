@@ -11,8 +11,10 @@ import type { RecordConflictBannerModel } from '@/stores/data-store/types.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Input } from '@/components/ui/input/index.js';
+import { Label } from '@/components/ui/label/index.js';
 import TagInput from '@/components/ui/TagInput.vue';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
 import { needsServerParsing, useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
 import { useManualNodes } from '@/composables/useManualNodes.js';
@@ -677,9 +679,9 @@ const handleConfirm = async () => {
             <!-- 节点名称 -->
             <div class="relative">
               <div class="flex flex-col">
-                <label class="text-xs font-semibold text-fg-muted mb-1.5" for="node-name">
+                <Label class="mb-1.5" for="node-name">
                   {{ t('manualNodes.nameOptional') }}
-                </label>
+                </Label>
                 <div class="relative group">
                   <div
                     class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-fg-subtle transition-colors group-focus-within:text-fg-muted"
@@ -714,9 +716,9 @@ const handleConfirm = async () => {
             <!-- 标签选择 -->
             <div class="relative">
               <div class="flex flex-col">
-                <label class="text-xs font-semibold text-fg-muted mb-1.5" for="node-tags">
+                <Label class="mb-1.5" for="node-tags">
                   {{ t('manualNodes.tagsOptional') }}
-                </label>
+                </Label>
                 <TagInput
                   :model-value="editingNode.tags"
                   :placeholder="t('manualNodes.tagsPlaceholder')"
@@ -763,16 +765,18 @@ const handleConfirm = async () => {
             <!-- 编辑原生 Clash/Sing-Box 配置节点 -->
             <template v-if="isEditingRawNode">
               <div class="mb-2 flex items-center justify-between text-xs text-fg-muted">
-                <span>
-                  {{
-                    editingNode.rawFormat === 'clash'
-                      ? t('manualNodes.rawConfigEditClashHint')
-                      : t('manualNodes.rawConfigEditSingboxHint')
-                  }}
-                </span>
-                <span class="font-mono uppercase px-1.5 py-0.5 rounded-sm border border-line text-fg">
-                  {{ editingNode.rawFormat }}
-                </span>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-mono uppercase px-1.5 py-0.5 rounded-sm border border-line text-fg">
+                    {{ editingNode.rawFormat }}
+                  </span>
+                  <SettingHelpTip
+                    :content="
+                      editingNode.rawFormat === 'clash'
+                        ? t('manualNodes.rawConfigEditClashHint')
+                        : t('manualNodes.rawConfigEditSingboxHint')
+                    "
+                  />
+                </div>
               </div>
               <LineNumberTextarea
                 id="node-raw-config"

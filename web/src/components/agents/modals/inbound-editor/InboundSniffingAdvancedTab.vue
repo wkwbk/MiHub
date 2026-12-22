@@ -5,6 +5,7 @@ import DatePicker from '@/components/ui/DatePicker.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { SNIFFING_DEST_OPTIONS, TRAFFIC_RESET_OPTIONS } from '../../constants.js';
 import type { CoreProtocolCapability } from '../../types.js';
 import InboundSockoptSection from '../InboundSockoptSection.vue';
@@ -177,7 +178,10 @@ const expiryPresets = computed(() => [
     <!-- Multi-machine Relay -->
     <div class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.relayTargetLabel') }}</span>
+        <div class="flex items-center gap-1 sm:justify-end">
+          <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.relayTargetLabel') }}</span>
+          <SettingHelpTip :content="t('agents.modals.inboundEditor.relayDefaultDesc')" />
+        </div>
         <Select
           :model-value="form.relayTargetWorkerId || DEFAULT_RELAY_SENTINEL"
           @update:model-value="
@@ -200,21 +204,21 @@ const expiryPresets = computed(() => [
           </SelectContent>
         </Select>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
+      <div v-if="form.relayTargetWorkerId" class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right pt-0.5">{{ t('agents.modals.inboundEditor.relayDescLabel') }}</span>
-        <p v-if="form.relayTargetWorkerId" class="text-[11px] text-sky-600 dark:text-sky-400 leading-relaxed">
+        <p class="text-[11px] text-sky-600 dark:text-sky-400 leading-relaxed">
           {{ t('agents.modals.inboundEditor.relayActiveDesc') }}
-        </p>
-        <p v-else class="text-[11px] text-fg-muted leading-relaxed">
-          {{ t('agents.modals.inboundEditor.relayDefaultDesc') }}
         </p>
       </div>
     </div>
 
     <!-- Tier 0 Raw Stream JSON Override Escape Hatch (e.g. finalmask or newly released core fields) -->
     <div class="rounded-md border border-line bg-inset/40 p-3 space-y-2">
-      <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
-        {{ t('agents.modals.inboundEditor.rawStreamPatchTitle') }}
+      <div class="flex items-center gap-1.5">
+        <span class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
+          {{ t('agents.modals.inboundEditor.rawStreamPatchTitle') }}
+        </span>
+        <SettingHelpTip :content="t('agents.modals.inboundEditor.rawStreamPatchHint')" />
       </div>
       <Textarea
         v-model="form.rawStreamPatchText"
@@ -222,9 +226,6 @@ const expiryPresets = computed(() => [
         class="py-1.5 text-xs font-mono"
         rows="3"
       />
-      <p class="text-[11px] text-fg-muted leading-relaxed">
-        {{ t('agents.modals.inboundEditor.rawStreamPatchHint') }}
-      </p>
     </div>
 
     <!-- JSON Payload Preview -->

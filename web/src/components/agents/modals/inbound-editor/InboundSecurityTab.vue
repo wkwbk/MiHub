@@ -6,6 +6,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { FINGERPRINT_OPTIONS, TLS_VERSION_OPTIONS } from '../../constants.js';
 import type { CertKeyType, RealityScanResult, WorkerInfo } from '../../types.js';
 import { AUTO_TLS_SENTINEL, type InboundEditorFormState, MANUAL_CERT_SENTINEL } from './useInboundEditorForm.js';
@@ -76,10 +77,12 @@ const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(()
       v-if="supportsSniMux && (form.security === 'tls' || form.security === 'reality') && form.network === 'tcp'"
       class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5"
     >
-      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.sniMuxLabel') }}</span>
+      <div class="flex items-center gap-1 sm:justify-end">
+        <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.sniMuxLabel') }}</span>
+        <SettingHelpTip :content="t('agents.modals.inboundEditor.sniMuxHint')" />
+      </div>
       <div class="flex flex-wrap items-center gap-2.5">
         <Switch v-model="form.sniMux" :aria-label="t('agents.modals.inboundEditor.sniMuxAria')" />
-        <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.sniMuxHint') }}</span>
       </div>
     </div>
 
@@ -89,10 +92,12 @@ const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(()
           v-if="supportsSelfSignedTls"
           class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5"
         >
-          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.selfSignedLabel') }}</span>
+          <div class="flex items-center gap-1 sm:justify-end">
+            <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.selfSignedLabel') }}</span>
+            <SettingHelpTip :content="t('agents.modals.inboundEditor.selfSignedHint')" />
+          </div>
           <div class="flex flex-wrap items-center gap-2.5">
             <Switch v-model="form.tlsAllowInsecure" :aria-label="t('agents.modals.inboundEditor.selfSignedAria')" />
-            <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.selfSignedHint') }}</span>
           </div>
         </div>
 

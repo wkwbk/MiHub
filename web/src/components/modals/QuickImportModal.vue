@@ -10,7 +10,8 @@ import {
   URL_SCHEME_MAP,
 } from '@/core/domain/client-import.js';
 import { X } from '@lucide/vue';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useI18n } from '@/i18n/index.js';
 
 interface ImportClientItem {
@@ -112,9 +113,20 @@ onMounted(() => {
       <DialogHeader>
         <div class="flex items-center justify-between gap-4">
           <div class="min-w-0 flex-1">
-            <DialogTitle>
-              {{ t('quickImport.title') }}
-            </DialogTitle>
+            <div class="flex items-center gap-1.5">
+              <DialogTitle>
+                {{ t('quickImport.title') }}
+              </DialogTitle>
+              <SettingHelpTip align="start" content-class="w-80" test-id="quick-import-tips-tip">
+                <p class="font-medium text-fg mb-1.5">{{ t('quickImport.tipsTitle') }}</p>
+                <ul class="space-y-1 list-disc list-inside text-fg-muted">
+                  <li>{{ t('quickImport.tipInstalled') }}</li>
+                  <li>{{ t('quickImport.tipOpenApp') }}</li>
+                  <li>{{ t('quickImport.tipBrowserConfirm') }}</li>
+                  <li class="font-medium text-fg">{{ t('quickImport.tipDefaultApp') }}</li>
+                </ul>
+              </SettingHelpTip>
+            </div>
             <p class="mt-0.5 text-xs text-fg-subtle">
               {{ t('quickImport.subtitle') }}
             </p>
@@ -198,27 +210,6 @@ onMounted(() => {
           </button>
         </div>
       </DialogBody>
-
-      <DialogFooter>
-        <div class="w-full rounded-md border border-line bg-transparent px-4 py-3 text-xs text-fg-subtle">
-          <div class="flex items-start gap-2.5">
-            <span class="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0 mt-1.25"></span>
-            <div>
-              <p class="font-medium text-fg">
-                {{ t('quickImport.tipsTitle') }}
-              </p>
-              <ul class="mt-1 space-y-1 list-disc list-inside">
-                <li>{{ t('quickImport.tipInstalled') }}</li>
-                <li>{{ t('quickImport.tipOpenApp') }}</li>
-                <li>{{ t('quickImport.tipBrowserConfirm') }}</li>
-                <li class="font-medium text-fg-muted">
-                  {{ t('quickImport.tipDefaultApp') }}
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </DialogFooter>
     </DialogContent>
   </Dialog>
 </template>

@@ -749,7 +749,6 @@ export default {
     customHeaderFormatError: '请求头名称只允许字母、数字和连字符（-）',
     customHeaderControlError: '请求头值不能包含换行或非法控制字符',
     websiteLabel: '官网',
-    websiteOptional: '(可选，用于卡片跳转)',
     websiteHint: '填写机场官网或用户中心地址；未写协议时会自动按 https:// 打开。',
     notesLabel: '备注',
     notesPlaceholder: '例如: 价格: ¥20/月 | 到期: 2024-12-31',

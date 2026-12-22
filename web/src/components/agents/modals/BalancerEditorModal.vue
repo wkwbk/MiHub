@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { BALANCER_STRATEGY_OPTIONS, BLURRED_IP_CLASS, getPublicHostText, splitCommaList } from '../constants.js';
 import type { BalancerSpec, GlobalOutboundSpec, WorkerInfo } from '../types.js';
 
@@ -276,9 +277,9 @@ async function submitBalancer() {
 
           <div class="border-t border-line pt-3 space-y-2.5">
             <div class="rounded-md border border-line bg-inset/40 p-3 flex items-center justify-between gap-3">
-              <div>
+              <div class="flex items-center gap-1.5 min-w-0">
                 <div class="font-medium text-fg">{{ t('agents.modals.balancer.applyAllWorkers') }}</div>
-                <div class="text-[11px] text-fg-muted mt-0.5">{{ t('agents.modals.balancer.applyAllHint') }}</div>
+                <SettingHelpTip :content="t('agents.modals.balancer.applyAllHint')" />
               </div>
               <Switch v-model="form.applyAllWorkers" :aria-label="t('agents.modals.balancer.applyAllAria')" />
             </div>

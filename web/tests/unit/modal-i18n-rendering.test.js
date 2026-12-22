@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import LogModal from '@/components/modals/LogModal.vue';
 import QuickImportModal from '@/components/modals/QuickImportModal.vue';
 import ManualNodeDedupModal from '@/components/modals/ManualNodeDedupModal.vue';
@@ -31,6 +32,10 @@ const expectEnglishOnly = (text) => {
 };
 
 describe('modal English translations', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
   it('renders subscription access log modal in English', async () => {
     const wrapper = mount(LogModal, {
       props: { show: true },
@@ -46,21 +51,37 @@ describe('modal English translations', () => {
     expectEnglishOnly(wrapper.text());
   });
 
-  it('renders quick import modal in English', () => {
+  it('renders quick import modal in English', async () => {
     const wrapper = mount(QuickImportModal, {
+      attachTo: document.body,
       props: {
         show: true,
         profile: { id: 'p1', name: 'Demo' },
         clients: [],
         profileToken: 'profiles',
       },
-      global: englishGlobal(),
+      global: {
+        plugins: [createI18n({ initialLocale: 'en-US' })],
+      },
     });
 
-    expect(wrapper.text()).toContain('Choose client import');
-    expect(wrapper.text()).toContain('No clients support one-click import yet');
-    expect(wrapper.text()).toContain('Tips:');
-    expectEnglishOnly(wrapper.text());
+    await flushPromises();
+    expect(document.body.textContent).toContain('Choose client import');
+    expect(document.body.textContent).toContain('No clients support one-click import yet');
+    expect(document.body.textContent).not.toContain('Tips:');
+
+    const tipsTrigger = document.body.querySelector('[data-testid="quick-import-tips-tip"]');
+    expect(tipsTrigger).toBeTruthy();
+    tipsTrigger.click();
+    await flushPromises();
+    await nextTick();
+
+    const popovers = document.body.querySelectorAll('[data-slot="popover-content"]');
+    const lastPopover = popovers[popovers.length - 1];
+    expect(lastPopover?.textContent).toContain('Tips:');
+    expectEnglishOnly(lastPopover?.textContent || '');
+    expectEnglishOnly(document.body.textContent || '');
+    wrapper.unmount();
   });
 
   it('renders manual node dedup modal in English', () => {

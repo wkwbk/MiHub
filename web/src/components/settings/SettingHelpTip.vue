@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, useSlots, watch } from 'vue';
 import { AlertTriangle, Info } from '@lucide/vue';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
+import { cn } from '@/lib/cn.js';
 import { useI18n } from '@/i18n/index.js';
 
 const props = withDefaults(
@@ -12,6 +13,7 @@ const props = withDefaults(
     align?: 'start' | 'center' | 'end';
     testId?: string;
     contentTestId?: string;
+    contentClass?: string;
   }>(),
   {
     content: '',
@@ -20,6 +22,7 @@ const props = withDefaults(
     align: 'start',
     testId: undefined,
     contentTestId: undefined,
+    contentClass: undefined,
   },
 );
 
@@ -74,12 +77,15 @@ onBeforeUnmount(() => {
     <PopoverContent
       :align="align"
       :class="
-        tone === 'warning'
-          ? 'popover-surface-warning border-status-warning-border text-status-warning'
-          : 'text-fg-muted'
+        cn(
+          'w-72 max-w-[calc(100vw-2rem)] p-3 text-xs leading-relaxed duration-100',
+          tone === 'warning'
+            ? 'popover-surface-warning border-status-warning-border text-status-warning'
+            : 'text-fg-muted',
+          contentClass,
+        )
       "
       :data-testid="contentTestId"
-      class="w-72 max-w-[calc(100vw-2rem)] p-3 text-xs leading-relaxed duration-100"
     >
       <slot>{{ content }}</slot>
     </PopoverContent>

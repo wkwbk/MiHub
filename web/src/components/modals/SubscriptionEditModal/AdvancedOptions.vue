@@ -4,6 +4,7 @@ import { Plus, Trash2 } from '@lucide/vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useI18n } from '@/i18n/index.js';
 import {
   COMMON_CUSTOM_HEADER_NAMES,
@@ -175,10 +176,12 @@ const getRowError = (row: CustomHeaderRow): string => {
 <template>
   <template v-if="!isLocalSource">
     <div>
-      <label class="block text-xs font-medium text-fg-muted" for="sub-edit-ua">
-      {{ t('subscriptions.uaLabel') }}
-      <span class="text-xs text-fg-subtle ml-2">{{ t('subscriptions.optionalDefault') }}</span>
-    </label>
+      <div class="flex items-center gap-1.5">
+        <label class="block text-xs font-medium text-fg-muted" for="sub-edit-ua">
+          {{ t('subscriptions.uaLabel') }}
+        </label>
+        <SettingHelpTip :content="t('subscriptions.optionalDefault')" test-id="sub-ua-tip" />
+      </div>
     <div class="mt-1 space-y-2">
       <Select
         id="sub-edit-ua"
@@ -217,9 +220,12 @@ const getRowError = (row: CustomHeaderRow): string => {
   <!-- 自定义请求头 -->
   <div class="pt-3 border-t border-line">
     <div class="flex items-center justify-between gap-2">
-      <div>
+      <div class="flex items-center gap-1.5 min-w-0">
         <span class="text-xs font-medium text-fg-muted">{{ t('subscriptions.customHeadersLabel') }}</span>
-        <span class="text-xs text-fg-subtle ml-2">{{ t('subscriptions.customHeadersOptional') }}</span>
+        <SettingHelpTip test-id="sub-custom-headers-tip">
+          <p>{{ t('subscriptions.customHeadersHint') }}</p>
+          <p class="mt-1 text-fg-subtle">{{ t('subscriptions.customHeadersOptional') }}</p>
+        </SettingHelpTip>
       </div>
       <button
         class="h-7 inline-flex items-center gap-1 px-2.5 text-xs font-medium rounded-md border border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
@@ -285,19 +291,17 @@ const getRowError = (row: CustomHeaderRow): string => {
         </p>
       </div>
     </div>
-
-    <p class="mt-1.5 text-xs text-fg-subtle">
-      {{ t('subscriptions.customHeadersHint') }}
-    </p>
   </div>
   </template>
 
   <!-- 官网 -->
   <div>
-    <label class="block text-xs font-medium text-fg-muted" for="sub-edit-website">
-      {{ t('subscriptions.websiteLabel') }}
-      <span class="text-xs text-fg-subtle ml-2">{{ t('subscriptions.websiteOptional') }}</span>
-    </label>
+    <div class="flex items-center gap-1.5">
+      <label class="block text-xs font-medium text-fg-muted" for="sub-edit-website">
+        {{ t('subscriptions.websiteLabel') }}
+      </label>
+      <SettingHelpTip :content="t('subscriptions.websiteHint')" test-id="sub-website-tip" />
+    </div>
     <input
       id="sub-edit-website"
       :value="editingSubscription.website ?? ''"
@@ -307,9 +311,6 @@ const getRowError = (row: CustomHeaderRow): string => {
       type="url"
       @input="updateField({ website: ($event.target as HTMLInputElement).value })"
     />
-    <p class="mt-1 text-xs text-fg-subtle">
-      {{ t('subscriptions.websiteHint') }}
-    </p>
   </div>
 
   <!-- 备注 -->
@@ -325,84 +326,102 @@ const getRowError = (row: CustomHeaderRow): string => {
   </div>
 
   <!-- 开关选项 -->
-  <div class="space-y-3 pt-3 border-t border-line">
-    <div v-if="!isLocalSource" class="flex items-center justify-between gap-4">
-      <div>
-        <span class="text-sm font-medium text-fg">{{ t('subscriptions.autoUpdateTitle') }}</span>
-        <p class="text-xs text-fg-subtle mt-0.5">
-          {{ t('subscriptions.autoUpdateDesc') }}
-        </p>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3 border-t border-line" data-testid="subscription-advanced-switches">
+    <div
+      v-if="!isLocalSource"
+      class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2.5"
+    >
+      <div class="flex items-center gap-1 min-w-0">
+        <span :title="t('subscriptions.autoUpdateTitle')" class="text-xs font-medium text-fg truncate">
+          {{ t('subscriptions.autoUpdateTitle') }}
+        </span>
+        <SettingHelpTip :content="t('subscriptions.autoUpdateDesc')" test-id="sub-auto-update-tip" />
       </div>
       <Switch
         :model-value="editingSubscription.autoUpdate !== false"
+        class="shrink-0"
         data-testid="subscription-auto-update-switch"
         @update:model-value="updateField({ autoUpdate: Boolean($event) })"
       />
     </div>
 
-    <div v-if="!isLocalSource" class="flex items-center justify-between gap-4">
-      <div>
-        <span class="text-sm font-medium text-fg">{{ t('subscriptions.nodeCacheTitle') }}</span>
-        <p class="text-xs text-fg-subtle mt-0.5">
-          {{ t('subscriptions.nodeCacheDesc') }}
-        </p>
+    <div
+      v-if="!isLocalSource"
+      class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2.5"
+    >
+      <div class="flex items-center gap-1 min-w-0">
+        <span :title="t('subscriptions.nodeCacheTitle')" class="text-xs font-medium text-fg truncate">
+          {{ t('subscriptions.nodeCacheTitle') }}
+        </span>
+        <SettingHelpTip :content="t('subscriptions.nodeCacheDesc')" test-id="sub-node-cache-tip" />
       </div>
       <Switch
         :model-value="Boolean(editingSubscription.enableNodeCache)"
+        class="shrink-0"
         @update:model-value="updateField({ enableNodeCache: Boolean($event) })"
       />
     </div>
 
-    <div v-if="!isLocalSource" class="flex items-center justify-between gap-4">
-      <div>
-        <span class="text-sm font-medium text-fg">{{ t('subscriptions.skipInitialFetchTitle') }}</span>
-        <p class="text-xs text-fg-subtle mt-0.5">
-          {{ t('subscriptions.skipInitialFetchDesc') }}
-        </p>
+    <div
+      v-if="!isLocalSource"
+      class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2.5"
+    >
+      <div class="flex items-center gap-1 min-w-0">
+        <span :title="t('subscriptions.skipInitialFetchTitle')" class="text-xs font-medium text-fg truncate">
+          {{ t('subscriptions.skipInitialFetchTitle') }}
+        </span>
+        <SettingHelpTip :content="t('subscriptions.skipInitialFetchDesc')" test-id="sub-skip-initial-fetch-tip" />
       </div>
       <Switch
         :model-value="Boolean(editingSubscription.skipInitialFetch)"
+        class="shrink-0"
         data-testid="subscription-skip-initial-fetch-switch"
         @update:model-value="updateField({ skipInitialFetch: Boolean($event) })"
       />
     </div>
 
-    <div v-if="!isLocalSource" class="flex items-center justify-between gap-4">
-      <div>
-        <span class="text-sm font-medium text-fg">{{ t('subscriptions.clashProxyProviderTitle') }}</span>
-        <p class="text-xs text-fg-subtle mt-0.5">
-          {{ t('subscriptions.clashProxyProviderDesc') }}
-        </p>
+    <div
+      v-if="!isLocalSource"
+      class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2.5"
+    >
+      <div class="flex items-center gap-1 min-w-0">
+        <span :title="t('subscriptions.clashProxyProviderTitle')" class="text-xs font-medium text-fg truncate">
+          {{ t('subscriptions.clashProxyProviderTitle') }}
+        </span>
+        <SettingHelpTip :content="t('subscriptions.clashProxyProviderDesc')" test-id="sub-clash-provider-tip" />
       </div>
       <Switch
         :model-value="Boolean(editingSubscription.clashProxyProvider)"
+        class="shrink-0"
         data-testid="subscription-clash-provider-switch"
         @update:model-value="updateField({ clashProxyProvider: Boolean($event) })"
       />
     </div>
 
-    <div class="flex items-center justify-between gap-4">
-      <div>
-        <span class="text-sm font-medium text-fg">{{ t('subscriptions.plusAsSpaceTitle') }}</span>
-        <p class="text-xs text-fg-subtle mt-0.5">
-          {{ t('subscriptions.plusAsSpaceDesc') }}
-        </p>
+    <div class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2.5">
+      <div class="flex items-center gap-1 min-w-0">
+        <span :title="t('subscriptions.plusAsSpaceTitle')" class="text-xs font-medium text-fg truncate">
+          {{ t('subscriptions.plusAsSpaceTitle') }}
+        </span>
+        <SettingHelpTip :content="t('subscriptions.plusAsSpaceDesc')" test-id="sub-plus-as-space-tip" />
       </div>
       <Switch
         :model-value="Boolean(editingSubscription.plusAsSpace)"
+        class="shrink-0"
         @update:model-value="updateField({ plusAsSpace: Boolean($event) })"
       />
     </div>
 
-    <div class="flex items-center justify-between gap-4">
-      <div>
-        <span class="text-sm font-medium text-fg">{{ t('subscriptions.excludeTrafficTitle') }}</span>
-        <p class="text-xs text-fg-subtle mt-0.5">
-          {{ t('subscriptions.excludeTrafficDesc') }}
-        </p>
+    <div class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2.5">
+      <div class="flex items-center gap-1 min-w-0">
+        <span :title="t('subscriptions.excludeTrafficTitle')" class="text-xs font-medium text-fg truncate">
+          {{ t('subscriptions.excludeTrafficTitle') }}
+        </span>
+        <SettingHelpTip :content="t('subscriptions.excludeTrafficDesc')" test-id="sub-exclude-traffic-tip" />
       </div>
       <Switch
         :model-value="Boolean(editingSubscription.excludeTraffic)"
+        class="shrink-0"
         @update:model-value="updateField({ excludeTraffic: Boolean($event) })"
       />
     </div>

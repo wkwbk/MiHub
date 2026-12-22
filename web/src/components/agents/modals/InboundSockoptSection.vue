@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n/index.js';
 import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { splitCommaList, TCP_CONGESTION_OPTIONS, TPROXY_OPTIONS } from '../constants.js';
 import type { SockoptSettings } from '../types.js';
 
@@ -50,14 +51,16 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
 <template>
   <div class="border-t border-line pt-3 space-y-3">
     <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.sockoptLabel') }}</span>
+      <div class="flex items-center gap-1 sm:justify-end">
+        <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.sockoptLabel') }}</span>
+        <SettingHelpTip :content="t('agents.modals.inboundEditor.sockoptHint')" />
+      </div>
       <div class="flex flex-wrap items-center gap-2.5">
         <Switch
           :aria-label="t('agents.modals.inboundEditor.sockoptEnableAria')"
           :model-value="Boolean(modelValue.enabled)"
           @update:model-value="(v) => patch({ enabled: Boolean(v) })"
         />
-        <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.sockoptHint') }}</span>
       </div>
     </div>
 

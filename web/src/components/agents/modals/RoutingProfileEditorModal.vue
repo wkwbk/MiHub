@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import {
   BLURRED_IP_CLASS,
   getPublicHostText,
@@ -422,26 +423,24 @@ async function submitProfile() {
               />
             </label>
 
-            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.routingProfile.priorityLabel') }}</span>
-              <div class="flex items-center gap-2">
-                <input
-                  v-model.number="form.priority"
-                  class="w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
-                  step="1"
-                  type="number"
-                />
-                <span class="text-[11px] text-fg-muted">{{ t('agents.modals.routingProfile.priorityHint') }}</span>
+            <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <div class="flex items-center gap-1 sm:justify-end">
+                <span class="text-fg-muted">{{ t('agents.modals.routingProfile.priorityLabel') }}</span>
+                <SettingHelpTip :content="t('agents.modals.routingProfile.priorityHint')" />
               </div>
-            </label>
+              <input
+                v-model.number="form.priority"
+                class="w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
+                step="1"
+                type="number"
+              />
+            </div>
 
             <div class="border-t border-line pt-3 space-y-3">
               <div class="rounded-md border border-line bg-inset/40 p-3 flex items-center justify-between gap-3">
-                <div>
+                <div class="flex items-center gap-1.5 min-w-0">
                   <div class="font-medium text-fg">{{ t('agents.modals.routingProfile.applyAllWorkers') }}</div>
-                  <div class="text-[11px] text-fg-muted mt-0.5">
-                    {{ t('agents.modals.routingProfile.applyAllHint') }}
-                  </div>
+                  <SettingHelpTip :content="t('agents.modals.routingProfile.applyAllHint')" />
                 </div>
                 <Switch v-model="form.applyAllWorkers" :aria-label="t('agents.modals.routingProfile.applyAllAria')" />
               </div>

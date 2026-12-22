@@ -6,6 +6,7 @@ import { useI18n } from '@/i18n/index.js';
  */
 import { computed, ref } from 'vue';
 import { CloudUpload, Loader2 } from '@lucide/vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { IMPORT_FILE_ACCEPT, readFilesAsText } from '@/utils/import-file.js';
 
 const { t } = useI18n();
@@ -100,27 +101,27 @@ defineExpose({ readFilesAsText });
       </div>
     </div>
 
-    <div class="bg-transparent border border-line rounded-md p-3">
-      <h4 class="text-xs font-semibold text-fg mb-2">
-        {{ t('fileImport.detectedHeading') }}
-      </h4>
-      <ul class="text-xs text-fg-muted space-y-1">
-        <li>
-          • <strong class="text-fg">{{ t('fileImport.fmtPlainText') }}</strong>：{{ t('fileImport.fmtPlainTextDesc') }}
-        </li>
-        <li>
-          • <strong class="text-fg">{{ t('fileImport.fmtBase64') }}</strong>：{{ t('fileImport.fmtBase64Desc') }}
-        </li>
-        <li>
-          • <strong class="text-fg">{{ t('fileImport.fmtClash') }}</strong>：{{ t('fileImport.fmtClashDesc') }}
-        </li>
-        <li>
-          • <strong class="text-fg">{{ t('fileImport.fmtSurge') }}</strong>：{{ t('fileImport.fmtSurgeDesc') }}
-        </li>
-        <li>
-          • <strong class="text-fg">{{ t('fileImport.fmtJson') }}</strong>：{{ t('fileImport.fmtJsonDesc') }}
-        </li>
-      </ul>
+    <div class="flex items-center gap-1.5 text-xs text-fg-muted">
+      <span class="font-medium">{{ t('fileImport.detectedHeading') }}</span>
+      <SettingHelpTip content-class="w-80" test-id="file-import-formats-tip">
+        <ul class="space-y-1 text-fg-muted">
+          <li>
+            • <strong class="text-fg">{{ t('fileImport.fmtPlainText') }}</strong>：{{ t('fileImport.fmtPlainTextDesc') }}
+          </li>
+          <li>
+            • <strong class="text-fg">{{ t('fileImport.fmtBase64') }}</strong>：{{ t('fileImport.fmtBase64Desc') }}
+          </li>
+          <li>
+            • <strong class="text-fg">{{ t('fileImport.fmtClash') }}</strong>：{{ t('fileImport.fmtClashDesc') }}
+          </li>
+          <li>
+            • <strong class="text-fg">{{ t('fileImport.fmtSurge') }}</strong>：{{ t('fileImport.fmtSurgeDesc') }}
+          </li>
+          <li>
+            • <strong class="text-fg">{{ t('fileImport.fmtJson') }}</strong>：{{ t('fileImport.fmtJsonDesc') }}
+          </li>
+        </ul>
+      </SettingHelpTip>
     </div>
 
     <div v-if="statusText" class="flex items-center gap-2 text-xs text-fg-muted">

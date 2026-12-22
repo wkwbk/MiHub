@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import SecretInput from '@/components/settings/SecretInput.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { getDnsProviderCredentialHint, getDnsProviderTypeLabelKey } from '../domains-certs/types.js';
 import type { DnsProviderInfo } from '../types.js';
 
@@ -252,15 +253,12 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
         <div class="flex items-center gap-2">
           <KeyRound class="h-4 w-4 text-fg" />
           <DialogTitle>{{ t('agents.modals.cloudflare.providersModalTitle') }}</DialogTitle>
+          <SettingHelpTip :content="t('agents.modals.cloudflare.providersModalHint')" />
         </div>
       </DialogHeader>
 
       <DialogBody>
         <div class="space-y-4 text-xs">
-          <p class="text-[11px] text-fg-muted leading-relaxed">
-            {{ t('agents.modals.cloudflare.providersModalHint') }}
-          </p>
-
           <!-- Empty State -->
           <div v-if="providers.length === 0" class="callout-warning">
             {{ t('agents.modals.cloudflare.providerEmptyHint') }}
@@ -449,18 +447,20 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
               input-test-id="dns-provider-token-input"
             />
 
-            <label
-              :class="isEditingDefaultProvider ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'"
+            <div
+              :class="isEditingDefaultProvider ? 'opacity-80' : ''"
               class="inline-flex items-center gap-2.5 select-none"
             >
               <Switch v-model="defaultInput" :disabled="isEditingDefaultProvider" />
               <span class="text-xs font-medium text-fg-muted">
                 {{ t('agents.modals.cloudflare.providerSetDefaultLabel') }}
               </span>
-            </label>
-            <p v-if="isEditingDefaultProvider" class="text-[11px] text-fg-subtle pl-11">
-              {{ t('agents.modals.cloudflare.providerDefaultLockedHint') }}
-            </p>
+              <SettingHelpTip
+                v-if="isEditingDefaultProvider"
+                :content="t('agents.modals.cloudflare.providerDefaultLockedHint')"
+                tone="warning"
+              />
+            </div>
 
             <div class="flex items-center justify-end gap-2 pt-1">
               <Button v-if="providers.length > 0" size="sm" type="button" variant="secondary" @click="cancelForm">

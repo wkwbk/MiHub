@@ -20,6 +20,7 @@ import {
   Zap,
 } from '@lucide/vue';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
@@ -192,9 +193,12 @@ const handleCreateShortLink = async () => {
     <DialogContent :aria-describedby="undefined" size="md">
       <DialogHeader>
         <div class="flex items-center justify-between gap-3">
-          <DialogTitle class="truncate">
-            {{ t('copyLink.title') }}
-          </DialogTitle>
+          <div class="flex items-center gap-1.5 min-w-0">
+            <DialogTitle class="truncate">
+              {{ t('copyLink.title') }}
+            </DialogTitle>
+            <SettingHelpTip :content="t('copyLink.formatHint')" />
+          </div>
           <button
             :aria-label="t('common.close')"
             class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-line hover:bg-hover hover:text-fg"
@@ -298,10 +302,6 @@ const handleCreateShortLink = async () => {
           </div>
 
           <div class="space-y-2">
-            <p class="text-xs text-fg-muted leading-relaxed mb-2.5">
-              {{ t('copyLink.formatHint') }}
-            </p>
-
             <div
               v-if="profile?.id"
               class="mb-2.5 flex items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2"
@@ -324,8 +324,7 @@ const handleCreateShortLink = async () => {
             <div
               v-for="client in clients"
               :key="client.type"
-              :class="client.hint ? 'items-start' : 'items-center'"
-              class="flex gap-3 p-3 border border-line rounded-md hover:bg-hover hover:border-line-strong cursor-pointer transition-colors group"
+              class="flex items-center gap-3 p-3 border border-line rounded-md hover:bg-hover hover:border-line-strong cursor-pointer transition-colors group"
               @click="copyToClipboard(client.format)"
             >
               <div
@@ -336,9 +335,12 @@ const handleCreateShortLink = async () => {
 
               <div class="min-w-0 flex-1">
                 <div class="flex items-center justify-between gap-2 min-h-8">
-                  <p class="text-sm font-medium text-fg leading-snug">
-                    {{ client.name }}
-                  </p>
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <p class="text-sm font-medium text-fg leading-snug truncate">
+                      {{ client.name }}
+                    </p>
+                    <SettingHelpTip v-if="client.hint" :content="client.hint" align="end" />
+                  </div>
                   <button
                     class="h-7 shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 text-xs font-medium text-accent-fg bg-accent rounded-md opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
                     type="button"
@@ -347,10 +349,6 @@ const handleCreateShortLink = async () => {
                     <span>{{ t('actions.copy') }}</span>
                   </button>
                 </div>
-
-                <p v-if="client.hint" class="mt-0.5 text-xs text-fg-muted leading-relaxed">
-                  {{ client.hint }}
-                </p>
               </div>
             </div>
           </div>
