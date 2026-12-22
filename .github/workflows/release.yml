@@ -146,7 +146,7 @@ jobs:
           name: web-dist-${{ needs.meta.outputs.tag }}
           path: web/dist
 
-      - name: Build multi-platform Master (embedded WebUI) and Worker binaries
+      - name: Build multi-platform Master, Desktop (embedded WebUI), and Worker binaries
         env:
           BUILD_VER: ${{ needs.meta.outputs.version }}
         run: |
@@ -160,6 +160,12 @@ jobs:
           CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/mihub-master-linux-arm64       ./cmd/master
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/mihub-master-windows-amd64.exe ./cmd/master
           CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/mihub-master-darwin-arm64      ./cmd/master
+
+          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.desktopVersion=${BUILD_VER}"               -o release-dist/mihub-desktop-linux-amd64       ./cmd/desktop
+          CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.desktopVersion=${BUILD_VER}"               -o release-dist/mihub-desktop-linux-arm64       ./cmd/desktop
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H=windowsgui -X main.desktopVersion=${BUILD_VER}" -o release-dist/mihub-desktop-windows-amd64.exe ./cmd/desktop
+          CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.desktopVersion=${BUILD_VER}"               -o release-dist/mihub-desktop-darwin-arm64      ./cmd/desktop
+          CGO_ENABLED=0 GOOS=darwin  GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.desktopVersion=${BUILD_VER}"               -o release-dist/mihub-desktop-darwin-amd64      ./cmd/desktop
 
           CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.workerVersion=${BUILD_VER}" -o release-dist/mihub-worker-linux-amd64       ./cmd/worker
           CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.workerVersion=${BUILD_VER}" -o release-dist/mihub-worker-linux-arm64       ./cmd/worker
