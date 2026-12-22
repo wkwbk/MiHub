@@ -68,19 +68,6 @@ const mountDomainsTab = (workers = SAMPLE_WORKERS) =>
     props: { workers },
   }).wrapper;
 
-const InboundListTabStub = {
-  props: ['inbounds', 'workers', 'filterWorkerId'],
-  emits: ['create', 'edit', 'clone', 'flash', 'refresh', 'update:filterWorkerId', 'deploy-template', 'view-users'],
-  template: '<button data-testid="trigger-create-inbound" @click="$emit(\'create\')">Create Inbound</button>',
-};
-
-const InboundEditorModalStub = {
-  props: ['show', 'workers'],
-  emits: ['update:show', 'flash', 'saved', 'refresh-workers', 'open-dns-certs'],
-  template:
-    '<button v-if="show" data-testid="trigger-open-cf-certs" @click="$emit(\'open-dns-certs\')">Open Certs</button>',
-};
-
 const activateTab = async (tabButtonOrEl) => {
   const target = typeof tabButtonOrEl?.trigger === 'function' ? tabButtonOrEl : new DOMWrapper(tabButtonOrEl);
   await target.trigger('mousedown', { button: 0, ctrlKey: false });
@@ -673,7 +660,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     });
   });
 
-  it('AgentHubView 将域名与证书渲染为独立顶栏 Tab，支持懒加载、切页保活与从入站弹窗跳转至 certs 子 Tab', async () => {
+  it('AgentHubView 将域名与证书渲染为独立顶栏 Tab 并支持懒加载与切页保活', async () => {
     const { wrapper } = mountWithPlugins(AgentHubView, {
       attachTo: document.body,
       stubs: {
@@ -681,11 +668,11 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         HostSidebar: true,
         HostTelemetryBar: true,
         HostOverviewCard: true,
-        InboundListTab: InboundListTabStub,
+        InboundListTab: true,
         HostOverridesTab: true,
         GlobalOutboundsTab: true,
         RoutingProfilesTab: true,
-        InboundEditorModal: InboundEditorModalStub,
+        InboundEditorModal: true,
         InboundTemplateModal: true,
         HostOverrideModal: true,
         GlobalOutboundModal: true,
@@ -710,7 +697,6 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     const tabs = wrapper.findAll('[role="tab"]');
     const domainsTabBtn = tabs.find((b) => b.text().includes('域名与证书'));
     const hostsTabBtn = tabs.find((b) => b.text().includes('服务器'));
-    const inboundsTabBtn = tabs.find((b) => b.text().includes('入站'));
     expect(domainsTabBtn).toBeDefined();
     expect(domainsTabBtn.text().trim()).toBe('域名与证书');
 
@@ -730,19 +716,6 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await activateTab(domainsTabBtn);
     expect(agentStore.activeMainTab).toBe('domains');
     expect(mockRequest.mock.calls.filter(([u]) => u === '/api/agent/dns-providers')).toHaveLength(1);
-
-    // 从入站编辑器触发 open-dns-certs 时，直接切换到 domains 主 Tab + certs 子 Tab
-    await activateTab(inboundsTabBtn);
-    await wrapper.get('[data-testid="trigger-create-inbound"]').trigger('click');
-    await flushPromises();
-    await nextTick();
-    await wrapper.get('[data-testid="trigger-open-cf-certs"]').trigger('click');
-    await flushPromises();
-    await nextTick();
-
-    expect(agentStore.activeMainTab).toBe('domains');
-    expect(agentStore.activeDomainsSubTab).toBe('certs');
-    expect(wrapper.text()).toContain('添加证书');
   });
 
   it('支持 Checkbox 多选、Shift 区间连选/反选及批量 DNS 操作', async () => {

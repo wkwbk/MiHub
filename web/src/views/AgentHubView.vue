@@ -206,12 +206,6 @@ const netdiagTargetWorker = computed<WorkerInfo | null>(() => {
   return workers.value.find((w) => w.id === snap.id) || snap;
 });
 
-function openDomainsTab(subTab: 'dns' | 'certs' = 'dns') {
-  activeDomainsSubTab.value = subTab;
-  domainsTabMounted.value = true;
-  activeMainTab.value = 'domains';
-}
-
 function handleHostQuickBindDns(wk: WorkerInfo | null) {
   if (!wk?.id) return;
   quickBindTargetWorkerId.value = wk.id;
@@ -1356,10 +1350,6 @@ onUnmounted(() => {
       @flash="setFlash"
       @saved="handleInboundSaved"
       @refresh-workers="refreshDomains(['workers', 'inbounds'])"
-      @open-dns-certs="
-        inboundModalOpen = false;
-        openDomainsTab('certs');
-      "
     />
     <InboundTemplateModal
       v-if="lazyModals.template"
@@ -1369,10 +1359,6 @@ onUnmounted(() => {
       :workers="workers"
       @deployed="handleTemplateDeployed"
       @flash="setFlash"
-      @open-dns-certs="
-        templateModalOpen = false;
-        openDomainsTab('certs');
-      "
     />
     <HostOverrideModal
       v-if="lazyModals.hostOverride"

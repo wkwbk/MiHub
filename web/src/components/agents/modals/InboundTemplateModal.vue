@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, reactive, ref, watch } from 'vue';
-import { AlertTriangle, CheckCircle2, Loader2, ShieldCheck, Wifi, WifiOff } from '@lucide/vue';
+import { AlertTriangle, CheckCircle2, Loader2, Wifi, WifiOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { deployAgentInboundTemplate } from '@/lib/agent-api.js';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
@@ -28,7 +28,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:show': [value: boolean];
   deployed: [message: string];
-  'open-dns-certs': [];
   flash: [message: string, isError?: boolean];
 }>();
 
@@ -436,30 +435,18 @@ async function deployTemplates() {
           <!-- TLS Certificate Preflight Banner -->
           <div
             v-if="hasCertRequiredPreset && form.workerIds.length > 0 && certIssues.length > 0"
-            class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2.5 space-y-2"
+            class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2.5 flex items-start gap-2"
           >
-            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
-              <div class="flex items-start gap-2">
-                <AlertTriangle class="h-4 w-4 text-status-danger shrink-0 mt-0.5" />
-                <div class="space-y-1">
-                  <p class="font-semibold text-status-danger">
-                    {{ t('agents.modals.inboundTemplate.certBannerTitle') }}
-                  </p>
-                  <ul class="space-y-0.5 text-[11px] text-fg">
-                    <li v-for="issue in certIssues" :key="issue.workerId">
-                      <span class="font-medium">{{ issue.workerName }}</span>：{{ issue.reason }}
-                    </li>
-                  </ul>
-                </div>
-              </div>
-              <button
-                class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-surface text-[11px] font-medium text-fg hover:bg-hover transition-colors shrink-0"
-                type="button"
-                @click="emit('open-dns-certs')"
-              >
-                <ShieldCheck class="h-3.5 w-3.5" />
-                {{ t('agents.modals.inboundTemplate.goIssueCerts') }}
-              </button>
+            <AlertTriangle class="h-4 w-4 text-status-danger shrink-0 mt-0.5" />
+            <div class="space-y-1">
+              <p class="font-semibold text-status-danger">
+                {{ t('agents.modals.inboundTemplate.certBannerTitle') }}
+              </p>
+              <ul class="space-y-0.5 text-[11px] text-fg">
+                <li v-for="issue in certIssues" :key="issue.workerId">
+                  <span class="font-medium">{{ issue.workerName }}</span>：{{ issue.reason }}
+                </li>
+              </ul>
             </div>
           </div>
 
