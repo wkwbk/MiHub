@@ -374,8 +374,8 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
               }}
             </div>
 
-            <div v-if="!editingId" class="space-y-1.5">
-              <span class="block font-medium text-fg">{{ t('agents.modals.cloudflare.providerTypeLabel') }}</span>
+            <div v-if="!editingId" class="flex flex-col gap-1.5">
+              <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerTypeLabel') }}</span>
               <Select
                 :model-value="typeInput"
                 @update:model-value="typeInput = String($event ?? 'cloudflare') as 'cloudflare' | 'aliyun' | 'dnspod'"
@@ -391,7 +391,7 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
               </Select>
             </div>
 
-            <label class="block space-y-1.5">
+            <label class="flex flex-col gap-1.5">
               <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerNameLabel') }}</span>
               <input
                 v-model="nameInput"
@@ -403,7 +403,7 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
             </label>
 
             <template v-if="typeInput === 'aliyun'">
-              <label class="block space-y-1.5">
+              <label class="flex flex-col gap-1.5">
                 <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerAccessKeyIdLabel') }}</span>
                 <input
                   v-model="accessKeyIdInput"

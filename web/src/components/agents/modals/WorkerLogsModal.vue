@@ -290,8 +290,8 @@ function submitUpgrade() {
       </DialogHeader>
       <DialogBody>
         <div class="space-y-3 text-xs">
-          <div class="space-y-1">
-            <span class="block text-fg-muted">{{ t('agents.modals.workerLogs.selectTargetLabel') }}</span>
+          <div class="flex flex-col gap-1.5">
+            <span class="text-fg-muted">{{ t('agents.modals.workerLogs.selectTargetLabel') }}</span>
             <Select
               :model-value="upgradeTarget"
               @update:model-value="
@@ -365,7 +365,7 @@ function submitUpgrade() {
             </div>
             <Switch v-model="useMasterProxy" :aria-label="t('agents.modals.workerLogs.useMasterProxyTitle')" />
           </div>
-          <label v-if="!useMasterProxy" class="block space-y-1">
+          <label v-if="!useMasterProxy" class="flex flex-col gap-1.5">
             <span class="text-fg-muted">{{ t('agents.modals.workerLogs.ghProxyLabel') }}</span>
             <input
               v-model="upgradeProxyPrefix"

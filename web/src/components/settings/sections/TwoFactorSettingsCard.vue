@@ -267,7 +267,7 @@ function handleToggleSwitch(next: boolean) {
             <p class="text-xs text-fg-muted leading-relaxed">
               {{ t('systemSettings.twoFactorScanHint') }}
             </p>
-            <div class="space-y-1">
+            <div class="flex flex-col gap-1.5">
               <span class="text-[11px] text-fg-muted">{{ t('systemSettings.twoFactorSecretLabel') }}</span>
               <div class="flex items-center gap-2">
                 <code

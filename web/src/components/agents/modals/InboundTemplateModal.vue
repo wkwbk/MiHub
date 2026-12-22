@@ -484,8 +484,8 @@ async function deployTemplates() {
           <!-- Optional Overrides -->
           <div class="border-t border-line pt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1.5">
-              <label class="block space-y-1">
-                <span class="block text-fg-muted">
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">
                   {{ t('agents.modals.inboundTemplate.optionalSni') }}
                   <span v-if="hasCertRequiredPreset" class="text-fg-subtle">{{
                     t('agents.modals.inboundTemplate.wildcardRequiredHint')
@@ -516,8 +516,8 @@ async function deployTemplates() {
                 </button>
               </div>
             </div>
-            <label class="space-y-1">
-              <span class="block text-fg-muted">{{ t('agents.modals.inboundTemplate.optionalShareHost') }}</span>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-fg-muted">{{ t('agents.modals.inboundTemplate.optionalShareHost') }}</span>
               <input
                 v-model="form.shareHost"
                 :placeholder="t('agents.modals.inboundTemplate.shareHostPlaceholder')"

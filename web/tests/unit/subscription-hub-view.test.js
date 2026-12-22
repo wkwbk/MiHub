@@ -162,7 +162,12 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
       wrapper
         .findAll('a')
         .filter((a) => a.text().includes(label))
-        .every((a) => a.classes().includes('bg-active') || a.classes().includes('nav-mobile-item-active'));
+        .every(
+          (a) =>
+            a.classes().includes('bg-active') ||
+            a.classes().includes('bezel-pill-active') ||
+            a.classes().includes('nav-mobile-item-active'),
+        );
 
     expect(isNavItemActive(navBar, '用户管理')).toBe(true);
     expect(isNavItemActive(desktopSidebar, '用户管理')).toBe(true);

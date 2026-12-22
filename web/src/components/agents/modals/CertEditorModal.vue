@@ -367,7 +367,7 @@ const submitDisabled = computed(() => {
           <!-- MODE A: Auto Issue via Let's Encrypt -->
           <div v-if="activeMode === 'auto'" class="space-y-3.5">
             <!-- Verification Method Selector -->
-            <div class="space-y-1.5">
+            <div class="flex flex-col gap-1.5">
               <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.verifyMethodLabel') }}</span>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" data-testid="cert-challenge-methods">
                 <button
@@ -445,7 +445,7 @@ const submitDisabled = computed(() => {
             <template v-else>
               <!-- DNS Verification Inputs -->
               <template v-if="challengeMethod === 'dns'">
-                <label class="block space-y-1.5">
+                <label class="flex flex-col gap-1.5">
                   <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerLabel') }}</span>
                   <Select
                     :model-value="selectedProviderId || undefined"
@@ -462,7 +462,7 @@ const submitDisabled = computed(() => {
                   </Select>
                 </label>
 
-                <label class="block space-y-1.5">
+                <label class="flex flex-col gap-1.5">
                   <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.certDomainsLabel') }}</span>
                   <Textarea
                     v-model="domainsInput"
@@ -475,7 +475,7 @@ const submitDisabled = computed(() => {
 
               <!-- HTTP Verification Inputs -->
               <template v-else>
-                <label class="block space-y-1.5">
+                <label class="flex flex-col gap-1.5">
                   <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.httpTargetWorkerLabel') }}</span>
                   <div v-if="onlineWorkerOptions.length === 0" class="callout-warning">
                     {{ t('agents.modals.cloudflare.httpNoOnlineWorkers') }}
@@ -496,7 +496,7 @@ const submitDisabled = computed(() => {
                   </Select>
                 </label>
 
-                <label class="block space-y-1.5">
+                <label class="flex flex-col gap-1.5">
                   <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.certDomainLabel') }}</span>
                   <input
                     v-model="httpDomain"
@@ -509,7 +509,7 @@ const submitDisabled = computed(() => {
               </template>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label class="block space-y-1.5">
+                <label class="flex flex-col gap-1.5">
                   <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.keyTypeLabel') }}</span>
                   <Select :model-value="keyType" @update:model-value="(val) => (keyType = String(val) as CertKeyType)">
                     <SelectTrigger data-testid="cert-key-type-select" size="sm">
@@ -523,7 +523,7 @@ const submitDisabled = computed(() => {
                   </Select>
                 </label>
 
-                <label class="block space-y-1.5">
+                <label class="flex flex-col gap-1.5">
                   <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.issueEmailLabel') }}</span>
                   <input
                     v-model="email"
@@ -538,7 +538,7 @@ const submitDisabled = computed(() => {
 
           <!-- MODE B: Custom PEM Upload -->
           <div v-else class="space-y-3.5">
-            <label class="block space-y-1.5">
+            <label class="flex flex-col gap-1.5">
               <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.customDomainLabel') }}</span>
               <input
                 v-model="customDomain"

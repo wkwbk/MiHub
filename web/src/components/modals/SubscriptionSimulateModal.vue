@@ -158,8 +158,8 @@ watch(
 
       <DialogBody class="space-y-4 text-xs">
         <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
-          <div class="md:col-span-3 space-y-1">
-            <span class="block text-fg-muted font-medium">{{ t('simulateModal.presetLabel') }}</span>
+          <div class="md:col-span-3 flex flex-col gap-1.5">
+            <span class="text-fg-muted font-medium">{{ t('simulateModal.presetLabel') }}</span>
             <Select
               :model-value="selectedPreset"
               @update:model-value="handlePresetChange(String($event ?? 'clash-verge'))"
@@ -173,8 +173,8 @@ watch(
             </Select>
           </div>
 
-          <label class="md:col-span-4 space-y-1">
-            <span class="block text-fg-muted font-medium">User-Agent</span>
+          <label class="md:col-span-4 flex flex-col gap-1.5">
+            <span class="text-fg-muted font-medium">User-Agent</span>
             <input
               v-model="customUa"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset font-mono text-xs text-fg focus:border-line-strong focus:outline-none"
@@ -185,8 +185,8 @@ watch(
             />
           </label>
 
-          <div class="md:col-span-2 space-y-1">
-            <span class="block text-fg-muted font-medium">模拟用户</span>
+          <div class="md:col-span-2 flex flex-col gap-1.5">
+            <span class="text-fg-muted font-medium">模拟用户</span>
             <Select v-model="selectedMemberSelectValue">
               <SelectTrigger data-testid="simulate-member-select" size="sm">
                 <SelectValue />
@@ -200,8 +200,8 @@ watch(
             </Select>
           </div>
 
-          <div class="md:col-span-2 space-y-1">
-            <span class="block text-fg-muted font-medium">{{ t('simulateModal.targetOverrideLabel') }}</span>
+          <div class="md:col-span-2 flex flex-col gap-1.5">
+            <span class="text-fg-muted font-medium">{{ t('simulateModal.targetOverrideLabel') }}</span>
             <Select v-model="explicitTargetSelectValue">
               <SelectTrigger data-testid="simulate-target-select" size="sm">
                 <SelectValue />

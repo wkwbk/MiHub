@@ -928,32 +928,32 @@ onUnmounted(() => {
         <DialogBody>
           <div class="space-y-3 text-xs">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label class="space-y-1">
-                <span class="block text-fg-muted">用户标识 / 邮箱 *</span>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">用户标识 / 邮箱 *</span>
                 <Input
                   v-model="memberForm.email"
                   data-testid="member-dialog-email-input"
                   placeholder="如: bob 或 bob@example.com"
                 />
               </label>
-              <label class="space-y-1">
-                <span class="block text-fg-muted">备注</span>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">备注</span>
                 <Input v-model="memberForm.note" placeholder="可选备注" />
               </label>
-              <label class="space-y-1">
-                <span class="block text-fg-muted">总流量配额 GB（0 不限）</span>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">总流量配额 GB（0 不限）</span>
                 <Input v-model.number="memberForm.totalGBInput" min="0" step="1" type="number" />
               </label>
-              <label class="space-y-1">
-                <span class="block text-fg-muted">每月重置日（1-28，0 不重置）</span>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">每月重置日（1-28，0 不重置）</span>
                 <Input v-model.number="memberForm.resetDay" max="28" min="0" type="number" />
               </label>
-              <label class="space-y-1">
-                <span class="block text-fg-muted">到期日期</span>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">到期日期</span>
                 <Input v-model="memberForm.expiryDate" type="date" />
               </label>
-              <label class="space-y-1">
-                <span class="block text-fg-muted">最大在线 IP 数（0 不限）</span>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">最大在线 IP 数（0 不限）</span>
                 <Input v-model.number="memberForm.maxOnlineIps" min="0" type="number" />
               </label>
             </div>

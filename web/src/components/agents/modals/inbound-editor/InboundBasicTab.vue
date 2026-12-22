@@ -213,7 +213,7 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
         {{ t('agents.modals.inboundEditor.endpointSectionTitle') }}
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <label class="space-y-1">
+        <label class="flex flex-col gap-1.5">
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.remarkLabel') }}</span>
           <input
             v-model="form.remark"
@@ -222,7 +222,7 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
             type="text"
           />
         </label>
-        <label class="space-y-1">
+        <label class="flex flex-col gap-1.5">
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.portLabel') }}</span>
           <input
             v-model.number="form.port"
@@ -232,7 +232,7 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
             type="number"
           />
         </label>
-        <label class="space-y-1">
+        <label class="flex flex-col gap-1.5">
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.listenLabel') }}</span>
           <input
             v-model="form.listen"
@@ -241,7 +241,7 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
             type="text"
           />
         </label>
-        <label class="space-y-1">
+        <label class="flex flex-col gap-1.5">
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.tagLabel') }}</span>
           <input
             v-model="form.tag"
@@ -250,7 +250,7 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
             type="text"
           />
         </label>
-        <label class="space-y-1 sm:col-span-2">
+        <label class="flex flex-col gap-1.5 sm:col-span-2">
           <span class="text-[11px] text-fg-muted">入站标签 (Tags，用于订阅组动态匹配)</span>
           <input
             v-model="form.tagsText"

@@ -296,4 +296,101 @@ describe('Design System Radius & Architecture Guards', () => {
     const changelogCode = readFileSync(resolve(SRC_DIR, 'utils/changelog-markdown.ts'), 'utf8');
     expect(changelogCode).not.toMatch(/\b(?:bg|text)-zinc-\d+/);
   });
+
+  it('forbids ineffective vertical spacing on inline elements and fragile space-y-* <label> wrappers', () => {
+    const INLINE_TAGS = new Set(['span', 'label', 'a', 'small', 'strong', 'em', 'code']);
+    const VOID_TAGS = new Set([
+      'area',
+      'base',
+      'br',
+      'col',
+      'embed',
+      'hr',
+      'img',
+      'input',
+      'link',
+      'meta',
+      'param',
+      'source',
+      'track',
+      'wbr',
+    ]);
+    const TAG_RE =
+      /<!--[\s\S]*?-->|<(\/?)([A-Za-z][A-Za-z0-9:_-]*)((?:\s+(?:[^"'>/]|"[^"]*"|'[^']*')*?)?)(\/?)>/g;
+    const CLASS_RE = /(?<![:\w-])class\s*=\s*(?:"([^"]*)"|'([^']*)')/;
+    const BLOCKIFY_RE =
+      /(?:^|\s)(?:[a-z0-9-]+:)*(?:block|inline-block|flex|inline-flex|grid|inline-grid|table|flow-root)(?:\s|$)/;
+    const FLEX_GRID_RE = /(?:^|\s)(?:[a-z0-9-]+:)*(?:flex|inline-flex|grid|inline-grid)(?:\s|$)/;
+    const SPACE_Y_RE = /(?:^|\s)(?:[a-z0-9-]+:)*space-y-(?!0\b)\S+/;
+    const VERT_MARGIN_RE = /(?:^|\s)(?:[a-z0-9-]+:)*-?m[tby]-(?!0\b|auto\b)\S+/;
+
+    const inlineInSpaceYViolations = [];
+    const inlineVertMarginViolations = [];
+    const labelSpaceYViolations = [];
+
+    for (const filePath of collectSourceFiles(SRC_DIR).filter((p) => p.endsWith('.vue'))) {
+      const rel = relative(WEB_ROOT, filePath).replaceAll('\\', '/');
+      const content = readFileSync(filePath, 'utf8');
+      const tplMatch = content.match(/<template[^>]*>([\s\S]*)<\/template>/);
+      if (!tplMatch) continue;
+      const tpl = tplMatch[1];
+      const baseLine = content.slice(0, tplMatch.index + tplMatch[0].indexOf(tpl)).split('\n').length;
+
+      const stack = [];
+      for (const tok of tpl.matchAll(TAG_RE)) {
+        if (tok[0].startsWith('<!--')) continue;
+        const isClose = tok[1] === '/';
+        const tag = tok[2];
+        const attrs = tok[3] || '';
+        const selfClose = tok[4] === '/' || VOID_TAGS.has(tag.toLowerCase());
+        const line = baseLine + tpl.slice(0, tok.index).split('\n').length - 1;
+
+        if (isClose) {
+          for (let i = stack.length - 1; i >= 0; i--) {
+            if (stack[i].tag === tag) {
+              stack.length = i;
+              break;
+            }
+          }
+          continue;
+        }
+
+        const clsMatch = attrs.match(CLASS_RE);
+        const cls = clsMatch ? (clsMatch[1] ?? clsMatch[2] ?? '') : '';
+
+        let parent = null;
+        for (let i = stack.length - 1; i >= 0; i--) {
+          if (stack[i].tag !== 'template') {
+            parent = stack[i];
+            break;
+          }
+        }
+        const parentCls = parent ? parent.cls : '';
+        const parentIsFlexGrid = FLEX_GRID_RE.test(parentCls);
+        const parentHasSpaceY = SPACE_Y_RE.test(parentCls);
+        const isNativeInline = INLINE_TAGS.has(tag);
+        const isBlockified = BLOCKIFY_RE.test(cls);
+
+        if (tag === 'label' && SPACE_Y_RE.test(cls)) {
+          labelSpaceYViolations.push(`${rel}:${line}: <label class="${cls}">`);
+        }
+        if (isNativeInline && parentHasSpaceY && !parentIsFlexGrid && !isBlockified) {
+          inlineInSpaceYViolations.push(
+            `${rel}:${line}: <${tag} class="${cls}"> inside <${parent.tag} class="${parentCls}">`,
+          );
+        }
+        if (isNativeInline && VERT_MARGIN_RE.test(cls) && !isBlockified && !parentIsFlexGrid) {
+          inlineVertMarginViolations.push(`${rel}:${line}: <${tag} class="${cls}">`);
+        }
+
+        if (!selfClose) {
+          stack.push({ tag, cls, line });
+        }
+      }
+    }
+
+    expect(labelSpaceYViolations).toEqual([]);
+    expect(inlineInSpaceYViolations).toEqual([]);
+    expect(inlineVertMarginViolations).toEqual([]);
+  });
 });

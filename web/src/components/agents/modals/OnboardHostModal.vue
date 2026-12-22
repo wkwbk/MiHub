@@ -566,8 +566,8 @@ async function saveDialWorker() {
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label class="space-y-1">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.workerName') }}</span>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('agents.modals.onboard.workerName') }}</span>
                 <input
                   v-model="onboardForm.name"
                   :placeholder="t('agents.modals.onboard.namePlaceholder')"
@@ -575,8 +575,8 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <label class="space-y-1">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.regionTag') }}</span>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('agents.modals.onboard.regionTag') }}</span>
                 <input
                   v-model="onboardForm.region"
                   :placeholder="t('agents.modals.onboard.regionPlaceholder')"
@@ -584,8 +584,8 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <label class="space-y-1">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.workerId') }}</span>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('agents.modals.onboard.workerId') }}</span>
                 <input
                   v-model="onboardForm.id"
                   :disabled="isEditingPull"
@@ -594,8 +594,8 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <label class="space-y-1">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.publicHost') }}</span>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('agents.modals.onboard.publicHost') }}</span>
                 <input
                   v-model="onboardForm.publicHost"
                   :placeholder="t('agents.modals.onboard.publicHostPlaceholder')"
@@ -603,16 +603,16 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <div v-if="isEditingPull" class="space-y-1 sm:col-span-2" data-testid="onboard-pull-tags-input">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.hostTags') }}</span>
+              <div v-if="isEditingPull" class="flex flex-col gap-1.5 sm:col-span-2" data-testid="onboard-pull-tags-input">
+                <span class="text-fg-muted">{{ t('agents.modals.onboard.hostTags') }}</span>
                 <TagInput
                   v-model="onboardForm.tags"
                   :placeholder="t('agents.modals.onboard.hostTagsPlaceholder')"
                   :suggestions="tags || []"
                 />
               </div>
-              <label v-if="!isEditingPull" class="space-y-1">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.githubProxyLabel') }}</span>
+              <label v-if="!isEditingPull" class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('agents.modals.onboard.githubProxyLabel') }}</span>
                 <input
                   v-model="onboardForm.githubProxy"
                   :placeholder="t('agents.modals.onboard.githubProxyPlaceholder')"
@@ -621,8 +621,8 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <label v-if="!isEditingPull" class="space-y-1">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.pullProxyLabel') }}</span>
+              <label v-if="!isEditingPull" class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('agents.modals.onboard.pullProxyLabel') }}</span>
                 <input
                   v-model="onboardForm.proxyUrl"
                   :placeholder="t('agents.modals.onboard.pullProxyPlaceholder')"
@@ -745,8 +745,8 @@ async function saveDialWorker() {
           <!-- DIAL MODE -->
           <template v-else>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label class="space-y-1">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.workerName') }}</span>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('agents.modals.onboard.workerName') }}</span>
                 <input
                   v-model="dialForm.name"
                   :placeholder="t('agents.modals.onboard.namePlaceholder')"
@@ -754,8 +754,8 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <label class="space-y-1">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.regionTag') }}</span>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('agents.modals.onboard.regionTag') }}</span>
                 <input
                   v-model="dialForm.region"
                   :placeholder="t('agents.modals.onboard.regionPlaceholder')"
@@ -763,8 +763,8 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <label class="space-y-1">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.publicHost') }}</span>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('agents.modals.onboard.publicHost') }}</span>
                 <input
                   v-model="dialForm.publicHost"
                   :placeholder="t('agents.modals.onboard.publicHostPlaceholder')"
@@ -772,8 +772,8 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <label v-if="!isEditingDial" class="space-y-1">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.workerId') }}</span>
+              <label v-if="!isEditingDial" class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('agents.modals.onboard.workerId') }}</span>
                 <input
                   v-model="dialForm.id"
                   :placeholder="t('agents.modals.onboard.idPlaceholder')"
@@ -781,15 +781,15 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <div class="space-y-1 sm:col-span-2" data-testid="onboard-dial-tags-input">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.hostTags') }}</span>
+              <div class="flex flex-col gap-1.5 sm:col-span-2" data-testid="onboard-dial-tags-input">
+                <span class="text-fg-muted">{{ t('agents.modals.onboard.hostTags') }}</span>
                 <TagInput
                   v-model="dialForm.tags"
                   :placeholder="t('agents.modals.onboard.hostTagsPlaceholder')"
                   :suggestions="tags || []"
                 />
               </div>
-              <label class="space-y-1 sm:col-span-2">
+              <label class="flex flex-col gap-1.5 sm:col-span-2">
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1 min-w-0">
                     <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialEndpoint') }}</span>
@@ -811,7 +811,7 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <label class="space-y-1">
+              <label class="flex flex-col gap-1.5">
                 <div class="flex min-h-4 items-center justify-between gap-2">
                   <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialToken') }}</span>
                   <button
@@ -834,7 +834,7 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <label class="space-y-1">
+              <label class="flex flex-col gap-1.5">
                 <span class="flex min-h-4 items-center text-fg-muted">{{ t('agents.modals.onboard.dialProxy') }}</span>
                 <input
                   v-model="dialForm.dialProxy"

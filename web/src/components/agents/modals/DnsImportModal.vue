@@ -141,8 +141,8 @@ async function handleSubmit() {
             </span>
           </div>
 
-          <label class="block space-y-1.5">
-            <span class="block font-medium text-fg">{{ t('agents.modals.cloudflare.importDnsContentLabel') }}</span>
+          <label class="flex flex-col gap-1.5">
+            <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.importDnsContentLabel') }}</span>
             <Textarea
               v-model="content"
               :placeholder="t('agents.modals.cloudflare.importDnsContentPlaceholder')"

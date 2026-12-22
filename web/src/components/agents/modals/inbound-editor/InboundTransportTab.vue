@@ -185,7 +185,7 @@ const xdriveNeedsVlessEnc = computed(() => {
         />
       </label>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <label class="space-y-1">
+        <label class="flex flex-col gap-1.5">
           <span class="text-[11px] text-fg-muted">MTU</span>
           <input
             v-model.number="form.kcpMtu"
@@ -193,7 +193,7 @@ const xdriveNeedsVlessEnc = computed(() => {
             type="number"
           />
         </label>
-        <label class="space-y-1">
+        <label class="flex flex-col gap-1.5">
           <span class="text-[11px] text-fg-muted">TTI (ms)</span>
           <input
             v-model.number="form.kcpTti"
@@ -201,7 +201,7 @@ const xdriveNeedsVlessEnc = computed(() => {
             type="number"
           />
         </label>
-        <label class="space-y-1">
+        <label class="flex flex-col gap-1.5">
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.kcpUplinkMbps') }}</span>
           <input
             v-model.number="form.kcpUplinkCapacity"
@@ -209,7 +209,7 @@ const xdriveNeedsVlessEnc = computed(() => {
             type="number"
           />
         </label>
-        <label class="space-y-1">
+        <label class="flex flex-col gap-1.5">
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.kcpDownlinkMbps') }}</span>
           <input
             v-model.number="form.kcpDownlinkCapacity"
@@ -340,7 +340,7 @@ const xdriveNeedsVlessEnc = computed(() => {
         </Select>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <label class="space-y-1">
+        <label class="flex flex-col gap-1.5">
           <span class="text-[11px] text-fg-muted">scMaxEachPostBytes</span>
           <input
             v-model="form.xhttpScMaxEachPostBytes"
@@ -349,7 +349,7 @@ const xdriveNeedsVlessEnc = computed(() => {
             type="text"
           />
         </label>
-        <label class="space-y-1">
+        <label class="flex flex-col gap-1.5">
           <span class="text-[11px] text-fg-muted">scMinPostsIntervalMs</span>
           <input
             v-model="form.xhttpScMinPostsIntervalMs"
@@ -358,7 +358,7 @@ const xdriveNeedsVlessEnc = computed(() => {
             type="text"
           />
         </label>
-        <label class="space-y-1">
+        <label class="flex flex-col gap-1.5">
           <span class="text-[11px] text-fg-muted">xPaddingBytes</span>
           <input
             v-model="form.xhttpPaddingBytes"

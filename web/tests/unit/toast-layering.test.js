@@ -46,7 +46,7 @@ describe('Toast layering and vue-sonner integration', () => {
     expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?z-index:\s*var\(--z-toast\);/);
     expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?pointer-events:\s*auto;/);
     expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?--normal-bg:\s*var\(--surface-popover\);/);
-    expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?--border-radius:\s*var\(--radius\);/);
+    expect(css).toMatch(/\[data-sonner-toaster\]\.mihub-toaster[\s\S]*?--border-radius:\s*var\(--mihub-radius-md\);/);
     expect(css).toMatch(/html\.desktop-app \[data-sonner-toast\][\s\S]*?--app-region:\s*no-drag;/);
   });
 

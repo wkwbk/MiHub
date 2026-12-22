@@ -297,7 +297,7 @@ function handleSubmit() {
         <div v-if="mode === 'quick-bind'" class="space-y-3.5 text-xs">
           <p class="text-[11px] text-fg-muted">{{ t('agents.modals.cloudflare.quickBindHint') }}</p>
 
-          <label class="block space-y-1.5">
+          <label class="flex flex-col gap-1.5">
             <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.bindWorkerLabel') }}</span>
             <Select
               :model-value="bindWorkerId || undefined"
@@ -314,7 +314,7 @@ function handleSubmit() {
             </Select>
           </label>
 
-          <label class="block space-y-1.5">
+          <label class="flex flex-col gap-1.5">
             <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.bindSubdomainLabel') }}</span>
             <div class="flex items-center gap-1.5">
               <input
@@ -368,7 +368,7 @@ function handleSubmit() {
 
         <div v-else class="space-y-3.5 text-xs">
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-            <label class="sm:col-span-5 block space-y-1.5">
+            <label class="sm:col-span-5 flex flex-col gap-1.5">
               <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.recordTypeLabel') }}</span>
               <Select
                 :model-value="recordForm.type"
@@ -389,7 +389,7 @@ function handleSubmit() {
               </Select>
             </label>
 
-            <label class="sm:col-span-7 block space-y-1.5">
+            <label class="sm:col-span-7 flex flex-col gap-1.5">
               <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.recordTtlLabel') }}</span>
               <input
                 v-model.number="recordForm.ttl"
@@ -405,7 +405,7 @@ function handleSubmit() {
             </label>
           </div>
 
-          <label class="block space-y-1.5">
+          <label class="flex flex-col gap-1.5">
             <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.recordNameLabel') }}</span>
             <input
               v-model="recordForm.name"
@@ -415,7 +415,7 @@ function handleSubmit() {
             />
           </label>
 
-          <label class="block space-y-1.5">
+          <label class="flex flex-col gap-1.5">
             <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.recordContentLabel') }}</span>
             <input
               v-model="recordForm.content"
@@ -425,7 +425,7 @@ function handleSubmit() {
             />
           </label>
 
-          <label v-if="isCloudflareProvider" class="block space-y-1.5">
+          <label v-if="isCloudflareProvider" class="flex flex-col gap-1.5">
             <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.recordCommentLabel') }}</span>
             <input
               v-model="recordForm.comment"
