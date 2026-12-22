@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import { ChevronDown, Plus, X } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
 
 interface RenameRegexRule {
   pattern: string;
@@ -240,7 +242,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
               @input="(e) => updateTemplate({ template: (e.target as HTMLInputElement).value })"
             />
             <div class="flex flex-wrap gap-1.5">
-              <button
+              <Badge
                 v-for="tag in [
                   '{name}',
                   '{subName}',
@@ -256,7 +258,11 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
                   '{server}',
                 ]"
                 :key="tag"
-                class="h-5 inline-flex items-center justify-center font-mono text-xs bg-transparent text-fg-muted px-1.5 rounded-sm border border-line hover:bg-hover hover:text-fg transition-colors touch-target-min"
+                as="button"
+                class="font-mono"
+                interactive
+                size="md"
+                variant="muted"
                 @click="
                   updateTemplate({
                     template: (props.modelValue.template.template || '') + tag,
@@ -264,18 +270,20 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
                 "
               >
                 {{ tag }}
-              </button>
+              </Badge>
             </div>
-            <div class="flex items-center gap-2 mt-1">
+            <div class="flex flex-wrap items-center gap-1.5 mt-1">
               <span class="text-xs text-fg-subtle">{{ t('operators.recommendedTemplates') }}</span>
-              <button
+              <FilterChip
                 v-for="tpl in presetTemplates"
                 :key="tpl.nameKey"
-                class="h-6 inline-flex items-center justify-center text-xs px-2 rounded-md border border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg transition-colors touch-target-min"
+                :active="(props.modelValue.template.template || '') === tpl.template"
+                size="sm"
+                variant="subtle"
                 @click="applyPresetTemplate(tpl.template)"
               >
                 {{ t(tpl.nameKey) }}
-              </button>
+              </FilterChip>
             </div>
           </div>
 

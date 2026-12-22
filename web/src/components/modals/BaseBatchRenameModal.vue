@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button/index.js';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useI18n } from '@/i18n/index.js';
@@ -140,22 +141,25 @@ const copiedLines = ref(false);
 const onlyChanged = ref(false);
 
 const scopeOptions = computed(() => {
-  const items: Array<{ key: ResourceScope; label: string }> = [];
+  const items: Array<{ key: ResourceScope; label: string; count: number }> = [];
   if (props.selectedCount > 0) {
     items.push({
       key: 'selected',
-      label: t('nodeExport.scopeSelected', { count: props.selectedCount }),
+      label: t('nodeExport.scopeSelected'),
+      count: props.selectedCount,
     });
   }
   if (props.hasActiveFilters) {
     items.push({
       key: 'filtered',
-      label: t('nodeExport.scopeFiltered', { count: props.filteredCount }),
+      label: t('nodeExport.scopeFiltered'),
+      count: props.filteredCount,
     });
   }
   items.push({
     key: 'all',
-    label: t('nodeExport.scopeAll', { count: props.totalCount }),
+    label: t('nodeExport.scopeAll'),
+    count: props.totalCount,
   });
   return items;
 });
@@ -344,20 +348,16 @@ function updateIndexStart(val: number): void {
             </Tabs>
 
             <div :data-testid="testIds.scopes" class="flex flex-wrap items-center gap-1.5">
-              <button
+              <FilterChip
                 v-for="item in scopeOptions"
                 :key="item.key"
-                :class="
-                  scope === item.key
-                    ? 'border-line-strong bg-active text-fg font-semibold'
-                    : 'border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg'
-                "
-                class="h-8 inline-flex items-center justify-center rounded-md border px-2.5 text-xs transition-colors whitespace-nowrap cursor-pointer"
-                type="button"
+                :active="scope === item.key"
+                :count="item.count"
+                variant="subtle"
                 @click="scope = item.key"
               >
-                {{ item.label }}
-              </button>
+                <span>{{ item.label }}</span>
+              </FilterChip>
             </div>
           </div>
 
@@ -477,15 +477,18 @@ function updateIndexStart(val: number): void {
                   {{ t('batchRename.varsLabel') }}
                 </span>
                 <div class="flex flex-wrap gap-1.5">
-                  <button
+                  <Badge
                     v-for="tag in templateConfig.vars"
                     :key="tag"
-                    class="h-6 inline-flex items-center justify-center rounded-sm border border-line bg-inset/80 px-2 font-mono text-xs text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
-                    type="button"
+                    as="button"
+                    class="font-mono"
+                    interactive
+                    size="md"
+                    variant="muted"
                     @click="templateStr = `${templateStr}${tag}`"
                   >
                     {{ tag }}
-                  </button>
+                  </Badge>
                 </div>
               </div>
 

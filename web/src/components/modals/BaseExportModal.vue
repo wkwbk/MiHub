@@ -6,6 +6,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTi
 import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type { ResourceScope } from '@/composables/common/batch-rename-core.js';
@@ -86,22 +87,25 @@ const { showToast } = useToastStore();
 const copied = ref(false);
 
 const scopeOptions = computed(() => {
-  const items: Array<{ key: ResourceScope; label: string }> = [];
+  const items: Array<{ key: ResourceScope; label: string; count: number }> = [];
   if (props.selectedCount > 0) {
     items.push({
       key: 'selected',
-      label: t('nodeExport.scopeSelected', { count: props.selectedCount }),
+      label: t('nodeExport.scopeSelected'),
+      count: props.selectedCount,
     });
   }
   if (props.hasActiveFilters) {
     items.push({
       key: 'filtered',
-      label: t('nodeExport.scopeFiltered', { count: props.filteredCount }),
+      label: t('nodeExport.scopeFiltered'),
+      count: props.filteredCount,
     });
   }
   items.push({
     key: 'all',
-    label: t('nodeExport.scopeAll', { count: props.totalCount }),
+    label: t('nodeExport.scopeAll'),
+    count: props.totalCount,
   });
   return items;
 });
@@ -198,20 +202,16 @@ function handleDownload(): void {
             </Tabs>
 
             <div :data-testid="testIds.scopes" class="flex flex-wrap items-center gap-1.5">
-              <button
+              <FilterChip
                 v-for="item in scopeOptions"
                 :key="item.key"
-                :class="
-                  scope === item.key
-                    ? 'border-line-strong bg-active text-fg font-semibold'
-                    : 'border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg'
-                "
-                class="h-8 inline-flex items-center justify-center rounded-md border px-2.5 text-xs transition-colors whitespace-nowrap cursor-pointer"
-                type="button"
+                :active="scope === item.key"
+                :count="item.count"
+                variant="subtle"
                 @click="emit('update:scope', item.key)"
               >
-                {{ item.label }}
-              </button>
+                <span>{{ item.label }}</span>
+              </FilterChip>
             </div>
           </div>
 

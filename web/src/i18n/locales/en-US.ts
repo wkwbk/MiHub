@@ -440,9 +440,9 @@ export default {
   nodeExport: {
     title: 'Export Nodes',
     subtitle: 'Export as plain URIs, Base64, Clash YAML, or JSON.',
-    scopeSelected: 'Selected ({count})',
-    scopeFiltered: 'Filtered ({count})',
-    scopeAll: 'All nodes ({count})',
+    scopeSelected: 'Selected',
+    scopeFiltered: 'Filtered',
+    scopeAll: 'All nodes',
     onlyEnabled: 'Enabled nodes only',
     formatUri: 'Plain URIs',
     formatBase64: 'Base64',

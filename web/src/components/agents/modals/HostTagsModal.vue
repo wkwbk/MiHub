@@ -6,6 +6,7 @@ import { saveAgentWorkerTags } from '@/lib/agent-api.js';
 import { getItemTags, normalizeTagName } from '@/utils/tags.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import {
   Dialog,
   DialogBody,
@@ -458,25 +459,20 @@ async function handleSave() {
               <div v-if="draftTags.length === 0" class="text-[11px] text-fg-subtle">
                 {{ t('agents.hostTagsModal.noTagsToAssign') }}
               </div>
-              <div v-else class="flex flex-wrap items-center gap-1 sm:justify-end">
-                <button
+              <div v-else class="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                <FilterChip
                   v-for="tagName in draftTags"
                   :key="tagName"
-                  :aria-pressed="hasWorkerTag(wk.id, tagName)"
-                  :class="
-                    hasWorkerTag(wk.id, tagName)
-                      ? 'border-line-strong bg-active text-fg font-semibold'
-                      : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
-                  "
+                  :active="hasWorkerTag(wk.id, tagName)"
                   :data-testid="`host-tag-assign-${wk.id}-${tagName}`"
                   :disabled="saving"
-                  class="h-5 inline-flex items-center gap-1 px-2 rounded-sm border text-[11px] transition-colors cursor-pointer disabled:opacity-50"
-                  type="button"
+                  size="sm"
+                  variant="subtle"
                   @click="toggleWorkerTag(wk.id, tagName)"
                 >
                   <Check v-if="hasWorkerTag(wk.id, tagName)" class="h-3 w-3 shrink-0" />
                   <span>{{ tagName }}</span>
-                </button>
+                </FilterChip>
               </div>
             </div>
           </div>

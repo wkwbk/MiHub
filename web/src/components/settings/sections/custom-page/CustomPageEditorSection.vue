@@ -256,15 +256,18 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                 v-if="activeCodeTab === 'html'"
                 class="flex items-center gap-1.5 px-2.5 py-2 border-b border-line bg-surface/60 overflow-x-auto no-scrollbar shrink-0"
               >
-                <button
+                <Badge
                   v-for="p in config.placeholderChips"
                   :key="p"
-                  class="h-5 inline-flex items-center justify-center shrink-0 text-[11px] font-mono px-2 bg-transparent text-fg-muted rounded-sm border border-line hover:bg-hover hover:text-fg transition-colors"
-                  type="button"
+                  as="button"
+                  class="font-mono"
+                  interactive
+                  size="md"
+                  variant="muted"
                   @click="insertPlaceholder(p)"
                 >
                   {&#123;{{ p }}&#125;}
-                </button>
+                </Badge>
               </div>
 
               <textarea
@@ -571,16 +574,19 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                 </template>
               </SegmentedControl>
 
-              <div v-if="activeCodeTab === 'html'" class="flex items-center gap-1 overflow-x-auto no-scrollbar">
-                <button
+              <div v-if="activeCodeTab === 'html'" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <Badge
                   v-for="p in config.placeholderChips"
                   :key="`fs-chip-${p}`"
-                  class="h-5 inline-flex items-center justify-center shrink-0 text-[11px] font-mono px-2 bg-transparent text-fg-muted rounded-sm border border-line hover:bg-hover hover:text-fg transition-colors"
-                  type="button"
+                  as="button"
+                  class="font-mono"
+                  interactive
+                  size="md"
+                  variant="muted"
                   @click="insertPlaceholder(p)"
                 >
                   {&#123;{{ p }}&#125;}
-                </button>
+                </Badge>
               </div>
             </div>
 

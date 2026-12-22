@@ -489,9 +489,9 @@ async function deployTemplates() {
                   type="text"
                 />
               </label>
-              <div v-if="quickCertDomains.length > 0" class="flex flex-wrap items-center gap-1 text-[11px]">
+              <div v-if="quickCertDomains.length > 0" class="flex flex-wrap items-center gap-1.5 text-[11px]">
                 <span class="text-fg-subtle">{{ t('agents.modals.inboundTemplate.workerExistingCerts') }}</span>
-                <button
+                <Badge
                   v-for="d in quickCertDomains"
                   :key="d"
                   :title="
@@ -499,12 +499,15 @@ async function deployTemplates() {
                       ? t('agents.modals.inboundTemplate.clickFillWildcardTitle', { domain: d.slice(2) })
                       : t('agents.modals.inboundTemplate.clickFillDomainTitle', { domain: d })
                   "
-                  class="h-6 inline-flex items-center justify-center px-1.5 rounded-sm border border-line bg-inset hover:border-line-strong hover:bg-hover font-mono text-fg-muted hover:text-fg transition-colors"
-                  type="button"
+                  as="button"
+                  class="font-mono"
+                  interactive
+                  size="md"
+                  variant="muted"
                   @click="applyQuickDomain(d)"
                 >
                   {{ d }}
-                </button>
+                </Badge>
               </div>
             </div>
             <label class="flex flex-col gap-1.5">

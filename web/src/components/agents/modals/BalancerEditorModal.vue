@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n/index.js';
 import { saveAgentBalancer } from '@/lib/agent-api.js';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
@@ -235,17 +236,20 @@ async function submitBalancer() {
                 class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
                 type="text"
               />
-              <div v-if="globalOutbounds.length > 0" class="flex flex-wrap items-center gap-1">
+              <div v-if="globalOutbounds.length > 0" class="flex flex-wrap items-center gap-1.5">
                 <span class="text-[11px] text-fg-muted">{{ t('agents.modals.balancer.quickFillExisting') }}</span>
-                <button
+                <Badge
                   v-for="ob in globalOutbounds"
                   :key="ob.id"
-                  class="h-5 inline-flex items-center justify-center px-1.5 rounded-sm border border-line bg-inset text-[11px] font-mono text-fg-muted hover:text-fg hover:border-line-strong"
-                  type="button"
+                  as="button"
+                  class="font-mono"
+                  interactive
+                  size="md"
+                  variant="muted"
                   @click="appendSelectorTag(ob.tag)"
                 >
                   + {{ ob.tag }}
-                </button>
+                </Badge>
               </div>
             </div>
           </div>

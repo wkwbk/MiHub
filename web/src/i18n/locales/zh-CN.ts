@@ -438,9 +438,9 @@ export default {
   nodeExport: {
     title: '导出节点',
     subtitle: '支持明文链接、Base64、Clash YAML 与 JSON 格式导出。',
-    scopeSelected: '已选中 ({count})',
-    scopeFiltered: '当前筛选 ({count})',
-    scopeAll: '全部节点 ({count})',
+    scopeSelected: '已选中',
+    scopeFiltered: '当前筛选',
+    scopeAll: '全部节点',
     onlyEnabled: '仅导出已启用节点',
     formatUri: '明文链接',
     formatBase64: 'Base64',
