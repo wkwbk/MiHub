@@ -766,7 +766,8 @@ export default {
     excludeTrafficTitle: '合并时不计算此机场流量',
     excludeTrafficDesc: '在多个机场订阅合并展示流量时，忽略此机场的流量信息',
     clashProxyProviderTitle: 'Clash Proxy-Provider 直通挂载',
-    clashProxyProviderDesc: '不拆解节点与协议字段，导出 Clash/Mihomo 时直接作为 proxy-providers 交给客户端内核拉取解析（适合含 AmneziaWG/MASQUE/OpenVPN 等复杂配置的订阅）',
+    clashProxyProviderDesc:
+      '不拆解节点与协议字段，导出 Clash/Mihomo 时直接作为 proxy-providers 交给客户端内核拉取解析（适合含 AmneziaWG/MASQUE/OpenVPN 等复杂配置的订阅）',
     clashProxyProviderBadge: 'Clash 直通',
     assignProfilesLabel: '加入已有订阅组 (可选)',
     assignProfilesHint: '保存成功后自动将该订阅追加到选中的订阅组',
@@ -2128,8 +2129,7 @@ export default {
     importDialogTitle: '导入恢复系统备份',
     importFilenameLabel: '已选择文件：{name}',
     importDetectedEncrypted: '已检测到 Argon2id + AES-256-GCM 加密备份，请输入导出时设置的备份密码',
-    importDetectedPlaintext:
-      '已识别明文备份文件，确认导入将原地恢复全部系统设置、凭据、自建节点、用户与订阅组',
+    importDetectedPlaintext: '已识别明文备份文件，确认导入将原地恢复全部系统设置、凭据、自建节点、用户与订阅组',
     importPasswordLabel: '备份解密密码',
     importPasswordPlaceholder: '请输入备份加密密码',
     importPasswordRequired: '请输入备份加密密码',
@@ -3653,8 +3653,8 @@ export default {
         close: '关闭',
       },
       routingProfile: {
-        targetDirect: '→ direct (直连)',
-        targetBlocked: '→ blocked (黑洞拦截)',
+        targetDirect: 'direct (直连)',
+        targetBlocked: 'blocked (黑洞拦截)',
         conditionRequired: '请至少填写一项匹配条件（Domain / IP / Port / Network / InboundTag / Protocol）',
         defaultRuleRemark: '规则 #{index}',
         nameRequired: '请填写策略集名称',

@@ -771,7 +771,8 @@ export default {
     excludeTrafficTitle: 'Exclude traffic in merge',
     excludeTrafficDesc: "Ignore this provider's traffic information when merging multiple subscriptions",
     clashProxyProviderTitle: 'Clash Proxy-Provider Passthrough',
-    clashProxyProviderDesc: 'Mount directly under Clash/Mihomo proxy-providers without unpacking nodes (ideal for complex configs like AmneziaWG, MASQUE, or OpenVPN)',
+    clashProxyProviderDesc:
+      'Mount directly under Clash/Mihomo proxy-providers without unpacking nodes (ideal for complex configs like AmneziaWG, MASQUE, or OpenVPN)',
     clashProxyProviderBadge: 'Clash Provider',
     assignProfilesLabel: 'Add to existing profiles (optional)',
     assignProfilesHint: 'Automatically append this subscription to selected profiles after saving',
@@ -1236,7 +1237,8 @@ export default {
     recordBlockedSubAccessDesc:
       'Log policy blocks, invalid path probes, expired shares, and strict rate limits (built-in anti-flooding, cached GeoIP only)',
     accessLogRetentionDays: 'Access data retention',
-    accessLogRetentionDaysDesc: 'Automatically prunes analytics & access records older than this many days (1 - 365, default 30)',
+    accessLogRetentionDaysDesc:
+      'Automatically prunes analytics & access records older than this many days (1 - 365, default 30)',
     accessLogDaysUnit: 'days',
     trafficNodeTitle: 'Show traffic and expiration nodes',
     trafficNodeDesc: 'Add virtual nodes showing remaining traffic and expiration time',
@@ -1697,7 +1699,8 @@ export default {
     cronTaskRotateTokenTitle: 'Rotate Default Subscription Token (/cron/rotate-token)',
     cronTaskRotateTokenDesc:
       'Rotates the default subscription token when due (or always with &force=1) and sends alerts via enabled notification channels.',
-    cronEmptyHint: 'To trigger these HTTP endpoints externally (e.g. GitHub Actions, UptimeRobot), set a Cron Secret first.',
+    cronEmptyHint:
+      'To trigger these HTTP endpoints externally (e.g. GitHub Actions, UptimeRobot), set a Cron Secret first.',
     notifyChannelsTitle: 'Notification channels & events',
     notifyChannelsDesc:
       'Configure outbound delivery channels once and route panel lifecycle events and Agent operational alerts separately (saved together at the bottom).',
@@ -2085,7 +2088,8 @@ export default {
     resolveIpv6First: 'IPv6 first (AAAA → A)',
     resolveRemoveUnresolved: 'Drop unresolved nodes',
     resolveRemoveUnresolvedHint: 'When off, unresolved nodes keep their original hostname',
-    resolvePreserveHint: 'TLS SNI and WS/HTTP/H2/XHTTP Host headers are preserved automatically when replacing server with IP.',
+    resolvePreserveHint:
+      'TLS SNI and WS/HTTP/H2/XHTTP Host headers are preserved automatically when replacing server with IP.',
     emptyTitle: 'Start chained processing',
     emptyDesc: 'Add operators to customize your subscription node processing workflow.',
     paused: 'Paused',
@@ -3730,8 +3734,8 @@ export default {
         close: 'Close',
       },
       routingProfile: {
-        targetDirect: '→ direct (Direct)',
-        targetBlocked: '→ blocked (Blackhole)',
+        targetDirect: 'direct (Direct)',
+        targetBlocked: 'blocked (Blackhole)',
         conditionRequired:
           'Please specify at least one match condition (Domain / IP / Port / Network / InboundTag / Protocol)',
         defaultRuleRemark: 'Rule #{index}',
@@ -4589,10 +4593,13 @@ export default {
     refresh: 'Refresh',
     clearData: 'Clear stats',
     clearConfirmTitle: 'Clear analytics events?',
-    clearConfirmProfile: 'This deletes stored analytics events for "{name}" and resets its download count. This cannot be undone.',
-    clearConfirmAll: 'This deletes all stored subscription analytics events and resets profile download counts. This cannot be undone.',
+    clearConfirmProfile:
+      'This deletes stored analytics events for "{name}" and resets its download count. This cannot be undone.',
+    clearConfirmAll:
+      'This deletes all stored subscription analytics events and resets profile download counts. This cannot be undone.',
     cleared: 'Analytics cleared',
-    accessLogDisabledHint: 'Access logging & analytics is disabled in Settings; new subscription visits will not be recorded.',
+    accessLogDisabledHint:
+      'Access logging & analytics is disabled in Settings; new subscription visits will not be recorded.',
     goSettings: 'Open Settings',
     kpiRealtime: 'Real-time Visits (5m)',
     kpiRealtimeSub: '{count} in last 1h',

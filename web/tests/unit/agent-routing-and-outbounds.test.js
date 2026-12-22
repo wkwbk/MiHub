@@ -208,6 +208,8 @@ describe('Agent routing, route tester, balancers, and global outbounds', () => {
     await flushPromises();
 
     const targetSelect = wrapper.findAll('select').find((s) => s.html().includes('relay-to-us'));
+    expect(targetSelect.text()).not.toContain('→');
+    expect(targetSelect.text()).not.toContain('⚖');
     await targetSelect.setValue('relay-to-us');
     await wrapper.get('[data-testid="routing-quick-inbound-tag"]').trigger('click');
     await ipChips[0].trigger('click');

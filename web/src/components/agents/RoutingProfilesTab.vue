@@ -508,13 +508,21 @@ async function deleteProfile(rp: RoutingProfileSpec) {
               </div>
               <div v-else class="rounded-md border border-line bg-elevated-card overflow-hidden">
                 <div class="overflow-x-auto">
-                  <table class="w-full text-left text-xs border-collapse">
+                  <table class="w-full min-w-[520px] table-fixed text-left text-xs border-collapse">
                     <thead>
                       <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-                        <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColRemark') }}</th>
-                        <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColCondition') }}</th>
-                        <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColTarget') }}</th>
-                        <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColStatus') }}</th>
+                        <th class="w-28 py-2 px-3 font-medium whitespace-nowrap">
+                          {{ t('agents.routing.modalColRemark') }}
+                        </th>
+                        <th class="py-2 px-3 font-medium whitespace-nowrap">
+                          {{ t('agents.routing.modalColCondition') }}
+                        </th>
+                        <th class="w-28 py-2 px-3 font-medium whitespace-nowrap">
+                          {{ t('agents.routing.modalColTarget') }}
+                        </th>
+                        <th class="w-20 py-2 px-3 font-medium whitespace-nowrap">
+                          {{ t('agents.routing.modalColStatus') }}
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -523,16 +531,25 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                         :key="r.id"
                         class="border-b border-line/60 last:border-0 hover:bg-hover/40 transition-colors"
                       >
-                        <td class="py-2 px-3 font-medium text-fg">{{ r.remark || r.id }}</td>
-                        <td class="py-2 px-3 font-mono text-[11px] text-fg-muted space-x-1.5">
-                          <span v-if="r.inboundTag?.length">in:[{{ r.inboundTag.join(',') }}]</span>
-                          <span v-if="r.domain?.length">domain:[{{ r.domain.join(',') }}]</span>
-                          <span v-if="r.ip?.length">ip:[{{ r.ip.join(',') }}]</span>
-                          <span v-if="r.port">port:[{{ r.port }}]</span>
-                          <span v-if="r.network">net:[{{ r.network }}]</span>
-                          <span v-if="r.protocol?.length">proto:[{{ r.protocol.join(',') }}]</span>
+                        <td :title="r.remark || r.id" class="py-2 px-3 font-medium text-fg truncate">
+                          {{ r.remark || r.id }}
                         </td>
-                        <td class="py-2 px-3 font-mono font-medium text-fg">
+                        <td
+                          class="py-2 px-3 font-mono text-[11px] text-fg-muted leading-relaxed [overflow-wrap:anywhere]"
+                        >
+                          <div class="flex flex-wrap gap-x-2 gap-y-0.5">
+                            <span v-if="r.inboundTag?.length">in:[{{ r.inboundTag.join(', ') }}]</span>
+                            <span v-if="r.domain?.length">domain:[{{ r.domain.join(', ') }}]</span>
+                            <span v-if="r.ip?.length">ip:[{{ r.ip.join(', ') }}]</span>
+                            <span v-if="r.port">port:[{{ r.port }}]</span>
+                            <span v-if="r.network">net:[{{ r.network }}]</span>
+                            <span v-if="r.protocol?.length">proto:[{{ r.protocol.join(', ') }}]</span>
+                          </div>
+                        </td>
+                        <td
+                          :title="r.balancerTag ? `balancer:${r.balancerTag}` : r.outboundTag"
+                          class="py-2 px-3 font-mono font-medium text-fg truncate"
+                        >
                           {{ r.balancerTag ? `balancer:${r.balancerTag}` : r.outboundTag }}
                         </td>
                         <td class="py-2 px-3 whitespace-nowrap">

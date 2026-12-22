@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, reactive, ref, watch } from 'vue';
-import { ArrowDown, ArrowUp, Check, Loader2, Pencil, Plus, Trash2, Wifi, WifiOff, X } from '@lucide/vue';
+import { ArrowDown, ArrowRight, ArrowUp, Check, Loader2, Pencil, Plus, Trash2, Wifi, WifiOff, X } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentRoutingProfile } from '@/lib/agent-api.js';
 import {
@@ -121,7 +121,7 @@ const outboundTagOptions = computed(() => {
     seen.add(val);
     opts.push({
       value: val,
-      label: `⚖ balancer:${b.tag} (${b.strategy}${b.remark ? ` · ${b.remark}` : ''})`,
+      label: `balancer:${b.tag} (${b.strategy}${b.remark ? ` · ${b.remark}` : ''})`,
     });
   }
   for (const gob of props.globalOutbounds) {
@@ -129,7 +129,7 @@ const outboundTagOptions = computed(() => {
     seen.add(gob.tag);
     opts.push({
       value: gob.tag,
-      label: `→ ${gob.tag} (${gob.protocol}${gob.remark ? ` · ${gob.remark}` : ''})`,
+      label: `${gob.tag} (${gob.protocol}${gob.remark ? ` · ${gob.remark}` : ''})`,
     });
   }
   const byWorker = props.outboundsByWorker || {};
@@ -142,13 +142,13 @@ const outboundTagOptions = computed(() => {
       seen.add(tag);
       opts.push({
         value: tag,
-        label: `→ ${tag} (${ob.protocol} · ${t('agents.modals.routingProfile.localOutboundTagLabel', { worker: wName })})`,
+        label: `${tag} (${ob.protocol} · ${t('agents.modals.routingProfile.localOutboundTagLabel', { worker: wName })})`,
       });
     }
   }
   const curTarget = draftRule.target?.trim();
   if (curTarget && !seen.has(curTarget)) {
-    opts.push({ value: curTarget, label: `→ ${curTarget}` });
+    opts.push({ value: curTarget, label: curTarget });
   }
   return opts;
 });
@@ -560,7 +560,10 @@ async function submitProfile() {
                 <div class="sm:col-span-4 min-w-0">
                   <Select v-model="draftRule.target">
                     <SelectTrigger size="sm">
-                      <SelectValue />
+                      <span class="inline-flex items-center gap-1.5 min-w-0 truncate">
+                        <ArrowRight class="h-3.5 w-3.5 text-fg-muted shrink-0" />
+                        <SelectValue />
+                      </span>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem v-for="opt in outboundTagOptions" :key="opt.value" :value="opt.value">
@@ -706,14 +709,22 @@ async function submitProfile() {
             </div>
             <div v-else class="modal-section-card rounded-md overflow-hidden">
               <div class="max-h-64 overflow-auto">
-                <table class="w-full text-left text-xs border-collapse">
+                <table class="w-full min-w-[560px] table-fixed text-left text-xs border-collapse">
                   <thead>
                     <tr class="border-b border-line bg-inset/50 text-[11px] text-fg-muted">
-                      <th class="py-2 px-3 font-medium">{{ t('agents.modals.routingProfile.colEnabled') }}</th>
-                      <th class="py-2 px-3 font-medium">{{ t('agents.modals.routingProfile.colRemark') }}</th>
-                      <th class="py-2 px-3 font-medium">{{ t('agents.modals.routingProfile.colMatch') }}</th>
-                      <th class="py-2 px-3 font-medium">{{ t('agents.modals.routingProfile.colTarget') }}</th>
-                      <th class="py-2 px-3 font-medium text-right">
+                      <th class="w-16 py-2 px-2.5 font-medium whitespace-nowrap">
+                        {{ t('agents.modals.routingProfile.colEnabled') }}
+                      </th>
+                      <th class="w-24 py-2 px-2.5 font-medium whitespace-nowrap">
+                        {{ t('agents.modals.routingProfile.colRemark') }}
+                      </th>
+                      <th class="py-2 px-2.5 font-medium whitespace-nowrap">
+                        {{ t('agents.modals.routingProfile.colMatch') }}
+                      </th>
+                      <th class="w-28 py-2 px-2.5 font-medium whitespace-nowrap">
+                        {{ t('agents.modals.routingProfile.colTarget') }}
+                      </th>
+                      <th class="w-32 py-2 px-2.5 font-medium text-right whitespace-nowrap">
                         {{ t('agents.modals.routingProfile.colActions') }}
                       </th>
                     </tr>
@@ -725,60 +736,71 @@ async function submitProfile() {
                       :class="editingRuleIndex === idx ? 'bg-active/50' : ''"
                       class="border-b border-line/40 last:border-0"
                     >
-                      <td class="py-2 px-3">
+                      <td class="py-2 px-2.5 align-middle">
                         <Switch
                           v-model="r.enabled"
                           :aria-label="t('agents.modals.routingProfile.enableRuleAria', { remark: r.remark || '' })"
                         />
                       </td>
-                      <td class="py-2 px-3 font-medium text-fg">{{ r.remark || r.id }}</td>
-                      <td class="py-2 px-3 font-mono text-[11px] text-fg-muted space-x-1">
-                        <span v-if="r.inboundTag?.length">in:[{{ r.inboundTag.join(',') }}]</span>
-                        <span v-if="r.domain?.length">domain:[{{ r.domain.join(',') }}]</span>
-                        <span v-if="r.ip?.length">ip:[{{ r.ip.join(',') }}]</span>
-                        <span v-if="r.port">port:[{{ r.port }}]</span>
-                        <span v-if="r.network">net:[{{ r.network }}]</span>
-                        <span v-if="r.protocol?.length">proto:[{{ r.protocol.join(',') }}]</span>
+                      <td :title="r.remark || r.id" class="py-2 px-2.5 font-medium text-fg truncate">
+                        {{ r.remark || r.id }}
                       </td>
-                      <td class="py-2 px-3 font-mono font-medium text-fg">
+                      <td
+                        class="py-2 px-2.5 font-mono text-[11px] text-fg-muted leading-relaxed [overflow-wrap:anywhere]"
+                      >
+                        <div class="flex flex-wrap gap-x-2 gap-y-0.5">
+                          <span v-if="r.inboundTag?.length">in:[{{ r.inboundTag.join(', ') }}]</span>
+                          <span v-if="r.domain?.length">domain:[{{ r.domain.join(', ') }}]</span>
+                          <span v-if="r.ip?.length">ip:[{{ r.ip.join(', ') }}]</span>
+                          <span v-if="r.port">port:[{{ r.port }}]</span>
+                          <span v-if="r.network">net:[{{ r.network }}]</span>
+                          <span v-if="r.protocol?.length">proto:[{{ r.protocol.join(', ') }}]</span>
+                        </div>
+                      </td>
+                      <td
+                        :title="r.balancerTag ? `balancer:${r.balancerTag}` : r.outboundTag"
+                        class="py-2 px-2.5 font-mono font-medium text-fg truncate"
+                      >
                         {{ r.balancerTag ? `balancer:${r.balancerTag}` : r.outboundTag }}
                       </td>
-                      <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
-                        <button
-                          :title="t('agents.modals.routingProfile.editRule')"
-                          class="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-line text-fg-muted hover:text-fg"
-                          data-testid="routing-rule-edit-btn"
-                          type="button"
-                          @click="startEditRule(idx)"
-                        >
-                          <Pencil class="h-3 w-3" />
-                        </button>
-                        <button
-                          :disabled="idx === 0"
-                          :title="t('agents.modals.routingProfile.moveUp')"
-                          class="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-line text-fg-muted hover:text-fg disabled:opacity-40"
-                          type="button"
-                          @click="moveRule(idx, -1)"
-                        >
-                          <ArrowUp class="h-3 w-3" />
-                        </button>
-                        <button
-                          :disabled="idx === form.rules.length - 1"
-                          :title="t('agents.modals.routingProfile.moveDown')"
-                          class="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-line text-fg-muted hover:text-fg disabled:opacity-40"
-                          type="button"
-                          @click="moveRule(idx, 1)"
-                        >
-                          <ArrowDown class="h-3 w-3" />
-                        </button>
-                        <button
-                          :title="t('agents.modals.routingProfile.removeRule')"
-                          class="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-line text-status-danger hover:bg-status-danger-bg"
-                          type="button"
-                          @click="removeRule(idx)"
-                        >
-                          <Trash2 class="h-3 w-3" />
-                        </button>
+                      <td class="py-2 px-2.5 text-right whitespace-nowrap">
+                        <div class="inline-flex items-center justify-end gap-1">
+                          <button
+                            :title="t('agents.modals.routingProfile.editRule')"
+                            class="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-line text-fg-muted hover:text-fg"
+                            data-testid="routing-rule-edit-btn"
+                            type="button"
+                            @click="startEditRule(idx)"
+                          >
+                            <Pencil class="h-3 w-3" />
+                          </button>
+                          <button
+                            :disabled="idx === 0"
+                            :title="t('agents.modals.routingProfile.moveUp')"
+                            class="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-line text-fg-muted hover:text-fg disabled:opacity-40"
+                            type="button"
+                            @click="moveRule(idx, -1)"
+                          >
+                            <ArrowUp class="h-3 w-3" />
+                          </button>
+                          <button
+                            :disabled="idx === form.rules.length - 1"
+                            :title="t('agents.modals.routingProfile.moveDown')"
+                            class="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-line text-fg-muted hover:text-fg disabled:opacity-40"
+                            type="button"
+                            @click="moveRule(idx, 1)"
+                          >
+                            <ArrowDown class="h-3 w-3" />
+                          </button>
+                          <button
+                            :title="t('agents.modals.routingProfile.removeRule')"
+                            class="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-line text-status-danger hover:bg-status-danger-bg"
+                            type="button"
+                            @click="removeRule(idx)"
+                          >
+                            <Trash2 class="h-3 w-3" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   </tbody>
