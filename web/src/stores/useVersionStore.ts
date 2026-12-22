@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.5)
-  const localChangelog = `✨ **MiHub v1.7.5：全站圆角层级与细节一致性收口**
-- **搜索框与操作按钮圆角对齐**：将 \`.bezel-toolbar-bar\` 合并至 \`.bezel-well\` 统一使用 \`--mihub-radius-md\`，修复大圆角模式下搜索框过圆变形问题；同步将登录与错误重载按钮统一为 \`rounded-md\`。
-- **浮层与菜单圆角统一**：将下拉选择框 \`SelectContent\` 与桌面右键菜单 \`DesktopContextMenu\` 统一为 \`rounded-lg\`，与 \`PopoverContent\` / \`DropdownMenuContent\` 对齐；下拉菜单项 \`.more-menu-item\` 统一使用 \`--mihub-radius-sm\`。
-- **全站微标签与导航细节收口**：将全站 43 个文件共 111 处 \`py-0.5\` / \`h-5\` 微标签与计数徽章统一收敛为 \`rounded-sm\`，移除移动端底部激活图标框的大圆角覆盖，并统一系统日志实时刷新胶囊边距。`;
+  // 当前版本本地更新日志 (v1.7.6)
+  const localChangelog = `✨ **MiHub v1.7.6：设计系统模块化、核心 UI 原语收口与曲率根源修复**
+- **样式体系模块化与纯 CSS 圆角刻度**：将 \`main.css\` 拆分为 5 个高内聚模块（\`tokens\` / \`surfaces\` / \`chrome\` / \`motion\` / \`corner-shape\`），圆角刻度与同心派生公式（\`card-inner\` / \`popover-item\` / \`track-item\`）全部收归纯 CSS \`data-radius-scale\` 单一事实源并阻尼防饱和，精简 \`useThemeStore\` 内联样式写入。
+- **核心 UI 原语收口与曲率根源修复**：新增 \`Badge\` / \`FilterChip\` / \`SearchInput\` / \`SegmentedControl\` 并统一 \`Button\` 显式高度，收口独立节点、机场订阅、用户管理、订阅组与自建节点列表；全面落地声明式 \`data-corner\` 语义契约并从选择器源头排除开关、单选框与加载圈，彻底移除 \`[class*='rounded-']\` 通配匹配与失效补丁。
+- **界面细节与架构护栏升级**：下拉菜单选中项统一使用同心圆角 \`--mihub-radius-popover-item\`，彻底移除全站横向滚动左右渐变遮罩，新增开发期 \`/dev/design-system\` 组件矩阵页及数学防饱和/棘轮护栏单测。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
