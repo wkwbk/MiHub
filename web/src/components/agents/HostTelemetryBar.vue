@@ -490,7 +490,7 @@ const syncTargetVersion = computed(() => {
           <!-- Time Window Segmented Control -->
           <div
             v-if="worker.metrics"
-            class="inline-flex h-8 items-center rounded-md border border-line bg-inset p-0.5 text-[11px] font-mono"
+            class="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-inset p-1 text-[11px] font-mono"
             role="group"
           >
             <button

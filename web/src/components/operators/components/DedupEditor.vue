@@ -92,7 +92,7 @@ const toggleProtocol = (protocol: string): void => {
                 ? 'border-line-strong bg-active font-semibold text-fg'
                 : 'border-transparent text-fg-muted hover:bg-hover hover:text-fg'
             "
-            class="rounded border px-2.5 text-xs font-medium transition-colors whitespace-nowrap"
+            class="rounded-sm border px-2.5 text-xs font-medium transition-colors whitespace-nowrap"
             type="button"
             @click="updateValue({ includeProtocol: true })"
           >
@@ -104,7 +104,7 @@ const toggleProtocol = (protocol: string): void => {
                 ? 'border-line-strong bg-active font-semibold text-fg'
                 : 'border-transparent text-fg-muted hover:bg-hover hover:text-fg'
             "
-            class="rounded border px-2.5 text-xs font-medium transition-colors whitespace-nowrap"
+            class="rounded-sm border px-2.5 text-xs font-medium transition-colors whitespace-nowrap"
             type="button"
             @click="updateValue({ includeProtocol: false })"
           >

@@ -223,7 +223,7 @@ function tileClass(active: boolean): string {
               </span>
             </div>
 
-            <div class="inline-flex items-center rounded-md border border-line bg-inset p-0.5 shrink-0">
+            <div class="inline-flex items-center gap-1 rounded-md border border-line bg-inset p-1 shrink-0">
               <button
                 v-for="opt in CORNER_SHAPE_SCOPE_OPTIONS"
                 :key="opt.id"

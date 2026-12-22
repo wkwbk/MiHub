@@ -376,10 +376,10 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
         <span class="font-semibold text-fg">
           {{ editingMemberId ? '编辑用户' : '添加用户' }}
         </span>
-        <div v-if="!editingMemberId" class="inline-flex rounded-md border border-line bg-surface p-0.5">
+        <div v-if="!editingMemberId" class="inline-flex items-center gap-1 rounded-md border border-line bg-surface p-1">
           <button
             :class="addMode === 'create' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-            class="px-2.5 py-1 rounded text-[11px] transition-colors cursor-pointer"
+            class="px-2.5 py-1 rounded-sm text-[11px] transition-colors cursor-pointer"
             data-testid="profile-member-mode-create"
             type="button"
             @click="addMode = 'create'"
@@ -388,7 +388,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
           </button>
           <button
             :class="addMode === 'attach' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-            class="px-2.5 py-1 rounded text-[11px] transition-colors cursor-pointer"
+            class="px-2.5 py-1 rounded-sm text-[11px] transition-colors cursor-pointer"
             data-testid="profile-member-mode-attach"
             type="button"
             @click="addMode = 'attach'"

@@ -135,7 +135,7 @@ function itemPercentage(count: number): string {
 
     <div class="bezel-card-inner p-3.5 flex-1 flex flex-col gap-3 min-w-0">
       <Tabs :model-value="activeTab?.key || ''" @update:model-value="selectTab(String($event ?? ''))">
-        <TabsList class="flex flex-nowrap justify-start gap-0.5 bg-inset p-0.5">
+        <TabsList class="flex flex-nowrap justify-start">
           <TabsTrigger
             v-for="tab in tabs"
             :key="tab.key"
@@ -215,7 +215,7 @@ function itemPercentage(count: number): string {
         <DialogBody class="space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <Tabs :model-value="activeTab?.key || ''" @update:model-value="selectTab(String($event ?? ''))">
-              <TabsList class="flex flex-nowrap justify-start gap-0.5 bg-canvas dark:bg-inset p-0.5">
+              <TabsList class="flex flex-nowrap justify-start bg-canvas dark:bg-inset">
                 <TabsTrigger
                   v-for="tab in tabs"
                   :key="tab.key"

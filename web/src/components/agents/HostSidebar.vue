@@ -413,7 +413,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <!-- View Mode Toggle (Cards / List) -->
-            <div class="bezel-well inline-flex h-8 items-center p-0.5" role="group">
+            <div class="bezel-well inline-flex h-8 items-center gap-1 p-1" role="group">
               <button
                 :aria-label="t('agents.sidebar.viewCards')"
                 :class="viewMode === 'cards' ? 'bg-active text-fg' : 'text-fg-muted hover:text-fg'"
@@ -506,7 +506,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
 
           <!-- Status Filter Pills -->
           <div
-            class="bezel-well grid grid-cols-3 lg:inline-grid lg:shrink-0 gap-0.5 h-8 items-center p-0.5 text-[11px] sm:text-xs"
+            class="bezel-well grid grid-cols-3 lg:inline-grid lg:shrink-0 gap-1 h-8 items-center p-1 text-[11px] sm:text-xs"
           >
             <button
               :class="

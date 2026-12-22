@@ -63,7 +63,7 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
     <div v-if="modelValue.enabled" class="space-y-3 pl-0 sm:pl-2">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.realClientIpLabel') }}</span>
-        <div class="inline-flex max-w-full overflow-x-auto no-scrollbar rounded-md border border-line bg-inset p-0.5">
+        <div class="inline-flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-md border border-line bg-inset p-1">
           <button
             v-for="item in [
               { id: 'off', label: t('agents.modals.inboundEditor.realIpOff') },
@@ -72,7 +72,7 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
             ]"
             :key="item.id"
             :class="realClientIpPreset === item.id ? 'bg-active text-fg shadow-xs' : 'text-fg-muted hover:text-fg'"
-            class="px-2.5 py-1 whitespace-nowrap shrink-0 rounded text-[11px] font-medium transition-colors"
+            class="px-2.5 py-1 whitespace-nowrap shrink-0 rounded-sm text-[11px] font-medium transition-colors"
             type="button"
             @click="applyRealClientIpPreset(item.id as 'off' | 'cloudflare' | 'proxy')"
           >

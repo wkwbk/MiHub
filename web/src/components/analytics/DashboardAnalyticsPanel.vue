@@ -473,7 +473,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           </Select>
         </div>
 
-        <div class="bezel-well inline-flex h-8 items-center p-0.5">
+        <div class="bezel-well inline-flex h-8 items-center gap-1 p-1">
           <button
             v-for="opt in rangeOptions"
             :key="opt.value"
