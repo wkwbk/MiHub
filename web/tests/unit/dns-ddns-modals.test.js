@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { setLocale } from '@/i18n/index.js';
 import DnsRecordModal from '@/components/agents/modals/DnsRecordModal.vue';
+import QuickBindDnsModal from '@/components/agents/modals/QuickBindDnsModal.vue';
 import DnsProvidersModal from '@/components/agents/modals/DnsProvidersModal.vue';
 import DnsRecordsSection from '@/components/agents/domains-certs/DnsRecordsSection.vue';
 import DomainsCertsTab from '@/components/agents/DomainsCertsTab.vue';
@@ -72,7 +73,7 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
     vi.clearAllMocks();
   });
 
-  it('DnsRecordModal quick-bind uses reportedPublicHost and posts upsert with syncWorkerPublicHost', async () => {
+  it('QuickBindDnsModal uses reportedPublicHost and posts upsert with syncWorkerPublicHost', async () => {
     requestMock.mockResolvedValue({
       success: true,
       action: 'updated',
@@ -81,12 +82,14 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
       record: { id: 'r1', type: 'A', name: 'us1.example.com', content: '198.51.100.77', ttl: 1, proxied: false },
     });
 
-    const { wrapper } = mountWithPlugins(DnsRecordModal, {
+    const { wrapper } = mountWithPlugins(QuickBindDnsModal, {
       pinia: false,
       props: {
         show: true,
-        mode: 'quick-bind',
-        zone: { id: 'zone-1', name: 'example.com', status: 'active' },
+        initialProviders: [{ id: 'cf-1', name: 'CF', type: 'cloudflare', isDefault: true, hasToken: true }],
+        initialProviderId: 'cf-1',
+        initialZones: [{ id: 'zone-1', name: 'example.com', status: 'active' }],
+        initialZoneId: 'zone-1',
         initialWorkerId: 'wk-2',
         workers: [
           { id: 'wk-1', name: 'JP-01', publicHost: '203.0.113.1' },
@@ -98,13 +101,13 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain('198.51.100.77');
-    await wrapper.get('input[placeholder*="前缀"]').setValue('us1');
+    await wrapper.get('[data-testid="quick-bind-subdomain-input"]').setValue('us1');
     await wrapper.get('[data-testid="dns-modal-submit"]').trigger('click');
     await flushPromises();
 
     expect(requestMock).toHaveBeenCalledTimes(1);
     const [url, opts] = requestMock.mock.calls[0];
-    expect(url).toBe('/api/agent/dns/zones/zone-1/dns/upsert');
+    expect(url).toBe('/api/agent/dns/zones/zone-1/dns/upsert?providerId=cf-1');
     expect(opts.method).toBe('POST');
     expect(JSON.parse(opts.body)).toEqual({
       type: 'A',
@@ -118,17 +121,17 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
     });
   });
 
-  it('DnsRecordModal hides CF controls on non-CF providers, forwards enableDdns, enforces TTL=600, and locks DDNS on CNAME', async () => {
+  it('QuickBindDnsModal & DnsRecordModal hide CF controls on non-CF providers, forward enableDdns, enforce TTL=600, and lock DDNS on CNAME', async () => {
     requestMock.mockResolvedValue({ success: true, action: 'created', workerUpdated: false });
 
-    const { wrapper: quickCfOff } = mountWithPlugins(DnsRecordModal, {
+    const { wrapper: quickCfOff } = mountWithPlugins(QuickBindDnsModal, {
       pinia: false,
       props: {
         show: true,
-        mode: 'quick-bind',
-        isCloudflareProvider: false,
-        providerId: 'ali-1',
-        zone: { id: 'example.com', name: 'example.com', status: 'active' },
+        initialProviders: [{ id: 'ali-1', name: 'AliDNS', type: 'aliyun', isDefault: true, hasToken: true }],
+        initialProviderId: 'ali-1',
+        initialZones: [{ id: 'example.com', name: 'example.com', status: 'active' }],
+        initialZoneId: 'example.com',
         workers: [{ id: 'wk-1', name: 'Home', publicHost: '198.51.100.9', online: true }],
         initialWorkerId: 'wk-1',
       },
@@ -137,7 +140,7 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
     await flushPromises();
 
     expect(quickCfOff.text()).not.toContain('小黄云');
-    await quickCfOff.get('input[type="text"]').setValue('ali');
+    await quickCfOff.get('[data-testid="quick-bind-subdomain-input"]').setValue('ali');
     await quickCfOff.get('[data-testid="dns-enable-ddns-switch"]').trigger('click');
     await quickCfOff.get('[data-testid="dns-modal-submit"]').trigger('click');
     await flushPromises();
@@ -152,11 +155,9 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
       pinia: false,
       props: {
         show: true,
-        mode: 'record',
         isCloudflareProvider: false,
         providerId: 'ali-1',
         zone: { id: 'example.com', name: 'example.com', status: 'active' },
-        workers: [],
       },
       stubs: modalStubs,
     });
@@ -182,14 +183,14 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
 
     requestMock.mockReset();
     requestMock.mockResolvedValue({ success: true, action: 'updated', workerUpdated: true });
-    const { wrapper: ddnsLockWrapper } = mountWithPlugins(DnsRecordModal, {
+    const { wrapper: ddnsLockWrapper } = mountWithPlugins(QuickBindDnsModal, {
       pinia: false,
       props: {
         show: true,
-        mode: 'quick-bind',
-        isCloudflareProvider: false,
-        providerId: 'ali-1',
-        zone: { id: 'example.com', name: 'example.com', status: 'active' },
+        initialProviders: [{ id: 'ali-1', name: 'AliDNS', type: 'aliyun', isDefault: true, hasToken: true }],
+        initialProviderId: 'ali-1',
+        initialZones: [{ id: 'example.com', name: 'example.com', status: 'active' }],
+        initialZoneId: 'example.com',
         workers: [
           {
             id: 'wk-1',
@@ -208,11 +209,13 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
     await flushPromises();
 
     expect(ddnsLockWrapper.text()).toContain('198.51.100.10');
-    expect(ddnsLockWrapper.get('input[type="text"]').element.value).toBe('edge1');
+    expect(ddnsLockWrapper.get('[data-testid="quick-bind-subdomain-input"]').element.value).toBe('edge1');
     const ddnsSwitch = ddnsLockWrapper.get('[data-testid="dns-enable-ddns-switch"]');
     expect(ddnsSwitch.attributes('aria-checked')).toBe('true');
 
-    const workerSelect = ddnsLockWrapper.findComponent(PASSIVE_SELECT_STUBS.Select);
+    const workerSelect = ddnsLockWrapper
+      .findAllComponents(PASSIVE_SELECT_STUBS.Select)
+      .find((c) => c.find('[data-testid="quick-bind-worker-select"]').exists());
     await workerSelect.vm.$emit('update:modelValue', 'wk-2');
     await nextTick();
     expect(ddnsLockWrapper.find('[data-testid="dns-ddns-cname-hint"]').exists()).toBe(true);
@@ -235,6 +238,162 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
       syncWorkerPublicHost: true,
       enableDdns: false,
     });
+  });
+
+  it('QuickBindDnsModal loads multiple providers/zones, switches zone/provider with race guard, preserves user prefix, and matches worker domain', async () => {
+    let resolveCfZones;
+    requestMock.mockImplementation((url) => {
+      if (url === '/api/agent/dns-providers') {
+        return Promise.resolve({
+          success: true,
+          providers: [
+            { id: 'cf-1', name: 'CF Main', type: 'cloudflare', isDefault: true, hasToken: true },
+            { id: 'ali-1', name: 'Aliyun', type: 'aliyun', isDefault: false, hasToken: true },
+          ],
+        });
+      }
+      if (url === '/api/agent/dns/zones?providerId=cf-1') {
+        return new Promise((resolve) => {
+          resolveCfZones = resolve;
+        });
+      }
+      if (url === '/api/agent/dns/zones?providerId=ali-1') {
+        return Promise.resolve({
+          success: true,
+          zones: [
+            { id: 'ali-z1', name: 'first.com', status: 'active' },
+            { id: 'ali-z2', name: 'second.net', status: 'active' },
+          ],
+        });
+      }
+      if (url.includes('/dns/upsert')) {
+        return Promise.resolve({ success: true, action: 'created', workerUpdated: true });
+      }
+      return Promise.resolve({ success: true });
+    });
+
+    const { wrapper } = mountWithPlugins(QuickBindDnsModal, {
+      pinia: false,
+      props: {
+        show: true,
+        initialWorkerId: 'wk-1',
+        workers: [
+          {
+            id: 'wk-1',
+            name: 'HK-01',
+            publicHost: 'hk1.second.net',
+            reportedPublicIpv4: '203.0.113.88',
+          },
+        ],
+      },
+      stubs: modalStubs,
+    });
+    await flushPromises();
+
+    // While cf-1 zones are still pending, switch to ali-1
+    const providerSelect = wrapper
+      .findAllComponents(PASSIVE_SELECT_STUBS.Select)
+      .find((c) => c.find('[data-testid="quick-bind-provider-select"]').exists());
+    await providerSelect.vm.$emit('update:modelValue', 'ali-1');
+    await flushPromises();
+
+    // Now resolve stale cf-1 zones; must be ignored and ali-1 zones remain active
+    resolveCfZones({
+      success: true,
+      zones: [{ id: 'cf-z1', name: 'stale.cf', status: 'active' }],
+    });
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('stale.cf');
+    expect(wrapper.find('[data-testid="quick-bind-proxied-switch"]').exists()).toBe(false);
+    // Longest-suffix match against wk-1 publicHost ('hk1.second.net') selects 'second.net' and prefills 'hk1'
+    const zoneSelect = wrapper
+      .findAllComponents(PASSIVE_SELECT_STUBS.Select)
+      .find((c) => c.find('[data-testid="quick-bind-zone-select"]').exists());
+    expect(zoneSelect.props('modelValue')).toBe('ali-z2');
+    const subInput = wrapper.get('[data-testid="quick-bind-subdomain-input"]');
+    expect(subInput.element.value).toBe('hk1');
+
+    // User edits prefix, then switches zone -> user-typed prefix must be preserved
+    await subInput.setValue('custom-node');
+    await zoneSelect.vm.$emit('update:modelValue', 'ali-z1');
+    await nextTick();
+    expect(subInput.element.value).toBe('custom-node');
+    expect(wrapper.get('[data-testid="quick-bind-preview"]').text()).toContain('custom-node.first.com');
+
+    await wrapper.get('[data-testid="dns-modal-submit"]').trigger('click');
+    await flushPromises();
+
+    expect(requestMock).toHaveBeenLastCalledWith('/api/agent/dns/zones/ali-z1/dns/upsert?providerId=ali-1', {
+      method: 'POST',
+      body: JSON.stringify({
+        type: 'A',
+        name: 'custom-node.first.com',
+        content: '203.0.113.88',
+        ttl: 600,
+        workerId: 'wk-1',
+        syncWorkerPublicHost: true,
+        enableDdns: false,
+      }),
+    });
+    expect(wrapper.emitted('saved')?.[0]).toEqual([
+      {
+        providerId: 'ali-1',
+        zoneId: 'ali-z1',
+        recordName: 'custom-node.first.com',
+        workerId: 'wk-1',
+      },
+    ]);
+  });
+
+  it('QuickBindDnsModal selects worker ddns providerId and zoneId by default when opening from server details', async () => {
+    requestMock.mockImplementation((url) => {
+      if (url === '/api/agent/dns-providers') {
+        return Promise.resolve({
+          success: true,
+          providers: [
+            { id: 'cf-1', name: 'CF Default', type: 'cloudflare', isDefault: true, hasToken: true },
+            { id: 'cf-2', name: 'CF Secondary', type: 'cloudflare', isDefault: false, hasToken: true },
+          ],
+        });
+      }
+      if (url === '/api/agent/dns/zones?providerId=cf-2') {
+        return Promise.resolve({
+          success: true,
+          zones: [
+            { id: 'z-a', name: 'alpha.com', status: 'active' },
+            { id: 'z-b', name: 'beta.org', status: 'active' },
+          ],
+        });
+      }
+      return Promise.resolve({ success: true });
+    });
+
+    const { wrapper } = mountWithPlugins(QuickBindDnsModal, {
+      pinia: false,
+      props: {
+        show: true,
+        initialWorkerId: 'wk-ddns',
+        workers: [
+          {
+            id: 'wk-ddns',
+            name: 'SG-01',
+            publicHost: 'sg.beta.org',
+            reportedPublicIpv4: '198.51.100.50',
+            ddns: { enabled: true, providerId: 'cf-2', zoneId: 'z-b', recordName: 'sg.beta.org' },
+          },
+        ],
+      },
+      stubs: modalStubs,
+    });
+    await flushPromises();
+
+    const selects = wrapper.findAllComponents(PASSIVE_SELECT_STUBS.Select);
+    const providerSelect = selects.find((c) => c.find('[data-testid="quick-bind-provider-select"]').exists());
+    const zoneSelect = selects.find((c) => c.find('[data-testid="quick-bind-zone-select"]').exists());
+    expect(providerSelect.props('modelValue')).toBe('cf-2');
+    expect(zoneSelect.props('modelValue')).toBe('z-b');
+    expect(wrapper.get('[data-testid="quick-bind-subdomain-input"]').element.value).toBe('sg');
   });
 
   it('DnsProvidersModal submits Aliyun AK, validates DNSPod token format, locks active default, and reports detached resources', async () => {
@@ -478,27 +637,24 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
 
     requestMock.mockImplementation(async (url) => {
       if (url === '/api/agent/dns-providers') return { success: true, providers: [] };
-      if (url === '/api/agent/certs') return { success: true, certs: [] };
       return { success: true };
     });
-    const { wrapper: emptyTab } = mountWithPlugins(DomainsCertsTab, {
+    const { wrapper: emptyQuickBind } = mountWithPlugins(QuickBindDnsModal, {
       pinia: false,
-      props: { workers: [{ id: 'w-1', name: 'JP', publicHost: '1.2.3.4', online: true }] },
+      props: {
+        show: true,
+        workers: [{ id: 'w-1', name: 'JP', publicHost: '1.2.3.4', online: true }],
+        initialWorkerId: 'w-1',
+      },
       stubs: modalStubs,
     });
     await flushPromises();
 
-    pushMock.mockClear();
-    emptyTab.vm.openQuickBindForWorker('w-1');
-    await nextTick();
-    expect(emptyTab.emitted('flash')?.some(([msg, isErr]) => isErr && msg.includes('尚未配置 DNS API 凭据'))).toBe(
-      true,
-    );
-    expect(emptyTab.find('[data-testid="dns-provider-form"]').exists()).toBe(false);
-    expect(pushMock).toHaveBeenCalledWith({
-      path: '/panel/settings',
-      query: { tab: 'service', focus: 'dns' },
-    });
+    expect(emptyQuickBind.find('[data-testid="quick-bind-no-providers"]').exists()).toBe(true);
+    expect(emptyQuickBind.text()).toContain('尚未配置 DNS API 凭据');
+    await emptyQuickBind.get('[data-testid="quick-bind-manage-providers-btn"]').trigger('click');
+    expect(emptyQuickBind.emitted('update:show')?.[0]).toEqual([false]);
+    expect(emptyQuickBind.emitted('manage-providers')).toHaveLength(1);
   });
 
   it('CertEditorModal & CertPushModal include offline workers in Push All and respect autoRenew checkbox', async () => {

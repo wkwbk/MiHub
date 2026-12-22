@@ -81,6 +81,7 @@ const loadGlobalOutboundsTab = () => import('@/components/agents/GlobalOutbounds
 const loadRoutingProfilesTab = () => import('@/components/agents/RoutingProfilesTab.vue');
 const loadDeleteWorkerModal = () => import('@/components/agents/modals/DeleteWorkerModal.vue');
 const loadNetDiagModal = () => import('@/components/agents/modals/NetDiagModal.vue');
+const loadQuickBindDnsModal = () => import('@/components/agents/modals/QuickBindDnsModal.vue');
 
 const QRCodeModal = defineAsyncComponent(loadQRCodeModal);
 const InboundEditorModal = defineAsyncComponent(loadInboundEditorModal);
@@ -100,6 +101,7 @@ const GlobalOutboundsTab = defineAsyncPanel(loadGlobalOutboundsTab);
 const RoutingProfilesTab = defineAsyncPanel(loadRoutingProfilesTab);
 const DomainsCertsTab = defineAsyncPanel(loadDomainsCertsTab);
 const NetDiagModal = defineAsyncComponent(loadNetDiagModal);
+const QuickBindDnsModal = defineAsyncComponent(loadQuickBindDnsModal);
 const {
   endpoint,
   workerToken,
@@ -109,9 +111,11 @@ const {
   loadingData,
   isRevalidating,
   hasLoaded: initialLoaded,
+  workersLoaded,
   secondaryLoaded,
   health,
   workers,
+  workersLoaded,
   workerTags,
   selectedWorkerId,
   hostDetailOpen,
@@ -192,11 +196,9 @@ const qrModalTitle = ref('');
 const deleteWorkerModalOpen = ref(false);
 const deleteTargetWorker = ref<WorkerInfo | null>(null);
 const domainsTabMounted = ref(activeMainTab.value === 'domains');
-const domainsTabRef = ref<{ refresh: () => Promise<void>; openQuickBindForWorker?: (workerId: string) => void } | null>(
-  null,
-);
-const pendingQuickBindRequest = ref<{ workerId: string; seq: number } | null>(null);
-let quickBindSeq = 0;
+const domainsTabRef = ref<{ refresh: () => Promise<void>; refreshDnsRecords?: () => Promise<void> } | null>(null);
+const quickBindModalOpen = ref(false);
+const quickBindTargetWorkerId = ref('');
 const netdiagModalOpen = ref(false);
 const netdiagTargetWorkerSnapshot = ref<WorkerInfo | null>(null);
 const netdiagTargetWorker = computed<WorkerInfo | null>(() => {
@@ -213,8 +215,24 @@ function openDomainsTab(subTab: 'dns' | 'certs' = 'dns') {
 
 function handleHostQuickBindDns(wk: WorkerInfo | null) {
   if (!wk?.id) return;
-  pendingQuickBindRequest.value = { workerId: wk.id, seq: ++quickBindSeq };
-  openDomainsTab('dns');
+  quickBindTargetWorkerId.value = wk.id;
+  quickBindModalOpen.value = true;
+}
+
+function openDnsProviderSettings() {
+  const path = buildPanelPath('/settings');
+  if (router) {
+    void router.push({ path, query: { tab: 'service', focus: 'dns' } });
+  } else if (typeof window !== 'undefined') {
+    window.location.assign(`${path}?tab=service&focus=dns`);
+  }
+}
+
+function handleQuickBindSaved() {
+  void refreshDomains(['workers', 'inbounds']);
+  if (domainsTabMounted.value) {
+    void domainsTabRef.value?.refreshDnsRecords?.();
+  }
 }
 
 const hidePublicIp = ref(readRawPreference(HIDE_IP_STORAGE_KEY) === '1');
@@ -230,6 +248,7 @@ const lazyModals = useLazyModals({
   hostTags: hostTagsModalOpen,
   workerLogs: () => logsModalOpen.value || upgradeModalOpen.value,
   netdiag: netdiagModalOpen,
+  quickBind: quickBindModalOpen,
   configPreview: configPreviewModalOpen,
   qr: qrModalOpen,
 });
@@ -257,7 +276,8 @@ const anyModalOpen = computed(
     logsModalOpen.value ||
     qrModalOpen.value ||
     deleteWorkerModalOpen.value ||
-    netdiagModalOpen.value,
+    netdiagModalOpen.value ||
+    quickBindModalOpen.value,
 );
 
 const onlineWorkers = computed(() => workers.value.filter((w) => w.online));
@@ -362,6 +382,7 @@ const {
   refreshDomainsTab: () => domainsTabRef.value?.refresh(),
   health,
   workers,
+  workersLoaded,
   workerTags,
   inbounds,
   hostOverrides,
@@ -1317,7 +1338,6 @@ onUnmounted(() => {
           v-model:sub-tab="activeDomainsSubTab"
           :hide-ip="hidePublicIp"
           :live-connected="isAgentStreamConnected"
-          :pending-quick-bind-request="pendingQuickBindRequest"
           :workers="workers"
           @flash="setFlash"
           @refresh-workers="refreshDomains(['workers', 'inbounds'])"
@@ -1408,6 +1428,7 @@ onUnmounted(() => {
       :tags="workerTags"
       :temp-token="workerToken"
       :workers="workers"
+      :workers-loaded="workersLoaded"
       @flash="setFlash"
       @saved="handleOnboardSaved"
       @select-worker="
@@ -1427,6 +1448,9 @@ onUnmounted(() => {
         (payload) => {
           workerTags = payload.tags;
           workers = payload.workers;
+          if (Array.isArray(payload.workers)) {
+            workersLoaded = true;
+          }
           agentStore.syncSelectedWorker(workers);
         }
       "
@@ -1471,6 +1495,16 @@ onUnmounted(() => {
       :worker="deleteTargetWorker"
       @deleted="handleWorkerDeleted"
       @flash="setFlash"
+    />
+    <QuickBindDnsModal
+      v-if="lazyModals.quickBind"
+      v-model:show="quickBindModalOpen"
+      :hide-ip="hidePublicIp"
+      :initial-worker-id="quickBindTargetWorkerId"
+      :workers="workers"
+      @flash="setFlash"
+      @manage-providers="openDnsProviderSettings"
+      @saved="handleQuickBindSaved"
     />
   </div>
 </template>

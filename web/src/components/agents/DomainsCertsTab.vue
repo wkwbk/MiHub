@@ -45,6 +45,7 @@ import CertEditorModal from './modals/CertEditorModal.vue';
 import CertPushModal from './modals/CertPushModal.vue';
 import DnsImportModal from './modals/DnsImportModal.vue';
 import DnsRecordModal from './modals/DnsRecordModal.vue';
+import QuickBindDnsModal from './modals/QuickBindDnsModal.vue';
 import CertsListSection from './domains-certs/CertsListSection.vue';
 import DnsRecordsSection from './domains-certs/DnsRecordsSection.vue';
 import {
@@ -66,13 +67,11 @@ const props = withDefaults(
     hideIp?: boolean;
     liveConnected?: boolean;
     subTab?: DomainsSubTab;
-    pendingQuickBindRequest?: { workerId: string; seq: number } | null;
   }>(),
   {
     hideIp: false,
     liveConnected: false,
     subTab: 'certs',
-    pendingQuickBindRequest: null,
   },
 );
 
@@ -167,10 +166,8 @@ const certPushOpen = ref(false);
 const certPushTarget = ref<ManagedCertInfo | null>(null);
 
 const dnsModalOpen = ref(false);
-const dnsModalMode = ref<'quick-bind' | 'record'>('record');
 const editingDnsRecord = ref<DnsRecord | null>(null);
-const quickBindWorkerId = ref('');
-const handledQuickBindSeq = ref(0);
+const quickBindModalOpen = ref(false);
 
 const router = useRouter();
 
@@ -344,7 +341,7 @@ async function loadDnsProviders(seq: number = loadSeq): Promise<boolean> {
   }
 }
 
-async function loadZones(seq?: number) {
+async function loadZones(seq?: number, preferredZoneId?: string) {
   const targetSeq = typeof seq === 'number' ? seq : loadSeq;
   if (!hasDnsProviders.value) {
     if (targetSeq === loadSeq && !unmounted) {
@@ -359,7 +356,9 @@ async function loadZones(seq?: number) {
     const res = await fetchAgentDnsZones<{ success: boolean; zones?: DnsZone[]; error?: string }>(providerId);
     if (targetSeq !== loadSeq || unmounted || providerId !== activeProviderId.value) return;
     zones.value = Array.isArray(res.zones) ? res.zones : [];
-    if (zones.value.length > 0 && !zones.value.some((z) => z.id === selectedZoneId.value)) {
+    if (preferredZoneId && zones.value.some((z) => z.id === preferredZoneId)) {
+      selectedZoneId.value = preferredZoneId;
+    } else if (zones.value.length > 0 && !zones.value.some((z) => z.id === selectedZoneId.value)) {
       selectedZoneId.value = zones.value[0].id;
     }
     if (selectedZoneId.value) {
@@ -490,22 +489,12 @@ onUnmounted(() => {
 
 defineExpose({
   refresh: initTab,
-  openQuickBindForWorker: (workerId: string) => {
-    setActiveTab('dns');
-    openQuickBindModal(workerId);
+  refreshDnsRecords: async () => {
+    if (hasDnsProviders.value && selectedZoneId.value) {
+      await loadRecords(selectedZoneId.value);
+    }
   },
 });
-
-watch(
-  () => [props.pendingQuickBindRequest, statusLoaded.value, loadingZones.value] as const,
-  ([req, loaded, zonesLoading]) => {
-    if (!req || req.seq === handledQuickBindSeq.value || !loaded || zonesLoading) return;
-    handledQuickBindSeq.value = req.seq;
-    setActiveTab('dns');
-    openQuickBindModal(req.workerId);
-  },
-  { immediate: true },
-);
 
 function handleProviderSelect(providerId: string) {
   if (!providerId || providerId === selectedProviderId.value) return;
@@ -559,27 +548,36 @@ function openPushModal(cert?: ManagedCertInfo) {
   certPushOpen.value = true;
 }
 
-function openQuickBindModal(workerId = '') {
-  if (!hasDnsProviders.value) {
-    openDnsProviderSettings();
-    emit('flash', t('agents.modals.cloudflare.missingTokenDnsHint'), true);
-    return;
+function openQuickBindModal() {
+  quickBindModalOpen.value = true;
+}
+
+function handleQuickBindSaved(payload: { providerId: string; zoneId: string; recordName: string; workerId: string }) {
+  if (payload.providerId && payload.providerId !== selectedProviderId.value) {
+    recordsLoadSeq += 1;
+    selectedProviderId.value = payload.providerId;
+    selectedZoneId.value = '';
+    zones.value = [];
+    records.value = [];
+    clearDnsSelection();
+    resetDnsFilters();
+    dnsSortKey.value = null;
+    void loadZones(undefined, payload.zoneId);
+  } else if (payload.zoneId && payload.zoneId !== selectedZoneId.value) {
+    handleZoneSelect(payload.zoneId);
+  } else if (selectedZoneId.value) {
+    void loadRecords(selectedZoneId.value);
   }
-  quickBindWorkerId.value = workerId;
-  editingDnsRecord.value = null;
-  dnsModalMode.value = 'quick-bind';
-  dnsModalOpen.value = true;
+  emit('refresh-workers');
 }
 
 function openCreateRecordModal() {
   editingDnsRecord.value = null;
-  dnsModalMode.value = 'record';
   dnsModalOpen.value = true;
 }
 
 function openEditRecordModal(rec: DnsRecord) {
   editingDnsRecord.value = rec;
-  dnsModalMode.value = 'record';
   dnsModalOpen.value = true;
 }
 
@@ -1435,18 +1433,24 @@ function handleTopRefresh() {
     <DnsRecordModal
       v-model:show="dnsModalOpen"
       :editing-record="editingDnsRecord"
-      :hide-ip="hideIp"
-      :initial-worker-id="quickBindWorkerId"
       :is-cloudflare-provider="isCloudflareProvider"
-      :mode="dnsModalMode"
       :provider-id="activeProviderId"
-      :workers="workers"
       :zone="selectedZone"
       @flash="(msg, isErr) => emit('flash', msg, isErr)"
-      @saved="
-        selectedZoneId && loadRecords(selectedZoneId);
-        emit('refresh-workers');
-      "
+      @saved="selectedZoneId && loadRecords(selectedZoneId)"
+    />
+
+    <QuickBindDnsModal
+      v-model:show="quickBindModalOpen"
+      :hide-ip="hideIp"
+      :initial-provider-id="selectedProviderId"
+      :initial-providers="dnsProviders"
+      :initial-zone-id="selectedZoneId"
+      :initial-zones="zones"
+      :workers="workers"
+      @flash="(msg, isErr) => emit('flash', msg, isErr)"
+      @manage-providers="openDnsProviderSettings"
+      @saved="handleQuickBindSaved"
     />
 
     <DnsImportModal

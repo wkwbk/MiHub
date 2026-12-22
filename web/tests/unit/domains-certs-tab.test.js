@@ -1278,4 +1278,114 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     expect(wrapper.text()).toContain('cusa.ijg.cc');
     expect(wrapper.text()).not.toContain('custom.example.net');
   });
+
+  it('在服务器详情页点击绑定域名时原地弹出 QuickBindDnsModal（不跳 Tab），并可选择第二个主域名完成绑定', async () => {
+    const baseRouter = createDefaultRouter();
+    mockRequest.mockImplementation((url, init) => {
+      if (url === '/api/agent/dns/zones?providerId=cf-1') {
+        return Promise.resolve({
+          success: true,
+          zones: [
+            { id: 'zone-1', name: 'example.com', status: 'active' },
+            { id: 'zone-2', name: 'second.org', status: 'active' },
+          ],
+        });
+      }
+      if (url === '/api/agent/dns/zones/zone-2/dns/upsert?providerId=cf-1') {
+        return Promise.resolve({
+          success: true,
+          action: 'created',
+          workerUpdated: true,
+          publicHost: 'jp1.second.org',
+        });
+      }
+      if (url.includes('/metrics-history')) {
+        return Promise.resolve({ success: true, samples: [] });
+      }
+      return baseRouter(url, init);
+    });
+
+    const { wrapper } = mountWithPlugins(AgentHubView, {
+      attachTo: document.body,
+      stubs: {
+        ...OVERLAY_STUBS,
+        HostSidebar: true,
+        HostOverviewCard: true,
+        MoreActionsMenu: true,
+        MetricsSparkChart: true,
+        InboundListTab: true,
+        HostOverridesTab: true,
+        GlobalOutboundsTab: true,
+        RoutingProfilesTab: true,
+        InboundEditorModal: true,
+        InboundTemplateModal: true,
+        HostOverrideModal: true,
+        GlobalOutboundModal: true,
+        RoutingProfileEditorModal: true,
+        BalancerEditorModal: true,
+        OnboardHostModal: true,
+        WorkerLogsModal: true,
+        MasterOpsModals: true,
+        NetDiagModal: true,
+        QRCodeModal: true,
+      },
+    });
+    const agentStore = useAgentStore();
+
+    await flushPromises();
+    await nextTick();
+
+    agentStore.selectedWorkerId = 'w-1';
+    agentStore.hostDetailOpen = true;
+    await flushPromises();
+    await nextTick();
+
+    await wrapper.get('[data-testid="host-quick-bind-dns-btn"]').trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    // 停留在 hosts Tab，不会强行跳去 domains Tab
+    expect(agentStore.activeMainTab).toBe('hosts');
+    const zoneTrigger = document.body.querySelector('[data-testid="quick-bind-zone-select"]');
+    expect(zoneTrigger).not.toBeNull();
+
+    // 选择第二个域名 second.org
+    await new DOMWrapper(zoneTrigger).trigger('pointerdown', { button: 0, ctrlKey: false });
+    await flushPromises();
+    await nextTick();
+    const secondZoneOption = [...document.body.querySelectorAll('[role="option"]')].find((el) =>
+      el.textContent?.includes('second.org'),
+    );
+    expect(secondZoneOption).toBeDefined();
+    secondZoneOption.click();
+    await flushPromises();
+    await nextTick();
+
+    const subInput = document.body.querySelector('[data-testid="quick-bind-subdomain-input"]');
+    subInput.value = 'jp1';
+    subInput.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    const workersCallsBefore = mockRequest.mock.calls.filter(([u]) => u === '/api/agent/workers').length;
+    await document.body.querySelector('[data-testid="dns-modal-submit"]').click();
+    await flushPromises();
+
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns/zones/zone-2/dns/upsert?providerId=cf-1', {
+      method: 'POST',
+      body: JSON.stringify({
+        type: 'A',
+        name: 'jp1.second.org',
+        content: '1.2.3.4',
+        ttl: 1,
+        proxied: false,
+        workerId: 'w-1',
+        syncWorkerPublicHost: true,
+        enableDdns: false,
+      }),
+    });
+    expect(mockRequest.mock.calls.filter(([u]) => u === '/api/agent/workers').length).toBeGreaterThan(
+      workersCallsBefore,
+    );
+    expect(agentStore.activeMainTab).toBe('hosts');
+  });
 });
