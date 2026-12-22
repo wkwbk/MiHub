@@ -425,7 +425,7 @@ const handleReset = async () => {
               v-if="tabs.length > 0"
               :ref="setFilterScrollRef"
               :class="[filterScrollFadeClass, 'flex min-w-0 max-w-full flex-1 flex-nowrap items-center justify-start gap-1.5 overflow-x-auto no-scrollbar']"
-              role="tablist"
+              role="group"
               @scroll.passive="updateFilterScrollFade"
               @wheel="handleHorizontalWheelScroll"
             >

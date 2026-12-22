@@ -63,7 +63,7 @@ describe('public and settings card layout & action consolidation', () => {
     });
     expect(clientsWrapper.find('.auto-rows-fr').exists()).toBe(true);
     expect(clientsWrapper.find('.flex.h-full.flex-col').exists()).toBe(true);
-    expect(clientsWrapper.find('.mt-auto.border-t').exists()).toBe(true);
+    expect(clientsWrapper.find('.bezel-card-tray.mt-auto').exists()).toBe(true);
     const clientImg = clientsWrapper.find('img');
     expect(clientImg.exists()).toBe(true);
     expect(clientImg.attributes('loading')).toBe('lazy');
@@ -93,7 +93,7 @@ describe('public and settings card layout & action consolidation', () => {
     });
     expect(coresWrapper.find('.auto-rows-fr').exists()).toBe(true);
     expect(coresWrapper.find('.flex.h-full.flex-col').exists()).toBe(true);
-    expect(coresWrapper.find('.mt-auto.border-t').exists()).toBe(true);
+    expect(coresWrapper.find('.bezel-card-tray.mt-auto').exists()).toBe(true);
     const coreImg = coresWrapper.find('img');
     expect(coreImg.exists()).toBe(true);
     expect(coreImg.attributes('loading')).toBe('lazy');
@@ -122,7 +122,7 @@ describe('public and settings card layout & action consolidation', () => {
     });
     expect(linksWrapper.find('.auto-rows-fr').exists()).toBe(true);
     expect(linksWrapper.find('.flex.h-full.flex-col').exists()).toBe(true);
-    expect(linksWrapper.find('.mt-auto.border-t').exists()).toBe(true);
+    expect(linksWrapper.find('.bezel-card-tray.mt-auto').exists()).toBe(true);
     const linkImg = linksWrapper.find('img');
     expect(linkImg.exists()).toBe(true);
     expect(linkImg.attributes('loading')).toBe('lazy');
