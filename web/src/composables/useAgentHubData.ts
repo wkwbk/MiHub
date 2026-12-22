@@ -56,6 +56,7 @@ export interface UseAgentHubDataOptions {
   refreshDomainsTab: () => Promise<void> | undefined;
   health: Ref<HealthInfo | null>;
   workers: Ref<WorkerInfo[]>;
+  workersLoaded?: Ref<boolean>;
   workerTags: Ref<string[]>;
   inbounds: Ref<InboundSpec[]>;
   hostOverrides: Ref<HostOverrideSpec[]>;
@@ -171,7 +172,12 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
       fetch: (signal) => fetchAgentWorkers<{ success: boolean; workers?: WorkerInfo[]; tags?: string[] }>(signal),
       apply: (raw) => {
         const res = raw as { workers?: WorkerInfo[]; tags?: string[] };
-        options.workers.value = Array.isArray(res.workers) ? res.workers : [];
+        if (Array.isArray(res.workers)) {
+          options.workers.value = res.workers;
+          if (options.workersLoaded) {
+            options.workersLoaded.value = true;
+          }
+        }
         if (Array.isArray(res.tags)) options.workerTags.value = res.tags;
         options.agentStore.syncSelectedWorker(options.workers.value);
       },

@@ -103,6 +103,7 @@ export const useAgentStore = defineStore('agent', () => {
   const liveEnabled = ref(true);
 
   const hasLoaded = ref(false);
+  const workersLoaded = ref(false);
   const secondaryLoaded = ref(false);
   const loadingData = ref(false);
   const isRevalidating = ref(false);
@@ -138,6 +139,7 @@ export const useAgentStore = defineStore('agent', () => {
       return;
     }
     workers.value = payload.workers;
+    workersLoaded.value = true;
     if (Array.isArray(payload.workerTags)) {
       workerTags.value = payload.workerTags;
     }
@@ -280,6 +282,7 @@ export const useAgentStore = defineStore('agent', () => {
     liveEnabled.value = true;
 
     hasLoaded.value = false;
+    workersLoaded.value = false;
     secondaryLoaded.value = false;
     loadingData.value = false;
     isRevalidating.value = false;
@@ -315,6 +318,7 @@ export const useAgentStore = defineStore('agent', () => {
     hostDetailOpen,
     liveEnabled,
     hasLoaded,
+    workersLoaded,
     secondaryLoaded,
     loadingData,
     isRevalidating,

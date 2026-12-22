@@ -14,17 +14,23 @@ import { normalizeTagList } from '@/utils/tags.js';
 import type { AgentStreamStatus } from '@/composables/useAgentEventStream.js';
 import type { WorkerInfo } from '../types.js';
 
-const props = defineProps<{
-  show: boolean;
-  endpoint: string;
-  hasToken: boolean;
-  tempToken?: string;
-  githubProxy?: string;
-  editingWorker?: WorkerInfo | null;
-  workers?: WorkerInfo[];
-  streamStatus?: AgentStreamStatus;
-  tags?: string[];
-}>();
+const props = withDefaults(
+  defineProps<{
+    show: boolean;
+    endpoint: string;
+    hasToken: boolean;
+    tempToken?: string;
+    githubProxy?: string;
+    editingWorker?: WorkerInfo | null;
+    workers?: WorkerInfo[];
+    workersLoaded?: boolean;
+    streamStatus?: AgentStreamStatus;
+    tags?: string[];
+  }>(),
+  {
+    workersLoaded: true,
+  },
+);
 
 const emit = defineEmits<{
   'update:show': [value: boolean];
@@ -42,7 +48,9 @@ const dialTlsMode = ref<'self-signed' | 'acme' | 'proxy'>('self-signed');
 const activeOutputTab = ref<'install' | 'args' | 'env'>('install');
 const savingDial = ref(false);
 const savingPull = ref(false);
-const initialOnlineWorkerIds = ref<Set<string>>(new Set());
+const initialWorkerIds = ref<Set<string>>(new Set());
+const baselineCaptured = ref(false);
+const isWorkersLoaded = computed(() => props.workersLoaded !== false);
 
 const onboardForm = reactive({
   name: '',
@@ -103,8 +111,20 @@ function selectDialTlsMode(mode: 'self-signed' | 'acme' | 'proxy') {
   dialForm.dialInsecureTls = mode === 'self-signed';
 }
 
+function captureBaselineWorkers() {
+  if (!isWorkersLoaded.value) {
+    initialWorkerIds.value = new Set();
+    baselineCaptured.value = false;
+    return;
+  }
+  initialWorkerIds.value = new Set((props.workers || []).map((w) => w.id));
+  baselineCaptured.value = true;
+}
+
 function resetForms() {
   if (props.editingWorker) {
+    initialWorkerIds.value = new Set();
+    baselineCaptured.value = false;
     const wk = props.editingWorker;
     if (wk.connectionMode === 'dial') {
       onboardMode.value = 'dial';
@@ -132,7 +152,7 @@ function resetForms() {
       onboardForm.withSingbox = Boolean(wk.cores?.['sing-box']?.installed);
     }
   } else {
-    initialOnlineWorkerIds.value = new Set((props.workers || []).filter((w) => w.online).map((w) => w.id));
+    captureBaselineWorkers();
     onboardMode.value = 'pull';
     onboardForm.name = '';
     onboardForm.region = '';
@@ -158,8 +178,12 @@ function resetForms() {
 }
 
 const newlyOnlineWorker = computed<WorkerInfo | null>(() => {
-  if (isEditingWorker.value || onboardMode.value !== 'pull') return null;
-  const candidates = (props.workers || []).filter((w) => w.online && !initialOnlineWorkerIds.value.has(w.id));
+  if (!props.show || isEditingWorker.value || onboardMode.value !== 'pull' || !baselineCaptured.value) {
+    return null;
+  }
+  const candidates = (props.workers || []).filter(
+    (w) => w.online && w.connectionMode !== 'dial' && !initialWorkerIds.value.has(w.id),
+  );
   if (candidates.length === 0) return null;
   const targetId = onboardForm.id.trim().toLowerCase();
   const targetName = onboardForm.name.trim().toLowerCase();
@@ -178,10 +202,18 @@ watch(
   ([open]) => {
     if (open) {
       resetForms();
+    } else {
+      baselineCaptured.value = false;
     }
   },
   { immediate: true },
 );
+
+watch(isWorkersLoaded, (loaded) => {
+  if (loaded && props.show && !isEditingWorker.value && !baselineCaptured.value) {
+    captureBaselineWorkers();
+  }
+});
 
 function escapeDoubleQuoted(value: string): string {
   return value.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('$', '\\$').replaceAll('`', '\\`');
@@ -697,12 +729,6 @@ async function saveDialWorker() {
                   {{ t('agents.modals.onboard.viewOnlineHost') }}
                 </Button>
               </div>
-
-              <p
-                class="rounded-md border border-line/70 bg-inset/40 px-3 py-2 text-[11px] text-fg-muted leading-relaxed"
-              >
-                {{ t('agents.modals.onboard.nextStepsHint') }}
-              </p>
 
               <div class="space-y-2 pt-1 border-t border-line/70">
                 <div class="flex items-center justify-between gap-2">

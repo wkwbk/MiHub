@@ -3693,8 +3693,6 @@ export default {
         pullProxyLabel: 'Worker Upstream Proxy',
         pullProxyPlaceholder: 'Optional, e.g. socks5://127.0.0.1:7890',
         tlsInsecureLabel: 'Skip Master TLS verification (self-signed testing)',
-        nextStepsHint:
-          'After connecting, click "Bind Domain" on the server bar -> issue a TLS cert -> create an inbound node.',
         enableDualCore: 'Enable Dual-Core Support (Hysteria2 / TUIC v5)',
         tabInstall: 'One-Click Install',
         tabArgs: 'CLI Flags',

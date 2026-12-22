@@ -215,4 +215,181 @@ describe('OnboardHostModal', () => {
     expect(patchBody.tags).toEqual(['Default', 'Prod']);
     expect(patchBody.group).toBeUndefined();
   });
+
+  it('does not falsely detect an already-added offline pull worker when it reconnects', async () => {
+    const stubs = { ...DIALOG_STUBS, ...TABS_STUBS, Switch: SwitchStub, Button: ButtonStub, SettingHelpTip: true };
+    const { wrapper } = mountWithPlugins(OnboardHostModal, {
+      pinia: false,
+      props: {
+        show: true,
+        endpoint: 'https://panel.example.com',
+        hasToken: true,
+        workersLoaded: true,
+        workers: [
+          {
+            id: 'bidb',
+            name: 'BIDB',
+            publicHost: 'no.bidb.ijg.cc',
+            online: false,
+            connectionMode: 'pull',
+          },
+        ],
+        streamStatus: 'connected',
+      },
+      stubs,
+    });
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="onboard-view-online-host-btn"]').exists()).toBe(false);
+
+    await wrapper.setProps({
+      workers: [
+        {
+          id: 'bidb',
+          name: 'BIDB',
+          publicHost: 'no.bidb.ijg.cc',
+          online: true,
+          connectionMode: 'pull',
+        },
+      ],
+    });
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="onboard-view-online-host-btn"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="onboard-wait-online-bar"]').text()).toContain('WebSocket 实时监听中');
+  });
+
+  it('ignores dial workers coming online while Pull onboarding is open', async () => {
+    const stubs = { ...DIALOG_STUBS, ...TABS_STUBS, Switch: SwitchStub, Button: ButtonStub, SettingHelpTip: true };
+    const existingDialOffline = {
+      id: 'dial-1',
+      name: 'Dial-Existing',
+      publicHost: 'dial1.example.com',
+      online: false,
+      connectionMode: 'dial',
+    };
+    const { wrapper } = mountWithPlugins(OnboardHostModal, {
+      pinia: false,
+      props: {
+        show: true,
+        endpoint: 'https://panel.example.com',
+        hasToken: true,
+        workersLoaded: true,
+        workers: [existingDialOffline],
+        streamStatus: 'connected',
+      },
+      stubs,
+    });
+    await flushPromises();
+
+    await wrapper.setProps({
+      workers: [
+        { ...existingDialOffline, online: true },
+        {
+          id: 'dial-2',
+          name: 'Dial-New',
+          publicHost: 'dial2.example.com',
+          online: true,
+          connectionMode: 'dial',
+        },
+      ],
+    });
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="onboard-view-online-host-btn"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="onboard-wait-online-bar"]').text()).toContain('WebSocket 实时监听中');
+  });
+
+  it('waits for workersLoaded before capturing baseline so initial existing servers are not flagged as new', async () => {
+    const stubs = { ...DIALOG_STUBS, ...TABS_STUBS, Switch: SwitchStub, Button: ButtonStub, SettingHelpTip: true };
+    const { wrapper } = mountWithPlugins(OnboardHostModal, {
+      pinia: false,
+      props: {
+        show: true,
+        endpoint: 'https://panel.example.com',
+        hasToken: true,
+        workersLoaded: false,
+        workers: [],
+        streamStatus: 'connected',
+      },
+      stubs,
+    });
+    await flushPromises();
+
+    const existingOnline = {
+      id: 'bidb',
+      name: 'BIDB',
+      publicHost: 'no.bidb.ijg.cc',
+      online: true,
+      connectionMode: 'pull',
+    };
+    await wrapper.setProps({
+      workers: [existingOnline],
+      workersLoaded: true,
+    });
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="onboard-view-online-host-btn"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="onboard-wait-online-bar"]').text()).toContain('WebSocket 实时监听中');
+
+    await wrapper.setProps({
+      workers: [
+        existingOnline,
+        {
+          id: 'wk-brand-new',
+          name: 'JP-New',
+          publicHost: 'jp.example.com',
+          online: true,
+          connectionMode: 'pull',
+        },
+      ],
+    });
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="onboard-wait-online-bar"]').text()).toContain('JP-New');
+    expect(wrapper.find('[data-testid="onboard-view-online-host-btn"]').exists()).toBe(true);
+  });
+
+  it('snapshots newly connected workers into baseline when modal is closed and reopened', async () => {
+    const stubs = { ...DIALOG_STUBS, ...TABS_STUBS, Switch: SwitchStub, Button: ButtonStub, SettingHelpTip: true };
+    const existing = {
+      id: 'wk-1',
+      name: 'Existing',
+      publicHost: '1.1.1.1',
+      online: true,
+      connectionMode: 'pull',
+    };
+    const firstNew = {
+      id: 'wk-2',
+      name: 'Second',
+      publicHost: '2.2.2.2',
+      online: true,
+      connectionMode: 'pull',
+    };
+    const { wrapper } = mountWithPlugins(OnboardHostModal, {
+      pinia: false,
+      props: {
+        show: true,
+        endpoint: 'https://panel.example.com',
+        hasToken: true,
+        workersLoaded: true,
+        workers: [existing],
+        streamStatus: 'connected',
+      },
+      stubs,
+    });
+    await flushPromises();
+
+    await wrapper.setProps({ workers: [existing, firstNew] });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="onboard-wait-online-bar"]').text()).toContain('Second');
+
+    await wrapper.setProps({ show: false });
+    await flushPromises();
+    await wrapper.setProps({ show: true });
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="onboard-view-online-host-btn"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="onboard-wait-online-bar"]').text()).toContain('WebSocket 实时监听中');
+  });
 });

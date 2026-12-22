@@ -111,7 +111,6 @@ const {
   loadingData,
   isRevalidating,
   hasLoaded: initialLoaded,
-  workersLoaded,
   secondaryLoaded,
   health,
   workers,

@@ -3616,7 +3616,6 @@ export default {
         pullProxyLabel: 'Worker 上行代理',
         pullProxyPlaceholder: '可选，如 socks5://127.0.0.1:7890',
         tlsInsecureLabel: '跳过 Master 证书校验（仅自签测试）',
-        nextStepsHint: '安装上线后可点击服务器顶栏「绑定域名」→ 签发 TLS 证书 → 创建入站节点完成接入。',
         enableDualCore: '启用双内核支持（Hysteria2 / TUIC v5）',
         tabInstall: '一键安装',
         tabArgs: 'CLI 参数',
