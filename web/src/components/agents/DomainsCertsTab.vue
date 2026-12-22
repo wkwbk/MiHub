@@ -32,6 +32,7 @@ import {
   renewAgentCert,
   saveAgentCloudflareDns,
 } from '@/lib/agent-api.js';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import {
@@ -1046,10 +1047,10 @@ function handleTopRefresh() {
 
             <div
               v-if="unifiedCerts.length > 0"
-              class="flex items-center gap-1 overflow-x-auto no-scrollbar"
+              class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
               data-testid="cert-source-filters"
             >
-              <button
+              <FilterChip
                 v-for="item in [
                   { key: 'all' as const, label: t('agents.modals.cloudflare.filterAll'), count: certFilterCounts.all },
                   { key: 'dns' as const, label: t('agents.modals.cloudflare.methodDns'), count: certFilterCounts.dns },
@@ -1069,18 +1070,13 @@ function handleTopRefresh() {
                     : []),
                 ]"
                 :key="item.key"
-                :class="
-                  certFilter === item.key
-                    ? 'border-line-strong bg-active text-fg font-semibold'
-                    : 'border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover'
-                "
-                class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap rounded-md border text-[11px] transition-colors cursor-pointer"
-                type="button"
+                :active="certFilter === item.key"
+                :count="item.count"
+                variant="subtle"
                 @click="certFilter = item.key"
               >
                 <span>{{ item.label }}</span>
-                <span class="font-mono text-fg-subtle">{{ item.count }}</span>
-              </button>
+              </FilterChip>
             </div>
           </div>
 
@@ -1209,8 +1205,8 @@ function handleTopRefresh() {
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              <div class="flex items-center gap-1 overflow-x-auto no-scrollbar" data-testid="dns-type-filters">
-                <button
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" data-testid="dns-type-filters">
+                <FilterChip
                   v-for="item in [
                     {
                       key: 'all' as const,
@@ -1223,45 +1219,35 @@ function handleTopRefresh() {
                     { key: 'TXT' as const, label: 'TXT', count: dnsTypeCounts.TXT },
                   ]"
                   :key="item.key"
-                  :class="
-                    dnsTypeFilter === item.key
-                      ? 'border-line-strong bg-active text-fg font-semibold'
-                      : 'border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover'
-                  "
+                  :active="dnsTypeFilter === item.key"
+                  :count="item.count"
                   :data-testid="`dns-type-filter-${item.key}`"
-                  class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap rounded-md border text-[11px] transition-colors cursor-pointer"
-                  type="button"
+                  variant="subtle"
                   @click="dnsTypeFilter = item.key"
                 >
                   <span>{{ item.label }}</span>
-                  <span class="font-mono text-fg-subtle">{{ item.count }}</span>
-                </button>
+                </FilterChip>
               </div>
 
               <div
                 v-if="isCloudflareProvider"
-                class="flex items-center gap-1 overflow-x-auto no-scrollbar"
+                class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
                 data-testid="dns-proxy-filters"
               >
-                <button
+                <FilterChip
                   v-for="item in [
                     { key: 'all' as const, label: t('agents.modals.cloudflare.dnsFilterProxyAll') },
                     { key: 'proxied' as const, label: t('agents.modals.cloudflare.dnsFilterProxiedOnly') },
                     { key: 'dns-only' as const, label: t('agents.modals.cloudflare.dnsFilterDnsOnly') },
                   ]"
                   :key="item.key"
-                  :class="
-                    dnsProxyFilter === item.key
-                      ? 'border-line-strong bg-active text-fg font-semibold'
-                      : 'border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover'
-                  "
+                  :active="dnsProxyFilter === item.key"
                   :data-testid="`dns-proxy-filter-${item.key}`"
-                  class="inline-flex h-7 px-2.5 items-center whitespace-nowrap rounded-md border text-[11px] transition-colors cursor-pointer"
-                  type="button"
+                  variant="subtle"
                   @click="dnsProxyFilter = item.key"
                 >
                   {{ item.label }}
-                </button>
+                </FilterChip>
               </div>
 
               <div v-if="hasActiveDnsFilter" class="flex items-center gap-2 text-[11px] text-fg-muted">

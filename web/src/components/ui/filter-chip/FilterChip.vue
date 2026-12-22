@@ -9,12 +9,14 @@ const props = withDefaults(
     variant?: FilterChipVariants['variant'];
     active?: boolean;
     disabled?: boolean;
+    count?: number | string;
     class?: HTMLAttributes['class'];
   }>(),
   {
     variant: 'default',
     active: false,
     disabled: false,
+    count: undefined,
     class: undefined,
   },
 );
@@ -32,5 +34,12 @@ const props = withDefaults(
     type="button"
   >
     <slot />
+    <span
+      v-if="props.count !== undefined && props.count !== null && props.count !== ''"
+      class="font-mono text-xs leading-none tabular-nums text-fg-subtle"
+      data-slot="filter-chip-count"
+    >
+      {{ props.count }}
+    </span>
   </button>
 </template>

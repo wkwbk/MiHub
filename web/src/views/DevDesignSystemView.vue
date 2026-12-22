@@ -231,8 +231,8 @@ function handleCornerShapeChange(val: string): void {
           <FilterChip :active="activeChip === 'untagged'" variant="subtle" @click="activeChip = 'untagged'">
             无标签
           </FilterChip>
-          <FilterChip :active="activeChip === 'hy2'" @click="activeChip = 'hy2'">HY2 26</FilterChip>
-          <FilterChip :active="activeChip === 'tuic'" @click="activeChip = 'tuic'">TUIC 26</FilterChip>
+          <FilterChip :active="activeChip === 'hy2'" :count="26" @click="activeChip = 'hy2'">HY2</FilterChip>
+          <FilterChip :active="activeChip === 'tuic'" :count="26" @click="activeChip = 'tuic'">TUIC</FilterChip>
           <FilterChip variant="ghost" @click="activeChip = 'all'">清除筛选</FilterChip>
         </div>
 

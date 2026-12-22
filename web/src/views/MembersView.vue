@@ -127,11 +127,12 @@ const inboundNameMap = computed(() => {
 });
 
 const onlineCount = computed(() => items.value.filter((x) => x.member.online).length);
+const disabledCount = computed(() => items.value.filter((x) => !x.member.enable).length);
 const statusFilterTabs = computed(() => {
-  const tabs: Array<{ id: 'all' | 'online' | 'disabled'; label: string }> = [
-    { id: 'all', label: `全部 (${items.value.length})` },
-    { id: 'online', label: `在线 (${onlineCount.value})` },
-    { id: 'disabled', label: '已停用' },
+  const tabs: Array<{ id: 'all' | 'online' | 'disabled'; label: string; count: number }> = [
+    { id: 'all', label: '全部', count: items.value.length },
+    { id: 'online', label: '在线', count: onlineCount.value },
+    { id: 'disabled', label: '已停用', count: disabledCount.value },
   ];
   return tabs;
 });
@@ -496,9 +497,10 @@ onUnmounted(() => {
             v-for="tab in statusFilterTabs"
             :key="tab.id"
             :active="statusFilter === tab.id"
+            :count="tab.count"
             @click="statusFilter = tab.id"
           >
-            {{ tab.label }}
+            <span>{{ tab.label }}</span>
           </FilterChip>
         </div>
       </div>

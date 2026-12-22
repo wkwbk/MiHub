@@ -46,6 +46,27 @@ describe('Core UI primitives', () => {
     expect(chip.attributes('data-active')).toBe('');
     expect(chip.classes()).toContain('h-7');
     expect(chip.classes()).toContain('rounded-md');
+    expect(chip.find('[data-slot="filter-chip-count"]').exists()).toBe(false);
+
+    const withZeroCount = mount(FilterChip, {
+      props: { count: 0, variant: 'subtle' },
+      slots: { default: '自定义证书' },
+    });
+    const zeroCountEl = withZeroCount.get('[data-slot="filter-chip-count"]');
+    expect(zeroCountEl.text()).toBe('0');
+    expect(zeroCountEl.classes()).toEqual(
+      expect.arrayContaining(['font-mono', 'text-xs', 'leading-none', 'tabular-nums', 'text-fg-subtle']),
+    );
+
+    const withCount = mount(FilterChip, {
+      props: { count: 26 },
+      slots: { default: 'HY2' },
+    });
+    const countEl = withCount.get('[data-slot="filter-chip-count"]');
+    expect(countEl.text()).toBe('26');
+    expect(countEl.classes()).toEqual(
+      expect.arrayContaining(['font-mono', 'text-xs', 'leading-none', 'tabular-nums', 'text-fg-subtle']),
+    );
 
     const ghost = mount(FilterChip, {
       props: { variant: 'ghost' },

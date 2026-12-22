@@ -224,11 +224,11 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
           v-for="item in ctx.attributeOptions.protocols"
           :key="`proto-${item.value}`"
           :active="ctx.attrFilters?.protocol === item.value"
+          :count="item.count"
           data-testid="attr-filter-protocol"
           @click="ctx.toggleProtocolFilter(item.value)"
         >
           <span class="font-mono">{{ item.label }}</span>
-          <span class="font-mono text-xs leading-none text-fg-subtle">{{ item.count }}</span>
         </FilterChip>
 
         <span
@@ -244,6 +244,7 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
           v-for="item in ctx.attributeOptions.networks"
           :key="`net-${item.value}`"
           :active="ctx.attrFilters?.network === item.value"
+          :count="item.count"
           data-testid="attr-filter-network"
           @click="ctx.toggleNetworkFilter(item.value)"
         >
@@ -256,7 +257,6 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
             class="h-1.5 w-1.5 rounded-full shrink-0"
           ></span>
           <span>{{ networkLabel(item.value) }}</span>
-          <span class="font-mono text-xs leading-none text-fg-subtle">{{ item.count }}</span>
         </FilterChip>
 
         <span
@@ -269,12 +269,12 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
           v-for="item in ctx.attributeOptions.countries"
           :key="`country-${item.value}`"
           :active="ctx.attrFilters?.country === item.value"
+          :count="item.count"
           data-testid="attr-filter-country"
           @click="ctx.toggleCountryFilter(item.value)"
         >
           <CountryFlag :code="item.value" decorative size="xs" />
           <span>{{ item.label }}</span>
-          <span class="font-mono text-xs leading-none text-fg-subtle">{{ item.count }}</span>
         </FilterChip>
 
         <FilterChip
