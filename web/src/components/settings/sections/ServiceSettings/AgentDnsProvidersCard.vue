@@ -6,6 +6,7 @@ import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import DnsProvidersModal from '@/components/agents/modals/DnsProvidersModal.vue';
 import { getDnsProviderCredentialHint, getDnsProviderTypeLabelKey } from '@/components/agents/domains-certs/types.js';
 import type { DnsProviderInfo } from '@/components/agents/types.js';
@@ -105,12 +106,9 @@ onMounted(() => {
       >
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
           <span class="font-medium text-fg truncate">{{ item.name }}</span>
-          <span
-            class="px-1.5 py-0.5 rounded-sm border border-line bg-inset text-[10px] font-mono text-fg-muted"
-            data-testid="agent-dns-provider-type-badge"
-          >
+          <Badge data-testid="agent-dns-provider-type-badge" size="xs" variant="muted">
             {{ t(getDnsProviderTypeLabelKey(item.type)) }}
-          </span>
+          </Badge>
           <span
             v-if="item.isDefault"
             class="px-1.5 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-[10px] font-medium text-status-success"

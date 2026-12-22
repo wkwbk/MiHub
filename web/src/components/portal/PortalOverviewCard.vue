@@ -4,6 +4,7 @@ import { Activity, BellRing, CalendarClock, Flame, Server } from '@lucide/vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { useI18n } from '@/i18n/index.js';
 import type { SubscriptionPortalPayload } from '@/utils/portal-bootstrap.js';
+import { Badge } from '@/components/ui/badge/index.js';
 
 const props = defineProps<{
   portalData: SubscriptionPortalPayload;
@@ -109,10 +110,12 @@ const statusLabel = computed(() => {
           <Flame class="h-3 w-3" />
           <span>{{ t('portal.shareBurnBadge') }}</span>
         </span>
-        <span
+        <Badge
           v-if="shareInfo?.isShare && shareInfo.maxUses > 0"
-          class="inline-flex items-center rounded-sm border border-line bg-card-inner px-2 py-0.5 text-[11px] font-mono text-fg-muted"
+          class="bg-card-inner px-2"
           data-testid="portal-share-uses-badge"
+          size="xs"
+          variant="muted"
         >
           {{
             t('portal.shareRemainingUses', {
@@ -120,7 +123,7 @@ const statusLabel = computed(() => {
               max: shareInfo.maxUses,
             })
           }}
-        </span>
+        </Badge>
         <span
           :class="statusBadgeClass"
           class="inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11px] font-medium shrink-0"

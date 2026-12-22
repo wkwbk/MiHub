@@ -17,6 +17,7 @@ import { Switch } from '@/components/ui/switch/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { INBOUND_PROTOCOL_OPTIONS } from './constants.js';
 import {
   coreCatalog,
@@ -467,291 +468,287 @@ async function deleteInbound(id: string) {
 
     <div v-else class="bezel-card overflow-hidden">
       <div class="bezel-card-inner overflow-hidden">
-      <!-- Contextual Batch Selection Toolbar -->
-      <div
-        v-if="selectedIds.length > 0"
-        class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-inset/70 px-3.5 py-2 text-xs"
-      >
-        <span class="font-medium text-fg">
-          {{ t('agents.inbounds.selectedCount', { count: selectedIds.length }) }}
-        </span>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button
-            :disabled="batchBusy"
-            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-            type="button"
-            @click="runBatchAction('enable')"
-          >
-            {{ t('agents.inbounds.batchEnable') }}
-          </button>
-          <button
-            :disabled="batchBusy"
-            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-            type="button"
-            @click="runBatchAction('disable')"
-          >
-            {{ t('agents.inbounds.batchDisable') }}
-          </button>
-          <button
-            :disabled="batchBusy"
-            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50"
-            type="button"
-            @click="runBatchAction('delete')"
-          >
-            {{ t('agents.inbounds.batchDelete') }}
-          </button>
-          <button
-            class="inline-flex h-7 px-2 items-center justify-center rounded-md text-xs text-fg-muted hover:text-fg transition-colors"
-            type="button"
-            @click="selectedIds = []"
-          >
-            {{ t('agents.inbounds.clearSelection') }}
-          </button>
-        </div>
-      </div>
-
-      <!-- Clean Inbounds Table -->
-      <div
-        ref="containerRef"
-        :class="isVirtualized ? 'max-h-160 overflow-auto contain-[layout_paint]' : 'overflow-x-auto'"
-        data-testid="inbound-table-scroll-container"
-        @scroll="handleScroll"
-      >
-        <table class="w-full text-left text-xs border-collapse">
-          <thead :class="isVirtualized ? 'sticky top-0 z-10 bg-inset shadow-[inset_0_-1px_0_var(--line)]' : ''">
-            <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-              <th class="w-10 py-2.5 px-3 font-medium whitespace-nowrap">
-                <Checkbox
-                  :aria-label="t('agents.inbounds.selectAllAria')"
-                  :model-value="allSelected ? true : someSelected ? 'indeterminate' : false"
-                  class="align-middle"
-                  @update:model-value="toggleSelectAll"
-                />
-              </th>
-              <th class="py-2.5 px-3 font-medium">{{ t('agents.inbounds.colName') }}</th>
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colHost') }}</th>
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colProtocol') }}</th>
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colPort') }}</th>
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">关联订阅组</th>
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colTraffic') }}</th>
-              <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colEnabled') }}</th>
-              <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">
-                {{ t('agents.inbounds.colActions') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="topSpacerHeight > 0" aria-hidden="true" class="border-0">
-              <td :style="{ height: `${topSpacerHeight}px` }" class="p-0 border-0" colspan="9"></td>
-            </tr>
-            <tr
-              v-for="ib in visibleInbounds"
-              :key="ib.id"
-              :class="ib.enabled ? '' : 'opacity-65'"
-              class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+        <!-- Contextual Batch Selection Toolbar -->
+        <div
+          v-if="selectedIds.length > 0"
+          class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-inset/70 px-3.5 py-2 text-xs"
+        >
+          <span class="font-medium text-fg">
+            {{ t('agents.inbounds.selectedCount', { count: selectedIds.length }) }}
+          </span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              :disabled="batchBusy"
+              class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+              type="button"
+              @click="runBatchAction('enable')"
             >
-              <td class="py-2.5 px-3 whitespace-nowrap">
-                <Checkbox
-                  :aria-label="t('agents.inbounds.selectRowAria', { remark: ib.remark })"
-                  :model-value="selectedIdSet.has(ib.id)"
-                  class="align-middle"
-                  @update:model-value="toggleSelectId(ib.id)"
-                />
-              </td>
+              {{ t('agents.inbounds.batchEnable') }}
+            </button>
+            <button
+              :disabled="batchBusy"
+              class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+              type="button"
+              @click="runBatchAction('disable')"
+            >
+              {{ t('agents.inbounds.batchDisable') }}
+            </button>
+            <button
+              :disabled="batchBusy"
+              class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50"
+              type="button"
+              @click="runBatchAction('delete')"
+            >
+              {{ t('agents.inbounds.batchDelete') }}
+            </button>
+            <button
+              class="inline-flex h-7 px-2 items-center justify-center rounded-md text-xs text-fg-muted hover:text-fg transition-colors"
+              type="button"
+              @click="selectedIds = []"
+            >
+              {{ t('agents.inbounds.clearSelection') }}
+            </button>
+          </div>
+        </div>
 
-              <td class="py-2.5 px-3 min-w-40">
-                <div class="flex flex-col gap-1">
-                  <button
-                    class="font-semibold text-fg hover:underline text-left w-fit"
-                    type="button"
-                    @click="emit('edit', ib)"
-                  >
-                    {{ ib.remark }}
-                  </button>
-                  <div
-                    v-if="
-                      (ib.tags && ib.tags.length > 0) ||
-                      ib.sniMux ||
-                      (ib.protocol === 'hysteria2' && ib.hysteria2Settings?.portHopping) ||
-                      ib.relayTargetWorkerId ||
-                      ib.shareHost ||
-                      (ib.sharePort && ib.sharePort > 0)
+        <!-- Clean Inbounds Table -->
+        <div
+          ref="containerRef"
+          :class="isVirtualized ? 'max-h-160 overflow-auto contain-[layout_paint]' : 'overflow-x-auto'"
+          data-testid="inbound-table-scroll-container"
+          @scroll="handleScroll"
+        >
+          <table class="w-full text-left text-xs border-collapse">
+            <thead :class="isVirtualized ? 'sticky top-0 z-10 bg-inset shadow-[inset_0_-1px_0_var(--line)]' : ''">
+              <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
+                <th class="w-10 py-2.5 px-3 font-medium whitespace-nowrap">
+                  <Checkbox
+                    :aria-label="t('agents.inbounds.selectAllAria')"
+                    :model-value="allSelected ? true : someSelected ? 'indeterminate' : false"
+                    class="align-middle"
+                    @update:model-value="toggleSelectAll"
+                  />
+                </th>
+                <th class="py-2.5 px-3 font-medium">{{ t('agents.inbounds.colName') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colHost') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colProtocol') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colPort') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">关联订阅组</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colTraffic') }}</th>
+                <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colEnabled') }}</th>
+                <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">
+                  {{ t('agents.inbounds.colActions') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="topSpacerHeight > 0" aria-hidden="true" class="border-0">
+                <td :style="{ height: `${topSpacerHeight}px` }" class="p-0 border-0" colspan="9"></td>
+              </tr>
+              <tr
+                v-for="ib in visibleInbounds"
+                :key="ib.id"
+                :class="ib.enabled ? '' : 'opacity-65'"
+                class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+              >
+                <td class="py-2.5 px-3 whitespace-nowrap">
+                  <Checkbox
+                    :aria-label="t('agents.inbounds.selectRowAria', { remark: ib.remark })"
+                    :model-value="selectedIdSet.has(ib.id)"
+                    class="align-middle"
+                    @update:model-value="toggleSelectId(ib.id)"
+                  />
+                </td>
+
+                <td class="py-2.5 px-3 min-w-40">
+                  <div class="flex flex-col gap-1">
+                    <button
+                      class="font-semibold text-fg hover:underline text-left w-fit"
+                      type="button"
+                      @click="emit('edit', ib)"
+                    >
+                      {{ ib.remark }}
+                    </button>
+                    <div
+                      v-if="
+                        (ib.tags && ib.tags.length > 0) ||
+                        ib.sniMux ||
+                        (ib.protocol === 'hysteria2' && ib.hysteria2Settings?.portHopping) ||
+                        ib.relayTargetWorkerId ||
+                        ib.shareHost ||
+                        (ib.sharePort && ib.sharePort > 0)
+                      "
+                      class="flex flex-wrap items-center gap-1"
+                    >
+                      <span
+                        v-for="tag in ib.tags || []"
+                        :key="tag"
+                        class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm border border-indigo-500/25 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[10px]"
+                      >
+                        <Tag class="h-2.5 w-2.5" />
+                        {{ tag }}
+                      </span>
+                      <Badge v-if="ib.sniMux" :title="t('agents.inbounds.sniMuxTip')" size="xs" variant="success">
+                        {{ t('agents.inbounds.sniMuxLabel') }}
+                      </Badge>
+                      <Badge
+                        v-if="ib.protocol === 'hysteria2' && ib.hysteria2Settings?.portHopping"
+                        :title="t('agents.inbounds.portHoppingTip')"
+                        size="xs"
+                        variant="warning"
+                      >
+                        {{ t('agents.inbounds.portHoppingLabel', { ports: ib.hysteria2Settings.portHopping }) }}
+                      </Badge>
+                      <Badge v-if="ib.relayTargetWorkerId" size="xs" variant="info">
+                        {{ t('agents.inbounds.relayTo', { name: workerNameById(ib.relayTargetWorkerId) }) }}
+                      </Badge>
+                      <Badge
+                        v-if="ib.shareHost || (ib.sharePort && ib.sharePort > 0)"
+                        class="bg-hover"
+                        size="xs"
+                        variant="muted"
+                      >
+                        {{
+                          t('agents.inbounds.shareTo', {
+                            host: ib.shareHost || t('agents.inbounds.hostAddrFallback'),
+                            port: ib.sharePort || ib.port,
+                          })
+                        }}
+                      </Badge>
+                    </div>
+                  </div>
+                </td>
+
+                <td class="py-2.5 px-3 whitespace-nowrap">
+                  <span class="px-2 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px] font-medium">
+                    {{ workerNameById(ib.workerId) || '-' }}
+                  </span>
+                </td>
+
+                <td class="py-2.5 px-3 whitespace-nowrap">
+                  <span
+                    :class="
+                      effectiveCoreId(ib) === 'sing-box'
+                        ? 'border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400'
+                        : 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400'
                     "
-                    class="flex flex-wrap items-center gap-1"
+                    class="px-1.5 py-0.5 mr-1 rounded-sm border text-[10px] font-mono font-medium"
                   >
+                    {{ formatCoreDisplayName(ib.core, ib.protocol) }}
+                  </span>
+                  <span
+                    class="px-1.5 py-0.5 rounded-sm border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium"
+                  >
+                    {{ ib.protocol }}
+                  </span>
+                  <span class="ml-1.5 font-mono text-[11px] text-fg-muted">
+                    {{ formatTransportSummary(ib) }}
+                  </span>
+                </td>
+
+                <td class="py-2.5 px-3 whitespace-nowrap font-mono text-fg tabular-nums">
+                  {{ ib.port }}
+                </td>
+
+                <td class="py-2.5 px-3 whitespace-nowrap">
+                  <div class="inline-flex items-center gap-2">
+                    <Popover v-if="(ib.referencedProfiles || []).length > 0">
+                      <PopoverTrigger as-child>
+                        <button
+                          class="h-5 inline-flex items-center gap-1 px-2 rounded-md border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[11px] font-medium hover:bg-sky-500/15 transition-colors"
+                          data-testid="inbound-referenced-profiles-trigger"
+                          type="button"
+                        >
+                          <span>被 {{ ib.referencedProfiles?.length }} 个订阅组引用</span>
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent align="start" class="w-56 p-2">
+                        <div class="text-[11px] font-medium text-fg-muted px-1.5 pb-1.5 border-b border-line">
+                          引用此入站的订阅组
+                        </div>
+                        <div class="mt-1 space-y-0.5 max-h-48 overflow-y-auto">
+                          <button
+                            v-for="refProfile in ib.referencedProfiles"
+                            :key="refProfile.id"
+                            class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-left text-xs text-fg hover:bg-hover transition-colors"
+                            type="button"
+                            @click="emit('open-profile', refProfile.id)"
+                          >
+                            <span class="truncate">{{ refProfile.name }}</span>
+                            <ArrowUpRight class="h-3.5 w-3.5 text-fg-muted shrink-0" />
+                          </button>
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                    <span v-else class="text-[11px] text-fg-subtle">未引用</span>
                     <span
-                      v-for="tag in ib.tags || []"
-                      :key="tag"
-                      class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm border border-indigo-500/25 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[10px]"
+                      v-if="(ib.onlineCount || 0) > 0"
+                      :title="t('agents.inbounds.onlineCountTip')"
+                      class="inline-flex items-center gap-1 text-[11px] text-status-success font-mono"
                     >
-                      <Tag class="h-2.5 w-2.5" />
-                      {{ tag }}
-                    </span>
-                    <span
-                      v-if="ib.sniMux"
-                      :title="t('agents.inbounds.sniMuxTip')"
-                      class="px-1.5 py-0.5 rounded-sm border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[10px]"
-                    >
-                      {{ t('agents.inbounds.sniMuxLabel') }}
-                    </span>
-                    <span
-                      v-if="ib.protocol === 'hysteria2' && ib.hysteria2Settings?.portHopping"
-                      :title="t('agents.inbounds.portHoppingTip')"
-                      class="px-1.5 py-0.5 rounded-sm border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-mono text-[10px]"
-                    >
-                      {{ t('agents.inbounds.portHoppingLabel', { ports: ib.hysteria2Settings.portHopping }) }}
-                    </span>
-                    <span
-                      v-if="ib.relayTargetWorkerId"
-                      class="px-1.5 py-0.5 rounded-sm border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-mono text-[10px]"
-                    >
-                      {{ t('agents.inbounds.relayTo', { name: workerNameById(ib.relayTargetWorkerId) }) }}
-                    </span>
-                    <span
-                      v-if="ib.shareHost || (ib.sharePort && ib.sharePort > 0)"
-                      class="px-1.5 py-0.5 rounded-sm border border-line bg-hover text-fg-muted font-mono text-[10px]"
-                    >
-                      {{
-                        t('agents.inbounds.shareTo', {
-                          host: ib.shareHost || t('agents.inbounds.hostAddrFallback'),
-                          port: ib.sharePort || ib.port,
-                        })
-                      }}
+                      <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      {{ ib.onlineCount }}
                     </span>
                   </div>
-                </div>
-              </td>
+                </td>
 
-              <td class="py-2.5 px-3 whitespace-nowrap">
-                <span class="px-2 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px] font-medium">
-                  {{ workerNameById(ib.workerId) || '-' }}
-                </span>
-              </td>
+                <td class="py-2.5 px-3 whitespace-nowrap font-mono text-[11px] tabular-nums">
+                  <span class="text-fg-muted mr-1">↑</span><span class="text-fg">{{ formatBytes(ib.up || 0) }}</span>
+                  <span class="text-fg-subtle mx-1.5">/</span>
+                  <span class="text-fg-muted mr-1">↓</span><span class="text-fg">{{ formatBytes(ib.down || 0) }}</span>
+                </td>
 
-              <td class="py-2.5 px-3 whitespace-nowrap">
-                <span
-                  :class="
-                    effectiveCoreId(ib) === 'sing-box'
-                      ? 'border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400'
-                      : 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400'
-                  "
-                  class="px-1.5 py-0.5 mr-1 rounded-sm border text-[10px] font-mono font-medium"
-                >
-                  {{ formatCoreDisplayName(ib.core, ib.protocol) }}
-                </span>
-                <span
-                  class="px-1.5 py-0.5 rounded-sm border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium"
-                >
-                  {{ ib.protocol }}
-                </span>
-                <span class="ml-1.5 font-mono text-[11px] text-fg-muted">
-                  {{ formatTransportSummary(ib) }}
-                </span>
-              </td>
+                <td class="py-2.5 px-3 whitespace-nowrap align-middle">
+                  <div class="flex items-center h-7">
+                    <Switch
+                      :aria-label="t('agents.inbounds.toggleAria', { remark: ib.remark })"
+                      :disabled="togglingInboundId === ib.id"
+                      :model-value="ib.enabled"
+                      @update:model-value="toggleInboundEnable(ib)"
+                    />
+                  </div>
+                </td>
 
-              <td class="py-2.5 px-3 whitespace-nowrap font-mono text-fg tabular-nums">
-                {{ ib.port }}
-              </td>
-
-              <td class="py-2.5 px-3 whitespace-nowrap">
-                <div class="inline-flex items-center gap-2">
-                  <Popover v-if="(ib.referencedProfiles || []).length > 0">
-                    <PopoverTrigger as-child>
-                      <button
-                        class="h-5 inline-flex items-center gap-1 px-2 rounded-md border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[11px] font-medium hover:bg-sky-500/15 transition-colors"
-                        data-testid="inbound-referenced-profiles-trigger"
-                        type="button"
-                      >
-                        <span>被 {{ ib.referencedProfiles?.length }} 个订阅组引用</span>
-                      </button>
-                    </PopoverTrigger>
-                    <PopoverContent align="start" class="w-56 p-2">
-                      <div class="text-[11px] font-medium text-fg-muted px-1.5 pb-1.5 border-b border-line">
-                        引用此入站的订阅组
-                      </div>
-                      <div class="mt-1 space-y-0.5 max-h-48 overflow-y-auto">
-                        <button
-                          v-for="refProfile in ib.referencedProfiles"
-                          :key="refProfile.id"
-                          class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-left text-xs text-fg hover:bg-hover transition-colors"
-                          type="button"
-                          @click="emit('open-profile', refProfile.id)"
-                        >
-                          <span class="truncate">{{ refProfile.name }}</span>
-                          <ArrowUpRight class="h-3.5 w-3.5 text-fg-muted shrink-0" />
-                        </button>
-                      </div>
-                    </PopoverContent>
-                  </Popover>
-                  <span v-else class="text-[11px] text-fg-subtle">未引用</span>
-                  <span
-                    v-if="(ib.onlineCount || 0) > 0"
-                    :title="t('agents.inbounds.onlineCountTip')"
-                    class="inline-flex items-center gap-1 text-[11px] text-status-success font-mono"
-                  >
-                    <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    {{ ib.onlineCount }}
-                  </span>
-                </div>
-              </td>
-
-              <td class="py-2.5 px-3 whitespace-nowrap font-mono text-[11px] tabular-nums">
-                <span class="text-fg-muted mr-1">↑</span><span class="text-fg">{{ formatBytes(ib.up || 0) }}</span>
-                <span class="text-fg-subtle mx-1.5">/</span>
-                <span class="text-fg-muted mr-1">↓</span><span class="text-fg">{{ formatBytes(ib.down || 0) }}</span>
-              </td>
-
-              <td class="py-2.5 px-3 whitespace-nowrap align-middle">
-                <div class="flex items-center h-7">
-                  <Switch
-                    :aria-label="t('agents.inbounds.toggleAria', { remark: ib.remark })"
-                    :disabled="togglingInboundId === ib.id"
-                    :model-value="ib.enabled"
-                    @update:model-value="toggleInboundEnable(ib)"
-                  />
-                </div>
-              </td>
-
-              <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                <div class="inline-flex items-center justify-end gap-1.5">
-                  <button
-                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-                    type="button"
-                    @click="emit('edit', ib)"
-                  >
-                    <Pencil class="h-3 w-3" />
-                    {{ t('agents.inbounds.edit') }}
-                  </button>
-                  <MoreActionsMenu
-                    :aria-label="t('agents.inbounds.moreActionsAria', { remark: ib.remark })"
-                    menu-width-class="w-40"
-                    trigger-class="h-7 w-7 border-line"
-                  >
-                    <template #menu>
-                      <DropdownMenuItem @select="emit('clone', ib)">
-                        <Copy />
-                        {{ t('agents.inbounds.cloneInbound') }}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem @select="resetInboundTraffic(ib)">
-                        <RotateCcw />
-                        {{ t('agents.inbounds.resetTraffic') }}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem variant="destructive" @select="deleteInbound(ib.id)">
-                        <Trash2 />
-                        {{ t('agents.inbounds.deleteInbound') }}
-                      </DropdownMenuItem>
-                    </template>
-                  </MoreActionsMenu>
-                </div>
-              </td>
-            </tr>
-            <tr v-if="bottomSpacerHeight > 0" aria-hidden="true" class="border-0">
-              <td :style="{ height: `${bottomSpacerHeight}px` }" class="p-0 border-0" colspan="9"></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+                <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                  <div class="inline-flex items-center justify-end gap-1.5">
+                    <button
+                      class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                      type="button"
+                      @click="emit('edit', ib)"
+                    >
+                      <Pencil class="h-3 w-3" />
+                      {{ t('agents.inbounds.edit') }}
+                    </button>
+                    <MoreActionsMenu
+                      :aria-label="t('agents.inbounds.moreActionsAria', { remark: ib.remark })"
+                      menu-width-class="w-40"
+                      trigger-class="h-7 w-7 border-line"
+                    >
+                      <template #menu>
+                        <DropdownMenuItem @select="emit('clone', ib)">
+                          <Copy />
+                          {{ t('agents.inbounds.cloneInbound') }}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem @select="resetInboundTraffic(ib)">
+                          <RotateCcw />
+                          {{ t('agents.inbounds.resetTraffic') }}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" @select="deleteInbound(ib.id)">
+                          <Trash2 />
+                          {{ t('agents.inbounds.deleteInbound') }}
+                        </DropdownMenuItem>
+                      </template>
+                    </MoreActionsMenu>
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="bottomSpacerHeight > 0" aria-hidden="true" class="border-0">
+                <td :style="{ height: `${bottomSpacerHeight}px` }" class="p-0 border-0" colspan="9"></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>

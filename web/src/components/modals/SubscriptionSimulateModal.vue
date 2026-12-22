@@ -6,8 +6,16 @@ import { fetchMembers, type GlobalMemberItem } from '@/lib/api/members.js';
 import { simulateSubscription, type SubscriptionSimulateResponse } from '@/lib/api/resources.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { useI18n } from '@/i18n/index.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 
 const props = defineProps<{
@@ -219,7 +227,8 @@ watch(
           </div>
 
           <div class="md:col-span-1">
-            <Button size="sm"
+            <Button
+              size="sm"
               :disabled="loading"
               class="w-full"
               data-testid="simulate-run-btn"
@@ -273,27 +282,26 @@ watch(
             >
               {{ t('simulateModal.browserPortalFlag') }}
             </span>
-            <span
+            <Badge
               v-if="result.compatibility"
-              :class="
-                result.compatibility.droppedNodes > 0
-                  ? 'border-status-warning-border bg-status-warning-bg text-status-warning'
-                  : 'border-status-success-border bg-status-success-bg text-status-success'
-              "
-              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border font-mono"
+              :variant="result.compatibility.droppedNodes > 0 ? 'warning' : 'success'"
+              class="px-2"
               data-testid="simulate-compat-summary"
+              size="sm"
             >
               <AlertTriangle v-if="result.compatibility.droppedNodes > 0" class="h-3 w-3" />
               <CheckCircle2 v-else class="h-3 w-3" />
               <span>{{ t('simulateModal.compatSummaryLabel', { ratio: compatRatioText }) }}</span>
-            </span>
-            <span
+            </Badge>
+            <Badge
               v-if="(result.proxyProviderCount || 0) > 0"
-              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border border-sky-500/35 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-mono"
+              class="px-2"
               data-testid="simulate-proxy-provider-badge"
+              size="sm"
+              variant="info"
             >
               {{ t('simulateModal.clashProxyProviderCount', { count: result.proxyProviderCount }) }}
-            </span>
+            </Badge>
           </div>
 
           <div

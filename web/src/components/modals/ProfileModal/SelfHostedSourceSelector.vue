@@ -26,6 +26,7 @@ import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { FilterChip } from '@/components/ui/filter-chip/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 
 const props = withDefaults(
@@ -513,13 +514,15 @@ onUnmounted(() => {
           <span class="inline-flex items-center gap-1.5 min-w-0">
             <SlidersHorizontal class="h-3.5 w-3.5 shrink-0" />
             <span>高级筛选与选项</span>
-            <span
+            <Badge
               v-if="advancedConfigCount > 0"
-              class="px-1.5 py-0.5 rounded-sm border border-line bg-surface font-mono text-[10px] text-fg"
+              class="bg-surface text-fg"
               data-testid="self-hosted-advanced-badge"
+              size="xs"
+              variant="default"
             >
               已配置 {{ advancedConfigCount }} 项
-            </span>
+            </Badge>
           </span>
           <ChevronDown v-if="showAdvanced" class="h-3.5 w-3.5 shrink-0" />
           <ChevronRight v-else class="h-3.5 w-3.5 shrink-0" />
@@ -813,15 +816,15 @@ onUnmounted(() => {
       data-testid="self-hosted-live-preview"
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <Layers class="h-3.5 w-3.5 text-fg-muted" />
           <span class="font-semibold text-fg">实时匹配预览</span>
           <Loader2 v-if="previewLoading" class="h-3.5 w-3.5 animate-spin text-fg-muted" />
           <template v-else-if="previewResult?.summary">
-            <span class="px-2 py-0.5 rounded-sm border border-line bg-inset font-mono text-[11px] text-fg">
+            <Badge class="px-2 text-fg" size="xs" variant="muted">
               {{ previewResult.summary.totalWorkers }} 台服务器 · {{ previewResult.summary.totalInbounds }} 个入站 ·
               预计 {{ previewResult.summary.estimatedNodeCount }} 个节点
-            </span>
+            </Badge>
             <span
               v-if="previewResult.summary.skippedOfflineInbounds > 0"
               class="px-2 py-0.5 rounded-sm border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[11px]"

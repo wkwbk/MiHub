@@ -29,6 +29,7 @@ import { fetchAgentWorkerMetricsHistory, syncAgentWorkerDdns, updateAgentWorkerD
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import MetricsSparkChart, { type SparkChartSeries } from './MetricsSparkChart.vue';
 import {
   BLURRED_IP_CLASS,
@@ -380,805 +381,803 @@ const syncTargetVersion = computed(() => {
   <section class="bezel-card">
     <div class="bezel-card-inner p-4 space-y-4">
       <!-- Header: Row 1 Identity + Controls, Row 2 Metadata Strip + Time Window Selector -->
-    <div class="space-y-2">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <!-- Host identity & key badges -->
-        <div class="flex flex-wrap items-center gap-2 min-w-0">
-          <Wifi
-            v-if="worker.online"
-            :title="t('agents.telemetry.online')"
-            aria-hidden="true"
-            class="h-3.5 w-3.5 text-emerald-500 shrink-0"
-          />
-          <WifiOff
-            v-else
-            :title="t('agents.telemetry.offline')"
-            aria-hidden="true"
-            class="h-3.5 w-3.5 text-fg-muted shrink-0"
-          />
-          <CountryFlag :code="worker.region" />
-          <h2 :class="worker.online ? 'text-fg' : 'text-fg-muted'" class="text-base font-semibold leading-tight">
-            {{ worker.name }}
-          </h2>
-          <span
-            v-if="worker.connectionMode === 'dial'"
-            :title="worker.dialEndpoint || ''"
-            class="px-1.5 py-0.5 rounded-sm bg-inset border border-line text-[10px] font-mono text-fg-muted"
-          >
-            {{ t('agents.telemetry.modeDial') }}
-          </span>
-          <span
-            v-if="worker.wsConnected"
-            :title="t('agents.telemetry.wsConnectedTip')"
-            class="px-1.5 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
-          >
-            WSS
-          </span>
-          <span
-            v-if="syncBadgeState !== 'synced'"
-            :class="
-              syncBadgeState === 'failed'
-                ? 'border-status-danger-border bg-status-danger-bg text-status-danger'
-                : 'border-status-warning-border bg-status-warning-bg text-status-warning'
-            "
-            :title="worker.configSync?.error || ''"
-            class="px-1.5 py-0.5 rounded-sm border text-[10px] font-mono"
-            data-testid="worker-sync-badge"
-          >
-            <template v-if="syncBadgeState === 'failed'">
-              {{ t('agents.telemetry.configSyncFailed', { applied: worker.appliedVersion, target: syncTargetVersion }) }}
-            </template>
-            <template v-else-if="syncBadgeState === 'retrying'">
-              {{
-                t('agents.telemetry.configSyncRetrying', { applied: worker.appliedVersion, target: syncTargetVersion })
-              }}
-            </template>
-            <template v-else>
-              {{ t('agents.telemetry.configSyncing', { applied: worker.appliedVersion, target: syncTargetVersion }) }}
-            </template>
-          </span>
-          <span
-            v-if="worker.online && (worker.onlineUsersCount || 0) > 0"
-            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
-          >
-            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            {{ t('agents.telemetry.onlineUsers', { count: worker.onlineUsersCount }) }}
-          </span>
-          <span
-            v-if="worker.certs && worker.certs.length > 0"
-            :title="worker.certs.map((c) => `${c.domain} (${c.daysLeft}d)`).join(', ')"
-            class="px-1.5 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
-          >
-            TLS {{ worker.certs.length }}
-          </span>
-          <span
-            v-if="worker.ddns?.enabled && worker.ddns.recordName"
-            :class="
-              worker.ddns.lastError
-                ? 'border-status-danger-border bg-status-danger-bg text-status-danger'
-                : 'border-sky-500/30 bg-sky-500/10 text-sky-400'
-            "
-            :title="worker.ddns.lastError || worker.ddns.lastSyncedAt || ''"
-            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border text-[10px] font-mono"
-            data-testid="worker-ddns-badge"
-          >
-            <span>DDNS: {{ worker.ddns.recordName }}</span>
-            <span v-if="ddnsSyncedIpText" :class="hideIp ? BLURRED_IP_CLASS : ''"> ({{ ddnsSyncedIpText }}) </span>
-            <button
-              :disabled="ddnsSyncing || ddnsDisabling"
-              :title="t('agents.modals.cloudflare.ddnsSyncNow')"
-              class="ml-0.5 inline-flex items-center hover:text-fg disabled:opacity-50 cursor-pointer"
-              data-testid="worker-ddns-sync-btn"
-              type="button"
-              @click.stop="triggerDdnsSync"
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <!-- Host identity & key badges -->
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <Wifi
+              v-if="worker.online"
+              :title="t('agents.telemetry.online')"
+              aria-hidden="true"
+              class="h-3.5 w-3.5 text-emerald-500 shrink-0"
+            />
+            <WifiOff
+              v-else
+              :title="t('agents.telemetry.offline')"
+              aria-hidden="true"
+              class="h-3.5 w-3.5 text-fg-muted shrink-0"
+            />
+            <CountryFlag :code="worker.region" />
+            <h2 :class="worker.online ? 'text-fg' : 'text-fg-muted'" class="text-base font-semibold leading-tight">
+              {{ worker.name }}
+            </h2>
+            <Badge v-if="worker.connectionMode === 'dial'" :title="worker.dialEndpoint || ''" size="xs" variant="muted">
+              {{ t('agents.telemetry.modeDial') }}
+            </Badge>
+            <span
+              v-if="worker.wsConnected"
+              :title="t('agents.telemetry.wsConnectedTip')"
+              class="px-1.5 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
             >
-              <RefreshCw :class="ddnsSyncing ? 'animate-spin' : ''" class="h-2.5 w-2.5" />
-            </button>
-            <button
-              :disabled="ddnsSyncing || ddnsDisabling"
-              :title="t('agents.modals.cloudflare.ddnsDisableAction')"
-              class="ml-0.5 inline-flex items-center hover:text-status-danger disabled:opacity-50 cursor-pointer"
-              data-testid="worker-ddns-disable-btn"
-              type="button"
-              @click.stop="disableDdns"
-            >
-              <X class="h-2.5 w-2.5" />
-            </button>
-          </span>
-        </div>
-
-        <!-- Compact Action Bar -->
-        <div class="flex w-full sm:w-auto items-center justify-between sm:justify-end gap-1.5 shrink-0">
-          <!-- Time Window Segmented Control -->
-          <SegmentedControl
-            v-if="worker.metrics"
-            :model-value="selectedWindow"
-            :options="WINDOW_OPTIONS"
-            class="font-mono"
-            item-class="px-2 text-[11px]"
-            size="sm"
-            @update:model-value="(val) => (selectedWindow = val as typeof selectedWindow)"
-          />
-
-          <div class="flex items-center gap-1.5 ml-auto sm:ml-0">
-            <button
-              class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-              data-testid="host-quick-bind-dns-btn"
-              type="button"
-              @click="emit('quick-bind-dns')"
-            >
-              <Globe class="h-3.5 w-3.5" />
-              <span class="hidden md:inline">{{ t('agents.telemetry.quickBindDns') }}</span>
-            </button>
-            <button
-              class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-              type="button"
-              @click="emit('logs')"
-            >
-              <Terminal class="h-3.5 w-3.5" />
-              {{ t('agents.telemetry.viewLogs') }}
-            </button>
-            <MoreActionsMenu
-              :aria-label="t('agents.telemetry.moreActionsAria')"
-              menu-width-class="w-44"
-              trigger-class="h-8 w-8 border-line"
-            >
-              <template #menu>
-                <DropdownMenuItem
-                  :disabled="!worker.online || commandBusy"
-                  @select="emit('restart', 'restart_xray')"
-                >
-                  <RotateCcw />
-                  {{ t('agents.telemetry.restartXray') }}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  v-if="worker.cores?.['sing-box']?.running || worker.cores?.['sing-box']?.installed"
-                  :disabled="!worker.online || commandBusy"
-                  @select="emit('restart', 'restart_singbox')"
-                >
-                  <RotateCcw />
-                  {{ t('agents.telemetry.restartSingbox') }}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  v-if="syncBadgeState !== 'synced'"
-                  :disabled="!worker.online || commandBusy"
-                  @select="emit('retry-sync')"
-                >
-                  <RefreshCw />
-                  {{ t('agents.telemetry.retryConfigSync') }}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  :disabled="!worker.online || commandBusy"
-                  @select="emit('upgrade')"
-                >
-                  <Download />
-                  {{ t('agents.telemetry.upgradeMaintenance') }}
-                </DropdownMenuItem>
-                <DropdownMenuItem @select="emit('preview')">
-                  <Code2 />
-                  {{ t('agents.telemetry.previewConfig') }}
-                </DropdownMenuItem>
-                <template v-if="worker.connectionMode === 'dial'">
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem :disabled="commandBusy" @select="emit('reconnect')">
-                    <RefreshCw />
-                    {{ t('agents.telemetry.reconnectNow') }}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem :disabled="commandBusy" @select="emit('edit-dial')">
-                    <Pencil />
-                    {{ t('agents.telemetry.editConnection') }}
-                  </DropdownMenuItem>
-                </template>
-                <template v-else>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    :disabled="commandBusy"
-                    data-testid="telemetry-edit-host-btn"
-                    @select="emit('edit-dial')"
-                  >
-                    <Pencil />
-                    {{ t('agents.telemetry.editHost') }}
-                  </DropdownMenuItem>
-                </template>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem :disabled="commandBusy" variant="destructive" @select="emit('delete')">
-                  <Trash2 />
-                  {{ t('agents.telemetry.removeHost') }}
-                </DropdownMenuItem>
-              </template>
-            </MoreActionsMenu>
-          </div>
-        </div>
-      </div>
-
-      <!-- Row 2: Structured mobile chips / calm desktop dot-separated metadata & core status -->
-      <div
-        class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-x-2 sm:gap-y-1 text-[11px] sm:text-xs text-fg-muted font-mono"
-      >
-        <div class="flex flex-wrap items-center gap-1.5 sm:gap-x-2 sm:gap-y-1">
-          <span
-            :class="hideIp && worker.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
-            class="rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
-          >
-            {{ getPublicHostText(worker.publicHost) }}
-          </span>
-          <span class="hidden sm:inline text-fg-subtle">·</span>
-          <span class="rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0">
-            {{ worker.osDistro || worker.os }}/{{ worker.arch }}
-          </span>
-          <template v-if="worker.version">
-            <span class="hidden sm:inline text-fg-subtle">·</span>
-            <span class="rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0">
-              Agent v{{ worker.version.replace(/^v/i, '') }}
+              WSS
             </span>
-          </template>
-          <span class="hidden sm:inline text-fg-subtle">·</span>
-          <span
-            :title="
-              t('agents.telemetry.versionTitle', { applied: worker.appliedVersion, target: worker.configVersion })
-            "
-            class="rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
-          >
-            {{ t('agents.telemetry.configVersion', { applied: worker.appliedVersion }) }}
-          </span>
-        </div>
-        <span class="hidden sm:inline text-fg-subtle">·</span>
-        <div class="flex flex-wrap items-center gap-1.5 sm:gap-x-2 sm:gap-y-1">
-          <span
-            :title="worker.cores?.xray?.version || ''"
-            class="inline-flex items-center gap-1 rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
-          >
+            <Badge
+              v-if="syncBadgeState !== 'synced'"
+              :title="worker.configSync?.error || ''"
+              :variant="syncBadgeState === 'failed' ? 'danger' : 'warning'"
+              data-testid="worker-sync-badge"
+              size="xs"
+            >
+              <template v-if="syncBadgeState === 'failed'">
+                {{
+                  t('agents.telemetry.configSyncFailed', { applied: worker.appliedVersion, target: syncTargetVersion })
+                }}
+              </template>
+              <template v-else-if="syncBadgeState === 'retrying'">
+                {{
+                  t('agents.telemetry.configSyncRetrying', {
+                    applied: worker.appliedVersion,
+                    target: syncTargetVersion,
+                  })
+                }}
+              </template>
+              <template v-else>
+                {{ t('agents.telemetry.configSyncing', { applied: worker.appliedVersion, target: syncTargetVersion }) }}
+              </template>
+            </Badge>
+            <Badge v-if="worker.online && (worker.onlineUsersCount || 0) > 0" size="xs" variant="success">
+              <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              {{ t('agents.telemetry.onlineUsers', { count: worker.onlineUsersCount }) }}
+            </Badge>
             <span
-              :class="worker.cores?.xray?.running && !worker.dryRun ? 'bg-emerald-500' : 'bg-fg-subtle'"
-              class="h-1.5 w-1.5 rounded-full shrink-0"
-            />
-            <span>Xray {{ xrayStatusText(worker) }}</span>
-          </span>
-          <span class="hidden sm:inline text-fg-subtle">·</span>
-          <span
-            :title="worker.cores?.['sing-box']?.version || ''"
-            class="inline-flex items-center gap-1 rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
-          >
+              v-if="worker.certs && worker.certs.length > 0"
+              :title="worker.certs.map((c) => `${c.domain} (${c.daysLeft}d)`).join(', ')"
+              class="px-1.5 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
+            >
+              TLS {{ worker.certs.length }}
+            </span>
             <span
-              :class="worker.cores?.['sing-box']?.running && !worker.dryRun ? 'bg-emerald-500' : 'bg-fg-subtle'"
-              class="h-1.5 w-1.5 rounded-full shrink-0"
+              v-if="worker.ddns?.enabled && worker.ddns.recordName"
+              :class="
+                worker.ddns.lastError
+                  ? 'border-status-danger-border bg-status-danger-bg text-status-danger'
+                  : 'border-sky-500/30 bg-sky-500/10 text-sky-400'
+              "
+              :title="worker.ddns.lastError || worker.ddns.lastSyncedAt || ''"
+              class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border text-[10px] font-mono"
+              data-testid="worker-ddns-badge"
+            >
+              <span>DDNS: {{ worker.ddns.recordName }}</span>
+              <span v-if="ddnsSyncedIpText" :class="hideIp ? BLURRED_IP_CLASS : ''"> ({{ ddnsSyncedIpText }}) </span>
+              <button
+                :disabled="ddnsSyncing || ddnsDisabling"
+                :title="t('agents.modals.cloudflare.ddnsSyncNow')"
+                class="ml-0.5 inline-flex items-center hover:text-fg disabled:opacity-50 cursor-pointer"
+                data-testid="worker-ddns-sync-btn"
+                type="button"
+                @click.stop="triggerDdnsSync"
+              >
+                <RefreshCw :class="ddnsSyncing ? 'animate-spin' : ''" class="h-2.5 w-2.5" />
+              </button>
+              <button
+                :disabled="ddnsSyncing || ddnsDisabling"
+                :title="t('agents.modals.cloudflare.ddnsDisableAction')"
+                class="ml-0.5 inline-flex items-center hover:text-status-danger disabled:opacity-50 cursor-pointer"
+                data-testid="worker-ddns-disable-btn"
+                type="button"
+                @click.stop="disableDdns"
+              >
+                <X class="h-2.5 w-2.5" />
+              </button>
+            </span>
+          </div>
+
+          <!-- Compact Action Bar -->
+          <div class="flex w-full sm:w-auto items-center justify-between sm:justify-end gap-1.5 shrink-0">
+            <!-- Time Window Segmented Control -->
+            <SegmentedControl
+              v-if="worker.metrics"
+              :model-value="selectedWindow"
+              :options="WINDOW_OPTIONS"
+              class="font-mono"
+              item-class="px-2 text-[11px]"
+              size="sm"
+              @update:model-value="(val) => (selectedWindow = val as typeof selectedWindow)"
             />
-            <span>sing-box {{ singboxStatusText(worker) }}</span>
-          </span>
-        </div>
-      </div>
-    </div>
 
-    <!-- Visual Telemetry Dashboard & 3-Carrier Route Bar -->
-    <div class="space-y-3 pt-3.5 border-t border-line/70">
-      <template v-if="worker.metrics">
-        <!-- Row 1: 4-Column Resource Sparkline Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
-          <!-- CPU Card -->
-          <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
-            <div class="space-y-1">
-              <div class="flex items-center justify-between gap-2">
-                <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
-                  <Cpu class="h-3.5 w-3.5 text-fg-subtle" />
-                  {{ t('agents.telemetry.cpuLoad') }}
-                </span>
-                <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
-              </div>
-              <div class="flex items-baseline gap-1 font-mono tabular-nums">
-                <span class="text-xl font-semibold text-fg leading-none">
-                  {{ worker.metrics.cpuPercent.toFixed(2) }}
-                </span>
-                <span class="text-xs text-fg-muted">%</span>
-              </div>
-              <div :title="cpuSpecText" class="text-[11px] font-mono text-fg-muted truncate">
-                {{ cpuSpecText }}
-              </div>
-            </div>
-
-            <div class="space-y-1">
-              <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
-                <span>{{ t('agents.telemetry.avgLabel', { val: `${cpuAvg.toFixed(2)}%` }) }}</span>
-                <span>{{ t('agents.telemetry.peakLabel', { val: `${cpuPeak.toFixed(2)}%` }) }}</span>
-              </div>
-              <MetricsSparkChart
-                :avg-value="cpuAvg"
-                :fixed-max="100"
-                :format-value="formatPercent"
-                :height="52"
-                :series="cpuSeries"
-                :timestamps="timestamps"
-              />
-            </div>
-          </div>
-
-          <!-- Memory Card -->
-          <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
-            <div class="space-y-1">
-              <div class="flex items-center justify-between gap-2">
-                <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
-                  <MemoryStick class="h-3.5 w-3.5 text-fg-subtle" />
-                  {{ t('agents.telemetry.memUsage') }}
-                </span>
-                <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
-              </div>
-              <div class="flex items-baseline gap-1 font-mono tabular-nums">
-                <span class="text-xl font-semibold text-fg leading-none">
-                  {{ getMemPercent(worker.metrics).toFixed(2) }}
-                </span>
-                <span class="text-xs text-fg-muted">%</span>
-              </div>
-              <div class="text-[11px] font-mono text-fg-muted tabular-nums truncate">
-                {{ formatBytes(worker.metrics.memUsedBytes, 1) }} / {{ formatBytes(worker.metrics.memTotalBytes, 1) }}
-              </div>
-            </div>
-
-            <div class="space-y-1">
-              <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
-                <span>{{ t('agents.telemetry.avgLabel', { val: `${memAvg.toFixed(2)}%` }) }}</span>
-                <span>{{ t('agents.telemetry.peakLabel', { val: `${memPeak.toFixed(2)}%` }) }}</span>
-              </div>
-              <MetricsSparkChart
-                :avg-value="memAvg"
-                :fixed-max="100"
-                :format-value="formatPercent"
-                :height="52"
-                :series="memSeries"
-                :timestamps="timestamps"
-              />
-            </div>
-          </div>
-
-          <!-- Swap Card -->
-          <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
-            <div class="space-y-1">
-              <div class="flex items-center justify-between gap-2">
-                <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
-                  <ArrowDownUp class="h-3.5 w-3.5 text-fg-subtle" />
-                  {{ t('agents.telemetry.swapUsage') }}
-                </span>
-                <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
-              </div>
-              <div class="flex items-baseline gap-1 font-mono tabular-nums">
-                <span class="text-xl font-semibold text-fg leading-none">
-                  {{
-                    worker.metrics.swapTotalBytes && worker.metrics.swapTotalBytes > 0
-                      ? getSwapPercent(worker.metrics).toFixed(2)
-                      : '0.00'
-                  }}
-                </span>
-                <span class="text-xs text-fg-muted">%</span>
-              </div>
-              <div class="text-[11px] font-mono text-fg-muted tabular-nums truncate">
-                <template v-if="worker.metrics.swapTotalBytes && worker.metrics.swapTotalBytes > 0">
-                  {{ formatBytes(worker.metrics.swapUsedBytes || 0, 1) }} /
-                  {{ formatBytes(worker.metrics.swapTotalBytes, 1) }}
+            <div class="flex items-center gap-1.5 ml-auto sm:ml-0">
+              <button
+                class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                data-testid="host-quick-bind-dns-btn"
+                type="button"
+                @click="emit('quick-bind-dns')"
+              >
+                <Globe class="h-3.5 w-3.5" />
+                <span class="hidden md:inline">{{ t('agents.telemetry.quickBindDns') }}</span>
+              </button>
+              <button
+                class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                type="button"
+                @click="emit('logs')"
+              >
+                <Terminal class="h-3.5 w-3.5" />
+                {{ t('agents.telemetry.viewLogs') }}
+              </button>
+              <MoreActionsMenu
+                :aria-label="t('agents.telemetry.moreActionsAria')"
+                menu-width-class="w-44"
+                trigger-class="h-8 w-8 border-line"
+              >
+                <template #menu>
+                  <DropdownMenuItem :disabled="!worker.online || commandBusy" @select="emit('restart', 'restart_xray')">
+                    <RotateCcw />
+                    {{ t('agents.telemetry.restartXray') }}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    v-if="worker.cores?.['sing-box']?.running || worker.cores?.['sing-box']?.installed"
+                    :disabled="!worker.online || commandBusy"
+                    @select="emit('restart', 'restart_singbox')"
+                  >
+                    <RotateCcw />
+                    {{ t('agents.telemetry.restartSingbox') }}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    v-if="syncBadgeState !== 'synced'"
+                    :disabled="!worker.online || commandBusy"
+                    @select="emit('retry-sync')"
+                  >
+                    <RefreshCw />
+                    {{ t('agents.telemetry.retryConfigSync') }}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem :disabled="!worker.online || commandBusy" @select="emit('upgrade')">
+                    <Download />
+                    {{ t('agents.telemetry.upgradeMaintenance') }}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem @select="emit('preview')">
+                    <Code2 />
+                    {{ t('agents.telemetry.previewConfig') }}
+                  </DropdownMenuItem>
+                  <template v-if="worker.connectionMode === 'dial'">
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem :disabled="commandBusy" @select="emit('reconnect')">
+                      <RefreshCw />
+                      {{ t('agents.telemetry.reconnectNow') }}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem :disabled="commandBusy" @select="emit('edit-dial')">
+                      <Pencil />
+                      {{ t('agents.telemetry.editConnection') }}
+                    </DropdownMenuItem>
+                  </template>
+                  <template v-else>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      :disabled="commandBusy"
+                      data-testid="telemetry-edit-host-btn"
+                      @select="emit('edit-dial')"
+                    >
+                      <Pencil />
+                      {{ t('agents.telemetry.editHost') }}
+                    </DropdownMenuItem>
+                  </template>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem :disabled="commandBusy" variant="destructive" @select="emit('delete')">
+                    <Trash2 />
+                    {{ t('agents.telemetry.removeHost') }}
+                  </DropdownMenuItem>
                 </template>
-                <template v-else>{{ t('agents.telemetry.swapDisabled') }}</template>
-              </div>
-            </div>
-
-            <div class="space-y-1">
-              <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
-                <span>{{ t('agents.telemetry.avgLabel', { val: `${swapAvg.toFixed(2)}%` }) }}</span>
-                <span>{{ t('agents.telemetry.peakLabel', { val: `${swapPeak.toFixed(2)}%` }) }}</span>
-              </div>
-              <MetricsSparkChart
-                :avg-value="swapAvg"
-                :fixed-max="100"
-                :format-value="formatPercent"
-                :height="52"
-                :series="swapSeries"
-                :timestamps="timestamps"
-              />
-            </div>
-          </div>
-
-          <!-- Storage Card -->
-          <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
-            <div class="space-y-1">
-              <div class="flex items-center justify-between gap-2">
-                <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
-                  <HardDrive class="h-3.5 w-3.5 text-fg-subtle" />
-                  {{ t('agents.telemetry.diskUsage') }}
-                </span>
-                <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
-              </div>
-              <div class="flex items-baseline gap-1 font-mono tabular-nums">
-                <span class="text-xl font-semibold text-fg leading-none">
-                  {{
-                    worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0 ? currentDiskPct.toFixed(2) : '-'
-                  }}
-                </span>
-                <span
-                  v-if="worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0"
-                  class="text-xs text-fg-muted"
-                  >%</span
-                >
-              </div>
-              <div class="text-[11px] font-mono text-fg-muted tabular-nums truncate">
-                <template v-if="worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0">
-                  {{ formatBytes(worker.metrics.diskUsedBytes || 0, 1) }} /
-                  {{ formatBytes(worker.metrics.diskTotalBytes, 1) }}
-                </template>
-                <template v-else>{{ t('agents.telemetry.notCollected') }}</template>
-              </div>
-            </div>
-
-            <div class="space-y-1">
-              <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
-                <span v-if="diskFreeBytes > 0">{{
-                  t('agents.telemetry.diskFree', { free: formatBytes(diskFreeBytes, 1) })
-                }}</span>
-                <span v-else>-</span>
-                <span>{{ t('agents.telemetry.avgLabel', { val: `${diskAvg.toFixed(2)}%` }) }}</span>
-              </div>
-              <MetricsSparkChart
-                :avg-value="diskAvg"
-                :fixed-max="100"
-                :format-value="formatPercent"
-                :height="52"
-                :series="diskSeries"
-                :timestamps="timestamps"
-              />
+              </MoreActionsMenu>
             </div>
           </div>
         </div>
 
-        <!-- Row 2: Network Throughput & Active Sockets -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 text-xs">
-          <!-- Network Throughput (Left 7 cols) -->
-          <div class="lg:col-span-7 bezel-well p-3.5 flex flex-col justify-between gap-3 min-w-0">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <div class="inline-flex items-center gap-1.5 font-medium text-fg">
-                  <Activity class="h-3.5 w-3.5 text-fg-subtle" />
-                  {{ t('agents.telemetry.realtimeSpeed') }}
-                </div>
-                <div class="text-[11px] font-mono text-fg-subtle mt-0.5 tabular-nums">
-                  {{ t('agents.telemetry.speedPeak', { peak: formatRate(netPeak) }) }}
-                </div>
-              </div>
-              <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums">
-                <span class="inline-flex items-center gap-1.5 text-fg">
-                  <span class="h-2 w-2 rounded-full bg-primary-500" />
-                  <span class="text-fg-muted">↑ {{ t('agents.telemetry.upload') }}</span>
-                  <span class="font-semibold">{{ formatRate(worker.metrics.txBytesPerSec) }}</span>
-                </span>
-                <span class="inline-flex items-center gap-1.5 text-fg">
-                  <span class="h-2 w-2 rounded-full bg-sky-500" />
-                  <span class="text-fg-muted">↓ {{ t('agents.telemetry.download') }}</span>
-                  <span class="font-semibold">{{ formatRate(worker.metrics.rxBytesPerSec) }}</span>
-                </span>
-              </div>
-            </div>
-
-            <MetricsSparkChart
-              :format-value="formatRate"
-              :height="118"
-              :min-ceiling="1024"
-              :series="netSeries"
-              :show-grid="true"
-              :timestamps="timestamps"
-            />
-
-            <div class="grid grid-cols-3 gap-2 pt-2.5 border-t border-line/60 font-mono tabular-nums">
-              <div class="min-w-0">
-                <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.totalSent') }}</div>
-                <div class="text-xs font-semibold text-fg truncate mt-0.5">
-                  {{ worker.metrics.txTotalBytes ? formatFixedBytes(worker.metrics.txTotalBytes, 2) : '-' }}
-                </div>
-              </div>
-              <div class="min-w-0 border-l border-line/60 pl-2.5">
-                <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.totalReceived') }}</div>
-                <div class="text-xs font-semibold text-fg truncate mt-0.5">
-                  {{ worker.metrics.rxTotalBytes ? formatFixedBytes(worker.metrics.rxTotalBytes, 2) : '-' }}
-                </div>
-              </div>
-              <div class="min-w-0 border-l border-line/60 pl-2.5">
-                <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.windowAvg') }}</div>
-                <div class="text-[11px] font-medium text-fg truncate mt-0.5">
-                  ↑ {{ formatRate(txAvg) }} · ↓ {{ formatRate(rxAvg) }}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Connections / Open Sockets (Right 5 cols) -->
-          <div class="lg:col-span-5 bezel-well p-3.5 flex flex-col justify-between gap-3 min-w-0">
-            <div class="space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <span class="inline-flex items-center gap-1.5 font-medium text-fg">
-                  <Network class="h-3.5 w-3.5 text-fg-subtle" />
-                  {{ t('agents.telemetry.activeConns') }}
-                </span>
-                <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
-              </div>
-              <div class="flex items-baseline gap-1.5 font-mono tabular-nums">
-                <span class="text-2xl font-semibold text-fg leading-none">{{ totalSockets }}</span>
-                <span class="text-[11px] font-sans text-fg-muted">{{ t('agents.telemetry.openSockets') }}</span>
-              </div>
-              <div class="flex items-center gap-4 text-[11px] font-mono tabular-nums">
-                <span class="inline-flex items-center gap-1.5">
-                  <span class="h-1.5 w-3 rounded-full bg-sky-500" />
-                  <span class="text-fg-muted">TCP</span>
-                  <span class="font-semibold text-fg">{{ worker.metrics.tcpConnections ?? 0 }}</span>
-                </span>
-                <span class="inline-flex items-center gap-1.5">
-                  <span class="h-1.5 w-3 rounded-full bg-amber-500" />
-                  <span class="text-fg-muted">UDP</span>
-                  <span class="font-semibold text-fg">{{ worker.metrics.udpConnections ?? 0 }}</span>
-                </span>
-              </div>
-            </div>
-
-            <MetricsSparkChart
-              :format-value="formatCount"
-              :height="118"
-              :min-ceiling="10"
-              :series="socketSeries"
-              :show-grid="true"
-              :timestamps="timestamps"
-            />
-          </div>
-        </div>
-
-        <!-- Row 3: Compact Runtime Footer Strip (Uptime / Master Panel / Host IP) -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div class="bezel-well px-3.5 py-2.5 space-y-1.5 min-w-0">
-            <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
-              <Clock class="h-3 w-3 text-fg-subtle" />
-              {{ t('agents.telemetry.uptime') }}
-            </div>
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums">
-              <div v-if="worker.metrics.xrayUptimeSec">
-                <span class="text-[10px] text-fg-subtle block">XRAY</span>
-                <span class="font-semibold text-fg">{{ formatDuration(worker.metrics.xrayUptimeSec) }}</span>
-              </div>
-              <div v-if="worker.metrics.singboxUptimeSec">
-                <span class="text-[10px] text-fg-subtle block">SING-BOX</span>
-                <span class="font-semibold text-fg">{{ formatDuration(worker.metrics.singboxUptimeSec) }}</span>
-              </div>
-              <div>
-                <span class="text-[10px] text-fg-subtle block">OS</span>
-                <span class="font-semibold text-fg">
-                  {{ worker.metrics.uptimeSec ? formatDuration(worker.metrics.uptimeSec) : '-' }}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div class="bezel-well px-3.5 py-2.5 space-y-1.5 min-w-0">
-            <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
-              <Server class="h-3 w-3 text-fg-subtle" />
-              {{ t('agents.telemetry.workerProcess') }}
-            </div>
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums">
-              <div>
-                <span class="text-[10px] text-fg-subtle block">CPU</span>
-                <span class="font-semibold text-fg">
-                  {{
-                    typeof worker.metrics.agentCpuPercent === 'number'
-                      ? `${worker.metrics.agentCpuPercent.toFixed(2)}%`
-                      : '-'
-                  }}
-                </span>
-              </div>
-              <div>
-                <span class="text-[10px] text-fg-subtle block">{{ t('agents.telemetry.panelMem') }}</span>
-                <span class="font-semibold text-fg">
-                  {{ worker.metrics.agentMemBytes ? formatBytes(worker.metrics.agentMemBytes, 1) : '-' }}
-                </span>
-              </div>
-              <div>
-                <span class="text-[10px] text-fg-subtle block">{{ t('agents.telemetry.panelGoroutines') }}</span>
-                <span class="font-semibold text-fg">
-                  {{ worker.metrics.agentGoroutines ?? '-' }}
-                </span>
-              </div>
-              <div v-if="worker.metrics.agentUptimeSec">
-                <span class="text-[10px] text-fg-subtle block">AGENT</span>
-                <span class="font-semibold text-fg">
-                  {{ formatDuration(worker.metrics.agentUptimeSec) }}
-                </span>
-              </div>
-              <div v-else-if="worker.version">
-                <span class="text-[10px] text-fg-subtle block">{{ t('agents.telemetry.workerVersion') }}</span>
-                <span class="font-semibold text-fg"> v{{ worker.version.replace(/^v/i, '') }} </span>
-              </div>
-            </div>
-          </div>
-
-          <div class="bezel-well px-3.5 py-2.5 space-y-1.5 min-w-0">
-            <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
-              <Globe class="h-3 w-3 text-fg-subtle" />
-              {{ t('agents.telemetry.hostAddress') }}
-            </div>
-            <div
+        <!-- Row 2: Structured mobile chips / calm desktop dot-separated metadata & core status -->
+        <div
+          class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-x-2 sm:gap-y-1 text-[11px] sm:text-xs text-fg-muted font-mono"
+        >
+          <div class="flex flex-wrap items-center gap-1.5 sm:gap-x-2 sm:gap-y-1">
+            <span
               :class="hideIp && worker.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
-              :title="hideIp ? '' : worker.publicHost"
-              class="font-mono font-medium text-fg truncate"
+              class="rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
             >
               {{ getPublicHostText(worker.publicHost) }}
-            </div>
+            </span>
+            <span class="hidden sm:inline text-fg-subtle">·</span>
+            <span
+              class="rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
+            >
+              {{ worker.osDistro || worker.os }}/{{ worker.arch }}
+            </span>
+            <template v-if="worker.version">
+              <span class="hidden sm:inline text-fg-subtle">·</span>
+              <span
+                class="rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
+              >
+                Agent v{{ worker.version.replace(/^v/i, '') }}
+              </span>
+            </template>
+            <span class="hidden sm:inline text-fg-subtle">·</span>
+            <span
+              :title="
+                t('agents.telemetry.versionTitle', { applied: worker.appliedVersion, target: worker.configVersion })
+              "
+              class="rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
+            >
+              {{ t('agents.telemetry.configVersion', { applied: worker.appliedVersion }) }}
+            </span>
+          </div>
+          <span class="hidden sm:inline text-fg-subtle">·</span>
+          <div class="flex flex-wrap items-center gap-1.5 sm:gap-x-2 sm:gap-y-1">
+            <span
+              :title="worker.cores?.xray?.version || ''"
+              class="inline-flex items-center gap-1 rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
+            >
+              <span
+                :class="worker.cores?.xray?.running && !worker.dryRun ? 'bg-emerald-500' : 'bg-fg-subtle'"
+                class="h-1.5 w-1.5 rounded-full shrink-0"
+              />
+              <span>Xray {{ xrayStatusText(worker) }}</span>
+            </span>
+            <span class="hidden sm:inline text-fg-subtle">·</span>
+            <span
+              :title="worker.cores?.['sing-box']?.version || ''"
+              class="inline-flex items-center gap-1 rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
+            >
+              <span
+                :class="worker.cores?.['sing-box']?.running && !worker.dryRun ? 'bg-emerald-500' : 'bg-fg-subtle'"
+                class="h-1.5 w-1.5 rounded-full shrink-0"
+              />
+              <span>sing-box {{ singboxStatusText(worker) }}</span>
+            </span>
           </div>
         </div>
-      </template>
+      </div>
 
-      <!-- Unified Clickable 3-Carrier Route & 24h Traffic Bar -->
-      <button
-        class="block w-full rounded-md border border-line bg-inset/40 hover:bg-hover/50 px-3.5 py-2.5 sm:py-2 text-xs transition-colors text-left"
-        type="button"
-        @click="emit('netdiag')"
-      >
-        <template v-if="worker.netDiag?.results && worker.netDiag.results.length > 0">
-          <!-- Mobile: Card-style header + aligned carrier rows -->
-          <div class="sm:hidden space-y-2">
-            <div class="flex items-center justify-between gap-2 text-[11px] text-fg-muted">
-              <span class="font-medium">{{ t('agents.telemetry.threeNetRoute') }}</span>
-              <span class="inline-flex items-center gap-0.5 shrink-0">
+      <!-- Visual Telemetry Dashboard & 3-Carrier Route Bar -->
+      <div class="space-y-3 pt-3.5 border-t border-line/70">
+        <template v-if="worker.metrics">
+          <!-- Row 1: 4-Column Resource Sparkline Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
+            <!-- CPU Card -->
+            <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
+              <div class="space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
+                    <Cpu class="h-3.5 w-3.5 text-fg-subtle" />
+                    {{ t('agents.telemetry.cpuLoad') }}
+                  </span>
+                  <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
+                </div>
+                <div class="flex items-baseline gap-1 font-mono tabular-nums">
+                  <span class="text-xl font-semibold text-fg leading-none">
+                    {{ worker.metrics.cpuPercent.toFixed(2) }}
+                  </span>
+                  <span class="text-xs text-fg-muted">%</span>
+                </div>
+                <div :title="cpuSpecText" class="text-[11px] font-mono text-fg-muted truncate">
+                  {{ cpuSpecText }}
+                </div>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
+                  <span>{{ t('agents.telemetry.avgLabel', { val: `${cpuAvg.toFixed(2)}%` }) }}</span>
+                  <span>{{ t('agents.telemetry.peakLabel', { val: `${cpuPeak.toFixed(2)}%` }) }}</span>
+                </div>
+                <MetricsSparkChart
+                  :avg-value="cpuAvg"
+                  :fixed-max="100"
+                  :format-value="formatPercent"
+                  :height="52"
+                  :series="cpuSeries"
+                  :timestamps="timestamps"
+                />
+              </div>
+            </div>
+
+            <!-- Memory Card -->
+            <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
+              <div class="space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
+                    <MemoryStick class="h-3.5 w-3.5 text-fg-subtle" />
+                    {{ t('agents.telemetry.memUsage') }}
+                  </span>
+                  <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
+                </div>
+                <div class="flex items-baseline gap-1 font-mono tabular-nums">
+                  <span class="text-xl font-semibold text-fg leading-none">
+                    {{ getMemPercent(worker.metrics).toFixed(2) }}
+                  </span>
+                  <span class="text-xs text-fg-muted">%</span>
+                </div>
+                <div class="text-[11px] font-mono text-fg-muted tabular-nums truncate">
+                  {{ formatBytes(worker.metrics.memUsedBytes, 1) }} / {{ formatBytes(worker.metrics.memTotalBytes, 1) }}
+                </div>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
+                  <span>{{ t('agents.telemetry.avgLabel', { val: `${memAvg.toFixed(2)}%` }) }}</span>
+                  <span>{{ t('agents.telemetry.peakLabel', { val: `${memPeak.toFixed(2)}%` }) }}</span>
+                </div>
+                <MetricsSparkChart
+                  :avg-value="memAvg"
+                  :fixed-max="100"
+                  :format-value="formatPercent"
+                  :height="52"
+                  :series="memSeries"
+                  :timestamps="timestamps"
+                />
+              </div>
+            </div>
+
+            <!-- Swap Card -->
+            <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
+              <div class="space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
+                    <ArrowDownUp class="h-3.5 w-3.5 text-fg-subtle" />
+                    {{ t('agents.telemetry.swapUsage') }}
+                  </span>
+                  <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
+                </div>
+                <div class="flex items-baseline gap-1 font-mono tabular-nums">
+                  <span class="text-xl font-semibold text-fg leading-none">
+                    {{
+                      worker.metrics.swapTotalBytes && worker.metrics.swapTotalBytes > 0
+                        ? getSwapPercent(worker.metrics).toFixed(2)
+                        : '0.00'
+                    }}
+                  </span>
+                  <span class="text-xs text-fg-muted">%</span>
+                </div>
+                <div class="text-[11px] font-mono text-fg-muted tabular-nums truncate">
+                  <template v-if="worker.metrics.swapTotalBytes && worker.metrics.swapTotalBytes > 0">
+                    {{ formatBytes(worker.metrics.swapUsedBytes || 0, 1) }} /
+                    {{ formatBytes(worker.metrics.swapTotalBytes, 1) }}
+                  </template>
+                  <template v-else>{{ t('agents.telemetry.swapDisabled') }}</template>
+                </div>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
+                  <span>{{ t('agents.telemetry.avgLabel', { val: `${swapAvg.toFixed(2)}%` }) }}</span>
+                  <span>{{ t('agents.telemetry.peakLabel', { val: `${swapPeak.toFixed(2)}%` }) }}</span>
+                </div>
+                <MetricsSparkChart
+                  :avg-value="swapAvg"
+                  :fixed-max="100"
+                  :format-value="formatPercent"
+                  :height="52"
+                  :series="swapSeries"
+                  :timestamps="timestamps"
+                />
+              </div>
+            </div>
+
+            <!-- Storage Card -->
+            <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
+              <div class="space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
+                    <HardDrive class="h-3.5 w-3.5 text-fg-subtle" />
+                    {{ t('agents.telemetry.diskUsage') }}
+                  </span>
+                  <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
+                </div>
+                <div class="flex items-baseline gap-1 font-mono tabular-nums">
+                  <span class="text-xl font-semibold text-fg leading-none">
+                    {{
+                      worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0
+                        ? currentDiskPct.toFixed(2)
+                        : '-'
+                    }}
+                  </span>
+                  <span
+                    v-if="worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0"
+                    class="text-xs text-fg-muted"
+                    >%</span
+                  >
+                </div>
+                <div class="text-[11px] font-mono text-fg-muted tabular-nums truncate">
+                  <template v-if="worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0">
+                    {{ formatBytes(worker.metrics.diskUsedBytes || 0, 1) }} /
+                    {{ formatBytes(worker.metrics.diskTotalBytes, 1) }}
+                  </template>
+                  <template v-else>{{ t('agents.telemetry.notCollected') }}</template>
+                </div>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
+                  <span v-if="diskFreeBytes > 0">{{
+                    t('agents.telemetry.diskFree', { free: formatBytes(diskFreeBytes, 1) })
+                  }}</span>
+                  <span v-else>-</span>
+                  <span>{{ t('agents.telemetry.avgLabel', { val: `${diskAvg.toFixed(2)}%` }) }}</span>
+                </div>
+                <MetricsSparkChart
+                  :avg-value="diskAvg"
+                  :fixed-max="100"
+                  :format-value="formatPercent"
+                  :height="52"
+                  :series="diskSeries"
+                  :timestamps="timestamps"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Row 2: Network Throughput & Active Sockets -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 text-xs">
+            <!-- Network Throughput (Left 7 cols) -->
+            <div class="lg:col-span-7 bezel-well p-3.5 flex flex-col justify-between gap-3 min-w-0">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div class="inline-flex items-center gap-1.5 font-medium text-fg">
+                    <Activity class="h-3.5 w-3.5 text-fg-subtle" />
+                    {{ t('agents.telemetry.realtimeSpeed') }}
+                  </div>
+                  <div class="text-[11px] font-mono text-fg-subtle mt-0.5 tabular-nums">
+                    {{ t('agents.telemetry.speedPeak', { peak: formatRate(netPeak) }) }}
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums">
+                  <span class="inline-flex items-center gap-1.5 text-fg">
+                    <span class="h-2 w-2 rounded-full bg-primary-500" />
+                    <span class="text-fg-muted">↑ {{ t('agents.telemetry.upload') }}</span>
+                    <span class="font-semibold">{{ formatRate(worker.metrics.txBytesPerSec) }}</span>
+                  </span>
+                  <span class="inline-flex items-center gap-1.5 text-fg">
+                    <span class="h-2 w-2 rounded-full bg-sky-500" />
+                    <span class="text-fg-muted">↓ {{ t('agents.telemetry.download') }}</span>
+                    <span class="font-semibold">{{ formatRate(worker.metrics.rxBytesPerSec) }}</span>
+                  </span>
+                </div>
+              </div>
+
+              <MetricsSparkChart
+                :format-value="formatRate"
+                :height="118"
+                :min-ceiling="1024"
+                :series="netSeries"
+                :show-grid="true"
+                :timestamps="timestamps"
+              />
+
+              <div class="grid grid-cols-3 gap-2 pt-2.5 border-t border-line/60 font-mono tabular-nums">
+                <div class="min-w-0">
+                  <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.totalSent') }}</div>
+                  <div class="text-xs font-semibold text-fg truncate mt-0.5">
+                    {{ worker.metrics.txTotalBytes ? formatFixedBytes(worker.metrics.txTotalBytes, 2) : '-' }}
+                  </div>
+                </div>
+                <div class="min-w-0 border-l border-line/60 pl-2.5">
+                  <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.totalReceived') }}</div>
+                  <div class="text-xs font-semibold text-fg truncate mt-0.5">
+                    {{ worker.metrics.rxTotalBytes ? formatFixedBytes(worker.metrics.rxTotalBytes, 2) : '-' }}
+                  </div>
+                </div>
+                <div class="min-w-0 border-l border-line/60 pl-2.5">
+                  <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.windowAvg') }}</div>
+                  <div class="text-[11px] font-medium text-fg truncate mt-0.5">
+                    ↑ {{ formatRate(txAvg) }} · ↓ {{ formatRate(rxAvg) }}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Connections / Open Sockets (Right 5 cols) -->
+            <div class="lg:col-span-5 bezel-well p-3.5 flex flex-col justify-between gap-3 min-w-0">
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 font-medium text-fg">
+                    <Network class="h-3.5 w-3.5 text-fg-subtle" />
+                    {{ t('agents.telemetry.activeConns') }}
+                  </span>
+                  <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
+                </div>
+                <div class="flex items-baseline gap-1.5 font-mono tabular-nums">
+                  <span class="text-2xl font-semibold text-fg leading-none">{{ totalSockets }}</span>
+                  <span class="text-[11px] font-sans text-fg-muted">{{ t('agents.telemetry.openSockets') }}</span>
+                </div>
+                <div class="flex items-center gap-4 text-[11px] font-mono tabular-nums">
+                  <span class="inline-flex items-center gap-1.5">
+                    <span class="h-1.5 w-3 rounded-full bg-sky-500" />
+                    <span class="text-fg-muted">TCP</span>
+                    <span class="font-semibold text-fg">{{ worker.metrics.tcpConnections ?? 0 }}</span>
+                  </span>
+                  <span class="inline-flex items-center gap-1.5">
+                    <span class="h-1.5 w-3 rounded-full bg-amber-500" />
+                    <span class="text-fg-muted">UDP</span>
+                    <span class="font-semibold text-fg">{{ worker.metrics.udpConnections ?? 0 }}</span>
+                  </span>
+                </div>
+              </div>
+
+              <MetricsSparkChart
+                :format-value="formatCount"
+                :height="118"
+                :min-ceiling="10"
+                :series="socketSeries"
+                :show-grid="true"
+                :timestamps="timestamps"
+              />
+            </div>
+          </div>
+
+          <!-- Row 3: Compact Runtime Footer Strip (Uptime / Master Panel / Host IP) -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div class="bezel-well px-3.5 py-2.5 space-y-1.5 min-w-0">
+              <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
+                <Clock class="h-3 w-3 text-fg-subtle" />
+                {{ t('agents.telemetry.uptime') }}
+              </div>
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums">
+                <div v-if="worker.metrics.xrayUptimeSec">
+                  <span class="text-[10px] text-fg-subtle block">XRAY</span>
+                  <span class="font-semibold text-fg">{{ formatDuration(worker.metrics.xrayUptimeSec) }}</span>
+                </div>
+                <div v-if="worker.metrics.singboxUptimeSec">
+                  <span class="text-[10px] text-fg-subtle block">SING-BOX</span>
+                  <span class="font-semibold text-fg">{{ formatDuration(worker.metrics.singboxUptimeSec) }}</span>
+                </div>
+                <div>
+                  <span class="text-[10px] text-fg-subtle block">OS</span>
+                  <span class="font-semibold text-fg">
+                    {{ worker.metrics.uptimeSec ? formatDuration(worker.metrics.uptimeSec) : '-' }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="bezel-well px-3.5 py-2.5 space-y-1.5 min-w-0">
+              <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
+                <Server class="h-3 w-3 text-fg-subtle" />
+                {{ t('agents.telemetry.workerProcess') }}
+              </div>
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums">
+                <div>
+                  <span class="text-[10px] text-fg-subtle block">CPU</span>
+                  <span class="font-semibold text-fg">
+                    {{
+                      typeof worker.metrics.agentCpuPercent === 'number'
+                        ? `${worker.metrics.agentCpuPercent.toFixed(2)}%`
+                        : '-'
+                    }}
+                  </span>
+                </div>
+                <div>
+                  <span class="text-[10px] text-fg-subtle block">{{ t('agents.telemetry.panelMem') }}</span>
+                  <span class="font-semibold text-fg">
+                    {{ worker.metrics.agentMemBytes ? formatBytes(worker.metrics.agentMemBytes, 1) : '-' }}
+                  </span>
+                </div>
+                <div>
+                  <span class="text-[10px] text-fg-subtle block">{{ t('agents.telemetry.panelGoroutines') }}</span>
+                  <span class="font-semibold text-fg">
+                    {{ worker.metrics.agentGoroutines ?? '-' }}
+                  </span>
+                </div>
+                <div v-if="worker.metrics.agentUptimeSec">
+                  <span class="text-[10px] text-fg-subtle block">AGENT</span>
+                  <span class="font-semibold text-fg">
+                    {{ formatDuration(worker.metrics.agentUptimeSec) }}
+                  </span>
+                </div>
+                <div v-else-if="worker.version">
+                  <span class="text-[10px] text-fg-subtle block">{{ t('agents.telemetry.workerVersion') }}</span>
+                  <span class="font-semibold text-fg"> v{{ worker.version.replace(/^v/i, '') }} </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="bezel-well px-3.5 py-2.5 space-y-1.5 min-w-0">
+              <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
+                <Globe class="h-3 w-3 text-fg-subtle" />
+                {{ t('agents.telemetry.hostAddress') }}
+              </div>
+              <div
+                :class="hideIp && worker.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
+                :title="hideIp ? '' : worker.publicHost"
+                class="font-mono font-medium text-fg truncate"
+              >
+                {{ getPublicHostText(worker.publicHost) }}
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- Unified Clickable 3-Carrier Route & 24h Traffic Bar -->
+        <button
+          class="block w-full rounded-md border border-line bg-inset/40 hover:bg-hover/50 px-3.5 py-2.5 sm:py-2 text-xs transition-colors text-left"
+          type="button"
+          @click="emit('netdiag')"
+        >
+          <template v-if="worker.netDiag?.results && worker.netDiag.results.length > 0">
+            <!-- Mobile: Card-style header + aligned carrier rows -->
+            <div class="sm:hidden space-y-2">
+              <div class="flex items-center justify-between gap-2 text-[11px] text-fg-muted">
+                <span class="font-medium">{{ t('agents.telemetry.threeNetRoute') }}</span>
+                <span class="inline-flex items-center gap-0.5 shrink-0">
+                  {{ t('agents.telemetry.routeAndTrafficAction') }}
+                  <ChevronRight class="h-3.5 w-3.5" />
+                </span>
+              </div>
+              <div class="divide-y divide-line/60 font-mono text-[11px]">
+                <div
+                  v-for="item in worker.netDiag.results"
+                  :key="`m-${item.carrier}-${item.name}`"
+                  :title="`${t('agents.telemetry.lossTitle', { name: item.name, target: item.target, loss: item.lossPct })}${item.error ? ` · ${item.error}` : ''}`"
+                  class="flex items-center justify-between gap-2 py-1 first:pt-0 last:pb-0"
+                >
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-6 shrink-0 font-semibold text-fg uppercase">{{ item.carrier }}</span>
+                    <span v-if="!item.error && item.avgMs > 0 && item.route" class="truncate text-fg-muted font-sans">
+                      {{ item.route }}
+                    </span>
+                    <span v-else-if="item.error || !(item.avgMs > 0)" class="truncate text-fg-subtle font-sans">
+                      —
+                    </span>
+                  </div>
+                  <span v-if="!item.error && item.avgMs > 0" class="shrink-0 font-medium text-fg tabular-nums">
+                    {{ Math.round(item.avgMs) }}ms
+                  </span>
+                  <span v-else class="shrink-0 text-status-danger font-sans">
+                    {{ t('agents.telemetry.timeout') }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Desktop (sm+): Compact single-row horizontal strip -->
+            <div class="hidden sm:flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] min-w-0">
+                <span class="font-sans text-fg-muted shrink-0">{{ t('agents.telemetry.threeNetRoute') }}</span>
+                <span
+                  v-for="item in worker.netDiag.results"
+                  :key="item.carrier + item.name"
+                  :title="`${t('agents.telemetry.lossTitle', { name: item.name, target: item.target, loss: item.lossPct })}${item.error ? ` · ${item.error}` : ''}`"
+                  class="inline-flex items-center gap-1"
+                >
+                  <span class="font-semibold text-fg uppercase">{{ item.carrier }}</span>
+                  <template v-if="!item.error && item.avgMs > 0">
+                    <span class="text-fg">{{ Math.round(item.avgMs) }}ms</span>
+                    <span v-if="item.route" class="text-fg-muted">({{ item.route }})</span>
+                  </template>
+                  <span v-else class="text-status-danger">{{ t('agents.telemetry.timeout') }}</span>
+                </span>
+              </div>
+              <span class="inline-flex items-center gap-0.5 text-[11px] text-fg-muted shrink-0">
                 {{ t('agents.telemetry.routeAndTrafficAction') }}
                 <ChevronRight class="h-3.5 w-3.5" />
               </span>
             </div>
-            <div class="divide-y divide-line/60 font-mono text-[11px]">
-              <div
-                v-for="item in worker.netDiag.results"
-                :key="`m-${item.carrier}-${item.name}`"
-                :title="`${t('agents.telemetry.lossTitle', { name: item.name, target: item.target, loss: item.lossPct })}${item.error ? ` · ${item.error}` : ''}`"
-                class="flex items-center justify-between gap-2 py-1 first:pt-0 last:pb-0"
-              >
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="w-6 shrink-0 font-semibold text-fg uppercase">{{ item.carrier }}</span>
-                  <span v-if="!item.error && item.avgMs > 0 && item.route" class="truncate text-fg-muted font-sans">
-                    {{ item.route }}
-                  </span>
-                  <span v-else-if="item.error || !(item.avgMs > 0)" class="truncate text-fg-subtle font-sans"> — </span>
-                </div>
-                <span v-if="!item.error && item.avgMs > 0" class="shrink-0 font-medium text-fg tabular-nums">
-                  {{ Math.round(item.avgMs) }}ms
-                </span>
-                <span v-else class="shrink-0 text-status-danger font-sans">
-                  {{ t('agents.telemetry.timeout') }}
-                </span>
-              </div>
-            </div>
-          </div>
+          </template>
 
-          <!-- Desktop (sm+): Compact single-row horizontal strip -->
-          <div class="hidden sm:flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] min-w-0">
-              <span class="font-sans text-fg-muted shrink-0">{{ t('agents.telemetry.threeNetRoute') }}</span>
-              <span
-                v-for="item in worker.netDiag.results"
-                :key="item.carrier + item.name"
-                :title="`${t('agents.telemetry.lossTitle', { name: item.name, target: item.target, loss: item.lossPct })}${item.error ? ` · ${item.error}` : ''}`"
-                class="inline-flex items-center gap-1"
-              >
-                <span class="font-semibold text-fg uppercase">{{ item.carrier }}</span>
-                <template v-if="!item.error && item.avgMs > 0">
-                  <span class="text-fg">{{ Math.round(item.avgMs) }}ms</span>
-                  <span v-if="item.route" class="text-fg-muted">({{ item.route }})</span>
-                </template>
-                <span v-else class="text-status-danger">{{ t('agents.telemetry.timeout') }}</span>
-              </span>
+          <div v-else class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-[11px] text-fg-muted min-w-0">
+              <span class="truncate">{{ t('agents.telemetry.routeAndTrafficTitle') }}</span>
+              <span class="text-fg-subtle shrink-0">·</span>
+              <span class="text-fg-subtle shrink-0">{{ t('agents.telemetry.notTested') }}</span>
             </div>
             <span class="inline-flex items-center gap-0.5 text-[11px] text-fg-muted shrink-0">
-              {{ t('agents.telemetry.routeAndTrafficAction') }}
+              {{ t('agents.telemetry.testNow') }}
               <ChevronRight class="h-3.5 w-3.5" />
             </span>
           </div>
-        </template>
-
-        <div v-else class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2 text-[11px] text-fg-muted min-w-0">
-            <span class="truncate">{{ t('agents.telemetry.routeAndTrafficTitle') }}</span>
-            <span class="text-fg-subtle shrink-0">·</span>
-            <span class="text-fg-subtle shrink-0">{{ t('agents.telemetry.notTested') }}</span>
-          </div>
-          <span class="inline-flex items-center gap-0.5 text-[11px] text-fg-muted shrink-0">
-            {{ t('agents.telemetry.testNow') }}
-            <ChevronRight class="h-3.5 w-3.5" />
-          </span>
-        </div>
-      </button>
-    </div>
-
-    <!-- Error / Failed Command Callouts Only -->
-    <div
-      v-if="!worker.online && worker.connectionMode === 'dial' && worker.dialLastError"
-      class="callout-danger flex items-center justify-between gap-2"
-    >
-      <span :title="worker.dialLastError" class="truncate font-mono">{{
-        t('agents.telemetry.dialError', { err: worker.dialLastError })
-      }}</span>
-      <button
-        class="inline-flex h-7 px-2.5 shrink-0 items-center justify-center rounded-md border border-status-danger-border bg-transparent text-xs font-medium text-status-danger hover:bg-status-danger-bg transition-colors"
-        type="button"
-        @click="emit('reconnect')"
-      >
-        {{ t('agents.telemetry.reconnectNow') }}
-      </button>
-    </div>
-
-    <div
-      v-if="worker.configSync && (worker.configSync.state === 'failed' || worker.configSync.state === 'retrying')"
-      :class="worker.configSync.state === 'failed' ? 'callout-danger' : 'callout-warning'"
-      class="flex items-center justify-between gap-2"
-      data-testid="worker-sync-callout"
-    >
-      <span :title="worker.configSync.error || ''" class="truncate font-mono">
-        {{
-          worker.configSync.state === 'failed'
-            ? t('agents.telemetry.configSyncError', { err: worker.configSync.error || t('agents.telemetry.execError') })
-            : t('agents.telemetry.configSyncRetryingDetail', {
-                attempt: worker.configSync.attempt || 1,
-                err: worker.configSync.error || t('agents.telemetry.execError'),
-              })
-        }}
-      </span>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button
-          :disabled="!worker.online || commandBusy"
-          :class="
-            worker.configSync.state === 'failed'
-              ? 'border-status-danger-border text-status-danger hover:bg-status-danger-bg'
-              : 'border-status-warning-border text-status-warning hover:bg-status-warning-bg'
-          "
-          class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border bg-transparent text-xs font-medium transition-colors disabled:opacity-50"
-          data-testid="worker-retry-sync-btn"
-          type="button"
-          @click="emit('retry-sync')"
-        >
-          {{ t('agents.telemetry.retrySyncNow') }}
         </button>
+      </div>
+
+      <!-- Error / Failed Command Callouts Only -->
+      <div
+        v-if="!worker.online && worker.connectionMode === 'dial' && worker.dialLastError"
+        class="callout-danger flex items-center justify-between gap-2"
+      >
+        <span :title="worker.dialLastError" class="truncate font-mono">{{
+          t('agents.telemetry.dialError', { err: worker.dialLastError })
+        }}</span>
         <button
-          :class="
+          class="inline-flex h-7 px-2.5 shrink-0 items-center justify-center rounded-md border border-status-danger-border bg-transparent text-xs font-medium text-status-danger hover:bg-status-danger-bg transition-colors"
+          type="button"
+          @click="emit('reconnect')"
+        >
+          {{ t('agents.telemetry.reconnectNow') }}
+        </button>
+      </div>
+
+      <div
+        v-if="worker.configSync && (worker.configSync.state === 'failed' || worker.configSync.state === 'retrying')"
+        :class="worker.configSync.state === 'failed' ? 'callout-danger' : 'callout-warning'"
+        class="flex items-center justify-between gap-2"
+        data-testid="worker-sync-callout"
+      >
+        <span :title="worker.configSync.error || ''" class="truncate font-mono">
+          {{
             worker.configSync.state === 'failed'
-              ? 'border-status-danger-border text-status-danger hover:bg-status-danger-bg'
-              : 'border-status-warning-border text-status-warning hover:bg-status-warning-bg'
-          "
-          class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border bg-transparent text-xs font-medium transition-colors"
+              ? t('agents.telemetry.configSyncError', {
+                  err: worker.configSync.error || t('agents.telemetry.execError'),
+                })
+              : t('agents.telemetry.configSyncRetryingDetail', {
+                  attempt: worker.configSync.attempt || 1,
+                  err: worker.configSync.error || t('agents.telemetry.execError'),
+                })
+          }}
+        </span>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            :disabled="!worker.online || commandBusy"
+            :class="
+              worker.configSync.state === 'failed'
+                ? 'border-status-danger-border text-status-danger hover:bg-status-danger-bg'
+                : 'border-status-warning-border text-status-warning hover:bg-status-warning-bg'
+            "
+            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border bg-transparent text-xs font-medium transition-colors disabled:opacity-50"
+            data-testid="worker-retry-sync-btn"
+            type="button"
+            @click="emit('retry-sync')"
+          >
+            {{ t('agents.telemetry.retrySyncNow') }}
+          </button>
+          <button
+            :class="
+              worker.configSync.state === 'failed'
+                ? 'border-status-danger-border text-status-danger hover:bg-status-danger-bg'
+                : 'border-status-warning-border text-status-warning hover:bg-status-warning-bg'
+            "
+            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border bg-transparent text-xs font-medium transition-colors"
+            type="button"
+            @click="emit('logs')"
+          >
+            {{ t('agents.telemetry.viewLogs') }}
+          </button>
+        </div>
+      </div>
+
+      <div v-if="worker.lastError" class="callout-danger flex items-center justify-between gap-2">
+        <span :title="worker.lastError" class="truncate font-mono">{{
+          t('agents.telemetry.lastError', { err: worker.lastError })
+        }}</span>
+        <button
+          class="inline-flex h-7 px-2.5 shrink-0 items-center justify-center rounded-md border border-status-danger-border bg-transparent text-xs font-medium text-status-danger hover:bg-status-danger-bg transition-colors"
           type="button"
           @click="emit('logs')"
         >
           {{ t('agents.telemetry.viewLogs') }}
         </button>
       </div>
-    </div>
 
-    <div v-if="worker.lastError" class="callout-danger flex items-center justify-between gap-2">
-      <span :title="worker.lastError" class="truncate font-mono">{{
-        t('agents.telemetry.lastError', { err: worker.lastError })
-      }}</span>
-      <button
-        class="inline-flex h-7 px-2.5 shrink-0 items-center justify-center rounded-md border border-status-danger-border bg-transparent text-xs font-medium text-status-danger hover:bg-status-danger-bg transition-colors"
-        type="button"
-        @click="emit('logs')"
+      <div
+        v-if="worker.lastCommandResult && !worker.lastCommandResult.ok"
+        class="callout-danger flex items-center justify-between gap-2"
       >
-        {{ t('agents.telemetry.viewLogs') }}
-      </button>
-    </div>
-
-    <div
-      v-if="worker.lastCommandResult && !worker.lastCommandResult.ok"
-      class="callout-danger flex items-center justify-between gap-2"
-    >
-      <span :title="worker.lastCommandResult.message || ''" class="truncate font-mono">
-        {{
-          t('agents.telemetry.commandFailed', {
-            action: worker.lastCommandResult.action,
-            msg: worker.lastCommandResult.message || t('agents.telemetry.execError'),
-          })
-        }}
-      </span>
-      <button
-        class="inline-flex h-7 px-2.5 shrink-0 items-center justify-center rounded-md border border-status-danger-border bg-transparent text-xs font-medium text-status-danger hover:bg-status-danger-bg transition-colors"
-        type="button"
-        @click="emit('logs')"
-      >
-        {{ t('agents.telemetry.viewLogs') }}
-      </button>
-    </div>
+        <span :title="worker.lastCommandResult.message || ''" class="truncate font-mono">
+          {{
+            t('agents.telemetry.commandFailed', {
+              action: worker.lastCommandResult.action,
+              msg: worker.lastCommandResult.message || t('agents.telemetry.execError'),
+            })
+          }}
+        </span>
+        <button
+          class="inline-flex h-7 px-2.5 shrink-0 items-center justify-center rounded-md border border-status-danger-border bg-transparent text-xs font-medium text-status-danger hover:bg-status-danger-bg transition-colors"
+          type="button"
+          @click="emit('logs')"
+        >
+          {{ t('agents.telemetry.viewLogs') }}
+        </button>
+      </div>
     </div>
   </section>
 </template>

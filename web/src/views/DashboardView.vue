@@ -9,6 +9,7 @@ import { useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
 import { useWorkspaceTabs } from '@/composables/useWorkspaceTabs.js';
 import { storeToRefs } from 'pinia';
 import WorkspaceTabsTopBar from '@/components/layout/WorkspaceTabsTopBar.vue';
+import { Badge } from '@/components/ui/badge/index.js';
 import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue';
 import RightPanel from '@/components/profiles/RightPanel.vue';
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
@@ -98,12 +99,7 @@ const dashboardTabs = computed(() => [
   { id: 'logs' as const, labelKey: 'dashboard.tabs.logs', icon: markRaw(ScrollText) },
 ]);
 
-const {
-  activeTab,
-  setTabsWrapperRef,
-  handleTabChange,
-  prefetchTab,
-} = useWorkspaceTabs<DashboardTab>({
+const { activeTab, setTabsWrapperRef, handleTabChange, prefetchTab } = useWorkspaceTabs<DashboardTab>({
   tabs: ['overview', 'analytics', 'logs'],
   defaultTab: 'overview',
   storageKey: DASHBOARD_ACTIVE_TAB_STORAGE_KEY,
@@ -467,14 +463,13 @@ const lazyModals = useLazyModals({
                       {{ t('dashboard.health.subtitle') }}
                     </p>
                   </div>
-                  <span
-                    class="text-xs font-mono font-medium text-fg-muted border border-line rounded-sm px-2 py-0.5 shrink-0"
-                    >{{
+                  <Badge class="px-2" size="sm" variant="default">
+                    {{
                       t('dashboard.health.itemsCount', {
                         count: dashboardHealthItems.length,
                       })
-                    }}</span
-                  >
+                    }}
+                  </Badge>
                 </div>
 
                 <div class="bezel-card-inner p-3.5 sm:p-4">

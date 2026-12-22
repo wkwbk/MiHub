@@ -4,7 +4,14 @@ import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { Compass, Copy, GitFork, Pencil, Plus, Route, Search, Sparkles, Trash2 } from '@lucide/vue';
 import { deleteAgentRoutingProfile, saveAgentRoutingProfile, toggleAgentRoutingProfile } from '@/lib/agent-api.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
@@ -296,7 +303,9 @@ async function deleteProfile(rp: RoutingProfileSpec) {
       <!-- Empty State -->
       <div v-if="filteredProfiles.length === 0" class="bezel-card">
         <div class="bezel-card-inner py-12 px-4 flex flex-col items-center justify-center text-center gap-3">
-          <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
+          <div
+            class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted"
+          >
             <Route class="h-5 w-5" />
           </div>
           <div class="space-y-1 max-w-md">
@@ -323,115 +332,115 @@ async function deleteProfile(rp: RoutingProfileSpec) {
       <div v-else class="bezel-card overflow-hidden">
         <div class="bezel-card-inner overflow-hidden">
           <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-                <th class="py-2.5 px-3 font-medium">{{ t('agents.routing.colName') }}</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colRulesCount') }}</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colPriority') }}</th>
-                <th class="py-2.5 px-3 font-medium">{{ t('agents.routing.colWorkers') }}</th>
-                <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colEnabled') }}</th>
-                <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">
-                  {{ t('agents.routing.colActions') }}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="rp in filteredProfiles"
-                :key="rp.id"
-                :class="rp.enabled ? '' : 'opacity-65'"
-                class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
-              >
-                <td class="py-2.5 px-3 min-w-45">
-                  <div class="flex flex-col gap-0.5">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
+                  <th class="py-2.5 px-3 font-medium">{{ t('agents.routing.colName') }}</th>
+                  <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colRulesCount') }}</th>
+                  <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colPriority') }}</th>
+                  <th class="py-2.5 px-3 font-medium">{{ t('agents.routing.colWorkers') }}</th>
+                  <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colEnabled') }}</th>
+                  <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">
+                    {{ t('agents.routing.colActions') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="rp in filteredProfiles"
+                  :key="rp.id"
+                  :class="rp.enabled ? '' : 'opacity-65'"
+                  class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+                >
+                  <td class="py-2.5 px-3 min-w-45">
+                    <div class="flex flex-col gap-0.5">
+                      <button
+                        :title="t('agents.routing.viewRulesTip')"
+                        class="font-semibold text-fg hover:underline text-left w-fit"
+                        type="button"
+                        @click="openRulesModal(rp)"
+                      >
+                        {{ rp.name }}
+                      </button>
+                      <span v-if="rp.description" class="text-[11px] text-fg-muted">
+                        {{ rp.description }}
+                      </span>
+                    </div>
+                  </td>
+                  <td class="py-2.5 px-3 whitespace-nowrap">
                     <button
-                      :title="t('agents.routing.viewRulesTip')"
-                      class="font-semibold text-fg hover:underline text-left w-fit"
+                      :title="t('agents.routing.viewRulesShortTip')"
+                      class="h-6 inline-flex items-center px-2 rounded-md border border-line bg-inset/60 leading-none tabular-nums text-fg hover:border-line-strong hover:bg-hover transition-colors"
                       type="button"
                       @click="openRulesModal(rp)"
                     >
-                      {{ rp.name }}
+                      {{ t('agents.routing.rulesCountBadge', { count: (rp.rules || []).length }) }}
                     </button>
-                    <span v-if="rp.description" class="text-[11px] text-fg-muted">
-                      {{ rp.description }}
-                    </span>
-                  </div>
-                </td>
-                <td class="py-2.5 px-3 whitespace-nowrap">
-                  <button
-                    :title="t('agents.routing.viewRulesShortTip')"
-                    class="h-6 inline-flex items-center px-2 rounded-md border border-line bg-inset/60 font-mono text-fg hover:border-line-strong hover:bg-hover transition-colors"
-                    type="button"
-                    @click="openRulesModal(rp)"
-                  >
-                    {{ t('agents.routing.rulesCountBadge', { count: (rp.rules || []).length }) }}
-                  </button>
-                </td>
-                <td class="py-2.5 px-3 font-mono text-fg-muted whitespace-nowrap">
-                  {{ rp.priority }}
-                </td>
-                <td class="py-2.5 px-3">
-                  <span
-                    v-if="rp.applyAllWorkers"
-                    class="inline-flex items-center px-2 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
-                  >
-                    {{ t('agents.routing.allWorkersCount', { count: workers.length }) }}
-                  </span>
-                  <div v-else-if="(rp.workerIds || []).length > 0" class="flex flex-wrap gap-1">
+                  </td>
+                  <td class="py-2.5 px-3 font-mono text-fg-muted whitespace-nowrap">
+                    {{ rp.priority }}
+                  </td>
+                  <td class="py-2.5 px-3">
                     <span
-                      v-for="wid in rp.workerIds || []"
-                      :key="wid"
-                      class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px]"
+                      v-if="rp.applyAllWorkers"
+                      class="inline-flex items-center px-2 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
                     >
-                      {{ workerNameById(wid) }}
+                      {{ t('agents.routing.allWorkersCount', { count: workers.length }) }}
                     </span>
-                  </div>
-                  <span v-else class="text-fg-muted">{{ t('agents.routing.unmounted') }}</span>
-                </td>
-                <td class="py-2.5 px-3 whitespace-nowrap align-middle">
-                  <div class="flex items-center h-7">
-                    <Switch
-                      :aria-label="t('agents.routing.toggleAria', { name: rp.name })"
-                      :disabled="togglingId === rp.id"
-                      :model-value="rp.enabled"
-                      @update:model-value="toggleProfile(rp)"
-                    />
-                  </div>
-                </td>
-                <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                  <div class="inline-flex items-center justify-end gap-1.5">
-                    <button
-                      class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-                      type="button"
-                      @click="emit('edit', rp)"
-                    >
-                      <Pencil class="h-3 w-3" />
-                      {{ t('agents.routing.edit') }}
-                    </button>
-                    <MoreActionsMenu
-                      :aria-label="t('agents.routing.moreActionsAria', { name: rp.name })"
-                      menu-width-class="w-40"
-                      trigger-class="h-7 w-7 border-line"
-                    >
-                      <template #menu>
-                        <DropdownMenuItem @select="emit('clone', rp)">
-                          <Copy />
-                          {{ t('agents.routing.cloneProfile') }}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem variant="destructive" @select="deleteProfile(rp)">
-                          <Trash2 />
-                          {{ t('agents.routing.deleteProfile') }}
-                        </DropdownMenuItem>
-                      </template>
-                    </MoreActionsMenu>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                    <div v-else-if="(rp.workerIds || []).length > 0" class="flex flex-wrap gap-1">
+                      <span
+                        v-for="wid in rp.workerIds || []"
+                        :key="wid"
+                        class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px]"
+                      >
+                        {{ workerNameById(wid) }}
+                      </span>
+                    </div>
+                    <span v-else class="text-fg-muted">{{ t('agents.routing.unmounted') }}</span>
+                  </td>
+                  <td class="py-2.5 px-3 whitespace-nowrap align-middle">
+                    <div class="flex items-center h-7">
+                      <Switch
+                        :aria-label="t('agents.routing.toggleAria', { name: rp.name })"
+                        :disabled="togglingId === rp.id"
+                        :model-value="rp.enabled"
+                        @update:model-value="toggleProfile(rp)"
+                      />
+                    </div>
+                  </td>
+                  <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                    <div class="inline-flex items-center justify-end gap-1.5">
+                      <button
+                        class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                        type="button"
+                        @click="emit('edit', rp)"
+                      >
+                        <Pencil class="h-3 w-3" />
+                        {{ t('agents.routing.edit') }}
+                      </button>
+                      <MoreActionsMenu
+                        :aria-label="t('agents.routing.moreActionsAria', { name: rp.name })"
+                        menu-width-class="w-40"
+                        trigger-class="h-7 w-7 border-line"
+                      >
+                        <template #menu>
+                          <DropdownMenuItem @select="emit('clone', rp)">
+                            <Copy />
+                            {{ t('agents.routing.cloneProfile') }}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem variant="destructive" @select="deleteProfile(rp)">
+                            <Trash2 />
+                            {{ t('agents.routing.deleteProfile') }}
+                          </DropdownMenuItem>
+                        </template>
+                      </MoreActionsMenu>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 

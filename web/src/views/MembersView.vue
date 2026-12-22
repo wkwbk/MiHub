@@ -20,6 +20,7 @@ import {
   WifiOff,
 } from '@lucide/vue';
 import { FilterChip } from '@/components/ui/filter-chip/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import type { ProfileConfig } from '@/core/types.js';
 import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
@@ -49,7 +50,14 @@ import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 
@@ -589,19 +597,20 @@ onUnmounted(() => {
             <div class="flex flex-wrap items-center gap-2 min-w-0">
               <span
                 :class="
-                  item.member.online ? 'bg-emerald-500 animate-pulse' : item.member.enable ? 'bg-fg-subtle' : 'bg-red-500'
+                  item.member.online
+                    ? 'bg-emerald-500 animate-pulse'
+                    : item.member.enable
+                      ? 'bg-fg-subtle'
+                      : 'bg-red-500'
                 "
                 class="h-2 w-2 rounded-full shrink-0"
               />
               <span class="font-semibold text-sm text-fg">{{ item.member.email }}</span>
               <span v-if="item.member.note" class="text-xs text-fg-muted">({{ item.member.note }})</span>
-              <span
-                v-if="item.member.online"
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[11px]"
-              >
+              <Badge v-if="item.member.online" class="px-2" size="xs" variant="success">
                 <Activity class="h-3 w-3" />
                 在线{{ item.member.onlineIps?.length ? ` · ${item.member.onlineIps.length} IP` : '' }}
-              </span>
+              </Badge>
             </div>
 
             <div class="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -729,7 +738,11 @@ onUnmounted(() => {
               >
                 <div
                   :class="
-                    quotaPercent(item) >= 95 ? 'bg-red-500' : quotaPercent(item) >= 80 ? 'bg-amber-500' : 'bg-emerald-500'
+                    quotaPercent(item) >= 95
+                      ? 'bg-red-500'
+                      : quotaPercent(item) >= 80
+                        ? 'bg-amber-500'
+                        : 'bg-emerald-500'
                   "
                   :style="{ width: `${quotaPercent(item)}%` }"
                   class="h-full rounded-full transition-all duration-300"

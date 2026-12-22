@@ -5,6 +5,7 @@ import { Eye, EyeOff, MessageSquare, RefreshCw, Reply, Trash2 } from '@lucide/vu
 import { useToastStore } from '@/stores/useToastStore.js';
 import { fetchGuestbookMessages, type GuestbookManageItem, manageGuestbookMessage } from '@/lib/api/resources.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
@@ -193,9 +194,10 @@ onMounted(() => {
             <h3 class="text-xs font-semibold text-fg">
               {{ t('settings.guestbookList') }}
             </h3>
-            <span class="px-1.5 py-0.5 rounded-sm border border-[var(--card-inner-border)] bg-card-inner font-mono text-xs text-fg-muted">{{
-              messages.length
-            }}</span>
+            <span
+              class="px-1.5 py-0.5 rounded-sm border border-[var(--card-inner-border)] bg-card-inner font-mono text-xs text-fg-muted"
+              >{{ messages.length }}</span
+            >
           </div>
 
           <div class="flex items-center gap-2">
@@ -222,10 +224,16 @@ onMounted(() => {
           </div>
         </div>
 
-        <div v-if="loading" class="rounded-lg border border-dashed border-line bg-card-well/40 py-8 text-center text-xs text-fg-subtle">
+        <div
+          v-if="loading"
+          class="rounded-lg border border-dashed border-line bg-card-well/40 py-8 text-center text-xs text-fg-subtle"
+        >
           {{ t('settings.guestbookLoading') }}
         </div>
-        <div v-else-if="filteredMessages.length === 0" class="rounded-lg border border-dashed border-line bg-card-well/40 py-8 text-center text-xs text-fg-subtle">
+        <div
+          v-else-if="filteredMessages.length === 0"
+          class="rounded-lg border border-dashed border-line bg-card-well/40 py-8 text-center text-xs text-fg-subtle"
+        >
           {{ t('settings.guestbookEmpty') }}
         </div>
 
@@ -234,9 +242,9 @@ onMounted(() => {
             <div class="flex flex-wrap items-start justify-between gap-2 mb-2">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-sm font-medium text-fg">{{ msg.nickname || t('settings.guestbookAnonymous') }}</span>
-                <span class="text-xs font-mono px-2 py-0.5 rounded-sm border border-line bg-transparent text-fg-muted">
+                <Badge class="px-2" size="sm" variant="default">
                   {{ getTypeLabel(msg.type) }}
-                </span>
+                </Badge>
                 <span :class="['text-xs px-2 py-0.5 rounded-sm', getStatusBadgeClass(msg.status)]">
                   {{ getStatusLabel(msg.status) }}
                 </span>

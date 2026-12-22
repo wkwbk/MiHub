@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { ArrowRight } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { fetchReleasesBatch } from '@/lib/api/resources.js';
 import {
   collectPublicReleaseQueries,
@@ -246,11 +247,9 @@ onUnmounted(() => {
 
             <div class="bezel-card-tray mt-auto">
               <div class="flex items-center gap-2 min-w-0">
-                <span
-                  class="font-mono text-xs text-fg-muted bg-card-inner border border-line px-2 py-0.5 rounded-sm shrink-0"
-                >
+                <Badge class="bg-card-inner px-2" size="sm" variant="muted">
                   {{ getClientVersionLabel(client) }}
-                </span>
+                </Badge>
                 <span
                   v-if="getClientUpdatedLabel(client)"
                   :title="getClientUpdatedTitle(client)"

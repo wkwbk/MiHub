@@ -6,6 +6,7 @@ import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { deleteAgentOutbound, testAgentOutbounds, toggleAgentOutbound } from '@/lib/agent-api.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { formatIPStrategyLabel, formatLatencyBadgeClass } from './constants.js';
 import type { GlobalOutboundSpec, OutboundTestResult, WorkerInfo } from './types.js';
@@ -188,144 +189,146 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
     <div v-else class="bezel-card overflow-hidden">
       <div class="bezel-card-inner overflow-hidden">
         <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs border-collapse">
-          <thead>
-            <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">Tag</th>
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.outbounds.colProtocol') }}</th>
-              <th class="py-2.5 px-3 font-medium">{{ t('agents.outbounds.colRemarkStrategy') }}</th>
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.outbounds.colLatencyCountry') }}</th>
-              <th class="py-2.5 px-3 font-medium">{{ t('agents.outbounds.colWorkers') }}</th>
-              <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.outbounds.colEnabled') }}</th>
-              <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">
-                {{ t('agents.outbounds.colActions') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="ob in filteredOutbounds"
-              :key="ob.id"
-              :class="ob.enabled ? '' : 'opacity-65'"
-              class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
-            >
-              <td class="py-2.5 px-3 font-mono font-semibold text-fg whitespace-nowrap">
-                {{ ob.tag }}
-              </td>
-              <td class="py-2.5 px-3 whitespace-nowrap">
-                <span
-                  class="px-1.5 py-0.5 rounded-sm border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium"
-                >
-                  {{ ob.protocol }}
-                </span>
-              </td>
-              <td class="py-2.5 px-3 text-fg-muted">
-                <span>{{ ob.remark || '-' }}</span>
-                <span
-                  v-if="ob.protocol === 'freedom' && ob.domainStrategy && ob.domainStrategy !== 'auto'"
-                  class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-sm border border-line bg-inset text-[10px] font-mono text-fg-muted"
-                >
-                  {{ formatIPStrategyLabel(ob.domainStrategy) }}
-                </span>
-              </td>
-              <td class="py-2.5 px-3 whitespace-nowrap">
-                <template v-if="getTestResult(ob)">
-                  <div
-                    :title="
-                      [
-                        getTestResult(ob)?.exitIp ? `IP: ${getTestResult(ob)?.exitIp}` : '',
-                        getTestResult(ob)?.org ? `Org: ${getTestResult(ob)?.org}` : '',
-                        getTestResult(ob)?.probeMode ? `Mode: ${getTestResult(ob)?.probeMode}` : '',
-                        getTestResult(ob)?.error ? `Err: ${getTestResult(ob)?.error}` : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')
-                    "
-                    class="inline-flex items-center gap-1.5"
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">Tag</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.outbounds.colProtocol') }}</th>
+                <th class="py-2.5 px-3 font-medium">{{ t('agents.outbounds.colRemarkStrategy') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.outbounds.colLatencyCountry') }}</th>
+                <th class="py-2.5 px-3 font-medium">{{ t('agents.outbounds.colWorkers') }}</th>
+                <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.outbounds.colEnabled') }}</th>
+                <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">
+                  {{ t('agents.outbounds.colActions') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="ob in filteredOutbounds"
+                :key="ob.id"
+                :class="ob.enabled ? '' : 'opacity-65'"
+                class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+              >
+                <td class="py-2.5 px-3 font-mono font-semibold text-fg whitespace-nowrap">
+                  {{ ob.tag }}
+                </td>
+                <td class="py-2.5 px-3 whitespace-nowrap">
+                  <span
+                    class="px-1.5 py-0.5 rounded-sm border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium"
                   >
-                    <span
-                      :class="formatLatencyBadgeClass(getTestResult(ob)!.latencyMs, getTestResult(ob)!.ok)"
-                      class="inline-flex items-center px-1.5 py-0.5 rounded-sm border font-mono text-[11px]"
+                    {{ ob.protocol }}
+                  </span>
+                </td>
+                <td class="py-2.5 px-3 text-fg-muted">
+                  <span>{{ ob.remark || '-' }}</span>
+                  <Badge
+                    v-if="ob.protocol === 'freedom' && ob.domainStrategy && ob.domainStrategy !== 'auto'"
+                    class="ml-1.5"
+                    size="xs"
+                    variant="muted"
+                  >
+                    {{ formatIPStrategyLabel(ob.domainStrategy) }}
+                  </Badge>
+                </td>
+                <td class="py-2.5 px-3 whitespace-nowrap">
+                  <template v-if="getTestResult(ob)">
+                    <div
+                      :title="
+                        [
+                          getTestResult(ob)?.exitIp ? `IP: ${getTestResult(ob)?.exitIp}` : '',
+                          getTestResult(ob)?.org ? `Org: ${getTestResult(ob)?.org}` : '',
+                          getTestResult(ob)?.probeMode ? `Mode: ${getTestResult(ob)?.probeMode}` : '',
+                          getTestResult(ob)?.error ? `Err: ${getTestResult(ob)?.error}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                      "
+                      class="inline-flex items-center gap-1.5"
                     >
-                      {{
-                        getTestResult(ob)!.probeMode === 'skipped'
-                          ? t('agents.outbounds.skipped')
-                          : getTestResult(ob)!.ok
-                            ? `${getTestResult(ob)!.latencyMs}ms`
-                            : t('agents.outbounds.failed')
-                      }}
-                    </span>
+                      <Badge
+                        :class="formatLatencyBadgeClass(getTestResult(ob)!.latencyMs, getTestResult(ob)!.ok)"
+                        size="xs"
+                      >
+                        {{
+                          getTestResult(ob)!.probeMode === 'skipped'
+                            ? t('agents.outbounds.skipped')
+                            : getTestResult(ob)!.ok
+                              ? `${getTestResult(ob)!.latencyMs}ms`
+                              : t('agents.outbounds.failed')
+                        }}
+                      </Badge>
+                      <span
+                        v-if="getTestResult(ob)?.country"
+                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border border-line bg-inset text-[11px] text-fg"
+                      >
+                        <CountryFlag :code="getTestResult(ob)!.country" decorative size="xs" />
+                        <span class="font-mono">{{ getTestResult(ob)!.country }}</span>
+                      </span>
+                    </div>
+                  </template>
+                  <span v-else class="text-fg-subtle">{{ t('agents.outbounds.untested') }}</span>
+                </td>
+                <td class="py-2.5 px-3">
+                  <span
+                    v-if="ob.applyAllWorkers"
+                    class="inline-flex items-center px-2 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
+                  >
+                    {{ t('agents.outbounds.allWorkersCount', { count: workers.length }) }}
+                  </span>
+                  <div v-else-if="(ob.workerIds || []).length > 0" class="flex flex-wrap gap-1">
                     <span
-                      v-if="getTestResult(ob)?.country"
-                      class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border border-line bg-inset text-[11px] text-fg"
+                      v-for="wid in ob.workerIds || []"
+                      :key="wid"
+                      class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px]"
                     >
-                      <CountryFlag :code="getTestResult(ob)!.country" decorative size="xs" />
-                      <span class="font-mono">{{ getTestResult(ob)!.country }}</span>
+                      {{ workerNameById(wid) }}
                     </span>
                   </div>
-                </template>
-                <span v-else class="text-fg-subtle">{{ t('agents.outbounds.untested') }}</span>
-              </td>
-              <td class="py-2.5 px-3">
-                <span
-                  v-if="ob.applyAllWorkers"
-                  class="inline-flex items-center px-2 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
-                >
-                  {{ t('agents.outbounds.allWorkersCount', { count: workers.length }) }}
-                </span>
-                <div v-else-if="(ob.workerIds || []).length > 0" class="flex flex-wrap gap-1">
-                  <span
-                    v-for="wid in ob.workerIds || []"
-                    :key="wid"
-                    class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px]"
+                  <span v-else class="text-fg-muted">{{ t('agents.outbounds.unmounted') }}</span>
+                </td>
+                <td class="py-2.5 px-3 whitespace-nowrap align-middle">
+                  <div class="flex items-center h-7">
+                    <Switch
+                      :aria-label="t('agents.outbounds.toggleAria', { tag: ob.tag })"
+                      :disabled="togglingId === ob.id"
+                      :model-value="ob.enabled"
+                      @update:model-value="toggleOutbound(ob)"
+                    />
+                  </div>
+                </td>
+                <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5">
+                  <button
+                    :disabled="testingId === ob.id || testingAll"
+                    :title="t('agents.outbounds.testRowTip')"
+                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+                    type="button"
+                    @click="testGlobalOutbounds([ob.id])"
                   >
-                    {{ workerNameById(wid) }}
-                  </span>
-                </div>
-                <span v-else class="text-fg-muted">{{ t('agents.outbounds.unmounted') }}</span>
-              </td>
-              <td class="py-2.5 px-3 whitespace-nowrap align-middle">
-                <div class="flex items-center h-7">
-                  <Switch
-                    :aria-label="t('agents.outbounds.toggleAria', { tag: ob.tag })"
-                    :disabled="togglingId === ob.id"
-                    :model-value="ob.enabled"
-                    @update:model-value="toggleOutbound(ob)"
-                  />
-                </div>
-              </td>
-              <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5">
-                <button
-                  :disabled="testingId === ob.id || testingAll"
-                  :title="t('agents.outbounds.testRowTip')"
-                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-                  type="button"
-                  @click="testGlobalOutbounds([ob.id])"
-                >
-                  <Zap :class="testingId === ob.id ? 'animate-pulse text-emerald-500' : ''" class="h-3 w-3" />
-                  {{ testingId === ob.id ? t('agents.outbounds.testingOne') : t('agents.outbounds.testOne') }}
-                </button>
-                <button
-                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-                  type="button"
-                  @click="emit('edit', ob)"
-                >
-                  <Pencil class="h-3 w-3" />
-                  {{ t('agents.outbounds.edit') }}
-                </button>
-                <button
-                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors"
-                  type="button"
-                  @click="deleteOutbound(ob)"
-                >
-                  <Trash2 class="h-3 w-3" />
-                  {{ t('agents.outbounds.delete') }}
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+                    <Zap :class="testingId === ob.id ? 'animate-pulse text-emerald-500' : ''" class="h-3 w-3" />
+                    {{ testingId === ob.id ? t('agents.outbounds.testingOne') : t('agents.outbounds.testOne') }}
+                  </button>
+                  <button
+                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                    type="button"
+                    @click="emit('edit', ob)"
+                  >
+                    <Pencil class="h-3 w-3" />
+                    {{ t('agents.outbounds.edit') }}
+                  </button>
+                  <button
+                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors"
+                    type="button"
+                    @click="deleteOutbound(ob)"
+                  >
+                    <Trash2 class="h-3 w-3" />
+                    {{ t('agents.outbounds.delete') }}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>

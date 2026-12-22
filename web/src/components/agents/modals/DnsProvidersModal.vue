@@ -4,8 +4,16 @@ import { CheckCircle2, Cloud, KeyRound, Loader2, Pencil, Plus, Star, Trash2 } fr
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { deleteAgentDnsProvider, saveAgentDnsProvider, testAgentDnsProvider } from '@/lib/agent-api.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import SecretInput from '@/components/settings/SecretInput.vue';
@@ -275,12 +283,9 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
                 <div class="flex flex-wrap items-center gap-1.5">
                   <Cloud class="h-3.5 w-3.5 text-fg-muted shrink-0" />
                   <span class="font-semibold text-fg truncate">{{ item.name }}</span>
-                  <span
-                    class="px-1.5 py-0.5 rounded-sm bg-inset text-fg-muted border border-line text-[10px] font-mono"
-                    data-testid="dns-provider-type-badge"
-                  >
+                  <Badge data-testid="dns-provider-type-badge" size="xs" variant="muted">
                     {{ providerTypeLabel(item.type) }}
-                  </span>
+                  </Badge>
                   <span
                     v-if="item.isDefault"
                     class="px-1.5 py-0.5 rounded-sm bg-status-success-bg text-status-success border border-status-success-border text-[10px] font-medium"

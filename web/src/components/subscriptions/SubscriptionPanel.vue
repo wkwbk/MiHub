@@ -10,6 +10,7 @@ import PanelPagination from '@/components/shared/PanelPagination.vue';
 import SortingBanner from '@/components/shared/SortingBanner.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
+import { Badge } from '@/components/ui/badge/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { useListPagination } from '@/composables/useListPagination.js';
@@ -307,18 +308,13 @@ const handleItemsPerPageChange = (value: unknown) => {
                 class="rounded-sm border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted"
                 >{{ visibleCount }}/{{ subscriptions.length }}</span
               >
-              <span
+              <Badge
                 v-if="isRefreshing || refreshError || refreshTime"
-                :class="
-                  refreshError
-                    ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-                    : isRefreshing
-                      ? 'border-sky-500/30 bg-sky-500/10 text-sky-300'
-                      : 'border-line bg-elevated-card text-fg-muted'
-                "
+                :variant="refreshError ? 'danger' : isRefreshing ? 'info' : 'muted'"
                 aria-live="polite"
-                class="inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-xs font-mono whitespace-nowrap"
+                class="gap-1.5 px-2"
                 data-testid="subscriptions-refresh-status"
+                size="sm"
               >
                 <span
                   v-if="isRefreshing"
@@ -328,7 +324,7 @@ const handleItemsPerPageChange = (value: unknown) => {
                 <span v-if="isRefreshing">{{ t('subscriptions.refreshing', { count: refreshingCount }) }}</span>
                 <span v-else-if="refreshError">{{ t('subscriptions.refreshFailedShort') }}</span>
                 <span v-else-if="refreshTime">{{ t('subscriptions.lastRefreshed', { time: refreshTime }) }}</span>
-              </span>
+              </Badge>
             </div>
             <p :title="t('subscriptions.subtitle')" class="mt-1 truncate text-xs text-fg-muted">
               {{ t('subscriptions.subtitle') }}

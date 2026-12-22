@@ -13,6 +13,7 @@ import {
   Wand2,
 } from '@lucide/vue';
 import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
@@ -103,12 +104,9 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
         <div class="rounded-lg border border-line bg-inset/40 p-3 space-y-2.5">
           <div class="flex items-center justify-between gap-3">
             <span class="text-xs font-semibold text-fg-muted">{{ t('settings.customPageLayoutOptions') }}</span>
-            <span
-              :title="t('settings.customPageRenderDesc')"
-              class="shrink-0 px-2 py-0.5 rounded-sm bg-accent text-accent-fg text-[11px] font-mono font-semibold"
-            >
+            <Badge :title="t('settings.customPageRenderDesc')" class="px-2 font-semibold" size="xs" variant="solid">
               {{ t('settings.customPageHtmlCssRender') }}
-            </span>
+            </Badge>
           </div>
 
           <div
@@ -193,11 +191,9 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                   >
                     <div class="flex items-center justify-between gap-2">
                       <span class="font-medium text-fg">{{ t(row.titleKey) }}</span>
-                      <span
-                        class="shrink-0 px-1.5 py-0.5 rounded-sm border border-line text-[10px] font-mono text-fg-muted"
-                      >
+                      <Badge size="xs" variant="default">
                         {{ t('settings.customPageFixedDisabled') }}
-                      </span>
+                      </Badge>
                     </div>
                     <p class="text-[11px] text-fg-muted leading-relaxed">{{ t(row.descKey) }}</p>
                   </div>
@@ -483,9 +479,9 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                 <div v-for="row in FIXED_DISABLED_ROWS" :key="row.titleKey" class="space-y-1 border-t border-line pt-2">
                   <div class="flex items-center justify-between gap-2">
                     <span class="font-medium text-fg">{{ t(row.titleKey) }}</span>
-                    <span class="shrink-0 px-1.5 py-0.5 rounded-sm border border-line text-[10px] font-mono text-fg-muted">
+                    <Badge size="xs" variant="default">
                       {{ t('settings.customPageFixedDisabled') }}
-                    </span>
+                    </Badge>
                   </div>
                   <p class="text-[11px] text-fg-muted leading-relaxed">{{ t(row.descKey) }}</p>
                 </div>

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { ArrowRight } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import {
   normalizePublicLinksConfig,
   PUBLIC_LINK_CATEGORIES,
@@ -89,11 +90,7 @@ const getLinkHostname = (rawUrl: string): string => {
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 auto-rows-fr gap-4">
-        <div
-          v-for="link in displayedPublicLinks"
-          :key="link.id || link.name"
-          class="group relative h-full hover:z-10"
-        >
+        <div v-for="link in displayedPublicLinks" :key="link.id || link.name" class="group relative h-full hover:z-10">
           <div class="bezel-card bezel-card-interactive relative flex h-full flex-col">
             <div class="bezel-card-inner flex-1 p-4">
               <div class="flex items-start gap-3.5">
@@ -123,11 +120,9 @@ const getLinkHostname = (rawUrl: string): string => {
                     <h3 class="text-sm font-semibold text-fg truncate">
                       {{ link.name }}
                     </h3>
-                    <span
-                      class="inline-flex items-center px-1.5 py-0.5 rounded-sm font-mono text-xs font-medium border border-line bg-transparent text-fg-muted shrink-0"
-                    >
+                    <Badge size="sm" variant="default">
                       {{ getLinkCategoryLabel(link.category) }}
-                    </span>
+                    </Badge>
                   </div>
                   <p class="text-fg-muted text-xs line-clamp-2 leading-relaxed h-9">
                     {{ link.description }}

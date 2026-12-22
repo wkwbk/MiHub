@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n/index.js';
 import { saveAgentWorkerTags } from '@/lib/agent-api.js';
 import { getItemTags, normalizeTagName } from '@/utils/tags.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import {
   Dialog,
   DialogBody,
@@ -366,11 +367,9 @@ async function handleSave() {
               <template v-else>
                 <div class="flex items-center gap-2 min-w-0">
                   <span class="font-medium text-fg truncate">{{ tagName }}</span>
-                  <span
-                    class="px-1.5 py-px rounded-sm bg-inset border border-line text-[10px] font-mono text-fg-muted shrink-0"
-                  >
+                  <Badge size="xs" variant="muted">
                     {{ t('agents.hostTagsModal.hostCount', { count: tagHostCounts.get(tagName) || 0 }) }}
-                  </span>
+                  </Badge>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                   <button

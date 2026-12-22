@@ -5,6 +5,7 @@ import type { OperatorRule, OperatorTraceResult } from '@/core/types.js';
 import { previewOperators } from '@/lib/api/resources.js';
 import { useI18n } from '@/i18n/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
@@ -134,9 +135,7 @@ const filteredRemoved = computed(() => {
   );
 });
 
-const changedCount = computed(
-  () => (trace.value?.kept || []).filter((it) => it.renamed || it.propertyChanged).length,
-);
+const changedCount = computed(() => (trace.value?.kept || []).filter((it) => it.renamed || it.propertyChanged).length);
 </script>
 
 <template>
@@ -237,9 +236,21 @@ const changedCount = computed(
             <SegmentedControl
               :model-value="activeTab"
               :options="[
-                { value: 'kept', label: t('operators.diffTabKept', { count: trace.afterCount }), testId: 'diff-tab-kept' },
-                { value: 'changed', label: t('operators.diffTabChanged', { count: changedCount }), testId: 'diff-tab-changed' },
-                { value: 'removed', label: t('operators.diffTabRemoved', { count: trace.removedCount }), testId: 'diff-tab-removed' },
+                {
+                  value: 'kept',
+                  label: t('operators.diffTabKept', { count: trace.afterCount }),
+                  testId: 'diff-tab-kept',
+                },
+                {
+                  value: 'changed',
+                  label: t('operators.diffTabChanged', { count: changedCount }),
+                  testId: 'diff-tab-changed',
+                },
+                {
+                  value: 'removed',
+                  label: t('operators.diffTabRemoved', { count: trace.removedCount }),
+                  testId: 'diff-tab-removed',
+                },
               ]"
               item-class="px-2.5"
               size="md"
@@ -267,13 +278,17 @@ const changedCount = computed(
             >
               <div class="min-w-0 flex-1 space-y-0.5">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="rounded-sm border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted">
+                  <span
+                    class="rounded-sm border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted"
+                  >
                     {{ item.protocol }}
                   </span>
                   <template v-if="item.renamed">
                     <span class="truncate text-fg-muted line-through">{{ item.originalName }}</span>
                     <ArrowRight class="h-3 w-3 shrink-0 text-fg-subtle" />
-                    <span class="truncate font-medium text-emerald-600 dark:text-emerald-400">{{ item.finalName }}</span>
+                    <span class="truncate font-medium text-emerald-600 dark:text-emerald-400">{{
+                      item.finalName
+                    }}</span>
                   </template>
                   <span v-else class="truncate text-fg">{{ item.finalName }}</span>
                 </div>
@@ -311,18 +326,18 @@ const changedCount = computed(
             >
               <div class="min-w-0 flex-1 space-y-0.5">
                 <div class="flex items-center gap-1.5">
-                  <span class="rounded-sm border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted">
+                  <span
+                    class="rounded-sm border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted"
+                  >
                     {{ item.protocol }}
                   </span>
                   <span class="truncate text-fg-muted line-through">{{ item.originalName }}</span>
                 </div>
                 <div class="font-mono text-[11px] text-fg-subtle">{{ item.server }}:{{ item.port }}</div>
               </div>
-              <span
-                class="inline-flex shrink-0 items-center rounded-sm border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 font-mono text-[11px] text-rose-500"
-              >
+              <Badge class="px-2" size="xs" variant="danger">
                 #{{ item.stepIndex + 1 }} {{ reasonLabel(item.reason) }}
-              </span>
+              </Badge>
             </div>
           </div>
         </template>

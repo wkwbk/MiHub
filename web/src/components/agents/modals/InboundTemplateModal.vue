@@ -3,8 +3,16 @@ import { computed, reactive, ref, watch } from 'vue';
 import { AlertTriangle, CheckCircle2, Loader2, Wifi, WifiOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { deployAgentInboundTemplate } from '@/lib/agent-api.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { BLURRED_IP_CLASS, getPublicHostText } from '../constants.js';
@@ -346,12 +354,7 @@ async function deployTemplates() {
                   }}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <span
-                    :class="
-                      getUsableCerts(wk).length > 0
-                        ? 'border-status-success-border bg-status-success-bg text-status-success'
-                        : 'border-line bg-hover text-fg-muted'
-                    "
+                  <Badge
                     :title="
                       getUsableCerts(wk).length > 0
                         ? t('agents.modals.inboundTemplate.usableCertsTitle', {
@@ -364,14 +367,15 @@ async function deployTemplates() {
                           })
                         : t('agents.modals.inboundTemplate.noCertSyncedTitle')
                     "
-                    class="px-1.5 py-0.5 rounded-sm border text-[10px] font-mono"
+                    :variant="getUsableCerts(wk).length > 0 ? 'success' : 'muted'"
+                    size="xs"
                   >
                     {{
                       getUsableCerts(wk).length > 0
                         ? t('agents.modals.inboundTemplate.certCountBadge', { count: getUsableCerts(wk).length })
                         : t('agents.modals.inboundTemplate.noCertBadge')
                     }}
-                  </span>
+                  </Badge>
                   <span
                     :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
                     class="font-mono text-[11px] text-fg-muted"

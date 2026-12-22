@@ -41,8 +41,16 @@ import { confirmAction } from '@/composables/useConfirm.js';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
@@ -424,7 +432,10 @@ const handleReset = async () => {
             <div
               v-if="tabs.length > 0"
               :ref="setFilterScrollRef"
-              :class="[filterScrollFadeClass, 'flex min-w-0 max-w-full flex-1 flex-nowrap items-center justify-start gap-1.5 overflow-x-auto no-scrollbar']"
+              :class="[
+                filterScrollFadeClass,
+                'flex min-w-0 max-w-full flex-1 flex-nowrap items-center justify-start gap-1.5 overflow-x-auto no-scrollbar',
+              ]"
               role="group"
               @scroll.passive="updateFilterScrollFade"
               @wheel="handleHorizontalWheelScroll"
@@ -494,12 +505,9 @@ const handleReset = async () => {
                     <h4 class="text-sm font-semibold text-fg truncate">
                       {{ item.name }}
                     </h4>
-                    <span
-                      v-if="getCategoryBadge"
-                      class="px-1.5 py-0.5 text-[11px] leading-none rounded-sm border border-line text-fg-muted font-mono shrink-0"
-                    >
+                    <Badge v-if="getCategoryBadge" size="xs" variant="default">
                       {{ getCategoryBadge(item) }}
-                    </span>
+                    </Badge>
                     <a
                       v-if="item.url"
                       :href="item.url"
@@ -568,12 +576,7 @@ const handleReset = async () => {
       </Transition>
     </DefineCollectionBody>
 
-    <SettingCard
-      v-if="!embedded"
-      :description="description"
-      :no-margin="!hasLoaded || !config.enabled"
-      :title="title"
-    >
+    <SettingCard v-if="!embedded" :description="description" :no-margin="!hasLoaded || !config.enabled" :title="title">
       <template #icon>
         <slot name="icon" />
       </template>

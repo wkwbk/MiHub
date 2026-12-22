@@ -16,6 +16,15 @@ describe('Core UI primitives', () => {
   });
 
   it('renders Badge as span or button with data-corner="control" and size classes', () => {
+    const xsBadge = mount(Badge, {
+      props: { variant: 'muted', size: 'xs' },
+      slots: { default: '已选 0 / 共 5 台' },
+    });
+    expect(xsBadge.classes()).toEqual(
+      expect.arrayContaining(['inline-flex', 'items-center', 'leading-none', 'tabular-nums', 'h-5', 'text-[11px]']),
+    );
+    expect(xsBadge.classes()).not.toContain('font-mono');
+
     const staticBadge = mount(Badge, {
       props: { variant: 'success', size: 'sm' },
       slots: { default: 'OK' },
@@ -25,6 +34,9 @@ describe('Core UI primitives', () => {
     expect(staticBadge.attributes('data-variant')).toBe('success');
     expect(staticBadge.classes()).toContain('h-5');
     expect(staticBadge.classes()).toContain('rounded-sm');
+    expect(staticBadge.classes()).toEqual(
+      expect.arrayContaining(['inline-flex', 'items-center', 'leading-none', 'tabular-nums']),
+    );
 
     const btnBadge = mount(Badge, {
       props: { as: 'button', size: 'md', interactive: true },

@@ -406,7 +406,10 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
               <span
                 class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-fg-muted shrink-0"
               >
-                <span :class="autoRefresh ? 'bg-emerald-500' : 'bg-fg-subtle'" class="h-1.5 w-1.5 rounded-full shrink-0" />
+                <span
+                  :class="autoRefresh ? 'bg-emerald-500' : 'bg-fg-subtle'"
+                  class="h-1.5 w-1.5 rounded-full shrink-0"
+                />
                 {{ autoRefresh ? t('analytics.autoRefreshOn') : t('analytics.autoRefreshOff') }}
               </span>
             </div>
@@ -439,7 +442,9 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
               <span>{{ t('analytics.refresh') }}</span>
             </Button>
             <Button
-              :disabled="clearing || (overview.totalVisits === 0 && eventsTotal === 0 && targetProfileDownloadCount === 0)"
+              :disabled="
+                clearing || (overview.totalVisits === 0 && eventsTotal === 0 && targetProfileDownloadCount === 0)
+              "
               data-testid="analytics-clear-btn"
               size="sm"
               type="button"
@@ -538,7 +543,9 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           </div>
           <div class="bezel-card-tray font-mono">
             <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
-            <span class="truncate flex-1">{{ t('analytics.kpiRealtimeSub', { count: overview.realtimeVisits1h }) }}</span>
+            <span class="truncate flex-1">{{
+              t('analytics.kpiRealtimeSub', { count: overview.realtimeVisits1h })
+            }}</span>
           </div>
         </div>
 
@@ -618,7 +625,9 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
               :class="overview.blockedVisits > 0 ? 'bg-amber-500' : 'bg-fg-subtle'"
               class="h-1.5 w-1.5 rounded-full shrink-0"
             />
-            <span class="truncate flex-1">{{ t('analytics.kpiBlockRate', { rate: overview.blockRate.toFixed(1) }) }}</span>
+            <span class="truncate flex-1">{{
+              t('analytics.kpiBlockRate', { rate: overview.blockRate.toFixed(1) })
+            }}</span>
           </div>
         </div>
       </div>
@@ -725,8 +734,11 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
         <div class="bezel-card-inner overflow-hidden">
           <div class="px-3.5 py-3 border-b border-line space-y-2.5">
             <div class="relative w-full">
-              <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <Input size="sm"
+              <Search
+                class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <Input
+                size="sm"
                 v-model="searchQuery"
                 :placeholder="t('analytics.eventsSearchPlaceholder')"
                 class="pl-8 pr-7"
@@ -784,135 +796,135 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           </div>
 
           <div v-else ref="eventsListRef" class="divide-y divide-line-subtle max-h-[55vh] overflow-y-auto">
-          <div
-            v-for="ev in recentEvents"
-            :key="ev.id"
-            class="px-4 sm:px-5 py-3.5 hover:bg-hover/50 transition-colors cursor-pointer"
-            data-testid="analytics-event-row"
-            @click="expandedEventId = expandedEventId === ev.id ? null : ev.id"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-2 min-w-0">
-                <span
-                  :class="
-                    ev.outcome === 'blocked' || (ev.outcome === 'allowed' && (ev.failCount ?? 0) > 0)
-                      ? 'bg-status-warning-bg text-status-warning border-status-warning-border'
-                      : ev.outcome === 'error'
-                        ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
-                        : 'bg-status-success-bg text-status-success border-status-success-border'
-                  "
-                  class="inline-flex items-center rounded-sm border px-2 py-0.5 text-xs font-medium leading-snug shrink-0"
-                >
-                  {{
-                    ev.outcome === 'blocked'
-                      ? t('logsCenter.access.statusBlocked')
-                      : ev.outcome === 'error'
-                        ? t('logsCenter.access.statusError')
-                        : (ev.failCount ?? 0) > 0
-                          ? t('logsCenter.access.statusPartial')
-                          : t('logsCenter.access.statusSuccess')
-                  }}
-                </span>
-                <span
-                  v-if="ev.outcome === 'blocked' && ev.rejectReason"
-                  class="inline-flex items-center rounded-sm border border-status-warning-border bg-status-warning-bg/70 px-2 py-0.5 text-xs font-medium leading-snug text-status-warning shrink-0"
-                  data-testid="analytics-event-reject-reason"
-                >
-                  {{ formatRejectReason(ev.rejectReason, t) }}
-                </span>
-                <span class="text-sm font-semibold text-fg truncate">
-                  {{ ev.profileName || ev.profileId || t('analytics.globalFallback') }}
-                </span>
-                <span
-                  v-if="ev.shareRemark || ev.shareId"
-                  class="inline-flex items-center rounded-sm border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs font-medium leading-snug text-sky-600 dark:text-sky-400 shrink-0"
-                >
-                  {{ ev.shareRemark || ev.shareId }}
-                </span>
-              </div>
-
-              <div class="flex items-center gap-2 text-xs font-mono text-fg-subtle tabular-nums shrink-0">
-                <span>{{ formatTime(ev.tsMs) }}</span>
-                <ChevronDown
-                  :class="{ 'rotate-180': expandedEventId === ev.id }"
-                  class="h-3.5 w-3.5 transition-transform"
-                />
-              </div>
-            </div>
-
-            <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-muted">
-              <span
-                v-if="ev.targetFormat"
-                class="inline-flex items-center rounded-sm border border-line bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono"
-              >
-                {{ ev.targetFormat }}
-              </span>
-              <span
-                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
-              >
-                {{ formatLocationLabel(ev) }}
-              </span>
-              <span
-                v-if="ev.timezone"
-                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono text-fg-subtle"
-              >
-                {{ ev.timezone }}
-              </span>
-              <span
-                class="inline-flex items-center rounded-sm border border-line bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-medium text-fg"
-              >
-                {{ ev.clientName || 'Unknown' }}
-              </span>
-              <span
-                v-if="ev.browserType"
-                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
-              >
-                {{ ev.browserType }}
-              </span>
-              <span
-                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
-              >
-                {{ ev.os }} · {{ ev.device }} ({{ ev.deviceType }})
-              </span>
-              <span
-                v-if="ev.refererHost"
-                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
-              >
-                {{ ev.refererHost }}
-              </span>
-              <span
-                v-if="ev.language"
-                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono"
-              >
-                {{ ev.language }}
-              </span>
-              <span
-                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono text-fg-subtle"
-              >
-                {{ ev.clientIp }}
-              </span>
-              <span
-                v-if="(ev.sourceCount ?? 0) > 0"
-                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono"
-              >
-                {{ t('analytics.sourceSummary', { sources: ev.sourceCount ?? 0, success: ev.successCount ?? 0 }) }}
-              </span>
-              <span v-if="ev.nodeCount > 0" class="text-xs font-mono text-fg-subtle ml-0.5">{{
-                t('logsCenter.access.nodesCount', { count: ev.nodeCount })
-              }}</span>
-              <span v-if="ev.durationMs > 0" class="text-xs font-mono text-fg-subtle ml-0.5"
-                >{{ ev.durationMs }} ms</span
-              >
-            </div>
-
             <div
-              v-if="expandedEventId === ev.id"
-              class="mt-2 rounded-md border border-line bg-canvas/80 dark:bg-inset p-2.5 font-mono text-[11px] text-fg-muted"
-              @click.stop
+              v-for="ev in recentEvents"
+              :key="ev.id"
+              class="px-4 sm:px-5 py-3.5 hover:bg-hover/50 transition-colors cursor-pointer"
+              data-testid="analytics-event-row"
+              @click="expandedEventId = expandedEventId === ev.id ? null : ev.id"
             >
-              <pre class="overflow-x-auto whitespace-pre-wrap break-all">{{ JSON.stringify(ev, null, 2) }}</pre>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                  <span
+                    :class="
+                      ev.outcome === 'blocked' || (ev.outcome === 'allowed' && (ev.failCount ?? 0) > 0)
+                        ? 'bg-status-warning-bg text-status-warning border-status-warning-border'
+                        : ev.outcome === 'error'
+                          ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
+                          : 'bg-status-success-bg text-status-success border-status-success-border'
+                    "
+                    class="inline-flex items-center rounded-sm border px-2 py-0.5 text-xs font-medium leading-snug shrink-0"
+                  >
+                    {{
+                      ev.outcome === 'blocked'
+                        ? t('logsCenter.access.statusBlocked')
+                        : ev.outcome === 'error'
+                          ? t('logsCenter.access.statusError')
+                          : (ev.failCount ?? 0) > 0
+                            ? t('logsCenter.access.statusPartial')
+                            : t('logsCenter.access.statusSuccess')
+                    }}
+                  </span>
+                  <span
+                    v-if="ev.outcome === 'blocked' && ev.rejectReason"
+                    class="inline-flex items-center rounded-sm border border-status-warning-border bg-status-warning-bg/70 px-2 py-0.5 text-xs font-medium leading-snug text-status-warning shrink-0"
+                    data-testid="analytics-event-reject-reason"
+                  >
+                    {{ formatRejectReason(ev.rejectReason, t) }}
+                  </span>
+                  <span class="text-sm font-semibold text-fg truncate">
+                    {{ ev.profileName || ev.profileId || t('analytics.globalFallback') }}
+                  </span>
+                  <span
+                    v-if="ev.shareRemark || ev.shareId"
+                    class="inline-flex items-center rounded-sm border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs font-medium leading-snug text-sky-600 dark:text-sky-400 shrink-0"
+                  >
+                    {{ ev.shareRemark || ev.shareId }}
+                  </span>
+                </div>
+
+                <div class="flex items-center gap-2 text-xs font-mono text-fg-subtle tabular-nums shrink-0">
+                  <span>{{ formatTime(ev.tsMs) }}</span>
+                  <ChevronDown
+                    :class="{ 'rotate-180': expandedEventId === ev.id }"
+                    class="h-3.5 w-3.5 transition-transform"
+                  />
+                </div>
+              </div>
+
+              <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-muted">
+                <span
+                  v-if="ev.targetFormat"
+                  class="inline-flex items-center rounded-sm border border-line bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono"
+                >
+                  {{ ev.targetFormat }}
+                </span>
+                <span
+                  class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
+                >
+                  {{ formatLocationLabel(ev) }}
+                </span>
+                <span
+                  v-if="ev.timezone"
+                  class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono text-fg-subtle"
+                >
+                  {{ ev.timezone }}
+                </span>
+                <span
+                  class="inline-flex items-center rounded-sm border border-line bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-medium text-fg"
+                >
+                  {{ ev.clientName || 'Unknown' }}
+                </span>
+                <span
+                  v-if="ev.browserType"
+                  class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
+                >
+                  {{ ev.browserType }}
+                </span>
+                <span
+                  class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
+                >
+                  {{ ev.os }} · {{ ev.device }} ({{ ev.deviceType }})
+                </span>
+                <span
+                  v-if="ev.refererHost"
+                  class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
+                >
+                  {{ ev.refererHost }}
+                </span>
+                <span
+                  v-if="ev.language"
+                  class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono"
+                >
+                  {{ ev.language }}
+                </span>
+                <span
+                  class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono text-fg-subtle"
+                >
+                  {{ ev.clientIp }}
+                </span>
+                <span
+                  v-if="(ev.sourceCount ?? 0) > 0"
+                  class="inline-flex h-5 items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 leading-none tabular-nums"
+                >
+                  {{ t('analytics.sourceSummary', { sources: ev.sourceCount ?? 0, success: ev.successCount ?? 0 }) }}
+                </span>
+                <span v-if="ev.nodeCount > 0" class="text-xs font-mono text-fg-subtle ml-0.5">{{
+                  t('logsCenter.access.nodesCount', { count: ev.nodeCount })
+                }}</span>
+                <span v-if="ev.durationMs > 0" class="text-xs font-mono text-fg-subtle ml-0.5"
+                  >{{ ev.durationMs }} ms</span
+                >
+              </div>
+
+              <div
+                v-if="expandedEventId === ev.id"
+                class="mt-2 rounded-md border border-line bg-canvas/80 dark:bg-inset p-2.5 font-mono text-[11px] text-fg-muted"
+                @click.stop
+              >
+                <pre class="overflow-x-auto whitespace-pre-wrap break-all">{{ JSON.stringify(ev, null, 2) }}</pre>
+              </div>
             </div>
-          </div>
           </div>
         </div>
 

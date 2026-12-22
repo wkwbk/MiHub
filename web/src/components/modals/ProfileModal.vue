@@ -12,8 +12,16 @@ import type {
   TransformMode,
 } from '@/core/types.js';
 import { ArrowRight, Boxes, ChevronDown, CloudDownload, Cpu, Folder, Loader2, Server } from '@lucide/vue';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import {
   countLocalMatchedInbounds,
@@ -481,8 +489,7 @@ watch(
       profileCopy.prefixSettings.prependTagName = profileCopy.prefixSettings.prependTagName ?? null;
 
       const rawMode = profileCopy.transformMode;
-      profileCopy.transformMode =
-        rawMode === 'smart' || rawMode === 'template' ? (rawMode as TransformMode) : null;
+      profileCopy.transformMode = rawMode === 'smart' || rawMode === 'template' ? (rawMode as TransformMode) : null;
 
       const rawPreset = profileCopy.smartPreset;
       profileCopy.smartPreset =
@@ -605,8 +612,7 @@ function buildPreparedProfile(): EditableProfile {
   }
   Object.assign(profileToSave, normalizeProfilePortalSocksOverrides(profileToSave));
 
-  const isValidMode =
-    profileToSave.transformMode === 'smart' || profileToSave.transformMode === 'template';
+  const isValidMode = profileToSave.transformMode === 'smart' || profileToSave.transformMode === 'template';
   if (!isValidMode) {
     if (props.isNew) {
       delete profileToSave.transformMode;
@@ -940,12 +946,14 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
                     <span class="text-xs font-semibold text-fg shrink-0">{{
                       t('profileModal.sourceSelfHostedTitle')
                     }}</span>
-                    <span
-                      class="px-1.5 py-0.5 rounded-sm border border-line bg-inset font-mono text-[11px] text-fg-muted truncate"
+                    <Badge
+                      class="min-w-0 shrink max-w-full"
                       data-testid="profile-source-self-hosted-badge"
+                      size="xs"
+                      variant="muted"
                     >
-                      {{ selfHostedBadgeLabel }}
-                    </span>
+                      <span class="truncate">{{ selfHostedBadgeLabel }}</span>
+                    </Badge>
                   </div>
                   <ChevronDown
                     :class="expandedResourceSections.selfHosted ? 'rotate-180' : ''"
@@ -1010,14 +1018,14 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
                       <Server class="h-3.5 w-3.5" />
                     </div>
                     <span class="text-xs font-semibold text-fg">{{ t('profileModal.tabManualNodes') }}</span>
-                    <span class="px-1.5 py-0.5 rounded-sm border border-line bg-inset font-mono text-[11px] text-fg-muted">
+                    <Badge size="xs" variant="muted">
                       {{
                         t('profileModal.selectedOutOfTotal', {
                           selected: localProfile.manualNodes?.length || 0,
                           total: allManualNodes.length,
                         })
                       }}
-                    </span>
+                    </Badge>
                   </div>
                   <ChevronDown
                     :class="expandedResourceSections.manualNodes ? 'rotate-180' : ''"
@@ -1091,14 +1099,14 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
                       <Boxes class="h-3.5 w-3.5" />
                     </div>
                     <span class="text-xs font-semibold text-fg">{{ t('profileModal.tabSubscriptions') }}</span>
-                    <span class="px-1.5 py-0.5 rounded-sm border border-line bg-inset font-mono text-[11px] text-fg-muted">
+                    <Badge size="xs" variant="muted">
                       {{
                         t('profileModal.selectedOutOfTotal', {
                           selected: localProfile.subscriptions?.length || 0,
                           total: selectableSubscriptions.length,
                         })
                       }}
-                    </span>
+                    </Badge>
                   </div>
                   <ChevronDown
                     :class="expandedResourceSections.subscriptions ? 'rotate-180' : ''"
@@ -1161,14 +1169,14 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
                       <CloudDownload class="h-3.5 w-3.5" />
                     </div>
                     <span class="text-xs font-semibold text-fg">{{ t('profileModal.tabSubProfiles') }}</span>
-                    <span class="px-1.5 py-0.5 rounded-sm border border-line bg-inset font-mono text-[11px] text-fg-muted">
+                    <Badge size="xs" variant="muted">
                       {{
                         t('profileModal.selectedOutOfTotal', {
                           selected: localProfile.subProfiles?.length || 0,
                           total: selectableSubProfiles.length,
                         })
                       }}
-                    </span>
+                    </Badge>
                   </div>
                   <ChevronDown
                     :class="expandedResourceSections.subProfiles ? 'rotate-180' : ''"

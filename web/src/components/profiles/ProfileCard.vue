@@ -5,6 +5,7 @@ import { Check, Copy, Eye, FileText, FlaskConical, Pencil, QrCode, Server, Share
 import { getItemTags } from '@/utils/tags.js';
 import { useI18n } from '@/i18n/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import { openContextMenu } from '@/composables/useContextMenu.js';
@@ -242,7 +243,11 @@ function handleCardContextMenu(event: MouseEvent): void {
             <span>用户 {{ memberCount }}</span>
           </button>
 
-          <div v-if="profileTags.length > 0" class="flex flex-wrap items-center gap-1.5" data-testid="profile-card-tags">
+          <div
+            v-if="profileTags.length > 0"
+            class="flex flex-wrap items-center gap-1.5"
+            data-testid="profile-card-tags"
+          >
             <button
               v-for="tag in visibleTags"
               :key="tag"
@@ -266,14 +271,10 @@ function handleCardContextMenu(event: MouseEvent): void {
 
         <div class="bezel-well mt-2.5 mb-2.5 flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
           <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-            <span
-              v-if="selfHostedEnabled"
-              class="inline-flex h-5 items-center gap-1 rounded-sm border border-sky-500/30 bg-sky-500/10 px-1.5 text-xs font-mono leading-none text-sky-600 dark:text-sky-400"
-              data-testid="profile-self-hosted-badge"
-            >
+            <Badge v-if="selfHostedEnabled" data-testid="profile-self-hosted-badge" size="sm" variant="info">
               <Server class="h-3 w-3 shrink-0" />
               <span>自建 {{ selfHostedNodeCount }}</span>
-            </span>
+            </Badge>
             <span class="font-mono text-fg">
               {{
                 t('profiles.counts', {
@@ -282,12 +283,9 @@ function handleCardContextMenu(event: MouseEvent): void {
                 })
               }}
             </span>
-            <span
-              v-if="subProfileCount > 0"
-              class="inline-flex h-5 items-center rounded-sm border border-line bg-transparent px-1.5 text-xs font-mono leading-none text-fg-muted"
-            >
+            <Badge v-if="subProfileCount > 0" size="sm" variant="default">
               {{ t('profileModal.subProfilesCountBadge', { count: subProfileCount }) }}
-            </span>
+            </Badge>
           </div>
           <span class="shrink-0 font-mono text-fg-muted">
             {{ t('profiles.downloadCount', { count: profile.downloadCount || 0 }) }}

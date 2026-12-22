@@ -3,8 +3,16 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import * as yaml from 'js-yaml';
 import type { ManualNodeItem, ParseSubscriptionNodeItem } from '@/core/types.js';
 import { ArrowRightCircle, ClipboardList, CloudUpload, FileText, Link2, Loader2, Tag } from '@lucide/vue';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
 import ProfileAssignSelector from '@/components/shared/ProfileAssignSelector.vue';
@@ -393,10 +401,12 @@ const validLineCount = computed(() =>
 // 单行模式下的协议检测
 const singleProtocol = computed(() => {
   if (isEditingRawNode.value && props.editingNode?.protocol) {
-    return PROTOCOL_BADGE_MAP[props.editingNode.protocol.toLowerCase()] || {
-      name: props.editingNode.protocol.toUpperCase(),
-      color: 'slate',
-    };
+    return (
+      PROTOCOL_BADGE_MAP[props.editingNode.protocol.toLowerCase()] || {
+        name: props.editingNode.protocol.toUpperCase(),
+        color: 'slate',
+      }
+    );
   }
   if (isMultiLine.value || !props.editingNode?.url) return null;
   return getProtocol(props.editingNode.url);
@@ -468,7 +478,9 @@ const commitServerParsedNodes = async (): Promise<boolean> => {
   const candidateEntries = chosen.map((node) => {
     const cleanedUrl = cleanNodeUrl(String(node.url || '').trim());
     const isRaw = Boolean(node.rawFormat && node.rawConfig && Object.keys(node.rawConfig).length > 0);
-    const nodeName = String(node.name || (cleanedUrl ? extractNodeName(cleanedUrl) : '') || t('bulkImport.unnamed')).trim();
+    const nodeName = String(
+      node.name || (cleanedUrl ? extractNodeName(cleanedUrl) : '') || t('bulkImport.unnamed'),
+    ).trim();
     const item = applyItemTags(
       {
         id: generateNodeId(),
@@ -507,7 +519,10 @@ const commitServerParsedNodes = async (): Promise<boolean> => {
     };
   });
 
-  const { newItems, renameUpdates, duplicateCount } = reconcileImportedManualNodes(existingManualNodes, candidateEntries);
+  const { newItems, renameUpdates, duplicateCount } = reconcileImportedManualNodes(
+    existingManualNodes,
+    candidateEntries,
+  );
   const targetProfileIds = editingNodeTargetProfileIds.value;
   let hasFailure = false;
   const parts: string[] = [];
@@ -568,7 +583,12 @@ const handleConfirm = async () => {
       rawConfigError.value = extractErrorMessage(err, t('manualNodes.rawConfigParseError'));
       return;
     }
-    if (!parsedObj || typeof parsedObj !== 'object' || Array.isArray(parsedObj) || Object.keys(parsedObj).length === 0) {
+    if (
+      !parsedObj ||
+      typeof parsedObj !== 'object' ||
+      Array.isArray(parsedObj) ||
+      Object.keys(parsedObj).length === 0
+    ) {
       rawConfigError.value = t('manualNodes.rawConfigMustBeObject');
       return;
     }
@@ -779,11 +799,7 @@ const handleConfirm = async () => {
                   />
                 </div>
               </div>
-              <LineNumberTextarea
-                id="node-raw-config"
-                v-model="rawConfigText"
-                :rows="12"
-              />
+              <LineNumberTextarea id="node-raw-config" v-model="rawConfigText" :rows="12" />
               <p v-if="rawConfigError" class="mt-1.5 text-xs text-red-500">{{ rawConfigError }}</p>
             </template>
 
@@ -926,27 +942,18 @@ const handleConfirm = async () => {
                 >
                   {{ node.protocol.name }}
                 </span>
-                <span
-                  v-else
-                  class="font-mono text-xs text-fg-subtle px-1.5 py-0.5 rounded-sm border border-line bg-transparent shrink-0"
-                >
+                <Badge v-else class="text-fg-subtle" size="sm" variant="default">
                   {{ t('manualNodes.unknownProtocol') }}
-                </span>
+                </Badge>
                 <span class="text-xs text-fg truncate flex-1">
                   {{ node.name }}
                 </span>
-                <span
-                  v-if="node.status === 'rename'"
-                  class="font-mono text-xs px-1.5 py-0.5 rounded-sm border border-sky-500/40 bg-sky-500/10 text-status-info shrink-0"
-                >
+                <Badge v-if="node.status === 'rename'" size="sm" variant="info">
                   {{ t('manualNodes.importStatusRename') }}
-                </span>
-                <span
-                  v-else-if="node.status === 'exists'"
-                  class="font-mono text-xs px-1.5 py-0.5 rounded-sm border border-line bg-transparent text-fg-subtle shrink-0"
-                >
+                </Badge>
+                <Badge v-else-if="node.status === 'exists'" class="text-fg-subtle" size="sm" variant="default">
                   {{ t('manualNodes.importStatusExists') }}
-                </span>
+                </Badge>
               </div>
               <div
                 v-if="parsedNodes.length > 10"
@@ -964,7 +971,14 @@ const handleConfirm = async () => {
           {{ t('actions.cancel') }}
         </Button>
         <Button
-          :disabled="Boolean(isSaving) || isImportingBulk || isReadingFile || isParsingPreview || isSavingAsLocalSub || (isNew && isServerParseInput && filteredServerParsedNodes.length === 0)"
+          :disabled="
+            Boolean(isSaving) ||
+            isImportingBulk ||
+            isReadingFile ||
+            isParsingPreview ||
+            isSavingAsLocalSub ||
+            (isNew && isServerParseInput && filteredServerParsedNodes.length === 0)
+          "
           type="button"
           variant="default"
           @click="handleConfirm"

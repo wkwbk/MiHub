@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { ArrowRight } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { fetchReleasesBatch } from '@/lib/api/resources.js';
 import {
   collectPublicReleaseQueries,
@@ -183,11 +184,7 @@ onUnmounted(() => {
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 auto-rows-fr gap-4">
-        <div
-          v-for="core in displayedPublicCores"
-          :key="core.id || core.name"
-          class="group relative h-full hover:z-10"
-        >
+        <div v-for="core in displayedPublicCores" :key="core.id || core.name" class="group relative h-full hover:z-10">
           <div class="bezel-card bezel-card-interactive relative flex h-full flex-col">
             <div class="bezel-card-inner flex-1 p-4">
               <div class="flex items-start gap-3.5">
@@ -217,11 +214,9 @@ onUnmounted(() => {
                     <h3 class="text-sm font-semibold text-fg truncate">
                       {{ core.name }}
                     </h3>
-                    <span
-                      class="inline-flex items-center px-1.5 py-0.5 rounded-sm font-mono text-xs font-medium border border-line bg-transparent text-fg-muted shrink-0"
-                    >
+                    <Badge size="sm" variant="default">
                       {{ getCoreCategoryLabel(core.category) }}
-                    </span>
+                    </Badge>
                   </div>
                   <div v-if="core.tags && core.tags.length > 0" class="flex flex-wrap gap-1 mb-2">
                     <span

@@ -655,7 +655,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
             v-if="pingResult"
             :data-testid="`${testIdPrefix}-ping-pill`"
             :title="pingTooltip"
-            class="flex h-5 shrink-0 items-center gap-1.5 rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
+            class="flex h-5 shrink-0 items-center gap-1.5 rounded-sm border border-line bg-transparent px-2 text-xs leading-none tabular-nums text-fg-muted"
           >
             <span
               :class="{
@@ -694,11 +694,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
       </div>
 
       <div
-        :class="
-          flat
-            ? 'mt-auto flex items-center justify-between gap-2 border-t border-line pt-2'
-            : 'bezel-card-tray'
-        "
+        :class="flat ? 'mt-auto flex items-center justify-between gap-2 border-t border-line pt-2' : 'bezel-card-tray'"
       >
         <div class="flex min-h-8 min-w-0 flex-1 flex-col justify-center">
           <span v-if="hostAndPort.host" :title="hostTitle" class="block truncate font-mono text-xs text-fg-subtle">

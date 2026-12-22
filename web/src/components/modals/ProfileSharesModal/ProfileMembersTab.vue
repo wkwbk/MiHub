@@ -32,6 +32,7 @@ import { getActivePinia } from 'pinia';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import { Input } from '@/components/ui/input/index.js';
@@ -382,7 +383,12 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
           :model-value="addMode"
           :options="[
             { value: 'create', label: '新建用户', testId: 'profile-member-mode-create' },
-            { value: 'attach', label: '关联已有用户', count: attachableMembers.length, testId: 'profile-member-mode-attach' },
+            {
+              value: 'attach',
+              label: '关联已有用户',
+              count: attachableMembers.length,
+              testId: 'profile-member-mode-attach',
+            },
           ]"
           class="bg-surface"
           item-class="px-2.5"
@@ -504,12 +510,9 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
             />
             <span class="font-semibold text-sm text-fg truncate">{{ item.member.email }}</span>
             <span v-if="item.member.note" class="text-[11px] text-fg-muted truncate">({{ item.member.note }})</span>
-            <span
-              v-if="item.member.online && (item.member.onlineIps?.length || 0) > 0"
-              class="px-1.5 py-0.5 rounded-sm border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[10px]"
-            >
+            <Badge v-if="item.member.online && (item.member.onlineIps?.length || 0) > 0" size="xs" variant="success">
               在线 {{ item.member.onlineIps?.length }} IP
-            </span>
+            </Badge>
             <span
               v-if="item.member.quotaDisabled"
               class="px-1.5 py-0.5 rounded-sm border border-status-danger-border bg-status-danger-bg text-status-danger text-[10px] font-medium"
