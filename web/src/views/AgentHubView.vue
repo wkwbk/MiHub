@@ -138,6 +138,9 @@ const router = useRouter();
 const orderedWorkerIds = ref<string[]>([]);
 const {
   setTabsWrapperRef: setMainTabsWrapperRef,
+  canScrollLeft: tabsCanScrollLeft,
+  canScrollRight: tabsCanScrollRight,
+  updateScrollHints: updateTabsScrollHints,
   syncTabToRoute: syncMainTabToRoute,
 } = useWorkspaceTabs<AgentMainTab>({
   tabs: ['hosts', 'inbounds', 'endpoints', 'outbounds', 'routing', 'domains'],
@@ -749,6 +752,7 @@ onMounted(async () => {
 
   if (initialLoaded.value) {
     loadingData.value = false;
+    updateTabsScrollHints();
     const streamHealthy = liveEnabled.value && streamStatus.value === 'connected';
     if (!streamHealthy || resourcesDirty.value || !secondaryLoaded.value || hostDetailOpen.value) {
       void revalidateOnReturn();
@@ -788,6 +792,7 @@ onMounted(async () => {
     }
   } finally {
     loadingData.value = false;
+    updateTabsScrollHints();
     scheduleModalPrefetchIfMounted();
   }
 });
@@ -967,6 +972,18 @@ onUnmounted(() => {
               </TabsTrigger>
             </TabsList>
           </Tabs>
+          <div
+            v-if="tabsCanScrollLeft"
+            aria-hidden="true"
+            class="pointer-events-none lg:hidden absolute inset-y-px left-px w-6 bezel-nav-track-fade-left"
+            data-corner="surface"
+          />
+          <div
+            v-if="tabsCanScrollRight"
+            aria-hidden="true"
+            class="pointer-events-none lg:hidden absolute inset-y-px right-px w-7 bezel-nav-track-fade-right"
+            data-corner="surface"
+          />
         </div>
 
         <!-- Right Zone: Compact Master Status Popover + Live WebSocket Push + Refresh -->

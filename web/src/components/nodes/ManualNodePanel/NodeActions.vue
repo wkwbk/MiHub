@@ -9,7 +9,9 @@ import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import NodeProbeControls from '@/components/nodes/NodeProbeControls.vue';
 import { MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
+import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 import { handleHorizontalWheelScroll } from '@/utils/desktop.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 import { useI18n } from '@/i18n/index.js';
 
 const { t } = useI18n();
@@ -42,6 +44,21 @@ const searchModel = computed({
   get: () => ctx.searchTerm,
   set: (val: string) => ctx.updateSearchTerm(val),
 });
+
+const {
+  scrollRef: attrScrollRef,
+  scrollFadeClass: attrScrollFadeClass,
+  updateScrollFade: updateAttrScrollFade,
+} = useHorizontalScrollFade({
+  deps: () => [
+    ctx.attributeOptions?.protocols?.length,
+    ctx.attributeOptions?.networks?.length,
+    ctx.attributeOptions?.countries?.length,
+    hasAttrOptions.value,
+    hasActiveAttrFilters.value,
+  ],
+});
+const setAttrScrollRef = bindElementRef(attrScrollRef);
 </script>
 
 <template>
@@ -196,9 +213,12 @@ const searchModel = computed({
 
       <div
         v-if="hasAttrOptions || hasActiveAttrFilters"
+        :ref="setAttrScrollRef"
+        :class="attrScrollFadeClass"
         class="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar px-0.5"
         data-testid="manual-node-attr-filters"
         @wheel="handleHorizontalWheelScroll"
+        @scroll.passive="updateAttrScrollFade"
       >
         <FilterChip
           v-for="item in ctx.attributeOptions.protocols"

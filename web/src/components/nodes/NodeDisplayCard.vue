@@ -20,6 +20,8 @@ import { formatSpeedMBs } from '@/utils/ping.js';
 import { Badge } from '@/components/ui/badge/index.js';
 import NodeClientBadges from '@/components/nodes/NodeClientBadges.vue';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
+import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 
 interface InteractiveBadgesConfig {
   protocol?: boolean;
@@ -474,6 +476,24 @@ const protocolStyle = computed(() => {
       return { text: 'LINK', dot: 'bg-fg-subtle' };
   }
 });
+
+const {
+  scrollRef: badgesScrollRef,
+  scrollFadeClass: badgesScrollFadeClass,
+  updateScrollFade: updateBadgesScrollFade,
+} = useHorizontalScrollFade({
+  deps: () => [
+    protocol.value,
+    countryBadge.value?.label,
+    props.fallbackRegion,
+    networkBadge.value?.text,
+    visibleTags.value.join(','),
+    overflowCount.value,
+    Boolean(props.pingResult),
+    props.isSelectionMode,
+  ],
+});
+const setBadgesScrollRef = bindElementRef(badgesScrollRef);
 </script>
 
 <template>
@@ -509,7 +529,12 @@ const protocolStyle = computed(() => {
               </div>
             </div>
 
-            <div class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <div
+              :ref="setBadgesScrollRef"
+              :class="badgesScrollFadeClass"
+              class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar"
+              @scroll.passive="updateBadgesScrollFade"
+            >
               <Badge
                 :as="interactiveBadges.protocol ? 'button' : 'span'"
                 :data-testid="`${testIdPrefix}-protocol-badge`"

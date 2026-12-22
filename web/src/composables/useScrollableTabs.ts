@@ -1,18 +1,25 @@
 import { nextTick, onMounted, ref, watch, type Ref } from 'vue';
+import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 
 export function useScrollableTabs(activeTab: Ref<string>) {
   const wrapperRef = ref<HTMLElement | null>(null);
+  const { scrollRef, canScrollLeft, canScrollRight, scrollFadeClass, updateScrollFade } = useHorizontalScrollFade({
+    threshold: 4,
+  });
 
-  function findScrollEl(): HTMLElement | null {
-    return (
+  function syncScrollEl(): HTMLElement | null {
+    const el =
       wrapperRef.value?.querySelector<HTMLElement>('[data-slot="tabs-list"]') ??
       wrapperRef.value?.querySelector<HTMLElement>('[role="tablist"]') ??
-      null
-    );
+      null;
+    if (scrollRef.value !== el) {
+      scrollRef.value = el;
+    }
+    return el;
   }
 
   function centerActiveTab(behavior: ScrollBehavior = 'smooth'): void {
-    const el = findScrollEl();
+    const el = syncScrollEl();
     if (!el || el.scrollWidth <= el.clientWidth + 4) return;
     const activeEl = el.querySelector<HTMLElement>('[aria-selected="true"], [data-state="active"]');
     if (!activeEl) return;
@@ -28,17 +35,21 @@ export function useScrollableTabs(activeTab: Ref<string>) {
     } else {
       el.scrollLeft = clamped;
     }
+    updateScrollFade();
   }
 
   onMounted(() => {
     void nextTick(() => {
+      syncScrollEl();
       centerActiveTab('auto');
+      updateScrollFade();
     });
   });
 
   watch(wrapperRef, () => {
     void nextTick(() => {
-      findScrollEl();
+      syncScrollEl();
+      updateScrollFade();
     });
   });
 
@@ -50,6 +61,10 @@ export function useScrollableTabs(activeTab: Ref<string>) {
 
   return {
     wrapperRef,
+    canScrollLeft,
+    canScrollRight,
+    scrollFadeClass,
+    updateScrollHints: updateScrollFade,
     centerActiveTab,
   };
 }

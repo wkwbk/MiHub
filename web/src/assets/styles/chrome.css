@@ -242,6 +242,18 @@ html.desktop-app .desktop-titlebar-inner {
   pointer-events: none;
 }
 
+.bezel-nav-track-fade-left {
+  background-image: linear-gradient(to right, var(--nav-track), transparent);
+  border-top-left-radius: max(0px, calc(var(--mihub-radius-nav-track) - 1px));
+  border-bottom-left-radius: max(0px, calc(var(--mihub-radius-nav-track) - 1px));
+}
+
+.bezel-nav-track-fade-right {
+  background-image: linear-gradient(to left, var(--nav-track), transparent);
+  border-top-right-radius: max(0px, calc(var(--mihub-radius-nav-track) - 1px));
+  border-bottom-right-radius: max(0px, calc(var(--mihub-radius-nav-track) - 1px));
+}
+
 .app-page-container {
   width: 100%;
   max-width: 80rem;

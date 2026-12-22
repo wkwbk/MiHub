@@ -3,6 +3,8 @@ import { computed } from 'vue';
 import type { ClientCompatibilityItem } from '@/core/types.js';
 import { Badge } from '@/components/ui/badge/index.js';
 import { useI18n } from '@/i18n/index.js';
+import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 
 const props = withDefaults(
   defineProps<{
@@ -19,6 +21,12 @@ const { t } = useI18n();
 
 const clientItems = computed(() => (Array.isArray(props.clients) ? props.clients : []));
 
+const { scrollRef, scrollFadeClass, updateScrollFade } = useHorizontalScrollFade({
+  enabled: () => props.compact,
+  deps: () => clientItems.value.length,
+});
+const setScrollRef = bindElementRef(scrollRef);
+
 const getTooltip = (client: ClientCompatibilityItem): string => {
   if (client.supported) {
     return t('clientCompat.supportedTooltip', { client: client.label });
@@ -34,9 +42,11 @@ const getTooltip = (client: ClientCompatibilityItem): string => {
 <template>
   <div
     v-if="clientItems.length > 0"
-    :class="compact ? 'flex-nowrap overflow-x-auto no-scrollbar' : 'flex-wrap'"
+    :ref="setScrollRef"
+    :class="compact ? ['flex-nowrap overflow-x-auto no-scrollbar', scrollFadeClass] : 'flex-wrap'"
     class="flex min-w-0 items-center gap-1"
     data-testid="node-client-compatibility"
+    @scroll.passive="updateScrollFade"
   >
     <Badge
       v-for="client in clientItems"

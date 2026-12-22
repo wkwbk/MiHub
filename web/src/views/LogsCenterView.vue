@@ -95,7 +95,7 @@ function resolveInitialTab(): LogsTab {
 }
 
 const activeTab = ref<LogsTab>(resolveInitialTab());
-const { wrapperRef: tabsWrapperRef } = useScrollableTabs(activeTab);
+const { wrapperRef: tabsWrapperRef, scrollFadeClass: embeddedScrollFadeClass } = useScrollableTabs(activeTab);
 const setTabsWrapperRef = bindElementRef(tabsWrapperRef);
 const traceReqId = ref('');
 const exportingBundle = ref(false);
@@ -152,6 +152,7 @@ onUnmounted(() => {
         <div :ref="setTabsWrapperRef" class="relative min-w-0 flex-1">
           <div
             :aria-label="t('logsCenter.navLabel')"
+            :class="embeddedScrollFadeClass"
             class="flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar"
             data-slot="tabs-list"
             data-testid="logs-embedded-tablist"

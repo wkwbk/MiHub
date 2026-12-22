@@ -56,7 +56,13 @@ export function useWorkspaceTabs<T extends string>(options: UseWorkspaceTabsOpti
   }
 
   const activeTabString = computed(() => activeTab.value);
-  const { wrapperRef: tabsWrapperRef } = useScrollableTabs(activeTabString);
+  const {
+    wrapperRef: tabsWrapperRef,
+    canScrollLeft,
+    canScrollRight,
+    scrollFadeClass,
+    updateScrollHints,
+  } = useScrollableTabs(activeTabString);
   const setTabsWrapperRef = bindElementRef(tabsWrapperRef);
 
   function syncTabToRoute(tab: T, { clearSubQuery = false } = {}): void {
@@ -135,6 +141,10 @@ export function useWorkspaceTabs<T extends string>(options: UseWorkspaceTabsOpti
     activeTab,
     tabsWrapperRef,
     setTabsWrapperRef,
+    canScrollLeft,
+    canScrollRight,
+    scrollFadeClass,
+    updateScrollHints,
     syncTabToRoute,
     handleTabChange,
     prefetchTab,

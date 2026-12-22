@@ -2,6 +2,8 @@
 import { computed } from 'vue';
 import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import { useI18n } from '@/i18n/index.js';
+import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 import { handleHorizontalWheelScroll } from '@/utils/desktop.js';
 import { normalizeActiveTagFilters, normalizeTagList, toggleTagFilterValue, UNTAGGED_KEY } from '@/utils/tags.js';
 
@@ -51,14 +53,22 @@ const handleSelect = (target: string | null): void => {
   emit('update:activeFilters', next);
   emit('toggle', target, next);
 };
+
+const { scrollRef, scrollFadeClass, updateScrollFade } = useHorizontalScrollFade({
+  deps: () => [displayTags.value.length, props.showUntagged, shouldRender.value],
+});
+const setScrollRef = bindElementRef(scrollRef);
 </script>
 
 <template>
   <div
     v-if="shouldRender"
+    :ref="setScrollRef"
+    :class="scrollFadeClass"
     :data-testid="`${testIdPrefix}-tabs`"
     class="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar"
     @wheel="handleHorizontalWheelScroll"
+    @scroll.passive="updateScrollFade"
   >
     <FilterChip
       :active="isAllActive"
