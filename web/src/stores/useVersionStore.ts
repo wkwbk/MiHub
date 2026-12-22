@@ -30,10 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.1)
-  const localChangelog = `✨ **MiHub v1.7.1：公开页二维码弹窗修复与外观中性色板完善**
-- **公开订阅页二维码弹窗修复**：将公开分享页二维码浮层收敛为页面级单一弹窗并监听 \`canvas\` 挂载生命周期，解决点击卡片二维码按钮无响应或空白不显示的问题。
-- **外观中性色板与选中态打磨**：为外观设置面板中的 \`Zinc\`、\`Slate\`、\`Stone\`、\`Gray\` 预设补全浅色与深色表面色板并同步状态栏主题色，同时优化强调色圆点内描边与对勾图标的视觉平衡。`;
+  // 当前版本本地更新日志 (v1.7.2)
+  const localChangelog = `✨ **MiHub v1.7.2：移动端布局与交互打磨、设置页整合及筛选修复**
+- **移动端布局与交互打磨**：移除 \`WorkspaceTopBar\` 移动端胶囊标签下方的冗余分割线并统一纵向间距，优化设置卡片头部水平对齐与导航栏边框表现，新增触控设备浮层互斥关闭，并修复横向滚动渐隐提示更新。
+- **设置页整合与外观细节优化**：将客户端、内核与推荐网站收敛为统一的公开资源卡片，精简定时任务、可视化转换与探测设置卡片布局，并统一外观面板自定义 DIY 色值输入框样式。
+- **访问日志筛选修复与发布流程优化**：修复切换拒绝原因筛选时意外重置结果筛选状态的问题，并合并 Release 与多架构 Docker 镜像发布流程。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
