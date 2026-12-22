@@ -45,6 +45,7 @@ describe('Design System Radius Single Source of Truth', () => {
   it('defines a monotonic 5-step radius hierarchy and unified bezel-nav-track in main.css', () => {
     const css = readFileSync(MAIN_CSS_PATH, 'utf8');
 
+    expect(css).toContain('--radius: var(--mihub-radius-sm);');
     expect(css).toContain('--radius-xs: var(--mihub-radius-xs);');
     expect(css).toContain('--radius-sm: var(--mihub-radius-sm);');
     expect(css).toContain('--radius-md: var(--mihub-radius-md);');

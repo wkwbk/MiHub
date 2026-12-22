@@ -8,6 +8,7 @@ import type { AnalyticsRange, AnalyticsTimeseriesPoint } from '@/queries/useAnal
 import { useI18n } from '@/i18n/index.js';
 import { useThemeStore } from '@/stores/useThemeStore.js';
 import { getActivePinia } from 'pinia';
+import { readChartThemeTokens } from './chart-theme.js';
 
 echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
 
@@ -54,14 +55,8 @@ function makeAreaGradient(topColor: string, bottomColor: string) {
 
 function renderChart(): void {
   if (!chartInstance) return;
-  const dark = isDark.value;
-  const labelColor = dark ? '#a1a1aa' : '#737373';
-  const splitColor = dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)';
-  const axisLineColor = dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.1)';
-  const pointerColor = dark ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.2)';
-  const tooltipBg = dark ? '#18181b' : '#ffffff';
-  const tooltipBorder = dark ? '#27272a' : '#e4e4e7';
-  const tooltipFg = dark ? '#f4f4f5' : '#18181b';
+  const { labelColor, splitColor, axisLineColor, pointerColor, tooltipBg, tooltipBorder, tooltipFg, tooltipExtraCssText } =
+    readChartThemeTokens(isDark.value);
 
   const hidden = props.hiddenSeries || {};
   const xLabels = props.points.map((pt) => formatBucketTime(pt.tsMs));
@@ -116,6 +111,7 @@ function renderChart(): void {
         trigger: 'axis',
         backgroundColor: tooltipBg,
         borderColor: tooltipBorder,
+        extraCssText: tooltipExtraCssText,
         textStyle: { color: tooltipFg, fontSize: 12 },
         axisPointer: {
           type: 'line',
@@ -170,7 +166,18 @@ onMounted(() => {
 });
 
 watch(
-  [() => props.points, () => props.range, () => props.hiddenSeries, isDark, locale],
+  [
+    () => props.points,
+    () => props.range,
+    () => props.hiddenSeries,
+    isDark,
+    () => themeStore?.accentColor,
+    () => themeStore?.customColors,
+    () => themeStore?.radiusScale,
+    () => themeStore?.cornerShape,
+    () => themeStore?.cornerShapeScope,
+    locale,
+  ],
   () => {
     renderChart();
   },

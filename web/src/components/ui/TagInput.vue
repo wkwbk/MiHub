@@ -236,7 +236,7 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
           <span
             v-for="tag in selectedTags"
             :key="tag"
-            class="inline-flex max-w-45 items-center gap-1 rounded border border-line bg-active px-2 py-0.5 text-xs font-medium text-fg"
+            class="inline-flex max-w-45 items-center gap-1 rounded-sm border border-line bg-active px-2 py-0.5 text-xs font-medium text-fg"
             data-testid="tag-input-chip"
           >
             <span class="truncate">{{ tag }}</span>
@@ -257,7 +257,7 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
             :placeholder="selectedTags.length === 0 ? placeholder : ''"
             :value="inputText"
             aria-haspopup="listbox"
-            class="min-w-20 flex-1 bg-transparent text-xs text-fg placeholder:text-fg-subtle focus:outline-none py-0.5"
+            class="min-w-20 flex-1 rounded-none bg-transparent text-xs text-fg placeholder:text-fg-subtle focus:outline-none py-0.5"
             role="combobox"
             spellcheck="false"
             type="text"
@@ -297,7 +297,7 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
           :key="`${item.type}:${item.value}`"
           :aria-selected="selectedTagSet.has(item.value)"
           :class="highlightedIndex === index ? 'bg-active text-fg' : 'text-fg-muted hover:bg-hover hover:text-fg'"
-          class="flex w-full items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer"
+          class="flex w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer"
           role="option"
           type="button"
           @mousedown.prevent="item.type === 'create' ? addTag(item.value) : toggleTag(item.value)"

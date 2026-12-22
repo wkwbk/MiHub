@@ -11,6 +11,7 @@ import { useThemeStore } from '@/stores/useThemeStore.js';
 import { getActivePinia } from 'pinia';
 import { getCountryDisplayName } from '@/utils/country-flag.js';
 import { ensureWorldMapRegistered } from '@/utils/world-map.js';
+import { readChartThemeTokens } from './chart-theme.js';
 
 echarts.use([MapChart, ScatterChart, GeoComponent, TooltipComponent, VisualMapComponent, CanvasRenderer]);
 
@@ -63,12 +64,16 @@ function resetView(): void {
 function renderMap(): void {
   if (!chartInstance) return;
   const dark = isDark.value;
-  const areaBase = dark ? '#1f2937' : '#e5e7eb';
-  const borderCol = dark ? '#374151' : '#cbd5e1';
-  const hoverCol = dark ? '#334155' : '#d1d5db';
-  const tooltipBg = dark ? '#18181b' : '#ffffff';
-  const tooltipBorder = dark ? '#27272a' : '#e4e4e7';
-  const tooltipFg = dark ? '#f4f4f5' : '#18181b';
+  const {
+    areaBase,
+    areaBorder: borderCol,
+    areaHover: hoverCol,
+    labelColor,
+    tooltipBg,
+    tooltipBorder,
+    tooltipFg,
+    tooltipExtraCssText,
+  } = readChartThemeTokens(dark);
 
   const maxCountryVisits = Math.max(1, ...props.countries.map((c) => c.visits || 0));
   const countrySeriesData = props.countries.map((c) => ({
@@ -118,6 +123,7 @@ function renderMap(): void {
         trigger: 'item',
         backgroundColor: tooltipBg,
         borderColor: tooltipBorder,
+        extraCssText: tooltipExtraCssText,
         textStyle: { color: tooltipFg, fontSize: 12 },
         formatter: (params: unknown) => {
           const p = params as {
@@ -154,7 +160,7 @@ function renderMap(): void {
         bottom: 12,
         itemWidth: 10,
         itemHeight: 64,
-        textStyle: { color: dark ? '#a1a1aa' : '#64748b', fontSize: 10 },
+        textStyle: { color: labelColor, fontSize: 10 },
         inRange: {
           color: dark ? ['#1e293b', '#0284c7', '#38bdf8'] : ['#e0f2fe', '#38bdf8', '#0369a1'],
         },
@@ -215,9 +221,23 @@ onMounted(() => {
   }
 });
 
-watch([() => props.countries, () => props.cities, isDark, locale], () => {
-  renderMap();
-});
+watch(
+  [
+    () => props.countries,
+    () => props.cities,
+    isDark,
+    () => themeStore?.accentColor,
+    () => themeStore?.customColors,
+    () => themeStore?.radiusScale,
+    () => themeStore?.cornerShape,
+    () => themeStore?.cornerShapeScope,
+    locale,
+  ],
+  () => {
+    renderMap();
+  },
+  { deep: true },
+);
 
 onUnmounted(() => {
   resizeObserver?.disconnect();

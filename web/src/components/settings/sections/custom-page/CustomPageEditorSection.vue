@@ -281,7 +281,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                   })
                 "
                 :value="pageModel.content"
-                class="flex-1 w-full min-h-0 resize-none border-0 bg-transparent px-3 py-2.5 font-mono text-xs leading-relaxed text-fg placeholder:text-fg-subtle outline-none focus:outline-none"
+                class="flex-1 w-full min-h-0 resize-none rounded-none border-0 bg-transparent px-3 py-2.5 font-mono text-xs leading-relaxed text-fg placeholder:text-fg-subtle outline-none focus:outline-none"
                 spellcheck="false"
                 @input="updatePage({ content: ($event.target as HTMLTextAreaElement).value })"
               ></textarea>
@@ -296,7 +296,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                   })
                 "
                 :value="pageModel.css"
-                class="flex-1 w-full min-h-0 resize-none border-0 bg-transparent px-3 py-2.5 font-mono text-xs leading-relaxed text-fg placeholder:text-fg-subtle outline-none focus:outline-none"
+                class="flex-1 w-full min-h-0 resize-none rounded-none border-0 bg-transparent px-3 py-2.5 font-mono text-xs leading-relaxed text-fg placeholder:text-fg-subtle outline-none focus:outline-none"
                 spellcheck="false"
                 @input="updatePage({ css: ($event.target as HTMLTextAreaElement).value })"
               ></textarea>
@@ -610,7 +610,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                 })
               "
               :value="pageModel.content"
-              class="flex-1 w-full min-h-0 resize-none border-0 bg-transparent px-4 py-3 font-mono text-xs leading-relaxed text-fg placeholder:text-fg-subtle outline-none focus:outline-none"
+              class="flex-1 w-full min-h-0 resize-none rounded-none border-0 bg-transparent px-4 py-3 font-mono text-xs leading-relaxed text-fg placeholder:text-fg-subtle outline-none focus:outline-none"
               spellcheck="false"
               @input="updatePage({ content: ($event.target as HTMLTextAreaElement).value })"
             ></textarea>
@@ -624,7 +624,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                 })
               "
               :value="pageModel.css"
-              class="flex-1 w-full min-h-0 resize-none border-0 bg-transparent px-4 py-3 font-mono text-xs leading-relaxed text-fg placeholder:text-fg-subtle outline-none focus:outline-none"
+              class="flex-1 w-full min-h-0 resize-none rounded-none border-0 bg-transparent px-4 py-3 font-mono text-xs leading-relaxed text-fg placeholder:text-fg-subtle outline-none focus:outline-none"
               spellcheck="false"
               @input="updatePage({ css: ($event.target as HTMLTextAreaElement).value })"
             ></textarea>

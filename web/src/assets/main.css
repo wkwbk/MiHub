@@ -76,6 +76,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --radius: var(--mihub-radius-sm);
   --radius-xs: var(--mihub-radius-xs);
   --radius-sm: var(--mihub-radius-sm);
   --radius-md: var(--mihub-radius-md);

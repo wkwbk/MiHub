@@ -114,7 +114,7 @@ watch(
             :placeholder="placeholder"
             :rows="rows"
             :value="modelValue"
-            class="col-start-1 row-start-1 w-full h-full overflow-hidden bg-transparent border-0 focus-visible:ring-0 text-fg placeholder:text-fg-subtle text-xs font-mono leading-5 resize-none py-3 pl-3 pr-5 outline-none whitespace-pre"
+            class="col-start-1 row-start-1 w-full h-full overflow-hidden rounded-none bg-transparent border-0 focus-visible:ring-0 text-fg placeholder:text-fg-subtle text-xs font-mono leading-5 resize-none py-3 pl-3 pr-5 outline-none whitespace-pre"
             spellcheck="false"
             wrap="off"
             @blur="handleBlur"

@@ -537,7 +537,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
               <button
                 v-if="interactiveBadges.protocol"
                 :data-testid="`${testIdPrefix}-protocol-badge`"
-                class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+                class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
                 type="button"
                 @click.stop="emit('filter-protocol', protocol)"
               >
@@ -547,7 +547,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
               <span
                 v-else
                 :data-testid="`${testIdPrefix}-protocol-badge`"
-                class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
+                class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
               >
                 <span :class="protocolStyle.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
                 {{ protocolStyle.text }}
@@ -558,7 +558,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
                 :class="countryBadge.className"
                 :data-testid="`${testIdPrefix}-country-badge`"
                 :title="countryBadge.title"
-                class="inline-flex h-5 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium leading-none transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+                class="inline-flex h-5 shrink-0 items-center gap-1 rounded-sm border px-2 text-xs font-medium leading-none transition-colors hover:bg-hover hover:text-fg cursor-pointer"
                 type="button"
                 @click.stop="emit('filter-country', countryBadge.code)"
               >
@@ -570,7 +570,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
                 :class="countryBadge.className"
                 :data-testid="`${testIdPrefix}-country-badge`"
                 :title="countryBadge.title"
-                class="inline-flex h-5 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium leading-none"
+                class="inline-flex h-5 shrink-0 items-center gap-1 rounded-sm border px-2 text-xs font-medium leading-none"
               >
                 <CountryFlag :code="countryBadge.code" decorative size="xs" />
                 <span>{{ countryBadge.label }}</span>
@@ -579,7 +579,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
                 v-else-if="fallbackRegionBadge && interactiveBadges.region"
                 :data-testid="`${testIdPrefix}-region-badge`"
                 :title="fallbackRegionBadge.title"
-                class="inline-flex h-5 max-w-28 shrink-0 items-center gap-1 rounded-md border border-dashed border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+                class="inline-flex h-5 max-w-28 shrink-0 items-center gap-1 rounded-sm border border-dashed border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
                 type="button"
                 @click.stop="emit('filter-region', fallbackRegionBadge.label)"
               >
@@ -590,7 +590,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
                 v-else-if="fallbackRegionBadge"
                 :data-testid="`${testIdPrefix}-region-badge`"
                 :title="fallbackRegionBadge.title"
-                class="inline-flex h-5 max-w-28 shrink-0 items-center gap-1 rounded-md border border-dashed border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted"
+                class="inline-flex h-5 max-w-28 shrink-0 items-center gap-1 rounded-sm border border-dashed border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted"
               >
                 <CountryFlag v-if="fallbackRegionBadge.code" :code="fallbackRegionBadge.code" decorative size="xs" />
                 <span class="truncate">{{ fallbackRegionBadge.label }}</span>
@@ -601,7 +601,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
                 :class="networkBadge.className"
                 :data-testid="`${testIdPrefix}-network-badge`"
                 :title="networkBadge.title"
-                class="inline-flex h-5 shrink-0 items-center rounded-md border px-2 text-xs font-medium leading-none transition-colors hover:opacity-85 cursor-pointer"
+                class="inline-flex h-5 shrink-0 items-center rounded-sm border px-2 text-xs font-medium leading-none transition-colors hover:opacity-85 cursor-pointer"
                 type="button"
                 @click.stop="emit('filter-network', networkBadge.filterType)"
               >
@@ -612,7 +612,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
                 :class="networkBadge.className"
                 :data-testid="`${testIdPrefix}-network-badge`"
                 :title="networkBadge.title"
-                class="inline-flex h-5 shrink-0 items-center rounded-md border px-2 text-xs font-medium leading-none"
+                class="inline-flex h-5 shrink-0 items-center rounded-sm border px-2 text-xs font-medium leading-none"
               >
                 {{ networkBadge.text }}
               </span>
@@ -622,7 +622,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
                   v-if="interactiveBadges.tag"
                   :data-testid="`${testIdPrefix}-tag-badge`"
                   :title="tag"
-                  class="inline-flex h-5 max-w-24 sm:max-w-27.5 shrink-0 items-center truncate rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+                  class="inline-flex h-5 max-w-24 sm:max-w-27.5 shrink-0 items-center truncate rounded-sm border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
                   @click.stop="emit('filter-tag', tag)"
                 >
                   <span class="truncate">{{ tag }}</span>
@@ -631,7 +631,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
                   v-else
                   :data-testid="`${testIdPrefix}-tag-badge`"
                   :title="tag"
-                  class="inline-flex h-5 max-w-24 sm:max-w-27.5 shrink-0 items-center truncate rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted"
+                  class="inline-flex h-5 max-w-24 sm:max-w-27.5 shrink-0 items-center truncate rounded-sm border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted"
                 >
                   <span class="truncate">{{ tag }}</span>
                 </div>
@@ -640,7 +640,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
               <span
                 v-if="overflowCount > 0"
                 :title="(tags || []).join(', ')"
-                class="inline-flex h-5 shrink-0 items-center rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-subtle"
+                class="inline-flex h-5 shrink-0 items-center rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-subtle"
               >
                 +{{ overflowCount }}
               </span>
@@ -651,7 +651,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
             v-if="pingResult"
             :data-testid="`${testIdPrefix}-ping-pill`"
             :title="pingTooltip"
-            class="flex h-5 shrink-0 items-center gap-1.5 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
+            class="flex h-5 shrink-0 items-center gap-1.5 rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
           >
             <span
               :class="{
