@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.4)
-  const localChangelog = `✨ **MiHub v1.7.4：多平台桌面客户端自动发布、全站小标签与图表外观全适配**
-- **发行版新增全平台桌面客户端**：Release 工作流新增 Windows（\`amd64\`）、macOS（\`arm64\` / \`amd64\`）与 Linux（\`amd64\` / \`arm64\`）纯 Go 桌面端二进制构建与校验和发布。
-- **全站微标签圆角与图表主题接入外观面板**：将 Tailwind \`.rounded\` 映射至 \`--mihub-radius-sm\` 并将节点卡片微型芯片统一为 \`rounded-sm\`，全站 261 处微标签/徽章统一受圆角大小与曲率控制；抽离 \`chart-theme.ts\` 让统计趋势图与世界地图的坐标轴、地图底色与 Tooltip 跟随外观主题、圆角及曲率实时重绘。
-- **输入框光标裁切修复**：为 \`TagInput\`、\`LineNumberTextarea\` 与自定义页面编辑器的无边框内嵌输入框补齐 \`rounded-none\`，修复大圆角+曲率模式下光标被裁弯的问题。`;
+  // 当前版本本地更新日志 (v1.7.5)
+  const localChangelog = `✨ **MiHub v1.7.5：全站圆角层级与细节一致性收口**
+- **搜索框与操作按钮圆角对齐**：将 \`.bezel-toolbar-bar\` 合并至 \`.bezel-well\` 统一使用 \`--mihub-radius-md\`，修复大圆角模式下搜索框过圆变形问题；同步将登录与错误重载按钮统一为 \`rounded-md\`。
+- **浮层与菜单圆角统一**：将下拉选择框 \`SelectContent\` 与桌面右键菜单 \`DesktopContextMenu\` 统一为 \`rounded-lg\`，与 \`PopoverContent\` / \`DropdownMenuContent\` 对齐；下拉菜单项 \`.more-menu-item\` 统一使用 \`--mihub-radius-sm\`。
+- **全站微标签与导航细节收口**：将全站 43 个文件共 111 处 \`py-0.5\` / \`h-5\` 微标签与计数徽章统一收敛为 \`rounded-sm\`，移除移动端底部激活图标框的大圆角覆盖，并统一系统日志实时刷新胶囊边距。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
