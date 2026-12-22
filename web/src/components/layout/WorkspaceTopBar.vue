@@ -20,19 +20,14 @@ const isDesktop = isDesktopApp();
     class="app-chrome-bar sticky z-20 w-full"
   >
     <div
-      :class="stackActionsOnMobile ? 'gap-y-0 md:gap-y-2' : 'gap-y-2'"
-      class="app-page-container flex flex-wrap items-center justify-between gap-x-1.5 sm:gap-x-4 py-2"
+      class="app-page-container flex flex-wrap items-center justify-between gap-x-1.5 sm:gap-x-4 gap-y-2 py-2"
     >
       <slot></slot>
       <div
         v-if="$slots.actions"
-        :class="
-          stackActionsOnMobile
-            ? 'w-full md:w-auto justify-between md:justify-end border-t border-line/60 md:border-t-0 py-1.5 md:py-0.5'
-            : 'py-0.5'
-        "
+        :class="stackActionsOnMobile ? 'w-full md:w-auto justify-between md:justify-end' : ''"
         :data-testid="actionsTestId"
-        class="flex items-center gap-2 shrink-0"
+        class="flex items-center gap-2 shrink-0 py-0.5"
       >
         <slot name="actions"></slot>
       </div>
