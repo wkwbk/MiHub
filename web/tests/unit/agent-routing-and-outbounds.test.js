@@ -197,6 +197,12 @@ describe('Agent routing, route tester, balancers, and global outbounds', () => {
 
     expect(wrapper.html()).toContain('relay-to-us');
     expect(wrapper.get('[data-testid="routing-quick-inbound-tag"]').text()).toBe('hy2-in');
+    const domainChips = wrapper.findAll('[data-testid="routing-quick-domain-tag"]');
+    expect(domainChips[0].text()).toBe('openai');
+    expect(domainChips[0].attributes('title')).toBe('geosite:openai');
+    const ipChips = wrapper.findAll('[data-testid="routing-quick-ip-tag"]');
+    expect(ipChips[0].text()).toBe('cn');
+    expect(ipChips[0].attributes('title')).toBe('geoip:cn');
 
     await wrapper.get('[data-testid="routing-rule-edit-btn"]').trigger('click');
     await flushPromises();
@@ -204,6 +210,7 @@ describe('Agent routing, route tester, balancers, and global outbounds', () => {
     const targetSelect = wrapper.findAll('select').find((s) => s.html().includes('relay-to-us'));
     await targetSelect.setValue('relay-to-us');
     await wrapper.get('[data-testid="routing-quick-inbound-tag"]').trigger('click');
+    await ipChips[0].trigger('click');
     await wrapper.get('[data-testid="routing-rule-submit-btn"]').trigger('click');
     await flushPromises();
 
@@ -219,6 +226,7 @@ describe('Agent routing, route tester, balancers, and global outbounds', () => {
     expect(body.rules[0].id).toBe('rule-1');
     expect(body.rules[0].outboundTag).toBe('relay-to-us');
     expect(body.rules[0].inboundTag).toEqual(['vless-in', 'hy2-in']);
+    expect(body.rules[0].ip).toEqual(['geoip:cn']);
   });
 
   it('RoutingProfilesTab, BalancersPanel, and GlobalOutboundsTab require confirmation before deleting', async () => {

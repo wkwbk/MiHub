@@ -3,7 +3,14 @@ import { computed, reactive, ref, watch } from 'vue';
 import { ArrowDown, ArrowUp, Check, Loader2, Pencil, Plus, Trash2, Wifi, WifiOff, X } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentRoutingProfile } from '@/lib/agent-api.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -212,6 +219,10 @@ function toggleWorker(id: string) {
 
 function hasQuickTag(field: 'domain' | 'ip' | 'inboundTag', tag: string): boolean {
   return splitCommaList(draftRule[field]).includes(tag);
+}
+
+function formatQuickTagLabel(tag: string, prefix: string): string {
+  return tag.startsWith(prefix) ? tag.slice(prefix.length) : tag;
 }
 
 function toggleQuickTag(field: 'domain' | 'ip' | 'inboundTag', tag: string) {
@@ -616,55 +627,75 @@ async function submitProfile() {
               <datalist v-if="availableInboundTags.length > 0" id="routing-inbound-tags-list">
                 <option v-for="tag in availableInboundTags" :key="tag" :value="tag" />
               </datalist>
-              <div v-if="availableInboundTags.length > 0" class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[11px] text-fg-muted shrink-0">{{
-                  t('agents.modals.routingProfile.quickInboundPrefix')
-                }}</span>
-                <FilterChip
-                  v-for="tag in availableInboundTags"
-                  :key="tag"
-                  :active="hasQuickTag('inboundTag', tag)"
-                  class="font-mono"
-                  data-testid="routing-quick-inbound-tag"
-                  size="sm"
-                  variant="subtle"
-                  @click="toggleQuickTag('inboundTag', tag)"
+              <div class="border-t border-line/60 pt-2.5 space-y-2">
+                <div
+                  v-if="availableInboundTags.length > 0"
+                  class="grid grid-cols-1 sm:grid-cols-[4.5rem_1fr] items-start gap-y-1 sm:gap-x-2.5"
                 >
-                  {{ tag }}
-                </FilterChip>
-              </div>
-              <div class="space-y-1.5 pt-1">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="text-[11px] text-fg-muted shrink-0">{{
-                    t('agents.modals.routingProfile.quickDomainPrefix')
-                  }}</span>
-                  <FilterChip
-                    v-for="tag in ROUTING_QUICK_DOMAINS"
-                    :key="tag"
-                    :active="hasQuickTag('domain', tag)"
-                    class="font-mono"
-                    size="sm"
-                    variant="subtle"
-                    @click="toggleQuickTag('domain', tag)"
-                  >
-                    {{ tag }}
-                  </FilterChip>
+                  <span class="text-[11px] leading-6 text-fg-subtle select-none truncate">
+                    {{ t('agents.modals.routingProfile.quickInboundPrefix') }}
+                  </span>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <FilterChip
+                      v-for="tag in availableInboundTags"
+                      :key="tag"
+                      :active="hasQuickTag('inboundTag', tag)"
+                      :title="tag"
+                      class="font-mono text-[11px]"
+                      data-testid="routing-quick-inbound-tag"
+                      size="sm"
+                      variant="subtle"
+                      @click="toggleQuickTag('inboundTag', tag)"
+                    >
+                      {{ tag }}
+                    </FilterChip>
+                  </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="text-[11px] text-fg-muted shrink-0">{{
-                    t('agents.modals.routingProfile.quickIpPrefix')
-                  }}</span>
-                  <FilterChip
-                    v-for="tag in ROUTING_QUICK_IPS"
-                    :key="tag"
-                    :active="hasQuickTag('ip', tag)"
-                    class="font-mono"
-                    size="sm"
-                    variant="subtle"
-                    @click="toggleQuickTag('ip', tag)"
+                <div class="grid grid-cols-1 sm:grid-cols-[4.5rem_1fr] items-start gap-y-1 sm:gap-x-2.5">
+                  <span
+                    :title="t('agents.modals.routingProfile.quickDomainPrefix')"
+                    class="font-mono text-[11px] leading-6 text-fg-subtle select-none"
                   >
-                    {{ tag }}
-                  </FilterChip>
+                    geosite:
+                  </span>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <FilterChip
+                      v-for="tag in ROUTING_QUICK_DOMAINS"
+                      :key="tag"
+                      :active="hasQuickTag('domain', tag)"
+                      :title="tag"
+                      class="font-mono text-[11px]"
+                      data-testid="routing-quick-domain-tag"
+                      size="sm"
+                      variant="subtle"
+                      @click="toggleQuickTag('domain', tag)"
+                    >
+                      {{ formatQuickTagLabel(tag, 'geosite:') }}
+                    </FilterChip>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-[4.5rem_1fr] items-start gap-y-1 sm:gap-x-2.5">
+                  <span
+                    :title="t('agents.modals.routingProfile.quickIpPrefix')"
+                    class="font-mono text-[11px] leading-6 text-fg-subtle select-none"
+                  >
+                    geoip:
+                  </span>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <FilterChip
+                      v-for="tag in ROUTING_QUICK_IPS"
+                      :key="tag"
+                      :active="hasQuickTag('ip', tag)"
+                      :title="tag"
+                      class="font-mono text-[11px]"
+                      data-testid="routing-quick-ip-tag"
+                      size="sm"
+                      variant="subtle"
+                      @click="toggleQuickTag('ip', tag)"
+                    >
+                      {{ formatQuickTagLabel(tag, 'geoip:') }}
+                    </FilterChip>
+                  </div>
                 </div>
               </div>
             </div>
