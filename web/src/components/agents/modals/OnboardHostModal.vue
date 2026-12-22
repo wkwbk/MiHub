@@ -531,7 +531,7 @@ async function saveDialWorker() {
                           ? 'bg-hover text-fg-muted border-line'
                           : 'bg-status-warning-bg text-status-warning border-status-warning-border'
                     "
-                    class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] leading-none shrink-0"
+                    class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm border text-[11px] leading-none shrink-0"
                   >
                     <span
                       :class="(tempToken || '').trim() ? 'bg-emerald-500' : hasToken ? 'bg-fg-subtle' : 'bg-amber-500'"

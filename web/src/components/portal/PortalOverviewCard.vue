@@ -103,7 +103,7 @@ const statusLabel = computed(() => {
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
         <span
           v-if="shareInfo?.isShare && shareInfo.burnAfterRead"
-          class="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400"
+          class="inline-flex items-center gap-1 rounded-sm border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400"
           data-testid="portal-share-burn-badge"
         >
           <Flame class="h-3 w-3" />
@@ -111,7 +111,7 @@ const statusLabel = computed(() => {
         </span>
         <span
           v-if="shareInfo?.isShare && shareInfo.maxUses > 0"
-          class="inline-flex items-center rounded-md border border-line bg-card-inner px-2 py-0.5 text-[11px] font-mono text-fg-muted"
+          class="inline-flex items-center rounded-sm border border-line bg-card-inner px-2 py-0.5 text-[11px] font-mono text-fg-muted"
           data-testid="portal-share-uses-badge"
         >
           {{
@@ -123,7 +123,7 @@ const statusLabel = computed(() => {
         </span>
         <span
           :class="statusBadgeClass"
-          class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium shrink-0"
+          class="inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11px] font-medium shrink-0"
         >
           <span
             :class="

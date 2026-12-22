@@ -75,7 +75,7 @@ const resolvedStatusText = computed(() => {
         <span
           v-if="resolvedStatusText"
           :data-testid="statusTestId"
-          class="inline-flex h-5 shrink-0 items-center gap-1.5 rounded-md border border-status-success-border bg-status-success-bg px-2 text-[11px] font-medium leading-none text-status-success"
+          class="inline-flex h-5 shrink-0 items-center gap-1.5 rounded-sm border border-status-success-border bg-status-success-bg px-2 text-[11px] font-medium leading-none text-status-success"
         >
           <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
           <span>{{ resolvedStatusText }}</span>
@@ -88,7 +88,7 @@ const resolvedStatusText = computed(() => {
               : 'border-line bg-transparent text-fg-muted hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger'
           "
           :data-testid="clearTestId"
-          class="inline-flex h-5 shrink-0 items-center rounded-md border px-2 text-[11px] font-medium leading-none transition-colors disabled:opacity-50"
+          class="inline-flex h-5 shrink-0 items-center rounded-sm border px-2 text-[11px] font-medium leading-none transition-colors disabled:opacity-50"
           type="button"
           @click="$emit('toggle-clear')"
         >

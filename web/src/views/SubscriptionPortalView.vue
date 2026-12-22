@@ -111,7 +111,7 @@ const statusLabel = computed(() => {
             <span
               v-if="!portalData.passcodeRequired"
               :class="statusToneClass"
-              class="shrink-0 inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium"
+              class="shrink-0 inline-flex items-center rounded-sm border px-2 py-0.5 text-[11px] font-medium"
               data-testid="portal-status-badge"
             >
               {{ statusLabel }}

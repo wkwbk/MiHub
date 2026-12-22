@@ -102,7 +102,7 @@ watch(
                 ? 'border-status-success-border bg-status-success-bg text-status-success'
                 : 'border-line bg-inset text-fg-muted'
             "
-            class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-medium"
+            class="inline-flex items-center px-2 py-0.5 rounded-sm border text-[11px] font-medium"
             data-testid="reality-scan-executed-on"
           >
             {{

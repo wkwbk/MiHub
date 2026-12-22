@@ -124,7 +124,7 @@ const getLinkHostname = (rawUrl: string): string => {
                       {{ link.name }}
                     </h3>
                     <span
-                      class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-xs font-medium border border-line bg-transparent text-fg-muted shrink-0"
+                      class="inline-flex items-center px-1.5 py-0.5 rounded-sm font-mono text-xs font-medium border border-line bg-transparent text-fg-muted shrink-0"
                     >
                       {{ getLinkCategoryLabel(link.category) }}
                     </span>
@@ -138,7 +138,7 @@ const getLinkHostname = (rawUrl: string): string => {
 
             <div class="bezel-card-tray mt-auto border-t border-transparent pt-2 pb-1.5 px-2">
               <span
-                class="font-mono text-xs text-fg-muted bg-card-inner border border-line px-2 py-0.5 rounded-md truncate max-w-[60%]"
+                class="font-mono text-xs text-fg-muted bg-card-inner border border-line px-2 py-0.5 rounded-sm truncate max-w-[60%]"
               >
                 {{ getLinkHostname(link.url) }}
               </span>

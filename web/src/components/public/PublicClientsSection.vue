@@ -232,7 +232,7 @@ onUnmounted(() => {
                     <span
                       v-for="platform in client.platforms"
                       :key="platform"
-                      class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-xs font-medium border border-line bg-transparent text-fg-muted"
+                      class="inline-flex items-center px-1.5 py-0.5 rounded-sm font-mono text-xs font-medium border border-line bg-transparent text-fg-muted"
                     >
                       {{ getPlatformLabel(platform) }}
                     </span>
@@ -247,7 +247,7 @@ onUnmounted(() => {
             <div class="bezel-card-tray mt-auto border-t border-transparent pt-2 pb-1.5 px-2">
               <div class="flex items-center gap-2 min-w-0">
                 <span
-                  class="font-mono text-xs text-fg-muted bg-card-inner border border-line px-2 py-0.5 rounded-md shrink-0"
+                  class="font-mono text-xs text-fg-muted bg-card-inner border border-line px-2 py-0.5 rounded-sm shrink-0"
                 >
                   {{ getClientVersionLabel(client) }}
                 </span>

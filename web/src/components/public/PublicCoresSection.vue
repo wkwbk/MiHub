@@ -218,7 +218,7 @@ onUnmounted(() => {
                       {{ core.name }}
                     </h3>
                     <span
-                      class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-xs font-medium border border-line bg-transparent text-fg-muted shrink-0"
+                      class="inline-flex items-center px-1.5 py-0.5 rounded-sm font-mono text-xs font-medium border border-line bg-transparent text-fg-muted shrink-0"
                     >
                       {{ getCoreCategoryLabel(core.category) }}
                     </span>
@@ -227,7 +227,7 @@ onUnmounted(() => {
                     <span
                       v-for="tag in core.tags"
                       :key="tag"
-                      class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-xs font-medium border border-line bg-transparent text-fg-muted"
+                      class="inline-flex items-center px-1.5 py-0.5 rounded-sm font-mono text-xs font-medium border border-line bg-transparent text-fg-muted"
                     >
                       {{ tag }}
                     </span>
@@ -243,7 +243,7 @@ onUnmounted(() => {
               <div class="flex items-center gap-2 min-w-0">
                 <span
                   :title="getCoreVersionLabel(core)"
-                  class="font-mono text-xs text-fg-muted bg-card-inner border border-line px-2 py-0.5 rounded-md truncate max-w-35 shrink-0"
+                  class="font-mono text-xs text-fg-muted bg-card-inner border border-line px-2 py-0.5 rounded-sm truncate max-w-35 shrink-0"
                 >
                   {{ getCoreVersionLabel(core) }}
                 </span>

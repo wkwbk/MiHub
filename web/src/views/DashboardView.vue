@@ -472,7 +472,7 @@ const lazyModals = useLazyModals({
                     </p>
                   </div>
                   <span
-                    class="text-xs font-mono font-medium text-fg-muted border border-line rounded-md px-2 py-0.5 shrink-0"
+                    class="text-xs font-mono font-medium text-fg-muted border border-line rounded-sm px-2 py-0.5 shrink-0"
                     >{{
                       t('dashboard.health.itemsCount', {
                         count: dashboardHealthItems.length,

@@ -796,7 +796,7 @@ const handleConfirm = async () => {
                 <!-- 协议检测徽章 - 显示在右上角 -->
                 <div
                   v-if="singleProtocol && !isMultiLine"
-                  class="absolute right-3 top-3 z-10 px-2 py-0.5 rounded-md bg-surface border border-line"
+                  class="absolute right-3 top-3 z-10 px-2 py-0.5 rounded-sm bg-surface border border-line"
                 >
                   <span class="font-mono text-xs font-semibold text-fg uppercase">
                     {{ singleProtocol.name }}
@@ -840,7 +840,7 @@ const handleConfirm = async () => {
                     ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                     : 'border-line bg-transparent text-fg-subtle line-through'
                 "
-                class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-xs transition-colors cursor-pointer"
+                class="inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 font-mono text-xs transition-colors cursor-pointer"
                 type="button"
                 @click="toggleServerProtocol(stat.protocol)"
               >
@@ -883,7 +883,7 @@ const handleConfirm = async () => {
               >
                 <span class="font-mono text-xs text-fg-subtle w-6 text-right">{{ idx + 1 }}</span>
                 <span
-                  class="font-mono text-xs font-semibold uppercase px-1.5 py-0.5 rounded-md border border-line bg-transparent text-fg-muted shrink-0"
+                  class="font-mono text-xs font-semibold uppercase px-1.5 py-0.5 rounded-sm border border-line bg-transparent text-fg-muted shrink-0"
                 >
                   {{ PROTOCOL_BADGE_MAP[String(node.protocol || '').toLowerCase()]?.name || node.protocol || '?' }}
                 </span>
@@ -920,13 +920,13 @@ const handleConfirm = async () => {
                 <span class="font-mono text-xs text-fg-subtle w-5 text-right">{{ Number(idx) + 1 }}</span>
                 <span
                   v-if="node.protocol"
-                  class="font-mono text-xs font-semibold uppercase px-1.5 py-0.5 rounded-md border border-line bg-transparent text-fg-muted shrink-0"
+                  class="font-mono text-xs font-semibold uppercase px-1.5 py-0.5 rounded-sm border border-line bg-transparent text-fg-muted shrink-0"
                 >
                   {{ node.protocol.name }}
                 </span>
                 <span
                   v-else
-                  class="font-mono text-xs text-fg-subtle px-1.5 py-0.5 rounded-md border border-line bg-transparent shrink-0"
+                  class="font-mono text-xs text-fg-subtle px-1.5 py-0.5 rounded-sm border border-line bg-transparent shrink-0"
                 >
                   {{ t('manualNodes.unknownProtocol') }}
                 </span>
@@ -935,13 +935,13 @@ const handleConfirm = async () => {
                 </span>
                 <span
                   v-if="node.status === 'rename'"
-                  class="font-mono text-xs px-1.5 py-0.5 rounded-md border border-sky-500/40 bg-sky-500/10 text-status-info shrink-0"
+                  class="font-mono text-xs px-1.5 py-0.5 rounded-sm border border-sky-500/40 bg-sky-500/10 text-status-info shrink-0"
                 >
                   {{ t('manualNodes.importStatusRename') }}
                 </span>
                 <span
                   v-else-if="node.status === 'exists'"
-                  class="font-mono text-xs px-1.5 py-0.5 rounded-md border border-line bg-transparent text-fg-subtle shrink-0"
+                  class="font-mono text-xs px-1.5 py-0.5 rounded-sm border border-line bg-transparent text-fg-subtle shrink-0"
                 >
                   {{ t('manualNodes.importStatusExists') }}
                 </span>

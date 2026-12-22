@@ -69,7 +69,7 @@ const setAttrScrollRef = bindElementRef(attrScrollRef);
               {{ t('manualNodes.title') }}
             </h2>
             <span
-              class="rounded-md border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted"
+              class="rounded-sm border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted"
               >{{ ctx.manualNodesCount }}</span
             >
           </div>

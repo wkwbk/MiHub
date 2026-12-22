@@ -268,7 +268,7 @@ function itemPercentage(count: number): string {
                   </span>
                   <span
                     v-if="activeTab?.kind === 'default' && item.extra"
-                    class="inline-flex items-center shrink-0 rounded-md border border-line bg-canvas/80 dark:bg-inset px-1.5 py-0.5 text-[11px] leading-snug text-fg-subtle"
+                    class="inline-flex items-center shrink-0 rounded-sm border border-line bg-canvas/80 dark:bg-inset px-1.5 py-0.5 text-[11px] leading-snug text-fg-subtle"
                   >
                     {{ item.extra }}
                   </span>

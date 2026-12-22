@@ -500,7 +500,7 @@ const lastUpdateInfo = computed(() => {
         <div class="mt-2 flex flex-wrap items-center gap-1.5">
           <span
             :class="protocolStyle.style"
-            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border px-2 text-xs font-mono leading-none uppercase tracking-wider"
+            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border px-2 text-xs font-mono leading-none uppercase tracking-wider"
           >
             <span :class="protocolStyle.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
             {{ protocolStyle.text }}
@@ -509,7 +509,7 @@ const lastUpdateInfo = computed(() => {
           <span
             v-if="subscription.clashProxyProvider && !isLocalSub"
             :title="t('subscriptions.clashProxyProviderDesc')"
-            class="inline-flex h-5 items-center gap-1 shrink-0 rounded-md border border-sky-500/35 bg-sky-500/10 px-2 text-xs font-medium leading-none text-sky-600 dark:text-sky-400"
+            class="inline-flex h-5 items-center gap-1 shrink-0 rounded-sm border border-sky-500/35 bg-sky-500/10 px-2 text-xs font-medium leading-none text-sky-600 dark:text-sky-400"
             data-testid="subscription-clash-provider-badge"
           >
             {{ t('subscriptions.clashProxyProviderBadge') }}
@@ -530,7 +530,7 @@ const lastUpdateInfo = computed(() => {
             <span
               v-if="overflowCount > 0"
               :title="subTags.join(', ')"
-              class="inline-flex h-5 shrink-0 items-center rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-subtle"
+              class="inline-flex h-5 shrink-0 items-center rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-subtle"
             >
               +{{ overflowCount }}
             </span>
@@ -539,7 +539,7 @@ const lastUpdateInfo = computed(() => {
           <span
             v-if="expiryInfo"
             :class="expiryInfo.style"
-            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none"
+            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none"
           >
             <span :class="expiryInfo.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
             {{ expiryInfo.daysRemaining }}
@@ -548,7 +548,7 @@ const lastUpdateInfo = computed(() => {
           <span
             v-if="!isLocalSub && isAutoUpdatePaused(subscription)"
             :title="t('subscriptions.autoUpdatePausedHint')"
-            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 text-xs font-medium leading-none text-status-warning"
+            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border border-amber-500/40 bg-amber-500/10 px-2 text-xs font-medium leading-none text-status-warning"
             data-testid="subscription-auto-update-paused-badge"
           >
             <span class="h-1.5 w-1.5 rounded-full shrink-0 bg-amber-400"></span>

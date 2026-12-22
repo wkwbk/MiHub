@@ -113,7 +113,7 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
           <span class="text-sm font-medium text-fg cursor-pointer">{{ t('subscriptions.includeExclude') }}</span>
           <span
             v-if="totalRuleCount > 0"
-            class="px-1.5 py-0.5 text-xs font-mono font-medium rounded-md border border-line bg-surface text-fg-muted"
+            class="px-1.5 py-0.5 text-xs font-mono font-medium rounded-sm border border-line bg-surface text-fg-muted"
           >
             {{ totalRuleCount }}
           </span>
@@ -302,7 +302,7 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
                 <span
                   v-for="(rule, index) in keepRules"
                   :key="'keep-' + index"
-                  class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-md border border-line bg-surface text-fg min-h-0! min-w-0!"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-sm border border-line bg-surface text-fg min-h-0! min-w-0!"
                 >
                   <CountryFlag v-if="hasTagFlag(rule)" :code="rule.flagCode" decorative size="xs" />
                   <span>{{ rule.label }}</span>
@@ -329,7 +329,7 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
                 <span
                   v-for="(rule, index) in excludeRules"
                   :key="'exclude-' + index"
-                  class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-md border border-line bg-surface text-fg min-h-0! min-w-0!"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-sm border border-line bg-surface text-fg min-h-0! min-w-0!"
                 >
                   <CountryFlag v-if="hasTagFlag(rule)" :code="rule.flagCode" decorative size="xs" />
                   <span>{{ rule.label }}</span>
@@ -355,7 +355,7 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
         <!-- 高级模式（简化版文本编辑器） -->
         <div v-else>
           <div class="flex items-center gap-2 mb-2">
-            <span class="text-xs px-2 py-0.5 rounded-md border border-line text-fg-muted font-mono">{{
+            <span class="text-xs px-2 py-0.5 rounded-sm border border-line text-fg-muted font-mono">{{
               excludeRuleState.tag
             }}</span>
           </div>

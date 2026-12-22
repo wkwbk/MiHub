@@ -623,7 +623,7 @@ onUnmounted(() => {
                         ? 'border-accent bg-accent/15 text-fg font-medium'
                         : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
                     "
-                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono transition-colors cursor-pointer"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border text-[11px] font-mono transition-colors cursor-pointer"
                     type="button"
                     @click="toggleArrayItem('regions', r, true)"
                   >
@@ -645,7 +645,7 @@ onUnmounted(() => {
                         ? 'border-accent bg-accent/15 text-fg font-medium'
                         : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
                     "
-                    class="px-2 py-0.5 rounded-md border text-[11px] transition-colors cursor-pointer"
+                    class="px-2 py-0.5 rounded-sm border text-[11px] transition-colors cursor-pointer"
                     type="button"
                     @click="toggleArrayItem('workerTags', tag, true)"
                   >
@@ -666,7 +666,7 @@ onUnmounted(() => {
                         ? 'border-accent bg-accent/15 text-fg font-medium'
                         : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
                     "
-                    class="px-2 py-0.5 rounded-md border text-[11px] transition-colors cursor-pointer"
+                    class="px-2 py-0.5 rounded-sm border text-[11px] transition-colors cursor-pointer"
                     type="button"
                     @click="toggleArrayItem('inboundTags', tag, true)"
                   >
@@ -687,7 +687,7 @@ onUnmounted(() => {
                         ? 'border-accent bg-accent/15 text-fg font-medium'
                         : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
                     "
-                    class="px-2 py-0.5 rounded-md border text-[11px] font-mono uppercase transition-colors cursor-pointer"
+                    class="px-2 py-0.5 rounded-sm border text-[11px] font-mono uppercase transition-colors cursor-pointer"
                     type="button"
                     @click="toggleArrayItem('protocols', proto, true)"
                   >
@@ -708,7 +708,7 @@ onUnmounted(() => {
                         ? 'border-accent bg-accent/15 text-fg font-medium'
                         : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
                     "
-                    class="px-2 py-0.5 rounded-md border text-[11px] font-mono transition-colors cursor-pointer"
+                    class="px-2 py-0.5 rounded-sm border text-[11px] font-mono transition-colors cursor-pointer"
                     type="button"
                     @click="toggleArrayItem('cores', core, true)"
                   >
@@ -836,13 +836,13 @@ onUnmounted(() => {
           <span class="font-semibold text-fg">实时匹配预览</span>
           <Loader2 v-if="previewLoading" class="h-3.5 w-3.5 animate-spin text-fg-muted" />
           <template v-else-if="previewResult?.summary">
-            <span class="px-2 py-0.5 rounded-md border border-line bg-inset font-mono text-[11px] text-fg">
+            <span class="px-2 py-0.5 rounded-sm border border-line bg-inset font-mono text-[11px] text-fg">
               {{ previewResult.summary.totalWorkers }} 台服务器 · {{ previewResult.summary.totalInbounds }} 个入站 ·
               预计 {{ previewResult.summary.estimatedNodeCount }} 个节点
             </span>
             <span
               v-if="previewResult.summary.skippedOfflineInbounds > 0"
-              class="px-2 py-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[11px]"
+              class="px-2 py-0.5 rounded-sm border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[11px]"
             >
               离线跳过 {{ previewResult.summary.skippedOfflineInbounds }} 个入站
             </span>
@@ -878,7 +878,7 @@ onUnmounted(() => {
               v-for="wk in previewResult.matchedWorkers"
               :key="wk.id"
               :class="wk.skippedByOffline ? 'opacity-60 border-dashed' : ''"
-              class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-line bg-inset/60 text-[11px] text-fg"
+              class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm border border-line bg-inset/60 text-[11px] text-fg"
             >
               <Wifi v-if="wk.online" aria-hidden="true" class="h-3 w-3 text-emerald-500 shrink-0" />
               <WifiOff v-else aria-hidden="true" class="h-3 w-3 text-fg-muted shrink-0" />

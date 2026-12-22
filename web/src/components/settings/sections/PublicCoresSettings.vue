@@ -145,7 +145,7 @@ const validateAndBuildItem = (
         <span
           v-for="tag in item.tags"
           :key="tag"
-          class="px-1.5 py-0.5 text-[11px] leading-tight rounded-md border border-line bg-elevated-card text-fg-muted font-mono"
+          class="px-1.5 py-0.5 text-[11px] leading-tight rounded-sm border border-line bg-elevated-card text-fg-muted font-mono"
         >
           {{ tag }}
         </span>

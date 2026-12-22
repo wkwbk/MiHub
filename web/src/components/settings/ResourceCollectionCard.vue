@@ -445,7 +445,7 @@ const handleReset = async () => {
             </Tabs>
             <span
               v-else
-              class="px-2 py-0.5 rounded-md border border-[var(--card-inner-border)] bg-card-inner font-mono text-xs text-fg-muted"
+              class="px-2 py-0.5 rounded-sm border border-[var(--card-inner-border)] bg-card-inner font-mono text-xs text-fg-muted"
             >
               {{ filteredItems.length }}
             </span>

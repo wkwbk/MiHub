@@ -572,7 +572,7 @@ onUnmounted(() => {
       <!-- Row 1: Live Stream + Refresh Pill, Buffer Status, Quick Actions -->
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="inline-flex h-8 items-center rounded-md border border-line bg-inset p-0.5 gap-0.5 shrink-0">
+          <div class="inline-flex h-8 items-center rounded-md border border-line bg-inset p-1 gap-1 shrink-0">
             <button
               :class="liveEnabled ? 'text-fg' : 'text-fg-muted'"
               :title="

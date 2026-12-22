@@ -193,7 +193,7 @@ onMounted(() => {
             <h3 class="text-xs font-semibold text-fg">
               {{ t('settings.guestbookList') }}
             </h3>
-            <span class="px-1.5 py-0.5 rounded-md border border-[var(--card-inner-border)] bg-card-inner font-mono text-xs text-fg-muted">{{
+            <span class="px-1.5 py-0.5 rounded-sm border border-[var(--card-inner-border)] bg-card-inner font-mono text-xs text-fg-muted">{{
               messages.length
             }}</span>
           </div>
@@ -234,10 +234,10 @@ onMounted(() => {
             <div class="flex flex-wrap items-start justify-between gap-2 mb-2">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-sm font-medium text-fg">{{ msg.nickname || t('settings.guestbookAnonymous') }}</span>
-                <span class="text-xs font-mono px-2 py-0.5 rounded-md border border-line bg-transparent text-fg-muted">
+                <span class="text-xs font-mono px-2 py-0.5 rounded-sm border border-line bg-transparent text-fg-muted">
                   {{ getTypeLabel(msg.type) }}
                 </span>
-                <span :class="['text-xs px-2 py-0.5 rounded-md', getStatusBadgeClass(msg.status)]">
+                <span :class="['text-xs px-2 py-0.5 rounded-sm', getStatusBadgeClass(msg.status)]">
                   {{ getStatusLabel(msg.status) }}
                 </span>
               </div>

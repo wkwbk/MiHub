@@ -449,7 +449,7 @@ onUnmounted(() => {
             <div class="flex items-center gap-3 shrink-0">
               <h2 class="text-lg font-semibold text-fg">用户管理</h2>
               <span
-                class="rounded-md border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted"
+                class="rounded-sm border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted"
               >
                 {{ items.length }}
               </span>
@@ -620,7 +620,7 @@ onUnmounted(() => {
               <span v-if="item.member.note" class="text-xs text-fg-muted">({{ item.member.note }})</span>
               <span
                 v-if="item.member.online"
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[11px]"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[11px]"
               >
                 <Activity class="h-3 w-3" />
                 在线{{ item.member.onlineIps?.length ? ` · ${item.member.onlineIps.length} IP` : '' }}
@@ -855,7 +855,7 @@ onUnmounted(() => {
 
           <span
             v-if="item.profiles.length === 0"
-            class="inline-flex items-center px-2 py-0.5 rounded-md border border-line bg-card-inner text-[11px] text-fg-subtle"
+            class="inline-flex items-center px-2 py-0.5 rounded-sm border border-line bg-card-inner text-[11px] text-fg-subtle"
             data-testid="member-unbound-badge"
           >
             暂未关联订阅组
@@ -864,7 +864,7 @@ onUnmounted(() => {
           <div
             v-for="bp in item.profiles"
             :key="bp.profileId"
-            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-line bg-card-inner text-xs text-fg"
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm border border-line bg-card-inner text-xs text-fg"
           >
             <Link2 class="h-3 w-3 text-fg-muted" />
             <span>{{ bp.profileName || bp.profileId }}</span>

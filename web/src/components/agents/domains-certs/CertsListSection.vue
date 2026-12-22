@@ -159,7 +159,7 @@ function getKindLabel(kind: CertKind): string {
                 <td class="py-3 px-4 align-middle min-w-[240px]">
                   <div class="flex flex-col gap-1.5">
                     <div class="flex flex-wrap items-center gap-1.5">
-                      <span :class="getKindBadgeClass(row.kind)" class="px-2 py-0.5 rounded-md text-[11px] w-fit">
+                      <span :class="getKindBadgeClass(row.kind)" class="px-2 py-0.5 rounded-sm text-[11px] w-fit">
                         {{ getKindLabel(row.kind) }}
                       </span>
                       <span
@@ -208,7 +208,7 @@ function getKindLabel(kind: CertKind): string {
                   <div class="flex flex-col gap-1">
                     <span
                       :class="getDaysBadgeClass(row.daysLeft)"
-                      class="px-2 py-0.5 rounded-md text-[11px] w-fit tabular-nums"
+                      class="px-2 py-0.5 rounded-sm text-[11px] w-fit tabular-nums"
                     >
                       {{ t('agents.modals.cloudflare.daysLeftBadge', { days: row.daysLeft }) }}
                     </span>
@@ -338,14 +338,14 @@ function getKindLabel(kind: CertKind): string {
             </div>
             <span
               :class="getDaysBadgeClass(row.daysLeft)"
-              class="px-2 py-0.5 rounded-md text-[11px] shrink-0 tabular-nums"
+              class="px-2 py-0.5 rounded-sm text-[11px] shrink-0 tabular-nums"
             >
               {{ t('agents.modals.cloudflare.daysLeftBadge', { days: row.daysLeft }) }}
             </span>
           </div>
 
           <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span :class="getKindBadgeClass(row.kind)" class="px-2 py-0.5 rounded-md">
+            <span :class="getKindBadgeClass(row.kind)" class="px-2 py-0.5 rounded-sm">
               {{ getKindLabel(row.kind) }}
             </span>
             <span

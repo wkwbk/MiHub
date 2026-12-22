@@ -323,7 +323,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
         </div>
         <span
           v-if="localProfile.isPublic"
-          class="inline-flex items-center gap-1.5 text-xs text-fg-muted border border-line bg-transparent px-2 py-0.5 rounded-md"
+          class="inline-flex items-center gap-1.5 text-xs text-fg-muted border border-line bg-transparent px-2 py-0.5 rounded-sm"
         >
           <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
           <span>{{ t('profiles.publicVisible') }}</span>

@@ -1115,7 +1115,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
                       @update:model-value="toggleSelectShare(item.id)"
                     />
                     <span
-                      class="inline-flex h-5 items-center gap-1.5 rounded-md border border-line px-2 text-[11px] font-medium text-fg"
+                      class="inline-flex h-5 items-center gap-1.5 rounded-sm border border-line px-2 text-[11px] font-medium text-fg"
                     >
                       <span :class="statusDotClass(item.status)" class="h-1.5 w-1.5 rounded-full"></span>
                       <span>{{ statusBadgeLabel(item.status) }}</span>
@@ -1125,27 +1125,27 @@ function describeShareExpiry(item: ProfileShareItem): string {
                     </span>
                     <span
                       v-if="item.burnAfterRead"
-                      class="inline-flex h-5 items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400"
+                      class="inline-flex h-5 items-center gap-1 rounded-sm border border-amber-500/40 bg-amber-500/10 px-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400"
                     >
                       <Flame class="h-3 w-3" />
                       <span>{{ t('profileShares.burnBadge') }}</span>
                     </span>
                     <span
                       v-if="item.passcode"
-                      class="inline-flex h-5 items-center gap-1 rounded-md border border-line px-1.5 text-[11px] font-mono text-fg-muted"
+                      class="inline-flex h-5 items-center gap-1 rounded-sm border border-line px-1.5 text-[11px] font-mono text-fg-muted"
                     >
                       <Lock class="h-3 w-3" />
                       <span>{{ item.passcode }}</span>
                     </span>
                     <span
                       v-if="item.lockedTarget"
-                      class="inline-flex h-5 items-center rounded-md border border-line px-1.5 text-[11px] font-mono text-fg-muted"
+                      class="inline-flex h-5 items-center rounded-sm border border-line px-1.5 text-[11px] font-mono text-fg-muted"
                     >
                       {{ item.lockedTarget }}
                     </span>
                     <span
                       v-if="item.hideTrafficInfo"
-                      class="inline-flex h-5 items-center rounded-md border border-line px-1.5 text-[11px] text-fg-muted"
+                      class="inline-flex h-5 items-center rounded-sm border border-line px-1.5 text-[11px] text-fg-muted"
                     >
                       {{ t('profileShares.hideTrafficBadge') }}
                     </span>

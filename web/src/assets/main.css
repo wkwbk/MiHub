@@ -577,16 +577,11 @@
     color: var(--fg-muted);
   }
 
-  .bezel-well {
-    background-color: var(--card-well);
-    border: 1px solid var(--card-well-border);
-    border-radius: var(--mihub-radius-md);
-  }
-
+  .bezel-well,
   .bezel-toolbar-bar {
     background-color: var(--card-well);
     border: 1px solid var(--card-well-border);
-    border-radius: var(--mihub-radius-card-inner);
+    border-radius: var(--mihub-radius-md);
   }
 
   .bezel-nav-track {
@@ -780,7 +775,6 @@
     border: 1px solid var(--card-inner-border);
     box-shadow: var(--shadow-card-inner);
     color: var(--fg);
-    border-radius: var(--mihub-radius-card-inner);
   }
 
   .panel-pagination-shell {
@@ -1036,7 +1030,7 @@ html.theme-view-transition-sweep::view-transition-new(root) {
     cursor: default;
     align-items: center;
     gap: 0.5rem;
-    border-radius: calc(var(--radius) - 2px);
+    border-radius: var(--mihub-radius-sm);
     padding: 0.375rem 0.5rem;
     text-align: left;
     font-size: 0.875rem;

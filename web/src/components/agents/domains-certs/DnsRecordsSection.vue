@@ -370,7 +370,7 @@ const { t } = useI18n();
               </td>
               <td class="py-2 px-3 font-mono text-fg whitespace-nowrap">{{ rec.name }}</td>
               <td class="py-2 px-3 whitespace-nowrap">
-                <span class="px-1.5 py-0.5 rounded-md border border-line bg-hover font-mono text-[11px] text-fg">
+                <span class="px-1.5 py-0.5 rounded-sm border border-line bg-hover font-mono text-[11px] text-fg">
                   {{ rec.type }}
                 </span>
               </td>

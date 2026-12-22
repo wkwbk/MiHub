@@ -623,7 +623,7 @@ async function deleteInbound(id: string) {
               </td>
 
               <td class="py-2.5 px-3 whitespace-nowrap">
-                <span class="px-2 py-0.5 rounded-md border border-line bg-inset/60 text-fg text-[11px] font-medium">
+                <span class="px-2 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px] font-medium">
                   {{ workerNameById(ib.workerId) || '-' }}
                 </span>
               </td>

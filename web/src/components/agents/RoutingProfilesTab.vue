@@ -373,7 +373,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                 <td class="py-2.5 px-3">
                   <span
                     v-if="rp.applyAllWorkers"
-                    class="inline-flex items-center px-2 py-0.5 rounded-md border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
+                    class="inline-flex items-center px-2 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
                   >
                     {{ t('agents.routing.allWorkersCount', { count: workers.length }) }}
                   </span>
@@ -469,7 +469,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                         ? 'bg-status-success-bg text-status-success border-status-success-border'
                         : 'bg-hover text-fg-muted border-line'
                     "
-                    class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px]"
+                    class="inline-flex items-center px-2 py-0.5 rounded-sm border text-[11px]"
                   >
                     {{
                       rulesModalProfile.enabled ? t('agents.routing.statusEnabled') : t('agents.routing.statusDisabled')
@@ -546,7 +546,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                                 ? 'bg-status-success-bg text-status-success border-status-success-border'
                                 : 'bg-hover text-fg-muted border-line'
                             "
-                            class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px]"
+                            class="inline-flex items-center px-2 py-0.5 rounded-sm border text-[11px]"
                           >
                             {{ r.enabled ? t('agents.routing.ruleEnabled') : t('agents.routing.ruleDisabled') }}
                           </span>

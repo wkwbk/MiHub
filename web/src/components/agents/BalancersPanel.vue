@@ -234,7 +234,7 @@ async function deleteBalancer(b: BalancerSpec) {
               <td class="py-2.5 px-3">
                 <span
                   v-if="b.applyAllWorkers"
-                  class="inline-flex items-center px-2 py-0.5 rounded-md border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
+                  class="inline-flex items-center px-2 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
                 >
                   {{ t('agents.balancers.allWorkersCount', { count: workers.length }) }}
                 </span>

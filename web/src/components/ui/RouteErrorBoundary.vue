@@ -49,7 +49,7 @@ defineExpose({ reset, errorCaptured });
     </div>
     <div class="max-w-md text-center text-xs text-fg-subtle">{{ errorMessage }}</div>
     <button
-      class="px-4 py-2 text-xs font-medium bg-accent hover:opacity-90 text-accent-fg rounded-lg transition-opacity cursor-pointer"
+      class="px-4 py-2 text-xs font-medium bg-accent hover:opacity-90 text-accent-fg rounded-md transition-opacity cursor-pointer"
       @click="handleReload"
     >
       {{ t('common.reload') }}

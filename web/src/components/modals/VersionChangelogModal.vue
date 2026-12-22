@@ -56,14 +56,14 @@ const handleRecheck = async () => {
           </DialogTitle>
           <span
             v-if="isLatest"
-            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-line text-xs font-medium bg-transparent text-fg-muted"
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm border border-line text-xs font-medium bg-transparent text-fg-muted"
           >
             <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
             {{ t('changelog.latestVersion') }}
           </span>
           <span
             v-else
-            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-line text-xs font-medium bg-transparent text-fg-muted"
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm border border-line text-xs font-medium bg-transparent text-fg-muted"
           >
             <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
             {{ t('changelog.newVersionAvailable') }}

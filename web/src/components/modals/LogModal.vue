@@ -260,7 +260,7 @@ watch([() => props.show, () => props.filterProfileId, () => props.filterProfileN
             <span
               v-if="filterProfileName"
               :title="filterProfileName"
-              class="text-xs px-2 py-0.5 rounded-md border border-line bg-transparent text-fg-muted truncate"
+              class="text-xs px-2 py-0.5 rounded-sm border border-line bg-transparent text-fg-muted truncate"
             >
               {{ filterProfileName }}
             </span>
@@ -369,21 +369,21 @@ watch([() => props.show, () => props.filterProfileId, () => props.filterProfileN
                       </span>
                       <span
                         v-if="log.outcome === 'blocked'"
-                        class="inline-flex items-center shrink-0 px-2 py-0.5 rounded-md border border-status-warning-border bg-status-warning-bg text-status-warning text-[11px] font-medium leading-snug truncate max-w-40"
+                        class="inline-flex items-center shrink-0 px-2 py-0.5 rounded-sm border border-status-warning-border bg-status-warning-bg text-status-warning text-[11px] font-medium leading-snug truncate max-w-40"
                         data-testid="log-modal-reject-badge"
                       >
                         {{ formatRejectReason(log.rejectReason, t) }}
                       </span>
                       <span
                         v-if="log.shareId || log.shareRemark"
-                        class="inline-flex items-center shrink-0 px-2 py-0.5 rounded-md border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 text-[11px] font-medium leading-snug truncate max-w-32"
+                        class="inline-flex items-center shrink-0 px-2 py-0.5 rounded-sm border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 text-[11px] font-medium leading-snug truncate max-w-32"
                         data-testid="log-share-badge"
                       >
                         {{ log.shareRemark || log.shareId }}
                       </span>
                     </div>
                     <span
-                      class="shrink-0 px-1.5 py-0.5 rounded-md border border-line bg-transparent font-mono text-xs font-medium text-fg-muted whitespace-nowrap"
+                      class="shrink-0 px-1.5 py-0.5 rounded-sm border border-line bg-transparent font-mono text-xs font-medium text-fg-muted whitespace-nowrap"
                     >
                       {{ log.clientName || getClientInfo(log.userAgent || '').name }}
                     </span>

@@ -429,7 +429,7 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
           >
             <template #item="{ element, index }">
               <div
-                class="cursor-move inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-transparent border border-line font-mono text-xs text-fg-muted font-semibold hover:bg-hover hover:text-fg transition-colors select-none"
+                class="cursor-move inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-transparent border border-line font-mono text-xs text-fg-muted font-semibold hover:bg-hover hover:text-fg transition-colors select-none"
               >
                 <span v-if="item.key === 'regex'" class="pointer-events-none opacity-60 font-mono"
                   >{{ index + 1 }}.</span

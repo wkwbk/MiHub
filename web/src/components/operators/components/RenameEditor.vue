@@ -256,7 +256,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
                   '{server}',
                 ]"
                 :key="tag"
-                class="font-mono text-xs bg-transparent text-fg-muted px-1.5 py-0.5 rounded-md border border-line hover:bg-hover hover:text-fg transition-colors touch-target-min"
+                class="font-mono text-xs bg-transparent text-fg-muted px-1.5 py-0.5 rounded-sm border border-line hover:bg-hover hover:text-fg transition-colors touch-target-min"
                 @click="
                   updateTemplate({
                     template: (props.modelValue.template.template || '') + tag,

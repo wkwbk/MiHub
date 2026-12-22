@@ -802,7 +802,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
                         ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
                         : 'bg-status-success-bg text-status-success border-status-success-border'
                   "
-                  class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium leading-snug shrink-0"
+                  class="inline-flex items-center rounded-sm border px-2 py-0.5 text-xs font-medium leading-snug shrink-0"
                 >
                   {{
                     ev.outcome === 'blocked'
@@ -816,7 +816,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
                 </span>
                 <span
                   v-if="ev.outcome === 'blocked' && ev.rejectReason"
-                  class="inline-flex items-center rounded-md border border-status-warning-border bg-status-warning-bg/70 px-2 py-0.5 text-xs font-medium leading-snug text-status-warning shrink-0"
+                  class="inline-flex items-center rounded-sm border border-status-warning-border bg-status-warning-bg/70 px-2 py-0.5 text-xs font-medium leading-snug text-status-warning shrink-0"
                   data-testid="analytics-event-reject-reason"
                 >
                   {{ formatRejectReason(ev.rejectReason, t) }}
@@ -826,7 +826,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
                 </span>
                 <span
                   v-if="ev.shareRemark || ev.shareId"
-                  class="inline-flex items-center rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs font-medium leading-snug text-sky-600 dark:text-sky-400 shrink-0"
+                  class="inline-flex items-center rounded-sm border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs font-medium leading-snug text-sky-600 dark:text-sky-400 shrink-0"
                 >
                   {{ ev.shareRemark || ev.shareId }}
                 </span>
@@ -844,57 +844,57 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
             <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-muted">
               <span
                 v-if="ev.targetFormat"
-                class="inline-flex items-center rounded-md border border-line bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono"
+                class="inline-flex items-center rounded-sm border border-line bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono"
               >
                 {{ ev.targetFormat }}
               </span>
               <span
-                class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
+                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
               >
                 {{ formatLocationLabel(ev) }}
               </span>
               <span
                 v-if="ev.timezone"
-                class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono text-fg-subtle"
+                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono text-fg-subtle"
               >
                 {{ ev.timezone }}
               </span>
               <span
-                class="inline-flex items-center rounded-md border border-line bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-medium text-fg"
+                class="inline-flex items-center rounded-sm border border-line bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-medium text-fg"
               >
                 {{ ev.clientName || 'Unknown' }}
               </span>
               <span
                 v-if="ev.browserType"
-                class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
+                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
               >
                 {{ ev.browserType }}
               </span>
               <span
-                class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
+                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
               >
                 {{ ev.os }} · {{ ev.device }} ({{ ev.deviceType }})
               </span>
               <span
                 v-if="ev.refererHost"
-                class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
+                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug"
               >
                 {{ ev.refererHost }}
               </span>
               <span
                 v-if="ev.language"
-                class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono"
+                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono"
               >
                 {{ ev.language }}
               </span>
               <span
-                class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono text-fg-subtle"
+                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono text-fg-subtle"
               >
                 {{ ev.clientIp }}
               </span>
               <span
                 v-if="(ev.sourceCount ?? 0) > 0"
-                class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono"
+                class="inline-flex items-center rounded-sm border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono"
               >
                 {{ t('analytics.sourceSummary', { sources: ev.sourceCount ?? 0, success: ev.successCount ?? 0 }) }}
               </span>

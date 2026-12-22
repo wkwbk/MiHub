@@ -148,7 +148,7 @@ const getPlatformClass = (platform: string): string => {
           v-for="p in item.platforms"
           :key="p"
           :class="getPlatformClass(p)"
-          class="px-1.5 py-0.5 text-[11px] leading-tight rounded-md"
+          class="px-1.5 py-0.5 text-[11px] leading-tight rounded-sm"
         >
           {{ platformOptions.find((opt) => opt.value === p)?.label || p }}
         </span>

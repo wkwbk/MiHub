@@ -237,7 +237,7 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
                   ? 'border-line-strong bg-active font-medium text-fg'
                   : 'border-line bg-transparent text-fg-muted hover:text-fg'
               "
-              class="rounded-md border px-2 py-0.5 text-xs font-mono transition-colors cursor-pointer"
+              class="rounded-sm border px-2 py-0.5 text-xs font-mono transition-colors cursor-pointer"
               type="button"
               @click="toggleMatchList('protocols', proto)"
             >
@@ -256,7 +256,7 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
                   ? 'border-line-strong bg-active font-medium text-fg'
                   : 'border-line bg-transparent text-fg-muted hover:text-fg'
               "
-              class="rounded-md border px-2 py-0.5 text-xs transition-colors cursor-pointer"
+              class="rounded-sm border px-2 py-0.5 text-xs transition-colors cursor-pointer"
               type="button"
               @click="toggleMatchList('regions', rg)"
             >

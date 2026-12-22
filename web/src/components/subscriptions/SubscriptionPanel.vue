@@ -302,7 +302,7 @@ const handleItemsPerPageChange = (value: unknown) => {
                 {{ t('subscriptions.title') }}
               </h2>
               <span
-                class="rounded-md border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted"
+                class="rounded-sm border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted"
                 >{{ visibleCount }}/{{ subscriptions.length }}</span
               >
               <span
@@ -315,7 +315,7 @@ const handleItemsPerPageChange = (value: unknown) => {
                       : 'border-line bg-elevated-card text-fg-muted'
                 "
                 aria-live="polite"
-                class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-mono whitespace-nowrap"
+                class="inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-xs font-mono whitespace-nowrap"
                 data-testid="subscriptions-refresh-status"
               >
                 <span

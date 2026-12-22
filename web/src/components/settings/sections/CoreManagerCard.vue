@@ -244,19 +244,19 @@ watch(includePrerelease, () => {
             </span>
             <span
               v-if="currentEntry.detected?.Version"
-              class="inline-flex items-center rounded-md border border-line bg-inset/60 px-2 py-0.5 font-mono text-xs text-fg"
+              class="inline-flex items-center rounded-sm border border-line bg-inset/60 px-2 py-0.5 font-mono text-xs text-fg"
             >
               {{ currentEntry.detected.Version }}
             </span>
             <span
               v-else-if="!currentEntry.detected?.Path"
-              class="inline-flex items-center rounded-md border border-line bg-inset/60 px-2 py-0.5 text-xs text-fg-muted"
+              class="inline-flex items-center rounded-sm border border-line bg-inset/60 px-2 py-0.5 text-xs text-fg-muted"
             >
               {{ t('agents.modals.coreManager.notDetected') }}
             </span>
             <span
               v-if="currentEntry.detected?.Source"
-              class="inline-flex items-center rounded-md border border-line bg-inset/40 px-2 py-0.5 text-xs text-fg-muted"
+              class="inline-flex items-center rounded-sm border border-line bg-inset/40 px-2 py-0.5 text-xs text-fg-muted"
             >
               {{ formatCoreSource(currentEntry.detected.Source) }}
             </span>
@@ -295,7 +295,7 @@ watch(includePrerelease, () => {
               <span class="text-xs font-medium text-fg">{{ ver }}</span>
               <span
                 v-if="currentEntry.activeVersion === ver"
-                class="inline-flex items-center gap-1 rounded-md border border-status-success-border bg-status-success-bg px-1.5 py-0.5 text-[11px] font-medium text-status-success"
+                class="inline-flex items-center gap-1 rounded-sm border border-status-success-border bg-status-success-bg px-1.5 py-0.5 text-[11px] font-medium text-status-success"
               >
                 <Check class="h-3 w-3" />
                 {{ t('agents.modals.coreManager.activeTag') }}

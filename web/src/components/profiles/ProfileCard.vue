@@ -242,21 +242,21 @@ function handleCardContextMenu(event: MouseEvent): void {
         <div class="mt-2 flex flex-wrap items-center gap-1.5">
           <span
             v-if="!isEnabled"
-            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
+            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
           >
             <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle shrink-0"></span>
             {{ t('profiles.disabled') }}
           </span>
           <span
             v-else-if="isPublic"
-            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
+            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
           >
             <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"></span>
             {{ t('profiles.public') }}
           </span>
           <span
             v-else
-            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
+            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
           >
             <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle shrink-0"></span>
             {{ t('profiles.private') }}
@@ -289,7 +289,7 @@ function handleCardContextMenu(event: MouseEvent): void {
             <span
               v-if="overflowCount > 0"
               :title="profileTags.join(', ')"
-              class="inline-flex h-5 shrink-0 items-center rounded-md border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-subtle"
+              class="inline-flex h-5 shrink-0 items-center rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-subtle"
             >
               +{{ overflowCount }}
             </span>
@@ -300,7 +300,7 @@ function handleCardContextMenu(event: MouseEvent): void {
           <div class="flex min-w-0 flex-wrap items-center gap-1.5">
             <span
               v-if="selfHostedEnabled"
-              class="inline-flex h-5 items-center gap-1 rounded-md border border-sky-500/30 bg-sky-500/10 px-1.5 text-xs font-mono leading-none text-sky-600 dark:text-sky-400"
+              class="inline-flex h-5 items-center gap-1 rounded-sm border border-sky-500/30 bg-sky-500/10 px-1.5 text-xs font-mono leading-none text-sky-600 dark:text-sky-400"
               data-testid="profile-self-hosted-badge"
             >
               <Server class="h-3 w-3 shrink-0" />
@@ -316,7 +316,7 @@ function handleCardContextMenu(event: MouseEvent): void {
             </span>
             <span
               v-if="subProfileCount > 0"
-              class="inline-flex h-5 items-center rounded-md border border-line bg-transparent px-1.5 text-xs font-mono leading-none text-fg-muted"
+              class="inline-flex h-5 items-center rounded-sm border border-line bg-transparent px-1.5 text-xs font-mono leading-none text-fg-muted"
             >
               {{ t('profileModal.subProfilesCountBadge', { count: subProfileCount }) }}
             </span>
