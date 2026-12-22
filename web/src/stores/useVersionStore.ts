@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.3)
-  const localChangelog = `✨ **MiHub v1.7.3：全站 Tab/工具栏视觉统一与外观面板全覆盖**
-- **全站分段 Tab 与顶部工具栏对齐**：提炼 \`.segmented-track\` / \`.segmented-track-item\` 与 \`--mihub-nav-track-height\` 单一设计源，统一全站分段控件边距、间距、同心圆角及顶部 Tab 与右侧工具按钮高度，并移除手机端底部导航切换动画。
-- **外观面板全站覆盖补齐**：将手机端底部导航框、Sonner 提示浮层、无后缀 \`.rounded\` 元素与自定义圆角类全部纳入连续曲率控制，新增 \`--mihub-radius-xs\` 缩放支持，并将门户顶栏、骨架屏、错误页按钮与中性状态圆点统一迁移至语义色板。
-- **样式架构收敛**：清理 \`.bezel-track\`、\`.modal-tab-active\`、\`.nav-tab-shell\`、\`.mihub-radius-md\` 等废弃样式及导航组件冗余 \`roundedClass\` 透传，降低耦合提升可维护性。`;
+  // 当前版本本地更新日志 (v1.7.4)
+  const localChangelog = `✨ **MiHub v1.7.4：多平台桌面客户端自动发布、全站小标签与图表外观全适配**
+- **发行版新增全平台桌面客户端**：Release 工作流新增 Windows（\`amd64\`）、macOS（\`arm64\` / \`amd64\`）与 Linux（\`amd64\` / \`arm64\`）纯 Go 桌面端二进制构建与校验和发布。
+- **全站微标签圆角与图表主题接入外观面板**：将 Tailwind \`.rounded\` 映射至 \`--mihub-radius-sm\` 并将节点卡片微型芯片统一为 \`rounded-sm\`，全站 261 处微标签/徽章统一受圆角大小与曲率控制；抽离 \`chart-theme.ts\` 让统计趋势图与世界地图的坐标轴、地图底色与 Tooltip 跟随外观主题、圆角及曲率实时重绘。
+- **输入框光标裁切修复**：为 \`TagInput\`、\`LineNumberTextarea\` 与自定义页面编辑器的无边框内嵌输入框补齐 \`rounded-none\`，修复大圆角+曲率模式下光标被裁弯的问题。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
