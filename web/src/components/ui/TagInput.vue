@@ -225,7 +225,7 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
         <div
           ref="containerRef"
           :class="isOpen ? 'border-line-strong' : 'border-line hover:border-line-strong'"
-          class="flex min-h-9.5 w-full flex-wrap items-center gap-1.5 rounded-md border bg-inset pl-8 pr-8 py-1.5 text-sm transition-colors duration-200 cursor-text"
+          class="flex min-h-9 w-full flex-wrap items-center gap-1.5 rounded-md border bg-inset pl-8 pr-8 py-1.5 text-sm transition-colors duration-200 cursor-text"
           @click="focusInput"
         >
           <div class="pointer-events-none absolute left-2.5 top-2.5 text-fg-subtle">
