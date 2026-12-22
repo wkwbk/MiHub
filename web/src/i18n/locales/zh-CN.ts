@@ -4568,8 +4568,6 @@ export default {
     radius: '圆角',
     curvature: '曲率',
     curvatureUnsupported: '需 Chrome 139+',
-    scopeAll: '全站',
-    scopeCards: '仅卡片',
     mode: '主题模式',
     modes: {
       light: '浅色',

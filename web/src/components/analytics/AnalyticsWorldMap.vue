@@ -230,7 +230,6 @@ watch(
     () => themeStore?.customColors,
     () => themeStore?.radiusScale,
     () => themeStore?.cornerShape,
-    () => themeStore?.cornerShapeScope,
     locale,
   ],
   () => {

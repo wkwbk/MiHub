@@ -437,7 +437,7 @@ const handleReset = async () => {
                   v-for="tab in tabs"
                   :key="tab.value"
                   :value="tab.value"
-                  class="min-h-7 rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg data-[state=active]:border-line-strong data-[state=active]:bg-active data-[state=active]:text-fg"
+                  class="h-7 rounded-md border border-line bg-transparent px-2.5 py-0 text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg data-[state=active]:border-line-strong data-[state=active]:bg-active data-[state=active]:text-fg"
                 >
                   {{ tab.label }}
                 </TabsTrigger>

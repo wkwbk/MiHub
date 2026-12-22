@@ -82,8 +82,6 @@
   --radius-2xl: var(--mihub-radius-modal-shell);
   --radius-card-shell: var(--mihub-radius-card-shell);
   --radius-card-inner: var(--mihub-radius-card-inner);
-  --radius-popover-item: var(--mihub-radius-popover-item);
-  --radius-track-item: var(--mihub-radius-track-item);
 
   /* 覆盖 tw-animate-css 默认动画，移除空闲 filter: blur(0) 以避免触发离屏渲染 */
   @keyframes enter {
@@ -190,16 +188,14 @@
   --mihub-radius-xs: 0.125rem;
   --mihub-radius-sm: 0.25rem;
   --mihub-radius-md: 0.375rem;
-  --mihub-radius-lg: 0.5rem;
   --mihub-radius-card-shell: 0.75rem;
   --mihub-radius-modal-shell: 0.875rem;
-  --mihub-radius-card-inner: max(0px, calc(var(--mihub-radius-card-shell) - 0.25rem));
-  --mihub-radius-popover-item: max(0px, calc(var(--mihub-radius-lg) - 0.25rem));
-  --mihub-radius-track-item: max(0px, calc(var(--mihub-radius-md) - 0.25rem));
   --mihub-bezel-track-padding: 0.25rem;
+  --mihub-radius-lg: calc(var(--mihub-radius-md) + var(--mihub-bezel-track-padding));
+  --mihub-radius-nav-track: var(--mihub-radius-lg);
+  --mihub-radius-card-inner: max(0px, calc(var(--mihub-radius-card-shell) - 0.25rem));
   --mihub-nav-item-height: 1.75rem;
   --mihub-nav-track-height: calc(var(--mihub-nav-item-height) + var(--mihub-bezel-track-padding) * 2 + 2px);
-  --mihub-radius-nav-track: calc(var(--mihub-radius-md) + var(--mihub-bezel-track-padding));
   --mihub-corner-shape: round;
 
   --z-nav: 50;
@@ -229,8 +225,8 @@
   --radius: var(--mihub-radius-md);
 }
 
-/* Explicit damped radius scale: 0.5 uses :root defaults; 0.75/1.0 grow cards generously
- * while keeping small badges (sm <= 8px) and buttons/chips (md <= 11px) below pill saturation. */
+/* Unified 4-tier radius scale: 0.5 uses :root defaults; 0.3 = 0.6x, 0.75 = 1.5x, 1 = 2x.
+ * Outer p-1 tracks/popovers (lg) auto-derive as md + 0.25rem; card-inner auto-derives as card-shell - 0.25rem. */
 html[data-radius-scale='0'] {
   --mihub-radius-xs: 0rem;
   --mihub-radius-sm: 0rem;
@@ -238,34 +234,30 @@ html[data-radius-scale='0'] {
   --mihub-radius-lg: 0rem;
   --mihub-radius-card-shell: 0rem;
   --mihub-radius-modal-shell: 0rem;
-  --mihub-radius-nav-track: 0rem;
 }
 
 html[data-radius-scale='0.3'] {
   --mihub-radius-xs: 0.075rem;
   --mihub-radius-sm: 0.15rem;
   --mihub-radius-md: 0.225rem;
-  --mihub-radius-lg: 0.3rem;
-  --mihub-radius-card-shell: 0.45rem;
-  --mihub-radius-modal-shell: 0.525rem;
+  --mihub-radius-card-shell: 0.5rem;
+  --mihub-radius-modal-shell: 0.625rem;
 }
 
 html[data-radius-scale='0.75'] {
-  --mihub-radius-xs: 0.1563rem;
-  --mihub-radius-sm: 0.3125rem;
-  --mihub-radius-md: 0.4688rem;
-  --mihub-radius-lg: 0.6875rem;
-  --mihub-radius-card-shell: 1rem;
-  --mihub-radius-modal-shell: 1.1875rem;
-}
-
-html[data-radius-scale='1'] {
   --mihub-radius-xs: 0.1875rem;
   --mihub-radius-sm: 0.375rem;
   --mihub-radius-md: 0.5625rem;
-  --mihub-radius-lg: 0.875rem;
-  --mihub-radius-card-shell: 1.25rem;
-  --mihub-radius-modal-shell: 1.5rem;
+  --mihub-radius-card-shell: 1.125rem;
+  --mihub-radius-modal-shell: 1.3125rem;
+}
+
+html[data-radius-scale='1'] {
+  --mihub-radius-xs: 0.25rem;
+  --mihub-radius-sm: 0.5rem;
+  --mihub-radius-md: 0.75rem;
+  --mihub-radius-card-shell: 1.5rem;
+  --mihub-radius-modal-shell: 1.75rem;
 }
 
 :root.dark {

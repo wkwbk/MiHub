@@ -129,7 +129,7 @@ function handleOutsideInteraction(event: Event): void {
         :aria-selected="draft.trim() === opt"
         :class="
           cn(
-            'flex w-full items-center justify-between gap-2 rounded-popover-item px-2.5 py-1.5 text-left font-mono text-xs transition-colors cursor-pointer',
+            'flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left font-mono text-xs transition-colors cursor-pointer',
             draft.trim() === opt ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:bg-hover hover:text-fg',
           )
         "

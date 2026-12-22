@@ -6,10 +6,8 @@ import { useThemeStore } from '@/stores/useThemeStore.js';
 import {
   ACCENT_COLOR_PRESETS,
   CORNER_SHAPE_PRESETS,
-  CORNER_SHAPE_SCOPE_OPTIONS,
   RADIUS_SCALE_OPTIONS,
   type CornerShapeId,
-  type CornerShapeScope,
   type RadiusScale,
 } from '@/constants/theme-presets.js';
 import { Badge } from '@/components/ui/badge/index.js';
@@ -37,11 +35,10 @@ import NodeClientBadges from '@/components/nodes/NodeClientBadges.vue';
 import type { ClientCompatibilityItem } from '@/core/types.js';
 
 const themeStore = useThemeStore();
-const { theme, accentColor, radiusScale, cornerShape, cornerShapeScope } = storeToRefs(themeStore);
+const { theme, accentColor, radiusScale, cornerShape } = storeToRefs(themeStore);
 
 const radiusOptions = RADIUS_SCALE_OPTIONS.map((v) => ({ value: String(v), label: String(v) }));
 const cornerShapeOptions = CORNER_SHAPE_PRESETS.map((p) => ({ value: p.id, label: p.id }));
-const scopeOptions = CORNER_SHAPE_SCOPE_OPTIONS.map((o) => ({ value: o.id, label: o.id }));
 
 const searchText = ref('HY2');
 const selectValue = ref('balanced');
@@ -87,10 +84,6 @@ function handleRadiusChange(val: string): void {
 function handleCornerShapeChange(val: string): void {
   themeStore.setCornerShape(val as CornerShapeId);
 }
-
-function handleScopeChange(val: string): void {
-  themeStore.setCornerShapeScope(val as CornerShapeScope);
-}
 </script>
 
 <template>
@@ -101,7 +94,7 @@ function handleScopeChange(val: string): void {
         <div class="mr-auto">
           <h1 class="text-sm font-semibold text-fg">Design System Gallery (DEV)</h1>
           <p class="text-xs text-fg-muted">
-            radiusScale={{ radiusScale }} · cornerShape={{ cornerShape }} · scope={{ cornerShapeScope }}
+            radiusScale={{ radiusScale }} · cornerShape={{ cornerShape }}
           </p>
         </div>
 
@@ -129,14 +122,6 @@ function handleScopeChange(val: string): void {
           aria-label="Corner shape"
           size="sm"
           @update:model-value="handleCornerShapeChange"
-        />
-
-        <SegmentedControl
-          :model-value="cornerShapeScope"
-          :options="scopeOptions"
-          aria-label="Corner shape scope"
-          size="sm"
-          @update:model-value="handleScopeChange"
         />
 
         <div class="flex items-center gap-1">

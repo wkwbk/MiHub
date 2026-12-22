@@ -9,7 +9,6 @@ import { useThemeStore } from '@/stores/useThemeStore.js';
 import {
   ACCENT_COLOR_PRESETS,
   CORNER_SHAPE_PRESETS,
-  CORNER_SHAPE_SCOPE_OPTIONS,
   CUSTOM_COLOR_FIELDS,
   CUSTOM_THEME_PRESETS,
   RADIUS_SCALE_OPTIONS,
@@ -38,7 +37,6 @@ const themeMode = computed(() => themeStore?.themeMode ?? 'light');
 const accentColor = computed(() => themeStore?.accentColor ?? 'neutral');
 const radiusScale = computed(() => themeStore?.radiusScale ?? 0.5);
 const cornerShape = computed(() => themeStore?.cornerShape ?? 'round');
-const cornerShapeScope = computed(() => themeStore?.cornerShapeScope ?? 'all');
 const customColors = computed<CustomThemeColors>(
   () =>
     themeStore?.customColors ?? {
@@ -205,35 +203,15 @@ function tileClass(active: boolean): string {
 
         <!-- 曲率 / Curvature (corner-shape experiment) -->
         <section class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <span class="text-xs font-medium text-fg-muted">{{ t('themePanel.curvature') }}</span>
-              <span
-                v-if="!supportsCornerShape"
-                class="px-1.5 py-0.5 rounded-sm bg-status-warning-bg text-status-warning border border-status-warning-border text-[10px] leading-none shrink-0"
-                data-testid="theme-curvature-unsupported"
-              >
-                {{ t('themePanel.curvatureUnsupported') }}
-              </span>
-            </div>
-
-            <div class="segmented-track shrink-0">
-              <button
-                v-for="opt in CORNER_SHAPE_SCOPE_OPTIONS"
-                :key="opt.id"
-                :class="
-                  cornerShapeScope === opt.id
-                    ? 'bg-active text-fg font-medium shadow-2xs'
-                    : 'text-fg-muted hover:text-fg'
-                "
-                :data-testid="`theme-curvature-scope-${opt.id}`"
-                class="segmented-track-item px-2 py-0.5 text-[11px] leading-tight"
-                type="button"
-                @click="themeStore?.setCornerShapeScope(opt.id)"
-              >
-                {{ t(opt.labelKey) }}
-              </button>
-            </div>
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-xs font-medium text-fg-muted">{{ t('themePanel.curvature') }}</span>
+            <span
+              v-if="!supportsCornerShape"
+              class="px-1.5 py-0.5 rounded-sm bg-status-warning-bg text-status-warning border border-status-warning-border text-[10px] leading-none shrink-0"
+              data-testid="theme-curvature-unsupported"
+            >
+              {{ t('themePanel.curvatureUnsupported') }}
+            </span>
           </div>
 
           <div class="grid grid-cols-3 gap-1.5">

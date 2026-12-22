@@ -34,7 +34,6 @@ describe('ThemeCustomizer control panel', () => {
     document.documentElement.className = '';
     document.documentElement.style.cssText = '';
     delete document.documentElement.dataset.cornerShape;
-    delete document.documentElement.dataset.cornerShapeScope;
   });
 
   afterEach(() => {
@@ -100,16 +99,12 @@ describe('ThemeCustomizer control panel', () => {
     expect(document.documentElement.dataset.radiusScale).toBe('1');
     expect(document.documentElement.style.getPropertyValue('--mihub-radius-card-shell')).toBe('');
 
-    // Curvature & scope
+    // Curvature (site-wide, no scope selector)
     popover.querySelector('[data-testid="theme-curvature-squircle"]').click();
     await flushUi();
     expect(store.cornerShape).toBe('squircle');
     expect(document.documentElement.style.getPropertyValue('--mihub-corner-shape')).toBe('squircle');
-
-    popover.querySelector('[data-testid="theme-curvature-scope-cards"]').click();
-    await flushUi();
-    expect(store.cornerShapeScope).toBe('cards');
-    expect(document.documentElement.dataset.cornerShapeScope).toBe('cards');
+    expect(popover.querySelector('[data-testid="theme-curvature-scope-cards"]')).toBeNull();
 
     // Theme mode -> custom opens DIY section
     popover.querySelector('[data-testid="theme-mode-custom"]').click();

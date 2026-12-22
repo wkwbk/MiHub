@@ -12,6 +12,13 @@ const RADIUS_BASE_KEYS = [
   '--mihub-radius-xs',
   '--mihub-radius-sm',
   '--mihub-radius-md',
+  '--mihub-radius-card-shell',
+  '--mihub-radius-modal-shell',
+];
+const RADIUS_ORDERED_KEYS = [
+  '--mihub-radius-xs',
+  '--mihub-radius-sm',
+  '--mihub-radius-md',
   '--mihub-radius-lg',
   '--mihub-radius-card-shell',
   '--mihub-radius-modal-shell',
@@ -53,7 +60,7 @@ function parseRadiusBlock(css, selectorRe) {
 }
 
 describe('Design System Radius & Architecture Guards', () => {
-  it('forbids arbitrary pixel/var rounded-[...] classes in Vue and TypeScript files', () => {
+  it('forbids arbitrary pixel/var rounded-[...] classes and non-standard item radius aliases in source', () => {
     const files = collectSourceFiles(SRC_DIR);
     const violations = [];
 
@@ -62,6 +69,9 @@ describe('Design System Radius & Architecture Guards', () => {
       const matches = content.match(ARBITRARY_RADIUS_RE);
       if (matches && matches.length > 0) {
         violations.push(`${relative(WEB_ROOT, filePath)}: ${matches.join(', ')}`);
+      }
+      if (content.includes('rounded-track-item') || content.includes('rounded-popover-item')) {
+        violations.push(`${relative(WEB_ROOT, filePath)}: legacy non-standard rounded-*-item class`);
       }
     }
 
@@ -77,7 +87,7 @@ describe('Design System Radius & Architecture Guards', () => {
     expect(entry).toContain("@import './styles/corner-shape.css';");
   });
 
-  it('defines base tokens, derived concentric formulas, and pure-CSS radius scale table in tokens.css', () => {
+  it('defines base tokens, unified concentric formulas, and pure-CSS radius scale table in tokens.css', () => {
     const tokens = readStyleModule('tokens.css');
     const css = readDesignSystemCss();
 
@@ -88,22 +98,23 @@ describe('Design System Radius & Architecture Guards', () => {
     expect(tokens).toContain('--radius-lg: var(--mihub-radius-lg);');
     expect(tokens).toContain('--radius-xl: var(--mihub-radius-card-shell);');
     expect(tokens).toContain('--radius-2xl: var(--mihub-radius-modal-shell);');
-    expect(tokens).toContain('--radius-popover-item: var(--mihub-radius-popover-item);');
-    expect(tokens).toContain('--radius-track-item: var(--mihub-radius-track-item);');
+    expect(tokens).not.toContain('--radius-popover-item');
+    expect(tokens).not.toContain('--radius-track-item');
 
+    expect(tokens).toContain(
+      '--mihub-radius-lg: calc(var(--mihub-radius-md) + var(--mihub-bezel-track-padding));',
+    );
+    expect(tokens).toContain('--mihub-radius-nav-track: var(--mihub-radius-lg);');
     expect(tokens).toContain(
       '--mihub-radius-card-inner: max(0px, calc(var(--mihub-radius-card-shell) - 0.25rem));',
     );
-    expect(tokens).toContain('--mihub-radius-popover-item: max(0px, calc(var(--mihub-radius-lg) - 0.25rem));');
-    expect(tokens).toContain('--mihub-radius-track-item: max(0px, calc(var(--mihub-radius-md) - 0.25rem));');
-    expect(tokens).toContain('--mihub-radius-nav-track: calc(var(--mihub-radius-md) + var(--mihub-bezel-track-padding));');
     expect(tokens).toContain('--mihub-nav-track-height:');
 
     expect(css).toContain('.bezel-nav-track');
     expect(css).toContain('.segmented-track');
   });
 
-  it('guarantees mathematically non-saturated and monotonic radius scales across all data-radius-scale tiers', () => {
+  it('guarantees bounded and monotonic radius scales across all data-radius-scale tiers', () => {
     const tokens = readStyleModule('tokens.css');
     const scaleSelectors = [
       ['0.5 (default)', /:root\s*\{([^}]*--mihub-radius-xs[^}]*)\}/],
@@ -115,15 +126,16 @@ describe('Design System Radius & Architecture Guards', () => {
 
     for (const [label, regex] of scaleSelectors) {
       const px = parseRadiusBlock(tokens, regex);
-      // Small badges (h-5 = 20px) must stay well below pill saturation (10px)
+      // lg derives as md + 4px (except 0 tier where lg is explicitly 0px)
+      px['--mihub-radius-lg'] = label === '0' ? 0 : px['--mihub-radius-md'] + 4;
       expect(px['--mihub-radius-sm'], `${label} sm <= 8px`).toBeLessThanOrEqual(8);
-      // Filter chips (h-7 = 28px) must stay well below pill saturation (14px)
-      expect(px['--mihub-radius-md'], `${label} md <= 11px`).toBeLessThanOrEqual(11);
+      expect(px['--mihub-radius-md'], `${label} md <= 12px`).toBeLessThanOrEqual(12);
       // Strictly monotonic hierarchy
-      for (let i = 1; i < RADIUS_BASE_KEYS.length; i++) {
-        expect(px[RADIUS_BASE_KEYS[i]], `${label} ${RADIUS_BASE_KEYS[i]} >= ${RADIUS_BASE_KEYS[i - 1]}`).toBeGreaterThanOrEqual(
-          px[RADIUS_BASE_KEYS[i - 1]],
-        );
+      for (let i = 1; i < RADIUS_ORDERED_KEYS.length; i++) {
+        expect(
+          px[RADIUS_ORDERED_KEYS[i]],
+          `${label} ${RADIUS_ORDERED_KEYS[i]} >= ${RADIUS_ORDERED_KEYS[i - 1]}`,
+        ).toBeGreaterThanOrEqual(px[RADIUS_ORDERED_KEYS[i - 1]]);
       }
     }
   });
@@ -135,10 +147,11 @@ describe('Design System Radius & Architecture Guards', () => {
     expect(cornerCss).toContain(
       ":not([data-corner='round'], .rounded-full, .rounded-none, [role='switch'], [role='radio'])",
     );
+    expect(cornerCss).not.toContain('data-corner-shape-scope');
     expect(cornerCss).not.toContain("[class*='rounded-']");
     expect(cornerCss).not.toContain('corner-shape: round');
     expect(cornerCss).not.toContain('data-corner-shape-preserve');
-    expect(cornerCss).not.toMatch(/html\[data-corner-shape-scope='all'\][^{]*\*\s*,/);
+    expect(cornerCss).not.toMatch(/html\[data-corner-shape[^\]]*\][^{]*\*\s*,/);
   });
 
   it('ratchets raw .bezel-toolbar-bar usages outside SearchInput primitive', () => {

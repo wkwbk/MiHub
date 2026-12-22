@@ -7,8 +7,6 @@ export type RadiusScale = 0 | 0.3 | 0.5 | 0.75 | 1;
 
 export type CornerShapeId = 'round' | 'smooth' | 'squircle';
 
-export type CornerShapeScope = 'all' | 'cards';
-
 export interface CustomThemeColors {
   canvas: string;
   card: string;
@@ -153,16 +151,6 @@ export const CORNER_SHAPE_PRESETS: readonly CornerShapePreset[] = [
   { id: 'round', cssValue: 'round', labelKey: 'themePanel.curvatures.round' },
   { id: 'smooth', cssValue: 'superellipse(1.5)', labelKey: 'themePanel.curvatures.smooth' },
   { id: 'squircle', cssValue: 'squircle', labelKey: 'themePanel.curvatures.squircle' },
-];
-
-export interface CornerShapeScopeOption {
-  id: CornerShapeScope;
-  labelKey: string;
-}
-
-export const CORNER_SHAPE_SCOPE_OPTIONS: readonly CornerShapeScopeOption[] = [
-  { id: 'all', labelKey: 'themePanel.scopeAll' },
-  { id: 'cards', labelKey: 'themePanel.scopeCards' },
 ];
 
 export const DEFAULT_CUSTOM_COLORS: CustomThemeColors = {

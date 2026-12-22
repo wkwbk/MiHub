@@ -12,7 +12,7 @@ const tabsTriggerVariants = cva(
     variants: {
       variant: {
         default:
-          'min-h-8 gap-1.5 rounded-track-item border border-transparent px-3 py-1.5 text-xs text-fg-muted hover:bg-hover hover:text-fg data-[state=active]:border-line-strong data-[state=active]:bg-active data-[state=active]:text-fg',
+          'min-h-8 gap-1.5 rounded-md border border-transparent px-3 py-1.5 text-xs text-fg-muted hover:bg-hover hover:text-fg data-[state=active]:border-line-strong data-[state=active]:bg-active data-[state=active]:text-fg',
         modal:
           'grow gap-1.5 rounded-md border border-transparent px-2.5 py-1.5 sm:px-3 sm:py-1 text-xs text-fg-muted hover:text-fg data-[state=active]:border-[var(--card-inner-border)] data-[state=active]:bg-[var(--surface-modal-active)] data-[state=active]:shadow-[var(--shadow-card-inner)] data-[state=active]:text-fg data-[state=active]:font-semibold',
         underline:

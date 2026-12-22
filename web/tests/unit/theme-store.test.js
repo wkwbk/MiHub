@@ -14,7 +14,6 @@ describe('useThemeStore', () => {
     document.documentElement.className = '';
     document.documentElement.style.cssText = '';
     delete document.documentElement.dataset.cornerShape;
-    delete document.documentElement.dataset.cornerShapeScope;
     originalStartViewTransition = document.startViewTransition;
     originalMatchMedia = window.matchMedia;
     originalRaf = globalThis.requestAnimationFrame;
@@ -224,13 +223,11 @@ describe('useThemeStore', () => {
     expect(document.documentElement.style.getPropertyValue('--mihub-radius-nav-track')).toBe('');
   });
 
-  it('sets corner-shape CSS variable and dataset attributes for shape and scope', () => {
+  it('sets corner-shape CSS variable and dataset attribute', () => {
     const store = useThemeStore();
     store.setCornerShape('squircle');
-    store.setCornerShapeScope('cards');
 
     expect(document.documentElement.dataset.cornerShape).toBe('squircle');
-    expect(document.documentElement.dataset.cornerShapeScope).toBe('cards');
     expect(document.documentElement.style.getPropertyValue('--mihub-corner-shape')).toBe('squircle');
 
     store.setCornerShape('smooth');
@@ -263,7 +260,6 @@ describe('useThemeStore', () => {
         accentColor: 'blue',
         radiusScale: 0.75,
         cornerShape: 'squircle',
-        cornerShapeScope: 'cards',
         customColors: {
           canvas: '#0B1324',
           card: '#121E36',
@@ -282,9 +278,7 @@ describe('useThemeStore', () => {
     expect(store.accentColor).toBe('blue');
     expect(store.radiusScale).toBe(0.75);
     expect(store.cornerShape).toBe('squircle');
-    expect(store.cornerShapeScope).toBe('cards');
     expect(document.documentElement.dataset.cornerShape).toBe('squircle');
-    expect(document.documentElement.dataset.cornerShapeScope).toBe('cards');
     expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#0B1324');
   });
 
@@ -322,7 +316,7 @@ describe('useThemeStore', () => {
 
   it('avoids universal * corner-shape rules and omits blur filter from enter/exit keyframes', () => {
     const css = readDesignSystemCss();
-    expect(css).not.toMatch(/html\[data-corner-shape-scope='all'\][^{]*\*\s*,/);
+    expect(css).not.toMatch(/html\[data-corner-shape[^\]]*\][^{]*\*\s*,/);
     expect(css).toContain('.nav-mobile-icon-wrap');
     expect(css).toContain('[data-sonner-toast].mihub-toast');
     expect(css).toContain('--radius-xs: var(--mihub-radius-xs)');

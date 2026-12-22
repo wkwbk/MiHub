@@ -297,7 +297,7 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
           :key="`${item.type}:${item.value}`"
           :aria-selected="selectedTagSet.has(item.value)"
           :class="highlightedIndex === index ? 'bg-active text-fg' : 'text-fg-muted hover:bg-hover hover:text-fg'"
-          class="flex w-full items-center justify-between gap-2 rounded-popover-item px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer"
+          class="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer"
           data-corner="surface"
           role="option"
           type="button"

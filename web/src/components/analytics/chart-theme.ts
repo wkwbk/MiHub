@@ -19,9 +19,8 @@ function readCssVar(style: CSSStyleDeclaration | null, name: string, fallback: s
 
 export function readChartThemeTokens(dark: boolean): ChartThemeTokens {
   const style = typeof window !== 'undefined' ? window.getComputedStyle(document.documentElement) : null;
-  const cornerScope = typeof document !== 'undefined' ? document.documentElement.dataset.cornerShapeScope : 'all';
   const cornerShape = typeof document !== 'undefined' ? document.documentElement.dataset.cornerShape : 'round';
-  const applyCornerShape = cornerShape && cornerShape !== 'round' && (cornerScope === 'all' || cornerScope === 'cards');
+  const applyCornerShape = Boolean(cornerShape && cornerShape !== 'round');
 
   return {
     labelColor: readCssVar(style, '--fg-subtle', dark ? '#a1a1aa' : '#737373'),

@@ -4659,8 +4659,6 @@ export default {
     radius: 'Radius',
     curvature: 'Curvature',
     curvatureUnsupported: 'Requires Chrome 139+',
-    scopeAll: 'All',
-    scopeCards: 'Cards',
     mode: 'Theme Mode',
     modes: {
       light: 'Light',

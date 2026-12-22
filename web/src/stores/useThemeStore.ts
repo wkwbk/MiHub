@@ -12,7 +12,6 @@ import {
   normalizeHexColor,
   type AccentColorId,
   type CornerShapeId,
-  type CornerShapeScope,
   type CustomThemeColors,
   type CustomThemePresetId,
   type RadiusScale,
@@ -26,7 +25,6 @@ interface PersistedAppearance {
   accentColor: AccentColorId;
   radiusScale: RadiusScale;
   cornerShape: CornerShapeId;
-  cornerShapeScope: CornerShapeScope;
   customColors: CustomThemeColors;
 }
 
@@ -94,7 +92,6 @@ function validatePersistedAppearance(raw: unknown): PersistedAppearance | undefi
   const cornerShape = VALID_CORNER_SHAPES.has(data.cornerShape as CornerShapeId)
     ? (data.cornerShape as CornerShapeId)
     : 'round';
-  const cornerShapeScope: CornerShapeScope = data.cornerShapeScope === 'cards' ? 'cards' : 'all';
 
   const customColors: CustomThemeColors = {
     canvas: normalizeHexColor(String(rawCustom.canvas ?? '')) ?? DEFAULT_CUSTOM_COLORS.canvas,
@@ -109,7 +106,6 @@ function validatePersistedAppearance(raw: unknown): PersistedAppearance | undefi
     accentColor,
     radiusScale,
     cornerShape,
-    cornerShapeScope,
     customColors,
   };
 }
@@ -128,14 +124,12 @@ export const useThemeStore = defineStore('theme', () => {
   const accentColor = ref<AccentColorId>('neutral');
   const radiusScale = ref<RadiusScale>(0.5);
   const cornerShape = ref<CornerShapeId>('round');
-  const cornerShapeScope = ref<CornerShapeScope>('all');
   const customColors = ref<CustomThemeColors>({ ...DEFAULT_CUSTOM_COLORS });
 
   let activeTransitionId = 0;
   let mediaQueryBound = false;
   let appliedRadiusScale: RadiusScale | null = null;
   let appliedCornerShape: CornerShapeId | null = null;
-  let appliedCornerShapeScope: CornerShapeScope | null = null;
   let hasCustomInlineVars = false;
   let lastSurfaceKey = '';
   let appliedAccentKey = '';
@@ -209,7 +203,6 @@ export const useThemeStore = defineStore('theme', () => {
       accentColor: accentColor.value,
       radiusScale: radiusScale.value,
       cornerShape: cornerShape.value,
-      cornerShapeScope: cornerShapeScope.value,
       customColors: { ...customColors.value },
     });
   }
@@ -247,10 +240,9 @@ export const useThemeStore = defineStore('theme', () => {
       appliedRadiusScale = radiusScale.value;
     }
 
-    // 2. Corner shape & scope
-    if (force || appliedCornerShape !== cornerShape.value || appliedCornerShapeScope !== cornerShapeScope.value) {
+    // 2. Corner shape (site-wide)
+    if (force || appliedCornerShape !== cornerShape.value) {
       root.dataset.cornerShape = cornerShape.value;
-      root.dataset.cornerShapeScope = cornerShapeScope.value;
       if (cornerShape.value === 'round') {
         if (force || appliedCornerShape !== null) {
           root.style.removeProperty('--mihub-corner-shape');
@@ -260,7 +252,6 @@ export const useThemeStore = defineStore('theme', () => {
         root.style.setProperty('--mihub-corner-shape', preset?.cssValue ?? 'round');
       }
       appliedCornerShape = cornerShape.value;
-      appliedCornerShapeScope = cornerShapeScope.value;
     }
 
     // 3. Custom colors vs Accent / tinted-neutral surface preset
@@ -429,14 +420,12 @@ export const useThemeStore = defineStore('theme', () => {
       accentColor: 'neutral',
       radiusScale: 0.5,
       cornerShape: 'round',
-      cornerShapeScope: 'all',
       customColors: { ...DEFAULT_CUSTOM_COLORS },
     });
 
     accentColor.value = savedAppearance.accentColor;
     radiusScale.value = savedAppearance.radiusScale;
     cornerShape.value = savedAppearance.cornerShape;
-    cornerShapeScope.value = savedAppearance.cornerShapeScope;
     customColors.value = { ...savedAppearance.customColors };
 
     bindSystemThemeListener();
@@ -487,12 +476,6 @@ export const useThemeStore = defineStore('theme', () => {
     applyAppearanceStyles();
   }
 
-  function setCornerShapeScope(scope: CornerShapeScope): void {
-    cornerShapeScope.value = scope;
-    persistAppearance();
-    applyAppearanceStyles();
-  }
-
   function setCustomColor(key: keyof CustomThemeColors, value: string): boolean {
     const normalized = normalizeHexColor(value);
     if (!normalized) return false;
@@ -529,7 +512,6 @@ export const useThemeStore = defineStore('theme', () => {
     accentColor.value = 'neutral';
     radiusScale.value = 0.5;
     cornerShape.value = 'round';
-    cornerShapeScope.value = 'all';
     customColors.value = { ...DEFAULT_CUSTOM_COLORS };
     persistAppearance();
     syncDocumentTheme(true);
@@ -541,7 +523,6 @@ export const useThemeStore = defineStore('theme', () => {
     accentColor,
     radiusScale,
     cornerShape,
-    cornerShapeScope,
     customColors,
     initTheme,
     toggleTheme,
@@ -549,7 +530,6 @@ export const useThemeStore = defineStore('theme', () => {
     setAccentColor,
     setRadiusScale,
     setCornerShape,
-    setCornerShapeScope,
     setCustomColor,
     applyCustomPreset,
     resetCustomColors,
