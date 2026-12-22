@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.7)
-  const localChangelog = `✨ **MiHub v1.7.7：全站圆角与控件高度彻底统一、筛选托盘与移动端适配**
-- **四级圆角刻度与曲率统一**：移除曲率“全站 / 仅卡片”作用域区分，统一全站应用 \`corner-shape\`；收简圆角层级，所有按钮、输入框、搜索框与 Tab/分段轨道外框统一为 \`rounded-md\`，轨道内项统一为 \`rounded-sm\`（与 \`p-1\` 边距严格同心），浮层菜单保持 \`rounded-lg\`，并恢复横向滚动渐变遮罩与外容器圆角裁剪。
-- **全站控件高度标准化与清理兼容代码**：新增 \`--mihub-badge-h-*\` / \`--mihub-control-h-*\` 标准高度令牌与 \`Input\` CVA 变体，移除 \`Button\` / \`SelectTrigger\` 旧别名（\`primary\` / \`danger\` / \`md\`）及冗余手动高度覆盖，将 \`ResourceCollectionCard\` 筛选标签迁移至 \`FilterChip\` 并修正 \`role="group"\` 语义，清理手写切换条。
-- **筛选托盘与移动端布局一致性**：将全站 6 个列表筛选托盘统一收口为 \`.bezel-card-filter-tray\`（消除 \`px-0.5\` 二次缩进并保持大圆角过渡留白），同步规范公开页卡片底部托盘边距；数据大屏筛选栏时间切换改用 \`SegmentedControl\`，手机端三行筛选控件铺满宽度。`;
+  // 当前版本本地更新日志 (v1.7.8)
+  const localChangelog = `✨ **MiHub v1.7.8：UI 原语与标签筛选全面规范化、弹窗交互与路由编辑体验优化**
+- **标签、筛选条与计数风格统一**：将全站中英文状态标签与快捷填充项统一收口至 \`Badge\`（启用 \`tabular-nums\` 等宽数字并新增字体护栏测试），作用域与各模块筛选标签统一迁移至 \`FilterChip\`；规范分段控件与弹窗 Tab 计数展示，移除冗余 CSS 兼容别名与裸圆角令牌，对齐 \`TagInput\` 高度及表单行内标签间距。
+- **自建节点与路由编辑交互优化**：解耦快速绑定 DNS 弹窗（支持选区并原地打开），修复主机接入弹窗在线状态误判，移除入站/模板弹窗中跨 Tab 跳转证书的干扰入口，将弹窗辅助说明收敛至 \`SettingHelpTip\`；优化路由规则表格布局、替换目标列 Unicode 箭头并精简快捷填充项重复前缀。
+- **文档与界面预览更新**：面向终端用户重写 \`README.md\` 并替换最新多页面功能截图。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
