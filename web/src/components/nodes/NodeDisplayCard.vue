@@ -716,7 +716,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
               <span class="truncate">{{ ipLine.primaryIp }}</span>
               <span
                 :data-testid="`${testIdPrefix}-dual-stack-badge`"
-                class="shrink-0 rounded border border-line px-1 text-[10px] leading-4 text-fg-subtle"
+                class="shrink-0 rounded-sm border border-line px-1 text-[10px] leading-4 text-fg-subtle"
               >
                 {{ ipLine.badge }}
               </span>
@@ -725,7 +725,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
               <CornerDownRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle/60" />
               <span
                 :data-testid="`${testIdPrefix}-dual-stack-badge`"
-                class="shrink-0 rounded border border-line px-1 text-[10px] leading-4 text-fg-subtle"
+                class="shrink-0 rounded-sm border border-line px-1 text-[10px] leading-4 text-fg-subtle"
               >
                 {{ ipLine.badge }}
               </span>

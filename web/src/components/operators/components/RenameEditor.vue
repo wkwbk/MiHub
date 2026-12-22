@@ -142,7 +142,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
           </button>
           <button
             :class="[
-              'inline-flex h-6 items-center rounded px-1.5 text-xs font-medium transition-colors hover:bg-hover hover:text-fg',
+              'inline-flex h-6 items-center rounded-sm px-1.5 text-xs font-medium transition-colors hover:bg-hover hover:text-fg',
               props.modelValue.regex?.enabled ? 'text-fg' : 'text-fg-subtle',
             ]"
             @click="
@@ -220,7 +220,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
         }}</label>
         <button
           :class="[
-            'inline-flex h-6 items-center rounded px-1.5 text-xs font-medium transition-colors hover:bg-hover hover:text-fg',
+            'inline-flex h-6 items-center rounded-sm px-1.5 text-xs font-medium transition-colors hover:bg-hover hover:text-fg',
             props.modelValue.template?.enabled ? 'text-fg' : 'text-fg-subtle',
           ]"
           @click="updateTemplate({ enabled: !props.modelValue.template?.enabled })"

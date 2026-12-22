@@ -74,7 +74,7 @@ function updateRow(index: number, patch: Partial<FallbackSpec>) {
             <button
               :disabled="idx === 0"
               :title="t('agents.modals.inboundEditor.moveUp')"
-              class="p-1 rounded border border-line text-fg-muted hover:bg-hover disabled:opacity-40"
+              class="p-1 rounded-sm border border-line text-fg-muted hover:bg-hover disabled:opacity-40"
               type="button"
               @click="moveRow(idx, -1)"
             >
@@ -83,7 +83,7 @@ function updateRow(index: number, patch: Partial<FallbackSpec>) {
             <button
               :disabled="idx === modelValue.length - 1"
               :title="t('agents.modals.inboundEditor.moveDown')"
-              class="p-1 rounded border border-line text-fg-muted hover:bg-hover disabled:opacity-40"
+              class="p-1 rounded-sm border border-line text-fg-muted hover:bg-hover disabled:opacity-40"
               type="button"
               @click="moveRow(idx, 1)"
             >
@@ -91,7 +91,7 @@ function updateRow(index: number, patch: Partial<FallbackSpec>) {
             </button>
             <button
               :title="t('agents.modals.inboundEditor.deleteAction')"
-              class="p-1 rounded border border-line text-status-danger hover:bg-status-danger-bg"
+              class="p-1 rounded-sm border border-line text-status-danger hover:bg-status-danger-bg"
               type="button"
               @click="removeRow(idx)"
             >
@@ -103,34 +103,34 @@ function updateRow(index: number, patch: Partial<FallbackSpec>) {
           <input
             :placeholder="t('agents.modals.inboundEditor.fallbackSniPlaceholder')"
             :value="row.name || ''"
-            class="h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="text"
             @input="updateRow(idx, { name: ($event.target as HTMLInputElement).value })"
           />
           <input
             :placeholder="t('agents.modals.inboundEditor.fallbackAlpnPlaceholder')"
             :value="row.alpn || ''"
-            class="h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="text"
             @input="updateRow(idx, { alpn: ($event.target as HTMLInputElement).value })"
           />
           <input
             :placeholder="t('agents.modals.inboundEditor.fallbackPathPlaceholder')"
             :value="row.path || ''"
-            class="h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="text"
             @input="updateRow(idx, { path: ($event.target as HTMLInputElement).value })"
           />
           <input
             :placeholder="t('agents.modals.inboundEditor.fallbackDestPlaceholder')"
             :value="row.dest"
-            class="h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="text"
             @input="updateRow(idx, { dest: ($event.target as HTMLInputElement).value })"
           />
           <input
             :value="row.xver ?? 0"
-            class="h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             max="2"
             min="0"
             placeholder="xver (0-2)"

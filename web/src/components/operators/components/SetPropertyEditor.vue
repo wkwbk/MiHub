@@ -151,7 +151,7 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
         <label class="inline-flex items-center gap-2 text-xs text-fg-muted cursor-pointer pt-0.5">
           <input
             :checked="params.clearDialerProxy"
-            class="h-3.5 w-3.5 rounded border-line accent-accent"
+            class="h-3.5 w-3.5 rounded-sm border-line accent-accent"
             type="checkbox"
             @change="patch({ clearDialerProxy: ($event.target as HTMLInputElement).checked })"
           />

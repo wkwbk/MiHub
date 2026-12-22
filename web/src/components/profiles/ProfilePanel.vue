@@ -5,6 +5,7 @@ import { Loader2, Plus } from '@lucide/vue';
 import ProfileCard from '@/components/profiles/ProfileCard.vue';
 import BulkOperationsBar from '@/components/shared/BulkOperationsBar.vue';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import SortingBanner from '@/components/shared/SortingBanner.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
@@ -260,88 +261,51 @@ const draggableProfiles = computed({
                 <Plus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
                 {{ t('actions.add') }}
               </button>
-              <MoreActionsMenu :teleport-to-body="true" menu-width-class="w-44">
-                <template #menu="{ close }">
-                  <button
+              <MoreActionsMenu menu-width-class="w-44">
+                <template #menu>
+                  <DropdownMenuItem
                     :class="isSelectionMode ? 'font-semibold' : ''"
-                    class="more-menu-item"
                     data-testid="profile-bulk-actions-toggle"
-                    type="button"
-                    @click="
-                      toggleSelectionMode();
-                      close();
-                    "
+                    @select="toggleSelectionMode()"
                   >
                     {{ isSelectionMode ? t('actions.exitBatch') : t('actions.bulkActions') }}
-                  </button>
-                  <button
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
                     :disabled="profiles.length === 0"
-                    class="more-menu-item"
                     data-testid="export-profiles-btn"
-                    type="button"
-                    @click="
-                      openExportModal();
-                      close();
-                    "
+                    @select="openExportModal()"
                   >
                     {{ t('resourceExport.profileTitle') }}
-                  </button>
-                  <button
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
                     :disabled="profiles.length === 0"
-                    class="more-menu-item"
                     data-testid="batch-rename-profiles-btn"
-                    type="button"
-                    @click="
-                      openBatchRenameModal();
-                      close();
-                    "
+                    @select="openBatchRenameModal()"
                   >
                     {{ t('actions.batchRename') }}
-                  </button>
-                  <div class="more-menu-separator"></div>
-                  <button
-                    class="more-menu-item"
-                    @click="
-                      handleToggleSort();
-                      close();
-                    "
-                  >
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem @select="handleToggleSort()">
                     {{ isSorting ? t('actions.finishSort') : t('actions.manualSort') }}
-                  </button>
-                  <button
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
                     v-if="availableTags.length > 0"
-                    class="more-menu-item"
                     data-testid="manage-profile-tags"
-                    type="button"
-                    @click="
-                      emit('manage-tags');
-                      close();
-                    "
+                    @select="emit('manage-tags')"
                   >
                     {{ t('actions.manageTags') }}
-                  </button>
-                  <button
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
                     :disabled="dataStore.isRefreshing"
-                    class="more-menu-item"
                     data-testid="sync-profiles-btn"
-                    type="button"
-                    @click="
-                      handleRefreshData();
-                      close();
-                    "
+                    @select="handleRefreshData()"
                   >
                     {{ t('actions.syncData') }}
-                  </button>
-                  <div class="more-menu-separator"></div>
-                  <button
-                    class="more-menu-item more-menu-item-destructive"
-                    @click="
-                      handleDeleteAll();
-                      close();
-                    "
-                  >
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" @select="handleDeleteAll()">
                     {{ t('actions.clearAll') }}
-                  </button>
+                  </DropdownMenuItem>
                 </template>
               </MoreActionsMenu>
             </div>

@@ -114,3 +114,13 @@ export const OVERLAY_STUBS = {
   PopoverTrigger: PassThroughStub,
   PopoverContent: PassThroughStub,
 };
+
+export const MORE_ACTIONS_MENU_STUBS = {
+  MoreActionsMenu: { template: '<div><slot name="menu" /></div>' },
+  DropdownMenuItem: {
+    props: ['disabled', 'variant'],
+    emits: ['select'],
+    template: '<button type="button" :disabled="disabled" @click="!disabled && $emit(\'select\')"><slot /></button>',
+  },
+  DropdownMenuSeparator: { template: '<div role="separator" />' },
+};

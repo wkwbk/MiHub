@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
+import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { splitCommaList, TCP_CONGESTION_OPTIONS, TPROXY_OPTIONS } from '../constants.js';
@@ -63,22 +64,18 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
     <div v-if="modelValue.enabled" class="space-y-3 pl-0 sm:pl-2">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.realClientIpLabel') }}</span>
-        <div class="segmented-track max-w-full overflow-x-auto no-scrollbar">
-          <button
-            v-for="item in [
-              { id: 'off', label: t('agents.modals.inboundEditor.realIpOff') },
-              { id: 'cloudflare', label: t('agents.modals.inboundEditor.realIpCloudflare') },
-              { id: 'proxy', label: 'Proxy Protocol' },
-            ]"
-            :key="item.id"
-            :class="realClientIpPreset === item.id ? 'bg-active text-fg shadow-xs' : 'text-fg-muted hover:text-fg'"
-            class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5 whitespace-nowrap shrink-0 text-[11px] font-medium"
-            type="button"
-            @click="applyRealClientIpPreset(item.id as 'off' | 'cloudflare' | 'proxy')"
-          >
-            {{ item.label }}
-          </button>
-        </div>
+        <SegmentedControl
+          :model-value="realClientIpPreset"
+          :options="[
+            { value: 'off', label: t('agents.modals.inboundEditor.realIpOff') },
+            { value: 'cloudflare', label: t('agents.modals.inboundEditor.realIpCloudflare') },
+            { value: 'proxy', label: 'Proxy Protocol' },
+          ]"
+          class="max-w-full overflow-x-auto no-scrollbar"
+          item-class="px-2.5 text-[11px]"
+          size="md"
+          @update:model-value="(val) => applyRealClientIpPreset(val as 'off' | 'cloudflare' | 'proxy')"
+        />
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

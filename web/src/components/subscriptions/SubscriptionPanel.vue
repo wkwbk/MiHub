@@ -5,6 +5,7 @@ import { Loader2, Plus, Upload } from '@lucide/vue';
 import Card from '@/components/subscriptions/Card.vue';
 import BulkOperationsBar from '@/components/shared/BulkOperationsBar.vue';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import SortingBanner from '@/components/shared/SortingBanner.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
@@ -349,97 +350,53 @@ const handleItemsPerPageChange = (value: unknown) => {
               {{ t('actions.add') }}
             </button>
             <MoreActionsMenu menu-width-class="w-44">
-              <template #menu="{ close }">
-                <button
+              <template #menu>
+                <DropdownMenuItem
                   :class="isSelectionMode ? 'font-semibold' : ''"
-                  class="more-menu-item"
                   data-testid="subscription-bulk-actions-toggle"
-                  type="button"
-                  @click="
-                    toggleSelectionMode();
-                    close?.();
-                  "
+                  @select="toggleSelectionMode()"
                 >
                   {{ isSelectionMode ? t('actions.exitBatch') : t('actions.bulkActions') }}
-                </button>
-                <button
+                </DropdownMenuItem>
+                <DropdownMenuItem
                   :disabled="subscriptions.length === 0"
-                  class="more-menu-item"
                   data-testid="export-subscriptions-btn"
-                  type="button"
-                  @click="
-                    openExportModal();
-                    close?.();
-                  "
+                  @select="openExportModal()"
                 >
                   {{ t('resourceExport.subscriptionTitle') }}
-                </button>
-                <button
+                </DropdownMenuItem>
+                <DropdownMenuItem
                   :disabled="subscriptions.length === 0"
-                  class="more-menu-item"
                   data-testid="batch-rename-subscriptions-btn"
-                  type="button"
-                  @click="
-                    openBatchRenameModal();
-                    close?.();
-                  "
+                  @select="openBatchRenameModal()"
                 >
                   {{ t('actions.batchRename') }}
-                </button>
-                <div class="more-menu-separator"></div>
-                <button
-                  :disabled="isRefreshing"
-                  class="more-menu-item"
-                  @click="
-                    handleRefreshAll();
-                    close?.();
-                  "
-                >
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem :disabled="isRefreshing" @select="handleRefreshAll()">
                   {{ t('actions.refreshAll') }}
-                </button>
-                <button
+                </DropdownMenuItem>
+                <DropdownMenuItem
                   :disabled="dataStore.isRefreshing"
-                  class="more-menu-item"
                   data-testid="sync-subscriptions-btn"
-                  type="button"
-                  @click="
-                    handleSyncPanelData();
-                    close?.();
-                  "
+                  @select="handleSyncPanelData()"
                 >
                   {{ t('actions.syncData') }}
-                </button>
-                <button
-                  class="more-menu-item"
-                  @click="
-                    handleToggleSort();
-                    close?.();
-                  "
-                >
+                </DropdownMenuItem>
+                <DropdownMenuItem @select="handleToggleSort()">
                   {{ isSorting ? t('actions.finishSort') : t('actions.manualSort') }}
-                </button>
-                <button
+                </DropdownMenuItem>
+                <DropdownMenuItem
                   v-if="availableTags.length > 0"
-                  class="more-menu-item"
                   data-testid="manage-subscription-tags"
-                  type="button"
-                  @click="
-                    emit('manage-tags');
-                    close?.();
-                  "
+                  @select="emit('manage-tags')"
                 >
                   {{ t('actions.manageTags') }}
-                </button>
-                <div class="more-menu-separator"></div>
-                <button
-                  class="more-menu-item more-menu-item-destructive"
-                  @click="
-                    handleDeleteAll();
-                    close?.();
-                  "
-                >
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" @select="handleDeleteAll()">
                   {{ t('actions.clearAll') }}
-                </button>
+                </DropdownMenuItem>
               </template>
             </MoreActionsMenu>
           </div>
@@ -481,7 +438,7 @@ const handleItemsPerPageChange = (value: unknown) => {
             <span class="font-mono text-fg-muted">{{ visibleCount }}/{{ subscriptions.length }}</span>
           </div>
           <button
-            class="h-6 inline-flex items-center justify-center rounded border border-line-strong px-2 text-xs text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
+            class="h-6 inline-flex items-center justify-center rounded-sm border border-line-strong px-2 text-xs text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
             data-testid="clear-subscription-status-filter"
             type="button"
             @click="emit('clearStatusFilter')"

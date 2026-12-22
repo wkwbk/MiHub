@@ -1320,7 +1320,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
                   </div>
                   <button
                     :disabled="kickingIPKey === `${item.id}:${ipRow.ipKey}`"
-                    class="inline-flex h-6 px-2 items-center gap-1 rounded border border-red-500/30 bg-red-500/10 text-[10px] font-medium text-red-400 hover:bg-red-500/20 transition-colors cursor-pointer"
+                    class="inline-flex h-6 px-2 items-center gap-1 rounded-sm border border-red-500/30 bg-red-500/10 text-[10px] font-medium text-red-400 hover:bg-red-500/20 transition-colors cursor-pointer"
                     data-testid="share-ip-kick-btn"
                     type="button"
                     @click="handleKickShareIP(item, ipRow.ipKey)"

@@ -73,7 +73,6 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius: var(--mihub-radius-sm);
   --radius-xs: var(--mihub-radius-xs);
   --radius-sm: var(--mihub-radius-sm);
   --radius-md: var(--mihub-radius-md);
@@ -173,7 +172,6 @@
 
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03);
   --shadow-card-inner: none;
-  --shadow-card-inner-hover: none;
 
   --font-display:
     'Twemoji Country Flags', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
@@ -194,13 +192,7 @@
   --mihub-radius-lg: calc(var(--mihub-radius-md) + var(--mihub-bezel-track-padding));
   --mihub-radius-nav-track: var(--mihub-radius-md);
   --mihub-radius-card-inner: max(0px, calc(var(--mihub-radius-card-shell) - 0.25rem));
-  --mihub-badge-h-sm: 1.25rem;
-  --mihub-badge-h-md: 1.5rem;
-  --mihub-control-h-xs: 1.75rem;
-  --mihub-control-h-sm: 2rem;
-  --mihub-control-h-md: 2.25rem;
-  --mihub-control-h-lg: 2.5rem;
-  --mihub-nav-item-height: var(--mihub-control-h-xs);
+  --mihub-nav-item-height: 1.75rem;
   --mihub-nav-track-height: calc(var(--mihub-nav-item-height) + var(--mihub-bezel-track-padding) * 2 + 2px);
   --mihub-corner-shape: round;
 
@@ -228,7 +220,6 @@
   --border: var(--line);
   --input: var(--line);
   --ring: var(--line-strong);
-  --radius: var(--mihub-radius-md);
 }
 
 /* Unified 4-tier radius scale: 0.5 uses :root defaults; 0.3 = 0.6x, 0.75 = 1.5x, 1 = 2x.
@@ -308,7 +299,6 @@ html[data-radius-scale='1'] {
 
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.38);
   --shadow-card-inner: none;
-  --shadow-card-inner-hover: none;
 
   --surface-modal: #0e0e11;
   --surface-modal-chrome: transparent;
@@ -353,5 +343,4 @@ html[data-radius-scale='1'] {
   --border: var(--line);
   --input: var(--line);
   --ring: var(--line-strong);
-  --radius: var(--mihub-radius-md);
 }

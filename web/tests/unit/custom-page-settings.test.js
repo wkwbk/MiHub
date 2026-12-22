@@ -173,7 +173,7 @@ describe('CustomPageSettings live preview, fullscreen workbench, AI prompt, and 
 
     // Toggle mobile viewport in preview
     await wrapper.find('[data-testid="preview-viewport-mobile"]').trigger('click');
-    expect(wrapper.find('[data-testid="preview-viewport-mobile"]').attributes('aria-pressed')).toBe('true');
+    expect(wrapper.find('[data-testid="preview-viewport-mobile"]').attributes('aria-selected')).toBe('true');
 
     // Edit HTML content and verify debounced preview update
     await wrapper.find('[data-testid="custom-page-html-textarea"]').setValue('<p>Updated live</p>');

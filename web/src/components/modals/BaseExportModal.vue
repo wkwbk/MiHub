@@ -226,13 +226,13 @@ function handleDownload(): void {
               <div class="flex items-center gap-2">
                 <span class="font-semibold text-fg-muted">{{ t('nodeExport.previewLabel') }}</span>
                 <span
-                  class="rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] uppercase text-fg-subtle"
+                  class="rounded-sm border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] uppercase text-fg-subtle"
                 >
                   .{{ result.extension }}
                 </span>
                 <span
                   v-if="result.isTruncated"
-                  class="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-status-warning"
+                  class="rounded-sm border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-status-warning"
                 >
                   {{ truncatedBadgeText }}
                 </span>

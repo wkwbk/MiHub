@@ -67,7 +67,7 @@ const xdriveNeedsVlessEnc = computed(() => {
           <span
             v-for="client in transportDesc.clientsSupported"
             :key="client"
-            class="px-1.5 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 font-mono text-[10px]"
+            class="px-1.5 py-0.5 rounded-sm border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 font-mono text-[10px]"
           >
             {{ client }}
           </span>
@@ -189,7 +189,7 @@ const xdriveNeedsVlessEnc = computed(() => {
           <span class="text-[11px] text-fg-muted">MTU</span>
           <input
             v-model.number="form.kcpMtu"
-            class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="w-full h-8 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="number"
           />
         </label>
@@ -197,7 +197,7 @@ const xdriveNeedsVlessEnc = computed(() => {
           <span class="text-[11px] text-fg-muted">TTI (ms)</span>
           <input
             v-model.number="form.kcpTti"
-            class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="w-full h-8 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="number"
           />
         </label>
@@ -205,7 +205,7 @@ const xdriveNeedsVlessEnc = computed(() => {
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.kcpUplinkMbps') }}</span>
           <input
             v-model.number="form.kcpUplinkCapacity"
-            class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="w-full h-8 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="number"
           />
         </label>
@@ -213,7 +213,7 @@ const xdriveNeedsVlessEnc = computed(() => {
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.kcpDownlinkMbps') }}</span>
           <input
             v-model.number="form.kcpDownlinkCapacity"
-            class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="w-full h-8 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="number"
           />
         </label>
@@ -292,14 +292,14 @@ const xdriveNeedsVlessEnc = computed(() => {
           <Switch v-model="form.grpcMultiMode" />
           <input
             v-model.number="form.grpcIdleTimeout"
-            class="w-24 h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="w-24 h-8 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             min="0"
             placeholder="idle(s)"
             type="number"
           />
           <input
             v-model.number="form.grpcHealthCheckTimeout"
-            class="w-24 h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="w-24 h-8 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             min="0"
             placeholder="health(s)"
             type="number"
@@ -345,7 +345,7 @@ const xdriveNeedsVlessEnc = computed(() => {
           <input
             v-model="form.xhttpScMaxEachPostBytes"
             :placeholder="t('agents.modals.inboundEditor.xhttpScMaxPlaceholder')"
-            class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="w-full h-8 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="text"
           />
         </label>
@@ -354,7 +354,7 @@ const xdriveNeedsVlessEnc = computed(() => {
           <input
             v-model="form.xhttpScMinPostsIntervalMs"
             :placeholder="t('agents.modals.inboundEditor.xhttpScMinPlaceholder')"
-            class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="w-full h-8 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="text"
           />
         </label>
@@ -363,7 +363,7 @@ const xdriveNeedsVlessEnc = computed(() => {
           <input
             v-model="form.xhttpPaddingBytes"
             :placeholder="t('agents.modals.inboundEditor.xhttpPaddingPlaceholder')"
-            class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="w-full h-8 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="text"
           />
         </label>

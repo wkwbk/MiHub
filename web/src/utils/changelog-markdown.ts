@@ -15,7 +15,7 @@ function formatInlineMarkdown(rawText: string): string {
   const withPlaceholders = escaped.replace(/`([^`]+)`/g, (_, code: string) => {
     const index = codeTokens.length;
     codeTokens.push(
-      `<code class="px-1.5 py-0.5 mx-0.5 rounded bg-inset text-fg font-mono text-xs">${code}</code>`,
+      `<code class="px-1.5 py-0.5 mx-0.5 rounded-sm bg-inset text-fg font-mono text-xs">${code}</code>`,
     );
     return `%%MIHUB_CODE_${index}%%`;
   });

@@ -127,7 +127,7 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
       </div>
       <span
         v-if="detectedPlatform"
-        class="inline-flex items-center gap-1 rounded border border-line bg-card-inner px-2 py-0.5 text-[11px] font-mono text-fg-muted shrink-0"
+        class="inline-flex items-center gap-1 rounded-sm border border-line bg-card-inner px-2 py-0.5 text-[11px] font-mono text-fg-muted shrink-0"
         data-testid="portal-platform-badge"
       >
         <Smartphone class="h-3 w-3 text-emerald-500" />
@@ -236,12 +236,12 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
                 class="flex h-8 items-center justify-between gap-1.5 rounded-md border px-2.5 text-xs transition-colors"
               >
                 <span class="truncate font-medium">{{ item.client.name }}</span>
-                <span v-if="!item.allowed" class="shrink-0 rounded bg-hover px-1 py-0.5 text-[10px] text-fg-subtle">
+                <span v-if="!item.allowed" class="shrink-0 rounded-sm bg-hover px-1 py-0.5 text-[10px] text-fg-subtle">
                   {{ t('portal.clientDisallowedBadge') }}
                 </span>
                 <span
                   v-else-if="item.recommended"
-                  class="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.5 text-[10px] text-emerald-500"
+                  class="shrink-0 rounded-sm border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.5 text-[10px] text-emerald-500"
                 >
                   {{ t('portal.clientRecommendedBadge') }}
                 </span>
@@ -251,7 +251,7 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
         </div>
 
         <div class="bezel-well mx-auto md:mx-0 flex w-full max-w-42 md:w-39 flex-col items-center justify-center gap-1.5 p-2.5">
-          <div class="relative flex h-30 w-30 items-center justify-center overflow-hidden rounded bg-white p-1.5">
+          <div class="relative flex h-30 w-30 items-center justify-center overflow-hidden rounded-sm bg-white p-1.5">
             <canvas ref="qrCanvasRef" class="h-27 w-27 block"></canvas>
             <div
               v-if="!qrRendered"

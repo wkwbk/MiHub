@@ -5,6 +5,7 @@ import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue'
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { collectTags } from '@/utils/tags.js';
+import { MORE_ACTIONS_MENU_STUBS } from '../helpers/stubs.js';
 
 vi.mock('@/lib/http.js', async () => {
   const actual = await vi.importActual('@/lib/http.js');
@@ -52,7 +53,7 @@ const mountPanel = (subscriptions, extraProps = {}) =>
           props: ['subscription'],
           template: '<div class="stub-card">{{ subscription.name }}</div>',
         },
-        MoreActionsMenu: { template: '<div><slot name="menu" :close="() => {}" /></div>' },
+        ...MORE_ACTIONS_MENU_STUBS,
         EmptyState: true,
       },
     },

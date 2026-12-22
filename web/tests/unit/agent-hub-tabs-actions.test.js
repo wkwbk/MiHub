@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { flushPromises } from '@vue/test-utils';
 import InboundListTab from '@/components/agents/InboundListTab.vue';
 import { mountWithPlugins } from '../helpers/mount.js';
-import { PASSIVE_SELECT_STUBS, SwitchStub } from '../helpers/stubs.js';
+import { MORE_ACTIONS_MENU_STUBS, PASSIVE_SELECT_STUBS, SwitchStub } from '../helpers/stubs.js';
 
 const requestMock = vi.hoisted(() => vi.fn());
 const copyTextMock = vi.hoisted(() => vi.fn());
@@ -18,10 +18,6 @@ vi.mock('@/utils/clipboard.js', () => ({
 }));
 
 const SelectStub = PASSIVE_SELECT_STUBS.Select;
-
-const MoreActionsMenuStub = {
-  template: '<div class="more-actions-stub"><slot name="menu" :close="() => {}" /></div>',
-};
 
 const WORKERS = [
   {
@@ -98,7 +94,7 @@ describe('InboundListTab 核心交互与操作测试', () => {
     const { wrapper } = mountWithPlugins(InboundListTab, {
       pinia: false,
       props: { inbounds: INBOUNDS, workers: WORKERS, filterWorkerId: '' },
-      stubs: { ...PASSIVE_SELECT_STUBS, Switch: SwitchStub, MoreActionsMenu: MoreActionsMenuStub },
+      stubs: { ...PASSIVE_SELECT_STUBS, Switch: SwitchStub, ...MORE_ACTIONS_MENU_STUBS },
     });
 
     expect(wrapper.findAll('tbody tr')).toHaveLength(2);
@@ -175,7 +171,7 @@ describe('InboundListTab 核心交互与操作测试', () => {
           },
         ],
       },
-      stubs: { MoreActionsMenu: MoreActionsMenuStub },
+      stubs: { ...MORE_ACTIONS_MENU_STUBS },
     });
 
     expect(wrapper.text()).toContain('cn2');

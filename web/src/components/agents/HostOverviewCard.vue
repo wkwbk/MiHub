@@ -285,7 +285,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
             <div
               v-for="rp in routingProfiles"
               :key="rp.id"
-              class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded border border-line/60 bg-card-inner px-2.5 py-1.5"
+              class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded-md border border-line/60 bg-card-inner px-2.5 py-1.5"
             >
               <div class="flex items-center gap-2 min-w-0">
                 <span class="font-medium text-fg truncate">{{ rp.name }}</span>
@@ -294,14 +294,14 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
                 }}</span>
                 <span
                   v-if="!rp.enabled"
-                  class="px-1.5 py-0.5 rounded border border-line bg-hover text-[10px] text-fg-muted"
+                  class="px-1.5 py-0.5 rounded-sm border border-line bg-hover text-[10px] text-fg-muted"
                 >
                   {{ t('agents.overview.globallyDisabled') }}
                 </span>
               </div>
               <span
                 v-if="rp.applyAllWorkers"
-                class="px-2 py-0.5 rounded border border-status-success-border bg-status-success-bg text-status-success text-[10px] shrink-0"
+                class="px-2 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-status-success text-[10px] shrink-0"
               >
                 {{ t('agents.overview.applyAllWorkers') }}
               </span>
@@ -313,7 +313,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
                     : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:text-fg'
                 "
                 :disabled="busy"
-                class="h-5 inline-flex items-center justify-center px-2 rounded border text-[10px] transition-colors shrink-0 disabled:opacity-50"
+                class="h-5 inline-flex items-center justify-center px-2 rounded-sm border text-[10px] transition-colors shrink-0 disabled:opacity-50"
                 type="button"
                 @click="toggleProfileMount(rp)"
               >

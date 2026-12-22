@@ -686,7 +686,7 @@ onUnmounted(() => {
             v-if="searchQuery"
             :aria-label="t('logsCenter.system.clearSearch')"
             :title="t('logsCenter.system.clearSearch')"
-            class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+            class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded-sm text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
             type="button"
             @click="searchQuery = ''"
           >
@@ -832,13 +832,13 @@ onUnmounted(() => {
             <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 font-mono text-xs">
               <span
                 :class="levelBadgeClass(item.level)"
-                class="inline-flex items-center rounded border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase shrink-0"
+                class="inline-flex items-center rounded-sm border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase shrink-0"
               >
                 {{ item.level }}
               </span>
               <span
                 :title="item.module"
-                class="rounded bg-inset border border-line px-1.5 py-0.5 leading-none text-[11px] text-fg-muted shrink-0"
+                class="rounded-sm bg-inset border border-line px-1.5 py-0.5 leading-none text-[11px] text-fg-muted shrink-0"
                 data-testid="system-log-module"
               >
                 {{ formatModuleLabel(item.module) }}
@@ -846,7 +846,7 @@ onUnmounted(() => {
               <button
                 v-if="item.reqId"
                 :title="t('logsCenter.system.reqIdBadge', { id: item.reqId })"
-                class="h-5 leading-5 rounded border border-line bg-inset px-1.5 text-[11px] text-status-info hover:border-line-strong max-w-full truncate cursor-pointer"
+                class="h-5 leading-5 rounded-sm border border-line bg-inset px-1.5 text-[11px] text-status-info hover:border-line-strong max-w-full truncate cursor-pointer"
                 data-testid="log-reqid-btn"
                 type="button"
                 @click.stop="activeReqId = activeReqId === item.reqId ? '' : item.reqId || ''"
@@ -873,7 +873,7 @@ onUnmounted(() => {
               v-for="[k, v] in summarizeAttrs(item.attrs)"
               :key="k"
               :class="attrChipClass(k, v)"
-              class="inline-flex items-baseline gap-1 rounded border px-1.5 py-0.5 max-w-full min-w-0 break-all leading-tight"
+              class="inline-flex items-baseline gap-1 rounded-sm border px-1.5 py-0.5 max-w-full min-w-0 break-all leading-tight"
             >
               <span class="opacity-75 shrink-0">{{ k }}=</span><span class="font-medium break-all">{{ v }}</span>
             </span>
@@ -913,7 +913,7 @@ onUnmounted(() => {
                 <div
                   v-for="[k, v] in fullAttrsList(item.attrs)"
                   :key="k"
-                  class="rounded border border-line-subtle bg-surface px-2 py-1 break-all"
+                  class="rounded-md border border-line-subtle bg-surface px-2 py-1 break-all"
                 >
                   <span class="text-fg-subtle">{{ k }}: </span>
                   <span class="text-fg">{{ v }}</span>

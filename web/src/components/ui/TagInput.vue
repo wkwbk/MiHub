@@ -268,7 +268,7 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
           />
 
           <button
-            class="absolute right-2 top-2 rounded p-0.5 text-fg-subtle hover:text-fg transition-colors cursor-pointer"
+            class="absolute right-2 top-2 rounded-sm p-0.5 text-fg-subtle hover:text-fg transition-colors cursor-pointer"
             tabindex="-1"
             type="button"
             @mousedown.prevent="toggleDropdown"

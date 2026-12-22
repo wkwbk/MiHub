@@ -438,7 +438,7 @@ async function confirmImportAgentState(): Promise<void> {
       <Transition name="setting-reveal">
         <div v-if="externalApi.enabled" class="space-y-4">
           <div class="flex items-center gap-1.5">
-            <code class="rounded border border-line bg-inset px-2 py-0.5 text-xs font-mono text-fg-muted"
+            <code class="rounded-sm border border-line bg-inset px-2 py-0.5 text-xs font-mono text-fg-muted"
               >/api/ext/v1</code
             >
             <SettingHelpTip :content="t('systemSettings.externalApiHint')" />

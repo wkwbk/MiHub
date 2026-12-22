@@ -8,6 +8,7 @@ import NodeTable from '@/components/nodes/ManualNodePanel/NodeTable.vue';
 import { createManualNodePanelContext, MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
 import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
+import { MORE_ACTIONS_MENU_STUBS } from '../helpers/stubs.js';
 import LogModal from '@/components/modals/LogModal.vue';
 import { createI18n } from '@/i18n/index.js';
 import { api } from '@/lib/http.js';
@@ -222,7 +223,7 @@ describe('Pagination auto-scroll integration', () => {
         plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
         stubs: {
           ProfileCard: { template: '<div class="profile-card-stub"></div>' },
-          MoreActionsMenu: { template: '<div><slot name="menu" :close="() => {}" /></div>' },
+          ...MORE_ACTIONS_MENU_STUBS,
           draggable: {
             template: '<div><slot name="item" v-for="el in modelValue" :element="el" /></div>',
             props: ['modelValue'],
@@ -270,7 +271,7 @@ describe('Pagination auto-scroll integration', () => {
         plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
         stubs: {
           Card: { props: ['subscription'], template: '<div class="sub-card-stub">{{ subscription.name }}</div>' },
-          MoreActionsMenu: { template: '<div><slot name="menu" :close="() => {}" /></div>' },
+          ...MORE_ACTIONS_MENU_STUBS,
           draggable: {
             template: '<div><slot name="item" v-for="el in modelValue" :element="el" /></div>',
             props: ['modelValue'],

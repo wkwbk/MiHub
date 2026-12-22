@@ -554,7 +554,7 @@ const submitDisabled = computed(() => {
               <div class="flex items-center justify-between gap-2">
                 <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.certPemLabel') }}</span>
                 <button
-                  class="inline-flex h-6 px-2 items-center gap-1 rounded border border-line bg-transparent text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  class="inline-flex h-6 px-2 items-center gap-1 rounded-sm border border-line bg-transparent text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
                   type="button"
                   @click="handlePickPemFile('cert')"
                 >
@@ -574,7 +574,7 @@ const submitDisabled = computed(() => {
               <div class="flex items-center justify-between gap-2">
                 <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.keyPemLabel') }}</span>
                 <button
-                  class="inline-flex h-6 px-2 items-center gap-1 rounded border border-line bg-transparent text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  class="inline-flex h-6 px-2 items-center gap-1 rounded-sm border border-line bg-transparent text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
                   type="button"
                   @click="handlePickPemFile('key')"
                 >

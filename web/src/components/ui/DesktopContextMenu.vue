@@ -83,11 +83,21 @@ onUnmounted(() => {
       @contextmenu.prevent
     >
       <template v-for="(item, index) in state.items" :key="index">
-        <div v-if="item.type === 'separator'" class="more-menu-separator" role="separator"></div>
+        <div
+          v-if="item.type === 'separator'"
+          class="-mx-1 my-1 h-0 border-0 border-t border-border"
+          role="separator"
+        ></div>
         <button
           v-else
-          :class="['more-menu-item', { 'more-menu-item-destructive': item.destructive }]"
+          :class="[
+            'relative flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none select-none transition-colors disabled:pointer-events-none disabled:opacity-50',
+            item.destructive
+              ? 'text-destructive hover:bg-destructive/10 focus-visible:bg-destructive/10 dark:hover:bg-destructive/20 dark:focus-visible:bg-destructive/20 [&_svg]:text-destructive'
+              : 'text-fg hover:bg-popover-hover focus-visible:bg-popover-hover [&_svg]:text-muted-foreground',
+          ]"
           :disabled="item.disabled"
+          data-corner="surface"
           role="menuitem"
           type="button"
           @click="handleItemClick(item)"

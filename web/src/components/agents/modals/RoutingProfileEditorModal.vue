@@ -530,7 +530,7 @@ async function submitProfile() {
                 </div>
                 <button
                   v-if="editingRuleIndex !== null"
-                  class="inline-flex h-6 px-2 items-center gap-1 rounded border border-line text-[11px] text-fg-muted hover:text-fg hover:border-line-strong"
+                  class="inline-flex h-6 px-2 items-center gap-1 rounded-sm border border-line text-[11px] text-fg-muted hover:text-fg hover:border-line-strong"
                   data-testid="routing-rule-cancel-edit-btn"
                   type="button"
                   @click="cancelEditRule"
@@ -724,7 +724,7 @@ async function submitProfile() {
                       <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
                         <button
                           :title="t('agents.modals.routingProfile.editRule')"
-                          class="inline-flex h-6 w-6 items-center justify-center rounded border border-line text-fg-muted hover:text-fg"
+                          class="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-line text-fg-muted hover:text-fg"
                           data-testid="routing-rule-edit-btn"
                           type="button"
                           @click="startEditRule(idx)"
@@ -734,7 +734,7 @@ async function submitProfile() {
                         <button
                           :disabled="idx === 0"
                           :title="t('agents.modals.routingProfile.moveUp')"
-                          class="inline-flex h-6 w-6 items-center justify-center rounded border border-line text-fg-muted hover:text-fg disabled:opacity-40"
+                          class="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-line text-fg-muted hover:text-fg disabled:opacity-40"
                           type="button"
                           @click="moveRule(idx, -1)"
                         >
@@ -743,7 +743,7 @@ async function submitProfile() {
                         <button
                           :disabled="idx === form.rules.length - 1"
                           :title="t('agents.modals.routingProfile.moveDown')"
-                          class="inline-flex h-6 w-6 items-center justify-center rounded border border-line text-fg-muted hover:text-fg disabled:opacity-40"
+                          class="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-line text-fg-muted hover:text-fg disabled:opacity-40"
                           type="button"
                           @click="moveRule(idx, 1)"
                         >
@@ -751,7 +751,7 @@ async function submitProfile() {
                         </button>
                         <button
                           :title="t('agents.modals.routingProfile.removeRule')"
-                          class="inline-flex h-6 w-6 items-center justify-center rounded border border-line text-status-danger hover:bg-status-danger-bg"
+                          class="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-line text-status-danger hover:bg-status-danger-bg"
                           type="button"
                           @click="removeRule(idx)"
                         >

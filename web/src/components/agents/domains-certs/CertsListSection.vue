@@ -63,7 +63,7 @@ function getKindLabel(kind: CertKind): string {
           <ShieldCheck class="h-5 w-5" />
         </div>
         <p class="max-w-lg text-xs text-fg-muted leading-relaxed">
-          {{ t('agents.modals.cloudflare.emptyCertsPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">./certs/</code
+          {{ t('agents.modals.cloudflare.emptyCertsPrefix') }}<code class="px-1 py-0.5 rounded-sm bg-hover">./certs/</code
           >{{ t('agents.modals.cloudflare.emptyCertsSuffix') }}
         </p>
         <div class="flex flex-wrap items-center justify-center gap-2">
@@ -128,7 +128,7 @@ function getKindLabel(kind: CertKind): string {
                       <span class="font-mono text-sm font-semibold text-fg">{{ row.domain }}</span>
                       <span
                         v-if="row.usedByPanelTls"
-                        class="px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-[10px] text-status-warning"
+                        class="px-1.5 py-0.5 rounded-sm border border-status-warning-border bg-status-warning-bg text-[10px] text-status-warning"
                         data-testid="cert-panel-tls-badge"
                       >
                         {{ t('agents.modals.cloudflare.usedByPanelTlsBadge') }}
@@ -138,13 +138,13 @@ function getKindLabel(kind: CertKind): string {
                       <span
                         v-for="san in row.domains.slice(1, 3)"
                         :key="san"
-                        class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+                        class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
                       >
                         {{ san }}
                       </span>
                       <span
                         v-if="row.domains.length > 3"
-                        class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-subtle"
+                        class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 font-mono text-[10px] text-fg-subtle"
                       >
                         +{{ row.domains.length - 3 }}
                       </span>
@@ -164,13 +164,13 @@ function getKindLabel(kind: CertKind): string {
                       </span>
                       <span
                         v-if="row.dnsProviderName"
-                        class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-[10px] text-fg-muted"
+                        class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-[10px] text-fg-muted"
                       >
                         {{ row.dnsProviderName }}
                       </span>
                       <span
                         v-if="formatCertKeyType(row.keyType)"
-                        class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+                        class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
                         data-testid="cert-key-type-badge"
                       >
                         {{ formatCertKeyType(row.keyType) }}
@@ -224,7 +224,7 @@ function getKindLabel(kind: CertKind): string {
                       <span
                         v-for="wid in row.targetWorkerIds"
                         :key="wid"
-                        class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-fg text-[11px]"
+                        class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px]"
                       >
                         {{ workerNameById(wid) }}
                       </span>
@@ -321,7 +321,7 @@ function getKindLabel(kind: CertKind): string {
                 <div class="font-mono font-semibold text-fg break-all">{{ row.domain }}</div>
                 <span
                   v-if="row.usedByPanelTls"
-                  class="px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-[10px] text-status-warning"
+                  class="px-1.5 py-0.5 rounded-sm border border-status-warning-border bg-status-warning-bg text-[10px] text-status-warning"
                 >
                   {{ t('agents.modals.cloudflare.usedByPanelTlsBadge') }}
                 </span>
@@ -330,7 +330,7 @@ function getKindLabel(kind: CertKind): string {
                 <span
                   v-for="san in row.domains.slice(1)"
                   :key="san"
-                  class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+                  class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
                 >
                   {{ san }}
                 </span>
@@ -350,13 +350,13 @@ function getKindLabel(kind: CertKind): string {
             </span>
             <span
               v-if="row.dnsProviderName"
-              class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-[10px] text-fg-muted"
+              class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-[10px] text-fg-muted"
             >
               {{ row.dnsProviderName }}
             </span>
             <span
               v-if="formatCertKeyType(row.keyType)"
-              class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+              class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
               data-testid="cert-key-type-badge"
             >
               {{ formatCertKeyType(row.keyType) }}
@@ -386,7 +386,7 @@ function getKindLabel(kind: CertKind): string {
               <span
                 v-for="wid in row.targetWorkerIds"
                 :key="wid"
-                class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-fg text-[11px]"
+                class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px]"
               >
                 {{ workerNameById(wid) }}
               </span>

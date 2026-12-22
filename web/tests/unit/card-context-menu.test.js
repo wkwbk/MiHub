@@ -270,7 +270,10 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
 
     const ctxSeparator = menuEl.querySelector('[role="separator"]');
     expect(ctxSeparator).not.toBeNull();
-    expect(ctxSeparator.classList.contains('more-menu-separator')).toBe(true);
+    expect(ctxSeparator.className).toContain('h-0');
+    expect(ctxSeparator.className).toContain('border-0');
+    expect(ctxSeparator.className).toContain('border-t');
+    expect(ctxSeparator.className).toContain('border-border');
 
     wrapper.unmount();
     closeContextMenu();

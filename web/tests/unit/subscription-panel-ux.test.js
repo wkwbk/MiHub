@@ -3,6 +3,7 @@ import { createPinia } from 'pinia';
 import { describe, expect, it } from 'vitest';
 import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
 import { createI18n } from '@/i18n/index.js';
+import { MORE_ACTIONS_MENU_STUBS } from '../helpers/stubs.js';
 
 const baseProps = {
   isSorting: false,
@@ -27,7 +28,7 @@ function mountPanel(props = {}) {
           props: ['title', 'description'],
           template: '<div class="empty-state-stub"><h3>{{ title }}</h3><p>{{ description }}</p><slot /></div>',
         },
-        MoreActionsMenu: { template: '<div><slot name="menu" :close="() => {}" /></div>' },
+        ...MORE_ACTIONS_MENU_STUBS,
         draggable: {
           template: '<div><slot name="item" v-for="element in modelValue" :element="element" /></div>',
           props: ['modelValue'],

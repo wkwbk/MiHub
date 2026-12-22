@@ -164,7 +164,7 @@ function handleConfirm(plan: unknown): void {
           </span>
           <input
             :value="indexStart"
-            class="h-7 min-w-0 flex-1 rounded border border-line bg-inset px-2.5 font-mono text-xs text-fg outline-none focus:border-line-strong"
+            class="h-7 min-w-0 flex-1 rounded-md border border-line bg-inset px-2.5 font-mono text-xs text-fg outline-none focus:border-line-strong"
             min="0"
             type="number"
             @input="updateIndexStart(Number(($event.target as HTMLInputElement).value))"

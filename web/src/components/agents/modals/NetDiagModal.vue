@@ -321,7 +321,7 @@ function toggleHops(key: string) {
                       class="h-3.5 w-3.5 text-fg-muted shrink-0"
                     />
                     <ChevronRight v-else class="h-3.5 w-3.5 text-fg-muted shrink-0" />
-                    <span class="px-1.5 py-0.5 rounded bg-hover font-mono font-semibold text-fg uppercase text-[10px]">
+                    <span class="px-1.5 py-0.5 rounded-sm bg-hover font-mono font-semibold text-fg uppercase text-[10px]">
                       {{ item.carrier }}
                     </span>
                     <span class="font-medium text-fg">{{ item.name }}</span>
@@ -331,7 +331,7 @@ function toggleHops(key: string) {
                   <div class="flex items-center gap-2 font-mono text-[11px] shrink-0">
                     <span
                       v-if="item.route"
-                      class="px-2 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                      class="px-2 py-0.5 rounded-sm border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                     >
                       {{ item.route }}
                     </span>

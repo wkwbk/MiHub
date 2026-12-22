@@ -29,6 +29,7 @@ import { TIMING } from '@/constants/timing.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { normalizeWebsiteUrl } from '@/utils/url-origin.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -449,49 +450,27 @@ const lastUpdateInfo = computed(() => {
             </button>
             <MoreActionsMenu
               :aria-label="t('actions.moreActions')"
-              :teleport-to-body="true"
               menu-width-class="w-40"
               trigger-class="h-7 w-7 border-transparent"
             >
-              <template #menu="{ close }">
-                <button
-                  class="more-menu-item"
-                  data-testid="subscription-menu-preview"
-                  type="button"
-                  @click="
-                    emit('preview');
-                    close();
-                  "
-                >
+              <template #menu>
+                <DropdownMenuItem data-testid="subscription-menu-preview" @select="emit('preview')">
                   <Eye />
                   <span>{{ t('actions.previewNodes') }}</span>
-                </button>
-                <button
+                </DropdownMenuItem>
+                <DropdownMenuItem
                   v-if="!isLocalSub && subscription.url"
-                  class="more-menu-item"
                   data-testid="subscription-menu-qrcode"
-                  type="button"
-                  @click="
-                    emit('qrcode');
-                    close();
-                  "
+                  @select="emit('qrcode')"
                 >
                   <QrCode stroke-width="1.5" />
                   <span>{{ t('actions.showQrCode') }}</span>
-                </button>
-                <div class="more-menu-separator"></div>
-                <button
-                  class="more-menu-item more-menu-item-destructive"
-                  data-testid="subscription-menu-delete"
-                  type="button"
-                  @click="
-                    emit('delete');
-                    close();
-                  "
-                >
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem data-testid="subscription-menu-delete" variant="destructive" @select="emit('delete')">
                   <Trash2 />
                   <span>{{ t('actions.delete') }}</span>
-                </button>
+                </DropdownMenuItem>
               </template>
             </MoreActionsMenu>
           </div>
@@ -572,7 +551,7 @@ const lastUpdateInfo = computed(() => {
           <button
             :aria-label="t('actions.copyLink')"
             :title="t('actions.copyLink')"
-            class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-subtle transition-colors hover:bg-hover hover:text-fg"
+            class="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-fg-subtle transition-colors hover:bg-hover hover:text-fg"
             type="button"
             @click.stop="copySubscriptionUrl"
           >

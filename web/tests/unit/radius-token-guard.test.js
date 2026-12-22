@@ -91,7 +91,7 @@ describe('Design System Radius & Architecture Guards', () => {
     const tokens = readStyleModule('tokens.css');
     const css = readDesignSystemCss();
 
-    expect(tokens).toContain('--radius: var(--mihub-radius-sm);');
+    expect(tokens).not.toContain('--radius:');
     expect(tokens).toContain('--radius-xs: var(--mihub-radius-xs);');
     expect(tokens).toContain('--radius-sm: var(--mihub-radius-sm);');
     expect(tokens).toContain('--radius-md: var(--mihub-radius-md);');
@@ -167,21 +167,44 @@ describe('Design System Radius & Architecture Guards', () => {
     expect(cornerCss).not.toMatch(/html\[data-corner-shape[^\]]*\][^{]*\*\s*,/);
   });
 
-  it('ratchets raw .bezel-toolbar-bar usages outside SearchInput primitive', () => {
+  it('forbids bare rounded tokens, raw .segmented-track outside primitive, and deleted legacy symbols', () => {
     const files = collectSourceFiles(SRC_DIR);
-    const hits = [];
+    const bareRoundedViolations = [];
+    const rawSegmentedHits = [];
+    const legacySymbolHits = [];
+    const legacyPatterns = [
+      'bezel-toolbar-bar',
+      'card-shadow',
+      'badge-success',
+      'more-menu-item',
+      'more-menu-separator',
+      '--shadow-card-inner-hover',
+      '--mihub-badge-h-',
+      '--mihub-control-h-',
+    ];
     for (const filePath of files) {
       const rel = relative(WEB_ROOT, filePath).replaceAll('\\', '/');
-      if (rel.startsWith('src/components/ui/search-input/')) continue;
-      if (rel === 'src/stores/useVersionStore.ts') continue;
+      if (rel === 'src/stores/useVersionStore.ts' || rel.startsWith('src/i18n/locales/')) continue;
       const content = readFileSync(filePath, 'utf8');
-      if (content.includes('bezel-toolbar-bar')) {
-        hits.push(rel);
+      for (const symbol of legacyPatterns) {
+        if (content.includes(symbol)) {
+          legacySymbolHits.push(`${rel}: ${symbol}`);
+        }
+      }
+      if (!rel.startsWith('src/components/ui/segmented-control/') && content.includes('segmented-track')) {
+        rawSegmentedHits.push(rel);
+      }
+      for (const [idx, line] of content.split(/\r?\n/).entries()) {
+        const st = line.trim();
+        if (st.startsWith('//') || st.startsWith('*') || st.startsWith('<!--')) continue;
+        if (/(?<![\w-])rounded(?![\w-])/.test(line) && /class=|:\s*class=|class="/.test(line)) {
+          bareRoundedViolations.push(`${rel}:${idx + 1}: ${st.slice(0, 80)}`);
+        }
       }
     }
-    // Only GuestbookManagement.vue action bar remains outside SearchInput
-    expect(hits.length).toBeLessThanOrEqual(1);
-    expect(hits.every((f) => f.includes('GuestbookManagement.vue'))).toBe(true);
+    expect(legacySymbolHits).toEqual([]);
+    expect(rawSegmentedHits).toEqual([]);
+    expect(bareRoundedViolations).toEqual([]);
   });
 
   it('keeps pure-CSS radius scale free of inline --mihub-radius-* writes in useThemeStore.ts', () => {
@@ -191,15 +214,11 @@ describe('Design System Radius & Architecture Guards', () => {
     expect(storeCode).toContain('root.dataset.radiusScale');
   });
 
-  it('defines canonical height tokens and removes Button/SelectTrigger compatibility aliases', () => {
+  it('keeps Button/SelectTrigger free of compatibility aliases and preserves nav height token', () => {
     const tokens = readStyleModule('tokens.css');
-    expect(tokens).toContain('--mihub-badge-h-sm: 1.25rem;');
-    expect(tokens).toContain('--mihub-badge-h-md: 1.5rem;');
-    expect(tokens).toContain('--mihub-control-h-xs: 1.75rem;');
-    expect(tokens).toContain('--mihub-control-h-sm: 2rem;');
-    expect(tokens).toContain('--mihub-control-h-md: 2.25rem;');
-    expect(tokens).toContain('--mihub-control-h-lg: 2.5rem;');
-    expect(tokens).toContain('--mihub-nav-item-height: var(--mihub-control-h-xs);');
+    expect(tokens).toContain('--mihub-nav-item-height: 1.75rem;');
+    expect(tokens).not.toContain('--mihub-badge-h-');
+    expect(tokens).not.toContain('--mihub-control-h-');
 
     const buttonIndex = readFileSync(resolve(SRC_DIR, 'components/ui/button/index.ts'), 'utf8');
     expect(buttonIndex).not.toMatch(/\bprimary\s*:/);

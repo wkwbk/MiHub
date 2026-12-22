@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
-import { Activity, Globe2, Pencil, Plus, Search, Trash2, Zap } from '@lucide/vue';
+import { Activity, Globe2, Pencil, Plus, Trash2, Zap } from '@lucide/vue';
+import { SearchInput } from '@/components/ui/search-input/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { deleteAgentOutbound, testAgentOutbounds, toggleAgentOutbound } from '@/lib/agent-api.js';
@@ -126,15 +127,13 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
     <div class="bezel-card">
       <div class="bezel-card-inner p-3.5 sm:p-4">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-          <div class="relative w-full sm:w-64">
-            <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              v-model="searchQuery"
-              :placeholder="t('agents.outbounds.searchPlaceholder')"
-              class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-              type="text"
-            />
-          </div>
+          <SearchInput
+            v-model="searchQuery"
+            :clear-label="t('actions.clearSearch')"
+            :placeholder="t('agents.outbounds.searchPlaceholder')"
+            class="w-full sm:w-64"
+            size="sm"
+          />
           <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
             <button
               v-if="outbounds.length > 0"
@@ -215,7 +214,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
               </td>
               <td class="py-2.5 px-3 whitespace-nowrap">
                 <span
-                  class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium"
+                  class="px-1.5 py-0.5 rounded-sm border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium"
                 >
                   {{ ob.protocol }}
                 </span>
@@ -224,7 +223,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
                 <span>{{ ob.remark || '-' }}</span>
                 <span
                   v-if="ob.protocol === 'freedom' && ob.domainStrategy && ob.domainStrategy !== 'auto'"
-                  class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded border border-line bg-inset text-[10px] font-mono text-fg-muted"
+                  class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-sm border border-line bg-inset text-[10px] font-mono text-fg-muted"
                 >
                   {{ formatIPStrategyLabel(ob.domainStrategy) }}
                 </span>
@@ -246,7 +245,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
                   >
                     <span
                       :class="formatLatencyBadgeClass(getTestResult(ob)!.latencyMs, getTestResult(ob)!.ok)"
-                      class="inline-flex items-center px-1.5 py-0.5 rounded border font-mono text-[11px]"
+                      class="inline-flex items-center px-1.5 py-0.5 rounded-sm border font-mono text-[11px]"
                     >
                       {{
                         getTestResult(ob)!.probeMode === 'skipped'
@@ -258,7 +257,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
                     </span>
                     <span
                       v-if="getTestResult(ob)?.country"
-                      class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-line bg-inset text-[11px] text-fg"
+                      class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border border-line bg-inset text-[11px] text-fg"
                     >
                       <CountryFlag :code="getTestResult(ob)!.country" decorative size="xs" />
                       <span class="font-mono">{{ getTestResult(ob)!.country }}</span>
@@ -278,7 +277,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
                   <span
                     v-for="wid in ob.workerIds || []"
                     :key="wid"
-                    class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-fg text-[11px]"
+                    class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px]"
                   >
                     {{ workerNameById(wid) }}
                   </span>

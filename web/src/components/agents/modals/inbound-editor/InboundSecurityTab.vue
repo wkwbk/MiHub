@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Radar, Search } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
@@ -249,24 +250,17 @@ const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(()
 
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
           <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.certInputModeLabel') }}</span>
-          <div class="segmented-track w-fit">
-            <button
-              :class="form.tlsCertMode === 'file' ? 'bg-active text-fg' : 'text-fg-muted'"
-              class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5 text-[11px] font-medium"
-              type="button"
-              @click="form.tlsCertMode = 'file'"
-            >
-              {{ t('agents.modals.inboundEditor.certModeFile') }}
-            </button>
-            <button
-              :class="form.tlsCertMode === 'content' ? 'bg-active text-fg' : 'text-fg-muted'"
-              class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5 text-[11px] font-medium"
-              type="button"
-              @click="form.tlsCertMode = 'content'"
-            >
-              {{ t('agents.modals.inboundEditor.certModeContent') }}
-            </button>
-          </div>
+          <SegmentedControl
+            :model-value="form.tlsCertMode"
+            :options="[
+              { value: 'file', label: t('agents.modals.inboundEditor.certModeFile') },
+              { value: 'content', label: t('agents.modals.inboundEditor.certModeContent') },
+            ]"
+            class="w-fit"
+            item-class="px-2.5 text-[11px]"
+            size="md"
+            @update:model-value="(val) => (form.tlsCertMode = val as 'file' | 'content')"
+          />
         </div>
 
         <template v-if="form.tlsCertMode === 'file'">

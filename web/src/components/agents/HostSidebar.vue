@@ -24,7 +24,7 @@ import {
   WifiOff,
 } from '@lucide/vue';
 import { SearchInput } from '@/components/ui/search-input/index.js';
-import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
+import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import { formatDuration } from '@/core/utils/format-utils.js';
@@ -424,30 +424,21 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <!-- View Mode Toggle (Cards / List) -->
-            <div class="segmented-track h-8 items-center" role="group">
-              <button
-                :aria-label="t('agents.sidebar.viewCards')"
-                :class="viewMode === 'cards' ? 'bg-active text-fg' : 'text-fg-muted hover:text-fg'"
-                :title="t('agents.sidebar.viewCards')"
-                class="segmented-track-item inline-flex h-full w-7 items-center justify-center"
-                data-testid="host-sidebar-view-cards"
-                type="button"
-                @click="setViewMode('cards')"
-              >
-                <LayoutGrid class="h-3.5 w-3.5" />
-              </button>
-              <button
-                :aria-label="t('agents.sidebar.viewList')"
-                :class="viewMode === 'list' ? 'bg-active text-fg' : 'text-fg-muted hover:text-fg'"
-                :title="t('agents.sidebar.viewList')"
-                class="segmented-track-item inline-flex h-full w-7 items-center justify-center"
-                data-testid="host-sidebar-view-list"
-                type="button"
-                @click="setViewMode('list')"
-              >
-                <Rows3 class="h-3.5 w-3.5" />
-              </button>
-            </div>
+            <SegmentedControl
+              :model-value="viewMode"
+              :options="[
+                { value: 'cards', label: t('agents.sidebar.viewCards'), ariaLabel: t('agents.sidebar.viewCards'), title: t('agents.sidebar.viewCards'), testId: 'host-sidebar-view-cards' },
+                { value: 'list', label: t('agents.sidebar.viewList'), ariaLabel: t('agents.sidebar.viewList'), title: t('agents.sidebar.viewList'), testId: 'host-sidebar-view-list' },
+              ] as SegmentedControlOption[]"
+              item-class="w-7 px-0"
+              size="sm"
+              @update:model-value="(val) => setViewMode(val as 'cards' | 'list')"
+            >
+              <template #option="{ option }">
+                <LayoutGrid v-if="option.value === 'cards'" class="h-3.5 w-3.5" />
+                <Rows3 v-else class="h-3.5 w-3.5" />
+              </template>
+            </SegmentedControl>
 
             <button
               :aria-label="hideIp ? t('agents.sidebar.showIp') : t('agents.sidebar.hideIp')"
@@ -578,7 +569,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
     </div>
     <div v-else-if="workers.length === 0" class="bezel-card">
       <div class="bezel-card-inner py-10 px-4 text-center text-xs text-fg-muted">
-        {{ t('agents.sidebar.emptyPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code
+        {{ t('agents.sidebar.emptyPrefix') }}<code class="px-1 py-0.5 rounded-sm bg-hover">mihub-worker</code
         >{{ t('agents.sidebar.emptySuffix') }}
       </div>
     </div>
@@ -635,7 +626,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                   </span>
                   <span
                     v-if="wk.connectionMode === 'dial'"
-                    class="text-[10px] px-1 py-px rounded border border-line bg-inset/70 text-fg-muted shrink-0"
+                    class="text-[10px] px-1 py-px rounded-sm border border-line bg-inset/70 text-fg-muted shrink-0"
                   >
                     {{ t('agents.sidebar.modeDial') }}
                   </span>
@@ -751,13 +742,13 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 <span
                   v-for="tag in getItemTags(wk).slice(0, 3)"
                   :key="tag"
-                  class="text-[10px] px-1.5 py-px rounded border border-line bg-card-inner text-fg-muted truncate max-w-20"
+                  class="text-[10px] px-1.5 py-px rounded-sm border border-line bg-card-inner text-fg-muted truncate max-w-20"
                 >
                   {{ tag }}
                 </span>
                 <span
                   v-if="getItemTags(wk).length > 3"
-                  class="text-[10px] px-1 py-px rounded border border-line bg-card-inner text-fg-subtle font-mono"
+                  class="text-[10px] px-1 py-px rounded-sm border border-line bg-card-inner text-fg-subtle font-mono"
                 >
                   +{{ getItemTags(wk).length - 3 }}
                 </span>
@@ -819,7 +810,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               }}</span>
               <span
                 v-if="wk.connectionMode === 'dial'"
-                class="text-[10px] px-1 py-px rounded border border-line bg-inset/70 text-fg-muted shrink-0"
+                class="text-[10px] px-1 py-px rounded-sm border border-line bg-inset/70 text-fg-muted shrink-0"
               >
                 {{ t('agents.sidebar.modeDial') }}
               </span>
@@ -840,13 +831,13 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               <span
                 v-for="tag in getItemTags(wk).slice(0, 3)"
                 :key="tag"
-                class="text-[10px] px-1.5 py-px rounded border border-line bg-inset text-fg-muted truncate max-w-20"
+                class="text-[10px] px-1.5 py-px rounded-sm border border-line bg-inset text-fg-muted truncate max-w-20"
               >
                 {{ tag }}
               </span>
               <span
                 v-if="getItemTags(wk).length > 3"
-                class="text-[10px] px-1 py-px rounded border border-line bg-inset text-fg-subtle font-mono"
+                class="text-[10px] px-1 py-px rounded-sm border border-line bg-inset text-fg-subtle font-mono"
               >
                 +{{ getItemTags(wk).length - 3 }}
               </span>

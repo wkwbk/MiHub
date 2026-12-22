@@ -15,6 +15,7 @@ import {
   NATIVE_SELECT_STUBS,
   PASSIVE_SELECT_STUBS,
   PassThroughStub,
+  MORE_ACTIONS_MENU_STUBS,
   SwitchStub,
   TABS_STUBS,
 } from '../helpers/stubs.js';
@@ -230,7 +231,7 @@ describe('Agent routing, route tester, balancers, and global outbounds', () => {
         workers: [],
         inbounds: [],
       },
-      stubs: { MoreActionsMenu: { template: '<div><slot name="menu" :close="() => {}" /></div>' } },
+      stubs: { ...MORE_ACTIONS_MENU_STUBS },
     });
     await rpWrapper
       .findAll('button')

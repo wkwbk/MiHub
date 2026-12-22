@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
@@ -109,9 +110,9 @@ const hasValue = computed(() => inputValue.value.trim().length > 0);
           </label>
           <SettingHelpTip :content="t('settings.dnsOverrideHint')" />
         </div>
-        <span v-if="hasValue" class="badge-success">
+        <Badge v-if="hasValue" size="md" variant="success">
           {{ t('settings.dnsOverrideActive') }}
-        </span>
+        </Badge>
       </div>
       <Textarea
         v-model="inputValue"

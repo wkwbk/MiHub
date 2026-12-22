@@ -256,7 +256,7 @@ onMounted(async () => {
           v-if="searchQuery"
           :aria-label="t('logsCenter.system.clearSearch')"
           :title="t('logsCenter.system.clearSearch')"
-          class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+          class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded-sm text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
           type="button"
           @click="searchQuery = ''"
         >

@@ -278,14 +278,14 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
                   <Cloud class="h-3.5 w-3.5 text-fg-muted shrink-0" />
                   <span class="font-semibold text-fg truncate">{{ item.name }}</span>
                   <span
-                    class="px-1.5 py-0.5 rounded bg-inset text-fg-muted border border-line text-[10px] font-mono"
+                    class="px-1.5 py-0.5 rounded-sm bg-inset text-fg-muted border border-line text-[10px] font-mono"
                     data-testid="dns-provider-type-badge"
                   >
                     {{ providerTypeLabel(item.type) }}
                   </span>
                   <span
                     v-if="item.isDefault"
-                    class="px-1.5 py-0.5 rounded bg-status-success-bg text-status-success border border-status-success-border text-[10px] font-medium"
+                    class="px-1.5 py-0.5 rounded-sm bg-status-success-bg text-status-success border border-status-success-border text-[10px] font-medium"
                   >
                     {{ t('agents.modals.cloudflare.providerDefaultBadge') }}
                   </span>

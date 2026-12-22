@@ -125,7 +125,7 @@ onMounted(() => {
             v-if="searchQuery"
             :aria-label="t('logsCenter.system.clearSearch')"
             :title="t('logsCenter.system.clearSearch')"
-            class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+            class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded-sm text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
             type="button"
             @click="searchQuery = ''"
           >
@@ -232,19 +232,19 @@ onMounted(() => {
                     ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
                     : 'bg-status-success-bg text-status-success border-status-success-border'
                 "
-                class="rounded border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase shrink-0"
+                class="rounded-sm border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase shrink-0"
               >
                 {{ item.status }}
               </span>
               <span
-                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none text-[11px] text-fg-muted shrink-0"
+                class="rounded-sm border border-line bg-inset px-1.5 py-0.5 leading-none text-[11px] text-fg-muted shrink-0"
               >
                 {{ item.category }}
               </span>
               <button
                 v-if="item.reqId"
                 :title="t('logsCenter.audit.traceReqId', { id: item.reqId })"
-                class="h-5 leading-5 rounded border border-line bg-inset px-1.5 text-[11px] text-status-info hover:border-line-strong max-w-full truncate cursor-pointer"
+                class="h-5 leading-5 rounded-sm border border-line bg-inset px-1.5 text-[11px] text-status-info hover:border-line-strong max-w-full truncate cursor-pointer"
                 data-testid="audit-reqid-btn"
                 type="button"
                 @click.stop="emit('trace-req-id', item.reqId || '')"

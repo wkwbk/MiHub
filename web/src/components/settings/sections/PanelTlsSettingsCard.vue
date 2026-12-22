@@ -522,7 +522,7 @@ onUnmounted(clearRedirectTimer);
                 ? 'bg-status-success-bg text-status-success border-status-success-border'
                 : 'bg-status-danger-bg text-status-danger border-status-danger-border'
             "
-            class="inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-medium"
+            class="inline-flex items-center px-2 py-0.5 rounded-sm border text-[11px] font-medium"
           >
             {{
               displayedCertInfo.daysLeft >= 0

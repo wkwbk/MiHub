@@ -30,6 +30,7 @@ import { OPERATOR_PRESETS, type OperatorPreset } from '@/components/operators/pr
 import { summarizeOperatorTokens } from '@/components/operators/summary.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
+import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 
 const props = withDefaults(
   defineProps<{
@@ -214,26 +215,17 @@ const updateOperatorParams = (index: number, params: object) => {
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" class="w-64 p-1.5 space-y-1" data-testid="operator-presets-menu">
-          <div class="segmented-track grid grid-cols-2 text-xs">
-            <button
-              :class="presetMode === 'append' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-              class="h-7 inline-flex items-center justify-center segmented-track-item px-2"
-              data-testid="preset-mode-append"
-              type="button"
-              @click="presetMode = 'append'"
-            >
-              {{ t('operators.presetAppend') }}
-            </button>
-            <button
-              :class="presetMode === 'replace' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-              class="h-7 inline-flex items-center justify-center segmented-track-item px-2"
-              data-testid="preset-mode-replace"
-              type="button"
-              @click="presetMode = 'replace'"
-            >
-              {{ t('operators.presetReplace') }}
-            </button>
-          </div>
+          <SegmentedControl
+            :model-value="presetMode"
+            :options="[
+              { value: 'append', label: t('operators.presetAppend'), testId: 'preset-mode-append' },
+              { value: 'replace', label: t('operators.presetReplace'), testId: 'preset-mode-replace' },
+            ]"
+            full-width
+            item-class="px-2"
+            size="sm"
+            @update:model-value="(val) => (presetMode = val as 'append' | 'replace')"
+          />
 
           <div class="space-y-0.5">
             <button
@@ -241,7 +233,7 @@ const updateOperatorParams = (index: number, params: object) => {
               :key="preset.id"
               :data-testid="`preset-apply-${preset.id}`"
               :title="t(preset.descKey)"
-              class="w-full rounded px-2.5 py-1.5 text-left text-xs text-fg hover:bg-hover transition-colors cursor-pointer"
+              class="w-full rounded-md px-2.5 py-1.5 text-left text-xs text-fg hover:bg-hover transition-colors cursor-pointer"
               type="button"
               @click="applyPreset(preset, presetMode)"
             >
@@ -321,7 +313,7 @@ const updateOperatorParams = (index: number, params: object) => {
                     v-for="(tok, tokIdx) in summarizeOperatorTokens(op, t, locale)"
                     :key="tokIdx"
                     :class="tok.mono && 'font-mono'"
-                    class="truncate rounded border border-line/70 bg-inset/50 px-1.5 py-0.5 text-[11px] leading-none text-fg-muted"
+                    class="truncate rounded-sm border border-line/70 bg-inset/50 px-1.5 py-0.5 text-[11px] leading-none text-fg-muted"
                     >{{ tok.text }}</span
                   >
                 </template>

@@ -152,21 +152,21 @@ async function runRouteTest() {
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="text-[11px] text-fg-muted">{{ t('agents.routeTester.quickSamples') }}</span>
           <button
-            class="h-6 px-2 rounded border border-line bg-inset text-[11px] text-fg-muted hover:text-fg hover:border-line-strong"
+            class="h-6 px-2 rounded-sm border border-line bg-inset text-[11px] text-fg-muted hover:text-fg hover:border-line-strong"
             type="button"
             @click="applySample('ai')"
           >
             OpenAI (443)
           </button>
           <button
-            class="h-6 px-2 rounded border border-line bg-inset text-[11px] text-fg-muted hover:text-fg hover:border-line-strong"
+            class="h-6 px-2 rounded-sm border border-line bg-inset text-[11px] text-fg-muted hover:text-fg hover:border-line-strong"
             type="button"
             @click="applySample('private')"
           >
             {{ t('agents.routeTester.samplePrivateIp') }}
           </button>
           <button
-            class="h-6 px-2 rounded border border-line bg-inset text-[11px] text-fg-muted hover:text-fg hover:border-line-strong"
+            class="h-6 px-2 rounded-sm border border-line bg-inset text-[11px] text-fg-muted hover:text-fg hover:border-line-strong"
             type="button"
             @click="applySample('bt')"
           >
@@ -330,7 +330,7 @@ async function runRouteTest() {
           <div class="flex items-center gap-2 shrink-0">
             <span
               v-if="result.core"
-              class="inline-flex items-center rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] text-fg-muted"
+              class="inline-flex items-center rounded-sm border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] text-fg-muted"
               data-testid="route-tester-result-core"
             >
               {{ t('agents.routeTester.resultCoreBadge', { core: result.core }) }}
@@ -359,7 +359,7 @@ async function runRouteTest() {
           <span
             v-for="c in result.balancerCandidates"
             :key="c"
-            class="mr-1 inline-flex px-1.5 py-0.5 rounded border border-line bg-surface font-mono text-fg"
+            class="mr-1 inline-flex px-1.5 py-0.5 rounded-sm border border-line bg-surface font-mono text-fg"
           >
             {{ c }}
           </span>

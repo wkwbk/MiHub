@@ -337,7 +337,7 @@ async function handleSave() {
               <div v-if="editingIndex === idx" class="flex items-center gap-1.5 flex-1 min-w-0">
                 <input
                   v-model="editingName"
-                  class="flex-1 min-w-0 h-7 px-2 rounded border border-line-strong bg-inset text-xs text-fg focus:outline-none"
+                  class="flex-1 min-w-0 h-7 px-2 rounded-md border border-line-strong bg-inset text-xs text-fg focus:outline-none"
                   data-testid="host-tags-rename-input"
                   type="text"
                   @keydown.enter.prevent="commitRename(idx)"
@@ -346,7 +346,7 @@ async function handleSave() {
                 <button
                   :aria-label="t('agents.hostTagsModal.confirmRename')"
                   :title="t('agents.hostTagsModal.confirmRename')"
-                  class="inline-flex h-7 w-7 items-center justify-center rounded border border-line bg-active text-fg hover:bg-hover transition-colors cursor-pointer"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-active text-fg hover:bg-hover transition-colors cursor-pointer"
                   data-testid="host-tags-rename-confirm"
                   type="button"
                   @click="commitRename(idx)"
@@ -356,7 +356,7 @@ async function handleSave() {
                 <button
                   :aria-label="t('agents.hostTagsModal.cancelRename')"
                   :title="t('agents.hostTagsModal.cancelRename')"
-                  class="inline-flex h-7 w-7 items-center justify-center rounded border border-line text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
                   type="button"
                   @click="cancelRename"
                 >
@@ -367,7 +367,7 @@ async function handleSave() {
                 <div class="flex items-center gap-2 min-w-0">
                   <span class="font-medium text-fg truncate">{{ tagName }}</span>
                   <span
-                    class="px-1.5 py-px rounded bg-inset border border-line text-[10px] font-mono text-fg-muted shrink-0"
+                    class="px-1.5 py-px rounded-sm bg-inset border border-line text-[10px] font-mono text-fg-muted shrink-0"
                   >
                     {{ t('agents.hostTagsModal.hostCount', { count: tagHostCounts.get(tagName) || 0 }) }}
                   </span>
@@ -377,7 +377,7 @@ async function handleSave() {
                     :aria-label="t('agents.hostTagsModal.moveUp')"
                     :disabled="idx === 0 || saving"
                     :title="t('agents.hostTagsModal.moveUp')"
-                    class="inline-flex h-7 w-7 items-center justify-center rounded border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
                     data-testid="host-tags-move-up"
                     type="button"
                     @click="moveTag(idx, -1)"
@@ -388,7 +388,7 @@ async function handleSave() {
                     :aria-label="t('agents.hostTagsModal.moveDown')"
                     :disabled="idx === draftTags.length - 1 || saving"
                     :title="t('agents.hostTagsModal.moveDown')"
-                    class="inline-flex h-7 w-7 items-center justify-center rounded border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
                     data-testid="host-tags-move-down"
                     type="button"
                     @click="moveTag(idx, 1)"
@@ -399,7 +399,7 @@ async function handleSave() {
                     :aria-label="t('agents.hostTagsModal.rename')"
                     :disabled="saving"
                     :title="t('agents.hostTagsModal.rename')"
-                    class="inline-flex h-7 w-7 items-center justify-center rounded border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg disabled:opacity-35 transition-colors cursor-pointer"
+                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg disabled:opacity-35 transition-colors cursor-pointer"
                     data-testid="host-tags-rename-btn"
                     type="button"
                     @click="startRename(idx)"
@@ -410,7 +410,7 @@ async function handleSave() {
                     :aria-label="t('agents.hostTagsModal.deleteTag')"
                     :disabled="saving"
                     :title="t('agents.hostTagsModal.deleteTag')"
-                    class="inline-flex h-7 w-7 items-center justify-center rounded border border-transparent text-fg-muted hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger disabled:opacity-35 transition-colors cursor-pointer"
+                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger disabled:opacity-35 transition-colors cursor-pointer"
                     data-testid="host-tags-delete-btn"
                     type="button"
                     @click="removeTag(idx)"

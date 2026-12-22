@@ -106,14 +106,14 @@ onMounted(() => {
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
           <span class="font-medium text-fg truncate">{{ item.name }}</span>
           <span
-            class="px-1.5 py-0.5 rounded border border-line bg-inset text-[10px] font-mono text-fg-muted"
+            class="px-1.5 py-0.5 rounded-sm border border-line bg-inset text-[10px] font-mono text-fg-muted"
             data-testid="agent-dns-provider-type-badge"
           >
             {{ t(getDnsProviderTypeLabelKey(item.type)) }}
           </span>
           <span
             v-if="item.isDefault"
-            class="px-1.5 py-0.5 rounded border border-status-success-border bg-status-success-bg text-[10px] font-medium text-status-success"
+            class="px-1.5 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-[10px] font-medium text-status-success"
           >
             {{ t('agents.modals.cloudflare.providerDefaultBadge') }}
           </span>

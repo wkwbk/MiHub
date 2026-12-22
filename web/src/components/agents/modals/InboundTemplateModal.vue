@@ -365,7 +365,7 @@ async function deployTemplates() {
                           })
                         : t('agents.modals.inboundTemplate.noCertSyncedTitle')
                     "
-                    class="px-1.5 py-0.5 rounded border text-[10px] font-mono"
+                    class="px-1.5 py-0.5 rounded-sm border text-[10px] font-mono"
                   >
                     {{
                       getUsableCerts(wk).length > 0
@@ -416,7 +416,7 @@ async function deployTemplates() {
                             ? 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400'
                             : 'border-line bg-hover text-fg-muted'
                       "
-                      class="px-1.5 py-0.5 rounded border text-[10px] font-medium shrink-0"
+                      class="px-1.5 py-0.5 rounded-sm border text-[10px] font-medium shrink-0"
                     >
                       {{
                         p.certMode === 'required'
@@ -508,7 +508,7 @@ async function deployTemplates() {
                       ? t('agents.modals.inboundTemplate.clickFillWildcardTitle', { domain: d.slice(2) })
                       : t('agents.modals.inboundTemplate.clickFillDomainTitle', { domain: d })
                   "
-                  class="h-6 inline-flex items-center justify-center px-1.5 rounded border border-line bg-inset hover:border-line-strong hover:bg-hover font-mono text-fg-muted hover:text-fg transition-colors"
+                  class="h-6 inline-flex items-center justify-center px-1.5 rounded-sm border border-line bg-inset hover:border-line-strong hover:bg-hover font-mono text-fg-muted hover:text-fg transition-colors"
                   type="button"
                   @click="applyQuickDomain(d)"
                 >

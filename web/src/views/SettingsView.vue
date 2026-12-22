@@ -374,7 +374,7 @@ defineExpose({
             <span class="hidden sm:inline">{{ isSaving ? t('settings.saving') : t('settings.saveChanges') }}</span>
             <kbd
               v-if="!isSaving"
-              class="hidden sm:inline ml-0.5 rounded bg-hover px-1 py-0.5 text-[10px] font-mono leading-none text-fg-muted"
+              class="hidden sm:inline ml-0.5 rounded-sm bg-hover px-1 py-0.5 text-[10px] font-mono leading-none text-fg-muted"
             >
               {{ saveShortcutHint }}
             </kbd>

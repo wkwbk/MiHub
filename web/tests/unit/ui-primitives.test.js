@@ -67,7 +67,7 @@ describe('Core UI primitives', () => {
       },
     });
     expect(wrapper.attributes('data-corner')).toBe('surface');
-    expect(wrapper.classes()).toContain('bezel-toolbar-bar');
+    expect(wrapper.classes()).toContain('bezel-well');
     expect(wrapper.classes()).toContain('h-8');
     expect(wrapper.text()).toContain('2/10');
 
@@ -79,6 +79,16 @@ describe('Core UI primitives', () => {
     await wrapper.get('[data-testid="node-search-clear"]').trigger('click');
     expect(wrapper.emitted('update:modelValue')?.[1]).toEqual(['']);
     expect(wrapper.emitted('clear')).toHaveLength(1);
+
+    for (const [size, heightClass] of [
+      ['xs', 'h-7'],
+      ['sm', 'h-8'],
+      ['md', 'h-9'],
+    ]) {
+      const sized = mount(SearchInput, { props: { size } });
+      expect(sized.attributes('data-size')).toBe(size);
+      expect(sized.classes()).toContain(heightClass);
+    }
   });
 
   it('renders SegmentedControl with tablist/tab semantics (not radio) and emits updates', async () => {

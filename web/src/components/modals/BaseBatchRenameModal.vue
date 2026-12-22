@@ -478,7 +478,7 @@ function updateIndexStart(val: number): void {
                   <button
                     v-for="tag in templateConfig.vars"
                     :key="tag"
-                    class="h-6 inline-flex items-center justify-center rounded border border-line bg-inset/80 px-2 font-mono text-xs text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
+                    class="h-6 inline-flex items-center justify-center rounded-sm border border-line bg-inset/80 px-2 font-mono text-xs text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
                     type="button"
                     @click="templateStr = `${templateStr}${tag}`"
                   >
@@ -579,7 +579,7 @@ function updateIndexStart(val: number): void {
                       ? 'border-emerald-500/30 bg-emerald-500/10 text-status-success'
                       : 'border-line bg-inset text-fg-subtle'
                   "
-                  class="rounded border px-1.5 py-0.5 font-mono text-[11px]"
+                  class="rounded-sm border px-1.5 py-0.5 font-mono text-[11px]"
                 >
                   {{ plan.changedCount }}/{{ plan.totalCount }}
                 </span>

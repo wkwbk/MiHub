@@ -306,7 +306,7 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
             <button
               :aria-label="t('actions.moveUp')"
               :disabled="idx === 0"
-              class="rounded text-fg-subtle hover:bg-active hover:text-fg disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed disabled:hover:bg-transparent"
+              class="rounded-sm text-fg-subtle hover:bg-active hover:text-fg disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed disabled:hover:bg-transparent"
               @click="moveKey(idx, -1)"
             >
               <ChevronUp class="h-2.5 w-2.5" />
@@ -314,7 +314,7 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
             <button
               :aria-label="t('actions.moveDown')"
               :disabled="idx === params.keys.length - 1"
-              class="rounded text-fg-subtle hover:bg-active hover:text-fg disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed disabled:hover:bg-transparent"
+              class="rounded-sm text-fg-subtle hover:bg-active hover:text-fg disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed disabled:hover:bg-transparent"
               @click="moveKey(idx, 1)"
             >
               <ChevronDown class="h-2.5 w-2.5" />

@@ -12,6 +12,7 @@ import {
   Upload,
   Wand2,
 } from '@lucide/vue';
+import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
@@ -104,7 +105,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
             <span class="text-xs font-semibold text-fg-muted">{{ t('settings.customPageLayoutOptions') }}</span>
             <span
               :title="t('settings.customPageRenderDesc')"
-              class="shrink-0 px-2 py-0.5 rounded bg-accent text-accent-fg text-[11px] font-mono font-semibold"
+              class="shrink-0 px-2 py-0.5 rounded-sm bg-accent text-accent-fg text-[11px] font-mono font-semibold"
             >
               {{ t('settings.customPageHtmlCssRender') }}
             </span>
@@ -193,7 +194,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                     <div class="flex items-center justify-between gap-2">
                       <span class="font-medium text-fg">{{ t(row.titleKey) }}</span>
                       <span
-                        class="shrink-0 px-1.5 py-0.5 rounded border border-line text-[10px] font-mono text-fg-muted"
+                        class="shrink-0 px-1.5 py-0.5 rounded-sm border border-line text-[10px] font-mono text-fg-muted"
                       >
                         {{ t('settings.customPageFixedDisabled') }}
                       </span>
@@ -262,7 +263,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                 <button
                   v-for="p in config.placeholderChips"
                   :key="p"
-                  class="h-5 inline-flex items-center justify-center shrink-0 text-[11px] font-mono px-2 bg-transparent text-fg-muted rounded border border-line hover:bg-hover hover:text-fg transition-colors"
+                  class="h-5 inline-flex items-center justify-center shrink-0 text-[11px] font-mono px-2 bg-transparent text-fg-muted rounded-sm border border-line hover:bg-hover hover:text-fg transition-colors"
                   type="button"
                   @click="insertPlaceholder(p)"
                 >
@@ -367,19 +368,19 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                   >
                     <div class="flex flex-col items-center gap-1 pt-0.5">
                       <div class="w-12 h-1.5 rounded-full bg-primary-500/40"></div>
-                      <div class="w-2/3 h-2 rounded bg-fg/20"></div>
+                      <div class="w-2/3 h-2 rounded-sm bg-fg/20"></div>
                     </div>
                     <div class="grid grid-cols-3 gap-1 mt-1.5">
-                      <div v-for="i in 3" :key="i" class="h-3 rounded bg-surface border border-line"></div>
+                      <div v-for="i in 3" :key="i" class="h-3 rounded-sm bg-surface border border-line"></div>
                     </div>
-                    <div class="w-full h-3.5 rounded bg-surface border border-line mt-1"></div>
+                    <div class="w-full h-3.5 rounded-sm bg-surface border border-line mt-1"></div>
                   </div>
 
                   <div class="space-y-1">
                     <div class="flex items-center justify-between gap-2">
                       <span class="text-xs font-semibold text-fg group-hover:text-fg">{{ t(tpl.nameKey) }}</span>
                       <span
-                        class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium border border-line bg-surface text-fg-muted"
+                        class="shrink-0 px-1.5 py-0.5 rounded-sm text-[10px] font-medium border border-line bg-surface text-fg-muted"
                       >
                         {{ t(tpl.badgeKey) }}
                       </span>
@@ -452,7 +453,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                 v-for="row in LAYOUT_SWITCH_ROWS"
                 :key="`fs-${row.key}`"
                 :title="t(row.descKey)"
-                class="flex items-center gap-2 px-2 py-1 rounded border border-line bg-inset/70"
+                class="flex items-center gap-2 px-2 py-1 rounded-md border border-line bg-inset/70"
               >
                 <span class="text-[11px] font-medium text-fg-muted whitespace-nowrap">{{ t(row.titleKey) }}</span>
                 <Switch
@@ -482,7 +483,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                 <div v-for="row in FIXED_DISABLED_ROWS" :key="row.titleKey" class="space-y-1 border-t border-line pt-2">
                   <div class="flex items-center justify-between gap-2">
                     <span class="font-medium text-fg">{{ t(row.titleKey) }}</span>
-                    <span class="shrink-0 px-1.5 py-0.5 rounded border border-line text-[10px] font-mono text-fg-muted">
+                    <span class="shrink-0 px-1.5 py-0.5 rounded-sm border border-line text-[10px] font-mono text-fg-muted">
                       {{ t('settings.customPageFixedDisabled') }}
                     </span>
                   </div>
@@ -533,7 +534,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
               <Save v-else class="w-3.5 h-3.5 shrink-0" />
               <span>{{ isSaving ? t('settings.saving') : t('settings.saveChanges') }}</span>
               <kbd
-                class="hidden sm:inline-block px-1 py-0.5 text-[10px] leading-none font-mono rounded bg-black/15 dark:bg-white/15"
+                class="hidden sm:inline-block px-1 py-0.5 text-[10px] leading-none font-mono rounded-sm bg-black/15 dark:bg-white/15"
               >
                 Ctrl+S
               </kbd>
@@ -557,41 +558,28 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
           <!-- 全屏左侧代码区 -->
           <div class="min-h-0 h-full flex flex-col bg-inset overflow-hidden">
             <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-line bg-surface/70 shrink-0">
-              <div class="segmented-track shrink-0">
-                <button
-                  :aria-pressed="activeCodeTab === 'html'"
-                  :class="
-                    activeCodeTab === 'html'
-                      ? 'border-line-strong bg-active font-semibold text-fg'
-                      : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
-                  "
-                  class="h-7 segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 border text-xs font-mono font-medium"
-                  type="button"
-                  @click="activeCodeTab = 'html'"
-                >
-                  <Code2 class="w-3.5 h-3.5 shrink-0" />
-                  <span>{{ t('settings.customPageTabHtml') }}</span>
-                </button>
-                <button
-                  :aria-pressed="activeCodeTab === 'css'"
-                  :class="
-                    activeCodeTab === 'css'
-                      ? 'border-line-strong bg-active font-semibold text-fg'
-                      : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
-                  "
-                  class="h-7 segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 border text-xs font-mono font-medium"
-                  type="button"
-                  @click="activeCodeTab = 'css'"
-                >
-                  <span>{{ t('settings.customPageTabCss') }}</span>
-                </button>
-              </div>
+              <SegmentedControl
+                :model-value="activeCodeTab"
+                :options="[
+                  { value: 'html', label: t('settings.customPageTabHtml') },
+                  { value: 'css', label: t('settings.customPageTabCss') },
+                ]"
+                class="shrink-0"
+                item-class="gap-1.5 px-2.5 font-mono"
+                size="md"
+                @update:model-value="(val) => (activeCodeTab = val as 'html' | 'css')"
+              >
+                <template #option="{ option }">
+                  <Code2 v-if="option.value === 'html'" class="w-3.5 h-3.5 shrink-0" />
+                  <span>{{ option.label }}</span>
+                </template>
+              </SegmentedControl>
 
               <div v-if="activeCodeTab === 'html'" class="flex items-center gap-1 overflow-x-auto no-scrollbar">
                 <button
                   v-for="p in config.placeholderChips"
                   :key="`fs-chip-${p}`"
-                  class="h-5 inline-flex items-center justify-center shrink-0 text-[11px] font-mono px-2 bg-transparent text-fg-muted rounded border border-line hover:bg-hover hover:text-fg transition-colors"
+                  class="h-5 inline-flex items-center justify-center shrink-0 text-[11px] font-mono px-2 bg-transparent text-fg-muted rounded-sm border border-line hover:bg-hover hover:text-fg transition-colors"
                   type="button"
                   @click="insertPlaceholder(p)"
                 >

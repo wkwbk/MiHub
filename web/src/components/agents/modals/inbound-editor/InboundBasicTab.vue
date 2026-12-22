@@ -275,7 +275,7 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
           <span
             v-for="client in currentCap.clientsSupported"
             :key="client"
-            class="px-1.5 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 font-mono text-[10px]"
+            class="px-1.5 py-0.5 rounded-sm border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 font-mono text-[10px]"
           >
             {{ client }}
           </span>

@@ -239,7 +239,7 @@ async function submitBalancer() {
                 <button
                   v-for="ob in globalOutbounds"
                   :key="ob.id"
-                  class="h-5 inline-flex items-center justify-center px-1.5 rounded border border-line bg-inset text-[11px] font-mono text-fg-muted hover:text-fg hover:border-line-strong"
+                  class="h-5 inline-flex items-center justify-center px-1.5 rounded-sm border border-line bg-inset text-[11px] font-mono text-fg-muted hover:text-fg hover:border-line-strong"
                   type="button"
                   @click="appendSelectorTag(ob.tag)"
                 >

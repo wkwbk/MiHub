@@ -348,7 +348,7 @@ function handleCustomRuleJsonInput(event: Event) {
               <div class="flex items-center gap-1.5">
                 <span
                   :title="t('settings.visualDragRule')"
-                  class="inline-flex h-6 w-5 items-center justify-center rounded text-fg-subtle hover:text-fg cursor-grab active:cursor-grabbing"
+                  class="inline-flex h-6 w-5 items-center justify-center rounded-sm text-fg-subtle hover:text-fg cursor-grab active:cursor-grabbing"
                   data-testid="custom-rule-drag-handle"
                 >
                   <GripVertical class="h-3.5 w-3.5" />
@@ -360,7 +360,7 @@ function handleCustomRuleJsonInput(event: Event) {
                   :aria-label="t('settings.visualMoveUp')"
                   :disabled="index === 0"
                   :title="t('settings.visualMoveUp')"
-                  class="inline-flex h-7 w-7 items-center justify-center rounded border border-line text-fg-muted hover:text-fg hover:border-line-strong disabled:opacity-40"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:text-fg hover:border-line-strong disabled:opacity-40"
                   data-testid="move-custom-rule-up"
                   type="button"
                   @click="moveCustomRule(index, index - 1)"
@@ -371,7 +371,7 @@ function handleCustomRuleJsonInput(event: Event) {
                   :aria-label="t('settings.visualMoveDown')"
                   :disabled="index === bt.customRules.length - 1"
                   :title="t('settings.visualMoveDown')"
-                  class="inline-flex h-7 w-7 items-center justify-center rounded border border-line text-fg-muted hover:text-fg hover:border-line-strong disabled:opacity-40"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:text-fg hover:border-line-strong disabled:opacity-40"
                   data-testid="move-custom-rule-down"
                   type="button"
                   @click="moveCustomRule(index, index + 1)"

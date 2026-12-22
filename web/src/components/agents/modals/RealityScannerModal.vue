@@ -195,14 +195,14 @@ watch(
                     <td class="py-2 px-2.5 whitespace-nowrap">
                       <span
                         v-if="row.feasible"
-                        class="inline-flex px-1.5 py-0.5 rounded border border-status-success-border bg-status-success-bg text-status-success text-[11px] font-medium"
+                        class="inline-flex px-1.5 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-status-success text-[11px] font-medium"
                       >
                         {{ t('agents.modals.realityScanner.feasible') }}
                       </span>
                       <span
                         v-else
                         :title="row.reason || t('agents.modals.realityScanner.notFeasibleTitle')"
-                        class="inline-flex px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-status-warning text-[11px] font-medium"
+                        class="inline-flex px-1.5 py-0.5 rounded-sm border border-status-warning-border bg-status-warning-bg text-status-warning text-[11px] font-medium"
                       >
                         {{ t('agents.modals.realityScanner.notRecommended') }}
                       </span>

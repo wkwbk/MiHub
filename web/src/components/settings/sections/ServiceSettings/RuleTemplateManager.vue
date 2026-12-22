@@ -279,7 +279,7 @@ defineExpose({
               {{ template.name || t('settings.ruleTemplateUnnamed') }}
             </div>
             <span
-              class="shrink-0 rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted"
+              class="shrink-0 rounded-sm border border-line bg-inset px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted"
             >
               {{ template.type === 'yaml' ? 'YAML' : 'INI' }}
             </span>
@@ -348,7 +348,7 @@ defineExpose({
                 : t('settings.ruleTemplateContent')
             }}</span>
             <button
-              class="h-6 inline-flex items-center gap-1 rounded px-1.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+              class="h-6 inline-flex items-center gap-1 rounded-sm px-1.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
               type="button"
               @click="showTemplateVariables = true"
             >

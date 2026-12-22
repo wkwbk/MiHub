@@ -102,7 +102,7 @@ const setPositionInputRef = (el: unknown) => {
         <button
           :aria-label="t('profileModal.sortNameAsc')"
           :title="t('profileModal.sortNameAsc')"
-          class="inline-flex h-6 items-center gap-1 rounded border border-line bg-inset px-1.5 text-[11px] font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
+          class="inline-flex h-6 items-center gap-1 rounded-sm border border-line bg-inset px-1.5 text-[11px] font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
           data-test="sort-asc"
           type="button"
           @click="sortByName('asc')"
@@ -113,7 +113,7 @@ const setPositionInputRef = (el: unknown) => {
         <button
           :aria-label="t('profileModal.sortNameDesc')"
           :title="t('profileModal.sortNameDesc')"
-          class="inline-flex h-6 items-center gap-1 rounded border border-line bg-inset px-1.5 text-[11px] font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
+          class="inline-flex h-6 items-center gap-1 rounded-sm border border-line bg-inset px-1.5 text-[11px] font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
           data-test="sort-desc"
           type="button"
           @click="sortByName('desc')"
@@ -124,7 +124,7 @@ const setPositionInputRef = (el: unknown) => {
         <button
           :aria-label="t('profileModal.reverseOrder')"
           :title="t('profileModal.reverseOrder')"
-          class="inline-flex h-6 items-center gap-1 rounded border border-line bg-inset px-1.5 text-[11px] font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
+          class="inline-flex h-6 items-center gap-1 rounded-sm border border-line bg-inset px-1.5 text-[11px] font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
           data-test="sort-reverse"
           type="button"
           @click="reverseOrder"
@@ -174,7 +174,7 @@ const setPositionInputRef = (el: unknown) => {
             v-model="editingValue"
             :aria-label="t('profileModal.jumpToPosition')"
             :max="modelValue.length"
-            class="w-11 px-1 py-0 text-center font-mono text-xs bg-surface border border-line-strong rounded text-fg focus-visible:outline-hidden shrink-0"
+            class="w-11 px-1 py-0 text-center font-mono text-xs bg-surface border border-line-strong rounded-sm text-fg focus-visible:outline-hidden shrink-0"
             data-test="position-input"
             min="1"
             type="number"
@@ -186,7 +186,7 @@ const setPositionInputRef = (el: unknown) => {
             v-else
             :disabled="modelValue.length <= 1"
             :title="modelValue.length > 1 ? t('profileModal.clickToJumpPosition') : undefined"
-            class="font-mono text-xs font-medium text-fg-muted min-w-8 px-1 py-0.5 text-center rounded hover:bg-surface hover:text-fg transition-colors disabled:hover:bg-transparent disabled:hover:text-fg-muted cursor-pointer disabled:cursor-default shrink-0"
+            class="font-mono text-xs font-medium text-fg-muted min-w-8 px-1 py-0.5 text-center rounded-sm hover:bg-surface hover:text-fg transition-colors disabled:hover:bg-transparent disabled:hover:text-fg-muted cursor-pointer disabled:cursor-default shrink-0"
             data-test="position-badge"
             type="button"
             @click="startEditingPosition(element, index)"

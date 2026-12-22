@@ -291,7 +291,7 @@ const handleTriggerKeydown = (event: KeyboardEvent) => {
               v-if="clearable && hasValue && !disabled"
               :aria-label="t('datePicker.clear')"
               :title="t('datePicker.clear')"
-              class="flex h-4 w-4 items-center justify-center rounded text-fg-subtle hover:bg-hover hover:text-fg transition-colors"
+              class="flex h-4 w-4 items-center justify-center rounded-sm text-fg-subtle hover:bg-hover hover:text-fg transition-colors"
               type="button"
               @click.stop="clearValue"
               @pointerdown.stop
@@ -429,7 +429,7 @@ const handleTriggerKeydown = (event: KeyboardEvent) => {
                 v-else
                 :data-testid="`datepicker-${item.part}-segment`"
                 :part="item.part"
-                class="min-w-[1.5rem] rounded px-1 py-0.5 text-center text-fg outline-none focus:bg-accent focus:text-accent-fg data-[placeholder]:text-fg-subtle"
+                class="min-w-[1.5rem] rounded-sm px-1 py-0.5 text-center text-fg outline-none focus:bg-accent focus:text-accent-fg data-[placeholder]:text-fg-subtle"
               >
                 {{ item.value }}
               </TimeFieldInput>

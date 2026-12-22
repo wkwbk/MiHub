@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { type HTMLAttributes, ref } from 'vue';
+import { computed, type HTMLAttributes, ref } from 'vue';
 import { Search, X } from '@lucide/vue';
 import { cn } from '@/lib/cn.js';
 
@@ -11,6 +11,7 @@ const props = withDefaults(
     clearLabel?: string;
     disabled?: boolean;
     countText?: string;
+    size?: 'xs' | 'sm' | 'md';
     inputTestId?: string;
     clearTestId?: string;
     class?: HTMLAttributes['class'];
@@ -22,11 +23,34 @@ const props = withDefaults(
     clearLabel: 'Clear',
     disabled: false,
     countText: undefined,
+    size: 'sm',
     inputTestId: undefined,
     clearTestId: undefined,
     class: undefined,
   },
 );
+
+const sizeClasses = computed(() => {
+  if (props.size === 'xs') {
+    return {
+      wrapper: 'h-7',
+      icon: 'left-2.5 h-3.5 w-3.5',
+      input: 'pl-8 text-xs',
+    };
+  }
+  if (props.size === 'md') {
+    return {
+      wrapper: 'h-9',
+      icon: 'left-3 h-4 w-4',
+      input: 'pl-9 text-sm',
+    };
+  }
+  return {
+    wrapper: 'h-8',
+    icon: 'left-3 h-4 w-4',
+    input: 'pl-9 text-xs',
+  };
+});
 
 const emit = defineEmits<{
   'update:modelValue': [value: string];
@@ -51,20 +75,26 @@ function handleClear(): void {
 </script>
 
 <template>
-  <div :class="cn('bezel-toolbar-bar relative flex h-8 items-center', props.class)" data-corner="surface" data-slot="search-input">
+  <div
+    :class="cn('bezel-well relative flex items-center', sizeClasses.wrapper, props.class)"
+    :data-size="size"
+    data-corner="surface"
+    data-slot="search-input"
+  >
     <Search
+      :class="sizeClasses.icon"
       aria-hidden="true"
-      class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle"
+      class="pointer-events-none absolute top-1/2 -translate-y-1/2 text-fg-subtle"
     />
     <input
       ref="inputEl"
       :aria-label="ariaLabel || placeholder || undefined"
-      :class="countText ? 'pr-24' : 'pr-9'"
+      :class="[sizeClasses.input, countText ? 'pr-24' : 'pr-9']"
       :data-testid="inputTestId"
       :disabled="disabled"
       :placeholder="placeholder"
       :value="modelValue"
-      class="w-full h-full rounded-md border-0 bg-transparent pl-9 text-xs text-fg outline-none transition disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-fg-subtle"
+      class="w-full h-full rounded-md border-0 bg-transparent text-fg outline-none transition disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-fg-subtle"
       data-corner="control"
       spellcheck="false"
       type="text"
@@ -77,7 +107,7 @@ function handleClear(): void {
       <button
         :aria-label="clearLabel"
         :data-testid="clearTestId"
-        class="rounded p-0.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+        class="rounded-sm p-0.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
         data-corner="control"
         type="button"
         @click="handleClear"

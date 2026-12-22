@@ -91,7 +91,7 @@ function handleNavClick(event: MouseEvent, path: string): void {
         <router-link
           v-for="item in navItems"
           :key="item.path"
-          :class="isActive(item.path) ? 'bg-active bezel-pill-active font-semibold' : 'bezel-pill-idle'"
+          :class="isActive(item.path) ? 'bezel-pill-active font-semibold' : 'bezel-pill-idle'"
           :to="item.path"
           class="relative inline-flex items-center gap-1.5 lg:gap-2 h-7 px-2.5 lg:px-3 rounded-sm text-xs lg:text-sm font-medium transition-colors duration-150 whitespace-nowrap shrink-0 select-none"
           @click="handleNavClick($event, item.path)"

@@ -33,6 +33,7 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
+import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -376,26 +377,18 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
         <span class="font-semibold text-fg">
           {{ editingMemberId ? '编辑用户' : '添加用户' }}
         </span>
-        <div v-if="!editingMemberId" class="segmented-track bg-surface">
-          <button
-            :class="addMode === 'create' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-            class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5 text-[11px]"
-            data-testid="profile-member-mode-create"
-            type="button"
-            @click="addMode = 'create'"
-          >
-            新建用户
-          </button>
-          <button
-            :class="addMode === 'attach' ? 'bg-active text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-            class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5 text-[11px]"
-            data-testid="profile-member-mode-attach"
-            type="button"
-            @click="addMode = 'attach'"
-          >
-            关联已有用户 ({{ attachableMembers.length }})
-          </button>
-        </div>
+        <SegmentedControl
+          v-if="!editingMemberId"
+          :model-value="addMode"
+          :options="[
+            { value: 'create', label: '新建用户', testId: 'profile-member-mode-create' },
+            { value: 'attach', label: `关联已有用户 (${attachableMembers.length})`, testId: 'profile-member-mode-attach' },
+          ]"
+          class="bg-surface"
+          item-class="px-2.5 text-[11px]"
+          size="md"
+          @update:model-value="(val) => (addMode = val as 'create' | 'attach')"
+        />
       </div>
 
       <!-- Attach Existing Member -->
@@ -513,19 +506,19 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
             <span v-if="item.member.note" class="text-[11px] text-fg-muted truncate">({{ item.member.note }})</span>
             <span
               v-if="item.member.online && (item.member.onlineIps?.length || 0) > 0"
-              class="px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[10px]"
+              class="px-1.5 py-0.5 rounded-sm border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[10px]"
             >
               在线 {{ item.member.onlineIps?.length }} IP
             </span>
             <span
               v-if="item.member.quotaDisabled"
-              class="px-1.5 py-0.5 rounded border border-status-danger-border bg-status-danger-bg text-status-danger text-[10px] font-medium"
+              class="px-1.5 py-0.5 rounded-sm border border-status-danger-border bg-status-danger-bg text-status-danger text-[10px] font-medium"
             >
               已超流量
             </span>
             <span
               v-else-if="isMemberExpired(item)"
-              class="px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-status-warning text-[10px] font-medium"
+              class="px-1.5 py-0.5 rounded-sm border border-status-warning-border bg-status-warning-bg text-status-warning text-[10px] font-medium"
             >
               已到期
             </span>

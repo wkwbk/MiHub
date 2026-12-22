@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
+import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 import TagInput from '@/components/ui/TagInput.vue';
@@ -261,34 +262,16 @@ const testProxyConnectivity = async (): Promise<void> => {
   <!-- 来源类型 -->
   <div>
     <Label class="mb-1.5">{{ t('subscriptions.sourceType') }}</Label>
-    <div class="segmented-track grid grid-cols-2">
-      <button
-        :class="
-          !isLocalSource
-            ? 'bg-surface text-fg border-line shadow-xs'
-            : 'border-transparent text-fg-muted hover:text-fg'
-        "
-        class="segmented-track-item h-8 border text-xs font-medium"
-        data-testid="subscription-source-remote"
-        type="button"
-        @click="setSourceType('remote')"
-      >
-        {{ t('subscriptions.sourceRemote') }}
-      </button>
-      <button
-        :class="
-          isLocalSource
-            ? 'bg-surface text-fg border-line shadow-xs'
-            : 'border-transparent text-fg-muted hover:text-fg'
-        "
-        class="segmented-track-item h-8 border text-xs font-medium"
-        data-testid="subscription-source-local"
-        type="button"
-        @click="setSourceType('local')"
-      >
-        {{ t('subscriptions.sourceLocal') }}
-      </button>
-    </div>
+    <SegmentedControl
+      :model-value="isLocalSource ? 'local' : 'remote'"
+      :options="[
+        { value: 'remote', label: t('subscriptions.sourceRemote'), testId: 'subscription-source-remote' },
+        { value: 'local', label: t('subscriptions.sourceLocal'), testId: 'subscription-source-local' },
+      ]"
+      full-width
+      size="md"
+      @update:model-value="(val) => setSourceType(val as 'remote' | 'local')"
+    />
   </div>
 
   <!-- 订阅名称 -->
@@ -359,7 +342,7 @@ const testProxyConnectivity = async (): Promise<void> => {
         <div class="flex flex-wrap items-center gap-2">
           <span
             v-if="localPreviewFormat"
-            class="inline-flex items-center rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] uppercase text-fg-muted"
+            class="inline-flex items-center rounded-sm border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] uppercase text-fg-muted"
           >
             {{ localPreviewFormat }}
           </span>

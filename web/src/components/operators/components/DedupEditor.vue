@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
+import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { useI18n } from '@/i18n/index.js';
 import type { OperatorDedupParams } from '@/core/types.js';
@@ -85,32 +86,17 @@ const toggleProtocol = (protocol: string): void => {
         <label class="block text-xs font-semibold uppercase tracking-tight text-fg-muted">{{
           t('operators.includeProtocolDedup')
         }}</label>
-        <div class="segmented-track grid h-9 grid-cols-2">
-          <button
-            :class="
-              params.includeProtocol
-                ? 'border-line-strong bg-active font-semibold text-fg'
-                : 'border-transparent text-fg-muted hover:bg-hover hover:text-fg'
-            "
-            class="segmented-track-item border px-2.5 text-xs font-medium whitespace-nowrap"
-            type="button"
-            @click="updateValue({ includeProtocol: true })"
-          >
-            {{ t('operators.statusOn') }}
-          </button>
-          <button
-            :class="
-              !params.includeProtocol
-                ? 'border-line-strong bg-active font-semibold text-fg'
-                : 'border-transparent text-fg-muted hover:bg-hover hover:text-fg'
-            "
-            class="segmented-track-item border px-2.5 text-xs font-medium whitespace-nowrap"
-            type="button"
-            @click="updateValue({ includeProtocol: false })"
-          >
-            {{ t('operators.statusOff') }}
-          </button>
-        </div>
+        <SegmentedControl
+          :model-value="params.includeProtocol ? 'on' : 'off'"
+          :options="[
+            { value: 'on', label: t('operators.statusOn') },
+            { value: 'off', label: t('operators.statusOff') },
+          ]"
+          full-width
+          item-class="px-2.5"
+          size="md"
+          @update:model-value="(val) => updateValue({ includeProtocol: val === 'on' })"
+        />
         <p class="text-xs text-fg-subtle">
           {{ t('operators.includeProtocolDedupHint') }}
         </p>

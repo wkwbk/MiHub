@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import type { ProfileSubscriptionRef, SubscriptionItem } from '@/core/types.js';
-import { Search } from '@lucide/vue';
+import { SearchInput } from '@/components/ui/search-input/index.js';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import SelectedOrderList from '@/components/modals/ProfileModal/SelectedOrderList.vue';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
@@ -96,7 +96,7 @@ const orderedSelectedSubs = computed({
             {{ t('profileModal.selectSubscriptions') }}
           </h4>
           <span
-            class="shrink-0 rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] leading-none text-fg-muted"
+            class="shrink-0 rounded-sm border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] leading-none text-fg-muted"
           >
             {{ selectedIdSet.size }}/{{ subscriptions.length }}
           </span>
@@ -104,7 +104,7 @@ const orderedSelectedSubs = computed({
         <div class="flex items-center gap-1 shrink-0 whitespace-nowrap">
           <button
             :disabled="filteredSubscriptions.length === 0"
-            class="inline-flex h-6 items-center rounded border border-line bg-inset px-2 text-[11px] font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+            class="inline-flex h-6 items-center rounded-sm border border-line bg-inset px-2 text-[11px] font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
             type="button"
             @click="emit('select-all')"
           >
@@ -112,7 +112,7 @@ const orderedSelectedSubs = computed({
           </button>
           <button
             :disabled="selectedIdSet.size === 0"
-            class="inline-flex h-6 items-center rounded border border-line bg-inset px-2 text-[11px] font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+            class="inline-flex h-6 items-center rounded-sm border border-line bg-inset px-2 text-[11px] font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
             type="button"
             @click="emit('deselect-all')"
           >
@@ -129,16 +129,14 @@ const orderedSelectedSubs = computed({
           @update:active-filters="emit('update:tagFilters', $event)"
         />
       </div>
-      <div class="relative shrink-0">
-        <input
-          v-model="searchModel"
-          :aria-label="t('subscriptions.searchPlaceholder')"
-          :placeholder="t('subscriptions.searchPlaceholder')"
-          class="h-8 w-full pl-9 pr-3 text-xs bg-inset border border-line rounded-md shadow-none text-fg placeholder:text-fg-subtle focus-visible:outline-hidden focus:border-line-strong"
-          type="text"
-        />
-        <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
-      </div>
+      <SearchInput
+        v-model="searchModel"
+        :aria-label="t('subscriptions.searchPlaceholder')"
+        :clear-label="t('actions.clearSearch')"
+        :placeholder="t('subscriptions.searchPlaceholder')"
+        class="shrink-0"
+        size="sm"
+      />
       <div
         :class="
           layout === 'split'

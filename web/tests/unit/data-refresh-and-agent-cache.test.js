@@ -8,6 +8,7 @@ import { saveAgentInbound, deleteAgentWorker } from '@/lib/agent-api.js';
 import { useAgentStore } from '@/stores/useAgentStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useManualNodes } from '@/composables/useManualNodes.js';
+import { MORE_ACTIONS_MENU_STUBS } from '../helpers/stubs.js';
 import AgentHubView from '@/views/AgentHubView.vue';
 import DashboardView from '@/views/DashboardView.vue';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
@@ -524,7 +525,7 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
           SortingBanner: true,
           TagFilterBar: true,
           EmptyState: true,
-          MoreActionsMenu: { template: '<div><slot name="menu" :close="() => {}" /></div>' },
+          ...MORE_ACTIONS_MENU_STUBS,
         },
       },
     });
@@ -552,7 +553,7 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
           TagFilterBar: true,
           EmptyState: true,
           draggable: true,
-          MoreActionsMenu: { template: '<div><slot name="menu" :close="() => {}" /></div>' },
+          ...MORE_ACTIONS_MENU_STUBS,
         },
       },
     });

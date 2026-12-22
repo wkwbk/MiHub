@@ -328,7 +328,7 @@ function handleToggleSwitch(next: boolean) {
           <code
             v-for="rc in freshRecoveryCodes"
             :key="rc"
-            class="rounded border border-line bg-surface px-2.5 py-1.5 text-center font-mono text-xs text-fg select-all"
+            class="rounded-md border border-line bg-surface px-2.5 py-1.5 text-center font-mono text-xs text-fg select-all"
           >
             {{ rc }}
           </code>

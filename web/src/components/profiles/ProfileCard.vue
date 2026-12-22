@@ -6,6 +6,7 @@ import { getItemTags } from '@/utils/tags.js';
 import { useI18n } from '@/i18n/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import { openContextMenu } from '@/composables/useContextMenu.js';
 
 const { t } = useI18n();
@@ -180,60 +181,27 @@ function handleCardContextMenu(event: MouseEvent): void {
             </button>
             <MoreActionsMenu
               :aria-label="t('actions.moreActions')"
-              :teleport-to-body="true"
               menu-width-class="w-40"
               trigger-class="h-7 w-7 border-transparent"
             >
-              <template #menu="{ close }">
-                <button
-                  class="more-menu-item"
-                  data-testid="profile-menu-preview"
-                  type="button"
-                  @click="
-                    emit('preview');
-                    close();
-                  "
-                >
+              <template #menu>
+                <DropdownMenuItem data-testid="profile-menu-preview" @select="emit('preview')">
                   <Eye />
                   <span>{{ t('actions.previewNodes') }}</span>
-                </button>
-                <button
-                  class="more-menu-item"
-                  data-testid="profile-menu-simulate"
-                  type="button"
-                  @click="
-                    emit('simulate');
-                    close();
-                  "
-                >
+                </DropdownMenuItem>
+                <DropdownMenuItem data-testid="profile-menu-simulate" @select="emit('simulate')">
                   <FlaskConical />
                   <span>{{ t('actions.simulateClient') }}</span>
-                </button>
-                <button
-                  class="more-menu-item"
-                  data-testid="profile-menu-qrcode"
-                  type="button"
-                  @click="
-                    emit('qrcode');
-                    close();
-                  "
-                >
+                </DropdownMenuItem>
+                <DropdownMenuItem data-testid="profile-menu-qrcode" @select="emit('qrcode')">
                   <QrCode stroke-width="1.5" />
                   <span>{{ t('actions.showQrCode') }}</span>
-                </button>
-                <div class="more-menu-separator"></div>
-                <button
-                  class="more-menu-item more-menu-item-destructive"
-                  data-testid="profile-menu-delete"
-                  type="button"
-                  @click="
-                    emit('delete');
-                    close();
-                  "
-                >
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem data-testid="profile-menu-delete" variant="destructive" @select="emit('delete')">
                   <Trash2 />
                   <span>{{ t('actions.delete') }}</span>
-                </button>
+                </DropdownMenuItem>
               </template>
             </MoreActionsMenu>
           </div>

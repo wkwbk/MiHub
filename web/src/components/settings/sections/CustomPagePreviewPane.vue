@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed, type CSSProperties, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Eye, Monitor, Moon, Smartphone, Sun } from '@lucide/vue';
+import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import type { AnnouncementConfig } from '@/core/types.js';
 import { useI18n } from '@/i18n/index.js';
 import { buildCustomPagePreviewSrcdoc, buildPortalCustomPagePreviewSrcdoc } from '@/utils/custom-page-preview.js';
@@ -199,75 +200,39 @@ const desktopIframeStyle = computed<CSSProperties>(() => {
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
-        <div class="segmented-track">
-          <button
-            :aria-pressed="viewport === 'desktop'"
-            :class="
-              viewport === 'desktop'
-                ? 'border-line-strong bg-active font-semibold text-fg'
-                : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
-            "
-            :title="t('settings.customPagePreviewDesktop')"
-            class="h-7 segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2 border text-[11px] font-medium"
-            data-testid="preview-viewport-desktop"
-            type="button"
-            @click="emit('update:viewport', 'desktop')"
-          >
-            <Monitor class="w-3.5 h-3.5" />
-            <span class="hidden sm:inline">{{ t('settings.customPagePreviewDesktop') }}</span>
-          </button>
-          <button
-            :aria-pressed="viewport === 'mobile'"
-            :class="
-              viewport === 'mobile'
-                ? 'border-line-strong bg-active font-semibold text-fg'
-                : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
-            "
-            :title="t('settings.customPagePreviewMobile')"
-            class="h-7 segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2 border text-[11px] font-medium"
-            data-testid="preview-viewport-mobile"
-            type="button"
-            @click="emit('update:viewport', 'mobile')"
-          >
-            <Smartphone class="w-3.5 h-3.5" />
-            <span class="hidden sm:inline">{{ t('settings.customPagePreviewMobile') }}</span>
-          </button>
-        </div>
+        <SegmentedControl
+          :model-value="viewport"
+          :options="[
+            { value: 'desktop', label: t('settings.customPagePreviewDesktop'), title: t('settings.customPagePreviewDesktop'), testId: 'preview-viewport-desktop' },
+            { value: 'mobile', label: t('settings.customPagePreviewMobile'), title: t('settings.customPagePreviewMobile'), testId: 'preview-viewport-mobile' },
+          ]"
+          item-class="gap-1 px-2 text-[11px]"
+          size="md"
+          @update:model-value="(val) => emit('update:viewport', val as 'desktop' | 'mobile')"
+        >
+          <template #option="{ option }">
+            <Monitor v-if="option.value === 'desktop'" class="w-3.5 h-3.5" />
+            <Smartphone v-else class="w-3.5 h-3.5" />
+            <span class="hidden sm:inline">{{ option.label }}</span>
+          </template>
+        </SegmentedControl>
 
-        <div class="segmented-track">
-          <button
-            :aria-pressed="theme === 'light'"
-            :class="
-              theme === 'light'
-                ? 'border-line-strong bg-active font-semibold text-fg'
-                : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
-            "
-            :title="t('settings.customPagePreviewLight')"
-            class="h-7 segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2 border text-[11px] font-medium"
-            data-testid="preview-theme-light"
-            type="button"
-            @click="emit('update:theme', 'light')"
-          >
-            <Sun class="w-3.5 h-3.5" />
-            <span class="hidden sm:inline">{{ t('settings.customPagePreviewLight') }}</span>
-          </button>
-          <button
-            :aria-pressed="theme === 'dark'"
-            :class="
-              theme === 'dark'
-                ? 'border-line-strong bg-active font-semibold text-fg'
-                : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
-            "
-            :title="t('settings.customPagePreviewDark')"
-            class="h-7 segmented-track-item inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2 border text-[11px] font-medium"
-            data-testid="preview-theme-dark"
-            type="button"
-            @click="emit('update:theme', 'dark')"
-          >
-            <Moon class="w-3.5 h-3.5" />
-            <span class="hidden sm:inline">{{ t('settings.customPagePreviewDark') }}</span>
-          </button>
-        </div>
+        <SegmentedControl
+          :model-value="theme"
+          :options="[
+            { value: 'light', label: t('settings.customPagePreviewLight'), title: t('settings.customPagePreviewLight'), testId: 'preview-theme-light' },
+            { value: 'dark', label: t('settings.customPagePreviewDark'), title: t('settings.customPagePreviewDark'), testId: 'preview-theme-dark' },
+          ]"
+          item-class="gap-1 px-2 text-[11px]"
+          size="md"
+          @update:model-value="(val) => emit('update:theme', val as 'light' | 'dark')"
+        >
+          <template #option="{ option }">
+            <Sun v-if="option.value === 'light'" class="w-3.5 h-3.5" />
+            <Moon v-else class="w-3.5 h-3.5" />
+            <span class="hidden sm:inline">{{ option.label }}</span>
+          </template>
+        </SegmentedControl>
       </div>
     </div>
 

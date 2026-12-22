@@ -8,7 +8,6 @@ import {
   Layers,
   Loader2,
   RefreshCw,
-  Search,
   SlidersHorizontal,
   Wifi,
   WifiOff,
@@ -24,6 +23,7 @@ import { previewSelfHostedSource } from '@/lib/api/resources.js';
 import { deriveSelfHostedEnabled, normalizeSelfHostedMode } from '@/core/domain/self-hosted-source.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
+import { SearchInput } from '@/components/ui/search-input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 
@@ -398,7 +398,7 @@ onUnmounted(() => {
           <div class="flex items-center gap-1.5">
             <button
               v-if="workers.length > 1"
-              class="rounded border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+              class="rounded-sm border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
               data-testid="self-hosted-select-all-workers"
               type="button"
               @click="selectAllWorkers"
@@ -407,7 +407,7 @@ onUnmounted(() => {
             </button>
             <button
               v-if="(source.workerIds?.length || 0) > 0"
-              class="rounded border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+              class="rounded-sm border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
               data-testid="self-hosted-clear-workers"
               type="button"
               @click="clearSelectedWorkers"
@@ -417,16 +417,14 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div v-if="workers.length > 6" class="relative">
-          <Search class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-subtle" />
-          <input
-            v-model="workerSearch"
-            class="h-7 w-full pl-8 pr-3 rounded-md border border-line bg-surface text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-            data-testid="self-hosted-worker-search"
-            placeholder="搜索服务器名称、地区、分组或标签..."
-            type="text"
-          />
-        </div>
+        <SearchInput
+          v-if="workers.length > 6"
+          v-model="workerSearch"
+          clear-label="清空搜索"
+          input-test-id="self-hosted-worker-search"
+          placeholder="搜索服务器名称、地区、分组或标签..."
+          size="xs"
+        />
 
         <p v-if="(source.workerIds?.length || 0) === 0" class="text-[11px] text-fg-subtle">
           {{
@@ -438,7 +436,7 @@ onUnmounted(() => {
 
         <div
           v-if="filteredWorkers.length === 0"
-          class="py-3 text-center text-[11px] text-fg-subtle rounded border border-dashed border-line bg-surface"
+          class="py-3 text-center text-[11px] text-fg-subtle rounded-md border border-dashed border-line bg-surface"
         >
           没有匹配的服务器
         </div>
@@ -466,13 +464,13 @@ onUnmounted(() => {
                 <span
                   v-for="tag in wk.tags.slice(0, 2)"
                   :key="tag"
-                  class="px-1.5 py-0.2 rounded border border-line bg-inset text-[10px] text-fg-subtle shrink-0"
+                  class="px-1.5 py-0.2 rounded-sm border border-line bg-inset text-[10px] text-fg-subtle shrink-0"
                 >
                   #{{ tag }}
                 </span>
                 <span
                   v-if="wk.tags.length > 2"
-                  class="px-1 py-0.2 rounded border border-line bg-inset font-mono text-[10px] text-fg-subtle shrink-0"
+                  class="px-1 py-0.2 rounded-sm border border-line bg-inset font-mono text-[10px] text-fg-subtle shrink-0"
                 >
                   +{{ wk.tags.length - 2 }}
                 </span>
@@ -494,7 +492,7 @@ onUnmounted(() => {
           <strong class="font-mono text-fg">{{ source.inboundIds?.length || 0 }}</strong> 个入站），可在下方高级区调整。
         </span>
         <button
-          class="h-6 inline-flex items-center justify-center rounded border border-line bg-surface px-2 font-medium text-fg hover:border-line-strong transition-colors cursor-pointer shrink-0"
+          class="h-6 inline-flex items-center justify-center rounded-sm border border-line bg-surface px-2 font-medium text-fg hover:border-line-strong transition-colors cursor-pointer shrink-0"
           data-testid="self-hosted-switch-to-selector-btn"
           type="button"
           @click="patchSource({ mode: 'selector' })"
@@ -516,7 +514,7 @@ onUnmounted(() => {
             <span>高级筛选与选项</span>
             <span
               v-if="advancedConfigCount > 0"
-              class="px-1.5 py-0.5 rounded-full border border-line bg-surface font-mono text-[10px] text-fg"
+              class="px-1.5 py-0.5 rounded-sm border border-line bg-surface font-mono text-[10px] text-fg"
               data-testid="self-hosted-advanced-badge"
             >
               已配置 {{ advancedConfigCount }} 项
@@ -580,7 +578,7 @@ onUnmounted(() => {
                     <div class="flex items-center gap-1.5">
                       <span class="font-medium text-fg truncate">{{ ib.remark || ib.tag }}</span>
                       <span
-                        class="px-1 py-0.2 rounded border border-line bg-inset font-mono text-[10px] uppercase text-fg-muted"
+                        class="px-1 py-0.2 rounded-sm border border-line bg-inset font-mono text-[10px] uppercase text-fg-muted"
                       >
                         {{ ib.protocol }}
                       </span>
@@ -812,7 +810,7 @@ onUnmounted(() => {
                     ? 'border-status-danger-border bg-status-danger-bg text-status-danger font-medium'
                     : 'border-line bg-inset/50 text-fg-muted hover:border-line-strong hover:text-fg'
                 "
-                class="px-2 py-0.5 rounded border text-[11px] transition-colors cursor-pointer"
+                class="px-2 py-0.5 rounded-sm border text-[11px] transition-colors cursor-pointer"
                 type="button"
                 @click="toggleArrayItem('excludeInboundIds', ib.id)"
               >
@@ -850,7 +848,7 @@ onUnmounted(() => {
         </div>
         <button
           :disabled="previewLoading"
-          class="inline-flex h-6 px-2 items-center gap-1 rounded border border-line bg-transparent text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors disabled:opacity-50"
+          class="inline-flex h-6 px-2 items-center gap-1 rounded-sm border border-line bg-transparent text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors disabled:opacity-50"
           type="button"
           @click="runPreviewNow"
         >
@@ -866,7 +864,7 @@ onUnmounted(() => {
       <template v-else-if="previewResult?.matchedInbounds">
         <div
           v-if="previewResult.matchedInbounds.length === 0"
-          class="py-3 text-center text-fg-subtle text-[11px] rounded border border-dashed border-line"
+          class="py-3 text-center text-fg-subtle text-[11px] rounded-md border border-dashed border-line"
         >
           当前条件未命中任何启用中的自建入站
         </div>
@@ -907,7 +905,7 @@ onUnmounted(() => {
                 <span class="font-medium text-fg truncate">{{ ib.remark || ib.id }}</span>
                 <span class="text-fg-subtle truncate">@ {{ ib.workerName }}</span>
                 <span
-                  class="px-1 py-0.2 rounded border border-line bg-surface font-mono text-[10px] uppercase text-fg-muted"
+                  class="px-1 py-0.2 rounded-sm border border-line bg-surface font-mono text-[10px] uppercase text-fg-muted"
                 >
                   {{ ib.protocol }}
                 </span>

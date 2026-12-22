@@ -914,7 +914,7 @@ onUnmounted(() => {
             <button
               :aria-label="t('agents.hub.prevHost')"
               :title="t('agents.hub.prevHost')"
-              class="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
+              class="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
               type="button"
               @click="stepSelectedWorker(-1)"
             >
@@ -926,7 +926,7 @@ onUnmounted(() => {
             <button
               :aria-label="t('agents.hub.nextHost')"
               :title="t('agents.hub.nextHost')"
-              class="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
+              class="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
               type="button"
               @click="stepSelectedWorker(1)"
             >
@@ -962,7 +962,7 @@ onUnmounted(() => {
                   v-if="tab.count !== undefined"
                   :class="
                     tab.count > 0
-                      ? 'rounded px-1.5 py-0.5 bg-card-well text-fg-muted group-data-[state=active]:bg-active group-data-[state=active]:text-fg'
+                      ? 'rounded-sm px-1.5 py-0.5 bg-card-well text-fg-muted group-data-[state=active]:bg-active group-data-[state=active]:text-fg'
                       : 'text-fg-subtle'
                   "
                   class="shrink-0 text-[11px] font-mono tabular-nums leading-none"
@@ -1031,7 +1031,7 @@ onUnmounted(() => {
                       ? 'bg-status-success-bg text-status-success'
                       : 'bg-status-warning-bg text-status-warning'
                   "
-                  class="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                  class="rounded-sm px-1.5 py-0.5 text-[11px] font-medium"
                 >
                   {{
                     health?.success
@@ -1181,7 +1181,7 @@ onUnmounted(() => {
 
           <div v-else-if="!selectedWorker" class="bezel-card">
             <div class="bezel-card-inner p-8 text-center text-xs text-fg-muted">
-              {{ t('agents.hub.emptyWorkersPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code
+              {{ t('agents.hub.emptyWorkersPrefix') }}<code class="px-1 py-0.5 rounded-sm bg-hover">mihub-worker</code
               >{{ t('agents.hub.emptyWorkersSuffix') }}
             </div>
           </div>

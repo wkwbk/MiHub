@@ -1,11 +1,13 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
-import { ArrowRight, Loader2, RefreshCw, Search, X } from '@lucide/vue';
+import { ArrowRight, Loader2, RefreshCw, X } from '@lucide/vue';
 import type { OperatorRule, OperatorTraceResult } from '@/core/types.js';
 import { previewOperators } from '@/lib/api/resources.js';
 import { useI18n } from '@/i18n/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { SearchInput } from '@/components/ui/search-input/index.js';
+import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 
 const props = withDefaults(
   defineProps<{
@@ -216,7 +218,7 @@ const changedCount = computed(
               :class="step.enabled ? 'border-line bg-surface text-fg' : 'border-line/60 bg-inset/30 text-fg-subtle'"
               class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs"
             >
-              <span class="rounded bg-inset px-1 py-0.5 font-mono text-[11px] leading-none text-fg-subtle">{{
+              <span class="rounded-sm bg-inset px-1 py-0.5 font-mono text-[11px] leading-none text-fg-subtle">{{
                 step.stepIndex + 1
               }}</span>
               <span>{{ stepTypeLabel(step.type) }}</span>
@@ -232,45 +234,25 @@ const changedCount = computed(
 
           <!-- Filter tabs & search -->
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="segmented-track text-xs">
-              <button
-                :class="activeTab === 'kept' ? 'bg-surface text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-                class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5"
-                data-testid="diff-tab-kept"
-                type="button"
-                @click="activeTab = 'kept'"
-              >
-                {{ t('operators.diffTabKept', { count: trace.afterCount }) }}
-              </button>
-              <button
-                :class="activeTab === 'changed' ? 'bg-surface text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-                class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5"
-                data-testid="diff-tab-changed"
-                type="button"
-                @click="activeTab = 'changed'"
-              >
-                {{ t('operators.diffTabChanged', { count: changedCount }) }}
-              </button>
-              <button
-                :class="activeTab === 'removed' ? 'bg-surface text-fg font-medium' : 'text-fg-muted hover:text-fg'"
-                class="h-7 inline-flex items-center justify-center segmented-track-item px-2.5"
-                data-testid="diff-tab-removed"
-                type="button"
-                @click="activeTab = 'removed'"
-              >
-                {{ t('operators.diffTabRemoved', { count: trace.removedCount }) }}
-              </button>
-            </div>
+            <SegmentedControl
+              :model-value="activeTab"
+              :options="[
+                { value: 'kept', label: t('operators.diffTabKept', { count: trace.afterCount }), testId: 'diff-tab-kept' },
+                { value: 'changed', label: t('operators.diffTabChanged', { count: changedCount }), testId: 'diff-tab-changed' },
+                { value: 'removed', label: t('operators.diffTabRemoved', { count: trace.removedCount }), testId: 'diff-tab-removed' },
+              ]"
+              item-class="px-2.5"
+              size="md"
+              @update:model-value="(val) => (activeTab = val as 'kept' | 'changed' | 'removed')"
+            />
 
-            <div class="relative w-full sm:w-56">
-              <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-subtle" />
-              <input
-                v-model="search"
-                :placeholder="t('operators.diffSearchPlaceholder')"
-                class="h-8 w-full rounded-md border border-line bg-inset pl-8 pr-2.5 text-xs text-fg outline-none focus:border-line-strong"
-                type="text"
-              />
-            </div>
+            <SearchInput
+              v-model="search"
+              :clear-label="t('actions.clearSearch')"
+              :placeholder="t('operators.diffSearchPlaceholder')"
+              class="w-full sm:w-56"
+              size="sm"
+            />
           </div>
 
           <!-- Kept / Changed list -->
@@ -285,7 +267,7 @@ const changedCount = computed(
             >
               <div class="min-w-0 flex-1 space-y-0.5">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="rounded border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted">
+                  <span class="rounded-sm border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted">
                     {{ item.protocol }}
                   </span>
                   <template v-if="item.renamed">
@@ -309,7 +291,7 @@ const changedCount = computed(
                 <span
                   v-for="prop in item.changedProps"
                   :key="prop"
-                  class="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] text-sky-600 dark:text-sky-300"
+                  class="rounded-sm border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] text-sky-600 dark:text-sky-300"
                 >
                   {{ prop }}
                 </span>
@@ -329,7 +311,7 @@ const changedCount = computed(
             >
               <div class="min-w-0 flex-1 space-y-0.5">
                 <div class="flex items-center gap-1.5">
-                  <span class="rounded border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted">
+                  <span class="rounded-sm border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted">
                     {{ item.protocol }}
                   </span>
                   <span class="truncate text-fg-muted line-through">{{ item.originalName }}</span>
@@ -337,7 +319,7 @@ const changedCount = computed(
                 <div class="font-mono text-[11px] text-fg-subtle">{{ item.server }}:{{ item.port }}</div>
               </div>
               <span
-                class="inline-flex shrink-0 items-center rounded border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 font-mono text-[11px] text-rose-500"
+                class="inline-flex shrink-0 items-center rounded-sm border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 font-mono text-[11px] text-rose-500"
               >
                 #{{ item.stepIndex + 1 }} {{ reasonLabel(item.reason) }}
               </span>

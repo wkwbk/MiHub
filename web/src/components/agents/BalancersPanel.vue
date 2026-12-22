@@ -145,7 +145,7 @@ async function deleteBalancer(b: BalancerSpec) {
 
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
           <div class="text-fg-muted">
-            {{ t('agents.balancers.headerTipPrefix') }}<code class="px-1 rounded bg-hover">balancer:&lt;tag&gt;</code
+            {{ t('agents.balancers.headerTipPrefix') }}<code class="px-1 rounded-sm bg-hover">balancer:&lt;tag&gt;</code
             >{{ t('agents.balancers.headerTipSuffix') }}
           </div>
           <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
@@ -183,7 +183,7 @@ async function deleteBalancer(b: BalancerSpec) {
         <div class="space-y-1 max-w-md">
           <p class="text-sm font-medium text-fg">{{ t('agents.balancers.emptyTitle') }}</p>
           <p class="text-xs text-fg-muted">
-            {{ t('agents.balancers.emptyDescPrefix') }}<code class="px-1 rounded bg-hover">hk-</code
+            {{ t('agents.balancers.emptyDescPrefix') }}<code class="px-1 rounded-sm bg-hover">hk-</code
             >{{ t('agents.balancers.emptyDescSuffix') }}
           </p>
         </div>
@@ -217,7 +217,7 @@ async function deleteBalancer(b: BalancerSpec) {
                 <div v-if="b.remark" class="text-[11px] text-fg-muted">{{ b.remark }}</div>
               </td>
               <td class="py-2.5 px-3 whitespace-nowrap">
-                <span class="px-1.5 py-0.5 rounded border border-line bg-hover font-mono text-[11px] text-fg">
+                <span class="px-1.5 py-0.5 rounded-sm border border-line bg-hover font-mono text-[11px] text-fg">
                   {{ b.strategy }}
                 </span>
               </td>
@@ -225,7 +225,7 @@ async function deleteBalancer(b: BalancerSpec) {
                 <span
                   v-for="sel in b.selector || []"
                   :key="sel"
-                  class="mr-1 inline-flex px-1.5 py-0.5 rounded border border-line bg-inset text-fg"
+                  class="mr-1 inline-flex px-1.5 py-0.5 rounded-sm border border-line bg-inset text-fg"
                 >
                   {{ sel }}*
                 </span>
@@ -242,7 +242,7 @@ async function deleteBalancer(b: BalancerSpec) {
                   <span
                     v-for="wid in b.workerIds || []"
                     :key="wid"
-                    class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-fg text-[11px]"
+                    class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px]"
                   >
                     {{ workerNameById(wid) }}
                   </span>
@@ -291,8 +291,8 @@ async function deleteBalancer(b: BalancerSpec) {
             <span>{{ t('agents.balancers.obsTitle') }}</span>
           </DialogTitle>
           <p class="text-xs text-fg-muted mt-1 leading-relaxed">
-            {{ t('agents.balancers.obsDescPrefix') }}<code class="px-1 rounded bg-hover">leastPing</code
-            >{{ t('agents.balancers.obsDescMid') }}<code class="px-1 rounded bg-hover">leastLoad</code
+            {{ t('agents.balancers.obsDescPrefix') }}<code class="px-1 rounded-sm bg-hover">leastPing</code
+            >{{ t('agents.balancers.obsDescMid') }}<code class="px-1 rounded-sm bg-hover">leastLoad</code
             >{{ t('agents.balancers.obsDescSuffix') }}
           </p>
         </DialogHeader>

@@ -1,7 +1,8 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
-import { AlertTriangle, Check, Copy, Download, Search } from '@lucide/vue';
+import { AlertTriangle, Check, Copy, Download } from '@lucide/vue';
+import { SearchInput } from '@/components/ui/search-input/index.js';
 import { useVirtualList } from '@/composables/useVirtualList.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { useI18n } from '@/i18n/index.js';
@@ -224,17 +225,15 @@ defineExpose({
     </div>
 
     <div class="flex items-center gap-3">
-      <div class="relative flex-1 min-w-0">
-        <Search class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-subtle" />
-        <input
-          v-model="searchQuery"
-          :aria-label="t('portal.searchAria')"
-          :placeholder="t('portal.searchPlaceholder')"
-          class="w-full rounded-md border border-line bg-inset h-8 pl-8 pr-3 text-xs text-fg placeholder:text-fg-subtle outline-none focus:border-line-strong"
-          data-testid="portal-socks-search-input"
-          type="search"
-        />
-      </div>
+      <SearchInput
+        v-model="searchQuery"
+        :aria-label="t('portal.searchAria')"
+        :clear-label="t('actions.clearSearch')"
+        :placeholder="t('portal.searchPlaceholder')"
+        class="flex-1 min-w-0"
+        input-test-id="portal-socks-search-input"
+        size="sm"
+      />
       <span class="shrink-0 font-mono text-xs text-fg-muted" data-testid="portal-socks-filter-count">
         {{ filteredBindings.length }} / {{ bindings.length }}
       </span>
@@ -272,7 +271,7 @@ defineExpose({
             <td class="px-3 py-2 font-mono text-fg-muted whitespace-nowrap">{{ item.listen }}</td>
             <td class="px-3 py-2 whitespace-nowrap">
               <span
-                class="inline-block rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] text-fg-muted"
+                class="inline-block rounded-sm border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] text-fg-muted"
               >
                 SOCKS5
               </span>
@@ -281,13 +280,13 @@ defineExpose({
               {{ item.proxyName }}
             </td>
             <td class="px-3 py-2 whitespace-nowrap">
-              <span class="inline-block rounded border border-line bg-inset px-2 py-0.5 text-[11px] text-fg-muted">
+              <span class="inline-block rounded-sm border border-line bg-inset px-2 py-0.5 text-[11px] text-fg-muted">
                 {{ formatRegion(item.region, item.countryCode) }}
               </span>
             </td>
             <td class="px-3 py-2 whitespace-nowrap text-right">
               <button
-                class="h-7 inline-flex items-center gap-1 rounded border border-line bg-inset px-2 font-mono text-[11px] text-fg hover:bg-hover hover:border-line-strong cursor-pointer"
+                class="h-7 inline-flex items-center gap-1 rounded-md border border-line bg-inset px-2 font-mono text-[11px] text-fg hover:bg-hover hover:border-line-strong cursor-pointer"
                 data-testid="portal-copy-row-btn"
                 type="button"
                 @click="copyEndpoint(item.listen, item.port)"

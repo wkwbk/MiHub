@@ -762,7 +762,7 @@ onUnmounted(() => {
                       ? 'border-line-strong bg-active text-fg font-medium'
                       : 'border-line bg-card-inner text-fg-muted hover:text-fg'
                   "
-                  class="h-5 inline-flex items-center justify-center px-2 rounded border text-[11px] transition-colors cursor-pointer"
+                  class="h-5 inline-flex items-center justify-center px-2 rounded-sm border text-[11px] transition-colors cursor-pointer"
                   type="button"
                   @click="changeHistoryWindow(item.member.id, win.hours)"
                 >
@@ -779,7 +779,7 @@ onUnmounted(() => {
             <template v-else-if="historyCache[`${item.member.id}:${historyWindowHours}`]">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <!-- By Worker -->
-                <div class="rounded border border-line bg-card-inner p-2.5 space-y-1.5">
+                <div class="rounded-md border border-line bg-card-inner p-2.5 space-y-1.5">
                   <div class="text-[11px] font-medium text-fg-muted">按服务器统计</div>
                   <div
                     v-if="historyCache[`${item.member.id}:${historyWindowHours}`].byWorker.length === 0"
@@ -800,7 +800,7 @@ onUnmounted(() => {
                 </div>
 
                 <!-- By Inbound -->
-                <div class="rounded border border-line bg-card-inner p-2.5 space-y-1.5">
+                <div class="rounded-md border border-line bg-card-inner p-2.5 space-y-1.5">
                   <div class="text-[11px] font-medium text-fg-muted">按入站统计</div>
                   <div
                     v-if="historyCache[`${item.member.id}:${historyWindowHours}`].byInbound.length === 0"
@@ -965,14 +965,14 @@ onUnmounted(() => {
                 </span>
                 <div v-if="profiles.length > 1" class="flex items-center gap-1.5">
                   <button
-                    class="h-5 inline-flex items-center justify-center rounded border border-line bg-surface px-2 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                    class="h-5 inline-flex items-center justify-center rounded-sm border border-line bg-surface px-2 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
                     type="button"
                     @click="memberForm.profileIds = profiles.map((p) => p.id)"
                   >
                     全选
                   </button>
                   <button
-                    class="h-5 inline-flex items-center justify-center rounded border border-line bg-surface px-2 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                    class="h-5 inline-flex items-center justify-center rounded-sm border border-line bg-surface px-2 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
                     type="button"
                     @click="memberForm.profileIds = []"
                   >
@@ -1006,7 +1006,7 @@ onUnmounted(() => {
                 <label
                   v-for="p in profiles"
                   :key="p.id"
-                  class="flex items-center gap-2 rounded px-2 py-1.5 hover:bg-hover cursor-pointer transition-colors"
+                  class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-hover cursor-pointer transition-colors"
                 >
                   <Checkbox
                     :data-testid="`member-dialog-profile-checkbox-${p.id}`"

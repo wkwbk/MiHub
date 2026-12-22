@@ -27,6 +27,8 @@ import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { fetchAgentWorkerMetricsHistory, syncAgentWorkerDdns, updateAgentWorkerDdns } from '@/lib/agent-api.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
+import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import MetricsSparkChart, { type SparkChartSeries } from './MetricsSparkChart.vue';
 import {
   BLURRED_IP_CLASS,
@@ -401,14 +403,14 @@ const syncTargetVersion = computed(() => {
           <span
             v-if="worker.connectionMode === 'dial'"
             :title="worker.dialEndpoint || ''"
-            class="px-1.5 py-0.5 rounded bg-inset border border-line text-[10px] font-mono text-fg-muted"
+            class="px-1.5 py-0.5 rounded-sm bg-inset border border-line text-[10px] font-mono text-fg-muted"
           >
             {{ t('agents.telemetry.modeDial') }}
           </span>
           <span
             v-if="worker.wsConnected"
             :title="t('agents.telemetry.wsConnectedTip')"
-            class="px-1.5 py-0.5 rounded border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
+            class="px-1.5 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
           >
             WSS
           </span>
@@ -420,7 +422,7 @@ const syncTargetVersion = computed(() => {
                 : 'border-status-warning-border bg-status-warning-bg text-status-warning'
             "
             :title="worker.configSync?.error || ''"
-            class="px-1.5 py-0.5 rounded border text-[10px] font-mono"
+            class="px-1.5 py-0.5 rounded-sm border text-[10px] font-mono"
             data-testid="worker-sync-badge"
           >
             <template v-if="syncBadgeState === 'failed'">
@@ -437,7 +439,7 @@ const syncTargetVersion = computed(() => {
           </span>
           <span
             v-if="worker.online && (worker.onlineUsersCount || 0) > 0"
-            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
+            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
           >
             <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
             {{ t('agents.telemetry.onlineUsers', { count: worker.onlineUsersCount }) }}
@@ -445,7 +447,7 @@ const syncTargetVersion = computed(() => {
           <span
             v-if="worker.certs && worker.certs.length > 0"
             :title="worker.certs.map((c) => `${c.domain} (${c.daysLeft}d)`).join(', ')"
-            class="px-1.5 py-0.5 rounded border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
+            class="px-1.5 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
           >
             TLS {{ worker.certs.length }}
           </span>
@@ -457,7 +459,7 @@ const syncTargetVersion = computed(() => {
                 : 'border-sky-500/30 bg-sky-500/10 text-sky-400'
             "
             :title="worker.ddns.lastError || worker.ddns.lastSyncedAt || ''"
-            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono"
+            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border text-[10px] font-mono"
             data-testid="worker-ddns-badge"
           >
             <span>DDNS: {{ worker.ddns.recordName }}</span>
@@ -488,22 +490,15 @@ const syncTargetVersion = computed(() => {
         <!-- Compact Action Bar -->
         <div class="flex w-full sm:w-auto items-center justify-between sm:justify-end gap-1.5 shrink-0">
           <!-- Time Window Segmented Control -->
-          <div
+          <SegmentedControl
             v-if="worker.metrics"
-            class="segmented-track h-8 text-[11px] font-mono"
-            role="group"
-          >
-            <button
-              v-for="opt in WINDOW_OPTIONS"
-              :key="opt.value"
-              :class="selectedWindow === opt.value ? 'bg-active text-fg font-semibold' : 'text-fg-muted hover:text-fg'"
-              class="segmented-track-item inline-flex h-full items-center justify-center px-2"
-              type="button"
-              @click="selectedWindow = opt.value"
-            >
-              {{ opt.label }}
-            </button>
-          </div>
+            :model-value="selectedWindow"
+            :options="WINDOW_OPTIONS"
+            class="font-mono"
+            item-class="px-2 text-[11px]"
+            size="sm"
+            @update:model-value="(val) => (selectedWindow = val as typeof selectedWindow)"
+          />
 
           <div class="flex items-center gap-1.5 ml-auto sm:ml-0">
             <button
@@ -528,124 +523,68 @@ const syncTargetVersion = computed(() => {
               menu-width-class="w-44"
               trigger-class="h-8 w-8 border-line"
             >
-              <template #menu="{ close }">
-                <button
+              <template #menu>
+                <DropdownMenuItem
                   :disabled="!worker.online || commandBusy"
-                  class="more-menu-item"
-                  type="button"
-                  @click="
-                    close();
-                    emit('restart', 'restart_xray');
-                  "
+                  @select="emit('restart', 'restart_xray')"
                 >
                   <RotateCcw />
                   {{ t('agents.telemetry.restartXray') }}
-                </button>
-                <button
+                </DropdownMenuItem>
+                <DropdownMenuItem
                   v-if="worker.cores?.['sing-box']?.running || worker.cores?.['sing-box']?.installed"
                   :disabled="!worker.online || commandBusy"
-                  class="more-menu-item"
-                  type="button"
-                  @click="
-                    close();
-                    emit('restart', 'restart_singbox');
-                  "
+                  @select="emit('restart', 'restart_singbox')"
                 >
                   <RotateCcw />
                   {{ t('agents.telemetry.restartSingbox') }}
-                </button>
-                <button
+                </DropdownMenuItem>
+                <DropdownMenuItem
                   v-if="syncBadgeState !== 'synced'"
                   :disabled="!worker.online || commandBusy"
-                  class="more-menu-item"
-                  type="button"
-                  @click="
-                    close();
-                    emit('retry-sync');
-                  "
+                  @select="emit('retry-sync')"
                 >
                   <RefreshCw />
                   {{ t('agents.telemetry.retryConfigSync') }}
-                </button>
-                <button
+                </DropdownMenuItem>
+                <DropdownMenuItem
                   :disabled="!worker.online || commandBusy"
-                  class="more-menu-item"
-                  type="button"
-                  @click="
-                    close();
-                    emit('upgrade');
-                  "
+                  @select="emit('upgrade')"
                 >
                   <Download />
                   {{ t('agents.telemetry.upgradeMaintenance') }}
-                </button>
-                <button
-                  class="more-menu-item"
-                  type="button"
-                  @click="
-                    close();
-                    emit('preview');
-                  "
-                >
+                </DropdownMenuItem>
+                <DropdownMenuItem @select="emit('preview')">
                   <Code2 />
                   {{ t('agents.telemetry.previewConfig') }}
-                </button>
+                </DropdownMenuItem>
                 <template v-if="worker.connectionMode === 'dial'">
-                  <div class="more-menu-separator" />
-                  <button
-                    :disabled="commandBusy"
-                    class="more-menu-item"
-                    type="button"
-                    @click="
-                      close();
-                      emit('reconnect');
-                    "
-                  >
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem :disabled="commandBusy" @select="emit('reconnect')">
                     <RefreshCw />
                     {{ t('agents.telemetry.reconnectNow') }}
-                  </button>
-                  <button
-                    :disabled="commandBusy"
-                    class="more-menu-item"
-                    type="button"
-                    @click="
-                      close();
-                      emit('edit-dial');
-                    "
-                  >
+                  </DropdownMenuItem>
+                  <DropdownMenuItem :disabled="commandBusy" @select="emit('edit-dial')">
                     <Pencil />
                     {{ t('agents.telemetry.editConnection') }}
-                  </button>
+                  </DropdownMenuItem>
                 </template>
                 <template v-else>
-                  <div class="more-menu-separator" />
-                  <button
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
                     :disabled="commandBusy"
-                    class="more-menu-item"
                     data-testid="telemetry-edit-host-btn"
-                    type="button"
-                    @click="
-                      close();
-                      emit('edit-dial');
-                    "
+                    @select="emit('edit-dial')"
                   >
                     <Pencil />
                     {{ t('agents.telemetry.editHost') }}
-                  </button>
+                  </DropdownMenuItem>
                 </template>
-                <div class="more-menu-separator" />
-                <button
-                  :disabled="commandBusy"
-                  class="more-menu-item more-menu-item-destructive"
-                  type="button"
-                  @click="
-                    close();
-                    emit('delete');
-                  "
-                >
+                <DropdownMenuSeparator />
+                <DropdownMenuItem :disabled="commandBusy" variant="destructive" @select="emit('delete')">
                   <Trash2 />
                   {{ t('agents.telemetry.removeHost') }}
-                </button>
+                </DropdownMenuItem>
               </template>
             </MoreActionsMenu>
           </div>
@@ -659,17 +598,17 @@ const syncTargetVersion = computed(() => {
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-x-2 sm:gap-y-1">
           <span
             :class="hideIp && worker.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
-            class="rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
+            class="rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
           >
             {{ getPublicHostText(worker.publicHost) }}
           </span>
           <span class="hidden sm:inline text-fg-subtle">·</span>
-          <span class="rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0">
+          <span class="rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0">
             {{ worker.osDistro || worker.os }}/{{ worker.arch }}
           </span>
           <template v-if="worker.version">
             <span class="hidden sm:inline text-fg-subtle">·</span>
-            <span class="rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0">
+            <span class="rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0">
               Agent v{{ worker.version.replace(/^v/i, '') }}
             </span>
           </template>
@@ -678,7 +617,7 @@ const syncTargetVersion = computed(() => {
             :title="
               t('agents.telemetry.versionTitle', { applied: worker.appliedVersion, target: worker.configVersion })
             "
-            class="rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
+            class="rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
           >
             {{ t('agents.telemetry.configVersion', { applied: worker.appliedVersion }) }}
           </span>
@@ -687,7 +626,7 @@ const syncTargetVersion = computed(() => {
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-x-2 sm:gap-y-1">
           <span
             :title="worker.cores?.xray?.version || ''"
-            class="inline-flex items-center gap-1 rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
+            class="inline-flex items-center gap-1 rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
           >
             <span
               :class="worker.cores?.xray?.running && !worker.dryRun ? 'bg-emerald-500' : 'bg-fg-subtle'"
@@ -698,7 +637,7 @@ const syncTargetVersion = computed(() => {
           <span class="hidden sm:inline text-fg-subtle">·</span>
           <span
             :title="worker.cores?.['sing-box']?.version || ''"
-            class="inline-flex items-center gap-1 rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
+            class="inline-flex items-center gap-1 rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
           >
             <span
               :class="worker.cores?.['sing-box']?.running && !worker.dryRun ? 'bg-emerald-500' : 'bg-fg-subtle'"

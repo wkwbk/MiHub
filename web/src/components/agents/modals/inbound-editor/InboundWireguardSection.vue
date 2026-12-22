@@ -109,12 +109,12 @@ const { t } = useI18n();
     <div
       v-for="(peer, idx) in form.wgPeers"
       :key="idx"
-      class="rounded border border-line bg-elevated-card p-2 space-y-1.5"
+      class="rounded-md border border-line bg-elevated-card p-2 space-y-1.5"
     >
       <div class="flex items-center justify-between">
         <span class="text-[11px] text-fg-muted">Peer #{{ idx + 1 }}</span>
         <button
-          class="p-1 text-status-danger hover:bg-status-danger-bg rounded"
+          class="p-1 text-status-danger hover:bg-status-danger-bg rounded-sm"
           type="button"
           @click="form.wgPeers.splice(idx, 1)"
         >
@@ -124,20 +124,20 @@ const { t } = useI18n();
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <input
           v-model="peer.publicKey"
-          class="h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+          class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           placeholder="Peer PublicKey"
           type="text"
         />
         <input
           :placeholder="t('agents.modals.inboundEditor.wgAllowedIpsPlaceholder')"
           :value="(peer.allowedIPs || []).join(',')"
-          class="h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+          class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           type="text"
           @input="peer.allowedIPs = splitCommaList(($event.target as HTMLInputElement).value)"
         />
         <input
           v-model.number="peer.keepAlive"
-          class="h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+          class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           min="0"
           placeholder="KeepAlive (s)"
           type="number"

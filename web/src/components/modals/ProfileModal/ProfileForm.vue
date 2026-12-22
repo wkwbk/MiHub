@@ -276,7 +276,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
                 <button
                   :aria-label="t('profiles.resetLinkTitle')"
                   :title="t('profiles.resetLinkTitle')"
-                  class="flex h-6 w-6 items-center justify-center rounded text-fg-subtle hover:bg-hover hover:text-fg transition-colors"
+                  class="flex h-6 w-6 items-center justify-center rounded-sm text-fg-subtle hover:bg-hover hover:text-fg transition-colors"
                   data-testid="reset-profile-link-btn"
                   type="button"
                   @click.stop="toggle"

@@ -17,7 +17,7 @@ withDefaults(
 </script>
 
 <template>
-  <section :class="danger ? 'bezel-card-danger' : ''" class="bezel-card card-shadow">
+  <section :class="danger ? 'bezel-card-danger' : ''" class="bezel-card">
     <div
       :class="
         noMargin

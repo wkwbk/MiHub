@@ -831,7 +831,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
               <span>{{ t('profileModal.sectionTabResources') }}</span>
               <span
                 v-if="totalSelectedResourcesCount > 0"
-                class="px-1.5 py-0.5 rounded-full font-mono text-[11px] leading-none border border-line bg-transparent text-fg-muted font-semibold"
+                class="px-1.5 py-0.5 rounded-sm font-mono text-[11px] leading-none border border-line bg-transparent text-fg-muted font-semibold"
                 data-testid="profile-tab-resources-count"
               >
                 {{ totalSelectedResourcesCount }}
@@ -943,7 +943,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
                       t('profileModal.sourceSelfHostedTitle')
                     }}</span>
                     <span
-                      class="px-1.5 py-0.5 rounded border border-line bg-inset font-mono text-[11px] text-fg-muted truncate"
+                      class="px-1.5 py-0.5 rounded-sm border border-line bg-inset font-mono text-[11px] text-fg-muted truncate"
                       data-testid="profile-source-self-hosted-badge"
                     >
                       {{ selfHostedBadgeLabel }}
@@ -1012,7 +1012,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
                       <Server class="h-3.5 w-3.5" />
                     </div>
                     <span class="text-xs font-semibold text-fg">{{ t('profileModal.tabManualNodes') }}</span>
-                    <span class="px-1.5 py-0.5 rounded border border-line bg-inset font-mono text-[11px] text-fg-muted">
+                    <span class="px-1.5 py-0.5 rounded-sm border border-line bg-inset font-mono text-[11px] text-fg-muted">
                       {{
                         t('profileModal.selectedOutOfTotal', {
                           selected: localProfile.manualNodes?.length || 0,
@@ -1093,7 +1093,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
                       <Boxes class="h-3.5 w-3.5" />
                     </div>
                     <span class="text-xs font-semibold text-fg">{{ t('profileModal.tabSubscriptions') }}</span>
-                    <span class="px-1.5 py-0.5 rounded border border-line bg-inset font-mono text-[11px] text-fg-muted">
+                    <span class="px-1.5 py-0.5 rounded-sm border border-line bg-inset font-mono text-[11px] text-fg-muted">
                       {{
                         t('profileModal.selectedOutOfTotal', {
                           selected: localProfile.subscriptions?.length || 0,
@@ -1163,7 +1163,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
                       <CloudDownload class="h-3.5 w-3.5" />
                     </div>
                     <span class="text-xs font-semibold text-fg">{{ t('profileModal.tabSubProfiles') }}</span>
-                    <span class="px-1.5 py-0.5 rounded border border-line bg-inset font-mono text-[11px] text-fg-muted">
+                    <span class="px-1.5 py-0.5 rounded-sm border border-line bg-inset font-mono text-[11px] text-fg-muted">
                       {{
                         t('profileModal.selectedOutOfTotal', {
                           selected: localProfile.subProfiles?.length || 0,

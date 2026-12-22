@@ -11,12 +11,14 @@ const props = withDefaults(
     fullWidth?: boolean;
     ariaLabel?: string;
     class?: HTMLAttributes['class'];
+    itemClass?: HTMLAttributes['class'];
   }>(),
   {
     size: 'sm',
     fullWidth: false,
     ariaLabel: undefined,
     class: undefined,
+    itemClass: undefined,
   },
 );
 
@@ -57,11 +59,13 @@ function selectOption(option: SegmentedControlOption): void {
           modelValue === option.value
             ? 'bg-card-inner text-fg font-semibold border border-[var(--card-inner-border)] shadow-[var(--shadow-card-inner)]'
             : 'border border-transparent text-fg-muted hover:text-fg hover:bg-hover/60',
+          props.itemClass,
         )
       "
       :data-active="modelValue === option.value ? '' : undefined"
       :data-testid="option.testId"
       :disabled="option.disabled"
+      :title="option.title || option.ariaLabel || undefined"
       data-corner="control"
       data-slot="segmented-control-item"
       role="tab"

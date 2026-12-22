@@ -770,7 +770,7 @@ const handleConfirm = async () => {
                       : t('manualNodes.rawConfigEditSingboxHint')
                   }}
                 </span>
-                <span class="font-mono uppercase px-1.5 py-0.5 rounded border border-line text-fg">
+                <span class="font-mono uppercase px-1.5 py-0.5 rounded-sm border border-line text-fg">
                   {{ editingNode.rawFormat }}
                 </span>
               </div>
@@ -814,7 +814,7 @@ const handleConfirm = async () => {
                 <h4 class="text-xs font-semibold text-fg-muted">{{ t('manualNodes.importPreview') }}</h4>
                 <span
                   v-if="serverDetectedFormat"
-                  class="font-mono text-xs px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  class="font-mono text-xs px-1.5 py-0.5 rounded-sm border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                 >
                   {{ FORMAT_LABELS[serverDetectedFormat] || serverDetectedFormat }}
                 </span>
@@ -890,7 +890,7 @@ const handleConfirm = async () => {
                 <span class="text-xs text-fg truncate flex-1">{{ node.name }}</span>
                 <span
                   v-if="node.rawFormat"
-                  class="font-mono text-xs px-1.5 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-status-info shrink-0"
+                  class="font-mono text-xs px-1.5 py-0.5 rounded-sm border border-sky-500/30 bg-sky-500/10 text-status-info shrink-0"
                 >
                   {{ node.rawFormat === 'clash' ? 'Mihomo' : 'Sing-Box' }}
                 </span>

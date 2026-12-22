@@ -496,7 +496,7 @@ const handleReset = async () => {
                     </h4>
                     <span
                       v-if="getCategoryBadge"
-                      class="px-1.5 py-0.5 text-[11px] leading-none rounded border border-line text-fg-muted font-mono shrink-0"
+                      class="px-1.5 py-0.5 text-[11px] leading-none rounded-sm border border-line text-fg-muted font-mono shrink-0"
                     >
                       {{ getCategoryBadge(item) }}
                     </span>

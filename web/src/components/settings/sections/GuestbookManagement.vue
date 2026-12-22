@@ -188,7 +188,7 @@ onMounted(() => {
     <!-- 留言板区域 -->
     <Transition name="setting-reveal">
       <div v-if="guestbookConfig.enabled" class="space-y-3">
-        <div class="bezel-toolbar-bar px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div class="bezel-well px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div class="flex items-center gap-2">
             <h3 class="text-xs font-semibold text-fg">
               {{ t('settings.guestbookList') }}

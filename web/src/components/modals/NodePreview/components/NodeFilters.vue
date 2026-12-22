@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { Layers, Search, Zap } from '@lucide/vue';
+import { Layers, Zap } from '@lucide/vue';
+import { SearchInput } from '@/components/ui/search-input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
@@ -74,18 +75,14 @@ const isProcessedToggleVisible = computed(() => {
           {{ t('nodePreview.searchLabel') }}
         </label>
         <div class="flex gap-2">
-          <div class="relative flex-1 group">
-            <input
-              v-model="searchModel"
-              :aria-label="t('nodePreview.searchLabel')"
-              :placeholder="t('nodePreview.searchPlaceholder')"
-              class="h-9.5 w-full rounded-md border border-line bg-inset px-3 py-2 pr-9 text-sm text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-hidden transition-colors shadow-none"
-              type="text"
-            />
-            <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-fg-subtle">
-              <Search class="w-4 h-4" />
-            </div>
-          </div>
+          <SearchInput
+            v-model="searchModel"
+            :aria-label="t('nodePreview.searchLabel')"
+            :clear-label="t('actions.clearSearch')"
+            :placeholder="t('nodePreview.searchPlaceholder')"
+            class="flex-1"
+            size="md"
+          />
 
           <!-- 处理模式 toggler (仅移动端、订阅组且非公开页显示) -->
           <button
@@ -94,7 +91,7 @@ const isProcessedToggleVisible = computed(() => {
             :class="
               showProcessed ? 'bg-active text-fg border-line-strong' : 'bg-transparent text-fg-subtle border-line'
             "
-            class="flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-md border transition-colors lg:hidden"
+            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border transition-colors lg:hidden"
             @click="emit('update:showProcessed', !showProcessed)"
           >
             <Layers v-if="!showProcessed" class="w-4 h-4" />

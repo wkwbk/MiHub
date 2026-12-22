@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { useVirtualList } from '@/composables/useVirtualList.js';
-import { ArrowUpRight, Copy, Layers, Pencil, Plus, RotateCcw, Search, Sparkles, Tag, Trash2 } from '@lucide/vue';
+import { ArrowUpRight, Copy, Layers, Pencil, Plus, RotateCcw, Sparkles, Tag, Trash2 } from '@lucide/vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import {
   batchAgentInbounds,
@@ -15,6 +15,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
+import { SearchInput } from '@/components/ui/search-input/index.js';
 import { INBOUND_PROTOCOL_OPTIONS } from './constants.js';
 import {
   coreCatalog,
@@ -325,15 +327,13 @@ async function deleteInbound(id: string) {
       <div class="bezel-card-inner p-3.5 sm:p-4">
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5" data-testid="inbound-toolbar">
           <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 lg:flex-1 lg:min-w-0">
-            <div class="relative w-full sm:w-56">
-              <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                v-model="searchQuery"
-                :placeholder="t('agents.inbounds.searchPlaceholder')"
-                class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                type="text"
-              />
-            </div>
+            <SearchInput
+              v-model="searchQuery"
+              :clear-label="t('actions.clearSearch')"
+              :placeholder="t('agents.inbounds.searchPlaceholder')"
+              class="w-full sm:w-56"
+              size="sm"
+            />
             <div class="grid grid-cols-2 sm:flex sm:items-center gap-2">
               <div class="min-w-0 sm:w-40 sm:shrink-0">
                 <Select
@@ -582,7 +582,7 @@ async function deleteInbound(id: string) {
                     <span
                       v-for="tag in ib.tags || []"
                       :key="tag"
-                      class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-indigo-500/25 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[10px]"
+                      class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm border border-indigo-500/25 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[10px]"
                     >
                       <Tag class="h-2.5 w-2.5" />
                       {{ tag }}
@@ -590,26 +590,26 @@ async function deleteInbound(id: string) {
                     <span
                       v-if="ib.sniMux"
                       :title="t('agents.inbounds.sniMuxTip')"
-                      class="px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[10px]"
+                      class="px-1.5 py-0.5 rounded-sm border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[10px]"
                     >
                       {{ t('agents.inbounds.sniMuxLabel') }}
                     </span>
                     <span
                       v-if="ib.protocol === 'hysteria2' && ib.hysteria2Settings?.portHopping"
                       :title="t('agents.inbounds.portHoppingTip')"
-                      class="px-1.5 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-mono text-[10px]"
+                      class="px-1.5 py-0.5 rounded-sm border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-mono text-[10px]"
                     >
                       {{ t('agents.inbounds.portHoppingLabel', { ports: ib.hysteria2Settings.portHopping }) }}
                     </span>
                     <span
                       v-if="ib.relayTargetWorkerId"
-                      class="px-1.5 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-mono text-[10px]"
+                      class="px-1.5 py-0.5 rounded-sm border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-mono text-[10px]"
                     >
                       {{ t('agents.inbounds.relayTo', { name: workerNameById(ib.relayTargetWorkerId) }) }}
                     </span>
                     <span
                       v-if="ib.shareHost || (ib.sharePort && ib.sharePort > 0)"
-                      class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg-muted font-mono text-[10px]"
+                      class="px-1.5 py-0.5 rounded-sm border border-line bg-hover text-fg-muted font-mono text-[10px]"
                     >
                       {{
                         t('agents.inbounds.shareTo', {
@@ -635,12 +635,12 @@ async function deleteInbound(id: string) {
                       ? 'border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400'
                       : 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400'
                   "
-                  class="px-1.5 py-0.5 mr-1 rounded border text-[10px] font-mono font-medium"
+                  class="px-1.5 py-0.5 mr-1 rounded-sm border text-[10px] font-mono font-medium"
                 >
                   {{ formatCoreDisplayName(ib.core, ib.protocol) }}
                 </span>
                 <span
-                  class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium"
+                  class="px-1.5 py-0.5 rounded-sm border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium"
                 >
                   {{ ib.protocol }}
                 </span>
@@ -673,7 +673,7 @@ async function deleteInbound(id: string) {
                         <button
                           v-for="refProfile in ib.referencedProfiles"
                           :key="refProfile.id"
-                          class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded text-left text-xs text-fg hover:bg-hover transition-colors"
+                          class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-left text-xs text-fg hover:bg-hover transition-colors"
                           type="button"
                           @click="emit('open-profile', refProfile.id)"
                         >
@@ -727,41 +727,20 @@ async function deleteInbound(id: string) {
                     menu-width-class="w-40"
                     trigger-class="h-7 w-7 border-line"
                   >
-                    <template #menu="{ close }">
-                      <button
-                        class="more-menu-item"
-                        type="button"
-                        @click="
-                          close();
-                          emit('clone', ib);
-                        "
-                      >
+                    <template #menu>
+                      <DropdownMenuItem @select="emit('clone', ib)">
                         <Copy />
                         {{ t('agents.inbounds.cloneInbound') }}
-                      </button>
-                      <button
-                        class="more-menu-item"
-                        type="button"
-                        @click="
-                          close();
-                          resetInboundTraffic(ib);
-                        "
-                      >
+                      </DropdownMenuItem>
+                      <DropdownMenuItem @select="resetInboundTraffic(ib)">
                         <RotateCcw />
                         {{ t('agents.inbounds.resetTraffic') }}
-                      </button>
-                      <div class="more-menu-separator" />
-                      <button
-                        class="more-menu-item more-menu-item-destructive"
-                        type="button"
-                        @click="
-                          close();
-                          deleteInbound(ib.id);
-                        "
-                      >
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem variant="destructive" @select="deleteInbound(ib.id)">
                         <Trash2 />
                         {{ t('agents.inbounds.deleteInbound') }}
-                      </button>
+                      </DropdownMenuItem>
                     </template>
                   </MoreActionsMenu>
                 </div>

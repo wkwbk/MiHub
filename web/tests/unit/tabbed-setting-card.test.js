@@ -163,7 +163,7 @@ describe('TabbedSettingCard & unified card-embedded tabs', () => {
     });
 
     // Only one outer card shell (section.card-shadow)
-    expect(wrapper.findAll('section.card-shadow')).toHaveLength(1);
+    expect(wrapper.findAll('section.bezel-card')).toHaveLength(1);
     expect(wrapper.find('[data-testid="cloud-backup-subtab-webdav"] span.bg-line-strong').exists()).toBe(true);
     expect(wrapper.find('[data-testid="cloud-backup-subtab-r2"] span.bg-emerald-500').exists()).toBe(true);
 
@@ -187,7 +187,7 @@ describe('TabbedSettingCard & unified card-embedded tabs', () => {
     await flushPromises();
     expect(wrapper.props('settings').webdavBackup.enabled).toBe(true);
     expect(wrapper.find('[data-testid="cloud-backup-subtab-webdav"] span.bg-emerald-500').exists()).toBe(true);
-    expect(wrapper.findAll('section.card-shadow')).toHaveLength(1);
+    expect(wrapper.findAll('section.bezel-card')).toHaveLength(1);
   });
 
   it('switches between Public Page and Portal Page inside a single CustomPagesSettings card', async () => {
@@ -210,7 +210,7 @@ describe('TabbedSettingCard & unified card-embedded tabs', () => {
       },
     });
 
-    expect(wrapper.findAll('section.card-shadow')).toHaveLength(1);
+    expect(wrapper.findAll('section.bezel-card')).toHaveLength(1);
     expect(wrapper.find('[data-testid="custom-page-enable-switch"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="custom-page-subtab-public"] span.bg-line-strong').exists()).toBe(true);
 
@@ -222,7 +222,7 @@ describe('TabbedSettingCard & unified card-embedded tabs', () => {
     await wrapper.find('[data-testid="custom-page-subtab-portal"]').trigger('mousedown', { button: 0, ctrlKey: false });
     await flushPromises();
     expect(wrapper.find('[data-testid="portal-custom-page-enable-switch"]').exists()).toBe(true);
-    expect(wrapper.findAll('section.card-shadow')).toHaveLength(1);
+    expect(wrapper.findAll('section.bezel-card')).toHaveLength(1);
   });
 
   it('merges Clients, Cores, and Websites into a single PublicResourcesCard with status dots and compact list rows', async () => {
@@ -233,7 +233,7 @@ describe('TabbedSettingCard & unified card-embedded tabs', () => {
     });
     await flushPromises();
 
-    expect(wrapper.findAll('section.card-shadow')).toHaveLength(1);
+    expect(wrapper.findAll('section.bezel-card')).toHaveLength(1);
     expect(wrapper.find('[data-testid="public-resources-tab-clients"] span.bg-emerald-500').exists()).toBe(true);
     expect(wrapper.find('[data-testid="public-resources-tab-cores"] span.bg-line-strong').exists()).toBe(true);
     expect(wrapper.find('[data-testid="public-resources-tab-links"] span.bg-emerald-500').exists()).toBe(true);
@@ -249,7 +249,7 @@ describe('TabbedSettingCard & unified card-embedded tabs', () => {
       .find('[data-testid="public-resources-tab-cores"]')
       .trigger('mousedown', { button: 0, ctrlKey: false });
     await flushPromises();
-    expect(wrapper.findAll('section.card-shadow')).toHaveLength(1);
+    expect(wrapper.findAll('section.bezel-card')).toHaveLength(1);
     expect(wrapper.text()).toContain('已禁用');
 
     await wrapper

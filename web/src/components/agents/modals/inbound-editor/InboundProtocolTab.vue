@@ -220,17 +220,17 @@ const mixedAuthOptions = computed(() =>
           <input
             v-model="acc.user"
             :placeholder="t('agents.modals.inboundEditor.usernamePlaceholder')"
-            class="flex-1 min-w-0 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="flex-1 min-w-0 h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="text"
           />
           <input
             v-model="acc.pass"
             :placeholder="t('agents.modals.inboundEditor.passwordPlaceholder')"
-            class="flex-1 min-w-0 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="flex-1 min-w-0 h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="text"
           />
           <button
-            class="p-1 shrink-0 text-status-danger hover:bg-status-danger-bg rounded"
+            class="p-1 shrink-0 text-status-danger hover:bg-status-danger-bg rounded-sm"
             type="button"
             @click="form.mixedAccounts.splice(idx, 1)"
           >
@@ -264,17 +264,17 @@ const mixedAuthOptions = computed(() =>
           <input
             v-model="acc.user"
             :placeholder="t('agents.modals.inboundEditor.usernamePlaceholder')"
-            class="flex-1 min-w-0 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="flex-1 min-w-0 h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="text"
           />
           <input
             v-model="acc.pass"
             :placeholder="t('agents.modals.inboundEditor.passwordPlaceholder')"
-            class="flex-1 min-w-0 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            class="flex-1 min-w-0 h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             type="text"
           />
           <button
-            class="p-1 shrink-0 text-status-danger hover:bg-status-danger-bg rounded"
+            class="p-1 shrink-0 text-status-danger hover:bg-status-danger-bg rounded-sm"
             type="button"
             @click="form.httpAccounts.splice(idx, 1)"
           >

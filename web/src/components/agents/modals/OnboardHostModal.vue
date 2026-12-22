@@ -485,7 +485,7 @@ async function saveDialWorker() {
           </span>
           <SettingHelpTip test-id="onboard-subtitle-tip">
             {{ t('agents.modals.onboard.subtitlePrefix') }}
-            <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">deploy/README.md</code>
+            <code class="px-1 py-0.5 rounded-sm bg-hover font-mono text-fg">deploy/README.md</code>
             {{ t('agents.modals.onboard.subtitleSuffix') }}
           </SettingHelpTip>
         </DialogTitle>
@@ -552,7 +552,7 @@ async function saveDialWorker() {
                     tone="warning"
                   >
                     {{ t('agents.modals.onboard.tokenReplaceHintPrefix') }}
-                    <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">&lt;YOUR_WORKER_TOKEN&gt;</code>
+                    <code class="px-1 py-0.5 rounded-sm bg-hover font-mono text-fg">&lt;YOUR_WORKER_TOKEN&gt;</code>
                     {{ t('agents.modals.onboard.tokenReplaceHintSuffix') }}
                   </SettingHelpTip>
                 </div>

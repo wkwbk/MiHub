@@ -399,7 +399,7 @@ const { t } = useI18n();
                   <span
                     v-for="tag in rec.tags"
                     :key="tag"
-                    class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+                    class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
                   >
                     {{ tag }}
                   </span>

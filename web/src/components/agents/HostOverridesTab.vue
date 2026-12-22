@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
-import { Network, Pencil, Plus, Search, Trash2 } from '@lucide/vue';
+import { Network, Pencil, Plus, Trash2 } from '@lucide/vue';
+import { SearchInput } from '@/components/ui/search-input/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { deleteAgentHost, toggleAgentHost } from '@/lib/agent-api.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -93,15 +94,13 @@ async function deleteHost(h: HostOverrideSpec) {
     <div class="bezel-card">
       <div class="bezel-card-inner p-3.5 sm:p-4">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-          <div class="relative w-full sm:w-64">
-            <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              v-model="searchQuery"
-              :placeholder="t('agents.hosts.searchPlaceholder')"
-              class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-              type="text"
-            />
-          </div>
+          <SearchInput
+            v-model="searchQuery"
+            :clear-label="t('actions.clearSearch')"
+            :placeholder="t('agents.hosts.searchPlaceholder')"
+            class="w-full sm:w-64"
+            size="sm"
+          />
           <button
             class="inline-flex h-8 px-3 w-full sm:w-auto sm:shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
             type="button"
@@ -166,7 +165,7 @@ async function deleteHost(h: HostOverrideSpec) {
                   <span
                     v-for="tag in h.tags || []"
                     :key="tag"
-                    class="px-1.5 py-0.5 rounded border border-line bg-inset text-[10px] text-fg-muted"
+                    class="px-1.5 py-0.5 rounded-sm border border-line bg-inset text-[10px] text-fg-muted"
                   >
                     {{ tag }}
                   </span>
@@ -177,7 +176,7 @@ async function deleteHost(h: HostOverrideSpec) {
                   <span
                     v-for="ibId in h.inboundIds"
                     :key="ibId"
-                    class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-fg text-[11px]"
+                    class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px]"
                   >
                     {{ inboundLabel(ibId) }}
                   </span>
@@ -190,7 +189,7 @@ async function deleteHost(h: HostOverrideSpec) {
                   <span v-if="h.port" class="text-fg-muted">:{{ h.port }}</span>
                   <span
                     v-if="splitAddresses(h.address).length > 1"
-                    class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded border border-line bg-hover text-[10px] text-fg"
+                    class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-sm border border-line bg-hover text-[10px] text-fg"
                   >
                     {{ t('agents.hosts.addressCount', { count: splitAddresses(h.address).length }) }}
                   </span>

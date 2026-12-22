@@ -736,7 +736,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
                 v-if="searchQuery"
                 :aria-label="t('analytics.clearSearch')"
                 :title="t('analytics.clearSearch')"
-                class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+                class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded-sm text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
                 type="button"
                 @click="
                   searchQuery = '';
@@ -907,7 +907,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
 
             <div
               v-if="expandedEventId === ev.id"
-              class="mt-2 rounded border border-line bg-canvas/80 dark:bg-inset p-2.5 font-mono text-[11px] text-fg-muted"
+              class="mt-2 rounded-md border border-line bg-canvas/80 dark:bg-inset p-2.5 font-mono text-[11px] text-fg-muted"
               @click.stop
             >
               <pre class="overflow-x-auto whitespace-pre-wrap break-all">{{ JSON.stringify(ev, null, 2) }}</pre>

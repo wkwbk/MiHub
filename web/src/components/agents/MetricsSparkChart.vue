@@ -311,7 +311,7 @@ const hoverItems = computed(() => {
           left: `${Math.min(82, Math.max(18, hoverPercentX))}%`,
           transform: 'translate(-50%, -100%)',
         }"
-        class="pointer-events-none absolute z-20 -top-1 -translate-y-full rounded border border-line-strong bg-popover px-2 py-1 text-[10px] font-mono text-fg shadow-md whitespace-nowrap"
+        class="pointer-events-none absolute z-20 -top-1 -translate-y-full rounded-md border border-line-strong bg-popover px-2 py-1 text-[10px] font-mono text-fg shadow-md whitespace-nowrap"
       >
         <div v-if="hoverTimeLabel" class="text-fg-subtle mb-0.5">{{ hoverTimeLabel }}</div>
         <div v-for="item in hoverItems" :key="item.id" class="flex items-center gap-1.5 tabular-nums">

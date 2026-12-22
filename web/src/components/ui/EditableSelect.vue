@@ -106,7 +106,7 @@ function handleOutsideInteraction(event: Event): void {
             :data-testid="triggerTestId"
             :disabled="disabled"
             aria-haspopup="listbox"
-            class="absolute right-1 inset-y-1 flex w-6 items-center justify-center rounded text-fg-subtle transition-colors hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
+            class="absolute right-1 inset-y-1 flex w-6 items-center justify-center rounded-sm text-fg-subtle transition-colors hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
             type="button"
           >
             <ChevronDown :class="cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')" />

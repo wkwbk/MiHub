@@ -8,6 +8,7 @@ import { useProfiles } from '@/composables/useProfiles.js';
 import { useManualNodes } from '@/composables/useManualNodes.js';
 import { useListPagination } from '@/composables/useListPagination.js';
 import { filterManualNodes } from '@/composables/manual-nodes/filters.js';
+import { MORE_ACTIONS_MENU_STUBS } from '../helpers/stubs.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
@@ -204,7 +205,7 @@ describe('Unified list pagination across nodes, subscriptions, and profiles', ()
         plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
         stubs: {
           ProfileCard: { template: '<div class="profile-card-stub"></div>' },
-          MoreActionsMenu: { template: '<div><slot name="menu" :close="() => {}" /></div>' },
+          ...MORE_ACTIONS_MENU_STUBS,
           draggable: true,
         },
       },
@@ -230,7 +231,7 @@ describe('Unified list pagination across nodes, subscriptions, and profiles', ()
         plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
         stubs: {
           Card: { props: ['subscription'], template: '<div class="sub-card-stub">{{ subscription.name }}</div>' },
-          MoreActionsMenu: { template: '<div><slot name="menu" :close="() => {}" /></div>' },
+          ...MORE_ACTIONS_MENU_STUBS,
           draggable: true,
         },
       },

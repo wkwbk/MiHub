@@ -498,7 +498,7 @@ const copyCronHint = async (): Promise<void> => {
                         ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
                         : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25'
                     "
-                    class="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide shrink-0"
+                    class="inline-flex items-center rounded-sm border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide shrink-0"
                   >
                     {{
                       isSqliteBackupFile(file)

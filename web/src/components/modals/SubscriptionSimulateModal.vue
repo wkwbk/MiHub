@@ -238,12 +238,12 @@ watch(
 
         <template v-else-if="result">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="px-2 py-0.5 rounded border border-line-strong bg-active font-mono font-semibold text-fg">
+            <span class="px-2 py-0.5 rounded-sm border border-line-strong bg-active font-mono font-semibold text-fg">
               target={{ result.detectedTarget }}
             </span>
             <span
               v-if="result.resolvedIdentity"
-              class="px-2 py-0.5 rounded border border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium"
+              class="px-2 py-0.5 rounded-sm border border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium"
               data-testid="simulate-resolved-identity"
             >
               <template v-if="result.resolvedIdentity.anonymous || !result.resolvedIdentity.memberId">
@@ -257,19 +257,19 @@ watch(
                   ? 'border-status-success-border bg-status-success-bg text-status-success'
                   : 'border-line bg-inset text-fg-muted'
               "
-              class="px-2 py-0.5 rounded border font-mono"
+              class="px-2 py-0.5 rounded-sm border font-mono"
             >
               {{ result.isMetaCore ? 'Clash.Meta / Mihomo' : 'Legacy / Non-Meta' }}
             </span>
             <span
               v-if="result.singboxVersion"
-              class="px-2 py-0.5 rounded border border-line bg-inset font-mono text-fg"
+              class="px-2 py-0.5 rounded-sm border border-line bg-inset font-mono text-fg"
             >
               sing-box {{ result.singboxVersion.Major }}.{{ result.singboxVersion.Minor }}
             </span>
             <span
               v-if="result.isPortalCandidate"
-              class="px-2 py-0.5 rounded border border-sky-500/35 bg-sky-500/10 text-sky-500 font-medium"
+              class="px-2 py-0.5 rounded-sm border border-sky-500/35 bg-sky-500/10 text-sky-500 font-medium"
             >
               {{ t('simulateModal.browserPortalFlag') }}
             </span>
@@ -280,7 +280,7 @@ watch(
                   ? 'border-status-warning-border bg-status-warning-bg text-status-warning'
                   : 'border-status-success-border bg-status-success-bg text-status-success'
               "
-              class="inline-flex items-center gap-1 px-2 py-0.5 rounded border font-mono"
+              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border font-mono"
               data-testid="simulate-compat-summary"
             >
               <AlertTriangle v-if="result.compatibility.droppedNodes > 0" class="h-3 w-3" />
@@ -289,7 +289,7 @@ watch(
             </span>
             <span
               v-if="(result.proxyProviderCount || 0) > 0"
-              class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-500/35 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-mono"
+              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border border-sky-500/35 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-mono"
               data-testid="simulate-proxy-provider-badge"
             >
               {{ t('simulateModal.clashProxyProviderCount', { count: result.proxyProviderCount }) }}
@@ -332,7 +332,7 @@ watch(
               <div
                 v-for="(item, idx) in result.compatibility.dropped"
                 :key="`${item.name}-${idx}`"
-                class="rounded border border-line bg-surface px-2 py-1 flex items-center justify-between gap-2"
+                class="rounded-md border border-line bg-surface px-2 py-1 flex items-center justify-between gap-2"
               >
                 <span class="truncate font-mono text-fg">{{ item.name }}</span>
                 <span class="shrink-0 text-fg-muted">{{ item.protocol }} · {{ item.reason }}</span>

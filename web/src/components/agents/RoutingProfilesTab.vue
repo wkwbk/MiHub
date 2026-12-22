@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import BalancersPanel from './BalancersPanel.vue';
 import RouteTesterPanel from './RouteTesterPanel.vue';
@@ -381,7 +382,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                     <span
                       v-for="wid in rp.workerIds || []"
                       :key="wid"
-                      class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-fg text-[11px]"
+                      class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px]"
                     >
                       {{ workerNameById(wid) }}
                     </span>
@@ -413,30 +414,16 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                       menu-width-class="w-40"
                       trigger-class="h-7 w-7 border-line"
                     >
-                      <template #menu="{ close }">
-                        <button
-                          class="more-menu-item"
-                          type="button"
-                          @click="
-                            close();
-                            emit('clone', rp);
-                          "
-                        >
+                      <template #menu>
+                        <DropdownMenuItem @select="emit('clone', rp)">
                           <Copy />
                           {{ t('agents.routing.cloneProfile') }}
-                        </button>
-                        <div class="more-menu-separator" />
-                        <button
-                          class="more-menu-item more-menu-item-destructive"
-                          type="button"
-                          @click="
-                            close();
-                            deleteProfile(rp);
-                          "
-                        >
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" @select="deleteProfile(rp)">
                           <Trash2 />
                           {{ t('agents.routing.deleteProfile') }}
-                        </button>
+                        </DropdownMenuItem>
                       </template>
                     </MoreActionsMenu>
                   </div>

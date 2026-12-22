@@ -101,7 +101,7 @@ onMounted(() => {
             v-if="searchQuery"
             :aria-label="t('logsCenter.system.clearSearch')"
             :title="t('logsCenter.system.clearSearch')"
-            class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+            class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded-sm text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
             type="button"
             @click="searchQuery = ''"
           >
@@ -167,13 +167,13 @@ onMounted(() => {
           <div class="flex items-center justify-between gap-2 min-w-0 text-xs">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
               <span
-                class="rounded border border-status-danger-border bg-status-danger-bg px-1.5 py-0.5 leading-none text-[10px] font-semibold text-status-danger shrink-0"
+                class="rounded-sm border border-status-danger-border bg-status-danger-bg px-1.5 py-0.5 leading-none text-[10px] font-semibold text-status-danger shrink-0"
               >
                 ERR
               </span>
               <span
                 v-if="report.context"
-                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none font-mono text-[11px] text-fg-muted max-w-full truncate"
+                class="rounded-sm border border-line bg-inset px-1.5 py-0.5 leading-none font-mono text-[11px] text-fg-muted max-w-full truncate"
               >
                 {{ report.context }}
               </span>
