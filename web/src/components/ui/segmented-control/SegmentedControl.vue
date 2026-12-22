@@ -50,11 +50,16 @@ function selectOption(option: SegmentedControlOption): void {
     <button
       v-for="option in options"
       :key="option.value"
-      :aria-label="option.ariaLabel || option.label"
+      :aria-label="
+        option.ariaLabel ||
+        (option.count !== undefined && option.count !== null && option.count !== ''
+          ? `${option.label} ${option.count}`
+          : option.label)
+      "
       :aria-selected="modelValue === option.value"
       :class="
         cn(
-          'segmented-track-item inline-flex items-center justify-center whitespace-nowrap font-medium disabled:pointer-events-none disabled:opacity-50',
+          'segmented-track-item inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium disabled:pointer-events-none disabled:opacity-50',
           size === 'sm' ? 'h-full px-2.5 text-xs' : 'h-7 px-3 text-xs',
           modelValue === option.value
             ? 'bg-card-inner text-fg font-semibold border border-[var(--card-inner-border)] shadow-[var(--shadow-card-inner)]'
@@ -73,7 +78,14 @@ function selectOption(option: SegmentedControlOption): void {
       @click="selectOption(option)"
     >
       <slot :active="modelValue === option.value" :option="option" name="option">
-        {{ option.label }}
+        <span>{{ option.label }}</span>
+        <span
+          v-if="option.count !== undefined && option.count !== null && option.count !== ''"
+          class="font-mono text-xs leading-none tabular-nums text-fg-subtle"
+          data-slot="segmented-control-count"
+        >
+          {{ option.count }}
+        </span>
       </slot>
     </button>
   </div>

@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Plus, X } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import type { OperatorFilterParams, RegexRuleObject } from '@/core/types.js';
 
 type NormalizedFilterParams = {
@@ -147,22 +148,16 @@ const toggleValue = (type: ValueSectionKey, value: string): void => {
 <template>
   <div class="space-y-4">
     <div class="flex flex-wrap gap-1.5">
-      <button
+      <FilterChip
         v-for="pill in dimensionPills"
         :key="pill.key"
-        :aria-pressed="params[pill.key].enabled"
-        :class="[
-          'inline-flex h-7 items-center rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
-          params[pill.key].enabled
-            ? 'border-line-strong bg-active font-medium text-fg'
-            : 'border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg',
-        ]"
+        :active="params[pill.key].enabled"
         :data-testid="`filter-pill-${pill.key}`"
-        type="button"
+        variant="subtle"
         @click="toggleDimension(pill.key)"
       >
         {{ t(pill.labelKey) }}
-      </button>
+      </FilterChip>
     </div>
 
     <p v-if="!hasAnyDimension" class="rounded-md border border-dashed border-line px-3 py-3 text-xs text-fg-subtle">
@@ -180,40 +175,31 @@ const toggleValue = (type: ValueSectionKey, value: string): void => {
       <div v-if="params.protocols.enabled" class="space-y-2">
         <label class="block text-xs font-semibold text-fg-muted">{{ t('operators.protocolLimit') }}</label>
         <div class="flex flex-wrap gap-1.5 p-2 bg-transparent rounded-md border border-line">
-          <button
+          <FilterChip
             v-for="p in commonProtocols"
             :key="p"
-            :class="[
-              'inline-flex h-7 items-center px-2 rounded-md border font-mono text-xs transition-colors cursor-pointer',
-              params.protocols.values?.includes(p)
-                ? 'border-line-strong bg-active font-medium text-fg'
-                : 'border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg',
-            ]"
-            type="button"
+            :active="params.protocols.values?.includes(p)"
+            class="font-mono"
+            variant="subtle"
             @click="toggleValue('protocols', p)"
           >
             {{ p }}
-          </button>
+          </FilterChip>
         </div>
       </div>
 
       <div v-if="params.regions.enabled" class="space-y-2">
         <label class="block text-xs font-semibold text-fg-muted">{{ t('operators.regionLimit') }}</label>
         <div class="flex flex-wrap gap-1.5 p-2 bg-transparent rounded-md border border-line">
-          <button
+          <FilterChip
             v-for="r in commonRegions"
             :key="r"
-            :class="[
-              'inline-flex h-7 items-center px-2 rounded-md border text-xs transition-colors cursor-pointer',
-              params.regions.values?.includes(r)
-                ? 'border-line-strong bg-active font-medium text-fg'
-                : 'border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg',
-            ]"
-            type="button"
+            :active="params.regions.values?.includes(r)"
+            variant="subtle"
             @click="toggleValue('regions', r)"
           >
             {{ regionLabel(r) }}
-          </button>
+          </FilterChip>
         </div>
       </div>
 

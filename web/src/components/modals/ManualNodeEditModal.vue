@@ -5,6 +5,7 @@ import type { ManualNodeItem, ParseSubscriptionNodeItem } from '@/core/types.js'
 import { ArrowRightCircle, ClipboardList, CloudUpload, FileText, Link2, Loader2, Tag } from '@lucide/vue';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
 import ProfileAssignSelector from '@/components/shared/ProfileAssignSelector.vue';
 import type { RecordConflictBannerModel } from '@/stores/data-store/types.js';
@@ -836,21 +837,18 @@ const handleConfirm = async () => {
 
             <!-- 协议筛选标签（可点击勾选/取消） -->
             <div v-if="serverProtocolStats.length > 0" class="flex flex-wrap items-center gap-1.5">
-              <button
+              <FilterChip
                 v-for="stat in serverProtocolStats"
                 :key="stat.protocol"
-                :class="
-                  enabledServerProtocols.has(stat.protocol)
-                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                    : 'border-line bg-transparent text-fg-subtle line-through'
-                "
-                class="h-5 inline-flex items-center gap-1 rounded-sm border px-2 font-mono text-xs transition-colors cursor-pointer"
-                type="button"
+                :active="enabledServerProtocols.has(stat.protocol)"
+                :class="!enabledServerProtocols.has(stat.protocol) ? 'line-through text-fg-subtle' : undefined"
+                :count="stat.count"
+                size="sm"
+                variant="subtle"
                 @click="toggleServerProtocol(stat.protocol)"
               >
-                <span class="uppercase font-semibold">{{ PROTOCOL_BADGE_MAP[stat.protocol]?.name || stat.protocol }}</span>
-                <span>({{ stat.count }})</span>
-              </button>
+                <span class="font-mono uppercase">{{ PROTOCOL_BADGE_MAP[stat.protocol]?.name || stat.protocol }}</span>
+              </FilterChip>
             </div>
 
             <!-- 建议存为本地订阅（大配置文件更清爽） -->

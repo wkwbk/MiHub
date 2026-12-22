@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { getActivePinia } from 'pinia';
 import { Check, Layers } from '@lucide/vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 
 const props = withDefaults(
@@ -54,23 +55,17 @@ const toggleProfile = (profileId: string) => {
     </div>
 
     <div class="mt-2 flex flex-wrap gap-1.5">
-      <button
+      <FilterChip
         v-for="profile in profiles"
         :key="profile.id"
-        :aria-pressed="isSelected(profile.id)"
-        :class="
-          isSelected(profile.id)
-            ? 'border-fg bg-active text-fg font-medium'
-            : 'border-line bg-inset text-fg-muted hover:text-fg hover:border-line-strong'
-        "
+        :active="isSelected(profile.id)"
         :data-testid="`profile-assign-option-${profile.id}`"
-        class="h-7 inline-flex items-center gap-1.5 px-2.5 rounded-md border text-xs transition-colors cursor-pointer"
-        type="button"
+        variant="subtle"
         @click="toggleProfile(profile.id)"
       >
         <Check v-if="isSelected(profile.id)" class="h-3 w-3 shrink-0" />
         <span>{{ profile.name || profile.id }}</span>
-      </button>
+      </FilterChip>
     </div>
   </div>
 </template>

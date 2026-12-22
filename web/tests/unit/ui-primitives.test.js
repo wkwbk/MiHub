@@ -68,6 +68,14 @@ describe('Core UI primitives', () => {
       expect.arrayContaining(['font-mono', 'text-xs', 'leading-none', 'tabular-nums', 'text-fg-subtle']),
     );
 
+    const compact = mount(FilterChip, {
+      props: { size: 'sm', active: true },
+      slots: { default: 'vless' },
+    });
+    expect(compact.attributes('data-size')).toBe('sm');
+    expect(compact.classes()).toContain('h-6');
+    expect(compact.classes()).toContain('px-2');
+
     const ghost = mount(FilterChip, {
       props: { variant: 'ghost' },
       slots: { default: '清除' },
@@ -137,6 +145,25 @@ describe('Core UI primitives', () => {
 
     await wrapper.get('[data-testid="seg-offline"]').trigger('click');
     expect(wrapper.emitted('update:modelValue')).toHaveLength(1);
+
+    const counted = mount(SegmentedControl, {
+      props: {
+        modelValue: 'all',
+        size: 'sm',
+        options: [
+          { value: 'all', label: 'All', count: 2, testId: 'seg-all' },
+          { value: 'empty', label: 'Empty', count: 0, testId: 'seg-empty' },
+          { value: 'plain', label: 'Plain', testId: 'seg-plain' },
+        ],
+      },
+    });
+    expect(counted.get('[data-testid="seg-all"] [data-slot="segmented-control-count"]').text()).toBe('2');
+    const zeroSegCount = counted.get('[data-testid="seg-empty"] [data-slot="segmented-control-count"]');
+    expect(zeroSegCount.text()).toBe('0');
+    expect(zeroSegCount.classes()).toEqual(
+      expect.arrayContaining(['font-mono', 'text-xs', 'leading-none', 'tabular-nums', 'text-fg-subtle']),
+    );
+    expect(counted.find('[data-testid="seg-plain"] [data-slot="segmented-control-count"]').exists()).toBe(false);
   });
 
   it('declares data-corner="round" on Switch and RadioGroupItem so corner-shape never leaks onto them', () => {

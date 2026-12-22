@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn.js';
 const props = withDefaults(
   defineProps<{
     variant?: FilterChipVariants['variant'];
+    size?: FilterChipVariants['size'];
     active?: boolean;
     disabled?: boolean;
     count?: number | string;
@@ -14,6 +15,7 @@ const props = withDefaults(
   }>(),
   {
     variant: 'default',
+    size: 'md',
     active: false,
     disabled: false,
     count: undefined,
@@ -25,8 +27,9 @@ const props = withDefaults(
 <template>
   <button
     :aria-pressed="variant === 'ghost' ? undefined : active"
-    :class="cn(filterChipVariants({ variant, active }), props.class)"
+    :class="cn(filterChipVariants({ variant, size, active }), props.class)"
     :data-active="active ? '' : undefined"
+    :data-size="size"
     :data-variant="variant"
     :disabled="disabled"
     data-corner="control"

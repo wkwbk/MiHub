@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import {
@@ -615,64 +616,55 @@ async function submitProfile() {
               <datalist v-if="availableInboundTags.length > 0" id="routing-inbound-tags-list">
                 <option v-for="tag in availableInboundTags" :key="tag" :value="tag" />
               </datalist>
-              <div v-if="availableInboundTags.length > 0" class="flex flex-wrap items-center gap-1">
+              <div v-if="availableInboundTags.length > 0" class="flex flex-wrap items-center gap-1.5">
                 <span class="text-[11px] text-fg-muted shrink-0">{{
                   t('agents.modals.routingProfile.quickInboundPrefix')
                 }}</span>
-                <button
+                <FilterChip
                   v-for="tag in availableInboundTags"
                   :key="tag"
-                  :class="
-                    hasQuickTag('inboundTag', tag)
-                      ? 'border-line-strong bg-active text-fg font-semibold'
-                      : 'border-line bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
-                  "
-                  class="inline-flex h-6 px-2 items-center rounded-md border font-mono text-[11px] transition-colors"
+                  :active="hasQuickTag('inboundTag', tag)"
+                  class="font-mono"
                   data-testid="routing-quick-inbound-tag"
-                  type="button"
+                  size="sm"
+                  variant="subtle"
                   @click="toggleQuickTag('inboundTag', tag)"
                 >
                   {{ tag }}
-                </button>
+                </FilterChip>
               </div>
               <div class="space-y-1.5 pt-1">
-                <div class="flex flex-wrap items-center gap-1">
+                <div class="flex flex-wrap items-center gap-1.5">
                   <span class="text-[11px] text-fg-muted shrink-0">{{
                     t('agents.modals.routingProfile.quickDomainPrefix')
                   }}</span>
-                  <button
+                  <FilterChip
                     v-for="tag in ROUTING_QUICK_DOMAINS"
                     :key="tag"
-                    :class="
-                      hasQuickTag('domain', tag)
-                        ? 'border-line-strong bg-active text-fg font-semibold'
-                        : 'border-line bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
-                    "
-                    class="inline-flex h-6 px-2 items-center rounded-md border font-mono text-[11px] transition-colors"
-                    type="button"
+                    :active="hasQuickTag('domain', tag)"
+                    class="font-mono"
+                    size="sm"
+                    variant="subtle"
                     @click="toggleQuickTag('domain', tag)"
                   >
                     {{ tag }}
-                  </button>
+                  </FilterChip>
                 </div>
-                <div class="flex flex-wrap items-center gap-1">
+                <div class="flex flex-wrap items-center gap-1.5">
                   <span class="text-[11px] text-fg-muted shrink-0">{{
                     t('agents.modals.routingProfile.quickIpPrefix')
                   }}</span>
-                  <button
+                  <FilterChip
                     v-for="tag in ROUTING_QUICK_IPS"
                     :key="tag"
-                    :class="
-                      hasQuickTag('ip', tag)
-                        ? 'border-line-strong bg-active text-fg font-semibold'
-                        : 'border-line bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
-                    "
-                    class="inline-flex h-6 px-2 items-center rounded-md border font-mono text-[11px] transition-colors"
-                    type="button"
+                    :active="hasQuickTag('ip', tag)"
+                    class="font-mono"
+                    size="sm"
+                    variant="subtle"
                     @click="toggleQuickTag('ip', tag)"
                   >
                     {{ tag }}
-                  </button>
+                  </FilterChip>
                 </div>
               </div>
             </div>

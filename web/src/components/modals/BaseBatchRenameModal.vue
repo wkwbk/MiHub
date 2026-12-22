@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button/index.js';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -493,21 +494,16 @@ function updateIndexStart(val: number): void {
                   {{ t('batchRename.presetsLabel') }}
                 </span>
                 <div class="flex flex-wrap gap-1.5">
-                  <button
+                  <FilterChip
                     v-for="preset in templateConfig.presets"
                     :key="preset.key"
-                    :class="
-                      templateStr === preset.template
-                        ? 'border-line-strong bg-active font-medium text-fg'
-                        : 'border-line bg-surface/70 text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg'
-                    "
+                    :active="templateStr === preset.template"
                     :title="preset.template"
-                    class="h-7 inline-flex items-center justify-center rounded-md border px-2.5 text-xs transition-colors cursor-pointer"
-                    type="button"
+                    variant="subtle"
                     @click="templateStr = preset.template"
                   >
                     {{ t(`${copy.presetI18nPrefix}.${preset.key}`) }}
-                  </button>
+                  </FilterChip>
                 </div>
               </div>
             </div>

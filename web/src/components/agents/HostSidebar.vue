@@ -258,13 +258,12 @@ const tagScopedWorkers = computed(() => {
 const tagScopedOnlineWorkers = computed(() => tagScopedWorkers.value.filter((w) => w.online));
 
 const hostStatusFilterOptions = computed(() => [
-  { value: 'all', label: t('agents.sidebar.filterAll', { count: tagScopedWorkers.value.length }) },
-  { value: 'online', label: t('agents.sidebar.filterOnline', { count: tagScopedOnlineWorkers.value.length }) },
+  { value: 'all', label: t('agents.sidebar.filterAll'), count: tagScopedWorkers.value.length },
+  { value: 'online', label: t('agents.sidebar.filterOnline'), count: tagScopedOnlineWorkers.value.length },
   {
     value: 'offline',
-    label: t('agents.sidebar.filterOffline', {
-      count: tagScopedWorkers.value.length - tagScopedOnlineWorkers.value.length,
-    }),
+    label: t('agents.sidebar.filterOffline'),
+    count: tagScopedWorkers.value.length - tagScopedOnlineWorkers.value.length,
   },
 ]);
 

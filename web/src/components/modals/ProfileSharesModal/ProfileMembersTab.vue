@@ -382,10 +382,10 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
           :model-value="addMode"
           :options="[
             { value: 'create', label: '新建用户', testId: 'profile-member-mode-create' },
-            { value: 'attach', label: `关联已有用户 (${attachableMembers.length})`, testId: 'profile-member-mode-attach' },
+            { value: 'attach', label: '关联已有用户', count: attachableMembers.length, testId: 'profile-member-mode-attach' },
           ]"
           class="bg-surface"
-          item-class="px-2.5 text-[11px]"
+          item-class="px-2.5"
           size="md"
           @update:model-value="(val) => (addMode = val as 'create' | 'attach')"
         />

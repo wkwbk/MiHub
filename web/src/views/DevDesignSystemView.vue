@@ -62,9 +62,9 @@ const sampleClients = computed<ClientCompatibilityItem[]>(() => [
 ]);
 
 const segOptions = [
-  { value: 'all', label: '全部 (80)' },
-  { value: 'online', label: '在线 (64)' },
-  { value: 'offline', label: '离线 (16)' },
+  { value: 'all', label: '全部', count: 80 },
+  { value: 'online', label: '在线', count: 64 },
+  { value: 'offline', label: '离线', count: 16 },
 ];
 
 const segMdOptions = [

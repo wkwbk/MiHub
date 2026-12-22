@@ -25,6 +25,7 @@ import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 
 const props = withDefaults(
@@ -613,21 +614,18 @@ onUnmounted(() => {
               <div class="space-y-1.5">
                 <div class="text-[11px] font-medium text-fg-muted">地区</div>
                 <div v-if="availableRegions.length > 0" class="flex flex-wrap gap-1.5">
-                  <button
+                  <FilterChip
                     v-for="r in availableRegions"
                     :key="r"
-                    :class="
-                      hasArrayItem(source.regions, r)
-                        ? 'border-accent bg-accent/15 text-fg font-medium'
-                        : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
-                    "
-                    class="h-5 inline-flex items-center gap-1 px-2 rounded-sm border text-[11px] font-mono transition-colors cursor-pointer"
-                    type="button"
+                    :active="hasArrayItem(source.regions, r)"
+                    class="font-mono"
+                    size="sm"
+                    variant="subtle"
                     @click="toggleArrayItem('regions', r, true)"
                   >
                     <CountryFlag :code="r" decorative size="xs" />
                     <span>{{ r }}</span>
-                  </button>
+                  </FilterChip>
                 </div>
                 <p v-else class="text-[11px] text-fg-subtle">暂无地区标签</p>
               </div>
@@ -635,20 +633,16 @@ onUnmounted(() => {
               <div class="space-y-1.5">
                 <div class="text-[11px] font-medium text-fg-muted">服务器标签</div>
                 <div v-if="availableWorkerTags.length > 0" class="flex flex-wrap gap-1.5">
-                  <button
+                  <FilterChip
                     v-for="tag in availableWorkerTags"
                     :key="tag"
-                    :class="
-                      hasArrayItem(source.workerTags, tag)
-                        ? 'border-accent bg-accent/15 text-fg font-medium'
-                        : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
-                    "
-                    class="h-5 inline-flex items-center justify-center px-2 rounded-sm border text-[11px] transition-colors cursor-pointer"
-                    type="button"
+                    :active="hasArrayItem(source.workerTags, tag)"
+                    size="sm"
+                    variant="subtle"
                     @click="toggleArrayItem('workerTags', tag, true)"
                   >
                     #{{ tag }}
-                  </button>
+                  </FilterChip>
                 </div>
                 <p v-else class="text-[11px] text-fg-subtle">暂无服务器标签</p>
               </div>
@@ -656,20 +650,16 @@ onUnmounted(() => {
               <div class="space-y-1.5">
                 <div class="text-[11px] font-medium text-fg-muted">入站标签</div>
                 <div v-if="availableInboundTags.length > 0" class="flex flex-wrap gap-1.5">
-                  <button
+                  <FilterChip
                     v-for="tag in availableInboundTags"
                     :key="tag"
-                    :class="
-                      hasArrayItem(source.inboundTags, tag)
-                        ? 'border-accent bg-accent/15 text-fg font-medium'
-                        : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
-                    "
-                    class="h-5 inline-flex items-center justify-center px-2 rounded-sm border text-[11px] transition-colors cursor-pointer"
-                    type="button"
+                    :active="hasArrayItem(source.inboundTags, tag)"
+                    size="sm"
+                    variant="subtle"
                     @click="toggleArrayItem('inboundTags', tag, true)"
                   >
                     #{{ tag }}
-                  </button>
+                  </FilterChip>
                 </div>
                 <p v-else class="text-[11px] text-fg-subtle">暂无入站标签</p>
               </div>
@@ -677,20 +667,17 @@ onUnmounted(() => {
               <div class="space-y-1.5">
                 <div class="text-[11px] font-medium text-fg-muted">协议类型</div>
                 <div v-if="availableProtocols.length > 0" class="flex flex-wrap gap-1.5">
-                  <button
+                  <FilterChip
                     v-for="proto in availableProtocols"
                     :key="proto"
-                    :class="
-                      hasArrayItem(source.protocols, proto)
-                        ? 'border-accent bg-accent/15 text-fg font-medium'
-                        : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
-                    "
-                    class="h-5 inline-flex items-center justify-center px-2 rounded-sm border text-[11px] font-mono uppercase transition-colors cursor-pointer"
-                    type="button"
+                    :active="hasArrayItem(source.protocols, proto)"
+                    class="font-mono uppercase"
+                    size="sm"
+                    variant="subtle"
                     @click="toggleArrayItem('protocols', proto, true)"
                   >
                     {{ proto }}
-                  </button>
+                  </FilterChip>
                 </div>
                 <p v-else class="text-[11px] text-fg-subtle">暂无入站协议</p>
               </div>
@@ -698,20 +685,17 @@ onUnmounted(() => {
               <div class="space-y-1.5">
                 <div class="text-[11px] font-medium text-fg-muted">内核类型</div>
                 <div v-if="availableCores.length > 0" class="flex flex-wrap gap-1.5">
-                  <button
+                  <FilterChip
                     v-for="core in availableCores"
                     :key="core"
-                    :class="
-                      hasArrayItem(source.cores, core)
-                        ? 'border-accent bg-accent/15 text-fg font-medium'
-                        : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
-                    "
-                    class="h-5 inline-flex items-center justify-center px-2 rounded-sm border text-[11px] font-mono transition-colors cursor-pointer"
-                    type="button"
+                    :active="hasArrayItem(source.cores, core)"
+                    class="font-mono"
+                    size="sm"
+                    variant="subtle"
                     @click="toggleArrayItem('cores', core, true)"
                   >
                     {{ core }}
-                  </button>
+                  </FilterChip>
                 </div>
                 <p v-else class="text-[11px] text-fg-subtle">暂无内核信息</p>
               </div>

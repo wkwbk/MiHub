@@ -5,6 +5,7 @@ import type { EditableSubscriptionForm } from '@/composables/useSubscriptionForm
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { ChevronRight, X } from '@lucide/vue';
 import { Textarea } from '@/components/ui/textarea/index.js';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { countryCodeToFlagEmoji } from '@/utils/country-flag.js';
@@ -145,46 +146,26 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
         <div v-if="!isAdvancedMode" class="space-y-3">
           <!-- 模式选择（保留白名单 vs 剔除黑名单） -->
           <div class="flex items-center gap-2">
-            <button
-              :aria-pressed="ruleModeModel === 'keep'"
-              :class="[
-                'flex-1 sm:flex-none whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md border transition-all min-h-0! min-w-0! cursor-pointer',
-                ruleModeModel === 'keep'
-                  ? 'bg-active text-fg border-line-strong font-semibold'
-                  : 'bg-transparent text-fg-subtle border-line hover:bg-hover',
-              ]"
-              type="button"
+            <FilterChip
+              :active="ruleModeModel === 'keep'"
+              :count="keepRules.length > 0 ? keepRules.length : undefined"
+              class="flex-1 sm:flex-none justify-center"
+              variant="subtle"
               @click="ruleModeModel = 'keep'"
             >
               <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"></span>
               <span>{{ t('subscriptions.keepMode') }}</span>
-              <span
-                v-if="keepRules.length > 0"
-                class="shrink-0 px-1.5 py-0.2 rounded-md text-xs font-mono border border-current/20"
-              >
-                {{ keepRules.length }}
-              </span>
-            </button>
-            <button
-              :aria-pressed="ruleModeModel === 'exclude'"
-              :class="[
-                'flex-1 sm:flex-none whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md border transition-all min-h-0! min-w-0! cursor-pointer',
-                ruleModeModel === 'exclude'
-                  ? 'bg-active text-fg border-line-strong font-semibold'
-                  : 'bg-transparent text-fg-subtle border-line hover:bg-hover',
-              ]"
-              type="button"
+            </FilterChip>
+            <FilterChip
+              :active="ruleModeModel === 'exclude'"
+              :count="excludeRules.length > 0 ? excludeRules.length : undefined"
+              class="flex-1 sm:flex-none justify-center"
+              variant="subtle"
               @click="ruleModeModel = 'exclude'"
             >
               <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"></span>
               <span>{{ t('subscriptions.excludeMode') }}</span>
-              <span
-                v-if="excludeRules.length > 0"
-                class="shrink-0 px-1.5 py-0.2 rounded-md text-xs font-mono border border-current/20"
-              >
-                {{ excludeRules.length }}
-              </span>
-            </button>
+            </FilterChip>
             <SettingHelpTip :content="ruleModeModel === 'keep' ? t('subscriptions.keepHint') : t('subscriptions.excludeHint')" />
           </div>
 
@@ -194,24 +175,17 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
               {{ t('subscriptions.region') }}
             </div>
             <div class="flex flex-wrap gap-1.5">
-              <button
+              <FilterChip
                 v-for="tag in presetRegions"
                 :key="tag.pattern"
-                :aria-pressed="isSelected(tag.pattern)"
-                :class="[
-                  'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border transition-all min-h-0! min-w-0! cursor-pointer',
-                  isSelected(tag.pattern)
-                    ? 'bg-active text-fg border-line-strong'
-                    : isOtherSelected(tag.pattern)
-                      ? 'bg-transparent text-fg-subtle border-dashed border-line-strong'
-                      : 'bg-transparent text-fg-muted border-line hover:bg-hover',
-                ]"
-                type="button"
+                :active="isSelected(tag.pattern)"
+                :class="isOtherSelected(tag.pattern) ? 'border-dashed border-line-strong text-fg-subtle' : undefined"
+                variant="subtle"
                 @click="toggleTag(tag, 'region')"
               >
                 <CountryFlag v-if="hasTagFlag(tag)" :code="tag.flagCode" decorative size="xs" />
                 <span>{{ tag.label }}</span>
-              </button>
+              </FilterChip>
             </div>
           </div>
 
@@ -221,23 +195,19 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
               {{ t('subscriptions.protocol') }}
             </div>
             <div class="flex flex-wrap gap-1.5">
-              <button
+              <FilterChip
                 v-for="tag in presetProtocols"
                 :key="tag.pattern"
-                :aria-pressed="isSelected(tag.pattern)"
+                :active="isSelected(tag.pattern)"
                 :class="[
-                  'px-2.5 py-1 text-xs font-mono font-medium rounded-md border transition-all min-h-0! min-w-0! cursor-pointer',
-                  isSelected(tag.pattern)
-                    ? 'bg-active text-fg border-line-strong'
-                    : isOtherSelected(tag.pattern)
-                      ? 'bg-transparent text-fg-subtle border-dashed border-line-strong'
-                      : 'bg-transparent text-fg-muted border-line hover:bg-hover',
+                  'font-mono',
+                  isOtherSelected(tag.pattern) ? 'border-dashed border-line-strong text-fg-subtle' : undefined,
                 ]"
-                type="button"
+                variant="subtle"
                 @click="toggleTag(tag, 'protocol')"
               >
                 {{ tag.label }}
-              </button>
+              </FilterChip>
             </div>
           </div>
 
@@ -247,23 +217,16 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
               {{ t('subscriptions.keyword') }}
             </div>
             <div class="flex flex-wrap gap-1.5">
-              <button
+              <FilterChip
                 v-for="tag in presetKeywords"
                 :key="tag.pattern"
-                :aria-pressed="isSelected(tag.pattern)"
-                :class="[
-                  'px-2.5 py-1 text-xs font-medium rounded-md border transition-all min-h-0! min-w-0! cursor-pointer',
-                  isSelected(tag.pattern)
-                    ? 'bg-active text-fg border-line-strong'
-                    : isOtherSelected(tag.pattern)
-                      ? 'bg-transparent text-fg-subtle border-dashed border-line-strong'
-                      : 'bg-transparent text-fg-muted border-line hover:bg-hover',
-                ]"
-                type="button"
+                :active="isSelected(tag.pattern)"
+                :class="isOtherSelected(tag.pattern) ? 'border-dashed border-line-strong text-fg-subtle' : undefined"
+                variant="subtle"
                 @click="toggleTag(tag, 'keyword')"
               >
                 {{ tag.label }}
-              </button>
+              </FilterChip>
             </div>
           </div>
 

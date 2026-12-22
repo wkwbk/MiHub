@@ -4,13 +4,17 @@ import { cva } from 'class-variance-authority';
 export { default as FilterChip } from './FilterChip.vue';
 
 export const filterChipVariants = cva(
-  'inline-flex h-7 items-center gap-1.5 px-2.5 rounded-md border text-xs font-medium shrink-0 whitespace-nowrap transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex items-center gap-1.5 rounded-md border text-xs font-medium shrink-0 whitespace-nowrap transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
         default: '',
         subtle: '',
         ghost: 'border-transparent bg-transparent text-fg-subtle hover:bg-hover hover:text-fg',
+      },
+      size: {
+        sm: 'h-6 px-2',
+        md: 'h-7 px-2.5',
       },
       active: {
         true: '',
@@ -25,6 +29,7 @@ export const filterChipVariants = cva(
     ],
     defaultVariants: {
       variant: 'default',
+      size: 'md',
       active: false,
     },
   },

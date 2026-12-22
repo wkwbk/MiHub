@@ -1,6 +1,7 @@
 export interface SegmentedControlOption {
   value: string;
   label: string;
+  count?: number | string;
   disabled?: boolean;
   testId?: string;
   ariaLabel?: string;

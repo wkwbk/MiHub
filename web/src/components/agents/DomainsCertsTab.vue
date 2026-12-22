@@ -1250,7 +1250,7 @@ function handleTopRefresh() {
                 </FilterChip>
               </div>
 
-              <div v-if="hasActiveDnsFilter" class="flex items-center gap-2 text-[11px] text-fg-muted">
+              <div v-if="hasActiveDnsFilter" class="flex items-center gap-2 text-xs text-fg-muted">
                 <span>
                   {{
                     t('agents.modals.cloudflare.dnsFilterCount', {
@@ -1260,7 +1260,8 @@ function handleTopRefresh() {
                   }}
                 </span>
                 <button
-                  class="inline-flex h-7 px-2 items-center whitespace-nowrap rounded-md border border-line bg-transparent text-[11px] font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors cursor-pointer"
+                  class="inline-flex h-7 px-2.5 items-center whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors cursor-pointer"
+                  data-corner="control"
                   data-testid="dns-filter-reset"
                   type="button"
                   @click="resetDnsFilters"
@@ -1272,7 +1273,8 @@ function handleTopRefresh() {
               <DropdownMenu v-if="isCloudflareProvider">
                 <DropdownMenuTrigger as-child>
                   <button
-                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-[11px] font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                    data-corner="control"
                     data-testid="dns-columns-trigger"
                     type="button"
                   >

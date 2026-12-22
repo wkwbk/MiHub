@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import { FilterChip } from '@/components/ui/filter-chip/index.js';
 
 const props = withDefaults(
   defineProps<{
@@ -227,39 +228,32 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
         <div class="space-y-1.5">
           <span class="block text-xs text-fg-muted">{{ t('operators.protocolLimit') }}</span>
           <div class="flex flex-wrap gap-1.5">
-            <button
+            <FilterChip
               v-for="proto in commonProtocols"
               :key="proto"
-              :class="
-                params.match.protocols.includes(proto)
-                  ? 'border-line-strong bg-active font-medium text-fg'
-                  : 'border-line bg-transparent text-fg-muted hover:text-fg'
-              "
-              class="h-5 inline-flex items-center justify-center rounded-sm border px-2 text-xs font-mono transition-colors cursor-pointer"
-              type="button"
+              :active="params.match.protocols.includes(proto)"
+              class="font-mono"
+              size="sm"
+              variant="subtle"
               @click="toggleMatchList('protocols', proto)"
             >
               {{ proto }}
-            </button>
+            </FilterChip>
           </div>
         </div>
         <div class="space-y-1.5">
           <span class="block text-xs text-fg-muted">{{ t('operators.regionLimit') }}</span>
           <div class="flex flex-wrap gap-1.5">
-            <button
+            <FilterChip
               v-for="rg in commonRegions"
               :key="rg"
-              :class="
-                params.match.regions.includes(rg)
-                  ? 'border-line-strong bg-active font-medium text-fg'
-                  : 'border-line bg-transparent text-fg-muted hover:text-fg'
-              "
-              class="h-5 inline-flex items-center justify-center rounded-sm border px-2 text-xs transition-colors cursor-pointer"
-              type="button"
+              :active="params.match.regions.includes(rg)"
+              size="sm"
+              variant="subtle"
               @click="toggleMatchList('regions', rg)"
             >
               {{ regionLabel(rg) }}
-            </button>
+            </FilterChip>
           </div>
         </div>
       </div>

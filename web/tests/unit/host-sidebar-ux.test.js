@@ -178,9 +178,9 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
     await nextTick();
     let filtered = wrapper.findAll('[data-testid="host-sidebar-item"]');
     expect(filtered).toHaveLength(2);
-    expect(wrapper.text()).toContain('全部 (2)');
-    expect(wrapper.text()).toContain('在线 (2)');
-    expect(wrapper.text()).toContain('离线 (0)');
+    const statusTabs = wrapper.findAll('[data-slot="segmented-control"]')[1].findAll('[data-slot="segmented-control-item"]');
+    expect(statusTabs.map((el) => el.find('span').text())).toEqual(['全部', '在线', '离线']);
+    expect(statusTabs.map((el) => el.get('[data-slot="segmented-control-count"]').text())).toEqual(['2', '2', '0']);
 
     // Multi-tag AND intersection: 落地 + 美西 narrows down to US-Normal only
     await tagButtons[2].trigger('click');

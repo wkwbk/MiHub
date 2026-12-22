@@ -751,25 +751,20 @@ onUnmounted(() => {
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="font-medium text-fg">按服务器 / 入站流量明细</span>
-              <div class="inline-flex items-center gap-1">
-                <button
+              <div class="inline-flex items-center gap-1.5">
+                <FilterChip
                   v-for="win in [
                     { hours: 24, label: '24 小时' },
                     { hours: 168, label: '7 天' },
                     { hours: 720, label: '30 天' },
                   ]"
                   :key="win.hours"
-                  :class="
-                    historyWindowHours === win.hours
-                      ? 'border-line-strong bg-active text-fg font-medium'
-                      : 'border-line bg-card-inner text-fg-muted hover:text-fg'
-                  "
-                  class="h-5 inline-flex items-center justify-center px-2 rounded-sm border text-[11px] transition-colors cursor-pointer"
-                  type="button"
+                  :active="historyWindowHours === win.hours"
+                  size="sm"
                   @click="changeHistoryWindow(item.member.id, win.hours)"
                 >
                   {{ win.label }}
-                </button>
+                </FilterChip>
               </div>
             </div>
 
