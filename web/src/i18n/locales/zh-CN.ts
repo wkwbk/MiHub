@@ -2888,7 +2888,9 @@ export default {
       confirmRemove: '确认移除',
     },
     sidebar: {
-      title: '服务器列表（{online}/{total} 在线）',
+      title: '服务器列表',
+      onlineCount: '{online}/{total} 在线',
+      subtitle: '管理已接入的自建服务器，实时查看状态、负载与流量，支持标签筛选与一键升级。',
       showIp: '显示公网 IP',
       hideIp: '隐藏公网 IP',
       onboardHost: '接入服务器',

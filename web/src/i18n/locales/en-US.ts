@@ -2964,7 +2964,9 @@ export default {
       confirmRemove: 'Confirm Removal',
     },
     sidebar: {
-      title: 'Servers ({online}/{total} online)',
+      title: 'Servers',
+      onlineCount: '{online}/{total} online',
+      subtitle: 'Manage connected self-hosted servers, monitor live status, load, and traffic, with tag filtering and batch upgrades.',
       showIp: 'Show public IP',
       hideIp: 'Hide public IP',
       onboardHost: 'Add Server',

@@ -450,4 +450,32 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
     });
     expect(wrapper.find('[data-testid="host-sidebar-batch-upgrade"]').attributes('disabled')).toBeDefined();
   });
+
+  it('renders unified header typography, online count badge, subtitle, and accent onboard button', async () => {
+    wrapper = mountSidebar({
+      workers: sampleWorkers,
+      hideIp: false,
+    });
+    await flushPromises();
+    await nextTick();
+
+    const heading = wrapper.find('h2');
+    expect(heading.exists()).toBe(true);
+    expect(heading.classes()).toEqual(expect.arrayContaining(['text-lg', 'font-semibold', 'text-fg']));
+    expect(heading.text()).toBe('服务器列表');
+
+    const countBadge = wrapper.find('[data-testid="host-sidebar-count-badge"]');
+    expect(countBadge.exists()).toBe(true);
+    expect(countBadge.text()).toBe('2/3 在线');
+
+    const subtitle = wrapper.find('p');
+    expect(subtitle.exists()).toBe(true);
+    expect(subtitle.text()).toBe('管理已接入的自建服务器，实时查看状态、负载与流量，支持标签筛选与一键升级。');
+
+    const onboardBtn = wrapper.find('[data-testid="host-sidebar-onboard-btn"]');
+    expect(onboardBtn.exists()).toBe(true);
+    expect(onboardBtn.classes()).toContain('bg-accent');
+    await onboardBtn.trigger('click');
+    expect(wrapper.emitted('onboard')).toHaveLength(1);
+  });
 });

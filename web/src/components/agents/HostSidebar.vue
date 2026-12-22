@@ -405,23 +405,33 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
 
 <template>
   <section class="w-full space-y-4">
-    <div class="bezel-card">
+    <div class="bezel-card min-w-0">
       <div class="bezel-card-inner p-3.5 sm:p-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
-            <h2 class="text-xs sm:text-sm font-semibold text-fg truncate">
-              {{ t('agents.sidebar.title', { online: onlineWorkers.length, total: workers.length }) }}
-            </h2>
-            <div
-              v-if="onlineWorkers.length > 0"
-              class="hidden sm:inline-flex items-center gap-2 text-[11px] font-mono text-fg-muted tabular-nums"
-            >
-              <span class="text-fg-subtle">·</span>
-              <span>↑ {{ formatRate(clusterLiveSpeed.tx) }}</span>
-              <span>↓ {{ formatRate(clusterLiveSpeed.rx) }}</span>
+        <div class="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div class="min-w-0 flex-1">
+            <div class="flex min-w-0 flex-wrap items-center gap-3">
+              <h2 class="text-lg font-semibold text-fg">
+                {{ t('agents.sidebar.title') }}
+              </h2>
+              <span
+                class="rounded-sm border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted tabular-nums"
+                data-testid="host-sidebar-count-badge"
+                >{{ t('agents.sidebar.onlineCount', { online: onlineWorkers.length, total: workers.length }) }}</span
+              >
+              <div
+                v-if="onlineWorkers.length > 0"
+                class="hidden sm:inline-flex items-center gap-2 text-xs font-mono text-fg-muted tabular-nums"
+              >
+                <span class="text-fg-subtle">·</span>
+                <span>↑ {{ formatRate(clusterLiveSpeed.tx) }}</span>
+                <span>↓ {{ formatRate(clusterLiveSpeed.rx) }}</span>
+              </div>
             </div>
+            <p :title="t('agents.sidebar.subtitle')" class="mt-1 truncate text-xs text-fg-muted">
+              {{ t('agents.sidebar.subtitle') }}
+            </p>
           </div>
-          <div class="flex items-center gap-1.5 shrink-0">
+          <div class="flex flex-wrap items-center justify-end gap-2 sm:w-auto lg:shrink-0">
             <!-- View Mode Toggle (Cards / List) -->
             <SegmentedControl
               :model-value="viewMode"
@@ -447,7 +457,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                   : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg'
               "
               :title="hideIp ? t('agents.sidebar.showIp') : t('agents.sidebar.hideIp')"
-              class="inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors cursor-pointer"
+              class="inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors cursor-pointer shrink-0"
               type="button"
               @click="emit('toggle-hide-ip')"
             >
@@ -462,20 +472,21 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                   ? t('agents.sidebar.upgradeAllNoOnline')
                   : t('agents.sidebar.upgradeAllTip', { count: onlineWorkers.length })
               "
-              class="inline-flex h-8 px-2.5 sm:px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shadow-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               data-testid="host-sidebar-batch-upgrade"
               type="button"
               @click="emit('upgrade-all')"
             >
-              <Download class="h-3.5 w-3.5" />
+              <Download class="h-3.5 w-3.5 shrink-0" stroke-width="1.5" />
               {{ t('agents.sidebar.upgradeAll') }}
             </button>
             <button
-              class="inline-flex h-8 px-2.5 sm:px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-transparent bg-accent text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 shadow-none cursor-pointer"
+              data-testid="host-sidebar-onboard-btn"
               type="button"
               @click="emit('onboard')"
             >
-              <Plus class="h-3.5 w-3.5" />
+              <Plus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
               {{ t('agents.sidebar.onboardHost') }}
             </button>
           </div>
