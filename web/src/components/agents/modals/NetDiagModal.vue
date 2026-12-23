@@ -46,10 +46,12 @@ function clearRefreshTimer() {
 
 onScopeDispose(clearRefreshTimer);
 
-async function fetchNetDiag(seq?: number) {
+async function fetchNetDiag(seq?: number, options: { silent?: boolean } = {}) {
   if (!props.worker) return;
   const activeSeq = typeof seq === 'number' ? seq : ++fetchSeq;
-  loading.value = true;
+  if (!options.silent) {
+    loading.value = true;
+  }
   try {
     const res = await fetchAgentWorkerNetdiag<{
       success: boolean;
@@ -61,6 +63,9 @@ async function fetchNetDiag(seq?: number) {
     if (activeSeq !== fetchSeq) return;
     if (res.success) {
       latest.value = res.latest || null;
+      if (res.latest?.testedAt) {
+        baselineTestedAt.value = res.latest.testedAt;
+      }
       history.value = Array.isArray(res.history) ? res.history : [];
       trafficHistory.value = Array.isArray(res.trafficHistory) ? res.trafficHistory : [];
     } else {
@@ -73,7 +78,9 @@ async function fetchNetDiag(seq?: number) {
   } finally {
     if (activeSeq === fetchSeq) {
       hasLoaded.value = true;
-      loading.value = false;
+      if (!options.silent) {
+        loading.value = false;
+      }
     }
   }
 }
@@ -126,7 +133,7 @@ watch(
         baselineTestedAt.value = testedAt;
         pendingCommandId.value = '';
         clearRefreshTimer();
-        void fetchNetDiag();
+        void fetchNetDiag(undefined, { silent: true });
         return;
       }
     }
@@ -145,7 +152,7 @@ watch(
   () => [props.show, props.worker?.id] as const,
   ([open, workerId]) => {
     pendingCommandId.value = '';
-    baselineTestedAt.value = '';
+    baselineTestedAt.value = open && workerId ? props.worker?.netDiag?.testedAt || '' : '';
     if (open && workerId) {
       expandedCarrier.value = {};
       latest.value = null;
@@ -277,11 +284,11 @@ function toggleHops(key: string) {
         </div>
       </DialogHeader>
 
-      <DialogBody>
-        <div class="space-y-4 text-xs">
+      <DialogBody class="p-0 sm:p-0">
+        <div class="bezel-sections text-xs">
           <!-- Three-carrier route & latency diagnostics -->
-          <div class="modal-section-card rounded-md p-3.5 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="bezel-section-raw">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-inset/25 px-3.5 py-2.5 sm:px-4">
               <span class="font-semibold text-fg">{{ t('agents.modals.netdiag.carrierSectionTitle') }}</span>
               <span v-if="latest?.testedAt" class="text-[11px] font-mono text-fg-muted">
                 {{ t('agents.modals.netdiag.testedAt', { time: new Date(latest.testedAt).toLocaleString() }) }}
@@ -289,8 +296,8 @@ function toggleHops(key: string) {
             </div>
 
             <div
-              v-if="(loading || !hasLoaded) && (!latest || !latest.results || latest.results.length === 0)"
-              class="rounded-md modal-inset-surface p-4 flex items-center justify-center gap-2 text-fg-muted"
+              v-if="!hasLoaded && (!latest || !latest.results || latest.results.length === 0)"
+              class="flex items-center justify-center gap-2 px-3.5 py-6 text-fg-muted sm:px-4"
               data-testid="netdiag-routes-loading"
             >
               <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
@@ -299,19 +306,18 @@ function toggleHops(key: string) {
 
             <div
               v-else-if="!latest || !latest.results || latest.results.length === 0"
-              class="rounded-md modal-inset-surface p-4 text-center text-fg-muted"
+              class="px-3.5 py-6 text-center text-fg-muted sm:px-4"
             >
               {{ t('agents.modals.netdiag.emptyRoutes') }}
             </div>
 
-            <div v-else class="space-y-2">
+            <div v-else class="divide-y divide-line-subtle">
               <div
                 v-for="item in latest.results"
                 :key="item.carrier + item.name"
-                class="rounded-md border border-line modal-inset-surface overflow-hidden"
               >
                 <button
-                  class="w-full px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-hover/40 transition-colors"
+                  class="flex w-full flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-hover/40 sm:px-4"
                   type="button"
                   @click="toggleHops(item.carrier + item.name)"
                 >
@@ -345,7 +351,7 @@ function toggleHops(key: string) {
 
                 <div
                   v-if="expandedCarrier[item.carrier + item.name]"
-                  class="border-t border-line/70 px-3 py-2.5 bg-inset/70 font-mono text-[11px] text-fg-muted space-y-1"
+                  class="space-y-1 border-t border-line-subtle bg-inset/40 px-3.5 py-2.5 font-mono text-[11px] text-fg-muted sm:px-4"
                 >
                   <template v-if="item.hops && item.hops.length > 0">
                     <div v-for="(hop, idx) in item.hops" :key="idx" class="truncate">
@@ -360,7 +366,7 @@ function toggleHops(key: string) {
             </div>
 
             <!-- Historical latency sparkline -->
-            <div v-if="carrierSeries" class="pt-2 space-y-1.5 border-t border-line/60">
+            <div v-if="carrierSeries" class="space-y-2 border-t border-line-subtle px-3.5 py-3 sm:px-4">
               <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-fg-muted">
                 <span>{{
                   t('agents.modals.netdiag.trendTitle', {
@@ -382,7 +388,7 @@ function toggleHops(key: string) {
               </div>
               <svg
                 :viewBox="`0 0 ${carrierSeries.width} ${carrierSeries.height}`"
-                class="w-full h-28 rounded-md modal-inset-surface border border-line/60"
+                class="h-28 w-full rounded-md border border-line-subtle bg-inset/30"
                 preserveAspectRatio="none"
               >
                 <polyline
@@ -400,8 +406,8 @@ function toggleHops(key: string) {
           </div>
 
           <!-- 24-hour aggregated traffic bar chart -->
-          <div class="modal-section-card rounded-md p-3.5 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="bezel-section-raw">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-inset/25 px-3.5 py-2.5 sm:px-4">
               <span class="font-semibold text-fg">{{ t('agents.modals.netdiag.trafficTitle') }}</span>
               <div
                 v-if="hasLoaded"
@@ -418,8 +424,8 @@ function toggleHops(key: string) {
             </div>
 
             <div
-              v-if="(loading || !hasLoaded) && trafficStats.buckets.length === 0"
-              class="rounded-md modal-inset-surface p-4 flex items-center justify-center gap-2 text-fg-muted"
+              v-if="!hasLoaded && trafficStats.buckets.length === 0"
+              class="flex items-center justify-center gap-2 px-3.5 py-6 text-fg-muted sm:px-4"
               data-testid="netdiag-traffic-loading"
             >
               <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
@@ -428,13 +434,13 @@ function toggleHops(key: string) {
 
             <div
               v-else-if="trafficStats.buckets.length === 0"
-              class="rounded-md modal-inset-surface p-4 text-center text-fg-muted"
+              class="px-3.5 py-6 text-center text-fg-muted sm:px-4"
             >
               {{ t('agents.modals.netdiag.emptyTraffic') }}
             </div>
 
-            <div v-else class="space-y-2">
-              <div class="flex items-end gap-1.5 h-28 pt-2 px-1 rounded-md modal-inset-surface border border-line/60">
+            <div v-else class="space-y-2 px-3.5 py-3.5 sm:px-4">
+              <div class="flex h-28 items-end gap-1.5 rounded-md border border-line-subtle bg-inset/30 px-1.5 pt-2">
                 <div
                   v-for="b in trafficStats.buckets"
                   :key="b.hour"

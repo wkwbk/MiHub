@@ -5,7 +5,6 @@ import {
   Activity,
   ArrowRight,
   BarChart3,
-  CheckCircle2,
   Copy,
   Link2,
   Loader2,
@@ -25,7 +24,6 @@ import { SearchInput } from '@/components/ui/search-input/index.js';
 import type { ProfileConfig } from '@/core/types.js';
 import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
 import {
-  addProfileMember,
   createMember,
   deleteMember,
   fetchMembers,
@@ -58,8 +56,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
-import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
+import { confirmAction } from '@/composables/useConfirm.js';
+import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 
 const QRCodeModal = defineAsyncComponent(() => import('@/components/modals/QRCodeModal.vue'));
 
@@ -86,16 +85,12 @@ const inbounds = ref<InboundSpec[]>([]);
 const searchQuery = ref('');
 const statusFilter = ref<'all' | 'online' | 'disabled'>('all');
 
-// Expandable traffic history state
-const expandedHistoryMemberId = ref<string | null>(null);
+// Traffic history dialog state
+const historyDialogOpen = ref(false);
+const historyTargetMember = ref<GlobalMemberItem | null>(null);
 const historyWindowHours = ref<number>(24);
 const historyLoading = ref(false);
 const historyCache = ref<Record<string, MemberTrafficHistoryResponse>>({});
-
-// Attach Profile inline state
-const attachingMemberId = ref<string | null>(null);
-const selectedAttachProfileId = ref<string>('');
-const attachBusy = ref(false);
 
 // QR code modal state
 const qrModalOpen = ref(false);
@@ -169,6 +164,12 @@ function quotaPercent(item: GlobalMemberItem): number {
   return Math.min(100, Math.round((usedBytes(item) / total) * 100));
 }
 
+function uploadSharePercent(item: GlobalMemberItem): number {
+  const total = usedBytes(item);
+  if (total <= 0) return 0;
+  return Math.round(((item.member.up || 0) / total) * 100);
+}
+
 function formatExpiry(tsMs?: number): string {
   if (!tsMs || tsMs <= 0) return '永久';
   try {
@@ -192,11 +193,6 @@ function parseDateEndOfDayMs(dateStr: string): number {
   if (!trimmed) return 0;
   const parsed = Date.parse(`${trimmed}T23:59:59.999Z`);
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function availableProfilesToAttach(item: GlobalMemberItem): ProfileConfig[] {
-  const bound = new Set(item.profiles.map((p) => p.profileId));
-  return profiles.value.filter((p) => !bound.has(p.id));
 }
 
 function shareUrlForToken(shareToken?: string): string {
@@ -301,29 +297,6 @@ async function submitMemberDialog() {
   }
 }
 
-function startAttachProfile(item: GlobalMemberItem) {
-  const candidates = availableProfilesToAttach(item);
-  attachingMemberId.value = item.member.id;
-  selectedAttachProfileId.value = candidates[0]?.id || '';
-}
-
-async function confirmAttachProfile(item: GlobalMemberItem) {
-  if (!selectedAttachProfileId.value || attachBusy.value) return;
-  attachBusy.value = true;
-  try {
-    await addProfileMember(selectedAttachProfileId.value, { memberId: item.member.id });
-    showToast('已关联到所选订阅组', 'success');
-    attachingMemberId.value = null;
-    selectedAttachProfileId.value = '';
-    dataStore.markDataStale();
-    await loadAll(true);
-  } catch (err) {
-    showToast(err instanceof Error ? err.message : '关联订阅组失败', 'error');
-  } finally {
-    attachBusy.value = false;
-  }
-}
-
 async function handleCopyProfileShareLink(shareToken?: string) {
   const url = shareUrlForToken(shareToken);
   if (!url) {
@@ -388,6 +361,19 @@ async function handleKick(item: GlobalMemberItem) {
   }
 }
 
+async function confirmDeleteMember(item: GlobalMemberItem) {
+  if (busyId.value) return;
+  const confirmed = await confirmAction({
+    title: '彻底删除此用户？',
+    message: '将级联解除所有订阅组关联、吊销全部专属订阅链接，并立即从各服务器剔除凭据。',
+    confirmText: '彻底删除',
+    cancelText: '取消',
+    variant: 'danger',
+  });
+  if (!confirmed) return;
+  await handleDelete(item);
+}
+
 async function handleDelete(item: GlobalMemberItem) {
   if (busyId.value) return;
   busyId.value = item.member.id;
@@ -415,13 +401,10 @@ async function loadTrafficHistory(memberId: string, hours = historyWindowHours.v
   }
 }
 
-async function toggleTrafficHistory(memberId: string) {
-  if (expandedHistoryMemberId.value === memberId) {
-    expandedHistoryMemberId.value = null;
-    return;
-  }
-  expandedHistoryMemberId.value = memberId;
-  await loadTrafficHistory(memberId, historyWindowHours.value);
+async function openTrafficHistoryDialog(item: GlobalMemberItem) {
+  historyTargetMember.value = item;
+  historyDialogOpen.value = true;
+  await loadTrafficHistory(item.member.id, historyWindowHours.value);
 }
 
 async function changeHistoryWindow(memberId: string, hours: number) {
@@ -583,137 +566,98 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <div v-else class="space-y-3">
+    <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <div
         v-for="item in filteredItems"
         :key="item.member.id"
         :class="item.member.enable ? '' : 'opacity-70'"
-        class="bezel-card bezel-card-interactive"
+        class="bezel-card bezel-card-interactive flex h-full flex-col"
         data-testid="global-member-card"
       >
-        <div class="bezel-card-inner bezel-sections overflow-hidden">
-          <div class="space-y-2.5">
+        <div class="bezel-card-inner bezel-sections flex flex-1 flex-col overflow-hidden">
+          <div class="flex flex-1 flex-col gap-3">
             <!-- Row Header -->
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-2 min-w-0">
-              <span
-                :class="
-                  item.member.online
-                    ? 'bg-emerald-500 animate-pulse'
-                    : item.member.enable
-                      ? 'bg-fg-subtle'
-                      : 'bg-red-500'
-                "
-                class="h-2 w-2 rounded-full shrink-0"
-              />
-              <span class="font-semibold text-sm text-fg">{{ item.member.email }}</span>
-              <span v-if="item.member.note" class="text-xs text-fg-muted">({{ item.member.note }})</span>
-              <Badge v-if="item.member.online" class="px-2" size="xs" variant="success">
-                <Activity class="h-3 w-3" />
-                在线{{ item.member.onlineIps?.length ? ` · ${item.member.onlineIps.length} IP` : '' }}
-              </Badge>
-            </div>
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1 space-y-0.5">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span
+                    :class="
+                      item.member.online
+                        ? 'bg-emerald-500 animate-pulse'
+                        : item.member.enable
+                          ? 'bg-fg-subtle'
+                          : 'bg-red-500'
+                    "
+                    class="h-2 w-2 rounded-full shrink-0"
+                  />
+                  <span class="font-semibold text-sm text-fg truncate">{{ item.member.email }}</span>
+                  <Badge v-if="item.member.online" class="px-2 shrink-0" size="xs" variant="success">
+                    <Activity class="h-3 w-3" />
+                    在线{{ item.member.onlineIps?.length ? ` · ${item.member.onlineIps.length} IP` : '' }}
+                  </Badge>
+                </div>
+                <p v-if="item.member.note" class="text-xs text-fg-muted truncate">{{ item.member.note }}</p>
+              </div>
 
-            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-              <template v-if="primaryShareBinding(item)">
+              <div class="flex items-center gap-0.5 shrink-0">
                 <button
-                  class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line-strong bg-elevated-card text-xs font-medium text-fg hover:bg-hover transition-colors cursor-pointer"
-                  data-testid="member-copy-primary-link"
-                  title="复制用户专属订阅链接"
+                  aria-label="流量明细"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                  data-testid="member-traffic-history-btn"
+                  title="流量明细"
                   type="button"
-                  @click="handleCopyProfileShareLink(primaryShareBinding(item)?.shareToken)"
+                  @click="openTrafficHistoryDialog(item)"
                 >
-                  <Copy class="h-3 w-3 shrink-0" />
-                  <span>复制链接</span>
+                  <BarChart3 class="h-3.5 w-3.5" />
                 </button>
                 <button
-                  class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-                  data-testid="member-qr-primary-link"
-                  title="订阅二维码"
+                  aria-label="编辑用户"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                  data-testid="member-edit-btn"
+                  title="编辑用户"
                   type="button"
-                  @click="
-                    handleOpenProfileShareQR(
-                      item.member.email,
-                      primaryShareBinding(item)?.profileName || '',
-                      primaryShareBinding(item)?.shareToken,
-                    )
-                  "
+                  @click="openEditDialog(item)"
                 >
-                  <QrCode class="h-3.5 w-3.5" />
+                  <Pencil class="h-3.5 w-3.5" />
                 </button>
-              </template>
-              <Switch
-                :aria-label="`启停 ${item.member.email}`"
-                :disabled="busyId === item.member.id"
-                :model-value="item.member.enable"
-                @update:model-value="handleToggleEnable(item)"
-              />
-              <button
-                class="inline-flex h-7 px-2 items-center gap-1 rounded-md border border-line text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-                data-testid="member-traffic-history-btn"
-                type="button"
-                @click="toggleTrafficHistory(item.member.id)"
-              >
-                <BarChart3 class="h-3.5 w-3.5" />
-                <span>流量明细</span>
-              </button>
-              <button
-                class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-                data-testid="member-edit-btn"
-                title="编辑用户"
-                type="button"
-                @click="openEditDialog(item)"
-              >
-                <Pencil class="h-3.5 w-3.5" />
-              </button>
-              <button
-                :disabled="busyId === item.member.id"
-                class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-                title="重置流量"
-                type="button"
-                @click="handleResetTraffic(item)"
-              >
-                <RotateCcw class="h-3.5 w-3.5" />
-              </button>
-              <button
-                :disabled="busyId === item.member.id"
-                class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-500 transition-colors disabled:opacity-50"
-                title="踢下线"
-                type="button"
-                @click="handleKick(item)"
-              >
-                <WifiOff class="h-3.5 w-3.5" />
-              </button>
-              <ConfirmPopover
-                confirm-text="彻底删除"
-                description="将级联解除所有订阅组关联、吊销全部专属订阅链接，并立即从各服务器剔除凭据。"
-                title="彻底删除此用户？"
-                @confirm="handleDelete(item)"
-              >
-                <template #trigger="{ toggle }">
-                  <button
-                    :disabled="busyId === item.member.id"
-                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger transition-colors disabled:opacity-50"
-                    title="删除用户"
-                    type="button"
-                    @click.stop="toggle"
-                  >
-                    <Trash2 class="h-3.5 w-3.5" />
-                  </button>
-                </template>
-              </ConfirmPopover>
+                <MoreActionsMenu
+                  aria-label="更多操作"
+                  menu-width-class="w-36"
+                  trigger-class="h-7 w-7 border-transparent"
+                >
+                  <template #menu>
+                    <DropdownMenuItem :disabled="busyId === item.member.id" @select="handleResetTraffic(item)">
+                      <RotateCcw />
+                      <span>重置流量</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem :disabled="busyId === item.member.id" @select="handleKick(item)">
+                      <WifiOff />
+                      <span>踢下线</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      :disabled="busyId === item.member.id"
+                      variant="destructive"
+                      @select="confirmDeleteMember(item)"
+                    >
+                      <Trash2 />
+                      <span>删除用户</span>
+                    </DropdownMenuItem>
+                  </template>
+                </MoreActionsMenu>
+              </div>
             </div>
-          </div>
 
-          <!-- Traffic & Quota Summary -->
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-center text-[11px] text-fg-muted">
-            <div class="md:col-span-2 space-y-1.5">
+            <!-- Traffic & Quota Summary (Full Width, Vertically Centered for Equal-Height Cards) -->
+            <div class="my-auto space-y-2 text-[11px] text-fg-muted">
               <div class="flex items-center justify-between gap-2 font-mono text-xs tabular-nums">
-                <span>
-                  ↑ {{ formatBytes(item.member.up || 0) }} · ↓ {{ formatBytes(item.member.down || 0) }} （合计
+                <span class="min-w-0 truncate">
                   <span class="font-medium text-fg">{{ formatBytes(usedBytes(item)) }}</span>
                   <template v-if="item.member.totalGB > 0"> / {{ formatBytes(item.member.totalGB) }}</template>
-                  <template v-else> / 不限</template>）
+                  <template v-else> / 不限</template>
+                  <span class="ml-2 text-[11px] text-fg-subtle">
+                    ↑ {{ formatBytes(item.member.up || 0) }} · ↓ {{ formatBytes(item.member.down || 0) }}
+                  </span>
                 </span>
                 <span
                   v-if="item.member.totalGB > 0"
@@ -734,7 +678,7 @@ onUnmounted(() => {
                 :aria-valuenow="quotaPercent(item)"
                 aria-valuemax="100"
                 aria-valuemin="0"
-                class="h-2 w-full rounded-full bg-line ring-1 ring-inset ring-line overflow-hidden"
+                class="h-1.5 w-full rounded-full bg-line overflow-hidden"
                 role="progressbar"
               >
                 <div
@@ -749,185 +693,147 @@ onUnmounted(() => {
                   class="h-full rounded-full transition-all duration-300"
                 />
               </div>
-            </div>
-            <div class="flex flex-wrap items-center md:justify-end gap-2 font-mono">
-              <span>到期: {{ formatExpiry(item.member.expiryTime) }}</span>
-              <span v-if="item.member.resetDay">每月 {{ item.member.resetDay }} 日重置</span>
-              <span v-if="item.member.maxOnlineIps">限 {{ item.member.maxOnlineIps }} IP</span>
-            </div>
-          </div>
-          </div>
-
-          <!-- Expandable Cross-Dimensional Traffic History (Worker & Inbound) -->
-          <div
-            v-if="expandedHistoryMemberId === item.member.id"
-            class="bezel-section-raw bg-inset/25"
-            data-testid="member-traffic-history-panel"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-2.5 border-b border-line-subtle">
-              <span class="font-medium text-fg">按服务器 / 入站流量明细</span>
-              <div class="inline-flex items-center gap-1.5">
-                <FilterChip
-                  v-for="win in [
-                    { hours: 24, label: '24 小时' },
-                    { hours: 168, label: '7 天' },
-                    { hours: 720, label: '30 天' },
-                  ]"
-                  :key="win.hours"
-                  :active="historyWindowHours === win.hours"
-                  size="sm"
-                  @click="changeHistoryWindow(item.member.id, win.hours)"
-                >
-                  {{ win.label }}
-                </FilterChip>
+              <div
+                v-else
+                :title="`不限流量 · ↑ ${formatBytes(item.member.up || 0)} / ↓ ${formatBytes(item.member.down || 0)}`"
+                class="flex h-1.5 w-full overflow-hidden rounded-full bg-line/45"
+              >
+                <template v-if="usedBytes(item) > 0">
+                  <div
+                    :style="{ width: `${uploadSharePercent(item)}%` }"
+                    class="h-full bg-sky-500/80 transition-all duration-300"
+                  />
+                  <div
+                    :style="{ width: `${100 - uploadSharePercent(item)}%` }"
+                    class="h-full bg-emerald-500/80 transition-all duration-300"
+                  />
+                </template>
+              </div>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-fg-subtle">
+                <span>到期: {{ formatExpiry(item.member.expiryTime) }}</span>
+                <span v-if="item.member.resetDay">每月 {{ item.member.resetDay }} 日重置</span>
+                <span v-if="item.member.maxOnlineIps">限 {{ item.member.maxOnlineIps }} IP</span>
               </div>
             </div>
+          </div>
 
-            <div v-if="historyLoading" class="py-5 flex items-center justify-center gap-2 text-fg-muted">
-              <Loader2 class="h-3.5 w-3.5 animate-spin" />
-              <span>加载历史流量...</span>
+          <!-- Bound Profiles (Fixed Single-Line Row — opens Edit Dialog to manage) -->
+          <div class="flex items-center justify-between gap-2 bg-inset/20 text-xs">
+            <div class="flex min-w-0 items-center gap-1.5 overflow-hidden">
+              <span class="text-[11px] text-fg-muted shrink-0">关联订阅组:</span>
+
+              <span
+                v-if="item.profiles.length === 0"
+                class="inline-flex h-6 shrink-0 items-center px-2 rounded-md border border-line bg-card-inner text-[11px] text-fg-subtle"
+                data-testid="member-unbound-badge"
+              >
+                暂未关联
+              </span>
+
+              <template v-else>
+                <div
+                  v-for="bp in item.profiles.slice(0, 2)"
+                  :key="bp.profileId"
+                  class="inline-flex h-6 min-w-0 items-center gap-1.5 px-2 rounded-md border border-line bg-card-inner text-xs text-fg"
+                >
+                  <Link2 class="h-3 w-3 shrink-0 text-fg-muted" />
+                  <span class="truncate">{{ bp.profileName || bp.profileId }}</span>
+                  <button
+                    v-if="bp.shareToken"
+                    class="ml-0.5 shrink-0 text-fg-muted hover:text-fg transition-colors cursor-pointer"
+                    data-testid="member-copy-profile-link"
+                    title="复制此订阅组的专属链接"
+                    type="button"
+                    @click="handleCopyProfileShareLink(bp.shareToken)"
+                  >
+                    <Copy class="h-3 w-3" />
+                  </button>
+                  <button
+                    v-if="bp.shareToken"
+                    class="shrink-0 text-fg-muted hover:text-fg transition-colors cursor-pointer"
+                    data-testid="member-qr-profile-link"
+                    title="显示此订阅组的二维码"
+                    type="button"
+                    @click="handleOpenProfileShareQR(item.member.email, bp.profileName || bp.profileId, bp.shareToken)"
+                  >
+                    <QrCode class="h-3 w-3" />
+                  </button>
+                </div>
+                <span
+                  v-if="item.profiles.length > 2"
+                  class="inline-flex h-6 shrink-0 items-center rounded-md border border-line bg-card-inner px-1.5 font-mono text-[11px] text-fg-muted"
+                >
+                  +{{ item.profiles.length - 2 }}
+                </span>
+              </template>
             </div>
 
-            <div
-              v-else-if="historyCache[`${item.member.id}:${historyWindowHours}`]"
-              class="grid grid-cols-1 sm:grid-cols-2"
+            <button
+              v-if="profiles.length > 0"
+              class="inline-flex h-6 shrink-0 px-2 items-center gap-1 rounded-md border border-dashed border-line-strong bg-card-inner text-[11px] text-fg-muted hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+              data-testid="member-attach-profile-btn"
+              type="button"
+              @click="openEditDialog(item)"
             >
-              <!-- By Worker -->
-              <div class="px-3.5 sm:px-4 py-3 space-y-1.5 min-w-0">
-                <div class="text-[11px] font-medium text-fg-muted">按服务器统计</div>
-                <div
-                  v-if="historyCache[`${item.member.id}:${historyWindowHours}`].byWorker.length === 0"
-                  class="text-[11px] text-fg-subtle py-2"
-                >
-                  该时间窗暂无服务器流量记录
-                </div>
-                <div
-                  v-for="wkRow in historyCache[`${item.member.id}:${historyWindowHours}`].byWorker"
-                  :key="wkRow.id"
-                  class="flex items-center justify-between gap-2 text-[11px] font-mono"
-                >
-                  <span class="truncate text-fg">{{ workerNameMap.get(wkRow.id) || wkRow.id }}</span>
-                  <span class="text-fg-muted shrink-0">
-                    ↑{{ formatBytes(wkRow.up) }} / ↓{{ formatBytes(wkRow.down) }}
-                  </span>
-                </div>
-              </div>
+              <Plus class="h-3 w-3" />
+              <span>管理</span>
+            </button>
 
-              <!-- By Inbound -->
-              <div class="px-3.5 sm:px-4 py-3 space-y-1.5 min-w-0 border-t border-line-subtle sm:border-t-0 sm:border-l">
-                <div class="text-[11px] font-medium text-fg-muted">按入站统计</div>
-                <div
-                  v-if="historyCache[`${item.member.id}:${historyWindowHours}`].byInbound.length === 0"
-                  class="text-[11px] text-fg-subtle py-2"
-                >
-                  该时间窗暂无细分入站记录
-                </div>
-                <div
-                  v-for="ibRow in historyCache[`${item.member.id}:${historyWindowHours}`].byInbound"
-                  :key="ibRow.id"
-                  class="flex items-center justify-between gap-2 text-[11px] font-mono"
-                >
-                  <span class="truncate text-fg">{{ inboundNameMap.get(ibRow.id) || ibRow.id }}</span>
-                  <span class="text-fg-muted shrink-0">
-                    ↑{{ formatBytes(ibRow.up) }} / ↓{{ formatBytes(ibRow.down) }}
-                  </span>
-                </div>
-              </div>
-            </div>
+            <button
+              v-else
+              class="inline-flex h-6 shrink-0 px-2 items-center gap-1 rounded-md border border-line bg-card-inner text-[11px] text-fg-muted hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+              data-testid="member-card-goto-profiles-btn"
+              type="button"
+              @click="goToProfiles"
+            >
+              <span>去创建</span>
+              <ArrowRight class="h-3 w-3" />
+            </button>
           </div>
         </div>
 
-        <!-- Bound Profiles & N:M Attach / Direct Assignment (Outer Tray) -->
-        <div class="bezel-card-tray flex-wrap justify-start">
-          <span class="text-[11px] text-fg-muted shrink-0">关联订阅组:</span>
+        <!-- Bottom Tray: Enable Switch (Left) + Primary Share Actions (Right) -->
+        <div class="bezel-card-tray flex-wrap">
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <Switch
+              :aria-label="`启停 ${item.member.email}`"
+              :disabled="busyId === item.member.id"
+              :model-value="item.member.enable"
+              @update:model-value="handleToggleEnable(item)"
+            />
+            <span class="text-xs font-medium text-fg-muted whitespace-nowrap shrink-0">
+              {{ item.member.enable ? '已启用' : '已停用' }}
+            </span>
+          </label>
 
-          <span
-            v-if="item.profiles.length === 0"
-            class="inline-flex items-center px-2 py-0.5 rounded-sm border border-line bg-card-inner text-[11px] text-fg-subtle"
-            data-testid="member-unbound-badge"
-          >
-            暂未关联订阅组
-          </span>
-
-          <div
-            v-for="bp in item.profiles"
-            :key="bp.profileId"
-            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm border border-line bg-card-inner text-xs text-fg"
-          >
-            <Link2 class="h-3 w-3 text-fg-muted" />
-            <span>{{ bp.profileName || bp.profileId }}</span>
+          <div v-if="primaryShareBinding(item)" class="flex items-center gap-1.5">
             <button
-              v-if="bp.shareToken"
-              class="ml-0.5 text-fg-muted hover:text-fg transition-colors cursor-pointer"
-              data-testid="member-copy-profile-link"
-              title="复制此订阅组的专属链接"
+              aria-label="订阅二维码"
+              class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-card-inner text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+              data-testid="member-qr-primary-link"
+              title="订阅二维码"
               type="button"
-              @click="handleCopyProfileShareLink(bp.shareToken)"
+              @click="
+                handleOpenProfileShareQR(
+                  item.member.email,
+                  primaryShareBinding(item)?.profileName || '',
+                  primaryShareBinding(item)?.shareToken,
+                )
+              "
             >
-              <Copy class="h-3 w-3" />
+              <QrCode class="h-3.5 w-3.5" />
             </button>
             <button
-              v-if="bp.shareToken"
-              class="text-fg-muted hover:text-fg transition-colors cursor-pointer"
-              data-testid="member-qr-profile-link"
-              title="显示此订阅组的二维码"
+              class="inline-flex h-7 px-2.5 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-card-inner text-xs font-medium text-fg hover:bg-hover transition-colors cursor-pointer"
+              data-testid="member-copy-primary-link"
+              title="复制用户专属订阅链接"
               type="button"
-              @click="handleOpenProfileShareQR(item.member.email, bp.profileName || bp.profileId, bp.shareToken)"
+              @click="handleCopyProfileShareLink(primaryShareBinding(item)?.shareToken)"
             >
-              <QrCode class="h-3 w-3" />
+              <Copy class="h-3.5 w-3.5 shrink-0" />
+              <span>复制链接</span>
             </button>
           </div>
-
-          <!-- Inline Attach / Convert Direct User Selector -->
-          <div
-            v-if="attachingMemberId === item.member.id"
-            class="inline-flex flex-wrap items-center gap-1.5"
-            data-testid="member-attach-profile-inline"
-          >
-            <Select v-model="selectedAttachProfileId">
-              <SelectTrigger class="w-44" size="xs">
-                <SelectValue placeholder="选择订阅组..." />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="p in availableProfilesToAttach(item)" :key="p.id" :value="p.id">
-                  {{ p.name }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-            <Button
-              :disabled="!selectedAttachProfileId || attachBusy"
-              size="sm"
-              type="button"
-              variant="default"
-              @click="confirmAttachProfile(item)"
-            >
-              <CheckCircle2 class="h-3 w-3" />
-              <span>确认添加</span>
-            </Button>
-            <Button size="sm" type="button" variant="secondary" @click="attachingMemberId = null">取消</Button>
-          </div>
-
-          <button
-            v-else-if="availableProfilesToAttach(item).length > 0"
-            class="inline-flex h-6 px-2 items-center gap-1 rounded-md border border-dashed border-line-strong bg-card-inner text-[11px] text-fg-muted hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-            data-testid="member-attach-profile-btn"
-            type="button"
-            @click="startAttachProfile(item)"
-          >
-            <Plus class="h-3 w-3" />
-            <span>{{ item.profiles.length === 0 ? '关联订阅组' : '关联更多订阅组' }}</span>
-          </button>
-
-          <button
-            v-else-if="profiles.length === 0"
-            class="inline-flex h-6 px-2 items-center gap-1 rounded-md border border-line bg-card-inner text-[11px] text-fg-muted hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-            data-testid="member-card-goto-profiles-btn"
-            type="button"
-            @click="goToProfiles"
-          >
-            <span>去创建订阅组</span>
-            <ArrowRight class="h-3 w-3" />
-          </button>
         </div>
       </div>
     </div>
@@ -1045,6 +951,91 @@ onUnmounted(() => {
             <Loader2 v-if="savingMember" class="h-3.5 w-3.5 animate-spin" />
             <span>{{ editingMemberId ? '保存修改' : '确认创建' }}</span>
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <!-- Traffic History Dialog -->
+    <Dialog :open="historyDialogOpen" @update:open="historyDialogOpen = $event">
+      <DialogContent :aria-describedby="undefined" data-testid="member-traffic-history-dialog" size="2xl">
+        <DialogHeader>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <DialogTitle class="truncate">
+              流量明细{{ historyTargetMember ? ` · ${historyTargetMember.member.email}` : '' }}
+            </DialogTitle>
+            <div v-if="historyTargetMember" class="inline-flex items-center gap-1.5 shrink-0">
+              <FilterChip
+                v-for="win in [
+                  { hours: 24, label: '24 小时' },
+                  { hours: 168, label: '7 天' },
+                  { hours: 720, label: '30 天' },
+                ]"
+                :key="win.hours"
+                :active="historyWindowHours === win.hours"
+                size="sm"
+                @click="changeHistoryWindow(historyTargetMember.member.id, win.hours)"
+              >
+                {{ win.label }}
+              </FilterChip>
+            </div>
+          </div>
+        </DialogHeader>
+        <DialogBody class="p-0 sm:p-0">
+          <div v-if="historyLoading" class="flex items-center justify-center gap-2 py-10 text-xs text-fg-muted">
+            <Loader2 class="h-3.5 w-3.5 animate-spin" />
+            <span>加载历史流量...</span>
+          </div>
+
+          <div
+            v-else-if="historyTargetMember && historyCache[`${historyTargetMember.member.id}:${historyWindowHours}`]"
+            class="grid grid-cols-1 sm:grid-cols-2 text-xs"
+            data-testid="member-traffic-history-panel"
+          >
+            <!-- By Worker -->
+            <div class="p-4 space-y-2 min-w-0">
+              <div class="text-[11px] font-semibold text-fg-muted">按服务器统计</div>
+              <div
+                v-if="historyCache[`${historyTargetMember.member.id}:${historyWindowHours}`].byWorker.length === 0"
+                class="py-4 text-[11px] text-fg-subtle"
+              >
+                该时间窗暂无服务器流量记录
+              </div>
+              <div
+                v-for="wkRow in historyCache[`${historyTargetMember.member.id}:${historyWindowHours}`].byWorker"
+                :key="wkRow.id"
+                class="flex items-center justify-between gap-2 text-[11px] font-mono"
+              >
+                <span class="truncate text-fg">{{ workerNameMap.get(wkRow.id) || wkRow.id }}</span>
+                <span class="text-fg-muted shrink-0">
+                  ↑{{ formatBytes(wkRow.up) }} / ↓{{ formatBytes(wkRow.down) }}
+                </span>
+              </div>
+            </div>
+
+            <!-- By Inbound -->
+            <div class="p-4 space-y-2 min-w-0 border-t border-line-subtle sm:border-t-0 sm:border-l">
+              <div class="text-[11px] font-semibold text-fg-muted">按入站统计</div>
+              <div
+                v-if="historyCache[`${historyTargetMember.member.id}:${historyWindowHours}`].byInbound.length === 0"
+                class="py-4 text-[11px] text-fg-subtle"
+              >
+                该时间窗暂无细分入站记录
+              </div>
+              <div
+                v-for="ibRow in historyCache[`${historyTargetMember.member.id}:${historyWindowHours}`].byInbound"
+                :key="ibRow.id"
+                class="flex items-center justify-between gap-2 text-[11px] font-mono"
+              >
+                <span class="truncate text-fg">{{ inboundNameMap.get(ibRow.id) || ibRow.id }}</span>
+                <span class="text-fg-muted shrink-0">
+                  ↑{{ formatBytes(ibRow.up) }} / ↓{{ formatBytes(ibRow.down) }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </DialogBody>
+        <DialogFooter>
+          <Button size="sm" type="button" variant="secondary" @click="historyDialogOpen = false">关闭</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
