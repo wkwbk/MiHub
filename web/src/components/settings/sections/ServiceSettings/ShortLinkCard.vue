@@ -86,6 +86,7 @@ async function handleTestConnection() {
     :description="t('settings.shortLinkDesc')"
     :no-margin="!shortLinkConfig.enabled"
     :title="t('settings.shortLinkTitle')"
+    flush
   >
     <template #icon>
       <Link2 class="h-4 w-4" />
@@ -99,7 +100,7 @@ async function handleTestConnection() {
     </template>
 
     <Transition name="setting-reveal">
-      <div v-if="shortLinkConfig.enabled" class="space-y-4">
+      <div v-if="shortLinkConfig.enabled" class="bezel-sections">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
             <div class="flex min-h-5 items-center gap-1 mb-1.5">
@@ -131,9 +132,17 @@ async function handleTestConnection() {
           />
         </div>
 
-        <div class="flex flex-wrap items-center gap-3 pt-1">
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <span
+            v-if="testResult"
+            :class="testResult.success ? 'text-status-success' : 'text-status-danger'"
+            class="text-xs font-medium"
+          >
+            {{ testResult.message }}
+          </span>
           <Button
             :disabled="isTesting || !String(shortLinkConfig.apiUrl || '').trim()"
+            class="ml-auto shrink-0"
             size="sm"
             type="button"
             variant="outline"
@@ -142,14 +151,6 @@ async function handleTestConnection() {
             <Loader2 v-if="isTesting" class="h-3.5 w-3.5 animate-spin" />
             <span>{{ isTesting ? t('settings.shortLinkTesting') : t('settings.shortLinkTestBtn') }}</span>
           </Button>
-
-          <span
-            v-if="testResult"
-            :class="testResult.success ? 'text-status-success' : 'text-status-danger'"
-            class="text-xs font-medium"
-          >
-            {{ testResult.message }}
-          </span>
         </div>
       </div>
     </Transition>

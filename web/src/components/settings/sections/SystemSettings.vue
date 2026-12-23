@@ -422,6 +422,7 @@ async function confirmImportAgentState(): Promise<void> {
       :description="t('systemSettings.externalApiDesc')"
       :no-margin="!externalApi.enabled"
       :title="t('systemSettings.externalApiTitle')"
+      flush
     >
       <template #icon>
         <Lock class="h-4 w-4" />
@@ -436,14 +437,7 @@ async function confirmImportAgentState(): Promise<void> {
       </template>
 
       <Transition name="setting-reveal">
-        <div v-if="externalApi.enabled" class="space-y-4">
-          <div class="flex items-center gap-1.5">
-            <code class="rounded-sm border border-line bg-inset px-2 py-0.5 text-xs font-mono text-fg-muted"
-              >/api/ext/v1</code
-            >
-            <SettingHelpTip :content="t('systemSettings.externalApiHint')" />
-          </div>
-
+        <div v-if="externalApi.enabled" class="bezel-sections">
           <div class="grid gap-4 md:grid-cols-2">
             <div>
               <div class="flex min-h-5 items-center mb-1.5">
@@ -473,13 +467,21 @@ async function confirmImportAgentState(): Promise<void> {
             />
           </div>
 
-          <div class="flex flex-wrap gap-2.5">
-            <Button size="sm" type="button" variant="default" @click="handleGenerateExternalApiToken">
-              {{ t('systemSettings.externalApiGenerateToken') }}
-            </Button>
-            <Button size="sm" type="button" variant="secondary" @click="handleCopyExternalApiToken">
-              {{ t('systemSettings.externalApiCopyToken') }}
-            </Button>
+          <div class="flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-1.5">
+              <code class="rounded-sm border border-line bg-inset px-2 py-0.5 text-xs font-mono text-fg-muted"
+                >/api/ext/v1</code
+              >
+              <SettingHelpTip :content="t('systemSettings.externalApiHint')" />
+            </div>
+            <div class="flex flex-wrap items-center gap-2 ml-auto">
+              <Button size="sm" type="button" variant="secondary" @click="handleCopyExternalApiToken">
+                {{ t('systemSettings.externalApiCopyToken') }}
+              </Button>
+              <Button size="sm" type="button" variant="default" @click="handleGenerateExternalApiToken">
+                {{ t('systemSettings.externalApiGenerateToken') }}
+              </Button>
+            </div>
           </div>
         </div>
       </Transition>
@@ -841,7 +843,7 @@ async function confirmImportAgentState(): Promise<void> {
             <span v-html="t('systemSettings.factoryResetDesc')"></span>
           </p>
         </div>
-        <div class="shrink-0">
+        <div class="shrink-0 self-end sm:self-auto">
           <Button size="sm" type="button" variant="destructive" @click="onHandleReset">
             {{ t('systemSettings.factoryResetTitle') }}
           </Button>

@@ -65,12 +65,12 @@ async function submitPasswordChange() {
 </script>
 
 <template>
-  <SettingCard :description="t('systemSettings.adminPasswordDesc')" :title="t('systemSettings.adminPasswordTitle')">
+  <SettingCard :description="t('systemSettings.adminPasswordDesc')" :title="t('systemSettings.adminPasswordTitle')" flush>
     <template #icon>
       <KeyRound class="h-4 w-4" />
     </template>
 
-    <form class="space-y-4 text-xs" @submit.prevent="submitPasswordChange">
+    <form class="bezel-sections text-xs" @submit.prevent="submitPasswordChange">
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
           <Label class="mb-1.5" for="admin-password-current">{{ t('systemSettings.adminPasswordCurrentLabel') }}</Label>
@@ -107,7 +107,7 @@ async function submitPasswordChange() {
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-1">
+      <div class="flex items-center justify-end gap-2">
         <SettingHelpTip :content="t('systemSettings.adminPasswordRevokeHint')" align="end" />
         <Button :disabled="submitting" data-testid="admin-password-submit" size="sm" type="submit" variant="default">
           {{ submitting ? t('systemSettings.adminPasswordSubmitting') : t('systemSettings.adminPasswordSubmit') }}

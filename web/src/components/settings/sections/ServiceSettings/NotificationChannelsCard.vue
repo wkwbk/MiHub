@@ -370,20 +370,7 @@ function testAgentOverrideChat(): Promise<void> {
             />
           </div>
 
-          <div class="flex flex-wrap items-center gap-3 pt-1">
-            <Button
-              :disabled="!canTestTelegram"
-              data-testid="notify-test-telegram-btn"
-              size="sm"
-              type="button"
-              variant="secondary"
-              @click="testTelegram"
-            >
-              <Loader2 v-if="tgTesting" class="h-3.5 w-3.5 animate-spin" />
-              <Send v-else class="h-3.5 w-3.5" />
-              <span>{{ tgTesting ? t('settings.telegramTesting') : t('settings.telegramSendTest') }}</span>
-            </Button>
-
+          <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1">
             <div
               v-if="tgTestResult"
               :class="tgTestResult.success ? 'text-status-success' : 'text-status-danger'"
@@ -402,6 +389,20 @@ function testAgentOverrideChat(): Promise<void> {
                 <pre>{{ JSON.stringify(tgTestResult.detail, null, 2) }}</pre>
               </details>
             </div>
+
+            <Button
+              :disabled="!canTestTelegram"
+              class="ml-auto shrink-0"
+              data-testid="notify-test-telegram-btn"
+              size="sm"
+              type="button"
+              variant="secondary"
+              @click="testTelegram"
+            >
+              <Loader2 v-if="tgTesting" class="h-3.5 w-3.5 animate-spin" />
+              <Send v-else class="h-3.5 w-3.5" />
+              <span>{{ tgTesting ? t('settings.telegramTesting') : t('settings.telegramSendTest') }}</span>
+            </Button>
           </div>
         </div>
 
@@ -452,20 +453,7 @@ function testAgentOverrideChat(): Promise<void> {
             @update:model-value="(val) => updateWebhook({ secret: val, clearSecret: false })"
           />
 
-          <div class="flex flex-wrap items-center gap-3 pt-1">
-            <Button
-              :disabled="!canTestWebhook"
-              data-testid="notify-test-webhook-btn"
-              size="sm"
-              type="button"
-              variant="secondary"
-              @click="testWebhook"
-            >
-              <Loader2 v-if="whTesting" class="h-3.5 w-3.5 animate-spin" />
-              <Send v-else class="h-3.5 w-3.5" />
-              <span>{{ whTesting ? t('settings.telegramTesting') : t('settings.notifyTestWebhook') }}</span>
-            </Button>
-
+          <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1">
             <div
               v-if="whTestResult"
               :class="whTestResult.success ? 'text-status-success' : 'text-status-danger'"
@@ -477,6 +465,20 @@ function testAgentOverrideChat(): Promise<void> {
               ></span>
               <span>{{ whTestResult.message }}</span>
             </div>
+
+            <Button
+              :disabled="!canTestWebhook"
+              class="ml-auto shrink-0"
+              data-testid="notify-test-webhook-btn"
+              size="sm"
+              type="button"
+              variant="secondary"
+              @click="testWebhook"
+            >
+              <Loader2 v-if="whTesting" class="h-3.5 w-3.5 animate-spin" />
+              <Send v-else class="h-3.5 w-3.5" />
+              <span>{{ whTesting ? t('settings.telegramTesting') : t('settings.notifyTestWebhook') }}</span>
+            </Button>
           </div>
         </div>
       </div>

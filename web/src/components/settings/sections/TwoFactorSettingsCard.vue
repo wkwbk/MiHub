@@ -228,6 +228,7 @@ function handleToggleSwitch(next: boolean) {
     :description="t('systemSettings.twoFactorDesc')"
     :no-margin="!hasBodyContent"
     :title="t('systemSettings.twoFactorTitle')"
+    flush
   >
     <template #icon>
       <ShieldCheck v-if="!loadingStatus && enabled" class="h-4 w-4 text-emerald-500" />
@@ -250,54 +251,53 @@ function handleToggleSwitch(next: boolean) {
       </template>
     </template>
 
-    <div v-if="hasBodyContent" class="space-y-4 text-xs">
-      <div v-if="disabledByEnv" class="callout-warning">
-        {{ t('systemSettings.twoFactorDisabledByEnvHint') }}
+    <div v-if="hasBodyContent" class="bezel-sections text-xs">
+      <div v-if="disabledByEnv">
+        <div class="callout-warning">
+          {{ t('systemSettings.twoFactorDisabledByEnvHint') }}
+        </div>
       </div>
 
       <!-- Setup Wizard -->
-      <div v-if="setupOpen" class="rounded-md border border-line bg-inset/40 p-4 space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-[176px_1fr] gap-4 items-center">
-          <div
-            class="flex items-center justify-center rounded-md border border-line bg-white p-2 w-44 h-44 mx-auto sm:mx-0"
-          >
+      <div
+        v-if="setupOpen"
+        class="bezel-section-raw grid grid-cols-1 sm:grid-cols-[208px_1fr] divide-y sm:divide-y-0 sm:divide-x divide-line-subtle"
+      >
+        <div class="flex items-center justify-center p-4 sm:p-5">
+          <div class="flex items-center justify-center rounded-md bg-white p-2 w-44 h-44">
             <img v-if="qrDataUrl" :src="qrDataUrl" alt="2FA QR Code" class="w-40 h-40 object-contain" />
           </div>
-          <div class="space-y-3 min-w-0">
-            <p class="text-xs text-fg-muted leading-relaxed">
-              {{ t('systemSettings.twoFactorScanHint') }}
-            </p>
-            <div class="flex flex-col gap-1.5">
-              <span class="text-[11px] text-fg-muted">{{ t('systemSettings.twoFactorSecretLabel') }}</span>
-              <div class="flex items-center gap-2">
-                <code
-                  class="flex-1 min-w-0 truncate rounded-md border border-line bg-surface px-2.5 py-1.5 font-mono text-xs text-fg select-all"
-                >
-                  {{ setupSecret }}
-                </code>
-                <Button class="shrink-0" size="sm" type="button" variant="secondary" @click="copySecret">
-                  <Check v-if="copiedSecret" class="h-3.5 w-3.5 text-emerald-500" />
-                  <Copy v-else class="h-3.5 w-3.5" />
-                  {{ t('systemSettings.twoFactorCopySecret') }}
-                </Button>
-              </div>
-            </div>
-            <div class="flex flex-wrap items-end gap-2 pt-1">
-              <div class="flex-1 min-w-40">
-                <Label class="mb-1.5">{{ t('systemSettings.twoFactorVerifyCodeLabel') }}</Label>
-                <Input v-model="verifyCode" maxlength="6" placeholder="123456" />
-              </div>
-              <Button
-                :disabled="enabling"
-                class="px-4"
-                type="button"
-                variant="default"
-                @click="confirmEnable"
+        </div>
+        <div class="p-3.5 sm:p-4 space-y-3 min-w-0 flex flex-col justify-center">
+          <p class="text-xs text-fg-muted leading-relaxed">
+            {{ t('systemSettings.twoFactorScanHint') }}
+          </p>
+          <div class="flex flex-col gap-1.5">
+            <span class="text-[11px] text-fg-muted">{{ t('systemSettings.twoFactorSecretLabel') }}</span>
+            <div class="flex items-center gap-2">
+              <code
+                class="flex-1 min-w-0 inline-flex h-9 items-center truncate rounded-md border border-line bg-inset px-3 font-mono text-xs text-fg select-all"
               >
-                {{ enabling ? t('systemSettings.twoFactorVerifying') : t('systemSettings.twoFactorConfirmEnable') }}
+                {{ setupSecret }}
+              </code>
+              <Button class="shrink-0" type="button" variant="secondary" @click="copySecret">
+                <Check v-if="copiedSecret" class="h-3.5 w-3.5 text-emerald-500" />
+                <Copy v-else class="h-3.5 w-3.5" />
+                {{ t('systemSettings.twoFactorCopySecret') }}
               </Button>
+            </div>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-end gap-2.5 pt-1">
+            <div class="flex-1 min-w-0">
+              <Label class="mb-1.5">{{ t('systemSettings.twoFactorVerifyCodeLabel') }}</Label>
+              <Input v-model="verifyCode" maxlength="6" placeholder="123456" />
+            </div>
+            <div class="flex items-center justify-end gap-2 shrink-0">
               <Button type="button" variant="secondary" @click="setupOpen = false">
                 {{ t('actions.cancel') }}
+              </Button>
+              <Button :disabled="enabling" class="px-4" type="button" variant="default" @click="confirmEnable">
+                {{ enabling ? t('systemSettings.twoFactorVerifying') : t('systemSettings.twoFactorConfirmEnable') }}
               </Button>
             </div>
           </div>
@@ -305,10 +305,7 @@ function handleToggleSwitch(next: boolean) {
       </div>
 
       <!-- One-time Recovery Codes Banner after Enabling -->
-      <div
-        v-if="freshRecoveryCodes.length > 0"
-        class="rounded-md border border-status-warning-border bg-status-warning-bg p-4 space-y-3"
-      >
+      <div v-if="freshRecoveryCodes.length > 0" class="bg-status-warning-bg/60 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="font-semibold text-status-warning">{{ t('systemSettings.twoFactorRecoveryTitle') }}</div>
           <Button
@@ -336,7 +333,7 @@ function handleToggleSwitch(next: boolean) {
       </div>
 
       <!-- Enabled Summary -->
-      <div v-if="enabled && !disableOpen" class="flex flex-wrap items-center gap-4 text-fg-muted">
+      <div v-if="enabled && !disableOpen" class="flex flex-wrap items-center justify-between gap-2 text-fg-muted">
         <span>{{ t('systemSettings.twoFactorRecoveryRemaining', { count: recoveryCodesRemaining }) }}</span>
         <span v-if="enabledAt" class="font-mono text-[11px]">
           {{ t('systemSettings.twoFactorEnabledAt', { time: enabledAt.slice(0, 19).replace('T', ' ') }) }}
@@ -344,10 +341,7 @@ function handleToggleSwitch(next: boolean) {
       </div>
 
       <!-- Disable Confirmation Form -->
-      <div
-        v-if="enabled && disableOpen"
-        class="rounded-md border border-status-danger-border bg-status-danger-bg/40 p-4 space-y-3"
-      >
+      <div v-if="enabled && disableOpen" class="bg-status-danger-bg/30 space-y-3">
         <div class="font-medium text-fg">{{ t('systemSettings.twoFactorDisableConfirmHint') }}</div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>

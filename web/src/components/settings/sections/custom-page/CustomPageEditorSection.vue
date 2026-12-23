@@ -404,23 +404,24 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
             <span>{{ t('settings.customPagePlaceholdersTitle') }}</span>
             <ChevronDown class="w-4 h-4 text-fg-muted transition-transform group-open:rotate-180" />
           </summary>
-          <div class="px-3.5 pb-3.5 pt-2 sm:px-4 border-t border-line-subtle space-y-2">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
-              <ul
-                v-for="group in config.placeholderDocGroups"
-                :key="group.titleKey"
-                class="list-disc list-inside space-y-1"
-              >
-                <li class="font-semibold text-fg">
+          <div class="border-t border-line-subtle px-3.5 py-3 sm:px-4 space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+              <div v-for="group in config.placeholderDocGroups" :key="group.titleKey" class="space-y-1.5">
+                <h4 class="text-xs font-semibold text-fg">
                   {{ t(group.titleKey) }}
-                </li>
-                <li v-for="item in group.items" :key="item.key">
-                  <strong class="font-mono text-fg-muted">{&#123;{{ item.key }}&#125;}</strong>:
-                  {{ t(item.hintKey) }}
-                </li>
-              </ul>
+                </h4>
+                <ul class="space-y-1 text-xs leading-relaxed text-fg-muted">
+                  <li v-for="item in group.items" :key="item.key">
+                    <code class="font-mono font-medium text-fg">{&#123;{{ item.key }}&#125;}</code>
+                    <span class="mx-1 text-fg-subtle">—</span>
+                    <span>{{ t(item.hintKey) }}</span>
+                  </li>
+                </ul>
+              </div>
             </div>
-            <p class="text-fg-muted">{{ t('settings.customPageModeHint') }}</p>
+            <p class="text-xs text-fg-subtle leading-relaxed">
+              {{ t('settings.customPageModeHint') }}
+            </p>
           </div>
         </details>
       </div>

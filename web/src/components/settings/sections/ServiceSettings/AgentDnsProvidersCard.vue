@@ -54,6 +54,7 @@ onMounted(() => {
     :class="highlightedFocusId === 'setting-agent-dns' ? 'ring-1 ring-line-strong' : ''"
     :description="t('settings.agentDnsDesc')"
     :title="t('settings.agentDnsTitle')"
+    flush
   >
     <template #icon>
       <Cloud class="h-4 w-4" />
@@ -87,22 +88,22 @@ onMounted(() => {
 
     <div
       v-if="loadingStatus"
-      class="flex items-center justify-center gap-2 py-8 text-xs text-fg-muted"
+      class="flex items-center justify-center gap-2 px-4 py-8 text-xs text-fg-muted"
       data-testid="agent-dns-loading"
     >
       <Loader2 class="h-4 w-4 animate-spin" />
       <span>{{ t('common.loading') }}</span>
     </div>
 
-    <p v-else-if="providers.length === 0" class="text-xs text-fg-muted leading-relaxed" data-testid="agent-dns-empty">
+    <p v-else-if="providers.length === 0" class="p-3.5 sm:p-4 text-xs text-fg-muted leading-relaxed" data-testid="agent-dns-empty">
       {{ t('settings.agentDnsEmptyHint') }}
     </p>
 
-    <div v-else class="space-y-2" data-testid="agent-dns-provider-list">
+    <div v-else class="bezel-sections" data-testid="agent-dns-provider-list">
       <div
         v-for="item in providers"
         :key="item.id"
-        class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3.5 py-2.5 text-xs"
+        class="flex flex-wrap items-center justify-between gap-2 text-xs"
       >
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
           <span class="font-medium text-fg truncate">{{ item.name }}</span>

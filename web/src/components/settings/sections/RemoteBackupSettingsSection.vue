@@ -290,6 +290,33 @@ const copyCronHint = async (): Promise<void> => {
     copied ? 'success' : 'error',
   );
 };
+
+const recentStatusItems = computed(() => [
+  {
+    key: 'lastChecked',
+    label: t('settings.remoteBackup.lastChecked'),
+    value: formatBackupTimestamp(props.config.lastCheckedAt) || t('settings.remoteBackup.notChecked'),
+    title: props.config.lastCheckedAt || '',
+  },
+  {
+    key: 'lastBackup',
+    label: t('settings.remoteBackup.lastBackup'),
+    value: formatBackupTimestamp(props.config.lastBackupAt) || t('settings.remoteBackup.notBackedUp'),
+    title: props.config.lastBackupAt || '',
+  },
+  {
+    key: 'lastResult',
+    label: t('settings.remoteBackup.lastResult'),
+    value: props.config.lastBackupStatus || t('settings.remoteBackup.none'),
+    title: props.config.lastBackupStatus || '',
+  },
+  {
+    key: 'lastFile',
+    label: t('settings.remoteBackup.lastFile'),
+    value: props.config.lastBackupFile || t('settings.remoteBackup.none'),
+    title: props.config.lastBackupFile || t('settings.remoteBackup.none'),
+  },
+]);
 </script>
 
 <template>
@@ -410,7 +437,7 @@ const copyCronHint = async (): Promise<void> => {
             </div>
           </div>
 
-        <div class="space-y-4 text-xs">
+        <div class="bezel-section-raw bezel-sections text-xs">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h4 class="text-xs font-semibold text-fg">
               {{ t('settings.remoteBackup.recentStatus') }}
@@ -455,32 +482,17 @@ const copyCronHint = async (): Promise<void> => {
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
-              <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastChecked') }}</span>
-              <span :title="config.lastCheckedAt || ''" class="block font-mono text-xs text-fg truncate">
-                {{ formatBackupTimestamp(config.lastCheckedAt) || t('settings.remoteBackup.notChecked') }}
-              </span>
-            </div>
-            <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
-              <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastBackup') }}</span>
-              <span :title="config.lastBackupAt || ''" class="block font-mono text-xs text-fg truncate">
-                {{ formatBackupTimestamp(config.lastBackupAt) || t('settings.remoteBackup.notBackedUp') }}
-              </span>
-            </div>
-            <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
-              <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastResult') }}</span>
-              <span class="block font-mono text-xs text-fg truncate">
-                {{ config.lastBackupStatus || t('settings.remoteBackup.none') }}
-              </span>
-            </div>
-            <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
-              <span class="block text-xs text-fg-muted">{{ t('settings.remoteBackup.lastFile') }}</span>
-              <span
-                :title="config.lastBackupFile || t('settings.remoteBackup.none')"
-                class="block font-mono text-xs text-fg truncate"
-              >
-                {{ config.lastBackupFile || t('settings.remoteBackup.none') }}
+          <div
+            class="bezel-section-raw divide-y divide-line-subtle lg:grid lg:grid-cols-4 lg:divide-y-0 lg:divide-x"
+          >
+            <div
+              v-for="item in recentStatusItems"
+              :key="item.key"
+              class="flex items-center justify-between gap-3 px-3.5 py-2.5 sm:px-4 lg:flex-col lg:items-start lg:gap-1 lg:py-3"
+            >
+              <span class="shrink-0 text-xs text-fg-muted">{{ item.label }}</span>
+              <span :title="item.title" class="min-w-0 font-mono text-xs text-fg truncate">
+                {{ item.value }}
               </span>
             </div>
           </div>
