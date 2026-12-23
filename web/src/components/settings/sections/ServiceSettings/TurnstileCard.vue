@@ -49,6 +49,7 @@ function updateField<K extends keyof TurnstileConfig>(key: K, value: TurnstileCo
     :description="t('settings.turnstileDesc')"
     :no-margin="!turnstileConfig.enabled"
     :title="t('settings.turnstileTitle')"
+    flush
   >
     <template #icon>
       <ShieldCheck class="h-4 w-4" />
@@ -62,88 +63,88 @@ function updateField<K extends keyof TurnstileConfig>(key: K, value: TurnstileCo
     </template>
 
     <Transition name="setting-reveal">
-      <div v-if="turnstileConfig.enabled" class="space-y-4">
-        <p v-if="turnstileConfig.hasEnvKeys" class="text-xs text-fg-muted leading-relaxed">
-          {{ t('settings.turnstileEnvKeysDetected') }}
-        </p>
+      <div v-if="turnstileConfig.enabled" class="bezel-sections">
+        <div class="space-y-4">
+          <p v-if="turnstileConfig.hasEnvKeys" class="text-xs text-fg-muted leading-relaxed">
+            {{ t('settings.turnstileEnvKeysDetected') }}
+          </p>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <div class="flex min-h-5 items-center gap-1 mb-1.5">
-              <label class="block text-xs font-medium text-fg-muted">
-                {{ t('settings.turnstileSiteKey') }}
-              </label>
-              <SettingHelpTip :content="t('settings.turnstileSiteKeyHint')" />
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <div class="flex min-h-5 items-center gap-1 mb-1.5">
+                <label class="block text-xs font-medium text-fg-muted">
+                  {{ t('settings.turnstileSiteKey') }}
+                </label>
+                <SettingHelpTip :content="t('settings.turnstileSiteKeyHint')" />
+              </div>
+              <Input
+                :model-value="turnstileConfig.siteKey"
+                :placeholder="
+                  turnstileConfig.hasEnvKeys
+                    ? t('settings.turnstileEnvFallbackPlaceholder')
+                    : t('settings.turnstileSiteKeyPlaceholder')
+                "
+                autocomplete="off"
+                class="font-mono"
+                type="text"
+                @update:model-value="updateField('siteKey', String($event ?? ''))"
+              />
             </div>
-            <Input
-              :model-value="turnstileConfig.siteKey"
+
+            <SecretInput
+              :hint="t('settings.turnstileSecretKeyHint')"
+              :label="t('settings.turnstileSecretKey')"
+              :model-value="turnstileConfig.secretKey"
               :placeholder="
-                turnstileConfig.hasEnvKeys
-                  ? t('settings.turnstileEnvFallbackPlaceholder')
-                  : t('settings.turnstileSiteKeyPlaceholder')
+                turnstileConfig.hasSecretKey
+                  ? t('settings.turnstileSecretSavedPlaceholder')
+                  : turnstileConfig.hasEnvKeys
+                    ? t('settings.turnstileEnvFallbackPlaceholder')
+                    : t('settings.turnstileSecretPlaceholder')
               "
-              autocomplete="off"
-              class="font-mono"
-              type="text"
-              @update:model-value="updateField('siteKey', String($event ?? ''))"
+              :saved="Boolean(turnstileConfig.hasSecretKey)"
+              :status-text="
+                !turnstileConfig.hasSecretKey && turnstileConfig.hasEnvKeys ? t('settings.secretEnvConfigured') : ''
+              "
+              @update:model-value="updateField('secretKey', String($event ?? ''))"
             />
           </div>
+        </div>
 
-          <SecretInput
-            :hint="t('settings.turnstileSecretKeyHint')"
-            :label="t('settings.turnstileSecretKey')"
-            :model-value="turnstileConfig.secretKey"
-            :placeholder="
-              turnstileConfig.hasSecretKey
-                ? t('settings.turnstileSecretSavedPlaceholder')
-                : turnstileConfig.hasEnvKeys
-                  ? t('settings.turnstileEnvFallbackPlaceholder')
-                  : t('settings.turnstileSecretPlaceholder')
-            "
-            :saved="Boolean(turnstileConfig.hasSecretKey)"
-            :status-text="
-              !turnstileConfig.hasSecretKey && turnstileConfig.hasEnvKeys ? t('settings.secretEnvConfigured') : ''
-            "
-            @update:model-value="updateField('secretKey', String($event ?? ''))"
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <p class="text-sm font-medium text-fg">{{ t('settings.turnstileGuestbookTitle') }}</p>
+            <SettingHelpTip :content="t('settings.turnstileGuestbookDesc')" />
+          </div>
+          <Switch
+            :aria-label="t('settings.turnstileGuestbookTitle')"
+            :model-value="turnstileConfig.enableForGuestbook !== false"
+            class="shrink-0"
+            @update:model-value="updateField('enableForGuestbook', Boolean($event))"
           />
         </div>
 
-        <div class="divide-y divide-line-subtle border-t border-line-subtle pt-2">
-          <div class="py-3 flex items-center justify-between gap-4">
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between gap-4">
             <div class="flex items-center gap-1.5 min-w-0">
-              <p class="text-sm font-medium text-fg">{{ t('settings.turnstileGuestbookTitle') }}</p>
-              <SettingHelpTip :content="t('settings.turnstileGuestbookDesc')" />
+              <p class="text-sm font-medium text-fg">{{ t('settings.turnstileLoginTitle') }}</p>
+              <SettingHelpTip tone="warning">
+                <div class="space-y-1.5">
+                  <p>{{ t('settings.turnstileLoginDesc') }}</p>
+                  <p>{{ t('settings.turnstileLoginWarning') }}</p>
+                </div>
+              </SettingHelpTip>
             </div>
             <Switch
-              :aria-label="t('settings.turnstileGuestbookTitle')"
-              :model-value="turnstileConfig.enableForGuestbook !== false"
+              :aria-label="t('settings.turnstileLoginTitle')"
+              :model-value="Boolean(turnstileConfig.enableForLogin)"
               class="shrink-0"
-              @update:model-value="updateField('enableForGuestbook', Boolean($event))"
+              @update:model-value="updateField('enableForLogin', Boolean($event))"
             />
           </div>
-
-          <div class="py-3 space-y-2.5">
-            <div class="flex items-center justify-between gap-4">
-              <div class="flex items-center gap-1.5 min-w-0">
-                <p class="text-sm font-medium text-fg">{{ t('settings.turnstileLoginTitle') }}</p>
-                <SettingHelpTip tone="warning">
-                  <div class="space-y-1.5">
-                    <p>{{ t('settings.turnstileLoginDesc') }}</p>
-                    <p>{{ t('settings.turnstileLoginWarning') }}</p>
-                  </div>
-                </SettingHelpTip>
-              </div>
-              <Switch
-                :aria-label="t('settings.turnstileLoginTitle')"
-                :model-value="Boolean(turnstileConfig.enableForLogin)"
-                class="shrink-0"
-                @update:model-value="updateField('enableForLogin', Boolean($event))"
-              />
-            </div>
-            <p v-if="turnstileConfig.loginDisabledByEnv" class="callout-warning">
-              {{ t('settings.turnstileLoginDisabledByEnvHint') }}
-            </p>
-          </div>
+          <p v-if="turnstileConfig.loginDisabledByEnv" class="callout-warning">
+            {{ t('settings.turnstileLoginDisabledByEnvHint') }}
+          </p>
         </div>
       </div>
     </Transition>

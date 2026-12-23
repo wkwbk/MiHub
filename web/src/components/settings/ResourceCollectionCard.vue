@@ -427,7 +427,7 @@ const handleReset = async () => {
 
     <DefineCollectionBody>
       <Transition name="setting-reveal">
-        <div v-if="hasLoaded && config.enabled" class="space-y-3">
+        <div v-if="hasLoaded && config.enabled" class="bezel-section-raw bezel-sections">
           <div v-if="tabs.length > 0 || !embedded" class="flex flex-wrap items-center justify-between gap-2.5">
             <div
               v-if="tabs.length > 0"
@@ -467,20 +467,20 @@ const handleReset = async () => {
 
           <div
             v-else-if="filteredItems.length === 0"
-            class="py-8 text-center text-xs text-fg-muted border border-dashed border-line rounded-md"
+            class="py-8 text-center text-xs text-fg-muted"
           >
             {{ labels.emptyText }}
           </div>
 
           <div
             v-else
-            class="rounded-lg border border-line bg-card-well/40 divide-y divide-line-subtle overflow-hidden"
+            class="bezel-section-raw divide-y divide-line-subtle overflow-hidden"
             data-testid="resource-collection-list"
           >
             <div
               v-for="(item, index) in filteredItems"
               :key="item.id"
-              class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 px-3 py-2.5 transition-colors hover:bg-hover/40"
+              class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 px-3.5 py-2.5 sm:px-4 transition-colors hover:bg-hover/40"
               data-testid="resource-collection-row"
             >
               <div class="flex items-start gap-2.5 min-w-0 flex-1">
@@ -576,7 +576,13 @@ const handleReset = async () => {
       </Transition>
     </DefineCollectionBody>
 
-    <SettingCard v-if="!embedded" :description="description" :no-margin="!hasLoaded || !config.enabled" :title="title">
+    <SettingCard
+      v-if="!embedded"
+      :description="description"
+      :no-margin="!hasLoaded || !config.enabled"
+      :title="title"
+      flush
+    >
       <template #icon>
         <slot name="icon" />
       </template>
@@ -586,7 +592,7 @@ const handleReset = async () => {
       <ReuseCollectionBody />
     </SettingCard>
 
-    <div v-else class="space-y-3">
+    <div v-else class="bezel-sections">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
           <ReuseToggleSwitch />

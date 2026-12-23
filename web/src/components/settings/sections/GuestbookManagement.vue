@@ -175,6 +175,7 @@ onMounted(() => {
     :description="t('settings.guestbookEnableDesc')"
     :no-margin="!guestbookConfig.enabled"
     :title="t('settings.guestbookTitle')"
+    flush
   >
     <template #icon>
       <MessageSquare class="h-4 w-4" />
@@ -188,8 +189,8 @@ onMounted(() => {
 
     <!-- 留言板区域 -->
     <Transition name="setting-reveal">
-      <div v-if="guestbookConfig.enabled" class="space-y-3">
-        <div class="bezel-well px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div v-if="guestbookConfig.enabled" class="bezel-sections">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div class="flex items-center gap-2">
             <h3 class="text-xs font-semibold text-fg">
               {{ t('settings.guestbookList') }}
@@ -226,19 +227,19 @@ onMounted(() => {
 
         <div
           v-if="loading"
-          class="rounded-lg border border-dashed border-line bg-card-well/40 py-8 text-center text-xs text-fg-subtle"
+          class="py-8 text-center text-xs text-fg-subtle"
         >
           {{ t('settings.guestbookLoading') }}
         </div>
         <div
           v-else-if="filteredMessages.length === 0"
-          class="rounded-lg border border-dashed border-line bg-card-well/40 py-8 text-center text-xs text-fg-subtle"
+          class="py-8 text-center text-xs text-fg-subtle"
         >
           {{ t('settings.guestbookEmpty') }}
         </div>
 
-        <div v-else class="divide-y divide-line-subtle">
-          <div v-for="msg in filteredMessages" :key="msg.id" class="py-3.5 first:pt-1 last:pb-0 transition-colors">
+        <div v-else class="bezel-section-raw bezel-sections">
+          <div v-for="msg in filteredMessages" :key="msg.id" class="transition-colors">
             <div class="flex flex-wrap items-start justify-between gap-2 mb-2">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-sm font-medium text-fg">{{ msg.nickname || t('settings.guestbookAnonymous') }}</span>

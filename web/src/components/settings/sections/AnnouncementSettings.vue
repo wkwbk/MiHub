@@ -67,6 +67,7 @@ const sanitizedContent = computed(() => {
     :description="t('settings.announcementDesc')"
     :no-margin="!announcement.enabled"
     :title="t('settings.announcementTitle')"
+    flush
   >
     <template #icon>
       <Megaphone class="h-4 w-4" />
@@ -80,8 +81,9 @@ const sanitizedContent = computed(() => {
 
     <!-- 内容编辑 -->
     <Transition name="setting-reveal">
-      <div v-if="announcement.enabled" class="space-y-6">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div v-if="announcement.enabled" class="bezel-sections">
+        <div class="space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <!-- 标题 -->
           <div>
             <label class="block text-xs font-medium text-fg-muted mb-1.5">{{
@@ -143,9 +145,10 @@ const sanitizedContent = computed(() => {
             @update:model-value="updateAnnouncement({ dismissible: Boolean($event) })"
           />
         </div>
+        </div>
 
         <!-- 预览区域 -->
-        <div class="pt-6 border-t border-line">
+        <div>
           <h4 class="text-xs font-semibold text-fg-muted uppercase tracking-wider mb-3">
             {{ t('settings.announcementPreview') }}
           </h4>

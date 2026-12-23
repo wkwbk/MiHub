@@ -292,8 +292,9 @@ const globalSummaryLabel = computed(() => {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <!-- 顶层单排互斥模式选择 -->
+  <div>
+    <div :class="isGlobalScope ? 'bezel-sections' : 'space-y-4'">
+      <!-- 顶层单排互斥模式选择 -->
     <Tabs
       v-if="!hideModeTabs"
       :model-value="activeMode"
@@ -555,25 +556,31 @@ const globalSummaryLabel = computed(() => {
       </div>
     </div>
 
-    <!-- 可视化分类勾选与自定义规则 -->
-    <div v-if="activeMode === 'smart'" class="border-t border-line pt-4" data-testid="visual-customize-section">
-      <VisualTransformCard
-        :custom-visual-rules="customVisualRules"
-        :smart-preset="effectiveSmartPresetSetting"
-        @update:custom-visual-rules="patchCustomVisualRules($event)"
+      <!-- 可视化分类勾选与自定义规则 -->
+      <div
+        v-if="activeMode === 'smart'"
+        :class="isGlobalScope ? 'bezel-section-raw' : 'border-t border-line pt-4'"
+        data-testid="visual-customize-section"
       >
-        <template v-if="!isGlobalScope" #rules-actions>
-          <button
-            class="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-inset px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
-            data-testid="sync-global-visual-rules"
-            type="button"
-            @click="syncVisualRulesFromGlobal"
-          >
-            <RotateCcw class="h-3 w-3" />
-            <span>{{ t('profileModal.syncGlobalVisualRules') }}</span>
-          </button>
-        </template>
-      </VisualTransformCard>
+        <VisualTransformCard
+          :custom-visual-rules="customVisualRules"
+          :flush="isGlobalScope"
+          :smart-preset="effectiveSmartPresetSetting"
+          @update:custom-visual-rules="patchCustomVisualRules($event)"
+        >
+          <template v-if="!isGlobalScope" #rules-actions>
+            <button
+              class="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-inset px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+              data-testid="sync-global-visual-rules"
+              type="button"
+              @click="syncVisualRulesFromGlobal"
+            >
+              <RotateCcw class="h-3 w-3" />
+              <span>{{ t('profileModal.syncGlobalVisualRules') }}</span>
+            </button>
+          </template>
+        </VisualTransformCard>
+      </div>
     </div>
 
     <RuleTemplateModal

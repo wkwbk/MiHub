@@ -314,16 +314,16 @@ function testAgentOverrideChat(): Promise<void> {
 </script>
 
 <template>
-  <SettingCard :description="t('settings.notifyChannelsDesc')" :title="t('settings.notifyChannelsTitle')">
+  <SettingCard :description="t('settings.notifyChannelsDesc')" :title="t('settings.notifyChannelsTitle')" flush>
     <template #icon>
       <Bell class="h-4 w-4" />
     </template>
 
-    <div class="space-y-5">
+    <div class="bezel-sections">
       <!-- Outbound Channels Grid -->
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div class="bezel-section-raw grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line-subtle">
         <!-- Telegram Channel -->
-        <div class="space-y-3 rounded-md border border-line bg-inset/40 p-3.5">
+        <div class="space-y-3 p-3.5 sm:p-4">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-semibold text-fg truncate">{{ t('settings.agentNotifyTelegramSection') }}</span>
             <Switch
@@ -406,7 +406,7 @@ function testAgentOverrideChat(): Promise<void> {
         </div>
 
         <!-- Custom Webhook Channel -->
-        <div class="space-y-3 rounded-md border border-line bg-inset/40 p-3.5">
+        <div class="space-y-3 p-3.5 sm:p-4">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-semibold text-fg truncate">{{ t('settings.agentNotifyWebhookSection') }}</span>
             <Switch
@@ -482,197 +482,200 @@ function testAgentOverrideChat(): Promise<void> {
       </div>
 
       <!-- Event Subscriptions Section -->
-      <div class="flex flex-col gap-4 border-t border-line pt-4">
-        <div class="flex items-center justify-between gap-2">
-          <h4 class="text-xs font-semibold text-fg">
-            {{ t('settings.notifyEventsSectionTitle') }}
-          </h4>
-        </div>
-
-        <Tabs
-          :model-value="activeEventTab"
-          @update:model-value="(val) => (activeEventTab = val === 'agent' ? 'agent' : 'panel')"
-        >
-          <TabsList class="grid w-full grid-cols-2" data-testid="notify-events-tabs">
-            <TabsTrigger data-testid="notify-events-tab-panel" value="panel">
-              <span
-                :class="notifications.panelEvents.enabled ? 'bg-emerald-500' : 'bg-line-strong'"
-                class="h-1.5 w-1.5 rounded-full shrink-0"
-              />
-              <span>{{ t('settings.notifyPanelTabLabel') }}</span>
-            </TabsTrigger>
-            <TabsTrigger data-testid="notify-events-tab-agent" value="agent">
-              <span
-                :class="notifications.agentAlerts.enabled ? 'bg-emerald-500' : 'bg-line-strong'"
-                class="h-1.5 w-1.5 rounded-full shrink-0"
-              />
-              <span>{{ t('settings.notifyAgentTabLabel') }}</span>
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-
-        <!-- Panel Events Tab -->
-        <div v-show="activeEventTab === 'panel'" class="space-y-3">
-          <div class="setting-switch-card">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <span class="text-xs font-medium text-fg">{{ t('settings.notifyPanelEnableLabel') }}</span>
-              <SettingHelpTip :content="t('settings.notifyPanelEnableHint')" />
-            </div>
-            <Switch
-              :aria-label="t('settings.notifyPanelEnableLabel')"
-              :model-value="notifications.panelEvents.enabled"
-              class="shrink-0"
-              data-testid="notify-panel-enable-switch"
-              @update:model-value="(val) => updatePanelEvents({ enabled: Boolean(val) })"
-            />
+      <div class="bezel-section-raw bezel-sections">
+        <div class="flex flex-col gap-4">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-xs font-semibold text-fg">
+              {{ t('settings.notifyEventsSectionTitle') }}
+            </h4>
           </div>
 
-          <div
-            :class="!notifications.panelEvents.enabled ? 'opacity-60' : ''"
-            class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 transition-opacity"
+          <Tabs
+            :model-value="activeEventTab"
+            @update:model-value="(val) => (activeEventTab = val === 'agent' ? 'agent' : 'panel')"
           >
-            <div v-for="item in panelEventItems" :key="item.key" class="setting-switch-card">
+            <TabsList class="grid w-full grid-cols-2" data-testid="notify-events-tabs">
+              <TabsTrigger data-testid="notify-events-tab-panel" value="panel">
+                <span
+                  :class="notifications.panelEvents.enabled ? 'bg-emerald-500' : 'bg-line-strong'"
+                  class="h-1.5 w-1.5 rounded-full shrink-0"
+                />
+                <span>{{ t('settings.notifyPanelTabLabel') }}</span>
+              </TabsTrigger>
+              <TabsTrigger data-testid="notify-events-tab-agent" value="agent">
+                <span
+                  :class="notifications.agentAlerts.enabled ? 'bg-emerald-500' : 'bg-line-strong'"
+                  class="h-1.5 w-1.5 rounded-full shrink-0"
+                />
+                <span>{{ t('settings.notifyAgentTabLabel') }}</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          <!-- Panel Events Tab -->
+          <div v-show="activeEventTab === 'panel'" class="space-y-3">
+            <div class="setting-switch-card">
               <div class="flex items-center gap-1.5 min-w-0">
-                <span class="truncate text-xs font-medium text-fg">{{ t(item.titleKey) }}</span>
-                <SettingHelpTip :content="t(item.descKey)" />
+                <span class="text-xs font-medium text-fg">{{ t('settings.notifyPanelEnableLabel') }}</span>
+                <SettingHelpTip :content="t('settings.notifyPanelEnableHint')" />
               </div>
               <Switch
-                :aria-label="t(item.titleKey)"
-                :disabled="!notifications.panelEvents.enabled"
-                :model-value="notifications.panelEvents[item.key]"
+                :aria-label="t('settings.notifyPanelEnableLabel')"
+                :model-value="notifications.panelEvents.enabled"
                 class="shrink-0"
-                @update:model-value="(val) => updatePanelEvents({ [item.key]: Boolean(val) })"
+                data-testid="notify-panel-enable-switch"
+                @update:model-value="(val) => updatePanelEvents({ enabled: Boolean(val) })"
               />
             </div>
-          </div>
 
-          <!-- Subscription Alert Thresholds -->
-          <div
-            :class="
-              !notifications.panelEvents.enabled || !notifications.panelEvents.subscriptionSync ? 'opacity-60' : ''
-            "
-            class="grid grid-cols-1 gap-3 rounded-md border border-line bg-inset/40 p-3.5 sm:grid-cols-2 transition-opacity"
-          >
-            <div class="space-y-1.5">
-              <div class="flex items-center gap-1">
-                <Label for="notify-threshold-days">{{ t('settings.notifyThresholdDaysLabel') }}</Label>
-                <SettingHelpTip :content="t('settings.notifyThresholdDaysHint')" />
-              </div>
-              <div class="flex items-center gap-2">
-                <Input
-                  id="notify-threshold-days"
-                  :disabled="!notifications.panelEvents.enabled || !notifications.panelEvents.subscriptionSync"
-                  :model-value="notifyThresholdDays"
-                  class="font-mono"
-                  data-testid="notify-threshold-days-input"
-                  max="365"
-                  min="1"
-                  type="number"
-                  @update:model-value="(val) => updateNotifyThreshold('notifyThresholdDays', val, 1, 365, 3)"
-                />
-                <span class="shrink-0 text-xs text-fg-subtle">{{ t('settings.notifyThresholdDaysUnit') }}</span>
-              </div>
-            </div>
-
-            <div class="space-y-1.5">
-              <div class="flex items-center gap-1">
-                <Label for="notify-threshold-percent">{{ t('settings.notifyThresholdPercentLabel') }}</Label>
-                <SettingHelpTip :content="t('settings.notifyThresholdPercentHint')" />
-              </div>
-              <div class="flex items-center gap-2">
-                <Input
-                  id="notify-threshold-percent"
-                  :disabled="!notifications.panelEvents.enabled || !notifications.panelEvents.subscriptionSync"
-                  :model-value="notifyThresholdPercent"
-                  class="font-mono"
-                  data-testid="notify-threshold-percent-input"
-                  max="100"
-                  min="1"
-                  type="number"
-                  @update:model-value="(val) => updateNotifyThreshold('notifyThresholdPercent', val, 1, 100, 90)"
-                />
-                <span class="shrink-0 text-xs text-fg-subtle">%</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Agent Alert Events Tab -->
-        <div v-show="activeEventTab === 'agent'" class="space-y-3">
-          <div class="setting-switch-card">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <span class="text-xs font-medium text-fg">{{ t('settings.agentNotifyEnableLabel') }}</span>
-              <SettingHelpTip :content="t('settings.agentNotifyDesc')" />
-            </div>
-            <Switch
-              :aria-label="t('settings.agentNotifyEnableLabel')"
-              :model-value="notifications.agentAlerts.enabled"
-              class="shrink-0"
-              data-testid="notify-agent-enable-switch"
-              @update:model-value="(val) => updateAgentAlerts({ enabled: Boolean(val) })"
-            />
-          </div>
-
-          <div
-            :class="!notifications.agentAlerts.enabled ? 'opacity-60' : ''"
-            class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 transition-opacity"
-          >
-            <div v-for="item in agentEventItems" :key="item.key" class="setting-switch-card">
-              <div class="flex items-center gap-1.5 min-w-0">
-                <span class="truncate text-xs font-medium text-fg">{{ t(item.titleKey) }}</span>
-                <SettingHelpTip :content="t(item.descKey)" />
-              </div>
-              <Switch
-                :aria-label="t(item.titleKey)"
-                :disabled="!notifications.agentAlerts.enabled"
-                :model-value="notifications.agentAlerts.events[item.key]"
-                class="shrink-0"
-                @update:model-value="(val) => updateAgentEventFlag(item.key, Boolean(val))"
-              />
-            </div>
-          </div>
-
-          <!-- Optional Agent Alert Telegram Chat ID Override -->
-          <div class="space-y-2.5 rounded-md border border-line bg-inset/40 p-3.5">
-            <div class="flex items-center gap-1">
-              <Label for="agent-alert-chat-override">{{ t('settings.notifyAgentChatOverrideLabel') }}</Label>
-              <SettingHelpTip :content="t('settings.notifyAgentChatOverrideHint')" />
-            </div>
-            <div class="flex flex-col sm:flex-row gap-2">
-              <Input
-                id="agent-alert-chat-override"
-                :model-value="notifications.agentAlerts.telegramChatIdOverride"
-                :placeholder="t('settings.agentNotifyChatIdPlaceholder')"
-                class="font-mono flex-1"
-                type="text"
-                @update:model-value="(val) => updateAgentAlerts({ telegramChatIdOverride: String(val ?? '') })"
-              />
-              <Button
-                :disabled="!canTestAgentChat"
-                class="shrink-0"
-                data-testid="notify-test-agent-chat-btn"
-                type="button"
-                variant="secondary"
-                @click="testAgentOverrideChat"
-              >
-                <Loader2 v-if="agentChatTesting" class="h-3.5 w-3.5 animate-spin" />
-                <Send v-else class="h-3.5 w-3.5" />
-                <span>{{
-                  agentChatTesting ? t('settings.telegramTesting') : t('settings.notifyTestAgentTarget')
-                }}</span>
-              </Button>
-            </div>
             <div
-              v-if="agentChatTestResult"
-              :class="agentChatTestResult.success ? 'text-status-success' : 'text-status-danger'"
-              class="text-xs flex items-center gap-2 flex-wrap"
+              :class="!notifications.panelEvents.enabled ? 'opacity-60' : ''"
+              class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 transition-opacity"
             >
-              <span
-                :class="agentChatTestResult.success ? 'bg-emerald-500' : 'bg-red-500'"
-                class="h-1.5 w-1.5 rounded-full shrink-0"
-              ></span>
-              <span>{{ agentChatTestResult.message }}</span>
+              <div v-for="item in panelEventItems" :key="item.key" class="setting-switch-card">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="truncate text-xs font-medium text-fg">{{ t(item.titleKey) }}</span>
+                  <SettingHelpTip :content="t(item.descKey)" />
+                </div>
+                <Switch
+                  :aria-label="t(item.titleKey)"
+                  :disabled="!notifications.panelEvents.enabled"
+                  :model-value="notifications.panelEvents[item.key]"
+                  class="shrink-0"
+                  @update:model-value="(val) => updatePanelEvents({ [item.key]: Boolean(val) })"
+                />
+              </div>
             </div>
+          </div>
+
+          <!-- Agent Alert Events Tab -->
+          <div v-show="activeEventTab === 'agent'" class="space-y-3">
+            <div class="setting-switch-card">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-xs font-medium text-fg">{{ t('settings.agentNotifyEnableLabel') }}</span>
+                <SettingHelpTip :content="t('settings.agentNotifyDesc')" />
+              </div>
+              <Switch
+                :aria-label="t('settings.agentNotifyEnableLabel')"
+                :model-value="notifications.agentAlerts.enabled"
+                class="shrink-0"
+                data-testid="notify-agent-enable-switch"
+                @update:model-value="(val) => updateAgentAlerts({ enabled: Boolean(val) })"
+              />
+            </div>
+
+            <div
+              :class="!notifications.agentAlerts.enabled ? 'opacity-60' : ''"
+              class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 transition-opacity"
+            >
+              <div v-for="item in agentEventItems" :key="item.key" class="setting-switch-card">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="truncate text-xs font-medium text-fg">{{ t(item.titleKey) }}</span>
+                  <SettingHelpTip :content="t(item.descKey)" />
+                </div>
+                <Switch
+                  :aria-label="t(item.titleKey)"
+                  :disabled="!notifications.agentAlerts.enabled"
+                  :model-value="notifications.agentAlerts.events[item.key]"
+                  class="shrink-0"
+                  @update:model-value="(val) => updateAgentEventFlag(item.key, Boolean(val))"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Subscription Alert Thresholds -->
+        <div
+          v-show="activeEventTab === 'panel'"
+          :class="
+            !notifications.panelEvents.enabled || !notifications.panelEvents.subscriptionSync ? 'opacity-60' : ''
+          "
+          class="grid grid-cols-1 gap-3 sm:grid-cols-2 transition-opacity"
+        >
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-1">
+              <Label for="notify-threshold-days">{{ t('settings.notifyThresholdDaysLabel') }}</Label>
+              <SettingHelpTip :content="t('settings.notifyThresholdDaysHint')" />
+            </div>
+            <div class="flex items-center gap-2">
+              <Input
+                id="notify-threshold-days"
+                :disabled="!notifications.panelEvents.enabled || !notifications.panelEvents.subscriptionSync"
+                :model-value="notifyThresholdDays"
+                class="font-mono"
+                data-testid="notify-threshold-days-input"
+                max="365"
+                min="1"
+                type="number"
+                @update:model-value="(val) => updateNotifyThreshold('notifyThresholdDays', val, 1, 365, 3)"
+              />
+              <span class="shrink-0 text-xs text-fg-subtle">{{ t('settings.notifyThresholdDaysUnit') }}</span>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-1">
+              <Label for="notify-threshold-percent">{{ t('settings.notifyThresholdPercentLabel') }}</Label>
+              <SettingHelpTip :content="t('settings.notifyThresholdPercentHint')" />
+            </div>
+            <div class="flex items-center gap-2">
+              <Input
+                id="notify-threshold-percent"
+                :disabled="!notifications.panelEvents.enabled || !notifications.panelEvents.subscriptionSync"
+                :model-value="notifyThresholdPercent"
+                class="font-mono"
+                data-testid="notify-threshold-percent-input"
+                max="100"
+                min="1"
+                type="number"
+                @update:model-value="(val) => updateNotifyThreshold('notifyThresholdPercent', val, 1, 100, 90)"
+              />
+              <span class="shrink-0 text-xs text-fg-subtle">%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Optional Agent Alert Telegram Chat ID Override -->
+        <div v-show="activeEventTab === 'agent'" class="space-y-2.5">
+          <div class="flex items-center gap-1">
+            <Label for="agent-alert-chat-override">{{ t('settings.notifyAgentChatOverrideLabel') }}</Label>
+            <SettingHelpTip :content="t('settings.notifyAgentChatOverrideHint')" />
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <Input
+              id="agent-alert-chat-override"
+              :model-value="notifications.agentAlerts.telegramChatIdOverride"
+              :placeholder="t('settings.agentNotifyChatIdPlaceholder')"
+              class="font-mono sm:flex-1"
+              type="text"
+              @update:model-value="(val) => updateAgentAlerts({ telegramChatIdOverride: String(val ?? '') })"
+            />
+            <Button
+              :disabled="!canTestAgentChat"
+              class="shrink-0"
+              data-testid="notify-test-agent-chat-btn"
+              type="button"
+              variant="secondary"
+              @click="testAgentOverrideChat"
+            >
+              <Loader2 v-if="agentChatTesting" class="h-3.5 w-3.5 animate-spin" />
+              <Send v-else class="h-3.5 w-3.5" />
+              <span>{{
+                agentChatTesting ? t('settings.telegramTesting') : t('settings.notifyTestAgentTarget')
+              }}</span>
+            </Button>
+          </div>
+          <div
+            v-if="agentChatTestResult"
+            :class="agentChatTestResult.success ? 'text-status-success' : 'text-status-danger'"
+            class="text-xs flex items-center gap-2 flex-wrap"
+          >
+            <span
+              :class="agentChatTestResult.success ? 'bg-emerald-500' : 'bg-red-500'"
+              class="h-1.5 w-1.5 rounded-full shrink-0"
+            ></span>
+            <span>{{ agentChatTestResult.message }}</span>
           </div>
         </div>
       </div>

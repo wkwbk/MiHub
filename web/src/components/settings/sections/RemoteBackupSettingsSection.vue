@@ -293,28 +293,31 @@ const copyCronHint = async (): Promise<void> => {
 </script>
 
 <template>
-  <div class="space-y-5">
-    <div class="setting-switch-card">
-      <div class="flex items-center gap-1.5 min-w-0">
-        <span class="text-xs font-medium text-fg">
-          {{ t('settings.remoteBackup.enable', { provider }) }}
-        </span>
-        <SettingHelpTip :content="t(descKey)" />
+  <div class="bezel-sections">
+    <div>
+      <div class="setting-switch-card">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-xs font-medium text-fg">
+            {{ t('settings.remoteBackup.enable', { provider }) }}
+          </span>
+          <SettingHelpTip :content="t(descKey)" />
+        </div>
+        <Switch
+          :aria-label="t('settings.remoteBackup.enable', { provider })"
+          :model-value="Boolean(config.enabled)"
+          class="shrink-0"
+          @update:model-value="emit('update-config', { enabled: Boolean($event) })"
+        />
       </div>
-      <Switch
-        :aria-label="t('settings.remoteBackup.enable', { provider })"
-        :model-value="Boolean(config.enabled)"
-        class="shrink-0"
-        @update:model-value="emit('update-config', { enabled: Boolean($event) })"
-      />
     </div>
 
     <Transition name="setting-reveal">
-      <div v-if="config.enabled" class="space-y-5">
-        <slot name="credentials" />
+      <div v-if="config.enabled" class="bezel-section-raw bezel-sections">
+        <div>
+          <slot name="credentials" />
+        </div>
 
-        <div class="space-y-5 pt-5 border-t border-line">
-          <div class="space-y-3">
+        <div class="space-y-3">
             <div class="flex items-center gap-1.5">
               <h4 class="text-xs font-semibold text-fg">
                 {{ t('settings.remoteBackup.backupScope') }}
@@ -367,7 +370,7 @@ const copyCronHint = async (): Promise<void> => {
             </div>
           </div>
 
-          <div class="space-y-3 pt-5 border-t border-line">
+          <div class="space-y-3">
             <div class="flex items-center gap-1.5">
               <h4 class="text-xs font-semibold text-fg">
                 {{ t('settings.remoteBackup.requestAutoBackup') }}
@@ -406,9 +409,8 @@ const copyCronHint = async (): Promise<void> => {
               </div>
             </div>
           </div>
-        </div>
 
-        <div class="pt-5 border-t border-line space-y-4 text-xs">
+        <div class="space-y-4 text-xs">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h4 class="text-xs font-semibold text-fg">
               {{ t('settings.remoteBackup.recentStatus') }}
@@ -484,7 +486,7 @@ const copyCronHint = async (): Promise<void> => {
           </div>
         </div>
 
-        <div v-if="remoteFiles.length" class="pt-6 border-t border-line">
+        <div v-if="remoteFiles.length">
           <h4 class="text-xs font-semibold text-fg mb-3">
             {{ t('settings.remoteBackup.remoteFiles') }}
           </h4>

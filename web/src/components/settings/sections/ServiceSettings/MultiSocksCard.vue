@@ -34,7 +34,7 @@ const defaultMultiSocksStartPortError = computed(() => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="bezel-sections">
     <div class="flex items-center justify-between gap-6">
       <div class="flex items-center gap-1.5 min-w-0">
         <p class="text-sm font-medium text-fg">{{ t('settings.defaultMultiSocksEnabledTitle') }}</p>
@@ -47,7 +47,7 @@ const defaultMultiSocksStartPortError = computed(() => {
       />
     </div>
 
-    <div v-if="settings.defaultMultiSocksEnabled" class="space-y-4 pt-4 border-t border-line-subtle">
+    <div v-if="settings.defaultMultiSocksEnabled" class="space-y-4">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <Label class="mb-1.5" for="setting-defaultMultiSocksStartPort">{{

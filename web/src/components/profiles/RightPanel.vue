@@ -256,10 +256,10 @@ onUnmounted(() => {
         </h3>
       </div>
 
-      <div class="bezel-card-inner p-4">
+      <div class="bezel-card-inner overflow-hidden bezel-sections">
         <div
           v-if="hasSetupTasks"
-          class="mb-4 pb-4 border-b border-line-subtle text-fg list-item-animation"
+          class="text-fg list-item-animation"
           style="--delay-index: 1"
         >
           <p class="text-xs font-medium text-fg flex items-center gap-2 mb-2">
@@ -286,6 +286,7 @@ onUnmounted(() => {
           </div>
         </div>
 
+      <div>
       <div class="mb-4 list-item-animation" style="--delay-index: 2">
         <label class="block text-xs font-medium text-fg-muted uppercase tracking-wider mb-1.5">{{
           t('dashboard.linkCard.selectContent')
@@ -460,6 +461,7 @@ onUnmounted(() => {
         </span>
       </span>
       </p>
+      </div>
       </div>
     </div>
   </div>

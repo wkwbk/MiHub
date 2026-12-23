@@ -228,15 +228,15 @@ watch(includePrerelease, () => {
     </template>
 
     <!-- Initial Loading -->
-    <div v-if="loading && !currentEntry" class="flex items-center justify-center gap-2 py-8 text-xs text-fg-muted">
+    <div v-if="loading && !currentEntry" class="flex items-center justify-center gap-2 p-8 text-xs text-fg-muted">
       <Loader2 class="h-4 w-4 animate-spin" />
       <span>{{ t('common.loading') }}</span>
     </div>
 
     <!-- Active Engine Details (flat sections without nested card borders) -->
-    <div v-else-if="currentEntry" class="divide-y divide-line-subtle">
+    <div v-else-if="currentEntry" class="bezel-sections">
       <!-- Summary -->
-      <div class="flex flex-wrap items-start justify-between gap-3 pb-4">
+      <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="space-y-1.5 min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-xs font-medium text-fg-muted">
@@ -278,7 +278,7 @@ watch(includePrerelease, () => {
       </div>
 
       <!-- Installed Versions -->
-      <div class="py-4 space-y-2.5">
+      <div class="space-y-2.5">
         <div class="text-xs font-medium text-fg-muted">
           {{ t('agents.modals.coreManager.installedVersions', { count: currentEntry.installedVersions.length }) }}
         </div>
@@ -328,7 +328,7 @@ watch(includePrerelease, () => {
       </div>
 
       <!-- Remote Download -->
-      <div class="pt-4 space-y-2.5">
+      <div class="space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="text-xs font-medium text-fg-muted">{{ t('agents.modals.coreManager.remoteTitle') }}</span>
           <div class="flex items-center gap-3">
@@ -350,7 +350,7 @@ watch(includePrerelease, () => {
         </div>
 
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div class="flex-1 min-w-0">
+          <div class="sm:flex-1 min-w-0">
             <Select
               :disabled="currentReleases.length === 0"
               :model-value="selectedVersion[currentEntry.engine] || ''"

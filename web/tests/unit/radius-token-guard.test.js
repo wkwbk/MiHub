@@ -117,6 +117,9 @@ describe('Design System Radius & Architecture Guards', () => {
     expect(surfaces).toMatch(/\.segmented-track\s*\{[^}]*\brounded-md\b/);
     expect(surfaces).toMatch(/\.segmented-track-item\s*\{[^}]*\brounded-sm\b/);
     expect(surfaces).toMatch(/\.bezel-card-filter-tray\s*\{[^}]*padding:\s*0\.375rem 0\.375rem 0\.125rem;/);
+    expect(surfaces).toContain('.bezel-sections > *');
+    expect(surfaces).toContain('.bezel-sections > :not(:first-child)');
+    expect(surfaces).toContain('.bezel-sections > .bezel-section-raw');
     const tabsList = readFileSync(resolve(SRC_DIR, 'components/ui/tabs/TabsList.vue'), 'utf8');
     expect(tabsList).not.toContain('rounded-lg');
     const tabsTrigger = readFileSync(resolve(SRC_DIR, 'components/ui/tabs/TabsTrigger.vue'), 'utf8');

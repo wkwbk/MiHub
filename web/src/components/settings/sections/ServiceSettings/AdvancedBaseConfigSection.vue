@@ -107,55 +107,50 @@ function clearActiveBaseConfig(): void {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div class="space-y-4">
-      <div class="flex items-center justify-between gap-6">
-        <div class="flex items-center gap-1.5 min-w-0">
-          <p class="text-sm font-medium text-fg">{{ t('settings.visualEnableClashApi') }}</p>
-          <SettingHelpTip :content="t('settings.visualEnableClashApiDesc')" />
-        </div>
-        <Switch
-          :model-value="Boolean(advanced.enableClashApi)"
-          class="shrink-0"
-          data-testid="clash-api-switch"
-          @update:model-value="patchAdvanced({ enableClashApi: Boolean($event) })"
-        />
+  <div class="bezel-sections">
+    <div class="flex items-center justify-between gap-6">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <p class="text-sm font-medium text-fg">{{ t('settings.visualEnableClashApi') }}</p>
+        <SettingHelpTip :content="t('settings.visualEnableClashApiDesc')" />
       </div>
-
-      <Transition name="setting-reveal">
-        <div
-          v-if="advanced.enableClashApi"
-          class="grid grid-cols-1 gap-4 border-t border-line-subtle pt-4 md:grid-cols-2"
-        >
-          <div>
-            <label class="mb-1.5 block text-xs font-medium text-fg-muted">
-              {{ t('settings.visualExternalController') }}
-            </label>
-            <Input
-              :model-value="advanced.externalController"
-              class="font-mono text-xs"
-              placeholder="0.0.0.0:9090"
-              type="text"
-              @update:model-value="patchAdvanced({ externalController: String($event ?? '') })"
-            />
-          </div>
-          <div>
-            <label class="mb-1.5 block text-xs font-medium text-fg-muted">
-              {{ t('settings.visualExternalUiUrl') }}
-            </label>
-            <Input
-              :model-value="advanced.externalUiDownloadUrl"
-              :placeholder="t('settings.visualExternalUiUrlPlaceholder')"
-              class="font-mono text-xs"
-              type="text"
-              @update:model-value="patchAdvanced({ externalUiDownloadUrl: String($event ?? '') })"
-            />
-          </div>
-        </div>
-      </Transition>
+      <Switch
+        :model-value="Boolean(advanced.enableClashApi)"
+        class="shrink-0"
+        data-testid="clash-api-switch"
+        @update:model-value="patchAdvanced({ enableClashApi: Boolean($event) })"
+      />
     </div>
 
-    <div class="space-y-2.5 border-t border-line pt-5" data-testid="visual-advanced-editor">
+    <Transition name="setting-reveal">
+      <div v-if="advanced.enableClashApi" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div>
+          <label class="mb-1.5 block text-xs font-medium text-fg-muted">
+            {{ t('settings.visualExternalController') }}
+          </label>
+          <Input
+            :model-value="advanced.externalController"
+            class="font-mono text-xs"
+            placeholder="0.0.0.0:9090"
+            type="text"
+            @update:model-value="patchAdvanced({ externalController: String($event ?? '') })"
+          />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-medium text-fg-muted">
+            {{ t('settings.visualExternalUiUrl') }}
+          </label>
+          <Input
+            :model-value="advanced.externalUiDownloadUrl"
+            :placeholder="t('settings.visualExternalUiUrlPlaceholder')"
+            class="font-mono text-xs"
+            type="text"
+            @update:model-value="patchAdvanced({ externalUiDownloadUrl: String($event ?? '') })"
+          />
+        </div>
+      </div>
+    </Transition>
+
+    <div class="space-y-2.5" data-testid="visual-advanced-editor">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-1.5">
           <h4 class="text-sm font-medium text-fg">{{ t('settings.visualBaseConfigTitle') }}</h4>

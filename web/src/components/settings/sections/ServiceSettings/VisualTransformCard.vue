@@ -26,10 +26,12 @@ const props = withDefaults(
   defineProps<{
     smartPreset?: SmartPreset | string;
     customVisualRules?: Partial<CustomVisualRulesConfig> | null;
+    flush?: boolean;
   }>(),
   {
     smartPreset: 'balanced',
     customVisualRules: null,
+    flush: false,
   },
 );
 
@@ -253,7 +255,7 @@ function handleCustomRuleJsonInput(event: Event) {
 
 <template>
   <!-- 可视化规则勾选 + 自定义规则 -->
-  <div ref="rootRef" class="space-y-5" data-testid="visual-rules-editor">
+  <div ref="rootRef" :class="flush ? 'bezel-sections' : 'space-y-5'" data-testid="visual-rules-editor">
     <!-- 规则勾选网格 -->
     <div class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -285,7 +287,7 @@ function handleCustomRuleJsonInput(event: Event) {
     </div>
 
     <!-- 自定义规则 -->
-    <div class="border-t border-line pt-5 space-y-3">
+    <div :class="flush ? 'bezel-section-raw bezel-sections' : 'border-t border-line pt-5 space-y-3'">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h4 class="text-xs font-semibold text-fg">{{ t('settings.visualCustomRulesTitle') }}</h4>
@@ -309,10 +311,14 @@ function handleCustomRuleJsonInput(event: Event) {
         </Tabs>
       </div>
 
-      <div v-if="customRuleMode === 'form'" class="space-y-3">
+      <div v-if="customRuleMode === 'form'" :class="flush ? 'bezel-section-raw bezel-sections' : 'space-y-3'">
         <div
           v-if="!bt.customRules || bt.customRules.length === 0"
-          class="flex flex-col gap-3 rounded-md border border-dashed border-line bg-inset p-4 sm:flex-row sm:items-center sm:justify-between"
+          :class="
+            flush
+              ? 'flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'
+              : 'flex flex-col gap-3 rounded-md border border-dashed border-line bg-inset p-4 sm:flex-row sm:items-center sm:justify-between'
+          "
         >
           <p class="text-xs text-fg-muted">{{ t('settings.visualCustomRulesEmpty') }}</p>
           <button
@@ -326,17 +332,27 @@ function handleCustomRuleJsonInput(event: Event) {
           </button>
         </div>
 
-        <div v-else class="space-y-3">
+        <template v-else>
           <div
             v-for="(rule, index) in bt.customRules"
             :key="index"
             :class="[
-              dragOverRuleIndex === index && draggingRuleIndex !== index
-                ? 'border-accent ring-1 ring-accent/40'
-                : 'border-line',
-              draggingRuleIndex === index ? 'opacity-65' : '',
+              flush
+                ? [
+                    dragOverRuleIndex === index && draggingRuleIndex !== index
+                      ? 'bg-accent/5 ring-1 ring-inset ring-accent/40'
+                      : '',
+                    draggingRuleIndex === index ? 'opacity-65' : '',
+                  ]
+                : [
+                    'rounded-md border bg-inset/40 p-3.5 sm:p-4',
+                    dragOverRuleIndex === index && draggingRuleIndex !== index
+                      ? 'border-accent ring-1 ring-accent/40'
+                      : 'border-line',
+                    draggingRuleIndex === index ? 'opacity-65' : '',
+                  ],
             ]"
-            class="rounded-md border bg-inset/40 p-3.5 sm:p-4 space-y-3 transition-colors"
+            class="space-y-3 transition-colors"
             data-testid="custom-rule-card"
             draggable="true"
             @dragend="handleRuleDragEnd"
@@ -344,7 +360,13 @@ function handleCustomRuleJsonInput(event: Event) {
             @dragstart="handleRuleDragStart(index, $event)"
             @drop="handleRuleDrop(index, $event)"
           >
-            <div class="flex items-center justify-between gap-2 border-b border-line-subtle pb-2">
+            <div
+              :class="
+                flush
+                  ? 'flex items-center justify-between gap-2'
+                  : 'flex items-center justify-between gap-2 border-b border-line-subtle pb-2'
+              "
+            >
               <div class="flex items-center gap-1.5">
                 <span
                   :title="t('settings.visualDragRule')"
@@ -507,18 +529,20 @@ function handleCustomRuleJsonInput(event: Event) {
             </div>
           </div>
 
-          <Button
-            class="min-h-9 w-full sm:w-auto"
-            data-testid="add-custom-rule-btn"
-            size="sm"
-            type="button"
-            variant="secondary"
-            @click="addCustomRule"
-          >
-            <Plus class="h-3.5 w-3.5" />
-            {{ t('settings.visualAddCustomRule') }}
-          </Button>
-        </div>
+          <div>
+            <Button
+              class="min-h-9 w-full sm:w-auto"
+              data-testid="add-custom-rule-btn"
+              size="sm"
+              type="button"
+              variant="secondary"
+              @click="addCustomRule"
+            >
+              <Plus class="h-3.5 w-3.5" />
+              {{ t('settings.visualAddCustomRule') }}
+            </Button>
+          </div>
+        </template>
       </div>
 
       <div v-else class="space-y-2">

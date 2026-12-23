@@ -82,26 +82,28 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
 </script>
 
 <template>
-  <div :ref="setRootRef" class="space-y-4">
-    <div :class="pageModel.enabled ? 'mb-5' : ''" class="setting-switch-card">
-      <div class="flex items-center gap-1.5 min-w-0">
-        <span class="text-xs font-medium text-fg">
-          {{ t(config.enableLabelKey) }}
-        </span>
-        <SettingHelpTip :content="t(config.descKey)" />
+  <div :ref="setRootRef" class="bezel-sections">
+    <div>
+      <div class="setting-switch-card">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-xs font-medium text-fg">
+            {{ t(config.enableLabelKey) }}
+          </span>
+          <SettingHelpTip :content="t(config.descKey)" />
+        </div>
+        <Switch
+          :data-testid="`${config.testIdPrefix}-enable-switch`"
+          :model-value="Boolean(pageModel.enabled)"
+          class="shrink-0"
+          @update:model-value="updatePage({ enabled: Boolean($event) })"
+        />
       </div>
-      <Switch
-        :data-testid="`${config.testIdPrefix}-enable-switch`"
-        :model-value="Boolean(pageModel.enabled)"
-        class="shrink-0"
-        @update:model-value="updatePage({ enabled: Boolean($event) })"
-      />
     </div>
 
     <Transition name="setting-reveal">
-      <div v-if="pageModel.enabled" class="space-y-5">
+      <div v-if="pageModel.enabled" class="bezel-section-raw bezel-sections">
         <!-- 1. 紧凑化顶部配置区：布局与显示选项横向开关组 -->
-        <div class="rounded-lg border border-line bg-inset/40 p-3 space-y-2.5">
+        <div class="space-y-2.5">
           <div class="flex items-center justify-between gap-3">
             <span class="text-xs font-semibold text-fg-muted">{{ t('settings.customPageLayoutOptions') }}</span>
             <Badge :title="t('settings.customPageRenderDesc')" class="px-2 font-semibold" size="xs" variant="solid">
@@ -338,7 +340,7 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
         </div>
 
         <!-- 3. 快速应用模板（带轻量覆盖确认） -->
-        <div class="pt-1">
+        <div>
           <h3 class="text-xs font-semibold text-fg-muted mb-2.5">
             {{ t('settings.customPageTemplatesTitle') }}
           </h3>
@@ -395,14 +397,14 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
         </div>
 
         <!-- 4. 折叠式占位符参考说明 -->
-        <details class="group rounded-md border border-line bg-inset/50 text-xs text-fg-muted leading-relaxed">
+        <details class="bezel-section-raw group text-xs text-fg-muted leading-relaxed">
           <summary
-            class="flex items-center justify-between gap-2 px-4 py-2.5 font-semibold text-fg select-none list-none cursor-pointer"
+            class="flex items-center justify-between gap-2 px-3.5 py-3 sm:px-4 font-semibold text-fg select-none list-none cursor-pointer"
           >
             <span>{{ t('settings.customPagePlaceholdersTitle') }}</span>
             <ChevronDown class="w-4 h-4 text-fg-muted transition-transform group-open:rotate-180" />
           </summary>
-          <div class="px-4 pb-3.5 pt-1 border-t border-line/60 space-y-2">
+          <div class="px-3.5 pb-3.5 pt-2 sm:px-4 border-t border-line-subtle space-y-2">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
               <ul
                 v-for="group in config.placeholderDocGroups"

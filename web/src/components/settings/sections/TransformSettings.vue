@@ -45,6 +45,7 @@ const activeBadges = computed(() => {
       :no-margin="!showAdvanced"
       :title="t('settings.transformAdvancedTitle')"
       data-testid="transform-advanced-card"
+      flush
     >
       <template #icon>
         <SlidersHorizontal class="h-4 w-4" />
@@ -70,19 +71,17 @@ const activeBadges = computed(() => {
         </div>
       </template>
 
-      <div v-if="showAdvanced" class="space-y-6" data-testid="transform-advanced-content">
+      <div v-if="showAdvanced" class="bezel-sections" data-testid="transform-advanced-content">
         <!-- DNS 策略与覆写 -->
-        <DnsOverrideCard v-model:settings="settingsModel" />
+        <div>
+          <DnsOverrideCard v-model:settings="settingsModel" />
+        </div>
 
         <!-- Clash API 与基础配置覆写 -->
-        <div class="border-t border-line pt-5">
-          <AdvancedBaseConfigSection v-model:settings="settingsModel" />
-        </div>
+        <AdvancedBaseConfigSection v-model:settings="settingsModel" class="bezel-section-raw" />
 
         <!-- Mihomo 多端口 SOCKS5 -->
-        <div class="border-t border-line pt-5">
-          <MultiSocksCard v-model:settings="settingsModel" />
-        </div>
+        <MultiSocksCard v-model:settings="settingsModel" class="bezel-section-raw" />
       </div>
     </SettingCard>
   </div>

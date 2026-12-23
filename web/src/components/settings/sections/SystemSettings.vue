@@ -486,13 +486,13 @@ async function confirmImportAgentState(): Promise<void> {
     </SettingCard>
 
     <!-- 备份与恢复 -->
-    <SettingCard :title="t('systemSettings.backupRestoreTitle')">
+    <SettingCard :title="t('systemSettings.backupRestoreTitle')" flush>
       <template #icon>
         <Archive class="h-4 w-4" />
       </template>
 
-      <div class="divide-y divide-line-subtle">
-        <div class="pb-3.5">
+      <div class="bezel-sections">
+        <div>
           <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div class="flex items-center gap-1.5 min-w-0">
               <span class="text-sm font-medium text-fg">{{ t('systemSettings.panelBackupLabel') }}</span>
@@ -521,7 +521,7 @@ async function confirmImportAgentState(): Promise<void> {
           </div>
         </div>
 
-        <div class="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="flex items-center gap-1.5 min-w-0">
             <span class="text-sm font-medium text-fg">{{ t('systemSettings.agentStateBackupLabel') }}</span>
             <SettingHelpTip :content="t('systemSettings.agentStateBackupDesc')" />
@@ -558,7 +558,7 @@ async function confirmImportAgentState(): Promise<void> {
           </div>
         </div>
 
-        <div class="flex flex-col gap-3 pt-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="min-w-0 space-y-0.5">
             <div class="flex items-center gap-1.5">
               <span class="text-sm font-medium text-fg">{{ t('systemSettings.sqliteBackupLabel') }}</span>

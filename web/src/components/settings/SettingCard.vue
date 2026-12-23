@@ -7,11 +7,13 @@ withDefaults(
     description?: string;
     noMargin?: boolean;
     danger?: boolean;
+    flush?: boolean;
   }>(),
   {
     description: '',
     noMargin: false,
     danger: false,
+    flush: false,
   },
 );
 </script>
@@ -36,7 +38,7 @@ withDefaults(
         <slot name="actions" />
       </div>
     </div>
-    <div :class="noMargin ? '' : 'bezel-card-inner p-3.5 sm:p-4'">
+    <div :class="noMargin ? '' : flush ? 'bezel-card-inner overflow-hidden' : 'bezel-card-inner p-3.5 sm:p-4'">
       <slot />
     </div>
   </section>

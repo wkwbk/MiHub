@@ -359,6 +359,7 @@ onUnmounted(clearRedirectTimer);
     :description="t('systemSettings.panelTlsDesc')"
     :no-margin="!hasBodyContent"
     :title="t('systemSettings.panelTlsTitle')"
+    flush
   >
     <template #icon>
       <ShieldCheck v-if="!loading && status.active" class="h-4 w-4 text-emerald-500" />
@@ -401,40 +402,45 @@ onUnmounted(clearRedirectTimer);
       </template>
     </template>
 
-    <div v-if="hasBodyContent" class="space-y-4 text-xs">
-      <div v-if="status.disabledByEnv" class="callout-warning" data-testid="panel-tls-disabled-env-notice">
-        {{ t('systemSettings.panelTlsDisabledByEnvNotice') }}
-      </div>
+    <div v-if="hasBodyContent" class="bezel-sections text-xs">
       <div
-        v-else-if="status.managedByEnv"
-        class="rounded-md border border-line bg-inset/60 px-3.5 py-2.5 text-fg-muted leading-relaxed"
-        data-testid="panel-tls-env-notice"
+        v-if="status.disabledByEnv || status.managedByEnv || status.restartRequired || status.lastError || redirectUrl"
+        class="space-y-3"
       >
-        {{ t('systemSettings.panelTlsEnvManagedNotice') }}
-      </div>
+        <div v-if="status.disabledByEnv" class="callout-warning" data-testid="panel-tls-disabled-env-notice">
+          {{ t('systemSettings.panelTlsDisabledByEnvNotice') }}
+        </div>
+        <div
+          v-else-if="status.managedByEnv"
+          class="rounded-md border border-line bg-inset/60 px-3.5 py-2.5 text-fg-muted leading-relaxed"
+          data-testid="panel-tls-env-notice"
+        >
+          {{ t('systemSettings.panelTlsEnvManagedNotice') }}
+        </div>
 
-      <div v-if="status.restartRequired" class="callout-warning" data-testid="panel-tls-restart-notice">
-        {{ t('systemSettings.panelTlsRestartRequiredNotice') }}
-      </div>
+        <div v-if="status.restartRequired" class="callout-warning" data-testid="panel-tls-restart-notice">
+          {{ t('systemSettings.panelTlsRestartRequiredNotice') }}
+        </div>
 
-      <div v-if="status.lastError" class="callout-danger" data-testid="panel-tls-last-error">
-        {{ t('systemSettings.panelTlsLastErrorLabel', { error: status.lastError }) }}
-      </div>
+        <div v-if="status.lastError" class="callout-danger" data-testid="panel-tls-last-error">
+          {{ t('systemSettings.panelTlsLastErrorLabel', { error: status.lastError }) }}
+        </div>
 
-      <div
-        v-if="redirectUrl"
-        class="callout-success flex flex-wrap items-center justify-between gap-2"
-        data-testid="panel-tls-redirect-banner"
-      >
-        <span>{{ t('systemSettings.panelTlsRestartRedirectBanner', { url: redirectUrl }) }}</span>
-        <a :href="redirectUrl" class="inline-flex items-center gap-1 font-semibold underline">
-          <span>{{ t('systemSettings.panelTlsRestartOpenNow', { url: redirectUrl }) }}</span>
-          <ExternalLink class="h-3.5 w-3.5" />
-        </a>
+        <div
+          v-if="redirectUrl"
+          class="callout-success flex flex-wrap items-center justify-between gap-2"
+          data-testid="panel-tls-redirect-banner"
+        >
+          <span>{{ t('systemSettings.panelTlsRestartRedirectBanner', { url: redirectUrl }) }}</span>
+          <a :href="redirectUrl" class="inline-flex items-center gap-1 font-semibold underline">
+            <span>{{ t('systemSettings.panelTlsRestartOpenNow', { url: redirectUrl }) }}</span>
+            <ExternalLink class="h-3.5 w-3.5" />
+          </a>
+        </div>
       </div>
 
       <template v-if="showEditableForm">
-        <div v-if="managedCerts.length > 0" class="rounded-md border border-line bg-inset/40 p-3 space-y-1.5">
+        <div v-if="managedCerts.length > 0" class="space-y-1.5">
           <Label class="text-xs font-medium text-fg" for="panel-tls-managed-cert-select">
             {{ t('systemSettings.panelTlsManagedCertLabel') }}
           </Label>
@@ -488,7 +494,7 @@ onUnmounted(clearRedirectTimer);
 
       <div
         v-else-if="status.managedByEnv && (status.certFile || status.keyFile)"
-        class="rounded-md border border-line bg-inset/40 p-3 grid gap-2 sm:grid-cols-2 text-[11px]"
+        class="grid gap-2 sm:grid-cols-2 text-[11px]"
       >
         <div class="min-w-0">
           <div class="text-fg-muted mb-0.5">{{ t('systemSettings.panelTlsCertFileLabel') }}</div>
@@ -502,7 +508,7 @@ onUnmounted(clearRedirectTimer);
 
       <div
         v-if="displayedCertInfo"
-        class="rounded-md border border-line bg-inset/40 p-3.5 space-y-2"
+        class="space-y-2"
         data-testid="panel-tls-cert-info"
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -565,7 +571,7 @@ onUnmounted(clearRedirectTimer);
         </div>
       </div>
 
-      <div v-if="!status.disabledByEnv" class="flex flex-wrap items-center justify-between gap-2 pt-1">
+      <div v-if="!status.disabledByEnv" class="flex flex-wrap items-center justify-between gap-2">
         <span v-if="status.listenAddr" class="font-mono text-[11px] text-fg-muted">
           {{ t('systemSettings.panelTlsListenAddrLabel', { addr: status.listenAddr }) }}
         </span>

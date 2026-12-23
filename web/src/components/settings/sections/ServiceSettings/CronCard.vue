@@ -181,7 +181,12 @@ async function copyText(value: string): Promise<void> {
 </script>
 
 <template>
-  <SettingCard :description="t('settings.cronDesc')" :no-margin="!showExternalCron" :title="t('settings.cronTitle')">
+  <SettingCard
+    :description="t('settings.cronDesc')"
+    :no-margin="!showExternalCron"
+    :title="t('settings.cronTitle')"
+    flush
+  >
     <template #icon>
       <Clock class="h-4 w-4" />
     </template>
@@ -195,29 +200,35 @@ async function copyText(value: string): Promise<void> {
     </template>
 
     <Transition name="setting-reveal">
-      <div v-if="showExternalCron" class="space-y-4">
+      <div v-if="showExternalCron" class="bezel-sections">
         <!-- Cron Secret 输入框 -->
-        <SecretInput
-          :clearable="hasSavedCronSecret"
-          :clearing="isClearingCronSecret"
-          :hint="t('settings.cronSecretHint')"
-          :model-value="settings.cronSecret || ''"
-          :placeholder="cronSecretPlaceholder"
-          :status-text="statusBadgeText"
-          clear-test-id="cron-secret-clear-btn"
-          input-id="cron-secret-input"
-          label="Cron Secret"
-          status-test-id="cron-secret-status"
-          @toggle-clear="toggleClearCronSecret"
-          @update:model-value="updateCronSecret"
-        />
+        <div>
+          <SecretInput
+            :clearable="hasSavedCronSecret"
+            :clearing="isClearingCronSecret"
+            :hint="t('settings.cronSecretHint')"
+            :model-value="settings.cronSecret || ''"
+            :placeholder="cronSecretPlaceholder"
+            :status-text="statusBadgeText"
+            clear-test-id="cron-secret-clear-btn"
+            input-id="cron-secret-input"
+            label="Cron Secret"
+            status-test-id="cron-secret-status"
+            @toggle-clear="toggleClearCronSecret"
+            @update:model-value="updateCronSecret"
+          />
+        </div>
 
         <!-- 按业务拆分的 Cron 任务链接（自动生成） -->
-        <div v-if="cronTasks.length > 0" class="space-y-3">
-          <p v-if="isUsingPlaceholder" class="text-xs text-fg-muted leading-relaxed" data-testid="cron-redacted-hint">
+        <div v-if="cronTasks.length > 0" class="bezel-section-raw bezel-sections">
+          <p
+            v-if="isUsingPlaceholder"
+            class="text-xs text-fg-muted leading-relaxed"
+            data-testid="cron-redacted-hint"
+          >
             {{ t('settings.cronSecretRedactedHint') }}
           </p>
-          <div v-for="task in cronTasks" :key="task.key" class="bezel-well p-3.5 space-y-2.5">
+          <div v-for="task in cronTasks" :key="task.key" class="space-y-2.5">
             <div class="flex items-center gap-1.5">
               <h4 class="text-xs font-semibold text-fg">{{ task.title }}</h4>
               <SettingHelpTip :content="task.desc" />

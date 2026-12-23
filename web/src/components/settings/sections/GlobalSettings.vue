@@ -185,7 +185,7 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
       </div>
     </SettingCard>
 
-    <SettingCard :description="t('settings.regionOverridesDesc')" :title="t('settings.regionOverridesTitle')">
+    <SettingCard :description="t('settings.regionOverridesDesc')" :title="t('settings.regionOverridesTitle')" flush>
       <template #icon>
         <Map class="h-4 w-4" />
       </template>
@@ -195,16 +195,13 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
         </Button>
       </template>
 
-      <p
-        v-if="!regionOverrides.length"
-        class="rounded-lg border border-dashed border-line bg-card-well/40 py-6 text-center text-xs text-fg-subtle"
-      >
+      <p v-if="!regionOverrides.length" class="py-8 px-4 text-center text-xs text-fg-subtle">
         {{ t('settings.regionOverridesEmpty') }}
       </p>
 
       <div v-else>
         <div
-          class="hidden md:grid md:grid-cols-[1fr_160px_96px_68px] gap-3 pb-1.5 text-xs font-medium text-fg-muted"
+          class="hidden md:grid md:grid-cols-[1fr_160px_96px_68px] gap-3 border-b border-line-subtle px-4 py-2 text-xs font-medium text-fg-muted"
         >
           <span>{{ t('settings.regionOverridePattern') }}</span>
           <span>{{ t('settings.regionOverrideRegion') }}</span>
@@ -212,11 +209,11 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
           <span aria-hidden="true"></span>
         </div>
 
-        <div class="divide-y divide-line-subtle">
+        <div class="bezel-sections">
           <div
             v-for="(rule, index) in regionOverrides"
             :key="index"
-            class="grid grid-cols-1 gap-3 py-2.5 first:pt-0 last:pb-0 md:grid-cols-[1fr_160px_96px_68px] items-end"
+            class="grid grid-cols-1 gap-3 md:grid-cols-[1fr_160px_96px_68px] items-end"
           >
             <div>
               <Label class="mb-1.5 md:hidden">{{ t('settings.regionOverridePattern') }}</Label>

@@ -221,6 +221,24 @@
       box-shadow 180ms ease;
   }
 
+  .bezel-sections > * {
+    padding: 0.875rem;
+  }
+
+  @media (min-width: 640px) {
+    .bezel-sections > * {
+      padding: 1rem;
+    }
+  }
+
+  .bezel-sections > :not(:first-child) {
+    border-top: 1px solid var(--line-subtle);
+  }
+
+  .bezel-sections > .bezel-section-raw {
+    padding: 0;
+  }
+
   .bezel-card-tray {
     display: flex;
     align-items: center;

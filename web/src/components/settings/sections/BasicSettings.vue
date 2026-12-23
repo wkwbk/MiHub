@@ -494,82 +494,85 @@ function handleAccessLogRetentionDaysBlur(): void {
     </SettingCard>
 
     <!-- 订阅基本信息配置 -->
-    <SettingCard :description="t('settings.subscriptionConfigDesc')" :title="t('settings.subscriptionConfigTitle')">
+    <SettingCard :description="t('settings.subscriptionConfigDesc')" :title="t('settings.subscriptionConfigTitle')" flush>
       <template #icon>
         <Info class="h-4 w-4" />
       </template>
-      <div class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+      <div class="bezel-sections">
         <div>
-          <div class="flex min-h-5 items-center mb-1.5">
-            <Label for="setting-profileToken">{{ t('settings.profileToken') }}</Label>
-          </div>
-          <Input
-            id="setting-profileToken"
-            :aria-invalid="Boolean(profileTokenError) || undefined"
-            :class="[
-              'rounded-md font-mono transition-shadow duration-300',
-              highlightedFocusId === 'setting-profileToken' && 'ring-1 ring-line-strong rounded-md',
-              profileTokenError && 'border-red-500 focus:border-red-500',
-            ]"
-            :model-value="settings.profileToken"
-            :placeholder="t('settings.profileTokenPlaceholder')"
-            @update:model-value="patchSettings({ profileToken: String($event ?? '') })"
-          />
-          <p v-if="profileTokenError" class="mt-1 text-xs text-status-danger">
-            {{ profileTokenError }}
-          </p>
-        </div>
-        <div>
-          <div class="flex min-h-5 items-center mb-1.5">
-            <Label>{{ t('settings.customFileName') }}</Label>
-          </div>
-          <Input
-            :model-value="settings.fileName"
-            class="rounded-md font-mono"
-            @update:model-value="patchSettings({ fileName: String($event ?? '') })"
-          />
-        </div>
-        <div class="md:col-span-2 2xl:col-span-1">
-          <div class="flex min-h-5 items-center justify-between gap-2 mb-1.5">
-            <div class="flex items-center gap-1 min-w-0">
-              <Label class="whitespace-nowrap" for="setting-mytoken">
-                {{ t('settings.customToken') }}
-              </Label>
-              <SettingHelpTip
-                :content="t('settings.subscriptionTokenRotationHint')"
-                test-id="subscription-token-hint-trigger"
+          <div class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+            <div>
+              <div class="flex min-h-5 items-center mb-1.5">
+                <Label for="setting-profileToken">{{ t('settings.profileToken') }}</Label>
+              </div>
+              <Input
+                id="setting-profileToken"
+                :aria-invalid="Boolean(profileTokenError) || undefined"
+                :class="[
+                  'rounded-md font-mono transition-shadow duration-300',
+                  highlightedFocusId === 'setting-profileToken' && 'ring-1 ring-line-strong rounded-md',
+                  profileTokenError && 'border-red-500 focus:border-red-500',
+                ]"
+                :model-value="settings.profileToken"
+                :placeholder="t('settings.profileTokenPlaceholder')"
+                @update:model-value="patchSettings({ profileToken: String($event ?? '') })"
+              />
+              <p v-if="profileTokenError" class="mt-1 text-xs text-status-danger">
+                {{ profileTokenError }}
+              </p>
+            </div>
+            <div>
+              <div class="flex min-h-5 items-center mb-1.5">
+                <Label>{{ t('settings.customFileName') }}</Label>
+              </div>
+              <Input
+                :model-value="settings.fileName"
+                class="rounded-md font-mono"
+                @update:model-value="patchSettings({ fileName: String($event ?? '') })"
               />
             </div>
-            <button
-              class="inline-flex items-center gap-1 shrink-0 text-xs font-medium text-fg-muted hover:text-fg transition-colors"
-              data-testid="generate-mytoken-btn"
-              type="button"
-              @click="handleGenerateToken('myToken')"
-            >
-              <RefreshCw class="h-3 w-3" />
-              <span>{{ t('settings.generateRandomToken') }}</span>
-            </button>
+            <div class="md:col-span-2 2xl:col-span-1">
+              <div class="flex min-h-5 items-center justify-between gap-2 mb-1.5">
+                <div class="flex items-center gap-1 min-w-0">
+                  <Label class="whitespace-nowrap" for="setting-mytoken">
+                    {{ t('settings.customToken') }}
+                  </Label>
+                  <SettingHelpTip
+                    :content="t('settings.subscriptionTokenRotationHint')"
+                    test-id="subscription-token-hint-trigger"
+                  />
+                </div>
+                <button
+                  class="inline-flex items-center gap-1 shrink-0 text-xs font-medium text-fg-muted hover:text-fg transition-colors"
+                  data-testid="generate-mytoken-btn"
+                  type="button"
+                  @click="handleGenerateToken('myToken')"
+                >
+                  <RefreshCw class="h-3 w-3" />
+                  <span>{{ t('settings.generateRandomToken') }}</span>
+                </button>
+              </div>
+              <Input
+                id="setting-mytoken"
+                :aria-invalid="Boolean(myTokenError) || undefined"
+                :class="[
+                  'rounded-md font-mono transition-shadow duration-300',
+                  highlightedFocusId === 'setting-mytoken' && 'ring-1 ring-line-strong rounded-md',
+                  myTokenError && 'border-red-500 focus:border-red-500',
+                ]"
+                :model-value="settings.myToken"
+                :placeholder="t('settings.customTokenPlaceholder')"
+                @update:model-value="patchSettings({ myToken: String($event ?? '') })"
+              />
+              <p v-if="myTokenError" class="mt-1 text-xs text-status-danger">
+                {{ myTokenError }}
+              </p>
+            </div>
           </div>
-          <Input
-            id="setting-mytoken"
-            :aria-invalid="Boolean(myTokenError) || undefined"
-            :class="[
-              'rounded-md font-mono transition-shadow duration-300',
-              highlightedFocusId === 'setting-mytoken' && 'ring-1 ring-line-strong rounded-md',
-              myTokenError && 'border-red-500 focus:border-red-500',
-            ]"
-            :model-value="settings.myToken"
-            :placeholder="t('settings.customTokenPlaceholder')"
-            @update:model-value="patchSettings({ myToken: String($event ?? '') })"
-          />
-          <p v-if="myTokenError" class="mt-1 text-xs text-status-danger">
-            {{ myTokenError }}
-          </p>
         </div>
-      </div>
 
-      <!-- 默认订阅 Token 自动轮换 -->
-      <div class="mt-4 pt-4 border-t border-line-subtle space-y-3">
+        <!-- 默认订阅 Token 自动轮换 -->
+        <div class="space-y-3">
         <div class="flex items-center justify-between gap-4">
           <div class="flex items-center gap-1.5 flex-1 min-w-0">
             <p class="text-sm font-medium text-fg">{{ t('settings.tokenAutoRotateTitle') }}</p>
@@ -639,19 +642,19 @@ function handleAccessLogRetentionDaysBlur(): void {
           </div>
         </Transition>
       </div>
+      </div>
     </SettingCard>
 
     <!-- 功能开关区域 -->
-    <SettingCard :description="t('settings.featureControlDesc')" :title="t('settings.featureControlTitle')">
+    <SettingCard :description="t('settings.featureControlDesc')" :title="t('settings.featureControlTitle')" flush>
       <template #icon>
         <SlidersHorizontal class="h-4 w-4" />
       </template>
-      <div class="divide-y divide-line-subtle">
+      <div class="bezel-sections">
         <div
           v-for="row in intervalControls"
           :key="row.key"
           :class="{ 'space-y-3': row.key === 'subFetch' }"
-          class="py-3.5 first:pt-0 last:pb-0"
         >
           <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4">
             <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 xl:pr-4">
@@ -746,7 +749,7 @@ function handleAccessLogRetentionDaysBlur(): void {
         </div>
 
         <!-- 访问日志与数据大屏 -->
-        <div class="py-3.5 first:pt-0 last:pb-0 space-y-3">
+        <div class="space-y-3">
           <div class="flex items-center justify-between gap-4">
             <div class="flex items-center gap-1.5 min-w-0">
               <p class="text-sm font-medium text-fg">
@@ -811,7 +814,7 @@ function handleAccessLogRetentionDaysBlur(): void {
         </div>
 
         <!-- 流量与到期时间节点 -->
-        <div class="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-6">
+        <div class="flex items-center justify-between gap-6">
           <div class="flex items-center gap-1.5 min-w-0">
             <p class="text-sm font-medium text-fg">
               {{ t('settings.trafficNodeTitle') }}
@@ -826,7 +829,7 @@ function handleAccessLogRetentionDaysBlur(): void {
         </div>
 
         <!-- 合并到期时间策略 -->
-        <div class="py-3.5 first:pt-0 last:pb-0 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 xl:pr-4">
             <p class="text-sm font-medium text-fg">
               {{ t('settings.mergeExpireStrategyTitle') }}
@@ -852,17 +855,16 @@ function handleAccessLogRetentionDaysBlur(): void {
     </SettingCard>
 
     <!-- Web 访问控制 -->
-    <SettingCard :description="t('settings.webAccessDesc')" :title="t('settings.webAccessTitle')">
+    <SettingCard :description="t('settings.webAccessDesc')" :title="t('settings.webAccessTitle')" flush>
       <template #icon>
         <Globe class="h-4 w-4" />
       </template>
 
-      <div class="divide-y divide-line-subtle">
+      <div class="bezel-sections">
         <div
           v-for="row in webAccessSwitchRows"
           :key="row.key"
           :class="{ 'space-y-4': row.key === 'allowBrowserSubAccess' }"
-          class="py-3.5 first:pt-0 last:pb-0"
         >
           <div class="flex items-center justify-between gap-6">
             <div class="flex items-center gap-1.5 min-w-0">
@@ -960,7 +962,7 @@ function handleAccessLogRetentionDaysBlur(): void {
         </div>
 
         <!-- 统一拦截响应方式 -->
-        <div class="py-3.5 first:pt-0 last:pb-0 space-y-3">
+        <div class="space-y-3">
           <div class="flex items-center gap-1.5">
             <p class="text-sm font-medium text-fg">
               {{ t('settings.disguiseStrategy') }}
@@ -996,7 +998,7 @@ function handleAccessLogRetentionDaysBlur(): void {
         </div>
 
         <!-- 自定义管理后台基路径设置 -->
-        <div class="py-3.5 first:pt-0 last:pb-0">
+        <div>
           <div>
             <!-- 隐藏的诱饵输入框，吸收浏览器自动填充 -->
             <input

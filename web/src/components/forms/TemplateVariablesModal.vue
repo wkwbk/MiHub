@@ -13,7 +13,6 @@ interface TemplateVariableItem {
 
 interface TemplateVariableGroup {
   id: string;
-  wide: boolean;
   title: string;
   items: TemplateVariableItem[];
 }
@@ -39,7 +38,6 @@ let copyTimer: ReturnType<typeof setTimeout> | null = null;
 const templateVariableGroups = computed<TemplateVariableGroup[]>(() => [
   {
     id: 'basic',
-    wide: false,
     title: t('transformSelector.varGroupBasic'),
     items: [
       { key: '<%proxies%>', example: t('transformSelector.varProxies') },
@@ -51,7 +49,6 @@ const templateVariableGroups = computed<TemplateVariableGroup[]>(() => [
   },
   {
     id: 'strategy',
-    wide: false,
     title: t('transformSelector.varGroupStrategy'),
     items: [
       {
@@ -74,7 +71,6 @@ const templateVariableGroups = computed<TemplateVariableGroup[]>(() => [
   },
   {
     id: 'detail',
-    wide: true,
     title: t('transformSelector.varGroupDetail'),
     items: [
       {
@@ -139,22 +135,17 @@ onUnmounted(() => {
         </div>
       </DialogHeader>
 
-      <DialogBody>
-        <div class="grid gap-4 md:grid-cols-2">
-          <div
-            v-for="group in templateVariableGroups"
-            :key="group.id"
-            :class="group.wide ? 'md:col-span-2' : ''"
-            class="rounded-md border border-line bg-inset p-4"
-          >
+      <DialogBody class="p-0 sm:p-0">
+        <div class="bezel-sections">
+          <div v-for="group in templateVariableGroups" :key="group.id" class="space-y-2.5">
             <h4 class="text-xs font-semibold uppercase tracking-wider text-fg-muted">
               {{ group.title }}
             </h4>
-            <div :class="group.wide ? 'grid gap-2.5 sm:grid-cols-2' : 'space-y-2.5'" class="mt-3">
+            <div class="grid gap-2.5 sm:grid-cols-2">
               <button
                 v-for="item in group.items"
                 :key="item.key"
-                class="group flex w-full flex-col items-start rounded-md border border-line bg-surface px-3 py-2 text-left transition-colors hover:border-line-strong hover:bg-hover"
+                class="group flex w-full flex-col items-start rounded-md border border-line bg-inset/40 px-3 py-2 text-left transition-colors hover:border-line-strong hover:bg-hover"
                 type="button"
                 @click="copyVariable(item.key)"
               >

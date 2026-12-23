@@ -41,7 +41,7 @@ const gridColsClass = computed(() => {
 </script>
 
 <template>
-  <SettingCard :description="description" :title="title">
+  <SettingCard :description="description" :title="title" flush>
     <template v-if="$slots.icon" #icon>
       <slot name="icon" />
     </template>
@@ -49,19 +49,21 @@ const gridColsClass = computed(() => {
       <slot name="actions" />
     </template>
 
-    <div class="flex flex-col gap-4">
-      <Tabs :model-value="modelValue" @update:model-value="emit('update:modelValue', String($event))">
-        <TabsList :class="['grid w-full', gridColsClass]" :data-testid="tabsTestId">
-          <TabsTrigger v-for="tab in tabs" :key="tab.value" :data-testid="tab.testId" :value="tab.value">
-            <span
-              v-if="typeof tab.enabled === 'boolean'"
-              :class="tab.enabled ? 'bg-emerald-500' : 'bg-line-strong'"
-              class="h-1.5 w-1.5 rounded-full shrink-0"
-            />
-            <span>{{ tab.label }}</span>
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+    <div>
+      <div class="border-b border-line-subtle p-3.5 sm:p-4">
+        <Tabs :model-value="modelValue" @update:model-value="emit('update:modelValue', String($event))">
+          <TabsList :class="['grid w-full', gridColsClass]" :data-testid="tabsTestId">
+            <TabsTrigger v-for="tab in tabs" :key="tab.value" :data-testid="tab.testId" :value="tab.value">
+              <span
+                v-if="typeof tab.enabled === 'boolean'"
+                :class="tab.enabled ? 'bg-emerald-500' : 'bg-line-strong'"
+                class="h-1.5 w-1.5 rounded-full shrink-0"
+              />
+              <span>{{ tab.label }}</span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
 
       <slot />
     </div>
