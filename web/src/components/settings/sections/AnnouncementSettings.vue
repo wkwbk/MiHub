@@ -84,67 +84,68 @@ const sanitizedContent = computed(() => {
       <div v-if="announcement.enabled" class="bezel-sections">
         <div class="space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <!-- 标题 -->
-          <div>
-            <label class="block text-xs font-medium text-fg-muted mb-1.5">{{
-              t('settings.announcementFieldTitle')
-            }}</label>
-            <Input
-              :model-value="announcement.title"
-              :placeholder="t('settings.announcementTitlePlaceholder')"
-              type="text"
-              @update:model-value="updateAnnouncement({ title: String($event ?? '') })"
-            />
+            <!-- 标题 -->
+            <div>
+              <label class="block text-xs font-medium text-fg-muted mb-1.5">{{
+                t('settings.announcementFieldTitle')
+              }}</label>
+              <Input
+                :model-value="announcement.title"
+                :placeholder="t('settings.announcementTitlePlaceholder')"
+                type="text"
+                @update:model-value="updateAnnouncement({ title: String($event ?? '') })"
+              />
+            </div>
+
+            <!-- 类型 -->
+            <div>
+              <label class="block text-xs font-medium text-fg-muted mb-1.5">{{ t('settings.announcementType') }}</label>
+              <Select
+                :model-value="announcement.type"
+                @update:model-value="updateAnnouncement({ type: String($event) as AnnouncementConfig['type'] })"
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="info">{{ t('settings.announcementInfo') }}</SelectItem>
+                  <SelectItem value="success">{{ t('settings.announcementSuccess') }}</SelectItem>
+                  <SelectItem value="warning">{{ t('settings.announcementWarning') }}</SelectItem>
+                  <SelectItem value="error">{{ t('settings.announcementError') }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
-          <!-- 类型 -->
+          <!-- 内容 -->
           <div>
-            <label class="block text-xs font-medium text-fg-muted mb-1.5">{{ t('settings.announcementType') }}</label>
-            <Select
-              :model-value="announcement.type"
-              @update:model-value="updateAnnouncement({ type: String($event) as AnnouncementConfig['type'] })"
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="info">{{ t('settings.announcementInfo') }}</SelectItem>
-                <SelectItem value="success">{{ t('settings.announcementSuccess') }}</SelectItem>
-                <SelectItem value="warning">{{ t('settings.announcementWarning') }}</SelectItem>
-                <SelectItem value="error">{{ t('settings.announcementError') }}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        <!-- 内容 -->
-        <div>
-          <div class="flex items-center gap-1 mb-1.5">
-            <label class="block text-xs font-medium text-fg-muted">{{ t('settings.announcementContent') }}</label>
-            <SettingHelpTip :content="t('settings.announcementHtmlHint')" />
-          </div>
-          <div class="relative">
-            <Textarea
-              :model-value="announcement.content"
-              :placeholder="t('settings.announcementContentPlaceholder')"
-              class="px-3 py-2 sm:text-sm text-fg font-mono"
-              rows="6"
-              @update:model-value="updateAnnouncement({ content: String($event ?? '') })"
-            />
-            <div class="pointer-events-none absolute bottom-2 right-2 text-xs text-fg-subtle font-mono">
-              {{ t('settings.announcementHtmlSupported') }}
+            <div class="flex items-center gap-1 mb-1.5">
+              <label class="block text-xs font-medium text-fg-muted">{{ t('settings.announcementContent') }}</label>
+              <SettingHelpTip :content="t('settings.announcementHtmlHint')" />
+            </div>
+            <div class="relative">
+              <Textarea
+                :model-value="announcement.content"
+                :placeholder="t('settings.announcementContentPlaceholder')"
+                class="px-3 py-2 sm:text-sm text-fg font-mono"
+                rows="6"
+                @update:model-value="updateAnnouncement({ content: String($event ?? '') })"
+              />
+              <div class="pointer-events-none absolute bottom-2 right-2 text-xs text-fg-subtle font-mono">
+                {{ t('settings.announcementHtmlSupported') }}
+              </div>
             </div>
           </div>
         </div>
 
         <!-- 选项 -->
-        <div class="setting-switch-card max-w-sm">
-          <span class="text-xs font-medium text-fg-muted">{{ t('settings.announcementDismissible') }}</span>
+        <div class="flex items-center justify-between gap-4">
+          <span class="text-sm font-medium text-fg">{{ t('settings.announcementDismissible') }}</span>
           <Switch
             :model-value="Boolean(announcement.dismissible)"
+            class="shrink-0"
             @update:model-value="updateAnnouncement({ dismissible: Boolean($event) })"
           />
-        </div>
         </div>
 
         <!-- 预览区域 -->

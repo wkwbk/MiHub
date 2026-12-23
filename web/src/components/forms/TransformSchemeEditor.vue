@@ -336,17 +336,35 @@ const globalSummaryLabel = computed(() => {
     </div>
 
     <!-- 2. 智能分流（内置） -->
-    <div v-else-if="activeMode === 'smart'" class="space-y-4" data-testid="smart-mode-panel">
-      <div>
-        <div class="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <label class="text-xs font-semibold text-fg">
+    <div
+      v-else-if="activeMode === 'smart'"
+      :class="isGlobalScope ? 'bezel-section-raw bezel-sections' : 'space-y-4'"
+      data-testid="smart-mode-panel"
+    >
+      <div
+        :class="isGlobalScope ? 'flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4' : ''"
+      >
+        <div
+          :class="
+            isGlobalScope
+              ? 'flex-1 min-w-0 pr-0 sm:pr-4 space-y-0.5'
+              : 'mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1'
+          "
+        >
+          <label :class="isGlobalScope ? 'block text-sm font-medium text-fg' : 'text-xs font-semibold text-fg'">
             {{ t('settings.transformSmartPresetLabel') }}
           </label>
-          <span class="text-xs leading-relaxed text-fg-subtle">
+          <span
+            :class="
+              isGlobalScope
+                ? 'block text-xs leading-relaxed text-fg-subtle'
+                : 'text-xs leading-relaxed text-fg-subtle'
+            "
+          >
             {{ t('settings.transformSmartHint') }}
           </span>
         </div>
-        <div class="w-full md:w-64">
+        <div :class="isGlobalScope ? 'w-full sm:w-56 shrink-0' : 'w-full md:w-64'">
           <Select
             :model-value="smartPreset"
             @update:model-value="
