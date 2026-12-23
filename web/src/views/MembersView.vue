@@ -591,8 +591,9 @@ onUnmounted(() => {
         class="bezel-card bezel-card-interactive"
         data-testid="global-member-card"
       >
-        <div class="bezel-card-inner p-3.5 space-y-2.5">
-          <!-- Row Header -->
+        <div class="bezel-card-inner bezel-sections overflow-hidden">
+          <div class="space-y-2.5">
+            <!-- Row Header -->
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2 min-w-0">
               <span
@@ -755,14 +756,15 @@ onUnmounted(() => {
               <span v-if="item.member.maxOnlineIps">限 {{ item.member.maxOnlineIps }} IP</span>
             </div>
           </div>
+          </div>
 
           <!-- Expandable Cross-Dimensional Traffic History (Worker & Inbound) -->
           <div
             v-if="expandedHistoryMemberId === item.member.id"
-            class="bezel-well p-3 space-y-2.5"
+            class="bezel-section-raw bg-inset/25"
             data-testid="member-traffic-history-panel"
           >
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-2.5 border-b border-line-subtle">
               <span class="font-medium text-fg">按服务器 / 入站流量明细</span>
               <div class="inline-flex items-center gap-1.5">
                 <FilterChip
@@ -781,56 +783,57 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <div v-if="historyLoading" class="py-4 flex items-center justify-center gap-2 text-fg-muted">
+            <div v-if="historyLoading" class="py-5 flex items-center justify-center gap-2 text-fg-muted">
               <Loader2 class="h-3.5 w-3.5 animate-spin" />
               <span>加载历史流量...</span>
             </div>
 
-            <template v-else-if="historyCache[`${item.member.id}:${historyWindowHours}`]">
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <!-- By Worker -->
-                <div class="rounded-md border border-line bg-card-inner p-2.5 space-y-1.5">
-                  <div class="text-[11px] font-medium text-fg-muted">按服务器统计</div>
-                  <div
-                    v-if="historyCache[`${item.member.id}:${historyWindowHours}`].byWorker.length === 0"
-                    class="text-[11px] text-fg-subtle py-2"
-                  >
-                    该时间窗暂无服务器流量记录
-                  </div>
-                  <div
-                    v-for="wkRow in historyCache[`${item.member.id}:${historyWindowHours}`].byWorker"
-                    :key="wkRow.id"
-                    class="flex items-center justify-between gap-2 text-[11px] font-mono"
-                  >
-                    <span class="truncate text-fg">{{ workerNameMap.get(wkRow.id) || wkRow.id }}</span>
-                    <span class="text-fg-muted shrink-0">
-                      ↑{{ formatBytes(wkRow.up) }} / ↓{{ formatBytes(wkRow.down) }}
-                    </span>
-                  </div>
+            <div
+              v-else-if="historyCache[`${item.member.id}:${historyWindowHours}`]"
+              class="grid grid-cols-1 sm:grid-cols-2"
+            >
+              <!-- By Worker -->
+              <div class="px-3.5 sm:px-4 py-3 space-y-1.5 min-w-0">
+                <div class="text-[11px] font-medium text-fg-muted">按服务器统计</div>
+                <div
+                  v-if="historyCache[`${item.member.id}:${historyWindowHours}`].byWorker.length === 0"
+                  class="text-[11px] text-fg-subtle py-2"
+                >
+                  该时间窗暂无服务器流量记录
                 </div>
-
-                <!-- By Inbound -->
-                <div class="rounded-md border border-line bg-card-inner p-2.5 space-y-1.5">
-                  <div class="text-[11px] font-medium text-fg-muted">按入站统计</div>
-                  <div
-                    v-if="historyCache[`${item.member.id}:${historyWindowHours}`].byInbound.length === 0"
-                    class="text-[11px] text-fg-subtle py-2"
-                  >
-                    该时间窗暂无细分入站记录
-                  </div>
-                  <div
-                    v-for="ibRow in historyCache[`${item.member.id}:${historyWindowHours}`].byInbound"
-                    :key="ibRow.id"
-                    class="flex items-center justify-between gap-2 text-[11px] font-mono"
-                  >
-                    <span class="truncate text-fg">{{ inboundNameMap.get(ibRow.id) || ibRow.id }}</span>
-                    <span class="text-fg-muted shrink-0">
-                      ↑{{ formatBytes(ibRow.up) }} / ↓{{ formatBytes(ibRow.down) }}
-                    </span>
-                  </div>
+                <div
+                  v-for="wkRow in historyCache[`${item.member.id}:${historyWindowHours}`].byWorker"
+                  :key="wkRow.id"
+                  class="flex items-center justify-between gap-2 text-[11px] font-mono"
+                >
+                  <span class="truncate text-fg">{{ workerNameMap.get(wkRow.id) || wkRow.id }}</span>
+                  <span class="text-fg-muted shrink-0">
+                    ↑{{ formatBytes(wkRow.up) }} / ↓{{ formatBytes(wkRow.down) }}
+                  </span>
                 </div>
               </div>
-            </template>
+
+              <!-- By Inbound -->
+              <div class="px-3.5 sm:px-4 py-3 space-y-1.5 min-w-0 border-t border-line-subtle sm:border-t-0 sm:border-l">
+                <div class="text-[11px] font-medium text-fg-muted">按入站统计</div>
+                <div
+                  v-if="historyCache[`${item.member.id}:${historyWindowHours}`].byInbound.length === 0"
+                  class="text-[11px] text-fg-subtle py-2"
+                >
+                  该时间窗暂无细分入站记录
+                </div>
+                <div
+                  v-for="ibRow in historyCache[`${item.member.id}:${historyWindowHours}`].byInbound"
+                  :key="ibRow.id"
+                  class="flex items-center justify-between gap-2 text-[11px] font-mono"
+                >
+                  <span class="truncate text-fg">{{ inboundNameMap.get(ibRow.id) || ibRow.id }}</span>
+                  <span class="text-fg-muted shrink-0">
+                    ↑{{ formatBytes(ibRow.up) }} / ↓{{ formatBytes(ibRow.down) }}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 

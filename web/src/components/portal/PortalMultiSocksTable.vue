@@ -181,26 +181,24 @@ defineExpose({
       </div>
     </div>
 
-    <div class="bezel-card-inner p-4 space-y-3.5">
-      <div
-        class="bezel-well grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-line"
-      >
-      <div class="flex items-center justify-between gap-2 px-3 py-2">
+    <div class="bezel-card-inner bezel-sections overflow-hidden">
+      <div class="bezel-section-raw grid grid-cols-2 sm:grid-cols-4">
+      <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 min-w-0">
         <span class="text-[11px] text-fg-muted">{{ t('portal.mappedPortsCount') }}</span>
         <span class="font-mono text-xs font-semibold text-fg">
           {{ bindings.length
           }}<span v-if="truncatedByLimit" class="text-fg-muted font-normal"> / {{ multiSocks.totalRealNodes }}</span>
         </span>
       </div>
-      <div class="flex items-center justify-between gap-2 px-3 py-2">
+      <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 min-w-0 border-l border-line-subtle">
         <span class="text-[11px] text-fg-muted">{{ t('portal.portRangeLabel') }}</span>
         <span class="font-mono text-xs font-semibold text-fg">{{ portRangeLabel }}</span>
       </div>
-      <div class="flex items-center justify-between gap-2 px-3 py-2">
+      <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 min-w-0 border-t border-line-subtle sm:border-t-0 sm:border-l">
         <span class="text-[11px] text-fg-muted">{{ t('portal.listenAddressLabel') }}</span>
         <span class="font-mono text-xs font-semibold text-fg">{{ multiSocks.listen }}</span>
       </div>
-      <div class="flex items-center justify-between gap-2 px-3 py-2">
+      <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 min-w-0 border-t border-l border-line-subtle sm:border-t-0">
         <span class="text-[11px] text-fg-muted">{{ t('portal.authStatusLabel') }}</span>
         <span class="text-xs font-semibold text-fg">{{
           multiSocks.hasAuth ? t('portal.authConfigured') : t('portal.authNone')
@@ -210,7 +208,7 @@ defineExpose({
 
     <div
       v-if="truncatedByLimit"
-      class="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-300"
+      class="flex items-start gap-2 bg-amber-500/10 text-xs text-amber-600 dark:text-amber-300"
     >
       <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5" />
       <span>
@@ -239,13 +237,13 @@ defineExpose({
       </span>
     </div>
 
-    <div
-      v-if="filteredBindings.length > 0"
-      ref="containerRef"
-      class="max-h-120 overflow-auto rounded-md border border-line contain-[layout_paint]"
-      data-testid="portal-socks-scroll-container"
-      @scroll="handleScroll"
-    >
+    <div v-if="filteredBindings.length > 0" class="bezel-section-raw">
+      <div
+        ref="containerRef"
+        class="max-h-120 overflow-auto contain-[layout_paint]"
+        data-testid="portal-socks-scroll-container"
+        @scroll="handleScroll"
+      >
       <table class="w-full border-collapse text-left text-xs">
         <thead class="sticky top-0 z-10 bg-inset shadow-[inset_0_-1px_0_var(--line)]">
           <tr class="text-[11px] font-semibold text-fg-muted">
@@ -264,7 +262,7 @@ defineExpose({
           <tr
             v-for="item in visibleBindings"
             :key="item.port"
-            class="h-11 border-b border-line hover:bg-hover/60"
+            class="h-11 border-b border-line-subtle last:border-b-0 hover:bg-hover/60"
             data-testid="portal-socks-row"
           >
             <td class="px-3 py-2 font-mono font-semibold text-fg whitespace-nowrap">{{ item.port }}</td>
@@ -302,11 +300,12 @@ defineExpose({
           </tr>
         </tbody>
       </table>
+      </div>
     </div>
 
     <div
       v-else
-      class="rounded-md border border-dashed border-line py-8 px-4 text-center text-xs text-fg-muted"
+      class="py-8 text-center text-xs text-fg-muted"
       data-testid="portal-socks-empty"
     >
       {{ bindings.length === 0 ? t('portal.noMappedNodes') : t('portal.noMatchingNodes') }}

@@ -232,7 +232,7 @@ defineExpose({
   <div class="w-full">
     <div
       v-if="(initialLoadingTemplates || isLoading || dataStore.isLoadingRuleTemplates) && !hasTemplates"
-      class="flex items-center justify-center gap-2 rounded-md border border-line bg-inset/70 px-6 py-12 text-xs text-fg-muted"
+      class="flex items-center justify-center gap-2 px-4 py-10 text-xs text-fg-muted"
       data-testid="rule-templates-loading"
     >
       <Loader2 class="h-4 w-4 animate-spin" />
@@ -241,7 +241,7 @@ defineExpose({
 
     <div
       v-else-if="!hasTemplates"
-      class="rounded-md border border-dashed border-line bg-inset/70 px-6 py-12 text-center"
+      class="px-4 py-10 text-center"
     >
       <p class="text-xs font-medium text-fg-muted">
         {{ t('settings.ruleTemplatesEmpty') }}

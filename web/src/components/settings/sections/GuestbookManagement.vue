@@ -257,7 +257,7 @@ onMounted(() => {
               {{ msg.content }}
             </div>
 
-            <div v-if="msg.reply && replyingId !== msg.id" class="bezel-well px-3 py-2 mb-3">
+            <div v-if="msg.reply && replyingId !== msg.id" class="border-l-2 border-line-strong bg-inset/30 pl-3 pr-2.5 py-1.5 mb-3">
               <div class="text-xs text-fg-muted font-medium mb-0.5 flex flex-wrap justify-between gap-1">
                 <span>{{ t('settings.guestbookAdminReply') }}</span>
                 <span class="text-fg-subtle font-mono font-normal">{{ formatDate(msg.replyAt) }}</span>
@@ -265,14 +265,14 @@ onMounted(() => {
               <div class="text-xs text-fg-muted leading-relaxed">{{ msg.reply }}</div>
             </div>
 
-            <div v-if="replyingId === msg.id" class="bezel-well p-3 mb-3">
+            <div v-if="replyingId === msg.id" class="space-y-2.5 mb-3">
               <Textarea
                 v-model="replyContent"
                 :placeholder="t('settings.guestbookReplyPlaceholder')"
                 class="sm:text-sm px-3 py-2"
                 rows="3"
               />
-              <div class="mt-2.5 flex justify-end gap-2">
+              <div class="flex justify-end gap-2">
                 <button
                   class="h-8 inline-flex items-center justify-center px-3 text-xs font-medium text-fg-muted border border-line bg-transparent hover:bg-hover rounded-md"
                   @click="cancelReply"

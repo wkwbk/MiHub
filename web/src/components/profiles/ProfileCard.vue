@@ -133,7 +133,8 @@ function handleCardContextMenu(event: MouseEvent): void {
       :data-profile-id="profile.id"
       class="bezel-card bezel-card-interactive flex h-full flex-col"
     >
-      <div class="bezel-card-inner flex flex-1 flex-col p-3.5">
+      <div class="bezel-card-inner flex flex-1 flex-col overflow-hidden">
+        <div class="p-3.5 pb-2.5 flex-1">
         <div class="flex items-center justify-between gap-2">
           <div class="flex min-w-0 flex-1 items-center gap-2">
             <div v-if="isSelectionMode" class="shrink-0">
@@ -268,8 +269,9 @@ function handleCardContextMenu(event: MouseEvent): void {
             </span>
           </div>
         </div>
+        </div>
 
-        <div class="bezel-well mt-2.5 mb-2.5 flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+        <div class="border-t border-line-subtle bg-inset/25 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs">
           <div class="flex min-w-0 flex-wrap items-center gap-1.5">
             <Badge v-if="selfHostedEnabled" data-testid="profile-self-hosted-badge" size="sm" variant="info">
               <Server class="h-3 w-3 shrink-0" />
@@ -294,11 +296,11 @@ function handleCardContextMenu(event: MouseEvent): void {
 
         <div
           :class="{ 'pointer-events-none': isSelectionMode }"
-          class="grid grid-cols-2 gap-2 mt-auto"
+          class="grid grid-cols-2 divide-x divide-line-subtle border-t border-line-subtle"
           data-testid="profile-card-switches"
         >
           <label
-            class="setting-switch-card min-w-0 cursor-pointer select-none gap-2 px-3 transition-colors hover:border-line-strong"
+            class="flex min-w-0 cursor-pointer select-none items-center justify-between gap-2 px-3.5 py-2.5 transition-colors hover:bg-hover/40"
           >
             <span class="truncate text-xs font-medium text-fg-muted">{{ t('profiles.enabledStatus') }}</span>
             <Switch
@@ -310,7 +312,7 @@ function handleCardContextMenu(event: MouseEvent): void {
             />
           </label>
           <label
-            class="setting-switch-card min-w-0 cursor-pointer select-none gap-2 px-3 transition-colors hover:border-line-strong"
+            class="flex min-w-0 cursor-pointer select-none items-center justify-between gap-2 px-3.5 py-2.5 transition-colors hover:bg-hover/40"
           >
             <span class="truncate text-xs font-medium text-fg-muted">{{ t('profiles.publicAccess') }}</span>
             <Switch

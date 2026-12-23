@@ -375,11 +375,22 @@ const syncTargetVersion = computed(() => {
   const target = props.worker.configSync?.targetVersion;
   return typeof target === 'number' && target > 0 ? target : props.worker.configVersion;
 });
+
+const hasStatusCallouts = computed(
+  () =>
+    Boolean(!props.worker.online && props.worker.connectionMode === 'dial' && props.worker.dialLastError) ||
+    Boolean(
+      props.worker.configSync &&
+        (props.worker.configSync.state === 'failed' || props.worker.configSync.state === 'retrying'),
+    ) ||
+    Boolean(props.worker.lastError) ||
+    Boolean(props.worker.lastCommandResult && !props.worker.lastCommandResult.ok),
+);
 </script>
 
 <template>
   <section class="bezel-card">
-    <div class="bezel-card-inner p-4 space-y-4">
+    <div class="bezel-card-inner bezel-sections overflow-hidden">
       <!-- Header: Row 1 Identity + Controls, Row 2 Metadata Strip + Time Window Selector -->
       <div class="space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -642,13 +653,10 @@ const syncTargetVersion = computed(() => {
         </div>
       </div>
 
-      <!-- Visual Telemetry Dashboard & 3-Carrier Route Bar -->
-      <div class="space-y-3 pt-3.5 border-t border-line/70">
-        <template v-if="worker.metrics">
-          <!-- Row 1: 4-Column Resource Sparkline Cards -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
-            <!-- CPU Card -->
-            <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
+      <!-- Row 1: 4-Column Resource Sparklines -->
+      <div v-if="worker.metrics" class="bezel-section-raw grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 text-xs">
+        <!-- CPU Card -->
+        <div class="px-3.5 sm:px-4 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
               <div class="space-y-1">
                 <div class="flex items-center justify-between gap-2">
                   <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
@@ -685,7 +693,7 @@ const syncTargetVersion = computed(() => {
             </div>
 
             <!-- Memory Card -->
-            <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
+            <div class="px-3.5 sm:px-4 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0 border-t border-line-subtle sm:border-t-0 sm:border-l">
               <div class="space-y-1">
                 <div class="flex items-center justify-between gap-2">
                   <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
@@ -722,7 +730,7 @@ const syncTargetVersion = computed(() => {
             </div>
 
             <!-- Swap Card -->
-            <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
+            <div class="px-3.5 sm:px-4 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0 border-t border-line-subtle xl:border-t-0 xl:border-l">
               <div class="space-y-1">
                 <div class="flex items-center justify-between gap-2">
                   <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
@@ -767,7 +775,7 @@ const syncTargetVersion = computed(() => {
             </div>
 
             <!-- Storage Card -->
-            <div class="bezel-well px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
+            <div class="px-3.5 sm:px-4 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0 border-t border-line-subtle sm:border-l xl:border-t-0">
               <div class="space-y-1">
                 <div class="flex items-center justify-between gap-2">
                   <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
@@ -820,9 +828,9 @@ const syncTargetVersion = computed(() => {
           </div>
 
           <!-- Row 2: Network Throughput & Active Sockets -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 text-xs">
+          <div v-if="worker.metrics" class="bezel-section-raw grid grid-cols-1 lg:grid-cols-12 text-xs">
             <!-- Network Throughput (Left 7 cols) -->
-            <div class="lg:col-span-7 bezel-well p-3.5 flex flex-col justify-between gap-3 min-w-0">
+            <div class="lg:col-span-7 p-3.5 sm:p-4 flex flex-col justify-between gap-3 min-w-0">
               <div class="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div class="inline-flex items-center gap-1.5 font-medium text-fg">
@@ -856,20 +864,20 @@ const syncTargetVersion = computed(() => {
                 :timestamps="timestamps"
               />
 
-              <div class="grid grid-cols-3 gap-2 pt-2.5 border-t border-line/60 font-mono tabular-nums">
+              <div class="grid grid-cols-3 gap-2 pt-2.5 border-t border-line-subtle font-mono tabular-nums">
                 <div class="min-w-0">
                   <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.totalSent') }}</div>
                   <div class="text-xs font-semibold text-fg truncate mt-0.5">
                     {{ worker.metrics.txTotalBytes ? formatFixedBytes(worker.metrics.txTotalBytes, 2) : '-' }}
                   </div>
                 </div>
-                <div class="min-w-0 border-l border-line/60 pl-2.5">
+                <div class="min-w-0 border-l border-line-subtle pl-2.5">
                   <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.totalReceived') }}</div>
                   <div class="text-xs font-semibold text-fg truncate mt-0.5">
                     {{ worker.metrics.rxTotalBytes ? formatFixedBytes(worker.metrics.rxTotalBytes, 2) : '-' }}
                   </div>
                 </div>
-                <div class="min-w-0 border-l border-line/60 pl-2.5">
+                <div class="min-w-0 border-l border-line-subtle pl-2.5">
                   <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.windowAvg') }}</div>
                   <div class="text-[11px] font-medium text-fg truncate mt-0.5">
                     ↑ {{ formatRate(txAvg) }} · ↓ {{ formatRate(rxAvg) }}
@@ -879,7 +887,7 @@ const syncTargetVersion = computed(() => {
             </div>
 
             <!-- Connections / Open Sockets (Right 5 cols) -->
-            <div class="lg:col-span-5 bezel-well p-3.5 flex flex-col justify-between gap-3 min-w-0">
+            <div class="lg:col-span-5 p-3.5 sm:p-4 flex flex-col justify-between gap-3 min-w-0 border-t border-line-subtle lg:border-t-0 lg:border-l">
               <div class="space-y-2">
                 <div class="flex items-center justify-between gap-2">
                   <span class="inline-flex items-center gap-1.5 font-medium text-fg">
@@ -918,8 +926,8 @@ const syncTargetVersion = computed(() => {
           </div>
 
           <!-- Row 3: Compact Runtime Footer Strip (Uptime / Master Panel / Host IP) -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div class="bezel-well px-3.5 py-2.5 space-y-1.5 min-w-0">
+          <div v-if="worker.metrics" class="bezel-section-raw grid grid-cols-1 sm:grid-cols-3 text-xs">
+            <div class="px-3.5 sm:px-4 py-3 space-y-1.5 min-w-0">
               <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
                 <Clock class="h-3 w-3 text-fg-subtle" />
                 {{ t('agents.telemetry.uptime') }}
@@ -942,7 +950,7 @@ const syncTargetVersion = computed(() => {
               </div>
             </div>
 
-            <div class="bezel-well px-3.5 py-2.5 space-y-1.5 min-w-0">
+            <div class="px-3.5 sm:px-4 py-3 space-y-1.5 min-w-0 border-t border-line-subtle sm:border-t-0 sm:border-l">
               <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
                 <Server class="h-3 w-3 text-fg-subtle" />
                 {{ t('agents.telemetry.workerProcess') }}
@@ -983,7 +991,7 @@ const syncTargetVersion = computed(() => {
               </div>
             </div>
 
-            <div class="bezel-well px-3.5 py-2.5 space-y-1.5 min-w-0">
+            <div class="px-3.5 sm:px-4 py-3 space-y-1.5 min-w-0 border-t border-line-subtle sm:border-t-0 sm:border-l">
               <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
                 <Globe class="h-3 w-3 text-fg-subtle" />
                 {{ t('agents.telemetry.hostAddress') }}
@@ -997,14 +1005,13 @@ const syncTargetVersion = computed(() => {
               </div>
             </div>
           </div>
-        </template>
-
         <!-- Unified Clickable 3-Carrier Route & 24h Traffic Bar -->
-        <button
-          class="block w-full rounded-md border border-line bg-inset/40 hover:bg-hover/50 px-3.5 py-2.5 sm:py-2 text-xs transition-colors text-left"
-          type="button"
-          @click="emit('netdiag')"
-        >
+        <div class="bezel-section-raw">
+          <button
+            class="block w-full rounded-none bg-inset/30 hover:bg-hover/50 px-3.5 sm:px-4 py-2.5 text-xs transition-colors text-left"
+            type="button"
+            @click="emit('netdiag')"
+          >
           <template v-if="worker.netDiag?.results && worker.netDiag.results.length > 0">
             <!-- Mobile: Card-style header + aligned carrier rows -->
             <div class="sm:hidden space-y-2">
@@ -1077,10 +1084,11 @@ const syncTargetVersion = computed(() => {
               <ChevronRight class="h-3.5 w-3.5" />
             </span>
           </div>
-        </button>
-      </div>
+          </button>
+        </div>
 
       <!-- Error / Failed Command Callouts Only -->
+      <div v-if="hasStatusCallouts" class="space-y-2.5">
       <div
         v-if="!worker.online && worker.connectionMode === 'dial' && worker.dialLastError"
         class="callout-danger flex items-center justify-between gap-2"
@@ -1177,6 +1185,7 @@ const syncTargetVersion = computed(() => {
         >
           {{ t('agents.telemetry.viewLogs') }}
         </button>
+      </div>
       </div>
     </div>
   </section>

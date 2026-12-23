@@ -135,16 +135,16 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
       </span>
     </div>
 
-    <div class="bezel-card-inner p-4">
-      <div class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_156px] gap-4 items-stretch">
-        <div class="min-w-0 flex flex-col justify-between gap-3">
+    <div class="bezel-card-inner bezel-sections overflow-hidden">
+      <div class="bezel-section-raw grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_184px]">
+        <div class="p-3.5 sm:p-4 min-w-0 flex flex-col justify-center gap-3">
           <CopyableInput
             :aria-label="t('portal.subUrlInputAria')"
             :button-text="urlCopied ? t('portal.copied') : t('portal.copyLink')"
             :copied="urlCopied"
             :disabled="isPortalExpired"
             :value="portalData.subscriptionUrl"
-            button-class="border-accent bg-accent px-3.5 py-2 text-xs font-semibold text-accent-fg hover:bg-accent hover:text-accent-fg hover:opacity-90 rounded-md border sm:border-l-0 sm:rounded-l-none cursor-pointer"
+            button-class="h-9 border-accent bg-accent px-3.5 text-xs font-semibold text-accent-fg hover:bg-accent hover:text-accent-fg hover:opacity-90 rounded-md border sm:border-l-0 sm:rounded-l-none cursor-pointer"
             button-test-id="portal-copy-sub-url-btn"
             container-class="flex-col sm:flex-row gap-2 sm:gap-0"
             input-class="outline-none focus:border-line-strong rounded-md sm:rounded-r-none"
@@ -171,7 +171,7 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
               :class="!isPrimaryAllowed('clash') ? 'opacity-45 pointer-events-none' : ''"
               :href="isPortalExpired ? '#' : clashVergeUrl"
               :tabindex="isPrimaryAllowed('clash') ? 0 : -1"
-              class="bezel-well h-8 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
+              class="rounded-md border border-line bg-card-inner h-8 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
               data-testid="portal-import-clash-verge"
             >
               <ExternalLink class="h-3.5 w-3.5 text-fg-subtle" />
@@ -182,7 +182,7 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
               :class="!isPrimaryAllowed('clash') ? 'opacity-45 pointer-events-none' : ''"
               :href="isPortalExpired ? '#' : mihomoUrl"
               :tabindex="isPrimaryAllowed('clash') ? 0 : -1"
-              class="bezel-well h-8 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
+              class="rounded-md border border-line bg-card-inner h-8 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
               data-testid="portal-import-mihomo"
             >
               <ExternalLink class="h-3.5 w-3.5 text-fg-subtle" />
@@ -193,7 +193,7 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
               :class="!isPrimaryAllowed('shadowrocket') ? 'opacity-45 pointer-events-none' : ''"
               :href="isPortalExpired ? '#' : shadowrocketUrl"
               :tabindex="isPrimaryAllowed('shadowrocket') ? 0 : -1"
-              class="bezel-well h-8 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
+              class="rounded-md border border-line bg-card-inner h-8 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
               data-testid="portal-import-shadowrocket"
             >
               <ExternalLink class="h-3.5 w-3.5 text-fg-subtle" />
@@ -218,40 +218,10 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
           >
             {{ t('portal.shareClientRestrictedHint') }}
           </p>
-
-          <div v-if="showAllClients" class="bezel-well p-3 space-y-2.5" data-testid="portal-client-grid">
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              <a
-                v-for="item in sortedClients"
-                :key="item.client.id"
-                :aria-disabled="!item.allowed"
-                :class="
-                  item.allowed
-                    ? 'border-line bg-card-inner hover:bg-hover hover:border-line-strong text-fg'
-                    : 'border-line/50 bg-inset/40 text-fg-subtle opacity-45 pointer-events-none'
-                "
-                :data-testid="`portal-client-${item.client.id}`"
-                :href="item.allowed ? item.href : '#'"
-                :tabindex="item.allowed ? 0 : -1"
-                class="flex h-8 items-center justify-between gap-1.5 rounded-md border px-2.5 text-xs transition-colors"
-              >
-                <span class="truncate font-medium">{{ item.client.name }}</span>
-                <span v-if="!item.allowed" class="shrink-0 rounded-sm bg-hover px-1 py-0.5 text-[10px] text-fg-subtle">
-                  {{ t('portal.clientDisallowedBadge') }}
-                </span>
-                <span
-                  v-else-if="item.recommended"
-                  class="shrink-0 rounded-sm border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.5 text-[10px] text-emerald-500"
-                >
-                  {{ t('portal.clientRecommendedBadge') }}
-                </span>
-              </a>
-            </div>
-          </div>
         </div>
 
-        <div class="bezel-well mx-auto md:mx-0 flex w-full max-w-42 md:w-39 flex-col items-center justify-center gap-1.5 p-2.5">
-          <div class="relative flex h-30 w-30 items-center justify-center overflow-hidden rounded-sm bg-white p-1.5">
+        <div class="p-3.5 sm:p-4 flex flex-col items-center justify-center gap-2 border-t border-line-subtle md:border-t-0 md:border-l">
+          <div class="relative flex h-32 w-32 items-center justify-center overflow-hidden rounded-md bg-white p-2">
             <canvas ref="qrCanvasRef" class="h-27 w-27 block"></canvas>
             <div
               v-if="!qrRendered"
@@ -261,6 +231,36 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
             </div>
           </div>
           <span class="text-[11px] font-medium text-fg-muted">{{ t('portal.scanQrCode') }}</span>
+        </div>
+      </div>
+
+      <div v-if="showAllClients" class="bg-inset/25" data-testid="portal-client-grid">
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+          <a
+            v-for="item in sortedClients"
+            :key="item.client.id"
+            :aria-disabled="!item.allowed"
+            :class="
+              item.allowed
+                ? 'border-line bg-card-inner hover:bg-hover hover:border-line-strong text-fg'
+                : 'border-line/50 bg-inset/40 text-fg-subtle opacity-45 pointer-events-none'
+            "
+            :data-testid="`portal-client-${item.client.id}`"
+            :href="item.allowed ? item.href : '#'"
+            :tabindex="item.allowed ? 0 : -1"
+            class="flex h-8 items-center justify-between gap-1.5 rounded-md border px-2.5 text-xs transition-colors"
+          >
+            <span class="truncate font-medium">{{ item.client.name }}</span>
+            <span v-if="!item.allowed" class="shrink-0 rounded-sm bg-hover px-1 py-0.5 text-[10px] text-fg-subtle">
+              {{ t('portal.clientDisallowedBadge') }}
+            </span>
+            <span
+              v-else-if="item.recommended"
+              class="shrink-0 rounded-sm border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.5 text-[10px] text-emerald-500"
+            >
+              {{ t('portal.clientRecommendedBadge') }}
+            </span>
+          </a>
         </div>
       </div>
     </div>

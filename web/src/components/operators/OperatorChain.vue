@@ -38,12 +38,14 @@ const props = withDefaults(
     showPreview?: boolean;
     title?: string;
     description?: string;
+    flush?: boolean;
   }>(),
   {
     modelValue: () => [],
     showPreview: false,
     title: '',
     description: '',
+    flush: false,
   },
 );
 
@@ -257,8 +259,15 @@ const updateOperatorParams = (index: number, params: object) => {
     </div>
   </DefineChainActions>
 
-  <div class="space-y-2.5">
-    <div v-if="hasHeaderMeta" class="flex flex-wrap items-center justify-between gap-2">
+  <div :class="flush ? 'bezel-section-raw' : 'space-y-2.5'">
+    <div
+      v-if="hasHeaderMeta"
+      :class="
+        flush
+          ? 'flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-2.5 border-b border-line-subtle'
+          : 'flex flex-wrap items-center justify-between gap-2'
+      "
+    >
       <div class="flex items-center gap-2 min-w-0">
         <h3 v-if="title" class="text-xs font-semibold uppercase tracking-wider text-fg shrink-0">
           {{ title }}
@@ -269,8 +278,8 @@ const updateOperatorParams = (index: number, params: object) => {
       <ReuseChainActions />
     </div>
 
-    <div class="rounded-lg border border-line bg-card-well/35 overflow-hidden">
-      <div v-if="modelValue.length === 0" class="px-3.5 py-3 space-y-2">
+    <div :class="flush ? 'overflow-hidden' : 'rounded-lg border border-line bg-card-well/35 overflow-hidden'">
+      <div v-if="modelValue.length === 0" :class="flush ? 'px-3.5 sm:px-4 py-3.5 space-y-2' : 'px-3.5 py-3 space-y-2'">
         <p class="text-xs text-fg-subtle">{{ t('operators.emptyCompactHint') }}</p>
         <div class="flex flex-wrap gap-1.5">
           <button
@@ -287,14 +296,15 @@ const updateOperatorParams = (index: number, params: object) => {
         </div>
       </div>
 
-      <div v-else class="divide-y divide-line">
+      <div v-else :class="flush ? 'divide-y divide-line-subtle' : 'divide-y divide-line'">
         <div
           v-for="(op, index) in modelValue"
           :key="op.id || index"
           :class="!isOperatorEnabled(op) && 'bg-inset/20'"
         >
           <div
-            class="flex items-center justify-between gap-2 px-3 py-2 cursor-pointer select-none hover:bg-hover transition-colors"
+            :class="flush ? 'px-3.5 sm:px-4 py-2.5' : 'px-3 py-2'"
+            class="flex items-center justify-between gap-2 cursor-pointer select-none hover:bg-hover transition-colors"
             data-testid="operator-card-header"
             @click="toggleExpand(index)"
           >
@@ -369,7 +379,14 @@ const updateOperatorParams = (index: number, params: object) => {
             </div>
           </div>
 
-          <div v-if="expandedIndex === index" class="border-t border-line bg-inset/25 p-3.5">
+          <div
+            v-if="expandedIndex === index"
+            :class="
+              flush
+                ? 'border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4'
+                : 'border-t border-line bg-inset/25 p-3.5'
+            "
+          >
             <FilterEditor
               v-if="op.type === 'filter'"
               :modelValue="op.params"
@@ -404,7 +421,13 @@ const updateOperatorParams = (index: number, params: object) => {
         </div>
       </div>
 
-      <div class="border-t border-line bg-card-well/60 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div
+        :class="
+          flush
+            ? 'border-t border-line-subtle bg-inset/25 px-3.5 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2'
+            : 'border-t border-line bg-card-well/60 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2'
+        "
+      >
         <div class="flex flex-wrap items-center gap-1.5">
           <button
             v-for="type in operatorTypes"

@@ -143,18 +143,18 @@ const statusLabel = computed(() => {
       </div>
     </div>
 
-    <div class="bezel-card-inner p-4 space-y-3.5">
+    <div class="bezel-card-inner bezel-sections overflow-hidden">
       <div
         v-if="portalData.notice"
-        class="bezel-well flex items-start gap-2.5 px-3.5 py-2.5 text-xs text-fg leading-relaxed whitespace-pre-line"
+        class="flex items-start gap-2.5 bg-inset/35 text-xs text-fg leading-relaxed whitespace-pre-line"
         data-testid="portal-notice-banner"
       >
         <BellRing class="h-4 w-4 text-primary-500 shrink-0 mt-0.5" />
         <div class="min-w-0 wrap-break-word">{{ portalData.notice }}</div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div class="bezel-well p-3.5 space-y-2">
+      <div class="bezel-section-raw grid grid-cols-1 md:grid-cols-3">
+        <div class="p-3.5 sm:p-4 space-y-2 min-w-0">
           <div class="flex items-center justify-between gap-2 text-xs text-fg-muted">
             <span>{{ t('portal.remainingTrafficLabel') }}</span>
             <Activity class="h-3.5 w-3.5 text-fg-subtle shrink-0" />
@@ -173,7 +173,7 @@ const statusLabel = computed(() => {
           </div>
         </div>
 
-        <div class="bezel-well p-3.5 space-y-2">
+        <div class="p-3.5 sm:p-4 space-y-2 min-w-0 border-t border-line-subtle md:border-t-0 md:border-l">
           <div class="flex items-center justify-between gap-2 text-xs text-fg-muted">
             <span>{{ t('portal.nearestExpireLabel') }}</span>
             <CalendarClock class="h-3.5 w-3.5 text-fg-subtle shrink-0" />
@@ -186,7 +186,7 @@ const statusLabel = computed(() => {
           </div>
         </div>
 
-        <div class="bezel-well p-3.5 space-y-2">
+        <div class="p-3.5 sm:p-4 space-y-2 min-w-0 border-t border-line-subtle md:border-t-0 md:border-l">
           <div class="flex items-center justify-between gap-2 text-xs text-fg-muted">
             <span>{{ t('portal.availableNodesLabel') }}</span>
             <Server class="h-3.5 w-3.5 text-fg-subtle shrink-0" />

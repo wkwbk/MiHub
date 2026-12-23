@@ -257,6 +257,7 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
     <SettingCard
       :description="t('settings.globalDefaultOperatorsDesc')"
       :title="t('settings.globalDefaultOperatorsTitle')"
+      flush
     >
       <template #icon>
         <SlidersHorizontal class="h-4 w-4" />
@@ -267,6 +268,7 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
 
       <OperatorChain
         :model-value="defaultOperators"
+        flush
         show-preview
         @preview="showGlobalOperatorDiff = true"
         @update:model-value="patchSettings({ defaultOperators: $event })"

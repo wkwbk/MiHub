@@ -188,9 +188,9 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
       </div>
     </div>
 
-    <div class="bezel-card-inner p-3.5 space-y-3">
+    <div class="bezel-card-inner bezel-sections overflow-hidden">
       <!-- Default Outbound & IP Strategy -->
-      <div class="bezel-well grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div class="space-y-1.5">
           <span class="block text-fg-muted font-medium">{{ t('agents.overview.defaultOutbound') }}</span>
           <Select
@@ -228,9 +228,9 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
       </div>
 
       <!-- Active Outbounds & Mounted Routing Profiles -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+      <div class="bezel-section-raw grid grid-cols-1 lg:grid-cols-2">
         <!-- Compiled Outbounds Summary -->
-        <div class="bezel-well p-3.5 space-y-2.5">
+        <div class="p-3.5 sm:p-4 space-y-2.5 min-w-0">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-semibold text-fg">{{
               t('agents.overview.activeOutbounds', { count: outbounds.length })
@@ -261,7 +261,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
         </div>
 
         <!-- Routing Profiles Mount Summary -->
-        <div class="bezel-well p-3.5 space-y-2.5">
+        <div class="p-3.5 sm:p-4 space-y-2.5 min-w-0 border-t border-line-subtle lg:border-t-0 lg:border-l">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-semibold text-fg inline-flex items-center gap-1.5">
               <Route class="h-3.5 w-3.5 text-fg-muted" />
@@ -281,11 +281,11 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
           <div v-if="routingProfiles.length === 0" class="text-[11px] text-fg-muted">
             {{ t('agents.overview.emptyRouting') }}
           </div>
-          <div v-else class="space-y-1.5">
+          <div v-else class="divide-y divide-line-subtle">
             <div
               v-for="rp in routingProfiles"
               :key="rp.id"
-              class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded-md border border-line/60 bg-card-inner px-2.5 py-1.5"
+              class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
             >
               <div class="flex items-center gap-2 min-w-0">
                 <span class="font-medium text-fg truncate">{{ rp.name }}</span>

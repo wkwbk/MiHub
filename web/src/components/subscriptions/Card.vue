@@ -398,7 +398,8 @@ const lastUpdateInfo = computed(() => {
       ]"
       class="bezel-card bezel-card-interactive relative flex h-full flex-col overflow-hidden"
     >
-      <div class="bezel-card-inner relative z-10 flex flex-1 flex-col p-3.5">
+      <div class="bezel-card-inner relative z-10 flex flex-1 flex-col overflow-hidden">
+        <div class="p-3.5 pb-2.5">
         <div class="flex items-start justify-between gap-2">
           <div class="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             <div v-if="isSelectionMode" class="shrink-0">
@@ -534,11 +535,12 @@ const lastUpdateInfo = computed(() => {
             {{ t('subscriptions.autoUpdatePausedBadge') }}
           </span>
         </div>
+        </div>
 
         <div
           v-if="!isLocalSub"
           :class="{ 'pointer-events-none': isSelectionMode }"
-          class="bezel-well mt-2.5 mb-2 flex items-center gap-1.5 px-2.5 py-1.5 transition-colors hover:border-line-strong"
+          class="border-t border-line-subtle bg-inset/30 flex items-center gap-1.5 px-3.5 py-2"
         >
           <Link2 class="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
           <span
@@ -561,7 +563,7 @@ const lastUpdateInfo = computed(() => {
         </div>
         <div
           v-else
-          class="bezel-well mt-2.5 mb-2 flex items-center gap-1.5 px-2.5 py-1.5"
+          class="border-t border-line-subtle bg-inset/30 flex items-center gap-1.5 px-3.5 py-2"
           data-testid="subscription-local-summary"
         >
           <FileCode2 class="h-3.5 w-3.5 shrink-0 text-violet-500" />
@@ -570,13 +572,7 @@ const lastUpdateInfo = computed(() => {
           </span>
         </div>
 
-        <div
-          :class="
-            trafficInfo
-              ? 'bezel-well flex flex-1 flex-col justify-center gap-2 px-3 py-2.5'
-              : 'bezel-well flex flex-1 flex-col justify-center gap-2 px-3 py-2 text-xs'
-          "
-        >
+        <div class="border-t border-line-subtle flex flex-1 flex-col justify-center gap-2 px-3.5 py-2.5 text-xs">
           <template v-if="trafficInfo">
             <div class="space-y-1.5">
               <div class="flex items-end justify-between text-xs">
@@ -615,7 +611,7 @@ const lastUpdateInfo = computed(() => {
             </span>
           </div>
 
-          <div v-if="lastUpdateInfo || errorStatusInfo" class="space-y-1.5 border-t border-line/60 pt-2 text-xs">
+          <div v-if="lastUpdateInfo || errorStatusInfo" class="space-y-1.5 border-t border-line-subtle pt-2 text-xs">
             <div v-if="lastUpdateInfo" class="flex items-center justify-between gap-2">
               <span class="inline-flex items-center gap-1 text-fg-muted">
                 <span>{{ t('subscriptions.lastUpdateLabel') }}</span>
