@@ -44,7 +44,7 @@ const expiryPresets = computed(() => [
 <template>
   <div class="space-y-4">
     <!-- Quota, Expiry & Share Override -->
-    <div class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
+    <div class="space-y-3">
       <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
         {{ t('agents.modals.inboundEditor.quotaShareSectionTitle') }}
       </div>
@@ -107,7 +107,7 @@ const expiryPresets = computed(() => [
     </div>
 
     <!-- Protocol Advanced Options (e.g. VLESS decryption/encryption/testseed/fallbacks, Trojan fallbacks) -->
-    <div v-if="hasProtocolAdvanced" class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
+    <div v-if="hasProtocolAdvanced" class="border-t border-line-subtle pt-4 space-y-3">
       <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
         {{ cap.label }} · {{ t('agents.modals.inboundEditor.protocolAdvancedSectionTitle') }}
       </div>
@@ -121,7 +121,7 @@ const expiryPresets = computed(() => [
     </div>
 
     <!-- Sniffing (only rendered if core + protocol supports sniffing) -->
-    <div v-if="cap.canSniffing" class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
+    <div v-if="cap.canSniffing" class="border-t border-line-subtle pt-4 space-y-3">
       <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
         {{ t('agents.modals.inboundEditor.sniffingSectionTitle') }}
       </div>
@@ -176,7 +176,7 @@ const expiryPresets = computed(() => [
     <InboundSockoptSection v-if="cap.canSockopt" v-model="form.sockopt" />
 
     <!-- Multi-machine Relay -->
-    <div class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
+    <div class="border-t border-line-subtle pt-4 space-y-3">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <div class="flex items-center gap-1 sm:justify-end">
           <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.relayTargetLabel') }}</span>
@@ -213,7 +213,7 @@ const expiryPresets = computed(() => [
     </div>
 
     <!-- Tier 0 Raw Stream JSON Override Escape Hatch (e.g. finalmask or newly released core fields) -->
-    <div class="rounded-md border border-line bg-inset/40 p-3 space-y-2">
+    <div class="border-t border-line-subtle pt-4 space-y-2">
       <div class="flex items-center gap-1.5">
         <span class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
           {{ t('agents.modals.inboundEditor.rawStreamPatchTitle') }}

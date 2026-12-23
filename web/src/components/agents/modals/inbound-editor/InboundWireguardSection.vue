@@ -94,7 +94,7 @@ const { t } = useI18n();
     </div>
   </label>
 
-  <div class="rounded-md border border-line bg-inset/50 p-3 space-y-2">
+  <div class="border-t border-line-subtle pt-3 space-y-2.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <span class="font-medium text-fg">{{ t('agents.modals.inboundEditor.wgPeersHeader') }}</span>
       <button
@@ -107,41 +107,46 @@ const { t } = useI18n();
       </button>
     </div>
     <div
-      v-for="(peer, idx) in form.wgPeers"
-      :key="idx"
-      class="rounded-md border border-line bg-elevated-card p-2 space-y-1.5"
+      v-if="form.wgPeers.length > 0"
+      class="rounded-md border border-line divide-y divide-line-subtle overflow-hidden bg-inset/20"
     >
-      <div class="flex items-center justify-between">
-        <span class="text-[11px] text-fg-muted">Peer #{{ idx + 1 }}</span>
-        <button
-          class="p-1 text-status-danger hover:bg-status-danger-bg rounded-sm"
-          type="button"
-          @click="form.wgPeers.splice(idx, 1)"
-        >
-          <Trash2 class="h-3 w-3" />
-        </button>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <input
-          v-model="peer.publicKey"
-          class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-          placeholder="Peer PublicKey"
-          type="text"
-        />
-        <input
-          :placeholder="t('agents.modals.inboundEditor.wgAllowedIpsPlaceholder')"
-          :value="(peer.allowedIPs || []).join(',')"
-          class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-          type="text"
-          @input="peer.allowedIPs = splitCommaList(($event.target as HTMLInputElement).value)"
-        />
-        <input
-          v-model.number="peer.keepAlive"
-          class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-          min="0"
-          placeholder="KeepAlive (s)"
-          type="number"
-        />
+      <div
+        v-for="(peer, idx) in form.wgPeers"
+        :key="idx"
+        class="p-2.5 space-y-1.5"
+      >
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] text-fg-muted">Peer #{{ idx + 1 }}</span>
+          <button
+            class="p-1 text-status-danger hover:bg-status-danger-bg rounded-sm"
+            type="button"
+            @click="form.wgPeers.splice(idx, 1)"
+          >
+            <Trash2 class="h-3 w-3" />
+          </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input
+            v-model="peer.publicKey"
+            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            placeholder="Peer PublicKey"
+            type="text"
+          />
+          <input
+            :placeholder="t('agents.modals.inboundEditor.wgAllowedIpsPlaceholder')"
+            :value="(peer.allowedIPs || []).join(',')"
+            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            type="text"
+            @input="peer.allowedIPs = splitCommaList(($event.target as HTMLInputElement).value)"
+          />
+          <input
+            v-model.number="peer.keepAlive"
+            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            min="0"
+            placeholder="KeepAlive (s)"
+            type="number"
+          />
+        </div>
       </div>
     </div>
   </div>

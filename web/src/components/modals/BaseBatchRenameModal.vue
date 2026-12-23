@@ -362,7 +362,7 @@ function updateIndexStart(val: number): void {
           </div>
 
           <!-- 模式 1: 查找替换 / 前后缀 -->
-          <div v-if="mode === 'rules'" class="space-y-3.5 rounded-md border border-line bg-inset/30 p-3.5 sm:p-4">
+          <div v-if="mode === 'rules'" class="space-y-3.5 border-t border-line-subtle pt-3.5">
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label class="mb-1.5 block text-xs font-medium text-fg-muted">{{ t('batchRename.findLabel') }}</label>
@@ -408,22 +408,16 @@ function updateIndexStart(val: number): void {
               </div>
             </div>
 
-            <div class="grid grid-cols-1 gap-2 border-t border-line pt-3 sm:grid-cols-3">
-              <div
-                class="flex h-10 items-center justify-between gap-3 rounded-md border border-line bg-surface/80 px-3"
-              >
+            <div class="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-line-subtle rounded-md border border-line bg-inset/20 overflow-hidden">
+              <div class="flex h-9 items-center justify-between gap-3 px-3">
                 <span class="truncate text-xs font-medium text-fg">{{ t('batchRename.useRegex') }}</span>
                 <Switch v-model="useRegex" />
               </div>
-              <div
-                class="flex h-10 items-center justify-between gap-3 rounded-md border border-line bg-surface/80 px-3"
-              >
+              <div class="flex h-9 items-center justify-between gap-3 px-3">
                 <span class="truncate text-xs font-medium text-fg">{{ t('batchRename.caseSensitive') }}</span>
                 <Switch v-model="caseSensitive" />
               </div>
-              <div
-                class="flex h-10 items-center justify-between gap-3 rounded-md border border-line bg-surface/80 px-3"
-              >
+              <div class="flex h-9 items-center justify-between gap-3 px-3">
                 <span class="truncate text-xs font-medium text-fg">{{ t('batchRename.stripEmoji') }}</span>
                 <Switch v-model="stripEmoji" />
               </div>
@@ -433,7 +427,7 @@ function updateIndexStart(val: number): void {
           <!-- 模式 2: 模板重命名 -->
           <div
             v-else-if="mode === 'template'"
-            class="space-y-3.5 rounded-md border border-line bg-inset/30 p-3.5 sm:p-4"
+            class="space-y-3.5 border-t border-line-subtle pt-3.5"
           >
             <div v-if="templateConfig.inlineIndexStart" class="grid grid-cols-1 gap-3 sm:grid-cols-4">
               <div class="sm:col-span-3">
@@ -515,7 +509,7 @@ function updateIndexStart(val: number): void {
           </div>
 
           <!-- 模式 3: 逐行编辑 -->
-          <div v-else class="space-y-3 rounded-md border border-line bg-inset/30 p-3.5 sm:p-4">
+          <div v-else class="space-y-3 border-t border-line-subtle pt-3.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-1.5">
                 <span class="text-xs font-medium text-fg-muted">{{ t('batchRename.modeLines') }}</span>
@@ -567,7 +561,7 @@ function updateIndexStart(val: number): void {
           </div>
 
           <!-- 实时变更对比卡片 -->
-          <div class="overflow-hidden rounded-md border border-line bg-inset/50">
+          <div class="overflow-hidden rounded-md border border-line bg-inset/25">
             <div
               class="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface/40 px-3.5 py-2"
             >

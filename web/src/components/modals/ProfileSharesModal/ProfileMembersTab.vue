@@ -371,7 +371,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
     <!-- Add / Attach / Edit Member Form -->
     <div
       v-if="showAddPanel"
-      class="rounded-lg border border-line-strong bg-inset/40 p-4 space-y-3"
+      class="rounded-lg border border-line bg-inset/20 p-3.5 sm:p-4 space-y-3.5"
       data-testid="profile-member-form"
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -476,7 +476,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
     <!-- Empty -->
     <div
       v-else-if="members.length === 0"
-      class="py-10 px-4 flex flex-col items-center justify-center text-center gap-2.5 rounded-md border border-dashed border-line bg-inset/20"
+      class="py-10 px-4 flex flex-col items-center justify-center text-center gap-2.5"
       data-testid="profile-members-empty"
     >
       <Users class="h-6 w-6 text-fg-subtle" />
@@ -491,7 +491,7 @@ defineExpose({ openCreatePanel, reload: loadMembers, memberCount: computed(() =>
     </div>
 
     <!-- Member Rows -->
-    <div v-else class="divide-y divide-line rounded-md border border-line bg-surface">
+    <div v-else class="divide-y divide-line-subtle rounded-lg border border-line bg-surface overflow-hidden">
       <div
         v-for="item in members"
         :key="item.memberId"

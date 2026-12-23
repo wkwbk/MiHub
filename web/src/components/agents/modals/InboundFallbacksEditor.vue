@@ -41,7 +41,7 @@ function updateRow(index: number, patch: Partial<FallbackSpec>) {
 </script>
 
 <template>
-  <div class="rounded-md border border-line bg-inset/50 p-3 space-y-2.5">
+  <div class="border-t border-line-subtle pt-3 space-y-2.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-1.5">
         <div class="text-xs font-medium text-fg">{{ t('agents.modals.inboundEditor.fallbacksTitle') }}</div>
@@ -61,11 +61,11 @@ function updateRow(index: number, patch: Partial<FallbackSpec>) {
       {{ t('agents.modals.inboundEditor.fallbacksEmpty') }}
     </div>
 
-    <div v-else class="space-y-2">
+    <div v-else class="rounded-md border border-line divide-y divide-line-subtle overflow-hidden bg-inset/20">
       <div
         v-for="(row, idx) in modelValue"
         :key="idx"
-        class="rounded-md border border-line bg-elevated-card p-2.5 space-y-2"
+        class="p-2.5 space-y-2"
       >
         <div class="flex items-center justify-between gap-2">
           <span class="text-[11px] font-medium text-fg-muted">{{

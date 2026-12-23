@@ -222,7 +222,7 @@ const handleCreateShortLink = async () => {
         <div v-else class="space-y-4">
           <div
             v-if="shortLinkEnabled || localShortLink"
-            class="p-3.5 rounded-lg border border-line bg-inset/40 space-y-2.5"
+            class="pb-4 border-b border-line-subtle space-y-2.5"
           >
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex items-center gap-1.5 text-xs font-medium text-fg">
@@ -301,10 +301,10 @@ const handleCreateShortLink = async () => {
             </button>
           </div>
 
-          <div class="space-y-2">
+          <div class="rounded-lg border border-line bg-surface overflow-hidden divide-y divide-line-subtle">
             <div
               v-if="profile?.id"
-              class="mb-2.5 flex items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2"
+              class="flex items-center justify-between gap-2 bg-inset/25 px-3.5 py-2.5"
             >
               <div class="flex items-center gap-2 min-w-0 text-xs text-fg-muted">
                 <Flame class="h-3.5 w-3.5 text-amber-500 shrink-0" />
@@ -324,7 +324,7 @@ const handleCreateShortLink = async () => {
             <div
               v-for="client in clients"
               :key="client.type"
-              class="flex items-center gap-3 p-3 border border-line rounded-md hover:bg-hover hover:border-line-strong cursor-pointer transition-colors group"
+              class="flex items-center gap-3 px-3.5 py-2.5 hover:bg-hover cursor-pointer transition-colors group"
               @click="copyToClipboard(client.format)"
             >
               <div

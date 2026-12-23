@@ -326,10 +326,13 @@ const getRowError = (row: CustomHeaderRow): string => {
   </div>
 
   <!-- 开关选项 -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3 border-t border-line" data-testid="subscription-advanced-switches">
+  <div
+    class="rounded-md border border-line bg-inset/20 overflow-hidden grid grid-cols-1 sm:grid-cols-2 [&>*]:border-t [&>*]:border-line-subtle [&>*:first-child]:border-t-0 sm:[&>*:nth-child(2)]:border-t-0 sm:[&>*:nth-child(even)]:border-l"
+    data-testid="subscription-advanced-switches"
+  >
     <div
       v-if="!isLocalSource"
-      class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2.5"
+      class="flex items-center justify-between gap-2 px-3 py-2.5"
     >
       <div class="flex items-center gap-1 min-w-0">
         <span :title="t('subscriptions.autoUpdateTitle')" class="text-xs font-medium text-fg truncate">
@@ -347,7 +350,7 @@ const getRowError = (row: CustomHeaderRow): string => {
 
     <div
       v-if="!isLocalSource"
-      class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2.5"
+      class="flex items-center justify-between gap-2 px-3 py-2.5"
     >
       <div class="flex items-center gap-1 min-w-0">
         <span :title="t('subscriptions.nodeCacheTitle')" class="text-xs font-medium text-fg truncate">
@@ -364,7 +367,7 @@ const getRowError = (row: CustomHeaderRow): string => {
 
     <div
       v-if="!isLocalSource"
-      class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2.5"
+      class="flex items-center justify-between gap-2 px-3 py-2.5"
     >
       <div class="flex items-center gap-1 min-w-0">
         <span :title="t('subscriptions.skipInitialFetchTitle')" class="text-xs font-medium text-fg truncate">
@@ -382,7 +385,7 @@ const getRowError = (row: CustomHeaderRow): string => {
 
     <div
       v-if="!isLocalSource"
-      class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2.5"
+      class="flex items-center justify-between gap-2 px-3 py-2.5"
     >
       <div class="flex items-center gap-1 min-w-0">
         <span :title="t('subscriptions.clashProxyProviderTitle')" class="text-xs font-medium text-fg truncate">
@@ -398,7 +401,7 @@ const getRowError = (row: CustomHeaderRow): string => {
       />
     </div>
 
-    <div class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2.5">
+    <div class="flex items-center justify-between gap-2 px-3 py-2.5">
       <div class="flex items-center gap-1 min-w-0">
         <span :title="t('subscriptions.plusAsSpaceTitle')" class="text-xs font-medium text-fg truncate">
           {{ t('subscriptions.plusAsSpaceTitle') }}
@@ -412,7 +415,7 @@ const getRowError = (row: CustomHeaderRow): string => {
       />
     </div>
 
-    <div class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2.5">
+    <div class="flex items-center justify-between gap-2 px-3 py-2.5">
       <div class="flex items-center gap-1 min-w-0">
         <span :title="t('subscriptions.excludeTrafficTitle')" class="text-xs font-medium text-fg truncate">
           {{ t('subscriptions.excludeTrafficTitle') }}

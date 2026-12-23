@@ -324,16 +324,16 @@ async function handleSave() {
         <div class="space-y-2">
           <div
             v-if="draftTags.length === 0"
-            class="rounded-md border border-dashed border-line bg-inset/40 py-5 px-3 text-center text-xs text-fg-muted"
+            class="py-5 text-center text-xs text-fg-muted"
             data-testid="host-tags-empty"
           >
             {{ t('agents.hostTagsModal.emptyTags') }}
           </div>
-          <div v-else class="space-y-1.5" data-testid="host-tags-list">
+          <div v-else class="rounded-md border border-line bg-surface divide-y divide-line-subtle overflow-hidden" data-testid="host-tags-list">
             <div
               v-for="(tagName, idx) in draftTags"
               :key="`${idx}-${tagName}`"
-              class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs"
+              class="flex items-center justify-between gap-2 px-3 py-2 text-xs"
               data-testid="host-tags-row"
             >
               <div v-if="editingIndex === idx" class="flex items-center gap-1.5 flex-1 min-w-0">
@@ -428,15 +428,15 @@ async function handleSave() {
           <h4 class="text-xs font-semibold text-fg">{{ t('agents.hostTagsModal.hostAssignments') }}</h4>
           <div
             v-if="sortedWorkers.length === 0"
-            class="rounded-md border border-dashed border-line bg-inset/40 py-4 px-3 text-center text-xs text-fg-muted"
+            class="py-4 text-center text-xs text-fg-muted"
           >
             {{ t('agents.hostTagsModal.noHosts') }}
           </div>
-          <div v-else class="space-y-1.5" data-testid="host-tags-assignments">
+          <div v-else class="rounded-md border border-line bg-inset/20 divide-y divide-line-subtle overflow-hidden" data-testid="host-tags-assignments">
             <div
               v-for="wk in sortedWorkers"
               :key="wk.id"
-              class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-md border border-line bg-inset/40 px-2.5 py-2 text-xs"
+              class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-3 py-2 text-xs"
             >
               <div class="flex items-center gap-2 min-w-0 shrink-0">
                 <Wifi

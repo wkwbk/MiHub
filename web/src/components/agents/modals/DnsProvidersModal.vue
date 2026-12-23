@@ -273,11 +273,11 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
           </div>
 
           <!-- Provider List -->
-          <div v-else class="space-y-2" data-testid="dns-providers-list">
+          <div v-else class="rounded-md border border-line bg-inset/20 divide-y divide-line-subtle overflow-hidden" data-testid="dns-providers-list">
             <div
               v-for="item in providers"
               :key="item.id"
-              class="rounded-md border border-line bg-inset/40 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+              class="p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
             >
               <div class="min-w-0 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5">
@@ -366,7 +366,7 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
           <!-- Add / Edit Form -->
           <div
             v-if="formOpen"
-            class="rounded-md border border-line bg-inset/50 p-3.5 space-y-3"
+            class="border-t border-line-subtle pt-4 space-y-3"
             data-testid="dns-provider-form"
           >
             <div class="font-semibold text-fg">

@@ -180,8 +180,8 @@ const changedCount = computed(() => (trace.value?.kept || []).filter((it) => it.
 
         <template v-else-if="trace">
           <!-- Summary strip -->
-          <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <div class="rounded-md border border-line bg-inset/40 px-3 py-2">
+          <div class="rounded-md border border-line bg-inset/20 overflow-hidden grid grid-cols-2 sm:grid-cols-4">
+            <div class="px-3 py-2">
               <div class="text-xs text-fg-muted">{{ t('operators.diffNodeCount') }}</div>
               <div class="mt-0.5 inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-fg">
                 <span>{{ trace.beforeCount }}</span>
@@ -189,15 +189,15 @@ const changedCount = computed(() => (trace.value?.kept || []).filter((it) => it.
                 <span>{{ trace.afterCount }}</span>
               </div>
             </div>
-            <div class="rounded-md border border-line bg-inset/40 px-3 py-2">
+            <div class="px-3 py-2 border-l border-line-subtle">
               <div class="text-xs text-fg-muted">{{ t('operators.diffRenamed') }}</div>
               <div class="mt-0.5 font-mono text-sm font-semibold text-fg">{{ trace.renamedCount }}</div>
             </div>
-            <div class="rounded-md border border-line bg-inset/40 px-3 py-2">
+            <div class="px-3 py-2 border-t border-line-subtle sm:border-t-0 sm:border-l">
               <div class="text-xs text-fg-muted">{{ t('operators.diffModified') }}</div>
               <div class="mt-0.5 font-mono text-sm font-semibold text-fg">{{ trace.modifiedCount }}</div>
             </div>
-            <div class="rounded-md border border-line bg-inset/40 px-3 py-2">
+            <div class="px-3 py-2 border-t border-l border-line-subtle sm:border-t-0">
               <div class="text-xs text-fg-muted">{{ t('operators.diffRemoved') }}</div>
               <div
                 :class="trace.removedCount > 0 ? 'text-rose-500' : 'text-fg'"

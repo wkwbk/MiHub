@@ -712,9 +712,10 @@ function describeShareExpiry(item: ProfileShareItem): string {
           <!-- Create / Edit Form -->
           <div
             v-if="showForm"
-            class="rounded-lg border border-line-strong bg-inset/40 p-4 space-y-4"
+            class="rounded-lg border border-line bg-inset/20 bezel-sections overflow-hidden"
             data-testid="share-editor-form"
           >
+            <div class="space-y-3.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="text-xs font-semibold uppercase tracking-wider text-fg">
                 {{ editingShareId ? t('profileShares.editTitle') : t('profileShares.createTitle') }}
@@ -785,10 +786,11 @@ function describeShareExpiry(item: ProfileShareItem): string {
                 </p>
               </div>
             </div>
+            </div>
 
             <!-- Burn & Usage Limits -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-2 border-t border-line">
-              <div class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-2">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
+              <div class="flex h-8 items-center justify-between gap-2">
                 <div class="flex items-center gap-1 min-w-0">
                   <span class="text-xs font-medium text-fg truncate">{{ t('profileShares.burnAfterReadLabel') }}</span>
                   <SettingHelpTip :content="t('profileShares.burnAfterReadHint')" />
@@ -833,7 +835,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
             </div>
 
             <!-- Expiry Policy -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-2 border-t border-line">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               <div>
                 <Label class="mb-1">{{ t('profileShares.expireModeLabel') }}</Label>
                 <Select
@@ -893,10 +895,10 @@ function describeShareExpiry(item: ProfileShareItem): string {
             </div>
 
             <!-- Collapsible Advanced Security & Overrides -->
-            <div class="rounded-md border border-line bg-surface overflow-hidden">
+            <div class="bezel-section-raw">
               <button
                 :aria-expanded="showFormAdvanced"
-                class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-fg hover:bg-hover/40 transition-colors cursor-pointer"
+                class="flex w-full items-center justify-between gap-2 rounded-none px-3.5 sm:px-4 py-2.5 text-left text-xs font-medium text-fg hover:bg-hover/40 transition-colors cursor-pointer"
                 type="button"
                 @click="showFormAdvanced = !showFormAdvanced"
               >
@@ -910,7 +912,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
                 />
               </button>
 
-              <div v-show="showFormAdvanced" class="border-t border-line p-3 space-y-3.5">
+              <div v-show="showFormAdvanced" class="border-t border-line-subtle p-3.5 sm:p-4 space-y-3.5">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <Label class="mb-1" for="share-passcode">{{ t('profileShares.passcodeLabel') }}</Label>
@@ -942,9 +944,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
                     </Select>
                   </div>
 
-                  <div
-                    class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2"
-                  >
+                  <div class="flex items-center justify-between gap-2 py-1">
                     <div class="flex items-center gap-1 min-w-0">
                       <span class="text-xs font-medium text-fg truncate">{{ t('profileShares.hideTrafficLabel') }}</span>
                       <SettingHelpTip :content="t('profileShares.hideTrafficHint')" />
@@ -1038,7 +1038,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
               </div>
             </div>
 
-            <div class="flex items-center justify-end gap-2 pt-2">
+            <div class="flex items-center justify-end gap-2 bg-inset/25">
               <Button size="sm" type="button" variant="secondary" @click="cancelForm">
                 {{ t('actions.cancel') }}
               </Button>
@@ -1061,16 +1061,14 @@ function describeShareExpiry(item: ProfileShareItem): string {
           </div>
           <div
             v-else-if="shares.length === 0"
-            class="rounded-lg border border-dashed border-line px-6 py-10 text-center space-y-2"
+            class="px-6 py-10 text-center space-y-2"
             data-testid="profile-shares-empty"
           >
             <p class="text-sm font-medium text-fg">{{ t('profileShares.emptyTitle') }}</p>
             <p class="text-xs text-fg-muted">{{ t('profileShares.emptyDesc') }}</p>
           </div>
-          <div v-else class="space-y-3">
-            <div
-              class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2"
-            >
+          <div v-else class="rounded-lg border border-line bg-surface overflow-hidden divide-y divide-line-subtle">
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-inset/25 px-3.5 py-2">
               <div class="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
                 <span v-if="selectedIds.length > 0">{{
                   t('profileShares.selectedCount', { count: selectedIds.length })
@@ -1107,7 +1105,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
               v-for="item in shares"
               :key="item.id"
               :data-testid="`share-item-${item.id}`"
-              class="rounded-lg border border-line bg-surface p-3.5 space-y-2.5"
+              class="p-3.5 space-y-2.5"
             >
               <div class="flex flex-wrap items-start justify-between gap-2">
                 <div class="min-w-0 flex-1 space-y-1">
@@ -1303,7 +1301,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
 
               <div
                 v-if="expandedIPShareId === item.id"
-                class="rounded-md border border-line bg-inset/50 p-2.5 space-y-1.5"
+                class="-mx-3.5 -mb-3.5 mt-2.5 border-t border-line-subtle bg-inset/35 px-3.5 py-2.5 space-y-1.5"
                 data-testid="share-ips-panel"
               >
                 <div v-if="loadingIPShareId === item.id" class="text-[11px] text-fg-muted">

@@ -589,37 +589,39 @@ async function submitQuickBind() {
           </div>
 
           <div class="space-y-2">
-            <div
-              v-if="isCloudflareProvider"
-              class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2"
-            >
-              <span class="text-xs font-medium text-fg-muted">{{
-                t('agents.modals.cloudflare.enableProxiedLabel')
-              }}</span>
-              <Switch v-model="bindProxied" class="shrink-0" data-testid="quick-bind-proxied-switch" />
-            </div>
-            <div class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2">
-              <span class="text-xs font-medium text-fg-muted">{{
-                t('agents.modals.cloudflare.syncWorkerHostLabel')
-              }}</span>
-              <Switch v-model="bindSyncWorkerHost" class="shrink-0" data-testid="dns-quick-bind-sync-host-switch" />
-            </div>
-            <div
-              :class="isCnameBindTarget ? 'opacity-60' : ''"
-              class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/30 px-3 py-2"
-            >
-              <div class="flex items-center gap-1.5 min-w-0">
-                <span class="text-xs font-medium text-fg-muted truncate">{{
-                  t('agents.modals.cloudflare.enableDdnsLabel')
+            <div class="rounded-md border border-line bg-inset/20 divide-y divide-line-subtle overflow-hidden">
+              <div
+                v-if="isCloudflareProvider"
+                class="flex items-center justify-between gap-2 px-3 py-2.5"
+              >
+                <span class="text-xs font-medium text-fg-muted">{{
+                  t('agents.modals.cloudflare.enableProxiedLabel')
                 }}</span>
-                <SettingHelpTip :content="t('agents.modals.cloudflare.enableDdnsHint')" />
+                <Switch v-model="bindProxied" class="shrink-0" data-testid="quick-bind-proxied-switch" />
               </div>
-              <Switch
-                v-model="bindEnableDdns"
-                :disabled="isCnameBindTarget"
-                class="shrink-0"
-                data-testid="dns-enable-ddns-switch"
-              />
+              <div class="flex items-center justify-between gap-2 px-3 py-2.5">
+                <span class="text-xs font-medium text-fg-muted">{{
+                  t('agents.modals.cloudflare.syncWorkerHostLabel')
+                }}</span>
+                <Switch v-model="bindSyncWorkerHost" class="shrink-0" data-testid="dns-quick-bind-sync-host-switch" />
+              </div>
+              <div
+                :class="isCnameBindTarget ? 'opacity-60' : ''"
+                class="flex items-center justify-between gap-2 px-3 py-2.5"
+              >
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-xs font-medium text-fg-muted truncate">{{
+                    t('agents.modals.cloudflare.enableDdnsLabel')
+                  }}</span>
+                  <SettingHelpTip :content="t('agents.modals.cloudflare.enableDdnsHint')" />
+                </div>
+                <Switch
+                  v-model="bindEnableDdns"
+                  :disabled="isCnameBindTarget"
+                  class="shrink-0"
+                  data-testid="dns-enable-ddns-switch"
+                />
+              </div>
             </div>
             <p v-if="isCnameBindTarget" class="text-[11px] text-fg-subtle pl-1" data-testid="dns-ddns-cname-hint">
               {{ t('agents.modals.cloudflare.ddnsCnameUnsupportedHint') }}

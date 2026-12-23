@@ -103,7 +103,7 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
 <template>
   <div class="space-y-4">
     <!-- Worker & Core Selection -->
-    <div class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
+    <div class="space-y-3">
       <div class="grid grid-cols-1 sm:grid-cols-[110px_1fr] items-center gap-x-3 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.targetWorkerLabel') }}</span>
         <div class="flex items-center gap-3">
@@ -208,7 +208,7 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
     </div>
 
     <!-- Endpoint & Identity -->
-    <div class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
+    <div class="border-t border-line-subtle pt-4 space-y-3">
       <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
         {{ t('agents.modals.inboundEditor.endpointSectionTitle') }}
       </div>
@@ -266,7 +266,7 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
     <!-- Protocol Guide & Client Support Badges -->
     <div
       v-if="hasProtocolGuide"
-      class="rounded-md border border-sky-500/25 bg-sky-500/5 p-3 space-y-2"
+      class="border-l-2 border-sky-500/50 bg-sky-500/5 pl-3 pr-2.5 py-2 space-y-1.5"
       data-testid="protocol-guide-banner"
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -292,7 +292,7 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
     <!-- Inline Protocol-Specific Settings (custom section and/or declarative schema fields) -->
     <div
       v-if="hasInlineProtocolSection || hasProtocolSchemaFields"
-      class="rounded-md border border-line bg-inset/40 p-3 space-y-3"
+      class="border-t border-line-subtle pt-4 space-y-3"
     >
       <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
         {{ currentCap.label }} · {{ t('agents.modals.inboundEditor.protocolSettingsTitle') }}
