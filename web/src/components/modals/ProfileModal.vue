@@ -869,14 +869,16 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
         </Tabs>
       </div>
 
-      <DialogBody ref="modalBodyRef">
-        <div v-if="localProfile" class="space-y-4">
-          <RecordConflictBanner
-            :conflict="conflict"
-            :is-saving="isSaving"
-            @reload="emit('reload-conflict')"
-            @force-save="handleForceSaveConflict"
-          />
+      <DialogBody ref="modalBodyRef" class="p-0 sm:p-0">
+        <div v-if="localProfile">
+          <div v-if="conflict" class="border-b border-line-subtle px-3.5 py-3 sm:px-4">
+            <RecordConflictBanner
+              :conflict="conflict"
+              :is-saving="isSaving"
+              @reload="emit('reload-conflict')"
+              @force-save="handleForceSaveConflict"
+            />
+          </div>
           <ProfileForm
             v-model:local-profile="localProfile"
             :active-section="activeModalTab"
@@ -887,25 +889,23 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
             :ui-text="uiText"
           />
 
-          <!-- 资源选择区（单层垂直折叠卡片：自建节点 / 独立节点 / 机场订阅 / 引用其他订阅组） -->
-          <div v-show="activeModalTab === 'resources'" class="space-y-3" data-testid="profile-section-resources">
-            <!-- 顶部 1 行已选来源汇总 -->
-            <div
-              class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2 text-xs"
-              data-testid="profile-resources-summary"
-            >
-              <span class="font-medium text-fg-muted">{{ t('profileModal.selectedSummaryPrefix') }}</span>
-              <span class="text-fg font-medium">{{ resourceSummaryLabel }}</span>
-            </div>
+          <!-- 资源选择区（单层通栏垂直折叠：自建节点 / 独立节点 / 机场订阅 / 引用其他订阅组） -->
+          <div v-show="activeModalTab === 'resources'" data-testid="profile-section-resources">
+            <div class="divide-y divide-line">
+              <!-- 顶部 1 行已选来源汇总 -->
+              <div
+                class="flex flex-wrap items-center justify-between gap-2 bg-inset/30 px-3.5 sm:px-4 py-2.5 text-xs"
+                data-testid="profile-resources-summary"
+              >
+                <span class="font-medium text-fg-muted">{{ t('profileModal.selectedSummaryPrefix') }}</span>
+                <span class="text-fg font-medium">{{ resourceSummaryLabel }}</span>
+              </div>
 
-            <!-- 1. 自建节点 -->
-            <div
-              class="rounded-md border border-line bg-surface overflow-hidden"
-              data-testid="profile-source-card-self-hosted"
-            >
+              <!-- 1. 自建节点 -->
+              <div data-testid="profile-source-card-self-hosted">
               <div
                 v-if="isSelfHostedEmpty"
-                class="flex flex-wrap items-center justify-between gap-2 p-3.5 text-xs"
+                class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 text-xs"
                 data-testid="profile-source-empty-self-hosted"
               >
                 <div class="flex items-center gap-2.5 min-w-0">
@@ -932,7 +932,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
               </div>
               <template v-else>
                 <button
-                  class="flex w-full items-center justify-between gap-3 p-3.5 text-left hover:bg-hover/40 transition-colors cursor-pointer"
+                  class="flex w-full items-center justify-between gap-3 px-3.5 sm:px-4 py-3 text-left hover:bg-hover/40 transition-colors cursor-pointer"
                   data-testid="profile-source-toggle-self-hosted"
                   type="button"
                   @click="toggleResourceSection('selfHosted')"
@@ -960,7 +960,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
                     class="h-4 w-4 text-fg-muted transition-transform shrink-0"
                   />
                 </button>
-                <div v-show="expandedResourceSections.selfHosted" class="border-t border-line p-3.5 bg-inset/15">
+                <div v-show="expandedResourceSections.selfHosted" class="border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4">
                   <SelfHostedSourceSelector
                     :inbounds="agentInbounds"
                     :model-value="localProfile.selfHostedSource"
@@ -974,13 +974,10 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
             </div>
 
             <!-- 2. 独立节点 -->
-            <div
-              class="rounded-md border border-line bg-surface overflow-hidden"
-              data-testid="profile-source-card-nodes"
-            >
+            <div data-testid="profile-source-card-nodes">
               <div
                 v-if="allManualNodes.length === 0"
-                class="flex flex-wrap items-center justify-between gap-2 p-3.5 text-xs"
+                class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 text-xs"
               >
                 <div class="flex items-center gap-2.5 min-w-0">
                   <div
@@ -1006,7 +1003,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
               </div>
               <template v-else>
                 <button
-                  class="flex w-full items-center justify-between gap-3 p-3.5 text-left hover:bg-hover/40 transition-colors cursor-pointer"
+                  class="flex w-full items-center justify-between gap-3 px-3.5 sm:px-4 py-3 text-left hover:bg-hover/40 transition-colors cursor-pointer"
                   data-testid="profile-source-toggle-nodes"
                   type="button"
                   @click="toggleResourceSection('manualNodes')"
@@ -1032,7 +1029,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
                     class="h-4 w-4 text-fg-muted transition-transform shrink-0"
                   />
                 </button>
-                <div v-show="expandedResourceSections.manualNodes" class="border-t border-line p-3.5">
+                <div v-show="expandedResourceSections.manualNodes" class="border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4">
                   <NodeSelector
                     :active-tag-filters="activeManualNodeTagFilters"
                     :filtered-nodes="filteredManualNodes"
@@ -1053,13 +1050,10 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
             </div>
 
             <!-- 3. 机场订阅 -->
-            <div
-              class="rounded-md border border-line bg-surface overflow-hidden"
-              data-testid="profile-source-card-subscriptions"
-            >
+            <div data-testid="profile-source-card-subscriptions">
               <div
                 v-if="selectableSubscriptions.length === 0"
-                class="flex flex-wrap items-center justify-between gap-2 p-3.5 text-xs"
+                class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 text-xs"
               >
                 <div class="flex items-center gap-2.5 min-w-0">
                   <div
@@ -1087,7 +1081,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
               </div>
               <template v-else>
                 <button
-                  class="flex w-full items-center justify-between gap-3 p-3.5 text-left hover:bg-hover/40 transition-colors cursor-pointer"
+                  class="flex w-full items-center justify-between gap-3 px-3.5 sm:px-4 py-3 text-left hover:bg-hover/40 transition-colors cursor-pointer"
                   data-testid="profile-source-toggle-subscriptions"
                   type="button"
                   @click="toggleResourceSection('subscriptions')"
@@ -1113,7 +1107,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
                     class="h-4 w-4 text-fg-muted transition-transform shrink-0"
                   />
                 </button>
-                <div v-show="expandedResourceSections.subscriptions" class="border-t border-line p-3.5">
+                <div v-show="expandedResourceSections.subscriptions" class="border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4">
                   <SubscriptionSelector
                     :active-tag-filters="activeSubscriptionTagFilters"
                     :filtered-subscriptions="filteredSubscriptions"
@@ -1134,13 +1128,10 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
             </div>
 
             <!-- 4. 引用其他订阅组 -->
-            <div
-              class="rounded-md border border-line bg-surface overflow-hidden"
-              data-testid="profile-source-card-sub-profiles"
-            >
+            <div data-testid="profile-source-card-sub-profiles">
               <div
                 v-if="selectableSubProfiles.length === 0"
-                class="flex flex-wrap items-center justify-between gap-2 p-3.5 text-xs"
+                class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 text-xs"
                 data-testid="profile-source-empty-sub-profiles"
               >
                 <div class="flex items-center gap-2.5 min-w-0">
@@ -1157,7 +1148,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
               </div>
               <template v-else>
                 <button
-                  class="flex w-full items-center justify-between gap-3 p-3.5 text-left hover:bg-hover/40 transition-colors cursor-pointer"
+                  class="flex w-full items-center justify-between gap-3 px-3.5 sm:px-4 py-3 text-left hover:bg-hover/40 transition-colors cursor-pointer"
                   data-testid="profile-source-toggle-sub-profiles"
                   type="button"
                   @click="toggleResourceSection('subProfiles')"
@@ -1183,7 +1174,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
                     class="h-4 w-4 text-fg-muted transition-transform shrink-0"
                   />
                 </button>
-                <div v-show="expandedResourceSections.subProfiles" class="border-t border-line p-3.5">
+                <div v-show="expandedResourceSections.subProfiles" class="border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4">
                   <SubProfileSelector
                     :active-tag-filters="activeSubProfileTagFilters"
                     :all-profiles="storeProfiles"
@@ -1203,6 +1194,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
                   />
                 </div>
               </template>
+            </div>
             </div>
           </div>
         </div>

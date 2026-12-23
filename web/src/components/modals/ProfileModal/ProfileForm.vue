@@ -124,10 +124,14 @@ const linkIdError = computed(() => {
   return check.message || '';
 });
 
-const activeShareSuffix = computed(() => {
+const activeSharePrefix = computed(() => {
   const subPath = normalizeSubPath(props.globalSettings?.profileToken || '', 'sub');
+  return `/${subPath}/`;
+});
+
+const activeShareSuffix = computed(() => {
   const identifier = getProfileLinkId(props.localProfile) || 'p_...';
-  return `/${subPath}/${identifier}`;
+  return `${activeSharePrefix.value}${identifier}`;
 });
 
 const handleResetProfileLink = () => {
@@ -243,10 +247,13 @@ const subscriptionOverridePreviewUrl = computed(() => {
 </script>
 
 <template>
-  <div v-show="activeSection === 'basic'" class="space-y-4" data-testid="profile-section-basic">
+  <div v-show="activeSection === 'basic'" class="bezel-sections" data-testid="profile-section-basic">
+    <div class="space-y-4">
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
       <div>
-        <Label class="mb-1.5" for="profile-name">{{ t('profiles.nameLabel') }}</Label>
+        <div class="flex h-5 items-center mb-1.5">
+          <Label for="profile-name">{{ t('profiles.nameLabel') }}</Label>
+        </div>
         <Input
           id="profile-name"
           :model-value="localProfile.name"
@@ -255,21 +262,35 @@ const subscriptionOverridePreviewUrl = computed(() => {
         />
       </div>
       <div>
-        <div class="flex items-center gap-1.5 mb-1.5">
+        <div class="flex h-5 items-center gap-1.5 mb-1.5">
           <Label for="profile-link-id">{{ t('profiles.linkIdLabel') }}</Label>
           <SettingHelpTip :content="t('profiles.linkIdHint')" />
         </div>
-        <div class="relative group">
-          <Input
+        <div
+          :class="
+            linkIdError
+              ? 'border-red-500 focus-within:border-red-500'
+              : 'border-line hover:border-line-strong focus-within:border-line-strong'
+          "
+          class="flex h-9 items-center rounded-md border bg-inset transition-colors duration-200 overflow-hidden"
+          data-corner="control"
+        >
+          <span
+            class="flex h-full shrink-0 items-center border-r border-line-subtle bg-surface/50 px-2.5 font-mono text-xs text-fg-muted select-none"
+          >
+            {{ activeSharePrefix }}
+          </span>
+          <input
             id="profile-link-id"
             :aria-invalid="Boolean(linkIdError) || undefined"
-            :class="linkIdError && 'border-red-500 focus:border-red-500'"
-            :model-value="localProfile.linkId"
             :placeholder="t('profiles.linkIdPlaceholder')"
-            class="pr-9"
-            @update:model-value="updateLocalProfile({ linkId: String($event ?? '') })"
+            :value="localProfile.linkId"
+            class="h-full min-w-0 flex-1 rounded-none bg-transparent px-2.5 font-mono text-sm text-fg placeholder:text-fg-subtle focus:outline-none"
+            spellcheck="false"
+            type="text"
+            @input="updateLocalProfile({ linkId: ($event.target as HTMLInputElement).value })"
           />
-          <div class="absolute inset-y-0 right-0 flex items-center pr-2">
+          <div class="flex shrink-0 items-center pr-1.5">
             <ConfirmPopover
               :confirm-text="t('profiles.resetLinkConfirmAction')"
               :description="t('profiles.resetLinkConfirmDesc')"
@@ -294,9 +315,6 @@ const subscriptionOverridePreviewUrl = computed(() => {
         <p v-if="linkIdError" class="mt-1 text-xs text-status-danger">
           {{ linkIdError }}
         </p>
-        <p class="text-xs font-mono text-fg-muted mt-1">
-          {{ activeShareSuffix }}
-        </p>
       </div>
     </div>
 
@@ -311,9 +329,10 @@ const subscriptionOverridePreviewUrl = computed(() => {
         @update:model-value="updateLocalProfile({ tags: $event })"
       />
     </div>
+    </div>
 
-    <div class="bg-transparent rounded-md p-4 border border-line">
-      <div :class="{ 'mb-3': localProfile.isPublic }" class="flex items-center justify-between">
+    <div class="space-y-3">
+      <div class="flex items-center justify-between">
         <div class="flex items-center">
           <Checkbox
             id="profile-is-public"
@@ -358,7 +377,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
       </div>
     </div>
 
-    <div class="flex items-center justify-between gap-3 rounded-md border border-line bg-transparent px-4 py-3">
+    <div class="flex items-center justify-between gap-3">
       <div class="flex items-center gap-1.5 min-w-0">
         <label class="block text-xs font-medium text-fg cursor-pointer" for="profile-notify-on-access">
           {{ t('profileModal.notifyOnAccessLabel') }}
@@ -376,7 +395,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
     </div>
   </div>
 
-  <div v-show="activeSection === 'transform'" class="space-y-6" data-testid="profile-section-transform">
+  <div v-show="activeSection === 'transform'" class="bezel-sections" data-testid="profile-section-transform">
     <!-- === 区块 A：渲染核心配置 (Core Logic) === -->
     <div class="space-y-3">
       <div class="flex items-center gap-1.5">
@@ -395,7 +414,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
     </div>
 
     <!-- === 区块 B：参数微调与后处理 (Parameter Tuning) === -->
-    <div class="space-y-3 border-t border-line pt-5">
+    <div class="space-y-3">
       <div class="flex items-center gap-1.5">
         <h3 class="text-xs font-semibold uppercase tracking-wider text-fg">
           {{ t('profileModal.tuningTitle') }}
@@ -457,99 +476,100 @@ const subscriptionOverridePreviewUrl = computed(() => {
             </SelectContent>
           </Select>
         </div>
+      </div>
+    </div>
 
-        <!-- 节点前缀设置 (合并) -->
-        <div class="sm:col-span-2 space-y-3 pt-3 border-t border-line">
-          <h3 class="text-xs font-semibold uppercase tracking-wider text-fg">
-            {{ t('profileModal.nodeNameVisibility') }}
-          </h3>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <!-- 手动节点文本前缀 -->
-            <div>
-              <Label class="mb-1.5">{{ t('profileModal.manualPrefixText') }}</Label>
-              <Input size="sm"
-                :model-value="localProfile.prefixSettings?.manualNodePrefix ?? ''"
-                :placeholder="t('profileModal.followGlobalEmpty')"
-                @update:model-value="updatePrefixSettings({ manualNodePrefix: String($event ?? '') })"
-              />
-            </div>
+    <!-- === 节点名称与可见性 (合并) === -->
+    <div class="space-y-3">
+      <h3 class="text-xs font-semibold uppercase tracking-wider text-fg">
+        {{ t('profileModal.nodeNameVisibility') }}
+      </h3>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- 手动节点文本前缀 -->
+        <div>
+          <Label class="mb-1.5">{{ t('profileModal.manualPrefixText') }}</Label>
+          <Input size="sm"
+            :model-value="localProfile.prefixSettings?.manualNodePrefix ?? ''"
+            :placeholder="t('profileModal.followGlobalEmpty')"
+            @update:model-value="updatePrefixSettings({ manualNodePrefix: String($event ?? '') })"
+          />
+        </div>
 
-            <!-- {{ t('profileModal.manualNodeDisplay') }}开关 -->
-            <div>
-              <Label class="mb-1.5">{{ t('profileModal.manualNodeDisplay') }}</Label>
-              <Select
-                :model-value="encodeTriState(localProfile.prefixSettings?.enableManualNodes)"
-                @update:model-value="updatePrefixSettings({ enableManualNodes: decodeTriState($event) })"
+        <!-- {{ t('profileModal.manualNodeDisplay') }}开关 -->
+        <div>
+          <Label class="mb-1.5">{{ t('profileModal.manualNodeDisplay') }}</Label>
+          <Select
+            :model-value="encodeTriState(localProfile.prefixSettings?.enableManualNodes)"
+            @update:model-value="updatePrefixSettings({ enableManualNodes: decodeTriState($event) })"
+          >
+            <SelectTrigger size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="opt in prefixToggleOptions"
+                :key="encodeTriState(opt.value)"
+                :value="encodeTriState(opt.value)"
               >
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem
-                    v-for="opt in prefixToggleOptions"
-                    :key="encodeTriState(opt.value)"
-                    :value="encodeTriState(opt.value)"
-                  >
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+                {{ opt.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
 
-            <!-- 机场订阅展示开关 (自动机场名) -->
-            <div>
-              <Label class="mb-1.5">{{ t('profileModal.subscriptionPrefix') }}</Label>
-              <Select
-                :model-value="encodeTriState(localProfile.prefixSettings?.enableSubscriptions)"
-                @update:model-value="updatePrefixSettings({ enableSubscriptions: decodeTriState($event) })"
+        <!-- 机场订阅展示开关 (自动机场名) -->
+        <div>
+          <Label class="mb-1.5">{{ t('profileModal.subscriptionPrefix') }}</Label>
+          <Select
+            :model-value="encodeTriState(localProfile.prefixSettings?.enableSubscriptions)"
+            @update:model-value="updatePrefixSettings({ enableSubscriptions: decodeTriState($event) })"
+          >
+            <SelectTrigger size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="opt in prefixToggleOptions"
+                :key="encodeTriState(opt.value)"
+                :value="encodeTriState(opt.value)"
               >
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem
-                    v-for="opt in prefixToggleOptions"
-                    :key="encodeTriState(opt.value)"
-                    :value="encodeTriState(opt.value)"
-                  >
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+                {{ opt.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
 
-            <!-- 首个标签前缀开关 -->
-            <div>
-              <Label class="mb-1.5">{{ t('profileModal.tagPrefix') }}</Label>
-              <Select
-                :model-value="encodeTriState(localProfile.prefixSettings?.prependTagName)"
-                @update:model-value="updatePrefixSettings({ prependTagName: decodeTriState($event) })"
+        <!-- 首个标签前缀开关 -->
+        <div>
+          <Label class="mb-1.5">{{ t('profileModal.tagPrefix') }}</Label>
+          <Select
+            :model-value="encodeTriState(localProfile.prefixSettings?.prependTagName)"
+            @update:model-value="updatePrefixSettings({ prependTagName: decodeTriState($event) })"
+          >
+            <SelectTrigger size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="opt in tagPrefixToggleOptions"
+                :key="encodeTriState(opt.value)"
+                :value="encodeTriState(opt.value)"
               >
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem
-                    v-for="opt in tagPrefixToggleOptions"
-                    :key="encodeTriState(opt.value)"
-                    :value="encodeTriState(opt.value)"
-                  >
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+                {{ opt.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
     </div>
 
     <!-- === 区块 C：处理管道 (Process Workflow) === -->
-    <div class="border-t border-line pt-5">
+    <div class="bezel-section-raw">
       <OperatorChain
         :description="t('profileModal.pipelineDesc')"
         :model-value="localProfile.operators || []"
         :title="t('profileModal.pipelineTitle')"
+        flush
         show-preview
         @preview="showOperatorDiff = true"
         @update:model-value="updateLocalProfile({ operators: $event })"
@@ -565,16 +585,16 @@ const subscriptionOverridePreviewUrl = computed(() => {
     :profile-id="localProfile.id || ''"
   />
 
-  <div v-show="activeSection === 'extensions'" class="space-y-4" data-testid="profile-section-extensions">
+  <div v-show="activeSection === 'extensions'" class="bezel-sections" data-testid="profile-section-extensions">
     <!-- === 浏览器访问与门户配置 === -->
-    <div class="rounded-md border border-line bg-transparent overflow-hidden">
-      <div class="flex items-center gap-2 px-4 py-3">
+    <div class="bezel-section-raw">
+      <div class="flex items-center gap-2 bg-inset/20 border-b border-line-subtle px-3.5 sm:px-4 py-2.5">
         <Globe class="h-3.5 w-3.5 shrink-0 text-fg-muted" />
         <span class="text-xs font-medium text-fg shrink-0">{{ t('profileModal.portalSectionTitle') }}</span>
         <SettingHelpTip :content="t('profileModal.portalSectionDesc')" />
       </div>
 
-      <div class="border-t border-line p-4 space-y-4">
+      <div class="p-3.5 sm:p-4 space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <!-- 浏览器打开行为 -->
           <div>
@@ -641,14 +661,14 @@ const subscriptionOverridePreviewUrl = computed(() => {
     </div>
 
     <!-- === Mihomo 多端口 SOCKS5 出站配置 === -->
-    <div class="rounded-md border border-line bg-transparent overflow-hidden">
-      <div class="flex items-center gap-2 px-4 py-3">
+    <div class="bezel-section-raw">
+      <div class="flex items-center gap-2 bg-inset/20 border-b border-line-subtle px-3.5 sm:px-4 py-2.5">
         <Network class="h-3.5 w-3.5 shrink-0 text-fg-muted" />
         <span class="text-xs font-medium text-fg shrink-0">{{ t('profileModal.multiSocksSectionTitle') }}</span>
         <SettingHelpTip :content="t('profileModal.multiSocksSectionDesc')" />
       </div>
 
-      <div class="border-t border-line p-4 space-y-4">
+      <div class="p-3.5 sm:p-4 space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <!-- 多端口 SOCKS5 开关 -->
           <div>
@@ -797,25 +817,25 @@ const subscriptionOverridePreviewUrl = computed(() => {
             />
           </div>
         </div>
-
-        <!-- 实时订阅地址与多端口参数预览 -->
-        <div class="rounded-md bg-inset/60 p-3 space-y-1.5">
-          <p class="text-xs font-medium text-fg">{{ t('profileModal.subscriptionPreviewLabel') }}</p>
-          <p class="font-mono text-xs text-fg-muted break-all">{{ subscriptionBasePreviewUrl }}</p>
-          <p v-if="effectiveMultiSocksEnabledPreview" class="text-xs text-emerald-500 dark:text-emerald-400">
-            {{
-              t('profileModal.subscriptionPreviewMultiSocksHint', {
-                listen: effectiveListenPreview,
-                start: effectiveStartPortPreview,
-                max: effectiveMaxPortsPreview,
-              })
-            }}
-          </p>
-          <p class="font-mono text-xs text-fg-subtle break-all">
-            {{ t('profileModal.subscriptionPreviewTempOverrideHint', { url: subscriptionOverridePreviewUrl }) }}
-          </p>
-        </div>
       </div>
+    </div>
+
+    <!-- 实时订阅地址与多端口参数预览 -->
+    <div class="bg-inset/30 space-y-1.5">
+      <p class="text-xs font-medium text-fg">{{ t('profileModal.subscriptionPreviewLabel') }}</p>
+      <p class="font-mono text-xs text-fg-muted break-all">{{ subscriptionBasePreviewUrl }}</p>
+      <p v-if="effectiveMultiSocksEnabledPreview" class="text-xs text-emerald-500 dark:text-emerald-400">
+        {{
+          t('profileModal.subscriptionPreviewMultiSocksHint', {
+            listen: effectiveListenPreview,
+            start: effectiveStartPortPreview,
+            max: effectiveMaxPortsPreview,
+          })
+        }}
+      </p>
+      <p class="font-mono text-xs text-fg-subtle break-all">
+        {{ t('profileModal.subscriptionPreviewTempOverrideHint', { url: subscriptionOverridePreviewUrl }) }}
+      </p>
     </div>
   </div>
 </template>

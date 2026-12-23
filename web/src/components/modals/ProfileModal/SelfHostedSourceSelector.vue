@@ -350,11 +350,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="space-y-3.5 text-xs" data-testid="self-hosted-source-selector">
+  <div class="space-y-3 text-xs" data-testid="self-hosted-source-selector">
     <!-- 0 Servers Empty Prompt -->
     <div
       v-if="(workers || []).length === 0"
-      class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-line bg-inset/25 px-3 py-2.5 text-[11px] text-fg-muted"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-line bg-surface px-3.5 py-2.5 text-[11px] text-fg-muted"
       data-testid="self-hosted-no-workers-hint"
     >
       <span>当前尚未接入服务器，接入后即可在此勾选服务器并自动同步自建节点。</span>
@@ -370,8 +370,9 @@ onUnmounted(() => {
     </div>
 
     <template v-else>
-      <!-- Top Primary Toggle: All Servers -->
-      <div class="flex items-center justify-between gap-3 rounded-md border border-line bg-surface px-3.5 py-2.5">
+      <!-- Block 1: Primary Toggle (All Servers) + Server Checkbox List / Manual Banner -->
+      <div class="rounded-md border border-line bg-surface divide-y divide-line-subtle overflow-hidden">
+      <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
         <div class="min-w-0">
           <div class="font-medium text-fg">全部服务器（新接入服务器自动包含）</div>
           <div class="mt-0.5 text-[11px] text-fg-subtle">
@@ -390,9 +391,9 @@ onUnmounted(() => {
       <!-- Default Flat Server Checkbox List when not "all" -->
       <div
         v-if="source.mode === 'selector'"
-        class="rounded-md border border-line bg-inset/25 p-3 space-y-2.5"
         data-testid="self-hosted-worker-list"
       >
+        <div class="px-3.5 py-2.5 space-y-2 border-b border-line-subtle bg-inset/20">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="font-medium text-fg">
             选择服务器（已选 {{ selectedWorkersCount }} / {{ workers.length }} 台）
@@ -435,15 +436,16 @@ onUnmounted(() => {
               : '请开启上方「全部服务器」、勾选具体服务器，或展开下方高级筛选条件。'
           }}
         </p>
+        </div>
 
         <div
           v-if="filteredWorkers.length === 0"
-          class="py-3 text-center text-[11px] text-fg-subtle rounded-md border border-dashed border-line bg-surface"
+          class="py-4 text-center text-[11px] text-fg-subtle"
         >
           没有匹配的服务器
         </div>
 
-        <div v-else class="max-h-56 overflow-y-auto divide-y divide-line/60 rounded-md border border-line bg-surface">
+        <div v-else class="max-h-56 overflow-y-auto divide-y divide-line-subtle bg-surface">
           <label
             v-for="wk in filteredWorkers"
             :key="wk.id"
@@ -486,7 +488,7 @@ onUnmounted(() => {
       <!-- Compact Banner when Manual Inbound Mode is active -->
       <div
         v-else-if="source.mode === 'manual'"
-        class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-inset/35 px-3.5 py-2.5 text-[11px]"
+        class="flex flex-wrap items-center justify-between gap-2 bg-inset/20 px-3.5 py-2.5 text-[11px]"
         data-testid="self-hosted-manual-mode-banner"
       >
         <span class="text-fg-muted">
@@ -502,11 +504,12 @@ onUnmounted(() => {
           切回勾选服务器
         </button>
       </div>
+      </div>
 
-      <!-- Collapsible Advanced Filtering & Output Options -->
-      <div class="rounded-md border border-line bg-inset/20">
+      <!-- Block 2: Collapsible Advanced Filtering & Output Options -->
+      <div class="rounded-md border border-line bg-surface overflow-hidden">
         <button
-          class="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-medium text-fg-muted hover:text-fg transition-colors cursor-pointer"
+          class="flex w-full items-center justify-between gap-2 rounded-none px-3.5 py-2.5 text-left text-xs font-medium text-fg-muted hover:bg-hover/40 hover:text-fg transition-colors cursor-pointer"
           data-testid="self-hosted-advanced-toggle"
           type="button"
           @click="toggleAdvancedPanel"
@@ -530,13 +533,11 @@ onUnmounted(() => {
 
         <div
           v-if="showAdvanced"
-          class="border-t border-line px-3.5 py-3 space-y-3.5"
+          class="border-t border-line-subtle bg-inset/15 p-3.5 space-y-3.5"
           data-testid="self-hosted-advanced-panel"
         >
           <!-- Switch to Per-Inbound Manual Picker -->
-          <label
-            class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-2 cursor-pointer"
-          >
+          <label class="flex items-center justify-between gap-2 cursor-pointer">
             <div>
               <div class="font-medium text-fg">改为按单个入站手动挑选</div>
               <div class="text-[10px] text-fg-subtle">开启后可精确勾选单条入站配置（不会自动包含后续新建入站）</div>
@@ -551,10 +552,10 @@ onUnmounted(() => {
           <!-- Per-Inbound Manual Picker -->
           <div
             v-if="source.mode === 'manual'"
-            class="rounded-md border border-line bg-inset/30 p-3 space-y-2.5"
+            class="rounded-md border border-line bg-surface overflow-hidden"
             data-testid="self-hosted-manual-panel"
           >
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="px-3.5 py-2.5 border-b border-line-subtle bg-inset/20 flex flex-wrap items-center justify-between gap-2">
               <span class="font-medium text-fg">选择入站（已选 {{ source.inboundIds?.length || 0 }} 个）</span>
               <input
                 v-model="manualInboundSearch"
@@ -566,7 +567,7 @@ onUnmounted(() => {
             <div v-if="selectableInbounds.length === 0" class="py-4 text-center text-fg-subtle">暂无可选入站</div>
             <div
               v-else
-              class="max-h-52 overflow-y-auto divide-y divide-line/60 rounded-md border border-line bg-surface"
+              class="max-h-52 overflow-y-auto divide-y divide-line-subtle bg-surface"
             >
               <label
                 v-for="ib in selectableInbounds"
@@ -606,7 +607,7 @@ onUnmounted(() => {
           <!-- Dynamic Attribute Filters (when not manual inbound mode) -->
           <div
             v-else
-            class="rounded-md border border-line bg-inset/30 p-3 space-y-3"
+            class="border-t border-line-subtle pt-3.5 space-y-3"
             data-testid="self-hosted-filter-panel"
           >
             <div class="text-[11px] font-medium text-fg">
@@ -706,6 +707,7 @@ onUnmounted(() => {
           </div>
 
           <!-- Output Options -->
+          <div class="border-t border-line-subtle pt-3.5 space-y-3.5">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1">
               <span class="block text-[11px] text-fg-muted">标签多选匹配方式</span>
@@ -745,9 +747,9 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line-subtle rounded-md border border-line bg-surface overflow-hidden">
             <label
-              class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-2 cursor-pointer"
+              class="flex items-center justify-between gap-2 px-3 py-2 cursor-pointer"
             >
               <div>
                 <div class="font-medium text-fg">自动跳过离线服务器</div>
@@ -760,7 +762,7 @@ onUnmounted(() => {
             </label>
 
             <label
-              class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-2 cursor-pointer"
+              class="flex items-center justify-between gap-2 px-3 py-2 cursor-pointer"
             >
               <div>
                 <div class="font-medium text-fg">包含无用户协议（如 WireGuard）</div>
@@ -805,11 +807,12 @@ onUnmounted(() => {
               </button>
             </div>
           </div>
+          </div>
         </div>
       </div>
     </template>
 
-    <!-- Inline Real-Time Match Previewer -->
+    <!-- Block 3: Inline Real-Time Match Previewer -->
     <div
       v-if="source.enabled"
       class="rounded-md border border-line bg-surface p-3.5 space-y-2.5"
@@ -851,7 +854,7 @@ onUnmounted(() => {
       <template v-else-if="previewResult?.matchedInbounds">
         <div
           v-if="previewResult.matchedInbounds.length === 0"
-          class="py-3 text-center text-fg-subtle text-[11px] rounded-md border border-dashed border-line"
+          class="py-3 text-center text-fg-subtle text-[11px]"
         >
           当前条件未命中任何启用中的自建入站
         </div>
@@ -874,7 +877,7 @@ onUnmounted(() => {
           </div>
 
           <!-- Matched Inbounds Compact List -->
-          <div class="max-h-44 overflow-y-auto divide-y divide-line/60 rounded-md border border-line bg-inset/25">
+          <div class="max-h-44 overflow-y-auto divide-y divide-line-subtle rounded-md border border-line bg-inset/20">
             <div
               v-for="ib in previewResult.matchedInbounds"
               :key="ib.id"
