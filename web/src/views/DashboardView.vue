@@ -220,9 +220,9 @@ const readinessDotClass = computed(() => {
 });
 
 const healthToneClasses: Record<string, string> = {
-  danger: 'border-line bg-transparent text-fg',
-  warning: 'border-line bg-transparent text-fg',
-  info: 'border-line bg-transparent text-fg',
+  danger: 'bg-transparent text-fg',
+  warning: 'bg-transparent text-fg',
+  info: 'bg-transparent text-fg',
 };
 
 const healthDotClasses: Record<string, string> = {
@@ -472,13 +472,13 @@ const lazyModals = useLazyModals({
                   </Badge>
                 </div>
 
-                <div class="bezel-card-inner p-3.5 sm:p-4">
-                  <div v-if="hasHealthItems" class="grid gap-2.5">
+                <div class="bezel-card-inner overflow-hidden">
+                  <div v-if="hasHealthItems" class="divide-y divide-line-subtle">
                     <div
                       v-for="item in visibleHealthItems"
                       :key="item.id"
                       :class="healthToneClasses[item.tone] || healthToneClasses.info"
-                      class="bezel-well flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 font-mono"
+                      class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 font-mono"
                     >
                       <div class="flex gap-3 min-w-0 font-sans">
                         <span
@@ -494,10 +494,10 @@ const lazyModals = useLazyModals({
                           </p>
                         </div>
                       </div>
-                      <div class="flex shrink-0 flex-col sm:flex-row gap-2 font-sans">
+                      <div class="flex shrink-0 flex-wrap items-center gap-2 font-sans pl-4 sm:pl-0">
                         <button
                           v-if="item.actionLabel"
-                          class="min-h-9 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-fg px-3 py-1.5 text-xs font-semibold hover:bg-hover transition-colors shadow-none"
+                          class="h-8 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-fg px-3 text-xs font-semibold hover:bg-hover transition-colors shadow-none"
                           type="button"
                           @click="handleHealthAction(item)"
                         >
@@ -506,7 +506,7 @@ const lazyModals = useLazyModals({
                         </button>
                         <button
                           v-if="item.secondaryActionLabel"
-                          class="min-h-9 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-fg-muted px-3 py-1.5 text-xs font-medium hover:bg-hover hover:text-fg hover:border-line-strong transition-colors shadow-none"
+                          class="h-8 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-fg-muted px-3 text-xs font-medium hover:bg-hover hover:text-fg hover:border-line-strong transition-colors shadow-none"
                           type="button"
                           @click="handleHealthSecondaryAction(item)"
                         >
@@ -516,7 +516,7 @@ const lazyModals = useLazyModals({
                           :aria-label="t('dashboard.health.dismissItem')"
                           :disabled="isUpdatingHealthDismissal"
                           :title="t('dashboard.health.dismissItem')"
-                          class="min-h-9 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-fg-muted px-3 py-1.5 text-xs font-medium hover:bg-hover hover:text-fg hover:border-line-strong transition-colors shadow-none disabled:opacity-50 disabled:cursor-not-allowed"
+                          class="h-8 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-fg-muted px-3 text-xs font-medium hover:bg-hover hover:text-fg hover:border-line-strong transition-colors shadow-none disabled:opacity-50 disabled:cursor-not-allowed"
                           data-testid="health-item-dismiss"
                           type="button"
                           @click="dismissHealthItemById(item.id)"
@@ -526,22 +526,23 @@ const lazyModals = useLazyModals({
                         </button>
                       </div>
                     </div>
-                    <button
-                      v-if="hiddenHealthItemsCount > 0 || showAllHealthItems"
-                      class="min-h-9 justify-self-start rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-mono font-medium text-fg-muted hover:bg-hover hover:text-fg transition-colors shadow-none"
-                      type="button"
-                      @click="showAllHealthItems = !showAllHealthItems"
-                    >
-                      {{
-                        showAllHealthItems
-                          ? t('dashboard.health.showLess')
-                          : t('dashboard.health.showMore', {
-                              count: hiddenHealthItemsCount,
-                            })
-                      }}
-                    </button>
+                    <div v-if="hiddenHealthItemsCount > 0 || showAllHealthItems" class="px-4 py-3">
+                      <button
+                        class="h-8 inline-flex items-center justify-center rounded-md border border-line bg-transparent px-3 text-xs font-mono font-medium text-fg-muted hover:bg-hover hover:text-fg transition-colors shadow-none"
+                        type="button"
+                        @click="showAllHealthItems = !showAllHealthItems"
+                      >
+                        {{
+                          showAllHealthItems
+                            ? t('dashboard.health.showLess')
+                            : t('dashboard.health.showMore', {
+                                count: hiddenHealthItemsCount,
+                              })
+                        }}
+                      </button>
+                    </div>
                   </div>
-                  <div v-else class="bezel-well p-3.5 text-fg flex items-start gap-3">
+                  <div v-else class="p-4 text-fg flex items-start gap-3">
                     <span class="mt-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"></span>
                     <div>
                       <p class="text-sm font-medium text-fg">

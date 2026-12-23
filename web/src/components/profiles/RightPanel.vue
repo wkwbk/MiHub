@@ -259,20 +259,20 @@ onUnmounted(() => {
       <div class="bezel-card-inner p-4">
         <div
           v-if="hasSetupTasks"
-          class="bezel-well mb-4 p-2.5 text-fg list-item-animation"
+          class="mb-4 pb-4 border-b border-line-subtle text-fg list-item-animation"
           style="--delay-index: 1"
         >
-          <p class="text-xs font-medium text-fg flex items-center gap-2">
+          <p class="text-xs font-medium text-fg flex items-center gap-2 mb-2">
             <span class="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"></span>
             {{ t('dashboard.linkCard.setupTitle') }}
           </p>
-          <div class="mt-2 grid gap-1.5">
+          <div class="grid gap-2">
             <router-link
               v-for="task in setupTasks"
               :key="task.id"
               :data-testid="`setup-task-${task.id}`"
               :to="task.to"
-              class="group/task flex items-center justify-between gap-2 rounded-md border border-line bg-card-inner px-2.5 py-1.5 text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+              class="group/task min-h-11 flex items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2 text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
             >
               <span class="min-w-0">
                 <span class="block font-medium text-fg">{{ task.title }}</span>
