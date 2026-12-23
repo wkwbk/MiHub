@@ -1,5 +1,6 @@
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { ChevronDown } from '@lucide/vue';
 import type { R2BackupConfig } from '@/core/types.js';
 import { isValidHttpUrlString } from '@/core/utils/url-validators.js';
 import { useI18n } from '@/i18n/index.js';
@@ -33,6 +34,18 @@ const r2Config = computed<R2BackupConfig>(() => ({
   ...DEFAULT_SETTINGS.r2Backup,
   ...props.settings?.r2Backup,
 }));
+
+const hasCustomAdvancedConnection = computed(() => {
+  const endpoint = (r2Config.value.endpoint || '').trim();
+  const region = (r2Config.value.region || '').trim();
+  return Boolean(endpoint) || (Boolean(region) && region !== 'auto');
+});
+
+const showAdvancedConnection = ref(hasCustomAdvancedConnection.value);
+
+watch(hasCustomAdvancedConnection, (val) => {
+  if (val) showAdvancedConnection.value = true;
+});
 
 function updateR2(patch: Partial<R2BackupConfig>): void {
   emit('update:settings', {
@@ -98,27 +111,11 @@ const validateTest = (): string | null => {
             />
           </div>
           <div>
-            <Label class="mb-1.5">{{ t('settings.r2Endpoint') }}</Label>
-            <Input
-              :model-value="r2Config.endpoint"
-              :placeholder="t('settings.r2EndpointPlaceholder')"
-              @update:model-value="updateR2({ endpoint: String($event ?? '') })"
-            />
-          </div>
-          <div>
             <Label class="mb-1.5">{{ t('settings.r2Bucket') }}</Label>
             <Input
               :model-value="r2Config.bucket"
               :placeholder="t('settings.r2BucketPlaceholder')"
               @update:model-value="updateR2({ bucket: String($event ?? '') })"
-            />
-          </div>
-          <div>
-            <Label class="mb-1.5">{{ t('settings.r2Region') }}</Label>
-            <Input
-              :model-value="r2Config.region"
-              placeholder="auto"
-              @update:model-value="updateR2({ region: String($event ?? '') })"
             />
           </div>
           <div>
@@ -144,6 +141,42 @@ const validateTest = (): string | null => {
           />
         </div>
 
+        <div>
+          <button
+            :aria-expanded="showAdvancedConnection"
+            class="inline-flex h-7 items-center gap-1 text-xs font-medium text-fg-muted hover:text-fg transition-colors"
+            data-testid="r2-advanced-connection-toggle"
+            type="button"
+            @click="showAdvancedConnection = !showAdvancedConnection"
+          >
+            <ChevronDown :class="{ 'rotate-180': showAdvancedConnection }" class="h-3.5 w-3.5 transition-transform" />
+            <span>{{ t('settings.r2AdvancedToggle') }}</span>
+          </button>
+
+          <Transition name="setting-reveal">
+            <div v-if="showAdvancedConnection" class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <Label class="mb-1.5">{{ t('settings.r2Endpoint') }}</Label>
+                <Input
+                  :model-value="r2Config.endpoint"
+                  :placeholder="t('settings.r2EndpointPlaceholder')"
+                  @update:model-value="updateR2({ endpoint: String($event ?? '') })"
+                />
+              </div>
+              <div>
+                <Label class="mb-1.5">{{ t('settings.r2Region') }}</Label>
+                <Input
+                  :model-value="r2Config.region"
+                  placeholder="auto"
+                  @update:model-value="updateR2({ region: String($event ?? '') })"
+                />
+              </div>
+            </div>
+          </Transition>
+        </div>
+      </div>
+
+      <div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <Label class="mb-1.5">{{ t('settings.r2Prefix') }}</Label>

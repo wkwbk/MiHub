@@ -340,7 +340,7 @@ const recentStatusItems = computed(() => [
 
     <Transition name="setting-reveal">
       <div v-if="config.enabled" class="bezel-section-raw bezel-sections">
-        <div>
+        <div class="bezel-section-raw bezel-sections">
           <slot name="credentials" />
         </div>
 
@@ -482,16 +482,19 @@ const recentStatusItems = computed(() => [
             </div>
           </div>
 
-          <div
-            class="bezel-section-raw divide-y divide-line-subtle lg:grid lg:grid-cols-4 lg:divide-y-0 lg:divide-x"
-          >
+          <div class="bezel-section-raw grid grid-cols-2 lg:grid-cols-4">
             <div
-              v-for="item in recentStatusItems"
+              v-for="(item, index) in recentStatusItems"
               :key="item.key"
-              class="flex items-center justify-between gap-3 px-3.5 py-2.5 sm:px-4 lg:flex-col lg:items-start lg:gap-1 lg:py-3"
+              :class="[
+                index >= 2 ? 'border-t border-line-subtle lg:border-t-0' : '',
+                index % 2 === 1 ? 'border-l border-line-subtle' : '',
+                index === 2 ? 'lg:border-l lg:border-line-subtle' : '',
+              ]"
+              class="min-w-0 px-3.5 py-2.5 sm:px-4 lg:py-3 space-y-1"
             >
-              <span class="shrink-0 text-xs text-fg-muted">{{ item.label }}</span>
-              <span :title="item.title" class="min-w-0 font-mono text-xs text-fg truncate">
+              <span class="block text-xs text-fg-muted">{{ item.label }}</span>
+              <span :title="item.title" class="block font-mono text-xs text-fg truncate">
                 {{ item.value }}
               </span>
             </div>

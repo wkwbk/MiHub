@@ -1355,6 +1355,7 @@ export default {
     r2BucketPlaceholder: '例如 mihub-backup',
     r2Prefix: '存储前缀（目录）',
     r2PrefixPlaceholder: 'MiHub',
+    r2AdvancedToggle: '高级连接选项（自定义 Endpoint / Region）',
     r2Region: 'Region（选填）',
     r2AccessKeyId: 'Access Key ID',
     r2AccessKeyIdPlaceholder: 'R2 API Token Access Key ID',
@@ -1746,7 +1747,7 @@ export default {
       '点击「同步 Bot 菜单与 Webhook」可自动注册；如需手动设置，可复制此链接在浏览器中访问，返回 {ok:true} 即成功。',
     telegramSetWebhookSavedHint:
       'Bot Token 与 Webhook Secret 已安全保存在服务端，可直接点击下方「同步 Bot 菜单与 Webhook」完成注册。',
-    telegramSetWebhookEmpty: '填写有效的 Bot Token 和合法的 `Webhook Secret` 后会自动生成 setWebhook 链接。',
+    telegramSetWebhookEmpty: '填写有效的 Bot Token 和合法的 Webhook Secret 后会自动生成 setWebhook 链接。',
     telegramSyncBot: '同步 Bot 菜单与 Webhook',
     telegramSyncing: '同步中...',
     telegramSyncSuccess: 'Bot 命令菜单与 Webhook 同步成功。',

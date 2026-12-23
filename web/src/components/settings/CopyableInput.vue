@@ -55,7 +55,7 @@ const { t } = useI18n();
         :aria-label="ariaLabel || label || undefined"
         :class="
           cn(
-            'flex-1 min-w-0 block h-8 w-full px-3 bg-inset border border-line rounded-l-md rounded-r-none font-mono text-xs',
+            'flex-1 min-w-0 block h-9 w-full px-3 bg-inset border border-line rounded-l-md rounded-r-none font-mono text-xs',
             muted ? 'text-fg-muted' : 'text-fg',
             inputClass,
           )
@@ -70,7 +70,7 @@ const { t } = useI18n();
         :class="
           cn(
             'inline-flex shrink-0 items-center justify-center gap-1.5 border border-l-0 border-line rounded-r-md rounded-l-none bg-transparent text-fg-muted hover:bg-hover hover:text-fg transition-colors focus-visible:outline-hidden disabled:opacity-45 disabled:pointer-events-none',
-            buttonText ? 'h-8 whitespace-nowrap px-4 text-xs font-medium' : 'h-8 px-3.5',
+            buttonText ? 'h-9 whitespace-nowrap px-4 text-xs font-medium' : 'h-9 px-3.5',
             buttonClass,
           )
         "

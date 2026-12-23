@@ -1370,6 +1370,7 @@ export default {
     r2BucketPlaceholder: 'e.g. mihub-backup',
     r2Prefix: 'Object prefix (directory)',
     r2PrefixPlaceholder: 'MiHub',
+    r2AdvancedToggle: 'Advanced connection (Custom Endpoint / Region)',
     r2Region: 'Region (optional)',
     r2AccessKeyId: 'Access Key ID',
     r2AccessKeyIdPlaceholder: 'R2 API Token Access Key ID',
@@ -1784,7 +1785,7 @@ export default {
       'Click "Sync Bot menu & webhook" to register automatically. You can also copy and open this link manually ({ok:true} means success).',
     telegramSetWebhookSavedHint:
       'Bot Token and Webhook Secret are saved on the server. Click "Sync Bot menu & webhook" below to register directly.',
-    telegramSetWebhookEmpty: 'Enter a valid Bot Token and `Webhook Secret` to generate the setWebhook link.',
+    telegramSetWebhookEmpty: 'Enter a valid Bot Token and Webhook Secret to generate the setWebhook link.',
     telegramSyncBot: 'Sync Bot menu & webhook',
     telegramSyncing: 'Syncing...',
     telegramSyncSuccess: 'Bot command menu and webhook synced.',

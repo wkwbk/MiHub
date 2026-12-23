@@ -79,61 +79,68 @@ const validateTest = (): string | null => {
     @update-config="updateWebdav"
   >
     <template #credentials>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <Label class="mb-1.5">{{ t('settings.webdavEndpoint') }}</Label>
-          <Input
-            :model-value="webdavConfig.endpoint"
-            placeholder="https://dav.example.com/remote.php/dav/files/user"
-            @update:model-value="updateWebdav({ endpoint: String($event ?? '') })"
-          />
-        </div>
-        <div>
-          <Label class="mb-1.5">{{ t('settings.webdavRemotePath') }}</Label>
-          <Input
-            :model-value="webdavConfig.remotePath"
-            placeholder="/MiHub"
-            @update:model-value="updateWebdav({ remotePath: String($event ?? '') })"
-          />
-        </div>
-        <div>
-          <div class="flex min-h-5 items-center mb-1.5">
-            <Label>{{ t('settings.webdavUsername') }}</Label>
+      <div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="md:col-span-2">
+            <Label class="mb-1.5">{{ t('settings.webdavEndpoint') }}</Label>
+            <Input
+              :model-value="webdavConfig.endpoint"
+              placeholder="https://dav.example.com/remote.php/dav/files/user"
+              @update:model-value="updateWebdav({ endpoint: String($event ?? '') })"
+            />
           </div>
-          <Input
-            :model-value="webdavConfig.username"
-            :placeholder="t('settings.webdavUsernamePlaceholder')"
-            @update:model-value="updateWebdav({ username: String($event ?? '') })"
+          <div>
+            <div class="flex min-h-5 items-center mb-1.5">
+              <Label>{{ t('settings.webdavUsername') }}</Label>
+            </div>
+            <Input
+              :model-value="webdavConfig.username"
+              :placeholder="t('settings.webdavUsernamePlaceholder')"
+              @update:model-value="updateWebdav({ username: String($event ?? '') })"
+            />
+          </div>
+          <SecretInput
+            :label="t('settings.webdavPassword')"
+            :model-value="webdavConfig.password"
+            :placeholder="
+              webdavConfig.hasPassword
+                ? t('settings.webdavPasswordSavedPlaceholder')
+                : t('settings.webdavPasswordPlaceholder')
+            "
+            :saved="Boolean(webdavConfig.hasPassword)"
+            @update:model-value="updateWebdav({ password: String($event ?? '') })"
           />
         </div>
-        <SecretInput
-          :label="t('settings.webdavPassword')"
-          :model-value="webdavConfig.password"
-          :placeholder="
-            webdavConfig.hasPassword
-              ? t('settings.webdavPasswordSavedPlaceholder')
-              : t('settings.webdavPasswordPlaceholder')
-          "
-          :saved="Boolean(webdavConfig.hasPassword)"
-          @update:model-value="updateWebdav({ password: String($event ?? '') })"
-        />
-        <div>
-          <Label class="mb-1.5">{{ t('settings.remoteBackup.filenameTemplate') }}</Label>
-          <Input
-            :model-value="webdavConfig.filenameTemplate"
-            placeholder="mihub-backup-{datetime}.json"
-            @update:model-value="updateWebdav({ filenameTemplate: String($event ?? '') })"
-          />
-        </div>
-        <div>
-          <Label class="mb-1.5">{{ t('settings.remoteBackup.retentionCount') }}</Label>
-          <Input
-            :model-value="webdavConfig.retentionCount"
-            max="100"
-            min="1"
-            type="number"
-            @update:model-value="updateWebdav({ retentionCount: Number($event) || 1 })"
-          />
+      </div>
+
+      <div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <Label class="mb-1.5">{{ t('settings.webdavRemotePath') }}</Label>
+            <Input
+              :model-value="webdavConfig.remotePath"
+              placeholder="/MiHub"
+              @update:model-value="updateWebdav({ remotePath: String($event ?? '') })"
+            />
+          </div>
+          <div>
+            <Label class="mb-1.5">{{ t('settings.remoteBackup.filenameTemplate') }}</Label>
+            <Input
+              :model-value="webdavConfig.filenameTemplate"
+              placeholder="mihub-backup-{datetime}.json"
+              @update:model-value="updateWebdav({ filenameTemplate: String($event ?? '') })"
+            />
+          </div>
+          <div>
+            <Label class="mb-1.5">{{ t('settings.remoteBackup.retentionCount') }}</Label>
+            <Input
+              :model-value="webdavConfig.retentionCount"
+              max="100"
+              min="1"
+              type="number"
+              @update:model-value="updateWebdav({ retentionCount: Number($event) || 1 })"
+            />
+          </div>
         </div>
       </div>
     </template>
