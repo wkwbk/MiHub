@@ -7,15 +7,12 @@ import {
   Code2,
   Copy,
   FileText,
-  Flame,
   Link2,
   Loader2,
   Monitor,
   RefreshCw,
   Send,
-  Share2,
   AlertTriangle,
-  Users,
   X,
   Zap,
 } from '@lucide/vue';
@@ -46,7 +43,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:show': [value: boolean];
-  'open-shares': [];
 }>();
 const { showToast } = useToastStore();
 const settingsStore = useSettingsStore();
@@ -94,6 +90,18 @@ const clients = computed(() => [
     format: '',
   },
   {
+    name: t('copyLink.plainNodes'),
+    type: 'nodes',
+    icon: markRaw(FileText),
+    format: '?nodes',
+  },
+  {
+    name: 'Base64',
+    type: 'base64',
+    icon: markRaw(Code2),
+    format: '?base64',
+  },
+  {
     name: 'Clash',
     type: 'clash',
     icon: markRaw(Link2),
@@ -107,19 +115,6 @@ const clients = computed(() => [
   },
   { name: 'Surge', type: 'surge', icon: markRaw(Zap), format: '?surge' },
   { name: 'Loon', type: 'loon', icon: markRaw(Send), format: '?loon' },
-  {
-    name: 'V2Ray / Base64',
-    type: 'base64',
-    icon: markRaw(Code2),
-    format: '?base64',
-  },
-  {
-    name: t('copyLink.plainNodes'),
-    hint: t('copyLink.plainNodesHint'),
-    type: 'nodes',
-    icon: markRaw(FileText),
-    format: '?nodes',
-  },
   {
     name: 'Quantumult X',
     type: 'quanx',
@@ -280,47 +275,14 @@ const handleCreateShortLink = async () => {
 
           <div
             v-if="hasSelfHostedSource"
-            class="mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-700 dark:text-amber-300"
+            class="flex items-center gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
             data-testid="copy-link-self-hosted-notice"
           >
-            <div class="flex items-start gap-2 min-w-0 flex-1">
-              <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5 text-amber-500" />
-              <span>
-                订阅组裸链与临时分享仅包含机场订阅、独立节点及无认证协议；如需包含自建节点，请通过「关联用户」复制用户专属链接。
-              </span>
-            </div>
-            <button
-              v-if="profile?.id"
-              class="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-amber-500/40 bg-surface px-2.5 text-xs font-medium text-fg hover:bg-hover transition-colors cursor-pointer"
-              data-testid="copy-link-switch-to-users-btn"
-              type="button"
-              @click="emit('open-shares')"
-            >
-              <Users class="h-3.5 w-3.5" />
-              <span>前往关联用户</span>
-            </button>
+            <AlertTriangle class="h-3.5 w-3.5 shrink-0 text-amber-500" />
+            <span>不含自建节点，完整订阅请在「用户管理」中复制。</span>
           </div>
 
           <div class="rounded-lg border border-line bg-surface overflow-hidden divide-y divide-line-subtle">
-            <div
-              v-if="profile?.id"
-              class="flex items-center justify-between gap-2 bg-inset/25 px-3.5 py-2.5"
-            >
-              <div class="flex items-center gap-2 min-w-0 text-xs text-fg-muted">
-                <Flame class="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                <span class="truncate">{{ t('copyLink.independentShareHint') }}</span>
-              </div>
-              <button
-                class="h-7 inline-flex shrink-0 items-center gap-1 rounded-md border border-line-strong bg-surface px-2.5 text-xs font-medium text-fg hover:bg-hover transition-colors whitespace-nowrap"
-                data-testid="copy-link-open-shares-btn"
-                type="button"
-                @click="emit('open-shares')"
-              >
-                <Share2 class="h-3 w-3 shrink-0" />
-                <span>{{ t('copyLink.openSharesBtn') }}</span>
-              </button>
-            </div>
-
             <div
               v-for="client in clients"
               :key="client.type"
@@ -335,12 +297,9 @@ const handleCreateShortLink = async () => {
 
               <div class="min-w-0 flex-1">
                 <div class="flex items-center justify-between gap-2 min-h-8">
-                  <div class="flex items-center gap-1.5 min-w-0">
-                    <p class="text-sm font-medium text-fg leading-snug truncate">
-                      {{ client.name }}
-                    </p>
-                    <SettingHelpTip v-if="client.hint" :content="client.hint" align="end" />
-                  </div>
+                  <p class="text-sm font-medium text-fg leading-snug truncate">
+                    {{ client.name }}
+                  </p>
                   <button
                     class="h-7 shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 text-xs font-medium text-accent-fg bg-accent rounded-md opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
                     type="button"

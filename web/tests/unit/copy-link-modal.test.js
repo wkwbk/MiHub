@@ -137,7 +137,31 @@ describe('CopyLinkModal', () => {
     expect(wrapper.emitted('update:show')?.[0]).toEqual([false]);
   });
 
-  it('shows self-hosted bare-link warning and emits open-shares on quick switch', async () => {
+  it('orders default, plain nodes, and Base64 first without V2Ray prefix or cross-modal share entries', () => {
+    const { wrapper } = mountWithPlugins(CopyLinkModal, {
+      props: {
+        show: true,
+        profile: {
+          id: 'prof-sh',
+          name: '自建主力',
+          linkId: 'sh-main',
+          enabled: true,
+          isPublic: false,
+          selfHostedSource: { enabled: true, mode: 'all' },
+        },
+        token: 'sub',
+      },
+      stubs: { Teleport: TeleportStub },
+    });
+
+    const rows = wrapper.findAll('.cursor-pointer p').map((node) => node.text());
+    expect(rows.slice(0, 3)).toEqual(['自动探测', '纯节点链接', 'Base64']);
+    expect(wrapper.text()).not.toContain('V2Ray');
+    expect(wrapper.find('[data-testid="copy-link-open-shares-btn"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="copy-link-switch-to-users-btn"]').exists()).toBe(false);
+  });
+
+  it('shows static self-hosted bare-link notice without cross-modal buttons', () => {
     const { wrapper } = mountWithPlugins(CopyLinkModal, {
       attachTo: document.body,
       props: {
@@ -157,9 +181,8 @@ describe('CopyLinkModal', () => {
 
     const notice = wrapper.find('[data-testid="copy-link-self-hosted-notice"]');
     expect(notice.exists()).toBe(true);
-    expect(notice.text()).toContain('如需包含自建节点，请通过「关联用户」复制用户专属链接');
-    await wrapper.get('[data-testid="copy-link-switch-to-users-btn"]').trigger('click');
-    expect(wrapper.emitted('open-shares')).toBeTruthy();
+    expect(notice.text()).toContain('不含自建节点');
+    expect(notice.find('button').exists()).toBe(false);
     wrapper.unmount();
     document.body.innerHTML = '';
   });

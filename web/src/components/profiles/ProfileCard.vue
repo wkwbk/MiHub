@@ -1,8 +1,10 @@
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, inject } from 'vue';
+import { routerKey } from 'vue-router';
 import type { ProfileConfig } from '@/core/types.js';
 import { Check, Copy, Eye, FileText, FlaskConical, Pencil, QrCode, Share2, Trash2, Users } from '@lucide/vue';
 import { getItemTags } from '@/utils/tags.js';
+import { buildPanelPath } from '@/utils/panel-path.js';
 import { useI18n } from '@/i18n/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
@@ -11,6 +13,13 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { openContextMenu } from '@/composables/useContextMenu.js';
 
 const { t } = useI18n();
+const router = inject(routerKey, null);
+
+function goToMembers() {
+  if (router && typeof router.push === 'function') {
+    void router.push({ path: buildPanelPath('/subscriptions'), query: { tab: 'users' } });
+  }
+}
 
 const props = withDefaults(
   defineProps<{
@@ -158,19 +167,12 @@ function handleCardContextMenu(event: MouseEvent): void {
             <button
               :aria-label="t('profileShares.manageAction')"
               :title="shareActionLabel"
-              class="relative flex h-7 items-center justify-center gap-1 rounded-md border border-transparent px-1.5 hover:border-line-strong hover:bg-hover text-fg-muted hover:text-fg transition-colors"
+              class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent hover:border-line-strong hover:bg-hover text-fg-muted hover:text-fg transition-colors"
               data-testid="profile-card-shares-btn"
               type="button"
               @click.stop="emit('manage-shares')"
             >
               <Share2 class="w-4 h-4" />
-              <span
-                v-if="shareCount > 0"
-                class="text-[10px] font-mono leading-none text-fg-muted"
-                data-testid="profile-card-share-count"
-              >
-                {{ shareCount }}
-              </span>
             </button>
             <button
               :aria-label="t('actions.edit')"
@@ -236,9 +238,9 @@ function handleCardContextMenu(event: MouseEvent): void {
             v-if="memberCount > 0"
             class="inline-flex h-5 items-center gap-1 shrink-0 rounded-sm border border-indigo-500/35 bg-indigo-500/10 px-2 text-xs font-medium leading-none text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/15 transition-colors cursor-pointer"
             data-testid="profile-member-count-badge"
-            title="点击管理该订阅组的关联用户"
+            title="前往用户管理查看关联用户"
             type="button"
-            @click.stop="emit('manage-shares')"
+            @click.stop="goToMembers"
           >
             <Users class="h-3 w-3 shrink-0" />
             <span>用户 {{ memberCount }}</span>

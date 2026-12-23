@@ -51,7 +51,7 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     const items = getActionItems(state);
     expect(items.map((i) => i.label)).toEqual([
       '复制订阅',
-      '分享管理',
+      '临时分享',
       '预览节点',
       '显示二维码',
       '查看日志',
@@ -77,7 +77,7 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     expect(wrapper.emitted('delete')).toHaveLength(1);
   });
 
-  it('shows shareCount in header badge & context menu and keeps MoreActionsMenu deduplicated', async () => {
+  it('keeps header share button clean while showing shareCount in context menu and deduplicating MoreActionsMenu', async () => {
     const state = useContextMenuState();
     wrapper = mount(ProfileCard, {
       attachTo: document.body,
@@ -99,11 +99,11 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
 
     const headerSharesBtn = wrapper.find('[data-testid="profile-card-shares-btn"]');
     expect(headerSharesBtn.exists()).toBe(true);
-    expect(headerSharesBtn.find('[data-testid="profile-card-share-count"]').text()).toBe('2');
+    expect(headerSharesBtn.find('[data-testid="profile-card-share-count"]').exists()).toBe(false);
 
     await wrapper.trigger('contextmenu', { clientX: 60, clientY: 90 });
     const items = getActionItems(state);
-    expect(items[1].label).toBe('分享管理 (2)');
+    expect(items[1].label).toBe('临时分享 (2)');
     closeContextMenu();
 
     const moreTrigger = wrapper.find('button[aria-label="更多操作"]');

@@ -13,10 +13,8 @@ import {
   AlertTriangle,
   ChevronDown,
   Copy,
-  Flame,
   KeyRound,
   Link2,
-  Lock,
   Network,
   Pencil,
   Plus,
@@ -27,7 +25,6 @@ import {
   Shield,
   Sparkles,
   Trash2,
-  Users,
   UserX,
   X,
 } from '@lucide/vue';
@@ -37,12 +34,10 @@ import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 import DatePicker from '@/components/ui/DatePicker.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
-import ProfileMembersTab from '@/components/modals/ProfileSharesModal/ProfileMembersTab.vue';
 import { useProfileSharesQuery } from '@/queries/useProfileSharesQuery.js';
 import { createShortLink } from '@/lib/api/resources.js';
 import { batchProfileShares, fetchProfileShareIPs, kickProfileShareIP } from '@/lib/api/shares.js';
@@ -106,27 +101,8 @@ const originBase = computed(() =>
 const { sharesQuery, createMutation, updateMutation, rotateTokenMutation, resetUsageMutation, deleteMutation } =
   useProfileSharesQuery(profileId, { enabled: modalOpen });
 
-const allShares = computed<ProfileShareItem[]>(() => sharesQuery.data.value || []);
-const shares = computed<ProfileShareItem[]>(() => allShares.value.filter((s) => s.shareKind !== 'member'));
+const shares = computed<ProfileShareItem[]>(() => (sharesQuery.data.value || []).filter((s) => s.shareKind !== 'member'));
 const hasSelfHostedSource = computed(() => Boolean(props.profile?.selfHostedSource?.enabled));
-const activeModalTab = ref<'members' | 'temporary'>('temporary');
-
-function resolveDefaultModalTab(): 'members' | 'temporary' {
-  if (hasSelfHostedSource.value || Number(props.profile?.memberCount || 0) > 0) {
-    return 'members';
-  }
-  return 'temporary';
-}
-
-watch(
-  () => [props.show, props.profile?.id] as const,
-  ([open]) => {
-    if (open) {
-      activeModalTab.value = resolveDefaultModalTab();
-    }
-  },
-  { immediate: true },
-);
 const isLoading = computed(() => sharesQuery.isLoading.value);
 const isMutating = computed(
   () =>
@@ -617,6 +593,21 @@ function describeShareExpiry(item: ProfileShareItem): string {
   }
   return t('profileShares.expireNever');
 }
+
+function describeShareMeta(item: ProfileShareItem): string {
+  const maxLabel = item.burnAfterRead ? 1 : item.maxUses > 0 ? item.maxUses : '∞';
+  const parts: string[] = [`${item.usedCount}/${maxLabel} 次`];
+  if (item.maxUniqueIps > 0) {
+    parts.push(`${item.activeIpCount}/${item.maxUniqueIps} IP (${item.ipWindowHours}h)`);
+  }
+  parts.push(describeShareExpiry(item));
+  if (item.burnAfterRead) parts.push(t('profileShares.burnBadge'));
+  if (item.passcode) parts.push(`${t('profileShares.passcodeLabel')} ${item.passcode}`);
+  if (item.lockedTarget) parts.push(item.lockedTarget);
+  if (item.hideTrafficInfo) parts.push(t('profileShares.hideTrafficBadge'));
+  if (item.lastUsedAt && item.lastUsedIp) parts.push(item.lastUsedIp);
+  return parts.join(' · ');
+}
 </script>
 
 <template>
@@ -636,17 +627,6 @@ function describeShareExpiry(item: ProfileShareItem): string {
             </div>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <Button
-              v-if="activeModalTab === 'temporary' && !showForm"
-              data-testid="share-create-toggle-btn"
-              size="sm"
-              type="button"
-              variant="default"
-              @click="openCreateForm"
-            >
-              <Plus class="h-3.5 w-3.5 shrink-0" />
-              <span>{{ t('profileShares.createBtn') }}</span>
-            </Button>
             <button
               :aria-label="t('common.close')"
               class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-line hover:bg-hover hover:text-fg"
@@ -657,62 +637,71 @@ function describeShareExpiry(item: ProfileShareItem): string {
             </button>
           </div>
         </div>
-        <div class="mt-3">
-          <Tabs
-            :model-value="activeModalTab"
-            @update:model-value="(val) => (activeModalTab = val === 'members' ? 'members' : 'temporary')"
-          >
-            <TabsList variant="modal">
-              <TabsTrigger data-testid="profile-shares-tab-members" value="members" variant="modal">
-                <Users class="h-3.5 w-3.5 shrink-0" />
-                <span>关联用户</span>
-              </TabsTrigger>
-              <TabsTrigger data-testid="profile-shares-tab-temporary" value="temporary" variant="modal">
-                <Flame class="h-3.5 w-3.5 shrink-0" />
-                <span>临时分享{{ shares.length > 0 ? ` (${shares.length})` : '' }}</span>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </div>
       </DialogHeader>
 
-      <DialogBody class="space-y-5">
-        <ProfileMembersTab
-          v-if="activeModalTab === 'members'"
-          :active="show && activeModalTab === 'members'"
-          :profile="profile"
-          :profile-token="profileToken"
-          @open-qrcode="emit('open-qrcode', $event)"
-        />
+      <DialogBody class="p-0 sm:p-0">
+        <!-- Temporary shares toolbar -->
+        <div
+          v-if="!showForm"
+          class="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-inset/20 px-4 py-2.5 sm:px-5"
+        >
+            <div class="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+              <span v-if="selectedIds.length > 0">{{
+                t('profileShares.selectedCount', { count: selectedIds.length })
+              }}</span>
+              <span v-else>{{ t('profileShares.totalCount', { count: shares.length }) }}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <Button
+                v-if="selectedIds.length > 0"
+                :disabled="batchBusy"
+                data-testid="shares-batch-disable-btn"
+                size="sm"
+                type="button"
+                variant="secondary"
+                @click="handleBatchDisable"
+              >
+                <span>{{ t('profileShares.batchDisableBtn') }}</span>
+              </Button>
+              <Button
+                v-if="shares.length > 0"
+                :disabled="batchBusy"
+                data-testid="shares-clean-expired-btn"
+                size="sm"
+                type="button"
+                variant="secondary"
+                @click="handleCleanExpired"
+              >
+                <Sparkles class="h-3.5 w-3.5" />
+                <span>{{ t('profileShares.cleanExpiredBtn') }}</span>
+              </Button>
+              <Button
+                data-testid="share-create-toggle-btn"
+                size="sm"
+                type="button"
+                variant="default"
+                @click="openCreateForm"
+              >
+                <Plus class="h-3.5 w-3.5 shrink-0" />
+                <span>{{ t('profileShares.createBtn') }}</span>
+              </Button>
+            </div>
+          </div>
 
-        <template v-else>
-          <!-- Mandatory Security Warning when Self-Hosted Source is enabled -->
+          <!-- Concise flush notice when Self-Hosted Source is enabled -->
           <div
             v-if="hasSelfHostedSource"
-            class="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-700 dark:text-amber-300"
+            class="flex items-center gap-2 border-b border-line-subtle px-4 py-2 text-[11px] text-amber-600 dark:text-amber-400 sm:px-5"
             data-testid="temporary-share-self-hosted-warning"
           >
-            <div class="flex items-start gap-2 min-w-0 flex-1">
-              <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5 text-amber-500" />
-              <span>
-                订阅组裸链与临时分享仅包含机场订阅、独立节点及无认证协议；如需包含自建节点，请通过「关联用户」复制用户专属链接。
-              </span>
-            </div>
-            <button
-              class="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-amber-500/40 bg-surface px-2.5 text-xs font-medium text-fg hover:bg-hover transition-colors cursor-pointer"
-              data-testid="temporary-share-switch-to-members-btn"
-              type="button"
-              @click="activeModalTab = 'members'"
-            >
-              <Users class="h-3.5 w-3.5" />
-              <span>切换至关联用户</span>
-            </button>
+            <AlertTriangle class="h-3.5 w-3.5 shrink-0" />
+            <span>临时分享不含自建节点，完整订阅请在「用户管理」中复制。</span>
           </div>
 
           <!-- Create / Edit Form -->
           <div
             v-if="showForm"
-            class="rounded-lg border border-line bg-inset/20 bezel-sections overflow-hidden"
+            class="border-b border-line-subtle bg-inset/20 bezel-sections overflow-hidden"
             data-testid="share-editor-form"
           >
             <div class="space-y-3.5">
@@ -1067,123 +1056,53 @@ function describeShareExpiry(item: ProfileShareItem): string {
             <p class="text-sm font-medium text-fg">{{ t('profileShares.emptyTitle') }}</p>
             <p class="text-xs text-fg-muted">{{ t('profileShares.emptyDesc') }}</p>
           </div>
-          <div v-else class="rounded-lg border border-line bg-surface overflow-hidden divide-y divide-line-subtle">
-            <div class="flex flex-wrap items-center justify-between gap-2 bg-inset/25 px-3.5 py-2">
-              <div class="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-                <span v-if="selectedIds.length > 0">{{
-                  t('profileShares.selectedCount', { count: selectedIds.length })
-                }}</span>
-                <span v-else>{{ t('profileShares.totalCount', { count: shares.length }) }}</span>
-              </div>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <Button
-                  v-if="selectedIds.length > 0"
-                  :disabled="batchBusy"
-                  data-testid="shares-batch-disable-btn"
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                  @click="handleBatchDisable"
-                >
-                  <span>{{ t('profileShares.batchDisableBtn') }}</span>
-                </Button>
-                <Button
-                  :disabled="batchBusy"
-                  data-testid="shares-clean-expired-btn"
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                  @click="handleCleanExpired"
-                >
-                  <Sparkles class="h-3.5 w-3.5" />
-                  <span>{{ t('profileShares.cleanExpiredBtn') }}</span>
-                </Button>
-              </div>
-            </div>
-
+          <div v-else class="divide-y divide-line-subtle">
             <div
               v-for="item in shares"
               :key="item.id"
               :data-testid="`share-item-${item.id}`"
-              class="p-3.5 space-y-2.5"
+              class="px-4 py-3.5 sm:px-5"
             >
-              <div class="flex flex-wrap items-start justify-between gap-2">
-                <div class="min-w-0 flex-1 space-y-1">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <Checkbox
-                      :aria-label="t('profileShares.selectShareAria')"
-                      :model-value="selectedIds.includes(item.id)"
-                      class="h-3.5 w-3.5"
-                      @update:model-value="toggleSelectShare(item.id)"
-                    />
-                    <span
-                      class="inline-flex h-5 items-center gap-1.5 rounded-sm border border-line px-2 text-[11px] font-medium text-fg"
+              <div class="flex items-start gap-3">
+                <Checkbox
+                  :aria-label="t('profileShares.selectShareAria')"
+                  :model-value="selectedIds.includes(item.id)"
+                  class="mt-1 h-3.5 w-3.5 shrink-0"
+                  @update:model-value="toggleSelectShare(item.id)"
+                />
+
+                <div class="min-w-0 flex-1 space-y-2">
+                  <div class="space-y-1">
+                    <div class="flex items-center justify-between gap-3">
+                      <span class="text-sm font-semibold text-fg truncate">
+                        {{ item.remark || item.displayName || item.token }}
+                      </span>
+                      <div class="flex items-center gap-2.5 shrink-0">
+                        <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-fg-muted whitespace-nowrap">
+                          <span :class="statusDotClass(item.status)" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
+                          <span>{{ statusBadgeLabel(item.status) }}</span>
+                        </span>
+                        <Switch
+                          :aria-label="t('profiles.enable')"
+                          :model-value="item.enabled"
+                          @update:model-value="handleToggleShareEnabled(item, Boolean($event))"
+                        />
+                      </div>
+                    </div>
+
+                    <div class="text-xs font-mono text-fg-muted truncate select-all">
+                      {{ buildShareBaseUrl(item) }}
+                    </div>
+
+                    <div
+                      :title="item.lastUsedAt ? `${t('profileShares.lastUsedLabel')}: ${formatDateTime(item.lastUsedAt)}` : undefined"
+                      class="text-[11px] font-mono text-fg-subtle truncate tabular-nums"
                     >
-                      <span :class="statusDotClass(item.status)" class="h-1.5 w-1.5 rounded-full"></span>
-                      <span>{{ statusBadgeLabel(item.status) }}</span>
-                    </span>
-                    <span class="text-sm font-semibold text-fg truncate">
-                      {{ item.remark || item.displayName || item.token }}
-                    </span>
-                    <span
-                      v-if="item.burnAfterRead"
-                      class="inline-flex h-5 items-center gap-1 rounded-sm border border-amber-500/40 bg-amber-500/10 px-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400"
-                    >
-                      <Flame class="h-3 w-3" />
-                      <span>{{ t('profileShares.burnBadge') }}</span>
-                    </span>
-                    <span
-                      v-if="item.passcode"
-                      class="inline-flex h-5 items-center gap-1 rounded-sm border border-line px-1.5 text-[11px] font-mono text-fg-muted"
-                    >
-                      <Lock class="h-3 w-3" />
-                      <span>{{ item.passcode }}</span>
-                    </span>
-                    <span
-                      v-if="item.lockedTarget"
-                      class="inline-flex h-5 items-center rounded-sm border border-line px-1.5 text-[11px] font-mono text-fg-muted"
-                    >
-                      {{ item.lockedTarget }}
-                    </span>
-                    <span
-                      v-if="item.hideTrafficInfo"
-                      class="inline-flex h-5 items-center rounded-sm border border-line px-1.5 text-[11px] text-fg-muted"
-                    >
-                      {{ t('profileShares.hideTrafficBadge') }}
-                    </span>
+                      {{ describeShareMeta(item) }}
+                    </div>
                   </div>
-                  <div class="text-xs font-mono text-fg-muted truncate select-all">
-                    {{ buildShareBaseUrl(item) }}
-                  </div>
-                </div>
 
-                <div class="flex items-center gap-1.5 shrink-0">
-                  <Switch
-                    :aria-label="t('profiles.enable')"
-                    :model-value="item.enabled"
-                    @update:model-value="handleToggleShareEnabled(item, Boolean($event))"
-                  />
-                </div>
-              </div>
-
-              <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-fg-muted font-mono">
-                <span>
-                  {{ t('profileShares.usageCounter') }}: {{ item.usedCount }} /
-                  {{ item.burnAfterRead ? 1 : item.maxUses > 0 ? item.maxUses : '∞' }}
-                </span>
-                <span v-if="item.maxUniqueIps > 0">
-                  {{ t('profileShares.ipCounter') }}: {{ item.activeIpCount }} / {{ item.maxUniqueIps }} ({{
-                    item.ipWindowHours
-                  }}h)
-                </span>
-                <span>{{ t('profileShares.expiryLabel') }}: {{ describeShareExpiry(item) }}</span>
-                <span v-if="item.lastUsedAt">
-                  {{ t('profileShares.lastUsedLabel') }}: {{ item.lastUsedIp || '-' }} ·
-                  {{ formatDateTime(item.lastUsedAt) }}
-                </span>
-              </div>
-
-              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line">
+                  <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <Button size="sm" type="button" variant="secondary" @click="handleCopyShareUrl(item)">
                     <Copy class="h-3.5 w-3.5" />
@@ -1298,10 +1217,12 @@ function describeShareExpiry(item: ProfileShareItem): string {
               <div v-if="shareShortLinks[item.id]" class="text-[11px] font-mono text-sky-400 truncate">
                 Sink: {{ shareShortLinks[item.id] }}
               </div>
+                </div>
+              </div>
 
               <div
                 v-if="expandedIPShareId === item.id"
-                class="-mx-3.5 -mb-3.5 mt-2.5 border-t border-line-subtle bg-inset/35 px-3.5 py-2.5 space-y-1.5"
+                class="-mx-4 -mb-3.5 mt-3 border-t border-line-subtle bg-inset/35 px-4 py-2.5 sm:-mx-5 sm:px-5 space-y-1.5"
                 data-testid="share-ips-panel"
               >
                 <div v-if="loadingIPShareId === item.id" class="text-[11px] text-fg-muted">
@@ -1336,7 +1257,6 @@ function describeShareExpiry(item: ProfileShareItem): string {
               </div>
             </div>
           </div>
-        </template>
       </DialogBody>
     </DialogContent>
   </Dialog>

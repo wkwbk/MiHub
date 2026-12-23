@@ -297,15 +297,6 @@ const handleManageShares = (profileId: string) => {
   }
 };
 
-const handleOpenSharesFromCopyModal = () => {
-  const target = showCopyModalProfile.value;
-  showCopyModal.value = false;
-  if (target) {
-    sharesModalProfile.value = target;
-    showSharesModal.value = true;
-  }
-};
-
 const handleOpenShareQRCode = (payload: { title: string; url: string }) => {
   qrCodeTitle.value = payload.title || t('profiles.qrCodeTitle');
   qrCodeUrl.value = payload.url;
@@ -455,7 +446,6 @@ const lazyModals = useLazyModals({
       v-model:show="showCopyModal"
       :profile="showCopyModalProfile"
       :token="settings?.profileToken"
-      @open-shares="handleOpenSharesFromCopyModal"
     />
 
     <ProfileSharesModal

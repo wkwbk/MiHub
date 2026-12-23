@@ -4,13 +4,11 @@ import { nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import ProfileSharesModal from '@/components/modals/ProfileSharesModal.vue';
-import ProfileMembersTab from '@/components/modals/ProfileSharesModal/ProfileMembersTab.vue';
 import { createProfileShare } from '@/lib/api/shares.js';
 import { createAppQueryClient } from '@/lib/query-client.js';
 import { setLocale } from '@/i18n/index.js';
-import { useToastStore } from '@/stores/useToastStore.js';
 import { mountWithPlugins } from '../helpers/mount.js';
-import { CheckboxStub, DIALOG_STUBS, PASSIVE_SELECT_STUBS, SwitchStub, TeleportStub } from '../helpers/stubs.js';
+import { DIALOG_STUBS, SwitchStub, TeleportStub } from '../helpers/stubs.js';
 
 const { getMock, postMock, patchMock, delMock } = vi.hoisted(() => ({
   getMock: vi.fn(),
@@ -344,52 +342,7 @@ describe('ProfileSharesModal', () => {
     expect(postMock).toHaveBeenCalledWith('/api/profiles/prof-1/shares/batch', { action: 'disable', ids: ['shr_1'] });
   });
 
-  it('ProfileMembersTab reads res.userDeleted to distinguish deleted vs retained user account toast', async () => {
-    const memberList = [
-      {
-        profileId: 'prof-1',
-        memberId: 'm-1',
-        member: { id: 'm-1', email: 'alice', enable: true, up: 0, down: 0, totalGB: 0, expiryTime: 0, inboundIds: [] },
-      },
-    ];
-    getMock.mockImplementation(async (url) => {
-      if (url.includes('/members') && url.includes('/profiles/')) return { success: true, data: memberList };
-      return { success: true, data: [] };
-    });
-
-    const mounted = mountWithPlugins(ProfileMembersTab, {
-      props: { profile: { id: 'prof-1', name: 'Main Profile' }, profileToken: 'sub', active: true },
-      stubs: {
-        ...DIALOG_STUBS,
-        ...PASSIVE_SELECT_STUBS,
-        Checkbox: CheckboxStub,
-        Switch: SwitchStub,
-        ConfirmPopover: {
-          props: ['title', 'confirmText'],
-          emits: ['confirm'],
-          template:
-            '<div><slot name="description" /><button type="button" data-testid="remove-confirm-btn" @click="$emit(\'confirm\')" /></div>',
-        },
-      },
-    });
-    wrapper = mounted.wrapper;
-    const toastStore = useToastStore(mounted.pinia);
-    await flushPromises();
-
-    delMock.mockResolvedValueOnce({ success: true, userDeleted: false });
-    await wrapper.findComponent(CheckboxStub).setValue(true);
-    await wrapper.get('[data-testid="remove-confirm-btn"]').trigger('click');
-    await flushPromises();
-    expect(toastStore.toasts.at(-1)?.message).toBe('已从该订阅组移出用户（该用户仍关联其他订阅组，账号已保留）');
-
-    delMock.mockResolvedValueOnce({ success: true, userDeleted: true });
-    await wrapper.findComponent(CheckboxStub).setValue(true);
-    await wrapper.get('[data-testid="remove-confirm-btn"]').trigger('click');
-    await flushPromises();
-    expect(toastStore.toasts.at(-1)?.message).toBe('已移出并清理用户账号');
-  });
-
-  it('defaults to members tab for self-hosted profiles and shows temporary-share security warning with quick switch', async () => {
+  it('renders single-purpose temporary shares modal with concise self-hosted notice', async () => {
     getMock.mockResolvedValue({ success: true, data: [] });
 
     const mounted = mountWithPlugins(ProfileSharesModal, {
@@ -415,26 +368,10 @@ describe('ProfileSharesModal', () => {
     wrapper = mounted.wrapper;
     await flushPromises();
 
-    expect(document.body.querySelector('[data-testid="profile-members-tab"]')).not.toBeNull();
-    expect(document.body.querySelector('[data-testid="profile-shares-tab-members"]')?.textContent).toContain(
-      '关联用户',
-    );
-    expect(document.body.querySelector('[data-testid="profile-shares-tab-temporary"]')?.textContent).toContain(
-      '临时分享',
-    );
-
-    const tempTabBtn = document.body.querySelector('[data-testid="profile-shares-tab-temporary"]');
-    tempTabBtn?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
-    tempTabBtn?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await flushPromises();
-
+    expect(document.body.querySelector('[data-testid="profile-members-tab"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="profile-shares-tab-members"]')).toBeNull();
     const warning = document.body.querySelector('[data-testid="temporary-share-self-hosted-warning"]');
-    expect(warning?.textContent).toContain('如需包含自建节点，请通过「关联用户」复制用户专属链接');
-
-    document.body
-      .querySelector('[data-testid="temporary-share-switch-to-members-btn"]')
-      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await flushPromises();
-    expect(document.body.querySelector('[data-testid="profile-members-tab"]')).not.toBeNull();
+    expect(warning?.textContent).toContain('临时分享不含自建节点');
+    expect(document.body.querySelector('[data-testid="share-create-toggle-btn"]')).not.toBeNull();
   });
 });
