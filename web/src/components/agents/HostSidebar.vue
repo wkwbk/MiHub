@@ -23,6 +23,7 @@ import {
   Wifi,
   WifiOff,
 } from '@lucide/vue';
+import { Badge } from '@/components/ui/badge/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -413,11 +414,9 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               <h2 class="text-lg font-semibold text-fg">
                 {{ t('agents.sidebar.title') }}
               </h2>
-              <span
-                class="rounded-sm border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted tabular-nums"
-                data-testid="host-sidebar-count-badge"
-                >{{ t('agents.sidebar.onlineCount', { online: onlineWorkers.length, total: workers.length }) }}</span
-              >
+              <Badge class="px-2" data-testid="host-sidebar-count-badge" size="sm" variant="default">
+                {{ t('agents.sidebar.onlineCount', { online: onlineWorkers.length, total: workers.length }) }}
+              </Badge>
               <div
                 v-if="onlineWorkers.length > 0"
                 class="hidden sm:inline-flex items-center gap-2 text-xs font-mono text-fg-muted tabular-nums"
