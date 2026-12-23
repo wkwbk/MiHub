@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.8)
-  const localChangelog = `✨ **MiHub v1.7.8：UI 原语与标签筛选全面规范化、弹窗交互与路由编辑体验优化**
-- **标签、筛选条与计数风格统一**：将全站中英文状态标签与快捷填充项统一收口至 \`Badge\`（启用 \`tabular-nums\` 等宽数字并新增字体护栏测试），作用域与各模块筛选标签统一迁移至 \`FilterChip\`；规范分段控件与弹窗 Tab 计数展示，移除冗余 CSS 兼容别名与裸圆角令牌，对齐 \`TagInput\` 高度及表单行内标签间距。
-- **自建节点与路由编辑交互优化**：解耦快速绑定 DNS 弹窗（支持选区并原地打开），修复主机接入弹窗在线状态误判，移除入站/模板弹窗中跨 Tab 跳转证书的干扰入口，将弹窗辅助说明收敛至 \`SettingHelpTip\`；优化路由规则表格布局、替换目标列 Unicode 箭头并精简快捷填充项重复前缀。
-- **文档与界面预览更新**：面向终端用户重写 \`README.md\` 并替换最新多页面功能截图。`;
+  // 当前版本本地更新日志 (v1.7.9)
+  const localChangelog = `✨ **MiHub v1.7.9：通栏分割线卡片扁平化、弹窗浮层修复与设置页布局统一**
+- **弹窗圆角适配与浮层互斥修复**：统一可调节圆角刻度下的弹窗边角与内嵌间距；修复打开外观设置等 Popover 后点击弹窗按钮出现双弹窗叠加的问题，按浮层栈顺序统一管理 Popover 层级。
+- **全站设置与仪表盘卡片扁平化**：新增 \`.bezel-sections\` 通栏分割线原语与 \`SettingCard\` 通栏模式，消除仪表盘待处理事项、生成订阅链接、系统设置、服务集成、远程备份、分流转换与自定义页面中的外层嵌套卡片，并统一各设置卡片底栏右对齐与主次按钮顺序。
+- **表单控件、状态栏与细节打磨**：统一设置页响应断点（\`xl:\` → \`sm:\`）与 \`CopyableInput\` / 2FA 密钥 \`h-9\` 等高；优化「内核管理」按需拉取版本、R2/WebDAV 表单分组与高级连接项折叠及 2×2 / 4 列通栏状态栏；简化自定义页面占位符说明并统一主机列表页头与 \`Badge\` 规范。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
