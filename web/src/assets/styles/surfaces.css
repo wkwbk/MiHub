@@ -344,8 +344,21 @@
   .modal-surface > .modal-scrollbar {
     background-color: var(--surface-modal-body);
     border: 1px solid var(--card-inner-border);
-    border-radius: max(0px, calc(var(--mihub-radius-modal-shell) - 0.375rem));
+    border-radius: min(
+      var(--mihub-radius-lg),
+      max(0px, calc(var(--mihub-radius-modal-shell) - var(--mihub-modal-shell-padding)))
+    );
     box-shadow: var(--shadow-card-inner);
+  }
+
+  .modal-surface > .modal-scrollbar:first-child {
+    border-top-left-radius: max(0px, calc(var(--mihub-radius-modal-shell) - var(--mihub-modal-shell-padding)));
+    border-top-right-radius: max(0px, calc(var(--mihub-radius-modal-shell) - var(--mihub-modal-shell-padding)));
+  }
+
+  .modal-surface > .modal-scrollbar:not(:has(~ .modal-chrome-footer)) {
+    border-bottom-left-radius: max(0px, calc(var(--mihub-radius-modal-shell) - var(--mihub-modal-shell-padding)));
+    border-bottom-right-radius: max(0px, calc(var(--mihub-radius-modal-shell) - var(--mihub-modal-shell-padding)));
   }
 
   .dark .modal-surface {
@@ -372,11 +385,19 @@
 
   .modal-chrome-header {
     border-bottom: none;
+    padding: calc(0.375rem + var(--mihub-modal-chrome-pad)) calc(0.375rem + var(--mihub-modal-chrome-pad)) 0.5rem;
+  }
+
+  @media (min-width: 640px) {
+    .modal-chrome-header {
+      padding: calc(0.5rem + var(--mihub-modal-chrome-pad)) calc(0.5rem + var(--mihub-modal-chrome-pad)) 0.625rem;
+    }
   }
 
   .modal-chrome-footer {
     background-color: var(--surface-modal-chrome);
     border-top: none;
+    padding: 0.5rem var(--mihub-modal-chrome-pad) max(0.125rem, var(--mihub-modal-chrome-pad));
   }
 
   .modal-section-card {

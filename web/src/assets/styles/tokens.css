@@ -188,6 +188,11 @@
   --mihub-radius-md: 0.375rem;
   --mihub-radius-card-shell: 0.75rem;
   --mihub-radius-modal-shell: 0.875rem;
+  --mihub-modal-shell-padding: 0.375rem;
+  --mihub-modal-chrome-pad: max(
+    0px,
+    calc(var(--mihub-radius-modal-shell) - var(--mihub-radius-md) - var(--mihub-modal-shell-padding))
+  );
   --mihub-bezel-track-padding: 0.25rem;
   --mihub-radius-lg: calc(var(--mihub-radius-md) + var(--mihub-bezel-track-padding));
   --mihub-radius-nav-track: var(--mihub-radius-md);
@@ -223,7 +228,8 @@
 }
 
 /* Unified 4-tier radius scale: 0.5 uses :root defaults; 0.3 = 0.6x, 0.75 = 1.5x, 1 = 2x.
- * Popovers (lg) auto-derive as md + 0.25rem; controls and control tracks share md (inner track items use sm); card-inner auto-derives as card-shell - 0.25rem. */
+ * Popovers (lg) auto-derive as md + 0.25rem; controls and control tracks share md (inner track items use sm); card-inner auto-derives as card-shell - 0.25rem.
+ * modal-shell caps at 1.5rem (24px) and modal header/footer padding adapts via --mihub-modal-chrome-pad. */
 html[data-radius-scale='0'] {
   --mihub-radius-xs: 0rem;
   --mihub-radius-sm: 0rem;
@@ -246,7 +252,7 @@ html[data-radius-scale='0.75'] {
   --mihub-radius-sm: 0.375rem;
   --mihub-radius-md: 0.5625rem;
   --mihub-radius-card-shell: 1.125rem;
-  --mihub-radius-modal-shell: 1.3125rem;
+  --mihub-radius-modal-shell: 1.25rem;
 }
 
 html[data-radius-scale='1'] {
@@ -254,7 +260,7 @@ html[data-radius-scale='1'] {
   --mihub-radius-sm: 0.5rem;
   --mihub-radius-md: 0.75rem;
   --mihub-radius-card-shell: 1.5rem;
-  --mihub-radius-modal-shell: 1.75rem;
+  --mihub-radius-modal-shell: 1.5rem;
 }
 
 :root.dark {

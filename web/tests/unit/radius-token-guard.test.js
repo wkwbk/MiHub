@@ -101,18 +101,19 @@ describe('Design System Radius & Architecture Guards', () => {
     expect(tokens).not.toContain('--radius-popover-item');
     expect(tokens).not.toContain('--radius-track-item');
 
-    expect(tokens).toContain(
-      '--mihub-radius-lg: calc(var(--mihub-radius-md) + var(--mihub-bezel-track-padding));',
-    );
+    expect(tokens).toContain('--mihub-radius-lg: calc(var(--mihub-radius-md) + var(--mihub-bezel-track-padding));');
     expect(tokens).toContain('--mihub-radius-nav-track: var(--mihub-radius-md);');
-    expect(tokens).toContain(
-      '--mihub-radius-card-inner: max(0px, calc(var(--mihub-radius-card-shell) - 0.25rem));',
-    );
+    expect(tokens).toContain('--mihub-radius-card-inner: max(0px, calc(var(--mihub-radius-card-shell) - 0.25rem));');
     expect(tokens).toContain('--mihub-nav-track-height:');
+    expect(tokens).toContain('--mihub-modal-shell-padding: 0.375rem;');
+    expect(tokens).toContain('--mihub-modal-chrome-pad:');
 
     expect(css).toContain('.bezel-nav-track');
     expect(css).toContain('.segmented-track');
     const surfaces = readStyleModule('surfaces.css');
+    expect(surfaces).toMatch(/\.modal-surface > \.modal-scrollbar\s*\{[^}]*var\(--mihub-radius-lg\)/);
+    expect(surfaces).toMatch(/\.modal-chrome-header\s*\{[^}]*--mihub-modal-chrome-pad/);
+    expect(surfaces).toMatch(/\.modal-chrome-footer\s*\{[^}]*--mihub-modal-chrome-pad/);
     expect(surfaces).toMatch(/\.segmented-track\s*\{[^}]*\brounded-md\b/);
     expect(surfaces).toMatch(/\.segmented-track-item\s*\{[^}]*\brounded-sm\b/);
     expect(surfaces).toMatch(/\.bezel-card-filter-tray\s*\{[^}]*padding:\s*0\.375rem 0\.375rem 0\.125rem;/);
@@ -143,6 +144,7 @@ describe('Design System Radius & Architecture Guards', () => {
       px['--mihub-radius-lg'] = label === '0' ? 0 : px['--mihub-radius-md'] + 4;
       expect(px['--mihub-radius-sm'], `${label} sm <= 8px`).toBeLessThanOrEqual(8);
       expect(px['--mihub-radius-md'], `${label} md <= 12px`).toBeLessThanOrEqual(12);
+      expect(px['--mihub-radius-modal-shell'], `${label} modal-shell <= 24px`).toBeLessThanOrEqual(24);
       // Strictly monotonic hierarchy
       for (let i = 1; i < RADIUS_ORDERED_KEYS.length; i++) {
         expect(
@@ -315,8 +317,7 @@ describe('Design System Radius & Architecture Guards', () => {
       'track',
       'wbr',
     ]);
-    const TAG_RE =
-      /<!--[\s\S]*?-->|<(\/?)([A-Za-z][A-Za-z0-9:_-]*)((?:\s+(?:[^"'>/]|"[^"]*"|'[^']*')*?)?)(\/?)>/g;
+    const TAG_RE = /<!--[\s\S]*?-->|<(\/?)([A-Za-z][A-Za-z0-9:_-]*)((?:\s+(?:[^"'>/]|"[^"]*"|'[^']*')*?)?)(\/?)>/g;
     const CLASS_RE = /(?<![:\w-])class\s*=\s*(?:"([^"]*)"|'([^']*)')/;
     const BLOCKIFY_RE =
       /(?:^|\s)(?:[a-z0-9-]+:)*(?:block|inline-block|flex|inline-flex|grid|inline-grid|table|flow-root)(?:\s|$)/;
