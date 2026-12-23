@@ -639,7 +639,7 @@ function testAgentOverrideChat(): Promise<void> {
         </div>
 
         <!-- Optional Agent Alert Telegram Chat ID Override -->
-        <div v-show="activeEventTab === 'agent'" class="space-y-2.5">
+        <div v-show="activeEventTab === 'agent'" class="space-y-1.5">
           <div class="flex items-center gap-1">
             <Label for="agent-alert-chat-override">{{ t('settings.notifyAgentChatOverrideLabel') }}</Label>
             <SettingHelpTip :content="t('settings.notifyAgentChatOverrideHint')" />

@@ -337,18 +337,18 @@ watch(includePrerelease, () => {
           </label>
         </div>
 
-        <Button
-          v-if="currentReleases.length === 0"
-          :disabled="loadingReleases[currentEntry.engine]"
-          class="w-full sm:w-auto"
-          size="sm"
-          type="button"
-          variant="secondary"
-          @click="loadReleases(currentEntry.engine, true)"
-        >
-          <RefreshCw :class="loadingReleases[currentEntry.engine] ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
-          {{ t('agents.modals.coreManager.loadReleases') }}
-        </Button>
+        <div v-if="currentReleases.length === 0" class="flex">
+          <Button
+            :disabled="loadingReleases[currentEntry.engine]"
+            class="w-full sm:w-auto"
+            type="button"
+            variant="secondary"
+            @click="loadReleases(currentEntry.engine, true)"
+          >
+            <RefreshCw :class="loadingReleases[currentEntry.engine] ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
+            {{ t('agents.modals.coreManager.loadReleases') }}
+          </Button>
+        </div>
 
         <div v-else class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
           <div class="flex items-center gap-2 sm:flex-1 min-w-0">
