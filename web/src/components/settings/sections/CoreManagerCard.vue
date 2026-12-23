@@ -236,12 +236,12 @@ watch(includePrerelease, () => {
     <!-- Active Engine Details (flat sections without nested card borders) -->
     <div v-else-if="currentEntry" class="bezel-sections">
       <!-- Summary -->
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="space-y-1.5 min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs font-medium text-fg-muted">
-              {{ t('agents.modals.coreManager.currentVersionLabel') }}
-            </span>
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-sm font-medium text-fg">
+            {{ t('agents.modals.coreManager.currentVersionLabel') }}
+          </span>
+          <div class="flex flex-wrap items-center gap-1.5">
             <span
               v-if="currentEntry.detected?.Version"
               class="inline-flex items-center rounded-sm border border-line bg-inset/60 px-2 py-0.5 font-mono text-xs text-fg"
@@ -260,26 +260,26 @@ watch(includePrerelease, () => {
             >
               {{ formatCoreSource(currentEntry.detected.Source) }}
             </span>
-          </div>
-          <div v-if="currentEntry.detected?.Path" class="font-mono text-xs text-fg-muted break-all">
-            {{ t('agents.modals.coreManager.pathLabel', { path: currentEntry.detected.Path }) }}
+            <Button
+              v-if="currentEntry.activeVersion"
+              :disabled="Boolean(busyAction)"
+              size="xs"
+              type="button"
+              variant="secondary"
+              @click="handleActivate(currentEntry.engine, '')"
+            >
+              {{ t('agents.modals.coreManager.useDefault') }}
+            </Button>
           </div>
         </div>
-        <Button
-          v-if="currentEntry.activeVersion"
-          :disabled="Boolean(busyAction)"
-          size="sm"
-          type="button"
-          variant="secondary"
-          @click="handleActivate(currentEntry.engine, '')"
-        >
-          {{ t('agents.modals.coreManager.useDefault') }}
-        </Button>
+        <div v-if="currentEntry.detected?.Path" class="font-mono text-xs text-fg-muted break-all">
+          {{ t('agents.modals.coreManager.pathLabel', { path: currentEntry.detected.Path }) }}
+        </div>
       </div>
 
       <!-- Installed Versions -->
       <div class="space-y-2.5">
-        <div class="text-xs font-medium text-fg-muted">
+        <div class="text-sm font-medium text-fg">
           {{ t('agents.modals.coreManager.installedVersions', { count: currentEntry.installedVersions.length }) }}
         </div>
         <p v-if="currentEntry.installedVersions.length === 0" class="text-xs text-fg-subtle">
@@ -328,47 +328,61 @@ watch(includePrerelease, () => {
       </div>
 
       <!-- Remote Download -->
-      <div class="space-y-2.5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-xs font-medium text-fg-muted">{{ t('agents.modals.coreManager.remoteTitle') }}</span>
-          <div class="flex items-center gap-3">
-            <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-fg-muted">
-              <Switch v-model="includePrerelease" />
-              <span>{{ t('agents.modals.coreManager.includePrerelease') }}</span>
-            </label>
+      <div class="space-y-3">
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-sm font-medium text-fg">{{ t('agents.modals.coreManager.remoteTitle') }}</span>
+          <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-fg-muted shrink-0">
+            <span>{{ t('agents.modals.coreManager.includePrerelease') }}</span>
+            <Switch v-model="includePrerelease" />
+          </label>
+        </div>
+
+        <Button
+          v-if="currentReleases.length === 0"
+          :disabled="loadingReleases[currentEntry.engine]"
+          class="w-full sm:w-auto"
+          size="sm"
+          type="button"
+          variant="secondary"
+          @click="loadReleases(currentEntry.engine, true)"
+        >
+          <RefreshCw :class="loadingReleases[currentEntry.engine] ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
+          {{ t('agents.modals.coreManager.loadReleases') }}
+        </Button>
+
+        <div v-else class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <div class="flex items-center gap-2 sm:flex-1 min-w-0">
+            <div class="flex-1 min-w-0">
+              <Select
+                :model-value="selectedVersion[currentEntry.engine] || ''"
+                @update:model-value="
+                  (val) => {
+                    selectedVersion = { ...selectedVersion, [currentEntry!.engine]: String(val) };
+                  }
+                "
+              >
+                <SelectTrigger>
+                  <SelectValue :placeholder="t('agents.modals.coreManager.loadReleases')" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="rel in currentReleases" :key="rel.tag" :value="rel.tag">
+                    {{ rel.tag }}{{ rel.prerelease ? ' (pre)' : '' }}{{ rel.installed ? ' ✓' : '' }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <Button
+              :aria-label="t('agents.modals.coreManager.loadReleases')"
               :disabled="loadingReleases[currentEntry.engine]"
-              size="sm"
+              :title="t('agents.modals.coreManager.loadReleases')"
+              class="shrink-0"
+              size="icon"
               type="button"
               variant="secondary"
               @click="loadReleases(currentEntry.engine, true)"
             >
               <RefreshCw :class="loadingReleases[currentEntry.engine] ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
-              {{ t('agents.modals.coreManager.loadReleases') }}
             </Button>
-          </div>
-        </div>
-
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div class="sm:flex-1 min-w-0">
-            <Select
-              :disabled="currentReleases.length === 0"
-              :model-value="selectedVersion[currentEntry.engine] || ''"
-              @update:model-value="
-                (val) => {
-                  selectedVersion = { ...selectedVersion, [currentEntry!.engine]: String(val) };
-                }
-              "
-            >
-              <SelectTrigger>
-                <SelectValue :placeholder="t('agents.modals.coreManager.loadReleases')" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="rel in currentReleases" :key="rel.tag" :value="rel.tag">
-                  {{ rel.tag }}{{ rel.prerelease ? ' (pre)' : '' }}{{ rel.installed ? ' ✓' : '' }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
           </div>
           <Button
             :disabled="!selectedVersion[currentEntry.engine] || Boolean(busyAction)"

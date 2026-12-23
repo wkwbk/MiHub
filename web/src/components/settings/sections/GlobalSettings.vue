@@ -157,18 +157,23 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
 
 <template>
   <div class="space-y-4">
-    <SettingCard :description="t('settings.globalNodeSettingsDesc')" :title="t('settings.globalNodeSettingsTitle')">
+    <SettingCard :description="t('settings.globalNodeSettingsDesc')" :title="t('settings.globalNodeSettingsTitle')" flush>
       <template #icon>
         <List class="h-4 w-4" />
       </template>
 
-      <div class="space-y-4">
-        <div class="max-w-md">
-          <Label class="mb-1.5">{{ t('settings.globalManualNodePrefix') }}</Label>
-          <Input
-            :model-value="defaultPrefixSettings.manualNodePrefix"
-            @update:model-value="patchPrefixSettings({ manualNodePrefix: String($event ?? '') })"
-          />
+      <div class="bezel-sections">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+          <label class="text-sm font-medium text-fg flex-1 min-w-0 pr-0 sm:pr-4" for="setting-globalManualNodePrefix">
+            {{ t('settings.globalManualNodePrefix') }}
+          </label>
+          <div class="w-full sm:w-56 shrink-0">
+            <Input
+              id="setting-globalManualNodePrefix"
+              :model-value="defaultPrefixSettings.manualNodePrefix"
+              @update:model-value="patchPrefixSettings({ manualNodePrefix: String($event ?? '') })"
+            />
+          </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
