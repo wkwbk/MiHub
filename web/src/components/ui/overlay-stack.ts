@@ -1,5 +1,5 @@
 import type { InjectionKey } from 'vue';
-import { onUnmounted, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 
 export type OverlayLayerKind = 'dialog' | 'alert-dialog' | 'popover';
 
@@ -70,15 +70,21 @@ export function registerOverlay(id: symbol, kind: OverlayLayerKind, options?: Re
   }
 
   const existingIndex = overlayStack.value.findIndex((entry) => entry.id === id);
-  if (existingIndex !== -1) {
-    overlayStack.value = [
-      ...overlayStack.value.slice(0, existingIndex),
-      ...overlayStack.value.slice(existingIndex + 1),
-      nextEntry,
-    ];
-    return;
+  const displacedPopovers = overlayStack.value.filter(
+    (entry) => entry.id !== id && entry.kind === 'popover' && Boolean(entry.dismiss),
+  );
+  const displacedSet = new Set(displacedPopovers);
+  const nextStack =
+    existingIndex !== -1
+      ? [...overlayStack.value.slice(0, existingIndex), ...overlayStack.value.slice(existingIndex + 1)].filter(
+          (entry) => !displacedSet.has(entry),
+        )
+      : overlayStack.value.filter((entry) => !displacedSet.has(entry));
+  overlayStack.value = [...nextStack, nextEntry];
+
+  for (const entry of displacedPopovers) {
+    entry.dismiss?.();
   }
-  overlayStack.value = [...overlayStack.value, nextEntry];
 }
 
 export function unregisterOverlay(id: symbol) {
@@ -124,6 +130,33 @@ export function getDialogStackDepth(id: symbol): number {
     }
   }
   return 0;
+}
+
+export function resolvePopoverZIndex(id: symbol): string {
+  let hasAlertDialog = false;
+  let dialogCount = 0;
+  let popoverDepth = 0;
+
+  for (const entry of overlayStack.value) {
+    if (entry.id === id) {
+      break;
+    }
+    if (entry.kind === 'alert-dialog') {
+      hasAlertDialog = true;
+    } else if (entry.kind === 'dialog') {
+      dialogCount += 1;
+    } else if (entry.kind === 'popover') {
+      popoverDepth += 1;
+    }
+  }
+
+  if (hasAlertDialog) {
+    return 'calc(var(--z-confirm) + 10)';
+  }
+  if (dialogCount > 0) {
+    return dialogCount === 1 ? 'var(--z-modal-popover)' : `calc(var(--z-modal-popover) + ${(dialogCount - 1) * 10})`;
+  }
+  return popoverDepth === 0 ? 'var(--z-popover)' : `calc(var(--z-popover) + ${popoverDepth * 10})`;
 }
 
 export function resolveDialogZIndex(baseZIndex: string | number | undefined, depth: number): string | number {
@@ -223,7 +256,11 @@ export function usePopoverOverlayLayer(
         dismiss: () => {
           dismissedBySibling = true;
           const contentEl = rootContext.contentId ? document.getElementById(rootContext.contentId) : null;
-          if (contentEl && document.activeElement instanceof HTMLElement && contentEl.contains(document.activeElement)) {
+          if (
+            contentEl &&
+            document.activeElement instanceof HTMLElement &&
+            contentEl.contains(document.activeElement)
+          ) {
             document.activeElement.blur();
           }
           rootContext.onOpenChange(false);
@@ -231,12 +268,14 @@ export function usePopoverOverlayLayer(
       }
     : undefined;
 
+  const layerId = Symbol('popover-layer');
   const { guardDismiss } = useOverlayLayer(
     'popover',
     () => Boolean(rootContext ? rootContext.open.value : true),
-    undefined,
+    layerId,
     options,
   );
+  const resolvedZIndex = computed(() => resolvePopoverZIndex(layerId));
 
   function handleCloseAutoFocus(event: Event) {
     if (dismissedBySibling) {
@@ -250,6 +289,7 @@ export function usePopoverOverlayLayer(
   return {
     guardDismiss,
     handleCloseAutoFocus,
+    resolvedZIndex,
   };
 }
 

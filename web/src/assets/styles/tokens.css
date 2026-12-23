@@ -202,6 +202,7 @@
   --mihub-corner-shape: round;
 
   --z-nav: 50;
+  --z-popover: 60;
   --z-modal: 1000000;
   --z-modal-popover: 1100000;
   --z-confirm: 1200000;

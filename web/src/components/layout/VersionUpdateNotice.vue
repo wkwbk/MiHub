@@ -49,7 +49,7 @@ function handleDismiss(): void {
 </script>
 
 <template>
-  <Popover v-model:open="open">
+  <Popover v-model:open="open" modal>
     <PopoverTrigger as-child>
       <button
         :aria-label="triggerLabel"

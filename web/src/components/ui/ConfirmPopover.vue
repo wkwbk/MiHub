@@ -54,7 +54,7 @@ const handleCancel = () => {
 </script>
 
 <template>
-  <Popover v-model:open="isOpen">
+  <Popover v-model:open="isOpen" modal>
     <PopoverAnchor as-child>
       <div :class="triggerClass">
         <slot :is-open="isOpen" :toggle="togglePopover" name="trigger" />

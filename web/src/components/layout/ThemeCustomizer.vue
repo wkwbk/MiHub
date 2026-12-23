@@ -121,7 +121,7 @@ function tileClass(active: boolean): string {
 </script>
 
 <template>
-  <Popover v-model:open="open">
+  <Popover v-model:open="open" modal>
     <PopoverTrigger as-child>
       <button
         :aria-expanded="open"

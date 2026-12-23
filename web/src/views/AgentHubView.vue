@@ -1000,7 +1000,7 @@ onUnmounted(() => {
             <Loader2 class="h-3 w-3 animate-spin shrink-0" />
             {{ t('agents.hub.connectingMaster') }}
           </span>
-          <Popover v-else v-model:open="masterPopoverOpen">
+          <Popover v-else v-model:open="masterPopoverOpen" modal>
             <PopoverTrigger as-child>
               <button
                 :class="

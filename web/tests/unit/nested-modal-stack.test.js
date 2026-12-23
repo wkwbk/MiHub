@@ -317,4 +317,153 @@ describe('nested modal & overlay stacking', () => {
     expect(await confirmPromise).toBe(false);
     expect(wrapper.vm.dialogOpen).toBe(true);
   });
+
+  it('auto-dismisses an open page-level Popover when a Dialog opens (including touch click ordering) and resolves stack-ordered popover z-index', async () => {
+    const Harness = defineComponent({
+      components: { Dialog, DialogContent, DialogHeader, DialogTitle, Popover, PopoverContent, PopoverTrigger },
+      setup() {
+        const popoverOpen = ref(false);
+        const dialogOpen = ref(false);
+        const innerPopoverOpen = ref(false);
+        return { popoverOpen, dialogOpen, innerPopoverOpen };
+      },
+      template: `
+        <div>
+          <Popover v-model:open="popoverOpen">
+            <PopoverTrigger as-child>
+              <button data-testid="page-popover-trigger" type="button">Theme</button>
+            </PopoverTrigger>
+            <PopoverContent data-testid="page-popover">Page Popover</PopoverContent>
+          </Popover>
+          <button data-testid="open-dialog-btn" type="button" @click="dialogOpen = true">Open Dialog</button>
+          <Dialog v-model:open="dialogOpen">
+            <DialogContent data-testid="stack-dialog" :aria-describedby="undefined">
+              <DialogHeader><DialogTitle>Dialog</DialogTitle></DialogHeader>
+              <Popover v-model:open="innerPopoverOpen">
+                <PopoverTrigger as-child>
+                  <button data-testid="dialog-popover-trigger" type="button">Inner</button>
+                </PopoverTrigger>
+                <PopoverContent data-testid="dialog-popover">Inner Popover</PopoverContent>
+              </Popover>
+            </DialogContent>
+          </Dialog>
+        </div>
+      `,
+    });
+
+    const wrapper = mountWithCleanup(Harness);
+    wrapper.vm.popoverOpen = true;
+    await settle();
+
+    const pagePopover = document.body.querySelector('[data-testid="page-popover"]');
+    expect(pagePopover).not.toBeNull();
+    expect(pagePopover.style.zIndex).toBe('var(--z-popover)');
+
+    // Simulate touch tap where the button click opens the Dialog synchronously while Popover is open.
+    const openBtn = wrapper.get('[data-testid="open-dialog-btn"]').element;
+    openBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+    openBtn.click();
+    await settle();
+
+    expect(wrapper.vm.dialogOpen).toBe(true);
+    expect(wrapper.vm.popoverOpen).toBe(false);
+    expect(document.body.querySelector('[data-testid="page-popover"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="stack-dialog"]')).not.toBeNull();
+
+    // A Popover opened inside the Dialog resolves above the Dialog.
+    wrapper.vm.innerPopoverOpen = true;
+    await settle();
+    const innerPopover = document.body.querySelector('[data-testid="dialog-popover"]');
+    expect(innerPopover).not.toBeNull();
+    expect(innerPopover.style.zIndex).toBe('var(--z-modal-popover)');
+  });
+
+  it('auto-dismisses an open page-level Popover when ConfirmDialog opens and assigns modal z-index to Select/DropdownMenu inside Dialog', async () => {
+    const Harness = defineComponent({
+      components: {
+        ConfirmDialog,
+        Dialog,
+        DialogContent,
+        DialogHeader,
+        DialogTitle,
+        Popover,
+        PopoverContent,
+        PopoverTrigger,
+        DropdownMenu,
+        DropdownMenuContent,
+        DropdownMenuItem,
+        DropdownMenuTrigger,
+        Select,
+        SelectContent,
+        SelectItem,
+        SelectTrigger,
+        SelectValue,
+      },
+      setup() {
+        const popoverOpen = ref(false);
+        const dialogOpen = ref(false);
+        const menuOpen = ref(false);
+        const selectOpen = ref(false);
+        const selected = ref('a');
+        return { popoverOpen, dialogOpen, menuOpen, selectOpen, selected };
+      },
+      template: `
+        <div>
+          <Popover v-model:open="popoverOpen">
+            <PopoverTrigger as-child>
+              <button type="button">Theme</button>
+            </PopoverTrigger>
+            <PopoverContent data-testid="confirm-page-popover">Theme</PopoverContent>
+          </Popover>
+          <Dialog v-model:open="dialogOpen">
+            <DialogContent :aria-describedby="undefined">
+              <DialogHeader><DialogTitle>Outer</DialogTitle></DialogHeader>
+              <DropdownMenu v-model:open="menuOpen">
+                <DropdownMenuTrigger as-child>
+                  <button type="button">Menu</button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent data-testid="dialog-menu">
+                  <DropdownMenuItem>Action</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Select v-model="selected" v-model:open="selectOpen">
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent data-testid="dialog-select">
+                  <SelectItem value="a">Alpha</SelectItem>
+                </SelectContent>
+              </Select>
+            </DialogContent>
+          </Dialog>
+          <ConfirmDialog />
+        </div>
+      `,
+    });
+
+    const wrapper = mountWithCleanup(Harness);
+    wrapper.vm.popoverOpen = true;
+    await settle();
+    expect(document.body.querySelector('[data-testid="confirm-page-popover"]')).not.toBeNull();
+
+    const confirmPromise = confirmAction({ message: 'Proceed?' });
+    await settle();
+    expect(wrapper.vm.popoverOpen).toBe(false);
+    expect(document.body.querySelector('[data-testid="confirm-page-popover"]')).toBeNull();
+    expect(document.body.querySelector('[role="alertdialog"]')).not.toBeNull();
+
+    await pressEscape();
+    expect(await confirmPromise).toBe(false);
+    await settle();
+
+    wrapper.vm.dialogOpen = true;
+    await settle();
+    wrapper.vm.menuOpen = true;
+    await settle();
+    expect(document.body.querySelector('[data-testid="dialog-menu"]').style.zIndex).toBe('var(--z-modal-popover)');
+
+    await pressEscape();
+    await settle();
+    wrapper.vm.selectOpen = true;
+    await settle();
+    expect(document.body.querySelector('[data-testid="dialog-select"]').style.zIndex).toBe('var(--z-modal-popover)');
+  });
 });
