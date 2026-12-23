@@ -146,6 +146,7 @@ export default {
     public: 'Public',
     private: 'Private',
     counts: '{subscriptions} subscriptions, {nodes} nodes',
+    countsWithSelfHosted: '{selfHosted} self-hosted, {subscriptions} subscriptions, {nodes} nodes',
     enabledStatus: 'Enabled',
     enable: 'Enable',
     publicAccess: 'Public',

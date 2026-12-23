@@ -140,6 +140,7 @@ export default {
     public: '已公开',
     private: '私有',
     counts: '{subscriptions} 个订阅，{nodes} 个节点',
+    countsWithSelfHosted: '{selfHosted} 个自建，{subscriptions} 个订阅，{nodes} 个节点',
     enabledStatus: '启用状态',
     enable: '启用',
     publicAccess: '公开访问',

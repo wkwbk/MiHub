@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
-import { Check, Copy, Eye, FileText, FlaskConical, Pencil, QrCode, Server, Share2, Trash2, Users } from '@lucide/vue';
+import { Check, Copy, Eye, FileText, FlaskConical, Pencil, QrCode, Share2, Trash2, Users } from '@lucide/vue';
 import { getItemTags } from '@/utils/tags.js';
 import { useI18n } from '@/i18n/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -234,7 +234,7 @@ function handleCardContextMenu(event: MouseEvent): void {
 
           <button
             v-if="memberCount > 0"
-            class="inline-flex h-5 items-center gap-1 shrink-0 rounded-md border border-indigo-500/35 bg-indigo-500/10 px-2 text-xs font-medium leading-none text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/15 transition-colors cursor-pointer"
+            class="inline-flex h-5 items-center gap-1 shrink-0 rounded-sm border border-indigo-500/35 bg-indigo-500/10 px-2 text-xs font-medium leading-none text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/15 transition-colors cursor-pointer"
             data-testid="profile-member-count-badge"
             title="点击管理该订阅组的关联用户"
             type="button"
@@ -253,7 +253,7 @@ function handleCardContextMenu(event: MouseEvent): void {
               v-for="tag in visibleTags"
               :key="tag"
               :title="tag"
-              class="inline-flex h-5 max-w-27.5 shrink-0 items-center rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+              class="inline-flex h-5 max-w-27.5 shrink-0 items-center rounded-sm border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
               data-testid="profile-tag-badge"
               type="button"
               @click.stop="emit('filter-tag', tag)"
@@ -271,18 +271,20 @@ function handleCardContextMenu(event: MouseEvent): void {
         </div>
         </div>
 
-        <div class="border-t border-line-subtle bg-inset/25 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs">
+        <div class="border-t border-line-subtle flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs">
           <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-            <Badge v-if="selfHostedEnabled" data-testid="profile-self-hosted-badge" size="sm" variant="info">
-              <Server class="h-3 w-3 shrink-0" />
-              <span>自建 {{ selfHostedNodeCount }}</span>
-            </Badge>
-            <span class="font-mono text-fg">
+            <span class="font-mono text-fg" data-testid="profile-resource-counts">
               {{
-                t('profiles.counts', {
-                  subscriptions: subscriptionCount,
-                  nodes: manualNodeCount,
-                })
+                selfHostedEnabled
+                  ? t('profiles.countsWithSelfHosted', {
+                      selfHosted: selfHostedNodeCount,
+                      subscriptions: subscriptionCount,
+                      nodes: manualNodeCount,
+                    })
+                  : t('profiles.counts', {
+                      subscriptions: subscriptionCount,
+                      nodes: manualNodeCount,
+                    })
               }}
             </span>
             <Badge v-if="subProfileCount > 0" size="sm" variant="default">

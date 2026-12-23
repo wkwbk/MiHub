@@ -474,13 +474,15 @@ describe('ProfileCard switches', () => {
       global: { plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })] },
     });
 
+    expect(wrapper.get('[data-testid="profile-resource-counts"]').text()).toBe('0 个订阅，0 个节点');
+
     await wrapper.get('[data-testid="profile-enabled-switch"]').trigger('click');
     await wrapper.get('[data-testid="profile-public-switch"]').trigger('click');
 
     expect(wrapper.emitted('change')).toEqual([[{ ...profile, enabled: false }], [{ ...profile, isPublic: true }]]);
   });
 
-  it('keeps personal minimalist layout when memberCount=0 and shows member + self-hosted badges when active', () => {
+  it('keeps personal minimalist layout when memberCount=0 and renders unified counts and rounded-sm badges', () => {
     const pinia = createPinia();
     const base = {
       enabled: true,
@@ -489,6 +491,7 @@ describe('ProfileCard switches', () => {
       subscriptions: ['s1'],
       manualNodes: ['n1'],
       subProfiles: [],
+      tags: ['主力'],
       selfHostedSource: { enabled: true, mode: 'all' },
       selfHostedNodeCount: 4,
     };
@@ -497,7 +500,9 @@ describe('ProfileCard switches', () => {
       global: { plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })] },
     });
     expect(personal.find('[data-testid="profile-member-count-badge"]').exists()).toBe(false);
-    expect(personal.get('[data-testid="profile-self-hosted-badge"]').text()).toContain('自建 4');
+    expect(personal.find('[data-testid="profile-self-hosted-badge"]').exists()).toBe(false);
+    expect(personal.get('[data-testid="profile-resource-counts"]').text()).toBe('4 个自建，1 个订阅，1 个节点');
+    expect(personal.get('[data-testid="profile-tag-badge"]').classes()).toContain('rounded-sm');
     personal.unmount();
 
     const team = mount(ProfileCard, {
@@ -505,6 +510,7 @@ describe('ProfileCard switches', () => {
       global: { plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })] },
     });
     expect(team.get('[data-testid="profile-member-count-badge"]').text()).toContain('用户 3');
+    expect(team.get('[data-testid="profile-member-count-badge"]').classes()).toContain('rounded-sm');
     team.unmount();
   });
 });
