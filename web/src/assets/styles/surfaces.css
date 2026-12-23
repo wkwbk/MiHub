@@ -91,6 +91,7 @@
 
   [data-reka-scroll-area-viewport] {
     border-radius: inherit;
+    corner-shape: inherit;
     scrollbar-width: none;
     -ms-overflow-style: none;
   }

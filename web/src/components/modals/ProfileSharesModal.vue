@@ -11,6 +11,7 @@ import type {
 } from '@/core/types.js';
 import {
   AlertTriangle,
+  ArrowLeft,
   ChevronDown,
   Copy,
   KeyRound,
@@ -28,7 +29,7 @@ import {
   UserX,
   X,
 } from '@lucide/vue';
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Input } from '@/components/ui/input/index.js';
@@ -286,11 +287,6 @@ watch(
     }
   },
 );
-
-const tokenPreviewUrl = computed(() => {
-  const tok = form.value.token.trim() || 'sh_xxxxxxxx';
-  return `${originBase.value}/${subPath.value}/${tok}`;
-});
 
 const datePresets = computed(() => [
   { label: t('profileModal.expiresPreset7d'), days: 7 },
@@ -612,17 +608,32 @@ function describeShareMeta(item: ProfileShareItem): string {
 
 <template>
   <Dialog :open="show" @update:open="emit('update:show', $event)">
-    <DialogContent :aria-describedby="undefined" data-testid="profile-shares-modal" size="4xl">
+    <DialogContent :aria-describedby="undefined" data-testid="profile-shares-modal" size="3xl">
       <DialogHeader>
         <div class="flex items-center justify-between gap-3">
           <div class="flex items-center gap-2.5 min-w-0">
-            <Share2 class="h-5 w-5 text-fg-muted shrink-0" />
+            <button
+              v-if="showForm"
+              :aria-label="t('actions.cancel')"
+              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-line hover:bg-hover hover:text-fg cursor-pointer"
+              type="button"
+              @click="cancelForm"
+            >
+              <ArrowLeft class="h-4 w-4" />
+            </button>
+            <Share2 v-else class="h-5 w-5 text-fg-muted shrink-0" />
             <div class="min-w-0">
               <DialogTitle class="truncate">
-                {{ t('profileShares.modalTitle', { name: profile?.name || '' }) }}
+                {{
+                  showForm
+                    ? editingShareId
+                      ? t('profileShares.editTitle')
+                      : t('profileShares.createTitle')
+                    : t('profileShares.modalTitle', { name: profile?.name || '' })
+                }}
               </DialogTitle>
               <p class="mt-0.5 text-xs text-fg-muted truncate">
-                {{ t('profileShares.modalSubtitle') }}
+                {{ showForm ? profile?.name || t('profileShares.modalSubtitle') : t('profileShares.modalSubtitle') }}
               </p>
             </div>
           </div>
@@ -640,11 +651,348 @@ function describeShareMeta(item: ProfileShareItem): string {
       </DialogHeader>
 
       <DialogBody class="p-0 sm:p-0">
-        <!-- Temporary shares toolbar -->
-        <div
-          v-if="!showForm"
-          class="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-inset/20 px-4 py-2.5 sm:px-5"
-        >
+        <!-- Create / Edit Form View (mutually exclusive with list) -->
+        <div v-if="showForm" class="bezel-sections overflow-hidden" data-testid="share-editor-form">
+          <!-- Presets strip -->
+          <div class="flex flex-wrap items-center gap-2 bg-inset/20 px-4 py-2.5 sm:px-5">
+            <span class="text-[11px] font-medium text-fg-muted shrink-0">{{ t('profileShares.presetLabel') }}</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                class="h-6 inline-flex items-center justify-center rounded-md border border-line bg-surface px-2 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                data-testid="share-preset-burn"
+                type="button"
+                @click="applyPreset('burn')"
+              >
+                {{ t('profileShares.presetBurn') }}
+              </button>
+              <button
+                class="h-6 inline-flex items-center justify-center rounded-md border border-line bg-surface px-2 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                data-testid="share-preset-temp3"
+                type="button"
+                @click="applyPreset('temp3')"
+              >
+                {{ t('profileShares.presetTemp3') }}
+              </button>
+              <button
+                class="h-6 inline-flex items-center justify-center rounded-md border border-line bg-surface px-2 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                data-testid="share-preset-7d-2ip"
+                type="button"
+                @click="applyPreset('week2ip')"
+              >
+                {{ t('profileShares.presetWeek2Ip') }}
+              </button>
+              <button
+                class="h-6 inline-flex items-center justify-center rounded-md border border-line bg-surface px-2 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                data-testid="share-preset-permanent"
+                type="button"
+                @click="applyPreset('permanent')"
+              >
+                {{ t('profileShares.presetPermanent') }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Basic info -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 px-4 py-4 sm:px-5">
+            <div>
+              <Label class="mb-1.5" for="share-remark">{{ t('profileShares.remarkLabel') }}</Label>
+              <Input
+                id="share-remark"
+                v-model="form.remark"
+                :placeholder="t('profileShares.remarkPlaceholder')"
+                size="sm"
+              />
+            </div>
+            <div>
+              <Label class="mb-1.5" for="share-display-name">{{ t('profileShares.displayNameLabel') }}</Label>
+              <Input
+                id="share-display-name"
+                v-model="form.displayName"
+                :placeholder="t('profileShares.displayNamePlaceholder')"
+                size="sm"
+              />
+            </div>
+            <div class="sm:col-span-2">
+              <Label class="mb-1.5" for="share-custom-token">{{ t('profileShares.tokenLabel') }}</Label>
+              <div
+                class="flex h-8 w-full items-center overflow-hidden rounded-md border border-line bg-inset transition-colors focus-within:border-line-strong"
+              >
+                <span
+                  class="flex h-full shrink-0 items-center border-r border-line bg-surface/60 px-2.5 font-mono text-[11px] text-fg-muted select-none"
+                >
+                  /{{ subPath }}/
+                </span>
+                <input
+                  id="share-custom-token"
+                  v-model="form.token"
+                  :placeholder="t('profileShares.tokenPlaceholder')"
+                  class="h-full w-full min-w-0 bg-transparent px-2.5 font-mono text-xs text-fg placeholder:font-sans placeholder:text-fg-subtle focus:outline-none"
+                  type="text"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Limits & Expiry -->
+          <div class="space-y-3.5 px-4 py-4 sm:px-5">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-fg">{{ t('profileShares.burnAfterReadLabel') }}</div>
+                <p class="mt-0.5 text-[11px] text-fg-muted">{{ t('profileShares.burnAfterReadHint') }}</p>
+              </div>
+              <Switch
+                :aria-label="t('profileShares.burnAfterReadLabel')"
+                :model-value="form.burnAfterRead"
+                class="shrink-0"
+                data-testid="share-burn-switch"
+                @update:model-value="onToggleBurnAfterRead"
+              />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <div class="flex items-center gap-1.5 mb-1.5">
+                  <Label for="share-max-uses">{{ t('profileShares.maxUsesLabel') }}</Label>
+                  <SettingHelpTip :content="t('profileShares.maxUsesHint')" />
+                </div>
+                <Input
+                  id="share-max-uses"
+                  v-model.number="form.maxUses"
+                  :disabled="form.burnAfterRead"
+                  class="font-mono"
+                  data-testid="share-max-uses-input"
+                  min="0"
+                  size="sm"
+                  type="number"
+                />
+              </div>
+              <div>
+                <div class="flex items-center gap-1.5 mb-1.5">
+                  <Label for="share-grace-seconds">{{ t('profileShares.graceSecondsLabel') }}</Label>
+                  <SettingHelpTip :content="t('profileShares.graceSecondsHint')" />
+                </div>
+                <Input
+                  id="share-grace-seconds"
+                  v-model.number="form.graceSeconds"
+                  class="font-mono"
+                  max="600"
+                  min="0"
+                  size="sm"
+                  type="number"
+                />
+              </div>
+
+              <div :class="form.expireMode === 'never' ? 'sm:col-span-2' : ''">
+                <Label class="mb-1.5">{{ t('profileShares.expireModeLabel') }}</Label>
+                <Select
+                  :model-value="form.expireMode"
+                  @update:model-value="form.expireMode = String($event) as ProfileShareExpireMode"
+                >
+                  <SelectTrigger data-testid="share-expire-mode-select" size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="never">{{ t('profileShares.expireModeNever') }}</SelectItem>
+                    <SelectItem value="duration">{{ t('profileShares.expireModeDuration') }}</SelectItem>
+                    <SelectItem value="after_first_use">{{ t('profileShares.expireModeAfterFirstUse') }}</SelectItem>
+                    <SelectItem value="fixed">{{ t('profileShares.expireModeFixed') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div v-if="form.expireMode === 'duration' || form.expireMode === 'after_first_use'">
+                <Label class="mb-1.5" for="share-duration-amount">{{ t('profileShares.durationAmountLabel') }}</Label>
+                <div class="grid grid-cols-[minmax(0,1fr)_96px] gap-1.5">
+                  <Input
+                    id="share-duration-amount"
+                    v-model.number="form.durationAmount"
+                    class="font-mono"
+                    min="1"
+                    size="sm"
+                    type="number"
+                  />
+                  <Select
+                    :model-value="form.durationUnit"
+                    @update:model-value="form.durationUnit = String($event) as 'hours' | 'days'"
+                  >
+                    <SelectTrigger size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="hours">{{ t('profileShares.unitHours') }}</SelectItem>
+                      <SelectItem value="days">{{ t('profileShares.unitDays') }}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div v-else-if="form.expireMode === 'fixed'">
+                <Label class="mb-1.5">{{ t('profileShares.fixedDateLabel') }}</Label>
+                <DatePicker
+                  :model-value="form.fixedDate"
+                  :placeholder="t('profileModal.expiresPlaceholder')"
+                  :presets="datePresets"
+                  size="sm"
+                  @update:model-value="form.fixedDate = $event"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Collapsible Advanced Options -->
+          <div class="bezel-section-raw">
+            <button
+              :aria-expanded="showFormAdvanced"
+              class="flex w-full items-center justify-between gap-2 rounded-none px-4 py-3 text-left text-xs font-medium text-fg hover:bg-hover/40 transition-colors cursor-pointer sm:px-5"
+              type="button"
+              @click="showFormAdvanced = !showFormAdvanced"
+            >
+              <span class="inline-flex items-center gap-1.5">
+                <Shield class="h-3.5 w-3.5 text-fg-muted" />
+                {{ t('profileShares.advancedTitle') }}
+              </span>
+              <ChevronDown
+                :class="{ 'rotate-180': showFormAdvanced }"
+                class="h-3.5 w-3.5 text-fg-muted transition-transform"
+              />
+            </button>
+
+            <div v-show="showFormAdvanced" class="border-t border-line-subtle px-4 py-4 space-y-3.5 sm:px-5">
+              <div class="flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="text-xs font-medium text-fg">{{ t('profileShares.hideTrafficLabel') }}</div>
+                  <p class="mt-0.5 text-[11px] text-fg-muted">{{ t('profileShares.hideTrafficHint') }}</p>
+                </div>
+                <Switch
+                  :aria-label="t('profileShares.hideTrafficLabel')"
+                  :model-value="form.hideTrafficInfo"
+                  class="shrink-0"
+                  @update:model-value="form.hideTrafficInfo = Boolean($event)"
+                />
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <Label class="mb-1.5" for="share-passcode">{{ t('profileShares.passcodeLabel') }}</Label>
+                  <div class="flex items-center gap-1.5">
+                    <Input
+                      id="share-passcode"
+                      v-model="form.passcode"
+                      :placeholder="t('profileShares.passcodePlaceholder')"
+                      class="font-mono"
+                      size="sm"
+                    />
+                    <Button class="shrink-0" size="sm" type="button" variant="secondary" @click="generateRandomPasscode">
+                      <KeyRound class="h-3.5 w-3.5" />
+                      <span>{{ t('profileShares.generatePasscode') }}</span>
+                    </Button>
+                  </div>
+                </div>
+
+                <div>
+                  <Label class="mb-1.5">{{ t('profileShares.lockedTargetLabel') }}</Label>
+                  <Select :model-value="form.lockedTarget" @update:model-value="form.lockedTarget = String($event)">
+                    <SelectTrigger size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem v-for="opt in LOCKED_TARGET_OPTIONS" :key="opt.value" :value="opt.value">
+                        {{ 'labelKey' in opt ? t(opt.labelKey) : opt.label }}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label class="mb-1.5" for="share-max-ips">{{ t('profileShares.maxUniqueIpsLabel') }}</Label>
+                  <Input
+                    id="share-max-ips"
+                    v-model.number="form.maxUniqueIps"
+                    class="font-mono"
+                    min="0"
+                    size="sm"
+                    type="number"
+                  />
+                </div>
+
+                <div>
+                  <Label class="mb-1.5" for="share-ip-window">{{ t('profileShares.ipWindowHoursLabel') }}</Label>
+                  <Input
+                    id="share-ip-window"
+                    v-model.number="form.ipWindowHours"
+                    class="font-mono"
+                    max="720"
+                    min="1"
+                    size="sm"
+                    type="number"
+                  />
+                </div>
+
+                <div>
+                  <Label class="mb-1.5">{{ t('profileShares.clientPolicyLabel') }}</Label>
+                  <Select
+                    :model-value="form.clientPolicy"
+                    @update:model-value="form.clientPolicy = String($event) as ProfileShareClientPolicy"
+                  >
+                    <SelectTrigger size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="inherit">{{ t('profileShares.clientPolicyInherit') }}</SelectItem>
+                      <SelectItem value="proxy_only">{{ t('profileShares.clientPolicyProxyOnly') }}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label class="mb-1.5">{{ t('profileShares.failActionLabel') }}</Label>
+                  <Select
+                    :model-value="form.failAction"
+                    @update:model-value="form.failAction = String($event) as ProfileShareFailAction"
+                  >
+                    <SelectTrigger size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="disguise">{{ t('profileShares.failActionDisguise') }}</SelectItem>
+                      <SelectItem value="notice_node">{{ t('profileShares.failActionNoticeNode') }}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div class="sm:col-span-2">
+                  <div class="flex items-center gap-1.5 mb-1.5">
+                    <Label>{{ t('profileShares.allowedClientsLabel') }}</Label>
+                    <SettingHelpTip :content="t('profileShares.allowedClientsHint')" />
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button
+                      v-for="clientOpt in CLIENT_FAMILY_OPTIONS"
+                      :key="clientOpt.id"
+                      :class="
+                        form.allowedClients.includes(clientOpt.id)
+                          ? 'border-accent bg-accent text-accent-fg'
+                          : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:text-fg'
+                      "
+                      class="h-7 inline-flex items-center justify-center rounded-md border px-2 text-[11px] font-medium transition-colors cursor-pointer"
+                      type="button"
+                      @click="toggleAllowedClient(clientOpt.id)"
+                    >
+                      {{ clientOpt.label }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Shares List View -->
+        <template v-else>
+          <!-- Temporary shares toolbar -->
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-inset/20 px-4 py-2.5 sm:px-5"
+          >
             <div class="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
               <span v-if="selectedIds.length > 0">{{
                 t('profileShares.selectedCount', { count: selectedIds.length })
@@ -696,352 +1044,6 @@ function describeShareMeta(item: ProfileShareItem): string {
           >
             <AlertTriangle class="h-3.5 w-3.5 shrink-0" />
             <span>临时分享不含自建节点，完整订阅请在「用户管理」中复制。</span>
-          </div>
-
-          <!-- Create / Edit Form -->
-          <div
-            v-if="showForm"
-            class="border-b border-line-subtle bg-inset/20 bezel-sections overflow-hidden"
-            data-testid="share-editor-form"
-          >
-            <div class="space-y-3.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="text-xs font-semibold uppercase tracking-wider text-fg">
-                {{ editingShareId ? t('profileShares.editTitle') : t('profileShares.createTitle') }}
-              </h3>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <button
-                  class="h-7 inline-flex items-center justify-center rounded-md border border-line bg-surface px-2 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-                  data-testid="share-preset-burn"
-                  type="button"
-                  @click="applyPreset('burn')"
-                >
-                  {{ t('profileShares.presetBurn') }}
-                </button>
-                <button
-                  class="h-7 inline-flex items-center justify-center rounded-md border border-line bg-surface px-2 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-                  data-testid="share-preset-temp3"
-                  type="button"
-                  @click="applyPreset('temp3')"
-                >
-                  {{ t('profileShares.presetTemp3') }}
-                </button>
-                <button
-                  class="h-7 inline-flex items-center justify-center rounded-md border border-line bg-surface px-2 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-                  data-testid="share-preset-7d-2ip"
-                  type="button"
-                  @click="applyPreset('week2ip')"
-                >
-                  {{ t('profileShares.presetWeek2Ip') }}
-                </button>
-                <button
-                  class="h-7 inline-flex items-center justify-center rounded-md border border-line bg-surface px-2 text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-                  data-testid="share-preset-permanent"
-                  type="button"
-                  @click="applyPreset('permanent')"
-                >
-                  {{ t('profileShares.presetPermanent') }}
-                </button>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <Label class="mb-1" for="share-remark">{{ t('profileShares.remarkLabel') }}</Label>
-                <Input size="sm"
-                  id="share-remark"
-                  v-model="form.remark"
-                  :placeholder="t('profileShares.remarkPlaceholder')"
-                />
-              </div>
-              <div>
-                <Label class="mb-1" for="share-display-name">{{ t('profileShares.displayNameLabel') }}</Label>
-                <Input size="sm"
-                  id="share-display-name"
-                  v-model="form.displayName"
-                  :placeholder="t('profileShares.displayNamePlaceholder')"
-                />
-              </div>
-              <div class="sm:col-span-2">
-                <Label class="mb-1" for="share-custom-token">{{ t('profileShares.tokenLabel') }}</Label>
-                <Input size="sm"
-                  id="share-custom-token"
-                  v-model="form.token"
-                  :placeholder="t('profileShares.tokenPlaceholder')"
-                  class="font-mono"
-                />
-                <p class="mt-1 text-[11px] text-fg-subtle font-mono truncate">
-                  {{ tokenPreviewUrl }}
-                </p>
-              </div>
-            </div>
-            </div>
-
-            <!-- Burn & Usage Limits -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
-              <div class="flex h-8 items-center justify-between gap-2">
-                <div class="flex items-center gap-1 min-w-0">
-                  <span class="text-xs font-medium text-fg truncate">{{ t('profileShares.burnAfterReadLabel') }}</span>
-                  <SettingHelpTip :content="t('profileShares.burnAfterReadHint')" />
-                </div>
-                <Switch
-                  :aria-label="t('profileShares.burnAfterReadLabel')"
-                  :model-value="form.burnAfterRead"
-                  class="shrink-0"
-                  data-testid="share-burn-switch"
-                  @update:model-value="onToggleBurnAfterRead"
-                />
-              </div>
-              <div>
-                <div class="flex items-center gap-1.5 mb-1">
-                  <Label for="share-max-uses">{{ t('profileShares.maxUsesLabel') }}</Label>
-                  <SettingHelpTip :content="t('profileShares.maxUsesHint')" />
-                </div>
-                <Input size="sm"
-                  id="share-max-uses"
-                  v-model.number="form.maxUses"
-                  :disabled="form.burnAfterRead"
-                  class="font-mono"
-                  data-testid="share-max-uses-input"
-                  min="0"
-                  type="number"
-                />
-              </div>
-              <div>
-                <div class="flex items-center gap-1.5 mb-1">
-                  <Label for="share-grace-seconds">{{ t('profileShares.graceSecondsLabel') }}</Label>
-                  <SettingHelpTip :content="t('profileShares.graceSecondsHint')" />
-                </div>
-                <Input size="sm"
-                  id="share-grace-seconds"
-                  v-model.number="form.graceSeconds"
-                  class="font-mono"
-                  max="600"
-                  min="0"
-                  type="number"
-                />
-              </div>
-            </div>
-
-            <!-- Expiry Policy -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div>
-                <Label class="mb-1">{{ t('profileShares.expireModeLabel') }}</Label>
-                <Select
-                  :model-value="form.expireMode"
-                  @update:model-value="form.expireMode = String($event) as ProfileShareExpireMode"
-                >
-                  <SelectTrigger data-testid="share-expire-mode-select" size="sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="never">{{ t('profileShares.expireModeNever') }}</SelectItem>
-                    <SelectItem value="duration">{{ t('profileShares.expireModeDuration') }}</SelectItem>
-                    <SelectItem value="after_first_use">{{ t('profileShares.expireModeAfterFirstUse') }}</SelectItem>
-                    <SelectItem value="fixed">{{ t('profileShares.expireModeFixed') }}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <template v-if="form.expireMode === 'duration' || form.expireMode === 'after_first_use'">
-                <div>
-                  <Label class="mb-1" for="share-duration-amount">{{ t('profileShares.durationAmountLabel') }}</Label>
-                  <Input size="sm"
-                    id="share-duration-amount"
-                    v-model.number="form.durationAmount"
-                    class="font-mono"
-                    min="1"
-                    type="number"
-                  />
-                </div>
-                <div>
-                  <Label class="mb-1">{{ t('profileShares.durationUnitLabel') }}</Label>
-                  <Select
-                    :model-value="form.durationUnit"
-                    @update:model-value="form.durationUnit = String($event) as 'hours' | 'days'"
-                  >
-                    <SelectTrigger size="sm">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="hours">{{ t('profileShares.unitHours') }}</SelectItem>
-                      <SelectItem value="days">{{ t('profileShares.unitDays') }}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </template>
-
-              <div v-else-if="form.expireMode === 'fixed'" class="sm:col-span-2">
-                <Label class="mb-1">{{ t('profileShares.fixedDateLabel') }}</Label>
-                <DatePicker
-                  :model-value="form.fixedDate"
-                  :placeholder="t('profileModal.expiresPlaceholder')"
-                  :presets="datePresets"
-                  size="sm"
-                  @update:model-value="form.fixedDate = $event"
-                />
-              </div>
-            </div>
-
-            <!-- Collapsible Advanced Security & Overrides -->
-            <div class="bezel-section-raw">
-              <button
-                :aria-expanded="showFormAdvanced"
-                class="flex w-full items-center justify-between gap-2 rounded-none px-3.5 sm:px-4 py-2.5 text-left text-xs font-medium text-fg hover:bg-hover/40 transition-colors cursor-pointer"
-                type="button"
-                @click="showFormAdvanced = !showFormAdvanced"
-              >
-                <span class="inline-flex items-center gap-1.5">
-                  <Shield class="h-3.5 w-3.5 text-fg-muted" />
-                  {{ t('profileShares.advancedTitle') }}
-                </span>
-                <ChevronDown
-                  :class="{ 'rotate-180': showFormAdvanced }"
-                  class="h-3.5 w-3.5 text-fg-muted transition-transform"
-                />
-              </button>
-
-              <div v-show="showFormAdvanced" class="border-t border-line-subtle p-3.5 sm:p-4 space-y-3.5">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <Label class="mb-1" for="share-passcode">{{ t('profileShares.passcodeLabel') }}</Label>
-                    <div class="flex items-center gap-1.5">
-                      <Input size="sm"
-                        id="share-passcode"
-                        v-model="form.passcode"
-                        :placeholder="t('profileShares.passcodePlaceholder')"
-                        class="font-mono"
-                      />
-                      <Button class="shrink-0" size="sm" type="button" variant="secondary" @click="generateRandomPasscode">
-                        <KeyRound class="h-3.5 w-3.5" />
-                        <span>{{ t('profileShares.generatePasscode') }}</span>
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <Label class="mb-1">{{ t('profileShares.lockedTargetLabel') }}</Label>
-                    <Select :model-value="form.lockedTarget" @update:model-value="form.lockedTarget = String($event)">
-                      <SelectTrigger size="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem v-for="opt in LOCKED_TARGET_OPTIONS" :key="opt.value" :value="opt.value">
-                          {{ 'labelKey' in opt ? t(opt.labelKey) : opt.label }}
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div class="flex items-center justify-between gap-2 py-1">
-                    <div class="flex items-center gap-1 min-w-0">
-                      <span class="text-xs font-medium text-fg truncate">{{ t('profileShares.hideTrafficLabel') }}</span>
-                      <SettingHelpTip :content="t('profileShares.hideTrafficHint')" />
-                    </div>
-                    <Switch
-                      :aria-label="t('profileShares.hideTrafficLabel')"
-                      :model-value="form.hideTrafficInfo"
-                      class="shrink-0"
-                      @update:model-value="form.hideTrafficInfo = Boolean($event)"
-                    />
-                  </div>
-
-                  <div>
-                    <Label class="mb-1">{{ t('profileShares.clientPolicyLabel') }}</Label>
-                    <Select
-                      :model-value="form.clientPolicy"
-                      @update:model-value="form.clientPolicy = String($event) as ProfileShareClientPolicy"
-                    >
-                      <SelectTrigger size="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="inherit">{{ t('profileShares.clientPolicyInherit') }}</SelectItem>
-                        <SelectItem value="proxy_only">{{ t('profileShares.clientPolicyProxyOnly') }}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div>
-                    <Label class="mb-1" for="share-max-ips">{{ t('profileShares.maxUniqueIpsLabel') }}</Label>
-                    <Input size="sm"
-                      id="share-max-ips"
-                      v-model.number="form.maxUniqueIps"
-                      class="font-mono"
-                      min="0"
-                      type="number"
-                    />
-                  </div>
-
-                  <div>
-                    <Label class="mb-1" for="share-ip-window">{{ t('profileShares.ipWindowHoursLabel') }}</Label>
-                    <Input size="sm"
-                      id="share-ip-window"
-                      v-model.number="form.ipWindowHours"
-                      class="font-mono"
-                      max="720"
-                      min="1"
-                      type="number"
-                    />
-                  </div>
-
-                  <div class="sm:col-span-2">
-                    <Label class="mb-1">{{ t('profileShares.failActionLabel') }}</Label>
-                    <Select
-                      :model-value="form.failAction"
-                      @update:model-value="form.failAction = String($event) as ProfileShareFailAction"
-                    >
-                      <SelectTrigger size="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="disguise">{{ t('profileShares.failActionDisguise') }}</SelectItem>
-                        <SelectItem value="notice_node">{{ t('profileShares.failActionNoticeNode') }}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div class="sm:col-span-2">
-                    <div class="flex items-center gap-1.5 mb-1.5">
-                      <Label>{{ t('profileShares.allowedClientsLabel') }}</Label>
-                      <SettingHelpTip :content="t('profileShares.allowedClientsHint')" />
-                    </div>
-                    <div class="flex flex-wrap gap-1.5">
-                      <button
-                        v-for="clientOpt in CLIENT_FAMILY_OPTIONS"
-                        :key="clientOpt.id"
-                        :class="
-                          form.allowedClients.includes(clientOpt.id)
-                            ? 'border-accent bg-accent text-accent-fg'
-                            : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:text-fg'
-                        "
-                        class="h-7 inline-flex items-center justify-center rounded-md border px-2 text-[11px] font-medium transition-colors cursor-pointer"
-                        type="button"
-                        @click="toggleAllowedClient(clientOpt.id)"
-                      >
-                        {{ clientOpt.label }}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="flex items-center justify-end gap-2 bg-inset/25">
-              <Button size="sm" type="button" variant="secondary" @click="cancelForm">
-                {{ t('actions.cancel') }}
-              </Button>
-              <Button
-                :disabled="isMutating"
-                data-testid="share-form-submit"
-                size="sm"
-                type="button"
-                variant="default"
-                @click="handleSaveForm"
-              >
-                {{ editingShareId ? t('actions.save') : t('profileShares.createConfirmBtn') }}
-              </Button>
-            </div>
           </div>
 
           <!-- Shares List -->
@@ -1257,7 +1259,24 @@ function describeShareMeta(item: ProfileShareItem): string {
               </div>
             </div>
           </div>
+        </template>
       </DialogBody>
+
+      <DialogFooter v-if="showForm">
+        <Button size="sm" type="button" variant="secondary" @click="cancelForm">
+          {{ t('actions.cancel') }}
+        </Button>
+        <Button
+          :disabled="isMutating"
+          data-testid="share-form-submit"
+          size="sm"
+          type="button"
+          variant="default"
+          @click="handleSaveForm"
+        >
+          {{ editingShareId ? t('actions.save') : t('profileShares.createConfirmBtn') }}
+        </Button>
+      </DialogFooter>
     </DialogContent>
   </Dialog>
 </template>
