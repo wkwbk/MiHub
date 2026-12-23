@@ -9,7 +9,6 @@ import { Label } from '@/components/ui/label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group/index.js';
 import { isValidHttpUrlString } from '@/core/utils/url-validators.js';
 import { computed, inject, reactive, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
@@ -400,10 +399,9 @@ const webAccessSwitchRows: Array<{
 const disguisePageTypeOptions: Array<{
   value: DisguiseConfig['pageType'];
   titleKey: string;
-  descKey: string;
 }> = [
-  { value: 'default', titleKey: 'settings.disguiseDefault404', descKey: 'settings.disguiseDefault404Desc' },
-  { value: 'redirect', titleKey: 'settings.disguiseRedirect', descKey: 'settings.disguiseRedirectDesc' },
+  { value: 'default', titleKey: 'settings.disguiseDefault404' },
+  { value: 'redirect', titleKey: 'settings.disguiseRedirect' },
 ];
 
 const subPortalRedirectUrlError = computed(() => {
@@ -656,8 +654,8 @@ function handleAccessLogRetentionDaysBlur(): void {
           :key="row.key"
           :class="{ 'space-y-3': row.key === 'subFetch' }"
         >
-          <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4">
-            <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 xl:pr-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+            <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 sm:pr-4">
               <p class="text-sm font-medium text-fg">
                 {{ t(row.titleKey) }}
               </p>
@@ -722,15 +720,15 @@ function handleAccessLogRetentionDaysBlur(): void {
           <Transition name="setting-reveal">
             <div
               v-if="row.key === 'subFetch' && (settings.subFetchMinInterval ?? 15) > 0"
-              class="pl-4 border-l-2 border-line flex flex-col xl:flex-row xl:items-center justify-between gap-4"
+              class="pl-4 border-l-2 border-line flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
-              <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 xl:pr-4">
+              <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 sm:pr-4">
                 <p class="text-xs font-medium text-fg">
                   {{ t('settings.subFetchLimitMode') }}
                 </p>
                 <SettingHelpTip :content="t('settings.subFetchLimitModeDesc')" />
               </div>
-              <div class="w-full xl:w-56 shrink-0">
+              <div class="w-full sm:w-56 shrink-0">
                 <Select
                   :model-value="settings.subFetchLimitMode"
                   @update:model-value="patchSettings({ subFetchLimitMode: String($event) as 'cache' | 'strict' })"
@@ -829,14 +827,14 @@ function handleAccessLogRetentionDaysBlur(): void {
         </div>
 
         <!-- 合并到期时间策略 -->
-        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 xl:pr-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 sm:pr-4">
             <p class="text-sm font-medium text-fg">
               {{ t('settings.mergeExpireStrategyTitle') }}
             </p>
             <SettingHelpTip :content="t('settings.mergeExpireStrategyDesc')" />
           </div>
-          <div class="w-full xl:w-56 shrink-0">
+          <div class="w-full sm:w-56 shrink-0">
             <Select
               :model-value="settings.mergeExpireStrategy"
               @update:model-value="patchSettings({ mergeExpireStrategy: String($event) as 'max' | 'min' })"
@@ -963,29 +961,33 @@ function handleAccessLogRetentionDaysBlur(): void {
 
         <!-- 统一拦截响应方式 -->
         <div class="space-y-3">
-          <div class="flex items-center gap-1.5">
-            <p class="text-sm font-medium text-fg">
-              {{ t('settings.disguiseStrategy') }}
-            </p>
-            <SettingHelpTip :content="t('settings.disguiseBrowserOnlyHint')" />
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+            <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 sm:pr-4">
+              <p class="text-sm font-medium text-fg">
+                {{ t('settings.disguiseStrategy') }}
+              </p>
+              <SettingHelpTip :content="t('settings.disguiseBrowserOnlyHint')" />
+            </div>
+
+            <div class="w-full sm:w-56 shrink-0">
+              <Select
+                :model-value="disguiseConfig.pageType"
+                @update:model-value="(val) => patchDisguiseConfig({ pageType: String(val) as DisguiseConfig['pageType'] })"
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="opt in disguisePageTypeOptions" :key="opt.value" :value="opt.value">
+                    {{ t(opt.titleKey) }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
-          <RadioGroup
-            :model-value="disguiseConfig.pageType"
-            class="flex flex-col sm:flex-row gap-4 sm:gap-6"
-            @update:model-value="(val) => patchDisguiseConfig({ pageType: String(val) as DisguiseConfig['pageType'] })"
-          >
-            <div v-for="opt in disguisePageTypeOptions" :key="opt.value" class="flex items-center gap-1.5">
-              <label :for="`disguise-${opt.value}`" class="flex items-center cursor-pointer group">
-                <RadioGroupItem :id="`disguise-${opt.value}`" :value="opt.value" />
-                <span class="ml-2.5 text-sm font-medium text-fg group-hover:text-fg">{{ t(opt.titleKey) }}</span>
-              </label>
-              <SettingHelpTip :content="t(opt.descKey)" />
-            </div>
-          </RadioGroup>
-
           <Transition name="setting-reveal">
-            <div v-if="disguiseConfig.pageType === 'redirect'">
+            <div v-if="disguiseConfig.pageType === 'redirect'" class="pl-4 border-l-2 border-line">
               <Label class="mb-1.5">{{ t('settings.disguiseTargetUrl') }}</Label>
               <Input
                 :model-value="disguiseConfig.redirectUrl"
@@ -999,46 +1001,52 @@ function handleAccessLogRetentionDaysBlur(): void {
 
         <!-- 自定义管理后台基路径设置 -->
         <div>
-          <div>
-            <!-- 隐藏的诱饵输入框，吸收浏览器自动填充 -->
-            <input
-              aria-hidden="true"
-              autocomplete="username"
-              name="fake_user_for_autofill"
-              style="display: none"
-              tabindex="-1"
-              type="text"
-            />
-            <input
-              aria-hidden="true"
-              autocomplete="current-password"
-              name="fake_pass_for_autofill"
-              style="display: none"
-              tabindex="-1"
-              type="password"
-            />
-            <div class="flex items-center gap-1 mb-1.5">
-              <Label for="setting-panelBasePath">{{ t('settings.customAdminPath') }}</Label>
-              <SettingHelpTip :content="t('settings.customAdminPathHint')" />
+          <!-- 隐藏的诱饵输入框，吸收浏览器自动填充 -->
+          <input
+            aria-hidden="true"
+            autocomplete="username"
+            name="fake_user_for_autofill"
+            style="display: none"
+            tabindex="-1"
+            type="text"
+          />
+          <input
+            aria-hidden="true"
+            autocomplete="current-password"
+            name="fake_pass_for_autofill"
+            style="display: none"
+            tabindex="-1"
+            type="password"
+          />
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+            <div class="flex-1 min-w-0 pr-0 sm:pr-4 space-y-1">
+              <div class="flex items-center gap-1.5">
+                <label class="text-sm font-medium text-fg" for="setting-panelBasePath">
+                  {{ t('settings.customAdminPath') }}
+                </label>
+                <SettingHelpTip :content="t('settings.customAdminPathHint')" />
+              </div>
+              <p class="text-xs text-fg-muted font-mono break-all">
+                {{ t('settings.panelPathPreview', { base: panelPreviewBase, dashboard: panelPreviewDashboard }) }}
+              </p>
             </div>
-            <Input
-              id="setting-panelBasePath"
-              :aria-invalid="Boolean(panelBasePathError) || undefined"
-              :class="panelBasePathError && 'border-red-500 focus:border-red-500'"
-              :model-value="settings.panelBasePath"
-              :placeholder="t('settings.customAdminPathPlaceholder')"
-              autocomplete="off"
-              class="font-mono"
-              name="panel_base_path_setting_no_autofill"
-              type="search"
-              @update:model-value="patchSettings({ panelBasePath: String($event ?? '') })"
-            />
-            <p v-if="panelBasePathError" class="mt-1 text-xs text-status-danger">
-              {{ panelBasePathError }}
-            </p>
-            <p v-else class="mt-1.5 text-xs text-fg-muted font-mono">
-              {{ t('settings.panelPathPreview', { base: panelPreviewBase, dashboard: panelPreviewDashboard }) }}
-            </p>
+            <div class="w-full sm:w-56 shrink-0">
+              <Input
+                id="setting-panelBasePath"
+                :aria-invalid="Boolean(panelBasePathError) || undefined"
+                :class="panelBasePathError && 'border-red-500 focus:border-red-500'"
+                :model-value="settings.panelBasePath"
+                :placeholder="t('settings.customAdminPathPlaceholder')"
+                autocomplete="off"
+                class="font-mono"
+                name="panel_base_path_setting_no_autofill"
+                type="search"
+                @update:model-value="patchSettings({ panelBasePath: String($event ?? '') })"
+              />
+              <p v-if="panelBasePathError" class="mt-1 text-xs text-status-danger">
+                {{ panelBasePathError }}
+              </p>
+            </div>
           </div>
         </div>
       </div>
