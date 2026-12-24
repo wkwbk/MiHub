@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -756,6 +757,24 @@ func loadCachedSubNodes(
 	return ptr
 }
 
+func cloneCachedNodes(nodes []string) []string {
+	if nodes == nil {
+		return nil
+	}
+	return slices.Clone(nodes)
+}
+
+func cloneCachedNodeIRs(irs []*core.NodeIR) []*core.NodeIR {
+	if irs == nil {
+		return nil
+	}
+	out := make([]*core.NodeIR, len(irs))
+	for i, ir := range irs {
+		out[i] = core.CloneNodeIR(ir)
+	}
+	return out
+}
+
 func cachedResultFromPayload(id string, sub map[string]any, cached *cachedSubNodesPayload, staleRevalidating bool) FetchSubscriptionResult {
 	name, _ := sub["name"].(string)
 	rawURL, _ := sub["url"].(string)
@@ -764,10 +783,10 @@ func cachedResultFromPayload(id string, sub map[string]any, cached *cachedSubNod
 		Name:              name,
 		URL:               rawURL,
 		Success:           true,
-		Nodes:             cached.Nodes,
-		NodeIRs:           cached.NodeIRs,
+		Nodes:             cloneCachedNodes(cached.Nodes),
+		NodeIRs:           cloneCachedNodeIRs(cached.NodeIRs),
 		RealNodeCount:     cached.RealNodeCount,
-		UserInfo:          cached.UserInfo,
+		UserInfo:          maps.Clone(cached.UserInfo),
 		DetectedName:      cached.DetectedName,
 		FromCache:         true,
 		StaleRevalidating: staleRevalidating,
@@ -963,10 +982,10 @@ func fetchAndPersistSubscription(
 			Name:            name,
 			URL:             rawURL,
 			Success:         true,
-			Nodes:           cached.Nodes,
-			NodeIRs:         cached.NodeIRs,
+			Nodes:           cloneCachedNodes(cached.Nodes),
+			NodeIRs:         cloneCachedNodeIRs(cached.NodeIRs),
 			RealNodeCount:   cached.RealNodeCount,
-			UserInfo:        cached.UserInfo,
+			UserInfo:        maps.Clone(cached.UserInfo),
 			DetectedName:    cached.DetectedName,
 			FromCache:       true,
 			ProtectiveCache: true,

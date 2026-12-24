@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -364,6 +366,9 @@ func TestTelegramAtomicBindPreservesConcurrentSettings(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("HandleTelegramWebhook status=%d body=%s", rec.Code, rec.Body.String())
 	}
+	if err := svc.WaitWebhookTasks(ctx); err != nil {
+		t.Fatalf("WaitWebhookTasks: %v", err)
+	}
 
 	latest, _, err := settings.GetMap(ctx, repo.SettingsKeyMain)
 	if err != nil {
@@ -376,5 +381,100 @@ func TestTelegramAtomicBindPreservesConcurrentSettings(t *testing.T) {
 	bound, _ := tgCfg["boundProfiles"].(map[string]any)
 	if bound["10001"] != "prof-bind-1" {
 		t.Fatalf("expected user 10001 bound to prof-bind-1, got %v", bound)
+	}
+}
+
+func TestHandleTelegramWebhookAsyncAndDeduplication(t *testing.T) {
+	ctx := context.Background()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "tg-webhook-async.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer database.Close()
+
+	settings := repo.NewSettingsRepo(database)
+	data := repo.NewDataRepo(database)
+	cache := repo.NewCacheRepo(database)
+
+	var tgSendCalls atomic.Int32
+	releaseMock := make(chan struct{})
+	mockEntered := make(chan struct{}, 4)
+	mockTG := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tgSendCalls.Add(1)
+		select {
+		case mockEntered <- struct{}{}:
+		default:
+		}
+		<-releaseMock
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":1}}`))
+	}))
+	defer mockTG.Close()
+
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"telegramPushConfig": map[string]any{
+			"enabled":        true,
+			"useSharedBot":   false,
+			"botToken":       "123:ASYNC",
+			"webhookSecret":  "async-secret",
+			"allowedUserIds": []string{"10001"},
+		},
+	}); err != nil {
+		t.Fatalf("seed settings: %v", err)
+	}
+
+	svc := telegram.NewService(telegram.Deps{
+		Settings:    settings,
+		Data:        data,
+		Cache:       cache,
+		TestBaseURL: mockTG.URL,
+	})
+
+	sendUpdate := func(updateID int64) time.Duration {
+		t.Helper()
+		payload, _ := json.Marshal(map[string]any{
+			"update_id": updateID,
+			"message": map[string]any{
+				"from": map[string]any{"id": 10001},
+				"chat": map[string]any{"id": 10001},
+				"text": "/ping",
+			},
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/telegram/webhook", strings.NewReader(string(payload)))
+		req.Header.Set("X-Telegram-Bot-Api-Secret-Token", "async-secret")
+		rec := httptest.NewRecorder()
+		start := time.Now()
+		svc.HandleTelegramWebhook(rec, req)
+		elapsed := time.Since(start)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("unexpected status %d", rec.Code)
+		}
+		return elapsed
+	}
+
+	// 1. Webhook returns 200 immediately before slow mockTG finishes.
+	elapsed := sendUpdate(9001)
+	if elapsed > 200*time.Millisecond {
+		t.Fatalf("expected HandleTelegramWebhook to return immediately, took %v", elapsed)
+	}
+
+	// Wait until background worker enters mockTG.
+	select {
+	case <-mockEntered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for async webhook worker")
+	}
+
+	// 2. Duplicate update_id 9001 must be ignored.
+	_ = sendUpdate(9001)
+	close(releaseMock)
+
+	waitCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := svc.WaitWebhookTasks(waitCtx); err != nil {
+		t.Fatalf("WaitWebhookTasks: %v", err)
+	}
+	if got := tgSendCalls.Load(); got != 1 {
+		t.Fatalf("expected duplicate update_id 9001 to be processed once, got %d calls", got)
 	}
 }

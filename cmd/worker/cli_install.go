@@ -519,7 +519,7 @@ func (c *workerCLI) cmdInstall(args []string) error {
 		}
 	}
 
-	envContent := workerinstall.RenderWorkerEnv(workerinstall.EnvSpec{
+	envSpec := workerinstall.EnvSpec{
 		MasterURL:     opts.MasterURL,
 		Token:         opts.Token,
 		Mode:          opts.Mode,
@@ -539,7 +539,11 @@ func (c *workerCLI) cmdInstall(args []string) error {
 		Repo:          opts.Repo,
 		DryRun:        opts.DryRun,
 		Paths:         c.Paths,
-	})
+	}
+	if err := workerinstall.ValidateEnvSpec(envSpec); err != nil {
+		return err
+	}
+	envContent := workerinstall.RenderWorkerEnv(envSpec)
 	envContent = workerinstall.MergePreservedWorkerEnv(filepath.Join(c.Paths.WorkerEtcDir, "worker.env"), envContent)
 	if err := workerinstall.WriteWorkerEnvAtomic(c.Paths.WorkerEtcDir, envContent); err != nil {
 		return err

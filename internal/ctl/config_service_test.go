@@ -120,4 +120,9 @@ func TestSystemdUnitRenderingAndReadback(t *testing.T) {
 	if id1 == id3 || !strings.HasPrefix(id1, "worker-tokyo-node-01-") {
 		t.Fatalf("unexpected worker ID format: %q vs %q", id1, id3)
 	}
+
+	injectedMasterUnit := RenderMasterServiceUnit("127.0.0.1:28080\nUser=root", "/srv/mihub-data", cfg.CLIDir, cfg.MasterBin)
+	if strings.Contains(injectedMasterUnit, "\nUser=root") {
+		t.Fatalf("RenderMasterServiceUnit failed to strip injected directive:\n%s", injectedMasterUnit)
+	}
 }

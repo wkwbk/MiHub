@@ -24,6 +24,8 @@ func RenderWorkerServiceUnit(workerEtcDir, workerBin string, readOnlyHome bool) 
 	if readOnlyHome {
 		protectHome = "read-only"
 	}
+	etcDir := SanitizeSingleLine(workerEtcDir)
+	binPath := SanitizeSingleLine(workerBin)
 	return fmt.Sprintf(`[Unit]
 Description=MiHub Headless Worker Agent
 After=network-online.target
@@ -44,5 +46,5 @@ RestrictSUIDSGID=true
 
 [Install]
 WantedBy=multi-user.target
-`, workerEtcDir, workerEtcDir, workerBin, protectHome)
+`, etcDir, etcDir, binPath, protectHome)
 }

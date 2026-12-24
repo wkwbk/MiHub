@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"github.com/wkwbk/MiHub/internal/api"
@@ -229,6 +230,7 @@ func TestPhase5BackupCronAccessLogsAndTelegramBot(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("webhook %q status: %d", text, resp.StatusCode)
 		}
+		_ = inst.Router().WaitTelegramWebhooks(context.Background())
 	}
 
 	// Mixed import with duplicate node URI & extra sub URL with trailing punctuation

@@ -65,3 +65,27 @@ func TestBusPublishAsyncAndShutdownDrain(t *testing.T) {
 		t.Fatalf("expected post-shutdown PublishAsync to no-op, got %d", got)
 	}
 }
+
+func TestBusShutdownBoundedWhenSubscriberIgnoresContext(t *testing.T) {
+	bus := NewBus(nil, 1, 4)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	defer close(release)
+
+	bus.Subscribe("test.stuck", func(_ context.Context, _ any) {
+		close(started)
+		<-release
+	})
+	bus.PublishAsync("test.stuck", nil)
+	<-started
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+	bus.Shutdown(ctx)
+	elapsed := time.Since(start)
+	if elapsed > time.Second {
+		t.Fatalf("expected Bus.Shutdown to return within bounded grace period, took %v", elapsed)
+	}
+}

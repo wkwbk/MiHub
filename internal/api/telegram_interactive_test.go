@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/wkwbk/MiHub/internal/api"
 	"github.com/wkwbk/MiHub/internal/netutil"
@@ -96,6 +97,7 @@ func TestTelegramInteractiveMenuAndCallbacks(t *testing.T) {
 		if r.StatusCode != http.StatusOK {
 			t.Fatalf("webhook %q failed: %d %s", text, r.StatusCode, string(b))
 		}
+		_ = inst.Router().WaitTelegramWebhooks(context.Background())
 	}
 	sendCB := func(data string) {
 		t.Helper()
@@ -113,6 +115,7 @@ func TestTelegramInteractiveMenuAndCallbacks(t *testing.T) {
 		if r.StatusCode != http.StatusOK {
 			t.Fatalf("callback %q failed: %d %s", data, r.StatusCode, string(b))
 		}
+		_ = inst.Router().WaitTelegramWebhooks(context.Background())
 	}
 
 	// 1. /menu returns inline keyboard with MiSub-style buttons.

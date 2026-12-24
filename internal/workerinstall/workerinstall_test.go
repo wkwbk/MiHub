@@ -174,3 +174,27 @@ func TestSystemdIDPurgeAndCLIHelpers(t *testing.T) {
 		t.Fatal("expected missing flag value error")
 	}
 }
+
+func TestEnvAndSystemdControlCharValidationAndSanitization(t *testing.T) {
+	badSpec := EnvSpec{
+		MasterURL:  "https://panel.example.com",
+		Token:      "tok\nLD_PRELOAD=/tmp/evil.so",
+		WorkerName: "node-1\r\nExecStart=/bin/sh",
+	}
+	if err := ValidateEnvSpec(badSpec); err == nil {
+		t.Fatal("expected ValidateEnvSpec to reject newline injection")
+	}
+	if err := ValidateEnvSpec(EnvSpec{MasterURL: "https://panel.example.com", Token: "safe-tok"}); err != nil {
+		t.Fatalf("expected valid EnvSpec, got %v", err)
+	}
+
+	renderedEnv := RenderWorkerEnv(badSpec)
+	if strings.Contains(renderedEnv, "\nLD_PRELOAD=") || strings.Contains(renderedEnv, "\nExecStart=") {
+		t.Fatalf("RenderWorkerEnv failed to strip injected newlines:\n%s", renderedEnv)
+	}
+
+	renderedUnit := RenderWorkerServiceUnit("/etc/mihub-worker\nExecStartPre=/bin/evil", "/usr/local/bin/mihub-worker\r\nUser=nobody", false)
+	if strings.Contains(renderedUnit, "\nExecStartPre=") || strings.Contains(renderedUnit, "\nUser=nobody") {
+		t.Fatalf("RenderWorkerServiceUnit failed to strip injected directives:\n%s", renderedUnit)
+	}
+}

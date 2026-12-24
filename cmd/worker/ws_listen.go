@@ -64,12 +64,10 @@ func (w *workerRuntime) buildListenHandler(rootCtx context.Context) (http.Handle
 			http.NotFound(rw, r)
 			return
 		}
-		if expectedToken != "" {
-			got := extractBearerHeader(r.Header.Get("Authorization"))
-			if len(got) != len(expectedToken) || subtle.ConstantTimeCompare([]byte(got), []byte(expectedToken)) != 1 {
-				http.NotFound(rw, r)
-				return
-			}
+		got := extractBearerHeader(r.Header.Get("Authorization"))
+		if expectedToken == "" || len(got) != len(expectedToken) || subtle.ConstantTimeCompare([]byte(got), []byte(expectedToken)) != 1 {
+			http.NotFound(rw, r)
+			return
 		}
 
 		rc := http.NewResponseController(rw)
@@ -201,6 +199,10 @@ func (w *workerRuntime) resolveListenTLS(ctx context.Context) (tlsCfg *tls.Confi
 }
 
 func (w *workerRuntime) runListenOnListener(ctx context.Context, ln net.Listener) error {
+	if strings.TrimSpace(w.cfg.Token) == "" {
+		_ = ln.Close()
+		return errors.New("worker listen mode requires a non-empty token (MIHUB_WORKER_TOKEN)")
+	}
 	tlsCfg, tlsMode, fp, err := w.resolveListenTLS(ctx)
 	if err != nil {
 		_ = ln.Close()

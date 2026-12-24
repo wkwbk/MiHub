@@ -21,6 +21,11 @@ var (
 
 // RenderMasterServiceUnit renders the systemd unit file for mihub-master.
 func RenderMasterServiceUnit(listenAddr, dataDir, cliDir, masterBin string) string {
+	s := workerinstall.SanitizeSingleLine
+	cleanListen := s(listenAddr)
+	cleanData := s(dataDir)
+	cleanCLI := s(cliDir)
+	cleanBin := s(masterBin)
 	return fmt.Sprintf(`[Unit]
 Description=MiHub Master Server
 After=network-online.target
@@ -50,7 +55,7 @@ ReadWritePaths=%s
 
 [Install]
 WantedBy=multi-user.target
-`, dataDir, listenAddr, dataDir, cliDir, masterBin, dataDir)
+`, cleanData, cleanListen, cleanData, cleanCLI, cleanBin, cleanData)
 }
 
 func (a *App) hasMihubUser() bool {
@@ -264,6 +269,19 @@ func (a *App) cmdMaster(args []string) error {
 	if err := os.MkdirAll(a.Cfg.SystemdDir, 0o755); err != nil {
 		return err
 	}
+	for _, chk := range []struct {
+		name string
+		val  string
+	}{
+		{"listenAddr", listenAddr},
+		{"dataDir", dataDir},
+		{"cliDir", a.Cfg.CLIDir},
+		{"masterBin", a.Cfg.MasterBin},
+	} {
+		if err := workerinstall.ValidateNoControlChars(chk.name, chk.val); err != nil {
+			return err
+		}
+	}
 	unit := RenderMasterServiceUnit(listenAddr, dataDir, a.Cfg.CLIDir, a.Cfg.MasterBin)
 	if err := releaseutil.AtomicWriteFile(a.Cfg.MasterServicePath(), []byte(unit), 0o644); err != nil {
 		return err
@@ -392,7 +410,7 @@ func (a *App) cmdWorker(args []string) error {
 		}
 	}
 
-	envContent := workerinstall.RenderWorkerEnv(workerinstall.EnvSpec{
+	envSpec := workerinstall.EnvSpec{
 		MasterURL:   opts.MasterURL,
 		Token:       opts.Token,
 		Mode:        "pull",
@@ -409,7 +427,11 @@ func (a *App) cmdWorker(args []string) error {
 			XrayAssetDir: a.Cfg.XrayAssetDir,
 			SingboxBin:   a.Cfg.SingboxBin,
 		},
-	})
+	}
+	if err := workerinstall.ValidateEnvSpec(envSpec); err != nil {
+		return err
+	}
+	envContent := workerinstall.RenderWorkerEnv(envSpec)
 	envContent = workerinstall.MergePreservedWorkerEnv(a.Cfg.WorkerEnvPath(), envContent)
 	if err := workerinstall.WriteWorkerEnvAtomic(a.Cfg.WorkerEtcDir, envContent); err != nil {
 		return err

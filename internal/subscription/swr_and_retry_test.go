@@ -203,3 +203,45 @@ func TestSmartRetryClassification(t *testing.T) {
 			r503.Success, hits503.Load(), r503.Error)
 	}
 }
+
+func TestL1CacheReturnsDeepClonedNodesAndNodeIRs(t *testing.T) {
+	ctx := context.Background()
+	cacheRepo, dataRepo := openTestCacheAndData(t)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(base64.StdEncoding.EncodeToString([]byte("vless://11111111-1111-1111-1111-111111111111@1.1.1.1:443#OrigNode"))))
+	}))
+	defer srv.Close()
+
+	sub := map[string]any{
+		"id":      "sub-clone-1",
+		"name":    "CloneSub",
+		"url":     srv.URL,
+		"enabled": true,
+	}
+	opts := FetchSubscriptionOptions{
+		AllowPrivate: true,
+		Timeout:      5 * time.Second,
+		CacheTTL:     5 * time.Minute,
+	}
+
+	_ = ResolveSubscriptionWithCache(ctx, cacheRepo, dataRepo, sub, opts)
+
+	hit1 := ResolveSubscriptionWithCache(ctx, cacheRepo, dataRepo, sub, opts)
+	if !hit1.FromCache || len(hit1.Nodes) != 1 || len(hit1.NodeIRs) != 1 {
+		t.Fatalf("expected cached hit with 1 node, got %+v", hit1)
+	}
+	hit1.Nodes[0] = "mutated://url"
+	hit1.NodeIRs[0].Name = "MutatedName"
+	if hit1.UserInfo != nil {
+		hit1.UserInfo["total"] = int64(999)
+	}
+
+	hit2 := ResolveSubscriptionWithCache(ctx, cacheRepo, dataRepo, sub, opts)
+	if hit2.Nodes[0] == "mutated://url" {
+		t.Fatalf("mutating hit1.Nodes corrupted L1 cache: %+v", hit2.Nodes)
+	}
+	if hit2.NodeIRs[0].Name != "OrigNode" {
+		t.Fatalf("mutating hit1.NodeIRs corrupted L1 cache: got %q", hit2.NodeIRs[0].Name)
+	}
+}

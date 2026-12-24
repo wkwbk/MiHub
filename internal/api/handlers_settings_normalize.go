@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -270,23 +272,53 @@ func normalizeNotificationSettings(rawNotif map[string]any, oldNotif telegram.No
 	return nextNotif.ToMap(false)
 }
 
+func hashExternalAPIToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
 func normalizeExternalAPITokens(rawExtAPI, oldSettings map[string]any) map[string]any {
+	type savedTokenMeta struct {
+		id      string
+		hash    string
+		preview string
+	}
+	extractMeta := func(m map[string]any) savedTokenMeta {
+		if m == nil {
+			return savedTokenMeta{}
+		}
+		id := strings.TrimSpace(strVal(m, "id"))
+		hash := strings.ToLower(strings.TrimSpace(strVal(m, "tokenHash")))
+		preview := strings.TrimSpace(strVal(m, "tokenPreview"))
+		if rawTok := strings.TrimSpace(strVal(m, "token")); rawTok != "" {
+			if hash == "" {
+				hash = hashExternalAPIToken(rawTok)
+			}
+			if preview == "" {
+				preview = maskSecretPreview(rawTok)
+			}
+		}
+		return savedTokenMeta{id: id, hash: hash, preview: preview}
+	}
+
 	extClean := cloneMap(rawExtAPI)
 	oldExtAPI, _ := oldSettings["externalApi"].(map[string]any)
-	oldByID := make(map[string]string)
-	oldByName := make(map[string]string)
-	var oldTokensList []map[string]any
+	oldByID := make(map[string]savedTokenMeta)
+	oldByName := make(map[string]savedTokenMeta)
+	var oldTokensList []savedTokenMeta
 	if oldTokens, ok := oldExtAPI["tokens"].([]any); ok {
 		for _, item := range oldTokens {
 			if om, ok := item.(map[string]any); ok && om != nil {
-				oldTokensList = append(oldTokensList, om)
-				if tok := strings.TrimSpace(strVal(om, "token")); tok != "" {
-					if id := strings.TrimSpace(strVal(om, "id")); id != "" {
-						oldByID[id] = tok
-					}
-					if name := strings.TrimSpace(strVal(om, "name")); name != "" {
-						oldByName[name] = tok
-					}
+				meta := extractMeta(om)
+				if meta.hash == "" {
+					continue
+				}
+				oldTokensList = append(oldTokensList, meta)
+				if meta.id != "" {
+					oldByID[meta.id] = meta
+				}
+				if name := strings.TrimSpace(strVal(om, "name")); name != "" {
+					oldByName[name] = meta
 				}
 			}
 		}
@@ -308,29 +340,41 @@ func normalizeExternalAPITokens(rawExtAPI, oldSettings map[string]any) map[strin
 			}
 			tClean["name"] = strings.TrimSpace(strVal(tClean, "name"))
 			if strings.TrimSpace(strVal(tClean, "id")) == "" {
-				if len(oldTokensList) == 1 && len(rawTokens) == 1 {
-					if oldID := strings.TrimSpace(strVal(oldTokensList[0], "id")); oldID != "" {
-						tClean["id"] = oldID
-					}
+				if len(oldTokensList) == 1 && len(rawTokens) == 1 && oldTokensList[0].id != "" {
+					tClean["id"] = oldTokensList[0].id
 				}
 				if strings.TrimSpace(strVal(tClean, "id")) == "" {
 					tClean["id"] = "tok_" + randomHex(6)
 				}
 			}
-			tok := strings.TrimSpace(strVal(tClean, "token"))
-			if tok == "" {
-				if id := strings.TrimSpace(strVal(tClean, "id")); id != "" && oldByID[id] != "" {
-					tok = oldByID[id]
-				} else if name := strings.TrimSpace(strVal(tClean, "name")); name != "" && oldByName[name] != "" {
-					tok = oldByName[name]
-				} else if len(oldTokensList) == 1 && len(rawTokens) == 1 && idx == 0 {
-					tok = strings.TrimSpace(strVal(oldTokensList[0], "token"))
+
+			var meta savedTokenMeta
+			if rawTok := strings.TrimSpace(strVal(tClean, "token")); rawTok != "" {
+				meta.hash = hashExternalAPIToken(rawTok)
+				meta.preview = maskSecretPreview(rawTok)
+			} else if incomingHash := strings.ToLower(strings.TrimSpace(strVal(tClean, "tokenHash"))); len(incomingHash) == 64 {
+				if _, err := hex.DecodeString(incomingHash); err == nil {
+					meta.hash = incomingHash
+					meta.preview = strings.TrimSpace(strVal(tm, "tokenPreview"))
 				}
 			}
-			if tok == "" {
+			if meta.hash == "" {
+				if id := strings.TrimSpace(strVal(tClean, "id")); id != "" && oldByID[id].hash != "" {
+					meta = oldByID[id]
+				} else if name := strings.TrimSpace(strVal(tClean, "name")); name != "" && oldByName[name].hash != "" {
+					meta = oldByName[name]
+				} else if len(oldTokensList) == 1 && len(rawTokens) == 1 && idx == 0 {
+					meta = oldTokensList[0]
+				}
+			}
+			delete(tClean, "token")
+			if meta.hash == "" {
 				continue
 			}
-			tClean["token"] = tok
+			tClean["tokenHash"] = meta.hash
+			if meta.preview != "" {
+				tClean["tokenPreview"] = meta.preview
+			}
 			merged = append(merged, tClean)
 		}
 		extClean["tokens"] = merged

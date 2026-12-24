@@ -3,25 +3,29 @@
 FROM --platform=$BUILDPLATFORM alpine:3.21 AS cores
 ARG TARGETARCH
 ARG SINGBOX_VERSION=1.14.7
+ARG SINGBOX_SHA256_AMD64=eeefe94753321ecf679d5f12e5e7c287889304be50a7185b975a55a6e900fc39
+ARG SINGBOX_SHA256_ARM64=bac1ea2997b5483704d851bc734a88bad97843c026f3458b6440b064ecc2594f
+ARG XRAY_VERSION=v26.12.22
 ARG INSTALL_XRAY=true
 
 RUN apk add --no-cache curl tar unzip && \
     mkdir -p /out/bin && \
     case "${TARGETARCH}" in \
-      amd64) XRAY_ASSET="Xray-linux-64.zip" ;; \
-      arm64) XRAY_ASSET="Xray-linux-arm64-v8a.zip" ;; \
+      amd64) XRAY_ASSET="Xray-linux-64.zip"; SINGBOX_SHA256="${SINGBOX_SHA256_AMD64}" ;; \
+      arm64) XRAY_ASSET="Xray-linux-arm64-v8a.zip"; SINGBOX_SHA256="${SINGBOX_SHA256_ARM64}" ;; \
       *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
     esac && \
     curl -fsSL --retry 3 --connect-timeout 15 -o /tmp/sing-box.tar.gz \
       "https://github.com/SagerNet/sing-box/releases/download/v${SINGBOX_VERSION}/sing-box-${SINGBOX_VERSION}-linux-${TARGETARCH}-musl.tar.gz" && \
+    printf '%s  %s\n' "${SINGBOX_SHA256}" "/tmp/sing-box.tar.gz" | sha256sum -c - && \
     tar -xzf /tmp/sing-box.tar.gz -C /tmp && \
     SB_BIN="$(find /tmp -maxdepth 3 -type f -name 'sing-box' | head -n 1)" && \
     test -n "${SB_BIN}" && \
     cp "${SB_BIN}" /out/bin/sing-box && \
     chmod 0755 /out/bin/sing-box && \
     if [ "${INSTALL_XRAY}" = "true" ]; then \
-      curl -fsSL --retry 3 --connect-timeout 15 -o /tmp/xray.zip "https://github.com/XTLS/Xray-core/releases/latest/download/${XRAY_ASSET}" && \
-      curl -fsSL --retry 3 --connect-timeout 15 -o /tmp/xray.dgst "https://github.com/XTLS/Xray-core/releases/latest/download/${XRAY_ASSET}.dgst" && \
+      curl -fsSL --retry 3 --connect-timeout 15 -o /tmp/xray.zip "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VERSION}/${XRAY_ASSET}" && \
+      curl -fsSL --retry 3 --connect-timeout 15 -o /tmp/xray.dgst "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VERSION}/${XRAY_ASSET}.dgst" && \
       EXPECTED_SHA="$(awk 'tolower($0) ~ /^sha2?-?256=/ { for (i = 1; i <= NF; i++) { sub(/^.*=/, "", $i); if ($i ~ /^[0-9a-fA-F]{64}$/) { print tolower($i); exit } } }' /tmp/xray.dgst)" && \
       test -n "${EXPECTED_SHA}" && \
       printf '%s  %s\n' "${EXPECTED_SHA}" "/tmp/xray.zip" | sha256sum -c - && \
@@ -34,7 +38,10 @@ FROM alpine:3.21
 ARG TARGETARCH
 
 RUN apk add --no-cache ca-certificates tzdata && \
+    addgroup -g 10001 -S mihub && \
+    adduser -u 10001 -S -G mihub -h /data -s /sbin/nologin mihub && \
     mkdir -p /data /certs && \
+    chown -R mihub:mihub /data /certs && \
     chmod 0755 /data /certs
 
 COPY --from=prebuilt mihub-master-linux-${TARGETARCH} /usr/local/bin/mihub-master
@@ -51,5 +58,7 @@ VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD ["/usr/local/bin/mihub-master", "healthcheck"]
+
+USER mihub
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

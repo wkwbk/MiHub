@@ -99,13 +99,62 @@ type EnvSpec struct {
 	Paths         Paths
 }
 
+// SanitizeSingleLine removes CR, LF, and NUL bytes so interpolated values cannot inject extra lines or directives.
+func SanitizeSingleLine(v string) string {
+	return strings.NewReplacer("\r", "", "\n", "", "\x00", "").Replace(v)
+}
+
+// ValidateNoControlChars returns an error if val contains CR, LF, or NUL bytes.
+func ValidateNoControlChars(field, val string) error {
+	if strings.ContainsAny(val, "\r\n\x00") {
+		return fmt.Errorf("%s contains forbidden control characters (CR/LF/NUL)", field)
+	}
+	return nil
+}
+
+// ValidateEnvSpec verifies that none of the rendered EnvSpec fields contain newline or NUL control characters.
+func ValidateEnvSpec(spec EnvSpec) error {
+	p := spec.Paths.WithDefaults()
+	checks := []struct {
+		name string
+		val  string
+	}{
+		{"MasterURL", spec.MasterURL},
+		{"Token", spec.Token},
+		{"Mode", spec.Mode},
+		{"ListenAddr", spec.ListenAddr},
+		{"WSPath", spec.WSPath},
+		{"TLSCert", spec.TLSCert},
+		{"TLSKey", spec.TLSKey},
+		{"TLSDomain", spec.TLSDomain},
+		{"ProxyURL", spec.ProxyURL},
+		{"WorkerID", spec.WorkerID},
+		{"WorkerName", spec.WorkerName},
+		{"Region", spec.Region},
+		{"PublicHost", spec.PublicHost},
+		{"GitHubProxy", spec.GitHubProxy},
+		{"Repo", spec.Repo},
+		{"Paths.WorkerEtcDir", p.WorkerEtcDir},
+		{"Paths.XrayBin", p.XrayBin},
+		{"Paths.XrayAssetDir", p.XrayAssetDir},
+		{"Paths.SingboxBin", p.SingboxBin},
+	}
+	for _, c := range checks {
+		if err := ValidateNoControlChars(c.name, c.val); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // RenderWorkerEnv formats the full worker.env contents for mihub-worker.
 func RenderWorkerEnv(spec EnvSpec) string {
 	p := spec.Paths.WithDefaults()
-	wsPath := strings.TrimSpace(spec.WSPath)
+	wsPath := SanitizeSingleLine(strings.TrimSpace(spec.WSPath))
 	if wsPath == "" {
 		wsPath = "/ws"
 	}
+	s := SanitizeSingleLine
 	rendered := fmt.Sprintf(`MIHUB_MASTER_URL=%s
 MIHUB_WORKER_TOKEN=%s
 MIHUB_WORKER_MODE=%s
@@ -129,11 +178,11 @@ MIHUB_SINGBOX_BIN=%s
 MIHUB_CERTS_DIR=%s/certs
 MIHUB_GITHUB_PROXY=%s
 MIHUB_WORKER_DRY_RUN=%t
-`, spec.MasterURL, spec.Token, spec.Mode, spec.ListenAddr, wsPath, spec.TLSCert, spec.TLSKey, spec.TLSDomain, spec.TLSSelfSigned, spec.ProxyURL, spec.TLSInsecure,
-		spec.WorkerID, spec.WorkerName, spec.Region, spec.PublicHost,
-		p.WorkerEtcDir, p.XrayBin, p.XrayAssetDir, p.WorkerEtcDir, p.SingboxBin, p.WorkerEtcDir,
-		spec.GitHubProxy, spec.DryRun)
-	if repo := strings.TrimSpace(spec.Repo); repo != "" {
+`, s(spec.MasterURL), s(spec.Token), s(spec.Mode), s(spec.ListenAddr), wsPath, s(spec.TLSCert), s(spec.TLSKey), s(spec.TLSDomain), spec.TLSSelfSigned, s(spec.ProxyURL), spec.TLSInsecure,
+		s(spec.WorkerID), s(spec.WorkerName), s(spec.Region), s(spec.PublicHost),
+		s(p.WorkerEtcDir), s(p.XrayBin), s(p.XrayAssetDir), s(p.WorkerEtcDir), s(p.SingboxBin), s(p.WorkerEtcDir),
+		s(spec.GitHubProxy), spec.DryRun)
+	if repo := s(strings.TrimSpace(spec.Repo)); repo != "" {
 		rendered += fmt.Sprintf("MIHUB_REPO=%s\n", repo)
 	}
 	return rendered

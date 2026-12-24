@@ -93,6 +93,7 @@ type Router struct {
 	errLimiter            *slidingFingerprintLimiter
 	previewLimiter        *publicPreviewRateLimiter
 	releaseLimiter        *publicPreviewRateLimiter
+	extAPIFailLimiter     *extAPIFailRateLimiter
 	blockedLogLimiter     *slidingFingerprintLimiter
 	previewFlights        netutil.Singleflight[map[string]any]
 	releaseFlights        netutil.Singleflight[releaseFetchResult]
@@ -122,6 +123,9 @@ func (rt *Router) Shutdown(ctx context.Context) {
 	if rt.bus != nil {
 		rt.bus.Shutdown(ctx)
 	}
+	if rt.telegram != nil {
+		rt.telegram.Shutdown(ctx)
+	}
 	if rt.telemetry != nil {
 		rt.telemetry.Stop(ctx)
 	}
@@ -130,6 +134,14 @@ func (rt *Router) Shutdown(ctx context.Context) {
 	if rt.analyticsBuf != nil {
 		rt.analyticsBuf.Stop(ctx)
 	}
+}
+
+// WaitTelegramWebhooks waits until active asynchronous Telegram webhook tasks finish or ctx expires.
+func (rt *Router) WaitTelegramWebhooks(ctx context.Context) error {
+	if rt == nil || rt.telegram == nil {
+		return nil
+	}
+	return rt.telegram.WaitWebhookTasks(ctx)
 }
 
 // StopStreams closes active WebSocket stream loops so graceful HTTP server shutdown can drain immediately.
@@ -228,6 +240,7 @@ func NewRouter(opts RouterOptions) *Router {
 		errLimiter:        newSlidingFingerprintLimiter(),
 		previewLimiter:    newPublicPreviewRateLimiter(),
 		releaseLimiter:    newPublicPreviewRateLimiterWithLimit(60),
+		extAPIFailLimiter: newExtAPIFailRateLimiter(),
 		blockedLogLimiter: newSlidingFingerprintLimiter(),
 		probe:             newProbeService(opts.Cache, opts.OutboundPolicy),
 		notifier:          notifier,
@@ -432,8 +445,8 @@ func NewRouter(opts RouterOptions) *Router {
 	h = CSRFMiddlewareWithDev(opts.CORSOrigins, allowDevOrigins, h)
 	h = CORSMiddlewareWithDev(opts.CORSOrigins, allowDevOrigins, h)
 	h = SecurityHeadersMiddleware(h)
-	h = requestLogMiddlewareWithManager(logMgr, effectiveLogger, h)
 	h = recoverMiddlewareWithManager(logMgr, effectiveLogger, h)
+	h = requestLogMiddlewareWithManager(logMgr, effectiveLogger, h)
 	rt.handler = h
 	return rt
 }

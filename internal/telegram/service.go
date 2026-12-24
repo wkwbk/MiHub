@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/logging"
@@ -127,6 +129,13 @@ type Deps struct {
 	RotateSubscriptionToken func(ctx context.Context, baseOrigin string, force bool, source string) (map[string]any, int)
 }
 
+const (
+	defaultTelegramWebhookWorkers = 16
+	maxSeenTelegramUpdates        = 512
+	seenTelegramUpdateTTL         = 10 * time.Minute
+	telegramWebhookTimeout        = 60 * time.Second
+)
+
 // Service orchestrates interactive Telegram Bot commands and delegates outbound delivery to NotificationDispatcher.
 type Service struct {
 	settings                *repo.SettingsRepo
@@ -140,6 +149,13 @@ type Service struct {
 	logger                  *log.Logger
 	logMgr                  *logging.Manager
 	rotateSubscriptionToken func(ctx context.Context, baseOrigin string, force bool, source string) (map[string]any, int)
+
+	webhookSem      chan struct{}
+	webhookWG       sync.WaitGroup
+	webhookMu       sync.Mutex
+	webhookClosed   bool
+	seenUpdates     map[int64]time.Time
+	seenUpdateOrder []int64
 }
 
 // NewService constructs a Telegram bot service.
@@ -160,7 +176,72 @@ func NewService(deps Deps) *Service {
 		logger:                  deps.Logger,
 		logMgr:                  deps.LogManager,
 		rotateSubscriptionToken: deps.RotateSubscriptionToken,
+		webhookSem:              make(chan struct{}, defaultTelegramWebhookWorkers),
+		seenUpdates:             make(map[int64]time.Time),
 	}
+}
+
+func (s *Service) markWebhookUpdateSeen(updateID int64, now time.Time) bool {
+	if s == nil || updateID <= 0 {
+		return false
+	}
+	s.webhookMu.Lock()
+	defer s.webhookMu.Unlock()
+	if s.seenUpdates == nil {
+		s.seenUpdates = make(map[int64]time.Time)
+	}
+	if exp, ok := s.seenUpdates[updateID]; ok && now.Before(exp) {
+		return true
+	}
+	// Prune expired entries from head of ring order.
+	for len(s.seenUpdateOrder) > 0 {
+		head := s.seenUpdateOrder[0]
+		if exp, ok := s.seenUpdates[head]; !ok || !now.Before(exp) || len(s.seenUpdateOrder) >= maxSeenTelegramUpdates {
+			if ok && !now.Before(exp) {
+				delete(s.seenUpdates, head)
+			} else if len(s.seenUpdateOrder) >= maxSeenTelegramUpdates {
+				delete(s.seenUpdates, head)
+			}
+			s.seenUpdateOrder = s.seenUpdateOrder[1:]
+			continue
+		}
+		break
+	}
+	s.seenUpdates[updateID] = now.Add(seenTelegramUpdateTTL)
+	s.seenUpdateOrder = append(s.seenUpdateOrder, updateID)
+	return false
+}
+
+// WaitWebhookTasks blocks until all currently queued asynchronous webhook tasks finish or ctx expires.
+func (s *Service) WaitWebhookTasks(ctx context.Context) error {
+	if s == nil {
+		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	done := make(chan struct{})
+	go func() {
+		s.webhookWG.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// Shutdown stops accepting new asynchronous webhook tasks and waits for active ones until ctx expires.
+func (s *Service) Shutdown(ctx context.Context) {
+	if s == nil {
+		return
+	}
+	s.webhookMu.Lock()
+	s.webhookClosed = true
+	s.webhookMu.Unlock()
+	_ = s.WaitWebhookTasks(ctx)
 }
 
 func (s *Service) tgLog(ctx context.Context) *slog.Logger {

@@ -273,14 +273,22 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 					continue
 				}
 				rawTok := strings.TrimSpace(strVal(tm, "token"))
-				if rawTok == "" {
+				rawHash := strings.TrimSpace(strVal(tm, "tokenHash"))
+				if rawTok == "" && rawHash == "" {
 					continue
+				}
+				preview := strings.TrimSpace(strVal(tm, "tokenPreview"))
+				if preview == "" && rawTok != "" {
+					preview = maskSecretPreview(rawTok)
 				}
 				tCopy := cloneMap(tm)
 				tCopy["name"] = strings.TrimSpace(strVal(tCopy, "name"))
 				tCopy["hasToken"] = true
-				tCopy["tokenPreview"] = maskSecretPreview(rawTok)
+				if preview != "" {
+					tCopy["tokenPreview"] = preview
+				}
 				tCopy["token"] = ""
+				delete(tCopy, "tokenHash")
 				redactedTokens = append(redactedTokens, tCopy)
 			}
 			extOut["tokens"] = redactedTokens

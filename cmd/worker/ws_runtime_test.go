@@ -915,5 +915,34 @@ func TestWorkerRestorePersistedState(t *testing.T) {
 	}
 }
 
+func TestWorkerListenModeFailClosedOnEmptyToken(t *testing.T) {
+	rt := newTestWorkerRuntime(t, workerRuntimeConfig{
+		Token:  "",
+		WSPath: "/ws",
+	})
+
+	handler, stop := rt.buildListenHandler(context.Background())
+	defer stop()
+
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/ws", nil)
+	req.Header.Set("Connection", "Upgrade")
+	req.Header.Set("Upgrade", "websocket")
+	req.Header.Set("Authorization", "Bearer ")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 when worker token is empty, got %d", rec.Code)
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	err = rt.runListenOnListener(context.Background(), ln)
+	if err == nil || !strings.Contains(err.Error(), "non-empty token") {
+		t.Fatalf("expected fail-closed empty token error, got %v", err)
+	}
+}
+
 // Keep unused exec import satisfied if needed in future tests.
 var _ = exec.Command

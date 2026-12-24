@@ -206,6 +206,11 @@ func (b *Bus) Shutdown(ctx context.Context) {
 		if cancel != nil {
 			cancel()
 		}
-		<-done
+		grace := time.NewTimer(250 * time.Millisecond)
+		defer grace.Stop()
+		select {
+		case <-done:
+		case <-grace.C:
+		}
 	}
 }

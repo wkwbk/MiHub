@@ -79,8 +79,24 @@ const maxCapturedErrBodyBytes = 512
 type statusResponseWriter struct {
 	http.ResponseWriter
 	status       int
+	wroteHeader  bool
 	errBody      bytes.Buffer
 	rejectReason string
+}
+
+func responseHeaderWritten(w http.ResponseWriter) bool {
+	curr := w
+	for curr != nil {
+		if srw, ok := curr.(*statusResponseWriter); ok {
+			return srw.wroteHeader
+		}
+		unwrapper, ok := curr.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			break
+		}
+		curr = unwrapper.Unwrap()
+	}
+	return false
 }
 
 func setRequestRejectReason(w http.ResponseWriter, reason string) {
@@ -103,13 +119,20 @@ func setRequestRejectReason(w http.ResponseWriter, reason string) {
 }
 
 func (w *statusResponseWriter) WriteHeader(code int) {
+	if w.wroteHeader {
+		return
+	}
+	w.wroteHeader = true
 	w.status = code
 	w.ResponseWriter.WriteHeader(code)
 }
 
 func (w *statusResponseWriter) Write(p []byte) (int, error) {
-	if w.status == 0 {
-		w.status = http.StatusOK
+	if !w.wroteHeader {
+		w.wroteHeader = true
+		if w.status == 0 {
+			w.status = http.StatusOK
+		}
 	}
 	if w.status >= http.StatusBadRequest && len(p) > 0 && w.errBody.Len() < maxCapturedErrBodyBytes {
 		remain := maxCapturedErrBodyBytes - w.errBody.Len()
@@ -270,7 +293,9 @@ func recoverMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger, n
 				} else if logger != nil {
 					logger.Printf("[panic] %v\n%s", rec, stack)
 				}
-				httpx.WriteError(w, http.StatusInternalServerError, "Internal Server Error")
+				if !responseHeaderWritten(w) {
+					httpx.WriteError(w, http.StatusInternalServerError, "Internal Server Error")
+				}
 			}
 		}()
 		next.ServeHTTP(w, r)

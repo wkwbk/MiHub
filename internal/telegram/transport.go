@@ -248,8 +248,55 @@ func (s *Service) HandleTelegramWebhook(w http.ResponseWriter, r *http.Request) 
 	}
 
 	botToken := resolveInteractiveBotToken(settingsMain, tgCfg, nil)
-	s.processTelegramUpdate(r, body, settingsMain, tgCfg, botToken)
+	s.dispatchWebhookAsync(r, body, settingsMain, tgCfg, botToken)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func detachTelegramRequest(r *http.Request, ctx context.Context) *http.Request {
+	if r == nil {
+		return (&http.Request{}).WithContext(ctx)
+	}
+	reqCopy := new(http.Request)
+	*reqCopy = *r
+	reqCopy.Header = r.Header.Clone()
+	reqCopy.Body = http.NoBody
+	return reqCopy.WithContext(ctx)
+}
+
+func (s *Service) dispatchWebhookAsync(r *http.Request, body, settingsMain, tgCfg map[string]any, botToken string) {
+	if updateID, ok := repo.ToInt64(body["update_id"]); ok && updateID > 0 {
+		if s.markWebhookUpdateSeen(updateID, time.Now()) {
+			return
+		}
+	}
+	if s.webhookSem == nil {
+		s.processTelegramUpdate(r, body, settingsMain, tgCfg, botToken)
+		return
+	}
+
+	s.webhookMu.Lock()
+	if s.webhookClosed {
+		s.webhookMu.Unlock()
+		return
+	}
+	select {
+	case s.webhookSem <- struct{}{}:
+		s.webhookWG.Add(1)
+	default:
+		s.webhookMu.Unlock()
+		s.tgLog(r.Context()).WarnContext(r.Context(), "telegram webhook worker pool full, dropping update", "op", "telegram.webhook.drop")
+		return
+	}
+	s.webhookMu.Unlock()
+
+	baseReq := detachTelegramRequest(r, context.Background())
+	go func() {
+		defer s.webhookWG.Done()
+		defer func() { <-s.webhookSem }()
+		ctx, cancel := context.WithTimeout(context.Background(), telegramWebhookTimeout)
+		defer cancel()
+		s.processTelegramUpdate(baseReq.WithContext(ctx), body, settingsMain, tgCfg, botToken)
+	}()
 }
 
 func isTelegramPollingEnabled(tgCfg map[string]any) bool {

@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -163,6 +164,7 @@ func TestBatch4TelegramNotificationSetupAndWebhook(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"ok":true`) {
 		t.Fatalf("unauthorized webhook response must still be 200 ok:true, got %d %s", resp.StatusCode, string(body))
 	}
+	_ = inst.Router().WaitTelegramWebhooks(context.Background())
 
 	// 6. Authorized user pushes manual node + remote sub URL, hitting maxPerMinute=2 on 3rd push.
 	for i, text := range []string{
@@ -180,6 +182,7 @@ func TestBatch4TelegramNotificationSetupAndWebhook(t *testing.T) {
 		if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"ok":true`) {
 			t.Fatalf("webhook push %d failed: %d %s", i, resp.StatusCode, string(body))
 		}
+		_ = inst.Router().WaitTelegramWebhooks(context.Background())
 	}
 
 	// 7. Authorized /status & /subs command.
@@ -194,6 +197,7 @@ func TestBatch4TelegramNotificationSetupAndWebhook(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("webhook command %s failed: %d %s", cmd, resp.StatusCode, string(body))
 		}
+		_ = inst.Router().WaitTelegramWebhooks(context.Background())
 	}
 
 	// Confirm manual node + remote sub were persisted while the 3rd rate-limited node was NOT.
@@ -414,6 +418,7 @@ func TestBatch4UnifiedNotificationsSyncWebhookAndBotIsolation(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("webhook status failed: %d %s", resp.StatusCode, string(body))
 	}
+	_ = inst.Router().WaitTelegramWebhooks(context.Background())
 	mu.Lock()
 	if len(tgRequests) != 1 || !strings.Contains(tgRequests[0]["payload"].(map[string]any)["text"].(string), "未配置白名单") {
 		mu.Unlock()

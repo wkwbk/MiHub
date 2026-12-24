@@ -4,12 +4,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/auth"
@@ -18,6 +21,84 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
+
+const (
+	extAPIFailWindow      = 15 * time.Minute
+	extAPIFailMaxAttempts = 20
+)
+
+type extAPIFailBucket struct {
+	count       int
+	windowStart time.Time
+	lockedUntil time.Time
+}
+
+type extAPIFailRateLimiter struct {
+	mu      sync.Mutex
+	buckets map[string]*extAPIFailBucket
+}
+
+func newExtAPIFailRateLimiter() *extAPIFailRateLimiter {
+	return &extAPIFailRateLimiter{
+		buckets: make(map[string]*extAPIFailBucket),
+	}
+}
+
+func (l *extAPIFailRateLimiter) Check(ip string, now time.Time) (bool, int) {
+	if l == nil || ip == "" {
+		return false, 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b, ok := l.buckets[ip]
+	if !ok {
+		return false, 0
+	}
+	if now.Before(b.lockedUntil) {
+		sec := int(b.lockedUntil.Sub(now).Seconds()) + 1
+		if sec < 1 {
+			sec = 1
+		}
+		return true, sec
+	}
+	return false, 0
+}
+
+func (l *extAPIFailRateLimiter) RecordFailure(ip string, now time.Time) {
+	if l == nil || ip == "" {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.buckets) > 500 {
+		for k, b := range l.buckets {
+			if now.Sub(b.windowStart) >= extAPIFailWindow && !now.Before(b.lockedUntil) {
+				delete(l.buckets, k)
+			}
+		}
+	}
+	b, ok := l.buckets[ip]
+	if !ok || now.Sub(b.windowStart) >= extAPIFailWindow {
+		if !ok && len(l.buckets) >= 4096 {
+			return
+		}
+		b = &extAPIFailBucket{windowStart: now}
+		l.buckets[ip] = b
+	}
+	b.count++
+	if b.count >= extAPIFailMaxAttempts {
+		b.lockedUntil = now.Add(extAPIFailWindow)
+	}
+}
+
+func (l *extAPIFailRateLimiter) Reset(ip string) {
+	if l == nil || ip == "" {
+		return
+	}
+	l.mu.Lock()
+	delete(l.buckets, ip)
+	l.mu.Unlock()
+}
 
 func (rt *Router) handleExternalAPI(w http.ResponseWriter, r *http.Request) {
 	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
@@ -31,11 +112,21 @@ func (rt *Router) handleExternalAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	clientIP := auth.ClientIP(r)
+	now := time.Now()
+	if locked, retryAfter := rt.extAPIFailLimiter.Check(clientIP, now); locked {
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+		writeExtError(w, http.StatusTooManyRequests, "rate_limited", "Too many failed authentication attempts", map[string]any{"retryAfter": retryAfter})
+		return
+	}
+
 	candidate := auth.ExtractBearer(r)
 	if candidate == "" || !verifyExternalBearerToken(extCfg["tokens"], candidate) {
+		rt.extAPIFailLimiter.RecordFailure(clientIP, now)
 		writeExtError(w, http.StatusUnauthorized, "unauthorized", "Invalid or missing bearer token", nil)
 		return
 	}
+	rt.extAPIFailLimiter.Reset(clientIP)
 
 	subPath := strings.TrimPrefix(r.URL.Path, "/api/ext/v1")
 	subPath = strings.TrimRight(subPath, "/")
@@ -180,6 +271,14 @@ func verifyExternalBearerToken(tokensRaw any, candidate string) bool {
 	for _, entry := range tokens {
 		m, ok := entry.(map[string]any)
 		if !ok {
+			continue
+		}
+		if hashHex := strings.TrimSpace(strVal(m, "tokenHash")); hashHex != "" {
+			if storedSum, decErr := hex.DecodeString(hashHex); decErr == nil && len(storedSum) == len(candSum) {
+				if subtle.ConstantTimeCompare(candSum[:], storedSum) == 1 {
+					matched = true
+				}
+			}
 			continue
 		}
 		tok := strings.TrimSpace(strVal(m, "token"))

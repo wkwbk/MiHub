@@ -301,7 +301,7 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 		if cfg.kind == kindSubscription {
 			changed = attachProtectiveCacheMeta(r.Context(), rt.cache, changed)
 		}
-		outChanged := rt.enrichProfilesPayload(r.Context(), changed)
+		outChanged := changed
 		if cfg.kind == kindNode {
 			outChanged = attachManualNodesClientCompat(outChanged)
 		}
@@ -343,16 +343,7 @@ func (rt *Router) handleResourceBatchDelete(w http.ResponseWriter, r *http.Reque
 		}
 		deletedIDs = append(deletedIDs, pid)
 	}
-	if err := rt.data.DeleteResourcesByIDs(r.Context(), deletedIDs); err != nil {
-		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
-		return
-	}
-	var updatedProfiles []map[string]any
-	if cfg.kind == kindSubscription {
-		updatedProfiles, err = rt.data.PruneSubscriptionRefsFromProfiles(r.Context(), deletedIDs)
-	} else {
-		updatedProfiles, err = rt.data.PruneManualNodeRefsFromProfiles(r.Context(), deletedIDs)
-	}
+	updatedProfiles, err := rt.data.DeleteResourcesAndPruneProfiles(r.Context(), deletedIDs, cfg.kind == kindSubscription)
 	if err != nil {
 		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
@@ -515,7 +506,7 @@ func (rt *Router) handleResourceReorder(w http.ResponseWriter, r *http.Request, 
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
-		"data":    rt.enrichProfilesPayload(r.Context(), reordered),
+		"data":    reordered,
 	})
 }
 
@@ -1015,7 +1006,7 @@ func (rt *Router) handleProfileReorder(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
-		"data":    rt.enrichProfilesPayload(r.Context(), reordered),
+		"data":    reordered,
 	})
 }
 
