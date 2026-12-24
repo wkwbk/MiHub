@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.10)
-  const localChangelog = `✨ **MiHub v1.7.10：全站安全与架构加固、公共图标 SQLite 存储与卡片界面全面扁平化**
-- **安全与稳定性加固**：External API Token 改为 SHA-256 哈希落盘并增加失败认证限流；Worker 监听模式空 Token 拒绝启动；Telegram Webhook 异步队列化与去重；订阅严格限流防 \`?refresh=1\` 绕过并启用并发合并；Docker Master 镜像改为 \`su-exec\` 兼容降权运行并固定校验 \`sing-box\` / \`Xray-core\` 版本。
-- **架构解耦与性能提升**：解耦 \`internal/notify\` 与 \`internal/certstore\`；公共图标改由 SQLite 压缩存储并强制白名单；拆解 Agent 协议类型与 Sing-Box 导出逻辑；域名/证书管理弹窗实现按需懒加载，同步前端 \`masque\` / \`openvpn\` 协议常量。
-- **界面扁平化与交互优化**：重构订阅卡片、成员管理、节点诊断与弹窗为统一通栏分割线布局；解耦复制链接、临时分享与用户管理入口；修复自定义公共页卸载与 CSS 转义清洗问题。`;
+  // 当前版本本地更新日志 (v1.7.11)
+  const localChangelog = `✨ **MiHub v1.7.11：SQLite 外键约束与级联清理、后端路由/URI 重构与 TanStack Query 收敛**
+- **数据库与后端架构升级**：新增 SQLite 迁移 \`0005_foreign_key_constraints.sql\` 为 Profiles 与 Agent Workers 共 8 张子表启用外键与级联删除并自动清理历史孤儿记录；路由迁移至 Go 1.22+ \`ServeMux\` 路径参数模式并按业务域拆分；沉淀 \`internal/agent/shareuri\` 统一代理分享 URI 与传输/安全查询构造；统一通知配置单一事实来源（SSOT）并移除手工同步胶水。
+- **性能与可靠性提升**：拆分 \`vendor-world-map\` 与 \`vendor-charts\` 分包，懒加载公共/门户页面模板；GeoIP 客户端增加有界 L1 缓存与负缓存；加固 Telegram 轮询 offset 持久化、Webhook 清理错误处理与高开销指令限流。
+- **前端模块化与类型收敛**：收敛 \`useAgentStore\` / \`useDataStore\` 读缓存与并发去重至 TanStack Query 并补充响应式 query hooks；拆分 6 个超千行组件逻辑至独立 composables；收紧 \`web/src/core/types.ts\` 中 36 处宽泛索引签名并移除死状态。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
