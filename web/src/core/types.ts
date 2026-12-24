@@ -130,8 +130,6 @@ export interface RegexRuleObject {
   pattern: string;
   replacement?: string;
   flags?: string;
-
-  [key: string]: unknown;
 }
 
 type RegexRuleItem = string | RegexRuleObject;
@@ -169,14 +167,10 @@ export interface OperatorSortKey {
   key: string;
   order?: 'asc' | 'desc';
   customOrder?: string[];
-
-  [key: string]: unknown;
 }
 
 export interface OperatorSortParams {
   keys: OperatorSortKey[];
-
-  [key: string]: unknown;
 }
 
 export interface OperatorDedupParams {
@@ -195,8 +189,6 @@ export interface OperatorSetPropertyMatch {
   pattern?: string;
   protocols?: string[];
   regions?: string[];
-
-  [key: string]: unknown;
 }
 
 export interface OperatorSetPropertyParams {
@@ -208,16 +200,12 @@ export interface OperatorSetPropertyParams {
   interfaceName?: string;
   ipVersion?: '' | 'dual' | 'ipv4' | 'ipv6' | 'ipv4-prefer' | 'ipv6-prefer';
   match?: OperatorSetPropertyMatch;
-
-  [key: string]: unknown;
 }
 
 export interface OperatorResolveDomainParams {
   provider?: 'auto' | 'cloudflare' | 'alidns' | 'dnspod' | 'google' | 'system';
   ipType?: 'IPv4' | 'IPv6' | 'IPv4First' | 'IPv6First';
   removeUnresolved?: boolean;
-
-  [key: string]: unknown;
 }
 
 export interface OperatorTraceStepSummary {
@@ -275,8 +263,6 @@ export interface OperatorRule {
   type: 'filter' | 'rename' | 'sort' | 'dedup' | 'set-property' | 'resolve-domain';
   enabled: boolean;
   params: Record<string, unknown>;
-
-  [key: string]: unknown;
 }
 
 export type TransformMode = 'smart' | 'template';
@@ -420,8 +406,6 @@ export interface NodeNetworkRuntime {
   relayReason?: 'cn_entry' | 'country_mismatch' | 'asn_mismatch' | 'subnet_mismatch' | 'verified_direct' | string;
   effectiveCountryCode?: string;
   updatedAt?: string;
-
-  [key: string]: unknown;
 }
 
 export type StoreResourceItem = ResourceItem;
@@ -444,8 +428,6 @@ export interface ProfilePrefixSettings {
   manualNodePrefix?: string;
   subscriptionPrefix?: string;
   prependTagName?: boolean | null;
-
-  [key: string]: unknown;
 }
 
 export type ProfileSelfHostedSourceMode = 'all' | 'selector' | 'manual';
@@ -643,8 +625,6 @@ export interface PublicProfileItem {
   updatedAt?: string | null;
   subscriptionCount?: number;
   manualNodeCount?: number;
-
-  [key: string]: unknown;
 }
 
 export interface TokenAutoRotateConfig {
@@ -697,8 +677,6 @@ export interface WebdavBackupConfig {
   lastBackupStatus?: string | null;
   lastBackupMessage?: string;
   lastBackupFile?: string;
-
-  [key: string]: unknown;
 }
 
 export interface R2BackupConfig {
@@ -723,8 +701,6 @@ export interface R2BackupConfig {
   lastBackupStatus?: string | null;
   lastBackupMessage?: string;
   lastBackupFile?: string;
-
-  [key: string]: unknown;
 }
 
 export interface ExternalApiToken {
@@ -734,15 +710,11 @@ export interface ExternalApiToken {
   hasToken?: boolean;
   tokenPreview?: string;
   clearToken?: boolean;
-
-  [key: string]: unknown;
 }
 
 export interface ExternalApiConfig {
   enabled: boolean;
   tokens: ExternalApiToken[];
-
-  [key: string]: unknown;
 }
 
 export interface GitHubConfig {
@@ -759,8 +731,6 @@ export interface ShortLinkConfig {
   apiUrl: string;
   apiToken: string;
   hasToken?: boolean;
-
-  [key: string]: unknown;
 }
 
 export interface TurnstileConfig {
@@ -772,8 +742,6 @@ export interface TurnstileConfig {
   hasSecretKey?: boolean;
   hasEnvKeys?: boolean;
   loginDisabledByEnv?: boolean;
-
-  [key: string]: unknown;
 }
 
 export interface NotificationTelegramConfig {
@@ -834,8 +802,6 @@ export interface TelegramPushConfig {
   hasWebhookSecret?: boolean;
   clearBotToken?: boolean;
   clearWebhookSecret?: boolean;
-
-  [key: string]: unknown;
 }
 
 export interface CustomPageConfig {
@@ -988,8 +954,6 @@ export interface ParseSubscriptionResponse {
     };
   };
   error?: string;
-
-  [key: string]: unknown;
 }
 
 export interface NodeMetadata {

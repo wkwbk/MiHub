@@ -20,7 +20,6 @@ import {
   WifiOff,
 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
-import { reconnectAgentWorker, sendAgentWorkerCommand } from '@/lib/agent-api.js';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,18 +36,18 @@ import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
 import HostOverviewCard from '@/components/agents/HostOverviewCard.vue';
 import { HIDE_IP_STORAGE_KEY } from '@/components/agents/constants.js';
 import { useAgentHubData, type AgentRefreshDomain } from '@/composables/useAgentHubData.js';
+import { useAgentHubActions } from '@/composables/useAgentHubActions.js';
 import { useAgentHubModals } from '@/composables/useAgentHubModals.js';
 import { useLiveStreamIndicator } from '@/composables/useLiveStreamIndicator.js';
 import { useWorkspaceTabs } from '@/composables/useWorkspaceTabs.js';
 import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { scrollPrimaryContainerToTop, scrollPrimaryContainerToTopIfScrolled } from '@/utils/desktop.js';
 import { prefetchLoader, scheduleIdlePrefetch } from '@/utils/prefetch.js';
-import { readRawPreference, writeRawPreference, writeSessionPreference } from '@/utils/local-preference.js';
+import { writeRawPreference, readRawPreference, writeSessionPreference } from '@/utils/local-preference.js';
 import { AGENT_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
-import { buildPanelPath } from '@/utils/panel-path.js';
 import { useAgentStore, type AgentMainTab } from '@/stores/useAgentStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import type { OutboundSpec, WorkerCommandAction, WorkerInfo } from '@/core/agent-types.js';
+import type { OutboundSpec, WorkerInfo } from '@/core/agent-types.js';
 
 const toastStore = useToastStore();
 const agentStore = useAgentStore();
@@ -125,7 +124,6 @@ const {
 } = storeToRefs(agentStore);
 
 const { indicator: streamIndicator } = useLiveStreamIndicator(liveEnabled, streamStatus, { isPageVisible });
-const manualRefreshing = ref(false);
 
 const router = useRouter();
 
@@ -153,8 +151,6 @@ const mainTabs = computed<Array<{ id: AgentMainTab; label: string; icon: Compone
   { id: 'domains', label: t('agents.hub.domainCerts'), icon: Globe },
 ]);
 
-const commandBusyWorker = ref('');
-const batchCommandBusy = ref(false);
 const domainsTabMounted = ref(activeMainTab.value === 'domains');
 const domainsTabRef = ref<{ refresh: () => Promise<void>; refreshDnsRecords?: () => Promise<void> } | null>(null);
 
@@ -218,22 +214,6 @@ const {
   openEditDialWorker,
   openDeleteWorkerModal,
 } = useAgentHubModals({ workers, selectedWorker });
-
-function openDnsProviderSettings() {
-  const path = buildPanelPath('/settings');
-  if (router) {
-    void router.push({ path, query: { tab: 'service', focus: 'dns' } });
-  } else if (typeof window !== 'undefined') {
-    window.location.assign(`${path}?tab=service&focus=dns`);
-  }
-}
-
-function handleQuickBindSaved() {
-  void refreshDomains(['workers', 'inbounds']);
-  if (domainsTabMounted.value) {
-    void domainsTabRef.value?.refreshDnsRecords?.();
-  }
-}
 
 const hidePublicIp = ref(readRawPreference(HIDE_IP_STORAGE_KEY) === '1');
 
@@ -354,6 +334,50 @@ const {
   observatory,
 });
 
+const {
+  commandBusyWorker,
+  batchCommandBusy,
+  manualRefreshing,
+  pendingWorkerCommands,
+  openDnsProviderSettings,
+  handleQuickBindSaved,
+  selectWorker,
+  handleInboundSaved,
+  jumpToProfile,
+  jumpToInboundsForWorker,
+  handleTemplateDeployed,
+  handleHostOverrideSaved,
+  handleBalancerSaved,
+  handleGlobalOutboundSaved,
+  handleRoutingProfileSaved,
+  sendWorkerCommand,
+  sendBatchUpgradeCommand,
+  handleOnboardSaved,
+  handleReconnectWorker,
+  handleManualRefresh,
+  handleWorkerDeleted,
+} = useAgentHubActions({
+  router,
+  t,
+  setFlash,
+  workers,
+  selectedWorkerId,
+  hostDetailOpen,
+  activeMainTab,
+  domainsTabMounted,
+  domainsTabRef,
+  editingDialWorker,
+  upgradeModalOpen,
+  deleteTargetWorker,
+  inboundFilterWorkerId,
+  isAgentStreamConnected,
+  refreshDomains,
+  refreshAll,
+  refreshHealthOnly,
+  loadWorkerNetworkConfig,
+  scheduleDelayedRefresh,
+});
+
 function triggerSilentRefreshIfIdle(): boolean {
   if (unmounted || anyModalOpen.value || !isPageVisible.value) {
     return false;
@@ -370,14 +394,6 @@ watch(anyModalOpen, (open) => {
   }
 });
 
-async function selectWorker(workerId: string, openDetail = true) {
-  selectedWorkerId.value = workerId;
-  if (openDetail) {
-    hostDetailOpen.value = true;
-  }
-  await loadWorkerNetworkConfig(workerId);
-}
-
 function stepSelectedWorker(delta: -1 | 1) {
   const list = orderedNavWorkers.value;
   if (list.length <= 1 || selectedWorkerIndex.value < 0) return;
@@ -386,222 +402,6 @@ function stepSelectedWorker(delta: -1 | 1) {
   if (next) {
     void selectWorker(next.id, true);
   }
-}
-
-async function handleInboundSaved(_inboundId: string | undefined, message: string) {
-  setFlash(message);
-  await refreshDomains(['workers', 'inbounds']);
-}
-
-function jumpToProfile(profileId: string) {
-  if (!profileId || !router) return;
-  void router.push({
-    path: buildPanelPath('/subscriptions'),
-    query: { tab: 'profiles', focus: profileId },
-  });
-}
-
-function jumpToInboundsForWorker(workerId: string) {
-  inboundFilterWorkerId.value = workerId;
-  activeMainTab.value = 'inbounds';
-}
-
-async function handleTemplateDeployed(message: string) {
-  setFlash(message);
-  await refreshDomains(['workers', 'inbounds']);
-}
-
-async function handleHostOverrideSaved(message: string) {
-  setFlash(message);
-  await refreshDomains(['workers', 'inbounds', 'hosts']);
-}
-
-async function handleBalancerSaved(message: string) {
-  setFlash(message);
-  await refreshDomains(['workers', 'routing', 'balancers', 'observatory']);
-}
-
-async function handleGlobalOutboundSaved(message: string) {
-  setFlash(message);
-  await refreshDomains(hostDetailOpen.value ? ['workers', 'outbounds', 'workerOutbounds'] : ['workers', 'outbounds']);
-}
-
-async function handleRoutingProfileSaved(message: string) {
-  setFlash(message);
-  await refreshDomains(['workers', 'routing', 'balancers', 'observatory']);
-}
-
-const pendingWorkerCommands = new Map<string, { id: string; workerName: string; actionLabel: string }>();
-
-watch(workers, (list) => {
-  if (pendingWorkerCommands.size === 0) return;
-  for (const wk of list) {
-    const pending = pendingWorkerCommands.get(wk.id);
-    if (!pending || wk.lastCommandResult?.id !== pending.id) continue;
-    pendingWorkerCommands.delete(wk.id);
-    if (!wk.lastCommandResult.ok) {
-      setFlash(
-        wk.lastCommandResult.message ||
-          `${pending.workerName}: ${pending.actionLabel} - ${t('agents.hub.commandFailed')}`,
-        true,
-      );
-    }
-    void refreshHealthOnly();
-  }
-});
-
-function getWorkerCommandLabel(action: WorkerCommandAction): string {
-  const labelMap: Record<WorkerCommandAction, string> = {
-    restart_xray: t('agents.hub.cmdRestartXray'),
-    upgrade_xray: t('agents.hub.cmdUpgradeXray'),
-    restart_singbox: t('agents.hub.cmdRestartSingbox'),
-    upgrade_singbox: t('agents.hub.cmdUpgradeSingbox'),
-    upgrade_worker: t('agents.hub.cmdUpgradeWorker'),
-    update_geodata: t('agents.hub.cmdUpdateGeodata'),
-    run_netdiag: t('agents.hub.cmdRunNetdiag'),
-    retry_config_sync: t('agents.hub.cmdRetryConfigSync'),
-  };
-  return labelMap[action];
-}
-
-async function sendWorkerCommand(
-  wk: WorkerInfo,
-  action: WorkerCommandAction,
-  proxyPrefix = '',
-  useMasterProxy = false,
-) {
-  commandBusyWorker.value = wk.id;
-  try {
-    const res = await sendAgentWorkerCommand<{ success: boolean; error?: string; command?: { id?: string } }>(wk.id, {
-      action,
-      proxyPrefix: useMasterProxy ? undefined : proxyPrefix.trim() || undefined,
-      useMasterProxy: useMasterProxy || undefined,
-    });
-    if (!res.success) {
-      setFlash(res.error || t('agents.hub.commandFailed'), true);
-      return;
-    }
-    const label = getWorkerCommandLabel(action);
-    if (res.command?.id) {
-      pendingWorkerCommands.set(wk.id, { id: res.command.id, workerName: wk.name, actionLabel: label });
-    }
-    setFlash(t('agents.hub.commandDispatched', { name: wk.name, action: label }));
-    if (
-      action === 'upgrade_xray' ||
-      action === 'upgrade_singbox' ||
-      action === 'upgrade_worker' ||
-      action === 'update_geodata'
-    ) {
-      upgradeModalOpen.value = false;
-    }
-    if (!isAgentStreamConnected.value) {
-      scheduleDelayedRefresh(2500);
-    }
-  } catch (err) {
-    setFlash(err instanceof Error ? err.message : String(err), true);
-  } finally {
-    commandBusyWorker.value = '';
-  }
-}
-
-async function sendBatchUpgradeCommand(
-  targetWorkers: WorkerInfo[],
-  action: WorkerCommandAction,
-  proxyPrefix = '',
-  useMasterProxy = false,
-) {
-  const targets = targetWorkers.filter((w) => w.online);
-  if (targets.length === 0 || batchCommandBusy.value) return;
-  batchCommandBusy.value = true;
-  try {
-    const payload = {
-      action,
-      proxyPrefix: useMasterProxy ? undefined : proxyPrefix.trim() || undefined,
-      useMasterProxy: useMasterProxy || undefined,
-    };
-    const label = getWorkerCommandLabel(action);
-    const results = await Promise.allSettled(
-      targets.map((wk) =>
-        sendAgentWorkerCommand<{ success: boolean; error?: string; command?: { id?: string } }>(wk.id, payload),
-      ),
-    );
-    let succeeded = 0;
-    let failed = 0;
-    results.forEach((result, index) => {
-      const wk = targets[index];
-      if (result.status === 'fulfilled' && result.value.success) {
-        succeeded += 1;
-        if (result.value.command?.id) {
-          pendingWorkerCommands.set(wk.id, { id: result.value.command.id, workerName: wk.name, actionLabel: label });
-        }
-      } else {
-        failed += 1;
-      }
-    });
-
-    if (failed === 0) {
-      setFlash(t('agents.hub.batchCommandDispatched', { count: succeeded, action: label }));
-    } else if (succeeded > 0) {
-      setFlash(t('agents.hub.batchCommandPartial', { succeeded, failed, action: label }), true);
-    } else {
-      setFlash(t('agents.hub.batchCommandFailed', { action: label }), true);
-    }
-
-    if (succeeded > 0) {
-      upgradeModalOpen.value = false;
-      if (!isAgentStreamConnected.value) {
-        scheduleDelayedRefresh(2500);
-      }
-    }
-  } finally {
-    batchCommandBusy.value = false;
-  }
-}
-
-async function handleOnboardSaved(workerId?: string) {
-  editingDialWorker.value = null;
-  await refreshDomains(['workers', 'health']);
-  if (workerId) {
-    await selectWorker(workerId);
-  }
-}
-
-async function handleReconnectWorker(wk: WorkerInfo) {
-  commandBusyWorker.value = wk.id;
-  try {
-    const res = await reconnectAgentWorker<{ success: boolean; error?: string }>(wk.id);
-    if (!res.success) {
-      setFlash(res.error || t('agents.hub.reconnectFailed'), true);
-      return;
-    }
-    setFlash(t('agents.hub.reconnectDispatched', { name: wk.name }));
-    if (!isAgentStreamConnected.value) {
-      scheduleDelayedRefresh(1200);
-    }
-  } catch (err) {
-    setFlash(err instanceof Error ? err.message : String(err), true);
-  } finally {
-    commandBusyWorker.value = '';
-  }
-}
-
-async function handleManualRefresh() {
-  if (manualRefreshing.value) return;
-  manualRefreshing.value = true;
-  try {
-    await refreshAll();
-  } finally {
-    manualRefreshing.value = false;
-  }
-}
-
-async function handleWorkerDeleted(workerId: string) {
-  deleteTargetWorker.value = null;
-  if (selectedWorkerId.value === workerId) {
-    selectedWorkerId.value = '';
-    hostDetailOpen.value = false;
-  }
-  await refreshAll();
 }
 
 let cancelModalPrefetch = () => {};

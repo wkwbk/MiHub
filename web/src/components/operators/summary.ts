@@ -228,7 +228,7 @@ export function summarizeOperatorTokens(op: OperatorRule, t: TranslateFn, locale
     case 'rename':
       return summarizeRenameTokens(params as RenameSummaryParams, t);
     case 'sort':
-      return summarizeSortTokens(params as OperatorSortParams, t, locale);
+      return summarizeSortTokens(params as unknown as OperatorSortParams, t, locale);
     case 'dedup':
       return summarizeDedupTokens(params as OperatorDedupParams, t);
     case 'set-property':
