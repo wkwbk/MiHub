@@ -422,7 +422,7 @@ func (rt *Router) handleSettings(w http.ResponseWriter, r *http.Request) {
 		rt.handleSettingsSave(w, r)
 
 	default:
-		writeJSON(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
 	}
 }
 

@@ -137,7 +137,7 @@ func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 // 7. POST /api/batch-update-nodes (admin, concurrency 4, no config_version bump)
 func (rt *Router) handleBatchUpdateNodes(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
 		return
 	}
 	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
@@ -269,7 +269,7 @@ func (rt *Router) handleBatchUpdateNodes(w http.ResponseWriter, r *http.Request)
 // 8. POST /api/subscription-nodes (admin)
 func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
 		return
 	}
 	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
