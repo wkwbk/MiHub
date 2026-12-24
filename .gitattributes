@@ -16,6 +16,8 @@
 *.yml text eol=lf
 *.yaml text eol=lf
 Makefile text eol=lf
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf
 
 # 确保这些文件保持原样
 *.png binary

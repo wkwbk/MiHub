@@ -6,6 +6,8 @@ services:
       dockerfile: deploy/docker/master/Dockerfile
     container_name: mihub-master
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     # 可选：为低配宿主机设置内存硬上限与文件描述符配额（默认不强制限制）
     # mem_limit: 256m
     # ulimits:

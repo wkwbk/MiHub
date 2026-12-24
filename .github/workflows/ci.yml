@@ -37,31 +37,20 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Run Go vet and unit tests (incl. Golden Fixtures & Race Detector)
-        run: |
-          CGO_ENABLED=0 go vet ./...
-          CGO_ENABLED=1 go test -race -count=1 ./...
+      - name: Run shared Go, shell, and dependency isolation verification
+        uses: ./.github/actions/go-verify
+        with:
+          build-targets: 'true'
 
-      - name: Verify shell script syntax and ShellCheck
-        run: |
-          bash -n deploy/scripts/mihub.sh
-          bash -n deploy/scripts/mihub-worker.sh
-          shellcheck -S warning deploy/scripts/*.sh
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-      - name: Verify worker dependency isolation and pure-Go compilation
+      - name: Lint Dockerfiles with BuildKit check
         run: |
-          if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api|webui)|github\.com/wkwbk/MiHub/web|github\.com/egoist/mygo|golang\.org/x/term'; then
-            echo "cmd/worker unexpectedly depends on master-only, desktop, or heavy packages" >&2
-            exit 1
-          fi
-          if go list -deps ./cmd/master | grep -E 'github\.com/egoist/mygo'; then
-            echo "cmd/master unexpectedly depends on github.com/egoist/mygo" >&2
-            exit 1
-          fi
-          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-master ./cmd/master
-          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-worker ./cmd/worker
-          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-desktop ./cmd/desktop
-          GOOS=windows CGO_ENABLED=0 go vet ./cmd/desktop
+          docker buildx build --check -f deploy/docker/master/Dockerfile .
+          docker buildx build --check -f deploy/docker/worker/Dockerfile .
+          docker buildx build --check --build-context prebuilt=. -f deploy/docker/master/Dockerfile.release .
+          docker buildx build --check --build-context prebuilt=. -f deploy/docker/worker/Dockerfile.release .
 
   verify:
     runs-on: ubuntu-latest
