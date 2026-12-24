@@ -14,7 +14,6 @@ import (
 const (
 	maxRuleTemplateCount = 50
 	maxRuleTemplateBytes = 128 * 1024
-	maxIconDataURLBytes  = 200 * 1024
 )
 
 var (
@@ -327,6 +326,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 				rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "collections.init", err, "Failed to initialize collection", "INTERNAL_ERROR")
 				return
 			}
+			rt.gcUnusedPublicIcons(r.Context())
 			writeJSON(w, http.StatusOK, map[string]any{
 				"success": true,
 				"message": spec.initMessage,
@@ -397,8 +397,8 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 
 		for _, el := range nextRawItems {
 			if m, ok := el.(map[string]any); ok {
-				if icon := strVal(m, "icon"); strings.HasPrefix(icon, "data:") && len(icon) > maxIconDataURLBytes {
-					writeStandardError(w, http.StatusBadRequest, "Icon data URL is too large (max 200KB)", "INTERNAL_ERROR")
+				if err := validatePublicCollectionIcon(strVal(m, "icon")); err != nil {
+					writeStandardError(w, http.StatusBadRequest, err.Error(), "INVALID_ICON")
 					return
 				}
 			}
@@ -412,6 +412,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "collections.save", err, "Failed to save collection", "INTERNAL_ERROR")
 			return
 		}
+		rt.gcUnusedPublicIcons(r.Context())
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,
 			"data":    normalized,
@@ -454,6 +455,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "collections.delete", err, "Failed to save collection", "INTERNAL_ERROR")
 			return
 		}
+		rt.gcUnusedPublicIcons(r.Context())
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,
 			"data":    normalized,

@@ -9,7 +9,6 @@ import ResourceCollectionCard from '@/components/settings/ResourceCollectionCard
 import {
   CLIENT_PLATFORMS,
   normalizePublicClientsConfig,
-  resolvePublicClientIcon,
 } from '@/core/domain/default-public-clients.js';
 
 interface CollectionClientItem {
@@ -131,7 +130,6 @@ const getPlatformClass = (platform: string): string => {
     :labels="labels"
     :normalize-config="normalizePublicClientsConfig"
     :prepare-edit-item="prepareEditItem"
-    :resolve-icon="resolvePublicClientIcon"
     :tabs="platformTabs"
     :title="t('settings.clientManagerTitle')"
     :validate-and-build-item="validateAndBuildItem"

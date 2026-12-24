@@ -34,7 +34,7 @@ interface CollectionLabels {
 </script>
 
 <script generic="TItem extends CollectionItemBase = CollectionItemBase" lang="ts" setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { createReusableTemplate } from '@vueuse/core';
 import { ChevronDown, ChevronUp, ExternalLink, Loader2, SquarePen, Trash2, Upload } from '@lucide/vue';
 import { confirmAction } from '@/composables/useConfirm.js';
@@ -55,10 +55,17 @@ import { Switch } from '@/components/ui/switch/index.js';
 import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
-import { fetchPublicResource, initPublicResource, savePublicResource } from '@/lib/api/resources.js';
+import { fetchPublicResource, initPublicResource, savePublicResource, uploadPublicIcon } from '@/lib/api/resources.js';
+import {
+  isPublicImageIcon,
+  isUploadedPublicIcon,
+  isValidPublicIconValue,
+  resolvePublicItemIcon,
+} from '@/core/domain/public-icon.js';
 import { handleHorizontalWheelScroll } from '@/utils/desktop.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
-import { pickLocalFile, readFileAsDataUrl } from '@/utils/import-file.js';
+import { preparePublicIconBlob, PublicIconPrepareError } from '@/utils/icon-upload.js';
+import { pickLocalFile } from '@/utils/import-file.js';
 import { bindElementRef } from '@/utils/template-ref.js';
 
 const props = withDefaults(
@@ -69,7 +76,6 @@ const props = withDefaults(
     normalizeConfig: (raw: unknown) => CollectionConfig<TItem>;
     tabs?: CollectionTab[];
     filterItem: (item: TItem, tab: string) => boolean;
-    resolveIcon: (item: TItem) => string;
     fallbackEmoji?: string;
     iconPlaceholder?: string;
     getCategoryBadge?: ((item: TItem) => string) | null;
@@ -128,18 +134,41 @@ const {
 });
 const setFilterScrollRef = bindElementRef(filterScrollRef);
 
-const isDataIcon = computed(() => {
-  const icon = editingItem.value?.icon;
-  return typeof icon === 'string' && icon.startsWith('data:');
+const pendingIconBlob = ref<Blob | null>(null);
+const pendingIconPreviewUrl = ref('');
+
+const clearPendingIcon = () => {
+  if (pendingIconPreviewUrl.value && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    URL.revokeObjectURL(pendingIconPreviewUrl.value);
+  }
+  pendingIconPreviewUrl.value = '';
+  pendingIconBlob.value = null;
+};
+
+watch(showEditModal, (open) => {
+  if (!open) {
+    clearPendingIcon();
+  }
 });
+
+onUnmounted(clearPendingIcon);
+
+const hasLocalIcon = computed(() => Boolean(pendingIconBlob.value) || isUploadedPublicIcon(editingItem.value?.icon));
+const hasAnyIcon = computed(() => Boolean(pendingIconBlob.value || editingItem.value?.icon));
+const previewIconSrc = computed(() => pendingIconPreviewUrl.value || resolvePublicItemIcon(editingItem.value as TItem));
+const isPreviewImageIcon = computed(
+  () => Boolean(pendingIconPreviewUrl.value) || isPublicImageIcon(resolvePublicItemIcon(editingItem.value as TItem)),
+);
 
 const iconInputValue = computed({
   get() {
+    if (pendingIconBlob.value) return '';
     const icon = editingItem.value?.icon;
-    if (!icon || (typeof icon === 'string' && icon.startsWith('data:'))) return '';
+    if (!icon || isUploadedPublicIcon(icon)) return '';
     return icon;
   },
   set(value: string) {
+    clearPendingIcon();
     editingItem.value = {
       ...editingItem.value,
       icon: value,
@@ -153,10 +182,7 @@ const filteredItems = computed(() => {
   return items.filter((item) => props.filterItem(item, activeTab.value));
 });
 
-const isImageIcon = (item: TItem) => {
-  const resolved = props.resolveIcon(item);
-  return Boolean(resolved && (resolved.includes('/') || resolved.startsWith('data:') || resolved.startsWith('http')));
-};
+const isImageIcon = (item: TItem) => isPublicImageIcon(resolvePublicItemIcon(item));
 
 const getHostname = (rawUrl?: string) => {
   try {
@@ -224,42 +250,33 @@ const triggerIconFileSelect = async () => {
   });
   if (!file) return;
 
-  const allowedTypes = [
-    'image/svg+xml',
-    'image/png',
-    'image/jpeg',
-    'image/gif',
-    'image/webp',
-    'image/x-icon',
-    'image/vnd.microsoft.icon',
-  ];
-  if (!allowedTypes.includes(file.type)) {
-    showToast(t('settings.clientIconInvalidType'), 'error');
-    return;
-  }
-
-  if (file.size > 200 * 1024) {
-    showToast(t('settings.clientIconTooLarge'), 'error');
-    return;
-  }
-
   uploadingIcon.value = true;
   try {
-    const dataUrl = await readFileAsDataUrl(file);
-    if (dataUrl) {
-      editingItem.value = {
-        ...editingItem.value,
-        icon: dataUrl,
-      };
+    const blob = await preparePublicIconBlob(file);
+    clearPendingIcon();
+    pendingIconBlob.value = blob;
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      pendingIconPreviewUrl.value = URL.createObjectURL(blob);
     }
-  } catch {
-    showToast(t('settings.clientIconReadFailed'), 'error');
+  } catch (error: unknown) {
+    if (error instanceof PublicIconPrepareError) {
+      if (error.code === 'invalid_type') {
+        showToast(t('settings.clientIconInvalidType'), 'error');
+      } else if (error.code === 'too_large') {
+        showToast(t('settings.clientIconTooLarge'), 'error');
+      } else {
+        showToast(t('settings.clientIconReadFailed'), 'error');
+      }
+      return;
+    }
+    showToast(extractErrorMessage(error, t('settings.clientIconReadFailed')), 'error');
   } finally {
     uploadingIcon.value = false;
   }
 };
 
 const clearIcon = () => {
+  clearPendingIcon();
   editingItem.value = {
     ...editingItem.value,
     icon: '',
@@ -267,12 +284,14 @@ const clearIcon = () => {
 };
 
 const handleAdd = () => {
+  clearPendingIcon();
   isNew.value = true;
   editingItem.value = props.createNewItem(activeTab.value);
   showEditModal.value = true;
 };
 
 const handleEdit = (item: TItem) => {
+  clearPendingIcon();
   isNew.value = false;
   editingItem.value = props.prepareEditItem(JSON.parse(JSON.stringify(item)) as TItem);
   showEditModal.value = true;
@@ -319,8 +338,33 @@ const handleSave = async () => {
   const nextItem = result.item;
   if (!nextItem) return;
 
+  if (!pendingIconBlob.value && !isValidPublicIconValue(nextItem.icon)) {
+    showToast(t('settings.clientIconInvalid'), 'error');
+    return;
+  }
+
   saving.value = true;
   try {
+    if (pendingIconBlob.value) {
+      try {
+        const uploadRes = await uploadPublicIcon(pendingIconBlob.value);
+        const url = uploadRes?.data?.url;
+        if (!uploadRes?.success || !url) {
+          showToast(uploadRes?.message || t('settings.clientIconReadFailed'), 'error');
+          return;
+        }
+        nextItem.icon = url;
+        editingItem.value = {
+          ...editingItem.value,
+          icon: url,
+        };
+        clearPendingIcon();
+      } catch (error: unknown) {
+        showToast(extractErrorMessage(error, t('settings.clientIconReadFailed')), 'error');
+        return;
+      }
+    }
+
     const list = [...((config.value.items || []) as TItem[])];
     const existingIdx = list.findIndex((item) => item.id === nextItem.id);
     if (existingIdx !== -1) {
@@ -490,7 +534,7 @@ const handleReset = async () => {
                   <img
                     v-if="isImageIcon(item)"
                     :alt="item.name"
-                    :src="resolveIcon(item)"
+                    :src="resolvePublicItemIcon(item)"
                     class="w-full h-full object-contain rounded-md p-1"
                     decoding="async"
                     height="36"
@@ -626,9 +670,9 @@ const handleReset = async () => {
                     class="aspect-square w-full max-w-35 mx-auto rounded-md flex items-center justify-center text-5xl bg-inset text-fg-muted border border-line overflow-hidden shadow-none"
                   >
                     <img
-                      v-if="isImageIcon(editingItem as TItem)"
+                      v-if="isPreviewImageIcon"
                       :alt="editingItem.name"
-                      :src="resolveIcon(editingItem as TItem)"
+                      :src="previewIconSrc"
                       class="w-full h-full object-contain rounded-md p-3"
                     />
                     <span v-else>{{ editingItem.icon || editingItem.name?.slice(0, 1) || fallbackEmoji }}</span>
@@ -652,7 +696,7 @@ const handleReset = async () => {
                         }}</span>
                       </button>
                       <button
-                        v-if="editingItem.icon"
+                        v-if="hasAnyIcon"
                         class="h-8 flex items-center gap-1.5 px-3 text-xs text-status-danger bg-transparent border border-line rounded-md hover:border-status-danger-border hover:bg-status-danger-bg transition-colors"
                         type="button"
                         @click="clearIcon"
@@ -661,7 +705,7 @@ const handleReset = async () => {
                         <span>{{ t('actions.clearAll') }}</span>
                       </button>
                     </div>
-                    <p v-if="isDataIcon" class="text-xs text-center text-fg-muted">
+                    <p v-if="hasLocalIcon" class="text-xs text-center text-fg-muted">
                       {{ t('settings.clientUsingLocalIcon') }}
                     </p>
                   </div>

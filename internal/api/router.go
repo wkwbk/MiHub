@@ -32,6 +32,7 @@ type RouterOptions struct {
 	Analytics      *repo.AnalyticsRepo
 	AuditLogs      *repo.AuditLogRepo
 	ErrorReports   *repo.ErrorReportRepo
+	PublicIcons    *repo.PublicIconRepo
 	Backup         *backup.Service
 	Cron           *cron.Scheduler
 	Master         *agent.MasterServer
@@ -76,6 +77,7 @@ type Router struct {
 	analytics             *repo.AnalyticsRepo
 	auditLogs             *repo.AuditLogRepo
 	errorReports          *repo.ErrorReportRepo
+	publicIcons           *repo.PublicIconRepo
 	backup                *backup.Service
 	cron                  *cron.Scheduler
 	master                *agent.MasterServer
@@ -210,6 +212,7 @@ func NewRouter(opts RouterOptions) *Router {
 		analytics:         opts.Analytics,
 		auditLogs:         opts.AuditLogs,
 		errorReports:      opts.ErrorReports,
+		publicIcons:       opts.PublicIcons,
 		backup:            opts.Backup,
 		cron:              opts.Cron,
 		master:            opts.Master,
@@ -290,6 +293,8 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/public/cores/", rt.handlePublicCores)
 	mux.HandleFunc("/api/public/links", rt.handlePublicLinks)
 	mux.HandleFunc("/api/public/links/", rt.handlePublicLinks)
+	mux.HandleFunc("/api/public/icons", rt.handlePublicIcons)
+	mux.HandleFunc("/api/public/icons/", rt.handlePublicIcons)
 
 	// 4. Admin-protected auth & 2FA endpoints.
 	mux.HandleFunc("/api/auth/password", RequireAdmin(opts.Auth, rt.handleChangePassword))

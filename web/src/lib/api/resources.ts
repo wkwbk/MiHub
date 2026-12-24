@@ -8,7 +8,7 @@ import type {
   SubscriptionUserInfo,
 } from '@/core/types.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
-import { api } from '@/lib/http.js';
+import { api, request } from '@/lib/http.js';
 import { t } from '@/i18n/index.js';
 import { type ApiFailureResult, type ApiResult, handleApiError, normalizeApiFailure } from './shared.js';
 
@@ -410,6 +410,27 @@ export async function initPublicResource<T = unknown>(
   message?: string;
 }> {
   return await api.post<{ success?: boolean; data?: T; message?: string }>(`${endpoint}/init`);
+}
+
+export interface UploadedPublicIcon {
+  hash: string;
+  url: string;
+  mime: string;
+  size: number;
+}
+
+export async function uploadPublicIcon(blob: Blob): Promise<{
+  success?: boolean;
+  data?: UploadedPublicIcon;
+  message?: string;
+}> {
+  return await request<{ success?: boolean; data?: UploadedPublicIcon; message?: string }>(API_ENDPOINTS.PUBLIC_ICONS, {
+    method: 'POST',
+    body: blob,
+    headers: {
+      'Content-Type': blob.type || 'application/octet-stream',
+    },
+  });
 }
 
 export async function fetchNodePreview<T = Record<string, unknown>>(endpoint: string, payload: object): Promise<T> {

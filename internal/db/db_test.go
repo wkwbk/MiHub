@@ -61,8 +61,8 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 3 {
-		t.Fatalf("expected 3 migrations, got %d", migCount)
+	if migCount != 4 {
+		t.Fatalf("expected 4 migrations, got %d", migCount)
 	}
 
 	// Verify native 0001_init.sql tables and columns exist.
@@ -184,16 +184,16 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	if err := database.Reader.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&userVer); err != nil {
 		t.Fatalf("query user_version: %v", err)
 	}
-	if userVer != 3 {
-		t.Fatalf("expected user_version=3, got %d", userVer)
+	if userVer != 4 {
+		t.Fatalf("expected user_version=4, got %d", userVer)
 	}
 
 	var migCount int
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 3 {
-		t.Fatalf("expected 3 migrations, got %d", migCount)
+	if migCount != 4 {
+		t.Fatalf("expected 4 migrations, got %d", migCount)
 	}
 
 	// Verify native 0001_init.sql and 0002_analytics_source_details.sql tables and columns exist.
@@ -242,6 +242,7 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		{ver: 1, name: "0001_init.sql"},
 		{ver: 2, name: "0002_analytics_source_details.sql"},
 		{ver: 3, name: "0003_drop_access_logs.sql"},
+		{ver: 4, name: "0004_public_icons.sql"},
 	}
 	if len(migEntries) != len(wantMigs) {
 		t.Fatalf("expected %d migrations, got %+v", len(wantMigs), migEntries)
@@ -296,6 +297,7 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		"profile_members",
 		"agent_member_traffic_history",
 		"sub_access_events",
+		"public_icons",
 	}
 	for _, tbl := range coreTables {
 		assertTableExists(tbl)

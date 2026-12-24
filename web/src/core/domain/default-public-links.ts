@@ -1,5 +1,4 @@
 import { isRecord } from '../utils/guards.js';
-import { resolvePublicItemIcon } from './public-icon.js';
 
 export const PUBLIC_LINK_CATEGORIES = [
   { value: 'speedtest', labelKey: 'publicLinks.categories.speedtest' },
@@ -21,10 +20,6 @@ export interface PublicLinkItem {
 export interface PublicLinksConfig {
   enabled: boolean;
   items: PublicLinkItem[];
-}
-
-export function resolvePublicLinkIcon(link: Partial<PublicLinkItem> | null | undefined): string {
-  return resolvePublicItemIcon(link);
 }
 
 export function normalizePublicLinksConfig(value: unknown): PublicLinksConfig {

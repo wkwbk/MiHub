@@ -1312,6 +1312,7 @@ export default {
     clientIconInvalidType: '请选择 SVG、PNG、JPG、GIF 或 WebP 格式的图片',
     clientIconTooLarge: '图片大小不能超过 200KB',
     clientIconReadFailed: '读取图片失败',
+    clientIconInvalid: '图标仅支持上传图片、http(s) 链接或简短 Emoji',
     clientIconUrlOrEmoji: '图标链接 / Emoji',
     batchUpdateFailed: '批量更新节点信息失败',
     clientFetchFailed: '获取客户端列表失败',

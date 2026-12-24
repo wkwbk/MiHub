@@ -35,6 +35,7 @@ type Service struct {
 	data           *repo.DataRepo
 	guestbook      *repo.GuestbookRepo
 	analytics      *repo.AnalyticsRepo
+	publicIcons    *repo.PublicIconRepo
 	agent          AgentStateSyncer
 	events         *events.Bus
 	outboundPolicy netutil.OutboundPolicy
@@ -51,18 +52,21 @@ func NewService(
 	bus *events.Bus,
 ) *Service {
 	var analytics *repo.AnalyticsRepo
+	var publicIcons *repo.PublicIconRepo
 	if database != nil {
 		analytics = repo.NewAnalyticsRepo(database)
+		publicIcons = repo.NewPublicIconRepo(database)
 	}
 	return &Service{
-		db:        database,
-		settings:  settings,
-		cache:     cache,
-		data:      data,
-		guestbook: guestbook,
-		analytics: analytics,
-		agent:     agent,
-		events:    bus,
+		db:          database,
+		settings:    settings,
+		cache:       cache,
+		data:        data,
+		guestbook:   guestbook,
+		analytics:   analytics,
+		publicIcons: publicIcons,
+		agent:       agent,
+		events:      bus,
 	}
 }
 
@@ -203,6 +207,11 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 		}
 		if ok, _ := s.settings.GetJSON(ctx, repo.SettingsKeyPublicLinks, &linksAny); ok && linksAny != nil {
 			dataBlock.PublicLinks = linksAny
+		}
+		if s.publicIcons != nil {
+			if icons, iconErr := s.publicIcons.ListAll(ctx); iconErr == nil && len(icons) > 0 {
+				dataBlock.PublicIcons = icons
+			}
 		}
 		if allRaw, listErr := s.settings.ListAllRaw(ctx); listErr == nil && len(allRaw) > 0 {
 			extra := make(map[string]json.RawMessage)
@@ -604,6 +613,11 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				}
 				if execErr := s.settings.PutRawJSONInTx(txCtx, tx, k, rawVal); execErr != nil {
 					return execErr
+				}
+			}
+			if payload.Data.PublicIcons != nil && s.publicIcons != nil {
+				if err := s.publicIcons.ReplaceAllInTx(txCtx, tx, payload.Data.PublicIcons); err != nil {
+					return err
 				}
 			}
 		}

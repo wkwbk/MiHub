@@ -12,7 +12,6 @@ import {
   normalizeCoreTags,
   normalizePublicCoresConfig,
   PUBLIC_CORE_CATEGORIES,
-  resolvePublicCoreIcon,
 } from '@/core/domain/default-public-cores.js';
 
 interface CollectionCoreItem {
@@ -129,7 +128,6 @@ const validateAndBuildItem = (
     :labels="labels"
     :normalize-config="normalizePublicCoresConfig"
     :prepare-edit-item="prepareEditItem"
-    :resolve-icon="resolvePublicCoreIcon"
     :tabs="categoryTabs"
     :title="t('publicCores.managerTitle')"
     :validate-and-build-item="validateAndBuildItem"

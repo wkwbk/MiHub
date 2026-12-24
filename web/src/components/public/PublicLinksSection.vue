@@ -7,8 +7,8 @@ import {
   normalizePublicLinksConfig,
   PUBLIC_LINK_CATEGORIES,
   type PublicLinksConfig,
-  resolvePublicLinkIcon,
 } from '@/core/domain/default-public-links.js';
+import { isPublicImageIcon, resolvePublicItemIcon } from '@/core/domain/public-icon.js';
 
 const props = withDefaults(
   defineProps<{
@@ -98,14 +98,9 @@ const getLinkHostname = (rawUrl: string): string => {
                   class="bezel-well h-10 w-10 flex items-center justify-center text-xl shadow-none shrink-0 overflow-hidden"
                 >
                   <img
-                    v-if="
-                      resolvePublicLinkIcon(link) &&
-                      (resolvePublicLinkIcon(link).includes('/') ||
-                        resolvePublicLinkIcon(link).startsWith('data:') ||
-                        resolvePublicLinkIcon(link).startsWith('http'))
-                    "
+                    v-if="isPublicImageIcon(resolvePublicItemIcon(link))"
                     :alt="link.name"
-                    :src="resolvePublicLinkIcon(link)"
+                    :src="resolvePublicItemIcon(link)"
                     class="w-full h-full object-contain rounded-md p-1"
                     decoding="async"
                     height="40"

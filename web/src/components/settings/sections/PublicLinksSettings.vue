@@ -11,7 +11,6 @@ import { isValidHttpUrlString as isValidHttpUrl } from '@/core/utils/url-validat
 import {
   normalizePublicLinksConfig,
   PUBLIC_LINK_CATEGORIES,
-  resolvePublicLinkIcon,
 } from '@/core/domain/default-public-links.js';
 
 interface CollectionLinkItem {
@@ -121,7 +120,6 @@ const validateAndBuildItem = (
     :labels="labels"
     :normalize-config="normalizePublicLinksConfig"
     :prepare-edit-item="prepareEditItem"
-    :resolve-icon="resolvePublicLinkIcon"
     :tabs="categoryTabs"
     :title="t('publicLinks.managerTitle')"
     :validate-and-build-item="validateAndBuildItem"

@@ -160,20 +160,19 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 		t.Fatalf("rotate_token failed: %d %+v", code, rotTok)
 	}
 
-	// 5. Public collections: GET public, POST init, 200KB icon guard
+	// 5. Public collections: GET public, invalid inline data: icon rejected
 	respCol, err := http.Get(base + "/api/clients")
 	if err != nil || respCol.StatusCode != http.StatusOK {
 		t.Fatalf("public GET /api/clients failed: %v", err)
 	}
 	respCol.Body.Close()
 
-	oversizeIcon := "data:image/png;base64," + strings.Repeat("A", 205*1024)
 	code, iconErr := doAdminJSON(t, base, http.MethodPost, "/api/clients", map[string]any{
-		"name": "BigIconClient",
-		"icon": oversizeIcon,
+		"name": "InlineIconClient",
+		"icon": "data:image/png;base64,AA==",
 	})
 	if code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for >200KB data icon, got %d %+v", code, iconErr)
+		t.Fatalf("expected 400 for inline data icon, got %d %+v", code, iconErr)
 	}
 
 	// 6. Guestbook public submit + admin manage + public/profiles

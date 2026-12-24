@@ -12,6 +12,7 @@ import {
 import { X } from '@lucide/vue';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import { isPublicImageIcon } from '@/core/domain/public-icon.js';
 import { useI18n } from '@/i18n/index.js';
 
 interface ImportClientItem {
@@ -182,7 +183,7 @@ onMounted(() => {
               class="w-12 h-12 rounded-md flex items-center justify-center text-2xl bg-inset border border-line overflow-hidden"
             >
               <img
-                v-if="client.icon && (client.icon.includes('/') || client.icon.startsWith('data:'))"
+                v-if="isPublicImageIcon(client.icon)"
                 :alt="client.name"
                 :src="client.icon"
                 class="w-full h-full object-cover rounded-md p-1"

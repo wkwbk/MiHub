@@ -16,8 +16,8 @@ import {
   normalizePublicClientsConfig,
   type PublicClientItem,
   type PublicClientsConfig,
-  resolvePublicClientIcon,
 } from '@/core/domain/default-public-clients.js';
+import { isPublicImageIcon, resolvePublicItemIcon } from '@/core/domain/public-icon.js';
 
 interface PublicClientEntry extends PublicClientItem {
   publishedAt?: string;
@@ -206,14 +206,9 @@ onUnmounted(() => {
                   class="bezel-well h-10 w-10 flex items-center justify-center text-xl shadow-none shrink-0 overflow-hidden"
                 >
                   <img
-                    v-if="
-                      resolvePublicClientIcon(client) &&
-                      (resolvePublicClientIcon(client).includes('/') ||
-                        resolvePublicClientIcon(client).startsWith('data:') ||
-                        resolvePublicClientIcon(client).startsWith('http'))
-                    "
+                    v-if="isPublicImageIcon(resolvePublicItemIcon(client))"
                     :alt="client.name"
-                    :src="resolvePublicClientIcon(client)"
+                    :src="resolvePublicItemIcon(client)"
                     class="w-full h-full object-contain rounded-md p-1"
                     decoding="async"
                     height="40"

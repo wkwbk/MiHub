@@ -19,6 +19,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/logging"
+	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/webui"
 )
 
@@ -459,6 +460,7 @@ func SessionRenewalMiddleware(authSvc *auth.Service, next http.Handler) http.Han
 			r.URL.Path == "/api/logout" ||
 			r.URL.Path == "/api/auth/password" ||
 			strings.HasPrefix(r.URL.Path, "/api/v1/") ||
+			((r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.HasPrefix(r.URL.Path, repo.PublicIconURLPrefix)) ||
 			webui.IsPublicStaticAssetRequest(r.Method, r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return

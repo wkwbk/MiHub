@@ -254,6 +254,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	analyticsRepo := repo.NewAnalyticsRepo(database)
 	auditLogRepo := repo.NewAuditLogRepo(database)
 	errorReportRepo := repo.NewErrorReportRepo(database)
+	publicIconRepo := repo.NewPublicIconRepo(database)
 
 	authSvc := auth.NewService(auth.ServiceOptions{
 		SettingsRepo:     settingsRepo,
@@ -389,6 +390,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		Analytics:      analyticsRepo,
 		AuditLogs:      auditLogRepo,
 		ErrorReports:   errorReportRepo,
+		PublicIcons:    publicIconRepo,
 		Backup:         backupSvc,
 		Cron:           cronScheduler,
 		Master:         master,

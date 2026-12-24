@@ -35,18 +35,6 @@ function readFileAsText(file: File): Promise<string> {
 }
 
 /**
- * 把 File 读成 DataURL（常用于本地图标上传预览）。
- */
-export function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-    reader.onerror = () => reject(reader.error || new Error(t('fileImport.readFailed')));
-    reader.readAsDataURL(file);
-  });
-}
-
-/**
  * 校验文件大小，超限时抛出可展示的错误。
  */
 function assertFileSize(file: File): void {

@@ -68,6 +68,7 @@ type BackupDataBlock struct {
 	Clients              any                           `json:"clients,omitempty"`
 	PublicCores          any                           `json:"publicCores,omitempty"`
 	PublicLinks          any                           `json:"publicLinks,omitempty"`
+	PublicIcons          []repo.PublicIconRecord       `json:"publicIcons,omitempty"`
 	Guestbook            []map[string]any              `json:"guestbook,omitempty"`
 	AccessLogs           []map[string]any              `json:"accessLogs,omitempty"`
 	AnalyticsEvents      []repo.AnalyticsEvent         `json:"analyticsEvents,omitempty"`

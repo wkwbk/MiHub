@@ -15,8 +15,8 @@ import {
   PUBLIC_CORE_CATEGORIES,
   type PublicCoreItem,
   type PublicCoresConfig,
-  resolvePublicCoreIcon,
 } from '@/core/domain/default-public-cores.js';
+import { isPublicImageIcon, resolvePublicItemIcon } from '@/core/domain/public-icon.js';
 
 interface PublicCoreEntry extends PublicCoreItem {
   repo?: string;
@@ -192,14 +192,9 @@ onUnmounted(() => {
                   class="bezel-well h-10 w-10 flex items-center justify-center text-xl shadow-none shrink-0 overflow-hidden"
                 >
                   <img
-                    v-if="
-                      resolvePublicCoreIcon(core) &&
-                      (resolvePublicCoreIcon(core).includes('/') ||
-                        resolvePublicCoreIcon(core).startsWith('data:') ||
-                        resolvePublicCoreIcon(core).startsWith('http'))
-                    "
+                    v-if="isPublicImageIcon(resolvePublicItemIcon(core))"
                     :alt="core.name"
-                    :src="resolvePublicCoreIcon(core)"
+                    :src="resolvePublicItemIcon(core)"
                     class="w-full h-full object-contain rounded-md p-1"
                     decoding="async"
                     height="40"

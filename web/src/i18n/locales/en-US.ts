@@ -1324,6 +1324,7 @@ export default {
     clientIconInvalidType: 'Choose an SVG, PNG, JPG, GIF or WebP image',
     clientIconTooLarge: 'Image size cannot exceed 200KB',
     clientIconReadFailed: 'Failed to read image',
+    clientIconInvalid: 'Icon must be an uploaded image, http(s) URL, or short emoji',
     clientIconUrlOrEmoji: 'URL / Emoji',
     batchUpdateFailed: 'Failed to batch update subscription nodes',
     clientFetchFailed: 'Failed to fetch client list',

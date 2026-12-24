@@ -108,6 +108,7 @@ export const API_ENDPOINTS = {
   CLIENTS: '/api/clients',
   PUBLIC_CORES: '/api/public/cores',
   PUBLIC_LINKS: '/api/public/links',
+  PUBLIC_ICONS: '/api/public/icons',
   GITHUB_RELEASE: '/api/github/release',
   RELEASES_BATCH: '/api/releases/batch',
   TOOLS_SUBSCRIPTION_SIMULATE: '/api/tools/subscription-simulate',

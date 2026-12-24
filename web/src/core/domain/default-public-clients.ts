@@ -1,5 +1,4 @@
 import { isRecord } from '../utils/guards.js';
-import { resolvePublicItemIcon } from './public-icon.js';
 
 export const CLIENT_PLATFORMS = [
   { value: 'windows', label: 'Windows' },
@@ -27,10 +26,6 @@ export interface PublicClientItem {
 export interface PublicClientsConfig {
   enabled: boolean;
   items: PublicClientItem[];
-}
-
-export function resolvePublicClientIcon(client: Partial<PublicClientItem> | null | undefined): string {
-  return resolvePublicItemIcon(client);
 }
 
 export function normalizePublicClientsConfig(value: unknown): PublicClientsConfig {
