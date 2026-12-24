@@ -89,16 +89,12 @@ func (rt *Router) registerAdminAuthRoutes(mux *http.ServeMux, opts RouterOptions
 
 func (rt *Router) registerAdminResourceRoutes(mux *http.ServeMux, opts RouterOptions) {
 	// 5. Admin-protected CRUD, Probes, Tools, Settings & Analytics endpoints.
-	mux.HandleFunc("/api/subscriptions", RequireAdmin(opts.Auth, rt.handleSubscriptionsRouter))
-	mux.HandleFunc("/api/subscriptions/", RequireAdmin(opts.Auth, rt.handleSubscriptionsRouter))
+	rt.registerResourceCRUDRoutes(mux, opts.Auth, subscriptionCfg)
 	mux.HandleFunc("/api/nodes/tcping", RequireAdmin(opts.Auth, rt.handleNodesTcping))
 	mux.HandleFunc("/api/nodes/inspect", RequireAdmin(opts.Auth, rt.handleNodesInspect))
-	mux.HandleFunc("/api/nodes", RequireAdmin(opts.Auth, rt.handleNodesRouter))
-	mux.HandleFunc("/api/nodes/", RequireAdmin(opts.Auth, rt.handleNodesRouter))
-	mux.HandleFunc("/api/profiles", RequireAdmin(opts.Auth, rt.handleProfilesRouter))
-	mux.HandleFunc("/api/profiles/", RequireAdmin(opts.Auth, rt.handleProfilesRouter))
-	mux.HandleFunc("/api/members", RequireAdmin(opts.Auth, rt.handleMembersRouter))
-	mux.HandleFunc("/api/members/", RequireAdmin(opts.Auth, rt.handleMembersRouter))
+	rt.registerResourceCRUDRoutes(mux, opts.Auth, nodeCfg)
+	rt.registerProfileRoutes(mux, opts.Auth)
+	rt.registerMemberRoutes(mux, opts.Auth)
 	mux.HandleFunc("/api/tools/subscription-simulate", RequireAdmin(opts.Auth, rt.handleSubscriptionSimulate))
 	mux.HandleFunc("/api/tools/parse-node", rt.handleToolsParseNode)
 	mux.HandleFunc("/api/tools/export-clash", RequireAdmin(opts.Auth, rt.handleToolsExportClash))

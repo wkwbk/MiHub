@@ -14,73 +14,8 @@ import (
 )
 
 // =========================================================================
-// Global Member APIs: /api/members[/{id}[/{action}]]
+// Global Member APIs: /api/members[/{id}[/{action}]] (routes registered in routes_resources.go)
 // =========================================================================
-
-func (rt *Router) handleMembersRouter(w http.ResponseWriter, r *http.Request) {
-	if rt.master == nil {
-		writeFailMessage(w, http.StatusServiceUnavailable, "Agent Hub 服务未初始化")
-		return
-	}
-	subPath := strings.TrimPrefix(r.URL.Path, "/api/members")
-	subPath = strings.Trim(subPath, "/")
-	if subPath == "" {
-		switch r.Method {
-		case http.MethodGet:
-			rt.handleGlobalMembersList(w, r)
-		case http.MethodPost:
-			rt.handleGlobalMemberCreate(w, r)
-		default:
-			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		}
-		return
-	}
-
-	parts := strings.Split(subPath, "/")
-	memberID := strings.TrimSpace(parts[0])
-	if memberID == "" {
-		writeFailMessage(w, http.StatusNotFound, "成员不存在")
-		return
-	}
-
-	if len(parts) == 1 {
-		switch r.Method {
-		case http.MethodPatch:
-			rt.handleGlobalMemberPatch(w, r, memberID)
-		case http.MethodDelete:
-			rt.handleGlobalMemberDelete(w, r, memberID)
-		default:
-			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		}
-		return
-	}
-	if len(parts) == 2 {
-		switch parts[1] {
-		case "reset-traffic":
-			if r.Method == http.MethodPost {
-				rt.handleGlobalMemberResetTraffic(w, r, memberID)
-				return
-			}
-			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		case "kick":
-			if r.Method == http.MethodPost {
-				rt.handleGlobalMemberKick(w, r, memberID)
-				return
-			}
-			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		case "traffic-history":
-			if r.Method == http.MethodGet {
-				rt.handleGlobalMemberTrafficHistory(w, r, memberID)
-				return
-			}
-			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		default:
-			writeFailMessage(w, http.StatusNotFound, "接口不存在")
-		}
-		return
-	}
-	writeFailMessage(w, http.StatusNotFound, "接口不存在")
-}
 
 func (rt *Router) handleGlobalMembersList(w http.ResponseWriter, r *http.Request) {
 	users := rt.master.ListHydratedMemberSnapshots()

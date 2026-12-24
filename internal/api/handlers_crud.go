@@ -70,76 +70,7 @@ var (
 	}
 )
 
-func (rt *Router) handleSubscriptionsRouter(w http.ResponseWriter, r *http.Request) {
-	rt.dispatchResourceCRUD(w, r, subscriptionCfg)
-}
-
-func (rt *Router) handleNodesRouter(w http.ResponseWriter, r *http.Request) {
-	// NOTE: /api/nodes/tcping and /api/nodes/inspect are matched on separate exact patterns in mux.
-	rt.dispatchResourceCRUD(w, r, nodeCfg)
-}
-
-func (rt *Router) dispatchResourceCRUD(w http.ResponseWriter, r *http.Request, cfg resourceConfig) {
-	subPath := strings.TrimPrefix(r.URL.Path, cfg.basePath)
-	subPath = strings.TrimRight(subPath, "/")
-	if r.Method != http.MethodPost && r.Method != http.MethodPatch && r.Method != http.MethodDelete {
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		return
-	}
-
-	switch subPath {
-	case "":
-		if r.Method == http.MethodPost {
-			rt.handleResourceCreate(w, r, cfg)
-			return
-		}
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-	case "/batch":
-		if r.Method == http.MethodPost {
-			rt.handleResourceBatch(w, r, cfg)
-			return
-		}
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-	case "/batch-delete":
-		if r.Method == http.MethodPost {
-			rt.handleResourceBatchDelete(w, r, cfg)
-			return
-		}
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-	case "/batch-tags":
-		if r.Method == http.MethodPost {
-			rt.handleResourceBatchTags(w, r, cfg)
-			return
-		}
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-	case "/batch-rename":
-		if r.Method == http.MethodPost {
-			rt.handleResourceBatchRename(w, r, cfg)
-			return
-		}
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-	case "/reorder":
-		if r.Method == http.MethodPost {
-			rt.handleResourceReorder(w, r, cfg)
-			return
-		}
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-	default:
-		id := strings.TrimPrefix(subPath, "/")
-		if id == "" || strings.Contains(id, "/") {
-			writeFailMessage(w, http.StatusNotFound, cfg.notFoundMsg)
-			return
-		}
-		switch r.Method {
-		case http.MethodPatch:
-			rt.handleResourcePatch(w, r, cfg, id)
-		case http.MethodDelete:
-			rt.handleResourceDelete(w, r, cfg, id)
-		default:
-			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		}
-	}
-}
+// Subscriptions & Manual Nodes CRUD handlers (routes registered in routes_resources.go).
 
 func matchesResourceKind(cfg resourceConfig, item map[string]any) bool {
 	if cfg.kind == kindNode {
@@ -511,87 +442,8 @@ func (rt *Router) handleResourceReorder(w http.ResponseWriter, r *http.Request, 
 }
 
 // =========================================================================
-// Profiles CRUD (8 endpoints)
+// Profiles CRUD (routes registered in routes_resources.go)
 // =========================================================================
-
-func (rt *Router) handleProfilesRouter(w http.ResponseWriter, r *http.Request) {
-	subPath := strings.TrimPrefix(r.URL.Path, "/api/profiles")
-	subPath = strings.TrimRight(subPath, "/")
-	if trimmed := strings.TrimPrefix(subPath, "/"); trimmed != "" {
-		if parts := strings.SplitN(trimmed, "/", 2); len(parts) == 2 {
-			if parts[1] == "shares" || strings.HasPrefix(parts[1], "shares/") {
-				rt.handleProfileSharesRouter(w, r, parts[0], strings.TrimPrefix(parts[1], "shares"))
-				return
-			}
-			if parts[1] == "members" || strings.HasPrefix(parts[1], "members/") {
-				rt.handleProfileMembersRouter(w, r, parts[0], strings.TrimPrefix(parts[1], "members"))
-				return
-			}
-		}
-	}
-	if r.Method != http.MethodPost && r.Method != http.MethodPatch && r.Method != http.MethodDelete {
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		return
-	}
-	switch subPath {
-	case "":
-		if r.Method == http.MethodPost {
-			rt.handleProfileCreate(w, r)
-			return
-		}
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-	case "/batch":
-		if r.Method == http.MethodPost {
-			rt.handleProfileBatch(w, r)
-			return
-		}
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-	case "/batch-delete":
-		if r.Method == http.MethodPost {
-			rt.handleProfileBatchDelete(w, r)
-			return
-		}
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-	case "/batch-tags":
-		if r.Method == http.MethodPost {
-			rt.handleProfileBatchTags(w, r)
-			return
-		}
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-	case "/batch-rename":
-		if r.Method == http.MethodPost {
-			rt.handleProfileBatchRename(w, r)
-			return
-		}
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-	case "/reorder":
-		if r.Method == http.MethodPost {
-			rt.handleProfileReorder(w, r)
-			return
-		}
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-	case "/preview-self-hosted-source":
-		if r.Method == http.MethodPost {
-			rt.handleProfilePreviewSelfHostedSource(w, r)
-			return
-		}
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-	default:
-		id := strings.TrimPrefix(subPath, "/")
-		if id == "" || strings.Contains(id, "/") {
-			writeFailMessage(w, http.StatusNotFound, "订阅组不存在")
-			return
-		}
-		switch r.Method {
-		case http.MethodPatch:
-			rt.handleProfilePatch(w, r, id)
-		case http.MethodDelete:
-			rt.handleProfileDelete(w, r, id)
-		default:
-			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		}
-	}
-}
 
 func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]any, error) {
 	out := cloneMap(base)
