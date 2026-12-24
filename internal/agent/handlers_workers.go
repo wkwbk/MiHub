@@ -601,13 +601,7 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	delete(s.state.Rules, workerID)
 	delete(s.state.Versions, workerID)
 	delete(s.activeSnapshot, workerID)
-	delete(s.workerLogs, workerID)
-	delete(s.workerLogsUpdatedAt, workerID)
-	delete(s.workerLogsWantedUntil, workerID)
-	for _, ch := range s.workerLogsWaiters[workerID] {
-		close(ch)
-	}
-	delete(s.workerLogsWaiters, workerID)
+	s.workerLogBuf.Delete(workerID)
 	delete(s.pendingCommands, workerID)
 	delete(s.pendingCertSyncDomains, workerID)
 	delete(s.workerOnlineUsers, workerID)
@@ -615,7 +609,7 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	delete(s.workerWasOnline, workerID)
 	delete(s.state.TrafficHistory, workerID)
 	delete(s.state.NetDiagHistory, workerID)
-	delete(s.metricsHistory, workerID)
+	s.metricsHist.Delete(workerID)
 	workerTestPrefix := "worker:" + workerID + ":"
 	for k := range s.outboundTests {
 		if strings.HasPrefix(k, workerTestPrefix) {
@@ -892,50 +886,6 @@ func (s *MasterServer) handleWorkerCommand(w http.ResponseWriter, r *http.Reques
 	})
 }
 
-func (s *MasterServer) storeWorkerLogsLocked(workerID string, rawLines []string, now time.Time) int {
-	if s.workerLogs == nil {
-		s.workerLogs = make(map[string][]string)
-	}
-	if s.workerLogsUpdatedAt == nil {
-		s.workerLogsUpdatedAt = make(map[string]time.Time)
-	}
-	start := 0
-	if len(rawLines) > maxWorkerLogLines {
-		start = len(rawLines) - maxWorkerLogLines
-	}
-	lines := make([]string, 0, len(rawLines[start:]))
-	for _, line := range rawLines[start:] {
-		cleaned := logging.ScrubText(line, false, 2000)
-		if strings.TrimSpace(cleaned) != "" {
-			lines = append(lines, cleaned)
-		}
-	}
-	s.workerLogs[workerID] = lines
-	s.workerLogsUpdatedAt[workerID] = now
-	if waiters := s.workerLogsWaiters[workerID]; len(waiters) > 0 {
-		for _, ch := range waiters {
-			close(ch)
-		}
-		delete(s.workerLogsWaiters, workerID)
-	}
-	return len(lines)
-}
-
-func (s *MasterServer) removeWorkerLogWaiter(workerID string, target chan struct{}) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	list := s.workerLogsWaiters[workerID]
-	for i, ch := range list {
-		if ch == target {
-			s.workerLogsWaiters[workerID] = append(list[:i], list[i+1:]...)
-			break
-		}
-	}
-	if len(s.workerLogsWaiters[workerID]) == 0 {
-		delete(s.workerLogsWaiters, workerID)
-	}
-}
-
 func (s *MasterServer) processWorkerCommandResult(workerID string, res protocol.CommandResult) {
 	var waiter chan protocol.CommandResult
 	s.mu.Lock()
@@ -973,13 +923,13 @@ func (s *MasterServer) processWorkerLogsUpload(req *protocol.WorkerLogsUploadReq
 		return fmt.Errorf("worker id is required")
 	}
 
-	s.mu.Lock()
-	if _, exists := s.state.Workers[reqID]; !exists {
-		s.mu.Unlock()
+	s.mu.RLock()
+	_, exists := s.state.Workers[reqID]
+	s.mu.RUnlock()
+	if !exists {
 		return fmt.Errorf("worker not found")
 	}
-	s.storeWorkerLogsLocked(reqID, req.Lines, time.Now().UTC())
-	s.mu.Unlock()
+	s.workerLogBuf.Store(reqID, req.Lines, time.Now().UTC())
 	return nil
 }
 
@@ -992,33 +942,21 @@ func (s *MasterServer) handleWorkerLogs(w http.ResponseWriter, r *http.Request, 
 	forceRefresh := q.Get("refresh") == "1" || strings.EqualFold(q.Get("refresh"), "true")
 	now := time.Now().UTC()
 
-	s.mu.Lock()
-	wk, exists := s.state.Workers[workerID]
+	s.mu.RLock()
+	_, exists := s.state.Workers[workerID]
+	isOnline := exists && s.isWorkerOnlineLocked(workerID)
+	s.mu.RUnlock()
 	if !exists {
-		s.mu.Unlock()
 		writeError(w, http.StatusNotFound, "worker not found")
 		return
 	}
-	if s.workerLogsWantedUntil == nil {
-		s.workerLogsWantedUntil = make(map[string]time.Time)
-	}
-	s.workerLogsWantedUntil[workerID] = now.Add(workerLogDemandWindow)
 
-	isOnline := s.isWorkerOnlineLocked(workerID)
-	updatedAt := s.workerLogsUpdatedAt[workerID]
-	needWait := isOnline && (forceRefresh || len(s.workerLogs[workerID]) == 0 || updatedAt.IsZero() || now.Sub(updatedAt) > workerLogFreshThreshold)
-	var waitCh chan struct{}
+	waitCh, needWait := s.workerLogBuf.MarkWantedAndMaybeWait(workerID, now, isOnline, forceRefresh)
 	if needWait {
-		if s.workerLogsWaiters == nil {
-			s.workerLogsWaiters = make(map[string][]chan struct{})
-		}
-		waitCh = make(chan struct{})
-		s.workerLogsWaiters[workerID] = append(s.workerLogsWaiters[workerID], waitCh)
 		if sess := s.hub.getSession(workerID); sess != nil {
 			sess.requestLogs(maxWorkerLogLines)
 		}
 	}
-	s.mu.Unlock()
 
 	if waitCh != nil {
 		timer := time.NewTimer(workerLogOnDemandWait)
@@ -1026,34 +964,33 @@ func (s *MasterServer) handleWorkerLogs(w http.ResponseWriter, r *http.Request, 
 		case <-waitCh:
 			timer.Stop()
 		case <-timer.C:
-			s.removeWorkerLogWaiter(workerID, waitCh)
+			s.workerLogBuf.RemoveWaiter(workerID, waitCh)
 		case <-r.Context().Done():
 			timer.Stop()
-			s.removeWorkerLogWaiter(workerID, waitCh)
+			s.workerLogBuf.RemoveWaiter(workerID, waitCh)
 			return
 		}
 	}
 
 	s.mu.RLock()
-	wk, exists = s.state.Workers[workerID]
+	wk, exists := s.state.Workers[workerID]
 	if !exists {
 		s.mu.RUnlock()
 		writeError(w, http.StatusNotFound, "worker not found")
 		return
-	}
-	rawLines := s.workerLogs[workerID]
-	lines := make([]string, len(rawLines))
-	copy(lines, rawLines)
-	var logsUpdatedAt *time.Time
-	if ts := s.workerLogsUpdatedAt[workerID]; !ts.IsZero() {
-		tCopy := ts
-		logsUpdatedAt = &tCopy
 	}
 	lastSeen := wk.LastSeen
 	coresSnap := protocol.CloneCores(wk.Cores)
 	lastError := wk.LastError
 	lastCmd := wk.LastCommandResult
 	s.mu.RUnlock()
+
+	lines, updatedAt := s.workerLogBuf.Snapshot(workerID)
+	var logsUpdatedAt *time.Time
+	if !updatedAt.IsZero() {
+		tCopy := updatedAt
+		logsUpdatedAt = &tCopy
+	}
 
 	resp := map[string]any{
 		"success":           true,
@@ -1082,14 +1019,12 @@ func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
 		if wk == nil {
 			continue
 		}
+		logsCopy, updatedAt := s.workerLogBuf.Snapshot(wk.ID)
 		var logsUpdatedAt *time.Time
-		if ts := s.workerLogsUpdatedAt[wk.ID]; !ts.IsZero() {
-			tCopy := ts
+		if !updatedAt.IsZero() {
+			tCopy := updatedAt
 			logsUpdatedAt = &tCopy
 		}
-		rawLines := s.workerLogs[wk.ID]
-		logsCopy := make([]string, len(rawLines))
-		copy(logsCopy, rawLines)
 
 		var cmdCopy *protocol.CommandResult
 		if wk.LastCommandResult != nil {

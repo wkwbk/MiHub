@@ -328,7 +328,7 @@ func (rt *Router) handleSystemErrorReport(w http.ResponseWriter, r *http.Request
 	origin := clampStr(strings.TrimSpace(r.Header.Get("Origin")), 200)
 	fp := strings.Join([]string{clampStr(ctxStr, 120), clampStr(msg, 160), clampStr(errURL, 200), clampStr(origin, 120)}, "|")
 
-	if rt.errLimiter != nil && !rt.errLimiter.AllowAt(fp, 10*time.Minute, 6, time.Now()) {
+	if rt.limiters.err != nil && !rt.limiters.err.AllowAt(fp, 10*time.Minute, 6, time.Now()) {
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "skipped": true})
 		return
 	}

@@ -103,10 +103,7 @@ type MasterServer struct {
 	dnspodBaseURL           string
 	ddnsLastAttempt         map[string]time.Time
 	repoSlug                string
-	ghCacheDir              string
-	ghCacheMaxAssetBytes    int64
-	ghMutableTTL            time.Duration
-	ghProxyFlights          netutil.Singleflight[ghProxyCacheFill]
+	ghProxy                 ghProxyCache
 	store                   *db.DB
 	ownsDB                  bool
 	dirtyWorkers            map[string]bool
@@ -132,19 +129,16 @@ type MasterServer struct {
 	state                   persistedState
 	profileBindings         map[string]protocol.ProfileAuthBinding
 	dirtyMemberTraffic      map[memberTrafficBucketKey]protocol.TrafficCounter
-	hub                     *wsHub
-	activeSnapshot          map[string]string                   // workerID -> active client signature for expiry detection
-	workerLogs              map[string][]string                 // workerID -> latest up to 500 log lines
-	workerLogsUpdatedAt     map[string]time.Time                // workerID -> timestamp of last log upload
-	workerLogsWantedUntil   map[string]time.Time                // workerID -> deadline until which on-demand WS log pushes remain active
-	workerLogsWaiters       map[string][]chan struct{}          // workerID -> active panel requests awaiting fresh logs
-	pendingCommands         map[string][]protocol.WorkerCommand // workerID -> queued remote commands
-	pendingCertSyncDomains  map[string][]string                 // workerID -> sorted unique domains awaiting sync_cert (persisted in agent_kv_config)
-	cmdWaiters              map[string]chan protocol.CommandResult
-	workerOnlineUsers       map[string]map[string]int      // workerID -> user email -> active conn count
-	workerOnlineUserIPs     map[string]map[string][]string // workerID -> user email -> active source IPs
-	workerWasOnline         map[string]bool
-	metricsHistory          map[string]*metricsRingBuffer // workerID -> in-memory 1h real-time metrics ring buffer
+	hub                    *wsHub
+	activeSnapshot         map[string]string // workerID -> active client signature for expiry detection
+	workerLogBuf           workerLogStore
+	pendingCommands        map[string][]protocol.WorkerCommand // workerID -> queued remote commands
+	pendingCertSyncDomains map[string][]string                 // workerID -> sorted unique domains awaiting sync_cert (persisted in agent_kv_config)
+	cmdWaiters             map[string]chan protocol.CommandResult
+	workerOnlineUsers      map[string]map[string]int      // workerID -> user email -> active conn count
+	workerOnlineUserIPs    map[string]map[string][]string // workerID -> user email -> active source IPs
+	workerWasOnline        map[string]bool
+	metricsHist            metricsHistoryStore // workerID -> in-memory 1h real-time metrics ring buffer
 	ipLimitStrikes          map[string]int
 	outboundTests           map[string]protocol.OutboundTestResult // "global:<id>" or "worker:<wid>:<tag>"
 	eventBus                *events.Bus
@@ -186,7 +180,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		dataDir:                 strings.TrimSpace(dataDir),
 		coreMgr:                 probe.NewCoreManager(strings.TrimSpace(dataDir), strings.TrimSpace(probeCoreBin), ""),
 		repoSlug:                releaseutil.RepoMiHub,
-		ghCacheDir:              filepath.Join(dataDir, "gh-cache"),
+		ghProxy:                 ghProxyCache{dir: filepath.Join(dataDir, "gh-cache")},
 		store:                   database,
 		dirtyWorkers:            make(map[string]bool),
 		dirtyInbounds:           make(map[string]bool),
@@ -202,10 +196,6 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		dirtyMemberTraffic:      make(map[memberTrafficBucketKey]protocol.TrafficCounter),
 		hub:                     newWSHub(context.Background()),
 		activeSnapshot:          make(map[string]string),
-		workerLogs:              make(map[string][]string),
-		workerLogsUpdatedAt:     make(map[string]time.Time),
-		workerLogsWantedUntil:   make(map[string]time.Time),
-		workerLogsWaiters:       make(map[string][]chan struct{}),
 		pendingCommands:         make(map[string][]protocol.WorkerCommand),
 		pendingCertSyncDomains:  make(map[string][]string),
 		cmdWaiters:              make(map[string]chan protocol.CommandResult),

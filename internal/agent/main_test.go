@@ -668,7 +668,7 @@ func TestDeleteWorkerCleansUpStateAndInbounds(t *testing.T) {
 	if _, exists := srv.state.Versions["old-1"]; exists {
 		t.Fatalf("expected versions deleted from state")
 	}
-	if _, exists := srv.workerLogs["old-1"]; exists {
+	if srv.workerLogBuf.HasLogs("old-1") {
 		t.Fatalf("expected workerLogs deleted")
 	}
 	if _, exists := srv.pendingCommands["old-1"]; exists {

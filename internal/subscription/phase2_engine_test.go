@@ -224,3 +224,68 @@ func TestMultiSocksLiteAndExtractList(t *testing.T) {
 		t.Fatalf("expected regionOverride CustomUS bucket, got %+v", grouped)
 	}
 }
+
+func TestDrainBackgroundRefreshesCancelsInFlightSWR(t *testing.T) {
+	cacheRepo := openSubTestDB(t)
+	started := make(chan struct{})
+	canceled := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-started:
+		default:
+			close(started)
+		}
+		<-r.Context().Done()
+		select {
+		case <-canceled:
+		default:
+			close(canceled)
+		}
+	}))
+	defer srv.Close()
+
+	sub := map[string]any{
+		"id":      "sub-swr-cancel",
+		"name":    "SWR Cancel",
+		"url":     srv.URL,
+		"enabled": true,
+	}
+	cacheKey := repo.BuildSubscriptionNodeCacheKey("sub-swr-cancel")
+	if err := cacheRepo.PutJSON(context.Background(), cacheKey, &cachedSubNodesPayload{
+		Nodes:             []string{"vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443#N1"},
+		NodeCount:         1,
+		RealNodeCount:     1,
+		FilterFingerprint: computeFilterFingerprint(sub),
+		CachedAtMs:        time.Now().Add(-10 * time.Minute).UnixMilli(),
+	}, nil); err != nil {
+		t.Fatalf("seed cache: %v", err)
+	}
+
+	res := ResolveSubscriptionWithCache(context.Background(), cacheRepo, nil, sub, FetchSubscriptionOptions{
+		CacheTTL:     5 * time.Minute,
+		StaleTTL:     time.Hour,
+		AllowPrivate: true,
+	})
+	if !res.Success || !res.FromCache {
+		t.Fatalf("expected cached stale result, got %+v", res)
+	}
+
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for SWR refresh to hit upstream")
+	}
+
+	drainCtx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	DrainBackgroundRefreshes(drainCtx)
+
+	select {
+	case <-canceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected DrainBackgroundRefreshes to cancel in-flight SWR upstream request")
+	}
+
+	// Ensure the background goroutine finishes cleanly before defer srv.Close().
+	DrainBackgroundRefreshes(nil)
+}

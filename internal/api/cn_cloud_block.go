@@ -144,7 +144,7 @@ func (rt *Router) isBlockedDomesticCloudIP(ctx context.Context, clientIP string)
 			}
 		}
 	}
-	blocked, _, err := rt.cnCloudIPFlights.Do(ctx, ip, 3*time.Second, func(leaderCtx context.Context) (bool, error) {
+	blocked, _, err := rt.flights.cnCloudIP.Do(ctx, ip, 3*time.Second, func(leaderCtx context.Context) (bool, error) {
 		geoMap := rt.probe.lookupIPGeoBatch(leaderCtx, map[string]struct{}{ip: {}}, false)
 		geo, ok := geoMap[ip]
 		if !ok {

@@ -121,8 +121,8 @@ func testWorkerHeartbeatSnapshot(t *testing.T, srv *MasterServer, req protocol.W
 	if !snap.needsUpdate {
 		cmds, pendingCertDomains, certStore, _ = srv.takeWorkerCommandsAndPendingCertsLocked(req.ID)
 	}
-	wantLogs := srv.workerLogsWantedUntil != nil && now.Before(srv.workerLogsWantedUntil[req.ID])
 	srv.mu.Unlock()
+	wantLogs := srv.workerLogBuf.IsWanted(req.ID, now)
 	cmds = hydratePendingCertCommands(req.ID, certStore, cmds, pendingCertDomains)
 
 	var renderedConfig, renderedSingboxConfig string

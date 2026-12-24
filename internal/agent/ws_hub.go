@@ -624,13 +624,11 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 		snap = s.buildWorkerHeartbeatSnapshotNoCertIOLocked(workerID, lastSent, now)
 	}
 	cmds, pendingCertDomains, certMgr, hadSyncCert := s.takeWorkerCommandsAndPendingCertsLocked(workerID)
-	if s.workerLogsWantedUntil != nil && now.Before(s.workerLogsWantedUntil[workerID]) && sess.wantLogsLimit.Load() == 0 {
-		updatedAt := s.workerLogsUpdatedAt[workerID]
-		if updatedAt.IsZero() || now.Sub(updatedAt) > workerLogFreshThreshold {
-			sess.wantLogsLimit.CompareAndSwap(0, maxWorkerLogLines)
-		}
-	}
 	s.mu.Unlock()
+
+	if sess.wantLogsLimit.Load() == 0 && s.workerLogBuf.ShouldRequestOnHeartbeat(workerID, now) {
+		sess.wantLogsLimit.CompareAndSwap(0, maxWorkerLogLines)
+	}
 
 	cmds = hydratePendingCertCommands(workerID, certMgr, cmds, pendingCertDomains)
 

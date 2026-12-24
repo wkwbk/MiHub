@@ -117,7 +117,7 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if ok, retry := rt.previewLimiter.Allow(clientIPSimple(r), time.Now()); !ok {
+	if ok, retry := rt.limiters.preview.Allow(clientIPSimple(r), time.Now()); !ok {
 		w.Header().Set("Cache-Control", "no-store, no-cache")
 		w.Header().Set("Retry-After", strconv.Itoa(retry))
 		w.Header().Set("X-MiHub-Rate-Limit", "public-preview")
@@ -146,7 +146,7 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	respPayload, shared, flightErr := rt.previewFlights.Do(r.Context(), cacheKey, 35*time.Second, func(leaderCtx context.Context) (map[string]any, error) {
+	respPayload, shared, flightErr := rt.flights.preview.Do(r.Context(), cacheKey, 35*time.Second, func(leaderCtx context.Context) (map[string]any, error) {
 		pipeline := rt.collectAndBuildSubscription(leaderCtx, profile, settingsMain, map[string]string{}, false)
 		realIRs := make([]*core.NodeIR, 0, len(pipeline.NodeIRs))
 		for _, ir := range pipeline.NodeIRs {

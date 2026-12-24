@@ -159,7 +159,7 @@ func (rt *Router) handleToolsParseNode(w http.ResponseWriter, r *http.Request) {
 		if _, allowed := rt.checkPublicAPIAccess(w, r); !allowed {
 			return
 		}
-		if ok, retry := rt.previewLimiter.Allow(clientIPSimple(r), time.Now()); !ok {
+		if ok, retry := rt.limiters.preview.Allow(clientIPSimple(r), time.Now()); !ok {
 			w.Header().Set("Cache-Control", "no-store, no-cache")
 			w.Header().Set("Retry-After", strconv.Itoa(retry))
 			w.Header().Set("X-MiHub-Rate-Limit", "public-preview")

@@ -32,28 +32,28 @@ type ghProxyCacheFill struct {
 	errBody     []byte
 }
 
-func (s *MasterServer) effectiveMaxGHAssetBytes() int64 {
-	if s != nil && s.ghCacheMaxAssetBytes > 0 {
-		return s.ghCacheMaxAssetBytes
+type ghProxyCache struct {
+	dir           string
+	maxAssetBytes int64
+	mutableTTL    time.Duration
+	flights       netutil.Singleflight[ghProxyCacheFill]
+}
+
+func (c *ghProxyCache) effectiveMaxAssetBytes() int64 {
+	if c != nil && c.maxAssetBytes > 0 {
+		return c.maxAssetBytes
 	}
 	return maxGHAssetBytes
 }
 
-func (s *MasterServer) effectiveMutableGHTTL() time.Duration {
-	if s != nil && s.ghMutableTTL > 0 {
-		return s.ghMutableTTL
+func (c *ghProxyCache) effectiveMutableTTL() time.Duration {
+	if c != nil && c.mutableTTL > 0 {
+		return c.mutableTTL
 	}
 	return mutableGHCacheTTL
 }
 
-func isMutableGitHubAssetURL(u *url.URL) bool {
-	if u == nil {
-		return false
-	}
-	return strings.Contains(strings.ToLower(u.Path), "/releases/latest/")
-}
-
-func (s *MasterServer) openCachedGHAsset(cacheFile string, mutable bool) (*os.File, os.FileInfo, bool) {
+func (c *ghProxyCache) openCachedAsset(cacheFile string, mutable bool) (*os.File, os.FileInfo, bool) {
 	f, err := os.Open(cacheFile)
 	if err != nil {
 		return nil, nil, false
@@ -63,11 +63,18 @@ func (s *MasterServer) openCachedGHAsset(cacheFile string, mutable bool) (*os.Fi
 		_ = f.Close()
 		return nil, nil, false
 	}
-	if mutable && time.Since(fi.ModTime()) >= s.effectiveMutableGHTTL() {
+	if mutable && time.Since(fi.ModTime()) >= c.effectiveMutableTTL() {
 		_ = f.Close()
 		return nil, nil, false
 	}
 	return f, fi, true
+}
+
+func isMutableGitHubAssetURL(u *url.URL) bool {
+	if u == nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(u.Path), "/releases/latest/")
 }
 
 func hasPathTraversal(u *url.URL) bool {
@@ -159,13 +166,13 @@ func (s *MasterServer) handleWorkerGitHubProxy(w http.ResponseWriter, r *http.Re
 	u, _ := url.Parse(target)
 	isMetadataAPI := strings.EqualFold(u.Hostname(), "api.github.com")
 	isMutableAsset := isMutableGitHubAssetURL(u)
-	maxAsset := s.effectiveMaxGHAssetBytes()
+	maxAsset := s.ghProxy.effectiveMaxAssetBytes()
 	cacheKey := sha256Hex(target)
-	cacheable := !isMetadataAPI && r.Method == http.MethodGet && s.ghCacheDir != ""
+	cacheable := !isMetadataAPI && r.Method == http.MethodGet && s.ghProxy.dir != ""
 
 	if cacheable {
-		cacheFile := filepath.Join(s.ghCacheDir, cacheKey)
-		if f, fi, ok := s.openCachedGHAsset(cacheFile, isMutableAsset); ok {
+		cacheFile := filepath.Join(s.ghProxy.dir, cacheKey)
+		if f, fi, ok := s.ghProxy.openCachedAsset(cacheFile, isMutableAsset); ok {
 			defer f.Close()
 			logging.L(r.Context(), "system").DebugContext(r.Context(), "gh-proxy cache hit", "op", "gh_proxy.cache_hit", "file", filepath.Base(u.Path), "size_bytes", fi.Size())
 			w.Header().Set("Content-Type", "application/octet-stream")
@@ -203,9 +210,9 @@ func (s *MasterServer) handleWorkerGitHubProxy(w http.ResponseWriter, r *http.Re
 	})
 
 	if cacheable {
-		cacheFile := filepath.Join(s.ghCacheDir, cacheKey)
-		fillRes, shared, err := s.ghProxyFlights.Do(r.Context(), cacheKey, 95*time.Second, func(flightCtx context.Context) (ghProxyCacheFill, error) {
-			if f, _, ok := s.openCachedGHAsset(cacheFile, isMutableAsset); ok {
+		cacheFile := filepath.Join(s.ghProxy.dir, cacheKey)
+		fillRes, shared, err := s.ghProxy.flights.Do(r.Context(), cacheKey, 95*time.Second, func(flightCtx context.Context) (ghProxyCacheFill, error) {
+			if f, _, ok := s.ghProxy.openCachedAsset(cacheFile, isMutableAsset); ok {
 				_ = f.Close()
 				return ghProxyCacheFill{
 					cacheFile:   cacheFile,
@@ -235,10 +242,10 @@ func (s *MasterServer) handleWorkerGitHubProxy(w http.ResponseWriter, r *http.Re
 			if upResp.ContentLength > maxAsset {
 				return ghProxyCacheFill{statusCode: http.StatusBadGateway}, fmt.Errorf("upstream github asset exceeds max size (%d > %d)", upResp.ContentLength, maxAsset)
 			}
-			if mkErr := os.MkdirAll(s.ghCacheDir, 0o755); mkErr != nil {
+			if mkErr := os.MkdirAll(s.ghProxy.dir, 0o755); mkErr != nil {
 				return ghProxyCacheFill{statusCode: http.StatusBadGateway}, mkErr
 			}
-			fOut, tmpErr := os.CreateTemp(s.ghCacheDir, cacheKey+"-*.tmp")
+			fOut, tmpErr := os.CreateTemp(s.ghProxy.dir, cacheKey+"-*.tmp")
 			if tmpErr != nil {
 				return ghProxyCacheFill{statusCode: http.StatusBadGateway}, tmpErr
 			}
@@ -270,7 +277,7 @@ func (s *MasterServer) handleWorkerGitHubProxy(w http.ResponseWriter, r *http.Re
 				_ = os.Remove(tmpFile)
 				return ghProxyCacheFill{statusCode: http.StatusBadGateway}, renameErr
 			}
-			pruneDirBudget(s.ghCacheDir, maxGHCacheBytes)
+			pruneDirBudget(s.ghProxy.dir, maxGHCacheBytes)
 			return ghProxyCacheFill{
 				cacheFile:   cacheFile,
 				statusCode:  upResp.StatusCode,

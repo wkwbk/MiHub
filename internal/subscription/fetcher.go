@@ -654,9 +654,22 @@ var (
 	subFetchGroup netutil.Singleflight[FetchSubscriptionResult]
 	swrSem        = make(chan struct{}, defaultSWRConcurrency)
 	swrWG         sync.WaitGroup
+	swrMu         sync.Mutex
+	swrParentCtx  context.Context
+	swrCancel     context.CancelFunc
 )
 
-// DrainBackgroundRefreshes waits for in-flight SWR background refreshes until all finish or ctx expires.
+func getSWRParentContext() context.Context {
+	swrMu.Lock()
+	defer swrMu.Unlock()
+	if swrParentCtx == nil {
+		swrParentCtx, swrCancel = context.WithCancel(context.Background())
+	}
+	return swrParentCtx
+}
+
+// DrainBackgroundRefreshes waits for in-flight SWR background refreshes until all finish or ctx expires,
+// cancelling any remaining background refreshes when ctx is done so shutdown cannot leak hung fetches.
 func DrainBackgroundRefreshes(ctx context.Context) {
 	if ctx == nil {
 		swrWG.Wait()
@@ -670,6 +683,14 @@ func DrainBackgroundRefreshes(ctx context.Context) {
 	select {
 	case <-done:
 	case <-ctx.Done():
+		swrMu.Lock()
+		cancel := swrCancel
+		swrParentCtx = nil
+		swrCancel = nil
+		swrMu.Unlock()
+		if cancel != nil {
+			cancel()
+		}
 	}
 }
 
@@ -822,15 +843,22 @@ func scheduleSWRRefresh(
 		return
 	}
 	subCopy := maps.Clone(sub)
+	parentCtx := getSWRParentContext()
 	sfKey := fmt.Sprintf("%p:%s", cacheRepo, cacheKey)
 	swrWG.Add(1)
 	go func() {
 		defer swrWG.Done()
 		defer func() { <-swrSem }()
-		bgCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		bgCtx, cancel := context.WithTimeout(parentCtx, 20*time.Second)
 		defer cancel()
 		_, _, _ = subFetchGroup.Do(bgCtx, sfKey, 20*time.Second, func(leaderCtx context.Context) (FetchSubscriptionResult, error) {
-			return fetchAndPersistSubscription(leaderCtx, cacheRepo, dataRepo, subCopy, opts, id, enableNodeCache, cacheKey, curFingerprint, cached), nil
+			fetchCtx, fetchCancel := context.WithCancel(leaderCtx)
+			stopWatch := context.AfterFunc(parentCtx, fetchCancel)
+			defer func() {
+				stopWatch()
+				fetchCancel()
+			}()
+			return fetchAndPersistSubscription(fetchCtx, cacheRepo, dataRepo, subCopy, opts, id, enableNodeCache, cacheKey, curFingerprint, cached), nil
 		})
 	}()
 }

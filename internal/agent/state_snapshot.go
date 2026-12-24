@@ -346,17 +346,7 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	s.refreshAllSnapshotsLocked(time.Now().UnixMilli())
 	var staleDialCancels []context.CancelFunc
 	pruneWorkerMap(s.activeSnapshot, s.state.Workers)
-	pruneWorkerMap(s.workerLogs, s.state.Workers)
-	pruneWorkerMap(s.workerLogsUpdatedAt, s.state.Workers)
-	pruneWorkerMap(s.workerLogsWantedUntil, s.state.Workers)
-	for wid, waiters := range s.workerLogsWaiters {
-		if s.state.Workers[wid] == nil {
-			for _, ch := range waiters {
-				close(ch)
-			}
-			delete(s.workerLogsWaiters, wid)
-		}
-	}
+	s.workerLogBuf.PruneExcept(s.state.Workers)
 	pruneWorkerMap(s.pendingCommands, s.state.Workers)
 	pruneWorkerMap(s.pendingCertSyncDomains, s.state.Workers)
 	if len(payload.PendingCertSyncs) > 0 {
@@ -372,7 +362,7 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	pruneWorkerMap(s.workerOnlineUsers, s.state.Workers)
 	pruneWorkerMap(s.workerOnlineUserIPs, s.state.Workers)
 	pruneWorkerMap(s.workerWasOnline, s.state.Workers)
-	pruneWorkerMap(s.metricsHistory, s.state.Workers)
+	s.metricsHist.PruneExcept(s.state.Workers)
 	hubCancels, staleSessions := s.hub.pruneMissing(func(wid string) bool {
 		_, exists := s.state.Workers[wid]
 		return exists

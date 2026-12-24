@@ -319,7 +319,7 @@ func (rt *Router) recordBlockedSubscriptionAccessAsync(
 
 	rt.bus.SubmitAsync(func(ctx context.Context) {
 		fpKey := fmt.Sprintf("blocked|%s|%s|%s|%s", meta.clientIP, profileID, shareID, reason)
-		if rt.blockedLogLimiter != nil && !allowBlockedAccessLog(rt.blockedLogLimiter, fpKey) {
+		if rt.limiters.blockedLog != nil && !allowBlockedAccessLog(rt.limiters.blockedLog, fpKey) {
 			return
 		}
 

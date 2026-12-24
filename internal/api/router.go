@@ -66,6 +66,21 @@ type releaseFetchResult struct {
 	errMsg       string
 }
 
+type routerLimiters struct {
+	err        *slidingFingerprintLimiter
+	preview    *publicPreviewRateLimiter
+	release    *publicPreviewRateLimiter
+	extAPIFail *extAPIFailRateLimiter
+	blockedLog *slidingFingerprintLimiter
+}
+
+type routerFlights struct {
+	preview   netutil.Singleflight[map[string]any]
+	release   netutil.Singleflight[releaseFetchResult]
+	render    netutil.Singleflight[renderedSubEntry]
+	cnCloudIP netutil.Singleflight[bool]
+}
+
 // Router dispatches MiHub HTTP endpoints, Worker RPC, in-process Agent APIs, and embedded WebUI.
 type Router struct {
 	auth                  *auth.Service
@@ -89,15 +104,8 @@ type Router struct {
 	githubToken           string
 	logger                *log.Logger
 	logMgr                *logging.Manager
-	errLimiter            *slidingFingerprintLimiter
-	previewLimiter        *publicPreviewRateLimiter
-	releaseLimiter        *publicPreviewRateLimiter
-	extAPIFailLimiter     *extAPIFailRateLimiter
-	blockedLogLimiter     *slidingFingerprintLimiter
-	previewFlights        netutil.Singleflight[map[string]any]
-	releaseFlights        netutil.Singleflight[releaseFetchResult]
-	renderFlights         netutil.Singleflight[renderedSubEntry]
-	cnCloudIPFlights      netutil.Singleflight[bool]
+	limiters              routerLimiters
+	flights               routerFlights
 	probe                 *probeService
 	notifier              *telegram.NotificationDispatcher
 	telegram              *telegram.Service
@@ -237,11 +245,13 @@ func NewRouter(opts RouterOptions) *Router {
 		githubToken:       strings.TrimSpace(opts.GitHubToken),
 		logger:            effectiveLogger,
 		logMgr:            logMgr,
-		errLimiter:        newSlidingFingerprintLimiter(),
-		previewLimiter:    newPublicPreviewRateLimiter(),
-		releaseLimiter:    newPublicPreviewRateLimiterWithLimit(60),
-		extAPIFailLimiter: newExtAPIFailRateLimiter(),
-		blockedLogLimiter: newSlidingFingerprintLimiter(),
+		limiters: routerLimiters{
+			err:        newSlidingFingerprintLimiter(),
+			preview:    newPublicPreviewRateLimiter(),
+			release:    newPublicPreviewRateLimiterWithLimit(60),
+			extAPIFail: newExtAPIFailRateLimiter(),
+			blockedLog: newSlidingFingerprintLimiter(),
+		},
 		probe:             newProbeService(opts.Cache, opts.OutboundPolicy),
 		notifier:          notifier,
 		outboundPolicy:    opts.OutboundPolicy,

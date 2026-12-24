@@ -896,7 +896,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	if forceRefresh {
 		flightKey = renderCacheKey + ":refresh"
 	}
-	entry, _, buildErr := rt.renderFlights.Do(r.Context(), flightKey, 30*time.Second, buildEntry)
+	entry, _, buildErr := rt.flights.render.Do(r.Context(), flightKey, 30*time.Second, buildEntry)
 	if buildErr != nil {
 		writeStandardError(w, http.StatusGatewayTimeout, buildErr.Error(), "INTERNAL_ERROR")
 		return

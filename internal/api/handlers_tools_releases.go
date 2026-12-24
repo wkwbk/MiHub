@@ -120,7 +120,7 @@ func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string, f
 		return res.data, res.cacheStatus, res.cacheControl, res.statusCode, res.errMsg
 	}
 
-	res, _, flightErr := rt.releaseFlights.Do(ctx, "gh:"+repoSlug, 15*time.Second, func(leaderCtx context.Context) (releaseFetchResult, error) {
+	res, _, flightErr := rt.flights.release.Do(ctx, "gh:"+repoSlug, 15*time.Second, func(leaderCtx context.Context) (releaseFetchResult, error) {
 		return rt.fetchGithubReleaseMetaUpstream(leaderCtx, repoSlug, false, cacheKey, cached), nil
 	})
 	if flightErr != nil {
@@ -198,7 +198,7 @@ func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country stri
 		}
 	}
 
-	res, _, flightErr := rt.releaseFlights.Do(ctx, "appstore:"+country+":"+id, 15*time.Second, func(leaderCtx context.Context) (releaseFetchResult, error) {
+	res, _, flightErr := rt.flights.release.Do(ctx, "appstore:"+country+":"+id, 15*time.Second, func(leaderCtx context.Context) (releaseFetchResult, error) {
 		return rt.fetchAppStoreReleaseMetaUpstream(leaderCtx, id, country, cacheKey, cached), nil
 	})
 	if flightErr != nil {
@@ -274,10 +274,10 @@ func slimReleaseMeta(raw map[string]any) map[string]any {
 }
 
 func (rt *Router) checkReleaseRateLimit(w http.ResponseWriter, r *http.Request) bool {
-	if rt.releaseLimiter == nil {
+	if rt.limiters.release == nil {
 		return true
 	}
-	if ok, retry := rt.releaseLimiter.Allow(clientIPSimple(r), time.Now()); !ok {
+	if ok, retry := rt.limiters.release.Allow(clientIPSimple(r), time.Now()); !ok {
 		w.Header().Set("Cache-Control", "no-store, no-cache")
 		w.Header().Set("Retry-After", strconv.Itoa(retry))
 		writeStandardError(w, http.StatusTooManyRequests, "Too many release check requests. Please try again later.", "RATE_LIMITED")

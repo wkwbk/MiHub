@@ -250,7 +250,7 @@ func (rt *Router) handleExternalAPI(w http.ResponseWriter, r *http.Request) {
 
 	clientIP := auth.ClientIP(r)
 	now := time.Now()
-	if locked, retryAfter := rt.extAPIFailLimiter.Check(clientIP, now); locked {
+	if locked, retryAfter := rt.limiters.extAPIFail.Check(clientIP, now); locked {
 		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 		writeExtError(w, http.StatusTooManyRequests, "rate_limited", "Too many failed authentication attempts", map[string]any{"retryAfter": retryAfter})
 		return
@@ -258,11 +258,11 @@ func (rt *Router) handleExternalAPI(w http.ResponseWriter, r *http.Request) {
 
 	candidate := auth.ExtractBearer(r)
 	if candidate == "" || !verifyExternalBearerToken(extCfg["tokens"], candidate) {
-		rt.extAPIFailLimiter.RecordFailure(clientIP, now)
+		rt.limiters.extAPIFail.RecordFailure(clientIP, now)
 		writeExtError(w, http.StatusUnauthorized, "unauthorized", "Invalid or missing bearer token", nil)
 		return
 	}
-	rt.extAPIFailLimiter.Reset(clientIP)
+	rt.limiters.extAPIFail.Reset(clientIP)
 
 	r2 := r.Clone(context.WithValue(r.Context(), extSettingsCtxKey{}, settingsMain))
 	if trimmed := strings.TrimRight(r2.URL.Path, "/"); len(trimmed) >= len("/api/ext/v1") {

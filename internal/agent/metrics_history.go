@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"runtime/metrics"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
@@ -177,19 +178,48 @@ func parseMetricsWindow(raw string) (label string, dur time.Duration) {
 	}
 }
 
-func (s *MasterServer) recordWorkerMetricsSampleLocked(workerID string, now time.Time, m *protocol.HostMetrics) {
+type metricsHistoryStore struct {
+	mu       sync.RWMutex
+	byWorker map[string]*metricsRingBuffer
+}
+
+func (h *metricsHistoryStore) Record(workerID string, now time.Time, m *protocol.HostMetrics) {
 	if m == nil || strings.TrimSpace(workerID) == "" {
 		return
 	}
-	if s.metricsHistory == nil {
-		s.metricsHistory = make(map[string]*metricsRingBuffer)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.byWorker == nil {
+		h.byWorker = make(map[string]*metricsRingBuffer)
 	}
-	rb := s.metricsHistory[workerID]
+	rb := h.byWorker[workerID]
 	if rb == nil {
 		rb = newMetricsRingBuffer(metricsRingCapacity)
-		s.metricsHistory[workerID] = rb
+		h.byWorker[workerID] = rb
 	}
 	rb.push(sampleFromHostMetrics(now, m))
+}
+
+func (h *metricsHistoryStore) SnapshotSince(workerID string, cutoffMs int64) []protocol.MetricsSample {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.byWorker[workerID].snapshotSince(cutoffMs)
+}
+
+func (h *metricsHistoryStore) Delete(workerID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.byWorker, workerID)
+}
+
+func (h *metricsHistoryStore) PruneExcept(valid map[string]*protocol.WorkerInfo) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	pruneWorkerMap(h.byWorker, valid)
+}
+
+func (s *MasterServer) recordWorkerMetricsSampleLocked(workerID string, now time.Time, m *protocol.HostMetrics) {
+	s.metricsHist.Record(workerID, now, m)
 }
 
 func (s *MasterServer) readPanelRuntimeStats() protocol.PanelRuntimeStats {
@@ -236,8 +266,9 @@ func (s *MasterServer) handleWorkerMetricsHistory(w http.ResponseWriter, r *http
 		writeError(w, http.StatusNotFound, "worker not found")
 		return
 	}
-	rawSamples := s.metricsHistory[workerID].snapshotSince(cutoffMs)
 	s.mu.RUnlock()
+
+	rawSamples := s.metricsHist.SnapshotSince(workerID, cutoffMs)
 
 	samples := rawSamples
 	if len(samples) > metricsQueryMaxPoints {

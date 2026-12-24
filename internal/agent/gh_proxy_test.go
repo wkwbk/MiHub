@@ -28,8 +28,8 @@ func TestGHProxyMutableTTLOversizeRejectionAndSingleflight(t *testing.T) {
 	}
 	defer srv.Close()
 
-	srv.ghCacheMaxAssetBytes = 32
-	srv.ghMutableTTL = 10 * time.Minute
+	srv.ghProxy.maxAssetBytes = 32
+	srv.ghProxy.mutableTTL = 10 * time.Minute
 
 	var upstreamHits atomic.Int32
 	var bodySeq atomic.Int32
@@ -104,8 +104,8 @@ func TestGHProxyMutableTTLOversizeRejectionAndSingleflight(t *testing.T) {
 	}
 
 	// Backdate cached file mtime past mutable TTL instead of sleeping for wall-clock expiry.
-	latestCacheFile := filepath.Join(srv.ghCacheDir, sha256Hex(latestTarget))
-	expiredAt := time.Now().Add(-srv.ghMutableTTL - time.Second)
+	latestCacheFile := filepath.Join(srv.ghProxy.dir, sha256Hex(latestTarget))
+	expiredAt := time.Now().Add(-srv.ghProxy.mutableTTL - time.Second)
 	if err := os.Chtimes(latestCacheFile, expiredAt, expiredAt); err != nil {
 		t.Fatalf("os.Chtimes: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestGHProxyMutableTTLOversizeRejectionAndSingleflight(t *testing.T) {
 	if overRec.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502 for oversized asset, got %d", overRec.Code)
 	}
-	overCacheFile := filepath.Join(srv.ghCacheDir, sha256Hex("https://github.com/XTLS/Xray-core/releases/download/v1.0.0/oversize.zip"))
+	overCacheFile := filepath.Join(srv.ghProxy.dir, sha256Hex("https://github.com/XTLS/Xray-core/releases/download/v1.0.0/oversize.zip"))
 	if _, statErr := os.Stat(overCacheFile); !os.IsNotExist(statErr) {
 		t.Fatalf("oversized asset must not be committed to cache, statErr=%v", statErr)
 	}
