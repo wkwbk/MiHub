@@ -59,6 +59,89 @@ func TestBuildOutboundProbeURI(t *testing.T) {
 	if !strings.Contains(trojanURI, "trojan://secret@jp.example.com:443") || !strings.Contains(trojanURI, "sni=jp.example.com") {
 		t.Fatalf("unexpected trojan URI: %s", trojanURI)
 	}
+
+	vlessURI, err := BuildOutboundProbeURI(protocol.OutboundSpec{
+		Tag:      "us-vless",
+		Protocol: "vless",
+		Settings: map[string]any{
+			"vnext": []map[string]any{{
+				"address": "us.example.com",
+				"port":    443,
+				"users":   []map[string]any{{"id": "11111111-1111-1111-1111-111111111111", "flow": "xtls-rprx-vision"}},
+			}},
+		},
+		StreamSettings: &protocol.StreamSettings{
+			Network:  "tcp",
+			Security: "reality",
+			RealitySettings: &protocol.RealitySettings{
+				ServerNames: []string{"www.apple.com"},
+				PublicKey:   "PUBKEY",
+				ShortIds:    []string{"abcd"},
+				Fingerprint: "chrome",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("BuildOutboundProbeURI vless failed: %v", err)
+	}
+	if !strings.HasPrefix(vlessURI, "vless://11111111-1111-1111-1111-111111111111@us.example.com:443?") || !strings.Contains(vlessURI, "security=reality") {
+		t.Fatalf("unexpected vless URI: %s", vlessURI)
+	}
+
+	vmessURI, err := BuildOutboundProbeURI(protocol.OutboundSpec{
+		Tag:      "sg-vmess",
+		Protocol: "vmess",
+		Settings: map[string]any{
+			"vnext": []map[string]any{{
+				"address": "sg.example.com",
+				"port":    443,
+				"users":   []map[string]any{{"id": "22222222-2222-2222-2222-222222222222"}},
+			}},
+		},
+		StreamSettings: &protocol.StreamSettings{Network: "ws", Security: "tls"},
+	})
+	if err != nil || !strings.HasPrefix(vmessURI, "vmess://") {
+		t.Fatalf("BuildOutboundProbeURI vmess failed: err=%v uri=%s", err, vmessURI)
+	}
+
+	ssURI, err := BuildOutboundProbeURI(protocol.OutboundSpec{
+		Tag:      "hk-ss",
+		Protocol: "shadowsocks",
+		Settings: map[string]any{
+			"servers": []map[string]any{{
+				"address":  "hk.example.com",
+				"port":     8388,
+				"method":   "aes-256-gcm",
+				"password": "sspw",
+			}},
+		},
+	})
+	if err != nil || !strings.HasPrefix(ssURI, "ss://") || !strings.Contains(ssURI, "@hk.example.com:8388#hk-ss") {
+		t.Fatalf("BuildOutboundProbeURI shadowsocks failed: err=%v uri=%s", err, ssURI)
+	}
+
+	httpURI, err := BuildOutboundProbeURI(protocol.OutboundSpec{
+		Tag:      "us-http",
+		Protocol: "http",
+		Settings: map[string]any{
+			"servers": []map[string]any{{
+				"address": "proxy.example.com",
+				"port":    8443,
+				"users":   []map[string]any{{"user": "u1", "pass": "p1"}},
+			}},
+		},
+		StreamSettings: &protocol.StreamSettings{
+			Network:  "tcp",
+			Security: "tls",
+			TLSSettings: &protocol.TLSSettings{
+				ServerName:    "proxy.example.com",
+				AllowInsecure: true,
+			},
+		},
+	})
+	if err != nil || !strings.HasPrefix(httpURI, "https://u1:p1@proxy.example.com:8443?") || !strings.Contains(httpURI, "allowInsecure=1") {
+		t.Fatalf("BuildOutboundProbeURI https failed: err=%v uri=%s", err, httpURI)
+	}
 }
 
 func TestTestOutboundsBlackholeAndFreedom(t *testing.T) {

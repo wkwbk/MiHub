@@ -17,6 +17,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/shareuri"
+	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
@@ -107,6 +108,82 @@ func BuildOutboundProbeURI(ob protocol.OutboundSpec) (string, error) {
 		return shareuri.BuildTrojan(pwd, net.JoinHostPort(host, strconv.Itoa(port)), ob.Tag, stream, shareuri.SecurityQueryOptions{
 			IncludeAllowInsecure: true,
 		}), nil
+
+	case "shadowsocks", "ss":
+		srv := protocol.MapSliceFirst(ob.Settings, "servers")
+		if srv == nil {
+			return "", fmt.Errorf("shadowsocks outbound missing servers")
+		}
+		host := protocol.MapStr(srv, "address")
+		port := protocol.MapInt(srv, "port")
+		method := protocol.MapStr(srv, "method")
+		pwd := protocol.MapStr(srv, "password")
+		if host == "" || port <= 0 || method == "" || pwd == "" {
+			return "", fmt.Errorf("shadowsocks outbound incomplete")
+		}
+		uri := core.SerializeNodeIRToURL(&core.NodeIR{
+			Name:     ob.Tag,
+			Protocol: "ss",
+			Server:   host,
+			Port:     port,
+			Auth:     &core.NodeIRAuth{Cipher: method, Password: pwd},
+		})
+		if uri == "" {
+			return "", fmt.Errorf("shadowsocks outbound serialization failed")
+		}
+		return uri, nil
+
+	case "http", "https":
+		srv := protocol.MapSliceFirst(ob.Settings, "servers")
+		if srv == nil {
+			return "", fmt.Errorf("http outbound missing servers")
+		}
+		host := protocol.MapStr(srv, "address")
+		port := protocol.MapInt(srv, "port")
+		if host == "" || port <= 0 {
+			return "", fmt.Errorf("http outbound missing host or port")
+		}
+		auth := &core.NodeIRAuth{}
+		if usr := protocol.MapSliceFirst(srv, "users"); usr != nil {
+			auth.Username = protocol.MapStr(usr, "user")
+			auth.Password = protocol.MapStr(usr, "pass")
+		}
+		targetProto := proto
+		tls := &core.NodeIRTls{Enabled: proto == "https", Security: "none"}
+		if ob.StreamSettings != nil && strings.EqualFold(strings.TrimSpace(ob.StreamSettings.Security), "tls") {
+			targetProto = "https"
+			tls.Enabled = true
+			tls.Security = "tls"
+			if ob.StreamSettings.TLSSettings != nil {
+				t := ob.StreamSettings.TLSSettings
+				if sni := strings.TrimSpace(t.ServerName); sni != "" {
+					tls.SNI = core.StrPtr(sni)
+				}
+				if t.AllowInsecure {
+					tls.SkipCertVerify = core.BoolPtr(true)
+				}
+				if fp := strings.TrimSpace(t.Fingerprint); fp != "" {
+					tls.ClientFingerprint = fp
+				}
+				if len(t.ALPN) > 0 {
+					tls.ALPN = append([]string(nil), t.ALPN...)
+				}
+			}
+		} else if proto == "https" {
+			tls.Security = "tls"
+		}
+		uri := core.SerializeNodeIRToURL(&core.NodeIR{
+			Name:     ob.Tag,
+			Protocol: targetProto,
+			Server:   host,
+			Port:     port,
+			Auth:     auth,
+			TLS:      tls,
+		})
+		if uri == "" {
+			return "", fmt.Errorf("http outbound serialization failed")
+		}
+		return uri, nil
 
 	default:
 		return "", fmt.Errorf("unsupported outbound protocol %q for URI probing", ob.Protocol)

@@ -1,38 +1,35 @@
 package xraycfg
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
-	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/core"
 )
 
-// ImportOutboundFromURI converts a proxy URI (vless://, vmess://, trojan://, socks://, socks5://)
+// ImportOutboundFromURI converts a proxy URI (vless://, vmess://, trojan://, ss://, socks://, socks5://, http://, https://)
 // into a declarative Xray OutboundSpec for chain proxying (中转 -> 落地).
 func ImportOutboundFromURI(rawURI, customTag, customRemark string) (*protocol.OutboundSpec, error) {
 	trimmed := strings.TrimSpace(rawURI)
 	if trimmed == "" {
 		return nil, fmt.Errorf("sourceUri is required")
 	}
-
-	lower := strings.ToLower(trimmed)
-	if strings.HasPrefix(lower, "vmess://") {
-		return importVMessOutbound(trimmed, customTag, customRemark)
+	sepIdx := strings.Index(trimmed, "://")
+	if sepIdx <= 0 {
+		return nil, fmt.Errorf("invalid URI: missing scheme")
+	}
+	rawScheme := strings.ToLower(strings.TrimSpace(trimmed[:sepIdx]))
+	switch rawScheme {
+	case "vless", "vmess", "trojan", "ss", "socks", "socks5", "socks5-tls", "http", "https":
+	default:
+		return nil, fmt.Errorf("unsupported outbound URI scheme %q (use vless, vmess, trojan, ss, socks5, http)", rawScheme)
 	}
 
-	u, err := url.Parse(trimmed)
-	if err != nil {
-		return nil, fmt.Errorf("invalid URI: %w", err)
-	}
-	scheme := strings.ToLower(u.Scheme)
-	remark, _ := url.PathUnescape(u.Fragment)
-	if strings.TrimSpace(customRemark) != "" {
-		remark = strings.TrimSpace(customRemark)
+	ir := core.ParseURLToNodeIRRaw(trimmed)
+	if ir == nil || ir.Server == "" || ir.Port <= 0 {
+		return nil, fmt.Errorf("URI missing valid host or port")
 	}
 
 	rawID, err := GenerateUUIDv4()
@@ -42,147 +39,127 @@ func ImportOutboundFromURI(rawURI, customTag, customRemark string) (*protocol.Ou
 	id := "ob-" + rawID[:8]
 	tag := strings.TrimSpace(customTag)
 	if tag == "" {
-		tag = fmt.Sprintf("chain-%s-%s", scheme, rawID[:4])
+		tag = fmt.Sprintf("chain-%s-%s", rawScheme, rawID[:4])
+	}
+
+	remark := strings.TrimSpace(customRemark)
+	if remark == "" {
+		if strings.EqualFold(ir.Protocol, "vmess") {
+			remark = strings.TrimSpace(ir.Name)
+		} else {
+			remark = strings.TrimSpace(core.ExtractName(trimmed))
+		}
 	}
 	if remark == "" {
 		remark = tag
 	}
 
-	host := u.Hostname()
-	port, err := strconv.Atoi(u.Port())
-	if err != nil || host == "" || port <= 0 {
-		return nil, fmt.Errorf("URI missing valid host or port")
+	auth := ir.Auth
+	if auth == nil {
+		auth = &core.NodeIRAuth{}
 	}
-
-	q := u.Query()
-	netType := strings.ToLower(strings.TrimSpace(q.Get("type")))
-	if netType == "" {
-		netType = "tcp"
-	}
-	sec := strings.ToLower(strings.TrimSpace(q.Get("security")))
-	if sec == "" {
-		if scheme == "trojan" {
-			sec = "tls"
-		} else {
-			sec = "none"
-		}
-	}
-
-	stream := &protocol.StreamSettings{
-		Network:  netType,
-		Security: sec,
-	}
-	switch netType {
-	case "ws":
-		stream.WSSettings = &protocol.WSSettings{
-			Path: defaultIfEmpty(q.Get("path"), "/"),
-			Host: q.Get("host"),
-		}
-	case "grpc":
-		stream.GRPCSettings = &protocol.GRPCSettings{
-			ServiceName: firstNonEmptyStr(q.Get("serviceName"), q.Get("servicename")),
-			MultiMode:   strings.EqualFold(q.Get("mode"), "multi"),
-		}
-	case "xhttp":
-		stream.XHTTPSettings = &protocol.XHTTPSettings{
-			Path: defaultIfEmpty(q.Get("path"), "/"),
-			Host: q.Get("host"),
-			Mode: defaultIfEmpty(q.Get("mode"), "auto"),
-		}
-	case "httpupgrade":
-		stream.HTTPUpgradeSettings = &protocol.HTTPUpgradeSettings{
-			Path: defaultIfEmpty(q.Get("path"), "/"),
-			Host: q.Get("host"),
-		}
-	}
-
-	switch sec {
-	case "tls":
-		var alpn []string
-		if rawAlpn := strings.TrimSpace(q.Get("alpn")); rawAlpn != "" {
-			for _, a := range strings.Split(rawAlpn, ",") {
-				if t := strings.TrimSpace(a); t != "" {
-					alpn = append(alpn, t)
-				}
-			}
-		}
-		stream.TLSSettings = &protocol.TLSSettings{
-			ServerName: firstNonEmptyStr(q.Get("sni"), q.Get("peer")),
-			ALPN:       alpn,
-		}
-	case "reality":
-		sni := firstNonEmptyStr(q.Get("sni"), q.Get("peer"))
-		var serverNames []string
-		if sni != "" {
-			serverNames = []string{sni}
-		}
-		var shortIds []string
-		if sid := strings.TrimSpace(q.Get("sid")); sid != "" {
-			shortIds = []string{sid}
-		}
-		stream.RealitySettings = &protocol.RealitySettings{
-			ServerNames: serverNames,
-			PublicKey:   q.Get("pbk"),
-			ShortIds:    shortIds,
-			Fingerprint: defaultIfEmpty(q.Get("fp"), "chrome"),
-			SpiderX:     q.Get("spx"),
-		}
+	stream := nodeIRToOutboundStreamSettings(ir, trimmed)
+	netType := "tcp"
+	if stream != nil && stream.Network != "" {
+		netType = stream.Network
 	}
 
 	var settings map[string]any
 	var proto string
 
-	switch scheme {
+	switch strings.ToLower(strings.TrimSpace(ir.Protocol)) {
 	case "vless":
 		proto = "vless"
-		userUUID := ""
-		if u.User != nil {
-			userUUID = u.User.Username()
-		}
 		userObj := map[string]any{
-			"id":         userUUID,
-			"encryption": "none",
+			"id":         auth.UUID,
+			"encryption": defaultIfEmpty(auth.Encryption, "none"),
 		}
-		if flow := q.Get("flow"); flow != "" && netType == "tcp" {
+		if flow := strings.TrimSpace(auth.Flow); flow != "" && netType == "tcp" {
 			userObj["flow"] = flow
 		}
 		settings = map[string]any{
 			"vnext": []map[string]any{
 				{
-					"address": host,
-					"port":    port,
+					"address": ir.Server,
+					"port":    ir.Port,
 					"users":   []map[string]any{userObj},
+				},
+			},
+		}
+
+	case "vmess":
+		proto = "vmess"
+		settings = map[string]any{
+			"vnext": []map[string]any{
+				{
+					"address": ir.Server,
+					"port":    ir.Port,
+					"users": []map[string]any{
+						{"id": auth.UUID, "security": defaultIfEmpty(auth.Cipher, "auto")},
+					},
 				},
 			},
 		}
 
 	case "trojan":
 		proto = "trojan"
-		password := ""
-		if u.User != nil {
-			password = u.User.Username()
-		}
 		settings = map[string]any{
 			"servers": []map[string]any{
 				{
-					"address":  host,
-					"port":     port,
-					"password": password,
+					"address":  ir.Server,
+					"port":     ir.Port,
+					"password": auth.Password,
 				},
 			},
 		}
 
-	case "socks", "socks5":
-		proto = "socks"
+	case "ss":
+		proto = "shadowsocks"
 		stream = nil
-		srv := map[string]any{
-			"address": host,
-			"port":    port,
+		if strings.TrimSpace(auth.Cipher) == "" {
+			return nil, fmt.Errorf("shadowsocks URI missing cipher method")
 		}
-		if u.User != nil && u.User.Username() != "" {
-			pwd, _ := u.User.Password()
+		settings = map[string]any{
+			"servers": []map[string]any{
+				{
+					"address":  ir.Server,
+					"port":     ir.Port,
+					"method":   auth.Cipher,
+					"password": auth.Password,
+				},
+			},
+		}
+
+	case "socks5":
+		proto = "socks"
+		if ir.TLS == nil || !ir.TLS.Enabled {
+			stream = nil
+		}
+		srv := map[string]any{
+			"address": ir.Server,
+			"port":    ir.Port,
+		}
+		if auth.Username != "" || auth.Password != "" {
 			srv["users"] = []map[string]any{
-				{"user": u.User.Username(), "pass": pwd},
+				{"user": auth.Username, "pass": auth.Password},
+			}
+		}
+		settings = map[string]any{
+			"servers": []map[string]any{srv},
+		}
+
+	case "http", "https":
+		proto = "http"
+		if strings.ToLower(strings.TrimSpace(ir.Protocol)) != "https" && (ir.TLS == nil || !ir.TLS.Enabled) {
+			stream = nil
+		}
+		srv := map[string]any{
+			"address": ir.Server,
+			"port":    ir.Port,
+		}
+		if auth.Username != "" || auth.Password != "" {
+			srv["users"] = []map[string]any{
+				{"user": auth.Username, "pass": auth.Password},
 			}
 		}
 		settings = map[string]any{
@@ -190,7 +167,7 @@ func ImportOutboundFromURI(rawURI, customTag, customRemark string) (*protocol.Ou
 		}
 
 	default:
-		return nil, fmt.Errorf("unsupported outbound URI scheme %q (use vless, vmess, trojan, socks5)", scheme)
+		return nil, fmt.Errorf("unsupported outbound URI scheme %q (use vless, vmess, trojan, ss, socks5, http)", ir.Protocol)
 	}
 
 	return &protocol.OutboundSpec{
@@ -205,96 +182,166 @@ func ImportOutboundFromURI(rawURI, customTag, customRemark string) (*protocol.Ou
 	}, nil
 }
 
-func importVMessOutbound(rawURI, customTag, customRemark string) (*protocol.OutboundSpec, error) {
-	encoded := strings.TrimSpace(rawURI[len("vmess://"):])
-	decoded, err := decodeBase64Any(encoded)
-	if err != nil {
-		return nil, fmt.Errorf("invalid vmess base64: %w", err)
+func nodeIRToOutboundStreamSettings(ir *core.NodeIR, rawURI string) *protocol.StreamSettings {
+	if ir == nil {
+		return nil
 	}
-	var obj struct {
-		PS   string `json:"ps"`
-		Add  string `json:"add"`
-		Port any    `json:"port"`
-		ID   string `json:"id"`
-		Net  string `json:"net"`
-		Host string `json:"host"`
-		Path string `json:"path"`
-		TLS  string `json:"tls"`
-		SNI  string `json:"sni"`
+	netType := "tcp"
+	if ir.Transport != nil {
+		netType = strings.ToLower(defaultIfEmpty(ir.Transport.Type, "tcp"))
 	}
-	if err := json.Unmarshal(decoded, &obj); err != nil {
-		return nil, fmt.Errorf("invalid vmess json: %w", err)
-	}
-	var port int
-	switch v := obj.Port.(type) {
-	case float64:
-		port = int(v)
-	case string:
-		port, _ = strconv.Atoi(strings.TrimSpace(v))
-	}
-	if obj.Add == "" || port <= 0 {
-		return nil, fmt.Errorf("vmess missing host or port")
+	if netType == "splithttp" {
+		netType = "xhttp"
 	}
 
-	rawID, err := GenerateUUIDv4()
-	if err != nil {
-		return nil, err
-	}
-	tag := strings.TrimSpace(customTag)
-	if tag == "" {
-		tag = "chain-vmess-" + rawID[:4]
-	}
-	remark := strings.TrimSpace(customRemark)
-	if remark == "" {
-		remark = defaultIfEmpty(obj.PS, tag)
-	}
-
-	netType := strings.ToLower(defaultIfEmpty(obj.Net, "tcp"))
 	sec := "none"
-	if strings.EqualFold(obj.TLS, "tls") {
-		sec = "tls"
+	if ir.TLS != nil {
+		if s := strings.ToLower(strings.TrimSpace(ir.TLS.Security)); s != "" {
+			sec = s
+		} else if ir.TLS.Enabled {
+			sec = "tls"
+		}
 	}
+
 	stream := &protocol.StreamSettings{
 		Network:  netType,
 		Security: sec,
 	}
-	if netType == "ws" {
-		stream.WSSettings = &protocol.WSSettings{
-			Path: defaultIfEmpty(obj.Path, "/"),
-			Host: obj.Host,
-		}
-	} else if netType == "httpupgrade" {
-		stream.HTTPUpgradeSettings = &protocol.HTTPUpgradeSettings{
-			Path: defaultIfEmpty(obj.Path, "/"),
-			Host: obj.Host,
-		}
+
+	trHost := extractNodeIRTransportHost(ir.Transport)
+	trPath := ""
+	if ir.Transport != nil {
+		trPath = ir.Transport.Path
 	}
-	if sec == "tls" {
-		stream.TLSSettings = &protocol.TLSSettings{
-			ServerName: firstNonEmptyStr(obj.SNI, obj.Host),
+
+	switch netType {
+	case "ws":
+		stream.WSSettings = &protocol.WSSettings{
+			Path: defaultIfEmpty(trPath, "/"),
+			Host: trHost,
+		}
+	case "grpc":
+		if ir.Transport != nil {
+			stream.GRPCSettings = &protocol.GRPCSettings{
+				ServiceName: ir.Transport.ServiceName,
+				Authority:   ir.Transport.Authority,
+				MultiMode:   strings.EqualFold(ir.Transport.Mode, "multi"),
+			}
+		}
+	case "xhttp":
+		mode := "auto"
+		if ir.Transport != nil {
+			mode = defaultIfEmpty(ir.Transport.Mode, "auto")
+		}
+		stream.XHTTPSettings = &protocol.XHTTPSettings{
+			Path: defaultIfEmpty(trPath, "/"),
+			Host: trHost,
+			Mode: mode,
+		}
+	case "httpupgrade":
+		stream.HTTPUpgradeSettings = &protocol.HTTPUpgradeSettings{
+			Path: defaultIfEmpty(trPath, "/"),
+			Host: trHost,
 		}
 	}
 
-	return &protocol.OutboundSpec{
-		ID:        "ob-" + rawID[:8],
-		Tag:       tag,
-		Remark:    remark,
-		Protocol:  "vmess",
-		SourceURI: rawURI,
-		Settings: map[string]any{
-			"vnext": []map[string]any{
-				{
-					"address": obj.Add,
-					"port":    port,
-					"users": []map[string]any{
-						{"id": obj.ID, "security": "auto"},
-					},
-				},
-			},
-		},
-		StreamSettings: stream,
-		CreatedAt:      time.Now().UTC().Format(time.RFC3339),
-	}, nil
+	switch sec {
+	case "tls":
+		var sni string
+		var alpn []string
+		var fp, ech string
+		var allowInsecure bool
+		if ir.TLS != nil {
+			if ir.TLS.SNI != nil {
+				sni = strings.TrimSpace(*ir.TLS.SNI)
+			}
+			if len(ir.TLS.ALPN) > 0 {
+				alpn = append([]string(nil), ir.TLS.ALPN...)
+			}
+			fp = strings.TrimSpace(ir.TLS.ClientFingerprint)
+			allowInsecure = ir.TLS.SkipCertVerify != nil && *ir.TLS.SkipCertVerify
+			if ir.TLS.ECH != nil {
+				ech = firstNonEmptyStr(ir.TLS.ECH.QueryServerName, ir.TLS.ECH.Config)
+			}
+		}
+		if sni == "" && strings.EqualFold(ir.Protocol, "vmess") {
+			sni = trHost
+		}
+		if len(alpn) == 0 && !strings.EqualFold(ir.Protocol, "vmess") {
+			if rawAlpn := strings.TrimSpace(core.ParseQueryParams(rawURI).GetOr("alpn")); rawAlpn != "" {
+				for _, a := range strings.Split(rawAlpn, ",") {
+					if t := strings.TrimSpace(a); t != "" {
+						alpn = append(alpn, t)
+					}
+				}
+			}
+		}
+		stream.TLSSettings = &protocol.TLSSettings{
+			ServerName:    sni,
+			ALPN:          alpn,
+			Fingerprint:   fp,
+			AllowInsecure: allowInsecure,
+			ECHConfigList: ech,
+		}
+	case "reality":
+		var serverNames []string
+		var shortIds []string
+		var pbk, fp, spx, pqv string
+		if ir.TLS != nil {
+			if ir.TLS.SNI != nil && strings.TrimSpace(*ir.TLS.SNI) != "" {
+				serverNames = []string{strings.TrimSpace(*ir.TLS.SNI)}
+			}
+			fp = strings.TrimSpace(ir.TLS.ClientFingerprint)
+			if r := ir.TLS.Reality; r != nil {
+				pbk = r.PublicKey
+				if sid := strings.TrimSpace(r.ShortID); sid != "" {
+					shortIds = []string{sid}
+				}
+				spx = r.SpiderX
+				pqv = r.Mldsa65Verify
+			}
+		}
+		stream.RealitySettings = &protocol.RealitySettings{
+			ServerNames:   serverNames,
+			PublicKey:     pbk,
+			ShortIds:      shortIds,
+			Fingerprint:   defaultIfEmpty(fp, "chrome"),
+			SpiderX:       spx,
+			MLDSA65Verify: pqv,
+		}
+	}
+
+	return stream
+}
+
+func extractNodeIRTransportHost(tr *core.NodeIRTransport) string {
+	if tr == nil {
+		return ""
+	}
+	switch hv := tr.Host.(type) {
+	case string:
+		if strings.TrimSpace(hv) != "" {
+			return strings.TrimSpace(hv)
+		}
+	case []string:
+		if len(hv) > 0 && strings.TrimSpace(hv[0]) != "" {
+			return strings.TrimSpace(hv[0])
+		}
+	case []any:
+		if len(hv) > 0 {
+			if s, ok := hv[0].(string); ok && strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
+		}
+	}
+	for k, v := range tr.Headers {
+		if strings.EqualFold(k, "host") {
+			if s, ok := v.(string); ok {
+				return strings.TrimSpace(s)
+			}
+		}
+	}
+	return ""
 }
 
 // BuildWireGuardOutbound creates an Xray WireGuard outbound (for WARP / WireGuard exit).
@@ -433,6 +480,15 @@ func BuildOutboundStreamSettings(stream *protocol.StreamSettings) map[string]any
 			if len(stream.TLSSettings.ALPN) > 0 {
 				tlsCfg["alpn"] = stream.TLSSettings.ALPN
 			}
+			if strings.TrimSpace(stream.TLSSettings.Fingerprint) != "" {
+				tlsCfg["fingerprint"] = strings.TrimSpace(stream.TLSSettings.Fingerprint)
+			}
+			if stream.TLSSettings.AllowInsecure {
+				tlsCfg["allowInsecure"] = true
+			}
+			if strings.TrimSpace(stream.TLSSettings.ECHConfigList) != "" {
+				tlsCfg["echConfigList"] = strings.TrimSpace(stream.TLSSettings.ECHConfigList)
+			}
 		}
 		out["tlsSettings"] = tlsCfg
 
@@ -462,20 +518,6 @@ func BuildOutboundStreamSettings(stream *protocol.StreamSettings) map[string]any
 	}
 
 	return out
-}
-
-func decodeBase64Any(s string) ([]byte, error) {
-	s = strings.TrimSpace(s)
-	if b, err := base64.StdEncoding.DecodeString(s); err == nil {
-		return b, nil
-	}
-	if b, err := base64.RawStdEncoding.DecodeString(s); err == nil {
-		return b, nil
-	}
-	if b, err := base64.RawURLEncoding.DecodeString(s); err == nil {
-		return b, nil
-	}
-	return base64.URLEncoding.DecodeString(s)
 }
 
 func defaultIfEmpty(val, fallback string) string {

@@ -50,27 +50,48 @@ func ParseTrojanURLToNodeIR(rawURL string) *NodeIR {
 			tr.Headers = map[string]any{"Host": h}
 		}
 	case "grpc":
-		if sn := params.GetOr("serviceName"); sn != "" {
+		if sn := firstNonEmptyQuery(params, "serviceName", "servicename"); sn != "" {
 			tr.ServiceName = sn
 		}
 		if mode := params.GetOr("mode"); mode != "" {
 			tr.Mode = mode
 		}
+	case "xhttp":
+		if p := params.GetOr("path"); p != "" {
+			tr.Path = p
+		}
+		if h := params.GetOr("host"); h != "" {
+			tr.Host = h
+		}
+		if m := params.GetOr("mode"); m != "" {
+			tr.Mode = m
+		}
+	case "httpupgrade":
+		if p := params.GetOr("path"); p != "" {
+			tr.Path = p
+		}
+		if h := params.GetOr("host"); h != "" {
+			tr.Host = h
+		}
 	}
 
-	sec := params.GetOr("security")
+	sec := strings.ToLower(strings.TrimSpace(params.GetOr("security")))
 	isReality := sec == "reality"
 	var reality *NodeIRReality
 	if isReality {
 		reality = parseRealityOpts(params)
 	}
 	ech := BuildECHConfig(params.GetOr("ech"))
+	enabled := true
 	secOut := "tls"
 	if isReality {
 		secOut = "reality"
+	} else if sec == "none" {
+		enabled = false
+		secOut = "none"
 	}
 	tls := &NodeIRTls{
-		Enabled:           true,
+		Enabled:           enabled,
 		Security:          secOut,
 		ClientFingerprint: params.GetOr("fp"),
 		Reality:           reality,
@@ -79,7 +100,7 @@ func ParseTrojanURLToNodeIR(rawURL string) *NodeIR {
 	if sni := firstNonEmptyQuery(params, "sni", "peer"); sni != "" {
 		tls.SNI = StrPtr(sni)
 	}
-	if params.GetOr("allowInsecure") == "1" || params.GetOr("insecure") == "1" {
+	if isTruthyQuery(params, "allowInsecure", "insecure") {
 		tls.SkipCertVerify = BoolPtr(true)
 	}
 	return &NodeIR{

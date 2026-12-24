@@ -451,3 +451,100 @@ func TestFreedomDomainStrategyAndStatsUserOnline(t *testing.T) {
 		t.Fatalf("expected statsUserOnline=true in policy level 0, got %#v", lvl0)
 	}
 }
+
+func TestImportOutboundFromURIAllProtocols(t *testing.T) {
+	// 1. VMess ws + TLS (uppercase) + alpn + fp
+	vmessJSON := `{"v":"2","ps":"VMess-WS","add":"vm.example.com","port":443,"id":"11111111-1111-1111-1111-111111111111","net":"ws","host":"cdn.vm.com","path":"/vws","tls":"TLS","sni":"sni.vm.com","fp":"chrome","alpn":"h2,http/1.1"}`
+	vmessURI := "vmess://" + base64.StdEncoding.EncodeToString([]byte(vmessJSON))
+	vmOb, err := ImportOutboundFromURI(vmessURI, "vm-tag", "")
+	if err != nil {
+		t.Fatalf("ImportOutboundFromURI vmess ws failed: %v", err)
+	}
+	if vmOb.Protocol != "vmess" || vmOb.Remark != "VMess-WS" || vmOb.StreamSettings == nil ||
+		vmOb.StreamSettings.Network != "ws" || vmOb.StreamSettings.Security != "tls" ||
+		vmOb.StreamSettings.WSSettings == nil || vmOb.StreamSettings.WSSettings.Host != "cdn.vm.com" ||
+		vmOb.StreamSettings.WSSettings.Path != "/vws" || vmOb.StreamSettings.TLSSettings == nil ||
+		vmOb.StreamSettings.TLSSettings.ServerName != "sni.vm.com" || vmOb.StreamSettings.TLSSettings.Fingerprint != "chrome" ||
+		len(vmOb.StreamSettings.TLSSettings.ALPN) != 2 {
+		t.Fatalf("unexpected vmess ws outbound: %+v", vmOb)
+	}
+
+	// 2. VMess httpupgrade + TLS host SNI fallback
+	vmessHUJSON := `{"v":"2","ps":"VMess-HU","add":"hu.vm.com","port":8443,"id":"22222222-2222-2222-2222-222222222222","net":"httpupgrade","host":"edge.vm.com","path":"/hu","tls":"tls"}`
+	vmHU, err := ImportOutboundFromURI("vmess://"+base64.StdEncoding.EncodeToString([]byte(vmessHUJSON)), "", "")
+	if err != nil {
+		t.Fatalf("ImportOutboundFromURI vmess httpupgrade failed: %v", err)
+	}
+	if vmHU.StreamSettings == nil || vmHU.StreamSettings.Network != "httpupgrade" ||
+		vmHU.StreamSettings.HTTPUpgradeSettings == nil || vmHU.StreamSettings.HTTPUpgradeSettings.Path != "/hu" ||
+		vmHU.StreamSettings.TLSSettings == nil || vmHU.StreamSettings.TLSSettings.ServerName != "edge.vm.com" {
+		t.Fatalf("unexpected vmess httpupgrade outbound: %+v", vmHU)
+	}
+
+	// 3. Trojan grpc + tls + alpn
+	trOb, err := ImportOutboundFromURI("trojan://secret@tr.example.com:443?type=grpc&serviceName=trsvc&mode=multi&security=tls&sni=tr.example.com&alpn=h2,http/1.1#TR-gRPC", "tr-tag", "")
+	if err != nil {
+		t.Fatalf("ImportOutboundFromURI trojan failed: %v", err)
+	}
+	if trOb.Protocol != "trojan" || trOb.Remark != "TR-gRPC" || trOb.StreamSettings == nil ||
+		trOb.StreamSettings.GRPCSettings == nil || trOb.StreamSettings.GRPCSettings.ServiceName != "trsvc" ||
+		!trOb.StreamSettings.GRPCSettings.MultiMode || trOb.StreamSettings.TLSSettings == nil ||
+		len(trOb.StreamSettings.TLSSettings.ALPN) != 2 {
+		t.Fatalf("unexpected trojan grpc outbound: %+v", trOb)
+	}
+
+	// 4. VLESS TLS with fp, allowInsecure, ech
+	vlOb, err := ImportOutboundFromURI("vless://33333333-3333-3333-3333-333333333333@vl.example.com:443?type=ws&path=%2Fws&security=tls&sni=vl.example.com&fp=safari&allowInsecure=true&ech=dns.alidns.com#VL-TLS", "vl-tag", "")
+	if err != nil {
+		t.Fatalf("ImportOutboundFromURI vless tls failed: %v", err)
+	}
+	renderedVL := BuildOutboundStreamSettings(vlOb.StreamSettings)
+	tlsRendered := renderedVL["tlsSettings"].(map[string]any)
+	if tlsRendered["fingerprint"] != "safari" || tlsRendered["allowInsecure"] != true || tlsRendered["echConfigList"] != "dns.alidns.com" {
+		t.Fatalf("unexpected rendered vless tls settings: %#v", tlsRendered)
+	}
+
+	// 5. SOCKS5 with base64 userinfo
+	skOb, err := ImportOutboundFromURI("socks5://dXNlcjpwYXNz@10.0.0.1:1080#Socks-B64", "sk-tag", "")
+	if err != nil {
+		t.Fatalf("ImportOutboundFromURI socks5 base64 failed: %v", err)
+	}
+	skSrv := skOb.Settings["servers"].([]map[string]any)[0]
+	skUsr := skSrv["users"].([]map[string]any)[0]
+	if skOb.Protocol != "socks" || skOb.StreamSettings != nil || skUsr["user"] != "user" || skUsr["pass"] != "pass" {
+		t.Fatalf("unexpected socks5 outbound: %+v", skOb)
+	}
+
+	// 6. Shadowsocks
+	ssUser := base64.RawURLEncoding.EncodeToString([]byte("aes-256-gcm:sspass"))
+	ssOb, err := ImportOutboundFromURI("ss://"+ssUser+"@ss.example.com:8388#SS-Node", "ss-tag", "")
+	if err != nil {
+		t.Fatalf("ImportOutboundFromURI ss failed: %v", err)
+	}
+	ssSrv := ssOb.Settings["servers"].([]map[string]any)[0]
+	if ssOb.Protocol != "shadowsocks" || ssSrv["method"] != "aes-256-gcm" || ssSrv["password"] != "sspass" {
+		t.Fatalf("unexpected ss outbound: %+v", ssOb)
+	}
+
+	// 7. HTTP & HTTPS proxies
+	httpOb, err := ImportOutboundFromURI("http://u1:p1@1.2.3.4:8080#HTTP-Node", "http-tag", "")
+	if err != nil {
+		t.Fatalf("ImportOutboundFromURI http failed: %v", err)
+	}
+	if httpOb.Protocol != "http" || httpOb.StreamSettings != nil {
+		t.Fatalf("expected plain http outbound without streamSettings, got %+v", httpOb)
+	}
+	httpsOb, err := ImportOutboundFromURI("https://u2:p2@proxy.example.com:8443?sni=proxy.example.com#HTTPS-Node", "https-tag", "")
+	if err != nil {
+		t.Fatalf("ImportOutboundFromURI https failed: %v", err)
+	}
+	if httpsOb.Protocol != "http" || httpsOb.StreamSettings == nil || httpsOb.StreamSettings.Security != "tls" ||
+		httpsOb.StreamSettings.TLSSettings == nil || httpsOb.StreamSettings.TLSSettings.ServerName != "proxy.example.com" {
+		t.Fatalf("unexpected https outbound: %+v", httpsOb)
+	}
+
+	// 8. Unsupported scheme error
+	if _, err := ImportOutboundFromURI("hysteria2://pw@hy.example.com:443#HY2", "", ""); err == nil || !strings.Contains(err.Error(), "unsupported outbound URI scheme") {
+		t.Fatalf("expected unsupported outbound URI scheme error, got %v", err)
+	}
+}

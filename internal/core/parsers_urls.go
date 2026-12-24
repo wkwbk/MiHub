@@ -188,3 +188,16 @@ func firstNonEmptyQuery(params *QueryParams, keys ...string) string {
 	}
 	return ""
 }
+
+func isTruthyQuery(params *QueryParams, keys ...string) bool {
+	if params == nil {
+		return false
+	}
+	for _, k := range keys {
+		v := strings.TrimSpace(params.GetOr(k))
+		if v == "1" || strings.EqualFold(v, "true") {
+			return true
+		}
+	}
+	return false
+}

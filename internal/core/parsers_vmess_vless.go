@@ -111,7 +111,7 @@ func ParseVLESSURLToNodeIR(rawURL string) *NodeIR {
 			tr.XhttpOpts = xhttpOpts
 		}
 	case "grpc":
-		if sn := params.GetOr("serviceName"); sn != "" {
+		if sn := firstNonEmptyQuery(params, "serviceName", "servicename"); sn != "" {
 			tr.ServiceName = sn
 		}
 		if mode := params.GetOr("mode"); mode != "" {
@@ -165,7 +165,7 @@ func ParseVLESSURLToNodeIR(rawURL string) *NodeIR {
 		secOut = "tls"
 	}
 	tls := &NodeIRTls{Enabled: enabled, Security: secOut, Reality: reality, ECH: ech}
-	if params.GetOr("allowInsecure") == "1" || params.GetOr("insecure") == "1" {
+	if isTruthyQuery(params, "allowInsecure", "insecure") {
 		tls.SkipCertVerify = BoolPtr(true)
 	}
 	if sni := firstNonEmptyQuery(params, "sni", "peer"); sni != "" {
@@ -263,6 +263,13 @@ func ParseVMessURLToNodeIR(rawURL string) *NodeIR {
 		}
 		tr.Host = hosts
 		tr.Headers = map[string]any{"Host": hosts}
+	case "httpupgrade":
+		if p := anyToString(cfg["path"]); p != "" {
+			tr.Path = p
+		}
+		if h := anyToString(cfg["host"]); h != "" {
+			tr.Host = h
+		}
 	case "quic":
 		if t := anyToString(cfg["type"]); t != "" {
 			tr.HeaderType = t
@@ -275,7 +282,7 @@ func ParseVMessURLToNodeIR(rawURL string) *NodeIR {
 		}
 	}
 
-	tlsStr := anyToString(cfg["tls"])
+	tlsStr := strings.ToLower(strings.TrimSpace(anyToString(cfg["tls"])))
 	tlsFlag := tlsStr == "tls" || tlsStr == "reality"
 	secOut := "none"
 	if tlsStr == "reality" {
