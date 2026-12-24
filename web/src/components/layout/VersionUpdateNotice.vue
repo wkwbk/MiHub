@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, inject, ref } from 'vue';
 import { piniaSymbol, type Pinia } from 'pinia';
-import { Bell } from '@lucide/vue';
+import { Bell, ExternalLink, FileText } from '@lucide/vue';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { useVersionStore } from '@/stores/useVersionStore.js';
@@ -62,7 +62,7 @@ function handleDismiss(): void {
         <span
           v-if="showUpdateBadge"
           aria-hidden="true"
-          class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-[var(--surface-chrome)]"
+          class="pointer-events-none absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-amber-500"
           data-testid="version-update-badge"
         ></span>
       </button>
@@ -71,7 +71,7 @@ function handleDismiss(): void {
     <PopoverContent
       :side-offset="8"
       align="end"
-      class="w-80 max-w-[calc(100vw-1.5rem)] p-0 overflow-hidden"
+      class="w-88 max-w-[calc(100vw-1.5rem)] p-0 overflow-hidden"
       data-testid="version-update-notice"
     >
       <div class="px-3.5 py-2.5 border-b border-line flex items-center justify-between gap-2">
@@ -92,28 +92,30 @@ function handleDismiss(): void {
           <p class="mt-1 text-xs text-fg-muted leading-relaxed">
             {{ t('notices.currentVersion', { version: currentVersion }) }}
           </p>
-          <div class="mt-3 pt-2.5 border-t border-line-subtle flex items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-3">
+          <div class="mt-3 pt-2.5 border-t border-line-subtle flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
               <button
-                class="inline-flex items-center text-xs font-mono font-medium text-fg underline decoration-line-strong underline-offset-4 hover:text-fg-muted transition-colors cursor-pointer"
+                class="h-7 inline-flex items-center justify-center gap-1.5 rounded-md border border-accent bg-accent px-2.5 text-xs font-medium text-accent-fg hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
                 type="button"
                 @click="handleOpenChangelog"
               >
-                {{ t('actions.viewChangelog') }}
+                <FileText class="h-3 w-3 shrink-0" />
+                <span>{{ t('actions.viewChangelog') }}</span>
               </button>
               <a
                 v-if="versionReleaseInfo.html_url"
                 :href="versionReleaseInfo.html_url"
-                class="inline-flex items-center text-xs font-mono font-medium text-fg-muted underline decoration-line underline-offset-4 hover:text-fg transition-colors"
+                class="h-7 inline-flex items-center justify-center gap-1 rounded-md border border-line bg-transparent px-2.5 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors whitespace-nowrap"
                 rel="noopener noreferrer"
                 target="_blank"
               >
-                {{ t('actions.viewReleaseNotes') }}
+                <span>{{ t('actions.viewReleaseNotes') }}</span>
+                <ExternalLink class="h-3 w-3 shrink-0 opacity-75" />
               </a>
             </div>
             <button
               v-if="showUpdateBadge"
-              class="h-7 inline-flex items-center justify-center rounded-md border border-line bg-transparent px-2 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0 cursor-pointer"
+              class="h-7 inline-flex items-center justify-center rounded-md border border-transparent bg-transparent px-2 text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg transition-colors shrink-0 whitespace-nowrap cursor-pointer ml-auto"
               data-testid="version-update-dismiss"
               type="button"
               @click="handleDismiss"
