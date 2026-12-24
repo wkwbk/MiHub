@@ -71,6 +71,8 @@ export const QUERY_KEYS = {
   githubRelease: (repo: string) => ['github', 'release', repo] as const,
   webdavRemoteFiles: ['app', 'webdav', 'remoteFiles'] as const,
   r2RemoteFiles: ['app', 'r2', 'remoteFiles'] as const,
+  agentConfig: ['app', 'agent', 'config'] as const,
+  agentProbeCores: ['app', 'agent', 'probeCores'] as const,
 };
 
 export function createAppQueryClient(): QueryClient {

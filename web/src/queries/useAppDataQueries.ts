@@ -1,4 +1,5 @@
-import type { QueryClient } from '@tanstack/vue-query';
+import { type MaybeRefOrGetter } from 'vue';
+import { type QueryClient, useQuery } from '@tanstack/vue-query';
 import { isRecord } from '@/core/utils/guards.js';
 import type {
   AdvancedBaseConfig,
@@ -14,7 +15,7 @@ import type {
 import { api } from '@/lib/http.js';
 import { fetchSettings } from '@/lib/api/settings.js';
 import type { ApiResult } from '@/lib/api/shared.js';
-import { QUERY_KEYS } from '@/lib/query-client.js';
+import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 import { TIMING } from '@/constants/timing.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
@@ -391,8 +392,8 @@ export async function fetchRuleTemplatesWithQueryClient(
   options: { force?: boolean } = {},
 ): Promise<RuleTemplateItem[]> {
   const { force = false } = options;
-  if (force) {
-    await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ruleTemplates });
+  if (force && queryClient.getQueryState(QUERY_KEYS.ruleTemplates)?.fetchStatus !== 'fetching') {
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ruleTemplates, refetchType: 'none' });
   }
   const result = await queryClient.fetchQuery({
     queryKey: QUERY_KEYS.ruleTemplates,
@@ -438,4 +439,59 @@ export function clearAppDataQueryCache(queryClient?: QueryClient | null): void {
   if (queryClient) {
     queryClient.clear();
   }
+}
+
+export interface ReactiveQueryHookOptions {
+  enabled?: MaybeRefOrGetter<boolean>;
+  staleTime?: number;
+  gcTime?: number;
+  retry?: boolean | number;
+  refetchOnWindowFocus?: boolean;
+  queryClient?: QueryClient;
+}
+
+export function useAppDataQuery(options: ReactiveQueryHookOptions = {}) {
+  const queryClient = options.queryClient || resolveComponentQueryClient();
+  return useQuery(
+    {
+      queryKey: QUERY_KEYS.appData,
+      queryFn: fetchNormalizedAppData,
+      ...options,
+    },
+    queryClient,
+  );
+}
+
+export function useSettingsQuery(options: ReactiveQueryHookOptions = {}) {
+  const queryClient = options.queryClient || resolveComponentQueryClient();
+  return useQuery(
+    {
+      queryKey: QUERY_KEYS.settings,
+      queryFn: async (): Promise<Record<string, unknown>> => {
+        const result = await fetchSettings();
+        if (!result.success) {
+          throw result;
+        }
+        return result.data;
+      },
+      ...options,
+    },
+    queryClient,
+  );
+}
+
+export function useRuleTemplatesQuery(options: ReactiveQueryHookOptions = {}) {
+  const queryClient = options.queryClient || resolveComponentQueryClient();
+  return useQuery(
+    {
+      queryKey: QUERY_KEYS.ruleTemplates,
+      queryFn: async (): Promise<RuleTemplateItem[]> => {
+        const response: unknown = await api.get(API_ENDPOINTS.RULE_TEMPLATES);
+        const data = isRecord(response) ? response.data : undefined;
+        return Array.isArray(data) ? (data as RuleTemplateItem[]) : [];
+      },
+      ...options,
+    },
+    queryClient,
+  );
 }

@@ -96,7 +96,7 @@ export const useDataStore = defineStore('data', () => {
   let backgroundRefreshPromise: Promise<boolean> | null = null;
   const hasLoadedRuleTemplates = ref(false);
   const isLoadingRuleTemplates = ref(false);
-  let ruleTemplatesInFlight: Promise<RuleTemplateItem[]> | null = null;
+  let ruleTemplatesLoadingCount = 0;
   const pendingMutations = ref(0);
   const isMutating = computed(() => pendingMutations.value > 0);
 
@@ -878,6 +878,7 @@ export const useDataStore = defineStore('data', () => {
   }
 
   async function fetchRuleTemplates(options: { force?: boolean } = {}): Promise<RuleTemplateItem[]> {
+    ruleTemplatesLoadingCount += 1;
     isLoadingRuleTemplates.value = true;
     try {
       const list = await fetchRuleTemplatesWithQueryClient(resolvePiniaQueryClient(), options);
@@ -885,7 +886,8 @@ export const useDataStore = defineStore('data', () => {
       hasLoadedRuleTemplates.value = true;
       return list;
     } finally {
-      isLoadingRuleTemplates.value = false;
+      ruleTemplatesLoadingCount = Math.max(0, ruleTemplatesLoadingCount - 1);
+      isLoadingRuleTemplates.value = ruleTemplatesLoadingCount > 0;
     }
   }
 
@@ -896,18 +898,12 @@ export const useDataStore = defineStore('data', () => {
     if (!options.force && !hasDataLoaded.value) {
       return ruleTemplates.value;
     }
-    if (ruleTemplatesInFlight) {
-      return await ruleTemplatesInFlight;
+    try {
+      return await fetchRuleTemplates(options);
+    } catch (error: unknown) {
+      console.warn('[Store] Failed to lazy-load rule templates:', error);
+      return ruleTemplates.value;
     }
-    ruleTemplatesInFlight = fetchRuleTemplates(options)
-      .catch((error: unknown) => {
-        console.warn('[Store] Failed to lazy-load rule templates:', error);
-        return ruleTemplates.value;
-      })
-      .finally(() => {
-        ruleTemplatesInFlight = null;
-      });
-    return await ruleTemplatesInFlight;
   }
 
   async function saveRuleTemplates(items: RuleTemplateItem[] = ruleTemplates.value): Promise<RuleTemplateItem[]> {
@@ -929,8 +925,8 @@ export const useDataStore = defineStore('data', () => {
     profiles.value = [];
     ruleTemplates.value = [];
     hasLoadedRuleTemplates.value = false;
+    ruleTemplatesLoadingCount = 0;
     isLoadingRuleTemplates.value = false;
-    ruleTemplatesInFlight = null;
     isRefreshing.value = false;
     lastUpdated.value = null;
     lastFetchedAt.value = 0;

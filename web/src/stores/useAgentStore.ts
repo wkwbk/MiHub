@@ -2,9 +2,14 @@ import { defineStore } from 'pinia';
 import { ref, shallowRef } from 'vue';
 import { useAgentEventStream, type AgentStreamStatus } from '@/composables/useAgentEventStream.js';
 import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
-import { fetchAgentConfig, fetchProbeCores } from '@/lib/agent-api.js';
+import { resolvePiniaQueryClient } from '@/lib/query-client.js';
+import {
+  clearAgentQueries,
+  fetchAgentConfigWithQueryClient,
+  fetchProbeCoresWithQueryClient,
+  invalidateProbeCoresQuery,
+} from '@/queries/useAgentQueries.js';
 import type {
-  AgentConfig,
   BalancerSpec,
   GlobalOutboundSpec,
   HealthInfo,
@@ -12,7 +17,6 @@ import type {
   InboundSpec,
   ObservatoryConfig,
   OutboundSpec,
-  ProbeCoresStatus,
   RoutingProfileSpec,
   WorkerInfo,
 } from '@/core/agent-types.js';
@@ -113,8 +117,7 @@ export const useAgentStore = defineStore('agent', () => {
   const isLoadingProbeCores = ref(false);
   const resourcesDirty = ref(false);
 
-  let configInFlight: Promise<void> | null = null;
-  let probeCoresInFlight: Promise<string[] | null> | null = null;
+  let probeCoresLoadingCount = 0;
   const streamListeners = new Set<AgentStreamViewListener>();
 
   function syncSelectedWorker(list: WorkerInfo[] = workers.value): void {
@@ -198,61 +201,40 @@ export const useAgentStore = defineStore('agent', () => {
 
   async function loadConfig(force = false): Promise<void> {
     if (configLoaded.value && !force) return;
-    if (configInFlight) {
-      await configInFlight;
-      return;
+    const cfg = await fetchAgentConfigWithQueryClient(resolvePiniaQueryClient(), { force });
+    if (cfg) {
+      if (cfg.endpoint) endpoint.value = cfg.endpoint;
+      hasToken.value = Boolean(cfg.hasToken);
+      if (cfg.workerToken !== undefined) workerToken.value = cfg.workerToken;
+      githubProxy.value = cfg.githubProxy ? String(cfg.githubProxy).trim() : '';
     }
-    configInFlight = (async () => {
-      const res = await fetchAgentConfig<{ success: boolean; config?: AgentConfig }>();
-      if (res.config) {
-        if (res.config.endpoint) endpoint.value = res.config.endpoint;
-        hasToken.value = Boolean(res.config.hasToken);
-        if (res.config.workerToken !== undefined) workerToken.value = res.config.workerToken;
-        githubProxy.value = res.config.githubProxy ? String(res.config.githubProxy).trim() : '';
-      }
-      configLoaded.value = true;
-    })().finally(() => {
-      configInFlight = null;
-    });
-    await configInFlight;
+    configLoaded.value = true;
   }
 
   async function refreshProbeCores(force = true): Promise<string[] | null> {
     if (!force && hasLoadedProbeCores.value) {
       return availableProbeCores.value;
     }
-    if (probeCoresInFlight) {
-      return await probeCoresInFlight;
-    }
+    probeCoresLoadingCount += 1;
     isLoadingProbeCores.value = true;
-    probeCoresInFlight = (async (): Promise<string[] | null> => {
-      try {
-        const res = await fetchProbeCores<ProbeCoresStatus>();
-        if (res?.success && res.engines && typeof res.engines === 'object') {
-          const detected = (['sing-box', 'xray', 'mihomo'] as const).filter((eng) =>
-            Boolean(res.engines?.[eng]?.detected?.Engine || res.engines?.[eng]?.detected?.Path),
-          );
-          availableProbeCores.value = detected;
-          hasLoadedProbeCores.value = true;
-          return detected;
-        }
-        availableProbeCores.value = [];
-        hasLoadedProbeCores.value = false;
-        return [];
-      } catch {
-        availableProbeCores.value = [];
-        hasLoadedProbeCores.value = false;
-        return [];
-      } finally {
-        isLoadingProbeCores.value = false;
-        probeCoresInFlight = null;
-      }
-    })();
-    return await probeCoresInFlight;
+    try {
+      const detected = await fetchProbeCoresWithQueryClient(resolvePiniaQueryClient(), { force });
+      availableProbeCores.value = detected;
+      hasLoadedProbeCores.value = true;
+      return detected;
+    } catch {
+      availableProbeCores.value = [];
+      hasLoadedProbeCores.value = false;
+      return [];
+    } finally {
+      probeCoresLoadingCount = Math.max(0, probeCoresLoadingCount - 1);
+      isLoadingProbeCores.value = probeCoresLoadingCount > 0;
+    }
   }
 
   function invalidateProbeCores(): void {
     hasLoadedProbeCores.value = false;
+    invalidateProbeCoresQuery(resolvePiniaQueryClient());
   }
 
   function clearCachedData(): void {
@@ -289,11 +271,11 @@ export const useAgentStore = defineStore('agent', () => {
 
     availableProbeCores.value = null;
     hasLoadedProbeCores.value = false;
+    probeCoresLoadingCount = 0;
     isLoadingProbeCores.value = false;
     resourcesDirty.value = false;
 
-    configInFlight = null;
-    probeCoresInFlight = null;
+    clearAgentQueries(resolvePiniaQueryClient());
   }
 
   return {
