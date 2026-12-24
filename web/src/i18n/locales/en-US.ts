@@ -2847,6 +2847,7 @@ export default {
     statusBurned: 'Burned',
     statusExhausted: 'Exhausted',
     burnBadge: 'Burn',
+    usageCount: '{used}/{max} uses',
     hideTrafficBadge: 'Hide Traffic',
     expireNever: 'Never',
     expireAfterFirstUsePreview: '{duration} after 1st pull',

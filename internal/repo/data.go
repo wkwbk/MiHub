@@ -356,6 +356,17 @@ func (r *DataRepo) clearPendingShareUses(shareIDs ...string) {
 	}
 }
 
+// ClearPendingTelemetry discards any buffered unflushed download or share usage counters.
+func (r *DataRepo) ClearPendingTelemetry() {
+	if r == nil {
+		return
+	}
+	r.telemetryMu.Lock()
+	defer r.telemetryMu.Unlock()
+	clear(r.pendingDownloads)
+	clear(r.pendingShareUses)
+}
+
 // WithTx executes fn inside an immediate SQLite write transaction on the underlying DB.
 func (r *DataRepo) WithTx(ctx context.Context, fn func(ctx context.Context, tx *sql.Tx) error) error {
 	return r.db.WithTx(ctx, fn)

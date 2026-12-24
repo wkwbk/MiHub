@@ -437,7 +437,7 @@ export async function saveRuleTemplatesWithQueryClient(
 
 export function clearAppDataQueryCache(queryClient?: QueryClient | null): void {
   if (queryClient) {
-    queryClient.clear();
+    queryClient.removeQueries({ queryKey: ['app'] });
   }
 }
 

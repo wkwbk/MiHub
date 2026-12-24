@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref, shallowRef } from 'vue';
 import { useAgentEventStream, type AgentStreamStatus } from '@/composables/useAgentEventStream.js';
 import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
+import { registerCacheResetHook } from '@/lib/cache-reset.js';
 import { resolvePiniaQueryClient } from '@/lib/query-client.js';
 import {
   clearAgentQueries,
@@ -277,6 +278,8 @@ export const useAgentStore = defineStore('agent', () => {
 
     clearAgentQueries(resolvePiniaQueryClient());
   }
+
+  registerCacheResetHook(clearCachedData);
 
   return {
     endpoint,

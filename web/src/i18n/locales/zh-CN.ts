@@ -2772,6 +2772,7 @@ export default {
     statusBurned: '已焚毁',
     statusExhausted: '次数已满',
     burnBadge: '阅后即焚',
+    usageCount: '{used}/{max} 次',
     hideTrafficBadge: '隐藏流量',
     expireNever: '永不过期',
     expireAfterFirstUsePreview: '首次拉取后 {duration}',

@@ -643,6 +643,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		s.cache.RuntimeClear()
 	}
 	if s.data != nil {
+		s.data.ClearPendingTelemetry()
 		s.data.InvalidateCatalog()
 	}
 	if s.settings != nil {

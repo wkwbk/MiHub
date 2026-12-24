@@ -373,9 +373,18 @@ export function useProfileSharesModal(props: ProfileSharesModalProps, emit: Prof
 
   function generateRandomPasscode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    const length = 6;
     let out = '';
-    for (let i = 0; i < 6; i++) {
-      out += chars[Math.floor(Math.random() * chars.length)];
+    if (typeof globalThis.crypto?.getRandomValues === 'function') {
+      const randomBytes = new Uint32Array(length);
+      globalThis.crypto.getRandomValues(randomBytes);
+      for (let i = 0; i < length; i++) {
+        out += chars[randomBytes[i] % chars.length];
+      }
+    } else {
+      for (let i = 0; i < length; i++) {
+        out += chars[Math.floor(Math.random() * chars.length)];
+      }
     }
     form.value.passcode = out;
   }
@@ -557,7 +566,7 @@ export function useProfileSharesModal(props: ProfileSharesModalProps, emit: Prof
 
   function describeShareMeta(item: ProfileShareItem): string {
     const maxLabel = item.burnAfterRead ? 1 : item.maxUses > 0 ? item.maxUses : '∞';
-    const parts: string[] = [`${item.usedCount}/${maxLabel} 次`];
+    const parts: string[] = [t('profileShares.usageCount', { used: item.usedCount, max: maxLabel })];
     if (item.maxUniqueIps > 0) {
       parts.push(`${item.activeIpCount}/${item.maxUniqueIps} IP (${item.ipWindowHours}h)`);
     }

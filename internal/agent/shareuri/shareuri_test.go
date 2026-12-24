@@ -70,6 +70,53 @@ func TestBuildVLESSAndTrojan(t *testing.T) {
 	if tu.Scheme != "trojan" || tu.Query().Get("allowInsecure") != "1" {
 		t.Fatalf("unexpected trojan uri: %s", trojanURI)
 	}
+
+	specialTrojanURI := BuildTrojan("pa@ss:w/ord", "edge.example.com:443", "node B", protocol.StreamSettings{
+		Network:  "tcp",
+		Security: "none",
+		TLSSettings: &protocol.TLSSettings{
+			ServerName:    "stale-tls.example.com",
+			AllowInsecure: true,
+		},
+		RealitySettings: &protocol.RealitySettings{
+			PublicKey:   "stale-pbk",
+			ServerNames: []string{"stale-reality.example.com"},
+		},
+	}, SecurityQueryOptions{IncludeAllowInsecure: true})
+	stu, err := url.Parse(specialTrojanURI)
+	if err != nil {
+		t.Fatalf("parse special trojan uri: %v", err)
+	}
+	if stu.User.Username() != "pa@ss:w/ord" || stu.Host != "edge.example.com:443" {
+		t.Fatalf("expected Trojan password escaping without breaking host, got user=%q host=%q uri=%s", stu.User.Username(), stu.Host, specialTrojanURI)
+	}
+	sq := stu.Query()
+	if sq.Get("security") != "none" || sq.Get("sni") != "" || sq.Get("pbk") != "" || sq.Get("allowInsecure") != "" {
+		t.Fatalf("expected stale security params to stay omitted for security=none, got %v", sq)
+	}
+
+	bothSetURI := BuildVLESS("11111111-1111-1111-1111-111111111111", "edge.example.com:443", "tls-wins", "none", "", protocol.StreamSettings{
+		Network:  "tcp",
+		Security: "tls",
+		TLSSettings: &protocol.TLSSettings{
+			ServerName:    "real-tls.example.com",
+			Fingerprint:   "firefox",
+			AllowInsecure: true,
+		},
+		RealitySettings: &protocol.RealitySettings{
+			ServerNames: []string{"should-not-overwrite.example.com"},
+			PublicKey:   "should-not-appear",
+			Fingerprint: "chrome",
+		},
+	}, SecurityQueryOptions{IncludeAllowInsecure: true})
+	btu, err := url.Parse(bothSetURI)
+	if err != nil {
+		t.Fatalf("parse mixed security vless uri: %v", err)
+	}
+	bq := btu.Query()
+	if bq.Get("sni") != "real-tls.example.com" || bq.Get("fp") != "firefox" || bq.Get("pbk") != "" || bq.Get("allowInsecure") != "1" {
+		t.Fatalf("expected TLS params preserved without Reality overwrite, got %v", bq)
+	}
 }
 
 func TestBuildVMessAndHysteria2(t *testing.T) {

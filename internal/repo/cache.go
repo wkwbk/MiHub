@@ -524,6 +524,13 @@ func (r *CacheRepo) DeleteNodeCaches(ctx context.Context, preserveKeys map[strin
 
 // DeleteOrphanNodeCaches deletes node_cache_subscription_<id> keys whose ID is not in validIDs.
 func (r *CacheRepo) DeleteOrphanNodeCaches(ctx context.Context, validIDs map[string]struct{}) (int64, error) {
+	validCacheKeys := make(map[string]struct{}, len(validIDs))
+	for id := range validIDs {
+		if trimmed := strings.TrimSpace(id); trimmed != "" {
+			validCacheKeys[BuildSubscriptionNodeCacheKey(trimmed)] = struct{}{}
+		}
+	}
+
 	var affected int64
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		rows, err := tx.QueryContext(txCtx, `SELECT key FROM cache WHERE key GLOB 'node_cache_*'`)
@@ -540,8 +547,7 @@ func (r *CacheRepo) DeleteOrphanNodeCaches(ctx context.Context, validIDs map[str
 			if !strings.HasPrefix(k, "node_cache_subscription_") {
 				continue
 			}
-			targetID := strings.TrimPrefix(k, "node_cache_subscription_")
-			if _, ok := validIDs[targetID]; !ok {
+			if _, ok := validCacheKeys[k]; !ok {
 				toDelete = append(toDelete, k)
 			}
 		}
@@ -550,8 +556,9 @@ func (r *CacheRepo) DeleteOrphanNodeCaches(ctx context.Context, validIDs map[str
 			return err
 		}
 		_ = rows.Close()
-		for _, k := range toDelete {
-			res, err := tx.ExecContext(txCtx, `DELETE FROM cache WHERE key = ?`, k)
+		for _, chunk := range chunkStrings(toDelete, 400) {
+			placeholders, args := sqlInClause(nil, chunk)
+			res, err := tx.ExecContext(txCtx, `DELETE FROM cache WHERE key IN (`+placeholders+`)`, args...)
 			if err != nil {
 				return err
 			}

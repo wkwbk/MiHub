@@ -97,7 +97,14 @@ func BuildTrojan(password, hostPort, remark string, stream protocol.StreamSettin
 	q.Set("type", netType)
 	AppendTransportQuery(q, netType, stream)
 	AppendSecurityQuery(q, sec, stream, secOpts)
-	return fmt.Sprintf("trojan://%s@%s?%s#%s", url.PathEscape(password), hostPort, q.Encode(), url.PathEscape(remark))
+	u := url.URL{
+		Scheme:   "trojan",
+		User:     url.User(password),
+		Host:     hostPort,
+		RawQuery: q.Encode(),
+		Fragment: remark,
+	}
+	return u.String()
 }
 
 // BuildVMess formats a base64-encoded VMess v2 share URI.
@@ -285,46 +292,50 @@ func buildXDriveShareExtraJSON(x *protocol.XDriveSettings) string {
 // AppendSecurityQuery encodes TLS/REALITY security query parameters from stream into q.
 func AppendSecurityQuery(q url.Values, sec string, stream protocol.StreamSettings, opts SecurityQueryOptions) {
 	q.Set("security", sec)
-	if (sec == "tls" || opts.IncludeAllowInsecure) && stream.TLSSettings != nil {
-		if stream.TLSSettings.ServerName != "" {
-			q.Set("sni", stream.TLSSettings.ServerName)
+	switch sec {
+	case "tls":
+		if stream.TLSSettings != nil {
+			if stream.TLSSettings.ServerName != "" {
+				q.Set("sni", stream.TLSSettings.ServerName)
+			}
+			if len(stream.TLSSettings.ALPN) > 0 {
+				q.Set("alpn", strings.Join(stream.TLSSettings.ALPN, ","))
+			}
+			if strings.TrimSpace(stream.TLSSettings.Fingerprint) != "" {
+				q.Set("fp", strings.TrimSpace(stream.TLSSettings.Fingerprint))
+			}
+			if strings.TrimSpace(stream.TLSSettings.ECHConfigList) != "" {
+				q.Set("ech", strings.TrimSpace(stream.TLSSettings.ECHConfigList))
+			}
+			if opts.IncludeAllowInsecure && stream.TLSSettings.AllowInsecure {
+				q.Set("allowInsecure", "1")
+			}
 		}
-		if len(stream.TLSSettings.ALPN) > 0 {
-			q.Set("alpn", strings.Join(stream.TLSSettings.ALPN, ","))
-		}
-		if strings.TrimSpace(stream.TLSSettings.Fingerprint) != "" {
-			q.Set("fp", strings.TrimSpace(stream.TLSSettings.Fingerprint))
-		}
-		if strings.TrimSpace(stream.TLSSettings.ECHConfigList) != "" {
-			q.Set("ech", strings.TrimSpace(stream.TLSSettings.ECHConfigList))
-		}
-		if opts.IncludeAllowInsecure && stream.TLSSettings.AllowInsecure {
-			q.Set("allowInsecure", "1")
-		}
-	}
-	if (sec == "reality" || opts.IncludeAllowInsecure) && stream.RealitySettings != nil {
-		r := stream.RealitySettings
-		if r.PublicKey != "" {
-			q.Set("pbk", r.PublicKey)
-		}
-		fp := r.Fingerprint
-		if fp == "" {
-			fp = opts.DefaultRealityFP
-		}
-		if fp != "" {
-			q.Set("fp", fp)
-		}
-		if len(r.ServerNames) > 0 && r.ServerNames[0] != "" {
-			q.Set("sni", r.ServerNames[0])
-		}
-		if len(r.ShortIds) > 0 && r.ShortIds[0] != "" {
-			q.Set("sid", r.ShortIds[0])
-		}
-		if r.SpiderX != "" {
-			q.Set("spx", r.SpiderX)
-		}
-		if strings.TrimSpace(r.MLDSA65Verify) != "" {
-			q.Set("pqv", strings.TrimSpace(r.MLDSA65Verify))
+	case "reality":
+		if stream.RealitySettings != nil {
+			r := stream.RealitySettings
+			if r.PublicKey != "" {
+				q.Set("pbk", r.PublicKey)
+			}
+			fp := r.Fingerprint
+			if fp == "" {
+				fp = opts.DefaultRealityFP
+			}
+			if fp != "" {
+				q.Set("fp", fp)
+			}
+			if len(r.ServerNames) > 0 && r.ServerNames[0] != "" {
+				q.Set("sni", r.ServerNames[0])
+			}
+			if len(r.ShortIds) > 0 && r.ShortIds[0] != "" {
+				q.Set("sid", r.ShortIds[0])
+			}
+			if r.SpiderX != "" {
+				q.Set("spx", r.SpiderX)
+			}
+			if strings.TrimSpace(r.MLDSA65Verify) != "" {
+				q.Set("pqv", strings.TrimSpace(r.MLDSA65Verify))
+			}
 		}
 	}
 }

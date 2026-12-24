@@ -596,6 +596,7 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	s.pruneWorkerFromGlobalResourcesLocked(workerID)
 
 	delete(s.state.Workers, workerID)
+	delete(s.state.WorkerDefaultOutbound, workerID)
 	delete(s.state.Outbounds, workerID)
 	delete(s.state.Rules, workerID)
 	delete(s.state.Versions, workerID)

@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -750,4 +752,43 @@ func TestSaveStateSQLiteFailureRollback(t *testing.T) {
 		t.Fatalf("saveStateLocked after dropping trigger failed: %v", err)
 	}
 	srv.mu.Unlock()
+}
+
+func TestDeleteWorkerWithDefaultOutboundSucceedsUnderFK(t *testing.T) {
+	dir := t.TempDir()
+	srv, err := NewMasterServer("wk", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	defer srv.Close()
+
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
+		ID:         "wk-fk-del",
+		Name:       "FK-Delete-Worker",
+		PublicHost: "198.51.100.77",
+	})
+
+	srv.mu.Lock()
+	srv.state.WorkerDefaultOutbound["wk-fk-del"] = "direct"
+	srv.markDirtyTablesLocked(tableWorkerState)
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("saveStateLocked worker default outbound: %v", err)
+	}
+	srv.mu.Unlock()
+
+	req := httptest.NewRequest(http.MethodDelete, "/api/agent/workers/wk-fk-del", nil)
+	rec := httptest.NewRecorder()
+	srv.handleWorkerDelete(rec, req, "wk-fk-del")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected HTTP 200 deleting worker with default outbound, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var cnt int
+	if err := srv.store.Reader.QueryRow(`SELECT COUNT(*) FROM agent_worker_state WHERE worker_id = ?`, "wk-fk-del").Scan(&cnt); err != nil {
+		t.Fatalf("count agent_worker_state: %v", err)
+	}
+	if cnt != 0 {
+		t.Fatalf("expected cascaded/deleted agent_worker_state rows = 0, got %d", cnt)
+	}
 }

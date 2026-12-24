@@ -122,7 +122,7 @@ export default defineConfig({
             //    随首屏 modulepreload 加载，保证首次点击「查看说明」零网络延迟）
             {
               name: 'vendor-ui',
-              test: /[\\/]node_modules[\\/](reka-ui|@floating-ui|aria-hidden|@internationalized)[\\/]/,
+              test: /[\\/]node_modules[\\/](reka-ui|@floating-ui|aria-hidden)[\\/]/,
               priority: 40,
             },
 
@@ -145,7 +145,10 @@ export default defineConfig({
               name: 'app-core',
               test(id) {
                 const normalized = id.replace(/\\/g, '/');
-                if (normalized.includes('/src/stores/')) {
+                if (
+                  normalized.includes('/src/stores/') &&
+                  !normalized.includes('/src/stores/useAgentStore')
+                ) {
                   return true;
                 }
                 if (
@@ -184,6 +187,7 @@ export default defineConfig({
                   !normalized.includes('/src/utils/dashboard-deeplink') &&
                   !normalized.includes('/src/utils/node-detail') &&
                   !normalized.includes('/src/utils/qrcode') &&
+                  !normalized.includes('/src/utils/sanitize') &&
                   !normalized.includes('/src/utils/world-map')
                 ) {
                   return true;

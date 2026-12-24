@@ -5,11 +5,11 @@ import { isRecord } from '@/core/utils/guards.js';
 import type { NodeNetworkRuntime, NodeProbeRuntime } from '@/core/types.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
-import { useAgentStore } from '@/stores/useAgentStore.js';
 import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { TIMING } from '@/constants/timing.js';
 import { resolvePiniaQueryClient } from '@/lib/query-client.js';
+import { runCacheResetHooks } from '@/lib/cache-reset.js';
 import { clearRememberedWorkspaceTabs } from '@/utils/workspace-tab-memory.js';
 import {
   type AppDataSnapshot,
@@ -942,7 +942,7 @@ export const useDataStore = defineStore('data', () => {
     inFlightDeletePromises.clear();
     clearAppDataQueryCache(resolvePiniaQueryClient());
     clearRememberedWorkspaceTabs();
-    useAgentStore().clearCachedData();
+    runCacheResetHooks();
   }
 
   // --- Local Helpers (kept for synchronous cache seeding and internal optimistic updates) ---

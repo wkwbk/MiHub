@@ -804,22 +804,24 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 
 	var orphanDeleted int64
 	if s.deps.Data != nil {
-		validIDs := make(map[string]struct{})
-		if resList, err := s.deps.Data.ListResources(ctx); err == nil {
+		resList, resErr := s.deps.Data.ListResources(ctx)
+		profList, profErr := s.deps.Data.ListProfiles(ctx)
+		if resErr != nil || profErr != nil {
+			logging.L(ctx, "cron").WarnContext(ctx, "skipping orphan node cache cleanup after catalog read failure", "op", "cron.maintenance", "res_err", resErr, "prof_err", profErr)
+		} else {
+			validIDs := make(map[string]struct{}, len(resList)+len(profList))
 			for _, it := range resList {
 				if id, _ := it["id"].(string); id != "" {
 					validIDs[id] = struct{}{}
 				}
 			}
-		}
-		if profList, err := s.deps.Data.ListProfiles(ctx); err == nil {
 			for _, p := range profList {
 				if id, _ := p["id"].(string); id != "" {
 					validIDs[id] = struct{}{}
 				}
 			}
+			orphanDeleted, _ = s.deps.Cache.DeleteOrphanNodeCaches(ctx, validIDs)
 		}
-		orphanDeleted, _ = s.deps.Cache.DeleteOrphanNodeCaches(ctx, validIDs)
 	}
 
 	var settingsMain map[string]any

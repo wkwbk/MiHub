@@ -8,6 +8,8 @@ CLI_BIN="${MIHUB_CLI_BIN:-/usr/local/bin/mihub}"
 MASTER_BIN="${MIHUB_MASTER_BIN:-/usr/local/bin/mihub-master}"
 SINGBOX_BIN="${MIHUB_SINGBOX_BIN:-/usr/local/bin/sing-box}"
 SINGBOX_VERSION="${MIHUB_SINGBOX_VERSION:-1.14.7}"
+SINGBOX_SHA256_AMD64="${MIHUB_SINGBOX_SHA256_AMD64:-eeefe94753321ecf679d5f12e5e7c287889304be50a7185b975a55a6e900fc39}"
+SINGBOX_SHA256_ARM64="${MIHUB_SINGBOX_SHA256_ARM64:-bac1ea2997b5483704d851bc734a88bad97843c026f3458b6440b064ecc2594f}"
 SKIP_SINGBOX="${MIHUB_SKIP_SINGBOX:-false}"
 
 REPO="${MIHUB_REPO:-wkwbk/MiHub}"
@@ -173,12 +175,36 @@ install_singbox_binary() {
   archive_name="sing-box-${sb_ver}-linux-${arch}.tar.gz"
   dl_url="$(gh_url "https://github.com/SagerNet/sing-box/releases/download/v${sb_ver}/${archive_name}")"
 
+  local expected_sha=""
+  if [[ "$sb_ver" == "1.14.7" || -n "${MIHUB_SINGBOX_SHA256_AMD64:-}" || -n "${MIHUB_SINGBOX_SHA256_ARM64:-}" ]]; then
+    case "$arch" in
+      amd64) expected_sha="$SINGBOX_SHA256_AMD64" ;;
+      arm64) expected_sha="$SINGBOX_SHA256_ARM64" ;;
+    esac
+  fi
+
   tmp_dir="$(mktemp -d)"
   TMP_DIRS+=("$tmp_dir")
   log_info "正在下载探测内核 ${archive_name} (v${sb_ver})..."
   if ! curl -fSL --retry 3 --connect-timeout 15 -o "${tmp_dir}/${archive_name}" "$dl_url"; then
     log_info "警告: 下载 sing-box 失败，将自动降级为 tcp-fallback: ${dl_url}"
     return 0
+  fi
+  if [[ -n "$expected_sha" ]]; then
+    local actual_sha=""
+    if command -v sha256sum >/dev/null 2>&1; then
+      actual_sha="$(sha256sum "${tmp_dir}/${archive_name}" | awk '{print tolower($1)}')"
+    elif command -v shasum >/dev/null 2>&1; then
+      actual_sha="$(shasum -a 256 "${tmp_dir}/${archive_name}" | awk '{print tolower($1)}')"
+    else
+      log_err "缺少 sha256sum / shasum 工具，无法校验 sing-box 压缩包完整性。"
+      exit 1
+    fi
+    if [[ "$actual_sha" != "$(printf '%s' "$expected_sha" | tr '[:upper:]' '[:lower:]')" ]]; then
+      log_err "sing-box SHA-256 校验失败 (${archive_name})：期望 ${expected_sha}，实际 ${actual_sha}"
+      exit 1
+    fi
+    log_ok "sing-box SHA-256 校验通过: ${archive_name}"
   fi
   if ! tar -xzf "${tmp_dir}/${archive_name}" -C "$tmp_dir"; then
     log_info "警告: 解压 ${archive_name} 失败，已跳过 sing-box 安装。"
@@ -197,10 +223,11 @@ install_singbox_binary() {
 }
 
 write_cli_wrapper() {
-  local tmp_wrap
+  local tmp_wrap escaped_bin
   mkdir -p "$(dirname "$CLI_BIN")"
   tmp_wrap="${CLI_BIN}.new.$$"
-  printf '#!/bin/sh\nexec %s ctl "$@"\n' "$MASTER_BIN" >"$tmp_wrap"
+  escaped_bin="${MASTER_BIN//\'/\'\\\'\'}"
+  printf "#!/bin/sh\nexec '%s' ctl \"\$@\"\n" "$escaped_bin" >"$tmp_wrap"
   chmod 0755 "$tmp_wrap"
   mv -f "$tmp_wrap" "$CLI_BIN"
 }
@@ -208,9 +235,11 @@ write_cli_wrapper() {
 run_worker_fastpath() {
   require_tools curl
   local tmp_dir worker_sh raw_url ref
-  ref="main"
   if [[ -n "$EXPLICIT_VERSION" && "$EXPLICIT_VERSION" != "latest" ]]; then
     ref="$EXPLICIT_VERSION"
+  else
+    ref="$(resolve_release_tag || true)"
+    [[ -z "$ref" ]] && ref="main"
   fi
   tmp_dir="$(mktemp -d)"
   TMP_DIRS+=("$tmp_dir")

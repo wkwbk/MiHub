@@ -20,8 +20,12 @@ import (
 var masterVersion = "0.0.0-dev"
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	if len(os.Args) > 1 && isMasterSubcommand(os.Args[1]) {
-		os.Exit(runSubcommand(os.Args[1], os.Args[2:], os.Stdout, os.Stderr, defaultReadPassword))
+		return runSubcommand(os.Args[1], os.Args[2:], os.Stdout, os.Stderr, defaultReadPassword)
 	}
 
 	cfg := config.LoadFromEnv()
@@ -50,7 +54,7 @@ func main() {
 
 	if *showVersion {
 		fmt.Println(masterVersion)
-		return
+		return 0
 	}
 
 	effectiveLogDir := strings.TrimSpace(*logDir)
@@ -70,7 +74,7 @@ func main() {
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[master] init logger failed: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func() {
 		_ = logMgr.Close()
@@ -120,15 +124,17 @@ func main() {
 	sysLog := logMgr.Module("system")
 	if err := instance.Start(ctx); err != nil {
 		sysLog.Error("master start failed", "op", "system.start", "err", err.Error())
-		os.Exit(1)
+		return 1
 	}
 	sysLog.Info("master started", "op", "system.start", "version", masterVersion, "listen", instance.BaseURL(), "data_dir", *dataDir)
 
+	exitCode := 0
 	select {
 	case <-ctx.Done():
 		sysLog.Info("shutdown signal received", "op", "system.shutdown")
 	case err := <-instance.ServeErr():
 		if err != nil {
+			exitCode = 1
 			sysLog.Error("http server exited unexpectedly", "op", "system.serve", "err", err.Error())
 		}
 	}
@@ -138,4 +144,5 @@ func main() {
 	if err := instance.Shutdown(shutdownCtx); err != nil {
 		sysLog.Warn("master shutdown completed with warning", "op", "system.shutdown", "err", err.Error())
 	}
+	return exitCode
 }

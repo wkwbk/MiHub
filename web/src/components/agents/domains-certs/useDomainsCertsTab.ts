@@ -363,7 +363,7 @@ export function useDomainsCertsTab(props: DomainsCertsTabProps, emit: DomainsCer
     } catch (err) {
       if (
         targetSeq === loadSeq &&
-        reqSeq !== recordsLoadSeq &&
+        reqSeq === recordsLoadSeq &&
         !unmounted &&
         selectedZoneId.value === zoneId &&
         providerId === activeProviderId.value

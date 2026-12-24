@@ -178,9 +178,17 @@ func (c *Client) setCNL1(ipv4 string, loc Location, miss bool, ttl time.Duration
 // LookupBatch resolves base geolocation (country, ASN, Org, ISP) for a set of IPs,
 // using the L1 memory cache and 24h SQLite cache without invoking single-IP fallbacks or CN refinement.
 func (c *Client) LookupBatch(ctx context.Context, ipsSet map[string]struct{}, forceRefresh bool) map[string]Info {
+	return c.lookupBatch(ctx, ipsSet, forceRefresh, true)
+}
+
+func (c *Client) lookupBatch(ctx context.Context, ipsSet map[string]struct{}, forceRefresh bool, cacheNegative bool) map[string]Info {
 	geoByIP := make(map[string]Info, len(ipsSet))
 	missingIPs := make([]string, 0, len(ipsSet))
-	for ip := range ipsSet {
+	for rawIP := range ipsSet {
+		ip := strings.TrimSpace(rawIP)
+		if ip == "" {
+			continue
+		}
 		if parsed := net.ParseIP(ip); parsed != nil && netutil.IsPrivateOrReservedIP(parsed) {
 			continue
 		}
@@ -212,7 +220,9 @@ func (c *Client) LookupBatch(ctx context.Context, ipsSet map[string]struct{}, fo
 	for _, ip := range missingIPs {
 		info, ok := fetched[ip]
 		if !ok || !info.HasData() {
-			c.setBaseL1(ip, Info{}, true, c.negTTL)
+			if cacheNegative {
+				c.setBaseL1(ip, Info{}, true, c.negTTL)
+			}
 			continue
 		}
 		c.setBaseL1(ip, info, false, c.cacheTTL)
@@ -305,7 +315,7 @@ func (c *Client) LookupClient(ctx context.Context, clientIP, cfCountry string) (
 			var res Info
 			var resolvedOK bool
 			baseCtx, baseCancel := context.WithTimeout(flightCtx, 3*time.Second)
-			geoMap := c.LookupBatch(baseCtx, map[string]struct{}{ip: {}}, false)
+			geoMap := c.lookupBatch(baseCtx, map[string]struct{}{ip: {}}, false, false)
 			baseCancel()
 			if g, found := geoMap[ip]; found && g.HasData() {
 				res = g

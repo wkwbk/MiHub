@@ -11,6 +11,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 	"github.com/wkwbk/MiHub/internal/logging"
+	"github.com/wkwbk/MiHub/internal/notify"
 )
 
 func (s *MasterServer) workerActiveSignatureLocked(workerID string, nowMs int64) string {
@@ -203,13 +204,29 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 			logging.Module("system").Warn("lifecycle state save failed", "op", "lifecycle.save_state", "err", err.Error())
 		}
 	}
-	if len(alerts) > 0 && s.state.Notify != nil && s.state.Notify.Enabled {
-		cfgCopy := *s.state.Notify
-		for _, al := range alerts {
-			a := al
-			s.launchBackgroundTaskLocked(12*time.Second, func(ctx context.Context) {
-				_ = s.notifier.Send(ctx, &cfgCopy, a.key, a.eventType, a.title, a.body)
-			})
+	if len(alerts) > 0 {
+		provider := s.notifyConfigProvider
+		var fallbackCopy *notify.Config
+		if provider == nil && s.state.Notify != nil && s.state.Notify.Enabled {
+			cp := *s.state.Notify
+			fallbackCopy = &cp
+		}
+		if provider != nil || fallbackCopy != nil {
+			for _, al := range alerts {
+				a := al
+				s.launchBackgroundTaskLocked(12*time.Second, func(ctx context.Context) {
+					var cfg notify.Config
+					if provider != nil {
+						cfg = provider()
+					} else if fallbackCopy != nil {
+						cfg = *fallbackCopy
+					}
+					if !cfg.Enabled {
+						return
+					}
+					_ = s.notifier.Send(ctx, &cfg, a.key, a.eventType, a.title, a.body)
+				})
+			}
 		}
 	}
 	return changed

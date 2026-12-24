@@ -795,6 +795,13 @@ func cachedResultFromPayload(id string, sub map[string]any, cached *cachedSubNod
 	}
 }
 
+func cloneFetchResult(res FetchSubscriptionResult) FetchSubscriptionResult {
+	res.Nodes = cloneCachedNodes(res.Nodes)
+	res.NodeIRs = cloneCachedNodeIRs(res.NodeIRs)
+	res.UserInfo = maps.Clone(res.UserInfo)
+	return res
+}
+
 func scheduleSWRRefresh(
 	cacheRepo *repo.CacheRepo,
 	dataRepo *repo.DataRepo,
@@ -872,7 +879,7 @@ func ResolveSubscriptionWithCache(
 		if err != nil {
 			return FetchSubscriptionResult{ID: id, Error: err.Error(), HTTPStatus: http.StatusGatewayTimeout}
 		}
-		return res
+		return cloneFetchResult(res)
 	}
 	return fetchAndPersistSubscription(ctx, cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint, cached)
 }
@@ -958,7 +965,7 @@ func fetchAndPersistSubscription(
 			}
 			_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, patch)
 		}
-		return res
+		return cloneFetchResult(res)
 	}
 
 	// Protective cache fallback if enabled and cached nodes exist

@@ -156,7 +156,7 @@ func (rt *Router) registerSystemRoutes(mux *http.ServeMux, opts RouterOptions) {
 func (rt *Router) registerAgentAndFallbackRoutes(mux *http.ServeMux, opts RouterOptions) {
 	// 6. Admin-protected Agent control-plane (in-process direct calls + atomic node sync).
 	mux.HandleFunc("/api/agent/config", RequireAdmin(opts.Auth, rt.handleAgentConfig))
-	mux.HandleFunc("/api/agent/", RequireAdmin(opts.Auth, rt.handleAgentControlPlane))
+	mux.HandleFunc("/api/agent/", RequireAdmin(opts.Auth, rt.requireMaster(rt.handleAgentControlPlane)))
 
 	// 7. Fallback for unmatched /api/* routes.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
