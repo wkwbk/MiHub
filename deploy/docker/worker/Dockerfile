@@ -82,4 +82,7 @@ ENV XRAY_LOCATION_ASSET=/usr/local/share/xray \
 
 VOLUME ["/data", "/certs"]
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD ["pidof", "mihub-worker"]
+
 ENTRYPOINT ["/usr/local/bin/mihub-worker"]

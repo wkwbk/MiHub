@@ -4,15 +4,21 @@ set -eu
 DATA_DIR="${MIHUB_DATA_DIR:-/data}"
 
 case "${1:-}" in
-  healthcheck|-h|--help|-version|--version)
+  healthcheck)
+    if [ "$(id -u)" -eq 0 ]; then
+      exec su-exec mihub:mihub /usr/local/bin/mihub-master "$@"
+    fi
+    exec /usr/local/bin/mihub-master "$@"
+    ;;
+  -h|--help|-version|--version)
     exec /usr/local/bin/mihub-master "$@"
     ;;
 esac
 
 ensure_data_dir() {
   mkdir -p "${DATA_DIR}"
-  if [ "$(id -u)" -eq 0 ] && [ "$(stat -c '%u:%g' "${DATA_DIR}" 2>/dev/null || echo '')" != "10001:10001" ]; then
-    chown -R mihub:mihub "${DATA_DIR}"
+  if [ "$(id -u)" -eq 0 ]; then
+    find "${DATA_DIR}" \( ! -user 10001 -o ! -group 10001 \) -exec chown 10001:10001 {} + 2>/dev/null || chown -R mihub:mihub "${DATA_DIR}"
   fi
 }
 

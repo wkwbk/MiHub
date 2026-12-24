@@ -204,6 +204,11 @@ jobs:
           name: mihub-release-${{ needs.meta.outputs.tag }}
           path: release-dist
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Extract release notes
         id: notes
         env:
@@ -250,6 +255,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -312,5 +319,7 @@ jobs:
           labels: ${{ steps.image-meta.outputs.labels }}
           build-contexts: |
             prebuilt=prebuilt-bin
+          provenance: mode=max
+          sbom: true
           cache-from: type=gha,scope=${{ matrix.scope }}-release
           cache-to: type=gha,mode=max,scope=${{ matrix.scope }}-release

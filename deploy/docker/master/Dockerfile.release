@@ -57,6 +57,6 @@ EXPOSE 18080
 VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["/usr/local/bin/mihub-master", "healthcheck"]
+    CMD ["/usr/local/bin/docker-entrypoint.sh", "healthcheck"]
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

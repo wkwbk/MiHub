@@ -13,8 +13,13 @@ services:
     #     soft: 65536
     #     hard: 65536
     network_mode: host
+    cap_drop:
+      - ALL
     cap_add:
       - NET_ADMIN
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - ./data:/data
       - ./certs:/certs

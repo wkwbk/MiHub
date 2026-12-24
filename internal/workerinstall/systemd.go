@@ -42,6 +42,10 @@ TimeoutStopSec=15s
 LimitNOFILE=65536
 PrivateTmp=true
 ProtectHome=%s
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
 RestrictSUIDSGID=true
 
 [Install]
