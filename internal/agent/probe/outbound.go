@@ -2,7 +2,6 @@ package probe
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/shareuri"
 	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
@@ -63,12 +63,13 @@ func BuildOutboundProbeURI(ob protocol.OutboundSpec) (string, error) {
 		if host == "" || port <= 0 || uuid == "" {
 			return "", fmt.Errorf("vless outbound incomplete")
 		}
-		q := url.Values{}
-		applyOutboundStreamQuery(q, ob.StreamSettings)
-		if flow := protocol.MapStr(usr, "flow"); flow != "" {
-			q.Set("flow", flow)
+		var stream protocol.StreamSettings
+		if ob.StreamSettings != nil {
+			stream = *ob.StreamSettings
 		}
-		return fmt.Sprintf("vless://%s@%s?%s#%s", uuid, net.JoinHostPort(host, strconv.Itoa(port)), q.Encode(), url.PathEscape(ob.Tag)), nil
+		return shareuri.BuildVLESS(uuid, net.JoinHostPort(host, strconv.Itoa(port)), ob.Tag, "", protocol.MapStr(usr, "flow"), stream, shareuri.SecurityQueryOptions{
+			IncludeAllowInsecure: true,
+		}), nil
 
 	case "vmess":
 		vnext := protocol.MapSliceFirst(ob.Settings, "vnext")
@@ -82,33 +83,11 @@ func BuildOutboundProbeURI(ob protocol.OutboundSpec) (string, error) {
 		if host == "" || port <= 0 || uuid == "" {
 			return "", fmt.Errorf("vmess outbound incomplete")
 		}
-		payload := map[string]any{
-			"v":    "2",
-			"ps":   ob.Tag,
-			"add":  host,
-			"port": strconv.Itoa(port),
-			"id":   uuid,
-			"aid":  "0",
-			"net":  "tcp",
-			"tls":  "",
+		var stream protocol.StreamSettings
+		if ob.StreamSettings != nil {
+			stream = *ob.StreamSettings
 		}
-		if s := ob.StreamSettings; s != nil {
-			if s.Network != "" {
-				payload["net"] = s.Network
-			}
-			if s.WSSettings != nil {
-				payload["path"] = s.WSSettings.Path
-				payload["host"] = s.WSSettings.Host
-			}
-			if strings.EqualFold(s.Security, "tls") {
-				payload["tls"] = "tls"
-				if s.TLSSettings != nil && s.TLSSettings.ServerName != "" {
-					payload["sni"] = s.TLSSettings.ServerName
-				}
-			}
-		}
-		raw, _ := json.Marshal(payload)
-		return "vmess://" + base64.StdEncoding.EncodeToString(raw), nil
+		return shareuri.BuildVMess(host, port, uuid, ob.Tag, stream), nil
 
 	case "trojan":
 		srv := protocol.MapSliceFirst(ob.Settings, "servers")
@@ -121,66 +100,16 @@ func BuildOutboundProbeURI(ob protocol.OutboundSpec) (string, error) {
 		if host == "" || port <= 0 || pwd == "" {
 			return "", fmt.Errorf("trojan outbound incomplete")
 		}
-		q := url.Values{}
-		applyOutboundStreamQuery(q, ob.StreamSettings)
-		return fmt.Sprintf("trojan://%s@%s?%s#%s", url.PathEscape(pwd), net.JoinHostPort(host, strconv.Itoa(port)), q.Encode(), url.PathEscape(ob.Tag)), nil
+		var stream protocol.StreamSettings
+		if ob.StreamSettings != nil {
+			stream = *ob.StreamSettings
+		}
+		return shareuri.BuildTrojan(pwd, net.JoinHostPort(host, strconv.Itoa(port)), ob.Tag, stream, shareuri.SecurityQueryOptions{
+			IncludeAllowInsecure: true,
+		}), nil
 
 	default:
 		return "", fmt.Errorf("unsupported outbound protocol %q for URI probing", ob.Protocol)
-	}
-}
-
-func applyOutboundStreamQuery(q url.Values, s *protocol.StreamSettings) {
-	if s == nil {
-		q.Set("type", "tcp")
-		q.Set("security", "none")
-		return
-	}
-	netType := strings.ToLower(strings.TrimSpace(s.Network))
-	if netType == "" {
-		netType = "tcp"
-	}
-	sec := strings.ToLower(strings.TrimSpace(s.Security))
-	if sec == "" {
-		sec = "none"
-	}
-	q.Set("type", netType)
-	q.Set("security", sec)
-	if s.WSSettings != nil {
-		if s.WSSettings.Path != "" {
-			q.Set("path", s.WSSettings.Path)
-		}
-		if s.WSSettings.Host != "" {
-			q.Set("host", s.WSSettings.Host)
-		}
-	}
-	if s.GRPCSettings != nil && s.GRPCSettings.ServiceName != "" {
-		q.Set("serviceName", s.GRPCSettings.ServiceName)
-	}
-	if s.TLSSettings != nil {
-		if s.TLSSettings.ServerName != "" {
-			q.Set("sni", s.TLSSettings.ServerName)
-		}
-		if len(s.TLSSettings.ALPN) > 0 {
-			q.Set("alpn", strings.Join(s.TLSSettings.ALPN, ","))
-		}
-		if s.TLSSettings.AllowInsecure {
-			q.Set("allowInsecure", "1")
-		}
-	}
-	if s.RealitySettings != nil {
-		if len(s.RealitySettings.ServerNames) > 0 && s.RealitySettings.ServerNames[0] != "" {
-			q.Set("sni", s.RealitySettings.ServerNames[0])
-		}
-		if s.RealitySettings.PublicKey != "" {
-			q.Set("pbk", s.RealitySettings.PublicKey)
-		}
-		if len(s.RealitySettings.ShortIds) > 0 && s.RealitySettings.ShortIds[0] != "" {
-			q.Set("sid", s.RealitySettings.ShortIds[0])
-		}
-		if s.RealitySettings.Fingerprint != "" {
-			q.Set("fp", s.RealitySettings.Fingerprint)
-		}
 	}
 }
 

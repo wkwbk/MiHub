@@ -9,6 +9,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/selfsigned"
+	"github.com/wkwbk/MiHub/internal/agent/shareuri"
 )
 
 func buildSingboxTLSForProto(tls *protocol.TLSSettings, proto string) map[string]any {
@@ -179,18 +180,7 @@ func buildSingboxInboundTransport(stream protocol.StreamSettings) map[string]any
 
 // BuildClientShareLink formats a standard hysteria2://, tuic:// or anytls:// share URI.
 func BuildClientShareLink(ib protocol.InboundSpec, client protocol.ClientSpec, publicHost string) string {
-	host := strings.TrimSpace(ib.ShareHost)
-	if host == "" {
-		host = strings.TrimSpace(publicHost)
-	}
-	if host == "" {
-		host = "127.0.0.1"
-	}
-	port := ib.SharePort
-	if port <= 0 {
-		port = ib.Port
-	}
-	hostPort := net.JoinHostPort(host, strconv.Itoa(port))
+	host, _, hostPort := shareuri.ResolveEndpoint(ib.ShareHost, ib.SharePort, publicHost, ib.Port)
 	remark := strings.TrimSpace(ib.Remark)
 	if client.Email != "" && client.Email != remark {
 		if remark == "" {
@@ -218,32 +208,7 @@ func BuildClientShareLink(ib protocol.InboundSpec, client protocol.ClientSpec, p
 
 	switch strings.ToLower(strings.TrimSpace(ib.Protocol)) {
 	case "hysteria2":
-		q := url.Values{}
-		if sni != "" {
-			q.Set("sni", sni)
-		}
-		if allowInsecure {
-			q.Set("insecure", "1")
-		} else {
-			q.Set("insecure", "0")
-		}
-		if hy2 := ib.Hysteria2Settings; hy2 != nil {
-			if strings.EqualFold(hy2.ObfsType, "salamander") && strings.TrimSpace(hy2.ObfsPassword) != "" {
-				q.Set("obfs", "salamander")
-				q.Set("obfs-password", hy2.ObfsPassword)
-			}
-			if mport := strings.TrimSpace(hy2.PortHopping); mport != "" {
-				q.Set("mport", mport)
-			}
-		}
-		u := url.URL{
-			Scheme:   "hysteria2",
-			User:     url.User(client.Password),
-			Host:     hostPort,
-			RawQuery: q.Encode(),
-			Fragment: remark,
-		}
-		return u.String()
+		return shareuri.BuildHysteria2(client.Password, host, hostPort, remark, ib.StreamSettings, ib.Hysteria2Settings)
 
 	case "tuic":
 		cc := "bbr"
