@@ -47,6 +47,7 @@ type Options struct {
 	DisableTLS            bool
 	TLSReloadInterval     time.Duration
 	ListenAddr            string
+	FallbackListenAddr    string
 	AuthMode              AuthMode
 	DesktopToken          string
 	WorkerToken           string
@@ -176,6 +177,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		ownedLogMgr    bool
 		database       *db.DB
 		master         *agent.MasterServer
+		router         *api.Router
 		baseLn         net.Listener
 	)
 	defer func() {
@@ -184,6 +186,11 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		}
 		if baseLn != nil {
 			_ = baseLn.Close()
+		}
+		if router != nil {
+			drainCtx, drainCancel := context.WithTimeout(context.Background(), 3*time.Second)
+			router.Shutdown(drainCtx)
+			drainCancel()
 		}
 		if master != nil {
 			_ = master.Close()
@@ -400,7 +407,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	})
 
 	webHandler := webui.NewHandler(opts.StaticFS, opts.DevProxyURL)
-	router := api.NewRouter(api.RouterOptions{
+	router = api.NewRouter(api.RouterOptions{
 		Auth:           authSvc,
 		Settings:       settingsRepo,
 		Cache:          cacheRepo,
@@ -439,7 +446,13 @@ func (a *MasterApp) Start(ctx context.Context) error {
 
 	baseLn, err = net.Listen("tcp", opts.ListenAddr)
 	if err != nil {
-		return fmt.Errorf("listen %s: %w", opts.ListenAddr, err)
+		if fb := strings.TrimSpace(opts.FallbackListenAddr); fb != "" && fb != opts.ListenAddr {
+			logMgr.Module("system").Warn("preferred listen addr unavailable, falling back", "op", "system.listen_fallback", "addr", opts.ListenAddr, "fallback", fb, "err", err.Error())
+			baseLn, err = net.Listen("tcp", fb)
+		}
+		if err != nil {
+			return fmt.Errorf("listen %s: %w", opts.ListenAddr, err)
+		}
 	}
 
 	runCtx, cancel := context.WithCancel(context.Background())
@@ -626,9 +639,21 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 	}
 	if srv != nil {
 		srv.SetKeepAlivesEnabled(false)
-		if err := srv.Shutdown(ctx); err != nil {
+		httpCtx := ctx
+		var httpCancel context.CancelFunc
+		if deadline, hasDeadline := ctx.Deadline(); hasDeadline {
+			rem := time.Until(deadline)
+			if rem > 2*time.Second {
+				budget := min((rem*3)/5, 5*time.Second)
+				httpCtx, httpCancel = context.WithTimeout(ctx, budget)
+			}
+		}
+		if err := srv.Shutdown(httpCtx); err != nil {
 			errs = append(errs, fmt.Sprintf("http shutdown: %v", err))
 			_ = srv.Close()
+		}
+		if httpCancel != nil {
+			httpCancel()
 		}
 	}
 	if httpBaseCancel != nil {

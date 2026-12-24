@@ -16,6 +16,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/logging"
 	"math/rand/v2"
 	"net/http"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -638,6 +639,20 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 		return failAck(err)
 	}
 
+	var prevXrayBytes []byte
+	var prevXrayErr error
+	var prevSingboxBytes []byte
+	var prevSingboxErr error
+	if !w.cfg.DryRun {
+		if push.XrayConfig != "" && xrayStaged != nil && !xrayStaged.unchanged && w.supervisor.configPath != "" {
+			prevXrayBytes, prevXrayErr = os.ReadFile(w.supervisor.configPath)
+		}
+		if sbStaged != nil && !sbStaged.unchanged && w.sbSupervisor.configPath != "" {
+			prevSingboxBytes, prevSingboxErr = os.ReadFile(w.sbSupervisor.configPath)
+		}
+	}
+
+	xrayCommitted := false
 	if !w.cfg.DryRun && w.muxMgr != nil {
 		w.muxMgr.ReleaseRemoved(push.SniMux)
 	}
@@ -646,14 +661,28 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 			w.logf("[worker] apply xray config v%d failed: %v", push.ConfigVersion, err)
 			return failAck(err)
 		}
+		xrayCommitted = !w.cfg.DryRun && xrayStaged != nil && !xrayStaged.unchanged
 	}
 	if err := w.sbSupervisor.CommitPreparedConfig(sbStaged); err != nil {
+		if xrayCommitted && prevXrayErr == nil && len(prevXrayBytes) > 0 {
+			if rbErr := w.supervisor.ApplyConfig(string(prevXrayBytes)); rbErr != nil {
+				w.logf("[worker] rollback xray config after sing-box failure failed: %v", rbErr)
+			} else {
+				w.logf("[worker] rolled back xray config after sing-box apply failure")
+			}
+		}
 		w.logf("[worker] apply sing-box config v%d failed: %v", push.ConfigVersion, err)
 		return failAck(err)
 	}
 	if !w.cfg.DryRun {
 		if w.muxMgr != nil {
 			if err := w.muxMgr.Apply(push.SniMux); err != nil {
+				if prevSingboxErr == nil && len(prevSingboxBytes) > 0 {
+					_ = w.sbSupervisor.ApplyConfig(string(prevSingboxBytes))
+				}
+				if xrayCommitted && prevXrayErr == nil && len(prevXrayBytes) > 0 {
+					_ = w.supervisor.ApplyConfig(string(prevXrayBytes))
+				}
 				w.logf("[worker] apply snimux v%d failed: %v", push.ConfigVersion, err)
 				return failAck(err)
 			}

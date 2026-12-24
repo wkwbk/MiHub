@@ -142,11 +142,17 @@ func (s *MasterServer) exportFullStateSnapshotBytes() ([]byte, error) {
 	snapshot := s.buildFullExportSnapshotLocked()
 	pendingSyncs := s.buildPendingCertSyncSnapshotLocked()
 	cs := s.certStore
+	stateRaw, err := json.Marshal(snapshot)
+	s.mu.RUnlock()
+	if err != nil {
+		return nil, err
+	}
+
 	out := map[string]any{
 		"success":    true,
 		"version":    GetMasterVersion(),
 		"exportedAt": time.Now().UTC().Format(time.RFC3339),
-		"state":      snapshot,
+		"state":      json.RawMessage(stateRaw),
 	}
 	if len(pendingSyncs) > 0 {
 		out["pendingCertSyncs"] = pendingSyncs
@@ -169,9 +175,7 @@ func (s *MasterServer) exportFullStateSnapshotBytes() ([]byte, error) {
 			out["acmeAccountPem"] = string(acctRaw)
 		}
 	}
-	raw, err := json.Marshal(out)
-	s.mu.RUnlock()
-	return raw, err
+	return json.Marshal(out)
 }
 
 // ExportStateSnapshot returns the full unredacted Master Agent state snapshot (including tokens, DNS keys, and TLS PEMs) for full backup export.

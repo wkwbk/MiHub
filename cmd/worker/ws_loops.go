@@ -13,6 +13,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -124,243 +125,299 @@ func (w *workerRuntime) runStatsLoop(ctx context.Context) {
 	}
 }
 
+func isSlowWorkerCommand(action string) bool {
+	switch action {
+	case "upgrade_xray", "upgrade_singbox", "upgrade_worker", "update_geodata", "run_netdiag", "issue_cert", "reality_scan":
+		return true
+	default:
+		return false
+	}
+}
+
 func (w *workerRuntime) runCommandLoop(ctx context.Context) {
+	loopCtx, cancelLoop := context.WithCancel(ctx)
+	defer cancelLoop()
+
+	slowCh := make(chan protocol.WorkerCommand, 16)
+	var slowWG sync.WaitGroup
+	slowWG.Add(1)
+	go func() {
+		defer slowWG.Done()
+		for {
+			select {
+			case <-loopCtx.Done():
+				return
+			case c := <-slowCh:
+				res, shouldStop := w.executeCommand(loopCtx, c)
+				if shouldStop {
+					cancelLoop()
+					return
+				}
+				res.FinishedAt = time.Now().UTC()
+				w.recordResult(res)
+			}
+		}
+	}()
+	defer slowWG.Wait()
+
 	for {
 		select {
-		case <-ctx.Done():
+		case <-loopCtx.Done():
 			return
 		case c := <-w.cmdQueue:
-			res := protocol.CommandResult{
-				ID:         c.ID,
-				Action:     c.Action,
-				FinishedAt: time.Now().UTC(),
-			}
-			switch c.Action {
-			case "restart_xray":
-				if err := w.supervisor.Restart(); err != nil {
-					res.OK = false
-					res.Message = err.Error()
-					w.logf("[worker] restart_xray failed: %v", err)
-				} else {
-					res.OK = true
-					res.Message = "xray restarted"
-					w.logf("[worker] restart_xray succeeded")
-				}
-			case "upgrade_xray":
-				newVer, err := w.supervisor.UpgradeXray(ctx, w.resolveProxy(c))
-				if err != nil {
-					res.OK = false
-					res.Message = err.Error()
-					w.logf("[worker] upgrade_xray failed: %v", err)
-				} else {
-					res.OK = true
-					res.Message = "upgraded to " + newVer
-				}
-			case "restart_singbox":
-				if err := w.sbSupervisor.Restart(); err != nil {
-					res.OK = false
-					res.Message = err.Error()
-					w.logf("[worker] restart_singbox failed: %v", err)
-				} else {
-					res.OK = true
-					res.Message = "sing-box restarted"
-					w.logf("[worker] restart_singbox succeeded")
-				}
-			case "upgrade_singbox":
-				newVer, err := w.sbSupervisor.UpgradeSingbox(ctx, w.resolveProxy(c))
-				if err != nil {
-					res.OK = false
-					res.Message = err.Error()
-					w.logf("[worker] upgrade_singbox failed: %v", err)
-				} else {
-					res.OK = true
-					res.Message = "upgraded sing-box to " + newVer
-				}
-			case "update_geodata":
-				msg, err := w.supervisor.UpdateGeodata(ctx, w.resolveProxy(c))
-				if err != nil {
-					res.OK = false
-					res.Message = err.Error()
-					w.logf("[worker] update_geodata failed: %v", err)
-				} else {
-					res.OK = true
-					res.Message = msg
-				}
-			case "upgrade_worker":
-				newVer, upgraded, err := UpgradeWorker(ctx, w.cfg.Repo, w.resolveProxy(c), w.cfg.HTTPMasterBase, w.cfg.Token, w.ringLog)
-				if err != nil {
-					res.OK = false
-					res.Message = err.Error()
-					w.logf("[worker] upgrade_worker failed: %v", err)
-				} else if !upgraded {
-					res.OK = true
-					res.Message = fmt.Sprintf("worker already at latest version %s", newVer)
-				} else {
-					res.OK = true
-					res.Message = fmt.Sprintf("upgraded worker to %s; restarting...", newVer)
-					res.FinishedAt = time.Now().UTC()
-					w.recordResult(res)
-					if !w.cfg.DryRun {
-						select {
-						case <-time.After(1500 * time.Millisecond):
-						case <-ctx.Done():
-						}
-						if w.onUpgradeRestart != nil {
-							w.onUpgradeRestart()
-						}
-						return
-					}
-					continue
-				}
-			case "run_netdiag":
-				w.logf("[netdiag] running 3-carrier latency & return-route diagnostics...")
-				report := netdiag.RunFullDiag(ctx, nil)
-				w.netDiagMu.Lock()
-				w.latestNetDiag = report
-				w.netDiagMu.Unlock()
+			if isSlowWorkerCommand(c.Action) {
 				select {
-				case w.wakeNetDiagCh <- struct{}{}:
+				case slowCh <- c:
 				default:
+					w.recordResult(protocol.CommandResult{
+						ID:         c.ID,
+						Action:     c.Action,
+						OK:         false,
+						Message:    "slow command queue full",
+						FinishedAt: time.Now().UTC(),
+					})
 				}
-				var parts []string
-				for _, item := range report.Results {
-					if item.Error != "" {
-						parts = append(parts, fmt.Sprintf("%s:失败", item.Carrier))
-					} else {
-						parts = append(parts, fmt.Sprintf("%s:%dms(%s)", item.Carrier, item.AvgMs, item.Route))
-					}
-				}
-				res.OK = true
-				res.Message = strings.Join(parts, " | ")
-				w.logf("[netdiag] completed: %s", res.Message)
-			case "issue_cert":
-				if w.certIssuer == nil {
-					res.OK = false
-					res.Message = "certificate issuer unavailable"
-					break
-				}
-				info, err := w.certIssuer.IssueWithKeyType(ctx, c.Domain, c.Email, c.KeyType, w.logCallback())
-				if err != nil {
-					res.OK = false
-					res.Message = err.Error()
-					logging.L(ctx, "cert").WarnContext(ctx, "worker cert issue failed", "op", "cert.issue_http", "domain", c.Domain, "err", err.Error())
-				} else {
-					if err := w.supervisor.Restart(); err != nil {
-						logging.L(ctx, "cert").WarnContext(ctx, "xray reload after cert issue failed", "op", "cert.reload_xray", "domain", info.Domain, "err", err.Error())
-					} else {
-						logging.L(ctx, "cert").InfoContext(ctx, "xray reloaded with new cert", "op", "cert.reload_xray", "domain", info.Domain)
-					}
-					if err := w.sbSupervisor.Restart(); err != nil {
-						logging.L(ctx, "cert").WarnContext(ctx, "sing-box reload after cert issue failed", "op", "cert.reload_singbox", "domain", info.Domain, "err", err.Error())
-					}
-					res.OK = true
-					res.Message = fmt.Sprintf("issued %s (%s)", info.Domain, info.CertFile)
-				}
-			case "sync_cert":
-				var info *protocol.CertInfo
-				var err error
-				var needReapply bool
-				func() {
-					w.applyMu.Lock()
-					defer w.applyMu.Unlock()
-					if w.certStore == nil {
-						err = fmt.Errorf("certificate store unavailable")
-					} else {
-						info, err = w.certStore.InstallMasterManagedCertPEM(c.Domain, []byte(c.CertPEM), []byte(c.KeyPEM))
-					}
-					if err != nil {
-						res.OK = false
-						res.Message = err.Error()
-						w.logf("[worker] sync_cert failed: %v", err)
-						return
-					}
-					w.verMu.Lock()
-					needReapply = w.desiredPush != nil && (w.appliedVersion != w.desiredPush.ConfigVersion || w.appliedHash != w.desiredHash)
-					w.verMu.Unlock()
-					if !needReapply {
-						if rErr := w.supervisor.Restart(); rErr != nil {
-							w.logf("[certmgr] synced cert; xray reload skipped/deferred: %v", rErr)
-						} else {
-							w.logf("[certmgr] reloaded xray with synced cert for %s", info.Domain)
-						}
-						if rErr := w.sbSupervisor.Restart(); rErr != nil {
-							w.logf("[certmgr] synced cert; sing-box reload note: %v", rErr)
-						}
-					}
-					res.OK = true
-					res.Message = fmt.Sprintf("synced %s (%s)", info.Domain, info.CertFile)
-				}()
-				if err == nil && needReapply {
-					w.requestConfigRetry()
-				}
-			case "retry_config_sync":
-				if w.requestConfigRetry() {
-					res.OK = true
-					res.Message = "config sync retry scheduled"
-					w.logf("[worker] manual config sync retry scheduled")
-				} else {
-					res.OK = true
-					res.Message = "config already synced"
-				}
-			case "reality_scan":
-				var req protocol.RealityScanRequest
-				if err := json.Unmarshal([]byte(c.Payload), &req); err != nil {
-					res.OK = false
-					res.Message = fmt.Sprintf("invalid reality_scan payload: %v", err)
-					break
-				}
-				scanCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-				outPayload, scanErr := realityscan.ExecuteScan(scanCtx, req, false)
-				cancel()
-				if scanErr != nil {
-					res.OK = false
-					res.Message = scanErr.Error()
-					break
-				}
-				if rawData, err := json.Marshal(outPayload); err != nil {
-					res.OK = false
-					res.Message = err.Error()
-				} else {
-					res.OK = true
-					res.Message = "reality_scan completed"
-					res.Data = string(rawData)
-				}
-			case "kick_user":
-				targetEmail := strings.TrimSpace(c.Payload)
-				closedCount := 0
-				var kickErr error
-				if targetEmail != "" && w.sbSupervisor != nil {
-					sbRunning, _ := w.sbSupervisor.Status()
-					if sbRunning && !w.cfg.DryRun {
-						closedCount, kickErr = w.sbTracker.KickUserConnections(ctx, targetEmail)
-					}
-				}
-				if targetEmail != "" {
-					w.onlineIPsMu.Lock()
-					if w.latestOnlineIPs != nil {
-						if _, exists := w.latestOnlineIPs[targetEmail]; exists {
-							next := maps.Clone(w.latestOnlineIPs)
-							delete(next, targetEmail)
-							w.latestOnlineIPs = next
-						}
-					}
-					w.onlineIPsMu.Unlock()
-				}
-				if kickErr != nil {
-					res.OK = false
-					res.Message = kickErr.Error()
-				} else {
-					res.OK = true
-					res.Message = fmt.Sprintf("kicked user %s (closed %d sing-box connection(s))", targetEmail, closedCount)
-				}
-			default:
-				res.OK = false
-				res.Message = "unknown command action: " + c.Action
+				continue
+			}
+			res, shouldStop := w.executeCommand(loopCtx, c)
+			if shouldStop {
+				return
 			}
 			res.FinishedAt = time.Now().UTC()
 			w.recordResult(res)
 		}
 	}
+}
+
+func (w *workerRuntime) executeCommand(ctx context.Context, c protocol.WorkerCommand) (protocol.CommandResult, bool) {
+	res := protocol.CommandResult{
+		ID:         c.ID,
+		Action:     c.Action,
+		FinishedAt: time.Now().UTC(),
+	}
+	switch c.Action {
+	case "restart_xray":
+		if err := w.supervisor.Restart(); err != nil {
+			res.OK = false
+			res.Message = err.Error()
+			w.logf("[worker] restart_xray failed: %v", err)
+		} else {
+			res.OK = true
+			res.Message = "xray restarted"
+			w.logf("[worker] restart_xray succeeded")
+		}
+	case "upgrade_xray":
+		newVer, err := w.supervisor.UpgradeXray(ctx, w.resolveProxy(c))
+		if err != nil {
+			res.OK = false
+			res.Message = err.Error()
+			w.logf("[worker] upgrade_xray failed: %v", err)
+		} else {
+			res.OK = true
+			res.Message = "upgraded to " + newVer
+		}
+	case "restart_singbox":
+		if err := w.sbSupervisor.Restart(); err != nil {
+			res.OK = false
+			res.Message = err.Error()
+			w.logf("[worker] restart_singbox failed: %v", err)
+		} else {
+			res.OK = true
+			res.Message = "sing-box restarted"
+			w.logf("[worker] restart_singbox succeeded")
+		}
+	case "upgrade_singbox":
+		newVer, err := w.sbSupervisor.UpgradeSingbox(ctx, w.resolveProxy(c))
+		if err != nil {
+			res.OK = false
+			res.Message = err.Error()
+			w.logf("[worker] upgrade_singbox failed: %v", err)
+		} else {
+			res.OK = true
+			res.Message = "upgraded sing-box to " + newVer
+		}
+	case "update_geodata":
+		msg, err := w.supervisor.UpdateGeodata(ctx, w.resolveProxy(c))
+		if err != nil {
+			res.OK = false
+			res.Message = err.Error()
+			w.logf("[worker] update_geodata failed: %v", err)
+		} else {
+			res.OK = true
+			res.Message = msg
+		}
+	case "upgrade_worker":
+		newVer, upgraded, err := UpgradeWorker(ctx, w.cfg.Repo, w.resolveProxy(c), w.cfg.HTTPMasterBase, w.cfg.Token, w.ringLog)
+		if err != nil {
+			res.OK = false
+			res.Message = err.Error()
+			w.logf("[worker] upgrade_worker failed: %v", err)
+		} else if !upgraded {
+			res.OK = true
+			res.Message = fmt.Sprintf("worker already at latest version %s", newVer)
+		} else {
+			res.OK = true
+			res.Message = fmt.Sprintf("upgraded worker to %s; restarting...", newVer)
+			res.FinishedAt = time.Now().UTC()
+			w.recordResult(res)
+			if !w.cfg.DryRun {
+				select {
+				case <-time.After(1500 * time.Millisecond):
+				case <-ctx.Done():
+				}
+				if w.onUpgradeRestart != nil {
+					w.onUpgradeRestart()
+				}
+				return res, true
+			}
+			return res, false
+		}
+	case "run_netdiag":
+		w.logf("[netdiag] running 3-carrier latency & return-route diagnostics...")
+		report := netdiag.RunFullDiag(ctx, nil)
+		w.netDiagMu.Lock()
+		w.latestNetDiag = report
+		w.netDiagMu.Unlock()
+		select {
+		case w.wakeNetDiagCh <- struct{}{}:
+		default:
+		}
+		var parts []string
+		for _, item := range report.Results {
+			if item.Error != "" {
+				parts = append(parts, fmt.Sprintf("%s:失败", item.Carrier))
+			} else {
+				parts = append(parts, fmt.Sprintf("%s:%dms(%s)", item.Carrier, item.AvgMs, item.Route))
+			}
+		}
+		res.OK = true
+		res.Message = strings.Join(parts, " | ")
+		w.logf("[netdiag] completed: %s", res.Message)
+	case "issue_cert":
+		if w.certIssuer == nil {
+			res.OK = false
+			res.Message = "certificate issuer unavailable"
+			break
+		}
+		info, err := w.certIssuer.IssueWithKeyType(ctx, c.Domain, c.Email, c.KeyType, w.logCallback())
+		if err != nil {
+			res.OK = false
+			res.Message = err.Error()
+			logging.L(ctx, "cert").WarnContext(ctx, "worker cert issue failed", "op", "cert.issue_http", "domain", c.Domain, "err", err.Error())
+		} else {
+			if err := w.supervisor.Restart(); err != nil {
+				logging.L(ctx, "cert").WarnContext(ctx, "xray reload after cert issue failed", "op", "cert.reload_xray", "domain", info.Domain, "err", err.Error())
+			} else {
+				logging.L(ctx, "cert").InfoContext(ctx, "xray reloaded with new cert", "op", "cert.reload_xray", "domain", info.Domain)
+			}
+			if err := w.sbSupervisor.Restart(); err != nil {
+				logging.L(ctx, "cert").WarnContext(ctx, "sing-box reload after cert issue failed", "op", "cert.reload_singbox", "domain", info.Domain, "err", err.Error())
+			}
+			res.OK = true
+			res.Message = fmt.Sprintf("issued %s (%s)", info.Domain, info.CertFile)
+		}
+	case "sync_cert":
+		var info *protocol.CertInfo
+		var err error
+		var needReapply bool
+		func() {
+			w.applyMu.Lock()
+			defer w.applyMu.Unlock()
+			if w.certStore == nil {
+				err = fmt.Errorf("certificate store unavailable")
+			} else {
+				info, err = w.certStore.InstallMasterManagedCertPEM(c.Domain, []byte(c.CertPEM), []byte(c.KeyPEM))
+			}
+			if err != nil {
+				res.OK = false
+				res.Message = err.Error()
+				w.logf("[worker] sync_cert failed: %v", err)
+				return
+			}
+			w.verMu.Lock()
+			needReapply = w.desiredPush != nil && (w.appliedVersion != w.desiredPush.ConfigVersion || w.appliedHash != w.desiredHash)
+			w.verMu.Unlock()
+			if !needReapply {
+				if rErr := w.supervisor.Restart(); rErr != nil {
+					w.logf("[certmgr] synced cert; xray reload skipped/deferred: %v", rErr)
+				} else {
+					w.logf("[certmgr] reloaded xray with synced cert for %s", info.Domain)
+				}
+				if rErr := w.sbSupervisor.Restart(); rErr != nil {
+					w.logf("[certmgr] synced cert; sing-box reload note: %v", rErr)
+				}
+			}
+			res.OK = true
+			res.Message = fmt.Sprintf("synced %s (%s)", info.Domain, info.CertFile)
+		}()
+		if err == nil && needReapply {
+			w.requestConfigRetry()
+		}
+	case "retry_config_sync":
+		if w.requestConfigRetry() {
+			res.OK = true
+			res.Message = "config sync retry scheduled"
+			w.logf("[worker] manual config sync retry scheduled")
+		} else {
+			res.OK = true
+			res.Message = "config already synced"
+		}
+	case "reality_scan":
+		var req protocol.RealityScanRequest
+		if err := json.Unmarshal([]byte(c.Payload), &req); err != nil {
+			res.OK = false
+			res.Message = fmt.Sprintf("invalid reality_scan payload: %v", err)
+			break
+		}
+		scanCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		outPayload, scanErr := realityscan.ExecuteScan(scanCtx, req, false)
+		cancel()
+		if scanErr != nil {
+			res.OK = false
+			res.Message = scanErr.Error()
+			break
+		}
+		if rawData, err := json.Marshal(outPayload); err != nil {
+			res.OK = false
+			res.Message = err.Error()
+		} else {
+			res.OK = true
+			res.Message = "reality_scan completed"
+			res.Data = string(rawData)
+		}
+	case "kick_user":
+		targetEmail := strings.TrimSpace(c.Payload)
+		closedCount := 0
+		var kickErr error
+		if targetEmail != "" && w.sbSupervisor != nil {
+			sbRunning, _ := w.sbSupervisor.Status()
+			if sbRunning && !w.cfg.DryRun {
+				closedCount, kickErr = w.sbTracker.KickUserConnections(ctx, targetEmail)
+			}
+		}
+		if targetEmail != "" {
+			w.onlineIPsMu.Lock()
+			if w.latestOnlineIPs != nil {
+				if _, exists := w.latestOnlineIPs[targetEmail]; exists {
+					next := maps.Clone(w.latestOnlineIPs)
+					delete(next, targetEmail)
+					w.latestOnlineIPs = next
+				}
+			}
+			w.onlineIPsMu.Unlock()
+		}
+		if kickErr != nil {
+			res.OK = false
+			res.Message = kickErr.Error()
+		} else {
+			res.OK = true
+			res.Message = fmt.Sprintf("kicked user %s (closed %d sing-box connection(s))", targetEmail, closedCount)
+		}
+	default:
+		res.OK = false
+		res.Message = "unknown command action: " + c.Action
+	}
+	return res, false
 }
 
 func (w *workerRuntime) runCertRenewLoop(ctx context.Context) {

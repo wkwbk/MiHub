@@ -415,10 +415,17 @@ func (s *Service) PollOnce(ctx context.Context, offset int64, timeoutSec int) (i
 		if !ok || upd == nil {
 			continue
 		}
-		if uid, ok := repo.ToInt64(upd["update_id"]); ok && uid >= nextOffset {
-			nextOffset = uid + 1
+		if uid, ok := repo.ToInt64(upd["update_id"]); ok && uid > 0 {
+			if uid >= nextOffset {
+				nextOffset = uid + 1
+			}
+			if s.markWebhookUpdateSeen(uid, time.Now()) {
+				continue
+			}
 		}
-		s.processTelegramUpdate((&http.Request{}).WithContext(ctx), upd, settingsMain, tgCfg, botToken)
+		updCtx, cancel := context.WithTimeout(ctx, telegramWebhookTimeout)
+		s.processTelegramUpdate((&http.Request{}).WithContext(updCtx), upd, settingsMain, tgCfg, botToken)
+		cancel()
 	}
 	return nextOffset, nil
 }

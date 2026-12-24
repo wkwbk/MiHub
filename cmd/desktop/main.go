@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"flag"
+	"fmt"
 	"image/color"
 	"os"
 	"os/signal"
@@ -29,6 +30,10 @@ var trayIconPNG []byte
 var appIconPNG []byte
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	dataDirFlag := flag.String("data-dir", "", "Directory for persisted desktop state and SQLite DB")
 	devProxyFlag := flag.String("dev-proxy", config.EnvOrDefault("MIHUB_DEV_PROXY_URL", ""), "Optional Vite dev server URL for WebUI reverse proxy")
 	probeCoreBinFlag := flag.String("core-bin", config.EnvOrDefault("MIHUB_PROBE_CORE_BIN", ""), "Optional path to sing-box binary for real multi-protocol probing")
@@ -40,13 +45,13 @@ func main() {
 	mygo.App.SetVersion(desktopVersion)
 
 	if !mygo.App.RequestSingleInstanceLock() {
-		return
+		return 0
 	}
 
 	dataDir := resolveDataDir(*dataDirFlag, os.Getenv("MIHUB_DATA_DIR"), os.UserConfigDir)
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		reportFatalError(dataDir, "创建数据目录失败", err)
-		os.Exit(1)
+		return 1
 	}
 
 	envCfg := config.LoadFromEnv()
@@ -65,7 +70,9 @@ func main() {
 		MaxAgeDays:    envCfg.LogMaxAgeDays,
 		Output:        os.Stderr,
 	})
-	if err == nil {
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[desktop] init logger failed: %v\n", err)
+	} else {
 		logMgr.InstallGlobal()
 		defer func() {
 			_ = logMgr.Close()
@@ -75,7 +82,7 @@ func main() {
 	desktopToken, err := generateDesktopToken()
 	if err != nil {
 		reportFatalError(dataDir, "生成桌面安全令牌失败", err)
-		os.Exit(1)
+		return 1
 	}
 
 	desktopOpts := newDesktopAppOptions(dataDir, *devProxyFlag, desktopToken, *probeCoreBinFlag, *probeXrayBinFlag, desktopVersion)
@@ -87,7 +94,7 @@ func main() {
 	application := app.New(desktopOpts)
 	if err := application.Start(context.Background()); err != nil {
 		reportFatalError(dataDir, "初始化后端服务或数据库失败", err)
-		os.Exit(1)
+		return 1
 	}
 
 	var shutdownOnce sync.Once
@@ -127,6 +134,18 @@ func main() {
 		<-sigCh
 		shutdownApp()
 		os.Exit(1)
+	}()
+
+	go func() {
+		err, ok := <-application.ServeErr()
+		if !ok || err == nil || quitting.Load() {
+			return
+		}
+		logging.Module("system").Error("desktop backend exited unexpectedly", "op", "desktop.serve", "err", err.Error())
+		if quitting.CompareAndSwap(false, true) {
+			reportFatalError(dataDir, "后台服务异常退出", err)
+			mygo.App.Quit()
+		}
 	}()
 
 	openOrFocusMainWindow := func() {
@@ -277,6 +296,7 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		shutdownApp()
 		reportFatalError(dataDir, "启动桌面窗口失败", err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
