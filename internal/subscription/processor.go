@@ -320,7 +320,7 @@ func ExtractProxySectionFromBuiltin(content, targetFormat string) string {
 						continue
 					}
 					typ, _ := om["type"].(string)
-					if typ != "direct" && typ != "block" && typ != "dns" {
+					if typ != "direct" && typ != "block" && typ != "dns" && typ != "selector" && typ != "urltest" && typ != "reject" {
 						proxies = append(proxies, om)
 					}
 				}
@@ -458,7 +458,7 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 	known := norm == "clash" || norm == "clash-proxies" || norm == "singbox" || norm == "surge" || norm == "loon" || norm == "quanx"
 	if !known {
 		return RenderOutputResult{
-			Content:     core.UTF8ToBase64(opts.CombinedNodeList),
+			Content:     core.UTF8ToBase64(effectiveNodeList),
 			ContentType: "text/plain; charset=utf-8",
 			Headers:     headers,
 		}
@@ -471,7 +471,7 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 	templateText := opts.TemplateText
 
 	if shouldApplyTemplate && templateText != "" && norm == "clash" && IsClashYamlProfileTemplate(templateText) {
-		renderedYaml := RenderClashYamlProfileTemplate(templateText, opts.CombinedNodeList, bOpts)
+		renderedYaml := RenderClashYamlProfileTemplate(templateText, effectiveNodeList, bOpts)
 		if renderedYaml != "" {
 			finalContent = renderedYaml
 			contentType = "application/x-yaml; charset=utf-8"
@@ -480,7 +480,7 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 	}
 
 	if finalContent == "" {
-		finalContent = TransformBuiltinSubscription(opts.CombinedNodeList, opts.TargetFormat, bOpts)
+		finalContent = TransformBuiltinSubscription(effectiveNodeList, opts.TargetFormat, bOpts)
 	}
 
 	if contentType == "text/plain; charset=utf-8" {

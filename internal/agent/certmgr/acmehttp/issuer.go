@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr/internal/acmeproto"
-	"github.com/wkwbk/MiHub/internal/agent/certmgr/store"
+	store "github.com/wkwbk/MiHub/internal/certstore"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/netutil"
 )

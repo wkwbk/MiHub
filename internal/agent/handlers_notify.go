@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/notify"
+	"github.com/wkwbk/MiHub/internal/notify"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 

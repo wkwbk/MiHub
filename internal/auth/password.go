@@ -228,18 +228,98 @@ func (s *Service) saveStoredAuth(ctx context.Context, cfg StoredAuthConfig) erro
 	return nil
 }
 
+func storedAuthFromMap(m map[string]any) StoredAuthConfig {
+	var cfg StoredAuthConfig
+	if m == nil {
+		return cfg
+	}
+	if v, ok := m["passwordHash"].(string); ok {
+		cfg.PasswordHash = v
+	}
+	if v, ok := m["cookieSecret"].(string); ok {
+		cfg.CookieSecret = v
+	}
+	if v, ok := m["workerToken"].(string); ok {
+		cfg.WorkerToken = v
+	}
+	return cfg
+}
+
+func writeStoredAuthToMap(m map[string]any, cfg StoredAuthConfig) {
+	if cfg.PasswordHash != "" {
+		m["passwordHash"] = cfg.PasswordHash
+	} else {
+		delete(m, "passwordHash")
+	}
+	if cfg.CookieSecret != "" {
+		m["cookieSecret"] = cfg.CookieSecret
+	} else {
+		delete(m, "cookieSecret")
+	}
+	if cfg.WorkerToken != "" {
+		m["workerToken"] = cfg.WorkerToken
+	} else {
+		delete(m, "workerToken")
+	}
+}
+
+func (s *Service) updateStoredAuthAtomic(ctx context.Context, mutate func(*StoredAuthConfig) (bool, error)) (StoredAuthConfig, error) {
+	var finalCfg StoredAuthConfig
+	if s.settingsRepo == nil {
+		s.authCacheMu.Lock()
+		finalCfg = s.authCacheCfg
+		save, err := mutate(&finalCfg)
+		if err != nil {
+			s.authCacheMu.Unlock()
+			return StoredAuthConfig{}, err
+		}
+		if save {
+			s.authCacheCfg = finalCfg
+			s.authCacheLoaded = true
+			s.signingKeyCacheValid = false
+			s.signingKeyCache = ""
+		}
+		s.authCacheMu.Unlock()
+		return finalCfg, nil
+	}
+
+	err := s.settingsRepo.UpdateMapAtomic(ctx, repo.SettingsKeyAuth, func(cur map[string]any) (bool, error) {
+		cfg := storedAuthFromMap(cur)
+		save, err := mutate(&cfg)
+		if err != nil {
+			return false, err
+		}
+		finalCfg = cfg
+		if !save {
+			return false, nil
+		}
+		writeStoredAuthToMap(cur, cfg)
+		return true, nil
+	})
+	if err != nil {
+		return StoredAuthConfig{}, err
+	}
+
+	s.authCacheMu.Lock()
+	s.authCacheCfg = finalCfg
+	s.authCacheLoaded = true
+	s.signingKeyCacheValid = false
+	s.signingKeyCache = ""
+	s.authCacheMu.Unlock()
+	return finalCfg, nil
+}
+
 // SetAdminPasswordHash persists an Argon2id password hash to settings['auth'].
 func (s *Service) SetAdminPasswordHash(ctx context.Context, plaintext string) error {
 	hash, err := HashPasswordArgon2id(plaintext)
 	if err != nil {
 		return err
 	}
-	cfg, err := s.loadStoredAuthFresh(ctx)
-	if err != nil {
-		return err
-	}
-	cfg.PasswordHash = hash
-	return s.saveStoredAuth(ctx, cfg)
+	_, err = s.updateStoredAuthAtomic(ctx, func(cfg *StoredAuthConfig) (bool, error) {
+		cfg.PasswordHash = hash
+		return true, nil
+	})
+	return err
 }
 
 // GetStoredAuth loads settings['auth'] from SQLite.
@@ -270,22 +350,28 @@ func (s *Service) HasEffectivePassword(ctx context.Context) (bool, error) {
 
 // EnsureWorkerToken returns the persisted Worker token in settings['auth'], or generates and persists a random 32-byte hex token.
 func (s *Service) EnsureWorkerToken(ctx context.Context) (string, error) {
-	cfg, err := s.loadStoredAuthFresh(ctx)
+	cfg, err := s.loadStoredAuth(ctx)
 	if err != nil {
 		return "", err
 	}
 	if existing := strings.TrimSpace(cfg.WorkerToken); existing != "" {
 		return existing, nil
 	}
-	generated, err := GenerateRandomHex(32)
+	updated, err := s.updateStoredAuthAtomic(ctx, func(cur *StoredAuthConfig) (bool, error) {
+		if existing := strings.TrimSpace(cur.WorkerToken); existing != "" {
+			return false, nil
+		}
+		generated, err := GenerateRandomHex(32)
+		if err != nil {
+			return false, fmt.Errorf("generate worker token: %w", err)
+		}
+		cur.WorkerToken = generated
+		return true, nil
+	})
 	if err != nil {
-		return "", fmt.Errorf("generate worker token: %w", err)
-	}
-	cfg.WorkerToken = generated
-	if err := s.saveStoredAuth(ctx, cfg); err != nil {
 		return "", err
 	}
-	return generated, nil
+	return strings.TrimSpace(updated.WorkerToken), nil
 }
 
 // UpdatePasswordAndRotateCookieSecret validates and hashes newPlaintext, rotates COOKIE_SECRET to revoke existing sessions, and preserves WorkerToken.
@@ -305,13 +391,12 @@ func (s *Service) UpdatePasswordAndRotateCookieSecret(ctx context.Context, newPl
 	if err != nil {
 		return fmt.Errorf("rotate cookie secret: %w", err)
 	}
-	cfg, err := s.loadStoredAuthFresh(ctx)
-	if err != nil {
-		return err
-	}
-	cfg.PasswordHash = hash
-	cfg.CookieSecret = newSecret
-	return s.saveStoredAuth(ctx, cfg)
+	_, err = s.updateStoredAuthAtomic(ctx, func(cfg *StoredAuthConfig) (bool, error) {
+		cfg.PasswordHash = hash
+		cfg.CookieSecret = newSecret
+		return true, nil
+	})
+	return err
 }
 
 // VerifyAdminPassword checks SQLite Argon2id passwordHash first and falls back to ADMIN_PASSWORD env.

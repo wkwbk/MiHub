@@ -320,6 +320,7 @@ func SecurityHeadersMiddleware(next http.Handler) http.Handler {
 }
 
 var corsAllowedHeaders = "Content-Type, Authorization, X-Requested-With, X-MiHub-Path, X-MiHub-Save-Scope"
+var corsExposedHeaders = "X-Request-Id, Content-Disposition, Retry-After, X-MiHub-Cache, X-MiHub-Rate-Limit"
 var corsAllowedMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 
 // CORSMiddlewareWithDev enforces origin checks, permitting :5173 loopback origins only when allowDevOrigins is true.
@@ -365,7 +366,7 @@ func CORSMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, nex
 			return
 		}
 
-		w.Header().Set("Access-Control-Expose-Headers", corsAllowedHeaders)
+		w.Header().Set("Access-Control-Expose-Headers", corsExposedHeaders)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -389,6 +390,7 @@ func CSRFMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, nex
 		if strings.HasPrefix(p, "/api/ext/v1") ||
 			strings.HasPrefix(p, "/api/v1/") ||
 			p == "/api/telegram/webhook" ||
+			p == "/cron" ||
 			strings.HasPrefix(p, "/cron/") {
 			next.ServeHTTP(w, r)
 			return

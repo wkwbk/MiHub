@@ -1,10 +1,10 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
-import DOMPurify from 'dompurify';
 import { X } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
+import { sanitizeAnnouncementHtml } from '@/utils/sanitize.js';
 
 export interface AnnouncementData {
   title?: string;
@@ -25,17 +25,11 @@ const props = defineProps<{
 
 const isVisible = ref(true);
 
-const allowedContentTags = ['b', 'i', 'em', 'strong', 'a', 'p', 'br', 'ul', 'li', 'code', 'pre'];
-const allowedContentAttrs = ['href', 'target', 'rel', 'class'];
-
 const sanitizedContent = computed(() => {
   const rawContent = props.announcement?.content?.trim()
     ? props.announcement.content
     : t('common.announcementFallbackContent');
-  return DOMPurify.sanitize(rawContent, {
-    ALLOWED_TAGS: allowedContentTags,
-    ALLOWED_ATTR: allowedContentAttrs,
-  });
+  return sanitizeAnnouncementHtml(rawContent);
 });
 
 const dismiss = (e: MouseEvent): void => {

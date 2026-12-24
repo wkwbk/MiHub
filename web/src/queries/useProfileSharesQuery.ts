@@ -28,6 +28,15 @@ function syncProfileShareCountLocal(profileId: string, count: number): void {
   }
 }
 
+function markAppDataStaleLocal(): void {
+  if (!getActivePinia()) return;
+  try {
+    useDataStore().markDataStale();
+  } catch {
+    // store might not be mounted in isolated tests
+  }
+}
+
 export function useProfileSharesQuery(
   profileIdSource: MaybeRefOrGetter<string>,
   options: UseProfileSharesQueryOptions = {},
@@ -65,6 +74,7 @@ export function useProfileSharesQuery(
     } else {
       await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profileShares(pid) });
     }
+    markAppDataStaleLocal();
     await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.appData });
   };
 

@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/certmgr/store"
+	store "github.com/wkwbk/MiHub/internal/certstore"
 )
 
 type mockDNS01Provider struct {

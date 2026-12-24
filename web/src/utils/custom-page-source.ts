@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify';
+import { ensureDomPurifyBlankTargetHook } from '@/utils/sanitize.js';
 
 interface ParsedCustomPageScript {
   src: string;
@@ -50,6 +51,7 @@ export function sanitizeCustomPageCss(cssText: string | null | undefined): strin
 }
 
 export function sanitizeCustomPageHtml(html: string): string {
+  ensureDomPurifyBlankTargetHook();
   return DOMPurify.sanitize(html || '', CUSTOM_PAGE_DOMPURIFY_CONFIG);
 }
 

@@ -11,7 +11,7 @@ import (
 
 // --- Sing-Box Exporter ---
 
-var singboxTunInbound = func() *OrderedMap {
+func buildSingboxTunInbound() *OrderedMap {
 	return NewOrderedMap(
 		OrderedKV{"type", "tun"},
 		OrderedKV{"tag", "tun-in"},
@@ -20,7 +20,7 @@ var singboxTunInbound = func() *OrderedMap {
 		OrderedKV{"strict_route", true},
 		OrderedKV{"stack", "mixed"},
 	)
-}()
+}
 
 var tlsCapableSingboxTypes = map[string]bool{
 	"vmess": true, "vless": true, "trojan": true, "hysteria2": true, "tuic": true, "anytls": true, "http": true,
@@ -1050,7 +1050,7 @@ func BuildSingboxConfigEnvelope(
 	if len(httpClients) > 0 {
 		env.Set("http_clients", httpClients)
 	}
-	env.Set("inbounds", []*OrderedMap{singboxTunInbound})
+	env.Set("inbounds", []*OrderedMap{buildSingboxTunInbound()})
 	env.Set("outbounds", finalOutbounds)
 	env.Set("route", route)
 	env.Set("experimental", exp)

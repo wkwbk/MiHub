@@ -21,7 +21,7 @@ import type {
   OutboundSpec,
   RoutingProfileSpec,
   WorkerInfo,
-} from '@/components/agents/types.js';
+} from '@/core/agent-types.js';
 
 export type AgentRefreshDomain =
   | 'workers'

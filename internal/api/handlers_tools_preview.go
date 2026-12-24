@@ -99,7 +99,7 @@ func buildPreviewSubBreakdown(results []subscription.FetchSubscriptionResult) []
 
 func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return
 	}
 	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)

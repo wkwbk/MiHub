@@ -27,7 +27,7 @@ import type {
   WorkerDDNSConfig,
   WorkerInfo,
   WorkerLogsMeta,
-} from '@/components/agents/types.js';
+} from '@/core/agent-types.js';
 import { request } from './http.js';
 
 export interface AgentSuccessResponse {

@@ -862,8 +862,12 @@ export const useDataStore = defineStore('data', () => {
     } catch (error: unknown) {
       const errRec = isRecord(error) ? error : null;
       const errData = errRec && isRecord(errRec.data) ? errRec.data : null;
-      if ((errRec?.status === 409 || errData?.code === 'VERSION_CONFLICT') && errData && isRecord(errData.data)) {
-        settingsStore.updateConfig(errData.data as Partial<AppSettingsConfig>);
+      if (errRec?.status === 409 || errData?.code === 'VERSION_CONFLICT') {
+        if (errData && isRecord(errData.data)) {
+          settingsStore.updateConfig(errData.data as Partial<AppSettingsConfig>);
+        } else {
+          markDataStale();
+        }
       }
       console.error('Failed to save settings:', error);
       if (!silent) {

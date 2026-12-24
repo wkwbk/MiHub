@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { nextTick, ref } from 'vue';
+import { nextTick, onScopeDispose, ref } from 'vue';
 import {
   ACCENT_COLOR_PRESETS,
   CORNER_SHAPE_PRESETS,
@@ -217,18 +217,33 @@ export const useThemeStore = defineStore('theme', () => {
     return themeMode.value;
   }
 
+  let boundMediaQuery: MediaQueryList | null = null;
+  let boundMediaHandler: (() => void) | null = null;
+
   function bindSystemThemeListener(): void {
     if (mediaQueryBound || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     if (typeof mq.addEventListener !== 'function') return;
 
-    mediaQueryBound = true;
-    mq.addEventListener('change', () => {
+    const handler = () => {
       if (themeMode.value === 'system') {
         syncDocumentTheme();
       }
-    });
+    };
+    mediaQueryBound = true;
+    boundMediaQuery = mq;
+    boundMediaHandler = handler;
+    mq.addEventListener('change', handler);
   }
+
+  onScopeDispose(() => {
+    if (boundMediaQuery && boundMediaHandler && typeof boundMediaQuery.removeEventListener === 'function') {
+      boundMediaQuery.removeEventListener('change', boundMediaHandler);
+    }
+    mediaQueryBound = false;
+    boundMediaQuery = null;
+    boundMediaHandler = null;
+  });
 
   function applyAppearanceStyles(force = false): void {
     if (typeof document === 'undefined') return;

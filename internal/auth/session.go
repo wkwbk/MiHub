@@ -47,16 +47,21 @@ func (s *Service) EnsureCookieSecret(ctx context.Context) (string, error) {
 	if existing := NormalizeSecret(cfg.CookieSecret); existing != "" {
 		return existing, nil
 	}
-	buf := make([]byte, 32)
-	if _, err := rand.Read(buf); err != nil {
-		return "", fmt.Errorf("generate cookie secret: %w", err)
-	}
-	generated := hex.EncodeToString(buf)
-	cfg.CookieSecret = generated
-	if err := s.saveStoredAuth(ctx, cfg); err != nil {
+	updated, err := s.updateStoredAuthAtomic(ctx, func(cur *StoredAuthConfig) (bool, error) {
+		if existing := NormalizeSecret(cur.CookieSecret); existing != "" {
+			return false, nil
+		}
+		buf := make([]byte, 32)
+		if _, err := rand.Read(buf); err != nil {
+			return false, fmt.Errorf("generate cookie secret: %w", err)
+		}
+		cur.CookieSecret = hex.EncodeToString(buf)
+		return true, nil
+	})
+	if err != nil {
 		return "", err
 	}
-	return generated, nil
+	return NormalizeSecret(updated.CookieSecret), nil
 }
 
 // SessionSigningKey derives the HMAC-SHA256 hex signing key used for auth_session and preAuth tokens.

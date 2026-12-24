@@ -2,7 +2,6 @@
 import { computed } from 'vue';
 import type { AnnouncementConfig } from '@/core/types.js';
 import { Megaphone } from '@lucide/vue';
-import DOMPurify from 'dompurify';
 import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -11,6 +10,7 @@ import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useI18n } from '@/i18n/index.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
+import { sanitizeAnnouncementHtml } from '@/utils/sanitize.js';
 
 const { t } = useI18n();
 
@@ -47,17 +47,11 @@ const updateAnnouncement = (patch: Partial<AnnouncementConfig>): void => {
   });
 };
 
-const allowedContentTags = ['b', 'i', 'em', 'strong', 'a', 'p', 'br', 'ul', 'li'];
-const allowedContentAttrs = ['href', 'target', 'rel'];
-
 const sanitizedContent = computed(() => {
   const rawContent = announcement.value.content?.trim()
     ? announcement.value.content
     : t('common.announcementFallbackContent');
-  return DOMPurify.sanitize(rawContent, {
-    ALLOWED_TAGS: allowedContentTags,
-    ALLOWED_ATTR: allowedContentAttrs,
-  });
+  return sanitizeAnnouncementHtml(rawContent);
 });
 </script>
 

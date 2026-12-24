@@ -518,16 +518,23 @@ func (r *DataRepo) ListProfileSharesByProfileID(ctx context.Context, profileID s
 				fmt.Sprintf(`SELECT share_id, COUNT(*) FROM profile_share_ips WHERE share_id IN (%s) AND last_seen_at >= ? GROUP BY share_id`, placeholders),
 				args...,
 			)
-			if err == nil {
-				for cntRows.Next() {
-					var shareID string
-					var cnt int
-					if scanErr := cntRows.Scan(&shareID, &cnt); scanErr == nil {
-						countsByShareID[shareID] += cnt
-					}
-				}
-				cntRows.Close()
+			if err != nil {
+				return nil, err
 			}
+			for cntRows.Next() {
+				var shareID string
+				var cnt int
+				if scanErr := cntRows.Scan(&shareID, &cnt); scanErr != nil {
+					cntRows.Close()
+					return nil, scanErr
+				}
+				countsByShareID[shareID] += cnt
+			}
+			if rowsErr := cntRows.Err(); rowsErr != nil {
+				cntRows.Close()
+				return nil, rowsErr
+			}
+			cntRows.Close()
 		} else {
 			args = append(args, minCutoff)
 			ipRows, err := r.db.Reader.QueryContext(
@@ -535,16 +542,25 @@ func (r *DataRepo) ListProfileSharesByProfileID(ctx context.Context, profileID s
 				fmt.Sprintf(`SELECT share_id, last_seen_at FROM profile_share_ips WHERE share_id IN (%s) AND last_seen_at >= ?`, placeholders),
 				args...,
 			)
-			if err == nil {
-				for ipRows.Next() {
-					var shareID string
-					var lastSeen int64
-					if scanErr := ipRows.Scan(&shareID, &lastSeen); scanErr == nil && lastSeen >= cutoffs[shareID] {
-						countsByShareID[shareID]++
-					}
-				}
-				ipRows.Close()
+			if err != nil {
+				return nil, err
 			}
+			for ipRows.Next() {
+				var shareID string
+				var lastSeen int64
+				if scanErr := ipRows.Scan(&shareID, &lastSeen); scanErr != nil {
+					ipRows.Close()
+					return nil, scanErr
+				}
+				if lastSeen >= cutoffs[shareID] {
+					countsByShareID[shareID]++
+				}
+			}
+			if rowsErr := ipRows.Err(); rowsErr != nil {
+				ipRows.Close()
+				return nil, rowsErr
+			}
+			ipRows.Close()
 		}
 	}
 	for i := range shares {

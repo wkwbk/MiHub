@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/notify"
+	"github.com/wkwbk/MiHub/internal/notify"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/logging"
@@ -470,12 +470,15 @@ func (s *MasterServer) dirtyMapsTableMaskLocked() uint32 {
 }
 
 func (s *MasterServer) saveStateWithContextLocked(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	s.persistMu.Lock()
-	topologyChanged, err := s.persistAllStateToDBLocked(context.Background())
+	topologyChanged, err := s.persistAllStateToDBLocked(ctx)
 	if err != nil {
 		s.persistMu.Unlock()
 		logging.L(ctx, "system").ErrorContext(ctx, "state save failed", "op", "state.save", "err", err.Error())
-		if rbErr := s.loadStateFromDB(context.Background()); rbErr != nil {
+		if rbErr := s.loadStateFromDB(ctx); rbErr != nil {
 			logging.L(ctx, "system").ErrorContext(ctx, "state rollback reload failed", "op", "state.rollback_reload", "err", rbErr.Error())
 		} else {
 			s.clearDirtyMapsLocked()

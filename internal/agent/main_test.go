@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/notify"
+	"github.com/wkwbk/MiHub/internal/notify"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 	"github.com/wkwbk/MiHub/internal/netutil"

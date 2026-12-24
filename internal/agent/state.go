@@ -15,9 +15,9 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmedns"
-	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
+	"github.com/wkwbk/MiHub/internal/certstore"
 	"github.com/wkwbk/MiHub/internal/agent/cores"
-	"github.com/wkwbk/MiHub/internal/agent/notify"
+	"github.com/wkwbk/MiHub/internal/notify"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"

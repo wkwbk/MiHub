@@ -12,6 +12,7 @@ RUN go mod download
 
 COPY cmd/worker ./cmd/worker
 COPY internal/agent ./internal/agent
+COPY internal/certstore ./internal/certstore
 COPY internal/geoip ./internal/geoip
 COPY internal/logging ./internal/logging
 COPY internal/netutil ./internal/netutil

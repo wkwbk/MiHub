@@ -1,7 +1,7 @@
 import type { ProfileShareItem } from '@/core/types.js';
-import type { UserSpec } from '@/components/agents/types.js';
+import type { UserSpec } from '@/core/agent-types.js';
 import { API_ENDPOINTS, MEMBERS_PATHS, PROFILE_MEMBERS_PATHS } from '@/constants/api-endpoints.js';
-import { api } from '@/lib/http.js';
+import { api, APIError } from '@/lib/http.js';
 
 export interface ProfileMemberItem {
   profileId: string;
@@ -74,7 +74,7 @@ export async function addProfileMember(profileId: string, payload: UpsertMemberP
     PROFILE_MEMBERS_PATHS.list(profileId),
     payload,
   );
-  if (!res.data) throw new Error('添加用户失败');
+  if (!res.data) throw new APIError('Failed to add profile member', 500, { code: 'INVALID_RESPONSE' });
   return res.data;
 }
 
@@ -87,7 +87,7 @@ export async function updateProfileMember(
     PROFILE_MEMBERS_PATHS.item(profileId, memberId),
     payload,
   );
-  if (!res.data) throw new Error('更新用户失败');
+  if (!res.data) throw new APIError('Failed to update profile member', 500, { code: 'INVALID_RESPONSE' });
   return res.data;
 }
 
@@ -108,13 +108,13 @@ export async function fetchMembers(): Promise<GlobalMemberItem[]> {
 
 export async function createMember(payload: UpsertMemberPayload): Promise<GlobalMemberItem> {
   const res = await api.post<{ success?: boolean; data?: GlobalMemberItem }>(API_ENDPOINTS.MEMBERS, payload);
-  if (!res.data) throw new Error('创建用户失败');
+  if (!res.data) throw new APIError('Failed to create member', 500, { code: 'INVALID_RESPONSE' });
   return res.data;
 }
 
 export async function updateMember(memberId: string, payload: UpsertMemberPayload): Promise<UserSpec> {
   const res = await api.patch<{ success?: boolean; data?: UserSpec }>(MEMBERS_PATHS.item(memberId), payload);
-  if (!res.data) throw new Error('更新用户失败');
+  if (!res.data) throw new APIError('Failed to update member', 500, { code: 'INVALID_RESPONSE' });
   return res.data;
 }
 

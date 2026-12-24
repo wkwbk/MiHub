@@ -1,10 +1,10 @@
-import DOMPurify from 'dompurify';
 import {
   escapeCustomPageText,
   parseCustomPageSource,
   PORTAL_PAGE_COMPONENT_PLACEHOLDERS,
   renderCustomPageHtml,
 } from '@/utils/custom-page-source.js';
+import { sanitizeAnnouncementHtml } from '@/utils/sanitize.js';
 
 export interface CustomPagePreviewOptions {
   content: string;
@@ -42,9 +42,6 @@ export interface PortalCustomPagePreviewOptions {
   portalListen?: string;
   version: string;
 }
-
-const ANNOUNCEMENT_ALLOWED_TAGS = ['b', 'i', 'em', 'strong', 'a', 'p', 'br', 'ul', 'li', 'code', 'pre'];
-const ANNOUNCEMENT_ALLOWED_ATTR = ['href', 'target', 'rel', 'class'];
 
 function buildMockProfilesHtml(isZh: boolean): string {
   const sampleProfiles = isZh
@@ -140,10 +137,7 @@ function buildMockAnnouncementHtml(options: CustomPagePreviewOptions, isZh: bool
         ? '已完成边缘节点健康检查与订阅格式同步，推荐使用 <b>Clash Meta</b> 或 <b>Sing-box</b> 获取最佳体验。'
         : 'Edge health checks and format synchronization completed. <b>Clash Meta</b> and <b>Sing-box</b> are recommended.';
 
-  const sanitizedBody = DOMPurify.sanitize(rawBody, {
-    ALLOWED_TAGS: ANNOUNCEMENT_ALLOWED_TAGS,
-    ALLOWED_ATTR: ANNOUNCEMENT_ALLOWED_ATTR,
-  });
+  const sanitizedBody = sanitizeAnnouncementHtml(rawBody);
 
   const typeDotColor =
     options.announcement?.type === 'success'

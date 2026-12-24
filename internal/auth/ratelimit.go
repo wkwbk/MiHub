@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -53,25 +54,34 @@ func parseRemoteAddr(remoteAddr string) (netip.Addr, bool) {
 	return addr.Unmap(), true
 }
 
-func isTrustedProxyPeer(remoteAddr string) bool {
-	envVal := strings.TrimSpace(os.Getenv("MIHUB_TRUSTED_PROXIES"))
-	if envVal == "*" {
-		return true
-	}
-	if strings.EqualFold(envVal, "none") || strings.EqualFold(envVal, "off") {
-		return false
-	}
-	addr, ok := parseRemoteAddr(remoteAddr)
-	if !ok {
-		return false
-	}
-	if envVal == "" {
-		for _, pfx := range defaultTrustedProxyPrefixes {
-			if pfx.Contains(addr) {
-				return true
-			}
-		}
-		return false
+type trustedProxyRules struct {
+	raw        string
+	useDefault bool
+	allowAll   bool
+	denyAll    bool
+	prefixes   []netip.Prefix
+	addrs      []netip.Addr
+}
+
+var (
+	trustedProxyCacheMu sync.RWMutex
+	trustedProxyCache   trustedProxyRules
+	trustedProxyInit    bool
+)
+
+func parseTrustedProxyRules(envVal string) trustedProxyRules {
+	rules := trustedProxyRules{raw: envVal}
+	switch {
+	case envVal == "*":
+		rules.allowAll = true
+		return rules
+	case strings.EqualFold(envVal, "none") || strings.EqualFold(envVal, "off"):
+		rules.denyAll = true
+		return rules
+	case envVal == "":
+		rules.useDefault = true
+		rules.prefixes = defaultTrustedProxyPrefixes
+		return rules
 	}
 	for _, token := range strings.Split(envVal, ",") {
 		item := strings.TrimSpace(token)
@@ -79,12 +89,53 @@ func isTrustedProxyPeer(remoteAddr string) bool {
 			continue
 		}
 		if pfx, err := netip.ParsePrefix(item); err == nil {
-			if pfx.Masked().Contains(addr) {
-				return true
-			}
+			rules.prefixes = append(rules.prefixes, pfx.Masked())
 			continue
 		}
-		if ip, err := netip.ParseAddr(item); err == nil && ip.Unmap() == addr {
+		if ip, err := netip.ParseAddr(item); err == nil {
+			rules.addrs = append(rules.addrs, ip.Unmap())
+		}
+	}
+	return rules
+}
+
+func getTrustedProxyRules() trustedProxyRules {
+	envVal := strings.TrimSpace(os.Getenv("MIHUB_TRUSTED_PROXIES"))
+	trustedProxyCacheMu.RLock()
+	if trustedProxyInit && trustedProxyCache.raw == envVal {
+		cached := trustedProxyCache
+		trustedProxyCacheMu.RUnlock()
+		return cached
+	}
+	trustedProxyCacheMu.RUnlock()
+
+	parsed := parseTrustedProxyRules(envVal)
+	trustedProxyCacheMu.Lock()
+	trustedProxyCache = parsed
+	trustedProxyInit = true
+	trustedProxyCacheMu.Unlock()
+	return parsed
+}
+
+func isTrustedProxyPeer(remoteAddr string) bool {
+	rules := getTrustedProxyRules()
+	if rules.allowAll {
+		return true
+	}
+	if rules.denyAll {
+		return false
+	}
+	addr, ok := parseRemoteAddr(remoteAddr)
+	if !ok {
+		return false
+	}
+	for _, pfx := range rules.prefixes {
+		if pfx.Contains(addr) {
+			return true
+		}
+	}
+	for _, ip := range rules.addrs {
+		if ip == addr {
 			return true
 		}
 	}

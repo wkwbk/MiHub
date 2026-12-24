@@ -23,6 +23,7 @@ import { useBackupLogic } from '@/composables/useBackupLogic.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile, downloadJsonFile, pickAndReadJsonFile, pickLocalFile } from '@/utils/import-file.js';
+import { sanitizeInlineHtml } from '@/utils/sanitize.js';
 import type { PendingImportSummary } from '@/components/agents/types.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
@@ -840,7 +841,7 @@ async function confirmImportAgentState(): Promise<void> {
             {{ t('systemSettings.factoryResetTitle') }}
           </h4>
           <p class="text-xs text-fg-muted leading-relaxed">
-            <span v-html="t('systemSettings.factoryResetDesc')"></span>
+            <span v-html="sanitizeInlineHtml(t('systemSettings.factoryResetDesc'))"></span>
           </p>
         </div>
         <div class="shrink-0 self-end sm:self-auto">

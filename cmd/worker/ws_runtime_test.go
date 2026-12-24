@@ -24,7 +24,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmehttp"
-	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
+	"github.com/wkwbk/MiHub/internal/certstore"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/snimux"
 	"github.com/wkwbk/MiHub/internal/agent/stats"

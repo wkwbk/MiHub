@@ -3,14 +3,17 @@ package subscription
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -243,5 +246,42 @@ func TestL1CacheReturnsDeepClonedNodesAndNodeIRs(t *testing.T) {
 	}
 	if hit2.NodeIRs[0].Name != "OrigNode" {
 		t.Fatalf("mutating hit1.NodeIRs corrupted L1 cache: got %q", hit2.NodeIRs[0].Name)
+	}
+}
+
+func TestSingboxExtractProxyAndRenderOutputNodeIRFallback(t *testing.T) {
+	ir := core.ParseURLToNodeIR("vless://11111111-1111-1111-1111-111111111111@1.1.1.1:443#IRNode", core.ParseNodeIROptions{})
+	if ir == nil {
+		t.Fatal("failed to parse test NodeIR")
+	}
+
+	// 1. RenderOutput with unknown target falls back to effectiveNodeList derived from NodeIRs.
+	resUnknown := RenderOutput(RenderOutputOptions{
+		TargetFormat: "unknown-client",
+		NodeIRs:      []*core.NodeIR{ir},
+	})
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(resUnknown.Content))
+	if err != nil || !strings.Contains(string(decoded), "IRNode") {
+		t.Fatalf("expected base64 effectiveNodeList fallback with IRNode, got %q (err=%v)", resUnknown.Content, err)
+	}
+
+	// 2. RenderOutput with singbox and only NodeIRs produces valid config, and ExtractProxySectionFromBuiltin excludes selector/urltest.
+	resSB := RenderOutput(RenderOutputOptions{
+		TargetFormat: "singbox",
+		NodeIRs:      []*core.NodeIR{ir},
+	})
+	extracted := ExtractProxySectionFromBuiltin(resSB.Content, "singbox")
+	if extracted == "" {
+		t.Fatalf("expected non-empty extracted singbox proxies from:\n%s", resSB.Content)
+	}
+	var outbounds []map[string]any
+	if err := json.Unmarshal([]byte(extracted), &outbounds); err != nil {
+		t.Fatalf("unmarshal extracted proxies: %v\n%s", err, extracted)
+	}
+	for _, ob := range outbounds {
+		typ, _ := ob["type"].(string)
+		if typ == "selector" || typ == "urltest" || typ == "direct" || typ == "block" || typ == "dns" || typ == "reject" {
+			t.Fatalf("ExtractProxySectionFromBuiltin should not include %q outbound: %+v", typ, ob)
+		}
 	}
 }

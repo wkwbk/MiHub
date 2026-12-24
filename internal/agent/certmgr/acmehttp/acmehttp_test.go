@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/certmgr/store"
+	store "github.com/wkwbk/MiHub/internal/certstore"
 )
 
 func reserveFreeAddr(t *testing.T) string {

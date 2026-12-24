@@ -15,12 +15,12 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmehttp"
-	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
-	"github.com/wkwbk/MiHub/internal/agent/netutil"
+	"github.com/wkwbk/MiHub/internal/agent/porthop"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/snimux"
 	"github.com/wkwbk/MiHub/internal/agent/stats"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/certstore"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/logging/pprofutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
@@ -229,7 +229,7 @@ func runWorkerMain() error {
 		stopSig()
 		rt.waitBackground()
 		muxMgr.Stop()
-		netutil.CleanupPortHopping()
+		porthop.CleanupPortHopping()
 		supervisor.Stop()
 		sbSupervisor.Stop()
 	}()

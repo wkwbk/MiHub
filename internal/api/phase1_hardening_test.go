@@ -272,3 +272,37 @@ func TestPhase1CrudNoBogusProfileEnrichmentAndAtomicBatchDelete(t *testing.T) {
 		t.Fatalf("expected sub-1 pruned from profile, got %+v", subsRef)
 	}
 }
+
+func TestPhase2MiddlewareCORSExposeHeadersAndCronCSRF(t *testing.T) {
+	rt, _, _, _ := newPhase1TestRouter(t)
+
+	// 1. CORS exposes response headers rather than request headers.
+	reqCORS := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	recCORS := httptest.NewRecorder()
+	rt.ServeHTTP(recCORS, reqCORS)
+	expose := recCORS.Header().Get("Access-Control-Expose-Headers")
+	if !strings.Contains(expose, "X-Request-Id") || strings.Contains(expose, "Authorization") {
+		t.Fatalf("unexpected Access-Control-Expose-Headers: %q", expose)
+	}
+
+	// 2. CSRF exempts /cron (exact path without trailing slash) even with a session cookie.
+	reqCron := httptest.NewRequest(http.MethodPost, "/cron", nil)
+	reqCron.Header.Set("Cookie", "auth_session=dummy")
+	recCron := httptest.NewRecorder()
+	rt.ServeHTTP(recCron, reqCron)
+	if recCron.Code == http.StatusForbidden {
+		t.Fatalf("expected /cron POST not to be rejected by CSRF middleware, got 403 %s", recCron.Body.String())
+	}
+
+	// 3. /api/public/preview 405 returns JSON error object, not bare string.
+	reqPrev := httptest.NewRequest(http.MethodGet, "/api/public/preview", nil)
+	recPrev := httptest.NewRecorder()
+	rt.ServeHTTP(recPrev, reqPrev)
+	if recPrev.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405, got %d", recPrev.Code)
+	}
+	var errObj map[string]any
+	if err := json.Unmarshal(recPrev.Body.Bytes(), &errObj); err != nil || errObj["error"] == "" {
+		t.Fatalf("expected JSON error object on 405, got %s", recPrev.Body.String())
+	}
+}

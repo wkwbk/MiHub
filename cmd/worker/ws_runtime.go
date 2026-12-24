@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"github.com/coder/websocket"
 	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmehttp"
-	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
-	"github.com/wkwbk/MiHub/internal/agent/netutil"
+	"github.com/wkwbk/MiHub/internal/agent/porthop"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/snimux"
 	"github.com/wkwbk/MiHub/internal/agent/stats"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/certstore"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"math/rand/v2"
 	"net/http"
@@ -376,7 +376,7 @@ func (w *workerRuntime) restorePersistedState() {
 			return
 		}
 	}
-	netutil.SyncPortHopping(st.PortHopping, w.ringLog)
+	porthop.SyncPortHopping(st.PortHopping, w.ringLog)
 
 	w.verMu.Lock()
 	w.appliedVersion = st.Version
@@ -650,7 +650,7 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 				return failAck(err)
 			}
 		}
-		netutil.SyncPortHopping(push.PortHopping, w.ringLog)
+		porthop.SyncPortHopping(push.PortHopping, w.ringLog)
 	}
 
 	w.persistCurrentAppliedState(push, hash)

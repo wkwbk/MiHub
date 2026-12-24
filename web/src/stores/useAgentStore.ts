@@ -15,7 +15,7 @@ import type {
   ProbeCoresStatus,
   RoutingProfileSpec,
   WorkerInfo,
-} from '@/components/agents/types.js';
+} from '@/core/agent-types.js';
 
 export type AgentMainTab = 'hosts' | 'inbounds' | 'endpoints' | 'outbounds' | 'routing' | 'domains';
 export type AgentDomainsSubTab = 'dns' | 'certs';

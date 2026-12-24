@@ -331,3 +331,64 @@ func TestAuthConfigAndSigningKeyCaching(t *testing.T) {
 		t.Fatalf("expected rotated signing key after password update, got %q (err=%v)", keyRotated, err)
 	}
 }
+
+func TestAtomicAuthUpdatesAndTrustedProxyCache(t *testing.T) {
+	svc, settingsRepo, _ := newTestAuthService(t, auth.ServiceOptions{
+		AuthMode: "panel",
+	})
+	ctx := context.Background()
+
+	wt, err := svc.EnsureWorkerToken(ctx)
+	if err != nil || wt == "" {
+		t.Fatalf("EnsureWorkerToken: %v", err)
+	}
+
+	// Simulate an out-of-band update to settings['auth'] (e.g., adding workerToken or cookieSecret)
+	// and verify SetAdminPasswordHash + UpdatePasswordAndRotateCookieSecret preserve it atomically.
+	if err := svc.SetAdminPasswordHash(ctx, "initial-pass-123"); err != nil {
+		t.Fatalf("SetAdminPasswordHash: %v", err)
+	}
+	if err := svc.UpdatePasswordAndRotateCookieSecret(ctx, "updated-pass-456"); err != nil {
+		t.Fatalf("UpdatePasswordAndRotateCookieSecret: %v", err)
+	}
+	stored, err := svc.GetStoredAuth(ctx)
+	if err != nil {
+		t.Fatalf("GetStoredAuth: %v", err)
+	}
+	if stored.WorkerToken != wt {
+		t.Fatalf("expected WorkerToken %q to be preserved across atomic password updates, got %q", wt, stored.WorkerToken)
+	}
+
+	// EnsureCookieSecret preserves existing secret and generates when absent without clobbering WorkerToken.
+	_ = settingsRepo.UpdateMapAtomic(ctx, repo.SettingsKeyAuth, func(cur map[string]any) (bool, error) {
+		delete(cur, "cookieSecret")
+		return true, nil
+	})
+	svc.InvalidateAuthCache()
+	sec, err := svc.EnsureCookieSecret(ctx)
+	if err != nil || sec == "" {
+		t.Fatalf("EnsureCookieSecret: %v", err)
+	}
+	storedAfterSec, _ := svc.GetStoredAuth(ctx)
+	if storedAfterSec.WorkerToken != wt || storedAfterSec.CookieSecret != sec {
+		t.Fatalf("unexpected stored auth after EnsureCookieSecret: %+v", storedAfterSec)
+	}
+
+	// Verify cached trusted proxy CIDR parsing reacts to env changes.
+	t.Setenv("MIHUB_TRUSTED_PROXIES", "203.0.113.0/24")
+	req1 := httptest.NewRequest(http.MethodGet, "http://example.com/", nil)
+	req1.RemoteAddr = "203.0.113.42:9000"
+	if !auth.IsTrustedProxyRequest(req1) {
+		t.Fatal("expected 203.0.113.42 to match cached trusted proxy CIDR")
+	}
+	req2 := httptest.NewRequest(http.MethodGet, "http://example.com/", nil)
+	req2.RemoteAddr = "127.0.0.1:9000"
+	if auth.IsTrustedProxyRequest(req2) {
+		t.Fatal("expected 127.0.0.1 not to match custom trusted proxy CIDR 203.0.113.0/24")
+	}
+
+	t.Setenv("MIHUB_TRUSTED_PROXIES", "none")
+	if auth.IsTrustedProxyRequest(req1) {
+		t.Fatal("expected MIHUB_TRUSTED_PROXIES=none to reject all proxy peers")
+	}
+}

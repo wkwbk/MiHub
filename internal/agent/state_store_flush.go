@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmedns"
-	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
+	"github.com/wkwbk/MiHub/internal/certstore"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
