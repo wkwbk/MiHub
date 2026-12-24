@@ -109,7 +109,12 @@ export default defineConfig({
             },
             {
               name: 'vendor-charts',
-              test: /[\\/]node_modules[\\/](echarts|zrender|world-atlas|topojson-client)[\\/]/,
+              test: /[\\/]node_modules[\\/](echarts|zrender)[\\/]/,
+              priority: 50,
+            },
+            {
+              name: 'vendor-world-map',
+              test: /[\\/]node_modules[\\/](world-atlas|topojson-client)[\\/]/,
               priority: 50,
             },
 

@@ -661,3 +661,82 @@ func TestLookupClientSingleflightCoalescesConcurrentQueries(t *testing.T) {
 		}
 	}
 }
+
+type countingMemCache struct {
+	*memCache
+	getCalls atomic.Int32
+}
+
+func (c *countingMemCache) GetJSON(ctx context.Context, key string, dst any) (bool, error) {
+	c.getCalls.Add(1)
+	return c.memCache.GetJSON(ctx, key, dst)
+}
+
+func TestGeoIPL1AndNegativeCache(t *testing.T) {
+	ctx := context.Background()
+	cache := &countingMemCache{memCache: newMemCache()}
+
+	var failCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if failCalls.Add(1) == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte(`[{"status":"success","query":"9.9.9.9","countryCode":"CH","country":"Switzerland","as":"AS19281 Quad9"}]`))
+	}))
+	defer srv.Close()
+
+	_ = cache.PutJSON(ctx, batchCachePrefix+"1.1.1.1", Info{
+		IP:          "1.1.1.1",
+		CountryCode: "AU",
+		ASN:         "AS13335",
+	}, nil)
+
+	client := NewClient(ClientOptions{
+		Cache:            cache,
+		BatchProvider:    &IPAPIBatchProvider{Endpoint: srv.URL, Fetch: FetchConfig{AllowPrivate: true}},
+		SingleFallbacks:  []SingleProvider{},
+		CNProviders:      []CNLocationProvider{},
+		NegativeCacheTTL: 1 * time.Minute,
+	})
+
+	// 1. Positive L1 cache warms from SQLite once and serves repeated calls in-memory.
+	info1, ok := client.LookupClient(ctx, "1.1.1.1", "")
+	if !ok || info1.CountryCode != "AU" {
+		t.Fatalf("expected AU on first lookup, got ok=%v %+v", ok, info1)
+	}
+	if got := cache.getCalls.Load(); got != 1 {
+		t.Fatalf("expected 1 SQLite GetJSON on cold L1 lookup, got %d", got)
+	}
+	info2, ok := client.LookupClient(ctx, "1.1.1.1", "")
+	if !ok || info2.CountryCode != "AU" {
+		t.Fatalf("expected AU on L1 hit, got ok=%v %+v", ok, info2)
+	}
+	if res := client.LookupBatch(ctx, map[string]struct{}{"1.1.1.1": {}}, false); res["1.1.1.1"].CountryCode != "AU" {
+		t.Fatalf("expected LookupBatch L1 hit, got %+v", res)
+	}
+	if got := cache.getCalls.Load(); got != 1 {
+		t.Fatalf("expected repeated lookups to hit L1 without extra GetJSON calls, got %d", got)
+	}
+
+	// 2. Failed provider lookup populates negative L1 cache; repeated lookups skip provider until forceRefresh.
+	if res, ok := client.LookupClient(ctx, "9.9.9.9", "US"); !ok || res.CountryCode != "US" {
+		t.Fatalf("expected CF-IPCountry fallback on miss, got ok=%v %+v", ok, res)
+	}
+	if _, ok := client.LookupClient(ctx, "9.9.9.9", ""); ok {
+		t.Fatalf("expected repeated LookupClient to hit negative cache without external call")
+	}
+	if got := failCalls.Load(); got != 1 {
+		t.Fatalf("expected 1 upstream call across repeated missed lookups, got %d", got)
+	}
+
+	// forceRefresh bypasses negative L1 cache and populates positive result.
+	refreshed := client.LookupBatch(ctx, map[string]struct{}{"9.9.9.9": {}}, true)
+	if refreshed["9.9.9.9"].CountryCode != "CH" || refreshed["9.9.9.9"].ASN != "AS19281" {
+		t.Fatalf("expected forceRefresh batch lookup to populate CH/AS19281, got %+v", refreshed)
+	}
+	if res, ok := client.LookupClient(ctx, "9.9.9.9", ""); !ok || res.CountryCode != "CH" {
+		t.Fatalf("expected subsequent LookupClient to serve CH from positive L1, got ok=%v %+v", ok, res)
+	}
+}

@@ -4,27 +4,43 @@ import (
 	"context"
 	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 const (
-	batchCachePrefix      = "node_inspect_ip:"
-	cnLocationCachePrefix = "client_ip_cn_loc:"
-	defaultCacheTTL       = 24 * time.Hour
+	batchCachePrefix        = "node_inspect_ip:"
+	cnLocationCachePrefix   = "client_ip_cn_loc:"
+	defaultCacheTTL         = 24 * time.Hour
+	defaultNegativeCacheTTL = 5 * time.Minute
+	maxL1CacheEntries       = 2048
 )
 
 // ClientOptions configures a GeoIP Client with optional caching and provider chains.
 // Passing nil for SingleFallbacks or CNProviders uses the built-in defaults;
 // passing an empty non-nil slice disables that fallback/refinement stage.
 type ClientOptions struct {
-	Cache           Cache
-	BatchProvider   BatchProvider
-	SingleFallbacks []SingleProvider
-	CNProviders     []CNLocationProvider
-	CacheTTL        time.Duration
-	Fetch           FetchConfig
+	Cache            Cache
+	BatchProvider    BatchProvider
+	SingleFallbacks  []SingleProvider
+	CNProviders      []CNLocationProvider
+	CacheTTL         time.Duration
+	NegativeCacheTTL time.Duration
+	Fetch            FetchConfig
+}
+
+type l1InfoEntry struct {
+	info      Info
+	miss      bool
+	expiresAt time.Time
+}
+
+type l1LocEntry struct {
+	loc       Location
+	miss      bool
+	expiresAt time.Time
 }
 
 // Client orchestrates cached batch lookups and single-client IP geolocation with
@@ -35,8 +51,12 @@ type Client struct {
 	singleFallbacks []SingleProvider
 	cnProviders     []CNLocationProvider
 	cacheTTL        time.Duration
+	negTTL          time.Duration
 	baseFlight      netutil.Singleflight[Info]
 	cnFlight        netutil.Singleflight[Location]
+	l1Mu            sync.RWMutex
+	baseL1          map[string]l1InfoEntry
+	cnL1            map[string]l1LocEntry
 }
 
 // NewClient constructs a GeoIP Client using the provided options or defaults.
@@ -44,6 +64,10 @@ func NewClient(opts ClientOptions) *Client {
 	ttl := opts.CacheTTL
 	if ttl <= 0 {
 		ttl = defaultCacheTTL
+	}
+	negTTL := opts.NegativeCacheTTL
+	if negTTL <= 0 {
+		negTTL = defaultNegativeCacheTTL
 	}
 	batch := opts.BatchProvider
 	if batch == nil {
@@ -69,11 +93,90 @@ func NewClient(opts ClientOptions) *Client {
 		singleFallbacks: singleFallbacks,
 		cnProviders:     cnProviders,
 		cacheTTL:        ttl,
+		negTTL:          negTTL,
+		baseL1:          make(map[string]l1InfoEntry),
+		cnL1:            make(map[string]l1LocEntry),
 	}
 }
 
+func (c *Client) getBaseL1(ip string) (info Info, miss bool, ok bool) {
+	now := time.Now()
+	c.l1Mu.RLock()
+	ent, found := c.baseL1[ip]
+	c.l1Mu.RUnlock()
+	if !found || now.After(ent.expiresAt) {
+		return Info{}, false, false
+	}
+	return ent.info, ent.miss, true
+}
+
+func (c *Client) setBaseL1(ip string, info Info, miss bool, ttl time.Duration) {
+	if ttl <= 0 || ip == "" {
+		return
+	}
+	now := time.Now()
+	c.l1Mu.Lock()
+	if c.baseL1 == nil {
+		c.baseL1 = make(map[string]l1InfoEntry)
+	}
+	if _, exists := c.baseL1[ip]; !exists && len(c.baseL1) >= maxL1CacheEntries {
+		for k, v := range c.baseL1 {
+			if now.After(v.expiresAt) {
+				delete(c.baseL1, k)
+			}
+		}
+		if len(c.baseL1) >= maxL1CacheEntries {
+			c.baseL1 = make(map[string]l1InfoEntry)
+		}
+	}
+	c.baseL1[ip] = l1InfoEntry{
+		info:      info,
+		miss:      miss,
+		expiresAt: now.Add(ttl),
+	}
+	c.l1Mu.Unlock()
+}
+
+func (c *Client) getCNL1(ipv4 string) (loc Location, miss bool, ok bool) {
+	now := time.Now()
+	c.l1Mu.RLock()
+	ent, found := c.cnL1[ipv4]
+	c.l1Mu.RUnlock()
+	if !found || now.After(ent.expiresAt) {
+		return Location{}, false, false
+	}
+	return ent.loc, ent.miss, true
+}
+
+func (c *Client) setCNL1(ipv4 string, loc Location, miss bool, ttl time.Duration) {
+	if ttl <= 0 || ipv4 == "" {
+		return
+	}
+	now := time.Now()
+	c.l1Mu.Lock()
+	if c.cnL1 == nil {
+		c.cnL1 = make(map[string]l1LocEntry)
+	}
+	if _, exists := c.cnL1[ipv4]; !exists && len(c.cnL1) >= maxL1CacheEntries {
+		for k, v := range c.cnL1 {
+			if now.After(v.expiresAt) {
+				delete(c.cnL1, k)
+			}
+		}
+		if len(c.cnL1) >= maxL1CacheEntries {
+			c.cnL1 = make(map[string]l1LocEntry)
+		}
+	}
+	c.cnL1[ipv4] = l1LocEntry{
+		loc:       loc,
+		miss:      miss,
+		expiresAt: now.Add(ttl),
+	}
+	c.l1Mu.Unlock()
+}
+
 // LookupBatch resolves base geolocation (country, ASN, Org, ISP) for a set of IPs,
-// using the 24h SQLite cache without invoking single-IP fallbacks or CN refinement.
+// using the L1 memory cache and 24h SQLite cache without invoking single-IP fallbacks or CN refinement.
 func (c *Client) LookupBatch(ctx context.Context, ipsSet map[string]struct{}, forceRefresh bool) map[string]Info {
 	geoByIP := make(map[string]Info, len(ipsSet))
 	missingIPs := make([]string, 0, len(ipsSet))
@@ -81,11 +184,20 @@ func (c *Client) LookupBatch(ctx context.Context, ipsSet map[string]struct{}, fo
 		if parsed := net.ParseIP(ip); parsed != nil && netutil.IsPrivateOrReservedIP(parsed) {
 			continue
 		}
-		if !forceRefresh && c.cache != nil {
-			var cached Info
-			if found, _ := c.cache.GetJSON(ctx, batchCachePrefix+ip, &cached); found && (cached.CountryCode != "" || cached.ASN != "") {
-				geoByIP[ip] = cached
+		if !forceRefresh {
+			if l1Info, miss, ok := c.getBaseL1(ip); ok {
+				if !miss && (l1Info.CountryCode != "" || l1Info.ASN != "") {
+					geoByIP[ip] = l1Info
+				}
 				continue
+			}
+			if c.cache != nil {
+				var cached Info
+				if found, _ := c.cache.GetJSON(ctx, batchCachePrefix+ip, &cached); found && (cached.CountryCode != "" || cached.ASN != "") {
+					c.setBaseL1(ip, cached, false, c.cacheTTL)
+					geoByIP[ip] = cached
+					continue
+				}
 			}
 		}
 		missingIPs = append(missingIPs, ip)
@@ -96,21 +208,24 @@ func (c *Client) LookupBatch(ctx context.Context, ipsSet map[string]struct{}, fo
 
 	fetched := c.batchProvider.LookupBatch(ctx, missingIPs)
 	expMs := time.Now().Add(c.cacheTTL).UnixMilli()
-	if c.cache != nil && len(fetched) > 0 {
+	batchItems := make(map[string]any, len(fetched))
+	for _, ip := range missingIPs {
+		info, ok := fetched[ip]
+		if !ok || !info.HasData() {
+			c.setBaseL1(ip, Info{}, true, c.negTTL)
+			continue
+		}
+		c.setBaseL1(ip, info, false, c.cacheTTL)
+		geoByIP[ip] = info
+		batchItems[batchCachePrefix+ip] = info
+	}
+	if c.cache != nil && len(batchItems) > 0 {
 		if bc, ok := c.cache.(batchCache); ok {
-			batchItems := make(map[string]any, len(fetched))
-			for ip, info := range fetched {
-				geoByIP[ip] = info
-				batchItems[batchCachePrefix+ip] = info
-			}
 			_ = bc.PutJSONBatch(ctx, batchItems, &expMs)
 			return geoByIP
 		}
-	}
-	for ip, info := range fetched {
-		geoByIP[ip] = info
-		if c.cache != nil {
-			_ = c.cache.PutJSON(ctx, batchCachePrefix+ip, info, &expMs)
+		for key, info := range batchItems {
+			_ = c.cache.PutJSON(ctx, key, info, &expMs)
 		}
 	}
 	return geoByIP
@@ -121,10 +236,17 @@ func (c *Client) LookupBatch(ctx context.Context, ipsSet map[string]struct{}, fo
 func (c *Client) LookupCachedClient(ctx context.Context, clientIP, cfCountry string) (Info, bool) {
 	ip, isIPv4, ok := NormalizePublicIP(clientIP)
 	var geo Info
-	if ok && c != nil && c.cache != nil {
-		var cached Info
-		if found, _ := c.cache.GetJSON(ctx, batchCachePrefix+ip, &cached); found && cached.HasData() {
-			geo = cached
+	if ok && c != nil {
+		if l1Info, miss, found := c.getBaseL1(ip); found {
+			if !miss && l1Info.HasData() {
+				geo = l1Info
+			}
+		} else if c.cache != nil {
+			var cached Info
+			if found, _ := c.cache.GetJSON(ctx, batchCachePrefix+ip, &cached); found && cached.HasData() {
+				c.setBaseL1(ip, cached, false, c.cacheTTL)
+				geo = cached
+			}
 		}
 	}
 
@@ -132,11 +254,19 @@ func (c *Client) LookupCachedClient(ctx context.Context, clientIP, cfCountry str
 		geo.CountryCode = cfCC
 	}
 
-	if ok && strings.EqualFold(strings.TrimSpace(geo.CountryCode), "CN") && isIPv4 && c != nil && c.cache != nil {
-		var cachedLoc Location
-		if found, _ := c.cache.GetJSON(ctx, cnLocationCachePrefix+ip, &cachedLoc); found && (cachedLoc.Region != "" || cachedLoc.City != "") {
-			geo.Region = cachedLoc.Region
-			geo.City = cachedLoc.City
+	if ok && strings.EqualFold(strings.TrimSpace(geo.CountryCode), "CN") && isIPv4 && c != nil {
+		if l1Loc, miss, found := c.getCNL1(ip); found {
+			if !miss && (l1Loc.Region != "" || l1Loc.City != "") {
+				geo.Region = l1Loc.Region
+				geo.City = l1Loc.City
+			}
+		} else if c.cache != nil {
+			var cachedLoc Location
+			if found, _ := c.cache.GetJSON(ctx, cnLocationCachePrefix+ip, &cachedLoc); found && (cachedLoc.Region != "" || cachedLoc.City != "") {
+				c.setCNL1(ip, cachedLoc, false, c.cacheTTL)
+				geo.Region = cachedLoc.Region
+				geo.City = cachedLoc.City
+			}
 		}
 	}
 
@@ -144,7 +274,7 @@ func (c *Client) LookupCachedClient(ctx context.Context, clientIP, cfCountry str
 }
 
 // LookupClient resolves a client IP for access logs and notifications:
-// batch cache/query -> single-IP fallback -> CF-IPCountry fallback -> CN IPv4 domestic refinement.
+// L1 cache -> batch cache/query -> single-IP fallback -> CF-IPCountry fallback -> CN IPv4 domestic refinement.
 func (c *Client) LookupClient(ctx context.Context, clientIP, cfCountry string) (Info, bool) {
 	ip, isIPv4, ok := NormalizePublicIP(clientIP)
 	if !ok {
@@ -153,15 +283,24 @@ func (c *Client) LookupClient(ctx context.Context, clientIP, cfCountry string) (
 
 	var geo Info
 	var hasGeo bool
-	if c.cache != nil {
+	var negMiss bool
+	if l1Info, miss, found := c.getBaseL1(ip); found {
+		if miss {
+			negMiss = true
+		} else if l1Info.HasData() {
+			geo = l1Info
+			hasGeo = true
+		}
+	} else if c.cache != nil {
 		var cached Info
 		if found, _ := c.cache.GetJSON(ctx, batchCachePrefix+ip, &cached); found && cached.HasData() {
+			c.setBaseL1(ip, cached, false, c.cacheTTL)
 			geo = cached
 			hasGeo = true
 		}
 	}
 
-	if !hasGeo {
+	if !hasGeo && !negMiss {
 		resolved, _, _ := c.baseFlight.Do(ctx, ip, 10*time.Second, func(flightCtx context.Context) (Info, error) {
 			var res Info
 			var resolvedOK bool
@@ -180,6 +319,7 @@ func (c *Client) LookupClient(ctx context.Context, clientIP, cfCountry string) (
 					if g, found := provider.LookupIP(flightCtx, ip); found && g.HasData() {
 						res = g
 						resolvedOK = true
+						c.setBaseL1(ip, g, false, c.cacheTTL)
 						if c.cache != nil && (g.CountryCode != "" || g.ASN != "") {
 							expMs := time.Now().Add(c.cacheTTL).UnixMilli()
 							_ = c.cache.PutJSON(flightCtx, batchCachePrefix+ip, g, &expMs)
@@ -187,6 +327,9 @@ func (c *Client) LookupClient(ctx context.Context, clientIP, cfCountry string) (
 						break
 					}
 				}
+			}
+			if !resolvedOK {
+				c.setBaseL1(ip, Info{}, true, c.negTTL)
 			}
 			return res, nil
 		})
@@ -214,10 +357,18 @@ func (c *Client) LookupClient(ctx context.Context, clientIP, cfCountry string) (
 }
 
 func (c *Client) lookupCNLocation(ctx context.Context, ipv4 string) (Location, bool) {
+	if l1Loc, miss, found := c.getCNL1(ipv4); found {
+		if miss || (l1Loc.Region == "" && l1Loc.City == "") {
+			return Location{}, false
+		}
+		return l1Loc, true
+	}
+
 	cacheKey := cnLocationCachePrefix + ipv4
 	if c.cache != nil {
 		var cached Location
 		if found, _ := c.cache.GetJSON(ctx, cacheKey, &cached); found && (cached.Region != "" || cached.City != "") {
+			c.setCNL1(ipv4, cached, false, c.cacheTTL)
 			return cached, true
 		}
 	}
@@ -234,8 +385,10 @@ func (c *Client) lookupCNLocation(ctx context.Context, ipv4 string) (Location, b
 			}
 		}
 		if !found || (resolved.Region == "" && resolved.City == "") {
+			c.setCNL1(ipv4, Location{}, true, c.negTTL)
 			return Location{}, nil
 		}
+		c.setCNL1(ipv4, resolved, false, c.cacheTTL)
 		if c.cache != nil {
 			expMs := time.Now().Add(c.cacheTTL).UnixMilli()
 			_ = c.cache.PutJSON(flightCtx, cacheKey, resolved, &expMs)

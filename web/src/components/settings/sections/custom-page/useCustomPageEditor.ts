@@ -1,9 +1,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { getActivePinia } from 'pinia';
 import type { CustomPageConfig, PortalCustomPageConfig } from '@/core/types.js';
-import { CUSTOM_PAGE_TEMPLATES } from '@/constants/custom-page-templates.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
-import { PORTAL_PAGE_TEMPLATES } from '@/constants/portal-page-templates.js';
 import { buildCustomPageAiPrompt } from '@/utils/custom-page-ai-prompt.js';
 import { parseCustomPageSource } from '@/utils/custom-page-source.js';
 import { buildPortalCustomPageAiPrompt } from '@/utils/portal-page-ai-prompt.js';
@@ -17,11 +15,14 @@ import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 export type CustomPageEditorMode = 'public' | 'portal';
 export type CustomPageCodeTab = 'html' | 'css';
 
-export interface CustomPageTemplateItem {
+export interface CustomPageTemplateMeta {
   id: string;
   nameKey: string;
   descKey: string;
   badgeKey: string;
+}
+
+export interface CustomPageTemplateItem extends CustomPageTemplateMeta {
   layoutPreset: {
     useDefaultLayout: boolean;
     hideHeader: boolean;
@@ -44,7 +45,8 @@ export interface CustomPageEditorConfig {
   descKey: string;
   enableLabelKey: string;
   fullscreenTitleKey: string;
-  templates: readonly CustomPageTemplateItem[];
+  templates: readonly CustomPageTemplateMeta[];
+  loadTemplate: (id: string) => Promise<CustomPageTemplateItem | undefined>;
   showTemplateThumbnail?: boolean;
   placeholderChips: readonly string[];
   placeholderDocGroups: readonly PlaceholderDocGroup[];
@@ -66,7 +68,18 @@ export const PUBLIC_CUSTOM_PAGE_EDITOR_CONFIG: CustomPageEditorConfig = {
   descKey: 'settings.customPageDesc',
   enableLabelKey: 'settings.customPageEnable',
   fullscreenTitleKey: 'settings.customPageFullscreenTitle',
-  templates: CUSTOM_PAGE_TEMPLATES,
+  templates: [
+    {
+      id: 'editorial-zine',
+      nameKey: 'settings.customPageTemplateEditorialZine',
+      descKey: 'settings.customPageTemplateEditorialZineDesc',
+      badgeKey: 'settings.customPageTemplateEditorialZineBadge',
+    },
+  ],
+  loadTemplate: async (id) => {
+    const { CUSTOM_PAGE_TEMPLATES } = await import('@/constants/custom-page-templates.js');
+    return CUSTOM_PAGE_TEMPLATES.find((item) => item.id === id);
+  },
   showTemplateThumbnail: true,
   placeholderChips: [
     'profiles',
@@ -109,7 +122,18 @@ export const PORTAL_CUSTOM_PAGE_EDITOR_CONFIG: CustomPageEditorConfig = {
   descKey: 'settings.portalCustomPageDesc',
   enableLabelKey: 'settings.portalCustomPageEnable',
   fullscreenTitleKey: 'settings.portalCustomPageFullscreenTitle',
-  templates: PORTAL_PAGE_TEMPLATES,
+  templates: [
+    {
+      id: 'portal-console',
+      nameKey: 'settings.portalCustomPageTemplateConsole',
+      descKey: 'settings.portalCustomPageTemplateConsoleDesc',
+      badgeKey: 'settings.portalCustomPageTemplateConsoleBadge',
+    },
+  ],
+  loadTemplate: async (id) => {
+    const { PORTAL_PAGE_TEMPLATES } = await import('@/constants/portal-page-templates.js');
+    return PORTAL_PAGE_TEMPLATES.find((item) => item.id === id);
+  },
   showTemplateThumbnail: false,
   placeholderChips: [
     'overview',
@@ -284,22 +308,24 @@ export function useCustomPageEditor(
     updatePage({ content: current + token });
   };
 
-  const commitApplyTemplate = (tpl: CustomPageTemplateItem): void => {
-    const parsed = parseCustomPageSource(tpl.content, tpl.css || '');
+  const commitApplyTemplate = async (tpl: CustomPageTemplateMeta): Promise<void> => {
+    const fullTpl = await props.config.loadTemplate(tpl.id);
+    if (!fullTpl) return;
+    const parsed = parseCustomPageSource(fullTpl.content, fullTpl.css || '');
     updatePage({
       content: parsed.html,
       css: parsed.css,
-      useDefaultLayout: tpl.layoutPreset.useDefaultLayout,
-      hideHeader: tpl.layoutPreset.hideHeader,
-      hideFooter: tpl.layoutPreset.hideFooter,
-      hideBranding: tpl.layoutPreset.hideBranding,
+      useDefaultLayout: fullTpl.layoutPreset.useDefaultLayout,
+      hideHeader: fullTpl.layoutPreset.hideHeader,
+      hideFooter: fullTpl.layoutPreset.hideFooter,
+      hideBranding: fullTpl.layoutPreset.hideBranding,
     });
-    showToast(t('settings.customPageTemplateApplied', { name: t(tpl.nameKey) }), 'success');
+    showToast(t('settings.customPageTemplateApplied', { name: t(fullTpl.nameKey) }), 'success');
   };
 
-  const handleTemplateClick = (tpl: CustomPageTemplateItem, togglePopover: () => void): void => {
+  const handleTemplateClick = (tpl: CustomPageTemplateMeta, togglePopover: () => void): void => {
     if (!hasExistingCode.value) {
-      commitApplyTemplate(tpl);
+      void commitApplyTemplate(tpl);
       return;
     }
     togglePopover();

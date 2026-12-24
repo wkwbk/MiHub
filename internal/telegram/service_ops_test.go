@@ -478,3 +478,213 @@ func TestHandleTelegramWebhookAsyncAndDeduplication(t *testing.T) {
 		t.Fatalf("expected duplicate update_id 9001 to be processed once, got %d calls", got)
 	}
 }
+
+func TestHandleTelegramSetupPollingChecksDeleteWebhookFailure(t *testing.T) {
+	ctx := context.Background()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "tg-setup.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer database.Close()
+
+	settings := repo.NewSettingsRepo(database)
+	cache := repo.NewCacheRepo(database)
+	data := repo.NewDataRepo(database)
+
+	mockTG := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+		method := parts[len(parts)-1]
+		w.Header().Set("Content-Type", "application/json")
+		if method == "deleteWebhook" {
+			_, _ = w.Write([]byte(`{"ok":false,"description":"deleteWebhook denied"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"result":true}`))
+	}))
+	defer mockTG.Close()
+
+	svc := telegram.NewService(telegram.Deps{
+		Settings:    settings,
+		Data:        data,
+		Cache:       cache,
+		TestBaseURL: mockTG.URL,
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/telegram/setup", strings.NewReader(`{"botToken":"123:SETUP","pollingMode":true}`))
+	rec := httptest.NewRecorder()
+	svc.HandleTelegramSetup(rec, req)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 Bad Gateway when deleteWebhook fails, got %d", rec.Code)
+	}
+	var resp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if ok, _ := resp["success"].(bool); ok {
+		t.Fatalf("expected success=false when deleteWebhook fails, got %+v", resp)
+	}
+	errMsg, _ := resp["error"].(string)
+	if !strings.Contains(errMsg, "deleteWebhook") || !strings.Contains(errMsg, "deleteWebhook denied") {
+		t.Fatalf("expected deleteWebhook error surfaced in response, got %+v", resp)
+	}
+}
+
+func TestTelegramRateLimitExpensiveCommandsAndPollingOffsetPersistence(t *testing.T) {
+	ctx := context.Background()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "tg-rate-offset.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer database.Close()
+
+	settings := repo.NewSettingsRepo(database)
+	cache := repo.NewCacheRepo(database)
+	data := repo.NewDataRepo(database)
+
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"telegramPushConfig": map[string]any{
+			"enabled":        true,
+			"useSharedBot":   false,
+			"botToken":       "777:POLL",
+			"webhookSecret":  "rate-secret",
+			"pollingMode":    true,
+			"allowedUserIds": []string{"10001"},
+			"rateLimit": map[string]any{
+				"maxPerMinute": 1,
+				"maxPerDay":    10,
+			},
+		},
+	}); err != nil {
+		t.Fatalf("seed settings: %v", err)
+	}
+
+	var (
+		mu          sync.Mutex
+		sentTexts   []string
+		pollOffsets []int64
+		pollStep    int
+		secondPoll  = make(chan struct{})
+	)
+	mockTG := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+		method := parts[len(parts)-1]
+		w.Header().Set("Content-Type", "application/json")
+		switch method {
+		case "getUpdates":
+			mu.Lock()
+			if v, ok := repo.ToInt64(payload["offset"]); ok {
+				pollOffsets = append(pollOffsets, v)
+			}
+			pollStep++
+			step := pollStep
+			mu.Unlock()
+			switch step {
+			case 1:
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"ok": true,
+					"result": []any{
+						map[string]any{
+							"update_id": 500,
+							"message": map[string]any{
+								"from": map[string]any{"id": 10001},
+								"chat": map[string]any{"id": 10001},
+								"text": "/workers",
+							},
+						},
+						map[string]any{
+							"update_id": 501,
+							"message": map[string]any{
+								"from": map[string]any{"id": 10001},
+								"chat": map[string]any{"id": 10001},
+								"text": "/workers",
+							},
+						},
+					},
+				})
+			default:
+				select {
+				case <-secondPoll:
+				default:
+					close(secondPoll)
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": []any{}})
+			}
+		case "sendMessage":
+			mu.Lock()
+			if txt, ok := payload["text"].(string); ok {
+				sentTexts = append(sentTexts, txt)
+			}
+			mu.Unlock()
+			_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":1}}`))
+		default:
+			_, _ = w.Write([]byte(`{"ok":true,"result":true}`))
+		}
+	}))
+	defer mockTG.Close()
+
+	svc1 := telegram.NewService(telegram.Deps{
+		Settings:    settings,
+		Data:        data,
+		Cache:       cache,
+		Agent:       &fakeAgentOps{},
+		TestBaseURL: mockTG.URL,
+	})
+	pollCtx1, cancel1 := context.WithCancel(ctx)
+	done1 := make(chan struct{})
+	go func() {
+		defer close(done1)
+		svc1.StartPolling(pollCtx1)
+	}()
+	select {
+	case <-secondPoll:
+	case <-time.After(3 * time.Second):
+		cancel1()
+		t.Fatal("timed out waiting for polling cycle")
+	}
+	cancel1()
+	<-done1
+
+	// Second service simulates process restart and must resume at offset 502.
+	restarted := make(chan struct{})
+	pollCtx2, cancel2 := context.WithCancel(ctx)
+	go func() {
+		defer close(restarted)
+		// Wait briefly for first getUpdates call from restarted service, then cancel.
+		for range 40 {
+			mu.Lock()
+			hasThree := len(pollOffsets) >= 3
+			mu.Unlock()
+			if hasThree {
+				cancel2()
+				return
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		cancel2()
+	}()
+	svc2 := telegram.NewService(telegram.Deps{
+		Settings:    settings,
+		Data:        data,
+		Cache:       cache,
+		Agent:       &fakeAgentOps{},
+		TestBaseURL: mockTG.URL,
+	})
+	done2 := make(chan struct{})
+	go func() {
+		defer close(done2)
+		svc2.StartPolling(pollCtx2)
+	}()
+	<-restarted
+	<-done2
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(sentTexts) < 2 || !strings.Contains(sentTexts[1], "⏳") {
+		t.Fatalf("expected second /workers command to hit rate limit with ⏳ reply, got %+v", sentTexts)
+	}
+	if len(pollOffsets) < 3 || pollOffsets[0] != 0 || pollOffsets[1] != 502 || pollOffsets[2] != 502 {
+		t.Fatalf("expected persisted polling offset 502 after restart, got %+v", pollOffsets)
+	}
+}

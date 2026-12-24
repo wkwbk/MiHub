@@ -284,6 +284,14 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 		args := fields[1:]
 
 		switch cmd {
+		case "/export", "/refresh", "/backup", "/rotate", "/workers", "/certs", "/restart":
+			if allowed, rateReason := s.checkTelegramRateLimit(ctx, userID, tgCfg); !allowed {
+				cmdCtx.reply("⏳ " + html.EscapeString(rateReason))
+				return
+			}
+		}
+
+		switch cmd {
 		case "/start":
 			s.tgRenderStart(ctx, botToken, chatID)
 		case "/menu":

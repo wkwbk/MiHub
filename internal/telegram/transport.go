@@ -2,6 +2,8 @@ package telegram
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -82,13 +84,17 @@ func (s *Service) HandleTelegramSetup(w http.ResponseWriter, r *http.Request) {
 
 	var whRes tgAPIResult
 	if pollingEnabled {
-		_ = callTelegramBotAPI(r.Context(), client, baseURL, botToken, "deleteWebhook", map[string]any{
+		delRes := callTelegramBotAPI(r.Context(), client, baseURL, botToken, "deleteWebhook", map[string]any{
 			"drop_pending_updates": false,
 		})
-		whRes = tgAPIResult{
-			Ok:      true,
-			Skipped: true,
-			Error:   "Long Polling mode active (webhook disabled)",
+		if !delRes.Ok {
+			whRes = delRes
+		} else {
+			whRes = tgAPIResult{
+				Ok:      true,
+				Skipped: true,
+				Error:   "Long Polling mode active (webhook disabled)",
+			}
 		}
 	} else if isHTTPS && validSecret {
 		whRes = callTelegramBotAPI(r.Context(), client, baseURL, botToken, "setWebhook", map[string]any{
@@ -114,7 +120,11 @@ func (s *Service) HandleTelegramSetup(w http.ResponseWriter, r *http.Request) {
 		errs = append(errs, "setMyCommands: "+cmdRes.Error)
 	}
 	if !whRes.Skipped && !whRes.Ok {
-		errs = append(errs, "setWebhook: "+whRes.Error)
+		whAction := "setWebhook"
+		if pollingEnabled {
+			whAction = "deleteWebhook"
+		}
+		errs = append(errs, whAction+": "+whRes.Error)
 	}
 
 	mode := "webhook"
@@ -413,6 +423,31 @@ func (s *Service) PollOnce(ctx context.Context, offset int64, timeoutSec int) (i
 	return nextOffset, nil
 }
 
+func pollingOffsetCacheKey(botToken string) string {
+	sum := sha256.Sum256([]byte(botToken))
+	return "tg_poll_offset:" + hex.EncodeToString(sum[:8])
+}
+
+func (s *Service) loadPollingOffset(ctx context.Context, botToken string) int64 {
+	if s == nil || s.cache == nil || botToken == "" {
+		return 0
+	}
+	var payload struct {
+		Offset int64 `json:"offset"`
+	}
+	if ok, _ := s.cache.GetJSON(ctx, pollingOffsetCacheKey(botToken), &payload); ok && payload.Offset > 0 {
+		return payload.Offset
+	}
+	return 0
+}
+
+func (s *Service) savePollingOffset(ctx context.Context, botToken string, offset int64) {
+	if s == nil || s.cache == nil || botToken == "" || offset <= 0 {
+		return
+	}
+	_ = s.cache.PutJSON(ctx, pollingOffsetCacheKey(botToken), map[string]int64{"offset": offset}, nil)
+}
+
 // StartPolling runs a background Telegram Long Polling loop when pollingMode is enabled in settings.
 func (s *Service) StartPolling(ctx context.Context) {
 	if s == nil || s.settings == nil {
@@ -420,6 +455,7 @@ func (s *Service) StartPolling(ctx context.Context) {
 	}
 	var offset int64
 	deletedForToken := ""
+	loadedForToken := ""
 	for {
 		if ctx.Err() != nil {
 			return
@@ -438,6 +474,8 @@ func (s *Service) StartPolling(ctx context.Context) {
 		botToken := resolveInteractiveBotToken(settingsMain, tgCfg, nil)
 		if !enabled || botToken == "" {
 			deletedForToken = ""
+			loadedForToken = ""
+			offset = 0
 			select {
 			case <-time.After(5 * time.Second):
 				continue
@@ -446,11 +484,20 @@ func (s *Service) StartPolling(ctx context.Context) {
 			}
 		}
 
+		if loadedForToken != botToken {
+			offset = s.loadPollingOffset(ctx, botToken)
+			loadedForToken = botToken
+		}
+
 		if deletedForToken != botToken {
-			_ = callTelegramBotAPI(ctx, s.notifier.telegramHTTPClient(8*time.Second), s.notifier.telegramBaseURL(), botToken, "deleteWebhook", map[string]any{
+			delRes := callTelegramBotAPI(ctx, s.notifier.telegramHTTPClient(8*time.Second), s.notifier.telegramBaseURL(), botToken, "deleteWebhook", map[string]any{
 				"drop_pending_updates": false,
 			})
-			deletedForToken = botToken
+			if delRes.Ok {
+				deletedForToken = botToken
+			} else {
+				s.tgLog(ctx).WarnContext(ctx, "telegram deleteWebhook failed before polling", "op", "telegram.polling.delete_webhook", "err", delRes.Error)
+			}
 		}
 
 		nextOffset, pollErr := s.PollOnce(ctx, offset, 25)
@@ -463,6 +510,9 @@ func (s *Service) StartPolling(ctx context.Context) {
 			}
 			continue
 		}
-		offset = nextOffset
+		if nextOffset > offset {
+			offset = nextOffset
+			s.savePollingOffset(ctx, botToken, offset)
+		}
 	}
 }

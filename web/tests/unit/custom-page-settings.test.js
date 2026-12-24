@@ -104,6 +104,8 @@ describe('CustomPageSettings safety messaging & compact configuration', () => {
     expect(templateText).not.toContain('Subscription portal');
 
     await buttons[0].trigger('click');
+    await vi.dynamicImportSettled();
+    await flushPromises();
     const { content, css, useDefaultLayout, hideHeader, hideFooter, hideBranding } =
       wrapper.props('settings').customPage;
 
@@ -135,6 +137,8 @@ describe('CustomPageSettings safety messaging & compact configuration', () => {
     expect(confirmBtn).not.toBeNull();
 
     confirmBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.dynamicImportSettled();
+    await flushPromises();
     await nextTick();
 
     expect(wrapper.props('settings').customPage.content).toContain('cp-ed');
