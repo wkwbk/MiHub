@@ -75,7 +75,8 @@ describe('session store resilience', () => {
     await store.checkSession();
 
     expect(store.sessionState).toBe('loggedIn');
-    expect(store.initialData).toEqual(data);
+    const { useSettingsStore } = await import('@/stores/useSettingsStore.js');
+    expect(useSettingsStore().config.fileName).toBe('MiHub');
     expect(store.publicConfig.hasCustomPanelPath).toBe(false);
   });
 

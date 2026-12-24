@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/notify"
 	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/telegram"
 	"github.com/wkwbk/MiHub/internal/webui"
 )
 
@@ -27,6 +29,16 @@ func (rt *Router) registerWorkerAndExternalRoutes(mux *http.ServeMux, opts Route
 		opts.Master.SetGitHubConfigProvider(func() (string, string) {
 			return rt.resolveSavedGitHubConfig(context.Background())
 		})
+		if opts.Settings != nil {
+			settingsRepo := opts.Settings
+			opts.Master.SetNotifyConfigProvider(func() notify.Config {
+				settingsMain, _, err := settingsRepo.GetMap(context.Background(), repo.SettingsKeyMain)
+				if err != nil || settingsMain == nil {
+					return notify.DefaultConfig()
+				}
+				return telegram.ResolveNotificationSettings(settingsMain).ToAgentNotifyConfig()
+			})
+		}
 		opts.Master.RegisterWorkerRoutes(mux)
 	}
 

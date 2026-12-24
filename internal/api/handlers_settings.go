@@ -469,11 +469,9 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 	preferencesOnly := r.Header.Get("X-MiHub-Save-Scope") == "preferences"
 	oldNotif := telegram.ResolveNotificationSettings(oldSettings)
-	shouldSyncAgentNotify := false
 
 	if rawNotif, hasIncomingNotif := incoming["notifications"].(map[string]any); hasIncomingNotif && rawNotif != nil {
 		incoming["notifications"] = normalizeNotificationSettings(rawNotif, oldNotif)
-		shouldSyncAgentNotify = true
 	}
 	var envTurnstile auth.TurnstileEnv
 	if rt.auth != nil {
@@ -527,13 +525,6 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 
 	var shortLinkSync *shortLinkSyncSummary
 	if !preferencesOnly {
-		if shouldSyncAgentNotify && rt.master != nil {
-			syncedNotif := telegram.ResolveNotificationSettings(finalSettings)
-			if err := rt.master.SyncNotifyConfig(syncedNotif.ToAgentNotifyConfig()); err != nil {
-				rt.writeInternalFailMessage(w, r, "settings.save.sync_agent_notify", err, "同步 Agent 告警配置失败")
-				return
-			}
-		}
 		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 		shortLinkSync = rt.syncSinkOnSettingsUpdated(r.Context(), oldSettings, finalSettings)
 	}
@@ -590,10 +581,6 @@ func (rt *Router) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
 	if err := rt.settings.ResetAllWithMain(r.Context(), resetMain); err != nil {
 		rt.writeInternalFailMessage(w, r, "settings.reset.clear", err, "重置系统设置失败")
 		return
-	}
-
-	if rt.master != nil {
-		_ = rt.master.SyncNotifyConfig(telegram.DefaultNotificationSettings().ToAgentNotifyConfig())
 	}
 
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)

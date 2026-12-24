@@ -162,8 +162,7 @@ func (rt *Router) registerEventSubscribers() {
 		}
 	})
 	rt.bus.Subscribe(events.TopicBackupRestored, func(ctx context.Context, payload any) {
-		ev, ok := payload.(events.BackupRestoredEvent)
-		if !ok {
+		if _, ok := payload.(events.BackupRestoredEvent); !ok {
 			return
 		}
 		if rt.auth != nil {
@@ -185,7 +184,6 @@ func (rt *Router) registerEventSubscribers() {
 			}
 		}
 		if rt.master != nil {
-			rt.SyncAgentNotifyFromSettings(ctx, ev.SettingsMain)
 			_, _ = rt.SyncMasterProfileBindings(ctx)
 		}
 	})

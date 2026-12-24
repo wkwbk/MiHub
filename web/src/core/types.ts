@@ -47,8 +47,6 @@ export interface NodeIRAuth {
   presharedKey?: string;
   flow?: string;
   encryption?: string;
-
-  [key: string]: unknown;
 }
 
 export interface NodeIRTransport {
@@ -64,8 +62,6 @@ export interface NodeIRTransport {
   quicKey?: string;
   xhttpOpts?: Record<string, unknown>;
   xdriveOpts?: Record<string, unknown>;
-
-  [key: string]: unknown;
 }
 
 export interface NodeIRReality {
@@ -74,16 +70,12 @@ export interface NodeIRReality {
   spiderX?: string;
   supportX25519mlkem768?: boolean;
   mldsa65Verify?: string;
-
-  [key: string]: unknown;
 }
 
 export interface NodeIREch {
   enabled?: boolean;
   config?: string;
   queryServerName?: string;
-
-  [key: string]: unknown;
 }
 
 export interface NodeIRTls {
@@ -99,8 +91,6 @@ export interface NodeIRTls {
   disableSni?: boolean;
   reality?: NodeIRReality;
   ech?: NodeIREch;
-
-  [key: string]: unknown;
 }
 
 export interface NodeIRMetadata {
@@ -112,8 +102,6 @@ export interface NodeIRMetadata {
   tags?: string[];
   multiplier?: number;
   originalName?: string;
-
-  [key: string]: unknown;
 }
 
 export interface NodeIR {
@@ -133,8 +121,6 @@ export interface NodeIR {
   sourceUrl?: string;
   rawFormat?: RawNodeConfigFormat;
   rawConfig?: Record<string, unknown>;
-
-  [key: string]: unknown;
 }
 
 export type RawNodeConfigFormat = 'clash' | 'singbox-outbound' | 'singbox-endpoint';
@@ -305,8 +291,6 @@ export interface CustomVisualRule {
   ipCidr: string[];
   srcIpCidr: string[];
   ruleSet: string[];
-
-  [key: string]: unknown;
 }
 
 export interface CustomVisualRulesConfig {
@@ -314,8 +298,6 @@ export interface CustomVisualRulesConfig {
   customRules: CustomVisualRule[];
   groupByCountry?: boolean;
   includeAutoSelect?: boolean;
-
-  [key: string]: unknown;
 }
 
 export interface AdvancedBaseConfig {
@@ -669,15 +651,11 @@ export interface TokenAutoRotateConfig {
   enabled: boolean;
   intervalDays: number;
   lastRotatedAt?: string | null;
-
-  [key: string]: unknown;
 }
 
 interface DisguiseConfig {
   pageType: 'default' | 'redirect';
   redirectUrl: string;
-
-  [key: string]: unknown;
 }
 
 export interface AnnouncementConfig {
@@ -687,23 +665,17 @@ export interface AnnouncementConfig {
   type: 'info' | 'warning' | 'success' | 'error';
   dismissible: boolean;
   updatedAt?: string | null;
-
-  [key: string]: unknown;
 }
 
 export interface HeroConfig {
   title1?: string;
   title2?: string;
   description?: string;
-
-  [key: string]: unknown;
 }
 
 export interface GuestbookConfig {
   enabled: boolean;
   allowAnonymous: boolean;
-
-  [key: string]: unknown;
 }
 
 export interface WebdavBackupConfig {
@@ -875,8 +847,6 @@ export interface CustomPageConfig {
   hideBranding: boolean;
   hideHeader: boolean;
   hideFooter: boolean;
-
-  [key: string]: unknown;
 }
 
 export interface PortalCustomPageConfig {
@@ -888,16 +858,12 @@ export interface PortalCustomPageConfig {
   hideBranding: boolean;
   hideHeader: boolean;
   hideFooter: boolean;
-
-  [key: string]: unknown;
 }
 
 export interface RegionOverrideRule {
   pattern: string;
   region: string;
   flags: string;
-
-  [key: string]: unknown;
 }
 
 export interface RuleTemplate {
@@ -1068,6 +1034,4 @@ export interface NormalizedCustomVisualRules {
   customRules: CustomVisualRule[];
   groupByCountry: boolean;
   includeAutoSelect: boolean;
-
-  [key: string]: unknown;
 }

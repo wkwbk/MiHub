@@ -155,7 +155,6 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     await sessionStore.logout();
 
     expect(sessionStore.sessionState).toBe('loggedOut');
-    expect(sessionStore.initialData).toBeNull();
     expect(dataStore.subscriptions).toEqual([]);
     expect(dataStore.profiles).toEqual([]);
     expect(dataStore.ruleTemplates).toEqual([]);
@@ -189,7 +188,6 @@ describe('logout and 401 full memory and query cache cleanup', () => {
 
     expect(handled).toBe(true);
     expect(sessionStore.sessionState).toBe('loggedOut');
-    expect(sessionStore.initialData).toBeNull();
     expect(dataStore.subscriptions).toEqual([]);
     expect(dataStore.profiles).toEqual([]);
     expect(dataStore.lastUpdated).toBeNull();

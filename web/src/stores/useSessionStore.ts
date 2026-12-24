@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 import router from '@/router';
 import { login as apiLogin, logoutSession } from '@/lib/api/auth.js';
@@ -66,7 +66,6 @@ function inferCustomBaseFromCurrentPath(pathname: string): string {
 export const useSessionStore = defineStore('session', () => {
   const sessionState = ref<SessionState>('loading');
   const isLoggingOut = ref(false);
-  const initialData = shallowRef<RawAppDataPayload | null>(null);
   const defaultPublicConfig: PublicConfig = Object.freeze({
     enablePublicPage: true,
     isLoginPath: false,
@@ -167,7 +166,6 @@ export const useSessionStore = defineStore('session', () => {
 
     if (dataResult.success) {
       const payload = dataResult.data as RawAppDataPayload;
-      initialData.value = payload;
       if (payload?.config) {
         useSettingsStore().setConfig(payload.config);
         const rawConfigPath = payload.config.panelBasePath;
@@ -286,7 +284,6 @@ export const useSessionStore = defineStore('session', () => {
     if (sessionState.value !== 'loggedIn') return false;
     syncVerifiedCustomPanelPath();
     sessionState.value = 'loggedOut';
-    initialData.value = null;
     useDataStore().clearCachedData();
     return true;
   }
@@ -324,7 +321,6 @@ export const useSessionStore = defineStore('session', () => {
       isLoggingOut.value = true;
       try {
         sessionState.value = 'loggedOut';
-        initialData.value = null;
 
         const dataStore = useDataStore();
         dataStore.clearCachedData();
@@ -346,7 +342,6 @@ export const useSessionStore = defineStore('session', () => {
     isLoggingOut,
     panelBasePath,
     loginPath,
-    initialData,
     publicConfig,
     verifiedPanelBasePath,
     applyPanelBasePath,
