@@ -9,24 +9,53 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
+// SetNotifyConfigProvider attaches a single-source-of-truth provider (e.g., settings['main'].notifications)
+// so MasterServer reads live notification settings directly without duplicating them in agent_kv_config.
+func (s *MasterServer) SetNotifyConfigProvider(fn func() notify.Config) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.notifyConfigProvider = fn
+	s.mu.Unlock()
+}
+
 // NotifyConfig returns a copy of the current Master Agent alert configuration.
 func (s *MasterServer) NotifyConfig() notify.Config {
 	if s == nil {
 		return notify.DefaultConfig()
 	}
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.state.Notify == nil {
-		return notify.DefaultConfig()
+	provider := s.notifyConfigProvider
+	var cfgCopy notify.Config
+	hasFallback := false
+	if provider == nil && s.state.Notify != nil {
+		cfgCopy = *s.state.Notify
+		hasFallback = true
 	}
-	return *s.state.Notify
+	s.mu.RUnlock()
+	if provider != nil {
+		return provider()
+	}
+	if hasFallback {
+		return cfgCopy
+	}
+	return notify.DefaultConfig()
 }
 
 // SyncNotifyConfig updates and persists Master Agent alert settings atomically.
+// When a single-source-of-truth notifyConfigProvider is attached, the push/sync is a no-op.
 func (s *MasterServer) SyncNotifyConfig(cfg notify.Config) error {
 	if s == nil {
 		return nil
 	}
+	s.mu.RLock()
+	hasProvider := s.notifyConfigProvider != nil
+	s.mu.RUnlock()
+	if hasProvider {
+		return nil
+	}
+
 	s.mu.Lock()
 	prevPtr := s.state.Notify
 	var prevVal notify.Config
@@ -54,12 +83,27 @@ func (s *MasterServer) SyncNotifyConfig(cfg notify.Config) error {
 
 func (s *MasterServer) dispatchAlertAsync(eventKey, eventType, title, body string) {
 	s.mu.RLock()
-	if s.closed || s.state.Notify == nil || !s.state.Notify.Enabled {
+	if s.closed {
 		s.mu.RUnlock()
 		return
 	}
-	cfgCopy := *s.state.Notify
+	provider := s.notifyConfigProvider
+	var cfgCopy notify.Config
+	if provider == nil {
+		if s.state.Notify == nil || !s.state.Notify.Enabled {
+			s.mu.RUnlock()
+			return
+		}
+		cfgCopy = *s.state.Notify
+	}
 	s.mu.RUnlock()
+
+	if provider != nil {
+		cfgCopy = provider()
+		if !cfgCopy.Enabled {
+			return
+		}
+	}
 
 	if !s.notifier.CanSend(&cfgCopy, eventKey, eventType) {
 		return

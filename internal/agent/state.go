@@ -127,6 +127,7 @@ type MasterServer struct {
 	certStore               *certstore.Store
 	dnsIssuer               *acmedns.Issuer
 	notifier                *notify.Notifier
+	notifyConfigProvider    func() notify.Config
 	outboundPolicy          netutil.OutboundPolicy
 	state                   persistedState
 	profileBindings         map[string]protocol.ProfileAuthBinding

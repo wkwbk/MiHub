@@ -24,7 +24,9 @@ import (
 	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/netutil"
+	"github.com/wkwbk/MiHub/internal/notify"
 	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/telegram"
 	"github.com/wkwbk/MiHub/internal/webui"
 )
 
@@ -310,6 +312,13 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	if strings.TrimSpace(opts.CertsDir) != "" {
 		master.SetCertsDir(opts.CertsDir)
 	}
+	master.SetNotifyConfigProvider(func() notify.Config {
+		settingsMain, _, getErr := settingsRepo.GetMap(context.Background(), repo.SettingsKeyMain)
+		if getErr != nil || settingsMain == nil {
+			return notify.DefaultConfig()
+		}
+		return telegram.ResolveNotificationSettings(settingsMain).ToAgentNotifyConfig()
+	})
 
 	var (
 		initialReloader *CertReloader
