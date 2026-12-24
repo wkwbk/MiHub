@@ -1046,7 +1046,16 @@ func FetchSubscriptionsConcurrent(
 		wg.Add(1)
 		go func(idx int, s map[string]any) {
 			defer wg.Done()
-			sem <- struct{}{}
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				id, _ := s["id"].(string)
+				results[idx] = FetchSubscriptionResult{
+					ID:    id,
+					Error: ctx.Err().Error(),
+				}
+				return
+			}
 			defer func() { <-sem }()
 			results[idx] = ResolveSubscriptionWithCache(ctx, cacheRepo, dataRepo, s, opts)
 		}(i, sub)

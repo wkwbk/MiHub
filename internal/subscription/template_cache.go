@@ -57,13 +57,22 @@ func FetchRemoteTemplateWithCache(
 
 	var cached *cachedTemplatePayload
 	cacheKey := buildTemplateCacheKey(trimmedURL)
+	memKey := "mem_" + cacheKey
 	nowMs := time.Now().UnixMilli()
 	if cacheRepo != nil {
-		if entry, exists, _, err := cacheRepo.GetEntryAllowExpired(ctx, cacheKey); err == nil && exists && entry != nil {
-			var parsed cachedTemplatePayload
-			if json.Unmarshal([]byte(entry.RawValue), &parsed) == nil && parsed.Content != "" {
-				if nowMs-parsed.CachedAtMs < TemplateStaleTTL.Milliseconds() {
-					cached = &parsed
+		if raw, ok := cacheRepo.RuntimeGet(memKey); ok {
+			if parsed, ok2 := raw.(*cachedTemplatePayload); ok2 && parsed != nil && parsed.Content != "" && nowMs-parsed.CachedAtMs < TemplateStaleTTL.Milliseconds() {
+				cached = parsed
+			}
+		}
+		if cached == nil {
+			if entry, exists, _, err := cacheRepo.GetEntryAllowExpired(ctx, cacheKey); err == nil && exists && entry != nil {
+				var parsed cachedTemplatePayload
+				if json.Unmarshal([]byte(entry.RawValue), &parsed) == nil && parsed.Content != "" {
+					if nowMs-parsed.CachedAtMs < TemplateStaleTTL.Milliseconds() {
+						cached = &parsed
+						cacheRepo.RuntimeSet(memKey, cached, TemplateFreshTTL)
+					}
 				}
 			}
 		}
@@ -126,19 +135,21 @@ func fetchRemoteTemplateUpstream(
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusNotModified && cached != nil {
-		cached.CachedAtMs = nowMs
+		updated := *cached
+		updated.CachedAtMs = nowMs
 		if et := strings.TrimSpace(resp.Header.Get("ETag")); et != "" {
-			cached.ETag = et
+			updated.ETag = et
 		}
 		if lm := strings.TrimSpace(resp.Header.Get("Last-Modified")); lm != "" {
-			cached.LastModified = lm
+			updated.LastModified = lm
 		}
 		if cacheRepo != nil {
 			expMs := nowMs + TemplateStaleTTL.Milliseconds()
-			_ = cacheRepo.PutJSON(ctx, cacheKey, cached, &expMs)
+			_ = cacheRepo.PutJSON(ctx, cacheKey, updated, &expMs)
+			cacheRepo.RuntimeSet("mem_"+cacheKey, &updated, TemplateFreshTTL)
 		}
 		return RemoteTemplateResult{
-			Content:     cached.Content,
+			Content:     updated.Content,
 			CacheStatus: "REVALIDATED",
 		}, nil
 	}
@@ -180,6 +191,8 @@ func fetchRemoteTemplateUpstream(
 	if cacheRepo != nil {
 		expMs := nowMs + TemplateStaleTTL.Milliseconds()
 		_ = cacheRepo.PutJSON(ctx, cacheKey, payload, &expMs)
+		p := payload
+		cacheRepo.RuntimeSet("mem_"+cacheKey, &p, TemplateFreshTTL)
 	}
 	return RemoteTemplateResult{
 		Content:     content,

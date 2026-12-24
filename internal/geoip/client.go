@@ -31,16 +31,54 @@ type ClientOptions struct {
 	Fetch            FetchConfig
 }
 
-type l1InfoEntry struct {
-	info      Info
+type ttlEntry[V any] struct {
+	val       V
 	miss      bool
 	expiresAt time.Time
 }
 
-type l1LocEntry struct {
-	loc       Location
-	miss      bool
-	expiresAt time.Time
+type ttlMap[V any] struct {
+	mu      sync.RWMutex
+	entries map[string]ttlEntry[V]
+}
+
+func (m *ttlMap[V]) get(key string) (V, bool, bool) {
+	now := time.Now()
+	m.mu.RLock()
+	ent, found := m.entries[key]
+	m.mu.RUnlock()
+	if !found || now.After(ent.expiresAt) {
+		var zero V
+		return zero, false, false
+	}
+	return ent.val, ent.miss, true
+}
+
+func (m *ttlMap[V]) set(key string, val V, miss bool, ttl time.Duration) {
+	if ttl <= 0 || key == "" {
+		return
+	}
+	now := time.Now()
+	m.mu.Lock()
+	if m.entries == nil {
+		m.entries = make(map[string]ttlEntry[V])
+	}
+	if _, exists := m.entries[key]; !exists && len(m.entries) >= maxL1CacheEntries {
+		for k, v := range m.entries {
+			if now.After(v.expiresAt) {
+				delete(m.entries, k)
+			}
+		}
+		if len(m.entries) >= maxL1CacheEntries {
+			m.entries = make(map[string]ttlEntry[V])
+		}
+	}
+	m.entries[key] = ttlEntry[V]{
+		val:       val,
+		miss:      miss,
+		expiresAt: now.Add(ttl),
+	}
+	m.mu.Unlock()
 }
 
 // Client orchestrates cached batch lookups and single-client IP geolocation with
@@ -54,9 +92,8 @@ type Client struct {
 	negTTL          time.Duration
 	baseFlight      netutil.Singleflight[Info]
 	cnFlight        netutil.Singleflight[Location]
-	l1Mu            sync.RWMutex
-	baseL1          map[string]l1InfoEntry
-	cnL1            map[string]l1LocEntry
+	baseL1          ttlMap[Info]
+	cnL1            ttlMap[Location]
 }
 
 // NewClient constructs a GeoIP Client using the provided options or defaults.
@@ -94,85 +131,25 @@ func NewClient(opts ClientOptions) *Client {
 		cnProviders:     cnProviders,
 		cacheTTL:        ttl,
 		negTTL:          negTTL,
-		baseL1:          make(map[string]l1InfoEntry),
-		cnL1:            make(map[string]l1LocEntry),
+		baseL1:          ttlMap[Info]{entries: make(map[string]ttlEntry[Info])},
+		cnL1:            ttlMap[Location]{entries: make(map[string]ttlEntry[Location])},
 	}
 }
 
-func (c *Client) getBaseL1(ip string) (info Info, miss bool, ok bool) {
-	now := time.Now()
-	c.l1Mu.RLock()
-	ent, found := c.baseL1[ip]
-	c.l1Mu.RUnlock()
-	if !found || now.After(ent.expiresAt) {
-		return Info{}, false, false
-	}
-	return ent.info, ent.miss, true
+func (c *Client) getBaseL1(ip string) (Info, bool, bool) {
+	return c.baseL1.get(ip)
 }
 
 func (c *Client) setBaseL1(ip string, info Info, miss bool, ttl time.Duration) {
-	if ttl <= 0 || ip == "" {
-		return
-	}
-	now := time.Now()
-	c.l1Mu.Lock()
-	if c.baseL1 == nil {
-		c.baseL1 = make(map[string]l1InfoEntry)
-	}
-	if _, exists := c.baseL1[ip]; !exists && len(c.baseL1) >= maxL1CacheEntries {
-		for k, v := range c.baseL1 {
-			if now.After(v.expiresAt) {
-				delete(c.baseL1, k)
-			}
-		}
-		if len(c.baseL1) >= maxL1CacheEntries {
-			c.baseL1 = make(map[string]l1InfoEntry)
-		}
-	}
-	c.baseL1[ip] = l1InfoEntry{
-		info:      info,
-		miss:      miss,
-		expiresAt: now.Add(ttl),
-	}
-	c.l1Mu.Unlock()
+	c.baseL1.set(ip, info, miss, ttl)
 }
 
-func (c *Client) getCNL1(ipv4 string) (loc Location, miss bool, ok bool) {
-	now := time.Now()
-	c.l1Mu.RLock()
-	ent, found := c.cnL1[ipv4]
-	c.l1Mu.RUnlock()
-	if !found || now.After(ent.expiresAt) {
-		return Location{}, false, false
-	}
-	return ent.loc, ent.miss, true
+func (c *Client) getCNL1(ipv4 string) (Location, bool, bool) {
+	return c.cnL1.get(ipv4)
 }
 
 func (c *Client) setCNL1(ipv4 string, loc Location, miss bool, ttl time.Duration) {
-	if ttl <= 0 || ipv4 == "" {
-		return
-	}
-	now := time.Now()
-	c.l1Mu.Lock()
-	if c.cnL1 == nil {
-		c.cnL1 = make(map[string]l1LocEntry)
-	}
-	if _, exists := c.cnL1[ipv4]; !exists && len(c.cnL1) >= maxL1CacheEntries {
-		for k, v := range c.cnL1 {
-			if now.After(v.expiresAt) {
-				delete(c.cnL1, k)
-			}
-		}
-		if len(c.cnL1) >= maxL1CacheEntries {
-			c.cnL1 = make(map[string]l1LocEntry)
-		}
-	}
-	c.cnL1[ipv4] = l1LocEntry{
-		loc:       loc,
-		miss:      miss,
-		expiresAt: now.Add(ttl),
-	}
-	c.l1Mu.Unlock()
+	c.cnL1.set(ipv4, loc, miss, ttl)
 }
 
 // LookupBatch resolves base geolocation (country, ASN, Org, ISP) for a set of IPs,

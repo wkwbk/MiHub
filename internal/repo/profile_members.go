@@ -254,13 +254,6 @@ func deleteProfileMemberSharesInTx(txCtx context.Context, tx *sql.Tx, profileID,
 	if len(shareIDs) > 0 {
 		if _, err := tx.ExecContext(
 			txCtx,
-			`DELETE FROM profile_share_ips WHERE share_id IN (SELECT id FROM profile_shares WHERE profile_id = ? AND member_id = ? AND share_kind = ?)`,
-			profileID, memberID, ShareKindMember,
-		); err != nil {
-			return nil, err
-		}
-		if _, err := tx.ExecContext(
-			txCtx,
 			`DELETE FROM profile_shares WHERE profile_id = ? AND member_id = ? AND share_kind = ?`,
 			profileID, memberID, ShareKindMember,
 		); err != nil {

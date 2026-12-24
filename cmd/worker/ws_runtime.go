@@ -686,9 +686,20 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 	}
 }
 
+func (w *workerRuntime) logCallback() func(string) {
+	return func(line string) {
+		if w != nil && w.ringLog != nil {
+			w.ringLog.AppendLine(line)
+		}
+	}
+}
+
 func (w *workerRuntime) buildLogsUpload(limit int) protocol.WorkerLogsUploadRequest {
 	if limit <= 0 || limit > 500 {
 		limit = 500
+	}
+	if w.ringLog == nil {
+		return protocol.WorkerLogsUploadRequest{ID: w.cfg.WorkerID}
 	}
 	allLines := w.ringLog.Lines()
 	if len(allLines) > limit {

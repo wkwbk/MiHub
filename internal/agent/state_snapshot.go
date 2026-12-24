@@ -20,7 +20,7 @@ import (
 
 func pruneWorkerMap[V any](m map[string]V, workers map[string]*protocol.WorkerInfo) {
 	for wid := range m {
-		if _, exists := workers[wid]; !exists {
+		if workers[wid] == nil {
 			delete(m, wid)
 		}
 	}
@@ -272,36 +272,12 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 			ib.Hysteria2Settings.PortHopping = ""
 		}
 	}
-	for wid := range imported.WorkerDefaultOutbound {
-		if imported.Workers[wid] == nil {
-			delete(imported.WorkerDefaultOutbound, wid)
-		}
-	}
-	for wid := range imported.Versions {
-		if imported.Workers[wid] == nil {
-			delete(imported.Versions, wid)
-		}
-	}
-	for wid := range imported.Outbounds {
-		if imported.Workers[wid] == nil {
-			delete(imported.Outbounds, wid)
-		}
-	}
-	for wid := range imported.Rules {
-		if imported.Workers[wid] == nil {
-			delete(imported.Rules, wid)
-		}
-	}
-	for wid := range imported.TrafficHistory {
-		if imported.Workers[wid] == nil {
-			delete(imported.TrafficHistory, wid)
-		}
-	}
-	for wid := range imported.NetDiagHistory {
-		if imported.Workers[wid] == nil {
-			delete(imported.NetDiagHistory, wid)
-		}
-	}
+	pruneWorkerMap(imported.WorkerDefaultOutbound, imported.Workers)
+	pruneWorkerMap(imported.Versions, imported.Workers)
+	pruneWorkerMap(imported.Outbounds, imported.Workers)
+	pruneWorkerMap(imported.Rules, imported.Workers)
+	pruneWorkerMap(imported.TrafficHistory, imported.Workers)
+	pruneWorkerMap(imported.NetDiagHistory, imported.Workers)
 	if len(imported.DNSProviders) == 0 {
 		imported.DNSProviders = s.state.DNSProviders
 	} else {
@@ -365,23 +341,18 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	}
 	s.refreshAllSnapshotsLocked(time.Now().UnixMilli())
 	var staleDialCancels []context.CancelFunc
-	for wid := range s.activeSnapshot {
-		if _, exists := s.state.Workers[wid]; !exists {
-			delete(s.activeSnapshot, wid)
-		}
-	}
-	for wid := range s.workerLogs {
-		if _, exists := s.state.Workers[wid]; !exists {
-			delete(s.workerLogs, wid)
-		}
-	}
-	for wid := range s.workerLogsUpdatedAt {
-		if _, exists := s.state.Workers[wid]; !exists {
-			delete(s.workerLogsUpdatedAt, wid)
-		}
-	}
+	pruneWorkerMap(s.activeSnapshot, s.state.Workers)
+	pruneWorkerMap(s.workerLogs, s.state.Workers)
+	pruneWorkerMap(s.workerLogsUpdatedAt, s.state.Workers)
 	pruneWorkerMap(s.workerLogsWantedUntil, s.state.Workers)
-	pruneWorkerMap(s.workerLogsWaiters, s.state.Workers)
+	for wid, waiters := range s.workerLogsWaiters {
+		if s.state.Workers[wid] == nil {
+			for _, ch := range waiters {
+				close(ch)
+			}
+			delete(s.workerLogsWaiters, wid)
+		}
+	}
 	pruneWorkerMap(s.pendingCommands, s.state.Workers)
 	pruneWorkerMap(s.pendingCertSyncDomains, s.state.Workers)
 	if len(payload.PendingCertSyncs) > 0 {

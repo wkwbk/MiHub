@@ -211,18 +211,6 @@ func (r *DataRepo) DeleteProfilesByIDsInTx(txCtx context.Context, tx *sql.Tx, pr
 		if _, err := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM profiles WHERE id IN (%s)`, ph), args...); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM profile_short_links WHERE profile_id IN (%s)`, ph), args...); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM profile_share_ips WHERE share_id IN (SELECT id FROM profile_shares WHERE profile_id IN (%s))`, ph), args...); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM profile_shares WHERE profile_id IN (%s)`, ph), args...); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM profile_members WHERE profile_id IN (%s)`, ph), args...); err != nil {
-			return err
-		}
 	}
 	return nil
 }

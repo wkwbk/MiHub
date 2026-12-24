@@ -115,18 +115,7 @@ func (d *DB) Migrate(ctx context.Context) error {
 }
 
 func (d *DB) applyMigration(ctx context.Context, m migrationFile, disableForeignKeys bool) error {
-	if disableForeignKeys {
-		// SQLite ignores PRAGMA foreign_keys changes inside an active transaction,
-		// so toggle it on the single serialized Writer connection around the tx.
-		if _, err := d.Writer.ExecContext(ctx, `PRAGMA foreign_keys = OFF;`); err != nil {
-			return fmt.Errorf("disable foreign_keys for %s: %w", m.name, err)
-		}
-		defer func() {
-			_, _ = d.Writer.ExecContext(context.Background(), `PRAGMA foreign_keys = ON;`)
-		}()
-	}
-
-	if err := d.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+	runInTx := func(txCtx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(txCtx, m.sql); err != nil {
 			return fmt.Errorf("exec migration %s: %w", m.name, err)
 		}
@@ -148,15 +137,53 @@ func (d *DB) applyMigration(ctx context.Context, m migrationFile, disableForeign
 			return fmt.Errorf("update user_version for %s: %w", m.name, err)
 		}
 		return nil
-	}); err != nil {
-		return err
 	}
 
-	if disableForeignKeys {
-		if _, err := d.Writer.ExecContext(ctx, `PRAGMA foreign_keys = ON;`); err != nil {
-			return fmt.Errorf("re-enable foreign_keys after %s: %w", m.name, err)
-		}
+	if !disableForeignKeys {
+		return d.WithTx(ctx, runInTx)
 	}
+
+	// SQLite ignores PRAGMA foreign_keys changes inside an active transaction,
+	// so pin a dedicated *sql.Conn across toggle -> immediate tx -> restore.
+	conn, err := d.Writer.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("acquire writer conn for %s: %w", m.name, err)
+	}
+	defer conn.Close()
+
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF;`); err != nil {
+		return fmt.Errorf("disable foreign_keys for %s: %w", m.name, err)
+	}
+	reEnabled := false
+	defer func() {
+		if !reEnabled {
+			_, _ = conn.ExecContext(context.Background(), `PRAGMA foreign_keys = ON;`)
+		}
+	}()
+
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin migration tx for %s: %w", m.name, err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+
+	if err := runInTx(ctx, tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration tx for %s: %w", m.name, err)
+	}
+	committed = true
+
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = ON;`); err != nil {
+		return fmt.Errorf("re-enable foreign_keys after %s: %w", m.name, err)
+	}
+	reEnabled = true
 	return nil
 }
 

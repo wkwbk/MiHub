@@ -396,7 +396,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 				return false, err
 			}
 		}
-		if s.state.Notify != nil {
+		if s.notifyConfigProvider == nil && s.state.Notify != nil {
 			if err := addKV("notify", s.state.Notify); err != nil {
 				return false, err
 			}

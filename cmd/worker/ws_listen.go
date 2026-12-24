@@ -169,7 +169,7 @@ func (w *workerRuntime) resolveListenTLS(ctx context.Context) (tlsCfg *tls.Confi
 		if readErr != nil || info == nil || info.DaysLeft <= 30 {
 			w.logf("[worker] issuing/renewing ACME TLS certificate for %s...", domain)
 			issueCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-			_, issueErr := w.certIssuer.Issue(issueCtx, domain, "", w.ringLog.AppendLine)
+			_, issueErr := w.certIssuer.Issue(issueCtx, domain, "", w.logCallback())
 			cancel()
 			if issueErr != nil {
 				return nil, "", "", fmt.Errorf("auto-issue TLS cert for %s: %w", domain, issueErr)

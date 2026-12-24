@@ -188,7 +188,7 @@ func (r *CacheRepo) PutJSON(ctx context.Context, key string, val any, expiresAtM
 	if expiresAtMs != nil && *expiresAtMs > 0 {
 		exp = sql.NullInt64{Int64: *expiresAtMs, Valid: true}
 	}
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+	if txErr := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		_, execErr := tx.ExecContext(
 			txCtx,
 			`INSERT INTO cache (key, value, expires_at, created_at, updated_at)
@@ -202,7 +202,11 @@ func (r *CacheRepo) PutJSON(ctx context.Context, key string, val any, expiresAtM
 			exp,
 		)
 		return execErr
-	})
+	}); txErr != nil {
+		return txErr
+	}
+	r.RuntimeDelete("mem_" + key)
+	return nil
 }
 
 // PutJSONBatch marshals and upserts multiple cache entries with the same expiration inside a single SQLite transaction.
@@ -289,11 +293,7 @@ func (r *CacheRepo) GetProtectiveCacheMetaBatch(ctx context.Context, keys []stri
 			end = len(unique)
 		}
 		chunk := unique[start:end]
-		placeholders := strings.Repeat("?,", len(chunk)-1) + "?"
-		args := make([]any, 0, len(chunk)+1)
-		for _, k := range chunk {
-			args = append(args, k)
-		}
+		placeholders, args := sqlInClause(nil, chunk)
 		args = append(args, nowMs)
 		query := fmt.Sprintf(
 			`SELECT key,

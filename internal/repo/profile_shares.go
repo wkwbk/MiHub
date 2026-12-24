@@ -506,11 +506,11 @@ func (r *DataRepo) ListProfileSharesByProfileID(ctx context.Context, profileID s
 			end = len(shares)
 		}
 		chunk := shares[start:end]
-		placeholders := strings.Repeat("?,", len(chunk)-1) + "?"
-		args := make([]any, 0, len(chunk)+1)
+		chunkIDs := make([]string, len(chunk))
 		for i := range chunk {
-			args = append(args, chunk[i].ID)
+			chunkIDs[i] = chunk[i].ID
 		}
+		placeholders, args := sqlInClause(nil, chunkIDs)
 		if uniformCutoff {
 			args = append(args, firstCutoff)
 			cntRows, err := r.db.Reader.QueryContext(
@@ -782,11 +782,8 @@ func (r *DataRepo) DeleteProfileShare(ctx context.Context, profileID, shareID st
 		if execErr != nil {
 			return execErr
 		}
-		n, _ := res.RowsAffected()
-		if n > 0 {
+		if n, _ := res.RowsAffected(); n > 0 {
 			deleted = true
-			_, execErr = tx.ExecContext(txCtx, `DELETE FROM profile_share_ips WHERE share_id = ?`, shareID)
-			return execErr
 		}
 		return nil
 	})
@@ -939,13 +936,6 @@ func (r *DataRepo) BatchProfileSharesAction(ctx context.Context, profileID, acti
 					txCtx,
 					fmt.Sprintf(`DELETE FROM profile_shares WHERE profile_id = ? AND id IN (%s)`, inClause),
 					delArgs...,
-				); execErr != nil {
-					return execErr
-				}
-				if _, execErr := tx.ExecContext(
-					txCtx,
-					fmt.Sprintf(`DELETE FROM profile_share_ips WHERE share_id IN (%s)`, inClause),
-					args...,
 				); execErr != nil {
 					return execErr
 				}
@@ -1163,9 +1153,6 @@ func (r *DataRepo) ConsumeProfileShareUse(ctx context.Context, in ConsumeShareIn
 
 // ReplaceAllProfileSharesInTx clears and replaces all profile shares inside an existing transaction (used by backup restore).
 func (r *DataRepo) ReplaceAllProfileSharesInTx(txCtx context.Context, tx *sql.Tx, shares []ProfileShare) error {
-	if _, err := tx.ExecContext(txCtx, `DELETE FROM profile_share_ips`); err != nil {
-		return err
-	}
 	if _, err := tx.ExecContext(txCtx, `DELETE FROM profile_shares`); err != nil {
 		return err
 	}
@@ -1281,9 +1268,6 @@ func (r *DataRepo) DeleteProfileSharesByMemberIDInTx(txCtx context.Context, tx *
 	rows.Close()
 	if len(ids) == 0 {
 		return nil, nil
-	}
-	if _, err := tx.ExecContext(txCtx, `DELETE FROM profile_share_ips WHERE share_id IN (SELECT id FROM profile_shares WHERE member_id = ?)`, memberID); err != nil {
-		return nil, err
 	}
 	if _, err := tx.ExecContext(txCtx, `DELETE FROM profile_shares WHERE member_id = ?`, memberID); err != nil {
 		return nil, err

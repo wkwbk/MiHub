@@ -239,7 +239,7 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 					res.Message = "certificate issuer unavailable"
 					break
 				}
-				info, err := w.certIssuer.IssueWithKeyType(ctx, c.Domain, c.Email, c.KeyType, w.ringLog.AppendLine)
+				info, err := w.certIssuer.IssueWithKeyType(ctx, c.Domain, c.Email, c.KeyType, w.logCallback())
 				if err != nil {
 					res.OK = false
 					res.Message = err.Error()
@@ -374,7 +374,7 @@ func (w *workerRuntime) runCertRenewLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-renewTicker.C:
-			renewed, errs := w.certIssuer.RenewDueCerts(ctx, 30, w.ringLog.AppendLine)
+			renewed, errs := w.certIssuer.RenewDueCerts(ctx, 30, w.logCallback())
 			for _, e := range errs {
 				w.logf("[certmgr] auto-renew error: %v", e)
 			}

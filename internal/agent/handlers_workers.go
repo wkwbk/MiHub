@@ -631,7 +631,11 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	}
 
 	workerName := wk.Name
-	s.markDirtyTablesLocked(tableAll)
+	s.markDirtyTablesLocked(
+		tableWorkers | tableInbounds | tableWorkerState |
+			tableHosts | tableGlobalOutbounds | tableRoutingProfiles | tableBalancers |
+			tableKVConfig | tableTrafficHistory | tableNetDiagHistory,
+	)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
