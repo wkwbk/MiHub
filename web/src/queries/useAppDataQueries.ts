@@ -326,25 +326,33 @@ export async function saveSettingsWithQueryClient(
   }
 }
 
+async function fetchSettingsData(): Promise<Record<string, unknown>> {
+  const result = await fetchSettings();
+  if (!result.success) {
+    throw result;
+  }
+  return result.data;
+}
+
+async function fetchRuleTemplatesData(): Promise<RuleTemplateItem[]> {
+  const response: unknown = await api.get(API_ENDPOINTS.RULE_TEMPLATES);
+  const data = isRecord(response) ? response.data : undefined;
+  return Array.isArray(data) ? (data as RuleTemplateItem[]) : [];
+}
+
 export async function fetchSettingsWithQueryClient(
   queryClient: QueryClient,
   options: { force?: boolean } = {},
 ): Promise<ApiResult<Record<string, unknown>>> {
   const { force = false } = options;
-  if (force) {
-    await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.settings });
+  if (force && queryClient.getQueryState(QUERY_KEYS.settings)?.fetchStatus !== 'fetching') {
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.settings, refetchType: 'none' });
   }
   try {
     const data = await queryClient.fetchQuery({
       queryKey: QUERY_KEYS.settings,
       staleTime: force ? 0 : TIMING.CACHE_TTL_MS,
-      queryFn: async (): Promise<Record<string, unknown>> => {
-        const result = await fetchSettings();
-        if (!result.success) {
-          throw result;
-        }
-        return result.data;
-      },
+      queryFn: fetchSettingsData,
     });
     return { success: true, data };
   } catch (error: unknown) {
@@ -398,11 +406,7 @@ export async function fetchRuleTemplatesWithQueryClient(
   const result = await queryClient.fetchQuery({
     queryKey: QUERY_KEYS.ruleTemplates,
     staleTime: force ? 0 : TIMING.CACHE_TTL_MS,
-    queryFn: async (): Promise<RuleTemplateItem[]> => {
-      const response: unknown = await api.get(API_ENDPOINTS.RULE_TEMPLATES);
-      const data = isRecord(response) ? response.data : undefined;
-      return Array.isArray(data) ? (data as RuleTemplateItem[]) : [];
-    },
+    queryFn: fetchRuleTemplatesData,
   });
   const currentAppData = queryClient.getQueryData<AppDataSnapshot>(QUERY_KEYS.appData);
   if (currentAppData) {
@@ -451,46 +455,39 @@ export interface ReactiveQueryHookOptions {
 }
 
 export function useAppDataQuery(options: ReactiveQueryHookOptions = {}) {
-  const queryClient = options.queryClient || resolveComponentQueryClient();
+  const { queryClient: providedClient, ...queryOptions } = options;
+  const queryClient = providedClient || resolveComponentQueryClient();
   return useQuery(
     {
       queryKey: QUERY_KEYS.appData,
       queryFn: fetchNormalizedAppData,
-      ...options,
+      ...queryOptions,
     },
     queryClient,
   );
 }
 
 export function useSettingsQuery(options: ReactiveQueryHookOptions = {}) {
-  const queryClient = options.queryClient || resolveComponentQueryClient();
+  const { queryClient: providedClient, ...queryOptions } = options;
+  const queryClient = providedClient || resolveComponentQueryClient();
   return useQuery(
     {
       queryKey: QUERY_KEYS.settings,
-      queryFn: async (): Promise<Record<string, unknown>> => {
-        const result = await fetchSettings();
-        if (!result.success) {
-          throw result;
-        }
-        return result.data;
-      },
-      ...options,
+      queryFn: fetchSettingsData,
+      ...queryOptions,
     },
     queryClient,
   );
 }
 
 export function useRuleTemplatesQuery(options: ReactiveQueryHookOptions = {}) {
-  const queryClient = options.queryClient || resolveComponentQueryClient();
+  const { queryClient: providedClient, ...queryOptions } = options;
+  const queryClient = providedClient || resolveComponentQueryClient();
   return useQuery(
     {
       queryKey: QUERY_KEYS.ruleTemplates,
-      queryFn: async (): Promise<RuleTemplateItem[]> => {
-        const response: unknown = await api.get(API_ENDPOINTS.RULE_TEMPLATES);
-        const data = isRecord(response) ? response.data : undefined;
-        return Array.isArray(data) ? (data as RuleTemplateItem[]) : [];
-      },
-      ...options,
+      queryFn: fetchRuleTemplatesData,
+      ...queryOptions,
     },
     queryClient,
   );

@@ -1,10 +1,11 @@
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import type { CustomPageConfig, HeroConfig, PublicProfileItem } from '@/core/types.js';
 import { useRoute } from 'vue-router';
 import { Moon, Sun } from '@lucide/vue';
+import { useCustomPageRenderer } from '@/composables/useCustomPageRenderer.js';
 import { useThemeStore } from '@/stores/useThemeStore.js';
-import { parseCustomPageSource, renderCustomPageHtml, sanitizeCustomPageCss } from '@/utils/custom-page-source.js';
+import { parseCustomPageSource, renderCustomPageHtml } from '@/utils/custom-page-source.js';
 import { useI18n } from '@/i18n/index.js';
 import { APP_VERSION } from '@/stores/useVersionStore.js';
 
@@ -31,18 +32,6 @@ const props = withDefaults(
   },
 );
 
-const styleId = 'custom-public-page-styles';
-const disableTeleport = ref(false);
-const isReady = ref(false);
-
-const removeStyles = () => {
-  if (typeof document === 'undefined') return;
-  const styleEl = document.getElementById(styleId);
-  if (styleEl) {
-    styleEl.remove();
-  }
-};
-
 // 处理占位符
 // 我们将 {{placeholder}} 替换为 <div data-slot="placeholder"></div>
 // 然后在模板中使用 Teleport 将真正的组件传送到这些位置
@@ -61,41 +50,10 @@ const renderedHtml = computed(() => {
   return renderCustomPageHtml(parsedSource.value.html || '', textVars);
 });
 
-// 用于检测占位符是否在 HTML 中的辅助函数
-const hasSlot = (name: string) => {
-  return renderedHtml.value.includes(`data-slot="${name}"`);
-};
-
-// 监听内容变化，确保 DOM 更新后才开启 Teleport
-watch(
+const { disableTeleport, isReady, hasSlot } = useCustomPageRenderer({
+  styleId: 'custom-public-page-styles',
+  css: computed(() => parsedSource.value.css),
   renderedHtml,
-  async () => {
-    isReady.value = false;
-    await nextTick();
-    isReady.value = true;
-  },
-  { immediate: true },
-);
-
-const injectStyles = () => {
-  if (typeof document === 'undefined') return;
-  let styleEl = document.getElementById(styleId);
-  if (!styleEl) {
-    styleEl = document.createElement('style');
-    styleEl.id = styleId;
-    document.head.appendChild(styleEl);
-  }
-  styleEl.textContent = sanitizeCustomPageCss(parsedSource.value.css);
-};
-
-onMounted(() => {
-  injectStyles();
-});
-watch(() => parsedSource.value.css, injectStyles);
-onUnmounted(() => {
-  disableTeleport.value = true;
-  isReady.value = false;
-  removeStyles();
 });
 
 // 监听路由变化，在切走前提前关闭 Teleport，防止 Vue 在销毁 DOM 时因找不到目标节点而报错

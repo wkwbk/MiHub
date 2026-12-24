@@ -21,6 +21,21 @@ function isFetchingQuery(queryClient: QueryClient, queryKey: readonly unknown[])
   return queryClient.getQueryState(queryKey)?.fetchStatus === 'fetching';
 }
 
+async function fetchAgentConfigData(): Promise<AgentConfig | null> {
+  const res = await fetchAgentConfig<{ success?: boolean; config?: AgentConfig }>();
+  return res?.config ?? null;
+}
+
+async function fetchProbeCoresData(): Promise<string[]> {
+  const res = await fetchProbeCores<ProbeCoresStatus>();
+  if (res?.success && res.engines && typeof res.engines === 'object') {
+    return PROBE_CORE_ENGINES.filter((eng) =>
+      Boolean(res.engines?.[eng]?.detected?.Engine || res.engines?.[eng]?.detected?.Path),
+    );
+  }
+  throw new Error('Probe cores unavailable');
+}
+
 export async function fetchAgentConfigWithQueryClient(
   queryClient: QueryClient,
   options: { force?: boolean } = {},
@@ -32,10 +47,7 @@ export async function fetchAgentConfigWithQueryClient(
   return queryClient.fetchQuery({
     queryKey: QUERY_KEYS.agentConfig,
     staleTime: force ? 0 : Infinity,
-    queryFn: async (): Promise<AgentConfig | null> => {
-      const res = await fetchAgentConfig<{ success?: boolean; config?: AgentConfig }>();
-      return res?.config ?? null;
-    },
+    queryFn: fetchAgentConfigData,
   });
 }
 
@@ -50,15 +62,7 @@ export async function fetchProbeCoresWithQueryClient(
   return queryClient.fetchQuery({
     queryKey: QUERY_KEYS.agentProbeCores,
     staleTime: force ? 0 : Infinity,
-    queryFn: async (): Promise<string[]> => {
-      const res = await fetchProbeCores<ProbeCoresStatus>();
-      if (res?.success && res.engines && typeof res.engines === 'object') {
-        return PROBE_CORE_ENGINES.filter((eng) =>
-          Boolean(res.engines?.[eng]?.detected?.Engine || res.engines?.[eng]?.detected?.Path),
-        );
-      }
-      throw new Error('Probe cores unavailable');
-    },
+    queryFn: fetchProbeCoresData,
   });
 }
 
@@ -74,37 +78,28 @@ export function clearAgentQueries(queryClient: QueryClient | null | undefined): 
 }
 
 export function useAgentConfigQuery(options: UseAgentQueryOptions = {}) {
-  const queryClient = options.queryClient || resolveComponentQueryClient();
+  const { queryClient: providedClient, ...queryOptions } = options;
+  const queryClient = providedClient || resolveComponentQueryClient();
   return useQuery(
     {
       queryKey: QUERY_KEYS.agentConfig,
       staleTime: options.staleTime ?? Infinity,
-      queryFn: async (): Promise<AgentConfig | null> => {
-        const res = await fetchAgentConfig<{ success?: boolean; config?: AgentConfig }>();
-        return res?.config ?? null;
-      },
-      ...options,
+      queryFn: fetchAgentConfigData,
+      ...queryOptions,
     },
     queryClient,
   );
 }
 
 export function useProbeCoresQuery(options: UseAgentQueryOptions = {}) {
-  const queryClient = options.queryClient || resolveComponentQueryClient();
+  const { queryClient: providedClient, ...queryOptions } = options;
+  const queryClient = providedClient || resolveComponentQueryClient();
   return useQuery(
     {
       queryKey: QUERY_KEYS.agentProbeCores,
       staleTime: options.staleTime ?? Infinity,
-      queryFn: async (): Promise<string[]> => {
-        const res = await fetchProbeCores<ProbeCoresStatus>();
-        if (res?.success && res.engines && typeof res.engines === 'object') {
-          return PROBE_CORE_ENGINES.filter((eng) =>
-            Boolean(res.engines?.[eng]?.detected?.Engine || res.engines?.[eng]?.detected?.Path),
-          );
-        }
-        throw new Error('Probe cores unavailable');
-      },
-      ...options,
+      queryFn: fetchProbeCoresData,
+      ...queryOptions,
     },
     queryClient,
   );

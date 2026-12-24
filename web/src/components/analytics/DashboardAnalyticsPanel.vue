@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 import {
@@ -24,7 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import AnalyticsBreakdownCard, { type BreakdownTab } from '@/components/analytics/AnalyticsBreakdownCard.vue';
 import AnalyticsTrendChart from '@/components/analytics/AnalyticsTrendChart.vue';
-import AnalyticsWorldMap from '@/components/analytics/AnalyticsWorldMap.vue';
+const AnalyticsWorldMap = defineAsyncComponent(() => import('@/components/analytics/AnalyticsWorldMap.vue'));
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { resolveComponentQueryClient } from '@/lib/query-client.js';

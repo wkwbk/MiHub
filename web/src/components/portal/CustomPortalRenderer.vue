@@ -1,7 +1,8 @@
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed } from 'vue';
 import { getActivePinia } from 'pinia';
 import { Moon, Sun } from '@lucide/vue';
+import { useCustomPageRenderer } from '@/composables/useCustomPageRenderer.js';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { useThemeStore } from '@/stores/useThemeStore.js';
 import { useI18n } from '@/i18n/index.js';
@@ -9,7 +10,6 @@ import {
   parseCustomPageSource,
   PORTAL_PAGE_COMPONENT_PLACEHOLDERS,
   renderCustomPageHtml,
-  sanitizeCustomPageCss,
 } from '@/utils/custom-page-source.js';
 import type { SubscriptionPortalPayload } from '@/utils/portal-bootstrap.js';
 
@@ -26,17 +26,6 @@ const { t } = useI18n();
 const currentTheme = computed(() => themeStore?.theme ?? 'light');
 const toggleTheme = (): void => {
   themeStore?.toggleTheme({ instant: true });
-};
-
-const styleId = 'custom-portal-page-styles';
-const disableTeleport = ref(false);
-const isReady = ref(false);
-
-const removeStyles = (): void => {
-  const styleEl = typeof document !== 'undefined' ? document.getElementById(styleId) : null;
-  if (styleEl) {
-    styleEl.remove();
-  }
 };
 
 const parsedSource = computed(() => parseCustomPageSource(props.content, props.css));
@@ -72,35 +61,10 @@ const renderedHtml = computed(() => {
   });
 });
 
-const hasSlot = (name: string): boolean => renderedHtml.value.includes(`data-slot="${name}"`);
-
-watch(
+const { disableTeleport, isReady, hasSlot } = useCustomPageRenderer({
+  styleId: 'custom-portal-page-styles',
+  css: computed(() => parsedSource.value.css),
   renderedHtml,
-  async () => {
-    isReady.value = false;
-    await nextTick();
-    isReady.value = true;
-  },
-  { immediate: true },
-);
-
-const injectStyles = (): void => {
-  if (typeof document === 'undefined') return;
-  let styleEl = document.getElementById(styleId);
-  if (!styleEl) {
-    styleEl = document.createElement('style');
-    styleEl.id = styleId;
-    document.head.appendChild(styleEl);
-  }
-  styleEl.textContent = sanitizeCustomPageCss(parsedSource.value.css);
-};
-
-onMounted(injectStyles);
-watch(() => parsedSource.value.css, injectStyles);
-onUnmounted(() => {
-  disableTeleport.value = true;
-  isReady.value = false;
-  removeStyles();
 });
 </script>
 

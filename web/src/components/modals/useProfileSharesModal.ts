@@ -15,6 +15,7 @@ import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
+import { randomAlphanumeric } from '@/utils/crypto-random.js';
 import { normalizeSubPath } from '@/core/domain/reserved-paths.js';
 
 export const LOCKED_TARGET_AUTO = '__auto__';
@@ -372,21 +373,7 @@ export function useProfileSharesModal(props: ProfileSharesModalProps, emit: Prof
   }
 
   function generateRandomPasscode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-    const length = 6;
-    let out = '';
-    if (typeof globalThis.crypto?.getRandomValues === 'function') {
-      const randomBytes = new Uint32Array(length);
-      globalThis.crypto.getRandomValues(randomBytes);
-      for (let i = 0; i < length; i++) {
-        out += chars[randomBytes[i] % chars.length];
-      }
-    } else {
-      for (let i = 0; i < length; i++) {
-        out += chars[Math.floor(Math.random() * chars.length)];
-      }
-    }
-    form.value.passcode = out;
+    form.value.passcode = randomAlphanumeric(6);
   }
 
   function toggleAllowedClient(clientId: string) {

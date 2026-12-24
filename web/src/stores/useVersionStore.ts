@@ -95,8 +95,8 @@ export const useVersionStore = defineStore('version', () => {
       const queryClient = resolvePiniaQueryClient();
       isChecking.value = true;
       try {
-        if (force) {
-          await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.githubRelease(upstreamRepo) });
+        if (force && queryClient.getQueryState(QUERY_KEYS.githubRelease(upstreamRepo))?.fetchStatus !== 'fetching') {
+          void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.githubRelease(upstreamRepo), refetchType: 'none' });
         }
         const release = (await queryClient.fetchQuery({
           queryKey: QUERY_KEYS.githubRelease(upstreamRepo),
