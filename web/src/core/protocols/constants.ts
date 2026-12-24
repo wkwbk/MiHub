@@ -26,9 +26,11 @@ const COMMON_NODE_PROTOCOLS = [
   'wireguard',
   'wg',
   'ssd',
+  'masque',
+  'openvpn',
 ];
 
-const UDP_ONLY_SCHEMES = new Set(['hysteria', 'hysteria2', 'hy', 'hy2', 'tuic', 'wireguard', 'wg']);
+const UDP_ONLY_SCHEMES = new Set(['hysteria', 'hysteria2', 'hy', 'hy2', 'tuic', 'wireguard', 'wg', 'masque']);
 
 function createProtocolRegex(protocols: readonly string[], caseInsensitive = true): RegExp {
   const escaped = protocols.map((protocol) => protocol.replace(/\+/g, '\\+'));

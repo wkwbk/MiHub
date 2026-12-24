@@ -791,7 +791,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	}
 	renderCacheKey := buildRenderCacheKey()
 
-	if cooldownEnabled && !forceRefresh {
+	if cooldownEnabled {
 		if _, remTTL, active := rt.cache.RuntimeGetWithTTL(guardKey); active {
 			if limitMode == "strict" {
 				retryAfterSec := int(cooldownDur.Seconds())
@@ -816,22 +816,24 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 				return
 			}
 			// Gentle cache mode: serve cached rendered output inside cooldown window without bumping counters/logs.
-			if rawEntry, ok := rt.cache.RuntimeGet(renderCacheKey); ok {
-				if entry, ok2 := rawEntry.(renderedSubEntry); ok2 && entry.Content != "" {
-					writeSubscriptionResponse(
-						w, r,
-						entry.Content,
-						entry.GzipContent,
-						entry.ContentType,
-						entry.Headers,
-						map[string]string{
-							"X-MiHub-Rate-Limit": "cache",
-							"X-Cache-Status":     "HIT",
-						},
-						entry.ETag,
-						true,
-					)
-					return
+			if !forceRefresh {
+				if rawEntry, ok := rt.cache.RuntimeGet(renderCacheKey); ok {
+					if entry, ok2 := rawEntry.(renderedSubEntry); ok2 && entry.Content != "" {
+						writeSubscriptionResponse(
+							w, r,
+							entry.Content,
+							entry.GzipContent,
+							entry.ContentType,
+							entry.Headers,
+							map[string]string{
+								"X-MiHub-Rate-Limit": "cache",
+								"X-Cache-Status":     "HIT",
+							},
+							entry.ETag,
+							true,
+						)
+						return
+					}
 				}
 			}
 		}
@@ -890,13 +892,11 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		), nil
 	}
 
-	var entry renderedSubEntry
-	var buildErr error
-	if !forceRefresh {
-		entry, _, buildErr = rt.renderFlights.Do(r.Context(), renderCacheKey, 30*time.Second, buildEntry)
-	} else {
-		entry, buildErr = buildEntry(r.Context())
+	flightKey := renderCacheKey
+	if forceRefresh {
+		flightKey = renderCacheKey + ":refresh"
 	}
+	entry, _, buildErr := rt.renderFlights.Do(r.Context(), flightKey, 30*time.Second, buildEntry)
 	if buildErr != nil {
 		writeStandardError(w, http.StatusGatewayTimeout, buildErr.Error(), "INTERNAL_ERROR")
 		return

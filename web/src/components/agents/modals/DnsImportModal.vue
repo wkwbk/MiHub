@@ -44,6 +44,7 @@ watch(
     content.value = '';
     proxied.value = false;
   },
+  { immediate: true },
 );
 
 async function openFilePicker() {

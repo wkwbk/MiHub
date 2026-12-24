@@ -72,10 +72,11 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Verify shell syntax, dependency isolation, and Go vet
+      - name: Verify shell syntax, dependency isolation, and Go tests
         run: |
           bash -n deploy/scripts/mihub.sh
           bash -n deploy/scripts/mihub-worker.sh
+          shellcheck -S warning deploy/scripts/*.sh
           if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api|webui)|github\.com/wkwbk/MiHub/web|github\.com/egoist/mygo|golang\.org/x/term'; then
             echo "cmd/worker unexpectedly depends on master-only, desktop, or heavy packages" >&2
             exit 1
@@ -85,6 +86,7 @@ jobs:
             exit 1
           fi
           CGO_ENABLED=0 go vet ./...
+          CGO_ENABLED=1 go test -race -count=1 ./...
 
   web-build:
     needs: meta
@@ -114,6 +116,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm exec oxlint --deny-warnings
           pnpm typecheck
+          pnpm test
           pnpm build
 
       - name: Upload built WebUI bundle

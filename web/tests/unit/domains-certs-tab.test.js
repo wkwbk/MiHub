@@ -501,6 +501,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     expect(wrapper.find('[data-testid="dns-records-table"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="dns-records-table"]').text()).toContain('node1.example.com');
     await wrapper.get('[data-testid="dns-quick-bind-btn"]').trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
     await nextTick();
 
@@ -936,6 +937,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
 
     // 5. 验证 BIND 导入弹窗
     await wrapper.get('[data-testid="dns-import-btn"]').trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
     await nextTick();
 
@@ -1075,6 +1077,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     const editBtn = rec1Buttons.find((btn) => btn.text().trim() === '编辑');
     expect(editBtn).toBeDefined();
     await editBtn.trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
     await nextTick();
 

@@ -326,6 +326,10 @@ func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.
 	if respStrict.Header.Get("X-MiHub-Rate-Limit") != "strict" {
 		t.Fatalf("expected X-MiHub-Rate-Limit: strict, got %q", respStrict.Header.Get("X-MiHub-Rate-Limit"))
 	}
+	respStrictForce, _ := fetchSub("?target=nodes&refresh=1")
+	if respStrictForce.StatusCode != http.StatusTooManyRequests || respStrictForce.Header.Get("X-MiHub-Rate-Limit") != "strict" {
+		t.Fatalf("expected 429 strict for ?refresh=1 during cooldown, got %d rate=%q", respStrictForce.StatusCode, respStrictForce.Header.Get("X-MiHub-Rate-Limit"))
+	}
 	retryAfter, err := strconv.Atoi(respStrict.Header.Get("Retry-After"))
 	if err != nil || retryAfter < 800 || retryAfter > 900 {
 		t.Fatalf("expected Retry-After near 900 seconds (15 minutes), got %q (err=%v)", respStrict.Header.Get("Retry-After"), err)

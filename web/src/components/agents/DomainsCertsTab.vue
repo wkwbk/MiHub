@@ -18,6 +18,7 @@ import {
 import { useI18n } from '@/i18n/index.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 import { confirmAction } from '@/composables/useConfirm.js';
+import { useLazyModals } from '@/composables/useLazyModal.js';
 import {
   batchAgentCloudflareDns,
   deleteAgentCert,
@@ -169,6 +170,14 @@ const certPushTarget = ref<ManagedCertInfo | null>(null);
 const dnsModalOpen = ref(false);
 const editingDnsRecord = ref<DnsRecord | null>(null);
 const quickBindModalOpen = ref(false);
+
+const mountedModals = useLazyModals({
+  certEditor: certEditorOpen,
+  certPush: certPushOpen,
+  dnsRecord: dnsModalOpen,
+  quickBind: quickBindModalOpen,
+  dnsImport: dnsImportModalOpen,
+});
 
 const router = useRouter();
 
@@ -1396,6 +1405,7 @@ function handleTopRefresh() {
     />
 
     <CertEditorModal
+      v-if="mountedModals.certEditor"
       v-model:show="certEditorOpen"
       :dns-providers="dnsProviders"
       :hide-ip="hideIp"
@@ -1409,6 +1419,7 @@ function handleTopRefresh() {
     />
 
     <CertPushModal
+      v-if="mountedModals.certPush"
       v-model:show="certPushOpen"
       :cert="certPushTarget"
       :workers="workers"
@@ -1417,6 +1428,7 @@ function handleTopRefresh() {
     />
 
     <DnsRecordModal
+      v-if="mountedModals.dnsRecord"
       v-model:show="dnsModalOpen"
       :editing-record="editingDnsRecord"
       :is-cloudflare-provider="isCloudflareProvider"
@@ -1427,6 +1439,7 @@ function handleTopRefresh() {
     />
 
     <QuickBindDnsModal
+      v-if="mountedModals.quickBind"
       v-model:show="quickBindModalOpen"
       :hide-ip="hideIp"
       :initial-provider-id="selectedProviderId"
@@ -1440,6 +1453,7 @@ function handleTopRefresh() {
     />
 
     <DnsImportModal
+      v-if="mountedModals.dnsImport"
       v-model:show="dnsImportModalOpen"
       :provider-id="activeProviderId"
       :zone="selectedZone"

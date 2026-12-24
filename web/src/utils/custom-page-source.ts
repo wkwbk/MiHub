@@ -35,6 +35,24 @@ export const CUSTOM_PAGE_COMPONENT_PLACEHOLDERS = [
 
 export const PORTAL_PAGE_COMPONENT_PLACEHOLDERS = ['overview', 'quick_import', 'multi_socks', 'theme_toggle'] as const;
 
+function decodeCssEscapes(value: string): string {
+  return value.replace(/\\([0-9a-fA-F]{1,6})\s?|\\([^\r\n\f0-9a-fA-F])/g, (_match, hex: string, literal: string) => {
+    if (hex) {
+      const code = Number.parseInt(hex, 16);
+      if (code > 0 && code <= 0x10ffff) {
+        return String.fromCodePoint(code);
+      }
+      return '';
+    }
+    return literal || '';
+  });
+}
+
+function isDangerousCssUrlExpr(expr: string): boolean {
+  const normalized = decodeCssEscapes(expr);
+  return /(?:javascript|vbscript)\s*:|data\s*:\s*text\/html/i.test(normalized);
+}
+
 export function sanitizeCustomPageCss(cssText: string | null | undefined): string {
   const raw = typeof cssText === 'string' ? cssText : '';
   if (!raw.trim()) return '';
@@ -43,7 +61,7 @@ export function sanitizeCustomPageCss(cssText: string | null | undefined): strin
     .replaceAll('\0', '')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/@import\b[^;\r\n]*(?:;|\r?\n|$)/gi, '')
-    .replace(/url\(\s*(['"]?)\s*(?:javascript|vbscript|data\s*:\s*text\/html)[^)]*(?:\([^)]*\)[^)]*)?\)/gi, 'none')
+    .replace(/((?:url|image-set)\(\s*(?:[^()]|\([^()]*\))*\))/gi, (expr) => (isDangerousCssUrlExpr(expr) ? 'none' : expr))
     .replace(/(?:javascript|vbscript)\s*:/gi, '')
     .replace(/expression\s*\([^)]*(?:\([^)]*\)[^)]*)?\)/gi, '')
     .replace(/(^|[;\s{])(?:behavior|-moz-binding)\s*:[^;]*(?:;|$)/gi, '$1')

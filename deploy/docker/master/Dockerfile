@@ -68,7 +68,7 @@ RUN apk add --no-cache curl tar unzip && \
 
 FROM alpine:3.21
 
-RUN apk add --no-cache ca-certificates tzdata && \
+RUN apk add --no-cache ca-certificates tzdata su-exec && \
     addgroup -g 10001 -S mihub && \
     adduser -u 10001 -S -G mihub -h /data -s /sbin/nologin mihub && \
     mkdir -p /data /certs && \
@@ -89,7 +89,5 @@ VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD ["/usr/local/bin/mihub-master", "healthcheck"]
-
-USER mihub
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

@@ -36,6 +36,7 @@ const disableTeleport = ref(false);
 const isReady = ref(false);
 
 const removeStyles = () => {
+  if (typeof document === 'undefined') return;
   const styleEl = document.getElementById(styleId);
   if (styleEl) {
     styleEl.remove();
@@ -77,6 +78,7 @@ watch(
 );
 
 const injectStyles = () => {
+  if (typeof document === 'undefined') return;
   let styleEl = document.getElementById(styleId);
   if (!styleEl) {
     styleEl = document.createElement('style');
@@ -91,6 +93,8 @@ onMounted(() => {
 });
 watch(() => parsedSource.value.css, injectStyles);
 onUnmounted(() => {
+  disableTeleport.value = true;
+  isReady.value = false;
   removeStyles();
 });
 
@@ -135,7 +139,7 @@ watch(
           :aria-label="themeStore.theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')"
           :title="themeStore.theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')"
           class="theme-toggle-btn p-2 rounded-md border border-line bg-surface shadow-none transition-colors hover:bg-hover text-fg"
-          @click="themeStore.toggleTheme"
+          @click="() => themeStore.toggleTheme({ instant: true })"
         >
           <Sun v-if="themeStore.theme === 'dark'" class="w-4 h-4" />
           <Moon v-else class="w-4 h-4" />

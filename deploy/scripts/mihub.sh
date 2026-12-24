@@ -73,16 +73,9 @@ resolve_release_tag() {
     printf '%s' "$VERSION"
     return
   fi
-  local tag=""
-  tag="$(
-    curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: mihub-installer" \
-      "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null \
-      | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 \
-      | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' || true
-  )"
-  if [[ -z "$tag" ]]; then
-    local eff
-    eff="$(curl -fsSLI -o /dev/null -w '%{url_effective}' --max-time 10 \
+  local tag="" eff=""
+  if [[ -n "$GITHUB_PROXY" ]]; then
+    eff="$(curl -fsSLI -o /dev/null -w '%{url_effective}' --connect-timeout 8 --max-time 15 \
       "$(gh_url "https://github.com/${REPO}/releases/latest")" 2>/dev/null || true)"
     if [[ "$eff" =~ /releases/tag/([^/?#]+) ]]; then
       tag="${BASH_REMATCH[1]}"
@@ -90,7 +83,22 @@ resolve_release_tag() {
   fi
   if [[ -z "$tag" ]]; then
     tag="$(
-      curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: mihub-installer" \
+      curl -fsSL --connect-timeout 8 --max-time 15 -H "Accept: application/vnd.github+json" -H "User-Agent: mihub-installer" \
+        "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null \
+        | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 \
+        | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' || true
+    )"
+  fi
+  if [[ -z "$tag" ]]; then
+    eff="$(curl -fsSLI -o /dev/null -w '%{url_effective}' --connect-timeout 8 --max-time 15 \
+      "$(gh_url "https://github.com/${REPO}/releases/latest")" 2>/dev/null || true)"
+    if [[ "$eff" =~ /releases/tag/([^/?#]+) ]]; then
+      tag="${BASH_REMATCH[1]}"
+    fi
+  fi
+  if [[ -z "$tag" ]]; then
+    tag="$(
+      curl -fsSL --connect-timeout 8 --max-time 15 -H "Accept: application/vnd.github+json" -H "User-Agent: mihub-installer" \
         "https://api.github.com/repos/${REPO}/releases?per_page=20" 2>/dev/null \
         | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"v[0-9][^"]+"' | head -n 1 \
         | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' || true
@@ -199,12 +207,16 @@ write_cli_wrapper() {
 
 run_worker_fastpath() {
   require_tools curl
-  local tmp_dir worker_sh raw_url
+  local tmp_dir worker_sh raw_url ref
+  ref="main"
+  if [[ -n "$EXPLICIT_VERSION" && "$EXPLICIT_VERSION" != "latest" ]]; then
+    ref="$EXPLICIT_VERSION"
+  fi
   tmp_dir="$(mktemp -d)"
   TMP_DIRS+=("$tmp_dir")
   worker_sh="${tmp_dir}/mihub-worker.sh"
 
-  raw_url="$(gh_url "https://raw.githubusercontent.com/${REPO}/main/deploy/scripts/mihub-worker.sh")"
+  raw_url="$(gh_url "https://raw.githubusercontent.com/${REPO}/${ref}/deploy/scripts/mihub-worker.sh")"
   if ! curl -fsSL --retry 2 --connect-timeout 10 -o "$worker_sh" "$raw_url" 2>/dev/null \
     || [[ ! -s "$worker_sh" ]] \
     || ! bash -n "$worker_sh" >/dev/null 2>&1; then
@@ -224,11 +236,24 @@ _args=("$@")
 _i=0
 while [[ $_i -lt ${#_args[@]} ]]; do
   case "${_args[$_i]}" in
-    --repo)         REPO="${_args[$((_i + 1))]:-$REPO}"; _i=$((_i + 2)) ;;
+    --repo)
+      if (( _i + 1 >= ${#_args[@]} )); then log_err "选项 ${_args[$_i]} 缺少参数值"; exit 1; fi
+      REPO="${_args[$((_i + 1))]:-$REPO}"
+      _i=$((_i + 2))
+      ;;
     --repo=*)       REPO="${_args[$_i]#--repo=}"; _i=$((_i + 1)) ;;
-    --version)      VERSION="${_args[$((_i + 1))]:-$VERSION}"; EXPLICIT_VERSION="$VERSION"; _i=$((_i + 2)) ;;
+    --version)
+      if (( _i + 1 >= ${#_args[@]} )); then log_err "选项 ${_args[$_i]} 缺少参数值"; exit 1; fi
+      VERSION="${_args[$((_i + 1))]:-$VERSION}"
+      EXPLICIT_VERSION="$VERSION"
+      _i=$((_i + 2))
+      ;;
     --version=*)    VERSION="${_args[$_i]#--version=}"; EXPLICIT_VERSION="$VERSION"; _i=$((_i + 1)) ;;
-    --github-proxy) GITHUB_PROXY="${_args[$((_i + 1))]:-}"; _i=$((_i + 2)) ;;
+    --github-proxy)
+      if (( _i + 1 >= ${#_args[@]} )); then log_err "选项 ${_args[$_i]} 缺少参数值"; exit 1; fi
+      GITHUB_PROXY="${_args[$((_i + 1))]}"
+      _i=$((_i + 2))
+      ;;
     --github-proxy=*) GITHUB_PROXY="${_args[$_i]#--github-proxy=}"; _i=$((_i + 1)) ;;
     *)              _i=$((_i + 1)) ;;
   esac

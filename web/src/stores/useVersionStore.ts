@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.9)
-  const localChangelog = `✨ **MiHub v1.7.9：通栏分割线卡片扁平化、弹窗浮层修复与设置页布局统一**
-- **弹窗圆角适配与浮层互斥修复**：统一可调节圆角刻度下的弹窗边角与内嵌间距；修复打开外观设置等 Popover 后点击弹窗按钮出现双弹窗叠加的问题，按浮层栈顺序统一管理 Popover 层级。
-- **全站设置与仪表盘卡片扁平化**：新增 \`.bezel-sections\` 通栏分割线原语与 \`SettingCard\` 通栏模式，消除仪表盘待处理事项、生成订阅链接、系统设置、服务集成、远程备份、分流转换与自定义页面中的外层嵌套卡片，并统一各设置卡片底栏右对齐与主次按钮顺序。
-- **表单控件、状态栏与细节打磨**：统一设置页响应断点（\`xl:\` → \`sm:\`）与 \`CopyableInput\` / 2FA 密钥 \`h-9\` 等高；优化「内核管理」按需拉取版本、R2/WebDAV 表单分组与高级连接项折叠及 2×2 / 4 列通栏状态栏；简化自定义页面占位符说明并统一主机列表页头与 \`Badge\` 规范。`;
+  // 当前版本本地更新日志 (v1.7.10)
+  const localChangelog = `✨ **MiHub v1.7.10：全站安全与架构加固、公共图标 SQLite 存储与卡片界面全面扁平化**
+- **安全与稳定性加固**：External API Token 改为 SHA-256 哈希落盘并增加失败认证限流；Worker 监听模式空 Token 拒绝启动；Telegram Webhook 异步队列化与去重；订阅严格限流防 \`?refresh=1\` 绕过并启用并发合并；Docker Master 镜像改为 \`su-exec\` 兼容降权运行并固定校验 \`sing-box\` / \`Xray-core\` 版本。
+- **架构解耦与性能提升**：解耦 \`internal/notify\` 与 \`internal/certstore\`；公共图标改由 SQLite 压缩存储并强制白名单；拆解 Agent 协议类型与 Sing-Box 导出逻辑；域名/证书管理弹窗实现按需懒加载，同步前端 \`masque\` / \`openvpn\` 协议常量。
+- **界面扁平化与交互优化**：重构订阅卡片、成员管理、节点诊断与弹窗为统一通栏分割线布局；解耦复制链接、临时分享与用户管理入口；修复自定义公共页卸载与 CSS 转义清洗问题。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
