@@ -191,9 +191,14 @@ func (w *workerRuntime) resolveProxy(c protocol.WorkerCommand) string {
 	return w.cfg.GitHubProxy
 }
 
+const maxPendingCommandResults = 64
+
 func (w *workerRuntime) recordResult(res protocol.CommandResult) {
 	w.cmdMu.Lock()
 	w.cmdResults = append(w.cmdResults, res)
+	if len(w.cmdResults) > maxPendingCommandResults {
+		w.cmdResults = append([]protocol.CommandResult(nil), w.cmdResults[len(w.cmdResults)-maxPendingCommandResults:]...)
+	}
 	w.cmdMu.Unlock()
 	select {
 	case w.wakeResultCh <- struct{}{}:
@@ -218,6 +223,9 @@ func (w *workerRuntime) restoreResults(pending []protocol.CommandResult) {
 	}
 	w.cmdMu.Lock()
 	w.cmdResults = append(pending, w.cmdResults...)
+	if len(w.cmdResults) > maxPendingCommandResults {
+		w.cmdResults = append([]protocol.CommandResult(nil), w.cmdResults[len(w.cmdResults)-maxPendingCommandResults:]...)
+	}
 	w.cmdMu.Unlock()
 }
 

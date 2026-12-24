@@ -293,7 +293,13 @@ func TestRunBackupDualTargetsAndPartialFailureIsolation(t *testing.T) {
 	cache := repo.NewCacheRepo(database)
 	data := repo.NewDataRepo(database)
 	gb := repo.NewGuestbookRepo(database)
-	bkpSvc := backup.NewService(database, settings, cache, data, gb, nil, nil)
+	bkpSvc := backup.NewService(backup.Deps{
+		DB:        database,
+		Settings:  settings,
+		Cache:     cache,
+		Data:      data,
+		Guestbook: gb,
+	})
 	bkpSvc.SetOutboundPolicy(netutil.OutboundPolicy{AllowPrivate: true})
 
 	bus := events.NewBus(nil, 2, 16)

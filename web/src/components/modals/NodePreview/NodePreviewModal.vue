@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import type { NodeIR, SubscriptionItem } from '@/core/types.js';
+import type { NodeIR, ParsedNodeInfo, SubscriptionItem } from '@/core/types.js';
 import { X } from '@lucide/vue';
 import { checkAdminSession } from '@/lib/api/auth.js';
 import { fetchNodePreview } from '@/lib/api/resources.js';
@@ -69,14 +69,6 @@ interface NodePreviewRequestPayload {
   applyTransform?: boolean;
   subscriptionId?: string;
   url?: string;
-}
-
-interface ParsedNodeInfo {
-  name?: string;
-  server?: string;
-  port?: number | string;
-  protocol?: string;
-  region?: string;
 }
 
 const isDev = import.meta.env.DEV;
@@ -1174,14 +1166,14 @@ const loadNodes = async () => {
   }
 };
 
-const parsedNodeInfoCache = new WeakMap<PreviewNodeItem, ParsedNodeInfo>();
+const parsedNodeInfoCache = new WeakMap<PreviewNodeItem, Partial<ParsedNodeInfo>>();
 
 // 解析节点信息
-const parseNodeInfo = (node: PreviewNodeItem): ParsedNodeInfo => {
+const parseNodeInfo = (node: PreviewNodeItem): Partial<ParsedNodeInfo> => {
   if (node && typeof node === 'object' && parsedNodeInfoCache.has(node)) {
     return parsedNodeInfoCache.get(node)!;
   }
-  const result: ParsedNodeInfo = {
+  const result: Partial<ParsedNodeInfo> = {
     name: node.name,
     server: node.server || '',
     port: node.port || '',

@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   Check,
@@ -42,11 +42,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu/index.js';
-import CertEditorModal from './modals/CertEditorModal.vue';
-import CertPushModal from './modals/CertPushModal.vue';
-import DnsImportModal from './modals/DnsImportModal.vue';
-import DnsRecordModal from './modals/DnsRecordModal.vue';
-import QuickBindDnsModal from './modals/QuickBindDnsModal.vue';
+const CertEditorModal = defineAsyncComponent(() => import('./modals/CertEditorModal.vue'));
+const CertPushModal = defineAsyncComponent(() => import('./modals/CertPushModal.vue'));
+const DnsImportModal = defineAsyncComponent(() => import('./modals/DnsImportModal.vue'));
+const DnsRecordModal = defineAsyncComponent(() => import('./modals/DnsRecordModal.vue'));
+const QuickBindDnsModal = defineAsyncComponent(() => import('./modals/QuickBindDnsModal.vue'));
 import CertsListSection from './domains-certs/CertsListSection.vue';
 import DnsRecordsSection from './domains-certs/DnsRecordsSection.vue';
 import {

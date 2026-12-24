@@ -9,6 +9,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"math/big"
 	"net"
 	"net/http"
@@ -941,6 +942,34 @@ func TestWorkerListenModeFailClosedOnEmptyToken(t *testing.T) {
 	err = rt.runListenOnListener(context.Background(), ln)
 	if err == nil || !strings.Contains(err.Error(), "non-empty token") {
 		t.Fatalf("expected fail-closed empty token error, got %v", err)
+	}
+}
+
+func TestWorkerCommandResultsBounded(t *testing.T) {
+	rt := newTestWorkerRuntime(t, workerRuntimeConfig{Token: "tok"})
+	total := maxPendingCommandResults + 20
+	for i := 0; i < total; i++ {
+		rt.recordResult(protocol.CommandResult{
+			ID:      fmt.Sprintf("cmd-%03d", i),
+			Action:  "restart_xray",
+			OK:      true,
+			Message: "ok",
+		})
+	}
+	got := rt.takeResults()
+	if len(got) != maxPendingCommandResults {
+		t.Fatalf("expected %d bounded results, got %d", maxPendingCommandResults, len(got))
+	}
+	if got[0].ID != fmt.Sprintf("cmd-%03d", total-maxPendingCommandResults) || got[len(got)-1].ID != fmt.Sprintf("cmd-%03d", total-1) {
+		t.Fatalf("expected most recent results retained, got first=%q last=%q", got[0].ID, got[len(got)-1].ID)
+	}
+
+	// restoreResults also enforces cap, keeping newest tail.
+	rt.recordResult(protocol.CommandResult{ID: "newest"})
+	rt.restoreResults(got)
+	restored := rt.takeResults()
+	if len(restored) != maxPendingCommandResults || restored[len(restored)-1].ID != "newest" {
+		t.Fatalf("expected restoreResults to cap at %d with newest tail, got len=%d last=%q", maxPendingCommandResults, len(restored), restored[len(restored)-1].ID)
 	}
 }
 

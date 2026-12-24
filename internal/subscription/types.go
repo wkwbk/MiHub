@@ -112,30 +112,30 @@ type ClashProxyProviderSpec struct {
 
 // BuiltinGeneratorOptions unifies all options accepted by builtin generators and renderers.
 type BuiltinGeneratorOptions struct {
-	InjectSmartGroups  *bool                         `json:"injectSmartGroups,omitempty"`
-	SmartPreset        string                        `json:"smartPreset,omitempty"`
-	EnableRelay        bool                          `json:"enableRelay,omitempty"`
-	CustomVisualRules  *CustomVisualRulesConfig      `json:"customVisualRules,omitempty"`
-	AdvancedBaseConfig *AdvancedBaseConfig           `json:"advancedBaseConfig,omitempty"`
-	UserAgent          string                        `json:"userAgent,omitempty"`
-	HiddifyCompatible  bool                          `json:"hiddifyCompatible,omitempty"`
-	SearchParams       map[string]string             `json:"searchParams,omitempty"`
-	IsMeta             *bool                         `json:"isMeta,omitempty"`
-	CustomDnsOverride  string                        `json:"customDnsOverride,omitempty"`
-	DnsMode            string                        `json:"dnsMode,omitempty"`
-	ManagedConfigUrl   string                        `json:"managedConfigUrl,omitempty"`
-	Interval           int                           `json:"interval,omitempty"`
-	FileName           string                        `json:"fileName,omitempty"`
-	IsChinaClient      bool                          `json:"isChinaClient,omitempty"`
-	RegionOverrides    []RegionOverrideRule          `json:"regionOverrides,omitempty"`
-	MultiSocks         *MultiSocksConfig             `json:"multiSocks,omitempty"`
-	PreferMrsRules     *bool                         `json:"preferMrsRules,omitempty"`
-	AddFlagEmoji       *bool                         `json:"addFlagEmoji,omitempty"`
-	EnableUdp          *bool                         `json:"enableUdp,omitempty"`
-	EnableTfo          *bool                         `json:"enableTfo,omitempty"`
-	SkipCertVerify     *bool                         `json:"skipCertVerify,omitempty"`
-	ProxyProviders     []ClashProxyProviderSpec      `json:"proxyProviders,omitempty"`
-	NodeIRs            []*core.NodeIR                `json:"-"`
+	InjectSmartGroups  *bool                    `json:"injectSmartGroups,omitempty"`
+	SmartPreset        string                   `json:"smartPreset,omitempty"`
+	EnableRelay        bool                     `json:"enableRelay,omitempty"`
+	CustomVisualRules  *CustomVisualRulesConfig `json:"customVisualRules,omitempty"`
+	AdvancedBaseConfig *AdvancedBaseConfig      `json:"advancedBaseConfig,omitempty"`
+	UserAgent          string                   `json:"userAgent,omitempty"`
+	HiddifyCompatible  bool                     `json:"hiddifyCompatible,omitempty"`
+	SearchParams       map[string]string        `json:"searchParams,omitempty"`
+	IsMeta             *bool                    `json:"isMeta,omitempty"`
+	CustomDnsOverride  string                   `json:"customDnsOverride,omitempty"`
+	DnsMode            string                   `json:"dnsMode,omitempty"`
+	ManagedConfigUrl   string                   `json:"managedConfigUrl,omitempty"`
+	Interval           int                      `json:"interval,omitempty"`
+	FileName           string                   `json:"fileName,omitempty"`
+	IsChinaClient      bool                     `json:"isChinaClient,omitempty"`
+	RegionOverrides    []RegionOverrideRule     `json:"regionOverrides,omitempty"`
+	MultiSocks         *MultiSocksConfig        `json:"multiSocks,omitempty"`
+	PreferMrsRules     *bool                    `json:"preferMrsRules,omitempty"`
+	AddFlagEmoji       *bool                    `json:"addFlagEmoji,omitempty"`
+	EnableUdp          *bool                    `json:"enableUdp,omitempty"`
+	EnableTfo          *bool                    `json:"enableTfo,omitempty"`
+	SkipCertVerify     *bool                    `json:"skipCertVerify,omitempty"`
+	ProxyProviders     []ClashProxyProviderSpec `json:"proxyProviders,omitempty"`
+	NodeIRs            []*core.NodeIR           `json:"-"`
 }
 
 // TemplateGroup represents a policy group parsed from a Clash YAML template.

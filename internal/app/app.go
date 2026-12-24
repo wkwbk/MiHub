@@ -363,7 +363,17 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	master.SetOutboundPolicy(outboundPolicy)
 	master.SetEventBus(eventBus)
 	master.SetPanelTLSUsageChecker(a.IsPanelTLSUsingPaths)
-	backupSvc := backup.NewService(database, settingsRepo, cacheRepo, dataRepo, guestbookRepo, master, eventBus)
+	backupSvc := backup.NewService(backup.Deps{
+		DB:          database,
+		Settings:    settingsRepo,
+		Cache:       cacheRepo,
+		Data:        dataRepo,
+		Guestbook:   guestbookRepo,
+		Analytics:   analyticsRepo,
+		PublicIcons: publicIconRepo,
+		Agent:       master,
+		Events:      eventBus,
+	})
 	backupSvc.SetOutboundPolicy(outboundPolicy)
 	cronScheduler := cron.NewScheduler(cron.Deps{
 		DB:             database,

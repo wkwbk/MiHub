@@ -384,6 +384,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
 
     // 1. 打开添加证书弹窗 -> 多域名 SAN DNS 验证签发
     await wrapper.get('[data-testid="add-cert-btn"]').trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
     await nextTick();
 
@@ -466,6 +467,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     // 打开分发弹窗并提交推送所选主机
     const pushBtn = wrapper.findAll('button').find((b) => b.text().trim() === '分发');
     await pushBtn.trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
     await nextTick();
 
@@ -559,6 +561,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
 
     // 2. 通过添加证书弹窗发起签发（默认使用默认凭据 cf-2，不再重复显示内联管理入口）
     await wrapper.get('[data-testid="add-cert-btn"]').trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
     await nextTick();
 
@@ -614,6 +617,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
 
     // 添加证书弹窗内未配置 DNS 凭据时：收起不可提交的 DNS 表单与提交按钮，支持一键切换 HTTP / 自定义模式，或前往设置配置
     await wrapper.get('[data-testid="add-cert-btn"]').trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
     await nextTick();
 

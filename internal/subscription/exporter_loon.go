@@ -2,7 +2,6 @@ package subscription
 
 import (
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -11,44 +10,25 @@ import (
 
 // --- Loon Exporter ---
 
-var (
-	loonHKRe = regexp.MustCompile(`(?i)港|HK|Hong Kong`)
-	loonTWRe = regexp.MustCompile(`(?i)台|TW|Taiwan`)
-	loonJPRe = regexp.MustCompile(`(?i)日|JP|Japan`)
-	loonSGRe = regexp.MustCompile(`(?i)新|SG|Singapore|狮城`)
-	loonUSRe = regexp.MustCompile(`(?i)美|US|America`)
-	loonKRRe = regexp.MustCompile(`(?i)韩|KR|Korea`)
-	loonUKRe = regexp.MustCompile(`(?i)英|UK|Great Britain`)
-	loonDERe = regexp.MustCompile(`(?i)德|DE|Germany`)
-	loonFRRe = regexp.MustCompile(`(?i)法|FR|France`)
-	loonRURe = regexp.MustCompile(`(?i)俄|RU|Russia`)
-)
+var loonRegionIconFiles = map[string]string{
+	"香港":  "Hong_Kong.png",
+	"台湾":  "Taiwan.png",
+	"日本":  "Japan.png",
+	"新加坡": "Singapore.png",
+	"美国":  "United_States.png",
+	"韩国":  "South_Korea.png",
+	"英国":  "United_Kingdom.png",
+	"德国":  "Germany.png",
+	"法国":  "France.png",
+	"俄罗斯": "Russia.png",
+}
 
 func getLoonIconByNodeName(name string) string {
-	switch {
-	case loonHKRe.MatchString(name):
-		return QureIconRepo + "/Hong_Kong.png"
-	case loonTWRe.MatchString(name):
-		return QureIconRepo + "/Taiwan.png"
-	case loonJPRe.MatchString(name):
-		return QureIconRepo + "/Japan.png"
-	case loonSGRe.MatchString(name):
-		return QureIconRepo + "/Singapore.png"
-	case loonUSRe.MatchString(name):
-		return QureIconRepo + "/United_States.png"
-	case loonKRRe.MatchString(name):
-		return QureIconRepo + "/South_Korea.png"
-	case loonUKRe.MatchString(name):
-		return QureIconRepo + "/United_Kingdom.png"
-	case loonDERe.MatchString(name):
-		return QureIconRepo + "/Germany.png"
-	case loonFRRe.MatchString(name):
-		return QureIconRepo + "/France.png"
-	case loonRURe.MatchString(name):
-		return QureIconRepo + "/Russia.png"
-	default:
-		return ""
+	region := core.ExtractNodeRegion(name)
+	if iconFile, ok := loonRegionIconFiles[region]; ok {
+		return QureIconRepo + "/" + iconFile
 	}
+	return ""
 }
 
 func appendBuiltinLoonTlsParams(parts *[]string, ir *core.NodeIR) {

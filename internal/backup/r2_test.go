@@ -213,7 +213,13 @@ func setupInternalBackupService(t *testing.T) (*Service, *repo.SettingsRepo, *re
 	cache := repo.NewCacheRepo(database)
 	data := repo.NewDataRepo(database)
 	gb := repo.NewGuestbookRepo(database)
-	svc := NewService(database, settings, cache, data, gb, nil, nil)
+	svc := NewService(Deps{
+		DB:        database,
+		Settings:  settings,
+		Cache:     cache,
+		Data:      data,
+		Guestbook: gb,
+	})
 	svc.SetOutboundPolicy(netutil.OutboundPolicy{AllowPrivate: true})
 	return svc, settings, data
 }

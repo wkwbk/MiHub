@@ -37,9 +37,9 @@ import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
 import HostOverviewCard from '@/components/agents/HostOverviewCard.vue';
 import { HIDE_IP_STORAGE_KEY } from '@/components/agents/constants.js';
 import { useAgentHubData, type AgentRefreshDomain } from '@/composables/useAgentHubData.js';
+import { useAgentHubModals } from '@/composables/useAgentHubModals.js';
 import { useLiveStreamIndicator } from '@/composables/useLiveStreamIndicator.js';
 import { useWorkspaceTabs } from '@/composables/useWorkspaceTabs.js';
-import { useLazyModals } from '@/composables/useLazyModal.js';
 import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { scrollPrimaryContainerToTop, scrollPrimaryContainerToTopIfScrolled } from '@/utils/desktop.js';
 import { prefetchLoader, scheduleIdlePrefetch } from '@/utils/prefetch.js';
@@ -48,16 +48,7 @@ import { AGENT_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.j
 import { buildPanelPath } from '@/utils/panel-path.js';
 import { useAgentStore, type AgentMainTab } from '@/stores/useAgentStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import type {
-  BalancerSpec,
-  GlobalOutboundSpec,
-  HostOverrideSpec,
-  InboundSpec,
-  OutboundSpec,
-  RoutingProfileSpec,
-  WorkerCommandAction,
-  WorkerInfo,
-} from '@/components/agents/types.js';
+import type { OutboundSpec, WorkerCommandAction, WorkerInfo } from '@/core/agent-types.js';
 
 const toastStore = useToastStore();
 const agentStore = useAgentStore();
@@ -162,55 +153,71 @@ const mainTabs = computed<Array<{ id: AgentMainTab; label: string; icon: Compone
   { id: 'domains', label: t('agents.hub.domainCerts'), icon: Globe },
 ]);
 
-// Modals & control state
-const masterPopoverOpen = ref(false);
-const onboardModalOpen = ref(false);
-const editingDialWorker = ref<WorkerInfo | null>(null);
-const hostTagsModalOpen = ref(false);
-const inboundModalOpen = ref(false);
-const editingInbound = ref<InboundSpec | null>(null);
-const cloningInbound = ref<InboundSpec | null>(null);
-const templateModalOpen = ref(false);
-const templateDefaultWorkerIds = ref<string[]>([]);
-const hostOverrideModalOpen = ref(false);
-const editingHostOverride = ref<HostOverrideSpec | null>(null);
-const globalOutboundModalOpen = ref(false);
-const editingGlobalOutbound = ref<GlobalOutboundSpec | null>(null);
-const routingProfileModalOpen = ref(false);
-const editingRoutingProfile = ref<RoutingProfileSpec | null>(null);
-const cloningRoutingProfile = ref<RoutingProfileSpec | null>(null);
-const balancerModalOpen = ref(false);
-const editingBalancer = ref<BalancerSpec | null>(null);
-const configPreviewModalOpen = ref(false);
-const configPreviewWorker = ref<WorkerInfo | null>(null);
 const commandBusyWorker = ref('');
 const batchCommandBusy = ref(false);
-const upgradeModalOpen = ref(false);
-const upgradeTargetWorker = ref<WorkerInfo | null>(null);
-const logsModalOpen = ref(false);
-const logsModalWorker = ref<WorkerInfo | null>(null);
-const qrModalOpen = ref(false);
-const qrModalUrl = ref('');
-const qrModalTitle = ref('');
-const deleteWorkerModalOpen = ref(false);
-const deleteTargetWorker = ref<WorkerInfo | null>(null);
 const domainsTabMounted = ref(activeMainTab.value === 'domains');
 const domainsTabRef = ref<{ refresh: () => Promise<void>; refreshDnsRecords?: () => Promise<void> } | null>(null);
-const quickBindModalOpen = ref(false);
-const quickBindTargetWorkerId = ref('');
-const netdiagModalOpen = ref(false);
-const netdiagTargetWorkerSnapshot = ref<WorkerInfo | null>(null);
-const netdiagTargetWorker = computed<WorkerInfo | null>(() => {
-  const snap = netdiagTargetWorkerSnapshot.value;
-  if (!snap) return null;
-  return workers.value.find((w) => w.id === snap.id) || snap;
-});
 
-function handleHostQuickBindDns(wk: WorkerInfo | null) {
-  if (!wk?.id) return;
-  quickBindTargetWorkerId.value = wk.id;
-  quickBindModalOpen.value = true;
-}
+const selectedWorker = computed(
+  () => workers.value.find((w) => w.id === selectedWorkerId.value) || workers.value[0] || null,
+);
+
+const {
+  masterPopoverOpen,
+  onboardModalOpen,
+  editingDialWorker,
+  hostTagsModalOpen,
+  inboundModalOpen,
+  editingInbound,
+  cloningInbound,
+  templateModalOpen,
+  templateDefaultWorkerIds,
+  hostOverrideModalOpen,
+  editingHostOverride,
+  globalOutboundModalOpen,
+  editingGlobalOutbound,
+  routingProfileModalOpen,
+  editingRoutingProfile,
+  cloningRoutingProfile,
+  balancerModalOpen,
+  editingBalancer,
+  configPreviewModalOpen,
+  configPreviewWorker,
+  upgradeModalOpen,
+  upgradeTargetWorker,
+  logsModalOpen,
+  logsModalWorker,
+  qrModalOpen,
+  qrModalUrl,
+  qrModalTitle,
+  deleteWorkerModalOpen,
+  deleteTargetWorker,
+  quickBindModalOpen,
+  quickBindTargetWorkerId,
+  netdiagModalOpen,
+  netdiagTargetWorkerSnapshot,
+  netdiagTargetWorker,
+  lazyModals,
+  anyModalOpen,
+  handleHostQuickBindDns,
+  openCreateInbound,
+  openEditInbound,
+  openCloneInbound,
+  openDeployTemplate,
+  openCreateGlobalOutbound,
+  openEditGlobalOutbound,
+  openCreateHostOverride,
+  openEditHostOverride,
+  openCreateBalancer,
+  openEditBalancer,
+  openCreateRoutingProfile,
+  openEditRoutingProfile,
+  openCloneRoutingProfile,
+  openBatchUpgradeModal,
+  openNewOnboardModal,
+  openEditDialWorker,
+  openDeleteWorkerModal,
+} = useAgentHubModals({ workers, selectedWorker });
 
 function openDnsProviderSettings() {
   const path = buildPanelPath('/settings');
@@ -230,22 +237,6 @@ function handleQuickBindSaved() {
 
 const hidePublicIp = ref(readRawPreference(HIDE_IP_STORAGE_KEY) === '1');
 
-const lazyModals = useLazyModals({
-  inbound: inboundModalOpen,
-  template: templateModalOpen,
-  hostOverride: hostOverrideModalOpen,
-  globalOutbound: globalOutboundModalOpen,
-  routingProfile: routingProfileModalOpen,
-  balancer: balancerModalOpen,
-  onboard: onboardModalOpen,
-  hostTags: hostTagsModalOpen,
-  workerLogs: () => logsModalOpen.value || upgradeModalOpen.value,
-  netdiag: netdiagModalOpen,
-  quickBind: quickBindModalOpen,
-  configPreview: configPreviewModalOpen,
-  qr: qrModalOpen,
-});
-
 function toggleHidePublicIp() {
   hidePublicIp.value = !hidePublicIp.value;
   writeRawPreference(HIDE_IP_STORAGE_KEY, hidePublicIp.value ? '1' : '0');
@@ -254,29 +245,7 @@ function toggleHidePublicIp() {
 let unmounted = false;
 let bootAbortController: AbortController | null = null;
 
-const anyModalOpen = computed(
-  () =>
-    onboardModalOpen.value ||
-    hostTagsModalOpen.value ||
-    inboundModalOpen.value ||
-    templateModalOpen.value ||
-    hostOverrideModalOpen.value ||
-    globalOutboundModalOpen.value ||
-    routingProfileModalOpen.value ||
-    balancerModalOpen.value ||
-    configPreviewModalOpen.value ||
-    upgradeModalOpen.value ||
-    logsModalOpen.value ||
-    qrModalOpen.value ||
-    deleteWorkerModalOpen.value ||
-    netdiagModalOpen.value ||
-    quickBindModalOpen.value,
-);
-
 const onlineWorkers = computed(() => workers.value.filter((w) => w.online));
-const selectedWorker = computed(
-  () => workers.value.find((w) => w.id === selectedWorkerId.value) || workers.value[0] || null,
-);
 const outbounds = computed<OutboundSpec[]>(() =>
   selectedWorker.value ? (outboundsByWorker.value[selectedWorker.value.id] ?? []) : [],
 );
@@ -419,24 +388,6 @@ function stepSelectedWorker(delta: -1 | 1) {
   }
 }
 
-function openCreateInbound() {
-  editingInbound.value = null;
-  cloningInbound.value = null;
-  inboundModalOpen.value = true;
-}
-
-function openEditInbound(ib: InboundSpec) {
-  editingInbound.value = ib;
-  cloningInbound.value = null;
-  inboundModalOpen.value = true;
-}
-
-function openCloneInbound(ib: InboundSpec) {
-  editingInbound.value = null;
-  cloningInbound.value = ib;
-  inboundModalOpen.value = true;
-}
-
 async function handleInboundSaved(_inboundId: string | undefined, message: string) {
   setFlash(message);
   await refreshDomains(['workers', 'inbounds']);
@@ -455,29 +406,9 @@ function jumpToInboundsForWorker(workerId: string) {
   activeMainTab.value = 'inbounds';
 }
 
-function openDeployTemplate(workerId?: string) {
-  templateDefaultWorkerIds.value = workerId ? [workerId] : selectedWorker.value ? [selectedWorker.value.id] : [];
-  templateModalOpen.value = true;
-}
-
 async function handleTemplateDeployed(message: string) {
   setFlash(message);
   await refreshDomains(['workers', 'inbounds']);
-}
-
-function openCreateGlobalOutbound() {
-  editingGlobalOutbound.value = null;
-  globalOutboundModalOpen.value = true;
-}
-
-function openCreateHostOverride() {
-  editingHostOverride.value = null;
-  hostOverrideModalOpen.value = true;
-}
-
-function openEditHostOverride(h: HostOverrideSpec) {
-  editingHostOverride.value = h;
-  hostOverrideModalOpen.value = true;
 }
 
 async function handleHostOverrideSaved(message: string) {
@@ -485,47 +416,14 @@ async function handleHostOverrideSaved(message: string) {
   await refreshDomains(['workers', 'inbounds', 'hosts']);
 }
 
-function openCreateBalancer() {
-  editingBalancer.value = null;
-  balancerModalOpen.value = true;
-}
-
-function openEditBalancer(b: BalancerSpec) {
-  editingBalancer.value = b;
-  balancerModalOpen.value = true;
-}
-
 async function handleBalancerSaved(message: string) {
   setFlash(message);
   await refreshDomains(['workers', 'routing', 'balancers', 'observatory']);
 }
 
-function openEditGlobalOutbound(ob: GlobalOutboundSpec) {
-  editingGlobalOutbound.value = ob;
-  globalOutboundModalOpen.value = true;
-}
-
 async function handleGlobalOutboundSaved(message: string) {
   setFlash(message);
   await refreshDomains(hostDetailOpen.value ? ['workers', 'outbounds', 'workerOutbounds'] : ['workers', 'outbounds']);
-}
-
-function openCreateRoutingProfile() {
-  editingRoutingProfile.value = null;
-  cloningRoutingProfile.value = null;
-  routingProfileModalOpen.value = true;
-}
-
-function openEditRoutingProfile(rp: RoutingProfileSpec) {
-  editingRoutingProfile.value = rp;
-  cloningRoutingProfile.value = null;
-  routingProfileModalOpen.value = true;
-}
-
-function openCloneRoutingProfile(rp: RoutingProfileSpec) {
-  editingRoutingProfile.value = null;
-  cloningRoutingProfile.value = rp;
-  routingProfileModalOpen.value = true;
 }
 
 async function handleRoutingProfileSaved(message: string) {
@@ -606,11 +504,6 @@ async function sendWorkerCommand(
   }
 }
 
-function openBatchUpgradeModal() {
-  upgradeTargetWorker.value = null;
-  upgradeModalOpen.value = true;
-}
-
 async function sendBatchUpgradeCommand(
   targetWorkers: WorkerInfo[],
   action: WorkerCommandAction,
@@ -665,16 +558,6 @@ async function sendBatchUpgradeCommand(
   }
 }
 
-function openNewOnboardModal() {
-  editingDialWorker.value = null;
-  onboardModalOpen.value = true;
-}
-
-function openEditDialWorker(wk: WorkerInfo) {
-  editingDialWorker.value = wk;
-  onboardModalOpen.value = true;
-}
-
 async function handleOnboardSaved(workerId?: string) {
   editingDialWorker.value = null;
   await refreshDomains(['workers', 'health']);
@@ -700,11 +583,6 @@ async function handleReconnectWorker(wk: WorkerInfo) {
   } finally {
     commandBusyWorker.value = '';
   }
-}
-
-function openDeleteWorkerModal(wk: WorkerInfo) {
-  deleteTargetWorker.value = wk;
-  deleteWorkerModalOpen.value = true;
 }
 
 async function handleManualRefresh() {

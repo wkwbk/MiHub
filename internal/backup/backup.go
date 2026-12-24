@@ -41,32 +41,41 @@ type Service struct {
 	outboundPolicy netutil.OutboundPolicy
 }
 
-// NewService constructs a backup service backed by SQLite repositories.
-func NewService(
-	database *db.DB,
-	settings *repo.SettingsRepo,
-	cache *repo.CacheRepo,
-	data *repo.DataRepo,
-	guestbook *repo.GuestbookRepo,
-	agent AgentStateSyncer,
-	bus *events.Bus,
-) *Service {
-	var analytics *repo.AnalyticsRepo
-	var publicIcons *repo.PublicIconRepo
-	if database != nil {
-		analytics = repo.NewAnalyticsRepo(database)
-		publicIcons = repo.NewPublicIconRepo(database)
+// Deps supplies database, repository, agent, and event dependencies to backup.Service.
+type Deps struct {
+	DB          *db.DB
+	Settings    *repo.SettingsRepo
+	Cache       *repo.CacheRepo
+	Data        *repo.DataRepo
+	Guestbook   *repo.GuestbookRepo
+	Analytics   *repo.AnalyticsRepo
+	PublicIcons *repo.PublicIconRepo
+	Agent       AgentStateSyncer
+	Events      *events.Bus
+}
+
+// NewService constructs a backup service backed by injected repositories.
+func NewService(deps Deps) *Service {
+	analytics := deps.Analytics
+	publicIcons := deps.PublicIcons
+	if deps.DB != nil {
+		if analytics == nil {
+			analytics = repo.NewAnalyticsRepo(deps.DB)
+		}
+		if publicIcons == nil {
+			publicIcons = repo.NewPublicIconRepo(deps.DB)
+		}
 	}
 	return &Service{
-		db:          database,
-		settings:    settings,
-		cache:       cache,
-		data:        data,
-		guestbook:   guestbook,
+		db:          deps.DB,
+		settings:    deps.Settings,
+		cache:       deps.Cache,
+		data:        deps.Data,
+		guestbook:   deps.Guestbook,
 		analytics:   analytics,
 		publicIcons: publicIcons,
-		agent:       agent,
-		events:      bus,
+		agent:       deps.Agent,
+		events:      deps.Events,
 	}
 }
 

@@ -38,16 +38,28 @@ func sleepContext(ctx context.Context, d time.Duration) error {
 	}
 }
 
-func defaultClient(c *http.Client) *http.Client {
+var (
+	defaultGetHTTPClient      = &http.Client{Timeout: 30 * time.Second}
+	defaultDownloadHTTPClient = &http.Client{Timeout: 5 * time.Minute}
+)
+
+func defaultClient(c *http.Client, fallback *http.Client) *http.Client {
 	if c != nil {
 		return c
 	}
-	return http.DefaultClient
+	return fallback
+}
+
+func isNonRetryableHTTPStatus(status int) bool {
+	return status >= http.StatusBadRequest &&
+		status < http.StatusInternalServerError &&
+		status != http.StatusRequestTimeout &&
+		status != http.StatusTooManyRequests
 }
 
 // GetBytes performs an HTTP GET with retry backoff respecting ctx cancellation and reads up to maxBytes.
 func GetBytes(ctx context.Context, client *http.Client, rawURL string, headers map[string]string, retries int, maxBytes int64) ([]byte, error) {
-	client = defaultClient(client)
+	client = defaultClient(client, defaultGetHTTPClient)
 	if retries < 1 {
 		retries = 1
 	}
@@ -80,8 +92,7 @@ func GetBytes(ctx context.Context, client *http.Client, rawURL string, headers m
 		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 		_ = resp.Body.Close()
 		if int64(len(body)) > maxBytes {
-			lastErr = fmt.Errorf("response exceeds max allowed size (%d bytes)", maxBytes)
-			continue
+			return nil, fmt.Errorf("response exceeds max allowed size (%d bytes)", maxBytes)
 		}
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 && readErr == nil {
 			return body, nil
@@ -90,6 +101,9 @@ func GetBytes(ctx context.Context, client *http.Client, rawURL string, headers m
 			lastErr = readErr
 		} else {
 			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
+			if isNonRetryableHTTPStatus(resp.StatusCode) {
+				return nil, lastErr
+			}
 		}
 	}
 	return nil, lastErr
@@ -97,7 +111,7 @@ func GetBytes(ctx context.Context, client *http.Client, rawURL string, headers m
 
 // DownloadFile downloads rawURL to destPath (mode 0600) with retry backoff respecting ctx cancellation and maxBytes limit.
 func DownloadFile(ctx context.Context, client *http.Client, rawURL, destPath string, headers map[string]string, retries int, maxBytes int64) error {
-	client = defaultClient(client)
+	client = defaultClient(client, defaultDownloadHTTPClient)
 	if retries < 1 {
 		retries = 1
 	}
@@ -131,6 +145,9 @@ func DownloadFile(ctx context.Context, client *http.Client, rawURL, destPath str
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 			_ = resp.Body.Close()
 			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
+			if isNonRetryableHTTPStatus(resp.StatusCode) {
+				return lastErr
+			}
 			continue
 		}
 		destDir := filepath.Dir(destPath)
@@ -155,6 +172,9 @@ func DownloadFile(ctx context.Context, client *http.Client, rawURL, destPath str
 		}
 		if copyErr != nil {
 			cleanupTmp()
+			if strings.Contains(copyErr.Error(), "exceeds max allowed size") {
+				return copyErr
+			}
 			lastErr = copyErr
 			continue
 		}
@@ -185,7 +205,7 @@ func DownloadFile(ctx context.Context, client *http.Client, rawURL, destPath str
 
 // ResolveRedirectTag issues a HEAD request to targetURL and parses `/releases/tag/<tag>` from the final redirect URL.
 func ResolveRedirectTag(ctx context.Context, client *http.Client, targetURL, userAgent string) string {
-	client = defaultClient(client)
+	client = defaultClient(client, defaultGetHTTPClient)
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, targetURL, nil)
 	if err != nil {
 		return ""
@@ -272,7 +292,7 @@ func FetchGitHubRelease(ctx context.Context, client *http.Client, req *http.Requ
 	if req == nil {
 		return nil, fmt.Errorf("nil release request")
 	}
-	client = defaultClient(client)
+	client = defaultClient(client, defaultGetHTTPClient)
 	resp, err := client.Do(req.WithContext(ctx))
 	if err != nil {
 		return nil, err
@@ -345,7 +365,7 @@ func DownloadRequestToTemp(ctx context.Context, client *http.Client, req *http.R
 	if maxBytes <= 0 {
 		maxBytes = DefaultMaxDownloadBytes
 	}
-	client = defaultClient(client)
+	client = defaultClient(client, defaultDownloadHTTPClient)
 	resp, err := client.Do(req.WithContext(ctx))
 	if err != nil {
 		return "", 0, err

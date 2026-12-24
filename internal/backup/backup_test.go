@@ -45,7 +45,14 @@ func setupBackupService(t *testing.T) (*backup.Service, *db.DB, *repo.SettingsRe
 	}
 	t.Cleanup(func() { _ = master.Close() })
 
-	svc := backup.NewService(database, settings, cache, data, gb, master, nil)
+	svc := backup.NewService(backup.Deps{
+		DB:        database,
+		Settings:  settings,
+		Cache:     cache,
+		Data:      data,
+		Guestbook: gb,
+		Agent:     master,
+	})
 	svc.SetOutboundPolicy(netutil.OutboundPolicy{AllowPrivate: true})
 	return svc, database, settings, cache, data, gb, master
 }
@@ -776,7 +783,14 @@ func TestRestoreRunsAfterRestoreHookWithV3Settings(t *testing.T) {
 	}
 
 	bus := events.NewBus(nil, 2, 16)
-	svc := backup.NewService(database, settings, cache, data, gb, nil, bus)
+	svc := backup.NewService(backup.Deps{
+		DB:        database,
+		Settings:  settings,
+		Cache:     cache,
+		Data:      data,
+		Guestbook: gb,
+		Events:    bus,
+	})
 	var hookCalled bool
 	var hookFileName string
 	bus.Subscribe(events.TopicBackupRestored, func(_ context.Context, payload any) {
@@ -924,7 +938,14 @@ func TestBackupRoundTripsProfileMembersAndClearsCaches(t *testing.T) {
 	cache2.RuntimeSet(repo.RuntimePrefixSubResp+"stale-key", "stale-body", 0)
 	cache2.RuntimeSet(repo.RuntimePrefixShareGrace+"stale-share", "stale-grace", 0)
 	bus2 := events.NewBus(nil, 2, 16)
-	svc2 := backup.NewService(db2, settings2, cache2, data2, gb2, nil, bus2)
+	svc2 := backup.NewService(backup.Deps{
+		DB:        db2,
+		Settings:  settings2,
+		Cache:     cache2,
+		Data:      data2,
+		Guestbook: gb2,
+		Events:    bus2,
+	})
 	hookCalls := 0
 	bus2.Subscribe(events.TopicBackupRestored, func(_ context.Context, _ any) {
 		hookCalls++

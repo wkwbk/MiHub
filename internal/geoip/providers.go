@@ -92,6 +92,14 @@ func (p *IPAPIBatchProvider) LookupBatch(ctx context.Context, ips []string) map[
 		if err != nil {
 			continue
 		}
+		if resp.StatusCode == http.StatusTooManyRequests {
+			_ = resp.Body.Close()
+			break
+		}
+		if resp.StatusCode != http.StatusOK {
+			_ = resp.Body.Close()
+			continue
+		}
 		var rows []struct {
 			Status      string  `json:"status"`
 			Query       string  `json:"query"`
@@ -386,9 +394,11 @@ func DetectExitGeo(ctx context.Context, client *http.Client) (Info, bool) {
 	return detectExitGeoFromEndpoints(ctx, client, defaultExitGeoEndpoints)
 }
 
+var defaultExitGeoClient = netutil.NewPooledHTTPClient(10 * time.Second)
+
 func detectExitGeoFromEndpoints(ctx context.Context, client *http.Client, endpoints []string) (Info, bool) {
 	if client == nil {
-		client = http.DefaultClient
+		client = defaultExitGeoClient
 	}
 	for _, ep := range endpoints {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, ep, nil)

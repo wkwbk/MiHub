@@ -460,3 +460,54 @@ func TestGitHubReleaseAssetSelectionAndDigest(t *testing.T) {
 		t.Fatalf("SelectXrayReleaseAssets unexpected: dl=%q dgst=%q sha=%q", xrDL, xrDgst, xrSHA)
 	}
 }
+
+func TestGetBytesAndDownloadFileAbortOn404AndSizeLimit(t *testing.T) {
+	ctx := context.Background()
+	var hits404 atomic.Int32
+	var hitsOversize atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/404":
+			hits404.Add(1)
+			http.NotFound(w, r)
+		case "/big":
+			hitsOversize.Add(1)
+			_, _ = w.Write([]byte("0123456789ABCDEF"))
+		default:
+			_, _ = w.Write([]byte("ok"))
+		}
+	}))
+	defer srv.Close()
+
+	if _, err := GetBytes(ctx, srv.Client(), srv.URL+"/404", nil, 3, 1024); err == nil {
+		t.Fatal("expected 404 error from GetBytes")
+	}
+	if hits404.Load() != 1 {
+		t.Fatalf("expected GetBytes to abort 404 on attempt 1, got %d hits", hits404.Load())
+	}
+
+	if _, err := GetBytes(ctx, srv.Client(), srv.URL+"/big", nil, 3, 8); err == nil || !strings.Contains(err.Error(), "exceeds max allowed size") {
+		t.Fatalf("expected size limit error from GetBytes, got %v", err)
+	}
+	if hitsOversize.Load() != 1 {
+		t.Fatalf("expected GetBytes to abort oversize on attempt 1, got %d hits", hitsOversize.Load())
+	}
+
+	hits404.Store(0)
+	hitsOversize.Store(0)
+	dst := filepath.Join(t.TempDir(), "out.bin")
+	if err := DownloadFile(ctx, srv.Client(), srv.URL+"/404", dst, nil, 3, 1024); err == nil {
+		t.Fatal("expected 404 error from DownloadFile")
+	}
+	if hits404.Load() != 1 {
+		t.Fatalf("expected DownloadFile to abort 404 on attempt 1, got %d hits", hits404.Load())
+	}
+
+	if err := DownloadFile(ctx, srv.Client(), srv.URL+"/big", dst, nil, 3, 8); err == nil || !strings.Contains(err.Error(), "exceeds max allowed size") {
+		t.Fatalf("expected size limit error from DownloadFile, got %v", err)
+	}
+	if hitsOversize.Load() != 1 {
+		t.Fatalf("expected DownloadFile to abort oversize on attempt 1, got %d hits", hitsOversize.Load())
+	}
+}

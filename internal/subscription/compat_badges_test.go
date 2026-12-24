@@ -152,10 +152,10 @@ func TestEvaluateNodeClientBadgesRawConfigs(t *testing.T) {
 			"ip":          "172.16.0.2",
 			"peers": []any{
 				map[string]any{
-					"server":       "8.6.112.145",
-					"port":         2408,
-					"public-key":   "pub",
-					"allowed-ips":  []any{"0.0.0.0/0"},
+					"server":      "8.6.112.145",
+					"port":        2408,
+					"public-key":  "pub",
+					"allowed-ips": []any{"0.0.0.0/0"},
 				},
 			},
 			"amnezia-wg-option": map[string]any{"jc": 5},

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"math/rand/v2"
 	"net/http"
 	"strings"
 	"time"
@@ -10,6 +11,15 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/logging"
 )
+
+func jitteredBackoff(base time.Duration) time.Duration {
+	if base <= 0 {
+		return time.Second
+	}
+	// +/-20% jitter to avoid synchronized reconnect storms.
+	jitter := 0.8 + rand.Float64()*0.4
+	return time.Duration(float64(base) * jitter)
+}
 
 func (s *MasterServer) effectiveWorkerTokenLocked(wk *protocol.WorkerInfo) string {
 	if wk != nil {
@@ -156,6 +166,21 @@ func (s *MasterServer) runDialWorkerLoop(ctx context.Context, workerID string, w
 	backoff := time.Second
 	const maxBackoff = 15 * time.Second
 
+	var (
+		cachedClient      *http.Client
+		cachedProxyURL    string
+		cachedInsecureTLS bool
+	)
+	closeCachedClient := func() {
+		if cachedClient != nil {
+			if tr, ok := cachedClient.Transport.(*http.Transport); ok {
+				tr.CloseIdleConnections()
+			}
+			cachedClient = nil
+		}
+	}
+	defer closeCachedClient()
+
 	for {
 		if ctx.Err() != nil {
 			return
@@ -177,10 +202,19 @@ func (s *MasterServer) runDialWorkerLoop(ctx context.Context, workerID string, w
 		if err != nil {
 			s.setDialWorkerError(workerID, err.Error())
 		} else {
-			hc, err := protocol.BuildWSHTTPClient(proxyURL, insecureTLS)
-			if err != nil {
-				s.setDialWorkerError(workerID, err.Error())
-			} else {
+			if cachedClient == nil || proxyURL != cachedProxyURL || insecureTLS != cachedInsecureTLS {
+				closeCachedClient()
+				hc, buildErr := protocol.BuildWSHTTPClient(proxyURL, insecureTLS)
+				if buildErr != nil {
+					s.setDialWorkerError(workerID, buildErr.Error())
+					hc = nil
+				} else {
+					cachedClient = hc
+					cachedProxyURL = proxyURL
+					cachedInsecureTLS = insecureTLS
+				}
+			}
+			if cachedClient != nil {
 				dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 				hdr := http.Header{
 					"X-MiHub-Worker-ID": {workerID},
@@ -189,7 +223,7 @@ func (s *MasterServer) runDialWorkerLoop(ctx context.Context, workerID string, w
 					hdr.Set("Authorization", "Bearer "+effectiveTok)
 				}
 				conn, _, dialErr := websocket.Dial(dialCtx, wsURL, &websocket.DialOptions{
-					HTTPClient: hc,
+					HTTPClient: cachedClient,
 					HTTPHeader: hdr,
 				})
 				cancel()
@@ -200,23 +234,17 @@ func (s *MasterServer) runDialWorkerLoop(ctx context.Context, workerID string, w
 					if time.Since(connectedAt) > 5*time.Second {
 						backoff = time.Second
 					}
-					if tr, ok := hc.Transport.(*http.Transport); ok {
-						tr.CloseIdleConnections()
-					}
 					if ctx.Err() != nil {
 						return
 					}
 				} else {
-					if tr, ok := hc.Transport.(*http.Transport); ok {
-						tr.CloseIdleConnections()
-					}
 					s.setDialWorkerError(workerID, dialErr.Error())
 					logging.L(ctx, "worker").WarnContext(ctx, "worker dial failed", "op", "worker.dial", "worker_id", workerID, "url", wsURL, "err", dialErr.Error())
 				}
 			}
 		}
 
-		timer := time.NewTimer(backoff)
+		timer := time.NewTimer(jitteredBackoff(backoff))
 		select {
 		case <-ctx.Done():
 			timer.Stop()

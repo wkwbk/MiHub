@@ -50,7 +50,15 @@ func setupPhase5TestEnv(t *testing.T) (*api.Router, *httptest.Server, *backup.Se
 	t.Cleanup(func() { _ = master.Close() })
 
 	eventBus := events.NewBus(nil, 2, 16)
-	backupSvc := backup.NewService(database, settings, cache, data, gb, master, eventBus)
+	backupSvc := backup.NewService(backup.Deps{
+		DB:        database,
+		Settings:  settings,
+		Cache:     cache,
+		Data:      data,
+		Guestbook: gb,
+		Agent:     master,
+		Events:    eventBus,
+	})
 	rt := api.NewRouter(api.RouterOptions{
 		Settings:  settings,
 		Cache:     cache,
