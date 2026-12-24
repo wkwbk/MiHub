@@ -19,7 +19,8 @@ import {
 } from '@/core/domain/default-settings.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { api, request } from '@/lib/http.js';
-import { type TcpingEntry } from '@/utils/ping.js';
+import { extractErrorMessage } from '@/utils/error-handler.js';
+import { tcpingNodes, type TcpingEntry } from '@/utils/ping.js';
 import { t } from '@/i18n/index.js';
 
 export type { NodeProbeConfig, NodeProbeEngine, NodeProbePreset };
@@ -145,6 +146,50 @@ export function normalizeTcpingToRuntime(entry: TcpingEntry | undefined, fallbac
     mode: 'tcping',
     ...(typeof entry?.message === 'string' && entry.message ? { message: entry.message } : {}),
     testedAt: typeof entry?.testedAt === 'string' && entry.testedAt ? entry.testedAt : fallbackTestedAt,
+  };
+}
+
+export function probeRuntimeToPingResult(
+  probe: Pick<
+    NodeProbeRuntime,
+    'status' | 'latency' | 'mode' | 'message' | 'speedMbps' | 'speedError' | 'probeMode' | 'coreEngine' | 'testedAt'
+  >,
+  network?: Pick<NodeNetworkRuntime, 'exitCountryCode' | 'exitIp' | 'exitAsn' | 'exitOrg'> | null,
+): PingResult {
+  const rawStatus: string = probe.status;
+  const status: PingResult['status'] =
+    rawStatus === 'ok' || rawStatus === 'timeout' || rawStatus === 'unsupported' || rawStatus === 'loading'
+      ? rawStatus
+      : 'error';
+  return {
+    status,
+    latency: typeof probe.latency === 'number' ? probe.latency : -1,
+    mode: probe.mode === 'agent' ? 'agent' : 'tcping',
+    ...(probe.message ? { message: probe.message } : {}),
+    ...(typeof probe.speedMbps === 'number' && probe.speedMbps > 0 ? { speedMbps: probe.speedMbps } : {}),
+    ...(probe.speedError ? { speedError: probe.speedError } : {}),
+    ...(probe.probeMode ? { probeMode: probe.probeMode } : {}),
+    ...(probe.coreEngine ? { coreEngine: probe.coreEngine } : {}),
+    ...(network?.exitCountryCode ? { country: network.exitCountryCode } : {}),
+    ...(network?.exitIp ? { exitIp: network.exitIp } : {}),
+    ...(network?.exitAsn ? { asn: network.exitAsn } : {}),
+    ...(network?.exitOrg ? { org: network.exitOrg } : {}),
+    ...(probe.testedAt ? { testedAt: probe.testedAt } : {}),
+  };
+}
+
+export function tcpingEntryToPingResult(entry?: TcpingEntry, fallbackTestedAt?: string): PingResult {
+  const rawStatus = entry?.status || 'error';
+  const status: PingResult['status'] =
+    rawStatus === 'ok' || rawStatus === 'timeout' || rawStatus === 'unsupported' || rawStatus === 'loading'
+      ? rawStatus
+      : 'error';
+  return {
+    status,
+    latency: typeof entry?.latency === 'number' ? entry.latency : -1,
+    mode: 'tcping',
+    ...(entry?.message ? { message: entry.message } : {}),
+    testedAt: entry?.testedAt || fallbackTestedAt || new Date().toISOString(),
   };
 }
 
@@ -405,4 +450,151 @@ export async function executeAgentProbeChunk(
   }
 
   return { probes, networks, testedAt };
+}
+
+export interface AgentProbeBatchOptions {
+  mode: AgentProbeMode;
+  settings: AgentProbeSettings;
+  refreshEntry?: boolean;
+  includeEntry?: boolean | ((chunk: AgentProbeTargetInput[]) => boolean);
+  persist?: boolean;
+  signal?: AbortSignal;
+  chunkSize?: number;
+  onChunk?: (
+    chunk: AgentProbeTargetInput[],
+    result: {
+      probes: Record<string, NodeProbeRuntime>;
+      networks: Record<string, NodeNetworkRuntime>;
+      testedAt: string;
+    },
+  ) => void;
+  onAborted?: (remaining: AgentProbeTargetInput[]) => void;
+  onError?: (remaining: AgentProbeTargetInput[], errorMessage: string) => void;
+}
+
+export async function executeAgentProbeBatch(
+  targets: AgentProbeTargetInput[],
+  options: AgentProbeBatchOptions,
+): Promise<{ okCount: number; testedCount: number; aborted: boolean; error?: string }> {
+  const chunkSize =
+    options.chunkSize ??
+    (options.mode === 'speed' ? Math.min(10, Math.max(options.settings.speedConcurrency * 2, 2)) : 20);
+  let okCount = 0;
+  let testedCount = 0;
+
+  for (let i = 0; i < targets.length; i += chunkSize) {
+    if (options.signal?.aborted) {
+      options.onAborted?.(targets.slice(i));
+      return { okCount, testedCount, aborted: true };
+    }
+    const chunk = targets.slice(i, i + chunkSize);
+    const includeEntry =
+      typeof options.includeEntry === 'function' ? options.includeEntry(chunk) : options.includeEntry;
+    try {
+      const result = await executeAgentProbeChunk(chunk, {
+        mode: options.mode,
+        settings: options.settings,
+        refreshEntry: options.refreshEntry,
+        includeEntry,
+        persist: options.persist,
+        signal: options.signal,
+      });
+      if (options.signal?.aborted) {
+        options.onAborted?.(targets.slice(i));
+        return { okCount, testedCount, aborted: true };
+      }
+      for (const item of chunk) {
+        if (result.probes[item.id]?.status === 'ok') {
+          okCount += 1;
+        }
+        testedCount += 1;
+      }
+      options.onChunk?.(chunk, result);
+    } catch (err: unknown) {
+      if (options.signal?.aborted || isAbortError(err)) {
+        options.onAborted?.(targets.slice(i));
+        return { okCount, testedCount, aborted: true };
+      }
+      const errorMessage = extractErrorMessage(err, t('manualNodes.pingAgentFailed'));
+      options.onError?.(targets.slice(i), errorMessage);
+      return { okCount, testedCount, aborted: false, error: errorMessage };
+    }
+  }
+
+  return { okCount, testedCount, aborted: false };
+}
+
+export interface TcpingBatchTarget {
+  id: string;
+  host: string;
+  port: number | string;
+  url?: string;
+}
+
+export interface TcpingBatchOptions<T extends TcpingBatchTarget> {
+  timeoutMs?: number;
+  persist?: boolean;
+  includeEntry?: boolean | ((chunk: T[]) => boolean);
+  refreshEntry?: boolean;
+  chunkSize?: number;
+  signal?: AbortSignal;
+  onChunk?: (
+    chunk: T[],
+    result: {
+      results: Record<string, TcpingEntry>;
+      networks?: Record<string, NodeNetworkRuntime>;
+      testedAt?: string;
+    },
+  ) => void;
+  onAborted?: (remaining: T[]) => void;
+  onChunkError?: (chunk: T[], error: unknown) => void;
+}
+
+export async function executeTcpingBatch<T extends TcpingBatchTarget>(
+  targets: T[],
+  options: TcpingBatchOptions<T> = {},
+): Promise<{ aborted: boolean }> {
+  const chunkSize = Math.max(1, options.chunkSize ?? 20);
+  const timeoutMs = options.timeoutMs ?? 3000;
+  const persist = options.persist ?? true;
+
+  for (let i = 0; i < targets.length; i += chunkSize) {
+    if (options.signal?.aborted) {
+      options.onAborted?.(targets.slice(i));
+      return { aborted: true };
+    }
+    const chunk = targets.slice(i, i + chunkSize);
+    const includeEntry =
+      typeof options.includeEntry === 'function' ? options.includeEntry(chunk) : options.includeEntry;
+    try {
+      const result = await tcpingNodes(
+        chunk.map((item) => ({
+          id: item.id,
+          host: item.host,
+          port: item.port,
+          ...(item.url ? { url: item.url } : {}),
+        })),
+        timeoutMs,
+        persist,
+        {
+          signal: options.signal,
+          includeEntry,
+          refreshEntry: options.refreshEntry,
+        },
+      );
+      if (options.signal?.aborted) {
+        options.onAborted?.(targets.slice(i));
+        return { aborted: true };
+      }
+      options.onChunk?.(chunk, result);
+    } catch (err: unknown) {
+      if (options.signal?.aborted || isAbortError(err)) {
+        options.onAborted?.(targets.slice(i));
+        return { aborted: true };
+      }
+      options.onChunkError?.(chunk, err);
+    }
+  }
+
+  return { aborted: false };
 }

@@ -58,7 +58,7 @@ export const DEFAULT_SETTINGS = {
   // 自定义公开页
   customPage: {
     enabled: false,
-    type: 'html',
+    type: 'html' as const,
     content: '',
     css: '',
     useDefaultLayout: true,

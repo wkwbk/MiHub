@@ -29,14 +29,17 @@ import {
   type AgentProbeMode,
   type AgentProbeSettings,
   DEFAULT_AGENT_PROBE_SETTINGS,
+  executeAgentProbeBatch,
   executeAgentProbeChunk,
   executeInspectBatch,
+  executeTcpingBatch,
   isAbortError,
   type NodeProbePreset,
   normalizeAgentProbeSettings,
   normalizeTcpingToRuntime,
   type PingMode,
   type PingResult,
+  probeRuntimeToPingResult,
   useProbePreferences,
 } from '@/composables/useNodeProbe.js';
 import { t } from '@/i18n/index.js';
@@ -481,26 +484,7 @@ export function useManualNodes() {
     const map: Record<string, PingResult> = {};
     for (const node of manualNodes.value) {
       if (!node.id || !node.probe || typeof node.probe !== 'object') continue;
-      const p = node.probe;
-      const status: PingResult['status'] =
-        p.status === 'ok' || p.status === 'timeout' || p.status === 'error' || p.status === 'unsupported'
-          ? p.status
-          : 'error';
-      map[node.id] = {
-        status,
-        latency: typeof p.latency === 'number' ? p.latency : -1,
-        mode: p.mode === 'agent' ? 'agent' : 'tcping',
-        ...(p.message ? { message: p.message } : {}),
-        ...(p.probeMode ? { probeMode: p.probeMode } : {}),
-        ...(p.coreEngine ? { coreEngine: p.coreEngine } : {}),
-        ...(typeof p.speedMbps === 'number' && p.speedMbps > 0 ? { speedMbps: p.speedMbps } : {}),
-        ...(p.speedError ? { speedError: p.speedError } : {}),
-        ...(p.testedAt ? { testedAt: p.testedAt } : {}),
-        ...(node.network?.exitCountryCode ? { country: node.network.exitCountryCode } : {}),
-        ...(node.network?.exitIp ? { exitIp: node.network.exitIp } : {}),
-        ...(node.network?.exitAsn ? { asn: node.network.exitAsn } : {}),
-        ...(node.network?.exitOrg ? { org: node.network.exitOrg } : {}),
-      };
+      map[node.id] = probeRuntimeToPingResult(node.probe, node.network);
     }
     for (const [id, transient] of Object.entries(transientPingResults.value)) {
       map[id] = transient;
@@ -708,63 +692,50 @@ export function useManualNodes() {
         }
         setTransientPings(initialUpdates);
 
-        const chunkSize =
-          effectiveAgentMode === 'speed'
-            ? Math.min(10, Math.max(agentProbeSettings.value.speedConcurrency * 2, 2))
-            : 20;
-        let okCount = 0;
         let testedCount = 0;
         probeProgress.value = { done: 0, total: agentTargets.length };
 
-        for (let i = 0; i < agentTargets.length; i += chunkSize) {
-          if (controller.signal.aborted) {
-            const remIds = agentTargets.slice(i).map((item) => item.id);
+        const batchOutcome = await executeAgentProbeBatch(agentTargets, {
+          mode: effectiveAgentMode,
+          settings: agentProbeSettings.value,
+          refreshEntry,
+          persist: true,
+          signal: controller.signal,
+          onAborted: (remaining) => {
+            const remIds = remaining.map((item) => item.id);
             clearTransientPings(remIds);
             remIds.forEach((id) => pingingNodes.value.delete(id));
-            return;
-          }
-          const chunk = agentTargets.slice(i, i + chunkSize);
-          try {
-            const chunkMap = await probeNodesViaAgent(
-              chunk,
-              effectiveAgentMode,
-              controller.signal,
-              refreshEntry,
-            );
-            if (controller.signal.aborted) {
-              const remIds = agentTargets.slice(i).map((item) => item.id);
-              clearTransientPings(remIds);
-              remIds.forEach((id) => pingingNodes.value.delete(id));
-              return;
+          },
+          onChunk: (chunk, { probes, networks }) => {
+            const runtimePatches: Record<string, { probe?: NodeProbeRuntime; network?: NodeNetworkRuntime }> = {};
+            for (const target of chunk) {
+              const probe = probes[target.id];
+              const network = networks[target.id];
+              runtimePatches[target.id] = {
+                probe,
+                ...(network ? { network } : {}),
+              };
             }
+            dataStore.patchNodesRuntime(runtimePatches);
             clearTransientPings(chunk.map((item) => item.id));
             for (const item of chunk) {
-              if (chunkMap[item.id]?.status === 'ok') okCount++;
               testedCount++;
               pingingNodes.value.delete(item.id);
             }
             probeProgress.value = { done: Math.min(agentTargets.length, testedCount), total: agentTargets.length };
-          } catch (err: unknown) {
-            if (controller.signal.aborted || isAbortError(err)) {
-              const remIds = agentTargets.slice(i).map((item) => item.id);
-              clearTransientPings(remIds);
-              remIds.forEach((id) => pingingNodes.value.delete(id));
-              return;
-            }
-            const errMsg = extractErrorMessage(err, t('manualNodes.pingAgentFailed'));
+          },
+          onError: (remaining, errMsg) => {
             const failUpdates: Record<string, PingResult> = {};
-            for (let j = i; j < agentTargets.length; j++) {
-              const rem = agentTargets[j];
+            for (const rem of remaining) {
               failUpdates[rem.id] = { status: 'error', latency: -1, mode: 'agent', message: errMsg };
               pingingNodes.value.delete(rem.id);
             }
             setTransientPings(failUpdates);
             showToast(errMsg, 'error');
-            return;
-          }
-        }
-        if (!controller.signal.aborted) {
-          showToast(t('manualNodes.pingAgentCompleted', { ok: okCount, total: testedCount }), 'success');
+          },
+        });
+        if (!batchOutcome.aborted && !batchOutcome.error && !controller.signal.aborted) {
+          showToast(t('manualNodes.pingAgentCompleted', { ok: batchOutcome.okCount, total: testedCount }), 'success');
         }
         return;
       }
@@ -798,50 +769,50 @@ export function useManualNodes() {
       setTransientPings(loadingUpdates);
       probeProgress.value = { done: nodesToTest.length - batchTargets.length, total: nodesToTest.length };
 
-      const CHUNK_SIZE = 20;
-      for (let i = 0; i < batchTargets.length; i += CHUNK_SIZE) {
-        if (controller.signal.aborted) {
-          clearTransientPings(batchTargets.slice(i).map((item) => item.id));
-          return;
-        }
-        const chunk = batchTargets.slice(i, i + CHUNK_SIZE);
-        try {
-          const { results, networks, testedAt } = await tcpingNodes(chunk, 3000, true, {
-            signal: controller.signal,
-            includeEntry: true,
-            refreshEntry,
-          });
-          if (controller.signal.aborted) {
-            clearTransientPings(batchTargets.slice(i).map((item) => item.id));
-            return;
-          }
+      const tcpingOutcome = await executeTcpingBatch(batchTargets, {
+        timeoutMs: 3000,
+        persist: true,
+        includeEntry: true,
+        refreshEntry,
+        chunkSize: 20,
+        signal: controller.signal,
+        onAborted: (remaining) => {
+          const remIds = remaining.map((item) => item.id);
+          clearTransientPings(remIds);
+        },
+        onChunk: (chunk, { results, networks, testedAt }) => {
           clearTransientPings(chunk.map((item) => item.id));
           const runtimePatches: Record<string, { probe: NodeProbeRuntime; network?: NodeNetworkRuntime }> = {};
+          const fallbackAt = testedAt || new Date().toISOString();
           for (const item of chunk) {
             const network = networks?.[item.id];
             runtimePatches[item.id] = {
-              probe: normalizeTcpingToRuntime(results[item.id], testedAt || new Date().toISOString()),
+              probe: normalizeTcpingToRuntime(results[item.id], fallbackAt),
               ...(network ? { network } : {}),
             };
             pingingNodes.value.delete(item.id);
           }
           dataStore.patchNodesRuntime(runtimePatches);
-        } catch (err: unknown) {
-          if (controller.signal.aborted || isAbortError(err)) {
-            clearTransientPings(batchTargets.slice(i).map((item) => item.id));
-            return;
-          }
+          probeProgress.value = {
+            done: Math.min(nodesToTest.length, probeProgress.value.done + chunk.length),
+            total: nodesToTest.length,
+          };
+        },
+        onChunkError: (chunk) => {
           const errUpdates: Record<string, PingResult> = {};
           for (const item of chunk) {
             errUpdates[item.id] = { status: 'error', latency: -1, mode: 'tcping' };
             pingingNodes.value.delete(item.id);
           }
           setTransientPings(errUpdates);
-        }
-        probeProgress.value = {
-          done: Math.min(nodesToTest.length, probeProgress.value.done + chunk.length),
-          total: nodesToTest.length,
-        };
+          probeProgress.value = {
+            done: Math.min(nodesToTest.length, probeProgress.value.done + chunk.length),
+            total: nodesToTest.length,
+          };
+        },
+      });
+      if (tcpingOutcome.aborted) {
+        return;
       }
       if (!controller.signal.aborted) {
         showToast(t('manualNodes.pingCompleted', { count: nodesToTest.length }), 'success');

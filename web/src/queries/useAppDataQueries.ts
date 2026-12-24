@@ -2,15 +2,10 @@ import { type MaybeRefOrGetter } from 'vue';
 import { type QueryClient, useQuery } from '@tanstack/vue-query';
 import { isRecord } from '@/core/utils/guards.js';
 import type {
-  AdvancedBaseConfig,
-  CustomVisualRulesConfig,
-  NotificationsConfig,
+  RuleTemplate,
   SettingsConfig,
-  SmartPreset,
   StoreProfileConfig,
   StoreResourceItem,
-  TelegramPushConfig,
-  TransformMode,
 } from '@/core/types.js';
 import { api } from '@/lib/http.js';
 import { fetchSettings } from '@/lib/api/settings.js';
@@ -22,81 +17,11 @@ import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { getItemTags, hydrateItemTags } from '@/utils/tags.js';
 
 export type { StoreProfileConfig, StoreResourceItem };
+export type RuleTemplateItem = RuleTemplate;
 
-export interface RuleTemplateItem {
-  id?: string;
-  name?: string;
-  description?: string;
-  enabled?: boolean;
-  content?: string;
-
-  [key: string]: unknown;
-}
-
-type KnownKeys<T> = {
-  [K in keyof T as string extends K ? never : number extends K ? never : K]: T[K];
+export type AppSettingsConfig = SettingsConfig & {
+  [K in keyof typeof DEFAULT_SETTINGS & keyof SettingsConfig]-?: NonNullable<SettingsConfig[K]>;
 };
-
-type DefaultSettingsShape = Omit<
-  typeof DEFAULT_SETTINGS,
-  | 'mergeExpireStrategy'
-  | 'subFetchLimitMode'
-  | 'subPortalMode'
-  | 'dnsMode'
-  | 'defaultMultiSocksListen'
-  | 'transformMode'
-  | 'smartPreset'
-  | 'customVisualRules'
-  | 'advancedBaseConfig'
-  | 'tokenAutoRotate'
-  | 'disguise'
-  | 'defaultPrefixSettings'
-  | 'announcement'
-  | 'guestbook'
-  | 'webdavBackup'
-  | 'r2Backup'
-  | 'externalApi'
-  | 'shortLink'
-  | 'github'
-  | 'turnstile'
-  | 'notifications'
-  | 'telegramPushConfig'
-  | 'customPage'
-  | 'portalCustomPage'
-  | 'regionOverrides'
-  | 'defaultOperators'
->;
-
-export type AppSettingsConfig = Omit<
-  KnownKeys<SettingsConfig>,
-  | 'notifications'
-  | 'telegramPushConfig'
-  | 'mergeExpireStrategy'
-  | 'subFetchLimitMode'
-  | 'subPortalMode'
-  | 'dnsMode'
-  | 'defaultMultiSocksListen'
-  | 'transformMode'
-  | 'smartPreset'
-  | 'customVisualRules'
-  | 'advancedBaseConfig'
-> &
-  DefaultSettingsShape & {
-    mergeExpireStrategy?: 'max' | 'min';
-    subFetchLimitMode?: 'cache' | 'strict';
-    subPortalMode?: 'portal' | 'redirect' | 'raw';
-    dnsMode?: 'clean' | 'polluted';
-    defaultMultiSocksListen?: '127.0.0.1' | '0.0.0.0';
-    transformMode?: TransformMode;
-    smartPreset?: SmartPreset;
-    customVisualRules?: CustomVisualRulesConfig;
-    advancedBaseConfig?: AdvancedBaseConfig;
-    panelBasePath?: string;
-    notifications?: NotificationsConfig;
-    telegramPushConfig?: TelegramPushConfig;
-    configVersion?: number;
-    [key: string]: unknown;
-  };
 
 export interface AppDataSnapshot {
   resources: StoreResourceItem[];

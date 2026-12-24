@@ -2,9 +2,13 @@ import { ref, type ComputedRef, type Ref } from 'vue';
 import type { NodeIR, ParsedNodeInfo } from '@/core/types.js';
 import type { NodeInspectInfo } from '@/composables/manual-nodes/filters.js';
 import {
+  executeAgentProbeBatch,
   executeAgentProbeChunk,
   executeInspectBatch,
+  executeTcpingBatch,
   isAbortError,
+  probeRuntimeToPingResult,
+  tcpingEntryToPingResult,
   type AgentProbeSettings,
   type NodeProbePreset,
   type PingResult,
@@ -38,54 +42,6 @@ export function isPreviewNodeUdpOnly(node: PreviewNodeItem): boolean {
   if (node.url) return isUdpOnlyProtocol(node.url);
   const proto = String(node.protocol || '').trim().toLowerCase();
   return proto ? isUdpOnlyProtocol(`${proto}://`) : false;
-}
-
-function toPingState(
-  probe: {
-    status: string;
-    latency: number;
-    mode: string;
-    message?: string;
-    speedMbps?: number;
-    speedError?: string;
-    probeMode?: string;
-    coreEngine?: string;
-  },
-  network?: NodeInspectInfo,
-): PingResult {
-  const rawStatus = probe.status;
-  const status: PingResult['status'] =
-    rawStatus === 'ok' || rawStatus === 'timeout' || rawStatus === 'unsupported' || rawStatus === 'loading'
-      ? rawStatus
-      : 'error';
-  return {
-    status,
-    latency: probe.latency,
-    mode: probe.mode === 'agent' ? 'agent' : 'tcping',
-    ...(probe.message ? { message: probe.message } : {}),
-    ...(typeof probe.speedMbps === 'number' && probe.speedMbps > 0 ? { speedMbps: probe.speedMbps } : {}),
-    ...(probe.speedError ? { speedError: probe.speedError } : {}),
-    ...(probe.probeMode ? { probeMode: probe.probeMode as PingResult['probeMode'] } : {}),
-    ...(probe.coreEngine ? { coreEngine: probe.coreEngine } : {}),
-    ...(network?.exitCountryCode ? { country: network.exitCountryCode } : {}),
-    ...(network?.exitIp ? { exitIp: network.exitIp } : {}),
-    testedAt: new Date().toISOString(),
-  };
-}
-
-function toTcpingState(entry?: { status?: string; latency?: number; message?: string; testedAt?: string }): PingResult {
-  const rawStatus = entry?.status || 'error';
-  const status: PingResult['status'] =
-    rawStatus === 'ok' || rawStatus === 'timeout' || rawStatus === 'unsupported' || rawStatus === 'loading'
-      ? rawStatus
-      : 'error';
-  return {
-    status,
-    latency: typeof entry?.latency === 'number' ? entry.latency : -1,
-    mode: 'tcping',
-    ...(entry?.message ? { message: entry.message } : {}),
-    testedAt: entry?.testedAt || new Date().toISOString(),
-  };
 }
 
 export interface UseNodePreviewProbeOptions {
@@ -201,7 +157,7 @@ export function useNodePreviewProbe(opts: UseNodePreviewProbeOptions) {
         }
         const probe = probes[key];
         result = probe
-          ? toPingState(probe, net)
+          ? { ...probeRuntimeToPingResult(probe, net), testedAt: probe.testedAt || new Date().toISOString() }
           : { status: 'error', latency: -1, mode: 'agent', testedAt: new Date().toISOString() };
       } catch (err: unknown) {
         const msg = extractErrorMessage(err, opts.t('manualNodes.pingAgentFailed'));
@@ -263,9 +219,9 @@ export function useNodePreviewProbe(opts: UseNodePreviewProbeOptions) {
         };
       }
       const entry = results[key];
-      result = toTcpingState(entry ? { ...entry, testedAt: entry.testedAt || testedAt } : undefined);
+      result = tcpingEntryToPingResult(entry ? { ...entry, testedAt: entry.testedAt || testedAt } : undefined);
     } catch {
-      result = toTcpingState();
+      result = tcpingEntryToPingResult();
     }
 
     nodePingMap.value = {
@@ -346,43 +302,29 @@ export function useNodePreviewProbe(opts: UseNodePreviewProbeOptions) {
 
       if (preset === 'standard' || preset === 'speed') {
         const loadingUpdates: Record<string, PingResult> = {};
-        candidates.forEach((n) => {
-          loadingUpdates[getPreviewNodeKey(n)] = { status: 'loading', latency: 0, mode: 'agent' };
+        const targets = candidates.map((n) => {
+          const key = getPreviewNodeKey(n);
+          loadingUpdates[key] = { status: 'loading', latency: 0, mode: 'agent' };
+          const hasRaw = Boolean(n.rawFormat && n.rawConfig && typeof n.rawConfig === 'object');
+          return {
+            id: key,
+            name: String(n.name || ''),
+            url: n.url || '',
+            ...(hasRaw ? { rawFormat: n.rawFormat, rawConfig: n.rawConfig } : {}),
+          };
         });
         nodePingMap.value = { ...nodePingMap.value, ...loadingUpdates };
 
-        const chunkSize =
-          preset === 'speed' ? Math.min(10, Math.max(opts.agentProbeSettings.value.speedConcurrency * 2, 2)) : 20;
-        const agentMode = preset === 'speed' ? 'speed' : 'geo';
-        let okCount = 0;
-
-        for (let i = 0; i < candidates.length; i += chunkSize) {
-          if (controller.signal.aborted) {
-            clearLoadingPingStates(candidates.slice(i).map((n) => getPreviewNodeKey(n)));
-            return;
-          }
-          const chunk = candidates.slice(i, i + chunkSize);
-          const targets = chunk.map((n) => {
-            const hasRaw = Boolean(n.rawFormat && n.rawConfig && typeof n.rawConfig === 'object');
-            return {
-              id: getPreviewNodeKey(n),
-              name: String(n.name || ''),
-              url: n.url || '',
-              ...(hasRaw ? { rawFormat: n.rawFormat, rawConfig: n.rawConfig } : {}),
-            };
-          });
-          try {
-            const { probes, networks } = await executeAgentProbeChunk(targets, {
-              mode: agentMode,
-              settings: opts.agentProbeSettings.value,
-              includeEntry: chunk.some((item) => Boolean(item.url)),
-              persist: false,
-              signal: controller.signal,
-            });
-            if (controller.signal.aborted) {
-              clearLoadingPingStates(candidates.slice(i).map((n) => getPreviewNodeKey(n)));
-              return;
-            }
+        const batchOutcome = await executeAgentProbeBatch(targets, {
+          mode: preset === 'speed' ? 'speed' : 'geo',
+          settings: opts.agentProbeSettings.value,
+          includeEntry: (chunk) => chunk.some((item) => Boolean(item.url)),
+          persist: false,
+          signal: controller.signal,
+          onAborted: (remaining) => {
+            clearLoadingPingStates(remaining.map((item) => item.id));
+          },
+          onChunk: (chunk, { probes, networks }) => {
             if (Object.keys(networks).length > 0) {
               nodeInspectMap.value = {
                 ...nodeInspectMap.value,
@@ -390,26 +332,25 @@ export function useNodePreviewProbe(opts: UseNodePreviewProbeOptions) {
               };
             }
             const nextPing: Record<string, PingResult> = {};
+            const now = new Date().toISOString();
             for (const item of chunk) {
-              const key = getPreviewNodeKey(item);
-              const probe = probes[key];
-              const net = networks[key] as NodeInspectInfo | undefined;
-              nextPing[key] = probe
-                ? toPingState(probe, net)
-                : { status: 'error', latency: -1, mode: 'agent', testedAt: new Date().toISOString() };
-              if (nextPing[key].status === 'ok') okCount += 1;
+              const probe = probes[item.id];
+              const net = networks[item.id] as NodeInspectInfo | undefined;
+              nextPing[item.id] = probe
+                ? { ...probeRuntimeToPingResult(probe, net), testedAt: probe.testedAt || now }
+                : { status: 'error', latency: -1, mode: 'agent', testedAt: now };
             }
             nodePingMap.value = { ...nodePingMap.value, ...nextPing };
-          } catch (err: unknown) {
-            if (controller.signal.aborted || isAbortError(err)) {
-              clearLoadingPingStates(candidates.slice(i).map((n) => getPreviewNodeKey(n)));
-              return;
-            }
-            const msg = extractErrorMessage(err, opts.t('manualNodes.pingAgentFailed'));
+            probeProgress.value = {
+              done: Math.min(candidates.length, probeProgress.value.done + chunk.length),
+              total: candidates.length,
+            };
+          },
+          onError: (remaining, msg) => {
             const failUpdates: Record<string, PingResult> = {};
             const now = new Date().toISOString();
-            for (let j = i; j < candidates.length; j++) {
-              failUpdates[getPreviewNodeKey(candidates[j])] = {
+            for (const rem of remaining) {
+              failUpdates[rem.id] = {
                 status: 'error',
                 latency: -1,
                 mode: 'agent',
@@ -419,12 +360,10 @@ export function useNodePreviewProbe(opts: UseNodePreviewProbeOptions) {
             }
             nodePingMap.value = { ...nodePingMap.value, ...failUpdates };
             opts.showToast(msg, 'error');
-            return;
-          }
-          probeProgress.value = {
-            done: Math.min(candidates.length, probeProgress.value.done + chunk.length),
-            total: candidates.length,
-          };
+          },
+        });
+        if (batchOutcome.aborted || batchOutcome.error) {
+          return;
         }
 
         if (!controller.signal.aborted) {
@@ -440,14 +379,18 @@ export function useNodePreviewProbe(opts: UseNodePreviewProbeOptions) {
               opts.showToast(opts.t('nodePreview.autoDisabledFailedCount', { count: toDisable.length }), 'info');
             }
           }
-          opts.showToast(opts.t('manualNodes.pingAgentCompleted', { ok: okCount, total: candidates.length }), 'success');
+          opts.showToast(
+            opts.t('manualNodes.pingAgentCompleted', { ok: batchOutcome.okCount, total: candidates.length }),
+            'success',
+          );
         }
         return;
       }
 
       // L2: TCPing (+ concurrent entry IP backfill)
       const udpNodes: PreviewNodeItem[] = [];
-      const testable: Array<{ node: PreviewNodeItem; key: string; host: string; port: number }> = [];
+      const testable: Array<{ node: PreviewNodeItem; id: string; key: string; host: string; port: number; url?: string }> =
+        [];
 
       for (const node of candidates) {
         const key = getPreviewNodeKey(node);
@@ -458,11 +401,11 @@ export function useNodePreviewProbe(opts: UseNodePreviewProbeOptions) {
           const host = String(info.server || '').trim();
           const port = Number(info.port) || 0;
           if (host && port) {
-            testable.push({ node, key, host, port });
+            testable.push({ node, id: key, key, host, port, ...(node.url ? { url: node.url } : {}) });
           } else {
             nodePingMap.value = {
               ...nodePingMap.value,
-              [key]: toTcpingState(),
+              [key]: tcpingEntryToPingResult(),
             };
           }
         }
@@ -488,29 +431,16 @@ export function useNodePreviewProbe(opts: UseNodePreviewProbeOptions) {
         });
         nodePingMap.value = { ...nodePingMap.value, ...loadingUpdates };
 
-        const CHUNK_SIZE = 15;
-        for (let i = 0; i < testable.length; i += CHUNK_SIZE) {
-          if (controller.signal.aborted) {
-            clearLoadingPingStates(testable.slice(i).map((item) => item.key));
-            return;
-          }
-          const chunk = testable.slice(i, i + CHUNK_SIZE);
-          try {
-            const { results, networks, testedAt } = await tcpingNodes(
-              chunk.map((item) => ({
-                id: item.key,
-                host: item.host,
-                port: item.port,
-                ...(item.node.url ? { url: item.node.url } : {}),
-              })),
-              3000,
-              false,
-              { signal: controller.signal, includeEntry: chunk.some((item) => Boolean(item.node.url)) },
-            );
-            if (controller.signal.aborted) {
-              clearLoadingPingStates(testable.slice(i).map((item) => item.key));
-              return;
-            }
+        const tcpingOutcome = await executeTcpingBatch(testable, {
+          timeoutMs: 3000,
+          persist: false,
+          chunkSize: 15,
+          signal: controller.signal,
+          includeEntry: (chunk) => chunk.some((item) => Boolean(item.node.url)),
+          onAborted: (remaining) => {
+            clearLoadingPingStates(remaining.map((item) => item.key));
+          },
+          onChunk: (chunk, { results, networks, testedAt }) => {
             if (networks && Object.keys(networks).length > 0) {
               nodeInspectMap.value = {
                 ...nodeInspectMap.value,
@@ -520,24 +450,30 @@ export function useNodePreviewProbe(opts: UseNodePreviewProbeOptions) {
             const nextResults: Record<string, PingResult> = {};
             chunk.forEach(({ key }) => {
               const entry = results[key];
-              nextResults[key] = toTcpingState(entry ? { ...entry, testedAt: entry.testedAt || testedAt } : undefined);
+              nextResults[key] = tcpingEntryToPingResult(
+                entry ? { ...entry, testedAt: entry.testedAt || testedAt } : undefined,
+              );
             });
             nodePingMap.value = { ...nodePingMap.value, ...nextResults };
-          } catch (err: unknown) {
-            if (controller.signal.aborted || isAbortError(err)) {
-              clearLoadingPingStates(testable.slice(i).map((item) => item.key));
-              return;
-            }
+            probeProgress.value = {
+              done: Math.min(candidates.length, probeProgress.value.done + chunk.length),
+              total: candidates.length,
+            };
+          },
+          onChunkError: (chunk) => {
             const nextResults: Record<string, PingResult> = {};
             chunk.forEach(({ key }) => {
-              nextResults[key] = toTcpingState();
+              nextResults[key] = tcpingEntryToPingResult();
             });
             nodePingMap.value = { ...nodePingMap.value, ...nextResults };
-          }
-          probeProgress.value = {
-            done: Math.min(candidates.length, probeProgress.value.done + chunk.length),
-            total: candidates.length,
-          };
+            probeProgress.value = {
+              done: Math.min(candidates.length, probeProgress.value.done + chunk.length),
+              total: candidates.length,
+            };
+          },
+        });
+        if (tcpingOutcome.aborted) {
+          return;
         }
       }
 
