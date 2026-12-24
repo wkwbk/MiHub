@@ -75,6 +75,14 @@ describe('OperatorChain presets, preview trigger, new editors and diff modal', (
           exclude: { enabled: true, rules: [{ pattern: 'Expired', flags: 'i' }] },
         },
       },
+      {
+        id: 'existing-3',
+        type: 'sort',
+        enabled: true,
+        params: {
+          keys: [{ key: 'region', order: 'asc', customOrder: ['香港', '台湾', '日本', '新加坡'] }],
+        },
+      },
     ];
     const wrapper = mount(OperatorChain, {
       props: { modelValue: existing, showPreview: true },
@@ -87,6 +95,16 @@ describe('OperatorChain presets, preview trigger, new editors and diff modal', (
     expect(text).toContain('VLESS');
     expect(text).toContain('Remove junk');
     expect(text).toContain('Exclude 1 regex');
+    expect(text).toContain('Region: HK / TW / JP…');
+
+    const summaries = wrapper.findAll('[data-testid="operator-card-summary"]');
+    expect(summaries).toHaveLength(3);
+    expect(summaries[0].text()).toBe('Server + port•VLESS');
+    expect(summaries[1].text()).toBe('Remove junk•Exclude 1 regex');
+    expect(summaries[2].text()).toBe('Region: HK / TW / JP…');
+    expect(summaries[2].classes()).toContain('opacity-60');
+    expect(wrapper.html()).not.toContain('border-line/70');
+    expect(wrapper.html()).not.toContain('bg-inset/50');
     expect(wrapper.find('[data-testid="add-op-filter"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="add-op-rename"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="add-op-sort"]').exists()).toBe(true);
@@ -105,9 +123,9 @@ describe('OperatorChain presets, preview trigger, new editors and diff modal', (
 
     // Append preset (default mode)
     await wrapper.find('[data-testid="preset-apply-relay_landing"]').trigger('click');
-    expect(afterToggle[1][0]).toHaveLength(3);
+    expect(afterToggle[1][0]).toHaveLength(4);
     expect(afterToggle[1][0][0].id).toBe('existing-1');
-    expect(afterToggle[1][0][2].type).toBe('set-property');
+    expect(afterToggle[1][0][3].type).toBe('set-property');
 
     // Switch preset mode to replace and apply preset
     await wrapper.find('[data-testid="preset-mode-replace"]').trigger('click');

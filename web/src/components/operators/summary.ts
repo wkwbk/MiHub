@@ -13,6 +13,7 @@ interface RenameSummaryParams {
 }
 
 export interface OperatorSummaryToken {
+  prefix?: string;
   text: string;
   mono?: boolean;
 }
@@ -123,21 +124,19 @@ const summarizeSortTokens = (
   for (const k of keys.slice(0, 2)) {
     const label = t(SORT_KEY_LABEL_KEYS[k.key] || k.key);
     if (k.key === 'region' && Array.isArray(k.customOrder) && k.customOrder.length > 0) {
-      tokens.push({ text: label });
       const preview = k.customOrder
         .slice(0, 3)
         .map((r) => formatRegion(r, locale))
         .join(' / ');
-      tokens.push({ text: `${preview}${k.customOrder.length > 3 ? '…' : ''}` });
+      tokens.push({ prefix: label, text: `${preview}${k.customOrder.length > 3 ? '…' : ''}` });
       continue;
     }
     if (k.key === 'protocol' && Array.isArray(k.customOrder) && k.customOrder.length > 0) {
-      tokens.push({ text: label });
       const preview = k.customOrder
         .slice(0, 3)
         .map((p) => p.toUpperCase())
         .join(' / ');
-      tokens.push({ text: `${preview}${k.customOrder.length > 3 ? '…' : ''}`, mono: true });
+      tokens.push({ prefix: label, text: `${preview}${k.customOrder.length > 3 ? '…' : ''}`, mono: true });
       continue;
     }
     if (k.key === 'regex' && Array.isArray(k.customOrder) && k.customOrder.length > 0) {
@@ -241,7 +240,12 @@ export function summarizeOperatorTokens(op: OperatorRule, t: TranslateFn, locale
   }
 }
 
+export function formatOperatorSummary(tokens: OperatorSummaryToken[], t: TranslateFn): string {
+  return tokens.length > 0
+    ? tokens.map((tok) => (tok.prefix ? `${tok.prefix}: ${tok.text}` : tok.text)).join(' · ')
+    : t('operators.summaryEmpty');
+}
+
 export function summarizeOperator(op: OperatorRule, t: TranslateFn, locale = 'zh-CN'): string {
-  const tokens = summarizeOperatorTokens(op, t, locale);
-  return tokens.length > 0 ? tokens.map((tok) => tok.text).join(' · ') : t('operators.summaryEmpty');
+  return formatOperatorSummary(summarizeOperatorTokens(op, t, locale), t);
 }

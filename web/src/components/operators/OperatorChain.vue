@@ -27,7 +27,7 @@ import DedupEditor from '@/components/operators/components/DedupEditor.vue';
 import SetPropertyEditor from '@/components/operators/components/SetPropertyEditor.vue';
 import ResolveDomainEditor from '@/components/operators/components/ResolveDomainEditor.vue';
 import { OPERATOR_PRESETS, type OperatorPreset } from '@/components/operators/presets.js';
-import { summarizeOperatorTokens } from '@/components/operators/summary.js';
+import { formatOperatorSummary, summarizeOperatorTokens } from '@/components/operators/summary.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
 import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
@@ -59,6 +59,15 @@ const expandedIndex = ref<number | null>(props.modelValue.length > 0 ? props.mod
 const showPresetMenu = ref(false);
 const presetMode = ref<'append' | 'replace'>('append');
 const hasHeaderMeta = computed(() => Boolean(props.title || props.description));
+const operatorSummaries = computed(() =>
+  props.modelValue.map((op) => {
+    const tokens = summarizeOperatorTokens(op, t, locale.value);
+    return {
+      tokens,
+      title: formatOperatorSummary(tokens, t),
+    };
+  }),
+);
 const [DefineChainActions, ReuseChainActions] = createReusableTemplate();
 
 const toggleExpand = (index: number) => {
@@ -317,17 +326,22 @@ const updateOperatorParams = (index: number, params: object) => {
               >
                 {{ operatorLabel(op.type) }}
               </span>
-              <div class="flex items-center gap-1.5 min-w-0 overflow-hidden">
-                <template v-if="summarizeOperatorTokens(op, t, locale).length > 0">
-                  <span
-                    v-for="(tok, tokIdx) in summarizeOperatorTokens(op, t, locale)"
-                    :key="tokIdx"
-                    :class="tok.mono && 'font-mono'"
-                    class="truncate rounded-sm border border-line/70 bg-inset/50 px-1.5 py-0.5 text-[11px] leading-none text-fg-muted"
-                    >{{ tok.text }}</span
-                  >
+              <div
+                :class="expandedIndex === index && 'opacity-60'"
+                :title="operatorSummaries[index].title"
+                class="flex items-center gap-2 min-w-0 overflow-hidden text-xs text-fg-subtle transition-opacity"
+                data-testid="operator-card-summary"
+              >
+                <template v-if="operatorSummaries[index].tokens.length > 0">
+                  <template v-for="(tok, tokIdx) in operatorSummaries[index].tokens" :key="tokIdx">
+                    <span v-if="tokIdx > 0" aria-hidden="true" class="shrink-0 text-fg-muted/80">•</span>
+                    <span class="truncate">
+                      <span v-if="tok.prefix">{{ tok.prefix }}: </span>
+                      <span :class="tok.mono && 'font-mono text-[11px]'">{{ tok.text }}</span>
+                    </span>
+                  </template>
                 </template>
-                <span v-else class="truncate text-xs text-fg-subtle">
+                <span v-else class="truncate">
                   {{ t('operators.summaryEmpty') }}
                 </span>
               </div>
