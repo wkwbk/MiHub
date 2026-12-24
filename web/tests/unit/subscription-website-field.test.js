@@ -74,10 +74,10 @@ describe('subscription official website field', () => {
 
     const link = wrapper.get('[data-testid="subscription-website-link"]');
     expect(link.attributes('href')).toBe('https://wd-gold.net/clientarea.php');
-    expect(link.text()).toContain('官网');
+    expect(link.attributes('title')).toContain('官网');
   });
 
-  it('shows the website link before notes on the subscription card', () => {
+  it('shows inline notes in the title row and website icon link in header actions without adding an extra row', () => {
     const wrapper = mount(Card, {
       props: {
         subscription: {
@@ -95,11 +95,11 @@ describe('subscription official website field', () => {
       }),
     });
 
-    const meta = wrapper.get('[data-testid="subscription-footer-meta"]');
     const websiteLink = wrapper.get('[data-testid="subscription-website-link"]');
     const notes = wrapper.get('[data-testid="subscription-notes"]');
 
-    expect(websiteLink.element.compareDocumentPosition(notes.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(meta.text()).toMatch(/^官网\s*30\/月 IPLC专线/);
+    expect(websiteLink.attributes('href')).toBe('https://wd-gold.net/clientarea.php');
+    expect(notes.text()).toBe('30/月 IPLC专线');
+    expect(wrapper.find('[data-testid="subscription-footer-meta"]').exists()).toBe(false);
   });
 });
