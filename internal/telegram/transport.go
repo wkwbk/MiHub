@@ -40,7 +40,7 @@ func resolveInteractiveBotToken(settingsMain, tgCfg, body map[string]any) string
 // HandleTelegramSetup registers Telegram Bot commands and configures the HTTPS webhook when valid.
 func (s *Service) HandleTelegramSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		httpx.WriteStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		httpx.WriteStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "METHOD_NOT_ALLOWED")
 		return
 	}
 	body, err := httpx.ReadJSONWithLimit(w, r, httpx.MaxSmallBodyBytes)

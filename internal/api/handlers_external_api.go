@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -100,6 +99,143 @@ func (l *extAPIFailRateLimiter) Reset(ip string) {
 	l.mu.Unlock()
 }
 
+type extSettingsCtxKey struct{}
+
+func extSettingsFromContext(ctx context.Context) map[string]any {
+	if ctx == nil {
+		return nil
+	}
+	m, _ := ctx.Value(extSettingsCtxKey{}).(map[string]any)
+	return m
+}
+
+func allowExtMethod(method string, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != method {
+			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
+			return
+		}
+		h(w, r)
+	}
+}
+
+func (rt *Router) buildExternalAPIMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/ext/v1/subscriptions", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			rt.extListSubscriptions(w, r)
+		case http.MethodPost:
+			rt.extCreateSubscription(w, r)
+		default:
+			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
+		}
+	})
+	mux.HandleFunc("/api/ext/v1/subscriptions/validate", allowExtMethod(http.MethodPost, func(w http.ResponseWriter, r *http.Request) {
+		rt.extValidateSubscription(w, r, extSettingsFromContext(r.Context()))
+	}))
+	mux.HandleFunc("/api/ext/v1/subscriptions/batch-refresh", allowExtMethod(http.MethodPost, func(w http.ResponseWriter, r *http.Request) {
+		rt.extBatchRefreshSubscriptions(w, r, extSettingsFromContext(r.Context()))
+	}))
+	mux.HandleFunc("/api/ext/v1/subscriptions/{id}/refresh", allowExtMethod(http.MethodPost, func(w http.ResponseWriter, r *http.Request) {
+		rt.extRefreshOneSubscription(w, r, r.PathValue("id"), extSettingsFromContext(r.Context()))
+	}))
+	mux.HandleFunc("/api/ext/v1/subscriptions/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		switch r.Method {
+		case http.MethodGet:
+			rt.extGetSubscription(w, r, id)
+		case http.MethodPatch:
+			rt.extPatchSubscription(w, r, id)
+		case http.MethodDelete:
+			rt.extDeleteSubscription(w, r, id)
+		default:
+			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
+		}
+	})
+
+	mux.HandleFunc("/api/ext/v1/manual-nodes", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			rt.extListManualNodes(w, r)
+		case http.MethodPost:
+			rt.extCreateManualNode(w, r)
+		default:
+			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
+		}
+	})
+	mux.HandleFunc("/api/ext/v1/manual-nodes/validate", allowExtMethod(http.MethodPost, rt.extValidateManualNode))
+	mux.HandleFunc("/api/ext/v1/manual-nodes/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		switch r.Method {
+		case http.MethodGet:
+			rt.extGetManualNode(w, r, id)
+		case http.MethodPatch:
+			rt.extPatchManualNode(w, r, id)
+		case http.MethodDelete:
+			rt.extDeleteManualNode(w, r, id)
+		default:
+			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
+		}
+	})
+
+	mux.HandleFunc("/api/ext/v1/profiles", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			rt.extListProfiles(w, r)
+		case http.MethodPost:
+			rt.extCreateProfile(w, r)
+		default:
+			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
+		}
+	})
+	mux.HandleFunc("/api/ext/v1/profiles/{id}/preview", allowExtMethod(http.MethodPost, func(w http.ResponseWriter, r *http.Request) {
+		rt.extPreviewProfile(w, r, r.PathValue("id"))
+	}))
+	mux.HandleFunc("/api/ext/v1/profiles/{id}/refresh", allowExtMethod(http.MethodPost, func(w http.ResponseWriter, r *http.Request) {
+		rt.extRefreshProfile(w, r, r.PathValue("id"), extSettingsFromContext(r.Context()))
+	}))
+	mux.HandleFunc("/api/ext/v1/profiles/{id}/subscriptions", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		switch r.Method {
+		case http.MethodPost:
+			rt.extProfileModifyRefs(w, r, id, "subscriptions", "subscriptionIds", true)
+		case http.MethodDelete:
+			rt.extProfileModifyRefs(w, r, id, "subscriptions", "subscriptionIds", false)
+		default:
+			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
+		}
+	})
+	mux.HandleFunc("/api/ext/v1/profiles/{id}/manual-nodes", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		switch r.Method {
+		case http.MethodPost:
+			rt.extProfileModifyRefs(w, r, id, "manualNodes", "manualNodeIds", true)
+		case http.MethodDelete:
+			rt.extProfileModifyRefs(w, r, id, "manualNodes", "manualNodeIds", false)
+		default:
+			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
+		}
+	})
+	mux.HandleFunc("/api/ext/v1/profiles/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		switch r.Method {
+		case http.MethodGet:
+			rt.extGetProfile(w, r, id)
+		case http.MethodPatch:
+			rt.extPatchProfile(w, r, id)
+		case http.MethodDelete:
+			rt.extDeleteProfile(w, r, id)
+		default:
+			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
+		}
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		writeExtError(w, http.StatusNotFound, "not_found", "Not Found", nil)
+	})
+	return mux
+}
+
 func (rt *Router) handleExternalAPI(w http.ResponseWriter, r *http.Request) {
 	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
@@ -128,137 +264,18 @@ func (rt *Router) handleExternalAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	rt.extAPIFailLimiter.Reset(clientIP)
 
-	subPath := strings.TrimPrefix(r.URL.Path, "/api/ext/v1")
-	subPath = strings.TrimRight(subPath, "/")
-	if subPath == "" {
-		subPath = "/"
+	r2 := r.Clone(context.WithValue(r.Context(), extSettingsCtxKey{}, settingsMain))
+	if trimmed := strings.TrimRight(r2.URL.Path, "/"); len(trimmed) >= len("/api/ext/v1") {
+		r2.URL.Path = trimmed
+		if r2.URL.RawPath != "" {
+			r2.URL.RawPath = strings.TrimRight(r2.URL.RawPath, "/")
+		}
 	}
-	segs := splitDecodedSegments(subPath)
-
-	switch {
-	case len(segs) == 1 && segs[0] == "subscriptions":
-		switch r.Method {
-		case http.MethodGet:
-			rt.extListSubscriptions(w, r)
-		case http.MethodPost:
-			rt.extCreateSubscription(w, r)
-		default:
-			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
-		}
-	case len(segs) == 2 && segs[0] == "subscriptions" && segs[1] == "validate":
-		if r.Method != http.MethodPost {
-			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
-			return
-		}
-		rt.extValidateSubscription(w, r, settingsMain)
-	case len(segs) == 2 && segs[0] == "subscriptions" && segs[1] == "batch-refresh":
-		if r.Method != http.MethodPost {
-			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
-			return
-		}
-		rt.extBatchRefreshSubscriptions(w, r, settingsMain)
-	case len(segs) == 3 && segs[0] == "subscriptions" && segs[2] == "refresh":
-		if r.Method != http.MethodPost {
-			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
-			return
-		}
-		rt.extRefreshOneSubscription(w, r, segs[1], settingsMain)
-	case len(segs) == 2 && segs[0] == "subscriptions":
-		id := segs[1]
-		switch r.Method {
-		case http.MethodGet:
-			rt.extGetSubscription(w, r, id)
-		case http.MethodPatch:
-			rt.extPatchSubscription(w, r, id)
-		case http.MethodDelete:
-			rt.extDeleteSubscription(w, r, id)
-		default:
-			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
-		}
-
-	case len(segs) == 1 && segs[0] == "manual-nodes":
-		switch r.Method {
-		case http.MethodGet:
-			rt.extListManualNodes(w, r)
-		case http.MethodPost:
-			rt.extCreateManualNode(w, r)
-		default:
-			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
-		}
-	case len(segs) == 2 && segs[0] == "manual-nodes" && segs[1] == "validate":
-		if r.Method != http.MethodPost {
-			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
-			return
-		}
-		rt.extValidateManualNode(w, r)
-	case len(segs) == 2 && segs[0] == "manual-nodes":
-		id := segs[1]
-		switch r.Method {
-		case http.MethodGet:
-			rt.extGetManualNode(w, r, id)
-		case http.MethodPatch:
-			rt.extPatchManualNode(w, r, id)
-		case http.MethodDelete:
-			rt.extDeleteManualNode(w, r, id)
-		default:
-			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
-		}
-
-	case len(segs) == 1 && segs[0] == "profiles":
-		switch r.Method {
-		case http.MethodGet:
-			rt.extListProfiles(w, r)
-		case http.MethodPost:
-			rt.extCreateProfile(w, r)
-		default:
-			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
-		}
-	case len(segs) == 3 && segs[0] == "profiles" && segs[2] == "preview":
-		if r.Method != http.MethodPost {
-			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
-			return
-		}
-		rt.extPreviewProfile(w, r, segs[1])
-	case len(segs) == 3 && segs[0] == "profiles" && segs[2] == "refresh":
-		if r.Method != http.MethodPost {
-			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
-			return
-		}
-		rt.extRefreshProfile(w, r, segs[1], settingsMain)
-	case len(segs) == 3 && segs[0] == "profiles" && segs[2] == "subscriptions":
-		switch r.Method {
-		case http.MethodPost:
-			rt.extProfileModifyRefs(w, r, segs[1], "subscriptions", "subscriptionIds", true)
-		case http.MethodDelete:
-			rt.extProfileModifyRefs(w, r, segs[1], "subscriptions", "subscriptionIds", false)
-		default:
-			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
-		}
-	case len(segs) == 3 && segs[0] == "profiles" && segs[2] == "manual-nodes":
-		switch r.Method {
-		case http.MethodPost:
-			rt.extProfileModifyRefs(w, r, segs[1], "manualNodes", "manualNodeIds", true)
-		case http.MethodDelete:
-			rt.extProfileModifyRefs(w, r, segs[1], "manualNodes", "manualNodeIds", false)
-		default:
-			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
-		}
-	case len(segs) == 2 && segs[0] == "profiles":
-		id := segs[1]
-		switch r.Method {
-		case http.MethodGet:
-			rt.extGetProfile(w, r, id)
-		case http.MethodPatch:
-			rt.extPatchProfile(w, r, id)
-		case http.MethodDelete:
-			rt.extDeleteProfile(w, r, id)
-		default:
-			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
-		}
-
-	default:
-		writeExtError(w, http.StatusNotFound, "not_found", "Not Found", nil)
+	extMux := rt.extMux
+	if extMux == nil {
+		extMux = rt.buildExternalAPIMux()
 	}
+	extMux.ServeHTTP(w, r2)
 }
 
 func verifyExternalBearerToken(tokensRaw any, candidate string) bool {
@@ -291,23 +308,6 @@ func verifyExternalBearerToken(tokensRaw any, candidate string) bool {
 		}
 	}
 	return matched
-}
-
-func splitDecodedSegments(p string) []string {
-	trimmed := strings.Trim(p, "/")
-	if trimmed == "" {
-		return nil
-	}
-	parts := strings.Split(trimmed, "/")
-	out := make([]string, 0, len(parts))
-	for _, seg := range parts {
-		if dec, err := url.PathUnescape(seg); err == nil {
-			out = append(out, dec)
-		} else {
-			out = append(out, seg)
-		}
-	}
-	return out
 }
 
 func writeExtSuccess(w http.ResponseWriter, status int, data any, meta map[string]any) {

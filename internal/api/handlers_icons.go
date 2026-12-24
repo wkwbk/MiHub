@@ -183,7 +183,7 @@ func (rt *Router) handlePublicIcons(w http.ResponseWriter, r *http.Request) {
 		})
 
 	default:
-		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "METHOD_NOT_ALLOWED")
 	}
 }
 

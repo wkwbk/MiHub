@@ -27,6 +27,22 @@ func (rt *Router) requireMaster(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+func (rt *Router) withProfile(h func(w http.ResponseWriter, r *http.Request, profileID string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rawID := strings.TrimSpace(r.PathValue("id"))
+		profile, found, err := rt.data.GetProfileByID(r.Context(), rawID)
+		if err != nil {
+			rt.writeInternalFailMessage(w, r, "profiles.lookup", err, "读取订阅组失败")
+			return
+		}
+		if !found || profile == nil {
+			writeFailMessage(w, http.StatusNotFound, "订阅组不存在")
+			return
+		}
+		h(w, r, trimmedStr(profile, "id"))
+	}
+}
+
 func (rt *Router) registerResourceCRUDRoutes(mux *http.ServeMux, authSvc *auth.Service, cfg resourceConfig) {
 	mux.HandleFunc(cfg.basePath, RequireAdmin(authSvc, allowMethod(http.MethodPost, func(w http.ResponseWriter, r *http.Request) {
 		rt.handleResourceCreate(w, r, cfg)
@@ -87,28 +103,142 @@ func (rt *Router) registerProfileRoutes(mux *http.ServeMux, authSvc *auth.Servic
 	mux.HandleFunc("/api/profiles/reorder", RequireAdmin(authSvc, allowMethod(http.MethodPost, rt.handleProfileReorder)))
 	mux.HandleFunc("/api/profiles/preview-self-hosted-source", RequireAdmin(authSvc, allowMethod(http.MethodPost, rt.handleProfilePreviewSelfHostedSource)))
 
-	mux.HandleFunc("/api/profiles/{id}/shares", RequireAdmin(authSvc, func(w http.ResponseWriter, r *http.Request) {
-		rt.handleProfileSharesRouter(w, r, r.PathValue("id"), "")
-	}))
-	mux.HandleFunc("/api/profiles/{id}/shares/{rest...}", RequireAdmin(authSvc, func(w http.ResponseWriter, r *http.Request) {
-		rest := strings.TrimRight(r.PathValue("rest"), "/")
-		subPath := ""
-		if rest != "" {
-			subPath = "/" + rest
+	sharesCollection := rt.withProfile(func(w http.ResponseWriter, r *http.Request, profileID string) {
+		switch r.Method {
+		case http.MethodGet:
+			rt.handleProfileSharesList(w, r, profileID)
+		case http.MethodPost:
+			rt.handleProfileShareCreate(w, r, profileID)
+		default:
+			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		}
-		rt.handleProfileSharesRouter(w, r, r.PathValue("id"), subPath)
-	}))
-	mux.HandleFunc("/api/profiles/{id}/members", RequireAdmin(authSvc, func(w http.ResponseWriter, r *http.Request) {
-		rt.handleProfileMembersRouter(w, r, r.PathValue("id"), "")
-	}))
-	mux.HandleFunc("/api/profiles/{id}/members/{rest...}", RequireAdmin(authSvc, func(w http.ResponseWriter, r *http.Request) {
-		rest := strings.TrimRight(r.PathValue("rest"), "/")
-		subPath := ""
-		if rest != "" {
-			subPath = "/" + rest
+	})
+	mux.HandleFunc("/api/profiles/{id}/shares", RequireAdmin(authSvc, sharesCollection))
+	mux.HandleFunc("/api/profiles/{id}/shares/batch", RequireAdmin(authSvc, rt.withProfile(func(w http.ResponseWriter, r *http.Request, profileID string) {
+		if r.Method != http.MethodPost {
+			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+			return
 		}
-		rt.handleProfileMembersRouter(w, r, r.PathValue("id"), subPath)
+		rt.handleProfileSharesBatch(w, r, profileID)
+	})))
+	mux.HandleFunc("/api/profiles/{id}/shares/{shareId}", RequireAdmin(authSvc, rt.withProfile(func(w http.ResponseWriter, r *http.Request, profileID string) {
+		shareID := strings.TrimSpace(r.PathValue("shareId"))
+		if shareID == "" {
+			writeFailMessage(w, http.StatusNotFound, "分享链接不存在")
+			return
+		}
+		switch r.Method {
+		case http.MethodPatch:
+			rt.handleProfileSharePatch(w, r, profileID, shareID)
+		case http.MethodDelete:
+			rt.handleProfileShareDelete(w, r, profileID, shareID)
+		default:
+			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		}
+	})))
+	mux.HandleFunc("/api/profiles/{id}/shares/{shareId}/ips", RequireAdmin(authSvc, rt.withProfile(func(w http.ResponseWriter, r *http.Request, profileID string) {
+		shareID := strings.TrimSpace(r.PathValue("shareId"))
+		if shareID == "" {
+			writeFailMessage(w, http.StatusNotFound, "分享链接不存在")
+			return
+		}
+		if r.Method != http.MethodGet {
+			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+			return
+		}
+		rt.handleProfileShareIPsList(w, r, profileID, shareID)
+	})))
+	mux.HandleFunc("/api/profiles/{id}/shares/{shareId}/ips/kick", RequireAdmin(authSvc, rt.withProfile(func(w http.ResponseWriter, r *http.Request, profileID string) {
+		shareID := strings.TrimSpace(r.PathValue("shareId"))
+		if shareID == "" {
+			writeFailMessage(w, http.StatusNotFound, "分享链接不存在")
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+			return
+		}
+		rt.handleProfileShareIPKick(w, r, profileID, shareID)
+	})))
+	mux.HandleFunc("/api/profiles/{id}/shares/{shareId}/rotate-token", RequireAdmin(authSvc, rt.withProfile(func(w http.ResponseWriter, r *http.Request, profileID string) {
+		shareID := strings.TrimSpace(r.PathValue("shareId"))
+		if shareID == "" {
+			writeFailMessage(w, http.StatusNotFound, "分享链接不存在")
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+			return
+		}
+		rt.handleProfileShareRotateToken(w, r, profileID, shareID)
+	})))
+	mux.HandleFunc("/api/profiles/{id}/shares/{shareId}/reset-usage", RequireAdmin(authSvc, rt.withProfile(func(w http.ResponseWriter, r *http.Request, profileID string) {
+		shareID := strings.TrimSpace(r.PathValue("shareId"))
+		if shareID == "" {
+			writeFailMessage(w, http.StatusNotFound, "分享链接不存在")
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+			return
+		}
+		rt.handleProfileShareResetUsage(w, r, profileID, shareID)
+	})))
+	mux.HandleFunc("/api/profiles/{id}/shares/{rest...}", RequireAdmin(authSvc, rt.withProfile(func(w http.ResponseWriter, r *http.Request, profileID string) {
+		if strings.Trim(strings.TrimSpace(r.PathValue("rest")), "/") == "" {
+			switch r.Method {
+			case http.MethodGet:
+				rt.handleProfileSharesList(w, r, profileID)
+			case http.MethodPost:
+				rt.handleProfileShareCreate(w, r, profileID)
+			default:
+				writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+			}
+			return
+		}
+		writeFailMessage(w, http.StatusNotFound, "分享接口路由不存在")
+	})))
+
+	membersCollection := rt.requireMaster(rt.withProfile(func(w http.ResponseWriter, r *http.Request, profileID string) {
+		switch r.Method {
+		case http.MethodGet:
+			rt.handleProfileMembersList(w, r, profileID)
+		case http.MethodPost:
+			rt.handleProfileMemberAdd(w, r, profileID)
+		default:
+			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		}
 	}))
+	mux.HandleFunc("/api/profiles/{id}/members", RequireAdmin(authSvc, membersCollection))
+	mux.HandleFunc("/api/profiles/{id}/members/{memberId}", RequireAdmin(authSvc, rt.requireMaster(rt.withProfile(func(w http.ResponseWriter, r *http.Request, profileID string) {
+		memberID := strings.TrimSpace(r.PathValue("memberId"))
+		if memberID == "" {
+			writeFailMessage(w, http.StatusNotFound, "接口不存在")
+			return
+		}
+		switch r.Method {
+		case http.MethodPatch:
+			rt.handleProfileMemberPatch(w, r, profileID, memberID)
+		case http.MethodDelete:
+			rt.handleProfileMemberRemove(w, r, profileID, memberID)
+		default:
+			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		}
+	}))))
+	mux.HandleFunc("/api/profiles/{id}/members/{rest...}", RequireAdmin(authSvc, rt.requireMaster(rt.withProfile(func(w http.ResponseWriter, r *http.Request, profileID string) {
+		if strings.Trim(strings.TrimSpace(r.PathValue("rest")), "/") == "" {
+			switch r.Method {
+			case http.MethodGet:
+				rt.handleProfileMembersList(w, r, profileID)
+			case http.MethodPost:
+				rt.handleProfileMemberAdd(w, r, profileID)
+			default:
+				writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+			}
+			return
+		}
+		writeFailMessage(w, http.StatusNotFound, "接口不存在")
+	}))))
 	mux.HandleFunc("/api/profiles/{id}", RequireAdmin(authSvc, func(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimSpace(r.PathValue("id"))
 		if id == "" {

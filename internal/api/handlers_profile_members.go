@@ -107,52 +107,8 @@ func parseMemberUpsertRequestFromMap(body map[string]any, existing *protocol.Use
 }
 
 // =========================================================================
-// Profile-Scoped Member APIs: /api/profiles/{profileId}/members[/{memberId}]
+// Profile-Scoped Member APIs: /api/profiles/{profileId}/members[/{memberId}] (routes registered in routes_resources.go)
 // =========================================================================
-
-func (rt *Router) handleProfileMembersRouter(w http.ResponseWriter, r *http.Request, rawProfileID, rest string) {
-	if rt.master == nil {
-		writeFailMessage(w, http.StatusServiceUnavailable, "Agent Hub 服务未初始化")
-		return
-	}
-	profile, found, err := rt.data.GetProfileByID(r.Context(), rawProfileID)
-	if err != nil {
-		rt.writeInternalFailMessage(w, r, "members.lookup_profile", err, "读取订阅组失败")
-		return
-	}
-	if !found || profile == nil {
-		writeFailMessage(w, http.StatusNotFound, "订阅组不存在")
-		return
-	}
-	profileID := trimmedStr(profile, "id")
-	rest = strings.Trim(rest, "/")
-
-	if rest == "" {
-		switch r.Method {
-		case http.MethodGet:
-			rt.handleProfileMembersList(w, r, profileID)
-		case http.MethodPost:
-			rt.handleProfileMemberAdd(w, r, profileID)
-		default:
-			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		}
-		return
-	}
-
-	if strings.Contains(rest, "/") {
-		writeFailMessage(w, http.StatusNotFound, "接口不存在")
-		return
-	}
-	memberID := strings.TrimSpace(rest)
-	switch r.Method {
-	case http.MethodPatch:
-		rt.handleProfileMemberPatch(w, r, profileID, memberID)
-	case http.MethodDelete:
-		rt.handleProfileMemberRemove(w, r, profileID, memberID)
-	default:
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-	}
-}
 
 func (rt *Router) handleProfileMembersList(w http.ResponseWriter, r *http.Request, profileID string) {
 	bindings, err := rt.data.ListProfileMembersByProfileID(r.Context(), profileID)

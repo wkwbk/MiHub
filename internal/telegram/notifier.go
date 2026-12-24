@@ -153,7 +153,7 @@ func (d *NotificationDispatcher) DispatchPanelNotification(ctx context.Context, 
 // HandleTestNotification tests Telegram and/or Webhook notification delivery.
 func (d *NotificationDispatcher) HandleTestNotification(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		httpx.WriteStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		httpx.WriteStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "METHOD_NOT_ALLOWED")
 		return
 	}
 	body, err := httpx.ReadJSONWithLimit(w, r, httpx.MaxSmallBodyBytes)

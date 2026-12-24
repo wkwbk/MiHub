@@ -108,6 +108,7 @@ type Router struct {
 	telemetry             *telemetryFlusher
 	streamStopOnce        sync.Once
 	streamStopCh          chan struct{}
+	extMux                *http.ServeMux
 	handler               http.Handler
 }
 
@@ -264,6 +265,7 @@ func NewRouter(opts RouterOptions) *Router {
 		RotateSubscriptionToken: rt.RotateSubscriptionToken,
 	})
 
+	rt.extMux = rt.buildExternalAPIMux()
 	mux := http.NewServeMux()
 	rt.registerRoutes(mux, opts)
 

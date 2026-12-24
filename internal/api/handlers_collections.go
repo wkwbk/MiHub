@@ -362,7 +362,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 				}
 			} else {
 				if trimmedStr(v, "name") == "" {
-					writeStandardError(w, http.StatusBadRequest, spec.entityLabel+" name is required", "INTERNAL_ERROR")
+					writeStandardError(w, http.StatusBadRequest, spec.entityLabel+" name is required", "BAD_REQUEST")
 					return
 				}
 				nextEnabled = currEnabled
@@ -391,7 +391,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 				nextRawItems = copied
 			}
 		default:
-			writeStandardError(w, http.StatusBadRequest, "Invalid request payload", "INTERNAL_ERROR")
+			writeStandardError(w, http.StatusBadRequest, "Invalid request payload", "BAD_REQUEST")
 			return
 		}
 
@@ -421,7 +421,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 	case http.MethodDelete:
 		id := strings.TrimSpace(r.URL.Query().Get("id"))
 		if id == "" {
-			writeStandardError(w, http.StatusBadRequest, spec.entityLabel+" ID is required", "INTERNAL_ERROR")
+			writeStandardError(w, http.StatusBadRequest, spec.entityLabel+" ID is required", "BAD_REQUEST")
 			return
 		}
 		stored, found, readErr := rt.readCollectionStored(r, spec)
@@ -444,7 +444,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 			kept = append(kept, item)
 		}
 		if !removed {
-			writeStandardError(w, http.StatusNotFound, spec.entityLabel+" not found", "INTERNAL_ERROR")
+			writeStandardError(w, http.StatusNotFound, spec.entityLabel+" not found", "NOT_FOUND")
 			return
 		}
 		normalized := normalizeCollectionValue(spec, map[string]any{
@@ -462,7 +462,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 		})
 
 	default:
-		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "METHOD_NOT_ALLOWED")
 	}
 }
 
