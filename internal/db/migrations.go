@@ -105,27 +105,77 @@ func (d *DB) Migrate(ctx context.Context) error {
 			}
 			continue
 		}
-		if err := d.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-			if _, err := tx.ExecContext(txCtx, m.sql); err != nil {
-				return fmt.Errorf("exec migration %s: %w", m.name, err)
-			}
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO schema_migrations (version, name, checksum) VALUES (?, ?, ?)`,
-				m.version,
-				m.name,
-				m.checksum,
-			); err != nil {
-				return fmt.Errorf("record migration %s: %w", m.name, err)
-			}
-			if _, err := tx.ExecContext(txCtx, fmt.Sprintf("PRAGMA user_version = %d;", m.version)); err != nil {
-				return fmt.Errorf("update user_version for %s: %w", m.name, err)
-			}
-			return nil
-		}); err != nil {
+		disableForeignKeys := strings.HasPrefix(strings.TrimSpace(m.sql), "-- pragma: foreign_keys=off")
+		if err := d.applyMigration(ctx, m, disableForeignKeys); err != nil {
 			return err
 		}
 	}
 
+	return nil
+}
+
+func (d *DB) applyMigration(ctx context.Context, m migrationFile, disableForeignKeys bool) error {
+	if disableForeignKeys {
+		// SQLite ignores PRAGMA foreign_keys changes inside an active transaction,
+		// so toggle it on the single serialized Writer connection around the tx.
+		if _, err := d.Writer.ExecContext(ctx, `PRAGMA foreign_keys = OFF;`); err != nil {
+			return fmt.Errorf("disable foreign_keys for %s: %w", m.name, err)
+		}
+		defer func() {
+			_, _ = d.Writer.ExecContext(context.Background(), `PRAGMA foreign_keys = ON;`)
+		}()
+	}
+
+	if err := d.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		if _, err := tx.ExecContext(txCtx, m.sql); err != nil {
+			return fmt.Errorf("exec migration %s: %w", m.name, err)
+		}
+		if disableForeignKeys {
+			if err := verifyForeignKeyCheckInTx(txCtx, tx, m.name); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO schema_migrations (version, name, checksum) VALUES (?, ?, ?)`,
+			m.version,
+			m.name,
+			m.checksum,
+		); err != nil {
+			return fmt.Errorf("record migration %s: %w", m.name, err)
+		}
+		if _, err := tx.ExecContext(txCtx, fmt.Sprintf("PRAGMA user_version = %d;", m.version)); err != nil {
+			return fmt.Errorf("update user_version for %s: %w", m.name, err)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	if disableForeignKeys {
+		if _, err := d.Writer.ExecContext(ctx, `PRAGMA foreign_keys = ON;`); err != nil {
+			return fmt.Errorf("re-enable foreign_keys after %s: %w", m.name, err)
+		}
+	}
+	return nil
+}
+
+func verifyForeignKeyCheckInTx(ctx context.Context, tx *sql.Tx, migrationName string) error {
+	rows, err := tx.QueryContext(ctx, `PRAGMA foreign_key_check;`)
+	if err != nil {
+		return fmt.Errorf("foreign_key_check after %s: %w", migrationName, err)
+	}
+	defer rows.Close()
+	if rows.Next() {
+		var tbl, parent string
+		var rowid, fkid int64
+		if scanErr := rows.Scan(&tbl, &rowid, &parent, &fkid); scanErr != nil {
+			return fmt.Errorf("foreign_key_check scan after %s: %w", migrationName, scanErr)
+		}
+		return fmt.Errorf("foreign_key_check failed after %s: table=%s rowid=%d parent=%s fkid=%d", migrationName, tbl, rowid, parent, fkid)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("foreign_key_check rows after %s: %w", migrationName, err)
+	}
 	return nil
 }

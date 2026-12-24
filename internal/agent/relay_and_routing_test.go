@@ -167,7 +167,13 @@ func TestImportStatePreservesAliyunCredentialsAndSanitizesPortHopping(t *testing
 
 	if _, err := srv.ImportStateSnapshot(map[string]any{
 		"state": map[string]any{
-			"workers": map[string]any{},
+			"workers": map[string]any{
+				"wk-1": map[string]any{
+					"id":         "wk-1",
+					"name":       "Edge-1",
+					"publicHost": "198.51.100.1",
+				},
+			},
 			"inbounds": map[string]any{
 				"ib-hy2": map[string]any{
 					"id":       "ib-hy2",

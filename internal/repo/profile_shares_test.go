@@ -11,6 +11,9 @@ func TestProfileShareAfterFirstUseAndIPWindowRepo(t *testing.T) {
 	ctx := context.Background()
 	database := openTestDB(t)
 	data := repo.NewDataRepo(database)
+	if err := data.PutProfile(ctx, map[string]any{"id": "prof-1", "name": "Test Profile"}); err != nil {
+		t.Fatalf("PutProfile prof-1: %v", err)
+	}
 
 	baseTime := int64(1_700_000_000_000)
 	created, err := data.CreateProfileShare(ctx, repo.ProfileShare{

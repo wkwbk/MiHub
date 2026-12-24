@@ -258,14 +258,48 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 			mc.AutoRenew = mc.Method != "custom"
 		}
 	}
-	for _, ib := range imported.Inbounds {
-		if ib == nil || ib.Hysteria2Settings == nil || strings.TrimSpace(ib.Hysteria2Settings.PortHopping) == "" {
+	for id, ib := range imported.Inbounds {
+		if ib == nil || imported.Workers[ib.WorkerID] == nil {
+			delete(imported.Inbounds, id)
+			continue
+		}
+		if ib.Hysteria2Settings == nil || strings.TrimSpace(ib.Hysteria2Settings.PortHopping) == "" {
 			continue
 		}
 		if hop, err := protocol.ValidatePortHopping(ib.Hysteria2Settings.PortHopping); err == nil {
 			ib.Hysteria2Settings.PortHopping = hop
 		} else {
 			ib.Hysteria2Settings.PortHopping = ""
+		}
+	}
+	for wid := range imported.WorkerDefaultOutbound {
+		if imported.Workers[wid] == nil {
+			delete(imported.WorkerDefaultOutbound, wid)
+		}
+	}
+	for wid := range imported.Versions {
+		if imported.Workers[wid] == nil {
+			delete(imported.Versions, wid)
+		}
+	}
+	for wid := range imported.Outbounds {
+		if imported.Workers[wid] == nil {
+			delete(imported.Outbounds, wid)
+		}
+	}
+	for wid := range imported.Rules {
+		if imported.Workers[wid] == nil {
+			delete(imported.Rules, wid)
+		}
+	}
+	for wid := range imported.TrafficHistory {
+		if imported.Workers[wid] == nil {
+			delete(imported.TrafficHistory, wid)
+		}
+	}
+	for wid := range imported.NetDiagHistory {
+		if imported.Workers[wid] == nil {
+			delete(imported.NetDiagHistory, wid)
 		}
 	}
 	if len(imported.DNSProviders) == 0 {

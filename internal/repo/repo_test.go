@@ -631,6 +631,9 @@ func TestPutJSONBatchGuestbookListRecentAndProfileShareCounts(t *testing.T) {
 
 	// 3. DataRepo.ListProfileSharesByProfileID active IP count for both uniform and mixed windows
 	dr := repo.NewDataRepo(database)
+	if err := dr.PutProfile(ctx, map[string]any{"id": "prof-1", "name": "Test Profile"}); err != nil {
+		t.Fatalf("PutProfile prof-1: %v", err)
+	}
 	nowMs := time.Now().UnixMilli()
 	_, err = dr.CreateProfileShare(ctx, repo.ProfileShare{
 		ID:            "sh-1",
