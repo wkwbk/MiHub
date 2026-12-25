@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.11)
-  const localChangelog = `✨ **MiHub v1.7.11：SQLite 外键约束与级联清理、后端路由/URI 重构与 TanStack Query 收敛**
-- **数据库与后端架构升级**：新增 SQLite 迁移 \`0005_foreign_key_constraints.sql\` 为 Profiles 与 Agent Workers 共 8 张子表启用外键与级联删除并自动清理历史孤儿记录；路由迁移至 Go 1.22+ \`ServeMux\` 路径参数模式并按业务域拆分；沉淀 \`internal/agent/shareuri\` 统一代理分享 URI 与传输/安全查询构造；统一通知配置单一事实来源（SSOT）并移除手工同步胶水。
-- **性能与可靠性提升**：拆分 \`vendor-world-map\` 与 \`vendor-charts\` 分包，懒加载公共/门户页面模板；GeoIP 客户端增加有界 L1 缓存与负缓存；加固 Telegram 轮询 offset 持久化、Webhook 清理错误处理与高开销指令限流。
-- **前端模块化与类型收敛**：收敛 \`useAgentStore\` / \`useDataStore\` 读缓存与并发去重至 TanStack Query 并补充响应式 query hooks；拆分 6 个超千行组件逻辑至独立 composables；收紧 \`web/src/core/types.ts\` 中 36 处宽泛索引签名并移除死状态。`;
+  // 当前版本本地更新日志 (v1.7.12)
+  const localChangelog = `✨ **MiHub v1.7.12：代理协议/结构体架构解耦、运行时稳定性加固与 Docker/CI 统一**
+- **架构解耦与代理协议统一**：\`xraycfg\` 出站导入与探针 URI 统一收敛至 \`core.NodeIR\`（支持 \`ss\` / \`http\` / \`https\` 与完整 TLS/Reality 参数）；将 \`DataRepo\`、\`MasterServer\`、\`Router\` 核心结构体拆分为独立缓存、缓冲与叶锁子模块，并完成 Profile 子路由与 External API 到 Go 1.22+ \`ServeMux\` 的迁移。
+- **运行时稳定性与边界修复**：修复通知配置 SSOT、Worker 删除外键残留、订阅缓存克隆隔离与定时维护防误删、快照导出锁外读盘、Worker 快慢命令双通道与 Xray/Sing-Box 回滚、订阅 SWR 后台刷新超时可取消，以及 Master/Desktop 生命周期与端口回退加固。
+- **前端重构与基础设施加固**：统一批量探测执行器、拆分域名/证书管理 composables、简化 \`AppSettingsConfig\` 类型并懒加载世界地图组件；统一 Docker 内核下载与固定 SHA-256 校验脚本、加固容器/systemd 沙箱，并在 CI/Release 共享 Go 校验与 Dockerfile 静态检查。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
