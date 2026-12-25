@@ -42,6 +42,7 @@ import {
   getPublicHostText,
 } from './constants.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
+import TrafficPair from '@/components/shared/TrafficPair.vue';
 import type { WorkerInfo } from './types.js';
 
 type HostSortBy = 'attention' | 'name' | 'region' | 'cpu' | 'mem';
@@ -410,21 +411,20 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
       <div class="bezel-card-inner p-3.5 sm:p-4">
         <div class="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div class="min-w-0 flex-1">
-            <div class="flex min-w-0 flex-wrap items-center gap-3">
-              <h2 class="text-lg font-semibold text-fg">
+            <div class="flex min-w-0 flex-wrap items-center gap-2.5">
+              <h2 class="text-lg font-semibold leading-tight text-fg">
                 {{ t('agents.sidebar.title') }}
               </h2>
               <Badge class="px-2" data-testid="host-sidebar-count-badge" size="sm" variant="default">
                 {{ t('agents.sidebar.onlineCount', { online: onlineWorkers.length, total: workers.length }) }}
               </Badge>
-              <div
+              <span v-if="onlineWorkers.length > 0" aria-hidden="true" class="hidden sm:block h-3.5 w-px bg-line" />
+              <TrafficPair
                 v-if="onlineWorkers.length > 0"
-                class="hidden sm:inline-flex items-center gap-2 text-xs font-mono text-fg-muted tabular-nums"
-              >
-                <span class="text-fg-subtle">·</span>
-                <span>↑ {{ formatRate(clusterLiveSpeed.tx) }}</span>
-                <span>↓ {{ formatRate(clusterLiveSpeed.rx) }}</span>
-              </div>
+                :down="formatRate(clusterLiveSpeed.rx)"
+                :up="formatRate(clusterLiveSpeed.tx)"
+                class="hidden sm:inline-flex text-xs text-fg-muted"
+              />
             </div>
             <p :title="t('agents.sidebar.subtitle')" class="mt-1 truncate text-xs text-fg-muted">
               {{ t('agents.sidebar.subtitle') }}
@@ -635,7 +635,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                   </span>
                   <span
                     v-if="wk.connectionMode === 'dial'"
-                    class="text-[10px] px-1 py-px rounded-sm border border-line bg-inset/70 text-fg-muted shrink-0"
+                    class="inline-flex h-4 items-center px-1 text-[10px] leading-none rounded-sm border border-line bg-inset/70 text-fg-muted shrink-0"
                   >
                     {{ t('agents.sidebar.modeDial') }}
                   </span>
@@ -751,31 +751,23 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 <span
                   v-for="tag in getItemTags(wk).slice(0, 3)"
                   :key="tag"
-                  class="text-[10px] px-1.5 py-px rounded-sm border border-line bg-card-inner text-fg-muted truncate max-w-20"
+                  class="inline-flex h-5 items-center px-1.5 text-[10px] leading-none rounded-sm border border-line bg-card-inner text-fg-muted max-w-20"
                 >
-                  {{ tag }}
+                  <span class="truncate">{{ tag }}</span>
                 </span>
                 <span
                   v-if="getItemTags(wk).length > 3"
-                  class="text-[10px] px-1 py-px rounded-sm border border-line bg-card-inner text-fg-subtle font-mono"
+                  class="inline-flex h-5 items-center px-1.5 text-[10px] leading-none rounded-sm border border-line bg-card-inner text-fg-subtle font-mono"
                 >
                   +{{ getItemTags(wk).length - 3 }}
                 </span>
               </div>
-              <div
+              <TrafficPair
                 v-if="wk.metrics"
-                class="ml-auto flex items-center gap-2.5 text-[11px] font-mono tabular-nums"
-              >
-                <span class="truncate">
-                  <span class="font-sans text-fg-subtle">↑</span>
-                  {{ wk.metrics.txTotalBytes ? formatFixedBytes(wk.metrics.txTotalBytes, 2) : '-' }}
-                </span>
-                <span class="text-fg-subtle">·</span>
-                <span class="truncate">
-                  <span class="font-sans text-fg-subtle">↓</span>
-                  {{ wk.metrics.rxTotalBytes ? formatFixedBytes(wk.metrics.rxTotalBytes, 2) : '-' }}
-                </span>
-              </div>
+                :down="wk.metrics.rxTotalBytes ? formatFixedBytes(wk.metrics.rxTotalBytes, 2) : '-'"
+                :up="wk.metrics.txTotalBytes ? formatFixedBytes(wk.metrics.txTotalBytes, 2) : '-'"
+                class="ml-auto text-[11px] text-fg-muted"
+              />
             </div>
           </button>
         </div>
@@ -819,7 +811,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               }}</span>
               <span
                 v-if="wk.connectionMode === 'dial'"
-                class="text-[10px] px-1 py-px rounded-sm border border-line bg-inset/70 text-fg-muted shrink-0"
+                class="inline-flex h-4 items-center px-1 text-[10px] leading-none rounded-sm border border-line bg-inset/70 text-fg-muted shrink-0"
               >
                 {{ t('agents.sidebar.modeDial') }}
               </span>
@@ -840,13 +832,13 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               <span
                 v-for="tag in getItemTags(wk).slice(0, 3)"
                 :key="tag"
-                class="text-[10px] px-1.5 py-px rounded-sm border border-line bg-inset text-fg-muted truncate max-w-20"
+                class="inline-flex h-5 items-center px-1.5 text-[10px] leading-none rounded-sm border border-line bg-inset text-fg-muted max-w-20"
               >
-                {{ tag }}
+                <span class="truncate">{{ tag }}</span>
               </span>
               <span
                 v-if="getItemTags(wk).length > 3"
-                class="text-[10px] px-1 py-px rounded-sm border border-line bg-inset text-fg-subtle font-mono"
+                class="inline-flex h-5 items-center px-1.5 text-[10px] leading-none rounded-sm border border-line bg-inset text-fg-subtle font-mono"
               >
                 +{{ getItemTags(wk).length - 3 }}
               </span>

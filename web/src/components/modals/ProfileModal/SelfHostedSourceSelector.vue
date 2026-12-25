@@ -468,13 +468,13 @@ onUnmounted(() => {
                 <span
                   v-for="tag in wk.tags.slice(0, 2)"
                   :key="tag"
-                  class="px-1.5 py-0.2 rounded-sm border border-line bg-inset text-[10px] text-fg-subtle shrink-0"
+                  class="px-1.5 py-0.5 rounded-sm border border-line bg-inset text-[10px] text-fg-subtle shrink-0"
                 >
                   #{{ tag }}
                 </span>
                 <span
                   v-if="wk.tags.length > 2"
-                  class="px-1 py-0.2 rounded-sm border border-line bg-inset font-mono text-[10px] text-fg-subtle shrink-0"
+                  class="px-1 py-0.5 rounded-sm border border-line bg-inset font-mono text-[10px] text-fg-subtle shrink-0"
                 >
                   +{{ wk.tags.length - 2 }}
                 </span>
@@ -583,7 +583,7 @@ onUnmounted(() => {
                     <div class="flex items-center gap-1.5">
                       <span class="font-medium text-fg truncate">{{ ib.remark || ib.tag }}</span>
                       <span
-                        class="px-1 py-0.2 rounded-sm border border-line bg-inset font-mono text-[10px] uppercase text-fg-muted"
+                        class="px-1 py-0.5 rounded-sm border border-line bg-inset font-mono text-[10px] uppercase text-fg-muted"
                       >
                         {{ ib.protocol }}
                       </span>
@@ -895,7 +895,7 @@ onUnmounted(() => {
                 <span class="font-medium text-fg truncate">{{ ib.remark || ib.id }}</span>
                 <span class="text-fg-subtle truncate">@ {{ ib.workerName }}</span>
                 <span
-                  class="px-1 py-0.2 rounded-sm border border-line bg-surface font-mono text-[10px] uppercase text-fg-muted"
+                  class="px-1 py-0.5 rounded-sm border border-line bg-surface font-mono text-[10px] uppercase text-fg-muted"
                 >
                   {{ ib.protocol }}
                 </span>

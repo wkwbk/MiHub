@@ -42,6 +42,18 @@ description: 面向人类开发者与 AI 编码助手的强制工程规范：Go 
 - **凭据脱敏与本地存储边界**：所有敏感凭据（`botToken`、`cronSecret`、`webdavBackup.password`、`r2Backup.secretAccessKey`、`shortLink.apiToken`、`turnstile.secretKey`、`telegramPushConfig` 密钥、`github.token`、`externalApi.tokens`、`twoFactor` 密钥）均在后端 `internal/api/handlers_settings.go`（`redactSettings`）响应前强制脱敏，严禁将业务配置或明文密钥持久化到前端 `localStorage` / `sessionStorage`；前端仅通过 `local-preference.ts` / `session-preference.ts` 保存 UI 偏好。
 - **导入入口收敛**：所有手动节点、机场订阅与批量文件导入 UI 统一复用 `web/src/components/modals/ImportModal.vue`。
 
+### 2.3 设计系统与间距网格规范
+
+- **4px 主网格 + 2px 微调子网格**：全站间距体系采用 **4px 主网格 + 2px 微调子网格（仅允许 Tailwind 整数步进与 `*.5` 半步）**，即 `p*` / `m*` / `gap*` / `space-*` 仅使用 Tailwind 默认整数步进（`0, 1, 2, 3, 4...`）或 `*.5` 半步（如 `gap-1.5`、`px-2.5`、`py-0.5`）。
+- **允许的例外**：
+  - `*-px`（如 `py-px`、`gap-px`）仅用于细边框或分隔线周围的 `1px` 呼吸缝隙。
+  - 涉及安全区或滚动条动态补偿时，允许通过 `var(...)` / `env(...)` 表达式编写任意值（如 `pr-[var(--scrollbar-width,0px)]`）。
+- **禁止的脏值（静态门禁守卫）**：
+  - 禁止非 `.5` 的小数步进（如 `py-0.2`、`gap-1.25`）。
+  - 禁止硬编码固定长度任意值间距（如 `p-[7px]`、`px-[10px]`、`gap-[0.3rem]`）。
+  - 禁止在 Vue `<style>` 块中手写像素级 `padding` / `margin` / `gap`（如 `padding: 2px 4px`），`rem` 声明必须为 `0.125rem`（2px）的整倍数。
+  - 全局样式模块（`web/src/assets/styles/*.css`）中的字面量 `padding` / `margin` / `gap` 长度必须落在 2px 子网格内，以上约束均由 `web/tests/unit/radius-token-guard.test.js` 自动化门禁校验。
+
 ---
 
 ## 3. 代码质量与提交门禁

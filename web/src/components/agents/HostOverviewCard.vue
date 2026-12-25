@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { ArrowRight, Code2, Layers, Route, Sparkles } from '@lucide/vue';
+import { Button } from '@/components/ui/button/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentRoutingProfile, updateAgentWorkerOutbound } from '@/lib/agent-api.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -235,13 +236,10 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
             <span class="font-semibold text-fg">{{
               t('agents.overview.activeOutbounds', { count: outbounds.length })
             }}</span>
-            <button
-              class="text-[11px] text-fg-muted hover:text-fg hover:underline whitespace-nowrap shrink-0"
-              type="button"
-              @click="emit('manage-outbounds')"
-            >
-              {{ t('agents.overview.manageOutbounds') }}
-            </button>
+            <Button class="shrink-0" size="xs" type="button" variant="secondary" @click="emit('manage-outbounds')">
+              <span>{{ t('agents.overview.manageOutbounds') }}</span>
+              <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
+            </Button>
           </div>
           <div class="flex flex-wrap gap-1.5">
             <span
@@ -269,13 +267,10 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
                 t('agents.overview.routingProfiles', { mounted: mountedProfiles.length, total: routingProfiles.length })
               }}
             </span>
-            <button
-              class="text-[11px] text-fg-muted hover:text-fg hover:underline whitespace-nowrap shrink-0"
-              type="button"
-              @click="emit('manage-routing')"
-            >
-              {{ t('agents.overview.manageRouting') }}
-            </button>
+            <Button class="shrink-0" size="xs" type="button" variant="secondary" @click="emit('manage-routing')">
+              <span>{{ t('agents.overview.manageRouting') }}</span>
+              <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
+            </Button>
           </div>
 
           <div v-if="routingProfiles.length === 0" class="text-[11px] text-fg-muted">

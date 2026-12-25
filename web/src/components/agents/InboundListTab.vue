@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { useVirtualList } from '@/composables/useVirtualList.js';
-import { ArrowUpRight, Copy, Layers, Pencil, Plus, RotateCcw, Sparkles, Tag, Trash2 } from '@lucide/vue';
+import { ArrowRight, ArrowUpRight, Copy, Layers, Pencil, Plus, RotateCcw, Sparkles, Tag, Trash2 } from '@lucide/vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import {
   batchAgentInbounds,
@@ -18,6 +18,7 @@ import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
+import TrafficPair from '@/components/shared/TrafficPair.vue';
 import { INBOUND_PROTOCOL_OPTIONS } from './constants.js';
 import {
   coreCatalog,
@@ -600,7 +601,9 @@ async function deleteInbound(id: string) {
                         {{ t('agents.inbounds.portHoppingLabel', { ports: ib.hysteria2Settings.portHopping }) }}
                       </Badge>
                       <Badge v-if="ib.relayTargetWorkerId" size="xs" variant="info">
-                        {{ t('agents.inbounds.relayTo', { name: workerNameById(ib.relayTargetWorkerId) }) }}
+                        <span>{{ t('agents.inbounds.relayLabel') }}</span>
+                        <ArrowRight aria-hidden="true" class="h-2.5 w-2.5 shrink-0 opacity-75" />
+                        <span>{{ workerNameById(ib.relayTargetWorkerId) }}</span>
                       </Badge>
                       <Badge
                         v-if="ib.shareHost || (ib.sharePort && ib.sharePort > 0)"
@@ -608,12 +611,11 @@ async function deleteInbound(id: string) {
                         size="xs"
                         variant="muted"
                       >
-                        {{
-                          t('agents.inbounds.shareTo', {
-                            host: ib.shareHost || t('agents.inbounds.hostAddrFallback'),
-                            port: ib.sharePort || ib.port,
-                          })
-                        }}
+                        <span>{{ t('agents.inbounds.shareLabel') }}</span>
+                        <ArrowRight aria-hidden="true" class="h-2.5 w-2.5 shrink-0 opacity-75" />
+                        <span>
+                          {{ ib.shareHost || t('agents.inbounds.hostAddrFallback') }}:{{ ib.sharePort || ib.port }}
+                        </span>
                       </Badge>
                     </div>
                   </div>
@@ -692,10 +694,14 @@ async function deleteInbound(id: string) {
                   </div>
                 </td>
 
-                <td class="py-2.5 px-3 whitespace-nowrap font-mono text-[11px] tabular-nums">
-                  <span class="text-fg-muted mr-1">↑</span><span class="text-fg">{{ formatBytes(ib.up || 0) }}</span>
-                  <span class="text-fg-subtle mx-1.5">/</span>
-                  <span class="text-fg-muted mr-1">↓</span><span class="text-fg">{{ formatBytes(ib.down || 0) }}</span>
+                <td class="py-2.5 px-3 whitespace-nowrap">
+                  <TrafficPair
+                    :down="formatBytes(ib.down || 0)"
+                    :up="formatBytes(ib.up || 0)"
+                    class="text-[11px]"
+                    icon-class="text-fg-muted"
+                    value-class="text-fg"
+                  />
                 </td>
 
                 <td class="py-2.5 px-3 whitespace-nowrap align-middle">

@@ -244,7 +244,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    padding: 0.375rem 0.625rem 0.25rem;
+    padding: 0.375rem 0.75rem 0.25rem;
     font-size: 0.75rem;
     color: var(--fg-muted);
   }
@@ -476,6 +476,21 @@
     border: 1px solid var(--card-well-border);
     background-color: var(--card-well);
     padding: 0.5rem 0.875rem;
+  }
+
+  .prose {
+    --tw-prose-body: currentColor;
+  }
+
+  .prose a {
+    color: var(--color-primary-600);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    font-weight: 600;
+  }
+
+  .prose code {
+    @apply bg-hover px-1 py-0.5 rounded-sm text-[0.9em];
   }
 }
 

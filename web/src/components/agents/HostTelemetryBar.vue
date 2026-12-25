@@ -1,7 +1,9 @@
 <script lang="ts" setup>
 import {
   Activity,
+  ArrowDown,
   ArrowDownUp,
+  ArrowUp,
   ChevronRight,
   Clock,
   Code2,
@@ -36,6 +38,7 @@ import {
   getSwapPercent,
 } from './constants.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
+import TrafficPair from '@/components/shared/TrafficPair.vue';
 import { useHostTelemetry, WINDOW_OPTIONS } from './composables/useHostTelemetry.js';
 import type { WorkerInfo } from './types.js';
 
@@ -555,12 +558,18 @@ const {
                 <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums">
                   <span class="inline-flex items-center gap-1.5 text-fg">
                     <span class="h-2 w-2 rounded-full bg-primary-500" />
-                    <span class="text-fg-muted">↑ {{ t('agents.telemetry.upload') }}</span>
+                    <span class="inline-flex items-center gap-1 leading-none text-fg-muted">
+                      <ArrowUp aria-hidden="true" class="h-3 w-3 shrink-0" />
+                      <span>{{ t('agents.telemetry.upload') }}</span>
+                    </span>
                     <span class="font-semibold">{{ formatRate(worker.metrics.txBytesPerSec) }}</span>
                   </span>
                   <span class="inline-flex items-center gap-1.5 text-fg">
                     <span class="h-2 w-2 rounded-full bg-sky-500" />
-                    <span class="text-fg-muted">↓ {{ t('agents.telemetry.download') }}</span>
+                    <span class="inline-flex items-center gap-1 leading-none text-fg-muted">
+                      <ArrowDown aria-hidden="true" class="h-3 w-3 shrink-0" />
+                      <span>{{ t('agents.telemetry.download') }}</span>
+                    </span>
                     <span class="font-semibold">{{ formatRate(worker.metrics.rxBytesPerSec) }}</span>
                   </span>
                 </div>
@@ -590,9 +599,12 @@ const {
                 </div>
                 <div class="min-w-0 border-l border-line-subtle pl-2.5">
                   <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.windowAvg') }}</div>
-                  <div class="text-[11px] font-medium text-fg truncate mt-0.5">
-                    ↑ {{ formatRate(txAvg) }} · ↓ {{ formatRate(rxAvg) }}
-                  </div>
+                  <TrafficPair
+                    :down="formatRate(rxAvg)"
+                    :up="formatRate(txAvg)"
+                    class="mt-0.5 text-[11px] font-medium text-fg"
+                    density="compact"
+                  />
                 </div>
               </div>
             </div>

@@ -397,4 +397,89 @@ describe('Design System Radius & Architecture Guards', () => {
     expect(inlineInSpaceYViolations).toEqual([]);
     expect(inlineVertMarginViolations).toEqual([]);
   });
+
+  it('enforces 4px primary + 2px half-step spacing grid and forbids dirty spacing values', () => {
+    const files = collectSourceFiles(SRC_DIR);
+    const nonHalfDecimalRe =
+      /(?:^|[\s"'`])((?:[a-z0-9[\]&_:-]+:)*)(-?(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|space-x|space-y))-(\d+\.\d+)(?=$|[\s"'`])/g;
+    const arbitrarySpacingRe =
+      /(?:^|[\s"'`])((?:[a-z0-9[\]&_:-]+:)*)(-?(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|space-x|space-y))-\[([^\]]+)\](?=$|[\s"'`])/g;
+    const cssSpacingDeclRe =
+      /(?<![\w-])(padding(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?|margin(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?|(?:row-|column-)?gap)\s*:\s*([^;}{]+?)(?=[;}\n])/g;
+
+    const dirtyDecimalViolations = [];
+    const dirtyArbitraryViolations = [];
+    const vueStyleViolations = [];
+    const globalCssViolations = [];
+
+    for (const filePath of files) {
+      const rel = relative(WEB_ROOT, filePath).replaceAll('\\', '/');
+      if (rel.startsWith('src/i18n/')) continue;
+      const content = readFileSync(filePath, 'utf8');
+      const lines = content.split(/\r?\n/);
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const trimmed = line.trim();
+        if (trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) continue;
+
+        for (const m of line.matchAll(nonHalfDecimalRe)) {
+          if (!m[3].endsWith('.5')) {
+            dirtyDecimalViolations.push(`${rel}:${i + 1}: ${m[1]}${m[2]}-${m[3]}`);
+          }
+        }
+
+        for (const m of line.matchAll(arbitrarySpacingRe)) {
+          const inner = m[3];
+          if (/\b(?:var|env)\(/.test(inner)) continue;
+          if (/(?:px|rem|em)\b/.test(inner)) {
+            dirtyArbitraryViolations.push(`${rel}:${i + 1}: ${m[1]}${m[2]}-[${inner}]`);
+          }
+        }
+      }
+
+      if (filePath.endsWith('.vue')) {
+        for (const styleMatch of content.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) {
+          const cleanCss = styleMatch[1].replace(/\/\*[\s\S]*?\*\//g, '');
+          for (const decl of cleanCss.matchAll(cssSpacingDeclRe)) {
+            const prop = decl[1];
+            const val = decl[2].trim();
+            const hasVarOrEnv = /\b(?:var|env)\(/.test(val);
+            if (!hasVarOrEnv && /\b-?\d*\.?\d+px\b/.test(val)) {
+              vueStyleViolations.push(`${rel}: ${prop}: ${val}`);
+              continue;
+            }
+            for (const unitMatch of val.matchAll(/(-?\d*\.?\d+)(px|rem)\b/g)) {
+              const num = Number(unitMatch[1]);
+              const px = unitMatch[2] === 'rem' ? num * 16 : num;
+              if (Math.abs(Math.abs(px) % 2) > 1e-6) {
+                vueStyleViolations.push(`${rel}: ${prop}: ${val} (${unitMatch[0]} = ${px}px)`);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const stylesDir = resolve(SRC_DIR, 'assets/styles');
+    for (const cssFile of readdirSync(stylesDir).filter((name) => name.endsWith('.css'))) {
+      const cssText = readStyleModule(cssFile).replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const decl of cssText.matchAll(cssSpacingDeclRe)) {
+        const prop = decl[1];
+        const val = decl[2].trim();
+        for (const unitMatch of val.matchAll(/(-?\d*\.?\d+)(px|rem)\b/g)) {
+          const num = Number(unitMatch[1]);
+          const px = unitMatch[2] === 'rem' ? num * 16 : num;
+          if (Math.abs(Math.abs(px) % 2) > 1e-6) {
+            globalCssViolations.push(`src/assets/styles/${cssFile}: ${prop}: ${val} (${unitMatch[0]} = ${px}px)`);
+          }
+        }
+      }
+    }
+
+    expect(dirtyDecimalViolations).toEqual([]);
+    expect(dirtyArbitraryViolations).toEqual([]);
+    expect(vueStyleViolations).toEqual([]);
+    expect(globalCssViolations).toEqual([]);
+  });
 });

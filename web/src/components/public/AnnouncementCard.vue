@@ -135,22 +135,4 @@ const typeConfig = computed(() => {
   transform: translateY(-20px) scale(0.95);
   filter: blur(10px);
 }
-
-:deep(.prose) {
-  --tw-prose-body: currentColor;
-}
-
-:deep(.prose a) {
-  color: var(--color-primary-600);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  font-weight: 600;
-}
-
-:deep(.prose code) {
-  background: var(--hover);
-  padding: 2px 4px;
-  border-radius: var(--mihub-radius-sm);
-  font-size: 0.9em;
-}
 </style>

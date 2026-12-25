@@ -174,20 +174,22 @@ function handleItemsPerPageChange(value: string | number) {
   <div v-else-if="shouldShow" class="flex flex-wrap justify-center items-center gap-2 mt-6 text-xs font-mono">
     <button
       :disabled="currentPage === 1"
-      class="h-8 px-3 rounded-md disabled:opacity-50 bg-transparent text-fg-muted hover:text-fg border border-line hover:border-line-strong hover:bg-hover"
+      class="inline-flex items-center gap-1 h-8 px-3 rounded-md disabled:opacity-50 bg-transparent text-fg-muted hover:text-fg border border-line hover:border-line-strong hover:bg-hover"
       @click="emitPageChange(currentPage - 1)"
     >
-      &laquo; {{ t('common.prevPage') }}
+      <ChevronLeft aria-hidden="true" class="h-3.5 w-3.5 shrink-0" />
+      <span>{{ t('common.prevPage') }}</span>
     </button>
     <span class="text-fg-muted bg-transparent border border-line px-3 py-1.5 rounded-md">{{
       t('common.pageOf', { current: currentPage, total: totalPages })
     }}</span>
     <button
       :disabled="currentPage === totalPages"
-      class="h-8 px-3 rounded-md disabled:opacity-50 bg-transparent text-fg-muted hover:text-fg border border-line hover:border-line-strong hover:bg-hover"
+      class="inline-flex items-center gap-1 h-8 px-3 rounded-md disabled:opacity-50 bg-transparent text-fg-muted hover:text-fg border border-line hover:border-line-strong hover:bg-hover"
       @click="emitPageChange(currentPage + 1)"
     >
-      {{ t('common.nextPage') }} &raquo;
+      <span>{{ t('common.nextPage') }}</span>
+      <ChevronRight aria-hidden="true" class="h-3.5 w-3.5 shrink-0" />
     </button>
   </div>
 </template>

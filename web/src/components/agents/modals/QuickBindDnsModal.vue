@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
-import { Cloud, KeyRound, Link2, Loader2 } from '@lucide/vue';
+import { ArrowRight, Cloud, KeyRound, Link2, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { fetchAgentDnsProviders, fetchAgentDnsZones, upsertAgentCloudflareDns } from '@/lib/agent-api.js';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
@@ -575,11 +575,11 @@ async function submitQuickBind() {
             <div v-if="fullBindDomain && selectedBindTargetHost" class="flex flex-wrap items-center gap-1.5">
               <span>{{ t('agents.modals.cloudflare.quickBindPreviewLabel') }}:</span>
               <span class="text-fg font-semibold">{{ fullBindDomain }}</span>
-              <span>→</span>
-              <span class="px-1 py-0.2 rounded-sm border border-line bg-inset text-[10px] text-fg">
+              <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle" />
+              <span class="px-1 py-0.5 rounded-sm border border-line bg-inset text-[10px] text-fg">
                 {{ selectedBindRecordType }}
               </span>
-              <span>→</span>
+              <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle" />
               <span class="text-fg font-semibold">{{ formatPublicHost(selectedBindTargetHost, props.hideIp) }}</span>
             </div>
             <div v-else-if="selectedBindTargetHost">

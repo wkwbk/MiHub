@@ -45,6 +45,7 @@ import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useAgentStore } from '@/stores/useAgentStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Button } from '@/components/ui/button/index.js';
+import TrafficPair from '@/components/shared/TrafficPair.vue';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -655,9 +656,13 @@ onUnmounted(() => {
                   <span class="font-medium text-fg">{{ formatBytes(usedBytes(item)) }}</span>
                   <template v-if="item.member.totalGB > 0"> / {{ formatBytes(item.member.totalGB) }}</template>
                   <template v-else> / 不限</template>
-                  <span class="ml-2 text-[11px] text-fg-subtle">
-                    ↑ {{ formatBytes(item.member.up || 0) }} · ↓ {{ formatBytes(item.member.down || 0) }}
-                  </span>
+                  <TrafficPair
+                    :down="formatBytes(item.member.down || 0)"
+                    :up="formatBytes(item.member.up || 0)"
+                    class="ml-2 text-[11px] text-fg-subtle"
+                    density="compact"
+                    icon-class="text-fg-subtle"
+                  />
                 </span>
                 <span
                   v-if="item.member.totalGB > 0"
@@ -1006,9 +1011,12 @@ onUnmounted(() => {
                 class="flex items-center justify-between gap-2 text-[11px] font-mono"
               >
                 <span class="truncate text-fg">{{ workerNameMap.get(wkRow.id) || wkRow.id }}</span>
-                <span class="text-fg-muted shrink-0">
-                  ↑{{ formatBytes(wkRow.up) }} / ↓{{ formatBytes(wkRow.down) }}
-                </span>
+                <TrafficPair
+                  :down="formatBytes(wkRow.down)"
+                  :up="formatBytes(wkRow.up)"
+                  class="shrink-0 text-[11px] text-fg-muted"
+                  density="compact"
+                />
               </div>
             </div>
 
@@ -1027,9 +1035,12 @@ onUnmounted(() => {
                 class="flex items-center justify-between gap-2 text-[11px] font-mono"
               >
                 <span class="truncate text-fg">{{ inboundNameMap.get(ibRow.id) || ibRow.id }}</span>
-                <span class="text-fg-muted shrink-0">
-                  ↑{{ formatBytes(ibRow.up) }} / ↓{{ formatBytes(ibRow.down) }}
-                </span>
+                <TrafficPair
+                  :down="formatBytes(ibRow.down)"
+                  :up="formatBytes(ibRow.up)"
+                  class="shrink-0 text-[11px] text-fg-muted"
+                  density="compact"
+                />
               </div>
             </div>
           </div>

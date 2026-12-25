@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { ChevronDown, ChevronRight, Loader2, RefreshCw } from '@lucide/vue';
+import TrafficPair from '@/components/shared/TrafficPair.vue';
 import { useI18n } from '@/i18n/index.js';
 import { fetchAgentWorkerNetdiag, sendAgentWorkerCommand } from '@/lib/agent-api.js';
 import { formatBytes } from '@/core/utils/format-utils.js';
@@ -413,8 +414,11 @@ function toggleHops(key: string) {
                 v-if="hasLoaded"
                 class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-fg-muted"
               >
-                <span>↑ {{ formatBytes(trafficStats.totalUp) }}</span>
-                <span>↓ {{ formatBytes(trafficStats.totalDown) }}</span>
+                <TrafficPair
+                  :down="formatBytes(trafficStats.totalDown)"
+                  :up="formatBytes(trafficStats.totalUp)"
+                  class="text-[11px] text-fg-muted"
+                />
                 <span class="text-fg font-semibold">{{
                   t('agents.modals.netdiag.trafficTotal', {
                     total: formatBytes(trafficStats.totalUp + trafficStats.totalDown),

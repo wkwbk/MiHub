@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, reactive, ref, watch } from 'vue';
-import { AlertTriangle, CheckCircle2, Loader2, Wifi, WifiOff } from '@lucide/vue';
+import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, Wifi, WifiOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { deployAgentInboundTemplate } from '@/lib/agent-api.js';
 import {
@@ -462,8 +462,14 @@ async function deployTemplates() {
             <div class="space-y-0.5">
               <div class="font-semibold">{{ t('agents.modals.inboundTemplate.certPreflightPass') }}</div>
               <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-fg">
-                <span v-for="res in certCheckResults" :key="res.workerId">
-                  {{ res.workerName }} → <span class="font-mono">{{ res.certDomain }}</span>
+                <span
+                  v-for="res in certCheckResults"
+                  :key="res.workerId"
+                  class="inline-flex items-center gap-1"
+                >
+                  <span>{{ res.workerName }}</span>
+                  <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle" />
+                  <span class="font-mono">{{ res.certDomain }}</span>
                   <span v-if="res.resolvedSni && res.resolvedSni !== res.certDomain" class="text-fg-muted">
                     (SNI: {{ res.resolvedSni }})
                   </span>
