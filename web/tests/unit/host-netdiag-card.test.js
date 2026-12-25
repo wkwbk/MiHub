@@ -77,7 +77,6 @@ describe('HostNetDiagCard inline chart, window switching, WS append & target con
             { testedAt: '2026-12-25T09:59:00Z', latencies: { CT: 20 } },
             { testedAt: '2026-12-25T10:00:00Z', latencies: { CT: 22 } },
           ],
-          trafficHistory: [{ hour: '2026-12-25T10:00:00Z', up: 1024, down: 2048 }],
           targets: [{ carrier: 'CT', name: 'A-Node', addr: '1.1.1.1:80' }],
         });
       }
@@ -94,7 +93,6 @@ describe('HostNetDiagCard inline chart, window switching, WS append & target con
     await wrapper.setProps({ worker: makeWorker({ id: 'wb', name: 'Worker-B' }) });
     await nextTick();
     expect(wrapper.find('[data-testid="netdiag-routes-loading"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="netdiag-traffic-loading"]').exists()).toBe(true);
     expect(wrapper.text()).not.toContain('A-Node');
   });
 
@@ -121,7 +119,6 @@ describe('HostNetDiagCard inline chart, window switching, WS append & target con
       success: true,
       latest: null,
       history: [{ testedAt: '2026-12-25T10:00:00Z', latencies: { CT: 33 } }],
-      trafficHistory: [],
     });
     await flushPromises();
     expect(wrapper.text()).toContain('近 24h');
@@ -145,7 +142,6 @@ describe('HostNetDiagCard inline chart, window switching, WS append & target con
             success: true,
             latest: currentLatest,
             history: [{ testedAt: initialTestedAt, latencies: { CT: 30 } }],
-            trafficHistory: [],
           });
         }
         if (url === '/api/agent/workers/wa/command') {
@@ -222,7 +218,6 @@ describe('HostNetDiagCard inline chart, window switching, WS append & target con
           success: true,
           latest: null,
           history: [],
-          trafficHistory: [],
           targets: [{ carrier: 'CT', name: '广东电信', addr: 'gd-ct-v4.ip.zstaticcdn.com:80' }],
           defaultTargets: [{ carrier: 'CT', name: '广东电信', addr: 'gd-ct-v4.ip.zstaticcdn.com:80' }],
         });
@@ -270,7 +265,7 @@ describe('HostNetDiagCard inline chart, window switching, WS append & target con
     expect(JSON.parse(resetCall[1].body)).toEqual({ targets: [] });
   });
 
-  it('renders empty chart placeholder, localized traceroute hops (zh-CN and en-US), and 24h traffic line chart', async () => {
+  it('renders empty chart placeholder and localized traceroute hops (zh-CN and en-US)', async () => {
     const mockResp = {
       success: true,
       latest: {
@@ -288,10 +283,6 @@ describe('HostNetDiagCard inline chart, window switching, WS append & target con
         ],
       },
       history: [],
-      trafficHistory: [
-        { hour: '2026-12-25 09:00', up: 1024, down: 4096 },
-        { hour: '2026-12-25 10:00', up: 2048, down: 8192 },
-      ],
     };
     requestMock.mockResolvedValueOnce(mockResp).mockResolvedValueOnce(mockResp);
 
@@ -299,9 +290,6 @@ describe('HostNetDiagCard inline chart, window switching, WS append & target con
     await flushPromises();
 
     expect(wrapper.find('[data-testid="netdiag-chart-empty"]').exists()).toBe(true);
-    const trafficChart = wrapper.get('[data-testid="netdiag-traffic-chart"]');
-    expect(trafficChart.find('svg').exists()).toBe(true);
-    expect(trafficChart.findAll('path').length).toBeGreaterThanOrEqual(2);
 
     const carrierBtn = wrapper.findAll('button').find((b) => b.text().includes('Guangdong CT'));
     expect(carrierBtn).toBeDefined();
@@ -343,6 +331,50 @@ describe('HostNetDiagCard inline chart, window switching, WS append & target con
     expect(path.exists()).toBe(true);
     const d = path.attributes('d') || '';
     expect((d.match(/M /g) || []).length).toBe(2);
+    chartWrapper.unmount();
+  });
+
+  it('MetricsSparkChart positions inline hover tooltip inside tall charts without vertical clipping', async () => {
+    const chartWrapper = mount(MetricsSparkChart, {
+      props: {
+        height: 148,
+        timestamps: [Date.UTC(2026, 11, 25, 10, 27), Date.UTC(2026, 11, 25, 10, 28), Date.UTC(2026, 11, 25, 10, 29)],
+        formatTime: (ts) => `T-${ts}`,
+        formatValue: (val) => `${val} ms`,
+        series: [
+          { id: 'CT', label: 'CT', color: '#10b981', fill: false, values: [300, 325, 310] },
+          { id: 'CU', label: 'CU', color: '#3b82f6', fill: false, values: [540, 558, 560] },
+        ],
+      },
+    });
+
+    const svgEl = chartWrapper.get('svg').element;
+    svgEl.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 148,
+      width: 300,
+      height: 148,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const hostDiv = chartWrapper.get('div');
+    await hostDiv.trigger('pointermove', { clientX: 150 });
+
+    const tooltip = chartWrapper.get('[data-testid="spark-chart-tooltip"]');
+    expect(tooltip.classes()).not.toContain('-translate-y-full');
+    expect(tooltip.attributes('style')).toContain('top: 6px');
+    expect(tooltip.text()).toContain('CT');
+    expect(tooltip.text()).toContain('325 ms');
+    expect(tooltip.text()).toContain('CU');
+    expect(tooltip.text()).toContain('558 ms');
+
+    await hostDiv.trigger('pointermove', { clientX: 290 });
+    expect(tooltip.attributes('style')).toContain('translateX(-100%)');
+
     chartWrapper.unmount();
   });
 });

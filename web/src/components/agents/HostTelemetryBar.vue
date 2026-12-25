@@ -10,6 +10,7 @@ import {
   Download,
   Globe,
   HardDrive,
+  Loader2,
   MemoryStick,
   Network,
   Pencil,
@@ -69,6 +70,15 @@ const {
   triggerDdnsSync,
   disableDdns,
   selectedWindow,
+  netChartMode,
+  netChartModeOptions,
+  trafficLoaded,
+  trafficStats,
+  trafficTimestamps,
+  trafficSeries,
+  trafficAxisLabels,
+  formatTrafficBytes,
+  formatTrafficTime,
   timestamps,
   cpuAvg,
   cpuPeak,
@@ -542,70 +552,168 @@ const {
 
           <!-- Row 2: Network Throughput & Active Sockets -->
           <div v-if="worker.metrics" class="bezel-section-raw grid grid-cols-1 lg:grid-cols-12 text-xs">
-            <!-- Network Throughput (Left 7 cols) -->
+            <!-- Network Throughput / 24h Traffic (Left 7 cols) -->
             <div class="lg:col-span-7 p-3.5 sm:p-4 flex flex-col justify-between gap-3 min-w-0">
               <div class="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div class="inline-flex items-center gap-1.5 font-medium text-fg">
-                    <Activity class="h-3.5 w-3.5 text-fg-subtle" />
-                    {{ t('agents.telemetry.realtimeSpeed') }}
+                    <ArrowDownUp v-if="netChartMode === 'traffic24h'" class="h-3.5 w-3.5 text-fg-subtle" />
+                    <Activity v-else class="h-3.5 w-3.5 text-fg-subtle" />
+                    {{
+                      netChartMode === 'traffic24h'
+                        ? t('agents.telemetry.trafficTitle')
+                        : t('agents.telemetry.realtimeSpeed')
+                    }}
                   </div>
                   <div class="text-[11px] font-mono text-fg-subtle mt-0.5 tabular-nums">
-                    {{ t('agents.telemetry.speedPeak', { peak: formatRate(netPeak) }) }}
+                    <template v-if="netChartMode === 'traffic24h'">
+                      {{
+                        t('agents.telemetry.trafficTotal', {
+                          total: formatBytes(trafficStats.totalUp + trafficStats.totalDown),
+                        })
+                      }}
+                    </template>
+                    <template v-else>
+                      {{ t('agents.telemetry.speedPeak', { peak: formatRate(netPeak) }) }}
+                    </template>
                   </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums">
-                  <span class="inline-flex items-center gap-1.5 text-fg">
-                    <span class="h-2 w-2 rounded-full bg-primary-500" />
-                    <span class="inline-flex items-center gap-1 leading-none text-fg-muted">
-                      <ArrowUp aria-hidden="true" class="h-3 w-3 shrink-0" />
-                      <span>{{ t('agents.telemetry.upload') }}</span>
-                    </span>
-                    <span class="font-semibold">{{ formatRate(worker.metrics.txBytesPerSec) }}</span>
-                  </span>
-                  <span class="inline-flex items-center gap-1.5 text-fg">
-                    <span class="h-2 w-2 rounded-full bg-sky-500" />
-                    <span class="inline-flex items-center gap-1 leading-none text-fg-muted">
-                      <ArrowDown aria-hidden="true" class="h-3 w-3 shrink-0" />
-                      <span>{{ t('agents.telemetry.download') }}</span>
-                    </span>
-                    <span class="font-semibold">{{ formatRate(worker.metrics.rxBytesPerSec) }}</span>
-                  </span>
-                </div>
-              </div>
 
-              <MetricsSparkChart
-                :format-value="formatRate"
-                :height="118"
-                :min-ceiling="1024"
-                :series="netSeries"
-                :show-grid="true"
-                :timestamps="timestamps"
-              />
+                <div class="flex flex-wrap items-center gap-2.5 text-[11px] font-mono tabular-nums">
+                  <template v-if="netChartMode === 'traffic24h'">
+                    <span class="inline-flex items-center gap-1.5 text-fg-muted">
+                      <span class="h-2 w-2 rounded-full bg-emerald-500" />
+                      {{ t('agents.telemetry.download') }}
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 text-fg-muted">
+                      <span class="h-2 w-2 rounded-full bg-sky-500" />
+                      {{ t('agents.telemetry.upload') }}
+                    </span>
+                  </template>
+                  <template v-else>
+                    <span class="inline-flex items-center gap-1.5 text-fg">
+                      <span class="h-2 w-2 rounded-full bg-primary-500" />
+                      <span class="inline-flex items-center gap-1 leading-none text-fg-muted">
+                        <ArrowUp aria-hidden="true" class="h-3 w-3 shrink-0" />
+                        <span>{{ t('agents.telemetry.upload') }}</span>
+                      </span>
+                      <span class="font-semibold">{{ formatRate(worker.metrics.txBytesPerSec) }}</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 text-fg">
+                      <span class="h-2 w-2 rounded-full bg-sky-500" />
+                      <span class="inline-flex items-center gap-1 leading-none text-fg-muted">
+                        <ArrowDown aria-hidden="true" class="h-3 w-3 shrink-0" />
+                        <span>{{ t('agents.telemetry.download') }}</span>
+                      </span>
+                      <span class="font-semibold">{{ formatRate(worker.metrics.rxBytesPerSec) }}</span>
+                    </span>
+                  </template>
 
-              <div class="grid grid-cols-3 gap-2 pt-2.5 border-t border-line-subtle font-mono tabular-nums">
-                <div class="min-w-0">
-                  <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.totalSent') }}</div>
-                  <div class="text-xs font-semibold text-fg truncate mt-0.5">
-                    {{ worker.metrics.txTotalBytes ? formatFixedBytes(worker.metrics.txTotalBytes, 2) : '-' }}
-                  </div>
-                </div>
-                <div class="min-w-0 border-l border-line-subtle pl-2.5">
-                  <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.totalReceived') }}</div>
-                  <div class="text-xs font-semibold text-fg truncate mt-0.5">
-                    {{ worker.metrics.rxTotalBytes ? formatFixedBytes(worker.metrics.rxTotalBytes, 2) : '-' }}
-                  </div>
-                </div>
-                <div class="min-w-0 border-l border-line-subtle pl-2.5">
-                  <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.windowAvg') }}</div>
-                  <TrafficPair
-                    :down="formatRate(rxAvg)"
-                    :up="formatRate(txAvg)"
-                    class="mt-0.5 text-[11px] font-medium text-fg"
-                    density="compact"
+                  <SegmentedControl
+                    :model-value="netChartMode"
+                    :options="netChartModeOptions"
+                    class="font-sans"
+                    data-testid="telemetry-net-mode-switch"
+                    item-class="px-2 text-[11px]"
+                    size="sm"
+                    @update:model-value="
+                      (val) => {
+                        if (val === 'speed' || val === 'traffic24h') netChartMode = val;
+                      }
+                    "
                   />
                 </div>
               </div>
+
+              <template v-if="netChartMode === 'traffic24h'">
+                <div
+                  v-if="!trafficLoaded && trafficStats.buckets.length === 0"
+                  class="flex min-h-[118px] items-center justify-center gap-2 text-fg-muted"
+                  data-testid="telemetry-traffic-loading"
+                >
+                  <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
+                  <span>{{ t('agents.telemetry.loadingTraffic') }}</span>
+                </div>
+
+                <div
+                  v-else-if="trafficStats.buckets.length === 0"
+                  class="flex min-h-[118px] items-center justify-center text-center text-fg-muted"
+                  data-testid="telemetry-traffic-empty"
+                >
+                  {{ t('agents.telemetry.emptyTraffic') }}
+                </div>
+
+                <div v-else class="space-y-1.5" data-testid="telemetry-traffic-chart">
+                  <MetricsSparkChart
+                    :format-time="formatTrafficTime"
+                    :format-value="formatTrafficBytes"
+                    :height="118"
+                    :min-ceiling="1024"
+                    :series="trafficSeries"
+                    :show-grid="true"
+                    :timestamps="trafficTimestamps"
+                  />
+                  <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle">
+                    <span v-for="(lbl, idx) in trafficAxisLabels" :key="idx">{{ lbl }}</span>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 pt-2.5 border-t border-line-subtle font-mono tabular-nums">
+                  <div class="min-w-0">
+                    <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.traffic24hTotal') }}</div>
+                    <div class="text-xs font-semibold text-fg truncate mt-0.5">
+                      {{ formatFixedBytes(trafficStats.totalUp + trafficStats.totalDown, 2) }}
+                    </div>
+                  </div>
+                  <div class="min-w-0 border-l border-line-subtle pl-2.5">
+                    <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.traffic24hDown') }}</div>
+                    <div class="text-xs font-semibold text-fg truncate mt-0.5">
+                      {{ formatFixedBytes(trafficStats.totalDown, 2) }}
+                    </div>
+                  </div>
+                  <div class="min-w-0 border-l border-line-subtle pl-2.5">
+                    <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.traffic24hUp') }}</div>
+                    <div class="text-xs font-semibold text-fg truncate mt-0.5">
+                      {{ formatFixedBytes(trafficStats.totalUp, 2) }}
+                    </div>
+                  </div>
+                </div>
+              </template>
+
+              <template v-else>
+                <MetricsSparkChart
+                  :format-value="formatRate"
+                  :height="118"
+                  :min-ceiling="1024"
+                  :series="netSeries"
+                  :show-grid="true"
+                  :timestamps="timestamps"
+                />
+
+                <div class="grid grid-cols-3 gap-2 pt-2.5 border-t border-line-subtle font-mono tabular-nums">
+                  <div class="min-w-0">
+                    <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.totalSent') }}</div>
+                    <div class="text-xs font-semibold text-fg truncate mt-0.5">
+                      {{ worker.metrics.txTotalBytes ? formatFixedBytes(worker.metrics.txTotalBytes, 2) : '-' }}
+                    </div>
+                  </div>
+                  <div class="min-w-0 border-l border-line-subtle pl-2.5">
+                    <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.totalReceived') }}</div>
+                    <div class="text-xs font-semibold text-fg truncate mt-0.5">
+                      {{ worker.metrics.rxTotalBytes ? formatFixedBytes(worker.metrics.rxTotalBytes, 2) : '-' }}
+                    </div>
+                  </div>
+                  <div class="min-w-0 border-l border-line-subtle pl-2.5">
+                    <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.windowAvg') }}</div>
+                    <TrafficPair
+                      :down="formatRate(rxAvg)"
+                      :up="formatRate(txAvg)"
+                      class="mt-0.5 text-[11px] font-medium text-fg"
+                      density="compact"
+                    />
+                  </div>
+                </div>
+              </template>
             </div>
 
             <!-- Connections / Open Sockets (Right 5 cols) -->

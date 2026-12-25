@@ -1,7 +1,6 @@
 <script lang="ts" setup>
 import {
   Activity,
-  ArrowDownUp,
   ChevronDown,
   ChevronRight,
   Loader2,
@@ -10,12 +9,10 @@ import {
   SlidersHorizontal,
   Trash2,
 } from '@lucide/vue';
-import TrafficPair from '@/components/shared/TrafficPair.vue';
 import { Badge } from '@/components/ui/badge/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
-import { formatBytes } from '@/core/utils/format-utils.js';
 import MetricsSparkChart from './MetricsSparkChart.vue';
 import { HOUR_WINDOW_OPTIONS, MAX_CUSTOM_TARGETS, useHostNetDiag } from './composables/useHostNetDiag.js';
 import type { WorkerInfo } from './types.js';
@@ -43,10 +40,6 @@ const {
   carrierSeries,
   carrierSummaries,
   latencyAxisLabels,
-  trafficStats,
-  trafficTimestamps,
-  trafficSeries,
-  trafficAxisLabels,
   triggerNetDiag,
   openConfigModal,
   addDraftTarget,
@@ -54,8 +47,6 @@ const {
   saveCustomTargets,
   resetDefaultTargets,
   getHopBackboneLabel,
-  formatTrafficBytes,
-  formatTrafficTime,
   formatMs,
   formatChartTime,
   formatTimeShort,
@@ -187,71 +178,7 @@ const {
         </div>
       </div>
 
-      <!-- Row 2: Borderless 24-hour Node Traffic Distribution Line Chart -->
-      <div class="space-y-3">
-        <div class="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <div class="inline-flex items-center gap-1.5 font-medium text-fg">
-              <ArrowDownUp class="h-3.5 w-3.5 text-fg-subtle" />
-              {{ t('agents.netdiag.trafficTitle') }}
-            </div>
-            <div v-if="hasLoaded" class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono text-fg-subtle tabular-nums">
-              <span>{{
-                t('agents.netdiag.trafficTotal', {
-                  total: formatBytes(trafficStats.totalUp + trafficStats.totalDown),
-                })
-              }}</span>
-              <span>·</span>
-              <TrafficPair
-                :down="formatBytes(trafficStats.totalDown)"
-                :up="formatBytes(trafficStats.totalUp)"
-                class="text-[11px] text-fg-muted"
-              />
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums">
-            <span class="inline-flex items-center gap-1.5 text-fg-muted">
-              <span class="h-2 w-2 rounded-full bg-emerald-500" />
-              {{ t('agents.netdiag.downlink') }}
-            </span>
-            <span class="inline-flex items-center gap-1.5 text-fg-muted">
-              <span class="h-2 w-2 rounded-full bg-sky-500" />
-              {{ t('agents.netdiag.uplink') }}
-            </span>
-          </div>
-        </div>
-
-        <div
-          v-if="!hasLoaded && trafficStats.buckets.length === 0"
-          class="flex items-center justify-center gap-2 py-6 text-fg-muted"
-          data-testid="netdiag-traffic-loading"
-        >
-          <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>{{ t('agents.netdiag.loadingTraffic') }}</span>
-        </div>
-
-        <div v-else-if="trafficStats.buckets.length === 0" class="py-6 text-center text-fg-muted">
-          {{ t('agents.netdiag.emptyTraffic') }}
-        </div>
-
-        <div v-else class="space-y-1.5" data-testid="netdiag-traffic-chart">
-          <MetricsSparkChart
-            :format-time="formatTrafficTime"
-            :format-value="formatTrafficBytes"
-            :height="128"
-            :min-ceiling="1024"
-            :series="trafficSeries"
-            :show-grid="true"
-            :timestamps="trafficTimestamps"
-          />
-          <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle">
-            <span v-for="(lbl, idx) in trafficAxisLabels" :key="idx">{{ lbl }}</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Row 3 (Bottom): Carrier Return Routes & Collapsible Traceroute Hops -->
+      <!-- Row 2 (Bottom): Carrier Return Routes & Collapsible Traceroute Hops -->
       <template v-if="hasLoaded || (latest?.results && latest.results.length > 0)">
         <div
           v-if="!latest || !latest.results || latest.results.length === 0"

@@ -266,6 +266,7 @@ func (s *MasterServer) handleWorkerMetricsHistory(w http.ResponseWriter, r *http
 		writeError(w, http.StatusNotFound, "worker not found")
 		return
 	}
+	trafficHist := append([]protocol.TrafficBucket(nil), s.state.TrafficHistory[workerID]...)
 	s.mu.RUnlock()
 
 	rawSamples := s.metricsHist.SnapshotSince(workerID, cutoffMs)
@@ -276,10 +277,11 @@ func (s *MasterServer) handleWorkerMetricsHistory(w http.ResponseWriter, r *http
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"success":  true,
-		"workerId": workerID,
-		"window":   windowLabel,
-		"samples":  samples,
-		"panel":    s.readPanelRuntimeStats(),
+		"success":        true,
+		"workerId":       workerID,
+		"window":         windowLabel,
+		"samples":        samples,
+		"trafficHistory": trafficHist,
+		"panel":          s.readPanelRuntimeStats(),
 	})
 }

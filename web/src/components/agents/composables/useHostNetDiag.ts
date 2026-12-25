@@ -1,6 +1,5 @@
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from '@/i18n/index.js';
-import { formatBytes } from '@/core/utils/format-utils.js';
 import { fetchAgentWorkerNetdiag, saveAgentNetdiagConfig, sendAgentWorkerCommand } from '@/lib/agent-api.js';
 import type { SparkChartSeries } from './useHostTelemetry.js';
 import type {
@@ -8,7 +7,6 @@ import type {
   NetDiagReport,
   NetDiagTarget,
   NetDiagWindowHours,
-  TrafficBucket,
   WorkerInfo,
 } from '../types.js';
 
@@ -52,21 +50,6 @@ function pruneHistoryToWindow(points: NetDiagHistoryPoint[], hours: NetDiagWindo
   return filtered.length > MAX_HISTORY_POINTS ? filtered.slice(filtered.length - MAX_HISTORY_POINTS) : filtered;
 }
 
-function parseTrafficHourTs(hour: string): number {
-  if (!hour) return 0;
-  const trimmed = hour.trim();
-  const iso = trimmed.includes('T') ? trimmed : trimmed.replace(' ', 'T');
-  const ms = Date.parse(iso);
-  return Number.isNaN(ms) ? 0 : ms;
-}
-
-function formatShortHour(isoOrHour: string): string {
-  if (!isoOrHour) return '--';
-  const m = isoOrHour.match(/T(\d{2})/) || isoOrHour.match(/(\d{2}):/);
-  if (m) return `${m[1]}h`;
-  return isoOrHour.slice(-5);
-}
-
 function pickAxisLabels(labels: string[]): string[] {
   if (labels.length === 0) return [];
   if (labels.length === 1) return [labels[0]];
@@ -83,7 +66,6 @@ export function useHostNetDiag(props: HostNetDiagProps, emit: HostNetDiagEmit) {
   const runningTest = ref(false);
   const latest = ref<NetDiagReport | null>(null);
   const history = ref<NetDiagHistoryPoint[]>([]);
-  const trafficHistory = ref<TrafficBucket[]>([]);
   const configuredTargets = ref<NetDiagTarget[]>([]);
   const defaultTargets = ref<NetDiagTarget[]>([]);
   const expandedCarrier = ref<Record<string, boolean>>({});
@@ -115,7 +97,6 @@ export function useHostNetDiag(props: HostNetDiagProps, emit: HostNetDiagEmit) {
         success: boolean;
         latest?: NetDiagReport | null;
         history?: NetDiagHistoryPoint[];
-        trafficHistory?: TrafficBucket[];
         targets?: NetDiagTarget[];
         defaultTargets?: NetDiagTarget[];
         error?: string;
@@ -127,7 +108,6 @@ export function useHostNetDiag(props: HostNetDiagProps, emit: HostNetDiagEmit) {
           baselineTestedAt.value = res.latest.testedAt;
         }
         history.value = Array.isArray(res.history) ? res.history : [];
-        trafficHistory.value = Array.isArray(res.trafficHistory) ? res.trafficHistory : [];
         if (Array.isArray(res.targets)) {
           configuredTargets.value = res.targets;
         }
@@ -249,7 +229,6 @@ export function useHostNetDiag(props: HostNetDiagProps, emit: HostNetDiagEmit) {
         expandedCarrier.value = {};
         latest.value = null;
         history.value = [];
-        trafficHistory.value = [];
         hasLoaded.value = false;
         baselineTestedAt.value = props.worker?.netDiag?.testedAt || '';
       }
@@ -432,44 +411,6 @@ export function useHostNetDiag(props: HostNetDiagProps, emit: HostNetDiagEmit) {
     return pickAxisLabels(labels);
   });
 
-  const trafficStats = computed(() => {
-    const buckets = trafficHistory.value.slice(-24);
-    let totalUp = 0;
-    let totalDown = 0;
-    for (const b of buckets) {
-      totalUp += b.up || 0;
-      totalDown += b.down || 0;
-    }
-    return { buckets, totalUp, totalDown };
-  });
-
-  const trafficTimestamps = computed(() => trafficStats.value.buckets.map((b) => parseTrafficHourTs(b.hour)));
-
-  const trafficSeries = computed<SparkChartSeries[]>(() => {
-    const buckets = trafficStats.value.buckets;
-    if (buckets.length === 0) return [];
-    return [
-      {
-        id: 'down',
-        label: t('agents.netdiag.downlink'),
-        color: '#10b981',
-        fill: true,
-        values: buckets.map((b) => b.down || 0),
-      },
-      {
-        id: 'up',
-        label: t('agents.netdiag.uplink'),
-        color: '#0ea5e9',
-        fill: false,
-        values: buckets.map((b) => b.up || 0),
-      },
-    ];
-  });
-
-  const trafficAxisLabels = computed(() =>
-    pickAxisLabels(trafficStats.value.buckets.map((b) => formatShortHour(b.hour))),
-  );
-
   function getHopBackboneLabel(ip: string): string | null {
     if (ip.startsWith('59.43.')) return t('agents.netdiag.backbones.cn2');
     if (ip.startsWith('202.97.')) return t('agents.netdiag.backbones.ct163');
@@ -478,19 +419,6 @@ export function useHostNetDiag(props: HostNetDiagProps, emit: HostNetDiagEmit) {
     if (ip.startsWith('223.120.') || ip.startsWith('223.118.')) return t('agents.netdiag.backbones.cmin2');
     if (ip.startsWith('223.119.') || ip.startsWith('223.121.')) return t('agents.netdiag.backbones.cmi');
     return null;
-  }
-
-  function formatTrafficBytes(val: number): string {
-    return formatBytes(val, 1);
-  }
-
-  function formatTrafficTime(ts: number): string {
-    const d = new Date(ts);
-    const mon = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mm = String(d.getMinutes()).padStart(2, '0');
-    return `${mon}-${day} ${hh}:${mm}`;
   }
 
   function formatMs(val: number): string {
@@ -535,10 +463,6 @@ export function useHostNetDiag(props: HostNetDiagProps, emit: HostNetDiagEmit) {
     carrierSeries,
     carrierSummaries,
     latencyAxisLabels,
-    trafficStats,
-    trafficTimestamps,
-    trafficSeries,
-    trafficAxisLabels,
     triggerNetDiag,
     openConfigModal,
     addDraftTarget,
@@ -546,8 +470,6 @@ export function useHostNetDiag(props: HostNetDiagProps, emit: HostNetDiagEmit) {
     saveCustomTargets,
     resetDefaultTargets,
     getHopBackboneLabel,
-    formatTrafficBytes,
-    formatTrafficTime,
     formatMs,
     formatChartTime,
     formatTimeShort,

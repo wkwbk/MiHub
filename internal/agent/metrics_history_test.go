@@ -98,6 +98,9 @@ func TestHandleWorkerMetricsHistory(t *testing.T) {
 		TCPConnections: 42,
 		UDPConnections: 5,
 	})
+	srv.state.TrafficHistory = map[string][]protocol.TrafficBucket{
+		workerID: {{Hour: "2026-12-25 10:00", Up: 1024, Down: 4096}},
+	}
 	srv.mu.Unlock()
 
 	rec2m := httptest.NewRecorder()
@@ -107,16 +110,20 @@ func TestHandleWorkerMetricsHistory(t *testing.T) {
 		t.Fatalf("expected 200 for 2m history, got %d: %s", rec2m.Code, rec2m.Body.String())
 	}
 	var resp2m struct {
-		Success bool                       `json:"success"`
-		Window  string                     `json:"window"`
-		Samples []protocol.MetricsSample   `json:"samples"`
-		Panel   protocol.PanelRuntimeStats `json:"panel"`
+		Success        bool                       `json:"success"`
+		Window         string                     `json:"window"`
+		Samples        []protocol.MetricsSample   `json:"samples"`
+		TrafficHistory []protocol.TrafficBucket   `json:"trafficHistory"`
+		Panel          protocol.PanelRuntimeStats `json:"panel"`
 	}
 	if err := json.Unmarshal(rec2m.Body.Bytes(), &resp2m); err != nil {
 		t.Fatalf("unmarshal 2m response: %v", err)
 	}
 	if !resp2m.Success || resp2m.Window != "2m" || len(resp2m.Samples) != 1 {
 		t.Fatalf("unexpected 2m payload: %+v", resp2m)
+	}
+	if len(resp2m.TrafficHistory) != 1 || resp2m.TrafficHistory[0].Up != 1024 || resp2m.TrafficHistory[0].Down != 4096 {
+		t.Fatalf("unexpected trafficHistory in metrics-history: %+v", resp2m.TrafficHistory)
 	}
 	if resp2m.Samples[0].MemPercent != 25 || resp2m.Samples[0].TCPConnections != 42 {
 		t.Fatalf("unexpected sample values: %+v", resp2m.Samples[0])

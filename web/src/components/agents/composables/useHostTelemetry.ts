@@ -2,8 +2,9 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { fetchAgentWorkerMetricsHistory, syncAgentWorkerDdns, updateAgentWorkerDdns } from '@/lib/agent-api.js';
+import { formatBytes } from '@/core/utils/format-utils.js';
 import { formatCoreVersion, getDiskPercent } from '../constants.js';
-import type { MetricsSample, MetricsTimeWindow, WorkerInfo, WorkerMetrics } from '../types.js';
+import type { MetricsSample, MetricsTimeWindow, TrafficBucket, WorkerInfo, WorkerMetrics } from '../types.js';
 
 export interface SparkChartSeries {
   id: string;
@@ -79,6 +80,29 @@ function maxOf(values: number[]): number {
   return peak;
 }
 
+function parseTrafficHourTs(hour: string): number {
+  if (!hour) return 0;
+  const trimmed = hour.trim();
+  const iso = trimmed.includes('T') ? trimmed : trimmed.replace(' ', 'T');
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function formatShortHour(isoOrHour: string): string {
+  if (!isoOrHour) return '--';
+  const m = isoOrHour.match(/T(\d{2})/) || isoOrHour.match(/(\d{2}):/);
+  if (m) return `${m[1]}h`;
+  return isoOrHour.slice(-5);
+}
+
+function pickAxisLabels(labels: string[]): string[] {
+  if (labels.length === 0) return [];
+  if (labels.length === 1) return [labels[0]];
+  if (labels.length === 2) return [labels[0], labels[1]];
+  const mid = Math.floor((labels.length - 1) / 2);
+  return [labels[0], labels[mid], labels[labels.length - 1]];
+}
+
 export function useHostTelemetry(props: HostTelemetryBarProps, emit: HostTelemetryBarEmit) {
   const { t } = useI18n();
   const ddnsSyncing = ref(false);
@@ -146,14 +170,24 @@ export function useHostTelemetry(props: HostTelemetryBarProps, emit: HostTelemet
   }
 
   const selectedWindow = ref<MetricsTimeWindow>('2m');
+  const netChartMode = ref<'speed' | 'traffic24h'>('speed');
   const historySamples = ref<MetricsSample[]>([]);
+  const trafficHistory = ref<TrafficBucket[]>([]);
+  const trafficLoaded = ref(false);
   let historyAbort: AbortController | null = null;
   let fetchSeq = 0;
+
+  const netChartModeOptions = computed(() => [
+    { value: 'speed', label: t('agents.telemetry.realtimeSpeedTab') },
+    { value: 'traffic24h', label: t('agents.telemetry.traffic24hTab') },
+  ]);
 
   async function loadMetricsHistory() {
     const wid = props.worker?.id;
     if (!wid) {
       historySamples.value = [];
+      trafficHistory.value = [];
+      trafficLoaded.value = false;
       return;
     }
     historyAbort?.abort();
@@ -165,13 +199,19 @@ export function useHostTelemetry(props: HostTelemetryBarProps, emit: HostTelemet
       const res = await fetchAgentWorkerMetricsHistory<{
         success: boolean;
         samples?: MetricsSample[];
+        trafficHistory?: TrafficBucket[];
       }>(wid, selectedWindow.value, ac.signal);
       if (seq !== fetchSeq || ac.signal.aborted) return;
       if (res.success) {
         historySamples.value = Array.isArray(res.samples) ? res.samples : [];
+        trafficHistory.value = Array.isArray(res.trafficHistory) ? res.trafficHistory : [];
       }
     } catch {
       // Ignore transient aborts / offline errors; live WebSocket samples will still render.
+    } finally {
+      if (seq === fetchSeq && !ac.signal.aborted) {
+        trafficLoaded.value = true;
+      }
     }
   }
 
@@ -180,6 +220,8 @@ export function useHostTelemetry(props: HostTelemetryBarProps, emit: HostTelemet
     ([wid], prev) => {
       if (prev?.[0] && prev[0] !== wid) {
         historySamples.value = [];
+        trafficHistory.value = [];
+        trafficLoaded.value = false;
       }
       void loadMetricsHistory();
     },
@@ -238,6 +280,57 @@ export function useHostTelemetry(props: HostTelemetryBarProps, emit: HostTelemet
   const rxAvg = computed(() => Math.round(avgOf(rxValues.value)));
   const txAvg = computed(() => Math.round(avgOf(txValues.value)));
   const netPeak = computed(() => Math.max(maxOf(rxValues.value), maxOf(txValues.value)));
+
+  const trafficStats = computed(() => {
+    const buckets = trafficHistory.value.slice(-24);
+    let totalUp = 0;
+    let totalDown = 0;
+    for (const b of buckets) {
+      totalUp += b.up || 0;
+      totalDown += b.down || 0;
+    }
+    return { buckets, totalUp, totalDown };
+  });
+
+  const trafficTimestamps = computed(() => trafficStats.value.buckets.map((b) => parseTrafficHourTs(b.hour)));
+
+  const trafficSeries = computed<SparkChartSeries[]>(() => {
+    const buckets = trafficStats.value.buckets;
+    if (buckets.length === 0) return [];
+    return [
+      {
+        id: 'down',
+        label: t('agents.telemetry.download'),
+        color: '#10b981',
+        fill: true,
+        values: buckets.map((b) => b.down || 0),
+      },
+      {
+        id: 'up',
+        label: t('agents.telemetry.upload'),
+        color: '#0ea5e9',
+        fill: false,
+        values: buckets.map((b) => b.up || 0),
+      },
+    ];
+  });
+
+  const trafficAxisLabels = computed(() =>
+    pickAxisLabels(trafficStats.value.buckets.map((b) => formatShortHour(b.hour))),
+  );
+
+  function formatTrafficBytes(val: number): string {
+    return formatBytes(val, 1);
+  }
+
+  function formatTrafficTime(ts: number): string {
+    const d = new Date(ts);
+    const mon = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${mon}-${day} ${hh}:${mm}`;
+  }
 
   const currentCpuColor = computed(() => ((props.worker.metrics?.cpuPercent ?? 0) >= 85 ? '#f43f5e' : '#10b981'));
 
@@ -365,6 +458,15 @@ export function useHostTelemetry(props: HostTelemetryBarProps, emit: HostTelemet
     triggerDdnsSync,
     disableDdns,
     selectedWindow,
+    netChartMode,
+    netChartModeOptions,
+    trafficLoaded,
+    trafficStats,
+    trafficTimestamps,
+    trafficSeries,
+    trafficAxisLabels,
+    formatTrafficBytes,
+    formatTrafficTime,
     timestamps,
     cpuAvg,
     cpuPeak,

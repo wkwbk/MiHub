@@ -1254,11 +1254,17 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 		t.Fatalf("expected PortHopping rule in heartbeat, got %+v", hbResp.PortHopping)
 	}
 
-	// Check GET /api/v1/workers/adv-1/netdiag?hours=1 -> only tLat retained within 1h, and Route preserved
+	// Check GET /api/v1/workers/adv-1/netdiag?hours=1 -> only tLat retained within 1h, Route preserved, and trafficHistory omitted
 	ndRec := httptest.NewRecorder()
 	srv.handleWorkerSubroutes(ndRec, httptest.NewRequest(http.MethodGet, "/api/v1/workers/adv-1/netdiag?hours=1", nil))
-	if ndRec.Code != http.StatusOK || !strings.Contains(ndRec.Body.String(), "CN2 GIA") || !strings.Contains(ndRec.Body.String(), `"down":2048`) {
+	if ndRec.Code != http.StatusOK || !strings.Contains(ndRec.Body.String(), "CN2 GIA") || strings.Contains(ndRec.Body.String(), `"trafficHistory"`) {
 		t.Fatalf("unexpected netdiag response (%d): %s", ndRec.Code, ndRec.Body.String())
+	}
+	// Check GET /api/v1/workers/adv-1/metrics-history?window=2m -> returns trafficHistory
+	mhRec := httptest.NewRecorder()
+	srv.handleWorkerSubroutes(mhRec, httptest.NewRequest(http.MethodGet, "/api/v1/workers/adv-1/metrics-history?window=2m", nil))
+	if mhRec.Code != http.StatusOK || !strings.Contains(mhRec.Body.String(), `"down":2048`) {
+		t.Fatalf("unexpected metrics-history traffic response (%d): %s", mhRec.Code, mhRec.Body.String())
 	}
 	var ndBody struct {
 		Latest  *protocol.NetDiagReport        `json:"latest"`

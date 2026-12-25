@@ -398,4 +398,39 @@ describe('HostTelemetryBar metrics-history watcher & abort behavior', () => {
     expect(wrapper.find('[data-testid="worker-sync-badge"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="worker-sync-callout"]').exists()).toBe(false);
   });
+
+  it('switches between live speed and 24h traffic distribution from metrics-history', async () => {
+    const baseTs = Date.parse('2026-12-25T10:00:00.000Z');
+    requestMock.mockResolvedValueOnce({
+      success: true,
+      samples: [makeSample(baseTs, 18.5)],
+      trafficHistory: [
+        { hour: '2026-12-25 09:00', up: 1024, down: 4096 },
+        { hour: '2026-12-25 10:00', up: 2048, down: 8192 },
+      ],
+    });
+
+    wrapper = mountTelemetryBar(makeWorker());
+    await flushPromises();
+
+    const modeSwitch = wrapper.get('[data-testid="telemetry-net-mode-switch"]');
+    const trafficTabBtn = modeSwitch.findAll('button').find((b) => b.text().trim() === '24h 流量');
+    expect(trafficTabBtn).toBeDefined();
+    await trafficTabBtn.trigger('click');
+
+    expect(wrapper.find('[data-testid="telemetry-traffic-chart"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('近 24 小时节点流量分布');
+    expect(wrapper.text()).toContain('15.00 KB');
+
+    // Switching to another worker with empty trafficHistory shows empty placeholder
+    requestMock.mockResolvedValueOnce({
+      success: true,
+      samples: [makeSample(baseTs, 10)],
+      trafficHistory: [],
+    });
+    await wrapper.setProps({ worker: makeWorker({ id: 'w-2', name: 'Node-2' }) });
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="telemetry-traffic-empty"]').exists()).toBe(true);
+  });
 });

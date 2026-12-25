@@ -166,7 +166,6 @@ func (s *MasterServer) handleWorkerNetDiag(w http.ResponseWriter, r *http.Reques
 	} else {
 		diagHist = append([]protocol.NetDiagHistoryPoint(nil), allHist...)
 	}
-	trafficHist := append([]protocol.TrafficBucket(nil), s.state.TrafficHistory[workerID]...)
 	targets, isCustom := s.effectiveNetDiagTargetsLocked()
 	workerName := wk.Name
 	s.mu.RUnlock()
@@ -177,7 +176,6 @@ func (s *MasterServer) handleWorkerNetDiag(w http.ResponseWriter, r *http.Reques
 		"workerName":      workerName,
 		"latest":          latest,
 		"history":         diagHist,
-		"trafficHistory":  trafficHist,
 		"targets":         targets,
 		"isCustomTargets": isCustom,
 		"defaultTargets":  netdiag.DefaultTargets(),
