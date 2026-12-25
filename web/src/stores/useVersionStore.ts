@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.12)
-  const localChangelog = `✨ **MiHub v1.7.12：代理协议/结构体架构解耦、运行时稳定性加固与 Docker/CI 统一**
-- **架构解耦与代理协议统一**：\`xraycfg\` 出站导入与探针 URI 统一收敛至 \`core.NodeIR\`（支持 \`ss\` / \`http\` / \`https\` 与完整 TLS/Reality 参数）；将 \`DataRepo\`、\`MasterServer\`、\`Router\` 核心结构体拆分为独立缓存、缓冲与叶锁子模块，并完成 Profile 子路由与 External API 到 Go 1.22+ \`ServeMux\` 的迁移。
-- **运行时稳定性与边界修复**：修复通知配置 SSOT、Worker 删除外键残留、订阅缓存克隆隔离与定时维护防误删、快照导出锁外读盘、Worker 快慢命令双通道与 Xray/Sing-Box 回滚、订阅 SWR 后台刷新超时可取消，以及 Master/Desktop 生命周期与端口回退加固。
-- **前端重构与基础设施加固**：统一批量探测执行器、拆分域名/证书管理 composables、简化 \`AppSettingsConfig\` 类型并懒加载世界地图组件；统一 Docker 内核下载与固定 SHA-256 校验脚本、加固容器/systemd 沙箱，并在 CI/Release 共享 Go 校验与 Dockerfile 静态检查。`;
+  // 当前版本本地更新日志 (v1.7.13)
+  const localChangelog = `✨ **MiHub v1.7.13：前端设计系统与焦点交互全站统一、组件原语收敛与静态守卫增强**
+- **全站焦点交互与导航控件统一**：将点击类控件统一收敛至单层 \`1px\` \`--ring\` 全局 \`outline\`（实心 \`bg-accent\` / \`checkbox\` / \`radio\` / \`switch\` 自动外扩 \`1px\`），将文本/数字输入框统一至 \`1px\` \`--line-strong\` 贴合边框，预置常态 \`outline-color\` 消除 \`transition-colors\` 闪白，并清理各组件冗余 \`focus-visible:ring-*\` 与 \`withFocusRing\` 兼容层及统一导航操作按钮圆角。
+- **UI 原语与排版细节收敛**：沉淀 \`TrafficPair\` 流量原语、统一 Lucide 箭头图标与微徽章（\`Badge\`）、超小操作按钮及 \`bezel-card-tray\` 对齐；对齐 \`HostTelemetryBar\` 三网回程入口底部圆角与文案提示，移除冗余箭头悬停位移。
+- **静态架构守卫增强**：在 \`radius-token-guard\` 单元测试中新增间距网格（4px 主步进 / 2px 半步进）、行内元素无效垂直间距及 \`flex-truncate\` 截断约束检查，同步更新编码规范文档。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
