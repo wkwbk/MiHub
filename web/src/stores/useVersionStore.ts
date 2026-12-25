@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.14)
-  const localChangelog = `✨ **MiHub v1.7.14：公开页与登录页首屏直出、嵌套加载清理与系统日志模块标识修复**
-- **公开页与登录入口首屏直出**：后端在返回 \`/\` 与登录入口 HTML 时内联注入 \`__MIHUB_PUBLIC_BOOTSTRAP__\`（含登录态、公开配置及公开页首屏载荷），配合前端一次性水合与 \`router.isReady()\` 并行挂载，消除公开页三段串行加载（全屏转圈 → 卡片加载 → 骨架屏）与登录页前置等待，同时保持自定义后台路径零泄露与缓存隔离。
-- **嵌套懒加载与二次闪烁清理**：合并 \`HomeView\` / \`PublicProfilesView\`、\`Entrance\` / \`LoginView\`、\`LogsCenterView\` 日志子面板及 \`AgentHubView\` 入站列表 Tab，消除多层嵌套异步卡片闪现与切回公开页时的骨架屏回退闪烁，并补齐主机管理全 Tab 悬停与记忆预取。
-- **系统日志展示修复**：系统日志模块徽章改为直接展示原始英文模块标识并统一对齐样式。`;
+  // 当前版本本地更新日志 (v1.7.15)
+  const localChangelog = `✨ **MiHub v1.7.15：首帧防闪白、公开页与默认中文包一轮直出与死代码清理**
+- **首帧防闪白（Anti-FOUC）**：在 \`index.html\` 头部同步读取 \`useThemeStore\` 持久化的深浅态与画布底色（\`mihub:boot-dark\` / \`mihub:boot-canvas\`），在样式与脚本加载前即铺设正确主题背景色，彻底消除暗黑与自定义主题下的首帧闪白。
+- **公开页一轮加载直出**：将公开页 \`HomeView\` 与默认中文语言包 \`zh-CN\` 静态合入首屏包（\`en-US\` 保持按需懒加载），消除首屏二次串行 chunk 下载等待。
+- **死代码与冗余分支清理**：移除 \`webui.go\` 未调用辅助函数、旧键兼容分支、不可达的 \`#profiles\` 加载占位及孤立 i18n 词条 \`publicProfiles.loading\`。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
