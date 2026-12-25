@@ -480,8 +480,8 @@ func TestWebUIPrecompressedGzipReadFailureDoesNotLeakHeader(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/assets/js/app-123.js", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
 	rec := httptest.NewRecorder()
-	if served := servePrecompressedGzip(rec, req, sfs, "assets/js/app-123.js"); served {
-		t.Fatalf("expected servePrecompressedGzip to return false on read failure")
+	if served := servePrecompressed(rec, req, sfs, "assets/js/app-123.js", ".gz", "gzip"); served {
+		t.Fatalf("expected servePrecompressed to return false on read failure")
 	}
 	if ce := rec.Header().Get("Content-Encoding"); ce != "" {
 		t.Fatalf("expected empty Content-Encoding on precompressed read failure, got %q", ce)
@@ -503,4 +503,113 @@ func TestWebUIPrecompressedGzipReadFailureDoesNotLeakHeader(t *testing.T) {
 	if err != nil || string(got) != plainJS {
 		t.Fatalf("expected plain JS body %q, got %q (err=%v)", plainJS, string(got), err)
 	}
+}
+
+func TestWebUIPrecompressedBrotliPreferenceAndFallback(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	rawJS := "console.log('raw-plain-js');"
+	brPayload := []byte("BROTLI-PRECOMPRESSED-BYTES")
+	noBrCSS := "body{color:#fff}"
+
+	var gzBuf bytes.Buffer
+	gw := gzip.NewWriter(&gzBuf)
+	if _, err := gw.Write([]byte("console.log('gz-precompressed');")); err != nil {
+		t.Fatalf("write gzip: %v", err)
+	}
+	if err := gw.Close(); err != nil {
+		t.Fatalf("close gzip: %v", err)
+	}
+
+	sfs := failingGzOpenFS{
+		MapFS: fstest.MapFS{
+			"index.html":               {Data: []byte("<html><body>ok</body></html>"), ModTime: now},
+			"assets/js/app-123.js":     {Data: []byte(rawJS), ModTime: now},
+			"assets/js/app-123.js.gz":  {Data: gzBuf.Bytes(), ModTime: now},
+			"assets/js/app-123.js.br":  {Data: brPayload, ModTime: now},
+			"assets/js/fail-123.js":    {Data: []byte(rawJS), ModTime: now},
+			"assets/js/fail-123.js.gz": {Data: gzBuf.Bytes(), ModTime: now},
+			"assets/js/fail-123.js.br": {Data: []byte("bad"), ModTime: now},
+			"assets/css/only-plain.css": {
+				Data: []byte(noBrCSS), ModTime: now,
+			},
+		},
+		failName: "assets/js/fail-123.js.br",
+	}
+	handler := NewHandler(sfs, "")
+
+	t.Run("prefers_br_when_accepted", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/assets/js/app-123.js", nil)
+		req.Header.Set("Accept-Encoding", "gzip, deflate, br")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		if ce := rec.Header().Get("Content-Encoding"); ce != "br" {
+			t.Fatalf("Content-Encoding = %q, want br", ce)
+		}
+		if vary := rec.Header().Get("Vary"); !strings.Contains(strings.ToLower(vary), "accept-encoding") {
+			t.Fatalf("Vary = %q, want Accept-Encoding", vary)
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "public, max-age=31536000, immutable" {
+			t.Fatalf("Cache-Control = %q, want immutable", cc)
+		}
+		if ct := strings.ToLower(rec.Header().Get("Content-Type")); !strings.Contains(ct, "javascript") {
+			t.Fatalf("Content-Type = %q, want javascript", ct)
+		}
+		if !bytes.Equal(rec.Body.Bytes(), brPayload) {
+			t.Fatalf("body = %q, want %q", rec.Body.Bytes(), brPayload)
+		}
+	})
+
+	t.Run("falls_back_to_gzip_when_br_q_zero", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/assets/js/app-123.js", nil)
+		req.Header.Set("Accept-Encoding", "br;q=0, gzip")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if ce := rec.Header().Get("Content-Encoding"); ce != "gzip" {
+			t.Fatalf("Content-Encoding = %q, want gzip", ce)
+		}
+	})
+
+	t.Run("serves_gzip_when_only_gzip_accepted", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/assets/js/app-123.js", nil)
+		req.Header.Set("Accept-Encoding", "gzip")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if ce := rec.Header().Get("Content-Encoding"); ce != "gzip" {
+			t.Fatalf("Content-Encoding = %q, want gzip", ce)
+		}
+	})
+
+	t.Run("serves_plain_when_only_br_accepted_and_br_missing", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/assets/css/only-plain.css", nil)
+		req.Header.Set("Accept-Encoding", "br")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if ce := rec.Header().Get("Content-Encoding"); ce != "" {
+			t.Fatalf("Content-Encoding = %q, want empty", ce)
+		}
+		if rec.Body.String() != noBrCSS {
+			t.Fatalf("body = %q, want %q", rec.Body.String(), noBrCSS)
+		}
+	})
+
+	t.Run("unreadable_br_does_not_leak_header_and_falls_back_to_gz", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/assets/js/fail-123.js", nil)
+		req.Header.Set("Accept-Encoding", "br, gzip")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		if ce := rec.Header().Get("Content-Encoding"); ce != "gzip" {
+			t.Fatalf("Content-Encoding = %q, want gzip fallback", ce)
+		}
+	})
 }

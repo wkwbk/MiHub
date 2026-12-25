@@ -1,6 +1,6 @@
 import type { App, InjectionKey, Ref } from 'vue';
 import { computed, inject, readonly, ref, shallowRef } from 'vue';
-import zhCN from '@/i18n/locales/zh-CN.js';
+import zhCNPublic from '@/i18n/locales/zh-CN-public.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 
 export interface LocaleOption {
@@ -37,7 +37,7 @@ const supportedCodes = new Set(SUPPORTED_LOCALES.map((item) => item.code));
 const I18N_KEY: InjectionKey<I18nInstance> = Symbol('mihub-i18n');
 
 const loadedMessages = shallowRef<Record<string, LocaleMessages>>({
-  'zh-CN': zhCN,
+  'zh-CN': zhCNPublic,
 });
 
 const localeLoaders: Record<string, () => Promise<{ default: LocaleMessages } | LocaleMessages>> = {
@@ -45,13 +45,64 @@ const localeLoaders: Record<string, () => Promise<{ default: LocaleMessages } | 
 };
 
 const pendingLocaleLoads = new Map<string, Promise<LocaleMessages>>();
+let adminZhLoaded = false;
+let adminLocaleNeeded = false;
+let pendingAdminZhLoad: Promise<void> | null = null;
+
+function mergeLocaleDict(base: LocaleMessages, extra: LocaleMessages): LocaleMessages {
+  const mergedSettings =
+    base.settings && typeof base.settings === 'object' && extra.settings && typeof extra.settings === 'object'
+      ? {
+          ...(base.settings as LocaleMessages),
+          ...(extra.settings as LocaleMessages),
+        }
+      : undefined;
+  return {
+    ...base,
+    ...extra,
+    ...(mergedSettings ? { settings: mergedSettings } : {}),
+  };
+}
+
+function unwrapLocaleModule(mod: { default?: LocaleMessages } | LocaleMessages): LocaleMessages {
+  return mod && typeof mod === 'object' && 'default' in mod && mod.default
+    ? (mod.default as LocaleMessages)
+    : (mod as LocaleMessages);
+}
 
 export function registerLocaleMessages(locale: string, dict: LocaleMessages | null | undefined): void {
   if (!locale || !dict) return;
+  if (locale === 'zh-CN') {
+    adminZhLoaded = 'agents' in dict;
+  }
   loadedMessages.value = {
     ...loadedMessages.value,
     [locale]: dict,
   };
+}
+
+export async function ensureAdminLocaleLoaded(locale?: string): Promise<void> {
+  adminLocaleNeeded = true;
+  const activeLocale = normalizeLocale(locale || i18n?.locale.value);
+  if (activeLocale !== 'zh-CN' || adminZhLoaded) return;
+  if (pendingAdminZhLoad) return pendingAdminZhLoad;
+
+  pendingAdminZhLoad = import('@/i18n/locales/zh-CN-admin.js')
+    .then((mod) => {
+      const adminDict = unwrapLocaleModule(mod);
+      if (adminZhLoaded) return;
+      const current = loadedMessages.value['zh-CN'] || {};
+      loadedMessages.value = {
+        ...loadedMessages.value,
+        'zh-CN': mergeLocaleDict(current, adminDict),
+      };
+      adminZhLoaded = true;
+    })
+    .finally(() => {
+      pendingAdminZhLoad = null;
+    });
+
+  return pendingAdminZhLoad;
 }
 
 export async function ensureLocaleLoaded(locale?: string): Promise<LocaleMessages> {
@@ -67,10 +118,7 @@ export async function ensureLocaleLoaded(locale?: string): Promise<LocaleMessage
 
   const promise = loader()
     .then((mod) => {
-      const dict =
-        mod && typeof mod === 'object' && 'default' in mod && mod.default
-          ? (mod.default as LocaleMessages)
-          : (mod as LocaleMessages);
+      const dict = unwrapLocaleModule(mod);
       registerLocaleMessages(normalized, dict);
       return dict;
     })
@@ -158,6 +206,8 @@ export function createI18n(options: CreateI18nOptions = {}): I18nInstance {
     const normalized = normalizeLocale(nextLocale);
     if (!loadedMessages.value[normalized]) {
       void ensureLocaleLoaded(normalized);
+    } else if (normalized === 'zh-CN' && adminLocaleNeeded && !adminZhLoaded) {
+      void ensureAdminLocaleLoaded(normalized);
     }
     locale.value = normalized;
     writeStoredLocale(normalized);

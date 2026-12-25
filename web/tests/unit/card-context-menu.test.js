@@ -305,4 +305,20 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     expect(ddSep.className).not.toContain('h-px');
     expect(ddSep.className).not.toContain('bg-border');
   });
+
+  it('positions DesktopContextMenu immediately when opened before mounting', async () => {
+    const evt = new MouseEvent('contextmenu', { clientX: 160, clientY: 220 });
+    openContextMenu(evt, [{ label: 'Lazy Item', action: () => {} }]);
+
+    wrapper = mount(DesktopContextMenu, {
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+
+    const menuEl = document.body.querySelector('[role="menu"]');
+    expect(menuEl).not.toBeNull();
+    expect(menuEl.style.left).toBe('160px');
+    expect(menuEl.style.top).toBe('220px');
+  });
 });

@@ -779,6 +779,7 @@ describe('PublicProfilesView hero loading state', () => {
     expect(qrBtn).toBeTruthy();
 
     await qrBtn.trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
     await new Promise((resolve) => setTimeout(resolve, 10));
 
@@ -801,6 +802,7 @@ describe('PublicProfilesView hero loading state', () => {
 
     // Reopen to confirm fresh canvas ref registration and re-render
     await qrBtn.trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
     await new Promise((resolve) => setTimeout(resolve, 10));
 

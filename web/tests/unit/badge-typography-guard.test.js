@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 const WEB_ROOT = resolve(__dirname, '../..');
 const SRC_DIR = resolve(WEB_ROOT, 'src');
-const ZH_LOCALE_PATH = resolve(SRC_DIR, 'i18n/locales/zh-CN.ts');
+const ZH_PUBLIC_LOCALE_PATH = resolve(SRC_DIR, 'i18n/locales/zh-CN-public.ts');
+const ZH_ADMIN_LOCALE_PATH = resolve(SRC_DIR, 'i18n/locales/zh-CN-admin.ts');
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 
@@ -155,7 +156,7 @@ function extractZhLocaleStrings(zhSource) {
 
 describe('Badge typography guard', () => {
   it('prevents CJK or localized pill badges from combining font-mono with hand-written py-0.5/py-px', () => {
-    const zhSource = readFileSync(ZH_LOCALE_PATH, 'utf8');
+    const zhSource = `${readFileSync(ZH_PUBLIC_LOCALE_PATH, 'utf8')}\n${readFileSync(ZH_ADMIN_LOCALE_PATH, 'utf8')}`;
     const zhLeafMap = extractZhLocaleStrings(zhSource);
     const vueFiles = collectVueFiles(SRC_DIR);
     const violations = [];

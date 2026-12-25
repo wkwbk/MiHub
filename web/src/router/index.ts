@@ -2,6 +2,7 @@ import type { RouteLocationNormalizedLoaded, RouteRecordRaw } from 'vue-router';
 import { createRouter, createWebHistory } from 'vue-router';
 import HomeView from '@/views/HomeView.vue';
 import { isChunkLoadError, shouldReloadForChunkError } from '@/utils/chunk-reload.js';
+import { ensureAdminLocaleLoaded } from '@/i18n/index.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import type { PrefetchLoader } from '@/utils/prefetch.js';
 import { prefetchLoader } from '@/utils/prefetch.js';
@@ -273,7 +274,7 @@ router.onError((error: unknown) => {
   }
 });
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const context = authContextResolver() || {};
   const resolvedPanelBase = context.panelBasePath || getPanelBasePath();
   const resolvedLoginPath = context.loginPath || getPanelLoginPath(resolvedPanelBase);
@@ -288,8 +289,10 @@ router.beforeEach((to) => {
 
   if (!to.meta.requiresAuth) return true;
 
-  if (context.state === 'loading') return true;
-  if (context.state === 'loggedIn') return true;
+  if (context.state === 'loading' || context.state === 'loggedIn') {
+    await ensureAdminLocaleLoaded().catch(() => undefined);
+    return true;
+  }
 
   return {
     path: resolvedLoginPath,

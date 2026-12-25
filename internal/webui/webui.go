@@ -288,15 +288,20 @@ func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, r
 		ensureVaryAcceptEncoding(w.Header())
 	}
 
-	if compressible && acceptsGzip(r) && r.Header.Get("Range") == "" {
-		if servePrecompressedGzip(w, r, staticFS, relPath) {
+	if compressible && r.Header.Get("Range") == "" {
+		if acceptsEncoding(r, "br") && servePrecompressed(w, r, staticFS, relPath, ".br", "br") {
 			return true
 		}
-		if gzBytes, ok := getOrCompressGzip(staticFS, relPath, info, gzStore); ok {
-			w.Header().Set("Content-Encoding", "gzip")
-			w.Header().Del("Content-Length")
-			http.ServeContent(w, r, path.Base(relPath), info.ModTime(), bytes.NewReader(gzBytes))
-			return true
+		if acceptsEncoding(r, "gzip") {
+			if servePrecompressed(w, r, staticFS, relPath, ".gz", "gzip") {
+				return true
+			}
+			if gzBytes, ok := getOrCompressGzip(staticFS, relPath, info, gzStore); ok {
+				w.Header().Set("Content-Encoding", "gzip")
+				w.Header().Del("Content-Length")
+				http.ServeContent(w, r, path.Base(relPath), info.ModTime(), bytes.NewReader(gzBytes))
+				return true
+			}
 		}
 	}
 
@@ -324,7 +329,7 @@ func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, r
 
 func serveInjectedIndexHTML(w http.ResponseWriter, r *http.Request, staticFS fs.FS, relPath string, info fs.FileInfo, cfg AppBootstrapConfig, idxCache *injectedIndexCache) bool {
 	var injected, gzBytes []byte
-	wantGzip := acceptsGzip(r) && r.Header.Get("Range") == ""
+	wantGzip := acceptsEncoding(r, "gzip") && r.Header.Get("Range") == ""
 	pubJSON, hasPubBootstrap := PublicBootstrapJSONFromContext(r.Context())
 
 	if !hasPubBootstrap && idxCache != nil {
@@ -394,31 +399,31 @@ func serveInjectedIndexHTML(w http.ResponseWriter, r *http.Request, staticFS fs.
 	return true
 }
 
-func servePrecompressedGzip(w http.ResponseWriter, r *http.Request, staticFS fs.FS, relPath string) bool {
-	gzPath := relPath + ".gz"
-	gzInfo, err := fs.Stat(staticFS, gzPath)
-	if err != nil || gzInfo.IsDir() {
+func servePrecompressed(w http.ResponseWriter, r *http.Request, staticFS fs.FS, relPath, ext, encoding string) bool {
+	compPath := relPath + ext
+	compInfo, err := fs.Stat(staticFS, compPath)
+	if err != nil || compInfo.IsDir() {
 		return false
 	}
-	gzFile, err := staticFS.Open(gzPath)
+	compFile, err := staticFS.Open(compPath)
 	if err != nil {
 		return false
 	}
-	defer gzFile.Close()
+	defer compFile.Close()
 
-	if rs, ok := gzFile.(io.ReadSeeker); ok {
-		w.Header().Set("Content-Encoding", "gzip")
+	if rs, ok := compFile.(io.ReadSeeker); ok {
+		w.Header().Set("Content-Encoding", encoding)
 		w.Header().Del("Content-Length")
-		http.ServeContent(w, r, path.Base(relPath), gzInfo.ModTime(), rs)
+		http.ServeContent(w, r, path.Base(relPath), compInfo.ModTime(), rs)
 		return true
 	}
-	data, readErr := io.ReadAll(io.LimitReader(gzFile, maxStaticReadBytes+1))
+	data, readErr := io.ReadAll(io.LimitReader(compFile, maxStaticReadBytes+1))
 	if readErr != nil || int64(len(data)) > maxStaticReadBytes {
 		return false
 	}
-	w.Header().Set("Content-Encoding", "gzip")
+	w.Header().Set("Content-Encoding", encoding)
 	w.Header().Del("Content-Length")
-	http.ServeContent(w, r, path.Base(relPath), gzInfo.ModTime(), bytes.NewReader(data))
+	http.ServeContent(w, r, path.Base(relPath), compInfo.ModTime(), bytes.NewReader(data))
 	return true
 }
 
@@ -536,7 +541,7 @@ func ensureVaryAcceptEncoding(h http.Header) {
 	h.Add("Vary", "Accept-Encoding")
 }
 
-func acceptsGzip(r *http.Request) bool {
+func acceptsEncoding(r *http.Request, target string) bool {
 	if r == nil {
 		return false
 	}
@@ -544,7 +549,7 @@ func acceptsGzip(r *http.Request) bool {
 		for _, token := range strings.Split(headerVal, ",") {
 			parts := strings.Split(strings.TrimSpace(token), ";")
 			encoding := strings.ToLower(strings.TrimSpace(parts[0]))
-			if encoding != "gzip" {
+			if encoding != target {
 				continue
 			}
 			allowed := true

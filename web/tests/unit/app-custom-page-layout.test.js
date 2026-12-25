@@ -79,7 +79,6 @@ async function mountApp({ path, sessionState }) {
     global: {
       plugins: [pinia, router],
       stubs: {
-        TooltipProvider: { template: '<div><slot /></div>' },
         RouteErrorBoundary: { template: '<div><slot /></div>' },
         RouterView: false,
       },

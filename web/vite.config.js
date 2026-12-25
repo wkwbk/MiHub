@@ -21,7 +21,7 @@ function preserveDistGitkeep() {
   };
 }
 
-function precompressDistGzip() {
+function precompressDistAssets() {
   let outDir = 'dist';
   const targetExts = new Set(['.js', '.css', '.svg', '.json']);
   const walk = (dir) => {
@@ -35,7 +35,7 @@ function precompressDistGzip() {
         continue;
       }
       const ext = path.extname(ent.name).toLowerCase();
-      if (!targetExts.has(ext) || ent.name === 'index.html' || ent.name.endsWith('.gz')) {
+      if (!targetExts.has(ext) || ent.name === 'index.html' || ent.name.endsWith('.gz') || ent.name.endsWith('.br')) {
         continue;
       }
       const raw = fs.readFileSync(fullPath);
@@ -46,10 +46,18 @@ function precompressDistGzip() {
       if (gz.length < raw.length) {
         fs.writeFileSync(fullPath + '.gz', gz);
       }
+      const br = zlib.brotliCompressSync(raw, {
+        params: {
+          [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
+        },
+      });
+      if (br.length < raw.length) {
+        fs.writeFileSync(fullPath + '.br', br);
+      }
     }
   };
   return {
-    name: 'precompress-dist-gzip',
+    name: 'precompress-dist-assets',
     configResolved(config) {
       outDir = path.resolve(config.root, config.build.outDir);
     },
@@ -62,7 +70,7 @@ function precompressDistGzip() {
 }
 
 export default defineConfig({
-  plugins: [vue(), tailwindcss(), preserveDistGitkeep(), precompressDistGzip()],
+  plugins: [vue(), tailwindcss(), preserveDistGitkeep(), precompressDistAssets()],
   // 性能优化构建配置
   build: {
     // 合并 CSS 到单一主包，消除大量微型 CSS 请求
@@ -118,11 +126,11 @@ export default defineConfig({
               priority: 50,
             },
 
-            // 3. UI 原语与定位库（含 reka-ui 静态组件与 PopoverContentNonModal / TooltipContent 等动态模块，
-            //    随首屏 modulepreload 加载，保证首次点击「查看说明」零网络延迟）
+            // 3. 首屏静态使用的 UI 原语内核（非递归，不拖入日期选择器/表单等后台组件）
             {
-              name: 'vendor-ui',
-              test: /[\\/]node_modules[\\/](reka-ui|@floating-ui|aria-hidden)[\\/]/,
+              name: 'vendor-ui-core',
+              test: /[\\/]node_modules[\\/]reka-ui[\\/]dist[\\/](?:shared[\\/](?!(?:useDateFormatter|useCalendarKeyboardNavigation|arrays|isValueEqualOrExist|useSingleOrMultipleValue|useHideOthers)\b)|Primitive[\\/]|Presence[\\/]|ConfigProvider[\\/]|Teleport[\\/]|Popper[\\/]Popper(?:Root|Anchor)|Popover[\\/]PopoverRoot)/,
+              includeDependenciesRecursively: false,
               priority: 40,
             },
 
@@ -140,21 +148,34 @@ export default defineConfig({
               priority: 25,
             },
 
-            // 6. 核心应用共享模块（排除懒加载路由/弹窗专用的重型工具与领域模块）
+            // 6. 首屏共享核心（非递归，排除后台专用模块避免反向拖入首屏）
             {
               name: 'app-core',
               test(id) {
                 const normalized = id.replace(/\\/g, '/');
                 if (
+                  normalized.includes('/src/i18n/index') ||
+                  normalized.includes('/src/i18n/locales/zh-CN-public') ||
+                  normalized.includes('/src/constants/api-endpoints') ||
+                  normalized.includes('/src/constants/default-settings') ||
+                  normalized.includes('/src/constants/navigation')
+                ) {
+                  return true;
+                }
+                if (
                   normalized.includes('/src/stores/') &&
-                  !normalized.includes('/src/stores/useAgentStore')
+                  !normalized.includes('/src/stores/useAgentStore') &&
+                  !normalized.includes('/src/stores/useSessionStore')
                 ) {
                   return true;
                 }
                 if (
                   normalized.includes('/src/lib/') &&
+                  !normalized.includes('/src/lib/utils') &&
                   !normalized.includes('/src/lib/agent-api') &&
-                  !normalized.includes('/src/lib/system-logs-api')
+                  !normalized.includes('/src/lib/system-logs-api') &&
+                  !normalized.includes('/src/lib/api/backup') &&
+                  !normalized.includes('/src/lib/api/members')
                 ) {
                   return true;
                 }
@@ -166,34 +187,27 @@ export default defineConfig({
                 ) {
                   return true;
                 }
-                if (
-                  normalized.includes('/src/components/ui/') &&
-                  !normalized.includes('/src/components/ui/DatePicker') &&
-                  !normalized.includes('/src/components/ui/TagInput') &&
-                  !normalized.includes('/src/components/ui/TurnstileWidget') &&
-                  !normalized.includes('/src/components/ui/LineNumberTextarea') &&
-                  !normalized.includes('/src/components/ui/Toast')
-                ) {
+                if (normalized.includes('/src/components/ui/overlay-stack')) {
                   return true;
                 }
                 if (
                   normalized.includes('/src/utils/') &&
+                  !normalized.includes('/src/utils/async-panel') &&
                   !normalized.includes('/src/utils/changelog-markdown') &&
-                  !normalized.includes('/src/utils/custom-page-preview') &&
-                  !normalized.includes('/src/utils/custom-page-source') &&
-                  !normalized.includes('/src/utils/custom-page-ai-prompt') &&
-                  !normalized.includes('/src/utils/portal-page-ai-prompt') &&
+                  !normalized.includes('/src/utils/custom-page-') &&
+                  !normalized.includes('/src/utils/portal-page-') &&
                   !normalized.includes('/src/utils/dashboard-health') &&
-                  !normalized.includes('/src/utils/dashboard-deeplink') &&
                   !normalized.includes('/src/utils/node-detail') &&
                   !normalized.includes('/src/utils/qrcode') &&
                   !normalized.includes('/src/utils/sanitize') &&
-                  !normalized.includes('/src/utils/world-map')
+                  !normalized.includes('/src/utils/world-map') &&
+                  !normalized.includes('/src/utils/access-log-format')
                 ) {
                   return true;
                 }
                 return false;
               },
+              includeDependenciesRecursively: false,
               priority: 10,
             },
           ],

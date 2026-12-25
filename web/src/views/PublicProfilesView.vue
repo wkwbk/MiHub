@@ -29,7 +29,6 @@ import { downloadDataUrlFile } from '@/utils/import-file.js';
 import { usePublicProfilesQuery } from '@/queries/usePublicProfilesQuery.js';
 import ProfileGrid from '@/components/public/ProfileGrid.vue';
 import PublicProfilesSkeleton from '@/components/public/PublicProfilesSkeleton.vue';
-import QRCodeOverlay from '@/components/public/QRCodeOverlay.vue';
 import PublicClientsSection from '@/components/public/PublicClientsSection.vue';
 import PublicCoresSection from '@/components/public/PublicCoresSection.vue';
 import PublicLinksSection from '@/components/public/PublicLinksSection.vue';
@@ -49,12 +48,14 @@ import { consumeBootstrappedPublicPageData } from '@/utils/public-bootstrap.js';
 const loadNodePreviewModal = () => import('@/components/modals/NodePreview/NodePreviewModal.vue');
 const loadGuestbookModal = () => import('@/components/modals/GuestbookModal.vue');
 const loadQuickImportModal = () => import('@/components/modals/QuickImportModal.vue');
+const loadQrOverlay = () => import('@/components/public/QRCodeOverlay.vue');
 
 const NodePreviewModal = defineAsyncComponent(loadNodePreviewModal);
 const AnnouncementCard = defineAsyncComponent(() => import('@/components/public/AnnouncementCard.vue'));
 const GuestbookModal = defineAsyncComponent(loadGuestbookModal);
 const QuickImportModal = defineAsyncComponent(loadQuickImportModal);
 const CustomPublicRenderer = defineAsyncComponent(() => import('@/components/public/CustomPublicRenderer.vue'));
+const QRCodeOverlay = defineAsyncComponent(loadQrOverlay);
 
 interface PublicPageConfig {
   profileToken?: string;
@@ -513,7 +514,7 @@ onMounted(() => {
   if (!publicLinksLoaded.value) {
     void fetchPublicLinks();
   }
-  cancelModalPrefetch = scheduleIdlePrefetch([loadNodePreviewModal, loadGuestbookModal, loadQuickImportModal]);
+  cancelModalPrefetch = scheduleIdlePrefetch([loadNodePreviewModal, loadGuestbookModal, loadQuickImportModal, loadQrOverlay]);
 });
 
 watch(

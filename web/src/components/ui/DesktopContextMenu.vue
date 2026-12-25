@@ -28,6 +28,7 @@ watch(
       void updatePosition();
     }
   },
+  { immediate: true },
 );
 
 function handleItemClick(item: Extract<ContextMenuItem, { action: () => void | Promise<void> }>): void {

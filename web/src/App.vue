@@ -3,8 +3,6 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } fr
 import { Globe } from '@lucide/vue';
 import RouteErrorBoundary from '@/components/ui/RouteErrorBoundary.vue';
 import RouteProgressBar from '@/components/ui/RouteProgressBar.vue';
-import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
-import { TooltipProvider } from '@/components/ui/tooltip/index.js';
 import { useRouteLoading } from '@/composables/useRouteLoading.js';
 import { useRoute, useRouter } from 'vue-router';
 import { useThemeStore } from '@/stores/useThemeStore.js';
@@ -13,23 +11,28 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useVersionStore } from '@/stores/useVersionStore.js';
 import { storeToRefs } from 'pinia';
-import NavBar from '@/components/layout/NavBar.vue';
 import Footer from '@/components/layout/Footer.vue';
 import Header from '@/components/layout/Header.vue';
-import DesktopContextMenu from '@/components/ui/DesktopContextMenu.vue';
 import { ScrollArea } from '@/components/ui/scroll-area/index.js';
-import { useI18n } from '@/i18n/index.js';
+import { useContextMenuState } from '@/composables/useContextMenu.js';
+import { ensureAdminLocaleLoaded, useI18n } from '@/i18n/index.js';
 import { configureAuthGuard, translateRouteTitle } from '@/router/index.js';
 import { getPanelDashboardPath } from '@/utils/panel-path.js';
 import { readBootstrappedPortalData } from '@/utils/portal-bootstrap.js';
 import { installDesktopAppGuards, isDesktopApp, scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 import { useEverOpened } from '@/composables/useLazyModal.js';
 
+const NavBar = defineAsyncComponent(() => import('@/components/layout/NavBar.vue'));
+const ConfirmDialog = defineAsyncComponent(() => import('@/components/ui/ConfirmDialog.vue'));
+const DesktopContextMenu = defineAsyncComponent(() => import('@/components/ui/DesktopContextMenu.vue'));
 const DesktopTitleBar = defineAsyncComponent(() => import('@/components/layout/DesktopTitleBar.vue'));
 const DesktopSidebar = defineAsyncComponent(() => import('@/components/layout/DesktopSidebar.vue'));
 const SubscriptionPortalView = defineAsyncComponent(() => import('@/views/SubscriptionPortalView.vue'));
 const Toast = defineAsyncComponent(() => import('@/components/ui/Toast.vue'));
 const VersionChangelogModal = defineAsyncComponent(() => import('@/components/modals/VersionChangelogModal.vue'));
+
+const contextMenuState = useContextMenuState();
+const mountContextMenu = useEverOpened(() => contextMenuState.open);
 
 const route = useRoute();
 const router = useRouter();
@@ -206,6 +209,7 @@ watch(
   async ([newVal, requiresAuth, isHome]) => {
     clearVersionCheckTimer();
     if (newVal === 'loggedIn') {
+      void ensureAdminLocaleLoaded();
       // 公开页 `/` 仅需公开配置与公开订阅组，推迟全量 `/api/data` 拉取至进入后台路由时再触发，避免拖慢公开页首屏
       if (requiresAuth || !isHome) {
         await dataStore.fetchData();
@@ -276,132 +280,130 @@ const isCustomPageFullWidth = computed(() => {
 </script>
 
 <template>
-  <TooltipProvider :delay-duration="250">
-    <div
-      :class="[
-        theme,
-        useDesktopShell
-          ? 'h-screen overflow-hidden flex flex-col text-fg transition-colors duration-200 bg-canvas'
-          : 'min-h-screen flex flex-col text-fg transition-colors duration-200 bg-canvas',
-      ]"
-    >
-      <template v-if="portalData">
-        <SubscriptionPortalView :portal-data="portalData" />
-        <Toast />
-      </template>
+  <div
+    :class="[
+      theme,
+      useDesktopShell
+        ? 'h-screen overflow-hidden flex flex-col text-fg transition-colors duration-200 bg-canvas'
+        : 'min-h-screen flex flex-col text-fg transition-colors duration-200 bg-canvas',
+    ]"
+  >
+    <template v-if="portalData">
+      <SubscriptionPortalView :portal-data="portalData" />
+      <Toast />
+    </template>
 
-      <template v-else>
-        <RouteProgressBar
-          :is-fading-out="isFadingOut"
-          :is-navigating="isNavigating"
-          :progress="progress"
-          :show-slow-indicator="showSlowIndicator"
-        />
+    <template v-else>
+      <RouteProgressBar
+        :is-fading-out="isFadingOut"
+        :is-navigating="isNavigating"
+        :progress="progress"
+        :show-slow-indicator="showSlowIndicator"
+      />
 
-        <DesktopTitleBar v-if="useDesktopShell" :is-logged-in="isLoggedIn" @logout="logout" />
-        <NavBar v-else-if="showModernNavBar" :is-logged-in="true" :pending-path="pendingPath" @logout="logout" />
-        <Header v-else-if="showPublicHeader" :hide-branding="shouldHidePublicBranding" />
+      <DesktopTitleBar v-if="useDesktopShell" :is-logged-in="isLoggedIn" @logout="logout" />
+      <NavBar v-else-if="showModernNavBar" :is-logged-in="true" :pending-path="pendingPath" @logout="logout" />
+      <Header v-else-if="showPublicHeader" :hide-branding="shouldHidePublicBranding" />
 
-        <div :class="useDesktopShell ? 'flex flex-1 min-h-0 overflow-hidden' : 'contents'">
-          <DesktopSidebar v-if="useDesktopShell && isLoggedIn" :pending-path="pendingPath" />
+      <div :class="useDesktopShell ? 'flex flex-1 min-h-0 overflow-hidden' : 'contents'">
+        <DesktopSidebar v-if="useDesktopShell && isLoggedIn" :pending-path="pendingPath" />
 
-          <component
-            :is="useDesktopShell ? ScrollArea : 'div'"
-            v-bind="
-              useDesktopShell
-                ? { inset: false, desktopScrollContainer: true, class: 'flex-1 min-w-0 min-h-0' }
-                : { class: 'contents' }
-            "
+        <component
+          :is="useDesktopShell ? ScrollArea : 'div'"
+          v-bind="
+            useDesktopShell
+              ? { inset: false, desktopScrollContainer: true, class: 'flex-1 min-w-0 min-h-0' }
+              : { class: 'contents' }
+          "
+        >
+          <main
+            :class="[
+              isCustomPageFullWidth
+                ? 'grow w-full min-h-dvh'
+                : shouldCenterMain
+                  ? [
+                      'grow app-page-container py-6 flex items-center justify-center',
+                      useDesktopShell ? 'min-h-full' : '',
+                    ]
+                  : isLoggedIn
+                    ? ['grow w-full', useDesktopShell ? 'pb-5' : showModernNavBar ? 'app-page-bottom-nav' : 'pb-6']
+                    : ['grow app-page-container app-page-top', useDesktopShell ? 'pb-5' : 'pb-6'],
+              {
+                'ios-header-padding': showPublicHeader,
+              },
+            ]"
           >
-            <main
-              :class="[
-                isCustomPageFullWidth
-                  ? 'grow w-full min-h-dvh'
-                  : shouldCenterMain
-                    ? [
-                        'grow app-page-container py-6 flex items-center justify-center',
-                        useDesktopShell ? 'min-h-full' : '',
-                      ]
-                    : isLoggedIn
-                      ? ['grow w-full', useDesktopShell ? 'pb-5' : showModernNavBar ? 'app-page-bottom-nav' : 'pb-6']
-                      : ['grow app-page-container app-page-top', useDesktopShell ? 'pb-5' : 'pb-6'],
-                {
-                  'ios-header-padding': showPublicHeader,
-                },
-              ]"
+            <div
+              v-if="showFullscreenSessionLoading"
+              aria-live="polite"
+              class="flex flex-col items-center justify-center p-8 min-h-[60vh] select-none"
+              role="status"
             >
-              <div
-                v-if="showFullscreenSessionLoading"
-                aria-live="polite"
-                class="flex flex-col items-center justify-center p-8 min-h-[60vh] select-none"
-                role="status"
-              >
-                <div class="relative flex items-center justify-center mb-6">
-                  <div class="w-12 h-12 rounded-full border border-line"></div>
-                  <div
-                    class="absolute inset-0 w-12 h-12 rounded-full border border-transparent border-t-fg animate-spin"
-                  ></div>
-                  <div class="absolute inset-0 flex items-center justify-center text-fg-subtle">
-                    <Globe class="w-5 h-5" stroke-width="1.75" />
-                  </div>
-                </div>
-                <div class="flex flex-col items-center gap-1.5">
-                  <span class="font-display font-semibold tracking-tight text-sm text-fg"> MiHub </span>
-                  <span class="text-xs font-mono text-fg-subtle">
-                    {{ t('common.loading') }}
-                  </span>
+              <div class="relative flex items-center justify-center mb-6">
+                <div class="w-12 h-12 rounded-full border border-line"></div>
+                <div
+                  class="absolute inset-0 w-12 h-12 rounded-full border border-transparent border-t-fg animate-spin"
+                ></div>
+                <div class="absolute inset-0 flex items-center justify-center text-fg-subtle">
+                  <Globe class="w-5 h-5" stroke-width="1.75" />
                 </div>
               </div>
+              <div class="flex flex-col items-center gap-1.5">
+                <span class="font-display font-semibold tracking-tight text-sm text-fg"> MiHub </span>
+                <span class="text-xs font-mono text-fg-subtle">
+                  {{ t('common.loading') }}
+                </span>
+              </div>
+            </div>
 
-              <template v-else-if="isLoggedIn">
-                <router-view v-slot="{ Component, route: currentRoute }">
-                  <RouteErrorBoundary :reset-key="currentRoute.fullPath">
-                    <transition mode="out-in" name="route-fade">
-                      <div
-                        v-if="Component"
-                        :key="currentRoute.path"
-                        :class="
-                          currentRoute.meta?.hasWorkspaceSubnav || isCustomPageFullWidth
-                            ? 'w-full'
-                            : 'app-page-container app-page-top'
-                        "
-                      >
-                        <component :is="Component" />
-                      </div>
-                    </transition>
-                  </RouteErrorBoundary>
-                </router-view>
-              </template>
+            <template v-else-if="isLoggedIn">
+              <router-view v-slot="{ Component, route: currentRoute }">
+                <RouteErrorBoundary :reset-key="currentRoute.fullPath">
+                  <transition mode="out-in" name="route-fade">
+                    <div
+                      v-if="Component"
+                      :key="currentRoute.path"
+                      :class="
+                        currentRoute.meta?.hasWorkspaceSubnav || isCustomPageFullWidth
+                          ? 'w-full'
+                          : 'app-page-container app-page-top'
+                      "
+                    >
+                      <component :is="Component" />
+                    </div>
+                  </transition>
+                </RouteErrorBoundary>
+              </router-view>
+            </template>
 
-              <template v-else-if="isPublicRoute">
-                <router-view v-slot="{ Component, route: currentRoute }">
-                  <RouteErrorBoundary :reset-key="currentRoute.fullPath">
-                    <transition mode="out-in" name="route-fade">
-                      <component :is="Component" v-if="Component" :key="currentRoute.path" />
-                    </transition>
-                  </RouteErrorBoundary>
-                </router-view>
-              </template>
-            </main>
-          </component>
-        </div>
+            <template v-else-if="isPublicRoute">
+              <router-view v-slot="{ Component, route: currentRoute }">
+                <RouteErrorBoundary :reset-key="currentRoute.fullPath">
+                  <transition mode="out-in" name="route-fade">
+                    <component :is="Component" v-if="Component" :key="currentRoute.path" />
+                  </transition>
+                </RouteErrorBoundary>
+              </router-view>
+            </template>
+          </main>
+        </component>
+      </div>
 
-        <Toast :has-bottom-nav="showModernNavBar && !useDesktopShell" />
-        <ConfirmDialog />
-        <DesktopContextMenu />
-        <VersionChangelogModal
-          v-if="mountVersionChangelogModal"
-          :current-version="currentVersion"
-          :release="versionReleaseInfo || undefined"
-          :show="showVersionChangelogModal"
-          @confirm="handleVersionModalConfirm"
-          @suppress="handleVersionModalSuppress"
-          @update:show="versionStore.closeModal"
-        />
-        <Footer v-if="shouldShowFooter" :has-mobile-nav="showModernNavBar" :hide-branding="shouldHidePublicBranding" />
-      </template>
-    </div>
-  </TooltipProvider>
+      <Toast :has-bottom-nav="showModernNavBar && !useDesktopShell" />
+      <ConfirmDialog v-if="isLoggedIn" />
+      <DesktopContextMenu v-if="mountContextMenu" />
+      <VersionChangelogModal
+        v-if="mountVersionChangelogModal"
+        :current-version="currentVersion"
+        :release="versionReleaseInfo || undefined"
+        :show="showVersionChangelogModal"
+        @confirm="handleVersionModalConfirm"
+        @suppress="handleVersionModalSuppress"
+        @update:show="versionStore.closeModal"
+      />
+      <Footer v-if="shouldShowFooter" :has-mobile-nav="showModernNavBar" :hide-branding="shouldHidePublicBranding" />
+    </template>
+  </div>
 </template>
 
 <style>

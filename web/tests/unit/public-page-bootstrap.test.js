@@ -479,7 +479,6 @@ describe('public page bootstrap & single-stage loading', () => {
       global: {
         plugins: [pinia, router],
         stubs: {
-          TooltipProvider: { template: '<div><slot /></div>' },
           RouteErrorBoundary: { template: '<div><slot /></div>' },
           NavBar: { template: '<div data-testid="navbar-stub" />' },
           Header: { template: '<div data-testid="header-stub" />' },
@@ -531,7 +530,6 @@ describe('public page bootstrap & single-stage loading', () => {
       global: {
         plugins: [pinia2, router2],
         stubs: {
-          TooltipProvider: { template: '<div><slot /></div>' },
           RouteErrorBoundary: { template: '<div><slot /></div>' },
           NavBar: true,
           Header: { template: '<div data-testid="header-stub" />' },
