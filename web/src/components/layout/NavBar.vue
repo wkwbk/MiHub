@@ -70,7 +70,6 @@ function handleNavClick(event: MouseEvent, path: string): void {
       :hide-external-repo="hideBranding"
       :is-logged-in="isLoggedIn"
       :show-explore="showExploreEntry"
-      :with-focus-ring="true"
       @logout="emit('logout')"
     />
   </header>
@@ -109,7 +108,6 @@ function handleNavClick(event: MouseEvent, path: string): void {
           :is-logged-in="isLoggedIn"
           :show-divider="true"
           :show-explore="showExploreEntry"
-          :with-focus-ring="true"
           @logout="emit('logout')"
         />
       </div>

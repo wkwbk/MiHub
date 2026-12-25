@@ -19,7 +19,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
     v-slot="slotProps"
     :class="
       cn(
-        'peer data-[state=checked]:bg-primary data-[state=unchecked]:bg-inset data-[state=unchecked]:shadow-[inset_0_0_0_1px_var(--line-strong)] data-[state=checked]:shadow-none focus-visible:ring-ring/50 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-0 p-0.5 transition-colors outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-50',
+        'peer data-[state=checked]:bg-primary data-[state=unchecked]:bg-inset data-[state=unchecked]:shadow-[inset_0_0_0_1px_var(--line-strong)] data-[state=checked]:shadow-none inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-0 p-0.5 transition-colors disabled:cursor-not-allowed disabled:opacity-50',
         props.class,
       )
     "

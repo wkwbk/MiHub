@@ -58,7 +58,6 @@ const emit = defineEmits<{
             :is-logged-in="isLoggedIn"
             :show-explore="false"
             :show-login-button="!shouldHideLoginButton"
-            :with-focus-ring="true"
             @logout="emit('logout')"
           />
         </div>

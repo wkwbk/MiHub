@@ -66,7 +66,7 @@ onBeforeUnmount(() => {
         "
         :data-testid="testId"
         :title="ariaLabel"
-        class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-line-strong"
+        class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors"
         type="button"
         @click.stop
       >

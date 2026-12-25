@@ -732,7 +732,7 @@ const {
         <!-- Unified Clickable 3-Carrier Route & 24h Traffic Bar -->
         <div class="bezel-section-raw">
           <button
-            class="block w-full rounded-none bg-inset/30 hover:bg-hover/50 px-3.5 sm:px-4 py-2.5 text-xs transition-colors text-left"
+            class="group block w-full bg-inset/30 hover:bg-hover/50 px-3.5 sm:px-4 py-2.5 text-xs transition-colors text-left"
             type="button"
             @click="emit('netdiag')"
           >
@@ -741,9 +741,9 @@ const {
             <div class="sm:hidden space-y-2">
               <div class="flex items-center justify-between gap-2 text-[11px] text-fg-muted">
                 <span class="font-medium">{{ t('agents.telemetry.threeNetRoute') }}</span>
-                <span class="inline-flex items-center gap-0.5 shrink-0">
-                  {{ t('agents.telemetry.routeAndTrafficAction') }}
-                  <ChevronRight class="h-3.5 w-3.5" />
+                <span class="inline-flex items-center gap-1 text-[11px] leading-none text-fg-muted group-hover:text-fg transition-colors shrink-0">
+                  <span>{{ t('agents.telemetry.routeAndTrafficAction') }}</span>
+                  <ChevronRight aria-hidden="true" class="h-3 w-3 shrink-0" />
                 </span>
               </div>
               <div class="divide-y divide-line/60 font-mono text-[11px]">
@@ -790,9 +790,9 @@ const {
                   <span v-else class="text-status-danger">{{ t('agents.telemetry.timeout') }}</span>
                 </span>
               </div>
-              <span class="inline-flex items-center gap-0.5 text-[11px] text-fg-muted shrink-0">
-                {{ t('agents.telemetry.routeAndTrafficAction') }}
-                <ChevronRight class="h-3.5 w-3.5" />
+              <span class="inline-flex items-center gap-1 text-[11px] leading-none text-fg-muted group-hover:text-fg transition-colors shrink-0">
+                <span>{{ t('agents.telemetry.routeAndTrafficAction') }}</span>
+                <ChevronRight aria-hidden="true" class="h-3 w-3 shrink-0" />
               </span>
             </div>
           </template>
@@ -803,9 +803,9 @@ const {
               <span class="text-fg-subtle shrink-0">·</span>
               <span class="text-fg-subtle shrink-0">{{ t('agents.telemetry.notTested') }}</span>
             </div>
-            <span class="inline-flex items-center gap-0.5 text-[11px] text-fg-muted shrink-0">
-              {{ t('agents.telemetry.testNow') }}
-              <ChevronRight class="h-3.5 w-3.5" />
+            <span class="inline-flex items-center gap-1 text-[11px] leading-none text-fg-muted group-hover:text-fg transition-colors shrink-0">
+              <span>{{ t('agents.telemetry.testNow') }}</span>
+              <ChevronRight aria-hidden="true" class="h-3 w-3 shrink-0" />
             </span>
           </div>
           </button>

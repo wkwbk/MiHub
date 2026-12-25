@@ -17,7 +17,6 @@ const props = withDefaults(
     isLoggedIn?: boolean;
     showExplore?: boolean;
     showLoginButton?: boolean;
-    withFocusRing?: boolean;
     showDivider?: boolean;
     hideExternalRepo?: boolean;
   }>(),
@@ -25,7 +24,6 @@ const props = withDefaults(
     isLoggedIn: false,
     showExplore: false,
     showLoginButton: true,
-    withFocusRing: false,
     showDivider: false,
     hideExternalRepo: false,
   },
@@ -47,9 +45,7 @@ const canShowExplore = computed(() => props.showExplore);
 const isExploreActive = computed(() => route.path === '/');
 const exploreBtnClass = computed(() => {
   if (isExploreActive.value) {
-    const base = ['nav-action-btn', 'nav-action-btn-active'];
-    if (props.withFocusRing) base.push('nav-action-focus');
-    return base;
+    return ['nav-action-btn', 'nav-action-btn-active'];
   }
   return buildBtnClass('neutral');
 });
@@ -61,17 +57,7 @@ function handlePublicFeedback(): void {
 }
 
 function buildBtnClass(type: 'neutral' | 'danger'): string[] {
-  const base = ['nav-action-btn'];
-
-  if (type === 'danger') {
-    base.push('nav-action-btn-danger');
-    if (props.withFocusRing) base.push('nav-action-focus-danger');
-  } else {
-    base.push('nav-action-btn-neutral');
-    if (props.withFocusRing) base.push('nav-action-focus');
-  }
-
-  return base;
+  return ['nav-action-btn', type === 'danger' ? 'nav-action-btn-danger' : 'nav-action-btn-neutral'];
 }
 </script>
 
@@ -101,11 +87,11 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
         <MessageSquare class="h-4 w-4" />
       </button>
 
-      <VersionUpdateNotice v-if="isLoggedIn" :with-focus-ring="withFocusRing" />
+      <VersionUpdateNotice v-if="isLoggedIn" />
 
       <LanguageSwitcher />
 
-      <ThemeCustomizer :with-focus-ring="withFocusRing" />
+      <ThemeCustomizer />
 
       <ThemeToggle />
 

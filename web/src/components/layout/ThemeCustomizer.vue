@@ -19,15 +19,6 @@ import {
   type ThemePreferenceMode,
 } from '@/constants/theme-presets.js';
 
-const props = withDefaults(
-  defineProps<{
-    withFocusRing?: boolean;
-  }>(),
-  {
-    withFocusRing: false,
-  },
-);
-
 const { t } = useI18n();
 const open = ref(false);
 
@@ -54,11 +45,10 @@ const supportsCornerShape = computed(
   () => typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('corner-shape', 'squircle'),
 );
 
-const triggerBtnClass = computed(() => {
-  const classes = ['nav-action-btn', open.value ? 'nav-action-btn-active' : 'nav-action-btn-neutral'];
-  if (props.withFocusRing) classes.push('nav-action-focus');
-  return classes;
-});
+const triggerBtnClass = computed(() => [
+  'nav-action-btn',
+  open.value ? 'nav-action-btn-active' : 'nav-action-btn-neutral',
+]);
 
 const modeOptions: ReadonlyArray<{
   id: ThemePreferenceMode;

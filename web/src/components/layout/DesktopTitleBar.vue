@@ -58,7 +58,6 @@ const dashboardPath = computed(() => getPanelDashboardPath(panelBasePathRef.valu
           :is-logged-in="isLoggedIn"
           :show-divider="false"
           :show-explore="showExploreEntry"
-          :with-focus-ring="true"
           @logout="emit('logout')"
         />
       </div>

@@ -7,7 +7,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/cn.js';
 
 const tabsTriggerVariants = cva(
-  'inline-flex shrink-0 whitespace-nowrap items-center justify-center font-medium cursor-pointer focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex shrink-0 whitespace-nowrap items-center justify-center font-medium cursor-pointer disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {

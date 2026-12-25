@@ -717,7 +717,7 @@ const handleReset = async () => {
                     <input
                       v-model="iconInputValue"
                       :placeholder="iconPlaceholder"
-                      class="block h-8 w-full px-3 rounded-md border border-line bg-inset text-fg font-mono focus:border-line-strong focus-visible:ring-1 focus-visible:ring-line-strong sm:text-xs"
+                      class="block h-8 w-full px-3 rounded-md border border-line bg-inset text-fg font-mono focus:border-line-strong focus-visible:outline-none sm:text-xs"
                       type="text"
                     />
                   </div>

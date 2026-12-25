@@ -69,7 +69,7 @@ const { t } = useI18n();
         :aria-label="buttonText || t('actions.copy')"
         :class="
           cn(
-            'inline-flex shrink-0 items-center justify-center gap-1.5 border border-l-0 border-line rounded-r-md rounded-l-none bg-transparent text-fg-muted hover:bg-hover hover:text-fg transition-colors focus-visible:outline-hidden disabled:opacity-45 disabled:pointer-events-none',
+            'inline-flex shrink-0 items-center justify-center gap-1.5 border border-l-0 border-line rounded-r-md rounded-l-none bg-transparent text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-45 disabled:pointer-events-none',
             buttonText ? 'h-9 whitespace-nowrap px-4 text-xs font-medium' : 'h-9 px-3.5',
             buttonClass,
           )

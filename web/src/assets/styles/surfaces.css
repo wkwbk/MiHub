@@ -79,6 +79,89 @@
     cursor: not-allowed;
   }
 
+  /* ============================================
+       统一键盘焦点态（Unified Keyboard Focus Ring）
+       1. 点击类控件（含 Button、Checkbox、Radio、Switch 及所有原生按钮/链接）：
+          统一 1px var(--ring)；默认内缩 -1px 避免在 overflow-hidden 容器内被裁切，
+          实心填充控件（.bg-accent / checkbox / radio / switch）自动外扩 1px 避免被底色吞掉。
+       2. 文本/数字/选择框：统一 1px var(--line-strong) 贴合边框，与 <Input> / <Textarea> 表现对齐。
+       使用 :where(...) 保持零权重，预先固定常态 outline-color / outline-offset 避免 transition-colors 闪白。
+       ============================================ */
+  :where(
+    a[href],
+    button,
+    input[type='button'],
+    input[type='submit'],
+    input[type='reset'],
+    input[type='checkbox'],
+    input[type='radio'],
+    input[type='file'],
+    input[type='color'],
+    input[type='range'],
+    summary,
+    [role='button'],
+    [tabindex]:not([tabindex='-1'])
+  ) {
+    outline-color: var(--ring);
+    outline-offset: -1px;
+  }
+
+  :where(
+    a[href],
+    button,
+    input[type='button'],
+    input[type='submit'],
+    input[type='reset'],
+    input[type='checkbox'],
+    input[type='radio'],
+    input[type='file'],
+    input[type='color'],
+    input[type='range'],
+    summary,
+    [role='button'],
+    [tabindex]:not([tabindex='-1'])
+  ):focus-visible {
+    outline: 1px solid var(--ring);
+    outline-offset: -1px;
+  }
+
+  :where(a[href], button, [role='button']):where(.bg-accent, [role='checkbox'], [role='radio'], [role='switch']),
+  :where(a[href], button, [role='button']):where(.bg-accent, [role='checkbox'], [role='radio'], [role='switch']):focus-visible {
+    outline-offset: 1px;
+  }
+
+  :where(
+    input:not([type]),
+    input[type='text'],
+    input[type='number'],
+    input[type='password'],
+    input[type='email'],
+    input[type='search'],
+    input[type='url'],
+    input[type='tel'],
+    select,
+    textarea
+  ) {
+    outline-color: var(--line-strong);
+    outline-offset: -1px;
+  }
+
+  :where(
+    input:not([type]),
+    input[type='text'],
+    input[type='number'],
+    input[type='password'],
+    input[type='email'],
+    input[type='search'],
+    input[type='url'],
+    input[type='tel'],
+    select,
+    textarea
+  ):focus-visible {
+    outline: 1px solid var(--line-strong);
+    outline-offset: -1px;
+  }
+
   input[type='text'],
   input[type='number'],
   input[type='password'],
@@ -237,6 +320,15 @@
 
   .bezel-sections > .bezel-section-raw {
     padding: 0;
+  }
+
+  .bezel-sections > .bezel-section-raw > button:focus-visible {
+    background-color: color-mix(in srgb, var(--hover) 50%, transparent);
+  }
+
+  .bezel-card-inner.bezel-sections > .bezel-section-raw:last-child > button:last-child {
+    border-bottom-left-radius: max(0px, calc(var(--mihub-radius-card-inner) - 1px));
+    border-bottom-right-radius: max(0px, calc(var(--mihub-radius-card-inner) - 1px));
   }
 
   .bezel-card-tray {

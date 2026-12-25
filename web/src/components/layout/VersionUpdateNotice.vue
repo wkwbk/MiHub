@@ -6,15 +6,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useI18n } from '@/i18n/index.js';
 import { useVersionStore } from '@/stores/useVersionStore.js';
 
-const props = withDefaults(
-  defineProps<{
-    withFocusRing?: boolean;
-  }>(),
-  {
-    withFocusRing: false,
-  },
-);
-
 const { t } = useI18n();
 const open = ref(false);
 const pinia = inject<Pinia | null>(piniaSymbol, null);
@@ -31,11 +22,11 @@ const triggerLabel = computed(() =>
     : t('nav.notifications'),
 );
 
-const triggerBtnClass = computed(() => {
-  const classes = ['relative', 'nav-action-btn', open.value ? 'nav-action-btn-active' : 'nav-action-btn-neutral'];
-  if (props.withFocusRing) classes.push('nav-action-focus');
-  return classes;
-});
+const triggerBtnClass = computed(() => [
+  'relative',
+  'nav-action-btn',
+  open.value ? 'nav-action-btn-active' : 'nav-action-btn-neutral',
+]);
 
 function handleOpenChangelog(): void {
   open.value = false;

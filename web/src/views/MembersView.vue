@@ -531,7 +531,7 @@ onUnmounted(() => {
           <div class="flex flex-wrap items-center justify-center gap-2.5">
             <button
               v-if="items.length > 0"
-              class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 py-2 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
+              class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 py-2 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
               type="button"
               @click="
                 searchQuery = '';
@@ -543,7 +543,7 @@ onUnmounted(() => {
             </button>
             <template v-else>
               <button
-                class="h-9 inline-flex items-center gap-2 rounded-md bg-accent px-4 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none cursor-pointer"
+                class="h-9 inline-flex items-center gap-2 rounded-md bg-accent px-4 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 cursor-pointer"
                 data-testid="members-empty-create-member-btn"
                 type="button"
                 @click="openCreateDialog"
@@ -553,7 +553,7 @@ onUnmounted(() => {
               </button>
               <button
                 v-if="profiles.length === 0"
-                class="h-9 inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-none cursor-pointer"
+                class="h-9 inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
                 data-testid="members-empty-create-profile-btn"
                 type="button"
                 @click="goToProfiles"

@@ -161,7 +161,7 @@ const getPlatformClass = (platform: string): string => {
         <input
           v-model="editingItem.name"
           :placeholder="t('settings.clientNamePlaceholder')"
-          class="mt-1 block w-full rounded-md border border-line bg-inset text-fg shadow-none focus:border-line-strong focus-visible:ring-1 focus-visible:ring-line-strong sm:text-sm h-9 px-3 font-medium"
+          class="mt-1 block w-full rounded-md border border-line bg-inset text-fg shadow-none focus:border-line-strong focus-visible:outline-none sm:text-sm h-9 px-3 font-medium"
           type="text"
         />
       </div>
@@ -204,7 +204,7 @@ const getPlatformClass = (platform: string): string => {
             <input
               v-model="editingItem.url"
               :aria-label="t('settings.clientDownloadUrl')"
-              class="flex-1 min-w-0 block h-8 w-full px-3 rounded-none rounded-r-md border border-line bg-inset text-fg font-mono focus:border-line-strong focus-visible:ring-1 focus-visible:ring-line-strong sm:text-xs"
+              class="flex-1 min-w-0 block h-8 w-full px-3 rounded-none rounded-r-md border border-line bg-inset text-fg font-mono focus:border-line-strong focus-visible:outline-none sm:text-xs"
               placeholder="https://..."
               type="text"
             />
@@ -227,7 +227,7 @@ const getPlatformClass = (platform: string): string => {
             <input
               v-model="editingItem.repo"
               :aria-label="t('settings.clientRepoLabel')"
-              class="flex-1 min-w-0 block h-8 w-full px-3 rounded-none rounded-r-md border border-line bg-inset text-fg font-mono focus:border-line-strong focus-visible:ring-1 focus-visible:ring-line-strong sm:text-xs"
+              class="flex-1 min-w-0 block h-8 w-full px-3 rounded-none rounded-r-md border border-line bg-inset text-fg font-mono focus:border-line-strong focus-visible:outline-none sm:text-xs"
               placeholder="owner/repo"
               type="text"
             />

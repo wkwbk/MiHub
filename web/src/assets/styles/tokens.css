@@ -225,7 +225,7 @@
   --destructive-foreground: #ffffff;
   --border: var(--line);
   --input: var(--line);
-  --ring: var(--line-strong);
+  --ring: color-mix(in srgb, var(--fg) 35%, transparent);
 }
 
 /* Unified 4-tier radius scale: 0.5 uses :root defaults; 0.3 = 0.6x, 0.75 = 1.5x, 1 = 2x.
@@ -349,5 +349,5 @@ html[data-radius-scale='1'] {
   --destructive-foreground: #ffffff;
   --border: var(--line);
   --input: var(--line);
-  --ring: var(--line-strong);
+  --ring: color-mix(in srgb, var(--fg) 35%, transparent);
 }

@@ -243,7 +243,7 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
             <span class="truncate">{{ tag }}</span>
             <button
               :aria-label="`${t('actions.delete')} ${tag}`"
-              class="rounded-sm text-fg-subtle hover:text-fg focus:outline-none cursor-pointer"
+              class="rounded-sm text-fg-subtle hover:text-fg cursor-pointer"
               type="button"
               @click.stop="removeTag(tag)"
               @mousedown.prevent

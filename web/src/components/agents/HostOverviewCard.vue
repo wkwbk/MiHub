@@ -239,7 +239,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
             }}</span>
             <Button class="shrink-0" size="xs" type="button" variant="secondary" @click="emit('manage-outbounds')">
               <span>{{ t('agents.overview.manageOutbounds') }}</span>
-              <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
+              <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0" />
             </Button>
           </div>
           <div class="flex flex-wrap gap-1.5">
@@ -270,7 +270,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
             </span>
             <Button class="shrink-0" size="xs" type="button" variant="secondary" @click="emit('manage-routing')">
               <span>{{ t('agents.overview.manageRouting') }}</span>
-              <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
+              <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0" />
             </Button>
           </div>
 
