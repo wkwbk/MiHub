@@ -182,7 +182,6 @@ describe('public and settings card layout & action consolidation', () => {
           { id: 'p1', name: 'P1', enabled: true },
           { id: 'p2', name: 'P2', enabled: true },
         ],
-        isQrExpanded: () => false,
       },
       global: {
         plugins: [i18n],
@@ -252,5 +251,25 @@ describe('public and settings card layout & action consolidation', () => {
     });
     await heroWithoutShort.get('button[aria-label="复制订阅链接"]').trigger('click');
     expect(heroWithoutShort.emitted('copy-link')?.[0]).toEqual([withoutShortLink]);
+  });
+
+  it('renders QR trigger button with neutral styling and emits toggle-qr on click', async () => {
+    const i18n = createI18n({ initialLocale: 'zh-CN' });
+    const profile = { id: 'p1', name: 'Alpha', description: 'Desc', enabled: true };
+    const wrapper = mount(PublicProfileCard, {
+      props: { profile },
+      global: {
+        plugins: [i18n],
+        stubs: { QRCodeOverlay: true },
+      },
+    });
+
+    const qrBtn = wrapper.get('button[aria-label="显示二维码"]');
+    expect(qrBtn.classes()).toContain('border-line');
+    expect(qrBtn.classes()).toContain('text-fg-subtle');
+    expect(qrBtn.classes()).not.toContain('bg-accent');
+
+    await qrBtn.trigger('click');
+    expect(wrapper.emitted('toggle-qr')?.[0]).toEqual([profile]);
   });
 });

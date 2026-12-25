@@ -7,7 +7,6 @@ import HeroProfileCard from '@/components/public/HeroProfileCard.vue';
 const props = withDefaults(
   defineProps<{
     profiles?: PublicProfileItem[];
-    isQrExpanded: (id: string) => boolean;
   }>(),
   {
     profiles: () => [],
@@ -40,7 +39,6 @@ const gridClass = computed(() => {
     <!-- 移动端：使用原卡片布局 -->
     <div class="block md:hidden max-w-md mx-auto">
       <ProfileCard
-        :is-qr-expanded="isQrExpanded(profiles[0].id)"
         :profile="profiles[0]"
         @preview="emit('preview', profiles[0])"
         @quick-import="emit('quick-import', profiles[0])"
@@ -52,7 +50,6 @@ const gridClass = computed(() => {
     <!-- 桌面端：使用 Hero 样式 -->
     <div class="hidden md:block w-full">
       <HeroProfileCard
-        :is-qr-expanded="isQrExpanded(profiles[0].id)"
         :profile="profiles[0]"
         @preview="emit('preview', profiles[0])"
         @quick-import="emit('quick-import', profiles[0])"
@@ -68,7 +65,6 @@ const gridClass = computed(() => {
     <ProfileCard
       v-for="profile in profiles"
       :key="profile.id"
-      :is-qr-expanded="isQrExpanded(profile.id)"
       :profile="profile"
       @preview="emit('preview', profile)"
       @quick-import="emit('quick-import', profile)"

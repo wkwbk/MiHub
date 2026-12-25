@@ -53,7 +53,6 @@ export default {
     previewNodes: '预览节点',
     simulateClient: '模拟客户端拉取',
     showQrCode: '显示二维码',
-    hideQrCode: '隐藏二维码',
     viewLogs: '查看日志',
     refreshAll: '全部刷新',
     ping: '检测延迟',

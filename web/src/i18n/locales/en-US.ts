@@ -67,7 +67,6 @@ export default {
     previewNodes: 'Preview',
     simulateClient: 'Simulate Client Fetch',
     showQrCode: 'QR Code',
-    hideQrCode: 'Hide QR code',
     viewLogs: 'Logs',
     refreshAll: 'Refresh all',
     ping: 'Test',

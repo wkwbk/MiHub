@@ -7,15 +7,9 @@ import { useI18n } from '@/i18n/index.js';
 
 const { t } = useI18n();
 
-const props = withDefaults(
-  defineProps<{
-    profile: PublicProfileItem;
-    isQrExpanded?: boolean;
-  }>(),
-  {
-    isQrExpanded: false,
-  },
-);
+const props = defineProps<{
+  profile: PublicProfileItem;
+}>();
 
 const profileTags = computed(() => getItemTags(props.profile));
 
@@ -89,7 +83,9 @@ const emit = defineEmits<{
               </button>
               <button
                 :aria-label="profile.shortLink ? t('public.copyShortLink') : t('public.copySubscriptionLink')"
-                :title="profile.shortLink ? `${t('public.copyShortLink')}: ${profile.shortLink}` : t('actions.copyLink')"
+                :title="
+                  profile.shortLink ? `${t('public.copyShortLink')}: ${profile.shortLink}` : t('actions.copyLink')
+                "
                 class="h-9 flex items-center justify-center rounded-md border border-line bg-transparent px-3 text-xs font-medium text-fg-muted transition-colors hover:bg-hover"
                 @click="profile.shortLink ? emit('copy-short-link', profile) : emit('copy-link', profile)"
               >
@@ -104,10 +100,11 @@ const emit = defineEmits<{
       <div class="bezel-card-tray justify-center lg:justify-end">
         <button
           class="inline-flex items-center justify-center gap-1.5 cursor-pointer text-xs text-fg-subtle hover:text-fg transition-colors bg-transparent border-0"
+          type="button"
           @click="emit('toggle-qr', profile)"
         >
           <QrCode class="w-3.5 h-3.5" />
-          <span>{{ isQrExpanded ? t('actions.hideQrCode') : t('actions.showQrCode') }}</span>
+          <span>{{ t('actions.showQrCode') }}</span>
         </button>
       </div>
     </div>

@@ -230,15 +230,11 @@ const initialClients =
     ? bootstrappedPage.clients.data
     : null;
 const initialCores =
-  bootstrappedPage?.cores?.success &&
-  bootstrappedPage.cores.data &&
-  typeof bootstrappedPage.cores.data === 'object'
+  bootstrappedPage?.cores?.success && bootstrappedPage.cores.data && typeof bootstrappedPage.cores.data === 'object'
     ? bootstrappedPage.cores.data
     : null;
 const initialLinks =
-  bootstrappedPage?.links?.success &&
-  bootstrappedPage.links.data &&
-  typeof bootstrappedPage.links.data === 'object'
+  bootstrappedPage?.links?.success && bootstrappedPage.links.data && typeof bootstrappedPage.links.data === 'object'
     ? bootstrappedPage.links.data
     : null;
 
@@ -487,8 +483,6 @@ const toggleQRCode = async (profile: PublicProfileItem) => {
   }
 };
 
-const isQRExpanded = (profileId: string) => showQrModal.value && activeQrProfile.value?.id === profileId;
-
 const downloadQRCode = (profile: PublicProfileItem) => {
   const canvas = qrCanvasRefs.value[profile.id];
   if (!canvas) return;
@@ -514,7 +508,12 @@ onMounted(() => {
   if (!publicLinksLoaded.value) {
     void fetchPublicLinks();
   }
-  cancelModalPrefetch = scheduleIdlePrefetch([loadNodePreviewModal, loadGuestbookModal, loadQuickImportModal, loadQrOverlay]);
+  cancelModalPrefetch = scheduleIdlePrefetch([
+    loadNodePreviewModal,
+    loadGuestbookModal,
+    loadQuickImportModal,
+    loadQrOverlay,
+  ]);
 });
 
 watch(
@@ -588,7 +587,6 @@ onUnmounted(() => {
         </div>
         <ProfileGrid
           v-else
-          :is-qr-expanded="isQRExpanded"
           :profiles="publicProfiles"
           @preview="handlePreview"
           @quick-import="handleQuickImport"
@@ -671,7 +669,6 @@ onUnmounted(() => {
 
           <div v-else-if="publicProfiles.length > 0">
             <ProfileGrid
-              :is-qr-expanded="isQRExpanded"
               :profiles="publicProfiles"
               @preview="handlePreview"
               @quick-import="handleQuickImport"

@@ -7,15 +7,9 @@ import { useI18n } from '@/i18n/index.js';
 
 const { t } = useI18n();
 
-const props = withDefaults(
-  defineProps<{
-    profile: PublicProfileItem;
-    isQrExpanded?: boolean;
-  }>(),
-  {
-    isQrExpanded: false,
-  },
-);
+const props = defineProps<{
+  profile: PublicProfileItem;
+}>();
 
 const profileTags = computed(() => getItemTags(props.profile));
 
@@ -42,11 +36,9 @@ const emit = defineEmits<{
 
           <button
             :aria-label="t('actions.showQrCode')"
-            :class="{
-              'bg-accent text-accent-fg border-accent': isQrExpanded,
-            }"
             :title="t('actions.showQrCode')"
             class="rounded-md border border-line p-1.5 text-fg-subtle transition-colors hover:bg-hover hover:text-fg"
+            type="button"
             @click.stop="emit('toggle-qr', profile)"
           >
             <QrCode class="w-4 h-4" />
