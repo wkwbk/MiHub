@@ -581,14 +581,16 @@ async function deleteInbound(id: string) {
                       "
                       class="flex flex-wrap items-center gap-1"
                     >
-                      <span
+                      <Badge
                         v-for="tag in ib.tags || []"
                         :key="tag"
-                        class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm border border-indigo-500/25 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[10px]"
+                        class="gap-0.5 border-indigo-500/25 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+                        size="2xs"
+                        variant="default"
                       >
                         <Tag class="h-2.5 w-2.5" />
-                        {{ tag }}
-                      </span>
+                        <span>{{ tag }}</span>
+                      </Badge>
                       <Badge v-if="ib.sniMux" :title="t('agents.inbounds.sniMuxTip')" size="xs" variant="success">
                         {{ t('agents.inbounds.sniMuxLabel') }}
                       </Badge>
@@ -628,16 +630,18 @@ async function deleteInbound(id: string) {
                 </td>
 
                 <td class="py-2.5 px-3 whitespace-nowrap">
-                  <span
+                  <Badge
                     :class="
                       effectiveCoreId(ib) === 'sing-box'
                         ? 'border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400'
                         : 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400'
                     "
-                    class="px-1.5 py-0.5 mr-1 rounded-sm border text-[10px] font-mono font-medium"
+                    class="mr-1 font-mono"
+                    size="2xs"
+                    variant="default"
                   >
                     {{ formatCoreDisplayName(ib.core, ib.protocol) }}
-                  </span>
+                  </Badge>
                   <span
                     class="px-1.5 py-0.5 rounded-sm border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium"
                   >

@@ -286,12 +286,9 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
                   <Badge data-testid="dns-provider-type-badge" size="xs" variant="muted">
                     {{ providerTypeLabel(item.type) }}
                   </Badge>
-                  <span
-                    v-if="item.isDefault"
-                    class="px-1.5 py-0.5 rounded-sm bg-status-success-bg text-status-success border border-status-success-border text-[10px] font-medium"
-                  >
+                  <Badge v-if="item.isDefault" size="2xs" variant="success">
                     {{ t('agents.modals.cloudflare.providerDefaultBadge') }}
-                  </span>
+                  </Badge>
                 </div>
                 <div class="font-mono text-[11px] text-fg-muted">
                   {{ getDnsProviderCredentialHint(item) }}

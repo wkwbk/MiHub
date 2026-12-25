@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Cloud, Loader2 } from '@l
 import { useI18n } from '@/i18n/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -396,13 +397,9 @@ const { t } = useI18n();
               </td>
               <td v-if="isCloudflareProvider && dnsVisibleColumns.tags" class="py-2 px-3 whitespace-nowrap">
                 <div v-if="rec.tags && rec.tags.length > 0" class="flex flex-wrap gap-1">
-                  <span
-                    v-for="tag in rec.tags"
-                    :key="tag"
-                    class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
-                  >
+                  <Badge v-for="tag in rec.tags" :key="tag" class="bg-inset/60 font-mono" size="2xs" variant="default">
                     {{ tag }}
-                  </span>
+                  </Badge>
                 </div>
                 <span v-else class="text-fg-muted">-</span>
               </td>

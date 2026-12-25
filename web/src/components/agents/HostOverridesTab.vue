@@ -5,6 +5,7 @@ import { SearchInput } from '@/components/ui/search-input/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { deleteAgentHost, toggleAgentHost } from '@/lib/agent-api.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import type { HostOverrideSpec, InboundSpec, WorkerInfo } from './types.js';
 
 const props = defineProps<{
@@ -162,13 +163,9 @@ async function deleteHost(h: HostOverrideSpec) {
               <td class="py-2.5 px-3 min-w-40">
                 <div class="font-semibold text-fg">{{ h.remark }}</div>
                 <div v-if="(h.tags || []).length > 0" class="flex flex-wrap gap-1 mt-1">
-                  <span
-                    v-for="tag in h.tags || []"
-                    :key="tag"
-                    class="px-1.5 py-0.5 rounded-sm border border-line bg-inset text-[10px] text-fg-muted"
-                  >
+                  <Badge v-for="tag in h.tags || []" :key="tag" size="2xs" variant="muted">
                     {{ tag }}
-                  </span>
+                  </Badge>
                 </div>
               </td>
               <td class="py-2.5 px-3">
@@ -187,12 +184,14 @@ async function deleteHost(h: HostOverrideSpec) {
                 <div class="text-fg">
                   {{ splitAddresses(h.address)[0] || '-' }}
                   <span v-if="h.port" class="text-fg-muted">:{{ h.port }}</span>
-                  <span
+                  <Badge
                     v-if="splitAddresses(h.address).length > 1"
-                    class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-sm border border-line bg-hover text-[10px] text-fg"
+                    class="ml-1.5 bg-hover text-fg"
+                    size="2xs"
+                    variant="default"
                   >
                     {{ t('agents.hosts.addressCount', { count: splitAddresses(h.address).length }) }}
-                  </span>
+                  </Badge>
                 </div>
               </td>
               <td class="py-2.5 px-3 font-mono text-[11px] text-fg-muted space-x-1.5">

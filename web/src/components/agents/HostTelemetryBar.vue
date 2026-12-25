@@ -129,13 +129,15 @@ const {
             <Badge v-if="worker.connectionMode === 'dial'" :title="worker.dialEndpoint || ''" size="xs" variant="muted">
               {{ t('agents.telemetry.modeDial') }}
             </Badge>
-            <span
+            <Badge
               v-if="worker.wsConnected"
               :title="t('agents.telemetry.wsConnectedTip')"
-              class="px-1.5 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
+              class="font-mono"
+              size="2xs"
+              variant="success"
             >
               WSS
-            </span>
+            </Badge>
             <Badge
               v-if="syncBadgeState !== 'synced'"
               :title="worker.configSync?.error || ''"
@@ -164,23 +166,22 @@ const {
               <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
               {{ t('agents.telemetry.onlineUsers', { count: worker.onlineUsersCount }) }}
             </Badge>
-            <span
+            <Badge
               v-if="worker.certs && worker.certs.length > 0"
               :title="worker.certs.map((c) => `${c.domain} (${c.daysLeft}d)`).join(', ')"
-              class="px-1.5 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
+              class="font-mono"
+              size="2xs"
+              variant="success"
             >
               TLS {{ worker.certs.length }}
-            </span>
-            <span
+            </Badge>
+            <Badge
               v-if="worker.ddns?.enabled && worker.ddns.recordName"
-              :class="
-                worker.ddns.lastError
-                  ? 'border-status-danger-border bg-status-danger-bg text-status-danger'
-                  : 'border-sky-500/30 bg-sky-500/10 text-sky-400'
-              "
               :title="worker.ddns.lastError || worker.ddns.lastSyncedAt || ''"
-              class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border text-[10px] font-mono"
+              :variant="worker.ddns.lastError ? 'danger' : 'info'"
+              class="font-mono"
               data-testid="worker-ddns-badge"
+              size="2xs"
             >
               <span>DDNS: {{ worker.ddns.recordName }}</span>
               <span v-if="ddnsSyncedIpText" :class="hideIp ? BLURRED_IP_CLASS : ''"> ({{ ddnsSyncedIpText }}) </span>
@@ -204,7 +205,7 @@ const {
               >
                 <X class="h-2.5 w-2.5" />
               </button>
-            </span>
+            </Badge>
           </div>
 
           <!-- Compact Action Bar -->

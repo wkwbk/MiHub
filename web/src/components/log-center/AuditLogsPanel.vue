@@ -8,6 +8,7 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 
@@ -226,16 +227,13 @@ onMounted(() => {
         >
           <div class="flex items-center justify-between gap-2 min-w-0 text-xs">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 font-mono">
-              <span
-                :class="
-                  item.status === 'failure'
-                    ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
-                    : 'bg-status-success-bg text-status-success border-status-success-border'
-                "
-                class="rounded-sm border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase shrink-0"
+              <Badge
+                :variant="item.status === 'failure' ? 'danger' : 'success'"
+                class="font-semibold uppercase"
+                size="2xs"
               >
                 {{ item.status }}
-              </span>
+              </Badge>
               <span
                 class="rounded-sm border border-line bg-inset px-1.5 py-0.5 leading-none text-[11px] text-fg-muted shrink-0"
               >

@@ -4,6 +4,7 @@ import { piniaSymbol, type Pinia } from 'pinia';
 import { Check, Monitor, Moon, Palette, RotateCcw, Sun } from '@lucide/vue';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
 import { ScrollArea } from '@/components/ui/scroll-area/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { useThemeStore } from '@/stores/useThemeStore.js';
 import {
@@ -205,13 +206,9 @@ function tileClass(active: boolean): string {
         <section class="space-y-2">
           <div class="flex items-center gap-1.5 min-w-0">
             <span class="text-xs font-medium text-fg-muted">{{ t('themePanel.curvature') }}</span>
-            <span
-              v-if="!supportsCornerShape"
-              class="px-1.5 py-0.5 rounded-sm bg-status-warning-bg text-status-warning border border-status-warning-border text-[10px] leading-none shrink-0"
-              data-testid="theme-curvature-unsupported"
-            >
+            <Badge v-if="!supportsCornerShape" data-testid="theme-curvature-unsupported" size="2xs" variant="warning">
               {{ t('themePanel.curvatureUnsupported') }}
-            </span>
+            </Badge>
           </div>
 
           <div class="grid grid-cols-3 gap-1.5">

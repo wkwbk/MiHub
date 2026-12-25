@@ -276,9 +276,9 @@ function handleToggleSwitch(next: boolean) {
             <span class="text-[11px] text-fg-muted">{{ t('systemSettings.twoFactorSecretLabel') }}</span>
             <div class="flex items-center gap-2">
               <code
-                class="flex-1 min-w-0 inline-flex h-9 items-center truncate rounded-md border border-line bg-inset px-3 font-mono text-xs text-fg select-all"
+                class="flex-1 min-w-0 inline-flex h-9 items-center rounded-md border border-line bg-inset px-3 font-mono text-xs text-fg select-all"
               >
-                {{ setupSecret }}
+                <span class="truncate">{{ setupSecret }}</span>
               </code>
               <Button class="shrink-0" type="button" variant="secondary" @click="copySecret">
                 <Check v-if="copiedSecret" class="h-3.5 w-3.5 text-emerald-500" />

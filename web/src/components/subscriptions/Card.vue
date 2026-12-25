@@ -582,7 +582,7 @@ const lastUpdateInfo = computed(() => {
         <div class="border-t border-line-subtle flex flex-1 flex-col justify-center gap-2 px-3.5 py-3 text-xs">
           <!-- Unified Traffic, Expiry & Node Count Block -->
           <div class="flex items-center justify-between gap-2 text-xs min-w-0">
-            <div class="flex min-w-0 items-center gap-1.5 truncate font-mono tabular-nums text-fg-muted">
+            <div class="flex min-w-0 items-center gap-1.5 font-mono tabular-nums text-fg-muted">
               <span v-if="trafficInfo" class="truncate">
                 <span class="font-semibold text-fg">{{ trafficInfo.used }}</span> / {{ trafficInfo.total }}
               </span>
@@ -651,8 +651,8 @@ const lastUpdateInfo = computed(() => {
           v-else
           class="flex h-9 items-center justify-between gap-2.5 border-t border-line-subtle px-3.5 text-xs text-fg-muted min-w-0"
         >
-          <span v-if="lastUpdateInfo" class="inline-flex min-w-0 items-center gap-1.5 truncate">
-            <span>{{ t('subscriptions.lastUpdateLabel') }}</span>
+          <span v-if="lastUpdateInfo" class="inline-flex min-w-0 items-center gap-1.5">
+            <span class="truncate">{{ t('subscriptions.lastUpdateLabel') }}</span>
             <span
               v-if="protectiveCacheIndicator"
               :aria-label="protectiveCacheIndicator.tooltip"

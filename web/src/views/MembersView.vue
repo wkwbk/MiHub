@@ -910,17 +910,19 @@ onUnmounted(() => {
                 data-testid="member-dialog-no-profiles-hint"
               >
                 <span>暂无可用订阅组，可直接先创建用户，稍后再关联订阅组。</span>
-                <button
-                  class="inline-flex items-center gap-1 font-medium text-fg hover:underline cursor-pointer"
+                <Button
+                  class="shrink-0"
+                  size="xs"
                   type="button"
+                  variant="secondary"
                   @click="
                     memberDialogOpen = false;
                     goToProfiles();
                   "
                 >
                   <span>去创建订阅组</span>
-                  <ArrowRight class="h-3 w-3" />
-                </button>
+                  <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                </Button>
               </div>
               <div
                 v-else

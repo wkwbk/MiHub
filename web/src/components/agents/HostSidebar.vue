@@ -530,9 +530,9 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                   data-testid="host-sidebar-sort"
                   size="sm"
                 >
-                  <span class="inline-flex items-center gap-1.5 min-w-0 truncate">
+                  <span class="inline-flex items-center gap-1.5 min-w-0">
                     <ArrowUpDown class="h-3.5 w-3.5 text-fg-muted shrink-0" />
-                    <SelectValue />
+                    <SelectValue class="truncate" />
                   </span>
                 </SelectTrigger>
                 <SelectContent>
@@ -633,12 +633,14 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                   <span :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''" class="truncate">
                     {{ getPublicHostText(wk.publicHost) }}
                   </span>
-                  <span
+                  <Badge
                     v-if="wk.connectionMode === 'dial'"
-                    class="inline-flex h-4 items-center px-1 text-[10px] leading-none rounded-sm border border-line bg-inset/70 text-fg-muted shrink-0"
+                    class="bg-inset/70 px-1"
+                    size="2xs"
+                    variant="default"
                   >
                     {{ t('agents.sidebar.modeDial') }}
-                  </span>
+                  </Badge>
                 </div>
                 <div class="flex items-center gap-2 text-[11px] font-mono text-fg-muted">
                   <span>{{ t('agents.sidebar.inboundsCount', { count: wk.inboundsCount }) }}</span>
@@ -748,19 +750,23 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 class="flex flex-wrap items-center gap-1"
                 data-testid="host-sidebar-item-tags"
               >
-                <span
+                <Badge
                   v-for="tag in getItemTags(wk).slice(0, 3)"
                   :key="tag"
-                  class="inline-flex h-5 items-center px-1.5 text-[10px] leading-none rounded-sm border border-line bg-card-inner text-fg-muted max-w-20"
+                  class="bg-card-inner max-w-20 text-[10px]"
+                  size="xs"
+                  variant="default"
                 >
                   <span class="truncate">{{ tag }}</span>
-                </span>
-                <span
+                </Badge>
+                <Badge
                   v-if="getItemTags(wk).length > 3"
-                  class="inline-flex h-5 items-center px-1.5 text-[10px] leading-none rounded-sm border border-line bg-card-inner text-fg-subtle font-mono"
+                  class="bg-card-inner font-mono text-[10px] text-fg-subtle"
+                  size="xs"
+                  variant="default"
                 >
                   +{{ getItemTags(wk).length - 3 }}
-                </span>
+                </Badge>
               </div>
               <TrafficPair
                 v-if="wk.metrics"
@@ -809,12 +815,14 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="text-xs font-semibold truncate">{{
                 wk.name
               }}</span>
-              <span
+              <Badge
                 v-if="wk.connectionMode === 'dial'"
-                class="inline-flex h-4 items-center px-1 text-[10px] leading-none rounded-sm border border-line bg-inset/70 text-fg-muted shrink-0"
+                class="bg-inset/70 px-1"
+                size="2xs"
+                variant="default"
               >
                 {{ t('agents.sidebar.modeDial') }}
-              </span>
+              </Badge>
             </div>
             <div class="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted min-w-0">
               <span :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''" class="truncate">
@@ -829,19 +837,23 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               class="flex flex-wrap items-center gap-1 pt-0.5"
               data-testid="host-sidebar-item-tags"
             >
-              <span
+              <Badge
                 v-for="tag in getItemTags(wk).slice(0, 3)"
                 :key="tag"
-                class="inline-flex h-5 items-center px-1.5 text-[10px] leading-none rounded-sm border border-line bg-inset text-fg-muted max-w-20"
+                class="max-w-20 text-[10px]"
+                size="xs"
+                variant="muted"
               >
                 <span class="truncate">{{ tag }}</span>
-              </span>
-              <span
+              </Badge>
+              <Badge
                 v-if="getItemTags(wk).length > 3"
-                class="inline-flex h-5 items-center px-1.5 text-[10px] leading-none rounded-sm border border-line bg-inset text-fg-subtle font-mono"
+                class="font-mono text-[10px] text-fg-subtle"
+                size="xs"
+                variant="muted"
               >
                 +{{ getItemTags(wk).length - 3 }}
-              </span>
+              </Badge>
             </div>
           </div>
 

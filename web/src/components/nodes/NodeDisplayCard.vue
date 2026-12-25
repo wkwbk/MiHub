@@ -626,7 +626,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
                   v-if="interactiveBadges.tag"
                   :data-testid="`${testIdPrefix}-tag-badge`"
                   :title="tag"
-                  class="inline-flex h-5 max-w-24 sm:max-w-27.5 shrink-0 items-center truncate rounded-sm border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+                  class="inline-flex h-5 max-w-24 sm:max-w-27.5 shrink-0 items-center rounded-sm border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
                   @click.stop="emit('filter-tag', tag)"
                 >
                   <span class="truncate">{{ tag }}</span>
@@ -635,7 +635,7 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
                   v-else
                   :data-testid="`${testIdPrefix}-tag-badge`"
                   :title="tag"
-                  class="inline-flex h-5 max-w-24 sm:max-w-27.5 shrink-0 items-center truncate rounded-sm border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted"
+                  class="inline-flex h-5 max-w-24 sm:max-w-27.5 shrink-0 items-center rounded-sm border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted"
                 >
                   <span class="truncate">{{ tag }}</span>
                 </div>
@@ -710,21 +710,25 @@ const setBadgesScrollRef = bindElementRef(badgesScrollRef);
             <template v-if="ipLine.kind === 'dual-stack-domain'">
               <CornerDownRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle/60" />
               <span class="truncate">{{ ipLine.primaryIp }}</span>
-              <span
+              <Badge
                 :data-testid="`${testIdPrefix}-dual-stack-badge`"
-                class="shrink-0 rounded-sm border border-line px-1 text-[10px] leading-4 text-fg-subtle"
+                class="px-1 text-fg-subtle"
+                size="2xs"
+                variant="default"
               >
                 {{ ipLine.badge }}
-              </span>
+              </Badge>
             </template>
             <template v-else-if="ipLine.kind === 'dual-stack-literal'">
               <CornerDownRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle/60" />
-              <span
+              <Badge
                 :data-testid="`${testIdPrefix}-dual-stack-badge`"
-                class="shrink-0 rounded-sm border border-line px-1 text-[10px] leading-4 text-fg-subtle"
+                class="px-1 text-fg-subtle"
+                size="2xs"
+                variant="default"
               >
                 {{ ipLine.badge }}
-              </span>
+              </Badge>
               <span class="truncate">{{ ipLine.secondaryIp }}</span>
             </template>
             <template v-else-if="ipLine.kind === 'route'">

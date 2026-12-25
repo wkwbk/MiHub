@@ -2,6 +2,7 @@
 import { AlertTriangle, Plus, RefreshCw, Send, ShieldCheck, Trash2, Upload } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import type { ManagedCertInfo, WorkerInfo } from '../types.js';
@@ -126,28 +127,33 @@ function getKindLabel(kind: CertKind): string {
                   <div class="flex flex-col gap-1">
                     <div class="flex flex-wrap items-center gap-1.5">
                       <span class="font-mono text-sm font-semibold text-fg">{{ row.domain }}</span>
-                      <span
+                      <Badge
                         v-if="row.usedByPanelTls"
-                        class="px-1.5 py-0.5 rounded-sm border border-status-warning-border bg-status-warning-bg text-[10px] text-status-warning"
                         data-testid="cert-panel-tls-badge"
+                        size="2xs"
+                        variant="warning"
                       >
                         {{ t('agents.modals.cloudflare.usedByPanelTlsBadge') }}
-                      </span>
+                      </Badge>
                     </div>
                     <div v-if="row.domains.length > 1" class="flex flex-wrap gap-1">
-                      <span
+                      <Badge
                         v-for="san in row.domains.slice(1, 3)"
                         :key="san"
-                        class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+                        class="bg-inset/60 font-mono"
+                        size="2xs"
+                        variant="default"
                       >
                         {{ san }}
-                      </span>
-                      <span
+                      </Badge>
+                      <Badge
                         v-if="row.domains.length > 3"
-                        class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 font-mono text-[10px] text-fg-subtle"
+                        class="bg-inset/60 font-mono text-fg-subtle"
+                        size="2xs"
+                        variant="default"
                       >
                         +{{ row.domains.length - 3 }}
-                      </span>
+                      </Badge>
                     </div>
                     <p v-if="row.lastError" class="inline-flex items-center gap-1 text-[11px] text-status-danger">
                       <AlertTriangle class="h-3 w-3 shrink-0" />
@@ -162,19 +168,18 @@ function getKindLabel(kind: CertKind): string {
                       <span :class="getKindBadgeClass(row.kind)" class="px-2 py-0.5 rounded-sm text-[11px] w-fit">
                         {{ getKindLabel(row.kind) }}
                       </span>
-                      <span
-                        v-if="row.dnsProviderName"
-                        class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-[10px] text-fg-muted"
-                      >
+                      <Badge v-if="row.dnsProviderName" class="bg-inset/60" size="2xs" variant="default">
                         {{ row.dnsProviderName }}
-                      </span>
-                      <span
+                      </Badge>
+                      <Badge
                         v-if="formatCertKeyType(row.keyType)"
-                        class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+                        class="bg-inset/60 font-mono"
                         data-testid="cert-key-type-badge"
+                        size="2xs"
+                        variant="default"
                       >
                         {{ formatCertKeyType(row.keyType) }}
-                      </span>
+                      </Badge>
                     </div>
                     <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-fg-muted">
                       <span :title="row.issuer || undefined">
@@ -319,21 +324,20 @@ function getKindLabel(kind: CertKind): string {
             <div class="min-w-0 space-y-1">
               <div class="flex flex-wrap items-center gap-1.5">
                 <div class="font-mono font-semibold text-fg break-all">{{ row.domain }}</div>
-                <span
-                  v-if="row.usedByPanelTls"
-                  class="px-1.5 py-0.5 rounded-sm border border-status-warning-border bg-status-warning-bg text-[10px] text-status-warning"
-                >
+                <Badge v-if="row.usedByPanelTls" size="2xs" variant="warning">
                   {{ t('agents.modals.cloudflare.usedByPanelTlsBadge') }}
-                </span>
+                </Badge>
               </div>
               <div v-if="row.domains.length > 1" class="flex flex-wrap gap-1">
-                <span
+                <Badge
                   v-for="san in row.domains.slice(1)"
                   :key="san"
-                  class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+                  class="bg-inset/60 font-mono"
+                  size="2xs"
+                  variant="default"
                 >
                   {{ san }}
-                </span>
+                </Badge>
               </div>
             </div>
             <span
@@ -348,19 +352,18 @@ function getKindLabel(kind: CertKind): string {
             <span :class="getKindBadgeClass(row.kind)" class="px-2 py-0.5 rounded-sm">
               {{ getKindLabel(row.kind) }}
             </span>
-            <span
-              v-if="row.dnsProviderName"
-              class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-[10px] text-fg-muted"
-            >
+            <Badge v-if="row.dnsProviderName" class="bg-inset/60" size="2xs" variant="default">
               {{ row.dnsProviderName }}
-            </span>
-            <span
+            </Badge>
+            <Badge
               v-if="formatCertKeyType(row.keyType)"
-              class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+              class="bg-inset/60 font-mono"
               data-testid="cert-key-type-badge"
+              size="2xs"
+              variant="default"
             >
               {{ formatCertKeyType(row.keyType) }}
-            </span>
+            </Badge>
           </div>
 
           <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-fg-muted">

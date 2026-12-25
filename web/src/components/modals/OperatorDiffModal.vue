@@ -278,11 +278,9 @@ const changedCount = computed(() => (trace.value?.kept || []).filter((it) => it.
             >
               <div class="min-w-0 flex-1 space-y-0.5">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span
-                    class="rounded-sm border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted"
-                  >
+                  <Badge class="font-mono uppercase" size="2xs" variant="default">
                     {{ item.protocol }}
-                  </span>
+                  </Badge>
                   <template v-if="item.renamed">
                     <span class="truncate text-fg-muted line-through">{{ item.originalName }}</span>
                     <ArrowRight class="h-3 w-3 shrink-0 text-fg-subtle" />
@@ -303,13 +301,9 @@ const changedCount = computed(() => (trace.value?.kept || []).filter((it) => it.
               </div>
 
               <div v-if="item.changedProps && item.changedProps.length > 0" class="flex flex-wrap gap-1 shrink-0">
-                <span
-                  v-for="prop in item.changedProps"
-                  :key="prop"
-                  class="rounded-sm border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] text-sky-600 dark:text-sky-300"
-                >
+                <Badge v-for="prop in item.changedProps" :key="prop" class="font-mono" size="2xs" variant="info">
                   {{ prop }}
-                </span>
+                </Badge>
               </div>
             </div>
           </div>
@@ -326,11 +320,9 @@ const changedCount = computed(() => (trace.value?.kept || []).filter((it) => it.
             >
               <div class="min-w-0 flex-1 space-y-0.5">
                 <div class="flex items-center gap-1.5">
-                  <span
-                    class="rounded-sm border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted"
-                  >
+                  <Badge class="font-mono uppercase" size="2xs" variant="default">
                     {{ item.protocol }}
-                  </span>
+                  </Badge>
                   <span class="truncate text-fg-muted line-through">{{ item.originalName }}</span>
                 </div>
                 <div class="font-mono text-[11px] text-fg-subtle">{{ item.server }}:{{ item.port }}</div>

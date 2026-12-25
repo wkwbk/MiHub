@@ -10,6 +10,7 @@ import { confirmAction } from '@/composables/useConfirm.js';
 import { resolveComponentQueryClient } from '@/lib/query-client.js';
 import { type AppSettingsConfig, clearAppDataQueryCache } from '@/queries/useAppDataQueries.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
@@ -509,20 +510,17 @@ const recentStatusItems = computed(() => [
             <div v-for="file in remoteFiles" :key="file.path" class="flex items-center justify-between gap-3 py-2.5">
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <span
-                    :class="
-                      isSqliteBackupFile(file)
-                        ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                        : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25'
-                    "
-                    class="inline-flex items-center rounded-sm border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide shrink-0"
+                  <Badge
+                    :variant="isSqliteBackupFile(file) ? 'warning' : 'success'"
+                    class="uppercase tracking-wide"
+                    size="2xs"
                   >
                     {{
                       isSqliteBackupFile(file)
                         ? t('settings.remoteBackup.fileTypeSqlite')
                         : t('settings.remoteBackup.fileTypeJson')
                     }}
-                  </span>
+                  </Badge>
                   <span class="text-xs font-mono text-fg-muted break-all">{{ file.name || file.path }}</span>
                 </div>
                 <div

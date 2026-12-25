@@ -110,12 +110,9 @@ onMounted(() => {
           <Badge data-testid="agent-dns-provider-type-badge" size="xs" variant="muted">
             {{ t(getDnsProviderTypeLabelKey(item.type)) }}
           </Badge>
-          <span
-            v-if="item.isDefault"
-            class="px-1.5 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-[10px] font-medium text-status-success"
-          >
+          <Badge v-if="item.isDefault" size="2xs" variant="success">
             {{ t('agents.modals.cloudflare.providerDefaultBadge') }}
-          </span>
+          </Badge>
         </div>
         <span class="font-mono text-[11px] text-fg-muted">
           {{ getDnsProviderCredentialHint(item) }}

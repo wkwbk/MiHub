@@ -370,21 +370,18 @@ async function submitHost() {
                   })
                 }}
               </span>
-              <div class="flex items-center gap-2">
-                <button
-                  class="text-[11px] text-fg-muted hover:text-fg hover:underline"
+              <div class="flex items-center gap-1">
+                <Button
+                  size="xs"
                   type="button"
+                  variant="ghost"
                   @click="form.inboundIds = assignableInbounds.map((ib) => ib.id)"
                 >
                   {{ t('agents.modals.hostOverride.selectAll') }}
-                </button>
-                <button
-                  class="text-[11px] text-fg-muted hover:text-fg hover:underline"
-                  type="button"
-                  @click="form.inboundIds = []"
-                >
+                </Button>
+                <Button size="xs" type="button" variant="ghost" @click="form.inboundIds = []">
                   {{ t('agents.modals.hostOverride.clear') }}
-                </button>
+                </Button>
               </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto">

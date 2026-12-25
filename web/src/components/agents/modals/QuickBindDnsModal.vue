@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n/index.js';
 import { fetchAgentDnsProviders, fetchAgentDnsZones, upsertAgentCloudflareDns } from '@/lib/agent-api.js';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
@@ -576,9 +577,9 @@ async function submitQuickBind() {
               <span>{{ t('agents.modals.cloudflare.quickBindPreviewLabel') }}:</span>
               <span class="text-fg font-semibold">{{ fullBindDomain }}</span>
               <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle" />
-              <span class="px-1 py-0.5 rounded-sm border border-line bg-inset text-[10px] text-fg">
+              <Badge class="bg-inset px-1 text-fg" size="2xs" variant="default">
                 {{ selectedBindRecordType }}
-              </span>
+              </Badge>
               <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle" />
               <span class="text-fg font-semibold">{{ formatPublicHost(selectedBindTargetHost, props.hideIp) }}</span>
             </div>

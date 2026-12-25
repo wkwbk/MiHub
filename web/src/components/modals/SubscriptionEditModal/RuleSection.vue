@@ -4,6 +4,7 @@ import type { SubscriptionItem } from '@/core/types.js';
 import type { EditableSubscriptionForm } from '@/composables/useSubscriptionForms.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { ChevronRight, X } from '@lucide/vue';
+import { Button } from '@/components/ui/button/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
@@ -122,20 +123,12 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
         </div>
       </button>
       <div class="flex shrink-0 items-center gap-2" @click.stop>
-        <button
-          v-if="!isAdvancedMode"
-          class="whitespace-nowrap text-xs text-fg-muted hover:text-fg hover:underline"
-          @click="switchToAdvanced"
-        >
+        <Button v-if="!isAdvancedMode" size="xs" type="button" variant="ghost" @click="switchToAdvanced">
           {{ t('subscriptions.advancedMode') }}
-        </button>
-        <button
-          v-else
-          class="whitespace-nowrap text-xs text-fg-muted hover:text-fg hover:underline"
-          @click="switchToVisual"
-        >
+        </Button>
+        <Button v-else size="xs" type="button" variant="ghost" @click="switchToVisual">
           {{ t('subscriptions.visualMode') }}
-        </button>
+        </Button>
       </div>
     </div>
 

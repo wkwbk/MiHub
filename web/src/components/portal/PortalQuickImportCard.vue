@@ -16,6 +16,7 @@ import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { renderQrCodeToCanvas } from '@/utils/qrcode.js';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import type { SubscriptionPortalPayload } from '@/utils/portal-bootstrap.js';
 
 const props = defineProps<{
@@ -254,12 +255,9 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
             <span v-if="!item.allowed" class="shrink-0 rounded-sm bg-hover px-1 py-0.5 text-[10px] text-fg-subtle">
               {{ t('portal.clientDisallowedBadge') }}
             </span>
-            <span
-              v-else-if="item.recommended"
-              class="shrink-0 rounded-sm border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.5 text-[10px] text-emerald-500"
-            >
+            <Badge v-else-if="item.recommended" class="px-1" size="2xs" variant="success">
               {{ t('portal.clientRecommendedBadge') }}
-            </span>
+            </Badge>
           </a>
         </div>
       </div>

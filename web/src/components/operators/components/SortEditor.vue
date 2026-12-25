@@ -445,11 +445,11 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
                 <button
                   v-if="item.key === 'regex'"
                   :aria-label="t('operators.removeRule')"
-                  class="ml-0.5 text-fg-muted hover:text-rose-500 transition-colors leading-none"
+                  class="inline-flex items-center justify-center ml-0.5 text-fg-muted hover:text-rose-500 transition-colors leading-none"
                   type="button"
                   @click.stop="removeCustomOrderItem(idx, index)"
                 >
-                  ×
+                  <X aria-hidden="true" class="h-3 w-3" />
                 </button>
               </div>
             </template>

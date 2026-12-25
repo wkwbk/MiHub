@@ -482,4 +482,28 @@ describe('Design System Radius & Architecture Guards', () => {
     expect(vueStyleViolations).toEqual([]);
     expect(globalCssViolations).toEqual([]);
   });
+
+  it('forbids combining flex/inline-flex with truncate on the same element in Vue templates', () => {
+    const flexTruncateViolations = [];
+    const classAttrRe = /(?<![:\w-])class\s*=\s*"([^"]*)"/g;
+
+    for (const filePath of collectSourceFiles(SRC_DIR).filter((p) => p.endsWith('.vue'))) {
+      const rel = relative(WEB_ROOT, filePath).replaceAll('\\', '/');
+      const content = readFileSync(filePath, 'utf8');
+      const tplMatch = content.match(/<template[^>]*>([\s\S]*)<\/template>/);
+      if (!tplMatch) continue;
+      const tpl = tplMatch[1];
+      const baseLine = content.slice(0, tplMatch.index + tplMatch[0].indexOf(tpl)).split('\n').length;
+
+      for (const m of tpl.matchAll(classAttrRe)) {
+        const cls = m[1];
+        if (/(?:^|\s)(?:[a-z0-9-]+:)*(?:inline-)?flex(?=\s|$)/.test(cls) && /(?:^|\s)(?:[a-z0-9-]+:)*truncate(?=\s|$)/.test(cls)) {
+          const line = baseLine + tpl.slice(0, m.index).split('\n').length - 1;
+          flexTruncateViolations.push(`${rel}:${line}: class="${cls}"`);
+        }
+      }
+    }
+
+    expect(flexTruncateViolations).toEqual([]);
+  });
 });

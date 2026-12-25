@@ -306,21 +306,13 @@ async function deployTemplates() {
                   total: workers.length,
                 })
               }}</span>
-              <div class="flex items-center gap-2">
-                <button
-                  class="text-[11px] text-fg-muted hover:text-fg hover:underline"
-                  type="button"
-                  @click="form.workerIds = workers.map((w) => w.id)"
-                >
+              <div class="flex items-center gap-1">
+                <Button size="xs" type="button" variant="ghost" @click="form.workerIds = workers.map((w) => w.id)">
                   {{ t('agents.modals.inboundTemplate.selectAllWorkers') }}
-                </button>
-                <button
-                  class="text-[11px] text-fg-muted hover:text-fg hover:underline"
-                  type="button"
-                  @click="form.workerIds = []"
-                >
+                </Button>
+                <Button size="xs" type="button" variant="ghost" @click="form.workerIds = []">
                   {{ t('agents.modals.inboundTemplate.clear') }}
-                </button>
+                </Button>
               </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto">
@@ -411,15 +403,12 @@ async function deployTemplates() {
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center justify-between gap-1.5 flex-wrap">
                     <span class="font-medium text-fg">{{ p.label }}</span>
-                    <span
-                      :class="
-                        p.certMode === 'required'
-                          ? 'border-amber-500/35 bg-amber-500/10 text-amber-500 dark:text-amber-400'
-                          : p.certMode === 'selfsigned'
-                            ? 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400'
-                            : 'border-line bg-hover text-fg-muted'
+                    <Badge
+                      :variant="
+                        p.certMode === 'required' ? 'warning' : p.certMode === 'selfsigned' ? 'info' : 'default'
                       "
-                      class="px-1.5 py-0.5 rounded-sm border text-[10px] font-medium shrink-0"
+                      :class="p.certMode === 'none' ? 'bg-hover' : ''"
+                      size="2xs"
                     >
                       {{
                         p.certMode === 'required'
@@ -428,7 +417,7 @@ async function deployTemplates() {
                             ? t('agents.modals.inboundTemplate.certModeSelfsigned')
                             : t('agents.modals.inboundTemplate.certModeNone')
                       }}
-                    </span>
+                    </Badge>
                   </div>
                   <div class="text-[11px] text-fg-muted mt-0.5">{{ p.desc }}</div>
                 </div>

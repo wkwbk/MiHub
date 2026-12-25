@@ -465,21 +465,13 @@ async function submitProfile() {
                       total: workers.length,
                     })
                   }}</span>
-                  <div class="flex items-center gap-2">
-                    <button
-                      class="text-[11px] text-fg-muted hover:text-fg hover:underline"
-                      type="button"
-                      @click="form.workerIds = workers.map((w) => w.id)"
-                    >
+                  <div class="flex items-center gap-1">
+                    <Button size="xs" type="button" variant="ghost" @click="form.workerIds = workers.map((w) => w.id)">
                       {{ t('agents.modals.routingProfile.selectAll') }}
-                    </button>
-                    <button
-                      class="text-[11px] text-fg-muted hover:text-fg hover:underline"
-                      type="button"
-                      @click="form.workerIds = []"
-                    >
+                    </Button>
+                    <Button size="xs" type="button" variant="ghost" @click="form.workerIds = []">
                       {{ t('agents.modals.routingProfile.clear') }}
-                    </button>
+                    </Button>
                   </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
@@ -560,9 +552,9 @@ async function submitProfile() {
                 <div class="sm:col-span-4 min-w-0">
                   <Select v-model="draftRule.target">
                     <SelectTrigger size="sm">
-                      <span class="inline-flex items-center gap-1.5 min-w-0 truncate">
+                      <span class="inline-flex items-center gap-1.5 min-w-0">
                         <ArrowRight class="h-3.5 w-3.5 text-fg-muted shrink-0" />
-                        <SelectValue />
+                        <SelectValue class="truncate" />
                       </span>
                     </SelectTrigger>
                     <SelectContent>

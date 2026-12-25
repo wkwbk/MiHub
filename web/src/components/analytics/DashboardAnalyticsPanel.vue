@@ -594,11 +594,11 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
               <Globe2 class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
             </div>
             <div
-              class="min-h-6 flex items-center text-lg sm:text-xl font-semibold tracking-tight leading-tight text-fg truncate"
+              class="min-h-6 flex items-center text-lg sm:text-xl font-semibold tracking-tight leading-tight text-fg"
               data-testid="kpi-top-country"
               :title="topCountryDisplay"
             >
-              {{ topCountryDisplay }}
+              <span class="truncate">{{ topCountryDisplay }}</span>
             </div>
           </div>
           <div class="bezel-card-tray font-mono">

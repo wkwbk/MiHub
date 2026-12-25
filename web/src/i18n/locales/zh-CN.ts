@@ -3351,6 +3351,7 @@ export default {
         installedVersions: '已下载版本 ({count})',
         noInstalled: '暂未下载托管版本（当前使用内置或系统默认内核）。',
         activeTag: '使用中',
+        installedTag: '已安装',
         activateBtn: '切换使用',
         uninstallBtn: '删除',
         remoteTitle: '在线下载版本',

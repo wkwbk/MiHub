@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { Radar, Search } from '@lucide/vue';
+import { AlertTriangle, Radar, Search } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -435,15 +435,20 @@ const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(()
           class="sm:ml-34 rounded-md border p-2.5 text-[11px] space-y-1"
         >
           <div class="flex items-center justify-between font-medium">
-            <span>{{
-              realityScanResult.feasible
-                ? t('agents.modals.inboundEditor.realityScanOk')
-                : `⚠️ ${
-                    realityScanResult.cloudflare
-                      ? t('agents.modals.inboundEditor.realityScanCloudflareExcluded')
-                      : realityScanResult.reason || t('agents.modals.inboundEditor.realityScanNotRecommendedFallback')
-                  }`
-            }}</span>
+            <span class="inline-flex items-center gap-1.5 min-w-0">
+              <AlertTriangle
+                v-if="!realityScanResult.feasible"
+                aria-hidden="true"
+                class="h-3.5 w-3.5 shrink-0 text-status-warning"
+              />
+              <span>{{
+                realityScanResult.feasible
+                  ? t('agents.modals.inboundEditor.realityScanOk')
+                  : realityScanResult.cloudflare
+                    ? t('agents.modals.inboundEditor.realityScanCloudflareExcluded')
+                    : realityScanResult.reason || t('agents.modals.inboundEditor.realityScanNotRecommendedFallback')
+              }}</span>
+            </span>
             <span class="font-mono">{{ realityScanResult.latencyMs }} ms</span>
           </div>
           <div class="font-mono text-fg-muted flex flex-wrap gap-x-3 gap-y-0.5">

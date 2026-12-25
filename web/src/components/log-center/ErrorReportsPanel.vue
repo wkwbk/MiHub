@@ -8,6 +8,7 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Input } from '@/components/ui/input/index.js';
 
 const { t, locale } = useI18n();
@@ -166,11 +167,9 @@ onMounted(() => {
         >
           <div class="flex items-center justify-between gap-2 min-w-0 text-xs">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
-              <span
-                class="rounded-sm border border-status-danger-border bg-status-danger-bg px-1.5 py-0.5 leading-none text-[10px] font-semibold text-status-danger shrink-0"
-              >
+              <Badge class="font-semibold" size="2xs" variant="danger">
                 ERR
-              </span>
+              </Badge>
               <span
                 v-if="report.context"
                 class="rounded-sm border border-line bg-inset px-1.5 py-0.5 leading-none font-mono text-[11px] text-fg-muted max-w-full truncate"

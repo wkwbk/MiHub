@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { ArrowRight, Code2, Layers, Route, Sparkles } from '@lucide/vue';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentRoutingProfile, updateAgentWorkerOutbound } from '@/lib/agent-api.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -287,19 +288,13 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
                 <span class="font-mono text-[10px] text-fg-muted shrink-0">{{
                   t('agents.overview.rulesCount', { count: (rp.rules || []).length })
                 }}</span>
-                <span
-                  v-if="!rp.enabled"
-                  class="px-1.5 py-0.5 rounded-sm border border-line bg-hover text-[10px] text-fg-muted"
-                >
+                <Badge v-if="!rp.enabled" class="bg-hover" size="2xs" variant="default">
                   {{ t('agents.overview.globallyDisabled') }}
-                </span>
+                </Badge>
               </div>
-              <span
-                v-if="rp.applyAllWorkers"
-                class="px-2 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-status-success text-[10px] shrink-0"
-              >
+              <Badge v-if="rp.applyAllWorkers" size="2xs" variant="success">
                 {{ t('agents.overview.applyAllWorkers') }}
-              </span>
+              </Badge>
               <button
                 v-else
                 :class="
@@ -308,7 +303,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
                     : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:text-fg'
                 "
                 :disabled="busy"
-                class="h-5 inline-flex items-center justify-center px-2 rounded-sm border text-[10px] transition-colors shrink-0 disabled:opacity-50"
+                class="h-5 inline-flex items-center justify-center px-2 rounded-sm border text-[11px] leading-none transition-colors shrink-0 disabled:opacity-50"
                 type="button"
                 @click="toggleProfileMount(rp)"
               >

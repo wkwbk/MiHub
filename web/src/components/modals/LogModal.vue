@@ -6,6 +6,7 @@ import { BarChart3, ChevronDown, ClipboardList, Loader2 } from '@lucide/vue';
 import { buildPanelPath } from '@/utils/panel-path.js';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import type { ToastType } from '@/stores/useToastStore.js';
@@ -367,53 +368,52 @@ watch([() => props.show, () => props.filterProfileId, () => props.filterProfileN
                       <span class="font-semibold text-fg truncate text-xs">
                         {{ log.profileName || t('logsCenter.access.unknownProfile') }}
                       </span>
-                      <span
+                      <Badge
                         v-if="log.outcome === 'blocked'"
-                        class="inline-flex items-center shrink-0 px-2 py-0.5 rounded-sm border border-status-warning-border bg-status-warning-bg text-status-warning text-[11px] font-medium leading-snug truncate max-w-40"
+                        class="max-w-40"
                         data-testid="log-modal-reject-badge"
+                        size="xs"
+                        variant="warning"
                       >
-                        {{ formatRejectReason(log.rejectReason, t) }}
-                      </span>
-                      <span
+                        <span class="truncate">{{ formatRejectReason(log.rejectReason, t) }}</span>
+                      </Badge>
+                      <Badge
                         v-if="log.shareId || log.shareRemark"
-                        class="inline-flex items-center shrink-0 px-2 py-0.5 rounded-sm border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 text-[11px] font-medium leading-snug truncate max-w-32"
+                        class="max-w-32"
                         data-testid="log-share-badge"
+                        size="xs"
+                        variant="info"
                       >
-                        {{ log.shareRemark || log.shareId }}
-                      </span>
+                        <span class="truncate">{{ log.shareRemark || log.shareId }}</span>
+                      </Badge>
                     </div>
-                    <span
-                      class="shrink-0 px-1.5 py-0.5 rounded-sm border border-line bg-transparent font-mono text-xs font-medium text-fg-muted whitespace-nowrap"
-                    >
+                    <Badge class="font-mono" size="sm" variant="default">
                       {{ log.clientName || getClientInfo(log.userAgent || '').name }}
-                    </span>
+                    </Badge>
                   </div>
 
                   <div class="flex flex-col gap-1 text-xs text-fg-muted">
                     <div class="flex justify-between items-center">
                       <div class="flex items-center gap-1.5">
-                        <span
-                          class="text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-6 text-center"
-                          >{{ t('logs.time') }}</span
-                        >
+                        <Badge class="min-w-6 justify-center px-1 text-fg-subtle" size="xs" variant="default">
+                          {{ t('logs.time') }}
+                        </Badge>
                         <span class="font-mono text-xs text-fg-muted">{{ formatTime(log.tsMs) }}</span>
                       </div>
                     </div>
                     <div class="flex items-center gap-1.5">
-                      <span
-                        class="text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-6 text-center"
-                        >{{ t('logs.location') }}</span
-                      >
+                      <Badge class="min-w-6 justify-center px-1 text-fg-subtle" size="xs" variant="default">
+                        {{ t('logs.location') }}
+                      </Badge>
                       <span class="truncate text-fg-muted">
                         {{ formatCountry(log) }}
                         <span v-if="log.city" class="text-fg-subtle text-xs"> / {{ log.city }}</span>
                       </span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                      <span
-                        class="font-mono text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-6 text-center"
-                        >IP</span
-                      >
+                      <Badge class="min-w-6 justify-center px-1 font-mono text-fg-subtle" size="xs" variant="default">
+                        IP
+                      </Badge>
                       <span class="font-mono text-xs text-fg-muted">{{ log.clientIp || '-' }}</span>
                     </div>
                   </div>

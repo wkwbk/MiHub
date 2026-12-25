@@ -19,6 +19,7 @@ export const badgeVariants = cva(
         ghost: 'border-transparent bg-transparent text-fg-subtle',
       },
       size: {
+        '2xs': 'h-4 gap-1 px-1.5 text-[10px]',
         xs: 'h-5 gap-1 px-1.5 text-[11px]',
         sm: 'h-5 gap-1 px-1.5 text-xs',
         md: 'h-6 gap-1.5 px-2 text-xs',

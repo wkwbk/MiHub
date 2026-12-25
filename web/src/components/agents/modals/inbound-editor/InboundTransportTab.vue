@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { KCP_HEADER_OPTIONS, XHTTP_MODE_OPTIONS } from '../../constants.js';
 import type { TransportDescriptor } from '../../types.js';
@@ -64,13 +65,15 @@ const xdriveNeedsVlessEnc = computed(() => {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="font-medium text-fg">{{ transportDesc.label }}</span>
         <div v-if="transportDesc.clientsSupported?.length" class="flex flex-wrap gap-1">
-          <span
+          <Badge
             v-for="client in transportDesc.clientsSupported"
             :key="client"
-            class="px-1.5 py-0.5 rounded-sm border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 font-mono text-[10px]"
+            class="font-mono"
+            size="2xs"
+            variant="info"
           >
             {{ client }}
-          </span>
+          </Badge>
         </div>
       </div>
       <p v-if="transportDesc.summary" class="text-[11px] text-fg-muted leading-relaxed">

@@ -19,6 +19,7 @@ import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile } from '@/utils/import-file.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -831,12 +832,9 @@ onUnmounted(() => {
           >
             <div class="flex items-center justify-between gap-2 min-w-0">
               <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 font-mono text-xs">
-                <span
-                  :class="levelBadgeClass(item.level)"
-                  class="inline-flex items-center rounded-sm border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase shrink-0"
-                >
+                <Badge :class="levelBadgeClass(item.level)" class="font-semibold uppercase" size="2xs" variant="default">
                   {{ item.level }}
-                </span>
+                </Badge>
                 <span
                   :title="item.module"
                   class="rounded-sm bg-inset border border-line px-1.5 py-0.5 leading-none text-[11px] text-fg-muted shrink-0"

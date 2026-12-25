@@ -488,21 +488,13 @@ async function submitOutbound() {
                     total: workers.length,
                   })
                 }}</span>
-                <div class="flex items-center gap-2">
-                  <button
-                    class="text-[11px] text-fg-muted hover:text-fg hover:underline"
-                    type="button"
-                    @click="form.workerIds = workers.map((w) => w.id)"
-                  >
+                <div class="flex items-center gap-1">
+                  <Button size="xs" type="button" variant="ghost" @click="form.workerIds = workers.map((w) => w.id)">
                     {{ t('agents.modals.globalOutbound.selectAll') }}
-                  </button>
-                  <button
-                    class="text-[11px] text-fg-muted hover:text-fg hover:underline"
-                    type="button"
-                    @click="form.workerIds = []"
-                  >
+                  </Button>
+                  <Button size="xs" type="button" variant="ghost" @click="form.workerIds = []">
                     {{ t('agents.modals.globalOutbound.clear') }}
-                  </button>
+                  </Button>
                 </div>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto">

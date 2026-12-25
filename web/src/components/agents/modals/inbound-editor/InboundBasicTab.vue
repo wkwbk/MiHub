@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import type { CoreDescriptor, CoreProtocolCapability, CoreRuntimeStatus } from '../../types.js';
 import DynamicSchemaFields from './DynamicSchemaFields.vue';
 import InboundProtocolTab from './InboundProtocolTab.vue';
@@ -272,13 +273,15 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="font-medium text-fg">{{ currentCap.label }}</span>
         <div v-if="currentCap.clientsSupported?.length" class="flex flex-wrap gap-1">
-          <span
+          <Badge
             v-for="client in currentCap.clientsSupported"
             :key="client"
-            class="px-1.5 py-0.5 rounded-sm border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 font-mono text-[10px]"
+            class="font-mono"
+            size="2xs"
+            variant="info"
           >
             {{ client }}
-          </span>
+          </Badge>
         </div>
       </div>
       <p v-if="currentCap.summary" class="text-[11px] text-fg-muted leading-relaxed">

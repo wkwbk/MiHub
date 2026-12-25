@@ -380,11 +380,9 @@ const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
                   <div class="space-y-1">
                     <div class="flex items-center justify-between gap-2">
                       <span class="text-xs font-semibold text-fg group-hover:text-fg">{{ t(tpl.nameKey) }}</span>
-                      <span
-                        class="shrink-0 px-1.5 py-0.5 rounded-sm text-[10px] font-medium border border-line bg-surface text-fg-muted"
-                      >
+                      <Badge class="bg-surface" size="2xs" variant="default">
                         {{ t(tpl.badgeKey) }}
-                      </span>
+                      </Badge>
                     </div>
                     <p class="text-[11px] leading-relaxed text-fg-muted">
                       {{ t(tpl.descKey) }}

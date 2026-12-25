@@ -465,19 +465,17 @@ onUnmounted(() => {
                 wk.name || wk.id
               }}</span>
               <template v-if="wk.tags && wk.tags.length > 0">
-                <span
-                  v-for="tag in wk.tags.slice(0, 2)"
-                  :key="tag"
-                  class="px-1.5 py-0.5 rounded-sm border border-line bg-inset text-[10px] text-fg-subtle shrink-0"
-                >
+                <Badge v-for="tag in wk.tags.slice(0, 2)" :key="tag" class="text-fg-subtle" size="2xs" variant="muted">
                   #{{ tag }}
-                </span>
-                <span
+                </Badge>
+                <Badge
                   v-if="wk.tags.length > 2"
-                  class="px-1 py-0.5 rounded-sm border border-line bg-inset font-mono text-[10px] text-fg-subtle shrink-0"
+                  class="px-1 font-mono text-fg-subtle"
+                  size="2xs"
+                  variant="muted"
                 >
                   +{{ wk.tags.length - 2 }}
-                </span>
+                </Badge>
               </template>
             </div>
             <span class="shrink-0 font-mono text-[11px] text-fg-muted"> {{ getWorkerInboundCount(wk) }} 个入站 </span>
@@ -582,11 +580,9 @@ onUnmounted(() => {
                   <div class="min-w-0">
                     <div class="flex items-center gap-1.5">
                       <span class="font-medium text-fg truncate">{{ ib.remark || ib.tag }}</span>
-                      <span
-                        class="px-1 py-0.5 rounded-sm border border-line bg-inset font-mono text-[10px] uppercase text-fg-muted"
-                      >
+                      <Badge class="px-1 font-mono uppercase" size="2xs" variant="muted">
                         {{ ib.protocol }}
-                      </span>
+                      </Badge>
                       <span class="font-mono text-[10px] text-fg-subtle">:{{ ib.port }}</span>
                     </div>
                     <div class="text-[10px] text-fg-subtle truncate">
@@ -894,11 +890,9 @@ onUnmounted(() => {
                 <WifiOff v-else aria-hidden="true" class="h-3 w-3 text-fg-muted shrink-0" title="离线" />
                 <span class="font-medium text-fg truncate">{{ ib.remark || ib.id }}</span>
                 <span class="text-fg-subtle truncate">@ {{ ib.workerName }}</span>
-                <span
-                  class="px-1 py-0.5 rounded-sm border border-line bg-surface font-mono text-[10px] uppercase text-fg-muted"
-                >
+                <Badge class="bg-surface px-1 font-mono uppercase" size="2xs" variant="default">
                   {{ ib.protocol }}
-                </span>
+                </Badge>
                 <span class="inline-flex items-center gap-0.5 text-[10px] font-mono text-fg-subtle">
                   <Cpu class="h-2.5 w-2.5" />{{ ib.core || 'xray' }}
                 </span>

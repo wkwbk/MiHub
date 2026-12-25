@@ -555,7 +555,7 @@ const handleReset = async () => {
                     <a
                       v-if="item.url"
                       :href="item.url"
-                      class="inline-flex items-center gap-1 text-xs font-mono text-fg-subtle hover:text-fg-muted truncate max-w-full"
+                      class="inline-flex min-w-0 items-center gap-1 text-xs font-mono text-fg-subtle hover:text-fg-muted max-w-full"
                       rel="noopener noreferrer"
                       target="_blank"
                     >

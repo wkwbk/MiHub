@@ -3428,6 +3428,7 @@ export default {
         installedVersions: 'Installed Versions ({count})',
         noInstalled: 'No managed versions downloaded yet (using default/bundled/PATH if available).',
         activeTag: 'Active',
+        installedTag: 'Installed',
         activateBtn: 'Activate',
         uninstallBtn: 'Delete',
         remoteTitle: 'Download Version',

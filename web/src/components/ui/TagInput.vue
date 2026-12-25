@@ -309,7 +309,7 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
           type="button"
           @mousedown.prevent="item.type === 'create' ? addTag(item.value) : toggleTag(item.value)"
         >
-          <span v-if="item.type === 'create'" class="flex items-center gap-1.5 truncate font-medium">
+          <span v-if="item.type === 'create'" class="flex min-w-0 items-center gap-1.5 font-medium">
             <Plus class="h-3.5 w-3.5 shrink-0 text-emerald-500" />
             <span class="truncate">{{ t('tags.createOption', { name: item.value }) }}</span>
           </span>

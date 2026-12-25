@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
+import { Button } from '@/components/ui/button/index.js';
 import DatePicker from '@/components/ui/DatePicker.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -232,9 +233,10 @@ const expiryPresets = computed(() => [
     <div class="border-t border-line pt-3 space-y-2">
       <div class="flex items-center justify-between">
         <span class="font-medium text-fg">{{ t('agents.modals.inboundEditor.payloadJsonPreviewTitle') }}</span>
-        <button
-          class="text-[11px] text-sky-600 dark:text-sky-400 hover:underline"
+        <Button
+          size="xs"
           type="button"
+          variant="ghost"
           @click="emit('update:show-json-preview', !showJsonPreview)"
         >
           {{
@@ -242,7 +244,7 @@ const expiryPresets = computed(() => [
               ? t('agents.modals.inboundEditor.collapseJson')
               : t('agents.modals.inboundEditor.expandJson')
           }}
-        </button>
+        </Button>
       </div>
       <pre
         v-if="showJsonPreview"

@@ -5,6 +5,7 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import { useI18n } from '@/i18n/index.js';
 import TemplateVariablesModal from '@/components/forms/TemplateVariablesModal.vue';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 
@@ -278,11 +279,9 @@ defineExpose({
             <div class="truncate text-xs font-semibold">
               {{ template.name || t('settings.ruleTemplateUnnamed') }}
             </div>
-            <span
-              class="shrink-0 rounded-sm border border-line bg-inset px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted"
-            >
+            <Badge class="font-mono uppercase" size="2xs" variant="muted">
               {{ template.type === 'yaml' ? 'YAML' : 'INI' }}
-            </span>
+            </Badge>
           </div>
           <div class="mt-1 truncate font-mono text-xs text-fg-subtle">custom:{{ template.id }}</div>
         </button>

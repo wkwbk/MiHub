@@ -240,16 +240,17 @@ watch(
                       {{ row.latencyMs > 0 ? `${row.latencyMs} ms` : '—' }}
                     </td>
                     <td class="py-2 px-3 text-right whitespace-nowrap">
-                      <button
-                        class="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline"
+                      <Button
+                        size="xs"
                         type="button"
+                        variant="secondary"
                         @click="
                           emit('pick', row);
                           emit('update:show', false);
                         "
                       >
                         {{ t('agents.modals.realityScanner.pick') }}
-                      </button>
+                      </Button>
                     </td>
                   </tr>
                 </tbody>
