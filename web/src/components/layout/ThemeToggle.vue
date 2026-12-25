@@ -15,7 +15,7 @@ const { t } = useI18n();
     :aria-label="theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')"
     :aria-pressed="theme === 'dark'"
     :title="theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')"
-    class="nav-action-btn nav-action-btn-neutral rounded-md"
+    class="nav-action-btn nav-action-btn-neutral"
     @click="toggleTheme"
   >
     <div v-if="theme === 'dark'" key="dark-icon" class="transition-opacity duration-300">

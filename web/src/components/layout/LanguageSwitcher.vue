@@ -16,7 +16,7 @@ function toggleLocale(): void {
   <button
     :aria-label="isZh ? t('common.switchToEnglish') : t('common.switchToChinese')"
     :title="isZh ? t('common.switchToEnglish') : t('common.switchToChinese')"
-    class="nav-action-btn nav-action-btn-neutral rounded-md"
+    class="nav-action-btn nav-action-btn-neutral"
     @click="toggleLocale"
   >
     <Languages class="h-4 w-4" />
