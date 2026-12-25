@@ -172,16 +172,22 @@ install_singbox_binary() {
   fi
 
   sb_ver="${SINGBOX_VERSION#v}"
-  archive_name="sing-box-${sb_ver}-linux-${arch}.tar.gz"
+  archive_name="sing-box-${sb_ver}-linux-${arch}-musl.tar.gz"
   dl_url="$(gh_url "https://github.com/SagerNet/sing-box/releases/download/v${sb_ver}/${archive_name}")"
 
   local expected_sha=""
-  if [[ "$sb_ver" == "1.14.7" || -n "${MIHUB_SINGBOX_SHA256_AMD64:-}" || -n "${MIHUB_SINGBOX_SHA256_ARM64:-}" ]]; then
-    case "$arch" in
-      amd64) expected_sha="$SINGBOX_SHA256_AMD64" ;;
-      arm64) expected_sha="$SINGBOX_SHA256_ARM64" ;;
-    esac
-  fi
+  case "$arch" in
+    amd64)
+      if [[ "$sb_ver" == "1.14.7" || -n "${MIHUB_SINGBOX_SHA256_AMD64:-}" ]]; then
+        expected_sha="$SINGBOX_SHA256_AMD64"
+      fi
+      ;;
+    arm64)
+      if [[ "$sb_ver" == "1.14.7" || -n "${MIHUB_SINGBOX_SHA256_ARM64:-}" ]]; then
+        expected_sha="$SINGBOX_SHA256_ARM64"
+      fi
+      ;;
+  esac
 
   tmp_dir="$(mktemp -d)"
   TMP_DIRS+=("$tmp_dir")

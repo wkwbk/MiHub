@@ -184,4 +184,8 @@ else
   download_and_verify_worker "$ARCH"
 fi
 
-exec "$WORKER_BIN" install ${FORWARD_ARGS[@]+"${FORWARD_ARGS[@]}"}
+if (( ${#FORWARD_ARGS[@]} > 0 )); then
+  exec "$WORKER_BIN" install "${FORWARD_ARGS[@]}"
+else
+  exec "$WORKER_BIN" install
+fi
