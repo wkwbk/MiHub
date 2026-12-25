@@ -1053,7 +1053,6 @@ export default {
     guestbookDisabled: 'Guestbook off',
     fetchFailed: 'Failed to load public profiles. Please try again.',
     empty: 'No public profiles available',
-    loading: 'Loading public profiles…',
     linkCopied: 'Link copied',
     copyFailedManual: 'Copy failed; copy manually',
     appStoreVersion: 'App Store',

@@ -1,5 +1,6 @@
 import type { App, InjectionKey, Ref } from 'vue';
 import { computed, inject, readonly, ref, shallowRef } from 'vue';
+import zhCN from '@/i18n/locales/zh-CN.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 
 export interface LocaleOption {
@@ -35,10 +36,11 @@ export const SUPPORTED_LOCALES: LocaleOption[] = [
 const supportedCodes = new Set(SUPPORTED_LOCALES.map((item) => item.code));
 const I18N_KEY: InjectionKey<I18nInstance> = Symbol('mihub-i18n');
 
-const loadedMessages = shallowRef<Record<string, LocaleMessages>>({});
+const loadedMessages = shallowRef<Record<string, LocaleMessages>>({
+  'zh-CN': zhCN,
+});
 
 const localeLoaders: Record<string, () => Promise<{ default: LocaleMessages } | LocaleMessages>> = {
-  'zh-CN': () => import('@/i18n/locales/zh-CN.js'),
   'en-US': () => import('@/i18n/locales/en-US.js'),
 };
 

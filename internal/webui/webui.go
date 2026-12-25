@@ -88,10 +88,6 @@ func injectBootstrapScriptsHTML(htmlBytes []byte, cfg AppBootstrapConfig, public
 	return []byte(injection + "\n" + htmlStr)
 }
 
-func injectAppBootstrapHTML(htmlBytes []byte, cfg AppBootstrapConfig) []byte {
-	return injectBootstrapScriptsHTML(htmlBytes, cfg, nil)
-}
-
 const (
 	maxGzipCacheEntries       = 128
 	maxStaticReadBytes  int64 = 32 << 20

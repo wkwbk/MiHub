@@ -19,7 +19,7 @@ export interface PublicBootstrapPageData {
 }
 
 export interface PublicBootstrapPayload extends PublicBootstrapPageData {
-  pathname?: string;
+  pathname: string;
   authenticated: boolean;
   publicConfig: Partial<PublicConfig>;
 }
@@ -32,9 +32,9 @@ function normalizePathname(path: string): string {
   return (path || '/').replace(/\/+$/, '') || '/';
 }
 
-function matchesCurrentPathname(expectedPath?: string): boolean {
+function matchesCurrentPathname(expectedPath: string): boolean {
   if (typeof window === 'undefined' || !window.location) return true;
-  return normalizePathname(window.location.pathname) === normalizePathname(expectedPath || '/');
+  return normalizePathname(window.location.pathname) === normalizePathname(expectedPath);
 }
 
 /**
@@ -48,16 +48,21 @@ export function readBootstrappedPublicData(): PublicBootstrapPayload | null {
 
   try {
     const parsed = JSON.parse(rawJson) as Partial<PublicBootstrapPayload> | null;
-    if (!isPlainRecord(parsed) || typeof parsed.authenticated !== 'boolean' || !isPlainRecord(parsed.publicConfig)) {
+    if (
+      !isPlainRecord(parsed) ||
+      typeof parsed.pathname !== 'string' ||
+      !parsed.pathname.trim() ||
+      typeof parsed.authenticated !== 'boolean' ||
+      !isPlainRecord(parsed.publicConfig)
+    ) {
       return null;
     }
-    const expectedPath = typeof parsed.pathname === 'string' && parsed.pathname ? parsed.pathname : '/';
-    if (!matchesCurrentPathname(expectedPath)) {
+    if (!matchesCurrentPathname(parsed.pathname)) {
       return null;
     }
 
     return {
-      pathname: normalizePathname(expectedPath),
+      pathname: normalizePathname(parsed.pathname),
       authenticated: parsed.authenticated,
       publicConfig: parsed.publicConfig as Partial<PublicConfig>,
       publicProfiles: isPlainRecord(parsed.publicProfiles)

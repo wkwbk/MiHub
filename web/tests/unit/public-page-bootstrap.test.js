@@ -33,6 +33,7 @@ function injectPublicBootstrap(payload) {
 
 function makeSampleBootstrapPayload(overrides = {}) {
   return {
+    pathname: '/',
     authenticated: false,
     publicConfig: {
       enablePublicPage: true,

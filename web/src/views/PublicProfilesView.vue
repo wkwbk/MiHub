@@ -576,10 +576,7 @@ onUnmounted(() => {
       </template>
 
       <template #profiles>
-        <div v-if="isInitialLoading" aria-live="polite" role="status">
-          {{ t('publicProfiles.loading') }}
-        </div>
-        <div v-else-if="error" role="alert">
+        <div v-if="error" role="alert">
           <p>{{ error }}</p>
           <button type="button" @click="fetchPublicProfiles">
             {{ t('publicProfiles.retry') }}

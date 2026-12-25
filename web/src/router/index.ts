@@ -1,5 +1,6 @@
 import type { RouteLocationNormalizedLoaded, RouteRecordRaw } from 'vue-router';
 import { createRouter, createWebHistory } from 'vue-router';
+import HomeView from '@/views/HomeView.vue';
 import { isChunkLoadError, shouldReloadForChunkError } from '@/utils/chunk-reload.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import type { PrefetchLoader } from '@/utils/prefetch.js';
@@ -53,7 +54,6 @@ const NodeSourcesView = () => import('@/views/NodeSourcesView.vue');
 const AgentHubView = () => import('@/views/AgentHubView.vue');
 const LogsCenterView = () => import('@/views/LogsCenterView.vue');
 const SettingsView = () => import('@/views/SettingsView.vue');
-const HomeView = () => import('@/views/HomeView.vue');
 const EntranceView = () => import('@/views/Entrance.vue');
 
 const ROUTE_PREFETCH_SUB_LOADERS: Record<string, PrefetchLoader> = {
@@ -107,10 +107,6 @@ const ROUTE_REMEMBERED_TAB_PREFETCHERS: Record<
 };
 
 export function prefetchRoute(path: string): void {
-  if (path === '/') {
-    prefetchLoader(HomeView);
-    return;
-  }
   const subPath = isWithinPanelBasePath(path) ? extractPanelSubPath(path) : path;
   const loader = ROUTE_PREFETCH_SUB_LOADERS[subPath];
   if (loader) {

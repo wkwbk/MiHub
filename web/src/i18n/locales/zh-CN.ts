@@ -1046,7 +1046,6 @@ export default {
     guestbookDisabled: '留言板功能已关闭',
     fetchFailed: '加载公开订阅失败，请稍后重试。',
     empty: '暂无公开订阅',
-    loading: '正在加载公开订阅…',
     linkCopied: '订阅链接已复制',
     copyFailedManual: '复制失败，请手动复制',
     appStoreVersion: 'App Store 版',

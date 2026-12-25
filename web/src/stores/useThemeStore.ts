@@ -17,7 +17,13 @@ import {
   type RadiusScale,
   type ThemePreferenceMode,
 } from '@/constants/theme-presets.js';
-import { readPreference, readRawPreference, writePreference, writeRawPreference } from '@/utils/local-preference.js';
+import {
+  readPreference,
+  readRawPreference,
+  removePreference,
+  writePreference,
+  writeRawPreference,
+} from '@/utils/local-preference.js';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -313,6 +319,15 @@ export const useThemeStore = defineStore('theme', () => {
           appliedAccentKey = nextAccentKey;
         }
       }
+    }
+
+    // 供 index.html 首帧同步防闪白脚本直接读取，避免重复配色逻辑
+    writeRawPreference('mihub:boot-dark', theme.value === 'dark' ? '1' : '0');
+    const bootCanvas = root.style.getPropertyValue('--canvas').trim();
+    if (bootCanvas) {
+      writeRawPreference('mihub:boot-canvas', bootCanvas);
+    } else {
+      removePreference('mihub:boot-canvas');
     }
   }
 
