@@ -5,9 +5,11 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, markRaw, watchEffect } from 'vue';
+import { computed, markRaw, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSessionStore } from '@/stores/useSessionStore.js';
+import Login from '@/views/LoginView.vue';
+import NotFound from '@/views/NotFound.vue';
 import {
   DEFAULT_PANEL_BASE_PATH,
   getPanelBasePath,
@@ -15,9 +17,6 @@ import {
   getPanelLoginPath,
   resolveSafeLoginRedirect,
 } from '@/utils/panel-path.js';
-
-const Login = defineAsyncComponent(() => import('@/views/LoginView.vue'));
-const NotFound = defineAsyncComponent(() => import('@/views/NotFound.vue'));
 
 const route = useRoute();
 const router = useRouter();

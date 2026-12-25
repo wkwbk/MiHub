@@ -34,6 +34,7 @@ import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import HostSidebar from '@/components/agents/HostSidebar.vue';
 import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
 import HostOverviewCard from '@/components/agents/HostOverviewCard.vue';
+import InboundListTab from '@/components/agents/InboundListTab.vue';
 import { HIDE_IP_STORAGE_KEY } from '@/components/agents/constants.js';
 import { useAgentHubData, type AgentRefreshDomain } from '@/composables/useAgentHubData.js';
 import { useAgentHubActions } from '@/composables/useAgentHubActions.js';
@@ -42,7 +43,7 @@ import { useLiveStreamIndicator } from '@/composables/useLiveStreamIndicator.js'
 import { useWorkspaceTabs } from '@/composables/useWorkspaceTabs.js';
 import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { scrollPrimaryContainerToTop, scrollPrimaryContainerToTopIfScrolled } from '@/utils/desktop.js';
-import { prefetchLoader, scheduleIdlePrefetch } from '@/utils/prefetch.js';
+import { prefetchLoader, scheduleIdlePrefetch, type PrefetchLoader } from '@/utils/prefetch.js';
 import { writeRawPreference, readRawPreference, writeSessionPreference } from '@/utils/local-preference.js';
 import { AGENT_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 import { useAgentStore, type AgentMainTab } from '@/stores/useAgentStore.js';
@@ -65,7 +66,6 @@ const loadHostTagsModal = () => import('@/components/agents/modals/HostTagsModal
 const loadWorkerLogsModal = () => import('@/components/agents/modals/WorkerLogsModal.vue');
 const loadMasterOpsModals = () => import('@/components/agents/modals/MasterOpsModals.vue');
 const loadDomainsCertsTab = () => import('@/components/agents/DomainsCertsTab.vue');
-const loadInboundListTab = () => import('@/components/agents/InboundListTab.vue');
 const loadHostOverridesTab = () => import('@/components/agents/HostOverridesTab.vue');
 const loadGlobalOutboundsTab = () => import('@/components/agents/GlobalOutboundsTab.vue');
 const loadRoutingProfilesTab = () => import('@/components/agents/RoutingProfilesTab.vue');
@@ -85,13 +85,19 @@ const HostTagsModal = defineAsyncComponent(loadHostTagsModal);
 const WorkerLogsModal = defineAsyncComponent(loadWorkerLogsModal);
 const MasterOpsModals = defineAsyncComponent(loadMasterOpsModals);
 const DeleteWorkerModal = defineAsyncComponent(loadDeleteWorkerModal);
-const InboundListTab = defineAsyncPanel(loadInboundListTab);
 const HostOverridesTab = defineAsyncPanel(loadHostOverridesTab);
 const GlobalOutboundsTab = defineAsyncPanel(loadGlobalOutboundsTab);
 const RoutingProfilesTab = defineAsyncPanel(loadRoutingProfilesTab);
 const DomainsCertsTab = defineAsyncPanel(loadDomainsCertsTab);
 const NetDiagModal = defineAsyncComponent(loadNetDiagModal);
 const QuickBindDnsModal = defineAsyncComponent(loadQuickBindDnsModal);
+
+const MAIN_TAB_PREFETCH_LOADERS: Partial<Record<AgentMainTab, PrefetchLoader>> = {
+  endpoints: loadHostOverridesTab,
+  outbounds: loadGlobalOutboundsTab,
+  routing: loadRoutingProfilesTab,
+  domains: loadDomainsCertsTab,
+};
 const {
   endpoint,
   workerToken,
@@ -420,7 +426,6 @@ function scheduleModalPrefetchIfMounted() {
     loadBalancerEditorModal,
     loadMasterOpsModals,
     loadDeleteWorkerModal,
-    loadInboundListTab,
     loadHostOverridesTab,
     loadGlobalOutboundsTab,
     loadRoutingProfilesTab,
@@ -645,8 +650,8 @@ onUnmounted(() => {
                 class="shrink-0"
                 variant="underline"
                 @click="handleMainTabClick(tab.id)"
-                @focus="tab.id === 'domains' && prefetchLoader(loadDomainsCertsTab)"
-                @mouseenter="tab.id === 'domains' && prefetchLoader(loadDomainsCertsTab)"
+                @focus="prefetchLoader(MAIN_TAB_PREFETCH_LOADERS[tab.id])"
+                @mouseenter="prefetchLoader(MAIN_TAB_PREFETCH_LOADERS[tab.id])"
               >
                 <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
                 <span class="truncate">{{ tab.label }}</span>

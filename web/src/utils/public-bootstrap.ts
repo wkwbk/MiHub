@@ -19,6 +19,7 @@ export interface PublicBootstrapPageData {
 }
 
 export interface PublicBootstrapPayload extends PublicBootstrapPageData {
+  pathname?: string;
   authenticated: boolean;
   publicConfig: Partial<PublicConfig>;
 }
@@ -27,17 +28,20 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function isOnPublicHomePath(): boolean {
+function normalizePathname(path: string): string {
+  return (path || '/').replace(/\/+$/, '') || '/';
+}
+
+function matchesCurrentPathname(expectedPath?: string): boolean {
   if (typeof window === 'undefined' || !window.location) return true;
-  const pathname = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
-  return pathname === '/';
+  return normalizePathname(window.location.pathname) === normalizePathname(expectedPath || '/');
 }
 
 /**
- * 读取服务端注入到 `/` 页面 HTML 中的公开页初始化载荷。
+ * 读取服务端注入到页面 HTML 中的公开配置与（可选）公开页初始化载荷。
  */
 export function readBootstrappedPublicData(): PublicBootstrapPayload | null {
-  if (typeof document === 'undefined' || !isOnPublicHomePath()) return null;
+  if (typeof document === 'undefined') return null;
   const scriptEl = document.getElementById(PUBLIC_BOOTSTRAP_SCRIPT_ID);
   const rawJson = scriptEl?.textContent?.trim();
   if (!rawJson) return null;
@@ -47,8 +51,13 @@ export function readBootstrappedPublicData(): PublicBootstrapPayload | null {
     if (!isPlainRecord(parsed) || typeof parsed.authenticated !== 'boolean' || !isPlainRecord(parsed.publicConfig)) {
       return null;
     }
+    const expectedPath = typeof parsed.pathname === 'string' && parsed.pathname ? parsed.pathname : '/';
+    if (!matchesCurrentPathname(expectedPath)) {
+      return null;
+    }
 
     return {
+      pathname: normalizePathname(expectedPath),
       authenticated: parsed.authenticated,
       publicConfig: parsed.publicConfig as Partial<PublicConfig>,
       publicProfiles: isPlainRecord(parsed.publicProfiles)
@@ -73,14 +82,16 @@ export function readBootstrappedPublicData(): PublicBootstrapPayload | null {
  * 消费一次公开页首屏业务数据载荷，避免 SPA 切走后再次返回 `/` 时复读旧快照。
  */
 export function consumeBootstrappedPublicPageData(): PublicBootstrapPageData | null {
-  if (typeof document === 'undefined' || !isOnPublicHomePath()) return null;
+  if (typeof document === 'undefined' || !matchesCurrentPathname('/')) return null;
   const scriptEl = document.getElementById(PUBLIC_BOOTSTRAP_SCRIPT_ID);
   if (!scriptEl || scriptEl.dataset.publicPageConsumed === '1') {
     return null;
   }
 
   const payload = readBootstrappedPublicData();
-  if (!payload) return null;
+  if (!payload || (!payload.publicProfiles && !payload.clients && !payload.cores && !payload.links)) {
+    return null;
+  }
 
   scriptEl.dataset.publicPageConsumed = '1';
   return {

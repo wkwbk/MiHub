@@ -161,6 +161,121 @@ describe('public page bootstrap & single-stage loading', () => {
     script.textContent = '{invalid-json';
     delete script.dataset.publicPageConsumed;
     expect(readBootstrappedPublicData()).toBeNull();
+
+    // Login path bootstrap matching (/panel & /m-gate)
+    window.history.replaceState({}, '', '/m-gate/');
+    injectPublicBootstrap({
+      pathname: '/m-gate',
+      authenticated: false,
+      publicConfig: {
+        enablePublicPage: true,
+        isLoginPath: true,
+        hasCustomPanelPath: true,
+        panelBasePath: '/m-gate',
+      },
+    });
+    const loginBoot = readBootstrappedPublicData();
+    expect(loginBoot?.pathname).toBe('/m-gate');
+    expect(loginBoot?.publicConfig?.isLoginPath).toBe(true);
+    expect(consumeBootstrappedPublicPageData()).toBeNull();
+
+    window.history.replaceState({}, '', '/panel');
+    expect(readBootstrappedPublicData()).toBeNull();
+  });
+
+  it('Entrance.vue renders LoginView synchronously from /m-gate bootstrap without async card or fullscreen loading', async () => {
+    window.history.replaceState({}, '', '/m-gate');
+    injectPublicBootstrap({
+      pathname: '/m-gate',
+      authenticated: false,
+      publicConfig: {
+        enablePublicPage: true,
+        isLoginPath: true,
+        hasCustomPanelPath: true,
+        panelBasePath: '/m-gate',
+        turnstile: { siteKey: '', enableForGuestbook: false, enableForLogin: false },
+        customPage: {
+          enabled: false,
+          useDefaultLayout: true,
+          hideBranding: false,
+          hideHeader: false,
+          hideFooter: false,
+        },
+      },
+    });
+
+    const { useSessionStore } = await import('@/stores/useSessionStore.js');
+    const Entrance = (await import('@/views/Entrance.vue')).default;
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const session = useSessionStore();
+    expect(session.sessionState).toBe('loggedOut');
+    expect(session.hasBootstrappedSession).toBe(true);
+    expect(session.verifiedPanelBasePath).toBe('/m-gate');
+
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:pathMatch(.*)*', name: 'Entrance', component: Entrance, meta: { isPublic: true } }],
+    });
+    await router.push('/m-gate');
+    await router.isReady();
+
+    const wrapper = mount(Entrance, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          TurnstileWidget: true,
+        },
+      },
+    });
+
+    expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
+    expect(wrapper.find('input[type="password"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('LogsCenterView switches across workers, audit, and errors subtabs synchronously without async loading cards', async () => {
+    vi.doMock('@/components/log-center/SystemLogsPanel.vue', () => ({
+      default: { name: 'SystemLogsPanel', template: '<div data-testid="panel-system" />' },
+    }));
+    vi.doMock('@/components/log-center/WorkerLogsPanel.vue', () => ({
+      default: { name: 'WorkerLogsPanel', template: '<div data-testid="panel-workers" />' },
+    }));
+    vi.doMock('@/components/log-center/AuditLogsPanel.vue', () => ({
+      default: { name: 'AuditLogsPanel', template: '<div data-testid="panel-audit" />' },
+    }));
+    vi.doMock('@/components/log-center/ErrorReportsPanel.vue', () => ({
+      default: { name: 'ErrorReportsPanel', template: '<div data-testid="panel-errors" />' },
+    }));
+    vi.doMock('@/stores/useToastStore.js', () => ({
+      useToastStore: () => ({ showToast: vi.fn() }),
+    }));
+
+    const LogsCenterView = (await import('@/views/LogsCenterView.vue')).default;
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const wrapper = mount(LogsCenterView, {
+      global: {
+        plugins: [pinia],
+      },
+    });
+
+    expect(wrapper.find('[data-testid="panel-system"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
+
+    await wrapper.get('[data-testid="logs-tab-workers"]').trigger('click');
+    expect(wrapper.find('[data-testid="panel-workers"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
+
+    await wrapper.get('[data-testid="logs-tab-audit"]').trigger('click');
+    expect(wrapper.find('[data-testid="panel-audit"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
+
+    await wrapper.get('[data-testid="logs-tab-errors"]').trigger('click');
+    expect(wrapper.find('[data-testid="panel-errors"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
+
+    wrapper.unmount();
   });
 
   it('hydrates useSessionStore immediately from __MIHUB_PUBLIC_BOOTSTRAP__ for both guest and authenticated sessions', async () => {

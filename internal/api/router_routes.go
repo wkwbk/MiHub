@@ -213,9 +213,11 @@ func (rt *Router) handleRootDispatch(w http.ResponseWriter, r *http.Request) {
 			PanelBasePath:      exposedPanelBase,
 			HasCustomPanelPath: hasCustom,
 		})
-		if normalizeRequestPathname(r.URL.Path) == "/" {
+		cleanPath := normalizeRequestPathname(r.URL.Path)
+		if cleanPath == "/" {
 			if publicProfiles, profErr := rt.buildPublicProfilesPayload(r.Context(), settingsMain); profErr == nil {
 				bootstrap := map[string]any{
+					"pathname":       "/",
 					"authenticated":  authenticated,
 					"publicConfig":   rt.buildPublicConfigPayload(r, settingsMain, "/"),
 					"publicProfiles": publicProfiles,
@@ -235,6 +237,15 @@ func (rt *Router) handleRootDispatch(w http.ResponseWriter, r *http.Request) {
 				if rawJSON, marshalErr := json.Marshal(bootstrap); marshalErr == nil {
 					ctxWithCfg = webui.WithPublicBootstrapJSON(ctxWithCfg, rawJSON)
 				}
+			}
+		} else if cleanPath == panelBase {
+			bootstrap := map[string]any{
+				"pathname":      panelBase,
+				"authenticated": false,
+				"publicConfig":  rt.buildPublicConfigPayload(r, settingsMain, panelBase),
+			}
+			if rawJSON, marshalErr := json.Marshal(bootstrap); marshalErr == nil {
+				ctxWithCfg = webui.WithPublicBootstrapJSON(ctxWithCfg, rawJSON)
 			}
 		}
 		rt.webui.ServeHTTP(w, r.WithContext(ctxWithCfg))

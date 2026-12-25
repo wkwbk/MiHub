@@ -86,6 +86,14 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 		if loginCfg["panelBasePath"] != "/panel" || loginCfg["hasCustomPanelPath"] != false {
 			t.Fatalf("unexpected default __MIHUB_APP_CONFIG__ on %s: %+v", entryPath, loginCfg)
 		}
+		loginPubBoot := parseBootstrappedPublicFromHTML(t, loginHTML)
+		if loginPubBoot["pathname"] != "/panel" || loginPubBoot["authenticated"] != false {
+			t.Fatalf("unexpected login __MIHUB_PUBLIC_BOOTSTRAP__ on %s: %+v", entryPath, loginPubBoot)
+		}
+		loginPubCfg, _ := loginPubBoot["publicConfig"].(map[string]any)
+		if loginPubCfg == nil || loginPubCfg["isLoginPath"] != true || loginPubCfg["panelBasePath"] != "/panel" {
+			t.Fatalf("unexpected login publicConfig on %s: %+v", entryPath, loginPubBoot["publicConfig"])
+		}
 	}
 
 	// Unauthenticated protected, legacy /login, /explore, & unknown paths -> 404 disguise.
@@ -144,6 +152,14 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 		cfg := parseBootstrappedAppConfigFromHTML(t, htmlBody)
 		if cfg["panelBasePath"] != "/m-secret" || cfg["hasCustomPanelPath"] != true {
 			t.Fatalf("unexpected injected config on %s: %+v", allowed, cfg)
+		}
+		loginPubBoot := parseBootstrappedPublicFromHTML(t, htmlBody)
+		if loginPubBoot["pathname"] != "/m-secret" || loginPubBoot["authenticated"] != false {
+			t.Fatalf("unexpected custom login __MIHUB_PUBLIC_BOOTSTRAP__ on %s: %+v", allowed, loginPubBoot)
+		}
+		loginPubCfg, _ := loginPubBoot["publicConfig"].(map[string]any)
+		if loginPubCfg == nil || loginPubCfg["isLoginPath"] != true || loginPubCfg["panelBasePath"] != "/m-secret" {
+			t.Fatalf("unexpected custom login publicConfig on %s: %+v", allowed, loginPubBoot["publicConfig"])
 		}
 	}
 

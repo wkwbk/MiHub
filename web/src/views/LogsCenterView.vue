@@ -1,14 +1,16 @@
 <script lang="ts" setup>
 import type { Component } from 'vue';
-import { markRaw, onMounted, onUnmounted, ref } from 'vue';
+import { markRaw, ref } from 'vue';
 import { Activity, AlertTriangle, Download, Loader2, Server, ShieldCheck } from '@lucide/vue';
 import SystemLogsPanel from '@/components/log-center/SystemLogsPanel.vue';
+import WorkerLogsPanel from '@/components/log-center/WorkerLogsPanel.vue';
+import AuditLogsPanel from '@/components/log-center/AuditLogsPanel.vue';
+import ErrorReportsPanel from '@/components/log-center/ErrorReportsPanel.vue';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { bindElementRef } from '@/utils/template-ref.js';
 import { useI18n } from '@/i18n/index.js';
 import { downloadDiagnosticsBundle } from '@/lib/system-logs-api.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { defineAsyncPanel } from '@/utils/async-panel.js';
 import {
   handleHorizontalWheelScroll,
   scrollPrimaryContainerToTop,
@@ -16,25 +18,10 @@ import {
 } from '@/utils/desktop.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile } from '@/utils/import-file.js';
-import { prefetchLoader, scheduleIdlePrefetch, type PrefetchLoader } from '@/utils/prefetch.js';
 import { readSessionPreference, writeSessionPreference } from '@/utils/local-preference.js';
 import { LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
-const loadWorkerLogsPanel = () => import('@/components/log-center/WorkerLogsPanel.vue');
-const loadAuditLogsPanel = () => import('@/components/log-center/AuditLogsPanel.vue');
-const loadErrorReportsPanel = () => import('@/components/log-center/ErrorReportsPanel.vue');
-
-const WorkerLogsPanel = defineAsyncPanel(loadWorkerLogsPanel);
-const AuditLogsPanel = defineAsyncPanel(loadAuditLogsPanel);
-const ErrorReportsPanel = defineAsyncPanel(loadErrorReportsPanel);
-
 type LogsTab = 'system' | 'workers' | 'audit' | 'errors';
-
-const TAB_LOADERS: Partial<Record<LogsTab, PrefetchLoader>> = {
-  workers: loadWorkerLogsPanel,
-  audit: loadAuditLogsPanel,
-  errors: loadErrorReportsPanel,
-};
 
 interface LogTabItem {
   id: LogsTab;
@@ -129,20 +116,6 @@ async function handleExportDiagnostics(): Promise<void> {
     exportingBundle.value = false;
   }
 }
-
-let cancelPanelsPrefetch: () => void = () => {};
-
-onMounted(() => {
-  cancelPanelsPrefetch = scheduleIdlePrefetch([
-    loadWorkerLogsPanel,
-    loadAuditLogsPanel,
-    loadErrorReportsPanel,
-  ]);
-});
-
-onUnmounted(() => {
-  cancelPanelsPrefetch();
-});
 </script>
 
 <template>
@@ -175,8 +148,6 @@ onUnmounted(() => {
               role="tab"
               type="button"
               @click="handleTabChange(tab.id)"
-              @focus="prefetchLoader(TAB_LOADERS[tab.id])"
-              @mouseenter="prefetchLoader(TAB_LOADERS[tab.id])"
             >
               <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
               <span class="sm:hidden truncate">{{ t(tab.shortLabelKey) }}</span>
