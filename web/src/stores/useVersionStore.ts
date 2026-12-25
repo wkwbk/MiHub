@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.15)
-  const localChangelog = `✨ **MiHub v1.7.15：首帧防闪白、公开页与默认中文包一轮直出与死代码清理**
-- **首帧防闪白（Anti-FOUC）**：在 \`index.html\` 头部同步读取 \`useThemeStore\` 持久化的深浅态与画布底色（\`mihub:boot-dark\` / \`mihub:boot-canvas\`），在样式与脚本加载前即铺设正确主题背景色，彻底消除暗黑与自定义主题下的首帧闪白。
-- **公开页一轮加载直出**：将公开页 \`HomeView\` 与默认中文语言包 \`zh-CN\` 静态合入首屏包（\`en-US\` 保持按需懒加载），消除首屏二次串行 chunk 下载等待。
-- **死代码与冗余分支清理**：移除 \`webui.go\` 未调用辅助函数、旧键兼容分支、不可达的 \`#profiles\` 加载占位及孤立 i18n 词条 \`publicProfiles.loading\`。`;
+  // 当前版本本地更新日志 (v1.7.16)
+  const localChangelog = `✨ **MiHub v1.7.16：公开页首屏进一步瘦身、Brotli 预压缩与一键导入弹窗细节打磨**
+- **公开页首屏瘦身与 Brotli 预压缩**：将中文语言包拆分为公开页与管理端按需加载（\`zh-CN-public\` / \`zh-CN-admin\`），进一步精简公开页入口包体，并在构建与 \`webui.go\` 静态资源服务中启用 Brotli 预压缩直出。
+- **一键导入弹窗视觉与交互优化**：将 \`QuickImportModal\` 重构为通栏细线网格，去除冗余图标底框并统一使用 \`Badge\` 原语，同时优化顶部留白避免英文 \`Recommended\` 角标遮挡图标。
+- **公开页二维码按钮状态清理**：移除公开页卡片遗留的 \`isQrExpanded\` 状态传递链及二维码按钮颜色类名冲突，清理未使用的 \`actions.hideQrCode\` 词条。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
