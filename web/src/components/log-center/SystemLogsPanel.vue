@@ -27,7 +27,6 @@ import { Switch } from '@/components/ui/switch/index.js';
 const MAX_DISPLAY_ENTRIES = 2000;
 const INITIAL_VISIBLE_LIMIT = 150;
 const COMMON_MODULES = ['http', 'auth', 'api', 'audit', 'cert', 'dns', 'worker', 'cron', 'backup', 'system'];
-const KNOWN_MODULE_SET = new Set(COMMON_MODULES);
 const LEVEL_RANK: Record<string, number> = {
   DEBUG: 0,
   INFO: 1,
@@ -150,17 +149,8 @@ const moduleOptions = computed(() => {
 const selectableFiles = computed(() => files.value.filter((f) => Boolean(f.name?.trim())));
 
 function formatModuleLabel(mod?: string): string {
-  const key = (mod || '').trim().toLowerCase();
-  if (!key) return '-';
-  if (KNOWN_MODULE_SET.has(key)) {
-    return t(`logsCenter.system.modules.${key}`);
-  }
-  return mod!.trim();
-}
-
-function formatModuleOption(mod: string): string {
-  const label = formatModuleLabel(mod);
-  return label.toLowerCase() === mod.toLowerCase() ? mod : `${label} (${mod})`;
+  const value = (mod || '').trim();
+  return value || '-';
 }
 
 const filteredEntries = computed(() => {
@@ -184,7 +174,6 @@ const filteredEntries = computed(() => {
       const haystack = [
         item.message,
         item.module,
-        formatModuleLabel(item.module),
         item.reqId || '',
         item.level,
         item.attrs ? JSON.stringify(item.attrs) : '',
@@ -720,7 +709,7 @@ onUnmounted(() => {
                 <SelectContent>
                   <SelectItem value="all">{{ t('logsCenter.system.moduleAll') }}</SelectItem>
                   <SelectItem v-for="mod in moduleOptions" :key="mod" :value="mod">
-                    {{ formatModuleOption(mod) }}
+                    {{ mod }}
                   </SelectItem>
                 </SelectContent>
               </Select>
@@ -835,13 +824,15 @@ onUnmounted(() => {
                 <Badge :class="levelBadgeClass(item.level)" class="font-semibold uppercase" size="2xs" variant="default">
                   {{ item.level }}
                 </Badge>
-                <span
+                <Badge
                   :title="item.module"
-                  class="rounded-sm bg-inset border border-line px-1.5 py-0.5 leading-none text-[11px] text-fg-muted shrink-0"
+                  class="font-normal text-[11px]"
                   data-testid="system-log-module"
+                  size="2xs"
+                  variant="muted"
                 >
                   {{ formatModuleLabel(item.module) }}
-                </span>
+                </Badge>
                 <button
                   v-if="item.reqId"
                   :title="t('logsCenter.system.reqIdBadge', { id: item.reqId })"

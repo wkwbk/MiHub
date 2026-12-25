@@ -141,7 +141,6 @@ describe('MiHub i18n contract', () => {
     expect([...enKeys].filter((k) => !zhKeys.has(k))).toEqual([]);
 
     const dynamicPrefixes = [
-      'logsCenter.system.modules.',
       'batchRename.presets.',
       'resourceBatchRename.presets.',
       'subscriptions.ruleTag.',

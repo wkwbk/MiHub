@@ -543,7 +543,7 @@ describe('LogsCenterView', () => {
     const rowsDesc = wrapper.findAll('[data-testid="system-log-row"]');
     expect(rowsDesc).toHaveLength(2);
     expect(rowsDesc[0].text()).toContain('cert dns issue failed');
-    expect(rowsDesc[0].get('[data-testid="system-log-module"]').text()).toBe('证书与 TLS');
+    expect(rowsDesc[0].get('[data-testid="system-log-module"]').text()).toBe('cert');
 
     // op and err appear before ua, and err retains full diagnostic text (>72 chars)
     const rowText = rowsDesc[0].text();
