@@ -10,12 +10,11 @@ import type {
 } from '@/core/agent-types.js';
 
 export interface UseAgentHubModalsOptions {
-  workers: Ref<WorkerInfo[]>;
   selectedWorker: Ref<WorkerInfo | null>;
 }
 
 export function useAgentHubModals(options: UseAgentHubModalsOptions) {
-  const { workers, selectedWorker } = options;
+  const { selectedWorker } = options;
 
   const masterPopoverOpen = ref(false);
   const onboardModalOpen = ref(false);
@@ -48,14 +47,6 @@ export function useAgentHubModals(options: UseAgentHubModalsOptions) {
   const deleteTargetWorker = ref<WorkerInfo | null>(null);
   const quickBindModalOpen = ref(false);
   const quickBindTargetWorkerId = ref('');
-  const netdiagModalOpen = ref(false);
-  const netdiagTargetWorkerSnapshot = ref<WorkerInfo | null>(null);
-
-  const netdiagTargetWorker = computed<WorkerInfo | null>(() => {
-    const snap = netdiagTargetWorkerSnapshot.value;
-    if (!snap) return null;
-    return workers.value.find((w) => w.id === snap.id) || snap;
-  });
 
   const lazyModals = useLazyModals({
     inbound: inboundModalOpen,
@@ -67,7 +58,6 @@ export function useAgentHubModals(options: UseAgentHubModalsOptions) {
     onboard: onboardModalOpen,
     hostTags: hostTagsModalOpen,
     workerLogs: () => logsModalOpen.value || upgradeModalOpen.value,
-    netdiag: netdiagModalOpen,
     quickBind: quickBindModalOpen,
     configPreview: configPreviewModalOpen,
     qr: qrModalOpen,
@@ -88,7 +78,6 @@ export function useAgentHubModals(options: UseAgentHubModalsOptions) {
       logsModalOpen.value ||
       qrModalOpen.value ||
       deleteWorkerModalOpen.value ||
-      netdiagModalOpen.value ||
       quickBindModalOpen.value,
   );
 
@@ -221,9 +210,6 @@ export function useAgentHubModals(options: UseAgentHubModalsOptions) {
     deleteTargetWorker,
     quickBindModalOpen,
     quickBindTargetWorkerId,
-    netdiagModalOpen,
-    netdiagTargetWorkerSnapshot,
-    netdiagTargetWorker,
     lazyModals,
     anyModalOpen,
     handleHostQuickBindDns,

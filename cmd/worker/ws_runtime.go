@@ -43,10 +43,12 @@ type workerRuntimeConfig struct {
 	TLSKey            string
 	TLSDomain         string
 	TLSSelfSigned     bool
-	TelemetryInterval time.Duration
-	StatsInterval     time.Duration
-	SyncRetryBase     time.Duration
-	XrayAPI           string
+	TelemetryInterval    time.Duration
+	StatsInterval        time.Duration
+	SyncRetryBase        time.Duration
+	NetDiagInterval      time.Duration
+	NetDiagRouteInterval time.Duration
+	XrayAPI              string
 }
 
 type workerRuntime struct {
@@ -83,16 +85,21 @@ type workerRuntime struct {
 	detectedIPv4 string
 	detectedIPv6 string
 
-	netDiagMu     sync.Mutex
-	latestNetDiag *protocol.NetDiagReport
+	netDiagMu          sync.Mutex
+	netDiagRunMu       sync.Mutex
+	latestNetDiag      *protocol.NetDiagReport
+	netDiagTargets     []protocol.NetDiagTarget
+	netDiagTargetsVer  uint64
+	netDiagLastRouteAt time.Time
 
 	cmdMu      sync.Mutex
 	cmdResults []protocol.CommandResult
 	cmdQueue   chan protocol.WorkerCommand
 
-	wakeResultCh   chan struct{}
-	wakeNetDiagCh  chan struct{}
-	wakeRetryCfgCh chan struct{}
+	wakeResultCh     chan struct{}
+	wakeNetDiagCh    chan struct{}
+	wakeNetDiagCfgCh chan struct{}
+	wakeRetryCfgCh   chan struct{}
 
 	logsReqMu        sync.Mutex
 	pendingLogsLimit int
@@ -127,6 +134,12 @@ func newWorkerRuntime(
 	if cfg.SyncRetryBase <= 0 {
 		cfg.SyncRetryBase = 5 * time.Second
 	}
+	if cfg.NetDiagInterval <= 0 {
+		cfg.NetDiagInterval = 1 * time.Minute
+	}
+	if cfg.NetDiagRouteInterval <= 0 {
+		cfg.NetDiagRouteInterval = 6 * time.Hour
+	}
 	return &workerRuntime{
 		cfg:              cfg,
 		supervisor:       supervisor,
@@ -143,6 +156,7 @@ func newWorkerRuntime(
 		cmdQueue:         make(chan protocol.WorkerCommand, 16),
 		wakeResultCh:     make(chan struct{}, 1),
 		wakeNetDiagCh:    make(chan struct{}, 1),
+		wakeNetDiagCfgCh: make(chan struct{}, 1),
 		wakeRetryCfgCh:   make(chan struct{}, 1),
 		wakeLogsCh:       make(chan struct{}, 1),
 		onUpgradeRestart: onUpgradeRestart,
@@ -150,7 +164,7 @@ func newWorkerRuntime(
 }
 
 func (w *workerRuntime) startBackground(ctx context.Context) {
-	w.bgWG.Add(4)
+	w.bgWG.Add(5)
 	go func() {
 		defer w.bgWG.Done()
 		w.runStatsLoop(ctx)
@@ -166,6 +180,10 @@ func (w *workerRuntime) startBackground(ctx context.Context) {
 	go func() {
 		defer w.bgWG.Done()
 		w.runPublicIPDetectLoop(ctx)
+	}()
+	go func() {
+		defer w.bgWG.Done()
+		w.runNetDiagLoop(ctx)
 	}()
 }
 
@@ -247,6 +265,68 @@ func (w *workerRuntime) restoreNetDiag(rep *protocol.NetDiagReport) {
 		w.latestNetDiag = rep
 	}
 	w.netDiagMu.Unlock()
+}
+
+func netDiagTargetsEqual(a, b []protocol.NetDiagTarget) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func (w *workerRuntime) getNetDiagTargets() ([]protocol.NetDiagTarget, uint64) {
+	w.netDiagMu.Lock()
+	defer w.netDiagMu.Unlock()
+	if len(w.netDiagTargets) == 0 {
+		return nil, w.netDiagTargetsVer
+	}
+	cp := append([]protocol.NetDiagTarget(nil), w.netDiagTargets...)
+	return cp, w.netDiagTargetsVer
+}
+
+func (w *workerRuntime) applyNetDiagTargets(targets []protocol.NetDiagTarget) bool {
+	w.netDiagMu.Lock()
+	changed := !netDiagTargetsEqual(w.netDiagTargets, targets)
+	if changed {
+		w.netDiagTargets = append([]protocol.NetDiagTarget(nil), targets...)
+		w.netDiagTargetsVer++
+	}
+	w.netDiagMu.Unlock()
+	select {
+	case w.wakeNetDiagCfgCh <- struct{}{}:
+	default:
+	}
+	return changed
+}
+
+func (w *workerRuntime) publishNetDiag(rep *protocol.NetDiagReport) {
+	if rep == nil {
+		return
+	}
+	w.netDiagMu.Lock()
+	w.latestNetDiag = rep
+	w.netDiagMu.Unlock()
+	select {
+	case w.wakeNetDiagCh <- struct{}{}:
+	default:
+	}
+}
+
+func (w *workerRuntime) recordNetDiagRouteRun(at time.Time) {
+	w.netDiagMu.Lock()
+	w.netDiagLastRouteAt = at
+	w.netDiagMu.Unlock()
+}
+
+func (w *workerRuntime) lastNetDiagRouteAt() time.Time {
+	w.netDiagMu.Lock()
+	defer w.netDiagMu.Unlock()
+	return w.netDiagLastRouteAt
 }
 
 func (w *workerRuntime) requestLogs(limit int) {
@@ -768,6 +848,7 @@ func (w *workerRuntime) runSession(ctx context.Context, conn *websocket.Conn, on
 	if !ack.OK {
 		return fmt.Errorf("master rejected registration: %s", ack.Error)
 	}
+	w.applyNetDiagTargets(ack.NetDiagTargets)
 	if onRegistered != nil {
 		onRegistered()
 	}
@@ -1039,6 +1120,15 @@ func (w *workerRuntime) runSession(ctx context.Context, conn *websocket.Conn, on
 			var req protocol.WorkerLogsRequest
 			_ = json.Unmarshal(env.Payload, &req)
 			w.requestLogs(req.Limit)
+		case protocol.WSMsgNetDiagConfig:
+			var cfg protocol.NetDiagConfig
+			if err := json.Unmarshal(env.Payload, &cfg); err != nil {
+				w.logf("[worker] invalid netdiag_config payload: %v", err)
+				continue
+			}
+			if w.applyNetDiagTargets(cfg.Targets) {
+				w.logf("[netdiag] updated probe targets (%d entries)", len(cfg.Targets))
+			}
 		case protocol.WSMsgRegisterAck:
 			// Ignore duplicate register_ack
 		default:

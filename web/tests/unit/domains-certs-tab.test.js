@@ -687,7 +687,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         OnboardHostModal: true,
         WorkerLogsModal: true,
         MasterOpsModals: true,
-        NetDiagModal: true,
+        HostNetDiagCard: true,
         QRCodeModal: true,
       },
     });
@@ -1309,7 +1309,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         OnboardHostModal: true,
         WorkerLogsModal: true,
         MasterOpsModals: true,
-        NetDiagModal: true,
+        HostNetDiagCard: true,
         QRCodeModal: true,
       },
     });

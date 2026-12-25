@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/netdiag"
 	"github.com/wkwbk/MiHub/internal/certstore"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/logging"
@@ -319,6 +320,13 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	}
 	if imported.NetDiagHistory == nil {
 		imported.NetDiagHistory = make(map[string][]protocol.NetDiagHistoryPoint)
+	}
+	if imported.NetDiagConfig != nil {
+		if norm, normErr := netdiag.NormalizeTargets(imported.NetDiagConfig.Targets); normErr == nil && len(norm) > 0 {
+			imported.NetDiagConfig = &protocol.NetDiagConfig{Targets: norm}
+		} else {
+			imported.NetDiagConfig = nil
+		}
 	}
 	if imported.RevokedWorkers == nil {
 		imported.RevokedWorkers = make(map[string]int64)

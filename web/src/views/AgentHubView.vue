@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRouter } from 'vue-router';
 import {
@@ -33,6 +33,7 @@ import CountryFlag from '@/components/shared/CountryFlag.vue';
 import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import HostSidebar from '@/components/agents/HostSidebar.vue';
 import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
+import HostNetDiagCard from '@/components/agents/HostNetDiagCard.vue';
 import HostOverviewCard from '@/components/agents/HostOverviewCard.vue';
 import InboundListTab from '@/components/agents/InboundListTab.vue';
 import { HIDE_IP_STORAGE_KEY } from '@/components/agents/constants.js';
@@ -70,7 +71,6 @@ const loadHostOverridesTab = () => import('@/components/agents/HostOverridesTab.
 const loadGlobalOutboundsTab = () => import('@/components/agents/GlobalOutboundsTab.vue');
 const loadRoutingProfilesTab = () => import('@/components/agents/RoutingProfilesTab.vue');
 const loadDeleteWorkerModal = () => import('@/components/agents/modals/DeleteWorkerModal.vue');
-const loadNetDiagModal = () => import('@/components/agents/modals/NetDiagModal.vue');
 const loadQuickBindDnsModal = () => import('@/components/agents/modals/QuickBindDnsModal.vue');
 
 const QRCodeModal = defineAsyncComponent(loadQRCodeModal);
@@ -89,7 +89,6 @@ const HostOverridesTab = defineAsyncPanel(loadHostOverridesTab);
 const GlobalOutboundsTab = defineAsyncPanel(loadGlobalOutboundsTab);
 const RoutingProfilesTab = defineAsyncPanel(loadRoutingProfilesTab);
 const DomainsCertsTab = defineAsyncPanel(loadDomainsCertsTab);
-const NetDiagModal = defineAsyncComponent(loadNetDiagModal);
 const QuickBindDnsModal = defineAsyncComponent(loadQuickBindDnsModal);
 
 const MAIN_TAB_PREFETCH_LOADERS: Partial<Record<AgentMainTab, PrefetchLoader>> = {
@@ -196,9 +195,6 @@ const {
   deleteTargetWorker,
   quickBindModalOpen,
   quickBindTargetWorkerId,
-  netdiagModalOpen,
-  netdiagTargetWorkerSnapshot,
-  netdiagTargetWorker,
   lazyModals,
   anyModalOpen,
   handleHostQuickBindDns,
@@ -219,7 +215,7 @@ const {
   openNewOnboardModal,
   openEditDialWorker,
   openDeleteWorkerModal,
-} = useAgentHubModals({ workers, selectedWorker });
+} = useAgentHubModals({ selectedWorker });
 
 const hidePublicIp = ref(readRawPreference(HIDE_IP_STORAGE_KEY) === '1');
 
@@ -430,8 +426,15 @@ function scheduleModalPrefetchIfMounted() {
     loadGlobalOutboundsTab,
     loadRoutingProfilesTab,
     loadDomainsCertsTab,
-    loadNetDiagModal,
   ]);
+}
+
+async function openWorkerNetdiag(wk: WorkerInfo) {
+  await selectWorker(wk.id);
+  await nextTick();
+  if (typeof document !== 'undefined') {
+    document.getElementById('host-netdiag-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
 }
 
 onMounted(async () => {
@@ -824,12 +827,7 @@ onUnmounted(() => {
               logsModalOpen = true;
             }
           "
-          @netdiag="
-            (wk) => {
-              netdiagTargetWorkerSnapshot = wk;
-              netdiagModalOpen = true;
-            }
-          "
+          @netdiag="openWorkerNetdiag"
           @onboard="openNewOnboardModal"
           @preview="
             (wk) => {
@@ -882,10 +880,6 @@ onUnmounted(() => {
                 logsModalWorker = selectedWorker;
                 logsModalOpen = true;
               "
-              @netdiag="
-                netdiagTargetWorkerSnapshot = selectedWorker;
-                netdiagModalOpen = true;
-              "
               @preview="
                 configPreviewWorker = selectedWorker;
                 configPreviewModalOpen = true;
@@ -900,6 +894,11 @@ onUnmounted(() => {
               @edit-dial="openEditDialWorker(selectedWorker)"
               @quick-bind-dns="handleHostQuickBindDns(selectedWorker)"
               @ddns-synced="refreshDomains(['workers'])"
+              @flash="setFlash"
+            />
+
+            <HostNetDiagCard
+              :worker="selectedWorker"
               @flash="setFlash"
             />
 
@@ -1125,13 +1124,6 @@ onUnmounted(() => {
       @confirm-batch-upgrade="
         (list, action, proxy, useMaster) => sendBatchUpgradeCommand(list, action, proxy, useMaster)
       "
-    />
-    <NetDiagModal
-      v-if="lazyModals.netdiag"
-      v-model:show="netdiagModalOpen"
-      :live-connected="isAgentStreamConnected"
-      :worker="netdiagTargetWorker"
-      @flash="setFlash"
     />
     <MasterOpsModals
       v-if="lazyModals.configPreview"

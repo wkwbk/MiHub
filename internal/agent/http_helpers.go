@@ -178,6 +178,7 @@ func (s *MasterServer) registerPanelHandlers(mux *http.ServeMux, wrap func(http.
 	mux.HandleFunc("/api/v1/balancers", wrap(s.handleBalancers))
 	mux.HandleFunc("/api/v1/balancers/", wrap(s.handleBalancerSubroutes))
 	mux.HandleFunc("/api/v1/observatory", wrap(s.handleObservatory))
+	mux.HandleFunc("/api/v1/netdiag/config", wrap(s.handleNetDiagConfig))
 	mux.HandleFunc("/api/v1/routing/test", wrap(s.handleRoutingTest))
 	mux.HandleFunc("/api/v1/xray/reality-keypair", wrap(s.handleRealityKeyPair))
 	mux.HandleFunc("/api/v1/xray/reality-scan", wrap(s.handleRealityScan))

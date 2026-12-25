@@ -5,7 +5,7 @@ export interface SparkChartSeries {
   id: string;
   label: string;
   color: string;
-  values: number[];
+  values: Array<number | null>;
   fill?: boolean;
   strokeWidth?: number;
 }
@@ -20,6 +20,8 @@ const props = withDefaults(
     avgValue?: number | null;
     showGrid?: boolean;
     formatValue?: (val: number) => string;
+    formatTime?: (ts: number) => string;
+    formatMissing?: string;
   }>(),
   {
     height: 64,
@@ -28,6 +30,8 @@ const props = withDefaults(
     avgValue: null,
     showGrid: false,
     formatValue: (val: number) => String(Math.round(val * 100) / 100),
+    formatTime: undefined,
+    formatMissing: '—',
   },
 );
 
@@ -57,7 +61,7 @@ const yMax = computed(() => {
   let peak = 0;
   for (const s of props.series) {
     for (const v of s.values) {
-      if (Number.isFinite(v) && v > peak) peak = v;
+      if (typeof v === 'number' && Number.isFinite(v) && v > peak) peak = v;
     }
   }
   if (typeof props.avgValue === 'number' && props.avgValue > peak) {
@@ -79,55 +83,98 @@ function yForValue(v: number): number {
 }
 
 /**
- * Builds a smooth cubic Bézier path with monotonic-style tangent clamping
- * so curves stay clean and never overshoot below the baseline or above ceiling.
+ * Builds smooth cubic Bézier path segments with monotonic-style tangent clamping
+ * so curves stay clean, never overshoot, and break cleanly across null gaps.
  */
-function buildSmoothPath(values: number[]): { line: string; area: string; points: Array<{ x: number; y: number }> } {
+function buildSmoothPath(values: Array<number | null>): {
+  line: string;
+  area: string;
+  points: Array<{ x: number; y: number } | null>;
+} {
   const n = values.length;
   const bottomY = PAD_TOP + plotH.value;
   if (n === 0) {
     return { line: '', area: '', points: [] };
   }
+
+  const pts: Array<{ x: number; y: number } | null> = values.map((v, i) => {
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      return null;
+    }
+    return {
+      x: xForIndex(i, n),
+      y: yForValue(v),
+    };
+  });
+
   if (n === 1) {
-    const y = yForValue(values[0]);
-    const line = `M 0 ${y.toFixed(2)} L ${VIEW_W} ${y.toFixed(2)}`;
+    const only = pts[0];
+    if (!only) {
+      return { line: '', area: '', points: pts };
+    }
+    const line = `M 0 ${only.y.toFixed(2)} L ${VIEW_W} ${only.y.toFixed(2)}`;
     const area = `${line} L ${VIEW_W} ${bottomY.toFixed(2)} L 0 ${bottomY.toFixed(2)} Z`;
-    return { line, area, points: [{ x: VIEW_W, y }] };
+    return { line, area, points: [{ x: VIEW_W, y: only.y }] };
   }
 
-  const pts = values.map((v, i) => ({
-    x: xForIndex(i, n),
-    y: yForValue(v),
-  }));
+  const lineParts: string[] = [];
+  const areaParts: string[] = [];
+  let seg: Array<{ x: number; y: number }> = [];
 
-  const parts: string[] = [`M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`];
-  for (let i = 0; i < n - 1; i++) {
-    const p0 = pts[Math.max(0, i - 1)];
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
-    const p3 = pts[Math.min(n - 1, i + 2)];
+  const flushSeg = () => {
+    if (seg.length === 0) return;
+    if (seg.length === 1) {
+      const p = seg[0];
+      const x1 = Math.max(0, p.x - 1.5);
+      const x2 = Math.min(VIEW_W, p.x + 1.5);
+      lineParts.push(`M ${x1.toFixed(2)} ${p.y.toFixed(2)} L ${x2.toFixed(2)} ${p.y.toFixed(2)}`);
+      seg = [];
+      return;
+    }
 
-    const dx = p2.x - p1.x;
-    const cp1x = p1.x + dx / 3;
-    const cp2x = p2.x - dx / 3;
+    const segParts: string[] = [`M ${seg[0].x.toFixed(2)} ${seg[0].y.toFixed(2)}`];
+    for (let i = 0; i < seg.length - 1; i++) {
+      const p0 = seg[Math.max(0, i - 1)];
+      const p1 = seg[i];
+      const p2 = seg[i + 1];
+      const p3 = seg[Math.min(seg.length - 1, i + 2)];
 
-    let cp1y = p1.y + (p2.y - p0.y) / 6;
-    let cp2y = p2.y - (p3.y - p1.y) / 6;
+      const dx = p2.x - p1.x;
+      const cp1x = p1.x + dx / 3;
+      const cp2x = p2.x - dx / 3;
 
-    // Clamp control points between local segment bounds to avoid ringing/undershoot
-    const minY = Math.min(p1.y, p2.y);
-    const maxY = Math.max(p1.y, p2.y);
-    cp1y = Math.max(minY, Math.min(maxY, cp1y));
-    cp2y = Math.max(minY, Math.min(maxY, cp2y));
+      let cp1y = p1.y + (p2.y - p0.y) / 6;
+      let cp2y = p2.y - (p3.y - p1.y) / 6;
 
-    parts.push(
-      `C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`,
+      // Clamp control points between local segment bounds to avoid ringing/undershoot
+      const minY = Math.min(p1.y, p2.y);
+      const maxY = Math.max(p1.y, p2.y);
+      cp1y = Math.max(minY, Math.min(maxY, cp1y));
+      cp2y = Math.max(minY, Math.min(maxY, cp2y));
+
+      segParts.push(
+        `C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`,
+      );
+    }
+
+    const segLine = segParts.join(' ');
+    lineParts.push(segLine);
+    areaParts.push(
+      `${segLine} L ${seg[seg.length - 1].x.toFixed(2)} ${bottomY.toFixed(2)} L ${seg[0].x.toFixed(2)} ${bottomY.toFixed(2)} Z`,
     );
-  }
+    seg = [];
+  };
 
-  const line = parts.join(' ');
-  const area = `${line} L ${pts[n - 1].x.toFixed(2)} ${bottomY.toFixed(2)} L ${pts[0].x.toFixed(2)} ${bottomY.toFixed(2)} Z`;
-  return { line, area, points: pts };
+  for (const pt of pts) {
+    if (pt) {
+      seg.push(pt);
+    } else {
+      flushSeg();
+    }
+  }
+  flushSeg();
+
+  return { line: lineParts.join(' '), area: areaParts.join(' '), points: pts };
 }
 
 const renderedSeries = computed(() =>
@@ -181,6 +228,7 @@ const hoverTimeLabel = computed(() => {
   if (hoverIndex.value === null) return '';
   const ts = props.timestamps[hoverIndex.value];
   if (!ts) return '';
+  if (props.formatTime) return props.formatTime(ts);
   const d = new Date(ts);
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
@@ -191,12 +239,16 @@ const hoverTimeLabel = computed(() => {
 const hoverItems = computed(() => {
   if (hoverIndex.value === null) return [];
   const idx = hoverIndex.value;
-  return props.series.map((s) => ({
-    id: s.id,
-    label: s.label,
-    color: s.color,
-    valueText: props.formatValue(s.values[idx] ?? 0),
-  }));
+  return props.series.map((s) => {
+    const raw = s.values[idx];
+    const hasVal = typeof raw === 'number' && Number.isFinite(raw);
+    return {
+      id: s.id,
+      label: s.label,
+      color: s.color,
+      valueText: hasVal ? props.formatValue(raw) : props.formatMissing,
+    };
+  });
 });
 </script>
 
@@ -294,16 +346,17 @@ const hoverItems = computed(() => {
 
     <!-- Hover dots rendered in HTML overlay so they stay circular regardless of aspect ratio -->
     <template v-if="hoverIndex !== null && pointCount > 1">
-      <span
-        v-for="s in renderedSeries"
-        :key="`dot-${s.id}`"
-        :style="{
-          left: `${hoverPercentX}%`,
-          top: `${((s.points[hoverIndex]?.y ?? viewH) / viewH) * 100}%`,
-          backgroundColor: s.color,
-        }"
-        class="pointer-events-none absolute h-2 w-2 rounded-full -translate-x-1/2 -translate-y-1/2 ring-2 ring-surface"
-      />
+      <template v-for="s in renderedSeries" :key="`dot-${s.id}`">
+        <span
+          v-if="s.points[hoverIndex]"
+          :style="{
+            left: `${hoverPercentX}%`,
+            top: `${((s.points[hoverIndex]?.y ?? viewH) / viewH) * 100}%`,
+            backgroundColor: s.color,
+          }"
+          class="pointer-events-none absolute h-2 w-2 rounded-full -translate-x-1/2 -translate-y-1/2 ring-2 ring-surface"
+        />
+      </template>
 
       <!-- Crisp floating tooltip -->
       <div

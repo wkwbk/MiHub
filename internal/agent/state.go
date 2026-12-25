@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmedns"
+	"github.com/wkwbk/MiHub/internal/agent/netdiag"
 	"github.com/wkwbk/MiHub/internal/certstore"
 	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/notify"
@@ -80,6 +81,7 @@ type persistedState struct {
 	Notify                *notify.Config                            `json:"notify,omitempty"`
 	TrafficHistory        map[string][]protocol.TrafficBucket       `json:"trafficHistory,omitempty"`
 	NetDiagHistory        map[string][]protocol.NetDiagHistoryPoint `json:"netDiagHistory,omitempty"`
+	NetDiagConfig         *protocol.NetDiagConfig                   `json:"netDiagConfig,omitempty"`
 	RevokedWorkers        map[string]int64                          `json:"revokedWorkers,omitempty"`
 	WorkerTags            []string                                  `json:"workerTags,omitempty"`
 }
@@ -114,6 +116,7 @@ type MasterServer struct {
 	dirtyTables             uint32                       // protected by s.mu; bitmask of dirty DB tables
 	persistedDigests        map[string]map[string]string // protected by persistMu
 	persistedTrafficBuckets map[string]map[string]protocol.TrafficCounter
+	persistedNetDiag        map[string]map[string]protocol.NetDiagHistoryPoint // workerID -> testedAt -> point (protected by persistMu)
 	watcherCancel           context.CancelFunc
 	watcherWG               sync.WaitGroup
 	bgWG                    sync.WaitGroup
@@ -189,6 +192,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		dirtyNetDiagWorkers:     make(map[string]bool),
 		persistedDigests:        make(map[string]map[string]string),
 		persistedTrafficBuckets: make(map[string]map[string]protocol.TrafficCounter),
+		persistedNetDiag:        make(map[string]map[string]protocol.NetDiagHistoryPoint),
 		certStore:               initCertStore,
 		dnsIssuer:               acmedns.NewIssuer(initCertStore),
 		notifier:                notify.NewNotifier(),
@@ -263,6 +267,14 @@ func (s *MasterServer) SetOutboundPolicy(policy netutil.OutboundPolicy) {
 	if notifier != nil {
 		notifier.SetOutboundPolicy(policy)
 	}
+}
+
+func (s *MasterServer) effectiveNetDiagTargetsLocked() ([]protocol.NetDiagTarget, bool) {
+	if s != nil && s.state.NetDiagConfig != nil && len(s.state.NetDiagConfig.Targets) > 0 {
+		cp := append([]protocol.NetDiagTarget(nil), s.state.NetDiagConfig.Targets...)
+		return cp, true
+	}
+	return netdiag.DefaultTargets(), false
 }
 
 func (s *MasterServer) getOutboundPolicy() netutil.OutboundPolicy {

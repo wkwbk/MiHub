@@ -4,7 +4,6 @@ import {
   ArrowDown,
   ArrowDownUp,
   ArrowUp,
-  ChevronRight,
   Clock,
   Code2,
   Cpu,
@@ -54,7 +53,6 @@ const emit = defineEmits<{
   upgrade: [];
   logs: [];
   preview: [];
-  netdiag: [];
   delete: [];
   'edit-dial': [];
   reconnect: [];
@@ -104,10 +102,9 @@ const {
 
 <template>
   <section class="bezel-card">
-    <div class="bezel-card-inner bezel-sections overflow-hidden">
-      <!-- Header: Row 1 Identity + Controls, Row 2 Metadata Strip + Time Window Selector -->
-      <div class="space-y-2">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+    <!-- Header (Outer Top Tray): Row 1 Identity + Controls, Row 2 Metadata Strip -->
+    <div class="bezel-card-tray-top flex-col items-stretch gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-3">
           <!-- Host identity & key badges -->
           <div class="flex flex-wrap items-center gap-2 min-w-0">
             <Wifi
@@ -223,7 +220,7 @@ const {
 
             <div class="flex items-center gap-1.5 ml-auto sm:ml-0">
               <button
-                class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-card-inner text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
                 data-testid="host-quick-bind-dns-btn"
                 type="button"
                 @click="emit('quick-bind-dns')"
@@ -232,7 +229,7 @@ const {
                 <span class="hidden md:inline">{{ t('agents.telemetry.quickBindDns') }}</span>
               </button>
               <button
-                class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-card-inner text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
                 type="button"
                 @click="emit('logs')"
               >
@@ -242,7 +239,7 @@ const {
               <MoreActionsMenu
                 :aria-label="t('agents.telemetry.moreActionsAria')"
                 menu-width-class="w-44"
-                trigger-class="h-8 w-8 border-line"
+                trigger-class="h-8 w-8 border-line bg-card-inner"
               >
                 <template #menu>
                   <DropdownMenuItem :disabled="!worker.online || commandBusy" @select="emit('restart', 'restart_xray')">
@@ -366,8 +363,9 @@ const {
             </span>
           </div>
         </div>
-      </div>
+    </div>
 
+    <div v-if="worker.metrics || hasStatusCallouts" class="bezel-card-inner bezel-sections overflow-hidden">
       <!-- Row 1: 4-Column Resource Sparklines -->
       <div v-if="worker.metrics" class="bezel-section-raw grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 text-xs">
         <!-- CPU Card -->
@@ -729,87 +727,6 @@ const {
               </div>
             </div>
           </div>
-        <!-- Unified Clickable 3-Carrier Route & 24h Traffic Bar -->
-        <div class="bezel-section-raw">
-          <button
-            class="group block w-full bg-inset/30 hover:bg-hover/50 px-3.5 sm:px-4 py-2.5 text-xs transition-colors text-left"
-            type="button"
-            @click="emit('netdiag')"
-          >
-          <template v-if="worker.netDiag?.results && worker.netDiag.results.length > 0">
-            <!-- Mobile: Card-style header + aligned carrier rows -->
-            <div class="sm:hidden space-y-2">
-              <div class="flex items-center justify-between gap-2 text-[11px] text-fg-muted">
-                <span class="font-medium">{{ t('agents.telemetry.threeNetRoute') }}</span>
-                <span class="inline-flex items-center gap-1 text-[11px] leading-none text-fg-muted group-hover:text-fg transition-colors shrink-0">
-                  <span>{{ t('agents.telemetry.routeAndTrafficAction') }}</span>
-                  <ChevronRight aria-hidden="true" class="h-3 w-3 shrink-0" />
-                </span>
-              </div>
-              <div class="divide-y divide-line/60 font-mono text-[11px]">
-                <div
-                  v-for="item in worker.netDiag.results"
-                  :key="`m-${item.carrier}-${item.name}`"
-                  :title="`${t('agents.telemetry.lossTitle', { name: item.name, target: item.target, loss: item.lossPct })}${item.error ? ` · ${item.error}` : ''}`"
-                  class="flex items-center justify-between gap-2 py-1 first:pt-0 last:pb-0"
-                >
-                  <div class="flex items-center gap-2 min-w-0">
-                    <span class="w-6 shrink-0 font-semibold text-fg uppercase">{{ item.carrier }}</span>
-                    <span v-if="!item.error && item.avgMs > 0 && item.route" class="truncate text-fg-muted font-sans">
-                      {{ item.route }}
-                    </span>
-                    <span v-else-if="item.error || !(item.avgMs > 0)" class="truncate text-fg-subtle font-sans">
-                      —
-                    </span>
-                  </div>
-                  <span v-if="!item.error && item.avgMs > 0" class="shrink-0 font-medium text-fg tabular-nums">
-                    {{ Math.round(item.avgMs) }}ms
-                  </span>
-                  <span v-else class="shrink-0 text-status-danger font-sans">
-                    {{ t('agents.telemetry.timeout') }}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Desktop (sm+): Compact single-row horizontal strip -->
-            <div class="hidden sm:flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] min-w-0">
-                <span class="font-sans text-fg-muted shrink-0">{{ t('agents.telemetry.threeNetRoute') }}</span>
-                <span
-                  v-for="item in worker.netDiag.results"
-                  :key="item.carrier + item.name"
-                  :title="`${t('agents.telemetry.lossTitle', { name: item.name, target: item.target, loss: item.lossPct })}${item.error ? ` · ${item.error}` : ''}`"
-                  class="inline-flex items-center gap-1"
-                >
-                  <span class="font-semibold text-fg uppercase">{{ item.carrier }}</span>
-                  <template v-if="!item.error && item.avgMs > 0">
-                    <span class="text-fg">{{ Math.round(item.avgMs) }}ms</span>
-                    <span v-if="item.route" class="text-fg-muted">({{ item.route }})</span>
-                  </template>
-                  <span v-else class="text-status-danger">{{ t('agents.telemetry.timeout') }}</span>
-                </span>
-              </div>
-              <span class="inline-flex items-center gap-1 text-[11px] leading-none text-fg-muted group-hover:text-fg transition-colors shrink-0">
-                <span>{{ t('agents.telemetry.routeAndTrafficAction') }}</span>
-                <ChevronRight aria-hidden="true" class="h-3 w-3 shrink-0" />
-              </span>
-            </div>
-          </template>
-
-          <div v-else class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 text-[11px] text-fg-muted min-w-0">
-              <span class="truncate">{{ t('agents.telemetry.routeAndTrafficTitle') }}</span>
-              <span class="text-fg-subtle shrink-0">·</span>
-              <span class="text-fg-subtle shrink-0">{{ t('agents.telemetry.notTested') }}</span>
-            </div>
-            <span class="inline-flex items-center gap-1 text-[11px] leading-none text-fg-muted group-hover:text-fg transition-colors shrink-0">
-              <span>{{ t('agents.telemetry.testNow') }}</span>
-              <ChevronRight aria-hidden="true" class="h-3 w-3 shrink-0" />
-            </span>
-          </div>
-          </button>
-        </div>
 
       <!-- Error / Failed Command Callouts Only -->
       <div v-if="hasStatusCallouts" class="space-y-2.5">

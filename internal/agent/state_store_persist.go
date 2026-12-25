@@ -416,6 +416,11 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 				return false, err
 			}
 		}
+		if s.state.NetDiagConfig != nil && len(s.state.NetDiagConfig.Targets) > 0 {
+			if err := addKV("netdiag_config", s.state.NetDiagConfig); err != nil {
+				return false, err
+			}
+		}
 		deletedKV = sortedRemovedKeys(prevDigests["agent_kv_config"], nextDigests["agent_kv_config"])
 	}
 
@@ -451,15 +456,11 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			d := digestNetDiagPoints(pts)
 			nextDigests["agent_netdiag_history"][wid] = d
 			if prevDigest("agent_netdiag_history", wid) != d {
-				encoded := make([]netDiagFlushPoint, 0, len(pts))
-				for _, pt := range pts {
-					raw, err := json.Marshal(pt)
-					if err != nil {
-						return false, err
-					}
-					encoded = append(encoded, netDiagFlushPoint{testedAt: pt.TestedAt, data: string(raw)})
-				}
-				upsertedDiag = append(upsertedDiag, netDiagHistoryFlushItem{workerID: wid, points: encoded, digest: d})
+				upsertedDiag = append(upsertedDiag, netDiagHistoryFlushItem{
+					workerID: wid,
+					points:   cloneNetDiagPoints(pts),
+					digest:   d,
+				})
 			}
 		}
 		deletedDiag = sortedRemovedKeys(prevDigests["agent_netdiag_history"], nextDigests["agent_netdiag_history"])
@@ -669,7 +670,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			return err
 		}
 		for _, item := range upsertedDiag {
-			if err := syncNetDiagHistoryInTx(txCtx, tx, item); err != nil {
+			if err := syncNetDiagHistoryInTx(txCtx, tx, item, s.persistedNetDiag[item.workerID]); err != nil {
 				return err
 			}
 		}
@@ -686,6 +687,15 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 		}
 		for _, item := range upsertedTraffic {
 			updatePersistedTrafficBucketEntry(s.persistedTrafficBuckets, item)
+		}
+		if s.persistedNetDiag == nil {
+			s.persistedNetDiag = make(map[string]map[string]protocol.NetDiagHistoryPoint)
+		}
+		for _, wid := range deletedDiag {
+			delete(s.persistedNetDiag, wid)
+		}
+		for _, item := range upsertedDiag {
+			updatePersistedNetDiagEntry(s.persistedNetDiag, item)
 		}
 	}
 	return topologyChanged, err

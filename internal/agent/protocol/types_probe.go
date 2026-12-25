@@ -36,6 +36,18 @@ type RealityScanResult struct {
 	Reason         string   `json:"reason,omitempty"`
 }
 
+// NetDiagTarget defines a single carrier probe endpoint for latency & return-route diagnostics.
+type NetDiagTarget struct {
+	Name    string `json:"name"`
+	Carrier string `json:"carrier"`
+	Addr    string `json:"addr"`
+}
+
+// NetDiagConfig stores global carrier diagnostic targets shared across Workers.
+type NetDiagConfig struct {
+	Targets []NetDiagTarget `json:"targets"`
+}
+
 // NetDiagItem records latency, packet loss, and detected backbone route to one carrier test point.
 type NetDiagItem struct {
 	Name    string   `json:"name"`
@@ -50,14 +62,17 @@ type NetDiagItem struct {
 
 // NetDiagReport captures one round of carrier latency & return-route diagnostics on a Worker.
 type NetDiagReport struct {
-	TestedAt string        `json:"testedAt"`
-	Results  []NetDiagItem `json:"results"`
+	TestedAt      string        `json:"testedAt"`
+	Mode          string        `json:"mode,omitempty"`          // "full" | "latency"
+	RouteTestedAt string        `json:"routeTestedAt,omitempty"` // last full traceroute timestamp
+	Results       []NetDiagItem `json:"results"`
 }
 
-// NetDiagHistoryPoint captures lightweight latency time-series points for sparkline charts.
+// NetDiagHistoryPoint captures lightweight latency and packet-loss time-series points for charts.
 type NetDiagHistoryPoint struct {
-	TestedAt  string           `json:"testedAt"`
-	Latencies map[string]int64 `json:"latencies"`
+	TestedAt  string             `json:"testedAt"`
+	Latencies map[string]int64   `json:"latencies"`
+	Losses    map[string]float64 `json:"losses,omitempty"`
 }
 
 // ProbeTarget describes a single node or endpoint to probe from Master Agent.

@@ -131,6 +131,7 @@ export const API_ENDPOINTS = {
   AGENT_ROUTING_TEST: '/api/agent/routing/test',
   AGENT_BALANCERS: '/api/agent/balancers',
   AGENT_OBSERVATORY: '/api/agent/observatory',
+  AGENT_NETDIAG_CONFIG: '/api/agent/netdiag/config',
   AGENT_DNS_ZONES: '/api/agent/dns/zones',
   AGENT_DNS_PROVIDERS: '/api/agent/dns-providers',
   AGENT_CERTS: '/api/agent/certs',

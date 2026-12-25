@@ -1206,11 +1206,41 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 			},
 		},
 	})
+	now := time.Now().UTC()
+	tOld := now.Add(-25 * time.Hour).Format(time.RFC3339)
+	tFull := now.Add(-2 * time.Hour).Format(time.RFC3339)
+	tLat := now.Format(time.RFC3339)
+
 	srv.mu.Lock()
+	// Old point > 24h ago will be pruned once newer points arrive.
 	srv.recordWorkerNetDiagLocked(srv.state.Workers["adv-1"], &protocol.NetDiagReport{
-		TestedAt: "2026-11-30T14:00:00Z",
+		TestedAt: tOld,
+		Mode:     "full",
 		Results: []protocol.NetDiagItem{
-			{Name: "广东电信", Carrier: "CT", Target: "gd.189.cn:443", AvgMs: 38, Route: "电信 CN2 GIA"},
+			{Name: "广东电信", Carrier: "CT", Target: "gd-ct-v4.ip.zstaticcdn.com:80", AvgMs: 99, Route: "电信 163"},
+		},
+	})
+	srv.recordWorkerNetDiagLocked(srv.state.Workers["adv-1"], &protocol.NetDiagReport{
+		TestedAt: tFull,
+		Mode:     "full",
+		Results: []protocol.NetDiagItem{
+			{Name: "广东电信", Carrier: "CT", Target: "gd-ct-v4.ip.zstaticcdn.com:80", AvgMs: 38, Route: "电信 CN2 GIA", Hops: []string{"59.43.130.1"}},
+		},
+	})
+	// Lightweight latency report preserves Route/Hops/RouteTestedAt from full run and records loss.
+	srv.recordWorkerNetDiagLocked(srv.state.Workers["adv-1"], &protocol.NetDiagReport{
+		TestedAt: tLat,
+		Mode:     "latency",
+		Results: []protocol.NetDiagItem{
+			{Name: "广东电信", Carrier: "CT", Target: "gd-ct-v4.ip.zstaticcdn.com:80", AvgMs: 41, LossPct: 0},
+		},
+	})
+	// Duplicate same-second report overwrites tail point in place without duplicating history length.
+	srv.recordWorkerNetDiagLocked(srv.state.Workers["adv-1"], &protocol.NetDiagReport{
+		TestedAt: tLat,
+		Mode:     "latency",
+		Results: []protocol.NetDiagItem{
+			{Name: "广东电信", Carrier: "CT", Target: "gd-ct-v4.ip.zstaticcdn.com:80", AvgMs: 39, LossPct: 0},
 		},
 	})
 	srv.mu.Unlock()
@@ -1224,11 +1254,41 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 		t.Fatalf("expected PortHopping rule in heartbeat, got %+v", hbResp.PortHopping)
 	}
 
-	// Check GET /api/v1/workers/adv-1/netdiag
+	// Check GET /api/v1/workers/adv-1/netdiag?hours=1 -> only tLat retained within 1h, and Route preserved
 	ndRec := httptest.NewRecorder()
-	srv.handleWorkerSubroutes(ndRec, httptest.NewRequest(http.MethodGet, "/api/v1/workers/adv-1/netdiag", nil))
+	srv.handleWorkerSubroutes(ndRec, httptest.NewRequest(http.MethodGet, "/api/v1/workers/adv-1/netdiag?hours=1", nil))
 	if ndRec.Code != http.StatusOK || !strings.Contains(ndRec.Body.String(), "CN2 GIA") || !strings.Contains(ndRec.Body.String(), `"down":2048`) {
 		t.Fatalf("unexpected netdiag response (%d): %s", ndRec.Code, ndRec.Body.String())
+	}
+	var ndBody struct {
+		Latest  *protocol.NetDiagReport        `json:"latest"`
+		History []protocol.NetDiagHistoryPoint `json:"history"`
+	}
+	if err := json.Unmarshal(ndRec.Body.Bytes(), &ndBody); err != nil {
+		t.Fatalf("decode netdiag body: %v", err)
+	}
+	if ndBody.Latest == nil || ndBody.Latest.RouteTestedAt != tFull || len(ndBody.Latest.Results[0].Hops) != 1 {
+		t.Fatalf("expected merged routeTestedAt & hops, got %+v", ndBody.Latest)
+	}
+	if len(ndBody.History) != 1 || ndBody.History[0].TestedAt != tLat || ndBody.History[0].Latencies["CT"] != 39 {
+		t.Fatalf("expected 1 deduplicated point (39ms) in 1h window, got %+v", ndBody.History)
+	}
+
+	// Check GET/PUT /api/v1/netdiag/config persistence & method validation
+	cfgPost := httptest.NewRecorder()
+	srv.handleNetDiagConfig(cfgPost, httptest.NewRequest(http.MethodPost, "/api/v1/netdiag/config", strings.NewReader(`{}`)))
+	if cfgPost.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 for POST /api/v1/netdiag/config, got %d", cfgPost.Code)
+	}
+	cfgRec := httptest.NewRecorder()
+	srv.handleNetDiagConfig(cfgRec, httptest.NewRequest(http.MethodPut, "/api/v1/netdiag/config", strings.NewReader(`{"targets":[{"carrier":"ct","name":"自定义电信","addr":"1.1.1.1:80"}]}`)))
+	if cfgRec.Code != http.StatusOK || !strings.Contains(cfgRec.Body.String(), `"isCustom":true`) {
+		t.Fatalf("unexpected PUT /api/v1/netdiag/config response (%d): %s", cfgRec.Code, cfgRec.Body.String())
+	}
+	cfgGet := httptest.NewRecorder()
+	srv.handleNetDiagConfig(cfgGet, httptest.NewRequest(http.MethodGet, "/api/v1/netdiag/config", nil))
+	if cfgGet.Code != http.StatusOK || !strings.Contains(cfgGet.Body.String(), "自定义电信") {
+		t.Fatalf("unexpected GET /api/v1/netdiag/config response (%d): %s", cfgGet.Code, cfgGet.Body.String())
 	}
 
 	// 3. GitHub proxy allowlist check

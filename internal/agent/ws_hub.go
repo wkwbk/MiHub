@@ -27,6 +27,7 @@ type workerSession struct {
 	lastSentVersion     atomic.Int64
 	lastRenderFailedVer atomic.Int64
 	wantLogsLimit       atomic.Int64
+	wantNetDiagConfig   atomic.Bool
 	closeOnce           sync.Once
 }
 
@@ -533,10 +534,15 @@ func (s *MasterServer) serveWorkerWSConn(
 		logging.Module("worker").Info("worker ws disconnected", "op", "worker.ws_disconnect", "worker_id", workerID, "dial", isDial)
 	}()
 
+	s.mu.RLock()
+	ackTargets, _ := s.effectiveNetDiagTargetsLocked()
+	s.mu.RUnlock()
+
 	if err := sess.send(protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
-		OK:            true,
-		WorkerID:      workerID,
-		ConfigVersion: ver,
+		OK:             true,
+		WorkerID:       workerID,
+		ConfigVersion:  ver,
+		NetDiagTargets: ackTargets,
 	}); err != nil {
 		return
 	}
@@ -624,6 +630,11 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 		snap = s.buildWorkerHeartbeatSnapshotNoCertIOLocked(workerID, lastSent, now)
 	}
 	cmds, pendingCertDomains, certMgr, hadSyncCert := s.takeWorkerCommandsAndPendingCertsLocked(workerID)
+	sendNetDiagCfg := sess.wantNetDiagConfig.Swap(false)
+	var netDiagTargetsPush []protocol.NetDiagTarget
+	if sendNetDiagCfg {
+		netDiagTargetsPush, _ = s.effectiveNetDiagTargetsLocked()
+	}
 	s.mu.Unlock()
 
 	if sess.wantLogsLimit.Load() == 0 && s.workerLogBuf.ShouldRequestOnHeartbeat(workerID, now) {
@@ -709,7 +720,25 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 		}
 	}
 
+	if sendNetDiagCfg {
+		if err := sess.send(protocol.WSMsgNetDiagConfig, protocol.NetDiagConfig{Targets: netDiagTargetsPush}); err != nil {
+			return err
+		}
+	}
+
 	return nil
+}
+
+func (s *MasterServer) broadcastNetDiagConfig() {
+	if s == nil || s.hub == nil {
+		return
+	}
+	for _, sess := range s.hub.snapshotSessions() {
+		if sess != nil {
+			sess.wantNetDiagConfig.Store(true)
+			sess.signalPush()
+		}
+	}
 }
 
 func (s *MasterServer) requeueWorkerCommands(workerID string, cmds []protocol.WorkerCommand) {

@@ -15,6 +15,8 @@ import type {
   MetricsSample,
   NetDiagHistoryPoint,
   NetDiagReport,
+  NetDiagTarget,
+  NetDiagWindowHours,
   ObservatoryConfig,
   OutboundSpec,
   OutboundTestResult,
@@ -162,9 +164,28 @@ export function updateAgentWorkerOutbound<
 }
 
 export function fetchAgentWorkerNetdiag<
-  T = AgentSuccessResponse & { workerId?: string; netDiag?: NetDiagReport | null; history?: NetDiagHistoryPoint[] },
->(id: string): Promise<T> {
-  return request<T>(AGENT_PATHS.workerNetdiag(id));
+  T = AgentSuccessResponse & {
+    workerId?: string;
+    latest?: NetDiagReport | null;
+    history?: NetDiagHistoryPoint[];
+    targets?: NetDiagTarget[];
+    isCustomTargets?: boolean;
+    defaultTargets?: NetDiagTarget[];
+  },
+>(id: string, hours?: NetDiagWindowHours, signal?: AbortSignal): Promise<T> {
+  const base = AGENT_PATHS.workerNetdiag(id);
+  const url = typeof hours === 'number' ? `${base}?hours=${encodeURIComponent(String(hours))}` : base;
+  return getWithOptionalSignal<T>(url, signal);
+}
+
+export function saveAgentNetdiagConfig<
+  T = AgentSuccessResponse & {
+    targets?: NetDiagTarget[];
+    isCustom?: boolean;
+    defaultTargets?: NetDiagTarget[];
+  },
+>(targets: NetDiagTarget[]): Promise<T> {
+  return putJSON<T>(API_ENDPOINTS.AGENT_NETDIAG_CONFIG, { targets });
 }
 
 export function fetchAgentWorkerMetricsHistory<T = AgentSuccessResponse & { samples?: MetricsSample[] }>(

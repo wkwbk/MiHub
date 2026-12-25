@@ -185,11 +185,6 @@ vi.mock('@/components/agents/modals/MasterOpsModals.vue', () => ({
   __isTeleport: false,
   default: { name: 'MasterOpsModals', template: '<div />' },
 }));
-vi.mock('@/components/agents/modals/NetDiagModal.vue', () => ({
-  __esModule: true,
-  __isTeleport: false,
-  default: { name: 'NetDiagModal', template: '<div />' },
-}));
 
 vi.mock('@/views/ManualNodesView.vue', () => ({
   __esModule: true,
@@ -335,6 +330,7 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     const wrapper1 = mountView(AgentHubView, router1, {
       HostSidebar: true,
       HostTelemetryBar: true,
+      HostNetDiagCard: true,
       HostOverviewCard: true,
       InboundListTab: true,
       HostOverridesTab: true,
@@ -361,6 +357,7 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     const wrapper2 = mountView(AgentHubView, router2, {
       HostSidebar: true,
       HostTelemetryBar: true,
+      HostNetDiagCard: true,
       HostOverviewCard: true,
       InboundListTab: true,
       HostOverridesTab: true,
@@ -381,6 +378,7 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     const wrapper3 = mountView(AgentHubView, router3, {
       HostSidebar: true,
       HostTelemetryBar: true,
+      HostNetDiagCard: true,
       HostOverviewCard: true,
       InboundListTab: true,
       HostOverridesTab: true,

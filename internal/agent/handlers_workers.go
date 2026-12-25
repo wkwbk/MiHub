@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
@@ -877,11 +878,22 @@ func (s *MasterServer) handleWorkerCommand(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
+	var cmdPayload string
+	if action == "run_netdiag" {
+		s.mu.RLock()
+		targets, _ := s.effectiveNetDiagTargetsLocked()
+		s.mu.RUnlock()
+		if raw, err := json.Marshal(protocol.NetDiagConfig{Targets: targets}); err == nil {
+			cmdPayload = string(raw)
+		}
+	}
+
 	s.enqueueWorkerCommand(w, workerID, protocol.WorkerCommand{
 		ID:             fmt.Sprintf("cmd-%d", time.Now().UnixNano()),
 		Action:         action,
 		ProxyPrefix:    strings.TrimSpace(req.ProxyPrefix),
 		UseMasterProxy: req.UseMasterProxy,
+		Payload:        cmdPayload,
 		CreatedAt:      time.Now().UTC(),
 	})
 }

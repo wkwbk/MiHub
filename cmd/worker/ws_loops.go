@@ -273,15 +273,19 @@ func (w *workerRuntime) executeCommand(ctx context.Context, c protocol.WorkerCom
 			return res, false
 		}
 	case "run_netdiag":
-		w.logf("[netdiag] running 3-carrier latency & return-route diagnostics...")
-		report := netdiag.RunFullDiag(ctx, nil)
-		w.netDiagMu.Lock()
-		w.latestNetDiag = report
-		w.netDiagMu.Unlock()
-		select {
-		case w.wakeNetDiagCh <- struct{}{}:
-		default:
+		if strings.TrimSpace(c.Payload) != "" {
+			var cfg protocol.NetDiagConfig
+			if err := json.Unmarshal([]byte(c.Payload), &cfg); err == nil {
+				w.applyNetDiagTargets(cfg.Targets)
+			}
 		}
+		w.logf("[netdiag] running 3-carrier latency & return-route diagnostics...")
+		w.netDiagRunMu.Lock()
+		targets, _ := w.getNetDiagTargets()
+		report := netdiag.RunFullDiag(ctx, targets)
+		w.recordNetDiagRouteRun(time.Now())
+		w.netDiagRunMu.Unlock()
+		w.publishNetDiag(report)
 		var parts []string
 		for _, item := range report.Results {
 			if item.Error != "" {
@@ -476,6 +480,82 @@ func (w *workerRuntime) runPublicIPDetectLoop(ctx context.Context) {
 			return
 		case <-ticker.C:
 			refresh()
+		}
+	}
+}
+
+func (w *workerRuntime) runNetDiagLoop(ctx context.Context) {
+	if w.cfg.DryRun {
+		return
+	}
+	// Give the initial WS register_ack up to 10s to deliver custom targets before the first probe.
+	initWait := 10 * time.Second
+	if w.cfg.NetDiagInterval > 0 && w.cfg.NetDiagInterval < initWait {
+		initWait = w.cfg.NetDiagInterval
+	}
+	waitTimer := time.NewTimer(initWait)
+	select {
+	case <-ctx.Done():
+		waitTimer.Stop()
+		return
+	case <-w.wakeNetDiagCfgCh:
+		waitTimer.Stop()
+	case <-waitTimer.C:
+	}
+
+	var lastTargetsVer uint64
+	hasRunInitial := false
+	runOnce := func(forceFull bool) {
+		if ctx.Err() != nil {
+			return
+		}
+		if !w.netDiagRunMu.TryLock() {
+			return
+		}
+		defer w.netDiagRunMu.Unlock()
+
+		targets, curVer := w.getNetDiagTargets()
+		lastRouteAt := w.lastNetDiagRouteAt()
+		needFull := forceFull ||
+			!hasRunInitial ||
+			lastRouteAt.IsZero() ||
+			time.Since(lastRouteAt) >= w.cfg.NetDiagRouteInterval ||
+			curVer != lastTargetsVer
+
+		var report *protocol.NetDiagReport
+		if needFull {
+			probeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			report = netdiag.RunFullDiag(probeCtx, targets)
+			cancel()
+			w.recordNetDiagRouteRun(time.Now())
+		} else {
+			probeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			report = netdiag.RunLatencyDiag(probeCtx, targets)
+			cancel()
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		hasRunInitial = true
+		lastTargetsVer = curVer
+		w.publishNetDiag(report)
+	}
+
+	runOnce(true)
+
+	ticker := time.NewTicker(w.cfg.NetDiagInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runOnce(false)
+		case <-w.wakeNetDiagCfgCh:
+			_, curVer := w.getNetDiagTargets()
+			if !hasRunInitial || curVer != lastTargetsVer {
+				runOnce(true)
+			}
 		}
 	}
 }

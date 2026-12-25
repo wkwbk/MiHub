@@ -119,6 +119,14 @@ export interface CertInfo {
   updatedAt?: string;
 }
 
+export interface NetDiagTarget {
+  name: string;
+  carrier: string;
+  addr: string;
+}
+
+export type NetDiagWindowHours = 1 | 6 | 12 | 24;
+
 export interface NetDiagItem {
   name: string;
   carrier: string;
@@ -132,12 +140,15 @@ export interface NetDiagItem {
 
 export interface NetDiagReport {
   testedAt: string;
+  mode?: 'full' | 'latency';
+  routeTestedAt?: string;
   results: NetDiagItem[];
 }
 
 export interface NetDiagHistoryPoint {
   testedAt: string;
   latencies: Record<string, number>;
+  losses?: Record<string, number>;
 }
 
 export interface TrafficBucket {

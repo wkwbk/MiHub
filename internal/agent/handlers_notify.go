@@ -5,8 +5,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/notify"
+	"github.com/wkwbk/MiHub/internal/agent/netdiag"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/notify"
 )
 
 // SetNotifyConfigProvider attaches a single-source-of-truth provider (e.g., settings['main'].notifications)
@@ -116,11 +117,28 @@ func (s *MasterServer) dispatchAlertAsync(eventKey, eventType, title, body strin
 	s.mu.RUnlock()
 }
 
+func parseNetDiagWindowHours(raw string) int {
+	switch raw {
+	case "1":
+		return 1
+	case "6":
+		return 6
+	case "12":
+		return 12
+	case "24":
+		return 24
+	default:
+		return 0
+	}
+}
+
 func (s *MasterServer) handleWorkerNetDiag(w http.ResponseWriter, r *http.Request, workerID string) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	windowHours := parseNetDiagWindowHours(r.URL.Query().Get("hours"))
+
 	s.mu.RLock()
 	wk, exists := s.state.Workers[workerID]
 	if !exists {
@@ -134,17 +152,84 @@ func (s *MasterServer) handleWorkerNetDiag(w http.ResponseWriter, r *http.Reques
 		cp.Results = append([]protocol.NetDiagItem(nil), wk.NetDiag.Results...)
 		latest = &cp
 	}
-	diagHist := append([]protocol.NetDiagHistoryPoint(nil), s.state.NetDiagHistory[workerID]...)
+	allHist := s.state.NetDiagHistory[workerID]
+	var diagHist []protocol.NetDiagHistoryPoint
+	if windowHours > 0 && len(allHist) > 0 {
+		cutoff := time.Now().UTC().Add(-time.Duration(windowHours) * time.Hour)
+		diagHist = make([]protocol.NetDiagHistoryPoint, 0, len(allHist))
+		for _, pt := range allHist {
+			if ts, err := time.Parse(time.RFC3339, pt.TestedAt); err == nil && ts.Before(cutoff) {
+				continue
+			}
+			diagHist = append(diagHist, pt)
+		}
+	} else {
+		diagHist = append([]protocol.NetDiagHistoryPoint(nil), allHist...)
+	}
 	trafficHist := append([]protocol.TrafficBucket(nil), s.state.TrafficHistory[workerID]...)
+	targets, isCustom := s.effectiveNetDiagTargetsLocked()
 	workerName := wk.Name
 	s.mu.RUnlock()
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"success":        true,
-		"workerId":       workerID,
-		"workerName":     workerName,
-		"latest":         latest,
-		"history":        diagHist,
-		"trafficHistory": trafficHist,
+		"success":         true,
+		"workerId":        workerID,
+		"workerName":      workerName,
+		"latest":          latest,
+		"history":         diagHist,
+		"trafficHistory":  trafficHist,
+		"targets":         targets,
+		"isCustomTargets": isCustom,
+		"defaultTargets":  netdiag.DefaultTargets(),
 	})
+}
+
+func (s *MasterServer) handleNetDiagConfig(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		s.mu.RLock()
+		targets, isCustom := s.effectiveNetDiagTargetsLocked()
+		s.mu.RUnlock()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success":        true,
+			"targets":        targets,
+			"isCustom":       isCustom,
+			"defaultTargets": netdiag.DefaultTargets(),
+		})
+	case http.MethodPut:
+		var req protocol.NetDiagConfig
+		if !decodeJSON(w, r, &req) {
+			return
+		}
+		norm, err := netdiag.NormalizeTargets(req.Targets)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		s.mu.Lock()
+		if len(norm) == 0 {
+			s.state.NetDiagConfig = nil
+		} else {
+			s.state.NetDiagConfig = &protocol.NetDiagConfig{Targets: norm}
+		}
+		s.markDirtyTablesLocked(tableKVConfig)
+		if err := s.saveStateLocked(); err != nil {
+			s.mu.Unlock()
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		effectiveTargets, isCustom := s.effectiveNetDiagTargetsLocked()
+		s.mu.Unlock()
+
+		s.broadcastNetDiagConfig()
+		s.publishPanelEvent(panelTopicWorkers)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success":        true,
+			"targets":        effectiveTargets,
+			"isCustom":       isCustom,
+			"defaultTargets": netdiag.DefaultTargets(),
+		})
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
 }

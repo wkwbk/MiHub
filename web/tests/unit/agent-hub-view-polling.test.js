@@ -142,6 +142,7 @@ function mountAgentHub() {
       QRCodeModal: true,
       HostSidebar: HostSidebarStub,
       HostTelemetryBar: true,
+      HostNetDiagCard: true,
       HostOverviewCard: true,
       InboundListTab: true,
       HostOverridesTab: true,
@@ -157,7 +158,6 @@ function mountAgentHub() {
       WorkerLogsModal: true,
       MasterOpsModals: true,
       DomainsCertsTab: true,
-      NetDiagModal: true,
     },
   }).wrapper;
 }

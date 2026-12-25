@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/netdiag"
 	"github.com/wkwbk/MiHub/internal/notify"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/events"
@@ -310,6 +311,14 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 				nextState.WorkerTags = protocol.NormalizeTags(tags)
 				setDigest("agent_kv_config", k, digestString(v))
 			}
+		case "netdiag_config":
+			var cfg protocol.NetDiagConfig
+			if err := json.Unmarshal([]byte(v), &cfg); err == nil {
+				if norm, normErr := netdiag.NormalizeTargets(cfg.Targets); normErr == nil && len(norm) > 0 {
+					nextState.NetDiagConfig = &protocol.NetDiagConfig{Targets: norm}
+					setDigest("agent_kv_config", k, digestString(v))
+				}
+			}
 		}
 	}
 	if err := kvRows.Err(); err != nil {
@@ -356,6 +365,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	persistedNetDiag := make(map[string]map[string]protocol.NetDiagHistoryPoint)
 	for nhRows.Next() {
 		var wid, dataJSON string
 		if err := nhRows.Scan(&wid, &dataJSON); err != nil {
@@ -365,6 +375,12 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		var pt protocol.NetDiagHistoryPoint
 		if err := json.Unmarshal([]byte(dataJSON), &pt); err == nil {
 			nextState.NetDiagHistory[wid] = append(nextState.NetDiagHistory[wid], pt)
+			pm := persistedNetDiag[wid]
+			if pm == nil {
+				pm = make(map[string]protocol.NetDiagHistoryPoint)
+				persistedNetDiag[wid] = pm
+			}
+			pm[pt.TestedAt] = cloneNetDiagPoint(pt)
 		}
 	}
 	if err := nhRows.Err(); err != nil {
@@ -382,6 +398,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 	s.persistMu.Lock()
 	s.persistedDigests = digests
 	s.persistedTrafficBuckets = trafficBuckets
+	s.persistedNetDiag = persistedNetDiag
 	s.persistMu.Unlock()
 
 	return nil

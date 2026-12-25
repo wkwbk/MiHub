@@ -9,7 +9,7 @@ export interface SparkChartSeries {
   id: string;
   label: string;
   color: string;
-  values: number[];
+  values: Array<number | null>;
   fill?: boolean;
   strokeWidth?: number;
 }
@@ -32,7 +32,6 @@ export interface HostTelemetryBarEmit {
   (event: 'upgrade'): void;
   (event: 'logs'): void;
   (event: 'preview'): void;
-  (event: 'netdiag'): void;
   (event: 'delete'): void;
   (event: 'edit-dial'): void;
   (event: 'reconnect'): void;

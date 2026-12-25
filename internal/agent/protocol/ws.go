@@ -38,10 +38,11 @@ const (
 	WSMsgNetDiag       WSMessageType = "netdiag"
 
 	// Master -> Worker messages
-	WSMsgRegisterAck WSMessageType = "register_ack"
-	WSMsgConfigPush  WSMessageType = "config_push"
-	WSMsgCommand     WSMessageType = "command"
-	WSMsgRequestLogs WSMessageType = "request_logs"
+	WSMsgRegisterAck   WSMessageType = "register_ack"
+	WSMsgConfigPush    WSMessageType = "config_push"
+	WSMsgCommand       WSMessageType = "command"
+	WSMsgRequestLogs   WSMessageType = "request_logs"
+	WSMsgNetDiagConfig WSMessageType = "netdiag_config"
 )
 
 // WSEnvelope wraps all JSON messages sent over Master <-> Worker WebSocket connections.
@@ -52,10 +53,11 @@ type WSEnvelope struct {
 
 // WorkerRegisterAck acknowledges Worker registration on a newly opened WebSocket session.
 type WorkerRegisterAck struct {
-	OK            bool   `json:"ok"`
-	WorkerID      string `json:"workerId,omitempty"`
-	ConfigVersion int64  `json:"configVersion,omitempty"`
-	Error         string `json:"error,omitempty"`
+	OK             bool            `json:"ok"`
+	WorkerID       string          `json:"workerId,omitempty"`
+	ConfigVersion  int64           `json:"configVersion,omitempty"`
+	NetDiagTargets []NetDiagTarget `json:"netDiagTargets,omitempty"`
+	Error          string          `json:"error,omitempty"`
 }
 
 // WorkerConfigPush pushes rendered proxy configurations from Master to Worker in real time.

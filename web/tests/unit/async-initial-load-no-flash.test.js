@@ -4,7 +4,6 @@ import { createPinia, setActivePinia } from 'pinia';
 import { appQueryClient } from '@/lib/query-client.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import DomainsCertsTab from '@/components/agents/DomainsCertsTab.vue';
-import NetDiagModal from '@/components/agents/modals/NetDiagModal.vue';
 import WorkerLogsModal from '@/components/agents/modals/WorkerLogsModal.vue';
 import MasterOpsModals from '@/components/agents/modals/MasterOpsModals.vue';
 import AgentDnsProvidersCard from '@/components/settings/sections/ServiceSettings/AgentDnsProvidersCard.vue';
@@ -265,7 +264,7 @@ describe('Async initial load no-flash guards', () => {
         WorkerLogsModal: true,
         MasterOpsModals: true,
         DomainsCertsTab: true,
-        NetDiagModal: true,
+        HostNetDiagCard: true,
       },
     });
 
@@ -292,148 +291,6 @@ describe('Async initial load no-flash guards', () => {
     expect(wrapper.text()).toContain('Master');
     expect(wrapper.text()).not.toContain('Master 未就绪');
     expect(wrapper.text()).toContain('暂无注册的服务器');
-  });
-
-  it('NetDiagModal clears stale worker data and shows loading on worker switch', async () => {
-    const workerA = { id: 'wa', name: 'Worker-A', online: true, configVersion: 1 };
-    const workerB = { id: 'wb', name: 'Worker-B', online: true, configVersion: 2 };
-    const netdiagDeferredB = createDeferred();
-
-    mockRequest.mockImplementation((url) => {
-      if (url === '/api/agent/workers/wa/netdiag') {
-        return Promise.resolve({
-          success: true,
-          latest: {
-            testedAt: '2026-01-01T00:00:00Z',
-            results: [{ carrier: 'CT', name: 'A-Node', target: '1.1.1.1', avgMs: 22, lossPct: 0 }],
-          },
-          history: [],
-          trafficHistory: [{ hour: '2026-01-01T00:00:00Z', up: 1024, down: 2048 }],
-        });
-      }
-      if (url === '/api/agent/workers/wb/netdiag') return netdiagDeferredB.promise;
-      return Promise.resolve({ success: true });
-    });
-
-    const { wrapper, body } = mountDialogWithPlugins(NetDiagModal, {
-      props: { show: true, worker: workerA },
-    });
-    await flushPromises();
-    expect(body.text()).toContain('A-Node');
-
-    await wrapper.setProps({ worker: workerB });
-    await wrapper.vm.$nextTick();
-    expect(body.find('[data-testid="netdiag-routes-loading"]').exists()).toBe(true);
-    expect(body.find('[data-testid="netdiag-traffic-loading"]').exists()).toBe(true);
-    expect(body.text()).not.toContain('A-Node');
-    expect(body.text()).not.toContain('暂无三网检测记录');
-  });
-
-  it('NetDiagModal skips blind 6.5s timer when liveConnected=true and reacts immediately to WS netDiag & failed command pushes', async () => {
-    vi.useFakeTimers();
-    try {
-      const initialTestedAt = '2026-01-01T00:00:00Z';
-      const updatedTestedAt = '2026-01-01T00:05:00Z';
-      let currentLatest = {
-        testedAt: initialTestedAt,
-        results: [{ carrier: 'CT', name: 'Old-Node', target: '1.1.1.1', avgMs: 30, lossPct: 0 }],
-      };
-
-      mockRequest.mockImplementation((url) => {
-        if (url === '/api/agent/workers/wa/netdiag') {
-          return Promise.resolve({
-            success: true,
-            latest: currentLatest,
-            history: [],
-            trafficHistory: [],
-          });
-        }
-        if (url === '/api/agent/workers/wa/command') {
-          return Promise.resolve({
-            success: true,
-            command: { id: 'cmd-nd-1', action: 'run_netdiag' },
-          });
-        }
-        return Promise.resolve({ success: true });
-      });
-
-      const workerBase = {
-        id: 'wa',
-        name: 'Worker-A',
-        online: true,
-        configVersion: 1,
-        netDiag: currentLatest,
-      };
-      const { wrapper, body } = mountDialogWithPlugins(NetDiagModal, {
-        props: { show: true, worker: workerBase, liveConnected: true },
-      });
-      await flushPromises();
-      expect(body.text()).toContain('Old-Node');
-
-      // 1. Trigger netdiag with liveConnected=true -> no blind 6500ms /netdiag poll
-      mockRequest.mockClear();
-      const triggerBtn = body.findAll('button').find((b) => b.text().includes('立即检测三网回程'));
-      expect(triggerBtn).toBeDefined();
-      await triggerBtn.trigger('click');
-      await flushPromises();
-
-      await vi.advanceTimersByTimeAsync(7000);
-      await flushPromises();
-      expect(mockRequest.mock.calls.map(([url]) => url)).toEqual(['/api/agent/workers/wa/command']);
-
-      // 2. Simulate WS push arriving with newer netDiag.testedAt -> updates latest immediately and fetches history
-      const pushedLatest = {
-        testedAt: updatedTestedAt,
-        results: [{ carrier: 'CT', name: 'Live-WS-Node', target: '2.2.2.2', avgMs: 12, lossPct: 0 }],
-      };
-      currentLatest = pushedLatest;
-      await wrapper.setProps({
-        worker: {
-          ...workerBase,
-          netDiag: pushedLatest,
-          lastCommandResult: {
-            id: 'cmd-nd-1',
-            action: 'run_netdiag',
-            ok: true,
-            finishedAt: updatedTestedAt,
-          },
-        },
-      });
-      await flushPromises();
-      expect(body.text()).toContain('Live-WS-Node');
-      expect(mockRequest.mock.calls.map(([url]) => url)).toContain('/api/agent/workers/wa/netdiag');
-
-      // 3. Trigger again and receive failed lastCommandResult matching command id -> emits error flash
-      mockRequest.mockImplementation((url) => {
-        if (url === '/api/agent/workers/wa/command') {
-          return Promise.resolve({
-            success: true,
-            command: { id: 'cmd-nd-2', action: 'run_netdiag' },
-          });
-        }
-        return Promise.resolve({ success: true, latest: pushedLatest, history: [], trafficHistory: [] });
-      });
-      await triggerBtn.trigger('click');
-      await flushPromises();
-
-      await wrapper.setProps({
-        worker: {
-          ...workerBase,
-          netDiag: pushedLatest,
-          lastCommandResult: {
-            id: 'cmd-nd-2',
-            action: 'run_netdiag',
-            ok: false,
-            message: 'probe binary missing',
-            finishedAt: '2026-01-01T00:06:00Z',
-          },
-        },
-      });
-      await flushPromises();
-      expect(wrapper.emitted('flash')).toEqual(expect.arrayContaining([['probe binary missing', true]]));
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it('WorkerLogsModal clears stale worker logs and shows loading on worker switch', async () => {

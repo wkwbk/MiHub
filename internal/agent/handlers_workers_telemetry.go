@@ -247,16 +247,61 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 		(req.Certs != nil && !workerCertsEqual(prevCerts, wk.Certs))
 }
 
+const maxNetDiagHistoryPoints = 1500
+
 func (s *MasterServer) recordWorkerNetDiagLocked(wk *protocol.WorkerInfo, rep *protocol.NetDiagReport) {
-	if rep == nil {
+	if wk == nil || rep == nil {
 		return
 	}
 	diagCopy := *rep
-	diagCopy.Results = append([]protocol.NetDiagItem(nil), rep.Results...)
+	diagCopy.Results = make([]protocol.NetDiagItem, len(rep.Results))
+	for i, item := range rep.Results {
+		diagCopy.Results[i] = item
+		if len(item.Hops) > 0 {
+			diagCopy.Results[i].Hops = append([]string(nil), item.Hops...)
+		}
+	}
+
+	if diagCopy.Mode == "latency" && wk.NetDiag != nil {
+		prevByKey := make(map[string]protocol.NetDiagItem, len(wk.NetDiag.Results))
+		prevHasRoute := false
+		for _, prev := range wk.NetDiag.Results {
+			prevByKey[prev.Carrier+"\x00"+prev.Target] = prev
+			if prev.Route != "" || len(prev.Hops) > 0 {
+				prevHasRoute = true
+			}
+		}
+		for i := range diagCopy.Results {
+			item := &diagCopy.Results[i]
+			if item.Route == "" && len(item.Hops) == 0 {
+				if prev, ok := prevByKey[item.Carrier+"\x00"+item.Target]; ok {
+					item.Route = prev.Route
+					if len(prev.Hops) > 0 {
+						item.Hops = append([]string(nil), prev.Hops...)
+					}
+				}
+			}
+		}
+		if diagCopy.RouteTestedAt == "" {
+			if wk.NetDiag.RouteTestedAt != "" {
+				diagCopy.RouteTestedAt = wk.NetDiag.RouteTestedAt
+			} else if prevHasRoute {
+				diagCopy.RouteTestedAt = wk.NetDiag.TestedAt
+			}
+		}
+	} else if diagCopy.Mode != "latency" && diagCopy.RouteTestedAt == "" {
+		diagCopy.RouteTestedAt = diagCopy.TestedAt
+	}
+
 	wk.NetDiag = &diagCopy
 
 	latMap := make(map[string]int64, len(diagCopy.Results))
+	lossMap := make(map[string]float64, len(diagCopy.Results))
 	for _, item := range diagCopy.Results {
+		if item.Carrier == "" {
+			continue
+		}
+		lossMap[item.Carrier] = item.LossPct
 		if item.Error == "" && item.AvgMs > 0 {
 			latMap[item.Carrier] = item.AvgMs
 		}
@@ -264,14 +309,39 @@ func (s *MasterServer) recordWorkerNetDiagLocked(wk *protocol.WorkerInfo, rep *p
 	if s.state.NetDiagHistory == nil {
 		s.state.NetDiagHistory = make(map[string][]protocol.NetDiagHistoryPoint)
 	}
-	hist := append(s.state.NetDiagHistory[wk.ID], protocol.NetDiagHistoryPoint{
+	nextPt := protocol.NetDiagHistoryPoint{
 		TestedAt:  diagCopy.TestedAt,
 		Latencies: latMap,
-	})
-	if len(hist) > 24 {
-		hist = hist[len(hist)-24:]
+		Losses:    lossMap,
 	}
-	s.state.NetDiagHistory[wk.ID] = hist
+	hist := s.state.NetDiagHistory[wk.ID]
+	if n := len(hist); n > 0 && hist[n-1].TestedAt == nextPt.TestedAt {
+		hist[n-1] = nextPt
+	} else {
+		hist = append(hist, nextPt)
+	}
+
+	refTime := time.Now().UTC()
+	if parsed, err := time.Parse(time.RFC3339, diagCopy.TestedAt); err == nil {
+		refTime = parsed.UTC()
+	}
+	cutoff := refTime.Add(-24 * time.Hour)
+	trimmed := make([]protocol.NetDiagHistoryPoint, 0, len(hist))
+	for _, pt := range hist {
+		if ts, err := time.Parse(time.RFC3339, pt.TestedAt); err == nil {
+			if ts.Before(cutoff) {
+				continue
+			}
+		}
+		trimmed = append(trimmed, pt)
+	}
+	if len(trimmed) > maxNetDiagHistoryPoints {
+		trimmed = trimmed[len(trimmed)-maxNetDiagHistoryPoints:]
+	}
+	s.state.NetDiagHistory[wk.ID] = trimmed
+	if s.dirtyWorkers != nil {
+		s.dirtyWorkers[wk.ID] = true
+	}
 	if s.dirtyNetDiagWorkers != nil {
 		s.dirtyNetDiagWorkers[wk.ID] = true
 	}

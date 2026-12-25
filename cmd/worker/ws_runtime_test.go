@@ -973,5 +973,81 @@ func TestWorkerCommandResultsBounded(t *testing.T) {
 	}
 }
 
+func TestWorkerNetDiagAutoLoopAndTargetHotUpdate(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, acceptErr := ln.Accept()
+			if acceptErr != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+
+	rt := newTestWorkerRuntime(t, workerRuntimeConfig{
+		Token:                "tok",
+		NetDiagInterval:      40 * time.Millisecond,
+		NetDiagRouteInterval: 10 * time.Second,
+	})
+	rt.cfg.DryRun = false
+	rt.applyNetDiagTargets([]protocol.NetDiagTarget{
+		{Name: "Local", Carrier: "CT", Addr: ln.Addr().String()},
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		rt.runNetDiagLoop(ctx)
+	}()
+
+	deadline := time.Now().Add(3 * time.Second)
+	var seenFull, seenLatency bool
+	for time.Now().Before(deadline) && (!seenFull || !seenLatency) {
+		select {
+		case <-rt.wakeNetDiagCh:
+			if rep := rt.takeNetDiag(); rep != nil {
+				if rep.Mode == "full" {
+					seenFull = true
+				} else if rep.Mode == "latency" {
+					seenLatency = true
+				}
+			}
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if !seenFull || !seenLatency {
+		cancel()
+		<-done
+		t.Fatalf("expected both initial full and subsequent latency probes, got seenFull=%v seenLatency=%v", seenFull, seenLatency)
+	}
+
+	// Updating targets triggers an immediate full re-probe.
+	rt.applyNetDiagTargets([]protocol.NetDiagTarget{
+		{Name: "Local2", Carrier: "CU", Addr: ln.Addr().String()},
+	})
+	seenUpdated := false
+	deadline2 := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline2) && !seenUpdated {
+		select {
+		case <-rt.wakeNetDiagCh:
+			if rep := rt.takeNetDiag(); rep != nil && rep.Mode == "full" && len(rep.Results) == 1 && rep.Results[0].Carrier == "CU" {
+				seenUpdated = true
+			}
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	cancel()
+	<-done
+	if !seenUpdated {
+		t.Fatal("expected target update to trigger immediate full probe with CU")
+	}
+}
+
 // Keep unused exec import satisfied if needed in future tests.
 var _ = exec.Command

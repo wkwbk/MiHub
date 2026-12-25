@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -47,13 +47,33 @@ type trafficHistoryFlushItem struct {
 
 type netDiagHistoryFlushItem struct {
 	workerID string
-	points   []netDiagFlushPoint
+	points   []protocol.NetDiagHistoryPoint
 	digest   string
 }
 
-type netDiagFlushPoint struct {
-	testedAt string
-	data     string
+func cloneNetDiagPoint(pt protocol.NetDiagHistoryPoint) protocol.NetDiagHistoryPoint {
+	return protocol.NetDiagHistoryPoint{
+		TestedAt:  pt.TestedAt,
+		Latencies: maps.Clone(pt.Latencies),
+		Losses:    maps.Clone(pt.Losses),
+	}
+}
+
+func cloneNetDiagPoints(pts []protocol.NetDiagHistoryPoint) []protocol.NetDiagHistoryPoint {
+	if len(pts) == 0 {
+		return nil
+	}
+	out := make([]protocol.NetDiagHistoryPoint, len(pts))
+	for i, pt := range pts {
+		out[i] = cloneNetDiagPoint(pt)
+	}
+	return out
+}
+
+func netDiagPointEqual(a, b protocol.NetDiagHistoryPoint) bool {
+	return a.TestedAt == b.TestedAt &&
+		maps.Equal(a.Latencies, b.Latencies) &&
+		maps.Equal(a.Losses, b.Losses)
 }
 
 func syncTrafficHistoryInTx(
@@ -116,39 +136,86 @@ func syncTrafficHistoryInTx(
 	return nil
 }
 
-func syncNetDiagHistoryInTx(txCtx context.Context, tx *sql.Tx, item netDiagHistoryFlushItem) error {
+func syncNetDiagHistoryInTx(
+	txCtx context.Context,
+	tx *sql.Tx,
+	item netDiagHistoryFlushItem,
+	prevPoints map[string]protocol.NetDiagHistoryPoint,
+) error {
 	if len(item.points) == 0 {
 		_, err := tx.ExecContext(txCtx, `DELETE FROM agent_netdiag_history WHERE worker_id = ?`, item.workerID)
 		return err
 	}
-	desired := make(map[string]struct{}, len(item.points))
-	keepArgs := make([]any, 0, len(item.points)+1)
-	keepArgs = append(keepArgs, item.workerID)
-	for _, pt := range item.points {
-		if _, exists := desired[pt.testedAt]; !exists {
-			desired[pt.testedAt] = struct{}{}
-			keepArgs = append(keepArgs, pt.testedAt)
-		}
-		if _, err := tx.ExecContext(
-			txCtx,
-			`INSERT INTO agent_netdiag_history (worker_id, tested_at, data_json, updated_at)
-			 VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-			 ON CONFLICT(worker_id, tested_at) DO UPDATE SET
-			   data_json = excluded.data_json,
-			   updated_at = CURRENT_TIMESTAMP
-			 WHERE data_json <> excluded.data_json`,
-			item.workerID, pt.testedAt, pt.data,
-		); err != nil {
+	if prevPoints == nil {
+		if _, err := tx.ExecContext(txCtx, `DELETE FROM agent_netdiag_history WHERE worker_id = ?`, item.workerID); err != nil {
 			return err
 		}
+		for _, pt := range item.points {
+			raw, err := json.Marshal(pt)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(
+				txCtx,
+				`INSERT INTO agent_netdiag_history (worker_id, tested_at, data_json, updated_at)
+				 VALUES (?, ?, ?, CURRENT_TIMESTAMP)`,
+				item.workerID, pt.TestedAt, string(raw),
+			); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
-	placeholders := strings.TrimRight(strings.Repeat("?,", len(desired)), ",")
-	_, err := tx.ExecContext(
-		txCtx,
-		fmt.Sprintf(`DELETE FROM agent_netdiag_history WHERE worker_id = ? AND tested_at NOT IN (%s)`, placeholders),
-		keepArgs...,
-	)
-	return err
+
+	desired := make(map[string]struct{}, len(item.points))
+	for _, pt := range item.points {
+		desired[pt.TestedAt] = struct{}{}
+		prevPt, existed := prevPoints[pt.TestedAt]
+		if !existed || !netDiagPointEqual(prevPt, pt) {
+			raw, err := json.Marshal(pt)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(
+				txCtx,
+				`INSERT INTO agent_netdiag_history (worker_id, tested_at, data_json, updated_at)
+				 VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+				 ON CONFLICT(worker_id, tested_at) DO UPDATE SET
+				   data_json = excluded.data_json,
+				   updated_at = CURRENT_TIMESTAMP`,
+				item.workerID, pt.TestedAt, string(raw),
+			); err != nil {
+				return err
+			}
+		}
+	}
+	for oldTestedAt := range prevPoints {
+		if _, keep := desired[oldTestedAt]; !keep {
+			if _, err := tx.ExecContext(
+				txCtx,
+				`DELETE FROM agent_netdiag_history WHERE worker_id = ? AND tested_at = ?`,
+				item.workerID, oldTestedAt,
+			); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func updatePersistedNetDiagEntry(dst map[string]map[string]protocol.NetDiagHistoryPoint, item netDiagHistoryFlushItem) {
+	if dst == nil {
+		return
+	}
+	if len(item.points) == 0 {
+		delete(dst, item.workerID)
+		return
+	}
+	pm := make(map[string]protocol.NetDiagHistoryPoint, len(item.points))
+	for _, pt := range item.points {
+		pm[pt.TestedAt] = cloneNetDiagPoint(pt)
+	}
+	dst[item.workerID] = pm
 }
 
 func updatePersistedTrafficBucketEntry(dst map[string]map[string]protocol.TrafficCounter, item trafficHistoryFlushItem) {
@@ -291,20 +358,9 @@ func (s *MasterServer) flushDirtyWorkers() error {
 			continue
 		}
 		pts := s.state.NetDiagHistory[wid]
-		encoded := make([]netDiagFlushPoint, 0, len(pts))
-		for _, pt := range pts {
-			raw, err := json.Marshal(pt)
-			if err != nil {
-				continue
-			}
-			encoded = append(encoded, netDiagFlushPoint{
-				testedAt: pt.TestedAt,
-				data:     string(raw),
-			})
-		}
 		diagItems = append(diagItems, netDiagHistoryFlushItem{
 			workerID: wid,
-			points:   encoded,
+			points:   cloneNetDiagPoints(pts),
 			digest:   digestNetDiagPoints(pts),
 		})
 	}
@@ -388,7 +444,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 			}
 		}
 		for _, item := range diagItems {
-			if err := syncNetDiagHistoryInTx(txCtx, tx, item); err != nil {
+			if err := syncNetDiagHistoryInTx(txCtx, tx, item, s.persistedNetDiag[item.workerID]); err != nil {
 				return err
 			}
 		}
@@ -454,12 +510,16 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		}
 		if len(diagItems) > 0 {
 			m := ensureTbl("agent_netdiag_history")
+			if s.persistedNetDiag == nil {
+				s.persistedNetDiag = make(map[string]map[string]protocol.NetDiagHistoryPoint)
+			}
 			for _, item := range diagItems {
 				if len(item.points) == 0 {
 					delete(m, item.workerID)
 				} else {
 					m[item.workerID] = item.digest
 				}
+				updatePersistedNetDiagEntry(s.persistedNetDiag, item)
 			}
 		}
 		s.persistMu.Unlock()

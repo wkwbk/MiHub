@@ -347,6 +347,24 @@ func TestPersistAllStateTrafficBucketDiffAndNetDiagSkip(t *testing.T) {
 	if got["nd:INS"] != 0 || got["nd:UPD"] != 0 || got["nd:DEL"] != 0 {
 		t.Fatalf("expected 0 writes on unchanged agent_netdiag_history, got %+v", got)
 	}
+
+	// Append 1 new NetDiag point and remove 1 oldest point -> expects exactly 1 INS and 1 DEL (0 UPD).
+	srv.mu.Lock()
+	srv.state.NetDiagHistory["w1"] = []protocol.NetDiagHistoryPoint{
+		srv.state.NetDiagHistory["w1"][1],
+		{TestedAt: "2026-12-08T10:06:00Z", Latencies: map[string]int64{"t1": 22, "t2": 38}},
+	}
+	srv.markDirtyTablesLocked(tableNetDiagHistory)
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("saveStateLocked after netdiag diff update: %v", err)
+	}
+	srv.mu.Unlock()
+
+	gotAfterDiag := readCounts()
+	if gotAfterDiag["nd:INS"] != 1 || gotAfterDiag["nd:DEL"] != 1 || gotAfterDiag["nd:UPD"] != 0 {
+		t.Fatalf("expected 1 INS and 1 DEL on diff agent_netdiag_history, got %+v", gotAfterDiag)
+	}
 }
 
 func TestInboundQuotaExpiryDeactivationAndProfilePrune(t *testing.T) {
