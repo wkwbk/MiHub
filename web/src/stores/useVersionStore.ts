@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.17)
-  const localChangelog = `✨ **MiHub v1.7.17：三网 1 分钟实时延迟曲线内联化、自定义探测目标与主机详情页 UI 统一**
-- **三网 1 分钟自动采样与 Zstatic 默认节点**：Worker 后台每分钟执行轻量 TCP 延迟/丢包采样（上线与每 6 小时自动复核回程），默认探测目标替换为 Zstatic CDN 单线节点；Master 保留 24 小时历史点并升级 SQLite 为零冗余序列化的增量 diff 刷盘。
-- **自定义探测目标弹窗与全局热下发**：新增 \`GET/PUT /api/v1/netdiag/config\` 与 \`WSMsgNetDiagConfig\` 实时广播，支持在详情页「目标配置」弹窗中自定义最多 6 组探测目标或一键恢复默认并立即下发至所有在线节点。
-- **主机详情页内联图表与视觉统一**：移除旧版 \`NetDiagModal\`，新增内联 \`HostNetDiagCard\`（支持 \`1h / 6h / 12h / 24h\` 窗口切换、三网无框折线图、近 24 小时双线流量图及带骨干网高亮标注的 Traceroute 跳点列表），并统一主机监控、三网回程与配置路由三张卡片的外层顶栏托盘风格。`;
+  // 当前版本本地更新日志 (v1.7.18)
+  const localChangelog = `✨ **MiHub v1.7.18：修复前端分包循环依赖白屏、三网 1 分钟实时延迟曲线与公开页首屏优化**
+- **构建分包精简与稳定性加固**：移除手工维护的 \`app-core\` / \`vendor-ui-core\` 分包规则，彻底修复生产构建静态循环引用导致的白屏故障，并在 \`vite.config.js\` 中新增构建期循环分包检测插件与异步组件单测收口（替代已撤回的 \`v1.7.16\` / \`v1.7.17\` 构建）。
+- **三网 1 分钟自动采样与自定义目标**：Worker 每分钟轻量 TCP 采样延迟/丢包（默认使用 Zstatic CDN 单线节点），Master 保留 24 小时历史并支持增量刷盘；主机详情页改为内联 \`HostNetDiagCard\`（\`1h/6h/12h/24h\` 三网折线图、24h 流量图、Traceroute 骨干网标注与「目标配置」弹窗全局热下发），统一卡片顶栏托盘视觉。
+- **公开页首屏瘦身与 Brotli 预压缩**：中文字典拆分为 \`zh-CN-public\` / \`zh-CN-admin\` 按需加载，静态资源支持 Brotli 预压缩直出，并优化 \`QuickImportModal\` 细线网格布局与二维码按钮状态。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
