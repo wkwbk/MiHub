@@ -209,7 +209,7 @@ watch(
   async ([newVal, requiresAuth, isHome]) => {
     clearVersionCheckTimer();
     if (newVal === 'loggedIn') {
-      void ensureAdminLocaleLoaded();
+      void ensureAdminLocaleLoaded().catch(() => undefined);
       // 公开页 `/` 仅需公开配置与公开订阅组，推迟全量 `/api/data` 拉取至进入后台路由时再触发，避免拖慢公开页首屏
       if (requiresAuth || !isHome) {
         await dataStore.fetchData();

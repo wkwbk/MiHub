@@ -15,6 +15,8 @@ vi.mock('vue', async (importOriginal) => {
   };
 });
 
+vi.mock('@/i18n/locales/zh-CN-admin.js', () => ({ default: {} }));
+
 vi.mock('@/router/index.js', () => ({
   configureAuthGuard: vi.fn(),
   translateRouteTitle: () => 'MiHub',

@@ -69,8 +69,71 @@ function precompressDistAssets() {
   };
 }
 
+function assertNoCircularChunks() {
+  return {
+    name: 'assert-no-circular-chunks',
+    generateBundle(_options, bundle) {
+      const graph = new Map();
+      for (const [fileName, chunk] of Object.entries(bundle)) {
+        if (chunk.type === 'chunk') {
+          graph.set(fileName, chunk.imports || []);
+        }
+      }
+
+      let index = 0;
+      const indices = new Map();
+      const lowlink = new Map();
+      const onStack = new Set();
+      const stack = [];
+      const cycles = [];
+
+      const strongConnect = (node) => {
+        indices.set(node, index);
+        lowlink.set(node, index);
+        index += 1;
+        stack.push(node);
+        onStack.add(node);
+
+        for (const dep of graph.get(node) || []) {
+          if (!graph.has(dep)) continue;
+          if (!indices.has(dep)) {
+            strongConnect(dep);
+            lowlink.set(node, Math.min(lowlink.get(node), lowlink.get(dep)));
+          } else if (onStack.has(dep)) {
+            lowlink.set(node, Math.min(lowlink.get(node), indices.get(dep)));
+          }
+        }
+
+        if (lowlink.get(node) === indices.get(node)) {
+          const component = [];
+          let member = '';
+          do {
+            member = stack.pop();
+            onStack.delete(member);
+            component.push(member);
+          } while (member !== node);
+
+          if (component.length > 1 || (graph.get(node) || []).includes(node)) {
+            cycles.push(component.join(' <-> '));
+          }
+        }
+      };
+
+      for (const fileName of graph.keys()) {
+        if (!indices.has(fileName)) {
+          strongConnect(fileName);
+        }
+      }
+
+      if (cycles.length > 0) {
+        throw new Error(`Circular static chunk import detected:\n- ${cycles.join('\n- ')}`);
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [vue(), tailwindcss(), preserveDistGitkeep(), precompressDistAssets()],
+  plugins: [vue(), tailwindcss(), preserveDistGitkeep(), precompressDistAssets(), assertNoCircularChunks()],
   // 性能优化构建配置
   build: {
     // 合并 CSS 到单一主包，消除大量微型 CSS 请求
@@ -82,9 +145,8 @@ export default defineConfig({
     },
     rolldownOptions: {
       output: {
-        // Vite 8 (Rolldown) 原生分包策略：
-        // 按优先级先捕获重型按需库与稳定第三方 vendor，再归并应用共享核心，
-        // 避免 app-core 递归吞并 Vue / UI 原语，并确保 reka-ui 的静态与动态模块同处 vendor-ui
+        // Vite 8 (Rolldown) 分包策略：
+        // 仅固定核心框架与重型按需第三方依赖组；其余应用模块与 reka-ui 原语按静态/动态导入由 Rolldown 自动切分
         codeSplitting: {
           groups: [
             // 1. 核心框架与路由状态库（最高优先级，避免被 vuedraggable 等按需库递归吸入懒加载包）
@@ -126,89 +188,18 @@ export default defineConfig({
               priority: 50,
             },
 
-            // 3. 首屏静态使用的 UI 原语内核（非递归，不拖入日期选择器/表单等后台组件）
-            {
-              name: 'vendor-ui-core',
-              test: /[\\/]node_modules[\\/]reka-ui[\\/]dist[\\/](?:shared[\\/](?!(?:useDateFormatter|useCalendarKeyboardNavigation|arrays|isValueEqualOrExist|useSingleOrMultipleValue|useHideOthers)\b)|Primitive[\\/]|Presence[\\/]|ConfigProvider[\\/]|Teleport[\\/]|Popper[\\/]Popper(?:Root|Anchor)|Popover[\\/]PopoverRoot)/,
-              includeDependenciesRecursively: false,
-              priority: 40,
-            },
-
-            // 4. 图标库合并，避免按单个图标分裂为数十个 <1 kB chunk
+            // 3. 图标库合并，避免按单个图标分裂为数十个 <1 kB chunk
             {
               name: 'vendor-icons',
               test: /[\\/]node_modules[\\/]@lucide[\\/]vue[\\/]/,
               priority: 30,
             },
 
-            // 5. 常用第三方工具与请求库
+            // 4. 常用第三方工具与请求库
             {
               name: 'vendor-common',
               test: /[\\/]node_modules[\\/](@tanstack[\\/](vue-query|query-core)|@vueuse|clsx|tailwind-merge|class-variance-authority)[\\/]/,
               priority: 25,
-            },
-
-            // 6. 首屏共享核心（非递归，排除后台专用模块避免反向拖入首屏）
-            {
-              name: 'app-core',
-              test(id) {
-                const normalized = id.replace(/\\/g, '/');
-                if (
-                  normalized.includes('/src/i18n/index') ||
-                  normalized.includes('/src/i18n/locales/zh-CN-public') ||
-                  normalized.includes('/src/constants/api-endpoints') ||
-                  normalized.includes('/src/constants/default-settings') ||
-                  normalized.includes('/src/constants/navigation')
-                ) {
-                  return true;
-                }
-                if (
-                  normalized.includes('/src/stores/') &&
-                  !normalized.includes('/src/stores/useAgentStore') &&
-                  !normalized.includes('/src/stores/useSessionStore')
-                ) {
-                  return true;
-                }
-                if (
-                  normalized.includes('/src/lib/') &&
-                  !normalized.includes('/src/lib/utils') &&
-                  !normalized.includes('/src/lib/agent-api') &&
-                  !normalized.includes('/src/lib/system-logs-api') &&
-                  !normalized.includes('/src/lib/api/backup') &&
-                  !normalized.includes('/src/lib/api/members')
-                ) {
-                  return true;
-                }
-                if (
-                  normalized.includes('/src/core/') &&
-                  !normalized.includes('/src/core/node/') &&
-                  !normalized.includes('/src/core/domain/public-release') &&
-                  !normalized.includes('/src/core/domain/visual-rules-catalog')
-                ) {
-                  return true;
-                }
-                if (normalized.includes('/src/components/ui/overlay-stack')) {
-                  return true;
-                }
-                if (
-                  normalized.includes('/src/utils/') &&
-                  !normalized.includes('/src/utils/async-panel') &&
-                  !normalized.includes('/src/utils/changelog-markdown') &&
-                  !normalized.includes('/src/utils/custom-page-') &&
-                  !normalized.includes('/src/utils/portal-page-') &&
-                  !normalized.includes('/src/utils/dashboard-health') &&
-                  !normalized.includes('/src/utils/node-detail') &&
-                  !normalized.includes('/src/utils/qrcode') &&
-                  !normalized.includes('/src/utils/sanitize') &&
-                  !normalized.includes('/src/utils/world-map') &&
-                  !normalized.includes('/src/utils/access-log-format')
-                ) {
-                  return true;
-                }
-                return false;
-              },
-              includeDependenciesRecursively: false,
-              priority: 10,
             },
           ],
         },

@@ -129,6 +129,33 @@ function makeSampleBootstrapPayload(overrides = {}) {
   };
 }
 
+function mockAppAsyncDependencies() {
+  vi.doMock('@/components/layout/NavBar.vue', () => ({
+    __esModule: true,
+    default: { name: 'NavBar', template: '<div data-testid="navbar-stub" />' },
+  }));
+  vi.doMock('@/components/ui/Toast.vue', () => ({
+    __esModule: true,
+    default: { name: 'Toast', template: '<div />' },
+  }));
+  vi.doMock('@/components/ui/ConfirmDialog.vue', () => ({
+    __esModule: true,
+    default: { name: 'ConfirmDialog', template: '<div />' },
+  }));
+  vi.doMock('@/components/ui/DesktopContextMenu.vue', () => ({
+    __esModule: true,
+    default: { name: 'DesktopContextMenu', template: '<div />' },
+  }));
+  vi.doMock('@/components/modals/VersionChangelogModal.vue', () => ({
+    __esModule: true,
+    default: { name: 'VersionChangelogModal', template: '<div />' },
+  }));
+  vi.doMock('@/i18n/locales/zh-CN-admin.js', () => ({
+    __esModule: true,
+    default: {},
+  }));
+}
+
 describe('public page bootstrap & single-stage loading', () => {
   beforeEach(() => {
     window.history.replaceState({}, '', '/');
@@ -444,6 +471,7 @@ describe('public page bootstrap & single-stage loading', () => {
       login: vi.fn(),
       logoutSession: vi.fn().mockResolvedValue({ success: true }),
     }));
+    mockAppAsyncDependencies();
 
     // 1. Authenticated bootstrap on `/`: skips checkSession, skips fullscreen spinner, defers dataStore.fetchData until admin route
     injectPublicBootstrap(makeSampleBootstrapPayload({ authenticated: true }));
@@ -480,14 +508,9 @@ describe('public page bootstrap & single-stage loading', () => {
         plugins: [pinia, router],
         stubs: {
           RouteErrorBoundary: { template: '<div><slot /></div>' },
-          NavBar: { template: '<div data-testid="navbar-stub" />' },
           Header: { template: '<div data-testid="header-stub" />' },
           Footer: { template: '<div data-testid="footer-stub" />' },
-          Toast: true,
-          ConfirmDialog: true,
-          DesktopContextMenu: true,
           RouteProgressBar: true,
-          VersionChangelogModal: true,
         },
       },
     });
@@ -512,6 +535,7 @@ describe('public page bootstrap & single-stage loading', () => {
     vi.doMock('@/lib/api/settings.js', () => ({
       fetchPublicConfig: () => new Promise(() => {}),
     }));
+    mockAppAsyncDependencies();
     const AppFallback = (await import('@/App.vue')).default;
     const { useSessionStore: useSessionFallback } = await import('@/stores/useSessionStore.js');
     const pinia2 = createPinia();
@@ -531,14 +555,9 @@ describe('public page bootstrap & single-stage loading', () => {
         plugins: [pinia2, router2],
         stubs: {
           RouteErrorBoundary: { template: '<div><slot /></div>' },
-          NavBar: true,
           Header: { template: '<div data-testid="header-stub" />' },
           Footer: { template: '<div data-testid="footer-stub" />' },
-          Toast: true,
-          ConfirmDialog: true,
-          DesktopContextMenu: true,
           RouteProgressBar: true,
-          VersionChangelogModal: true,
         },
       },
     });
@@ -548,6 +567,7 @@ describe('public page bootstrap & single-stage loading', () => {
     expect(fallbackWrapper.find('[data-testid="home-loading-stub"]').exists()).toBe(true);
     expect(fallbackWrapper.find('[data-testid="header-stub"]').exists()).toBe(false);
     expect(fallbackWrapper.find('[data-testid="footer-stub"]').exists()).toBe(false);
+    await flushPromises();
     fallbackWrapper.unmount();
   });
 });
