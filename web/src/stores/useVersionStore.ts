@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.16)
-  const localChangelog = `✨ **MiHub v1.7.16：公开页首屏进一步瘦身、Brotli 预压缩与一键导入弹窗细节打磨**
-- **公开页首屏瘦身与 Brotli 预压缩**：将中文语言包拆分为公开页与管理端按需加载（\`zh-CN-public\` / \`zh-CN-admin\`），进一步精简公开页入口包体，并在构建与 \`webui.go\` 静态资源服务中启用 Brotli 预压缩直出。
-- **一键导入弹窗视觉与交互优化**：将 \`QuickImportModal\` 重构为通栏细线网格，去除冗余图标底框并统一使用 \`Badge\` 原语，同时优化顶部留白避免英文 \`Recommended\` 角标遮挡图标。
-- **公开页二维码按钮状态清理**：移除公开页卡片遗留的 \`isQrExpanded\` 状态传递链及二维码按钮颜色类名冲突，清理未使用的 \`actions.hideQrCode\` 词条。`;
+  // 当前版本本地更新日志 (v1.7.17)
+  const localChangelog = `✨ **MiHub v1.7.17：三网 1 分钟实时延迟曲线内联化、自定义探测目标与主机详情页 UI 统一**
+- **三网 1 分钟自动采样与 Zstatic 默认节点**：Worker 后台每分钟执行轻量 TCP 延迟/丢包采样（上线与每 6 小时自动复核回程），默认探测目标替换为 Zstatic CDN 单线节点；Master 保留 24 小时历史点并升级 SQLite 为零冗余序列化的增量 diff 刷盘。
+- **自定义探测目标弹窗与全局热下发**：新增 \`GET/PUT /api/v1/netdiag/config\` 与 \`WSMsgNetDiagConfig\` 实时广播，支持在详情页「目标配置」弹窗中自定义最多 6 组探测目标或一键恢复默认并立即下发至所有在线节点。
+- **主机详情页内联图表与视觉统一**：移除旧版 \`NetDiagModal\`，新增内联 \`HostNetDiagCard\`（支持 \`1h / 6h / 12h / 24h\` 窗口切换、三网无框折线图、近 24 小时双线流量图及带骨干网高亮标注的 Traceroute 跳点列表），并统一主机监控、三网回程与配置路由三张卡片的外层顶栏托盘风格。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
