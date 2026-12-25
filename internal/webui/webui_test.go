@@ -352,6 +352,65 @@ func TestWebUIAppBootstrapConfigInjectionPlainAndGzip(t *testing.T) {
 	if !strings.Contains(string(gunzipped2), `"/m-beta"`) {
 		t.Fatalf("expected updated config /m-beta in cached injected HTML:\n%s", string(gunzipped2))
 	}
+
+	// Dynamic public bootstrap injection must include both scripts, escape XSS sequences,
+	// and bypass the single-slot idxCache so auth/data updates never serve stale HTML.
+	pubPayload1 := []byte(`{"authenticated":false,"marker":"</script><script>alert(1)</script><!--"}`)
+	reqPub1 := httptest.NewRequest(http.MethodGet, "/", nil)
+	reqPub1.Header.Set("Accept-Encoding", "gzip")
+	ctx1 := WithAppBootstrapConfig(reqPub1.Context(), cfg)
+	ctx1 = WithPublicBootstrapJSON(ctx1, pubPayload1)
+	reqPub1 = reqPub1.WithContext(ctx1)
+	recPub1 := httptest.NewRecorder()
+	handler.ServeHTTP(recPub1, reqPub1)
+	if recPub1.Code != http.StatusOK || recPub1.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("pub1 status=%d ce=%q", recPub1.Code, recPub1.Header().Get("Content-Encoding"))
+	}
+	grPub1, err := gzip.NewReader(bytes.NewReader(recPub1.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("pub1 gzip.NewReader: %v", err)
+	}
+	gunzippedPub1, err := io.ReadAll(grPub1)
+	_ = grPub1.Close()
+	if err != nil {
+		t.Fatalf("pub1 gunzip: %v", err)
+	}
+	pubHTML1 := string(gunzippedPub1)
+	if !strings.Contains(pubHTML1, `<script id="__MIHUB_APP_CONFIG__" type="application/json">`) {
+		t.Fatalf("pub1 missing __MIHUB_APP_CONFIG__:\n%s", pubHTML1)
+	}
+	if !strings.Contains(pubHTML1, `<script id="__MIHUB_PUBLIC_BOOTSTRAP__" type="application/json">`) {
+		t.Fatalf("pub1 missing __MIHUB_PUBLIC_BOOTSTRAP__:\n%s", pubHTML1)
+	}
+	if strings.Contains(pubHTML1, `<script>alert(1)</script>`) || strings.Contains(pubHTML1, `<!--`) {
+		t.Fatalf("pub1 failed to escape script/comment breakout:\n%s", pubHTML1)
+	}
+	if !strings.Contains(pubHTML1, `\u003c/script>`) || !strings.Contains(pubHTML1, `\u003c!--`) {
+		t.Fatalf("pub1 missing expected escaped sequences:\n%s", pubHTML1)
+	}
+
+	pubPayload2 := []byte(`{"authenticated":true,"marker":"updated-public-payload"}`)
+	reqPub2 := httptest.NewRequest(http.MethodGet, "/", nil)
+	ctx2 := WithAppBootstrapConfig(reqPub2.Context(), cfg)
+	ctx2 = WithPublicBootstrapJSON(ctx2, pubPayload2)
+	reqPub2 = reqPub2.WithContext(ctx2)
+	recPub2 := httptest.NewRecorder()
+	handler.ServeHTTP(recPub2, reqPub2)
+	if recPub2.Code != http.StatusOK {
+		t.Fatalf("pub2 status=%d, want 200", recPub2.Code)
+	}
+	if !strings.Contains(recPub2.Body.String(), `"authenticated":true`) || !strings.Contains(recPub2.Body.String(), `"updated-public-payload"`) {
+		t.Fatalf("pub2 served stale cached HTML instead of latest public bootstrap:\n%s", recPub2.Body.String())
+	}
+
+	// Non-public request without public bootstrap must still hit idxCache cleanly and never contain public script.
+	reqPlainAfter := httptest.NewRequest(http.MethodGet, "/m-alpha/login", nil)
+	reqPlainAfter = reqPlainAfter.WithContext(WithAppBootstrapConfig(reqPlainAfter.Context(), cfg))
+	recPlainAfter := httptest.NewRecorder()
+	handler.ServeHTTP(recPlainAfter, reqPlainAfter)
+	if strings.Contains(recPlainAfter.Body.String(), `__MIHUB_PUBLIC_BOOTSTRAP__`) {
+		t.Fatalf("non-public route unexpectedly inherited __MIHUB_PUBLIC_BOOTSTRAP__:\n%s", recPlainAfter.Body.String())
+	}
 }
 
 func TestWebUIMissingIndexPlaceholderAndDotfileBlocked(t *testing.T) {

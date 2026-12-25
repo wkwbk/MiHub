@@ -28,11 +28,11 @@ import { fetchPublicResource, fetchReleasesBatch } from '@/lib/api/resources.js'
 import { downloadDataUrlFile } from '@/utils/import-file.js';
 import { usePublicProfilesQuery } from '@/queries/usePublicProfilesQuery.js';
 import ProfileGrid from '@/components/public/ProfileGrid.vue';
+import PublicProfilesSkeleton from '@/components/public/PublicProfilesSkeleton.vue';
 import QRCodeOverlay from '@/components/public/QRCodeOverlay.vue';
 import PublicClientsSection from '@/components/public/PublicClientsSection.vue';
 import PublicCoresSection from '@/components/public/PublicCoresSection.vue';
 import PublicLinksSection from '@/components/public/PublicLinksSection.vue';
-import { Skeleton } from '@/components/ui/skeleton/index.js';
 import { AlertTriangle } from '@lucide/vue';
 import {
   collectPublicReleaseQueries,
@@ -44,6 +44,7 @@ import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { renderQrCodeToCanvas, sanitizeQrFilename } from '@/utils/qrcode.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
+import { consumeBootstrappedPublicPageData } from '@/utils/public-bootstrap.js';
 
 const loadNodePreviewModal = () => import('@/components/modals/NodePreview/NodePreviewModal.vue');
 const loadGuestbookModal = () => import('@/components/modals/GuestbookModal.vue');
@@ -68,6 +69,9 @@ interface PublicPageConfig {
 
 const { showToast } = useToastStore();
 const { t, setLocale } = useI18n();
+const bootstrappedPage = consumeBootstrappedPublicPageData();
+const hasBootstrappedProfiles = Boolean(bootstrappedPage?.publicProfiles?.success);
+
 const {
   data: publicProfilesQueryData,
   isPending: isPublicProfilesPending,
@@ -75,19 +79,28 @@ const {
   isError: isPublicProfilesError,
   refetch: refetchPublicProfiles,
 } = usePublicProfilesQuery({
-  staleTime: 0,
+  staleTime: 5_000,
   retry: false,
+  ...(hasBootstrappedProfiles
+    ? {
+        initialData: bootstrappedPage!.publicProfiles,
+        initialDataUpdatedAt: Date.now(),
+      }
+    : {}),
 });
 
+const hasResolvedProfiles = computed(() => Boolean(publicProfilesQueryData.value?.success));
 const publicProfiles = computed<PublicProfileItem[]>(() =>
   publicProfilesQueryData.value?.success ? publicProfilesQueryData.value.data || [] : [],
 );
 const config = computed<PublicPageConfig>(() =>
   publicProfilesQueryData.value?.success ? ((publicProfilesQueryData.value.config || {}) as PublicPageConfig) : {},
 );
-const loading = computed(() => isPublicProfilesPending.value || isPublicProfilesFetching.value);
+const isInitialLoading = computed(
+  () => !hasResolvedProfiles.value && (isPublicProfilesPending.value || isPublicProfilesFetching.value),
+);
 const error = computed<string | null>(() => {
-  if (loading.value) return null;
+  if (isInitialLoading.value) return null;
   if (isPublicProfilesError.value || (publicProfilesQueryData.value && !publicProfilesQueryData.value.success)) {
     return t('publicProfiles.fetchFailed');
   }
@@ -118,10 +131,6 @@ const heroConfig = computed<Partial<HeroConfig>>(
 );
 const guestbookConfig = computed<Partial<GuestbookConfig>>(() => config.value.guestbook || {});
 const customPageConfig = computed<Partial<CustomPageConfig>>(() => config.value.customPage || {});
-const isInitialLoading = computed(
-  () =>
-    loading.value && !error.value && publicProfiles.value.length === 0 && Object.keys(config.value || {}).length === 0,
-);
 
 const initialDocumentTitle = typeof document !== 'undefined' ? document.title : '';
 const initialDescription =
@@ -212,12 +221,32 @@ const copyShortLink = async (profile: PublicProfileItem) => {
   showToast(copied ? t('public.shortLinkCopied') : t('publicProfiles.copyFailedManual'), copied ? 'success' : 'error');
 };
 
-const publicClients = ref<PublicClientsConfig | Record<string, unknown>>({});
-const publicCores = ref<PublicCoresConfig | Record<string, unknown>>({});
-const publicLinks = ref<PublicLinksConfig | Record<string, unknown>>({});
-const publicClientsLoaded = ref(false);
-const publicCoresLoaded = ref(false);
-const publicLinksLoaded = ref(false);
+const initialClients =
+  bootstrappedPage?.clients?.success &&
+  bootstrappedPage.clients.data &&
+  typeof bootstrappedPage.clients.data === 'object' &&
+  !Array.isArray(bootstrappedPage.clients.data)
+    ? bootstrappedPage.clients.data
+    : null;
+const initialCores =
+  bootstrappedPage?.cores?.success &&
+  bootstrappedPage.cores.data &&
+  typeof bootstrappedPage.cores.data === 'object'
+    ? bootstrappedPage.cores.data
+    : null;
+const initialLinks =
+  bootstrappedPage?.links?.success &&
+  bootstrappedPage.links.data &&
+  typeof bootstrappedPage.links.data === 'object'
+    ? bootstrappedPage.links.data
+    : null;
+
+const publicClients = ref<PublicClientsConfig | Record<string, unknown>>(initialClients || {});
+const publicCores = ref<PublicCoresConfig | Record<string, unknown>>(initialCores || {});
+const publicLinks = ref<PublicLinksConfig | Record<string, unknown>>(initialLinks || {});
+const publicClientsLoaded = ref(Boolean(initialClients));
+const publicCoresLoaded = ref(Boolean(initialCores));
+const publicLinksLoaded = ref(Boolean(initialLinks));
 const publicReleases = ref<PublicReleasesMap>({});
 const fetchedReleaseKeys = new Set<string>();
 let releaseIdleId: number | null = null;
@@ -475,9 +504,15 @@ onMounted(() => {
   if (typeof window !== 'undefined') {
     window.addEventListener('open-guestbook', handleGuestbookEvent);
   }
-  fetchClients();
-  fetchPublicCores();
-  fetchPublicLinks();
+  if (!publicClientsLoaded.value) {
+    void fetchClients();
+  }
+  if (!publicCoresLoaded.value) {
+    void fetchPublicCores();
+  }
+  if (!publicLinksLoaded.value) {
+    void fetchPublicLinks();
+  }
   cancelModalPrefetch = scheduleIdlePrefetch([loadNodePreviewModal, loadGuestbookModal, loadQuickImportModal]);
 });
 
@@ -501,25 +536,7 @@ onUnmounted(() => {
 
 <template>
   <div class="bg-transparent transition-colors duration-200 relative">
-    <template v-if="isInitialLoading">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-14">
-        <div class="space-y-6">
-          <Skeleton class="h-9 w-36" />
-          <div class="space-y-3">
-            <Skeleton class="h-10 w-full max-w-3xl" />
-            <Skeleton class="h-10 w-full max-w-2xl bg-active/70" />
-            <Skeleton class="h-4 w-full max-w-4xl bg-active/60" />
-            <Skeleton class="h-4 w-full max-w-3xl bg-active/50" />
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pt-4">
-            <div v-for="i in 6" :key="i" class="bezel-card">
-              <Skeleton class="h-60 bezel-card-inner rounded-lg" />
-            </div>
-          </div>
-        </div>
-      </div>
-    </template>
+    <PublicProfilesSkeleton v-if="isInitialLoading" />
 
     <!-- 自定义渲染模式 -->
     <CustomPublicRenderer
@@ -559,7 +576,7 @@ onUnmounted(() => {
       </template>
 
       <template #profiles>
-        <div v-if="loading" aria-live="polite" role="status">
+        <div v-if="isInitialLoading" aria-live="polite" role="status">
           {{ t('publicProfiles.loading') }}
         </div>
         <div v-else-if="error" role="alert">
@@ -609,27 +626,18 @@ onUnmounted(() => {
               }}</span>
             </div>
 
-            <div v-if="isInitialLoading" class="max-w-5xl space-y-4">
-              <Skeleton class="h-10 w-44 bg-elevated-card sm:h-14 sm:w-56 lg:h-16 lg:w-72" />
-              <Skeleton class="h-10 w-56 bg-elevated-card sm:h-14 sm:w-72 lg:h-16 lg:w-96" />
-              <Skeleton class="h-4 w-full max-w-3xl bg-elevated-card" />
-              <Skeleton class="h-4 w-5/6 max-w-2xl bg-elevated-card" />
-            </div>
+            <h1 class="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.1] mb-6 wrap-break-word">
+              <span class="block text-fg">
+                {{ heroConfig.title1 }}
+              </span>
+              <span class="block text-2xl sm:text-4xl lg:text-5xl text-fg-muted pb-2 mt-2">
+                {{ heroConfig.title2 }}
+              </span>
+            </h1>
 
-            <template v-else>
-              <h1 class="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.1] mb-6 wrap-break-word">
-                <span class="block text-fg">
-                  {{ heroConfig.title1 }}
-                </span>
-                <span class="block text-2xl sm:text-4xl lg:text-5xl text-fg-muted pb-2 mt-2">
-                  {{ heroConfig.title2 }}
-                </span>
-              </h1>
-
-              <p class="text-sm md:text-base text-fg-muted leading-relaxed max-w-4xl mb-4 wrap-break-word">
-                {{ heroConfig.description }}
-              </p>
-            </template>
+            <p class="text-sm md:text-base text-fg-muted leading-relaxed max-w-4xl mb-4 wrap-break-word">
+              {{ heroConfig.description }}
+            </p>
           </div>
         </div>
       </div>
@@ -638,23 +646,7 @@ onUnmounted(() => {
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <AnnouncementCard v-if="announcement && announcement.enabled" :announcement="announcement" class="mb-10" />
 
-          <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            <div v-for="i in 6" :key="i" class="bezel-card flex flex-col">
-              <div class="bezel-card-inner flex-1 p-5 flex flex-col">
-                <div class="flex items-center gap-4 mb-6">
-                  <Skeleton class="h-10 w-10 bg-elevated-card" />
-                  <Skeleton class="h-5 bg-elevated-card w-1/2" />
-                </div>
-                <Skeleton class="h-4 bg-elevated-card w-full mb-3" />
-                <Skeleton class="h-4 bg-elevated-card w-5/6 mb-6" />
-              </div>
-              <div class="flex items-center px-1.5 pt-1.5 pb-0.5">
-                <Skeleton class="h-8 w-full bg-elevated-card" />
-              </div>
-            </div>
-          </div>
-
-          <div v-else-if="error" class="bezel-card">
+          <div v-if="error" class="bezel-card">
             <div class="bezel-card-inner text-center py-16">
               <div
                 class="inline-flex items-center justify-center w-12 h-12 rounded-md border border-line bg-transparent mb-4"

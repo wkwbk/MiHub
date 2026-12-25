@@ -6,7 +6,7 @@ import App from '@/App.vue';
 import router from '@/router';
 import { configureErrorMonitoring, handleError, setToastHandler } from '@/utils/error-handler.js';
 import { isAppScriptError, isForeignRejection } from '@/utils/error-source.js';
-import { ensureLocaleLoaded, i18n } from '@/i18n/index.js';
+import { ensureLocaleLoaded, hasStoredLocale, i18n } from '@/i18n/index.js';
 import { appQueryClient, bindPiniaQueryClient } from '@/lib/query-client.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { configureUnauthorizedHandler } from '@/lib/http.js';
@@ -14,6 +14,7 @@ import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { isCriticalAssetPath, isLocalHost, isSameOriginUrl } from '@/utils/url-origin.js';
 import { isChunkLoadError, shouldReloadForChunkError } from '@/utils/chunk-reload.js';
 import { readSessionPreference, writeSessionPreference } from '@/utils/local-preference.js';
+import { readBootstrappedPublicData } from '@/utils/public-bootstrap.js';
 
 // 全局错误处理
 if (typeof window !== 'undefined') {
@@ -201,8 +202,15 @@ configureErrorMonitoring({
     API_ENDPOINTS.SYSTEM_ERROR_REPORT,
 });
 app.use(router);
-ensureLocaleLoaded(i18n.locale.value)
-  .catch(() => undefined)
-  .finally(() => {
-    app.mount('#app');
-  });
+if (!hasStoredLocale()) {
+  const bootstrappedLocale = readBootstrappedPublicData()?.publicProfiles?.config?.defaultLocale;
+  if (typeof bootstrappedLocale === 'string' && bootstrappedLocale) {
+    i18n.setLocale(bootstrappedLocale);
+  }
+}
+Promise.all([
+  ensureLocaleLoaded(i18n.locale.value).catch(() => undefined),
+  router.isReady().catch(() => undefined),
+]).finally(() => {
+  app.mount('#app');
+});

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -212,6 +213,30 @@ func (rt *Router) handleRootDispatch(w http.ResponseWriter, r *http.Request) {
 			PanelBasePath:      exposedPanelBase,
 			HasCustomPanelPath: hasCustom,
 		})
+		if normalizeRequestPathname(r.URL.Path) == "/" {
+			if publicProfiles, profErr := rt.buildPublicProfilesPayload(r.Context(), settingsMain); profErr == nil {
+				bootstrap := map[string]any{
+					"authenticated":  authenticated,
+					"publicConfig":   rt.buildPublicConfigPayload(r, settingsMain, "/"),
+					"publicProfiles": publicProfiles,
+					"clients": map[string]any{
+						"success": true,
+						"data":    rt.buildPublicCollectionData(r.Context(), clientsCollectionSpec),
+					},
+					"cores": map[string]any{
+						"success": true,
+						"data":    rt.buildPublicCollectionData(r.Context(), publicCoresCollectionSpec),
+					},
+					"links": map[string]any{
+						"success": true,
+						"data":    rt.buildPublicCollectionData(r.Context(), publicLinksCollectionSpec),
+					},
+				}
+				if rawJSON, marshalErr := json.Marshal(bootstrap); marshalErr == nil {
+					ctxWithCfg = webui.WithPublicBootstrapJSON(ctxWithCfg, rawJSON)
+				}
+			}
+		}
 		rt.webui.ServeHTTP(w, r.WithContext(ctxWithCfg))
 		return
 	}

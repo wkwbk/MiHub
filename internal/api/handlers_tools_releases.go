@@ -68,7 +68,7 @@ func (rt *Router) allowedPublicGithubRepos(r *http.Request) map[string]struct{} 
 	}
 	collect := func(spec publicCollectionSpec) {
 		data := spec.defaults()
-		if stored, found, err := rt.readCollectionStored(r, spec); err == nil && found {
+		if stored, found, err := rt.readCollectionStored(r.Context(), spec); err == nil && found {
 			data = normalizeCollectionValue(spec, stored)
 		}
 		switch items := data["items"].(type) {

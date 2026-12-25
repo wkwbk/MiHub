@@ -3,11 +3,10 @@ import { computed, h, watchEffect } from 'vue';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import { storeToRefs } from 'pinia';
 import { useRoute } from 'vue-router';
-import { defineAsyncPanel } from '@/utils/async-panel.js';
+import PublicProfilesSkeleton from '@/components/public/PublicProfilesSkeleton.vue';
+import PublicProfilesView from '@/views/PublicProfilesView.vue';
 
-const PublicProfilesView = defineAsyncPanel(() => import('@/views/PublicProfilesView.vue'));
-
-// 等待会话与公开配置加载完成时的占位组件（必须使用 render 函数而非运行时模板字符串，避免严格 CSP 报错）。
+// 公开页关闭且未登录重定向期间的占位组件（必须使用 render 函数而非运行时模板字符串，避免严格 CSP 报错）。
 // 见 tests/unit/runtime-compiler-csp.test.js
 const LoadingPlaceholder = { render: () => h('div') };
 
@@ -31,9 +30,12 @@ watchEffect(() => {
 });
 
 const currentView = computed(() => {
-  // 等待会话与公开配置加载完成，避免公开页关闭时短暂闪现
-  if (sessionState.value === 'loading' || isPublicClosedForGuest.value) {
+  if (isPublicClosedForGuest.value) {
     return LoadingPlaceholder;
+  }
+  // 无服务端 bootstrap（如 Vite 本地开发模式）且会话尚未就绪时直接展示同款骨架屏，避免公开页被全屏/卡片加载器遮挡
+  if (sessionState.value === 'loading') {
+    return PublicProfilesSkeleton;
   }
 
   // 根路径 / 始终作为公开页（已登录管理员可随时预览，未登录仅在公开页开启时到达此处）

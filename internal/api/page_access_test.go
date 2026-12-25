@@ -16,18 +16,27 @@ import (
 )
 
 var appConfigScriptRE = regexp.MustCompile(`(?s)<script id="__MIHUB_APP_CONFIG__" type="application/json">(.*?)</script>`)
+var publicBootstrapScriptRE = regexp.MustCompile(`(?s)<script id="__MIHUB_PUBLIC_BOOTSTRAP__" type="application/json">(.*?)</script>`)
 
-func parseBootstrappedAppConfigFromHTML(t *testing.T, body string) map[string]any {
+func parseBootstrappedScriptJSONFromHTML(t *testing.T, re *regexp.Regexp, label, body string) map[string]any {
 	t.Helper()
-	m := appConfigScriptRE.FindStringSubmatch(body)
+	m := re.FindStringSubmatch(body)
 	if len(m) != 2 {
-		t.Fatalf("missing __MIHUB_APP_CONFIG__ script in HTML:\n%s", body)
+		t.Fatalf("missing %s script in HTML:\n%s", label, body)
 	}
 	var out map[string]any
 	if err := json.Unmarshal([]byte(m[1]), &out); err != nil {
-		t.Fatalf("invalid __MIHUB_APP_CONFIG__ JSON %q: %v", m[1], err)
+		t.Fatalf("invalid %s JSON %q: %v", label, m[1], err)
 	}
 	return out
+}
+
+func parseBootstrappedAppConfigFromHTML(t *testing.T, body string) map[string]any {
+	return parseBootstrappedScriptJSONFromHTML(t, appConfigScriptRE, "__MIHUB_APP_CONFIG__", body)
+}
+
+func parseBootstrappedPublicFromHTML(t *testing.T, body string) map[string]any {
+	return parseBootstrappedScriptJSONFromHTML(t, publicBootstrapScriptRE, "__MIHUB_PUBLIC_BOOTSTRAP__", body)
 }
 
 func doGETRaw(t *testing.T, client *http.Client, urlStr string, headers ...[2]string) (*http.Response, string) {
@@ -162,6 +171,23 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 		if _, leaked := cfg["panelBasePath"]; leaked {
 			t.Fatalf("zero-leak violation: unauthenticated %s included panelBasePath in JSON: %+v", pubPath, cfg)
 		}
+		pubBoot := parseBootstrappedPublicFromHTML(t, htmlBody)
+		if pubBoot["authenticated"] != false {
+			t.Fatalf("expected authenticated=false in __MIHUB_PUBLIC_BOOTSTRAP__ on %s, got %+v", pubPath, pubBoot)
+		}
+		pubCfgBoot, _ := pubBoot["publicConfig"].(map[string]any)
+		if pubCfgBoot == nil || pubCfgBoot["hasCustomPanelPath"] != true || pubCfgBoot["isLoginPath"] != false {
+			t.Fatalf("unexpected publicConfig in __MIHUB_PUBLIC_BOOTSTRAP__ on %s: %+v", pubPath, pubBoot["publicConfig"])
+		}
+		if _, leaked := pubCfgBoot["panelBasePath"]; leaked {
+			t.Fatalf("zero-leak violation: __MIHUB_PUBLIC_BOOTSTRAP__.publicConfig leaked panelBasePath: %+v", pubCfgBoot)
+		}
+		for _, key := range []string{"publicProfiles", "clients", "cores", "links"} {
+			section, _ := pubBoot[key].(map[string]any)
+			if section == nil || section["success"] != true {
+				t.Fatalf("missing or unsuccessful %s in __MIHUB_PUBLIC_BOOTSTRAP__: %+v", key, pubBoot[key])
+			}
+		}
 	}
 
 	rPubCfg, pubCfgBody := doGETRaw(t, noRedirClient, base+"/api/public/config", [2]string{"X-MiHub-Path", "/"})
@@ -222,6 +248,14 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 	authHomeCfg := parseBootstrappedAppConfigFromHTML(t, authHomeHTML)
 	if authHomeCfg["panelBasePath"] != "/m-secret" || authHomeCfg["hasCustomPanelPath"] != true {
 		t.Fatalf("expected authenticated GET / to inject custom panelBasePath, got %+v", authHomeCfg)
+	}
+	authPubBoot := parseBootstrappedPublicFromHTML(t, authHomeHTML)
+	if authPubBoot["authenticated"] != true {
+		t.Fatalf("expected authenticated=true in __MIHUB_PUBLIC_BOOTSTRAP__ for auth GET /, got %+v", authPubBoot)
+	}
+	authPubCfg, _ := authPubBoot["publicConfig"].(map[string]any)
+	if authPubCfg == nil || authPubCfg["panelBasePath"] != "/m-secret" {
+		t.Fatalf("expected authenticated GET / __MIHUB_PUBLIC_BOOTSTRAP__.publicConfig to include /m-secret, got %+v", authPubBoot["publicConfig"])
 	}
 }
 

@@ -10,25 +10,20 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-func (rt *Router) handlePublicConfig(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "获取公开配置失败")
-		return
-	}
-
+func (rt *Router) buildPublicConfigPayload(r *http.Request, settingsMain map[string]any, callerPathOverride string) map[string]any {
 	panelBase := auth.ResolvePanelBasePath(settingsMain)
 	hasCustomPanelPath := auth.IsCustomPanelBasePath(panelBase)
 	expectedLoginPath := auth.PanelLoginPath(panelBase)
 	isLoginPath := !hasCustomPanelPath
 
-	clientPath := strings.TrimSpace(r.Header.Get("X-MiHub-Path"))
-	sourcePath := clientPath
+	sourcePath := strings.TrimSpace(callerPathOverride)
 	if sourcePath == "" {
-		if ref := strings.TrimSpace(r.Header.Get("Referer")); ref != "" {
-			if u, parseErr := url.Parse(ref); parseErr == nil {
-				sourcePath = u.Path
+		sourcePath = strings.TrimSpace(r.Header.Get("X-MiHub-Path"))
+		if sourcePath == "" {
+			if ref := strings.TrimSpace(r.Header.Get("Referer")); ref != "" {
+				if u, parseErr := url.Parse(ref); parseErr == nil {
+					sourcePath = u.Path
+				}
 			}
 		}
 	}
@@ -64,7 +59,17 @@ func (rt *Router) handlePublicConfig(w http.ResponseWriter, r *http.Request) {
 	if exposePanelBase {
 		resp["panelBasePath"] = panelBase
 	}
-	writeJSON(w, http.StatusOK, resp)
+	return resp
+}
+
+func (rt *Router) handlePublicConfig(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "获取公开配置失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, rt.buildPublicConfigPayload(r, settingsMain, ""))
 }
 
 var dataScopeOmittedKeys = []string{
@@ -175,16 +180,10 @@ func (rt *Router) enrichProfilePayload(ctx context.Context, profile map[string]a
 	return list[0]
 }
 
-func (rt *Router) handlePublicProfiles(w http.ResponseWriter, r *http.Request) {
-	settingsMain, allowed := rt.checkPublicAPIAccess(w, r)
-	if !allowed {
-		return
-	}
-
-	profiles, err := rt.data.ListProfiles(r.Context())
+func (rt *Router) buildPublicProfilesPayload(ctx context.Context, settingsMain map[string]any) (map[string]any, error) {
+	profiles, err := rt.data.ListProfiles(ctx)
 	if err != nil {
-		rt.writeInternalFailMessage(w, r, "public.profiles.list", err, "读取公开订阅组失败")
-		return
+		return nil, err
 	}
 
 	publicList := make([]map[string]any, 0)
@@ -262,7 +261,7 @@ func (rt *Router) handlePublicProfiles(w http.ResponseWriter, r *http.Request) {
 		defaultLocale = "zh-CN"
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	return map[string]any{
 		"success": true,
 		"data":    publicList,
 		"config": map[string]any{
@@ -291,5 +290,19 @@ func (rt *Router) handlePublicProfiles(w http.ResponseWriter, r *http.Request) {
 			},
 			"defaultLocale": defaultLocale,
 		},
-	})
+	}, nil
+}
+
+func (rt *Router) handlePublicProfiles(w http.ResponseWriter, r *http.Request) {
+	settingsMain, allowed := rt.checkPublicAPIAccess(w, r)
+	if !allowed {
+		return
+	}
+
+	payload, err := rt.buildPublicProfilesPayload(r.Context(), settingsMain)
+	if err != nil {
+		rt.writeInternalFailMessage(w, r, "public.profiles.list", err, "读取公开订阅组失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, payload)
 }

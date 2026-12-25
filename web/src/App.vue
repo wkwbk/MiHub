@@ -14,6 +14,8 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import { useVersionStore } from '@/stores/useVersionStore.js';
 import { storeToRefs } from 'pinia';
 import NavBar from '@/components/layout/NavBar.vue';
+import Footer from '@/components/layout/Footer.vue';
+import Header from '@/components/layout/Header.vue';
 import DesktopContextMenu from '@/components/ui/DesktopContextMenu.vue';
 import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { useI18n } from '@/i18n/index.js';
@@ -27,8 +29,6 @@ const DesktopTitleBar = defineAsyncComponent(() => import('@/components/layout/D
 const DesktopSidebar = defineAsyncComponent(() => import('@/components/layout/DesktopSidebar.vue'));
 const SubscriptionPortalView = defineAsyncComponent(() => import('@/views/SubscriptionPortalView.vue'));
 const Toast = defineAsyncComponent(() => import('@/components/ui/Toast.vue'));
-const Footer = defineAsyncComponent(() => import('@/components/layout/Footer.vue'));
-const Header = defineAsyncComponent(() => import('@/components/layout/Header.vue'));
 const VersionChangelogModal = defineAsyncComponent(() => import('@/components/modals/VersionChangelogModal.vue'));
 
 const route = useRoute();
@@ -41,7 +41,7 @@ const { theme } = storeToRefs(themeStore);
 const { initTheme } = themeStore;
 
 const sessionStore = useSessionStore();
-const { sessionState, isLoggingOut, loginPath, panelBasePath } = storeToRefs(sessionStore);
+const { sessionState, hasBootstrappedSession, isLoggingOut, loginPath, panelBasePath } = storeToRefs(sessionStore);
 const { checkSession, logout } = sessionStore;
 
 const toastStore = useToastStore();
@@ -74,6 +74,11 @@ configureAuthGuard(() => ({
   panelBasePath: panelBasePath.value,
 }));
 
+const showFullscreenSessionLoading = computed(
+  () =>
+    isRedirectingFromProtectedRoute.value ||
+    (isSessionLoading.value && !isCustomPublicPageRoute.value),
+);
 const showModernNavBar = computed(() => isLoggedIn.value);
 const shouldHidePublicBranding = computed(() => {
   if (isLoggedIn.value || !isCustomPublicPageRoute.value) return false;
@@ -144,7 +149,9 @@ onMounted(async () => {
   }
   window.addEventListener('mihub:unauthorized', handleUnauthorized);
   document.addEventListener('visibilitychange', handleAppVisibilityChange);
-  await checkSession();
+  if (!hasBootstrappedSession.value) {
+    await checkSession();
+  }
 });
 
 watch(
@@ -195,11 +202,14 @@ onUnmounted(() => {
 });
 
 watch(
-  sessionState,
-  async (newVal) => {
+  [sessionState, () => Boolean(route.meta?.requiresAuth), isCustomPublicPageRoute],
+  async ([newVal, requiresAuth, isHome]) => {
     clearVersionCheckTimer();
     if (newVal === 'loggedIn') {
-      await dataStore.fetchData();
+      // 公开页 `/` 仅需公开配置与公开订阅组，推迟全量 `/api/data` 拉取至进入后台路由时再触发，避免拖慢公开页首屏
+      if (requiresAuth || !isHome) {
+        await dataStore.fetchData();
+      }
 
       // 延迟检查版本，避免阻塞首屏渲染与核心数据加载
       versionCheckTimer = setTimeout(() => {
@@ -321,7 +331,7 @@ const isCustomPageFullWidth = computed(() => {
               ]"
             >
               <div
-                v-if="sessionState === 'loading' || isRedirectingFromProtectedRoute"
+                v-if="showFullscreenSessionLoading"
                 aria-live="polite"
                 class="flex flex-col items-center justify-center p-8 min-h-[60vh] select-none"
                 role="status"

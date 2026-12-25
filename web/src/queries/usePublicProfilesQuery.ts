@@ -14,7 +14,7 @@ interface PublicProfileSummary extends PublicProfileItem {
   manualNodeCount: number;
 }
 
-interface PublicProfilesResponse {
+export interface PublicProfilesResponse {
   success: boolean;
   data?: PublicProfileSummary[];
   config?: {
@@ -38,6 +38,8 @@ export interface UsePublicProfilesQueryOptions {
   gcTime?: number;
   retry?: boolean | number;
   refetchOnWindowFocus?: boolean;
+  initialData?: PublicProfilesResponse;
+  initialDataUpdatedAt?: number;
   queryClient?: QueryClient;
 }
 

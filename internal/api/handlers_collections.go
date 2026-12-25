@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -273,23 +274,19 @@ func (rt *Router) handlePublicLinks(w http.ResponseWriter, r *http.Request) {
 	rt.dispatchPublicCollection(w, r, publicLinksCollectionSpec)
 }
 
+func (rt *Router) buildPublicCollectionData(ctx context.Context, spec publicCollectionSpec) map[string]any {
+	stored, found, err := rt.readCollectionStored(ctx, spec)
+	if err != nil || !found {
+		return spec.defaults()
+	}
+	return normalizeCollectionValue(spec, stored)
+}
+
 func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Request, spec publicCollectionSpec) {
 	if r.Method == http.MethodGet {
-		stored, found, err := rt.readCollectionStored(r, spec)
-		if err != nil {
-			writeJSON(w, http.StatusOK, map[string]any{
-				"success": true,
-				"data":    spec.defaults(),
-			})
-			return
-		}
-		data := spec.defaults()
-		if found {
-			data = normalizeCollectionValue(spec, stored)
-		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,
-			"data":    data,
+			"data":    rt.buildPublicCollectionData(r.Context(), spec),
 		})
 		return
 	}
@@ -303,7 +300,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 
 	switch r.Method {
 	case http.MethodPost:
-		stored, found, readErr := rt.readCollectionStored(r, spec)
+		stored, found, readErr := rt.readCollectionStored(r.Context(), spec)
 		if readErr != nil {
 			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "collections.read", readErr, "Failed to read collection", "INTERNAL_ERROR")
 			return
@@ -424,7 +421,7 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 			writeStandardError(w, http.StatusBadRequest, spec.entityLabel+" ID is required", "BAD_REQUEST")
 			return
 		}
-		stored, found, readErr := rt.readCollectionStored(r, spec)
+		stored, found, readErr := rt.readCollectionStored(r.Context(), spec)
 		if readErr != nil {
 			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "collections.read", readErr, "Failed to read collection", "INTERNAL_ERROR")
 			return
@@ -466,9 +463,9 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 	}
 }
 
-func (rt *Router) readCollectionStored(r *http.Request, spec publicCollectionSpec) (any, bool, error) {
+func (rt *Router) readCollectionStored(ctx context.Context, spec publicCollectionSpec) (any, bool, error) {
 	var raw any
-	found, err := rt.settings.GetJSON(r.Context(), spec.storageKey, &raw)
+	found, err := rt.settings.GetJSON(ctx, spec.storageKey, &raw)
 	if err != nil || !found {
 		return nil, found, err
 	}

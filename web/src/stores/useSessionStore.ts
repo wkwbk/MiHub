@@ -22,6 +22,7 @@ import {
   resolveSafeLoginRedirect,
   setPanelBasePath,
 } from '@/utils/panel-path.js';
+import { readBootstrappedPublicData } from '@/utils/public-bootstrap.js';
 
 export type SessionState = 'loading' | 'loggedIn' | 'loggedOut';
 
@@ -64,8 +65,6 @@ function inferCustomBaseFromCurrentPath(pathname: string): string {
 }
 
 export const useSessionStore = defineStore('session', () => {
-  const sessionState = ref<SessionState>('loading');
-  const isLoggingOut = ref(false);
   const defaultPublicConfig: PublicConfig = Object.freeze({
     enablePublicPage: true,
     isLoginPath: false,
@@ -84,25 +83,65 @@ export const useSessionStore = defineStore('session', () => {
     },
   });
 
+  function mergePublicConfig(base: PublicConfig, incoming?: Partial<PublicConfig> | null): PublicConfig {
+    return {
+      ...base,
+      ...incoming,
+      turnstile: {
+        ...base.turnstile,
+        ...incoming?.turnstile,
+      },
+      customPage: {
+        ...base.customPage,
+        ...incoming?.customPage,
+      },
+    };
+  }
+
+  const isLoggingOut = ref(false);
+
   const disabledPublicConfig: PublicConfig = Object.freeze({
     ...defaultPublicConfig,
     enablePublicPage: false,
   });
 
   const initialBootstrap = readBootstrappedAppConfig();
-  const publicConfig = ref<PublicConfig>({
-    ...defaultPublicConfig,
+  const initialPublicBootstrap = readBootstrappedPublicData();
+  const hasBootstrappedSession = ref(Boolean(initialPublicBootstrap));
+
+  const sessionState = ref<SessionState>(
+    initialPublicBootstrap ? (initialPublicBootstrap.authenticated ? 'loggedIn' : 'loggedOut') : 'loading',
+  );
+
+  const fallbackPublicConfig = mergePublicConfig(defaultPublicConfig, {
     hasCustomPanelPath: Boolean(initialBootstrap?.hasCustomPanelPath),
     ...(initialBootstrap?.panelBasePath ? { panelBasePath: initialBootstrap.panelBasePath } : {}),
-    turnstile: { ...defaultPublicConfig.turnstile },
-    customPage: { ...defaultPublicConfig.customPage },
   });
-  const verifiedPanelBasePath = ref(
-    initialBootstrap?.hasCustomPanelPath && initialBootstrap?.panelBasePath
+  const bootstrappedPublicConfig = initialPublicBootstrap
+    ? mergePublicConfig(fallbackPublicConfig, initialPublicBootstrap.publicConfig)
+    : fallbackPublicConfig;
+
+  const publicConfig = ref<PublicConfig>(bootstrappedPublicConfig);
+
+  function resolveInitialVerifiedPanelBasePath(): string {
+    if (initialPublicBootstrap) {
+      const cfg = bootstrappedPublicConfig;
+      if (typeof cfg.panelBasePath === 'string' && cfg.panelBasePath.trim()) {
+        const normalized = setPanelBasePath(cfg.panelBasePath);
+        return cfg.hasCustomPanelPath && (cfg.isLoginPath || initialPublicBootstrap.authenticated) ? normalized : '';
+      }
+      if (!cfg.hasCustomPanelPath) {
+        setPanelBasePath(DEFAULT_PANEL_BASE_PATH);
+        return '';
+      }
+    }
+    return initialBootstrap?.hasCustomPanelPath && initialBootstrap?.panelBasePath
       ? normalizePanelBasePath(initialBootstrap.panelBasePath)
-      : '',
-  );
-  const hasLoadedPublicConfig = ref(false);
+      : '';
+  }
+
+  const verifiedPanelBasePath = ref(resolveInitialVerifiedPanelBasePath());
+  const hasLoadedPublicConfig = ref(Boolean(initialPublicBootstrap));
 
   const panelBasePath = computed(() => {
     const configPath = useSettingsStore().config?.panelBasePath;
@@ -339,6 +378,7 @@ export const useSessionStore = defineStore('session', () => {
 
   return {
     sessionState,
+    hasBootstrappedSession,
     isLoggingOut,
     panelBasePath,
     loginPath,

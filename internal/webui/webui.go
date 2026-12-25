@@ -28,6 +28,7 @@ type AppBootstrapConfig struct {
 }
 
 type appBootstrapContextKey struct{}
+type publicBootstrapContextKey struct{}
 
 // WithAppBootstrapConfig attaches AppBootstrapConfig to ctx for index.html injection.
 func WithAppBootstrapConfig(ctx context.Context, cfg AppBootstrapConfig) context.Context {
@@ -43,14 +44,38 @@ func AppBootstrapConfigFromContext(ctx context.Context) (AppBootstrapConfig, boo
 	return cfg, ok
 }
 
-func injectAppBootstrapHTML(htmlBytes []byte, cfg AppBootstrapConfig) []byte {
+// WithPublicBootstrapJSON attaches serialized public-page bootstrap JSON to ctx for index.html injection.
+func WithPublicBootstrapJSON(ctx context.Context, rawJSON []byte) context.Context {
+	return context.WithValue(ctx, publicBootstrapContextKey{}, bytes.Clone(rawJSON))
+}
+
+// PublicBootstrapJSONFromContext retrieves serialized public-page bootstrap JSON from ctx if present.
+func PublicBootstrapJSONFromContext(ctx context.Context) ([]byte, bool) {
+	if ctx == nil {
+		return nil, false
+	}
+	raw, ok := ctx.Value(publicBootstrapContextKey{}).([]byte)
+	if !ok || len(raw) == 0 {
+		return nil, false
+	}
+	return raw, true
+}
+
+func buildJSONScriptTag(id string, rawJSON []byte) string {
+	escapedJSON := strings.ReplaceAll(string(rawJSON), "<", `\u003c`)
+	escapedJSON = strings.ReplaceAll(escapedJSON, "-->", `--\u003e`)
+	return `<script id="` + id + `" type="application/json">` + escapedJSON + `</script>`
+}
+
+func injectBootstrapScriptsHTML(htmlBytes []byte, cfg AppBootstrapConfig, publicBootstrapJSON []byte) []byte {
 	rawJSON, err := json.Marshal(cfg)
 	if err != nil {
 		return htmlBytes
 	}
-	escapedJSON := strings.ReplaceAll(string(rawJSON), "<", `\u003c`)
-	escapedJSON = strings.ReplaceAll(escapedJSON, "-->", `--\u003e`)
-	injection := `<script id="__MIHUB_APP_CONFIG__" type="application/json">` + escapedJSON + `</script>`
+	injection := buildJSONScriptTag("__MIHUB_APP_CONFIG__", rawJSON)
+	if len(publicBootstrapJSON) > 0 {
+		injection += "\n" + buildJSONScriptTag("__MIHUB_PUBLIC_BOOTSTRAP__", publicBootstrapJSON)
+	}
 
 	htmlStr := string(htmlBytes)
 	lowerHTML := strings.ToLower(htmlStr)
@@ -61,6 +86,10 @@ func injectAppBootstrapHTML(htmlBytes []byte, cfg AppBootstrapConfig) []byte {
 		return []byte(htmlStr[:idx] + injection + "\n" + htmlStr[idx:])
 	}
 	return []byte(injection + "\n" + htmlStr)
+}
+
+func injectAppBootstrapHTML(htmlBytes []byte, cfg AppBootstrapConfig) []byte {
+	return injectBootstrapScriptsHTML(htmlBytes, cfg, nil)
 }
 
 const (
@@ -300,8 +329,9 @@ func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, r
 func serveInjectedIndexHTML(w http.ResponseWriter, r *http.Request, staticFS fs.FS, relPath string, info fs.FileInfo, cfg AppBootstrapConfig, idxCache *injectedIndexCache) bool {
 	var injected, gzBytes []byte
 	wantGzip := acceptsGzip(r) && r.Header.Get("Range") == ""
+	pubJSON, hasPubBootstrap := PublicBootstrapJSONFromContext(r.Context())
 
-	if idxCache != nil {
+	if !hasPubBootstrap && idxCache != nil {
 		idxCache.mu.RLock()
 		if idxCache.valid && idxCache.relPath == relPath && idxCache.size == info.Size() && idxCache.modTime.Equal(info.ModTime()) && idxCache.cfg == cfg {
 			injected = idxCache.plain
@@ -320,11 +350,11 @@ func serveInjectedIndexHTML(w http.ResponseWriter, r *http.Request, staticFS fs.
 		if readErr != nil {
 			return false
 		}
-		injected = injectAppBootstrapHTML(raw, cfg)
+		injected = injectBootstrapScriptsHTML(raw, cfg, pubJSON)
 		if wantGzip {
 			gzBytes, _ = compressGzipPooled(injected)
 		}
-		if idxCache != nil {
+		if !hasPubBootstrap && idxCache != nil {
 			idxCache.mu.Lock()
 			idxCache.valid = true
 			idxCache.relPath = relPath
@@ -335,7 +365,7 @@ func serveInjectedIndexHTML(w http.ResponseWriter, r *http.Request, staticFS fs.
 			idxCache.gz = gzBytes
 			idxCache.mu.Unlock()
 		}
-	} else if wantGzip && gzBytes == nil {
+	} else if !hasPubBootstrap && wantGzip && gzBytes == nil {
 		gzBytes, _ = compressGzipPooled(injected)
 		if idxCache != nil && gzBytes != nil {
 			idxCache.mu.Lock()
