@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.13)
-  const localChangelog = `✨ **MiHub v1.7.13：前端设计系统与焦点交互全站统一、组件原语收敛与静态守卫增强**
-- **全站焦点交互与导航控件统一**：将点击类控件统一收敛至单层 \`1px\` \`--ring\` 全局 \`outline\`（实心 \`bg-accent\` / \`checkbox\` / \`radio\` / \`switch\` 自动外扩 \`1px\`），将文本/数字输入框统一至 \`1px\` \`--line-strong\` 贴合边框，预置常态 \`outline-color\` 消除 \`transition-colors\` 闪白，并清理各组件冗余 \`focus-visible:ring-*\` 与 \`withFocusRing\` 兼容层及统一导航操作按钮圆角。
-- **UI 原语与排版细节收敛**：沉淀 \`TrafficPair\` 流量原语、统一 Lucide 箭头图标与微徽章（\`Badge\`）、超小操作按钮及 \`bezel-card-tray\` 对齐；对齐 \`HostTelemetryBar\` 三网回程入口底部圆角与文案提示，移除冗余箭头悬停位移。
-- **静态架构守卫增强**：在 \`radius-token-guard\` 单元测试中新增间距网格（4px 主步进 / 2px 半步进）、行内元素无效垂直间距及 \`flex-truncate\` 截断约束检查，同步更新编码规范文档。`;
+  // 当前版本本地更新日志 (v1.7.14)
+  const localChangelog = `✨ **MiHub v1.7.14：公开页与登录页首屏直出、嵌套加载清理与系统日志模块标识修复**
+- **公开页与登录入口首屏直出**：后端在返回 \`/\` 与登录入口 HTML 时内联注入 \`__MIHUB_PUBLIC_BOOTSTRAP__\`（含登录态、公开配置及公开页首屏载荷），配合前端一次性水合与 \`router.isReady()\` 并行挂载，消除公开页三段串行加载（全屏转圈 → 卡片加载 → 骨架屏）与登录页前置等待，同时保持自定义后台路径零泄露与缓存隔离。
+- **嵌套懒加载与二次闪烁清理**：合并 \`HomeView\` / \`PublicProfilesView\`、\`Entrance\` / \`LoginView\`、\`LogsCenterView\` 日志子面板及 \`AgentHubView\` 入站列表 Tab，消除多层嵌套异步卡片闪现与切回公开页时的骨架屏回退闪烁，并补齐主机管理全 Tab 悬停与记忆预取。
+- **系统日志展示修复**：系统日志模块徽章改为直接展示原始英文模块标识并统一对齐样式。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
