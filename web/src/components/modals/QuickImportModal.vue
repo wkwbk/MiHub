@@ -10,6 +10,7 @@ import {
   URL_SCHEME_MAP,
 } from '@/core/domain/client-import.js';
 import { X } from '@lucide/vue';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { isPublicImageIcon } from '@/core/domain/public-icon.js';
@@ -155,60 +156,55 @@ onMounted(() => {
         </div>
       </DialogHeader>
 
-      <DialogBody>
-        <div v-if="groupedClients.length === 0" class="py-12 text-center text-sm text-fg-subtle">
+      <DialogBody class="p-0 sm:p-0">
+        <div v-if="groupedClients.length === 0" class="px-4 py-12 text-center text-sm text-fg-subtle">
           {{ t('quickImport.empty') }}
         </div>
 
-        <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-          <button
-            v-for="client in groupedClients"
-            :key="client.id"
-            :class="
-              isRecommended(client)
-                ? 'bg-active border-line-strong'
-                : 'bg-surface border-line hover:border-line-strong hover:bg-hover'
-            "
-            class="group relative flex flex-col items-center gap-3 p-4 rounded-md border transition-colors shadow-none cursor-pointer"
-            @click="handleClientClick(client)"
+        <div v-else class="overflow-hidden">
+          <div
+            class="-mb-px grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 [&>*]:border-r [&>*]:border-b [&>*]:border-line-subtle max-sm:[&>*:nth-child(2n)]:border-r-0 sm:max-md:[&>*:nth-child(3n)]:border-r-0 md:[&>*:nth-child(4n)]:border-r-0"
           >
-            <div
-              v-if="isRecommended(client)"
-              class="absolute top-2 right-2 inline-flex items-center gap-1 px-1.5 py-0.5 bg-accent text-accent-fg text-xs font-medium rounded-sm shadow-none"
+            <button
+              v-for="client in groupedClients"
+              :key="client.id"
+              :class="isRecommended(client) ? 'bg-active/40 hover:bg-hover' : 'bg-transparent hover:bg-hover'"
+              class="group relative flex w-full flex-col items-center justify-center gap-3 rounded-none px-4 pt-9 pb-6 text-center transition-colors shadow-none cursor-pointer"
+              type="button"
+              @click="handleClientClick(client)"
             >
-              <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-              {{ t('quickImport.recommended') }}
-            </div>
-            <div
-              class="w-12 h-12 rounded-md flex items-center justify-center text-2xl bg-inset border border-line overflow-hidden"
-            >
+              <Badge v-if="isRecommended(client)" class="absolute top-2.5 right-3" size="xs" variant="solid">
+                {{ t('quickImport.recommended') }}
+              </Badge>
               <img
                 v-if="isPublicImageIcon(client.icon)"
                 :alt="client.name"
                 :src="client.icon"
-                class="w-full h-full object-cover rounded-md p-1"
+                class="block size-11 shrink-0 rounded-md object-contain object-center"
                 decoding="async"
-                height="48"
+                height="44"
                 loading="lazy"
-                width="48"
+                width="44"
               />
-              <span v-else>{{ client.icon }}</span>
-            </div>
-            <div class="text-center">
-              <div class="text-xs font-semibold text-fg line-clamp-1">
-                {{ client.name }}
+              <span v-else class="flex size-11 shrink-0 items-center justify-center text-2xl leading-none">
+                {{ client.icon }}
+              </span>
+              <div class="w-full min-w-0 text-center">
+                <div class="line-clamp-1 text-xs font-semibold text-fg">
+                  {{ client.name }}
+                </div>
+                <div class="mt-1.5 flex flex-wrap justify-center gap-1">
+                  <span
+                    v-for="platform in client.platforms?.slice(0, 2)"
+                    :key="platform"
+                    class="rounded-sm border border-line bg-transparent px-1.5 py-0.5 font-mono text-xs text-fg-subtle"
+                  >
+                    {{ getPlatformLabel(platform) }}
+                  </span>
+                </div>
               </div>
-              <div class="mt-1 flex flex-wrap justify-center gap-1">
-                <span
-                  v-for="platform in client.platforms?.slice(0, 2)"
-                  :key="platform"
-                  class="text-xs font-mono px-1.5 py-0.5 rounded-sm border border-line bg-transparent text-fg-subtle"
-                >
-                  {{ getPlatformLabel(platform) }}
-                </span>
-              </div>
-            </div>
-          </button>
+            </button>
+          </div>
         </div>
       </DialogBody>
     </DialogContent>
