@@ -37,7 +37,7 @@ const selectedWorkerId = ref(initialWorkersCache?.selectedWorkerId ?? '');
 const initialDetailCache = selectedWorkerId.value
   ? detailSwr.read(QUERY_KEYS.logsWorkerDetail(selectedWorkerId.value))
   : undefined;
-const loadingWorkers = ref(false);
+const loadingWorkers = ref(!initialWorkersCache);
 const loadingLogs = ref(false);
 const lines = ref<string[]>(initialDetailCache?.lines ?? []);
 const logsUpdatedAt = ref(initialDetailCache?.logsUpdatedAt ?? '');
@@ -231,7 +231,7 @@ onMounted(async () => {
 <template>
   <div class="space-y-4">
     <TabSkeleton
-      v-if="!hasLoadedWorkers && loadingWorkers"
+      v-if="!hasLoadedWorkers"
       :label="t('logsCenter.workers.loading')"
       :show-subbar="false"
       data-testid="worker-logs-loading"

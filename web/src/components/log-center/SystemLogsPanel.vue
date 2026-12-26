@@ -89,7 +89,7 @@ watch(
   },
 );
 
-const loading = ref(false);
+const loading = ref(!initialLogsCache);
 const hasLoaded = ref(Boolean(initialLogsCache));
 const updatingSettings = ref(false);
 const clearing = ref(false);
@@ -611,7 +611,7 @@ onUnmounted(() => {
 <template>
   <div class="space-y-4">
     <TabSkeleton
-      v-if="!hasLoaded && loading"
+      v-if="!hasLoaded"
       :label="t('logsCenter.system.loading')"
       :show-subbar="false"
       data-testid="system-logs-loading"

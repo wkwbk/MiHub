@@ -20,7 +20,7 @@ const errorsSwr = useSwrCache<FrontendErrorReport[]>(QUERY_KEYS.logsErrors);
 
 const initialReportsCache = errorsSwr.read();
 const reports = ref<FrontendErrorReport[]>(initialReportsCache ?? []);
-const loading = ref(false);
+const loading = ref(!initialReportsCache);
 const hasLoaded = ref(Boolean(initialReportsCache));
 const clearing = ref(false);
 const searchQuery = ref('');
@@ -106,7 +106,7 @@ onMounted(() => {
 <template>
   <div class="space-y-4">
     <TabSkeleton
-      v-if="!hasLoaded && loading"
+      v-if="!hasLoaded"
       :label="t('logsCenter.errors.loading')"
       :show-subbar="false"
       data-testid="error-reports-loading"

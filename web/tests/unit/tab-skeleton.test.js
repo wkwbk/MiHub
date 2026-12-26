@@ -103,10 +103,10 @@ describe('TabSkeleton & unified full-page workspace skeletons', () => {
     wrapper.unmount();
   });
 
-  it('applies 150ms delayed reveal by default and omits it when immediate is true', () => {
+  it('applies 200ms delayed reveal by default and omits it when immediate is true', () => {
     const delayed = mount(TabSkeleton, { props: { variant: 'cards' } });
     expect(delayed.classes()).toContain('tab-skeleton-delayed');
-    expect(delayed.attributes('style')).toContain('--tab-skeleton-delay: 150ms');
+    expect(delayed.attributes('style')).toContain('--tab-skeleton-delay: 200ms');
     delayed.unmount();
 
     const immediate = mount(TabSkeleton, { props: { variant: 'cards', immediate: true } });
@@ -119,31 +119,31 @@ describe('TabSkeleton & unified full-page workspace skeletons', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-26T10:00:00.000Z'));
 
-    // First skeleton (e.g. async chunk loading) starts at t = 0 with 150ms delay
+    // First skeleton (e.g. async chunk loading) starts at t = 0 with 200ms delay
     const first = mount(TabSkeleton, { props: { variant: 'cards' } });
     expect(first.classes()).toContain('tab-skeleton-delayed');
-    expect(first.attributes('style')).toContain('--tab-skeleton-delay: 150ms');
+    expect(first.attributes('style')).toContain('--tab-skeleton-delay: 200ms');
 
-    // Resolves and hands off to panel data skeleton at t = 50ms -> remaining 100ms (no doubled 300ms)
+    // Resolves and hands off to panel data skeleton at t = 50ms -> remaining 150ms (no doubled 400ms)
     vi.advanceTimersByTime(50);
     first.unmount();
     const second = mount(TabSkeleton, { props: { variant: 'cards' } });
     expect(second.classes()).toContain('tab-skeleton-delayed');
-    expect(second.attributes('style')).toContain('--tab-skeleton-delay: 100ms');
+    expect(second.attributes('style')).toContain('--tab-skeleton-delay: 150ms');
 
-    // Handoff at t = 400ms (past 150 + 180 = 330ms fade-in) -> immediately visible with zero blink
+    // Handoff at t = 400ms (past 200 + 180 = 380ms fade-in) -> immediately visible with zero blink
     vi.advanceTimersByTime(350);
     second.unmount();
     const third = mount(TabSkeleton, { props: { variant: 'cards' } });
     expect(third.classes()).not.toContain('tab-skeleton-delayed');
     expect(third.attributes('style')).toBeUndefined();
 
-    // Waiting > 80ms after unmount starts a fresh 150ms reveal sequence
+    // Waiting > 80ms after unmount starts a fresh 200ms reveal sequence
     third.unmount();
     vi.advanceTimersByTime(100);
     const fresh = mount(TabSkeleton, { props: { variant: 'cards' } });
     expect(fresh.classes()).toContain('tab-skeleton-delayed');
-    expect(fresh.attributes('style')).toContain('--tab-skeleton-delay: 150ms');
+    expect(fresh.attributes('style')).toContain('--tab-skeleton-delay: 200ms');
     fresh.unmount();
   });
 });

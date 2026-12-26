@@ -108,20 +108,26 @@ const ROUTE_REMEMBERED_TAB_PREFETCHERS: Record<
   },
 };
 
+export function prefetchRouteTab(path: string, explicitTab?: unknown): void {
+  const subPath = isWithinPanelBasePath(path) ? extractPanelSubPath(path) : path;
+  const rememberedEntry = ROUTE_REMEMBERED_TAB_PREFETCHERS[subPath];
+  if (!rememberedEntry) return;
+
+  const explicit = typeof explicitTab === 'string' ? explicitTab.trim().toLowerCase() : '';
+  const targetTab = explicit || readSessionPreference(rememberedEntry.storageKey)?.trim().toLowerCase();
+  const tabLoader = targetTab ? rememberedEntry.loaders[targetTab] : undefined;
+  if (tabLoader) {
+    prefetchLoader(tabLoader);
+  }
+}
+
 export function prefetchRoute(path: string): void {
   const subPath = isWithinPanelBasePath(path) ? extractPanelSubPath(path) : path;
   const loader = ROUTE_PREFETCH_SUB_LOADERS[subPath];
   if (loader) {
     prefetchLoader(loader);
   }
-  const rememberedEntry = ROUTE_REMEMBERED_TAB_PREFETCHERS[subPath];
-  if (rememberedEntry) {
-    const rememberedTab = readSessionPreference(rememberedEntry.storageKey)?.trim().toLowerCase();
-    const tabLoader = rememberedTab ? rememberedEntry.loaders[rememberedTab] : undefined;
-    if (tabLoader) {
-      prefetchLoader(tabLoader);
-    }
-  }
+  prefetchRouteTab(subPath);
 }
 
 let authContextResolver: AuthContextResolver = () => ({
@@ -291,6 +297,7 @@ router.beforeEach(async (to) => {
   if (!to.meta.requiresAuth) return true;
 
   if (context.state === 'loading' || context.state === 'loggedIn') {
+    prefetchRouteTab(to.path, to.query?.tab);
     await ensureAdminLocaleLoaded().catch(() => undefined);
     return true;
   }

@@ -53,10 +53,10 @@
   }
 }
 
-/* 骨架屏延迟淡入：避免本地/强网 (<150ms) 快响应时闪现一帧骨架 */
+/* 骨架屏延迟淡入：避免本地/强网 (<200ms) 快响应时闪现一帧骨架 */
 .tab-skeleton-delayed {
   opacity: 0;
-  animation: fade-in 180ms ease-out var(--tab-skeleton-delay, 150ms) forwards;
+  animation: fade-in 180ms ease-out var(--tab-skeleton-delay, 200ms) forwards;
 }
 
 /* 二级 Tab / 子工作区切换过渡：与一级路由 route-fade 节奏一致 */

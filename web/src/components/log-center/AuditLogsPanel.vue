@@ -31,7 +31,7 @@ const auditSwr = useSwrCache<AuditLogsCacheSnapshot>(QUERY_KEYS.logsAudit);
 const initialAuditCache = auditSwr.read();
 const entries = ref<AuditLogEntry[]>(initialAuditCache?.entries ?? []);
 const total = ref(initialAuditCache?.total ?? 0);
-const loading = ref(false);
+const loading = ref(!initialAuditCache);
 const hasLoaded = ref(Boolean(initialAuditCache));
 const clearing = ref(false);
 const categoryFilter = ref('all');
@@ -136,7 +136,7 @@ onMounted(() => {
 <template>
   <div class="space-y-4">
     <TabSkeleton
-      v-if="!hasLoaded && loading"
+      v-if="!hasLoaded"
       :label="t('logsCenter.audit.loading')"
       :show-subbar="false"
       data-testid="audit-logs-loading"

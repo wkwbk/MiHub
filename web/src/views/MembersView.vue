@@ -100,7 +100,7 @@ interface MembersCacheSnapshot {
 const membersSwr = useSwrCache<MembersCacheSnapshot>(QUERY_KEYS.members);
 const initialMembersCache = membersSwr.read();
 const hasLoaded = ref(Boolean(initialMembersCache));
-const loading = ref(false);
+const loading = ref(!initialMembersCache);
 const busyId = ref('');
 const items = ref<GlobalMemberItem[]>(initialMembersCache?.items ?? []);
 const workers = ref<WorkerInfo[]>(initialMembersCache?.workers ?? []);
@@ -487,7 +487,7 @@ onUnmounted(() => {
 <template>
   <div class="w-full space-y-4 text-xs" data-testid="members-view">
     <TabSkeleton
-      v-if="!hasLoaded && loading"
+      v-if="!hasLoaded"
       :columns="2"
       :filter-rows="1"
       :label="t('members.loading')"

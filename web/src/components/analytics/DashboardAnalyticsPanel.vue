@@ -23,8 +23,8 @@ import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/s
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import AnalyticsBreakdownCard, { type BreakdownTab } from '@/components/analytics/AnalyticsBreakdownCard.vue';
-import AnalyticsTrendChart from '@/components/analytics/AnalyticsTrendChart.vue';
 import TabSkeleton from '@/components/ui/TabSkeleton.vue';
+const AnalyticsTrendChart = defineAsyncComponent(() => import('@/components/analytics/AnalyticsTrendChart.vue'));
 const AnalyticsWorldMap = defineAsyncComponent(() => import('@/components/analytics/AnalyticsWorldMap.vue'));
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
@@ -676,7 +676,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
                   </button>
                 </div>
               </div>
-              <div class="bezel-card-inner p-3.5 sm:p-4">
+              <div class="bezel-card-inner p-3.5 sm:p-4 min-h-52">
                 <AnalyticsTrendChart :hidden-series="hiddenTrendSeries" :points="timeseries" :range="selectedRange" />
               </div>
             </section>
