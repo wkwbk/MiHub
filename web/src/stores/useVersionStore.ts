@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.18)
-  const localChangelog = `✨ **MiHub v1.7.18：修复前端分包循环依赖白屏、三网 1 分钟实时延迟曲线与公开页首屏优化**
-- **构建分包精简与稳定性加固**：移除手工维护的 \`app-core\` / \`vendor-ui-core\` 分包规则，彻底修复生产构建静态循环引用导致的白屏故障，并在 \`vite.config.js\` 中新增构建期循环分包检测插件与异步组件单测收口（替代已撤回的 \`v1.7.16\` / \`v1.7.17\` 构建）。
-- **三网 1 分钟自动采样与自定义目标**：Worker 每分钟轻量 TCP 采样延迟/丢包（默认使用 Zstatic CDN 单线节点），Master 保留 24 小时历史并支持增量刷盘；主机详情页改为内联 \`HostNetDiagCard\`（\`1h/6h/12h/24h\` 三网折线图、24h 流量图、Traceroute 骨干网标注与「目标配置」弹窗全局热下发），统一卡片顶栏托盘视觉。
-- **公开页首屏瘦身与 Brotli 预压缩**：中文字典拆分为 \`zh-CN-public\` / \`zh-CN-admin\` 按需加载，静态资源支持 Brotli 预压缩直出，并优化 \`QuickImportModal\` 细线网格布局与二维码按钮状态。`;
+  // 当前版本本地更新日志 (v1.7.19)
+  const localChangelog = `✨ **MiHub v1.7.19：全站弹窗视觉统一与原语收口、Agent 内容哈希同步及遥测图表优化**
+- **全站弹窗视觉统一与原语收口**：新增 \`DialogCloseButton\`、\`DialogSubheader\`、\`DialogSection\` 与 \`DialogBody flush\` 原语，统一全站弹窗右上角关闭入口、固定副栏（Tabs/筛选/状态提示）、通栏分割内容区与底部操作区，消除嵌套卡片边框、双滚动条及原生滚动条，并新增弹窗原语防回归架构守卫单测。
+- **Agent 配置同步升级为内容哈希**：Worker 与 Master 改用配置内容哈希（Content Hash）与显式同步状态替代旧版递增版本号，消除配置版本漂移，并优化主机侧边栏、遥测栏同步状态与配置 JSON 预览弹窗布局。
+- **主机遥测图表交互优化**：修复实时折线图悬停提示裁切问题，将近 24 小时双线流量图整合至 \`HostTelemetryBar\`，提升主机监控面板可读性。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
