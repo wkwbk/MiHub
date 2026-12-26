@@ -1,5 +1,27 @@
+<script lang="ts">
+import { defineAsyncComponent, h } from 'vue';
+import { Skeleton } from '@/components/ui/skeleton/index.js';
+
+const AnalyticsTrendChart = defineAsyncComponent({
+  loader: () => import('@/components/analytics/AnalyticsTrendChart.vue'),
+  loadingComponent: {
+    render: () => h(Skeleton, { class: 'h-52 w-full rounded-md', 'data-testid': 'analytics-trend-loading' }),
+  },
+  delay: 200,
+});
+
+const AnalyticsWorldMap = defineAsyncComponent({
+  loader: () => import('@/components/analytics/AnalyticsWorldMap.vue'),
+  loadingComponent: {
+    render: () =>
+      h(Skeleton, { class: 'h-full min-h-80 w-full flex-1 rounded-none', 'data-testid': 'analytics-map-loading' }),
+  },
+  delay: 200,
+});
+</script>
+
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 import {
@@ -24,8 +46,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import AnalyticsBreakdownCard, { type BreakdownTab } from '@/components/analytics/AnalyticsBreakdownCard.vue';
 import TabSkeleton from '@/components/ui/TabSkeleton.vue';
-const AnalyticsTrendChart = defineAsyncComponent(() => import('@/components/analytics/AnalyticsTrendChart.vue'));
-const AnalyticsWorldMap = defineAsyncComponent(() => import('@/components/analytics/AnalyticsWorldMap.vue'));
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { resolveComponentQueryClient } from '@/lib/query-client.js';
@@ -653,7 +673,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
                 <p class="mt-0.5 text-xs text-fg-muted">{{ t('analytics.mapSubtitle') }}</p>
               </div>
             </div>
-            <div class="bezel-card-inner p-3.5 sm:p-4 flex-1 flex flex-col min-h-[340px] sm:min-h-[380px]">
+            <div class="bezel-card-inner overflow-hidden flex-1 flex flex-col min-h-[340px] sm:min-h-[380px]">
               <AnalyticsWorldMap :cities="geoData.cities" :countries="geoData.countries" />
             </div>
           </section>

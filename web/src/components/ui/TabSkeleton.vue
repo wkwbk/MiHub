@@ -161,8 +161,8 @@ if (!props.immediate) {
           <div class="bezel-card-tray-top">
             <Skeleton class="h-4 w-32" />
           </div>
-          <div class="bezel-card-inner p-4">
-            <Skeleton class="h-80 w-full rounded-md" />
+          <div class="bezel-card-inner overflow-hidden">
+            <Skeleton class="h-80 sm:h-96 w-full rounded-none" />
           </div>
         </div>
         <div class="lg:col-span-5 xl:col-span-4 space-y-4">
