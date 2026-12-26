@@ -368,17 +368,17 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div class="bezel-card overflow-hidden">
+      <TabSkeleton
+        v-if="loadingWorkers || loadingLogs"
+        :label="t('logsCenter.workers.loading')"
+        :show-subbar="false"
+        :show-toolbar="false"
+        data-testid="worker-logs-loading"
+        variant="logs"
+      />
+      <div v-else class="bezel-card overflow-hidden">
         <div class="bezel-card-inner overflow-hidden">
-          <div v-if="loadingWorkers || loadingLogs">
-            <TabSkeleton
-              :label="t('logsCenter.workers.loading')"
-              :list-only="true"
-              data-testid="worker-logs-loading"
-              variant="logs"
-            />
-          </div>
-          <div v-else-if="workers.length === 0" class="p-10 text-center text-xs text-fg-subtle">
+          <div v-if="workers.length === 0" class="p-10 text-center text-xs text-fg-subtle">
             {{ t('logsCenter.workers.noWorkers') }}
           </div>
           <div v-else-if="filteredLines.length === 0" class="p-10 text-center text-xs text-fg-subtle">

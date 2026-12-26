@@ -232,17 +232,17 @@ onMounted(() => {
         </div>
       </div>
 
-      <div class="bezel-card overflow-hidden">
+      <TabSkeleton
+        v-if="loading && entries.length === 0"
+        :label="t('logsCenter.audit.loading')"
+        :show-subbar="false"
+        :show-toolbar="false"
+        data-testid="audit-logs-loading"
+        variant="logs"
+      />
+      <div v-else class="bezel-card overflow-hidden">
         <div class="bezel-card-inner overflow-hidden">
-          <div v-if="loading && entries.length === 0">
-            <TabSkeleton
-              :label="t('logsCenter.audit.loading')"
-              :list-only="true"
-              data-testid="audit-logs-loading"
-              variant="logs"
-            />
-          </div>
-          <div v-else-if="filteredEntries.length === 0" class="p-10 text-center text-xs text-fg-subtle">
+          <div v-if="filteredEntries.length === 0" class="p-10 text-center text-xs text-fg-subtle">
             {{ t('logsCenter.audit.empty') }}
           </div>
           <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden">

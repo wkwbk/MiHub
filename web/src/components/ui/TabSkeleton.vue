@@ -207,7 +207,7 @@ if (!props.immediate) {
           <Skeleton class="h-7 w-28 rounded-md" />
         </div>
       </div>
-      <div class="bezel-card">
+      <div v-if="showToolbar" class="bezel-card">
         <div class="bezel-card-inner p-3.5 flex flex-wrap items-center justify-between gap-2">
           <Skeleton class="h-8 w-64 max-w-full rounded-md" />
           <div class="flex items-center gap-2">

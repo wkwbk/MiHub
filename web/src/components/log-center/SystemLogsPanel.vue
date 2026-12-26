@@ -853,18 +853,17 @@ onUnmounted(() => {
       </div>
 
       <!-- Entries list -->
-      <div class="bezel-card overflow-hidden">
+      <TabSkeleton
+        v-if="loading && entries.length === 0"
+        :label="t('logsCenter.system.loading')"
+        :show-subbar="false"
+        :show-toolbar="false"
+        data-testid="system-logs-loading"
+        variant="logs"
+      />
+      <div v-else class="bezel-card overflow-hidden">
         <div class="bezel-card-inner overflow-hidden">
-          <div v-if="loading && entries.length === 0">
-            <TabSkeleton
-              :label="t('logsCenter.system.loading')"
-              :list-only="true"
-              data-testid="system-logs-loading"
-              variant="logs"
-            />
-          </div>
-
-          <div v-else-if="filteredEntries.length === 0" class="p-10 text-center text-xs text-fg-subtle">
+          <div v-if="filteredEntries.length === 0" class="p-10 text-center text-xs text-fg-subtle">
             {{ t('logsCenter.system.empty') }}
           </div>
 
