@@ -1,7 +1,8 @@
 export type ThemePreferenceMode = 'light' | 'dark' | 'system' | 'custom';
 
-export type AccentColorId =
-  'zinc' | 'slate' | 'stone' | 'gray' | 'neutral' | 'red' | 'rose' | 'orange' | 'green' | 'blue' | 'yellow' | 'violet';
+export type BaseColorId = 'neutral' | 'zinc' | 'slate' | 'stone' | 'gray';
+
+export type AccentColorId = 'default' | 'red' | 'rose' | 'orange' | 'green' | 'blue' | 'yellow' | 'violet';
 
 export type RadiusScale = 0 | 0.3 | 0.5 | 0.75 | 1;
 
@@ -16,19 +17,21 @@ export interface CustomThemeColors {
   accent: string;
 }
 
-export type CustomThemePresetId = 'emerald' | 'purple' | 'ocean';
+export type CustomThemePresetId = 'emerald' | 'parchment' | 'ocean';
 
-export interface AccentColorPreset {
-  id: AccentColorId;
+export interface BaseColorPreset {
+  id: BaseColorId;
   label: string;
   swatch: string;
-  light: {
-    accent: string;
-    accentFg: string;
-  };
-  dark: {
-    accent: string;
-    accentFg: string;
+  accent: {
+    light: {
+      accent: string;
+      accentFg: string;
+    };
+    dark: {
+      accent: string;
+      accentFg: string;
+    };
   };
   surface?: {
     light: Omit<CustomThemeColors, 'accent'>;
@@ -36,13 +39,39 @@ export interface AccentColorPreset {
   };
 }
 
-export const ACCENT_COLOR_PRESETS: readonly AccentColorPreset[] = [
+export interface AccentColorPreset {
+  id: AccentColorId;
+  label: string;
+  labelKey?: string;
+  swatch: string;
+  light?: {
+    accent: string;
+    accentFg: string;
+  };
+  dark?: {
+    accent: string;
+    accentFg: string;
+  };
+}
+
+export const BASE_COLOR_PRESETS: readonly BaseColorPreset[] = [
+  {
+    id: 'neutral',
+    label: 'Neutral',
+    swatch: '#737373',
+    accent: {
+      light: { accent: '#171717', accentFg: '#ffffff' },
+      dark: { accent: '#f5f5f5', accentFg: '#0a0a0a' },
+    },
+  },
   {
     id: 'zinc',
     label: 'Zinc',
     swatch: '#71717a',
-    light: { accent: '#18181b', accentFg: '#fafafa' },
-    dark: { accent: '#f4f4f5', accentFg: '#18181b' },
+    accent: {
+      light: { accent: '#18181b', accentFg: '#fafafa' },
+      dark: { accent: '#f4f4f5', accentFg: '#18181b' },
+    },
     surface: {
       light: { canvas: '#f1f1f5', card: '#ffffff', cardHover: '#e4e4ec', textMuted: '#52525b', textPrimary: '#18181b' },
       dark: { canvas: '#0d0d12', card: '#181820', cardHover: '#272732', textMuted: '#a1a1aa', textPrimary: '#fafafa' },
@@ -52,8 +81,10 @@ export const ACCENT_COLOR_PRESETS: readonly AccentColorPreset[] = [
     id: 'slate',
     label: 'Slate',
     swatch: '#64748b',
-    light: { accent: '#0f172a', accentFg: '#f8fafc' },
-    dark: { accent: '#f1f5f9', accentFg: '#0f172a' },
+    accent: {
+      light: { accent: '#0f172a', accentFg: '#f8fafc' },
+      dark: { accent: '#f1f5f9', accentFg: '#0f172a' },
+    },
     surface: {
       light: { canvas: '#ebf0f7', card: '#f8fafc', cardHover: '#e2e8f0', textMuted: '#475569', textPrimary: '#0f172a' },
       dark: { canvas: '#080e1c', card: '#111b2e', cardHover: '#1e2c45', textMuted: '#94a3b8', textPrimary: '#f1f5f9' },
@@ -63,8 +94,10 @@ export const ACCENT_COLOR_PRESETS: readonly AccentColorPreset[] = [
     id: 'stone',
     label: 'Stone',
     swatch: '#78716c',
-    light: { accent: '#1c1917', accentFg: '#fafaf9' },
-    dark: { accent: '#f5f5f4', accentFg: '#1c1917' },
+    accent: {
+      light: { accent: '#1c1917', accentFg: '#fafaf9' },
+      dark: { accent: '#f5f5f4', accentFg: '#1c1917' },
+    },
     surface: {
       light: { canvas: '#f3f0ec', card: '#fcfbf9', cardHover: '#e7e3dc', textMuted: '#57534e', textPrimary: '#1c1917' },
       dark: { canvas: '#12100e', card: '#1d1a17', cardHover: '#2c2723', textMuted: '#a8a29e', textPrimary: '#fafaf9' },
@@ -74,19 +107,23 @@ export const ACCENT_COLOR_PRESETS: readonly AccentColorPreset[] = [
     id: 'gray',
     label: 'Gray',
     swatch: '#6b7280',
-    light: { accent: '#111827', accentFg: '#f9fafb' },
-    dark: { accent: '#f3f4f6', accentFg: '#111827' },
+    accent: {
+      light: { accent: '#111827', accentFg: '#f9fafb' },
+      dark: { accent: '#f3f4f6', accentFg: '#111827' },
+    },
     surface: {
       light: { canvas: '#eef0f4', card: '#ffffff', cardHover: '#e5e7eb', textMuted: '#4b5563', textPrimary: '#111827' },
       dark: { canvas: '#0b0f17', card: '#151c28', cardHover: '#222d3f', textMuted: '#9ca3af', textPrimary: '#f9fafb' },
     },
   },
+];
+
+export const ACCENT_COLOR_PRESETS: readonly AccentColorPreset[] = [
   {
-    id: 'neutral',
-    label: 'Neutral',
-    swatch: '#737373',
-    light: { accent: '#171717', accentFg: '#ffffff' },
-    dark: { accent: '#f5f5f5', accentFg: '#0a0a0a' },
+    id: 'default',
+    label: 'Default',
+    labelKey: 'themePanel.defaultAccent',
+    swatch: '#171717',
   },
   {
     id: 'red',
@@ -177,16 +214,16 @@ export const CUSTOM_THEME_PRESETS: readonly CustomThemePreset[] = [
     colors: { ...DEFAULT_CUSTOM_COLORS },
   },
   {
-    id: 'purple',
-    labelKey: 'themePanel.presets.purple',
-    swatch: '#A855F7',
+    id: 'parchment',
+    labelKey: 'themePanel.presets.parchment',
+    swatch: '#D97706',
     colors: {
-      canvas: '#141021',
-      card: '#1E1833',
-      cardHover: '#2A2247',
-      textMuted: '#B4A9D6',
-      textPrimary: '#EFEBFB',
-      accent: '#A855F7',
+      canvas: '#F4EFE6',
+      card: '#FBF8F2',
+      cardHover: '#EAE2D3',
+      textMuted: '#63584B',
+      textPrimary: '#2B241D',
+      accent: '#B45309',
     },
   },
   {

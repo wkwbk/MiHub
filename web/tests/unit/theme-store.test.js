@@ -98,7 +98,7 @@ describe('useThemeStore', () => {
         clipPath: ['polygon(0% 0%, 0% 0%, -12% 100%, -12% 100%)', 'polygon(0% 0%, 112% 0%, 100% 100%, -12% 100%)'],
       },
       expect.objectContaining({
-        duration: 500,
+        duration: 750,
         pseudoElement: '::view-transition-new(root)',
       }),
     );
@@ -183,7 +183,7 @@ describe('useThemeStore', () => {
     expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('');
   });
 
-  it('applies accent color presets and clears overrides on neutral', () => {
+  it('applies accent color presets and clears overrides on default', () => {
     const store = useThemeStore();
     store.setAccentColor('blue');
 
@@ -191,7 +191,7 @@ describe('useThemeStore', () => {
     expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#2563eb');
     expect(document.documentElement.style.getPropertyValue('--accent-fg')).toBe('#ffffff');
 
-    store.setAccentColor('neutral');
+    store.setAccentColor('default');
     expect(document.documentElement.style.getPropertyValue('--accent')).toBe('');
     expect(document.documentElement.style.getPropertyValue('--accent-fg')).toBe('');
   });
@@ -239,15 +239,17 @@ describe('useThemeStore', () => {
 
   it('applies custom presets and updates individual custom colors', () => {
     const store = useThemeStore();
-    store.applyCustomPreset('purple');
+    store.applyCustomPreset('parchment');
 
     expect(store.themeMode).toBe('custom');
-    expect(store.customColors.canvas).toBe('#141021');
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#A855F7');
-
-    expect(store.setCustomColor('canvas', '#ffffff')).toBe(true);
     expect(store.theme).toBe('light');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(store.customColors.canvas).toBe('#F4EFE6');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#B45309');
+
+    expect(store.setCustomColor('canvas', '#0F172A')).toBe(true);
+    expect(store.theme).toBe('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
 
     expect(store.setCustomColor('canvas', 'not-a-color')).toBe(false);
   });
@@ -324,24 +326,150 @@ describe('useThemeStore', () => {
     expect(css).toContain('@keyframes exit');
   });
 
-  it('applies distinct surface palettes for zinc/slate/stone/gray presets and clears them on neutral or chromatic accents', () => {
+  it('supports orthogonal baseColor and accentColor combinations and migrates legacy preferences', () => {
     const store = useThemeStore();
     store.initTheme();
 
-    store.setAccentColor('slate');
+    // Tinted base with default accent applies Slate surface and Slate monochrome accent
+    store.setBaseColor('slate');
     expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#ebf0f7');
     expect(document.documentElement.style.getPropertyValue('--card-inner')).toBe('#f8fafc');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#0f172a');
+
+    // Combining Slate base with Blue accent keeps Slate surface and sets Blue accent
+    store.setAccentColor('blue');
+    expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#ebf0f7');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#2563eb');
 
     store.setThemeMode('dark', { instant: true });
     expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#080e1c');
     expect(document.documentElement.style.getPropertyValue('--card-inner')).toBe('#111b2e');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#3b82f6');
 
-    store.setAccentColor('stone');
-    expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#12100e');
-    expect(document.documentElement.style.getPropertyValue('--card-inner')).toBe('#1d1a17');
+    // Reverting accent to default restores Slate monochrome accent while keeping Slate surface
+    store.setAccentColor('default');
+    expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#080e1c');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#f1f5f9');
 
+    // Switching base back to neutral clears surface vars; keeps chromatic accent if set
     store.setAccentColor('blue');
+    store.setBaseColor('neutral');
     expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('');
     expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#3b82f6');
+
+    store.setAccentColor('default');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('');
+
+    // Legacy migration: old accentColor: 'slate' -> baseColor: 'slate', accentColor: 'default'
+    localStorage.setItem('mihub:theme-appearance', JSON.stringify({ accentColor: 'slate' }));
+    store.initTheme();
+    expect(store.baseColor).toBe('slate');
+    expect(store.accentColor).toBe('default');
+
+    // Legacy migration: old accentColor: 'neutral' -> baseColor: 'neutral', accentColor: 'default'
+    localStorage.setItem('mihub:theme-appearance', JSON.stringify({ accentColor: 'neutral' }));
+    store.initTheme();
+    expect(store.baseColor).toBe('neutral');
+    expect(store.accentColor).toBe('default');
+
+    // New format: baseColor + accentColor both restored cleanly
+    localStorage.setItem('mihub:theme-appearance', JSON.stringify({ baseColor: 'stone', accentColor: 'green' }));
+    store.initTheme();
+    expect(store.baseColor).toBe('stone');
+    expect(store.accentColor).toBe('green');
+  });
+
+  it('uses radial click-origin clipPath animation across DIY presets, base colors, and resets, skipping no-op clicks', async () => {
+    let resolveReady;
+    let resolveFinished;
+    const animateMock = vi.fn();
+    document.documentElement.animate = animateMock;
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+
+    document.startViewTransition = vi.fn((cb) => {
+      const ready = new Promise((r) => {
+        resolveReady = r;
+      });
+      const finished = new Promise((r) => {
+        resolveFinished = r;
+      });
+      Promise.resolve().then(() => cb());
+      return { ready, finished };
+    });
+
+    const store = useThemeStore();
+    store.initTheme();
+
+    // Base color transition from click coordinates
+    store.setBaseColor('slate', { clientX: 200, clientY: 120 });
+    expect(document.startViewTransition).toHaveBeenCalledTimes(1);
+    resolveReady();
+    await Promise.resolve();
+    await Promise.resolve();
+    const expectedRadius = Math.ceil(
+      Math.hypot(Math.max(200, window.innerWidth - 200), Math.max(120, window.innerHeight - 120)),
+    );
+    expect(animateMock).toHaveBeenLastCalledWith(
+      {
+        clipPath: ['circle(0px at 200px 120px)', `circle(${expectedRadius}px at 200px 120px)`],
+      },
+      expect.objectContaining({
+        duration: 750,
+        pseudoElement: '::view-transition-new(root)',
+      }),
+    );
+    resolveFinished();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Clicking the already-active baseColor is a no-op
+    store.setBaseColor('slate', { clientX: 200, clientY: 120 });
+    expect(document.startViewTransition).toHaveBeenCalledTimes(1);
+
+    // DIY preset transition from click coordinates
+    store.applyCustomPreset('parchment', { clientX: 240, clientY: 160 });
+    expect(document.startViewTransition).toHaveBeenCalledTimes(2);
+    resolveReady();
+    await Promise.resolve();
+    await Promise.resolve();
+    const expectedParchmentRadius = Math.ceil(
+      Math.hypot(Math.max(240, window.innerWidth - 240), Math.max(160, window.innerHeight - 160)),
+    );
+    expect(animateMock).toHaveBeenLastCalledWith(
+      {
+        clipPath: ['circle(0px at 240px 160px)', `circle(${expectedParchmentRadius}px at 240px 160px)`],
+      },
+      expect.objectContaining({
+        duration: 750,
+        pseudoElement: '::view-transition-new(root)',
+      }),
+    );
+    resolveFinished();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Clicking the already-active DIY preset is a no-op
+    store.applyCustomPreset('parchment', { clientX: 240, clientY: 160 });
+    expect(document.startViewTransition).toHaveBeenCalledTimes(2);
+
+    // resetCustomColors triggers transition when colors differ from default
+    store.resetCustomColors({ clientX: 280, clientY: 140 });
+    expect(document.startViewTransition).toHaveBeenCalledTimes(3);
+    resolveReady();
+    await Promise.resolve();
+    await Promise.resolve();
+    resolveFinished();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // resetAppearance triggers transition
+    store.resetAppearance({ clientX: 300, clientY: 100 });
+    expect(document.startViewTransition).toHaveBeenCalledTimes(4);
+    resolveReady();
+    await Promise.resolve();
+    await Promise.resolve();
+    resolveFinished();
+    await Promise.resolve();
+    await Promise.resolve();
   });
 });

@@ -52,7 +52,7 @@ describe('index.html anti-FOUC theme boot', () => {
     const store = useThemeStore();
     store.initTheme();
     store.setThemeMode('dark', { instant: true });
-    store.setAccentColor('slate');
+    store.setBaseColor('slate');
 
     expect(localStorage.getItem('mihub:boot-dark')).toBe('1');
     expect(localStorage.getItem('mihub:boot-canvas')).toBe('#080e1c');
@@ -64,8 +64,8 @@ describe('index.html anti-FOUC theme boot', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(true);
     expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#080e1c');
 
-    // Switching back to neutral accent clears --canvas boot hint
-    store.setAccentColor('neutral');
+    // Switching back to neutral base clears --canvas boot hint
+    store.setBaseColor('neutral');
     expect(localStorage.getItem('mihub:boot-canvas')).toBeNull();
   });
 

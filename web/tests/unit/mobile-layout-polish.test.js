@@ -263,7 +263,7 @@ describe('Mobile layout polish', () => {
       expect(wrapper.find('[data-testid="version-update-notice-trigger"]').exists()).toBe(true);
       expect(wrapper.find('button[aria-label="切换到 English"]').exists()).toBe(true);
       expect(wrapper.find('[data-testid="theme-customizer-trigger"]').exists()).toBe(true);
-      expect(wrapper.find('button[aria-label="切换到暗色模式"]').exists()).toBe(true);
+      expect(wrapper.find('button[aria-label="切换到暗色模式"]').exists()).toBe(false);
 
       const logoutBtn = wrapper.get('button[aria-label="退出登录"]');
       await logoutBtn.trigger('click');

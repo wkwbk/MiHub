@@ -226,6 +226,7 @@ watch(
     () => props.countries,
     () => props.cities,
     isDark,
+    () => themeStore?.baseColor,
     () => themeStore?.accentColor,
     () => themeStore?.customColors,
     () => themeStore?.radiusScale,

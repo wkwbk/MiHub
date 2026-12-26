@@ -171,6 +171,7 @@ watch(
     () => props.range,
     () => props.hiddenSeries,
     isDark,
+    () => themeStore?.baseColor,
     () => themeStore?.accentColor,
     () => themeStore?.customColors,
     () => themeStore?.radiusScale,

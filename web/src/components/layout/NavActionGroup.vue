@@ -2,7 +2,6 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { Compass, LogOut, MessageSquare } from '@lucide/vue';
-import ThemeToggle from '@/components/layout/ThemeToggle.vue';
 import ThemeCustomizer from '@/components/layout/ThemeCustomizer.vue';
 import LoginEntryButton from '@/components/layout/LoginEntryButton.vue';
 import ExternalRepoButton from '@/components/layout/ExternalRepoButton.vue';
@@ -92,8 +91,6 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
       <LanguageSwitcher />
 
       <ThemeCustomizer />
-
-      <ThemeToggle />
 
       <div v-if="showActionDivider" class="h-3.5 w-px bg-line mx-0.5"></div>
 

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { nextTick, onScopeDispose, ref } from 'vue';
 import {
   ACCENT_COLOR_PRESETS,
+  BASE_COLOR_PRESETS,
   CORNER_SHAPE_PRESETS,
   CUSTOM_THEME_PRESETS,
   DEFAULT_CUSTOM_COLORS,
@@ -11,6 +12,7 @@ import {
   isLightHex,
   normalizeHexColor,
   type AccentColorId,
+  type BaseColorId,
   type CornerShapeId,
   type CustomThemeColors,
   type CustomThemePresetId,
@@ -26,8 +28,45 @@ import {
 } from '@/utils/local-preference.js';
 
 export type ThemeMode = 'light' | 'dark';
+export type ThemeTransitionOptions = { instant?: boolean; clientX?: number; clientY?: number } | Event;
+
+const CUSTOM_COLOR_KEYS: ReadonlyArray<keyof CustomThemeColors> = [
+  'canvas',
+  'card',
+  'cardHover',
+  'textMuted',
+  'textPrimary',
+  'accent',
+];
+
+function customColorsEqual(a: CustomThemeColors, b: CustomThemeColors): boolean {
+  return CUSTOM_COLOR_KEYS.every((key) => a[key].toUpperCase() === b[key].toUpperCase());
+}
+
+function resolveTransitionOrigin(options?: ThemeTransitionOptions): { x: number; y: number } | null {
+  if (!options || typeof options !== 'object') return null;
+
+  if ('clientX' in options && 'clientY' in options && typeof options.clientX === 'number' && typeof options.clientY === 'number') {
+    if (options.clientX > 0 || options.clientY > 0) {
+      return { x: options.clientX, y: options.clientY };
+    }
+  }
+
+  if (typeof Event !== 'undefined' && options instanceof Event && options.currentTarget instanceof HTMLElement) {
+    const rect = options.currentTarget.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0) {
+      return {
+        x: Math.round(rect.left + rect.width / 2),
+        y: Math.round(rect.top + rect.height / 2),
+      };
+    }
+  }
+
+  return null;
+}
 
 interface PersistedAppearance {
+  baseColor: BaseColorId;
   accentColor: AccentColorId;
   radiusScale: RadiusScale;
   cornerShape: CornerShapeId;
@@ -79,6 +118,7 @@ const CUSTOM_THEME_CSS_VARS = [
   '--border-chrome',
 ] as const;
 
+const VALID_BASE_IDS = new Set<BaseColorId>(BASE_COLOR_PRESETS.map((item) => item.id));
 const VALID_ACCENT_IDS = new Set<AccentColorId>(ACCENT_COLOR_PRESETS.map((item) => item.id));
 const VALID_RADIUS_SCALES = new Set<RadiusScale>(RADIUS_SCALE_OPTIONS);
 const VALID_CORNER_SHAPES = new Set<CornerShapeId>(CORNER_SHAPE_PRESETS.map((item) => item.id));
@@ -89,9 +129,16 @@ function validatePersistedAppearance(raw: unknown): PersistedAppearance | undefi
   const rawCustom =
     data.customColors && typeof data.customColors === 'object' ? (data.customColors as Record<string, unknown>) : {};
 
+  let baseColor: BaseColorId = 'neutral';
+  if (VALID_BASE_IDS.has(data.baseColor as BaseColorId)) {
+    baseColor = data.baseColor as BaseColorId;
+  } else if (VALID_BASE_IDS.has(data.accentColor as BaseColorId)) {
+    baseColor = data.accentColor as BaseColorId;
+  }
+
   const accentColor = VALID_ACCENT_IDS.has(data.accentColor as AccentColorId)
     ? (data.accentColor as AccentColorId)
-    : 'neutral';
+    : 'default';
   const radiusScale = VALID_RADIUS_SCALES.has(data.radiusScale as RadiusScale)
     ? (data.radiusScale as RadiusScale)
     : 0.5;
@@ -109,6 +156,7 @@ function validatePersistedAppearance(raw: unknown): PersistedAppearance | undefi
   };
 
   return {
+    baseColor,
     accentColor,
     radiusScale,
     cornerShape,
@@ -127,7 +175,8 @@ function prefersSystemDark(): boolean {
 export const useThemeStore = defineStore('theme', () => {
   const theme = ref<ThemeMode>('light');
   const themeMode = ref<ThemePreferenceMode>('light');
-  const accentColor = ref<AccentColorId>('neutral');
+  const baseColor = ref<BaseColorId>('neutral');
+  const accentColor = ref<AccentColorId>('default');
   const radiusScale = ref<RadiusScale>(0.5);
   const cornerShape = ref<CornerShapeId>('round');
   const customColors = ref<CustomThemeColors>({ ...DEFAULT_CUSTOM_COLORS });
@@ -141,12 +190,7 @@ export const useThemeStore = defineStore('theme', () => {
   let appliedAccentKey = '';
   let appliedThemeColorMeta = '';
 
-  function applySurfacePalette(
-    root: HTMLElement,
-    colors: Omit<CustomThemeColors, 'accent'>,
-    accent: string,
-    accentFg: string,
-  ): void {
+  function applySurfaceVars(root: HTMLElement, colors: Omit<CustomThemeColors, 'accent'>): void {
     const { canvas, card, cardHover, textMuted, textPrimary } = colors;
     const lineNormal = `color-mix(in srgb, ${textPrimary} 13%, transparent)`;
     const lineSubtle = `color-mix(in srgb, ${textPrimary} 9%, transparent)`;
@@ -199,13 +243,11 @@ export const useThemeStore = defineStore('theme', () => {
     root.style.setProperty('--surface-glass-nav', hexToRgba(canvas, 0.92));
     root.style.setProperty('--surface-chrome', canvas);
     root.style.setProperty('--border-chrome', lineNormal);
-
-    root.style.setProperty('--accent', accent);
-    root.style.setProperty('--accent-fg', accentFg);
   }
 
   function persistAppearance(): void {
     writePreference(APPEARANCE_STORAGE_KEY, {
+      baseColor: baseColor.value,
       accentColor: accentColor.value,
       radiusScale: radiusScale.value,
       cornerShape: cornerShape.value,
@@ -275,49 +317,61 @@ export const useThemeStore = defineStore('theme', () => {
       appliedCornerShape = cornerShape.value;
     }
 
-    // 3. Custom colors vs Accent / tinted-neutral surface preset
+    // 3. Custom colors vs decoupled Base Color + Accent Color
     if (themeMode.value === 'custom') {
       const { canvas, card, cardHover, textMuted, textPrimary, accent } = customColors.value;
-      const nextSurfaceKey = `custom:${canvas}|${card}|${cardHover}|${textMuted}|${textPrimary}|${accent}`;
+      const nextSurfaceKey = `custom:${canvas}|${card}|${cardHover}|${textMuted}|${textPrimary}`;
       if (force || !hasCustomInlineVars || lastSurfaceKey !== nextSurfaceKey) {
-        applySurfacePalette(root, customColors.value, accent, getContrastForeground(accent));
+        applySurfaceVars(root, customColors.value);
         hasCustomInlineVars = true;
         lastSurfaceKey = nextSurfaceKey;
-        appliedAccentKey = `custom:${accent}`;
+      }
+
+      const nextAccentKey = `custom:${accent}`;
+      if (force || appliedAccentKey !== nextAccentKey) {
+        root.style.setProperty('--accent', accent);
+        root.style.setProperty('--accent-fg', getContrastForeground(accent));
+        appliedAccentKey = nextAccentKey;
       }
     } else {
-      const preset = ACCENT_COLOR_PRESETS.find((item) => item.id === accentColor.value);
-      if (preset?.surface) {
-        const surface = theme.value === 'dark' ? preset.surface.dark : preset.surface.light;
-        const palette = theme.value === 'dark' ? preset.dark : preset.light;
-        const nextSurfaceKey = `preset:${preset.id}:${theme.value}`;
+      const basePreset = BASE_COLOR_PRESETS.find((item) => item.id === baseColor.value);
+      if (basePreset?.surface) {
+        const surface = theme.value === 'dark' ? basePreset.surface.dark : basePreset.surface.light;
+        const nextSurfaceKey = `base:${basePreset.id}:${theme.value}`;
         if (force || !hasCustomInlineVars || lastSurfaceKey !== nextSurfaceKey) {
-          applySurfacePalette(root, surface, palette.accent, palette.accentFg);
+          applySurfaceVars(root, surface);
           hasCustomInlineVars = true;
           lastSurfaceKey = nextSurfaceKey;
-          appliedAccentKey = `${theme.value}:${preset.id}`;
         }
-      } else {
-        if (force || hasCustomInlineVars) {
-          for (const prop of CUSTOM_THEME_CSS_VARS) {
-            root.style.removeProperty(prop);
-          }
-          hasCustomInlineVars = false;
-          lastSurfaceKey = '';
+      } else if (force || hasCustomInlineVars) {
+        for (const prop of CUSTOM_THEME_CSS_VARS) {
+          root.style.removeProperty(prop);
         }
+        hasCustomInlineVars = false;
+        lastSurfaceKey = '';
+      }
 
-        const nextAccentKey = accentColor.value === 'neutral' ? '' : `${theme.value}:${accentColor.value}`;
-        if (force || appliedAccentKey !== nextAccentKey) {
-          if (accentColor.value === 'neutral') {
-            root.style.removeProperty('--accent');
-            root.style.removeProperty('--accent-fg');
-          } else if (preset) {
-            const palette = theme.value === 'dark' ? preset.dark : preset.light;
-            root.style.setProperty('--accent', palette.accent);
-            root.style.setProperty('--accent-fg', palette.accentFg);
-          }
-          appliedAccentKey = nextAccentKey;
+      const accentPreset = ACCENT_COLOR_PRESETS.find((item) => item.id === accentColor.value);
+      let palette: { accent: string; accentFg: string } | null = null;
+      let nextAccentKey = '';
+
+      if (accentColor.value !== 'default' && accentPreset?.light && accentPreset?.dark) {
+        palette = theme.value === 'dark' ? accentPreset.dark : accentPreset.light;
+        nextAccentKey = `accent:${accentPreset.id}:${theme.value}`;
+      } else if (baseColor.value !== 'neutral' && basePreset) {
+        palette = theme.value === 'dark' ? basePreset.accent.dark : basePreset.accent.light;
+        nextAccentKey = `base-accent:${basePreset.id}:${theme.value}`;
+      }
+
+      if (force || appliedAccentKey !== nextAccentKey) {
+        if (palette) {
+          root.style.setProperty('--accent', palette.accent);
+          root.style.setProperty('--accent-fg', palette.accentFg);
+        } else {
+          root.style.removeProperty('--accent');
+          root.style.removeProperty('--accent-fg');
         }
+        appliedAccentKey = nextAccentKey;
       }
     }
 
@@ -339,9 +393,9 @@ export const useThemeStore = defineStore('theme', () => {
       if (themeMode.value === 'custom') {
         nextColor = customColors.value.canvas;
       } else {
-        const preset = ACCENT_COLOR_PRESETS.find((item) => item.id === accentColor.value);
-        if (preset?.surface) {
-          nextColor = theme.value === 'dark' ? preset.surface.dark.canvas : preset.surface.light.canvas;
+        const basePreset = BASE_COLOR_PRESETS.find((item) => item.id === baseColor.value);
+        if (basePreset?.surface) {
+          nextColor = theme.value === 'dark' ? basePreset.surface.dark.canvas : basePreset.surface.light.canvas;
         }
       }
       if (force || appliedThemeColorMeta !== nextColor) {
@@ -368,7 +422,7 @@ export const useThemeStore = defineStore('theme', () => {
     }
   }
 
-  function runWithTransition(applyFn: () => void, options?: { instant?: boolean } | Event): void {
+  function runWithTransition(applyFn: () => void, options?: ThemeTransitionOptions): void {
     const isInstant = Boolean(options && typeof options === 'object' && 'instant' in options && options.instant);
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
@@ -401,6 +455,7 @@ export const useThemeStore = defineStore('theme', () => {
 
     const root = document.documentElement;
     const transitionId = ++activeTransitionId;
+    const origin = resolveTransitionOrigin(options);
 
     root.classList.add('theme-switching', 'theme-view-transition-sweep');
 
@@ -413,16 +468,27 @@ export const useThemeStore = defineStore('theme', () => {
 
     transition.ready
       .then(() => {
-        const clipPathKeyframes = nextEffectiveIsDark
-          ? ['polygon(0% 0%, 0% 0%, -12% 100%, -12% 100%)', 'polygon(0% 0%, 112% 0%, 100% 100%, -12% 100%)']
-          : ['polygon(112% 0%, 112% 0%, 100% 100%, 100% 100%)', 'polygon(0% 0%, 112% 0%, 100% 100%, -12% 100%)'];
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 0;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 0;
+        const endRadius = origin ? Math.hypot(Math.max(origin.x, vw - origin.x), Math.max(origin.y, vh - origin.y)) : 0;
+
+        const clipPathKeyframes =
+          origin && endRadius > 0
+            ? [
+                `circle(0px at ${origin.x}px ${origin.y}px)`,
+                `circle(${Math.ceil(endRadius)}px at ${origin.x}px ${origin.y}px)`,
+              ]
+            : nextEffectiveIsDark
+              ? ['polygon(0% 0%, 0% 0%, -12% 100%, -12% 100%)', 'polygon(0% 0%, 112% 0%, 100% 100%, -12% 100%)']
+              : ['polygon(112% 0%, 112% 0%, 100% 100%, 100% 100%)', 'polygon(0% 0%, 112% 0%, 100% 100%, -12% 100%)'];
+
         root.animate(
           {
             clipPath: clipPathKeyframes,
           },
           {
-            duration: 500,
-            easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+            duration: 750,
+            easing: 'cubic-bezier(0.33, 0, 0.25, 1)',
             pseudoElement: '::view-transition-new(root)',
           },
         );
@@ -447,12 +513,14 @@ export const useThemeStore = defineStore('theme', () => {
     }
 
     const savedAppearance = readPreference<PersistedAppearance>(APPEARANCE_STORAGE_KEY, validatePersistedAppearance, {
-      accentColor: 'neutral',
+      baseColor: 'neutral',
+      accentColor: 'default',
       radiusScale: 0.5,
       cornerShape: 'round',
       customColors: { ...DEFAULT_CUSTOM_COLORS },
     });
 
+    baseColor.value = savedAppearance.baseColor;
     accentColor.value = savedAppearance.accentColor;
     radiusScale.value = savedAppearance.radiusScale;
     cornerShape.value = savedAppearance.cornerShape;
@@ -468,27 +536,33 @@ export const useThemeStore = defineStore('theme', () => {
     syncDocumentTheme();
   }
 
-  function toggleTheme(options?: { instant?: boolean } | Event): void {
+  function toggleTheme(options?: ThemeTransitionOptions): void {
     const nextTheme: ThemeMode = theme.value === 'light' ? 'dark' : 'light';
     runWithTransition(() => applyTheme(nextTheme), options);
   }
 
-  function setThemeMode(mode: ThemePreferenceMode, options?: { instant?: boolean } | Event): void {
+  function setThemeMode(mode: ThemePreferenceMode, options?: ThemeTransitionOptions): void {
     if (themeMode.value === mode) return;
     runWithTransition(() => applyTheme(mode), options);
   }
 
+  function setBaseColor(color: BaseColorId, options?: ThemeTransitionOptions): void {
+    if (baseColor.value === color) return;
+    const apply = () => {
+      baseColor.value = color;
+      persistAppearance();
+      applyAppearanceStyles();
+      updateStatusBarTheme();
+    };
+    if (themeMode.value === 'custom') {
+      apply();
+      return;
+    }
+    runWithTransition(apply, options);
+  }
+
   function setAccentColor(color: AccentColorId): void {
     accentColor.value = color;
-    if (themeMode.value === 'custom') {
-      const preset = ACCENT_COLOR_PRESETS.find((item) => item.id === color);
-      if (preset) {
-        customColors.value = {
-          ...customColors.value,
-          accent: preset.swatch,
-        };
-      }
-    }
     persistAppearance();
     applyAppearanceStyles();
     updateStatusBarTheme();
@@ -518,38 +592,50 @@ export const useThemeStore = defineStore('theme', () => {
     return true;
   }
 
-  function applyCustomPreset(presetId: CustomThemePresetId): void {
+  function applyCustomPreset(presetId: CustomThemePresetId, options?: ThemeTransitionOptions): void {
     const preset = CUSTOM_THEME_PRESETS.find((item) => item.id === presetId);
     if (!preset) return;
-    customColors.value = { ...preset.colors };
-    if (themeMode.value !== 'custom') {
-      themeMode.value = 'custom';
-      writeRawPreference('theme', 'custom');
+    if (themeMode.value === 'custom' && customColorsEqual(customColors.value, preset.colors)) {
+      return;
     }
-    persistAppearance();
-    syncDocumentTheme();
+    runWithTransition(() => {
+      customColors.value = { ...preset.colors };
+      if (themeMode.value !== 'custom') {
+        themeMode.value = 'custom';
+        writeRawPreference('theme', 'custom');
+      }
+      persistAppearance();
+      syncDocumentTheme();
+    }, options);
   }
 
-  function resetCustomColors(): void {
-    customColors.value = { ...DEFAULT_CUSTOM_COLORS };
-    persistAppearance();
-    syncDocumentTheme(true);
+  function resetCustomColors(options?: ThemeTransitionOptions): void {
+    if (customColorsEqual(customColors.value, DEFAULT_CUSTOM_COLORS)) return;
+    runWithTransition(() => {
+      customColors.value = { ...DEFAULT_CUSTOM_COLORS };
+      persistAppearance();
+      syncDocumentTheme(true);
+    }, options);
   }
 
-  function resetAppearance(): void {
-    themeMode.value = prefersSystemDark() ? 'dark' : 'light';
-    writeRawPreference('theme', themeMode.value);
-    accentColor.value = 'neutral';
-    radiusScale.value = 0.5;
-    cornerShape.value = 'round';
-    customColors.value = { ...DEFAULT_CUSTOM_COLORS };
-    persistAppearance();
-    syncDocumentTheme(true);
+  function resetAppearance(options?: ThemeTransitionOptions): void {
+    runWithTransition(() => {
+      themeMode.value = prefersSystemDark() ? 'dark' : 'light';
+      writeRawPreference('theme', themeMode.value);
+      baseColor.value = 'neutral';
+      accentColor.value = 'default';
+      radiusScale.value = 0.5;
+      cornerShape.value = 'round';
+      customColors.value = { ...DEFAULT_CUSTOM_COLORS };
+      persistAppearance();
+      syncDocumentTheme(true);
+    }, options);
   }
 
   return {
     theme,
     themeMode,
+    baseColor,
     accentColor,
     radiusScale,
     cornerShape,
@@ -557,6 +643,7 @@ export const useThemeStore = defineStore('theme', () => {
     initTheme,
     toggleTheme,
     setThemeMode,
+    setBaseColor,
     setAccentColor,
     setRadiusScale,
     setCornerShape,

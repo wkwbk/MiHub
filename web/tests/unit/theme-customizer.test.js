@@ -59,9 +59,11 @@ describe('ThemeCustomizer control panel', () => {
     });
 
     expect(wrapper.find('[data-testid="theme-customizer-trigger"]').exists()).toBe(true);
+    expect(wrapper.find('button[aria-label="切换到暗色模式"]').exists()).toBe(false);
+    expect(wrapper.find('button[aria-label="切换到亮色模式"]').exists()).toBe(false);
   });
 
-  it('opens popover and updates color, radius, curvature, scope, mode, and DIY presets without removed sections', async () => {
+  it('opens popover and updates base color, accent color, radius, curvature, mode, and DIY presets', async () => {
     const appI18n = createI18n({ initialLocale: 'zh-CN' });
     const store = useThemeStore();
 
@@ -86,10 +88,17 @@ describe('ThemeCustomizer control panel', () => {
     expect(popover.querySelector('[data-testid="theme-curvature-scoop"]')).toBeNull();
     expect(popover.querySelector('[data-testid="theme-curvature-notch"]')).toBeNull();
 
-    // Accent color
-    popover.querySelector('[data-testid="theme-color-blue"]').click();
+    // Base color & Accent color sections are visible in non-custom modes and combine orthogonally
+    expect(popover.querySelector('[data-testid="theme-base-section"]')).not.toBeNull();
+    expect(popover.querySelector('[data-testid="theme-accent-section"]')).not.toBeNull();
+
+    popover.querySelector('[data-testid="theme-base-slate"]').click();
     await flushUi();
+    popover.querySelector('[data-testid="theme-accent-blue"]').click();
+    await flushUi();
+    expect(store.baseColor).toBe('slate');
     expect(store.accentColor).toBe('blue');
+    expect(document.documentElement.style.getPropertyValue('--canvas')).toBe('#ebf0f7');
     expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#2563eb');
 
     // Radius scale
@@ -106,10 +115,12 @@ describe('ThemeCustomizer control panel', () => {
     expect(document.documentElement.style.getPropertyValue('--mihub-corner-shape')).toBe('squircle');
     expect(popover.querySelector('[data-testid="theme-curvature-scope-cards"]')).toBeNull();
 
-    // Theme mode -> custom opens DIY section
+    // Theme mode -> custom opens DIY section and hides base/accent preset sections
     popover.querySelector('[data-testid="theme-mode-custom"]').click();
     await flushUi();
     expect(store.themeMode).toBe('custom');
+    expect(popover.querySelector('[data-testid="theme-base-section"]')).toBeNull();
+    expect(popover.querySelector('[data-testid="theme-accent-section"]')).toBeNull();
     expect(popover.querySelector('[data-testid="theme-diy-section"]')).not.toBeNull();
 
     // Apply DIY preset

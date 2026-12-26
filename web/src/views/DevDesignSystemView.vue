@@ -5,6 +5,7 @@ import { ChevronDown, MoreHorizontal, Moon, Plus, Sun } from '@lucide/vue';
 import { useThemeStore } from '@/stores/useThemeStore.js';
 import {
   ACCENT_COLOR_PRESETS,
+  BASE_COLOR_PRESETS,
   CORNER_SHAPE_PRESETS,
   RADIUS_SCALE_OPTIONS,
   type CornerShapeId,
@@ -35,7 +36,7 @@ import NodeClientBadges from '@/components/nodes/NodeClientBadges.vue';
 import type { ClientCompatibilityItem } from '@/core/types.js';
 
 const themeStore = useThemeStore();
-const { theme, accentColor, radiusScale, cornerShape } = storeToRefs(themeStore);
+const { theme, baseColor, accentColor, radiusScale, cornerShape } = storeToRefs(themeStore);
 
 const radiusOptions = RADIUS_SCALE_OPTIONS.map((v) => ({ value: String(v), label: String(v) }));
 const cornerShapeOptions = CORNER_SHAPE_PRESETS.map((p) => ({ value: p.id, label: p.id }));
@@ -126,11 +127,27 @@ function handleCornerShapeChange(val: string): void {
 
         <div class="flex items-center gap-1">
           <button
+            v-for="preset in BASE_COLOR_PRESETS"
+            :key="preset.id"
+            :aria-label="preset.label"
+            :class="baseColor === preset.id ? 'ring-2 ring-line-strong ring-offset-1 ring-offset-canvas' : ''"
+            :style="{ backgroundColor: preset.swatch }"
+            :title="preset.label"
+            class="h-4 w-4 rounded-full cursor-pointer"
+            data-corner="round"
+            type="button"
+            @click="themeStore.setBaseColor(preset.id, { instant: true })"
+          />
+          <span class="mx-1 h-3.5 w-px bg-line"></span>
+          <button
             v-for="preset in ACCENT_COLOR_PRESETS"
             :key="preset.id"
             :aria-label="preset.label"
-            :class="accentColor === preset.id ? 'ring-2 ring-line-strong ring-offset-1 ring-offset-canvas' : ''"
-            :style="{ backgroundColor: preset.swatch }"
+            :class="[
+              accentColor === preset.id ? 'ring-2 ring-line-strong ring-offset-1 ring-offset-canvas' : '',
+              preset.id === 'default' ? 'bg-fg' : '',
+            ]"
+            :style="preset.id === 'default' ? undefined : { backgroundColor: preset.swatch }"
             :title="preset.label"
             class="h-4 w-4 rounded-full cursor-pointer"
             data-corner="round"

@@ -503,7 +503,9 @@ export default {
     trigger: '主题与外观',
     title: '外观设置',
     resetAll: '恢复默认',
-    color: '颜色',
+    baseColor: '底色风格',
+    accentColor: '强调色',
+    defaultAccent: '默认',
     radius: '圆角',
     curvature: '曲率',
     curvatureUnsupported: '需 Chrome 139+',
@@ -524,7 +526,7 @@ export default {
     recommendedPresets: '推荐主题预设',
     presets: {
       emerald: '翡翠绿',
-      purple: '猫咪紫',
+      parchment: '羊皮纸',
       ocean: '深邃蓝',
     },
     customFields: {

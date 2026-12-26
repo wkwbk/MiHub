@@ -4666,7 +4666,9 @@ export default {
     trigger: 'Theme & Appearance',
     title: 'Appearance',
     resetAll: 'Reset all',
-    color: 'Color',
+    baseColor: 'Base Color',
+    accentColor: 'Accent Color',
+    defaultAccent: 'Default',
     radius: 'Radius',
     curvature: 'Curvature',
     curvatureUnsupported: 'Requires Chrome 139+',
@@ -4687,7 +4689,7 @@ export default {
     recommendedPresets: 'Recommended Presets',
     presets: {
       emerald: 'Emerald',
-      purple: 'Cat Purple',
+      parchment: 'Warm Paper',
       ocean: 'Deep Blue',
     },
     customFields: {
