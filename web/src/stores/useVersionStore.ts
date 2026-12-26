@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.20)
-  const localChangelog = `✨ **MiHub v1.7.20：统一骨架屏与过渡动效、独立节点真后端分页、SWR 缓存及全站组件收口**
-- **统一骨架屏、防闪屏与丝滑切换过渡**：收口全站 6 种 \`TabSkeleton\` 参数化骨架，新增 \`150ms\` 延迟淡入与跨阶段无缝交接以消除快响应闪屏；为所有二级 Tab 与内嵌子工作区接入与一级路由一致的平滑切换过渡，并同步挂载顶栏消除刷新跳动。
-- **独立节点真实后端分页与 SWR 缓存**：新增 \`GET /api/nodes\` 分页接口与 \`useManualNodesServerPage\` 接入；全站工作区统一接入基于 Vue Query 的 \`useSwrCache\`，自建节点拆出异步 \`HostDetailPanel\` 与 \`InboundListTab\` 按需加载，显著减小首屏体积并消除重复加载。
-- **全站设计系统与交互一致性重构**：抽离共享 \`PanelHeaderCard\` 对齐页头卡片与顶栏高度，统一全站主/次 \`<Button>\`、\`<EmptyState>\`、\`<SearchInput>\` 与日志子导航原语，补齐用户管理完整中英文 i18n 与分页，同时解耦主题底色/强调色控制并增强全站分割线与边框对比度。`;
+  // 当前版本本地更新日志 (v1.7.21)
+  const localChangelog = `✨ **MiHub v1.7.21：一级导航加载体验精简、仪表盘刷新防闪屏与数据大盘地图视图优化**
+- **一级路由加载精简与乐观导航高亮**：移除全屏模糊加载遮罩，保留统一的顶部细进度条（\`150ms\` 延迟显示），并在桌面侧栏与顶部导航接入基于 \`pendingPath\` 的乐观激活态，点击即刻反馈。
+- **仪表盘刷新防闪屏与异步图表占位**：在路由守卫中并行预拉取当前激活的仪表盘子 Tab 组件，修复日志与成员列表冷启动首帧空态闪烁，并将 \`TabSkeleton\` 延迟阈值调优至 \`200ms\`；数据大盘的趋势图与世界地图改为异步懒加载并配备延迟局部骨架占位。
+- **数据大盘世界地图卡片扁平化与代码规范统一**：移除世界地图组件内层多余边框卡片与间距，使地图直铺 \`.bezel-card-inner\` 并同步对齐骨架屏；全量执行 Go（\`gofmt\`）与前端（\`prettier\`）代码格式化。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
