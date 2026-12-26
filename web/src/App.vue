@@ -36,7 +36,7 @@ const mountContextMenu = useEverOpened(() => contextMenuState.open);
 
 const route = useRoute();
 const router = useRouter();
-const { isNavigating, progress, isFadingOut, showSlowIndicator, pendingPath } = useRouteLoading(router);
+const { isNavigating, progress, isFadingOut, pendingPath } = useRouteLoading(router);
 const { t, locale } = useI18n();
 const portalData = ref(readBootstrappedPortalData());
 const themeStore = useThemeStore();
@@ -292,12 +292,7 @@ const isCustomPageFullWidth = computed(() => {
     </template>
 
     <template v-else>
-      <RouteProgressBar
-        :is-fading-out="isFadingOut"
-        :is-navigating="isNavigating"
-        :progress="progress"
-        :show-slow-indicator="showSlowIndicator"
-      />
+      <RouteProgressBar :is-fading-out="isFadingOut" :is-navigating="isNavigating" :progress="progress" />
 
       <DesktopTitleBar v-if="useDesktopShell" :is-logged-in="isLoggedIn" @logout="logout" />
       <NavBar v-else-if="showModernNavBar" :is-logged-in="true" :pending-path="pendingPath" @logout="logout" />

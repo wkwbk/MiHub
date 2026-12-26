@@ -30,8 +30,9 @@ const isMac = computed(
 );
 
 function isActive(path: string): boolean {
-  if (path === '/') return route.path === '/';
-  return route.path === path || route.path.startsWith(`${path}/`);
+  const effectivePath = props.pendingPath || route.path;
+  if (path === '/') return effectivePath === '/';
+  return effectivePath === path || effectivePath.startsWith(`${path}/`);
 }
 
 function handleNavClick(event: MouseEvent, path: string): void {
@@ -42,7 +43,7 @@ function handleNavClick(event: MouseEvent, path: string): void {
     event.preventDefault();
     return;
   }
-  if (isActive(path)) {
+  if (!props.pendingPath && isActive(path)) {
     event.preventDefault();
     scrollPrimaryContainerToTop('smooth');
   }

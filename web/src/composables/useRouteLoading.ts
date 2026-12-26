@@ -3,7 +3,6 @@ import type { Router } from 'vue-router';
 
 export interface UseRouteLoadingOptions {
   showDelayMs?: number;
-  slowThresholdMs?: number;
   finishDelayMs?: number;
 }
 
@@ -11,20 +10,17 @@ export function useRouteLoading(
   router: Partial<Pick<Router, 'beforeEach' | 'afterEach' | 'onError'>> | null | undefined,
   options: UseRouteLoadingOptions = {},
 ) {
-  const showDelayMs = options.showDelayMs ?? 80;
-  const slowThresholdMs = options.slowThresholdMs ?? 150;
+  const showDelayMs = options.showDelayMs ?? 150;
   const finishDelayMs = options.finishDelayMs ?? 180;
 
   const isNavigating = ref(false);
   const progress = ref(0);
   const isFadingOut = ref(false);
-  const showSlowIndicator = ref(false);
   const pendingPath = ref<string | null>(null);
 
   let navigationToken = 0;
   let showTimer: ReturnType<typeof setTimeout> | null = null;
   let progressTimer: ReturnType<typeof setInterval> | null = null;
-  let slowTimer: ReturnType<typeof setTimeout> | null = null;
   let fadeTimer: ReturnType<typeof setTimeout> | null = null;
   let finishTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -36,10 +32,6 @@ export function useRouteLoading(
     if (progressTimer !== null) {
       clearInterval(progressTimer);
       progressTimer = null;
-    }
-    if (slowTimer !== null) {
-      clearTimeout(slowTimer);
-      slowTimer = null;
     }
     if (fadeTimer !== null) {
       clearTimeout(fadeTimer);
@@ -75,7 +67,6 @@ export function useRouteLoading(
     clearTimers();
     pendingPath.value = targetPath;
     isFadingOut.value = false;
-    showSlowIndicator.value = false;
 
     if (alreadyVisible) {
       beginVisibleProgress(token);
@@ -90,21 +81,12 @@ export function useRouteLoading(
         }, showDelayMs);
       }
     }
-
-    slowTimer = setTimeout(() => {
-      if (token !== navigationToken) return;
-      if (!isNavigating.value) {
-        beginVisibleProgress(token);
-      }
-      showSlowIndicator.value = true;
-    }, slowThresholdMs);
   };
 
   const finish = (): void => {
     const token = navigationToken;
     pendingPath.value = null;
     clearTimers();
-    showSlowIndicator.value = false;
     if (!isNavigating.value) {
       progress.value = 0;
       return;
@@ -153,7 +135,6 @@ export function useRouteLoading(
     isNavigating,
     progress,
     isFadingOut,
-    showSlowIndicator,
     pendingPath,
     cleanup,
   };
