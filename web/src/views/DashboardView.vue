@@ -362,308 +362,310 @@ const lazyModals = useLazyModals({
     />
 
     <div class="app-page-container app-page-top">
-      <DashboardAnalyticsPanel v-if="activeTab === 'analytics'" />
-      <LogsCenterView v-else-if="activeTab === 'logs'" />
-      <div v-else class="space-y-4 text-fg">
-        <div v-if="isLoading">
-          <TabSkeleton :label="t('common.loading')" data-testid="dashboard-initial-loading" variant="overview" />
-        </div>
-
-        <template v-else>
-          <section class="bezel-card relative overflow-hidden">
-            <div class="bezel-card-inner p-4 sm:p-5">
-              <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-                <div class="min-w-0">
-                  <div class="flex flex-wrap items-center gap-2.5">
-                    <h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-fg">
-                      {{ t('dashboard.title') }}
-                    </h1>
-                    <span
-                      :class="readinessToneClass"
-                      class="inline-flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs font-medium"
-                    >
-                      <span :class="readinessDotClass" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
-                      {{ readinessText }}
-                    </span>
-                  </div>
-                  <p class="mt-2 text-xs sm:text-sm text-fg-muted">
-                    {{ t('dashboard.subtitle') }}
-                  </p>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto lg:shrink-0">
-                  <Button
-                    class="min-h-10 h-auto px-3.5 py-2 text-xs sm:text-sm shrink-0"
-                    type="button"
-                    variant="secondary"
-                    @click="showLogModal = true"
-                    @focus="prefetchLoader(loadLogModal)"
-                    @mouseenter="prefetchLoader(loadLogModal)"
-                  >
-                    <FileText class="h-4 w-4 shrink-0" stroke-width="1.5" />
-                    {{ t('dashboard.actions.viewLog') }}
-                  </Button>
-                  <Button
-                    class="min-h-10 h-auto px-3.5 py-2 text-xs sm:text-sm shrink-0"
-                    type="button"
-                    variant="secondary"
-                    @click="openBulkImportModal"
-                    @focus="prefetchLoader(loadImportModal)"
-                    @mouseenter="prefetchLoader(loadImportModal)"
-                  >
-                    <Upload class="h-4 w-4 shrink-0" stroke-width="1.5" />
-                    {{ t('dashboard.actions.bulkImport') }}
-                  </Button>
-                  <Button
-                    class="min-h-10 h-auto px-3.5 py-2 text-xs sm:text-sm shrink-0"
-                    type="button"
-                    variant="default"
-                    @click="handleAddProfile"
-                    @focus="prefetchLoader(loadProfileModal)"
-                    @mouseenter="prefetchLoader(loadProfileModal)"
-                  >
-                    <Plus class="h-4 w-4 shrink-0" stroke-width="2" />
-                    {{ t('dashboard.actions.addProfile') }}
-                  </Button>
-                </div>
-              </div>
-            </div>
-            <div class="bezel-card-tray">
-              <span class="inline-flex items-center gap-1.5 text-xs text-fg-muted">
-                <span>{{ t('dashboard.lastUpdate') }}:</span>
-                <span class="font-mono text-fg-muted">{{ lastUpdatedTime }}</span>
-              </span>
-              <button
-                :aria-label="t('actions.syncData')"
-                :disabled="isRefreshing"
-                :title="t('actions.syncData')"
-                class="inline-flex h-6 items-center gap-1 rounded-sm px-2 text-xs text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                data-testid="dashboard-refresh-btn"
-                type="button"
-                @click="handleManualRefresh"
-              >
-                <RefreshCw :class="isRefreshing ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </section>
-
-          <StatCards
-            :active-profiles-count="activeProfilesCount"
-            :active-subscriptions-count="enabledSubscriptionsCount"
-            :enabled-manual-nodes-count="enabledManualNodesCount"
-            :formatted-total-remaining-traffic="formattedTotalRemainingTraffic"
-            :manual-nodes-count="manualNodesCount"
-            :subscriptions-count="subscriptionsCount"
-            :total-nodes-count="totalNodesCount"
-            :traffic-stats="trafficStats"
-            @navigate="handleStatNavigate"
-          />
-
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div class="lg:col-span-2 space-y-4">
-              <section class="bezel-card">
-                <div class="bezel-card-tray-top flex-wrap">
-                  <div class="min-w-0">
-                    <h3 class="text-sm font-semibold text-fg flex items-center gap-2">
-                      <span
-                        :class="hasHealthItems ? 'bg-amber-500' : 'bg-emerald-500'"
-                        class="h-1.5 w-1.5 rounded-full shrink-0"
-                      ></span>
-                      {{ t('dashboard.health.title') }}
-                    </h3>
-                    <p class="mt-0.5 text-xs text-fg-muted">
-                      {{ t('dashboard.health.subtitle') }}
-                    </p>
-                  </div>
-                  <Badge class="px-2" size="sm" variant="default">
-                    {{
-                      t('dashboard.health.itemsCount', {
-                        count: dashboardHealthItems.length,
-                      })
-                    }}
-                  </Badge>
-                </div>
-
-                <div class="bezel-card-inner overflow-hidden">
-                  <div v-if="hasHealthItems" class="divide-y divide-line-subtle">
-                    <div
-                      v-for="item in visibleHealthItems"
-                      :key="item.id"
-                      :class="healthToneClasses[item.tone] || healthToneClasses.info"
-                      class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 font-mono"
-                    >
-                      <div class="flex gap-3 min-w-0 font-sans">
-                        <span
-                          :class="healthDotClasses[item.tone] || healthDotClasses.info"
-                          class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full"
-                        ></span>
-                        <div class="min-w-0">
-                          <p class="text-sm font-medium text-fg font-mono">
-                            {{ item.title }}
-                          </p>
-                          <p class="mt-0.5 text-xs sm:text-sm text-fg-muted">
-                            {{ item.description }}
-                          </p>
-                        </div>
-                      </div>
-                      <div class="flex shrink-0 flex-wrap items-center gap-2 font-sans pl-4 sm:pl-0">
-                        <button
-                          v-if="item.actionLabel"
-                          class="h-8 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-fg px-3 text-xs font-semibold hover:bg-hover transition-colors shadow-none"
-                          type="button"
-                          @click="handleHealthAction(item)"
-                        >
-                          <Wrench class="h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
-                          {{ item.actionLabel }}
-                        </button>
-                        <button
-                          v-if="item.secondaryActionLabel"
-                          class="h-8 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-fg-muted px-3 text-xs font-medium hover:bg-hover hover:text-fg hover:border-line-strong transition-colors shadow-none"
-                          type="button"
-                          @click="handleHealthSecondaryAction(item)"
-                        >
-                          {{ item.secondaryActionLabel }}
-                        </button>
-                        <button
-                          :aria-label="t('dashboard.health.dismissItem')"
-                          :disabled="isUpdatingHealthDismissal"
-                          :title="t('dashboard.health.dismissItem')"
-                          class="h-8 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-fg-muted px-3 text-xs font-medium hover:bg-hover hover:text-fg hover:border-line-strong transition-colors shadow-none disabled:opacity-50 disabled:cursor-not-allowed"
-                          data-testid="health-item-dismiss"
-                          type="button"
-                          @click="dismissHealthItemById(item.id)"
-                        >
-                          <X class="h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
-                          {{ t('dashboard.health.dismiss') }}
-                        </button>
-                      </div>
-                    </div>
-                    <div v-if="hiddenHealthItemsCount > 0 || showAllHealthItems" class="px-4 py-3">
-                      <button
-                        class="h-8 inline-flex items-center justify-center rounded-md border border-line bg-transparent px-3 text-xs font-mono font-medium text-fg-muted hover:bg-hover hover:text-fg transition-colors shadow-none"
-                        type="button"
-                        @click="showAllHealthItems = !showAllHealthItems"
-                      >
-                        {{
-                          showAllHealthItems
-                            ? t('dashboard.health.showLess')
-                            : t('dashboard.health.showMore', {
-                                count: hiddenHealthItemsCount,
-                              })
-                        }}
-                      </button>
-                    </div>
-                  </div>
-                  <div v-else class="p-4 text-fg flex items-start gap-3">
-                    <span class="mt-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"></span>
-                    <div>
-                      <p class="text-sm font-medium text-fg">
-                        {{ t('dashboard.health.allGood') }}
-                      </p>
-                      <p class="mt-1 text-xs sm:text-sm text-fg-muted">
-                        {{ t('dashboard.health.allGoodDesc') }}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div v-if="dismissedHealthItemsCount > 0" class="bezel-card-tray">
-                  <button
-                    :disabled="isUpdatingHealthDismissal"
-                    class="text-xs font-mono font-medium text-fg-muted underline decoration-line-strong underline-offset-4 hover:text-fg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                    data-testid="health-items-restore"
-                    type="button"
-                    @click="restoreDismissedHealthItems"
-                  >
-                    {{
-                      t('dashboard.health.restoreDismissed', {
-                        count: dismissedHealthItemsCount,
-                      })
-                    }}
-                  </button>
-                </div>
-              </section>
-
-              <section v-if="showFullGuide" class="bezel-card">
-                <div class="bezel-card-tray-top">
-                  <h3 class="text-sm font-semibold text-fg flex items-center gap-2">
-                    <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle shrink-0"></span>
-                    {{ t('dashboard.guide.title') }}
-                  </h3>
-                </div>
-                <div
-                  class="bezel-card-inner grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line-subtle overflow-hidden md:[&>*:nth-child(n+3)]:border-t md:[&>*:nth-child(n+3)]:border-line-subtle"
-                >
-                  <div class="p-4 bg-transparent">
-                    <h4 class="text-sm font-mono font-medium text-fg mb-1.5">
-                      {{ t('dashboard.guide.step1Title') }}
-                    </h4>
-                    <p class="text-xs sm:text-sm text-fg-muted">
-                      {{ t('dashboard.guide.step1Desc') }}
-                    </p>
-                  </div>
-                  <div class="p-4 bg-transparent">
-                    <h4 class="text-sm font-mono font-medium text-fg mb-1.5">
-                      {{ t('dashboard.guide.step2Title') }}
-                    </h4>
-                    <p class="text-xs sm:text-sm text-fg-muted">
-                      {{ t('dashboard.guide.step2Desc') }}
-                    </p>
-                  </div>
-                  <div class="p-4 bg-transparent">
-                    <h4 class="text-sm font-mono font-medium text-fg mb-1.5">
-                      {{ t('dashboard.guide.step3Title') }}
-                    </h4>
-                    <p class="text-xs sm:text-sm text-fg-muted">
-                      {{ t('dashboard.guide.step3Desc') }}
-                    </p>
-                  </div>
-                  <div class="p-4 bg-transparent">
-                    <h4 class="text-sm font-mono font-medium text-fg mb-1.5">
-                      {{ t('dashboard.guide.step4Title') }}
-                    </h4>
-                    <p class="text-xs sm:text-sm text-fg-muted">
-                      {{ t('dashboard.guide.step4Desc') }}
-                    </p>
-                  </div>
-                </div>
-              </section>
-            </div>
-
-            <div class="lg:col-span-1">
-              <RightPanel :config="settings" :profiles="profiles" @qrcode="handleQRCode" />
-            </div>
+      <Transition mode="out-in" name="tab-fade">
+        <DashboardAnalyticsPanel v-if="activeTab === 'analytics'" key="analytics" />
+        <LogsCenterView v-else-if="activeTab === 'logs'" key="logs" />
+        <div v-else key="overview" class="space-y-4 text-fg">
+          <div v-if="isLoading">
+            <TabSkeleton :label="t('common.loading')" data-testid="dashboard-initial-loading" variant="overview" />
           </div>
 
-          <ImportModal
-            v-if="lazyModals.bulkImport"
-            :batch-rename-nodes="batchRenameNodes"
-            :show="showBulkImportModal"
-            mode="bulk"
-            @import="(txt, tag) => handleBulkImport(txt, tag)"
-            @update:show="showBulkImportModal = $event"
-            @files-imported="(nodes, group) => addNodesFromBulk(nodes, group)"
-          />
+          <template v-else>
+            <section class="bezel-card relative overflow-hidden">
+              <div class="bezel-card-inner p-4 sm:p-5">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2.5">
+                      <h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-fg">
+                        {{ t('dashboard.title') }}
+                      </h1>
+                      <span
+                        :class="readinessToneClass"
+                        class="inline-flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs font-medium"
+                      >
+                        <span :class="readinessDotClass" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
+                        {{ readinessText }}
+                      </span>
+                    </div>
+                    <p class="mt-2 text-xs sm:text-sm text-fg-muted">
+                      {{ t('dashboard.subtitle') }}
+                    </p>
+                  </div>
 
-          <ProfileModal
-            v-if="lazyModals.profile"
-            v-model:show="showProfileModal"
-            :all-manual-nodes="manualNodes"
-            :all-subscriptions="subscriptions"
-            :conflict="profileConflict"
-            :is-new="isNewProfile"
-            :is-saving="isSavingProfile"
-            :profile="editingProfile"
-            @save="handleSaveProfile"
-            @force-save-conflict="handleForceSaveProfile"
-            @reload-conflict="reloadProfileFromConflict"
-          />
+                  <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto lg:shrink-0">
+                    <Button
+                      class="min-h-10 h-auto px-3.5 py-2 text-xs sm:text-sm shrink-0"
+                      type="button"
+                      variant="secondary"
+                      @click="showLogModal = true"
+                      @focus="prefetchLoader(loadLogModal)"
+                      @mouseenter="prefetchLoader(loadLogModal)"
+                    >
+                      <FileText class="h-4 w-4 shrink-0" stroke-width="1.5" />
+                      {{ t('dashboard.actions.viewLog') }}
+                    </Button>
+                    <Button
+                      class="min-h-10 h-auto px-3.5 py-2 text-xs sm:text-sm shrink-0"
+                      type="button"
+                      variant="secondary"
+                      @click="openBulkImportModal"
+                      @focus="prefetchLoader(loadImportModal)"
+                      @mouseenter="prefetchLoader(loadImportModal)"
+                    >
+                      <Upload class="h-4 w-4 shrink-0" stroke-width="1.5" />
+                      {{ t('dashboard.actions.bulkImport') }}
+                    </Button>
+                    <Button
+                      class="min-h-10 h-auto px-3.5 py-2 text-xs sm:text-sm shrink-0"
+                      type="button"
+                      variant="default"
+                      @click="handleAddProfile"
+                      @focus="prefetchLoader(loadProfileModal)"
+                      @mouseenter="prefetchLoader(loadProfileModal)"
+                    >
+                      <Plus class="h-4 w-4 shrink-0" stroke-width="2" />
+                      {{ t('dashboard.actions.addProfile') }}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+              <div class="bezel-card-tray">
+                <span class="inline-flex items-center gap-1.5 text-xs text-fg-muted">
+                  <span>{{ t('dashboard.lastUpdate') }}:</span>
+                  <span class="font-mono text-fg-muted">{{ lastUpdatedTime }}</span>
+                </span>
+                <button
+                  :aria-label="t('actions.syncData')"
+                  :disabled="isRefreshing"
+                  :title="t('actions.syncData')"
+                  class="inline-flex h-6 items-center gap-1 rounded-sm px-2 text-xs text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  data-testid="dashboard-refresh-btn"
+                  type="button"
+                  @click="handleManualRefresh"
+                >
+                  <RefreshCw :class="isRefreshing ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </section>
 
-          <LogModal v-if="lazyModals.log" :show="showLogModal" @update:show="showLogModal = $event" />
+            <StatCards
+              :active-profiles-count="activeProfilesCount"
+              :active-subscriptions-count="enabledSubscriptionsCount"
+              :enabled-manual-nodes-count="enabledManualNodesCount"
+              :formatted-total-remaining-traffic="formattedTotalRemainingTraffic"
+              :manual-nodes-count="manualNodesCount"
+              :subscriptions-count="subscriptionsCount"
+              :total-nodes-count="totalNodesCount"
+              :traffic-stats="trafficStats"
+              @navigate="handleStatNavigate"
+            />
 
-          <QRCodeModal v-if="lazyModals.qr" v-model:show="showQRCodeModal" :title="qrCodeTitle" :url="qrCodeUrl" />
-        </template>
-      </div>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div class="lg:col-span-2 space-y-4">
+                <section class="bezel-card">
+                  <div class="bezel-card-tray-top flex-wrap">
+                    <div class="min-w-0">
+                      <h3 class="text-sm font-semibold text-fg flex items-center gap-2">
+                        <span
+                          :class="hasHealthItems ? 'bg-amber-500' : 'bg-emerald-500'"
+                          class="h-1.5 w-1.5 rounded-full shrink-0"
+                        ></span>
+                        {{ t('dashboard.health.title') }}
+                      </h3>
+                      <p class="mt-0.5 text-xs text-fg-muted">
+                        {{ t('dashboard.health.subtitle') }}
+                      </p>
+                    </div>
+                    <Badge class="px-2" size="sm" variant="default">
+                      {{
+                        t('dashboard.health.itemsCount', {
+                          count: dashboardHealthItems.length,
+                        })
+                      }}
+                    </Badge>
+                  </div>
+
+                  <div class="bezel-card-inner overflow-hidden">
+                    <div v-if="hasHealthItems" class="divide-y divide-line-subtle">
+                      <div
+                        v-for="item in visibleHealthItems"
+                        :key="item.id"
+                        :class="healthToneClasses[item.tone] || healthToneClasses.info"
+                        class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 font-mono"
+                      >
+                        <div class="flex gap-3 min-w-0 font-sans">
+                          <span
+                            :class="healthDotClasses[item.tone] || healthDotClasses.info"
+                            class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full"
+                          ></span>
+                          <div class="min-w-0">
+                            <p class="text-sm font-medium text-fg font-mono">
+                              {{ item.title }}
+                            </p>
+                            <p class="mt-0.5 text-xs sm:text-sm text-fg-muted">
+                              {{ item.description }}
+                            </p>
+                          </div>
+                        </div>
+                        <div class="flex shrink-0 flex-wrap items-center gap-2 font-sans pl-4 sm:pl-0">
+                          <button
+                            v-if="item.actionLabel"
+                            class="h-8 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-fg px-3 text-xs font-semibold hover:bg-hover transition-colors shadow-none"
+                            type="button"
+                            @click="handleHealthAction(item)"
+                          >
+                            <Wrench class="h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
+                            {{ item.actionLabel }}
+                          </button>
+                          <button
+                            v-if="item.secondaryActionLabel"
+                            class="h-8 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-fg-muted px-3 text-xs font-medium hover:bg-hover hover:text-fg hover:border-line-strong transition-colors shadow-none"
+                            type="button"
+                            @click="handleHealthSecondaryAction(item)"
+                          >
+                            {{ item.secondaryActionLabel }}
+                          </button>
+                          <button
+                            :aria-label="t('dashboard.health.dismissItem')"
+                            :disabled="isUpdatingHealthDismissal"
+                            :title="t('dashboard.health.dismissItem')"
+                            class="h-8 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-fg-muted px-3 text-xs font-medium hover:bg-hover hover:text-fg hover:border-line-strong transition-colors shadow-none disabled:opacity-50 disabled:cursor-not-allowed"
+                            data-testid="health-item-dismiss"
+                            type="button"
+                            @click="dismissHealthItemById(item.id)"
+                          >
+                            <X class="h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
+                            {{ t('dashboard.health.dismiss') }}
+                          </button>
+                        </div>
+                      </div>
+                      <div v-if="hiddenHealthItemsCount > 0 || showAllHealthItems" class="px-4 py-3">
+                        <button
+                          class="h-8 inline-flex items-center justify-center rounded-md border border-line bg-transparent px-3 text-xs font-mono font-medium text-fg-muted hover:bg-hover hover:text-fg transition-colors shadow-none"
+                          type="button"
+                          @click="showAllHealthItems = !showAllHealthItems"
+                        >
+                          {{
+                            showAllHealthItems
+                              ? t('dashboard.health.showLess')
+                              : t('dashboard.health.showMore', {
+                                  count: hiddenHealthItemsCount,
+                                })
+                          }}
+                        </button>
+                      </div>
+                    </div>
+                    <div v-else class="p-4 text-fg flex items-start gap-3">
+                      <span class="mt-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                      <div>
+                        <p class="text-sm font-medium text-fg">
+                          {{ t('dashboard.health.allGood') }}
+                        </p>
+                        <p class="mt-1 text-xs sm:text-sm text-fg-muted">
+                          {{ t('dashboard.health.allGoodDesc') }}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div v-if="dismissedHealthItemsCount > 0" class="bezel-card-tray">
+                    <button
+                      :disabled="isUpdatingHealthDismissal"
+                      class="text-xs font-mono font-medium text-fg-muted underline decoration-line-strong underline-offset-4 hover:text-fg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      data-testid="health-items-restore"
+                      type="button"
+                      @click="restoreDismissedHealthItems"
+                    >
+                      {{
+                        t('dashboard.health.restoreDismissed', {
+                          count: dismissedHealthItemsCount,
+                        })
+                      }}
+                    </button>
+                  </div>
+                </section>
+
+                <section v-if="showFullGuide" class="bezel-card">
+                  <div class="bezel-card-tray-top">
+                    <h3 class="text-sm font-semibold text-fg flex items-center gap-2">
+                      <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle shrink-0"></span>
+                      {{ t('dashboard.guide.title') }}
+                    </h3>
+                  </div>
+                  <div
+                    class="bezel-card-inner grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line-subtle overflow-hidden md:[&>*:nth-child(n+3)]:border-t md:[&>*:nth-child(n+3)]:border-line-subtle"
+                  >
+                    <div class="p-4 bg-transparent">
+                      <h4 class="text-sm font-mono font-medium text-fg mb-1.5">
+                        {{ t('dashboard.guide.step1Title') }}
+                      </h4>
+                      <p class="text-xs sm:text-sm text-fg-muted">
+                        {{ t('dashboard.guide.step1Desc') }}
+                      </p>
+                    </div>
+                    <div class="p-4 bg-transparent">
+                      <h4 class="text-sm font-mono font-medium text-fg mb-1.5">
+                        {{ t('dashboard.guide.step2Title') }}
+                      </h4>
+                      <p class="text-xs sm:text-sm text-fg-muted">
+                        {{ t('dashboard.guide.step2Desc') }}
+                      </p>
+                    </div>
+                    <div class="p-4 bg-transparent">
+                      <h4 class="text-sm font-mono font-medium text-fg mb-1.5">
+                        {{ t('dashboard.guide.step3Title') }}
+                      </h4>
+                      <p class="text-xs sm:text-sm text-fg-muted">
+                        {{ t('dashboard.guide.step3Desc') }}
+                      </p>
+                    </div>
+                    <div class="p-4 bg-transparent">
+                      <h4 class="text-sm font-mono font-medium text-fg mb-1.5">
+                        {{ t('dashboard.guide.step4Title') }}
+                      </h4>
+                      <p class="text-xs sm:text-sm text-fg-muted">
+                        {{ t('dashboard.guide.step4Desc') }}
+                      </p>
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+              <div class="lg:col-span-1">
+                <RightPanel :config="settings" :profiles="profiles" @qrcode="handleQRCode" />
+              </div>
+            </div>
+
+            <ImportModal
+              v-if="lazyModals.bulkImport"
+              :batch-rename-nodes="batchRenameNodes"
+              :show="showBulkImportModal"
+              mode="bulk"
+              @import="(txt, tag) => handleBulkImport(txt, tag)"
+              @update:show="showBulkImportModal = $event"
+              @files-imported="(nodes, group) => addNodesFromBulk(nodes, group)"
+            />
+
+            <ProfileModal
+              v-if="lazyModals.profile"
+              v-model:show="showProfileModal"
+              :all-manual-nodes="manualNodes"
+              :all-subscriptions="subscriptions"
+              :conflict="profileConflict"
+              :is-new="isNewProfile"
+              :is-saving="isSavingProfile"
+              :profile="editingProfile"
+              @save="handleSaveProfile"
+              @force-save-conflict="handleForceSaveProfile"
+              @reload-conflict="reloadProfileFromConflict"
+            />
+
+            <LogModal v-if="lazyModals.log" :show="showLogModal" @update:show="showLogModal = $event" />
+
+            <QRCodeModal v-if="lazyModals.qr" v-model:show="showQRCodeModal" :title="qrCodeTitle" :url="qrCodeUrl" />
+          </template>
+        </div>
+      </Transition>
     </div>
   </div>
 </template>

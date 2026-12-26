@@ -53,6 +53,35 @@
   }
 }
 
+/* 骨架屏延迟淡入：避免本地/强网 (<150ms) 快响应时闪现一帧骨架 */
+.tab-skeleton-delayed {
+  opacity: 0;
+  animation: fade-in 180ms ease-out var(--tab-skeleton-delay, 150ms) forwards;
+}
+
+/* 二级 Tab / 子工作区切换过渡：与一级路由 route-fade 节奏一致 */
+.tab-fade-enter-active {
+  transition: opacity 0.16s ease-out;
+}
+
+.tab-fade-leave-active {
+  transition: opacity 0.1s ease-in;
+}
+
+.tab-fade-enter-from,
+.tab-fade-leave-to {
+  opacity: 0;
+}
+
+/* v-show 保活型 Tab（设置页、服务器列表/详情切换）单向淡入，避免新旧面板同时堆叠 */
+.tab-enter-enter-active {
+  transition: opacity 0.16s ease-out;
+}
+
+.tab-enter-enter-from {
+  opacity: 0;
+}
+
 /* 设置页二级设置统一显隐过渡：配合 <Transition name="setting-reveal"> 使用 */
 .setting-reveal-enter-active,
 .setting-reveal-leave-active {

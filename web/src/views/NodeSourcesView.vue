@@ -65,8 +65,10 @@ onUnmounted(() => {
     />
 
     <div class="app-page-container app-page-top">
-      <ManualNodesView v-if="activeTab === 'nodes'" />
-      <SubscriptionGroupsView v-else />
+      <Transition mode="out-in" name="tab-fade">
+        <ManualNodesView v-if="activeTab === 'nodes'" key="nodes" />
+        <SubscriptionGroupsView v-else key="subscriptions" />
+      </Transition>
     </div>
   </div>
 </template>

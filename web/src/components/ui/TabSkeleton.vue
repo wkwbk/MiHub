@@ -1,8 +1,25 @@
+<script lang="ts">
+const SKELETON_REVEAL_DELAY_MS = 150;
+const SKELETON_FADE_DURATION_MS = 180;
+const SKELETON_HANDOFF_WINDOW_MS = 80;
+
+let activeSkeletonCount = 0;
+let sequenceStartedAt = 0;
+let lastUnmountedAt = 0;
+
+export function resetTabSkeletonRevealState(): void {
+  activeSkeletonCount = 0;
+  sequenceStartedAt = 0;
+  lastUnmountedAt = 0;
+}
+</script>
+
 <script lang="ts" setup>
+import { onUnmounted } from 'vue';
 import { Skeleton } from '@/components/ui/skeleton/index.js';
 import type { TabSkeletonVariant } from '@/utils/async-panel.js';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     variant?: TabSkeletonVariant;
     columns?: 2 | 3;
@@ -10,6 +27,7 @@ withDefaults(
     showSubbar?: boolean;
     showToolbar?: boolean;
     label?: string;
+    immediate?: boolean;
   }>(),
   {
     variant: 'cards',
@@ -18,12 +36,45 @@ withDefaults(
     showSubbar: true,
     showToolbar: true,
     label: '',
+    immediate: false,
   },
 );
+
+let useDelayedReveal = false;
+let revealDelayMs = 0;
+
+if (!props.immediate) {
+  const now = Date.now();
+  if (activeSkeletonCount === 0 && (lastUnmountedAt === 0 || now - lastUnmountedAt > SKELETON_HANDOFF_WINDOW_MS)) {
+    sequenceStartedAt = now;
+  }
+  activeSkeletonCount += 1;
+
+  const elapsed = Math.max(0, now - sequenceStartedAt);
+  if (elapsed >= SKELETON_REVEAL_DELAY_MS + SKELETON_FADE_DURATION_MS) {
+    useDelayedReveal = false;
+  } else {
+    useDelayedReveal = true;
+    revealDelayMs = SKELETON_REVEAL_DELAY_MS - elapsed;
+  }
+
+  onUnmounted(() => {
+    activeSkeletonCount = Math.max(0, activeSkeletonCount - 1);
+    if (activeSkeletonCount === 0) {
+      lastUnmountedAt = Date.now();
+    }
+  });
+}
 </script>
 
 <template>
-  <div :data-skeleton-variant="variant" aria-live="polite" class="w-full" role="status">
+  <div
+    :class="['w-full', { 'tab-skeleton-delayed': useDelayedReveal }]"
+    :data-skeleton-variant="variant"
+    :style="useDelayedReveal ? { '--tab-skeleton-delay': `${revealDelayMs}ms` } : undefined"
+    aria-live="polite"
+    role="status"
+  >
     <p v-if="label" class="sr-only">{{ label }}</p>
 
     <!-- 1. Overview (Dashboard overview & host detail) -->

@@ -540,61 +540,65 @@ defineExpose({
         </div>
       </div>
 
-      <!-- SUB-TAB 1: TLS Certificates (List-First NPM Layout) -->
-      <CertsListSection
-        v-if="activeTab === 'certs'"
-        :busy-cert-domain="busyCertDomain"
-        :certs-loaded="certsLoaded"
-        :filtered-certs="filteredCerts"
-        :loading-certs="loadingCerts"
-        :unified-certs="unifiedCerts"
-        :workers="workers"
-        @add-cert="openAddCertModal"
-        @delete-cert="handleDeleteCert"
-        @push-cert="openPushModal"
-        @reissue-worker-cert="handleReissueWorkerCert"
-        @renew-cert="handleRenewCert"
-        @replace-cert="openReplaceCertModal"
-        @toggle-auto-renew="handleToggleAutoRenew"
-        @toggle-auto-sync="handleToggleAutoSyncNewWorkers"
-      />
+      <Transition mode="out-in" name="tab-fade">
+        <!-- SUB-TAB 1: TLS Certificates (List-First NPM Layout) -->
+        <div v-if="activeTab === 'certs'" key="certs" class="w-full">
+          <CertsListSection
+            :busy-cert-domain="busyCertDomain"
+            :certs-loaded="certsLoaded"
+            :filtered-certs="filteredCerts"
+            :loading-certs="loadingCerts"
+            :unified-certs="unifiedCerts"
+            :workers="workers"
+            @add-cert="openAddCertModal"
+            @delete-cert="handleDeleteCert"
+            @push-cert="openPushModal"
+            @reissue-worker-cert="handleReissueWorkerCert"
+            @renew-cert="handleRenewCert"
+            @replace-cert="openReplaceCertModal"
+            @toggle-auto-renew="handleToggleAutoRenew"
+            @toggle-auto-sync="handleToggleAutoSyncNewWorkers"
+          />
+        </div>
 
-      <!-- SUB-TAB 2: DNS Records (List-First Layout) -->
-      <DnsRecordsSection
-        v-else
-        :all-dns-selected="allDnsSelected"
-        :batch-busy="batchBusy"
-        :busy-record-id="busyRecordId"
-        :dns-sort-dir="dnsSortDir"
-        :dns-sort-key="dnsSortKey"
-        :dns-visible-columns="dnsVisibleColumns"
-        :filtered-dns-records="filteredDnsRecords"
-        :format-dns-timestamp="formatDnsTimestamp"
-        :get-dns-aria-sort="getDnsAriaSort"
-        :has-dns-providers="hasDnsProviders"
-        :hide-ip="hideIp"
-        :is-cloudflare-provider="isCloudflareProvider"
-        :is-dns-row-selected="isDnsRowSelected"
-        :loading-records="loadingRecords"
-        :loading-zones="loadingZones"
-        :records="records"
-        :selectable-dns-ids="selectableDnsIds"
-        :selected-dns-ids="selectedDnsIds"
-        :some-dns-selected="someDnsSelected"
-        :ttl-presets="ttlPresets"
-        @batch-delete="handleBatchDeleteDns"
-        @batch-proxy="handleBatchProxy"
-        @batch-set-ttl="handleBatchSetTtl"
-        @clear-selection="clearDnsSelection"
-        @delete-record="deleteDnsRecord"
-        @edit-record="openEditRecordModal"
-        @reset-filters="resetDnsFilters"
-        @row-click="handleDnsRowClick"
-        @toggle-record-proxied="toggleRecordProxied"
-        @toggle-row-selection="toggleDnsSelection"
-        @toggle-select-all="toggleSelectAllDns"
-        @toggle-sort="toggleDnsSort"
-      />
+        <!-- SUB-TAB 2: DNS Records (List-First Layout) -->
+        <div v-else key="dns" class="w-full">
+          <DnsRecordsSection
+            :all-dns-selected="allDnsSelected"
+            :batch-busy="batchBusy"
+            :busy-record-id="busyRecordId"
+            :dns-sort-dir="dnsSortDir"
+            :dns-sort-key="dnsSortKey"
+            :dns-visible-columns="dnsVisibleColumns"
+            :filtered-dns-records="filteredDnsRecords"
+            :format-dns-timestamp="formatDnsTimestamp"
+            :get-dns-aria-sort="getDnsAriaSort"
+            :has-dns-providers="hasDnsProviders"
+            :hide-ip="hideIp"
+            :is-cloudflare-provider="isCloudflareProvider"
+            :is-dns-row-selected="isDnsRowSelected"
+            :loading-records="loadingRecords"
+            :loading-zones="loadingZones"
+            :records="records"
+            :selectable-dns-ids="selectableDnsIds"
+            :selected-dns-ids="selectedDnsIds"
+            :some-dns-selected="someDnsSelected"
+            :ttl-presets="ttlPresets"
+            @batch-delete="handleBatchDeleteDns"
+            @batch-proxy="handleBatchProxy"
+            @batch-set-ttl="handleBatchSetTtl"
+            @clear-selection="clearDnsSelection"
+            @delete-record="deleteDnsRecord"
+            @edit-record="openEditRecordModal"
+            @reset-filters="resetDnsFilters"
+            @row-click="handleDnsRowClick"
+            @toggle-record-proxied="toggleRecordProxied"
+            @toggle-row-selection="toggleDnsSelection"
+            @toggle-select-all="toggleSelectAllDns"
+            @toggle-sort="toggleDnsSort"
+          />
+        </div>
+      </Transition>
 
       <CertEditorModal
         v-if="mountedModals.certEditor"

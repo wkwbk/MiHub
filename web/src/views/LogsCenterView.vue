@@ -129,7 +129,7 @@ async function handleExportDiagnostics(): Promise<void> {
             <TabsList
               :aria-label="t('logsCenter.navLabel')"
               :class="embeddedScrollFadeClass"
-              class="flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar border-0 bg-transparent p-0"
+              class="flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar rounded-none border-0 bg-transparent p-0"
               data-testid="logs-embedded-tablist"
               @wheel="handleHorizontalWheelScroll"
             >
@@ -139,7 +139,7 @@ async function handleExportDiagnostics(): Promise<void> {
                 :data-testid="`logs-tab-${tab.id}`"
                 :title="t(tab.labelKey)"
                 :value="tab.id"
-                class="h-7 min-h-0 px-2.5 py-0 data-[state=active]:font-semibold"
+                class="h-7 min-h-0 rounded-md px-2.5 py-0 data-[state=active]:font-semibold"
                 @click="handleTabChange(tab.id)"
               >
                 <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
@@ -174,9 +174,11 @@ async function handleExportDiagnostics(): Promise<void> {
       </div>
     </div>
 
-    <SystemLogsPanel v-if="activeTab === 'system'" :initial-req-id="traceReqId" />
-    <WorkerLogsPanel v-else-if="activeTab === 'workers'" />
-    <AuditLogsPanel v-else-if="activeTab === 'audit'" @trace-req-id="handleTraceReqId" />
-    <ErrorReportsPanel v-else />
+    <Transition mode="out-in" name="tab-fade">
+      <SystemLogsPanel v-if="activeTab === 'system'" key="system" :initial-req-id="traceReqId" />
+      <WorkerLogsPanel v-else-if="activeTab === 'workers'" key="workers" />
+      <AuditLogsPanel v-else-if="activeTab === 'audit'" key="audit" @trace-req-id="handleTraceReqId" />
+      <ErrorReportsPanel v-else key="errors" />
+    </Transition>
   </div>
 </template>

@@ -65,8 +65,10 @@ onUnmounted(() => {
     />
 
     <div class="app-page-container app-page-top">
-      <MembersView v-if="activeTab === 'users'" />
-      <MySubscriptionsView v-else />
+      <Transition mode="out-in" name="tab-fade">
+        <MembersView v-if="activeTab === 'users'" key="users" />
+        <MySubscriptionsView v-else key="profiles" />
+      </Transition>
     </div>
   </div>
 </template>

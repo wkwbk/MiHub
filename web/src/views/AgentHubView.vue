@@ -844,184 +844,190 @@ onUnmounted(() => {
     </TooltipProvider>
 
     <div class="app-page-container app-page-top">
-      <!-- 1. Hosts Workspace (Unified Master-Detail on All Viewports) -->
-      <div v-if="activeMainTab === 'hosts'" class="w-full">
-        <HostSidebar
-          v-show="!hostDetailOpen"
-          :batch-upgrade-busy="batchCommandBusy"
-          :command-busy-worker="commandBusyWorker"
-          :hide-ip="hidePublicIp"
-          :loading="!initialLoaded"
-          :tags="workerTags"
-          :workers="workers"
-          @delete="openDeleteWorkerModal"
-          @manage-tags="hostTagsModalOpen = true"
-          @logs="
-            (wk) => {
-              logsModalWorker = wk;
-              logsModalOpen = true;
-            }
-          "
-          @netdiag="openWorkerNetdiag"
-          @onboard="openNewOnboardModal"
-          @preview="
-            (wk) => {
-              configPreviewWorker = wk;
-              configPreviewModalOpen = true;
-            }
-          "
-          @reconnect="handleReconnectWorker"
-          @restart="(wk, action) => sendWorkerCommand(wk, action)"
-          @select="selectWorker"
-          @upgrade="
-            (wk) => {
-              upgradeTargetWorker = wk;
-              upgradeModalOpen = true;
-            }
-          "
-          @upgrade-all="openBatchUpgradeModal"
-          @toggle-hide-ip="toggleHidePublicIp"
-          @update:ordered-ids="
-            (ids) => {
-              orderedWorkerIds = ids;
-            }
-          "
-          @edit-dial="openEditDialWorker"
-          @quick-bind-dns="handleHostQuickBindDns"
-        />
+      <Transition mode="out-in" name="tab-fade">
+        <!-- 1. Hosts Workspace (Unified Master-Detail on All Viewports) -->
+        <div v-if="activeMainTab === 'hosts'" key="hosts" class="w-full">
+          <Transition name="tab-enter">
+            <HostSidebar
+              v-show="!hostDetailOpen"
+              :batch-upgrade-busy="batchCommandBusy"
+              :command-busy-worker="commandBusyWorker"
+              :hide-ip="hidePublicIp"
+              :loading="!initialLoaded"
+              :tags="workerTags"
+              :workers="workers"
+              @delete="openDeleteWorkerModal"
+              @manage-tags="hostTagsModalOpen = true"
+              @logs="
+                (wk) => {
+                  logsModalWorker = wk;
+                  logsModalOpen = true;
+                }
+              "
+              @netdiag="openWorkerNetdiag"
+              @onboard="openNewOnboardModal"
+              @preview="
+                (wk) => {
+                  configPreviewWorker = wk;
+                  configPreviewModalOpen = true;
+                }
+              "
+              @reconnect="handleReconnectWorker"
+              @restart="(wk, action) => sendWorkerCommand(wk, action)"
+              @select="selectWorker"
+              @upgrade="
+                (wk) => {
+                  upgradeTargetWorker = wk;
+                  upgradeModalOpen = true;
+                }
+              "
+              @upgrade-all="openBatchUpgradeModal"
+              @toggle-hide-ip="toggleHidePublicIp"
+              @update:ordered-ids="
+                (ids) => {
+                  orderedWorkerIds = ids;
+                }
+              "
+              @edit-dial="openEditDialWorker"
+              @quick-bind-dns="handleHostQuickBindDns"
+            />
+          </Transition>
 
-        <HostDetailPanel
-          v-if="hostDetailOpen"
-          :command-busy="Boolean(selectedWorker && commandBusyWorker === selectedWorker.id)"
-          :hide-ip="hidePublicIp"
-          :inbounds="inbounds"
-          :loading="!initialLoaded || !agentStore.areDomainsLoaded(HOST_DETAIL_DOMAINS)"
-          :outbounds="outbounds"
-          :routing-profiles="routingProfiles"
-          :worker="selectedWorker"
-          @ddns-synced="refreshDomains(['workers'])"
-          @delete="selectedWorker && openDeleteWorkerModal(selectedWorker)"
-          @deploy-template="openDeployTemplate"
-          @edit-dial="selectedWorker && openEditDialWorker(selectedWorker)"
-          @flash="setFlash"
-          @logs="
-            if (selectedWorker) {
-              logsModalWorker = selectedWorker;
-              logsModalOpen = true;
-            }
-          "
-          @manage-inbounds="jumpToInboundsForWorker"
-          @manage-outbounds="activeMainTab = 'outbounds'"
-          @manage-routing="activeMainTab = 'routing'"
-          @preview="
-            if (selectedWorker) {
-              configPreviewWorker = selectedWorker;
-              configPreviewModalOpen = true;
-            }
-          "
-          @quick-bind-dns="selectedWorker && handleHostQuickBindDns(selectedWorker)"
-          @reconnect="selectedWorker && handleReconnectWorker(selectedWorker)"
-          @refresh-overview="refreshDomains(['workers', 'routing', 'workerOutbounds'])"
-          @restart="(action) => selectedWorker && sendWorkerCommand(selectedWorker, action)"
-          @retry-sync="selectedWorker && sendWorkerCommand(selectedWorker, 'retry_config_sync')"
-          @update:outbounds="
-            (list) => {
-              if (selectedWorker) {
-                agentStore.setWorkerOutbounds(selectedWorker.id, list);
+          <Transition name="tab-enter">
+            <HostDetailPanel
+              v-if="hostDetailOpen"
+              :command-busy="Boolean(selectedWorker && commandBusyWorker === selectedWorker.id)"
+              :hide-ip="hidePublicIp"
+              :inbounds="inbounds"
+              :loading="!initialLoaded || !agentStore.areDomainsLoaded(HOST_DETAIL_DOMAINS)"
+              :outbounds="outbounds"
+              :routing-profiles="routingProfiles"
+              :worker="selectedWorker"
+              @ddns-synced="refreshDomains(['workers'])"
+              @delete="selectedWorker && openDeleteWorkerModal(selectedWorker)"
+              @deploy-template="openDeployTemplate"
+              @edit-dial="selectedWorker && openEditDialWorker(selectedWorker)"
+              @flash="setFlash"
+              @logs="
+                if (selectedWorker) {
+                  logsModalWorker = selectedWorker;
+                  logsModalOpen = true;
+                }
+              "
+              @manage-inbounds="jumpToInboundsForWorker"
+              @manage-outbounds="activeMainTab = 'outbounds'"
+              @manage-routing="activeMainTab = 'routing'"
+              @preview="
+                if (selectedWorker) {
+                  configPreviewWorker = selectedWorker;
+                  configPreviewModalOpen = true;
+                }
+              "
+              @quick-bind-dns="selectedWorker && handleHostQuickBindDns(selectedWorker)"
+              @reconnect="selectedWorker && handleReconnectWorker(selectedWorker)"
+              @refresh-overview="refreshDomains(['workers', 'routing', 'workerOutbounds'])"
+              @restart="(action) => selectedWorker && sendWorkerCommand(selectedWorker, action)"
+              @retry-sync="selectedWorker && sendWorkerCommand(selectedWorker, 'retry_config_sync')"
+              @update:outbounds="
+                (list) => {
+                  if (selectedWorker) {
+                    agentStore.setWorkerOutbounds(selectedWorker.id, list);
+                  }
+                }
+              "
+              @upgrade="
+                if (selectedWorker) {
+                  upgradeTargetWorker = selectedWorker;
+                  upgradeModalOpen = true;
+                }
+              "
+            />
+          </Transition>
+        </div>
+
+        <!-- 2. Global Inbounds Table -->
+        <section v-else-if="activeMainTab === 'inbounds'" key="inbounds" class="w-full">
+          <InboundListTab
+            :filter-worker-id="inboundFilterWorkerId"
+            :inbounds="inbounds"
+            :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.inbounds)"
+            :workers="workers"
+            @clone="openCloneInbound"
+            @create="openCreateInbound"
+            @edit="openEditInbound"
+            @flash="setFlash"
+            @open-profile="jumpToProfile"
+            @refresh="refreshDomains(['workers', 'inbounds'])"
+            @update:filter-worker-id="
+              (id) => {
+                inboundFilterWorkerId = id;
               }
-            }
-          "
-          @upgrade="
-            if (selectedWorker) {
-              upgradeTargetWorker = selectedWorker;
-              upgradeModalOpen = true;
-            }
-          "
-        />
-      </div>
+            "
+            @deploy-template="openDeployTemplate(inboundFilterWorkerId || undefined)"
+          />
+        </section>
 
-      <!-- 2. Global Inbounds Table -->
-      <section v-else-if="activeMainTab === 'inbounds'" class="w-full">
-        <InboundListTab
-          :filter-worker-id="inboundFilterWorkerId"
-          :inbounds="inbounds"
-          :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.inbounds)"
-          :workers="workers"
-          @clone="openCloneInbound"
-          @create="openCreateInbound"
-          @edit="openEditInbound"
-          @flash="setFlash"
-          @open-profile="jumpToProfile"
-          @refresh="refreshDomains(['workers', 'inbounds'])"
-          @update:filter-worker-id="
-            (id) => {
-              inboundFilterWorkerId = id;
-            }
-          "
-          @deploy-template="openDeployTemplate(inboundFilterWorkerId || undefined)"
-        />
-      </section>
+        <!-- 3. External Host Overrides (Endpoints) -->
+        <section v-else-if="activeMainTab === 'endpoints'" key="endpoints" class="w-full">
+          <HostOverridesTab
+            :hosts="hostOverrides"
+            :inbounds="inbounds"
+            :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.endpoints)"
+            :workers="workers"
+            @create="openCreateHostOverride"
+            @edit="openEditHostOverride"
+            @flash="setFlash"
+            @refresh="refreshDomains(['workers', 'inbounds', 'hosts'])"
+          />
+        </section>
 
-      <!-- 3. External Host Overrides (Endpoints) -->
-      <section v-else-if="activeMainTab === 'endpoints'" class="w-full">
-        <HostOverridesTab
-          :hosts="hostOverrides"
-          :inbounds="inbounds"
-          :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.endpoints)"
-          :workers="workers"
-          @create="openCreateHostOverride"
-          @edit="openEditHostOverride"
-          @flash="setFlash"
-          @refresh="refreshDomains(['workers', 'inbounds', 'hosts'])"
-        />
-      </section>
+        <!-- 5. Global Reusable Outbounds Library -->
+        <section v-else-if="activeMainTab === 'outbounds'" key="outbounds" class="w-full">
+          <GlobalOutboundsTab
+            :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.outbounds)"
+            :outbounds="globalOutbounds"
+            :workers="workers"
+            @create="openCreateGlobalOutbound"
+            @edit="openEditGlobalOutbound"
+            @flash="setFlash"
+            @refresh="
+              refreshDomains(hostDetailOpen ? ['workers', 'outbounds', 'workerOutbounds'] : ['workers', 'outbounds'])
+            "
+          />
+        </section>
 
-      <!-- 5. Global Reusable Outbounds Library -->
-      <section v-else-if="activeMainTab === 'outbounds'" class="w-full">
-        <GlobalOutboundsTab
-          :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.outbounds)"
-          :outbounds="globalOutbounds"
-          :workers="workers"
-          @create="openCreateGlobalOutbound"
-          @edit="openEditGlobalOutbound"
-          @flash="setFlash"
-          @refresh="
-            refreshDomains(hostDetailOpen ? ['workers', 'outbounds', 'workerOutbounds'] : ['workers', 'outbounds'])
-          "
-        />
-      </section>
+        <!-- 6. Global Routing Profiles, Balancers & Route Tester -->
+        <section v-else-if="activeMainTab === 'routing'" key="routing" class="w-full">
+          <RoutingProfilesTab
+            :balancers="balancers"
+            :inbounds="inbounds"
+            :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.routing)"
+            :observatory="observatory"
+            :profiles="routingProfiles"
+            :workers="workers"
+            @clone="openCloneRoutingProfile"
+            @create="openCreateRoutingProfile"
+            @edit="openEditRoutingProfile"
+            @flash="setFlash"
+            @refresh="refreshDomains(['workers', 'routing', 'balancers', 'observatory'])"
+            @create-balancer="openCreateBalancer"
+            @edit-balancer="openEditBalancer"
+          />
+        </section>
 
-      <!-- 6. Global Routing Profiles, Balancers & Route Tester -->
-      <section v-else-if="activeMainTab === 'routing'" class="w-full">
-        <RoutingProfilesTab
-          :balancers="balancers"
-          :inbounds="inbounds"
-          :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.routing)"
-          :observatory="observatory"
-          :profiles="routingProfiles"
-          :workers="workers"
-          @clone="openCloneRoutingProfile"
-          @create="openCreateRoutingProfile"
-          @edit="openEditRoutingProfile"
-          @flash="setFlash"
-          @refresh="refreshDomains(['workers', 'routing', 'balancers', 'observatory'])"
-          @create-balancer="openCreateBalancer"
-          @edit-balancer="openEditBalancer"
-        />
-      </section>
-
-      <!-- 7. Cloudflare Domains & DNS-01 Certificates (SWR-cached) -->
-      <section v-else-if="activeMainTab === 'domains'" class="w-full">
-        <DomainsCertsTab
-          ref="domainsTabRef"
-          v-model:sub-tab="activeDomainsSubTab"
-          :hide-ip="hidePublicIp"
-          :live-connected="isAgentStreamConnected"
-          :workers="workers"
-          @flash="setFlash"
-          @refresh-workers="refreshDomains(['workers', 'inbounds'])"
-        />
-      </section>
+        <!-- 7. Cloudflare Domains & DNS-01 Certificates (SWR-cached) -->
+        <section v-else-if="activeMainTab === 'domains'" key="domains" class="w-full">
+          <DomainsCertsTab
+            ref="domainsTabRef"
+            v-model:sub-tab="activeDomainsSubTab"
+            :hide-ip="hidePublicIp"
+            :live-connected="isAgentStreamConnected"
+            :workers="workers"
+            @flash="setFlash"
+            @refresh-workers="refreshDomains(['workers', 'inbounds'])"
+          />
+        </section>
+      </Transition>
     </div>
 
     <InboundEditorModal

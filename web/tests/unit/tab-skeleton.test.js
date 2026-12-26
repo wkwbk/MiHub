@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import TabSkeleton from '@/components/ui/TabSkeleton.vue';
+import TabSkeleton, { resetTabSkeletonRevealState } from '@/components/ui/TabSkeleton.vue';
 import ManualNodePanel from '@/components/nodes/ManualNodePanel.vue';
 import { createManualNodePanelContext, MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
 import { createI18n } from '@/i18n/index.js';
@@ -11,6 +11,15 @@ import { defineAsyncPanel } from '@/utils/async-panel.js';
 const ALL_VARIANTS = ['overview', 'analytics', 'logs', 'cards', 'table', 'settings'];
 
 describe('TabSkeleton & unified full-page workspace skeletons', () => {
+  beforeEach(() => {
+    resetTabSkeletonRevealState();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    resetTabSkeletonRevealState();
+  });
+
   it.each(ALL_VARIANTS)('renders %s variant with skeleton blocks and without spinners', (variant) => {
     const wrapper = mount(TabSkeleton, {
       props: {
@@ -92,5 +101,49 @@ describe('TabSkeleton & unified full-page workspace skeletons', () => {
     expect(loader.findAll('.bezel-card-filter-tray > div:not([data-slot="skeleton"])')).toHaveLength(2);
     expect(wrapper.find('[data-testid="manual-node-search"]').exists()).toBe(false);
     wrapper.unmount();
+  });
+
+  it('applies 150ms delayed reveal by default and omits it when immediate is true', () => {
+    const delayed = mount(TabSkeleton, { props: { variant: 'cards' } });
+    expect(delayed.classes()).toContain('tab-skeleton-delayed');
+    expect(delayed.attributes('style')).toContain('--tab-skeleton-delay: 150ms');
+    delayed.unmount();
+
+    const immediate = mount(TabSkeleton, { props: { variant: 'cards', immediate: true } });
+    expect(immediate.classes()).not.toContain('tab-skeleton-delayed');
+    expect(immediate.attributes('style')).toBeUndefined();
+    immediate.unmount();
+  });
+
+  it('hands off remaining delay seamlessly within 80ms and skips delay after full reveal', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-26T10:00:00.000Z'));
+
+    // First skeleton (e.g. async chunk loading) starts at t = 0 with 150ms delay
+    const first = mount(TabSkeleton, { props: { variant: 'cards' } });
+    expect(first.classes()).toContain('tab-skeleton-delayed');
+    expect(first.attributes('style')).toContain('--tab-skeleton-delay: 150ms');
+
+    // Resolves and hands off to panel data skeleton at t = 50ms -> remaining 100ms (no doubled 300ms)
+    vi.advanceTimersByTime(50);
+    first.unmount();
+    const second = mount(TabSkeleton, { props: { variant: 'cards' } });
+    expect(second.classes()).toContain('tab-skeleton-delayed');
+    expect(second.attributes('style')).toContain('--tab-skeleton-delay: 100ms');
+
+    // Handoff at t = 400ms (past 150 + 180 = 330ms fade-in) -> immediately visible with zero blink
+    vi.advanceTimersByTime(350);
+    second.unmount();
+    const third = mount(TabSkeleton, { props: { variant: 'cards' } });
+    expect(third.classes()).not.toContain('tab-skeleton-delayed');
+    expect(third.attributes('style')).toBeUndefined();
+
+    // Waiting > 80ms after unmount starts a fresh 150ms reveal sequence
+    third.unmount();
+    vi.advanceTimersByTime(100);
+    const fresh = mount(TabSkeleton, { props: { variant: 'cards' } });
+    expect(fresh.classes()).toContain('tab-skeleton-delayed');
+    expect(fresh.attributes('style')).toContain('--tab-skeleton-delay: 150ms');
+    fresh.unmount();
   });
 });

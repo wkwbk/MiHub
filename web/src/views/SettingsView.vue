@@ -413,63 +413,77 @@ defineExpose({
           class="flex flex-col gap-4 w-full"
           role="tabpanel"
         >
-          <component
-            :is="resolvedSections.basic"
-            v-if="visitedTabs.has('basic') && resolvedSections.basic"
-            v-show="activeTab === 'basic'"
-            v-model:disguise-config="disguiseConfig"
-            v-model:settings="settings"
-            :highlighted-focus-id="highlightedFocusId"
-          />
-          <component
-            :is="resolvedSections.home"
-            v-if="visitedTabs.has('home') && resolvedSections.home"
-            v-show="activeTab === 'home'"
-            v-model:settings="settings"
-          />
-          <component
-            :is="resolvedSections.global"
-            v-if="visitedTabs.has('global') && resolvedSections.global"
-            v-show="activeTab === 'global'"
-            v-model:settings="settings"
-            :highlighted-focus-id="highlightedFocusId"
-          />
-          <component
-            :is="resolvedSections.transform"
-            v-if="visitedTabs.has('transform') && resolvedSections.transform"
-            v-show="activeTab === 'transform'"
-            v-model:settings="settings"
-          />
-          <component
-            :is="resolvedSections.service"
-            v-if="visitedTabs.has('service') && resolvedSections.service"
-            v-show="activeTab === 'service'"
-            v-model:settings="settings"
-            :highlighted-focus-id="highlightedFocusId"
-          />
-          <component
-            :is="resolvedSections['custom-page']"
-            v-if="visitedTabs.has('custom-page') && resolvedSections['custom-page']"
-            v-show="activeTab === 'custom-page'"
-            v-model:settings="settings"
-            :is-active="activeTab === 'custom-page'"
-            :is-saving="isSaving"
-            :save-disabled="saveDisabled"
-            @save="handleSaveClick"
-          />
-          <div
-            v-if="visitedTabs.has('system') && resolvedSections['cloud-backup'] && resolvedSections.system"
-            v-show="activeTab === 'system'"
-            class="space-y-4"
-          >
-            <component :is="resolvedSections['cloud-backup']" v-model:settings="settings" />
+          <Transition name="tab-enter">
             <component
-              :is="resolvedSections.system"
+              :is="resolvedSections.basic"
+              v-if="visitedTabs.has('basic') && resolvedSections.basic"
+              v-show="activeTab === 'basic'"
+              v-model:disguise-config="disguiseConfig"
               v-model:settings="settings"
-              :exportBackup="exportBackup ?? undefined"
-              :handleReset="handleReset ?? undefined"
+              :highlighted-focus-id="highlightedFocusId"
             />
-          </div>
+          </Transition>
+          <Transition name="tab-enter">
+            <component
+              :is="resolvedSections.home"
+              v-if="visitedTabs.has('home') && resolvedSections.home"
+              v-show="activeTab === 'home'"
+              v-model:settings="settings"
+            />
+          </Transition>
+          <Transition name="tab-enter">
+            <component
+              :is="resolvedSections.global"
+              v-if="visitedTabs.has('global') && resolvedSections.global"
+              v-show="activeTab === 'global'"
+              v-model:settings="settings"
+              :highlighted-focus-id="highlightedFocusId"
+            />
+          </Transition>
+          <Transition name="tab-enter">
+            <component
+              :is="resolvedSections.transform"
+              v-if="visitedTabs.has('transform') && resolvedSections.transform"
+              v-show="activeTab === 'transform'"
+              v-model:settings="settings"
+            />
+          </Transition>
+          <Transition name="tab-enter">
+            <component
+              :is="resolvedSections.service"
+              v-if="visitedTabs.has('service') && resolvedSections.service"
+              v-show="activeTab === 'service'"
+              v-model:settings="settings"
+              :highlighted-focus-id="highlightedFocusId"
+            />
+          </Transition>
+          <Transition name="tab-enter">
+            <component
+              :is="resolvedSections['custom-page']"
+              v-if="visitedTabs.has('custom-page') && resolvedSections['custom-page']"
+              v-show="activeTab === 'custom-page'"
+              v-model:settings="settings"
+              :is-active="activeTab === 'custom-page'"
+              :is-saving="isSaving"
+              :save-disabled="saveDisabled"
+              @save="handleSaveClick"
+            />
+          </Transition>
+          <Transition name="tab-enter">
+            <div
+              v-if="visitedTabs.has('system') && resolvedSections['cloud-backup'] && resolvedSections.system"
+              v-show="activeTab === 'system'"
+              class="space-y-4"
+            >
+              <component :is="resolvedSections['cloud-backup']" v-model:settings="settings" />
+              <component
+                :is="resolvedSections.system"
+                v-model:settings="settings"
+                :exportBackup="exportBackup ?? undefined"
+                :handleReset="handleReset ?? undefined"
+              />
+            </div>
+          </Transition>
         </div>
       </div>
     </div>
