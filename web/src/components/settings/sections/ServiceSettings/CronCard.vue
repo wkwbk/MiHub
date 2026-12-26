@@ -130,7 +130,7 @@ watch(
       showExternalCron.value = true;
     }
   },
-  { immediate: true }
+  { immediate: true },
 );
 
 const cronTasks = computed<CronTaskItem[]>(() => {
@@ -221,11 +221,7 @@ async function copyText(value: string): Promise<void> {
 
         <!-- 按业务拆分的 Cron 任务链接（自动生成） -->
         <div v-if="cronTasks.length > 0" class="bezel-section-raw bezel-sections">
-          <p
-            v-if="isUsingPlaceholder"
-            class="text-xs text-fg-muted leading-relaxed"
-            data-testid="cron-redacted-hint"
-          >
+          <p v-if="isUsingPlaceholder" class="text-xs text-fg-muted leading-relaxed" data-testid="cron-redacted-hint">
             {{ t('settings.cronSecretRedactedHint') }}
           </p>
           <div v-for="task in cronTasks" :key="task.key" class="space-y-2.5">

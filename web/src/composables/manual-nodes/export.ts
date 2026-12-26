@@ -190,11 +190,7 @@ export async function buildNodesExportPayload(
       if (!url && !hasRaw) return null;
       const tags = getItemTags(node);
       const protocol =
-        node.protocol && node.protocol !== 'unknown'
-          ? node.protocol
-          : url
-            ? getManualNodeProtocol(url)
-            : 'unknown';
+        node.protocol && node.protocol !== 'unknown' ? node.protocol : url ? getManualNodeProtocol(url) : 'unknown';
       return {
         name: String(node.name || '').trim(),
         url,

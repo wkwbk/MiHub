@@ -2,13 +2,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { fetchAgentWorkerNetdiag, saveAgentNetdiagConfig, sendAgentWorkerCommand } from '@/lib/agent-api.js';
 import type { SparkChartSeries } from './useHostTelemetry.js';
-import type {
-  NetDiagHistoryPoint,
-  NetDiagReport,
-  NetDiagTarget,
-  NetDiagWindowHours,
-  WorkerInfo,
-} from '../types.js';
+import type { NetDiagHistoryPoint, NetDiagReport, NetDiagTarget, NetDiagWindowHours, WorkerInfo } from '../types.js';
 
 export const HOUR_WINDOW_OPTIONS: Array<{ value: string; label: string }> = [
   { value: '1', label: '1h' },

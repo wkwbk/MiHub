@@ -225,16 +225,10 @@ onMounted(() => {
           </div>
         </div>
 
-        <div
-          v-if="loading"
-          class="py-8 text-center text-xs text-fg-subtle"
-        >
+        <div v-if="loading" class="py-8 text-center text-xs text-fg-subtle">
           {{ t('settings.guestbookLoading') }}
         </div>
-        <div
-          v-else-if="filteredMessages.length === 0"
-          class="py-8 text-center text-xs text-fg-subtle"
-        >
+        <div v-else-if="filteredMessages.length === 0" class="py-8 text-center text-xs text-fg-subtle">
           {{ t('settings.guestbookEmpty') }}
         </div>
 
@@ -257,7 +251,10 @@ onMounted(() => {
               {{ msg.content }}
             </div>
 
-            <div v-if="msg.reply && replyingId !== msg.id" class="border-l-2 border-line-strong bg-inset/30 pl-3 pr-2.5 py-1.5 mb-3">
+            <div
+              v-if="msg.reply && replyingId !== msg.id"
+              class="border-l-2 border-line-strong bg-inset/30 pl-3 pr-2.5 py-1.5 mb-3"
+            >
               <div class="text-xs text-fg-muted font-medium mb-0.5 flex flex-wrap justify-between gap-1">
                 <span>{{ t('settings.guestbookAdminReply') }}</span>
                 <span class="text-fg-subtle font-mono font-normal">{{ formatDate(msg.replyAt) }}</span>

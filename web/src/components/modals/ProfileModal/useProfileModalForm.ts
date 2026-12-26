@@ -473,7 +473,8 @@ export function useProfileModalForm(
         }
 
         profileCopy.enableUdp = typeof profileCopy.enableUdp === 'boolean' ? profileCopy.enableUdp : null;
-        profileCopy.skipCertVerify = typeof profileCopy.skipCertVerify === 'boolean' ? profileCopy.skipCertVerify : null;
+        profileCopy.skipCertVerify =
+          typeof profileCopy.skipCertVerify === 'boolean' ? profileCopy.skipCertVerify : null;
         profileCopy.enableRelay = typeof profileCopy.enableRelay === 'boolean' ? profileCopy.enableRelay : null;
 
         profileCopy.operators = Array.isArray(profileCopy.operators) ? profileCopy.operators : [];

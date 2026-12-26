@@ -5,7 +5,13 @@ import { createI18n } from '@/i18n/index.js';
 import ProfileCard from '@/components/profiles/ProfileCard.vue';
 import HostSidebar from '@/components/agents/HostSidebar.vue';
 import DesktopContextMenu from '@/components/ui/DesktopContextMenu.vue';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu/index.js';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu/index.js';
 import { closeContextMenu, openContextMenu, useContextMenuState } from '@/composables/useContextMenu.js';
 
 function getActionItems(state) {

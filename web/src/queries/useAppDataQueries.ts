@@ -1,12 +1,7 @@
 import { type MaybeRefOrGetter } from 'vue';
 import { type QueryClient, useQuery } from '@tanstack/vue-query';
 import { isRecord } from '@/core/utils/guards.js';
-import type {
-  RuleTemplate,
-  SettingsConfig,
-  StoreProfileConfig,
-  StoreResourceItem,
-} from '@/core/types.js';
+import type { RuleTemplate, SettingsConfig, StoreProfileConfig, StoreResourceItem } from '@/core/types.js';
 import { api } from '@/lib/http.js';
 import { fetchSettings } from '@/lib/api/settings.js';
 import type { ApiResult } from '@/lib/api/shared.js';

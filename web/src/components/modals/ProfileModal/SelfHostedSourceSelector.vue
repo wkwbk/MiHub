@@ -372,136 +372,132 @@ onUnmounted(() => {
     <template v-else>
       <!-- Block 1: Primary Toggle (All Servers) + Server Checkbox List / Manual Banner -->
       <div class="rounded-md border border-line bg-surface divide-y divide-line-subtle overflow-hidden">
-      <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
-        <div class="min-w-0">
-          <div class="font-medium text-fg">全部服务器（新接入服务器自动包含）</div>
-          <div class="mt-0.5 text-[11px] text-fg-subtle">
-            开启时自动包含所有服务器上的可用入站；关闭后可直接勾选特定服务器
-          </div>
-        </div>
-        <Switch
-          :model-value="source.mode === 'all'"
-          aria-label="全部服务器（新接入服务器自动包含）"
-          class="shrink-0"
-          data-testid="self-hosted-all-servers-toggle"
-          @update:model-value="handleAllServersToggle(Boolean($event))"
-        />
-      </div>
-
-      <!-- Default Flat Server Checkbox List when not "all" -->
-      <div
-        v-if="source.mode === 'selector'"
-        data-testid="self-hosted-worker-list"
-      >
-        <div class="px-3.5 py-2.5 space-y-2 border-b border-line-subtle bg-inset/20">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-medium text-fg">
-            选择服务器（已选 {{ selectedWorkersCount }} / {{ workers.length }} 台）
-          </span>
-          <div class="flex items-center gap-1.5">
-            <button
-              v-if="workers.length > 1"
-              class="rounded-sm border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-              data-testid="self-hosted-select-all-workers"
-              type="button"
-              @click="selectAllWorkers"
-            >
-              全选
-            </button>
-            <button
-              v-if="(source.workerIds?.length || 0) > 0"
-              class="rounded-sm border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-              data-testid="self-hosted-clear-workers"
-              type="button"
-              @click="clearSelectedWorkers"
-            >
-              清空
-            </button>
-          </div>
-        </div>
-
-        <SearchInput
-          v-if="workers.length > 6"
-          v-model="workerSearch"
-          clear-label="清空搜索"
-          input-test-id="self-hosted-worker-search"
-          placeholder="搜索服务器名称、地区、分组或标签..."
-          size="xs"
-        />
-
-        <p v-if="(source.workerIds?.length || 0) === 0" class="text-[11px] text-fg-subtle">
-          {{
-            hasConditionFilters
-              ? '当前未单独勾选服务器，将从符合下方高级筛选条件的所有服务器中汇总入站。'
-              : '请开启上方「全部服务器」、勾选具体服务器，或展开下方高级筛选条件。'
-          }}
-        </p>
-        </div>
-
-        <div
-          v-if="filteredWorkers.length === 0"
-          class="py-4 text-center text-[11px] text-fg-subtle"
-        >
-          没有匹配的服务器
-        </div>
-
-        <div v-else class="max-h-56 overflow-y-auto divide-y divide-line-subtle bg-surface">
-          <label
-            v-for="wk in filteredWorkers"
-            :key="wk.id"
-            :data-testid="`self-hosted-worker-item-${wk.id}`"
-            class="flex items-center justify-between gap-2.5 px-3 py-2 hover:bg-hover/50 cursor-pointer"
-          >
-            <div class="flex items-center gap-2.5 min-w-0">
-              <Checkbox
-                :data-testid="`self-hosted-worker-checkbox-${wk.id}`"
-                :model-value="hasArrayItem(source.workerIds, wk.id)"
-                @update:model-value="toggleWorkerSelection(wk.id)"
-              />
-              <Wifi v-if="wk.online" aria-hidden="true" class="h-3.5 w-3.5 text-emerald-500 shrink-0" title="在线" />
-              <WifiOff v-else aria-hidden="true" class="h-3.5 w-3.5 text-fg-muted shrink-0" title="离线" />
-              <CountryFlag :code="wk.region" />
-              <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="font-medium truncate">{{
-                wk.name || wk.id
-              }}</span>
-              <template v-if="wk.tags && wk.tags.length > 0">
-                <Badge v-for="tag in wk.tags.slice(0, 2)" :key="tag" class="text-fg-subtle" size="2xs" variant="muted">
-                  #{{ tag }}
-                </Badge>
-                <Badge
-                  v-if="wk.tags.length > 2"
-                  class="px-1 font-mono text-fg-subtle"
-                  size="2xs"
-                  variant="muted"
-                >
-                  +{{ wk.tags.length - 2 }}
-                </Badge>
-              </template>
+        <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+          <div class="min-w-0">
+            <div class="font-medium text-fg">全部服务器（新接入服务器自动包含）</div>
+            <div class="mt-0.5 text-[11px] text-fg-subtle">
+              开启时自动包含所有服务器上的可用入站；关闭后可直接勾选特定服务器
             </div>
-            <span class="shrink-0 font-mono text-[11px] text-fg-muted"> {{ getWorkerInboundCount(wk) }} 个入站 </span>
-          </label>
+          </div>
+          <Switch
+            :model-value="source.mode === 'all'"
+            aria-label="全部服务器（新接入服务器自动包含）"
+            class="shrink-0"
+            data-testid="self-hosted-all-servers-toggle"
+            @update:model-value="handleAllServersToggle(Boolean($event))"
+          />
         </div>
-      </div>
 
-      <!-- Compact Banner when Manual Inbound Mode is active -->
-      <div
-        v-else-if="source.mode === 'manual'"
-        class="flex flex-wrap items-center justify-between gap-2 bg-inset/20 px-3.5 py-2.5 text-[11px]"
-        data-testid="self-hosted-manual-mode-banner"
-      >
-        <span class="text-fg-muted">
-          当前正在使用「按单个入站手动挑选」（已选
-          <strong class="font-mono text-fg">{{ source.inboundIds?.length || 0 }}</strong> 个入站），可在下方高级区调整。
-        </span>
-        <button
-          class="h-6 inline-flex items-center justify-center rounded-sm border border-line bg-surface px-2 font-medium text-fg hover:border-line-strong transition-colors cursor-pointer shrink-0"
-          data-testid="self-hosted-switch-to-selector-btn"
-          type="button"
-          @click="patchSource({ mode: 'selector' })"
+        <!-- Default Flat Server Checkbox List when not "all" -->
+        <div v-if="source.mode === 'selector'" data-testid="self-hosted-worker-list">
+          <div class="px-3.5 py-2.5 space-y-2 border-b border-line-subtle bg-inset/20">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-medium text-fg">
+                选择服务器（已选 {{ selectedWorkersCount }} / {{ workers.length }} 台）
+              </span>
+              <div class="flex items-center gap-1.5">
+                <button
+                  v-if="workers.length > 1"
+                  class="rounded-sm border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  data-testid="self-hosted-select-all-workers"
+                  type="button"
+                  @click="selectAllWorkers"
+                >
+                  全选
+                </button>
+                <button
+                  v-if="(source.workerIds?.length || 0) > 0"
+                  class="rounded-sm border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+                  data-testid="self-hosted-clear-workers"
+                  type="button"
+                  @click="clearSelectedWorkers"
+                >
+                  清空
+                </button>
+              </div>
+            </div>
+
+            <SearchInput
+              v-if="workers.length > 6"
+              v-model="workerSearch"
+              clear-label="清空搜索"
+              input-test-id="self-hosted-worker-search"
+              placeholder="搜索服务器名称、地区、分组或标签..."
+              size="xs"
+            />
+
+            <p v-if="(source.workerIds?.length || 0) === 0" class="text-[11px] text-fg-subtle">
+              {{
+                hasConditionFilters
+                  ? '当前未单独勾选服务器，将从符合下方高级筛选条件的所有服务器中汇总入站。'
+                  : '请开启上方「全部服务器」、勾选具体服务器，或展开下方高级筛选条件。'
+              }}
+            </p>
+          </div>
+
+          <div v-if="filteredWorkers.length === 0" class="py-4 text-center text-[11px] text-fg-subtle">
+            没有匹配的服务器
+          </div>
+
+          <div v-else class="max-h-56 overflow-y-auto divide-y divide-line-subtle bg-surface">
+            <label
+              v-for="wk in filteredWorkers"
+              :key="wk.id"
+              :data-testid="`self-hosted-worker-item-${wk.id}`"
+              class="flex items-center justify-between gap-2.5 px-3 py-2 hover:bg-hover/50 cursor-pointer"
+            >
+              <div class="flex items-center gap-2.5 min-w-0">
+                <Checkbox
+                  :data-testid="`self-hosted-worker-checkbox-${wk.id}`"
+                  :model-value="hasArrayItem(source.workerIds, wk.id)"
+                  @update:model-value="toggleWorkerSelection(wk.id)"
+                />
+                <Wifi v-if="wk.online" aria-hidden="true" class="h-3.5 w-3.5 text-emerald-500 shrink-0" title="在线" />
+                <WifiOff v-else aria-hidden="true" class="h-3.5 w-3.5 text-fg-muted shrink-0" title="离线" />
+                <CountryFlag :code="wk.region" />
+                <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="font-medium truncate">{{
+                  wk.name || wk.id
+                }}</span>
+                <template v-if="wk.tags && wk.tags.length > 0">
+                  <Badge
+                    v-for="tag in wk.tags.slice(0, 2)"
+                    :key="tag"
+                    class="text-fg-subtle"
+                    size="2xs"
+                    variant="muted"
+                  >
+                    #{{ tag }}
+                  </Badge>
+                  <Badge v-if="wk.tags.length > 2" class="px-1 font-mono text-fg-subtle" size="2xs" variant="muted">
+                    +{{ wk.tags.length - 2 }}
+                  </Badge>
+                </template>
+              </div>
+              <span class="shrink-0 font-mono text-[11px] text-fg-muted"> {{ getWorkerInboundCount(wk) }} 个入站 </span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Compact Banner when Manual Inbound Mode is active -->
+        <div
+          v-else-if="source.mode === 'manual'"
+          class="flex flex-wrap items-center justify-between gap-2 bg-inset/20 px-3.5 py-2.5 text-[11px]"
+          data-testid="self-hosted-manual-mode-banner"
         >
-          切回勾选服务器
-        </button>
-      </div>
+          <span class="text-fg-muted">
+            当前正在使用「按单个入站手动挑选」（已选
+            <strong class="font-mono text-fg">{{ source.inboundIds?.length || 0 }}</strong>
+            个入站），可在下方高级区调整。
+          </span>
+          <button
+            class="h-6 inline-flex items-center justify-center rounded-sm border border-line bg-surface px-2 font-medium text-fg hover:border-line-strong transition-colors cursor-pointer shrink-0"
+            data-testid="self-hosted-switch-to-selector-btn"
+            type="button"
+            @click="patchSource({ mode: 'selector' })"
+          >
+            切回勾选服务器
+          </button>
+        </div>
       </div>
 
       <!-- Block 2: Collapsible Advanced Filtering & Output Options -->
@@ -553,7 +549,9 @@ onUnmounted(() => {
             class="rounded-md border border-line bg-surface overflow-hidden"
             data-testid="self-hosted-manual-panel"
           >
-            <div class="px-3.5 py-2.5 border-b border-line-subtle bg-inset/20 flex flex-wrap items-center justify-between gap-2">
+            <div
+              class="px-3.5 py-2.5 border-b border-line-subtle bg-inset/20 flex flex-wrap items-center justify-between gap-2"
+            >
               <span class="font-medium text-fg">选择入站（已选 {{ source.inboundIds?.length || 0 }} 个）</span>
               <input
                 v-model="manualInboundSearch"
@@ -563,10 +561,7 @@ onUnmounted(() => {
               />
             </div>
             <div v-if="selectableInbounds.length === 0" class="py-4 text-center text-fg-subtle">暂无可选入站</div>
-            <div
-              v-else
-              class="max-h-52 overflow-y-auto divide-y divide-line-subtle bg-surface"
-            >
+            <div v-else class="max-h-52 overflow-y-auto divide-y divide-line-subtle bg-surface">
               <label
                 v-for="ib in selectableInbounds"
                 :key="ib.id"
@@ -601,11 +596,7 @@ onUnmounted(() => {
           </div>
 
           <!-- Dynamic Attribute Filters (when not manual inbound mode) -->
-          <div
-            v-else
-            class="border-t border-line-subtle pt-3.5 space-y-3"
-            data-testid="self-hosted-filter-panel"
-          >
+          <div v-else class="border-t border-line-subtle pt-3.5 space-y-3" data-testid="self-hosted-filter-panel">
             <div class="text-[11px] font-medium text-fg">
               按属性条件筛选（点击任意条件后将切换为按条件匹配，留空表示不限）
             </div>
@@ -704,105 +695,103 @@ onUnmounted(() => {
 
           <!-- Output Options -->
           <div class="border-t border-line-subtle pt-3.5 space-y-3.5">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="space-y-1">
-              <span class="block text-[11px] text-fg-muted">标签多选匹配方式</span>
-              <Select
-                :model-value="source.tagMatchMode || 'any'"
-                @update:model-value="patchSource({ tagMatchMode: $event === 'all' ? 'all' : 'any' })"
-              >
-                <SelectTrigger data-testid="self-hosted-tag-match-mode" size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="any">满足任一项即可（默认）</SelectItem>
-                  <SelectItem value="all">必须同时满足全部已选项</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div class="space-y-1">
-              <span class="block text-[11px] text-fg-muted">端点覆写输出方式</span>
-              <Select
-                :model-value="source.hostOverrideMode || 'both'"
-                @update:model-value="
-                  patchSource({
-                    hostOverrideMode: $event === 'override_only' || $event === 'direct_only' ? $event : 'both',
-                  })
-                "
-              >
-                <SelectTrigger data-testid="self-hosted-override-mode" size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="both">直连 + 优选域名都输出（默认）</SelectItem>
-                  <SelectItem value="override_only">仅输出优选域名（无优选时跳过该入站）</SelectItem>
-                  <SelectItem value="direct_only">仅输出服务器直连地址</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line-subtle rounded-md border border-line bg-surface overflow-hidden">
-            <label
-              class="flex items-center justify-between gap-2 px-3 py-2 cursor-pointer"
-            >
-              <div>
-                <div class="font-medium text-fg">自动跳过离线服务器</div>
-                <div class="text-[10px] text-fg-subtle">拉取订阅时不返回离线服务器上的节点</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="space-y-1">
+                <span class="block text-[11px] text-fg-muted">标签多选匹配方式</span>
+                <Select
+                  :model-value="source.tagMatchMode || 'any'"
+                  @update:model-value="patchSource({ tagMatchMode: $event === 'all' ? 'all' : 'any' })"
+                >
+                  <SelectTrigger data-testid="self-hosted-tag-match-mode" size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="any">满足任一项即可（默认）</SelectItem>
+                    <SelectItem value="all">必须同时满足全部已选项</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
-              <Switch
-                :model-value="source.skipOfflineWorkers !== false"
-                @update:model-value="patchSource({ skipOfflineWorkers: Boolean($event) })"
-              />
-            </label>
 
-            <label
-              class="flex items-center justify-between gap-2 px-3 py-2 cursor-pointer"
-            >
-              <div>
-                <div class="font-medium text-fg">包含无用户协议（如 WireGuard）</div>
-                <div class="text-[10px] text-fg-subtle">同时包含 WireGuard / Mixed / HTTP 等无需独立凭据的入站</div>
+              <div class="space-y-1">
+                <span class="block text-[11px] text-fg-muted">端点覆写输出方式</span>
+                <Select
+                  :model-value="source.hostOverrideMode || 'both'"
+                  @update:model-value="
+                    patchSource({
+                      hostOverrideMode: $event === 'override_only' || $event === 'direct_only' ? $event : 'both',
+                    })
+                  "
+                >
+                  <SelectTrigger data-testid="self-hosted-override-mode" size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="both">直连 + 优选域名都输出（默认）</SelectItem>
+                    <SelectItem value="override_only">仅输出优选域名（无优选时跳过该入站）</SelectItem>
+                    <SelectItem value="direct_only">仅输出服务器直连地址</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
-              <Switch
-                :model-value="source.includeClientless !== false"
-                @update:model-value="patchSource({ includeClientless: Boolean($event) })"
+            </div>
+
+            <div
+              class="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line-subtle rounded-md border border-line bg-surface overflow-hidden"
+            >
+              <label class="flex items-center justify-between gap-2 px-3 py-2 cursor-pointer">
+                <div>
+                  <div class="font-medium text-fg">自动跳过离线服务器</div>
+                  <div class="text-[10px] text-fg-subtle">拉取订阅时不返回离线服务器上的节点</div>
+                </div>
+                <Switch
+                  :model-value="source.skipOfflineWorkers !== false"
+                  @update:model-value="patchSource({ skipOfflineWorkers: Boolean($event) })"
+                />
+              </label>
+
+              <label class="flex items-center justify-between gap-2 px-3 py-2 cursor-pointer">
+                <div>
+                  <div class="font-medium text-fg">包含无用户协议（如 WireGuard）</div>
+                  <div class="text-[10px] text-fg-subtle">同时包含 WireGuard / Mixed / HTTP 等无需独立凭据的入站</div>
+                </div>
+                <Switch
+                  :model-value="source.includeClientless !== false"
+                  @update:model-value="patchSource({ includeClientless: Boolean($event) })"
+                />
+              </label>
+            </div>
+
+            <div class="space-y-1">
+              <span class="block text-[11px] text-fg-muted">节点命名模板（可选）</span>
+              <input
+                :value="source.nameTemplate || ''"
+                class="w-full h-8 px-3 rounded-md border border-line bg-surface text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                placeholder="例如: {workerName}-{remark}"
+                type="text"
+                @input="patchSource({ nameTemplate: ($event.target as HTMLInputElement).value })"
               />
-            </label>
-          </div>
-
-          <div class="space-y-1">
-            <span class="block text-[11px] text-fg-muted">节点命名模板（可选）</span>
-            <input
-              :value="source.nameTemplate || ''"
-              class="w-full h-8 px-3 rounded-md border border-line bg-surface text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-              placeholder="例如: {workerName}-{remark}"
-              type="text"
-              @input="patchSource({ nameTemplate: ($event.target as HTMLInputElement).value })"
-            />
-          </div>
-
-          <div v-if="source.mode !== 'manual' && (inbounds || []).length > 0" class="space-y-1.5">
-            <div class="text-[11px] text-fg-muted">
-              排除指定入站（已排除 {{ source.excludeInboundIds?.length || 0 }} 个）
             </div>
-            <div class="max-h-32 overflow-y-auto flex flex-wrap gap-1.5 rounded-md border border-line bg-surface p-2">
-              <button
-                v-for="ib in (inbounds || []).filter((x) => !x.tag?.startsWith('relay-in-'))"
-                :key="ib.id"
-                :class="
-                  hasArrayItem(source.excludeInboundIds, ib.id)
-                    ? 'border-status-danger-border bg-status-danger-bg text-status-danger font-medium'
-                    : 'border-line bg-inset/50 text-fg-muted hover:border-line-strong hover:text-fg'
-                "
-                class="px-2 py-0.5 rounded-sm border text-[11px] transition-colors cursor-pointer"
-                type="button"
-                @click="toggleArrayItem('excludeInboundIds', ib.id)"
-              >
-                {{ workerById.get(ib.workerId)?.name || ib.workerId }} / {{ ib.remark || ib.tag }}
-              </button>
+
+            <div v-if="source.mode !== 'manual' && (inbounds || []).length > 0" class="space-y-1.5">
+              <div class="text-[11px] text-fg-muted">
+                排除指定入站（已排除 {{ source.excludeInboundIds?.length || 0 }} 个）
+              </div>
+              <div class="max-h-32 overflow-y-auto flex flex-wrap gap-1.5 rounded-md border border-line bg-surface p-2">
+                <button
+                  v-for="ib in (inbounds || []).filter((x) => !x.tag?.startsWith('relay-in-'))"
+                  :key="ib.id"
+                  :class="
+                    hasArrayItem(source.excludeInboundIds, ib.id)
+                      ? 'border-status-danger-border bg-status-danger-bg text-status-danger font-medium'
+                      : 'border-line bg-inset/50 text-fg-muted hover:border-line-strong hover:text-fg'
+                  "
+                  class="px-2 py-0.5 rounded-sm border text-[11px] transition-colors cursor-pointer"
+                  type="button"
+                  @click="toggleArrayItem('excludeInboundIds', ib.id)"
+                >
+                  {{ workerById.get(ib.workerId)?.name || ib.workerId }} / {{ ib.remark || ib.tag }}
+                </button>
+              </div>
             </div>
-          </div>
           </div>
         </div>
       </div>
@@ -848,10 +837,7 @@ onUnmounted(() => {
       </div>
 
       <template v-else-if="previewResult?.matchedInbounds">
-        <div
-          v-if="previewResult.matchedInbounds.length === 0"
-          class="py-3 text-center text-fg-subtle text-[11px]"
-        >
+        <div v-if="previewResult.matchedInbounds.length === 0" class="py-3 text-center text-fg-subtle text-[11px]">
           当前条件未命中任何启用中的自建入站
         </div>
 

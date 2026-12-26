@@ -234,113 +234,113 @@ async function syncPushBot(): Promise<void> {
         <div class="space-y-4">
           <!-- Bot Credential Mode -->
           <div class="space-y-3">
-          <Tabs v-model="botModeTab">
-            <TabsList class="grid w-full grid-cols-2" data-testid="telegram-bot-mode-tabs">
-              <TabsTrigger data-testid="telegram-bot-mode-shared" value="shared">
-                {{ t('settings.telegramBotModeShared') }}
-              </TabsTrigger>
-              <TabsTrigger data-testid="telegram-bot-mode-dedicated" value="dedicated">
-                {{ t('settings.telegramBotModeDedicated') }}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+            <Tabs v-model="botModeTab">
+              <TabsList class="grid w-full grid-cols-2" data-testid="telegram-bot-mode-tabs">
+                <TabsTrigger data-testid="telegram-bot-mode-shared" value="shared">
+                  {{ t('settings.telegramBotModeShared') }}
+                </TabsTrigger>
+                <TabsTrigger data-testid="telegram-bot-mode-dedicated" value="dedicated">
+                  {{ t('settings.telegramBotModeDedicated') }}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
 
-          <template v-if="telegramPushConfig.useSharedBot">
-            <p
-              v-if="hasEffectiveSharedBotToken"
-              class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 text-xs text-fg-muted"
-              data-testid="telegram-bot-shared-ready"
-            >
-              {{ t('settings.telegramBotSharedReadyHint') }}
-            </p>
-            <p v-else class="callout-warning" data-testid="telegram-bot-shared-missing">
-              {{ t('settings.telegramBotSharedMissingHint') }}
-            </p>
-          </template>
+            <template v-if="telegramPushConfig.useSharedBot">
+              <p
+                v-if="hasEffectiveSharedBotToken"
+                class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 text-xs text-fg-muted"
+                data-testid="telegram-bot-shared-ready"
+              >
+                {{ t('settings.telegramBotSharedReadyHint') }}
+              </p>
+              <p v-else class="callout-warning" data-testid="telegram-bot-shared-missing">
+                {{ t('settings.telegramBotSharedMissingHint') }}
+              </p>
+            </template>
 
-          <SecretInput
-            v-else
-            :clearable="telegramPushConfig.hasBotToken"
-            :clearing="Boolean(telegramPushConfig.clearBotToken)"
-            :hint="t('settings.telegramPushTokenHint')"
-            :label="t('settings.telegramBotDedicatedTokenLabel')"
-            :model-value="telegramPushConfig.botToken"
-            :placeholder="
-              telegramPushConfig.clearBotToken
-                ? t('settings.agentNotifyBotTokenClearPlaceholder')
-                : telegramPushConfig.hasBotToken
-                  ? t('settings.telegramBotTokenSavedPlaceholder')
-                  : '123456:ABC-DEF...'
-            "
-            :saved="telegramPushConfig.hasBotToken"
-            clear-test-id="telegram-bot-clear-token-btn"
-            input-id="telegram-bot-dedicated-token"
-            @toggle-clear="toggleClearDedicatedToken"
-            @update:model-value="(val) => updatePushConfig({ botToken: val, clearBotToken: false })"
-          />
-        </div>
-
-        <!-- Webhook Secret -->
-        <SecretInput
-          :aria-label="t('settings.telegramWebhookSecret')"
-          :clearable="telegramPushConfig.hasWebhookSecret"
-          :clearing="Boolean(telegramPushConfig.clearWebhookSecret)"
-          :hint="t('settings.telegramWebhookSecretHint')"
-          :label="t('settings.telegramWebhookSecret')"
-          :model-value="telegramPushConfig.webhookSecret"
-          :placeholder="
-            telegramPushConfig.clearWebhookSecret
-              ? t('settings.agentNotifyWebhookSecretClearPlaceholder')
-              : telegramPushConfig.hasWebhookSecret
-                ? t('settings.telegramWebhookSecretSavedPlaceholder')
-                : 'random_secret-token'
-          "
-          :saved="telegramPushConfig.hasWebhookSecret"
-          clear-test-id="telegram-bot-clear-secret-btn"
-          input-id="telegram-bot-webhook-secret"
-          @toggle-clear="toggleClearWebhookSecret"
-          @update:model-value="(val) => updatePushConfig({ webhookSecret: val, clearWebhookSecret: false })"
-        >
-          <template #extra>
-            <p v-if="webhookSecret && !isWebhookSecretValid" class="mt-1.5 text-xs text-status-danger">
-              {{ t('settings.telegramWebhookSecretInvalid') }}
-            </p>
-          </template>
-        </SecretInput>
-
-        <!-- Allowed Users (Allowlist) -->
-        <div>
-          <div class="flex items-center justify-between gap-2 mb-1.5">
-            <div class="flex items-center gap-1 min-w-0">
-              <label class="block text-xs font-medium text-fg-muted">{{ t('settings.telegramAllowedUsers') }}</label>
-              <SettingHelpTip>
-                <span>{{ t('settings.telegramAllowedUsersHint') }} </span>
-                <a
-                  class="font-mono text-fg underline hover:opacity-80"
-                  href="https://t.me/userinfobot"
-                  rel="noopener noreferrer"
-                  target="_blank"
-                  >{{ t('settings.telegramGetUserId') }}</a
-                >
-              </SettingHelpTip>
-            </div>
-            <button
-              v-if="canFillDefaultChat"
-              class="shrink-0 text-[11px] font-medium text-fg-muted hover:text-fg underline"
-              data-testid="telegram-bot-fill-default-chat"
-              type="button"
-              @click="fillDefaultChatId"
-            >
-              {{ t('settings.telegramFillDefaultChatId') }}
-            </button>
+            <SecretInput
+              v-else
+              :clearable="telegramPushConfig.hasBotToken"
+              :clearing="Boolean(telegramPushConfig.clearBotToken)"
+              :hint="t('settings.telegramPushTokenHint')"
+              :label="t('settings.telegramBotDedicatedTokenLabel')"
+              :model-value="telegramPushConfig.botToken"
+              :placeholder="
+                telegramPushConfig.clearBotToken
+                  ? t('settings.agentNotifyBotTokenClearPlaceholder')
+                  : telegramPushConfig.hasBotToken
+                    ? t('settings.telegramBotTokenSavedPlaceholder')
+                    : '123456:ABC-DEF...'
+              "
+              :saved="telegramPushConfig.hasBotToken"
+              clear-test-id="telegram-bot-clear-token-btn"
+              input-id="telegram-bot-dedicated-token"
+              @toggle-clear="toggleClearDedicatedToken"
+              @update:model-value="(val) => updatePushConfig({ botToken: val, clearBotToken: false })"
+            />
           </div>
-          <Textarea
-            v-model="allowedUsersStr"
-            class="px-3 py-2 text-sm font-mono"
-            placeholder="123456789, 987654321"
-            rows="2"
-          />
-        </div>
+
+          <!-- Webhook Secret -->
+          <SecretInput
+            :aria-label="t('settings.telegramWebhookSecret')"
+            :clearable="telegramPushConfig.hasWebhookSecret"
+            :clearing="Boolean(telegramPushConfig.clearWebhookSecret)"
+            :hint="t('settings.telegramWebhookSecretHint')"
+            :label="t('settings.telegramWebhookSecret')"
+            :model-value="telegramPushConfig.webhookSecret"
+            :placeholder="
+              telegramPushConfig.clearWebhookSecret
+                ? t('settings.agentNotifyWebhookSecretClearPlaceholder')
+                : telegramPushConfig.hasWebhookSecret
+                  ? t('settings.telegramWebhookSecretSavedPlaceholder')
+                  : 'random_secret-token'
+            "
+            :saved="telegramPushConfig.hasWebhookSecret"
+            clear-test-id="telegram-bot-clear-secret-btn"
+            input-id="telegram-bot-webhook-secret"
+            @toggle-clear="toggleClearWebhookSecret"
+            @update:model-value="(val) => updatePushConfig({ webhookSecret: val, clearWebhookSecret: false })"
+          >
+            <template #extra>
+              <p v-if="webhookSecret && !isWebhookSecretValid" class="mt-1.5 text-xs text-status-danger">
+                {{ t('settings.telegramWebhookSecretInvalid') }}
+              </p>
+            </template>
+          </SecretInput>
+
+          <!-- Allowed Users (Allowlist) -->
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <div class="flex items-center gap-1 min-w-0">
+                <label class="block text-xs font-medium text-fg-muted">{{ t('settings.telegramAllowedUsers') }}</label>
+                <SettingHelpTip>
+                  <span>{{ t('settings.telegramAllowedUsersHint') }} </span>
+                  <a
+                    class="font-mono text-fg underline hover:opacity-80"
+                    href="https://t.me/userinfobot"
+                    rel="noopener noreferrer"
+                    target="_blank"
+                    >{{ t('settings.telegramGetUserId') }}</a
+                  >
+                </SettingHelpTip>
+              </div>
+              <button
+                v-if="canFillDefaultChat"
+                class="shrink-0 text-[11px] font-medium text-fg-muted hover:text-fg underline"
+                data-testid="telegram-bot-fill-default-chat"
+                type="button"
+                @click="fillDefaultChatId"
+              >
+                {{ t('settings.telegramFillDefaultChatId') }}
+              </button>
+            </div>
+            <Textarea
+              v-model="allowedUsersStr"
+              class="px-3 py-2 text-sm font-mono"
+              placeholder="123456789, 987654321"
+              rows="2"
+            />
+          </div>
         </div>
 
         <!-- Public Access Warning Switch -->

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/certstore"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/certstore"
 	"github.com/wkwbk/MiHub/internal/logging"
 )
 

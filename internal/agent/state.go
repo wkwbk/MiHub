@@ -16,16 +16,16 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmedns"
-	"github.com/wkwbk/MiHub/internal/agent/netdiag"
-	"github.com/wkwbk/MiHub/internal/certstore"
 	"github.com/wkwbk/MiHub/internal/agent/cores"
-	"github.com/wkwbk/MiHub/internal/notify"
+	"github.com/wkwbk/MiHub/internal/agent/netdiag"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/certstore"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/netutil"
+	"github.com/wkwbk/MiHub/internal/notify"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
@@ -139,18 +139,18 @@ type MasterServer struct {
 	state                   persistedState
 	profileBindings         map[string]protocol.ProfileAuthBinding
 	dirtyMemberTraffic      map[memberTrafficBucketKey]protocol.TrafficCounter
-	hub                    *wsHub
-	activeSnapshot         map[string]string // workerID -> active client signature for expiry detection
-	desiredGen             map[string]uint64
-	desiredConfigs         map[string]*desiredWorkerConfig
-	workerLogBuf           workerLogStore
-	pendingCommands        map[string][]protocol.WorkerCommand // workerID -> queued remote commands
-	pendingCertSyncDomains map[string][]string                 // workerID -> sorted unique domains awaiting sync_cert (persisted in agent_kv_config)
-	cmdWaiters             map[string]chan protocol.CommandResult
-	workerOnlineUsers      map[string]map[string]int      // workerID -> user email -> active conn count
-	workerOnlineUserIPs    map[string]map[string][]string // workerID -> user email -> active source IPs
-	workerWasOnline        map[string]bool
-	metricsHist            metricsHistoryStore // workerID -> in-memory 1h real-time metrics ring buffer
+	hub                     *wsHub
+	activeSnapshot          map[string]string // workerID -> active client signature for expiry detection
+	desiredGen              map[string]uint64
+	desiredConfigs          map[string]*desiredWorkerConfig
+	workerLogBuf            workerLogStore
+	pendingCommands         map[string][]protocol.WorkerCommand // workerID -> queued remote commands
+	pendingCertSyncDomains  map[string][]string                 // workerID -> sorted unique domains awaiting sync_cert (persisted in agent_kv_config)
+	cmdWaiters              map[string]chan protocol.CommandResult
+	workerOnlineUsers       map[string]map[string]int      // workerID -> user email -> active conn count
+	workerOnlineUserIPs     map[string]map[string][]string // workerID -> user email -> active source IPs
+	workerWasOnline         map[string]bool
+	metricsHist             metricsHistoryStore // workerID -> in-memory 1h real-time metrics ring buffer
 	ipLimitStrikes          map[string]int
 	outboundTests           map[string]protocol.OutboundTestResult // "global:<id>" or "worker:<wid>:<tag>"
 	eventBus                *events.Bus

@@ -124,9 +124,9 @@ func TestPanelEventsWSStreamRealtimeUpdates(t *testing.T) {
 	defer workerConn.CloseNow()
 
 	if err := protocol.WriteWSMessage(wsCtx, workerConn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
-		ID:             "wk-panel-ws-1",
-		Name:           "WS-Node",
-		PublicHost:     "198.51.100.89",
+		ID:          "wk-panel-ws-1",
+		Name:        "WS-Node",
+		PublicHost:  "198.51.100.89",
 		Version:     "1.3.0-rc.1",
 		AppliedHash: "",
 	}); err != nil {
@@ -168,7 +168,7 @@ func TestPanelEventsWSStreamRealtimeUpdates(t *testing.T) {
 	if err := protocol.WriteWSMessage(wsCtx, workerConn, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 		ID:          "wk-panel-ws-1",
 		AppliedHash: "",
-		Cores:          map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
+		Cores:       map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
 		Metrics: &protocol.HostMetrics{
 			CPUPercent:    37.5,
 			MemUsedBytes:  512 << 20,
@@ -282,9 +282,9 @@ func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 			t.Fatalf("dial worker %s: %v", workerID, err)
 		}
 		if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
-			ID:             workerID,
-			Name:           name,
-			PublicHost:     "198.51.100.10",
+			ID:          workerID,
+			Name:        name,
+			PublicHost:  "198.51.100.10",
 			Version:     "1.3.0-rc.1",
 			AppliedHash: "",
 		}); err != nil {
@@ -299,7 +299,7 @@ func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 		if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 			ID:          workerID,
 			AppliedHash: "",
-			Cores:          map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
+			Cores:       map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
 			Metrics: &protocol.HostMetrics{
 				CPUPercent:    1.0,
 				MemUsedBytes:  256 << 20,
@@ -393,7 +393,7 @@ func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 		if err := protocol.WriteWSMessage(sendCtx, c1, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 			ID:          "wk-batch-1",
 			AppliedHash: "",
-			Cores:          map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
+			Cores:       map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
 			Metrics: &protocol.HostMetrics{
 				CPUPercent:    11.5,
 				MemUsedBytes:  300 << 20,
@@ -408,7 +408,7 @@ func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 		if err := protocol.WriteWSMessage(sendCtx, c2, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 			ID:          "wk-batch-2",
 			AppliedHash: "",
-			Cores:          map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
+			Cores:       map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
 			Metrics: &protocol.HostMetrics{
 				CPUPercent:    22.5,
 				MemUsedBytes:  400 << 20,
@@ -448,7 +448,7 @@ func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 		if err := protocol.WriteWSMessage(sendCtx, c1, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 			ID:          "wk-batch-1",
 			AppliedHash: "",
-			Cores:          map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
+			Cores:       map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: true}},
 			Traffic: &protocol.TrafficReport{
 				Inbounds: map[string]protocol.TrafficCounter{
 					"vless-1": {Up: 1024, Down: 2048},
@@ -522,8 +522,8 @@ func TestPanelEventsWSBatchesSteadyStateTelemetry(t *testing.T) {
 		if err := protocol.WriteWSMessage(sendCtx, c1, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 			ID:          "wk-imm-1",
 			AppliedHash: "",
-			Cores:          map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: false}},
-			LastError:      "core crashed",
+			Cores:       map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true, Running: false}},
+			LastError:   "core crashed",
 			Metrics: &protocol.HostMetrics{
 				CPUPercent:    2.0,
 				MemUsedBytes:  256 << 20,

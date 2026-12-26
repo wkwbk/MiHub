@@ -55,8 +55,8 @@ func TestPullWorkerWSRealtimePushLifecycle(t *testing.T) {
 	defer conn.CloseNow()
 
 	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
-		ID:             "wk-pull",
-		Name:           "Pull-Node",
+		ID:          "wk-pull",
+		Name:        "Pull-Node",
 		PublicHost:  "198.51.100.10",
 		OS:          "linux",
 		Arch:        "amd64",

@@ -37,9 +37,9 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 		DesktopToken: desktopToken,
 	})
 	rt := NewRouter(RouterOptions{
-		Auth:       authSvc,
-		Settings:   settingsRepo,
-		Cache:      cacheRepo,
+		Auth:      authSvc,
+		Settings:  settingsRepo,
+		Cache:     cacheRepo,
 		Data:      dataRepo,
 		Analytics: analyticsRepo,
 	})

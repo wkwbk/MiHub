@@ -8,10 +8,7 @@ import { Textarea } from '@/components/ui/textarea/index.js';
 import ResourceCollectionCard from '@/components/settings/ResourceCollectionCard.vue';
 import { normalizeWebsiteUrl } from '@/utils/url-origin.js';
 import { isValidHttpUrlString as isValidHttpUrl } from '@/core/utils/url-validators.js';
-import {
-  normalizePublicLinksConfig,
-  PUBLIC_LINK_CATEGORIES,
-} from '@/core/domain/default-public-links.js';
+import { normalizePublicLinksConfig, PUBLIC_LINK_CATEGORIES } from '@/core/domain/default-public-links.js';
 
 interface CollectionLinkItem {
   id: string;

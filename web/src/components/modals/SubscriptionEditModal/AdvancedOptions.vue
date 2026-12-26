@@ -182,116 +182,116 @@ const getRowError = (row: CustomHeaderRow): string => {
         </label>
         <SettingHelpTip :content="t('subscriptions.optionalDefault')" test-id="sub-ua-tip" />
       </div>
-    <div class="mt-1 space-y-2">
-      <Select
-        id="sub-edit-ua"
-        :model-value="selectedUaPreset || DEFAULT_UA_SENTINEL"
-        @update:model-value="(val) => handleUaPresetChange(val === DEFAULT_UA_SENTINEL ? '' : val)"
-      >
-        <SelectTrigger id="sub-edit-ua" class="font-mono">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem
-            v-for="opt in uaSelectOptions"
-            :key="opt.value || DEFAULT_UA_SENTINEL"
-            :value="opt.value || DEFAULT_UA_SENTINEL"
-          >
-            {{ opt.label }}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-      <input
-        id="sub-edit-ua-input"
-        ref="uaInputRef"
-        :placeholder="t('subscriptions.customUaPlaceholder')"
-        :value="editingSubscription.customUserAgent ?? ''"
-        class="block h-8 w-full px-3 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
-        data-testid="subscription-custom-ua-input"
-        type="text"
-        @input="handleCustomUaInput"
-      />
-    </div>
-    <p v-if="editingSubscription.customUserAgent" class="text-xs font-mono text-fg-subtle mt-1">
-      {{ t('subscriptions.currentUa', { ua: editingSubscription.customUserAgent }) }}
-    </p>
-  </div>
-
-  <!-- 自定义请求头 -->
-  <div class="pt-3 border-t border-line">
-    <div class="flex items-center justify-between gap-2">
-      <div class="flex items-center gap-1.5 min-w-0">
-        <span class="text-xs font-medium text-fg-muted">{{ t('subscriptions.customHeadersLabel') }}</span>
-        <SettingHelpTip test-id="sub-custom-headers-tip">
-          <p>{{ t('subscriptions.customHeadersHint') }}</p>
-          <p class="mt-1 text-fg-subtle">{{ t('subscriptions.customHeadersOptional') }}</p>
-        </SettingHelpTip>
-      </div>
-      <button
-        class="h-7 inline-flex items-center gap-1 px-2.5 text-xs font-medium rounded-md border border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
-        data-testid="add-custom-header-btn"
-        type="button"
-        @click="addHeaderRow()"
-      >
-        <Plus class="h-3.5 w-3.5" />
-        <span>{{ t('subscriptions.customHeadersAdd') }}</span>
-      </button>
-    </div>
-
-    <div class="mt-2 flex flex-wrap gap-1.5">
-      <button
-        v-for="headerName in COMMON_CUSTOM_HEADER_NAMES"
-        :key="headerName"
-        :data-testid="`quick-header-chip-${headerName}`"
-        class="h-6 inline-flex items-center justify-center px-2 text-xs font-mono rounded-md border border-line bg-inset text-fg-muted hover:text-fg hover:border-line-strong transition-colors cursor-pointer"
-        type="button"
-        @click="addHeaderRow(headerName)"
-      >
-        + {{ headerName }}
-      </button>
-    </div>
-
-    <div v-if="headerRows.length > 0" class="mt-2 space-y-2">
-      <div v-for="(row, index) in headerRows" :key="index" class="space-y-1">
-        <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-          <input
-            :data-testid="`custom-header-name-${index}`"
-            :placeholder="t('subscriptions.customHeadersNamePlaceholder')"
-            :value="row.name"
-            class="w-full sm:w-44 sm:shrink-0 h-8 px-2.5 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
-            type="text"
-            @input="updateHeaderRow(index, { name: ($event.target as HTMLInputElement).value })"
-          />
-          <div class="flex items-center gap-2 flex-1 min-w-0">
-            <input
-              :data-testid="`custom-header-value-${index}`"
-              :placeholder="t('subscriptions.customHeadersValuePlaceholder')"
-              :value="row.value"
-              class="flex-1 min-w-0 h-8 px-2.5 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
-              type="text"
-              @input="updateHeaderRow(index, { value: ($event.target as HTMLInputElement).value })"
-            />
-            <button
-              :aria-label="t('subscriptions.customHeadersRemove')"
-              :data-testid="`remove-custom-header-${index}`"
-              class="p-1.5 rounded-md border border-line bg-transparent text-fg-muted hover:text-red-500 hover:border-red-500/40 transition-colors cursor-pointer shrink-0"
-              type="button"
-              @click="removeHeaderRow(index)"
-            >
-              <Trash2 class="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-        <p
-          v-if="getRowError(row)"
-          :data-testid="`custom-header-error-${index}`"
-          class="text-xs text-amber-600 dark:text-amber-400"
+      <div class="mt-1 space-y-2">
+        <Select
+          id="sub-edit-ua"
+          :model-value="selectedUaPreset || DEFAULT_UA_SENTINEL"
+          @update:model-value="(val) => handleUaPresetChange(val === DEFAULT_UA_SENTINEL ? '' : val)"
         >
-          {{ getRowError(row) }}
-        </p>
+          <SelectTrigger id="sub-edit-ua" class="font-mono">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem
+              v-for="opt in uaSelectOptions"
+              :key="opt.value || DEFAULT_UA_SENTINEL"
+              :value="opt.value || DEFAULT_UA_SENTINEL"
+            >
+              {{ opt.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <input
+          id="sub-edit-ua-input"
+          ref="uaInputRef"
+          :placeholder="t('subscriptions.customUaPlaceholder')"
+          :value="editingSubscription.customUserAgent ?? ''"
+          class="block h-8 w-full px-3 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
+          data-testid="subscription-custom-ua-input"
+          type="text"
+          @input="handleCustomUaInput"
+        />
+      </div>
+      <p v-if="editingSubscription.customUserAgent" class="text-xs font-mono text-fg-subtle mt-1">
+        {{ t('subscriptions.currentUa', { ua: editingSubscription.customUserAgent }) }}
+      </p>
+    </div>
+
+    <!-- 自定义请求头 -->
+    <div class="pt-3 border-t border-line">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-xs font-medium text-fg-muted">{{ t('subscriptions.customHeadersLabel') }}</span>
+          <SettingHelpTip test-id="sub-custom-headers-tip">
+            <p>{{ t('subscriptions.customHeadersHint') }}</p>
+            <p class="mt-1 text-fg-subtle">{{ t('subscriptions.customHeadersOptional') }}</p>
+          </SettingHelpTip>
+        </div>
+        <button
+          class="h-7 inline-flex items-center gap-1 px-2.5 text-xs font-medium rounded-md border border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+          data-testid="add-custom-header-btn"
+          type="button"
+          @click="addHeaderRow()"
+        >
+          <Plus class="h-3.5 w-3.5" />
+          <span>{{ t('subscriptions.customHeadersAdd') }}</span>
+        </button>
+      </div>
+
+      <div class="mt-2 flex flex-wrap gap-1.5">
+        <button
+          v-for="headerName in COMMON_CUSTOM_HEADER_NAMES"
+          :key="headerName"
+          :data-testid="`quick-header-chip-${headerName}`"
+          class="h-6 inline-flex items-center justify-center px-2 text-xs font-mono rounded-md border border-line bg-inset text-fg-muted hover:text-fg hover:border-line-strong transition-colors cursor-pointer"
+          type="button"
+          @click="addHeaderRow(headerName)"
+        >
+          + {{ headerName }}
+        </button>
+      </div>
+
+      <div v-if="headerRows.length > 0" class="mt-2 space-y-2">
+        <div v-for="(row, index) in headerRows" :key="index" class="space-y-1">
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+            <input
+              :data-testid="`custom-header-name-${index}`"
+              :placeholder="t('subscriptions.customHeadersNamePlaceholder')"
+              :value="row.name"
+              class="w-full sm:w-44 sm:shrink-0 h-8 px-2.5 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
+              type="text"
+              @input="updateHeaderRow(index, { name: ($event.target as HTMLInputElement).value })"
+            />
+            <div class="flex items-center gap-2 flex-1 min-w-0">
+              <input
+                :data-testid="`custom-header-value-${index}`"
+                :placeholder="t('subscriptions.customHeadersValuePlaceholder')"
+                :value="row.value"
+                class="flex-1 min-w-0 h-8 px-2.5 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
+                type="text"
+                @input="updateHeaderRow(index, { value: ($event.target as HTMLInputElement).value })"
+              />
+              <button
+                :aria-label="t('subscriptions.customHeadersRemove')"
+                :data-testid="`remove-custom-header-${index}`"
+                class="p-1.5 rounded-md border border-line bg-transparent text-fg-muted hover:text-red-500 hover:border-red-500/40 transition-colors cursor-pointer shrink-0"
+                type="button"
+                @click="removeHeaderRow(index)"
+              >
+                <Trash2 class="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+          <p
+            v-if="getRowError(row)"
+            :data-testid="`custom-header-error-${index}`"
+            class="text-xs text-amber-600 dark:text-amber-400"
+          >
+            {{ getRowError(row) }}
+          </p>
+        </div>
       </div>
     </div>
-  </div>
   </template>
 
   <!-- 官网 -->
@@ -330,10 +330,7 @@ const getRowError = (row: CustomHeaderRow): string => {
     class="rounded-md border border-line bg-inset/20 overflow-hidden grid grid-cols-1 sm:grid-cols-2 [&>*]:border-t [&>*]:border-line-subtle [&>*:first-child]:border-t-0 sm:[&>*:nth-child(2)]:border-t-0 sm:[&>*:nth-child(even)]:border-l"
     data-testid="subscription-advanced-switches"
   >
-    <div
-      v-if="!isLocalSource"
-      class="flex items-center justify-between gap-2 px-3 py-2.5"
-    >
+    <div v-if="!isLocalSource" class="flex items-center justify-between gap-2 px-3 py-2.5">
       <div class="flex items-center gap-1 min-w-0">
         <span :title="t('subscriptions.autoUpdateTitle')" class="text-xs font-medium text-fg truncate">
           {{ t('subscriptions.autoUpdateTitle') }}
@@ -348,10 +345,7 @@ const getRowError = (row: CustomHeaderRow): string => {
       />
     </div>
 
-    <div
-      v-if="!isLocalSource"
-      class="flex items-center justify-between gap-2 px-3 py-2.5"
-    >
+    <div v-if="!isLocalSource" class="flex items-center justify-between gap-2 px-3 py-2.5">
       <div class="flex items-center gap-1 min-w-0">
         <span :title="t('subscriptions.nodeCacheTitle')" class="text-xs font-medium text-fg truncate">
           {{ t('subscriptions.nodeCacheTitle') }}
@@ -365,10 +359,7 @@ const getRowError = (row: CustomHeaderRow): string => {
       />
     </div>
 
-    <div
-      v-if="!isLocalSource"
-      class="flex items-center justify-between gap-2 px-3 py-2.5"
-    >
+    <div v-if="!isLocalSource" class="flex items-center justify-between gap-2 px-3 py-2.5">
       <div class="flex items-center gap-1 min-w-0">
         <span :title="t('subscriptions.skipInitialFetchTitle')" class="text-xs font-medium text-fg truncate">
           {{ t('subscriptions.skipInitialFetchTitle') }}
@@ -383,10 +374,7 @@ const getRowError = (row: CustomHeaderRow): string => {
       />
     </div>
 
-    <div
-      v-if="!isLocalSource"
-      class="flex items-center justify-between gap-2 px-3 py-2.5"
-    >
+    <div v-if="!isLocalSource" class="flex items-center justify-between gap-2 px-3 py-2.5">
       <div class="flex items-center gap-1 min-w-0">
         <span :title="t('subscriptions.clashProxyProviderTitle')" class="text-xs font-medium text-fg truncate">
           {{ t('subscriptions.clashProxyProviderTitle') }}

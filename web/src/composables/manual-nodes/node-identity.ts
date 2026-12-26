@@ -237,7 +237,8 @@ export function reconcileImportedManualNodes<T extends { url: string; name?: str
     const matchedExisting = existingByIdentity.get(identity);
     if (matchedExisting) {
       const candidateName = String(entry.name || (cleanedUrl ? extractNodeName(cleanedUrl) : '') || '').trim();
-      const isExplicit = entry.hasExplicitName ?? (cleanedUrl ? hasExplicitNodeName(cleanedUrl) : Boolean(candidateName));
+      const isExplicit =
+        entry.hasExplicitName ?? (cleanedUrl ? hasExplicitNodeName(cleanedUrl) : Boolean(candidateName));
       const existingName = String(matchedExisting.name || '').trim();
 
       if (isExplicit && candidateName && candidateName !== existingName) {

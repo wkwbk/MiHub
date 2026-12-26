@@ -40,7 +40,9 @@ export function getPreviewNodeKey(node: PreviewNodeItem | null | undefined): str
 
 export function isPreviewNodeUdpOnly(node: PreviewNodeItem): boolean {
   if (node.url) return isUdpOnlyProtocol(node.url);
-  const proto = String(node.protocol || '').trim().toLowerCase();
+  const proto = String(node.protocol || '')
+    .trim()
+    .toLowerCase();
   return proto ? isUdpOnlyProtocol(`${proto}://`) : false;
 }
 
@@ -389,8 +391,14 @@ export function useNodePreviewProbe(opts: UseNodePreviewProbeOptions) {
 
       // L2: TCPing (+ concurrent entry IP backfill)
       const udpNodes: PreviewNodeItem[] = [];
-      const testable: Array<{ node: PreviewNodeItem; id: string; key: string; host: string; port: number; url?: string }> =
-        [];
+      const testable: Array<{
+        node: PreviewNodeItem;
+        id: string;
+        key: string;
+        host: string;
+        port: number;
+        url?: string;
+      }> = [];
 
       for (const node of candidates) {
         const key = getPreviewNodeKey(node);

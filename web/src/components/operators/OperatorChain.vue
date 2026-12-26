@@ -306,11 +306,7 @@ const updateOperatorParams = (index: number, params: object) => {
       </div>
 
       <div v-else :class="flush ? 'divide-y divide-line-subtle' : 'divide-y divide-line'">
-        <div
-          v-for="(op, index) in modelValue"
-          :key="op.id || index"
-          :class="!isOperatorEnabled(op) && 'bg-inset/20'"
-        >
+        <div v-for="(op, index) in modelValue" :key="op.id || index" :class="!isOperatorEnabled(op) && 'bg-inset/20'">
           <div
             :class="flush ? 'px-3.5 sm:px-4 py-2.5' : 'px-3 py-2'"
             class="flex items-center justify-between gap-2 cursor-pointer select-none hover:bg-hover transition-colors"
@@ -396,9 +392,7 @@ const updateOperatorParams = (index: number, params: object) => {
           <div
             v-if="expandedIndex === index"
             :class="
-              flush
-                ? 'border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4'
-                : 'border-t border-line bg-inset/25 p-3.5'
+              flush ? 'border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4' : 'border-t border-line bg-inset/25 p-3.5'
             "
           >
             <FilterEditor

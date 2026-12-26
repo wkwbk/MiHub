@@ -32,7 +32,7 @@ var (
 	}
 	forbiddenHeaderPrefixes = []string{"proxy-", "sec-", "cf-"}
 	headerNamePattern       = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
-	profileLinkIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	profileLinkIDPattern    = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 	// ReservedPathRoots defines the top-level path segments reserved for panel, API, static assets, and subscription routes.
 	ReservedPathRoots = []string{"api", "cron", "panel", "sub", "assets", "icons", "_desktop", "@vite"}

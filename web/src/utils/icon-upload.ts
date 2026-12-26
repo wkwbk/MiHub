@@ -16,11 +16,7 @@ const ALLOWED_ICON_TYPES = new Set([
   'image/vnd.microsoft.icon',
 ]);
 
-const PASSTHROUGH_ICON_TYPES = new Set([
-  'image/svg+xml',
-  'image/x-icon',
-  'image/vnd.microsoft.icon',
-]);
+const PASSTHROUGH_ICON_TYPES = new Set(['image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon']);
 
 export type PublicIconPrepareErrorCode = 'invalid_type' | 'too_large' | 'process_failed';
 

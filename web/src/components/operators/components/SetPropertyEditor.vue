@@ -79,8 +79,7 @@ const regionLabels: Record<string, string> = {
   英国: 'United Kingdom',
   德国: 'Germany',
 };
-const regionLabel = (region: string): string =>
-  locale.value === 'en-US' ? regionLabels[region] || region : region;
+const regionLabel = (region: string): string => (locale.value === 'en-US' ? regionLabels[region] || region : region);
 
 const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
   const next = new Set(params.value.match[key]);
@@ -95,7 +94,10 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
       <div class="space-y-1.5">
         <Label>{{ t('operators.propUdp') }}</Label>
-        <Select :model-value="params.udp" @update:model-value="patch({ udp: String($event || 'keep') as 'keep' | 'true' | 'false' })">
+        <Select
+          :model-value="params.udp"
+          @update:model-value="patch({ udp: String($event || 'keep') as 'keep' | 'true' | 'false' })"
+        >
           <SelectTrigger size="sm" data-testid="set-prop-udp">
             <SelectValue />
           </SelectTrigger>
@@ -109,7 +111,10 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
 
       <div class="space-y-1.5">
         <Label>{{ t('operators.propTfo') }}</Label>
-        <Select :model-value="params.tfo" @update:model-value="patch({ tfo: String($event || 'keep') as 'keep' | 'true' | 'false' })">
+        <Select
+          :model-value="params.tfo"
+          @update:model-value="patch({ tfo: String($event || 'keep') as 'keep' | 'true' | 'false' })"
+        >
           <SelectTrigger size="sm" data-testid="set-prop-tfo">
             <SelectValue />
           </SelectTrigger>
@@ -142,7 +147,8 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
       <div class="space-y-1.5">
         <Label>{{ t('operators.propDialerProxy') }}</Label>
-        <Input size="sm"
+        <Input
+          size="sm"
           :disabled="params.clearDialerProxy"
           :model-value="params.dialerProxy"
           :placeholder="t('operators.propDialerProxyPlaceholder')"
@@ -162,7 +168,8 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
 
       <div class="space-y-1.5">
         <Label>{{ t('operators.propInterfaceName') }}</Label>
-        <Input size="sm"
+        <Input
+          size="sm"
           :model-value="params.interfaceName"
           :placeholder="t('operators.propInterfaceNamePlaceholder')"
           data-testid="set-prop-interface"
@@ -176,7 +183,9 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
           :model-value="params.ipVersion || '__keep__'"
           @update:model-value="
             patch({
-              ipVersion: (String($event ?? '') === '__keep__' ? '' : String($event ?? '')) as OperatorSetPropertyParams['ipVersion'],
+              ipVersion: (String($event ?? '') === '__keep__'
+                ? ''
+                : String($event ?? '')) as OperatorSetPropertyParams['ipVersion'],
             })
           "
         >
@@ -218,7 +227,8 @@ const toggleMatchList = (key: 'protocols' | 'regions', value: string) => {
       <div v-if="showScope" class="border-t border-line p-3 space-y-3">
         <div class="space-y-1.5">
           <Label>{{ t('operators.propScopePattern') }}</Label>
-          <Input size="sm"
+          <Input
+            size="sm"
             :model-value="params.match.pattern"
             :placeholder="t('operators.propScopePatternPlaceholder')"
             class="font-mono"

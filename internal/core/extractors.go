@@ -95,7 +95,6 @@ func extractClashProxyMapsFromObject(obj map[string]any) []map[string]any {
 	return res
 }
 
-
 func extractClashNodeIRsFromMaps(items []map[string]any) []*NodeIR {
 	var res []*NodeIR
 	for _, m := range items {

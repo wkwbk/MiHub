@@ -55,8 +55,16 @@ function makeAreaGradient(topColor: string, bottomColor: string) {
 
 function renderChart(): void {
   if (!chartInstance) return;
-  const { labelColor, splitColor, axisLineColor, pointerColor, tooltipBg, tooltipBorder, tooltipFg, tooltipExtraCssText } =
-    readChartThemeTokens(isDark.value);
+  const {
+    labelColor,
+    splitColor,
+    axisLineColor,
+    pointerColor,
+    tooltipBg,
+    tooltipBorder,
+    tooltipFg,
+    tooltipExtraCssText,
+  } = readChartThemeTokens(isDark.value);
 
   const hidden = props.hiddenSeries || {};
   const xLabels = props.points.map((pt) => formatBucketTime(pt.tsMs));

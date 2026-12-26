@@ -3,8 +3,8 @@ package telegram
 import (
 	"strings"
 
-	"github.com/wkwbk/MiHub/internal/notify"
 	"github.com/wkwbk/MiHub/internal/httpx"
+	"github.com/wkwbk/MiHub/internal/notify"
 )
 
 // TelegramChannelConfig configures the outbound Telegram bot channel.

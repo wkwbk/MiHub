@@ -87,7 +87,10 @@ export function serializeResourcePayload(item: Partial<StoreResourceItem>, forPa
   return stripDisallowedKeys(serialized, forPatch ? RESOURCE_NON_PATCH_KEYS : RESOURCE_EPHEMERAL_KEYS);
 }
 
-export function serializeProfilePayload(profile: Partial<StoreProfileConfig>, forPatch = false): Record<string, unknown> {
+export function serializeProfilePayload(
+  profile: Partial<StoreProfileConfig>,
+  forPatch = false,
+): Record<string, unknown> {
   const serialized: Record<string, unknown> = { ...profile };
   if (profile.tags !== undefined || Array.isArray(profile.tags)) {
     serialized.tags = normalizeTagList(getItemTags(profile));

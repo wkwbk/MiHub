@@ -497,7 +497,10 @@ describe('Design System Radius & Architecture Guards', () => {
 
       for (const m of tpl.matchAll(classAttrRe)) {
         const cls = m[1];
-        if (/(?:^|\s)(?:[a-z0-9-]+:)*(?:inline-)?flex(?=\s|$)/.test(cls) && /(?:^|\s)(?:[a-z0-9-]+:)*truncate(?=\s|$)/.test(cls)) {
+        if (
+          /(?:^|\s)(?:[a-z0-9-]+:)*(?:inline-)?flex(?=\s|$)/.test(cls) &&
+          /(?:^|\s)(?:[a-z0-9-]+:)*truncate(?=\s|$)/.test(cls)
+        ) {
           const line = baseLine + tpl.slice(0, m.index).split('\n').length - 1;
           flexTruncateViolations.push(`${rel}:${line}: class="${cls}"`);
         }

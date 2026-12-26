@@ -24,25 +24,25 @@ import (
 )
 
 type workerRuntimeConfig struct {
-	MasterURL         string
-	HTTPMasterBase    string
-	Token             string
-	WorkerID          string
-	WorkerName        string
-	Region            string
-	PublicHost        string
-	Repo              string
-	GitHubProxy       string
-	ProxyURL          string
-	TLSInsecure       bool
-	DryRun            bool
-	ListenAddr        string
-	WSPath            string
-	CertsDir          string
-	TLSCert           string
-	TLSKey            string
-	TLSDomain         string
-	TLSSelfSigned     bool
+	MasterURL            string
+	HTTPMasterBase       string
+	Token                string
+	WorkerID             string
+	WorkerName           string
+	Region               string
+	PublicHost           string
+	Repo                 string
+	GitHubProxy          string
+	ProxyURL             string
+	TLSInsecure          bool
+	DryRun               bool
+	ListenAddr           string
+	WSPath               string
+	CertsDir             string
+	TLSCert              string
+	TLSKey               string
+	TLSDomain            string
+	TLSSelfSigned        bool
 	TelemetryInterval    time.Duration
 	StatsInterval        time.Duration
 	SyncRetryBase        time.Duration

@@ -157,131 +157,131 @@ const submitLogin = async () => {
   <div class="w-full max-w-105 relative z-10 px-6">
     <div class="bezel-card relative overflow-hidden">
       <div class="bezel-card-inner p-6 sm:p-7">
-      <div class="flex flex-col items-center relative z-10">
-        <div class="w-16 h-16 mb-6 relative group cursor-default">
-          <div class="w-full h-full flex items-center justify-center relative z-10">
-            <img v-if="!logoFailed" alt="MiHub" height="64" src="/logo.png" width="64" @error="logoFailed = true" />
-            <Globe v-else :size="64" aria-hidden="true" class="text-fg-muted" stroke-width="1.5" />
-          </div>
-        </div>
-
-        <div class="text-center mb-8">
-          <h1 class="text-xl font-semibold text-fg mb-1.5 tracking-tight">
-            {{ requires2FA ? t('login.totpTitle') : t('login.welcomeBack') }}
-          </h1>
-          <p class="text-xs text-fg-muted">
-            {{ requires2FA ? t('login.totpSubtitle') : t('login.verifyIdentity') }}
-          </p>
-        </div>
-      </div>
-
-      <form class="space-y-5 relative z-10 w-full mb-2" @submit.prevent="submitLogin">
-        <div :class="{ 'animate-shake': error }" class="w-full">
-          <div v-if="!requires2FA" class="relative w-full group">
-            <div
-              :class="error ? 'text-status-danger' : 'text-fg-subtle group-focus-within:text-fg'"
-              class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none transition-colors"
-            >
-              <Lock v-if="!error" class="h-4 w-4" />
-              <AlertCircle v-else class="h-4 w-4" />
+        <div class="flex flex-col items-center relative z-10">
+          <div class="w-16 h-16 mb-6 relative group cursor-default">
+            <div class="w-full h-full flex items-center justify-center relative z-10">
+              <img v-if="!logoFailed" alt="MiHub" height="64" src="/logo.png" width="64" @error="logoFailed = true" />
+              <Globe v-else :size="64" aria-hidden="true" class="text-fg-muted" stroke-width="1.5" />
             </div>
-            <Input
-              ref="passwordInput"
-              v-model="password"
-              :aria-invalid="Boolean(error)"
-              :aria-label="t('login.passwordPlaceholder')"
-              :class="[
-                error
-                  ? 'border-red-500 text-status-danger placeholder-red-400/60 focus:border-red-500'
-                  : 'border-line text-fg placeholder:text-fg-subtle focus:border-line-strong',
-              ]"
-              :disabled="isLoading"
-              :placeholder="t('login.passwordPlaceholder')"
-              :type="showPassword ? 'text' : 'password'"
-              autocomplete="current-password"
-              autofocus
-              class="h-auto py-2.5 pl-10 pr-10 text-sm"
-              @input="error = ''"
-            />
-            <button
-              :aria-label="showPassword ? t('login.hidePassword') : t('login.showPassword')"
-              class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-fg-subtle hover:text-fg-muted transition-colors rounded-r-md"
-              type="button"
-              @click="showPassword = !showPassword"
-            >
-              <EyeOff v-if="showPassword" class="h-4 w-4" />
-              <Eye v-else class="h-4 w-4" />
-            </button>
           </div>
 
-          <div v-else class="space-y-2.5">
-            <div class="relative w-full group">
+          <div class="text-center mb-8">
+            <h1 class="text-xl font-semibold text-fg mb-1.5 tracking-tight">
+              {{ requires2FA ? t('login.totpTitle') : t('login.welcomeBack') }}
+            </h1>
+            <p class="text-xs text-fg-muted">
+              {{ requires2FA ? t('login.totpSubtitle') : t('login.verifyIdentity') }}
+            </p>
+          </div>
+        </div>
+
+        <form class="space-y-5 relative z-10 w-full mb-2" @submit.prevent="submitLogin">
+          <div :class="{ 'animate-shake': error }" class="w-full">
+            <div v-if="!requires2FA" class="relative w-full group">
               <div
                 :class="error ? 'text-status-danger' : 'text-fg-subtle group-focus-within:text-fg'"
                 class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none transition-colors"
               >
-                <KeyRound v-if="!error" class="h-4 w-4" />
+                <Lock v-if="!error" class="h-4 w-4" />
                 <AlertCircle v-else class="h-4 w-4" />
               </div>
               <Input
-                ref="totpInput"
-                v-model="totpCode"
+                ref="passwordInput"
+                v-model="password"
                 :aria-invalid="Boolean(error)"
-                :aria-label="t('login.totpPlaceholder')"
+                :aria-label="t('login.passwordPlaceholder')"
                 :class="[
                   error
                     ? 'border-red-500 text-status-danger placeholder-red-400/60 focus:border-red-500'
                     : 'border-line text-fg placeholder:text-fg-subtle focus:border-line-strong',
                 ]"
                 :disabled="isLoading"
-                :placeholder="t('login.totpPlaceholder')"
-                autocomplete="one-time-code"
-                class="h-auto py-2.5 pl-10 pr-3.5 text-sm font-mono tracking-wider"
-                inputmode="text"
-                type="text"
+                :placeholder="t('login.passwordPlaceholder')"
+                :type="showPassword ? 'text' : 'password'"
+                autocomplete="current-password"
+                autofocus
+                class="h-auto py-2.5 pl-10 pr-10 text-sm"
                 @input="error = ''"
               />
-            </div>
-            <div class="flex justify-end">
               <button
-                class="text-[11px] text-fg-muted hover:text-fg hover:underline"
+                :aria-label="showPassword ? t('login.hidePassword') : t('login.showPassword')"
+                class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-fg-subtle hover:text-fg-muted transition-colors rounded-r-md"
                 type="button"
-                @click="resetTwoFactorStep"
+                @click="showPassword = !showPassword"
               >
-                {{ t('login.totpBackToPassword') }}
+                <EyeOff v-if="showPassword" class="h-4 w-4" />
+                <Eye v-else class="h-4 w-4" />
               </button>
             </div>
+
+            <div v-else class="space-y-2.5">
+              <div class="relative w-full group">
+                <div
+                  :class="error ? 'text-status-danger' : 'text-fg-subtle group-focus-within:text-fg'"
+                  class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none transition-colors"
+                >
+                  <KeyRound v-if="!error" class="h-4 w-4" />
+                  <AlertCircle v-else class="h-4 w-4" />
+                </div>
+                <Input
+                  ref="totpInput"
+                  v-model="totpCode"
+                  :aria-invalid="Boolean(error)"
+                  :aria-label="t('login.totpPlaceholder')"
+                  :class="[
+                    error
+                      ? 'border-red-500 text-status-danger placeholder-red-400/60 focus:border-red-500'
+                      : 'border-line text-fg placeholder:text-fg-subtle focus:border-line-strong',
+                  ]"
+                  :disabled="isLoading"
+                  :placeholder="t('login.totpPlaceholder')"
+                  autocomplete="one-time-code"
+                  class="h-auto py-2.5 pl-10 pr-3.5 text-sm font-mono tracking-wider"
+                  inputmode="text"
+                  type="text"
+                  @input="error = ''"
+                />
+              </div>
+              <div class="flex justify-end">
+                <button
+                  class="text-[11px] text-fg-muted hover:text-fg hover:underline"
+                  type="button"
+                  @click="resetTwoFactorStep"
+                >
+                  {{ t('login.totpBackToPassword') }}
+                </button>
+              </div>
+            </div>
+
+            <transition name="fade">
+              <p
+                v-if="error"
+                class="mt-2 text-center text-xs text-status-danger font-medium wrap-break-word"
+                role="alert"
+              >
+                {{ error }}
+              </p>
+            </transition>
           </div>
 
-          <transition name="fade">
-            <p
-              v-if="error"
-              class="mt-2 text-center text-xs text-status-danger font-medium wrap-break-word"
-              role="alert"
-            >
-              {{ error }}
-            </p>
-          </transition>
-        </div>
+          <div v-if="useTurnstile" class="flex justify-center">
+            <TurnstileWidget
+              ref="turnstileRef"
+              :site-key="turnstileConfig?.siteKey || ''"
+              action="login"
+              @error="handleTurnstileError"
+              @expire="handleTurnstileExpire"
+              @verify="handleTurnstileVerify"
+            />
+          </div>
 
-        <div v-if="useTurnstile" class="flex justify-center">
-          <TurnstileWidget
-            ref="turnstileRef"
-            :site-key="turnstileConfig?.siteKey || ''"
-            action="login"
-            @error="handleTurnstileError"
-            @expire="handleTurnstileExpire"
-            @verify="handleTurnstileVerify"
-          />
-        </div>
-
-        <Button :disabled="isLoading" class="w-full relative overflow-hidden" type="submit" variant="default">
-          <Loader2 v-if="isLoading" class="h-4 w-4 animate-spin shrink-0 relative z-10" />
-          <span class="relative z-10">{{
-            isLoading ? t('login.verifying') : requires2FA ? t('login.totpVerifySubmit') : t('login.authorizeLogin')
-          }}</span>
-        </Button>
-      </form>
+          <Button :disabled="isLoading" class="w-full relative overflow-hidden" type="submit" variant="default">
+            <Loader2 v-if="isLoading" class="h-4 w-4 animate-spin shrink-0 relative z-10" />
+            <span class="relative z-10">{{
+              isLoading ? t('login.verifying') : requires2FA ? t('login.totpVerifySubmit') : t('login.authorizeLogin')
+            }}</span>
+          </Button>
+        </form>
       </div>
 
       <div v-if="showBackHome" class="bezel-card-tray justify-center">

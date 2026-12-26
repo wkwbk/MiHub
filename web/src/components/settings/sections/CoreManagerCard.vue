@@ -366,7 +366,8 @@ watch(includePrerelease, () => {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem v-for="rel in currentReleases" :key="rel.tag" :value="rel.tag">
-                    {{ rel.tag }}{{ rel.prerelease ? ' (pre)' : '' }}{{ rel.installed ? ` (${t('agents.modals.coreManager.installedTag')})` : '' }}
+                    {{ rel.tag }}{{ rel.prerelease ? ' (pre)' : ''
+                    }}{{ rel.installed ? ` (${t('agents.modals.coreManager.installedTag')})` : '' }}
                   </SelectItem>
                 </SelectContent>
               </Select>

@@ -321,7 +321,9 @@ function testAgentOverrideChat(): Promise<void> {
 
     <div class="bezel-sections">
       <!-- Outbound Channels Grid -->
-      <div class="bezel-section-raw grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line-subtle">
+      <div
+        class="bezel-section-raw grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line-subtle"
+      >
         <!-- Telegram Channel -->
         <div class="space-y-3 p-3.5 sm:p-4">
           <div class="flex items-center justify-between gap-2">
@@ -590,9 +592,7 @@ function testAgentOverrideChat(): Promise<void> {
         <!-- Subscription Alert Thresholds -->
         <div
           v-show="activeEventTab === 'panel'"
-          :class="
-            !notifications.panelEvents.enabled || !notifications.panelEvents.subscriptionSync ? 'opacity-60' : ''
-          "
+          :class="!notifications.panelEvents.enabled || !notifications.panelEvents.subscriptionSync ? 'opacity-60' : ''"
           class="grid grid-cols-1 gap-3 sm:grid-cols-2 transition-opacity"
         >
           <div class="space-y-1.5">
@@ -663,9 +663,7 @@ function testAgentOverrideChat(): Promise<void> {
             >
               <Loader2 v-if="agentChatTesting" class="h-3.5 w-3.5 animate-spin" />
               <Send v-else class="h-3.5 w-3.5" />
-              <span>{{
-                agentChatTesting ? t('settings.telegramTesting') : t('settings.notifyTestAgentTarget')
-              }}</span>
+              <span>{{ agentChatTesting ? t('settings.telegramTesting') : t('settings.notifyTestAgentTarget') }}</span>
             </Button>
           </div>
           <div

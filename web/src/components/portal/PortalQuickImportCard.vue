@@ -221,7 +221,9 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
           </p>
         </div>
 
-        <div class="p-3.5 sm:p-4 flex flex-col items-center justify-center gap-2 border-t border-line-subtle md:border-t-0 md:border-l">
+        <div
+          class="p-3.5 sm:p-4 flex flex-col items-center justify-center gap-2 border-t border-line-subtle md:border-t-0 md:border-l"
+        >
           <div class="relative flex h-32 w-32 items-center justify-center overflow-hidden rounded-md bg-white p-2">
             <canvas ref="qrCanvasRef" class="h-27 w-27 block"></canvas>
             <div

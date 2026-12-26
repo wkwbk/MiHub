@@ -393,155 +393,163 @@ const lastUpdateInfo = computed(() => {
     >
       <div class="bezel-card-inner relative z-10 flex flex-1 flex-col overflow-hidden">
         <div class="p-3.5 pb-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex h-7 min-w-0 flex-1 items-center gap-2 overflow-hidden">
-            <div v-if="isSelectionMode" class="shrink-0">
-              <div
-                :class="isSelected ? 'bg-accent border-accent text-accent-fg' : 'border-line-strong bg-transparent'"
-                class="w-4 h-4 rounded-sm border flex items-center justify-center transition-colors"
-              >
-                <Check v-if="isSelected" class="h-3 w-3" stroke-width="3" />
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex h-7 min-w-0 flex-1 items-center gap-2 overflow-hidden">
+              <div v-if="isSelectionMode" class="shrink-0">
+                <div
+                  :class="isSelected ? 'bg-accent border-accent text-accent-fg' : 'border-line-strong bg-transparent'"
+                  class="w-4 h-4 rounded-sm border flex items-center justify-center transition-colors"
+                >
+                  <Check v-if="isSelected" class="h-3 w-3" stroke-width="3" />
+                </div>
               </div>
-            </div>
 
-            <h3
-              :class="noteWithoutUrl || hasDifferentDetectedName ? 'max-w-[65%] shrink-0' : 'min-w-0'"
-              :title="subscription.name || t('subscriptions.unnamed')"
-              class="truncate text-base font-semibold leading-snug text-fg"
-            >
-              {{ subscription.name || t('subscriptions.unnamed') }}
-            </h3>
+              <h3
+                :class="noteWithoutUrl || hasDifferentDetectedName ? 'max-w-[65%] shrink-0' : 'min-w-0'"
+                :title="subscription.name || t('subscriptions.unnamed')"
+                class="truncate text-base font-semibold leading-snug text-fg"
+              >
+                {{ subscription.name || t('subscriptions.unnamed') }}
+              </h3>
+
+              <div
+                v-if="hasDifferentDetectedName"
+                :title="t('subscriptions.detectedNameHint')"
+                class="flex min-w-0 shrink items-center gap-1 text-xs text-fg-muted"
+              >
+                <Lock aria-hidden="true" class="h-3 w-3 shrink-0" />
+                <span class="truncate">{{ detectedName }}</span>
+                <button
+                  :title="t('subscriptions.applyDetectedName')"
+                  class="shrink-0 font-medium text-fg hover:text-fg-muted underline underline-offset-2 transition-colors"
+                  type="button"
+                  @click.stop="emit('applyDetectedName', detectedName)"
+                >
+                  {{ t('subscriptions.applyDetectedNameShort') }}
+                </button>
+              </div>
+
+              <span
+                v-if="noteWithoutUrl"
+                :title="noteWithoutUrl"
+                class="min-w-0 flex-1 truncate text-xs text-fg-muted"
+                data-testid="subscription-notes"
+              >
+                {{ noteWithoutUrl }}
+              </span>
+            </div>
 
             <div
-              v-if="hasDifferentDetectedName"
-              :title="t('subscriptions.detectedNameHint')"
-              class="flex min-w-0 shrink items-center gap-1 text-xs text-fg-muted"
+              v-if="!isSelectionMode"
+              class="shrink-0 flex items-center gap-0.5 opacity-100 md:opacity-75 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity duration-200"
             >
-              <Lock aria-hidden="true" class="h-3 w-3 shrink-0" />
-              <span class="truncate">{{ detectedName }}</span>
-              <button
-                :title="t('subscriptions.applyDetectedName')"
-                class="shrink-0 font-medium text-fg hover:text-fg-muted underline underline-offset-2 transition-colors"
-                type="button"
-                @click.stop="emit('applyDetectedName', detectedName)"
+              <a
+                v-if="websiteUrl"
+                :aria-label="t('subscriptions.visitWebsite')"
+                :href="websiteUrl"
+                :title="t('subscriptions.visitWebsite')"
+                class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent hover:border-line-strong hover:bg-hover text-fg-muted hover:text-fg transition-colors"
+                data-testid="subscription-website-link"
+                rel="noopener noreferrer"
+                target="_blank"
+                @click.stop
               >
-                {{ t('subscriptions.applyDetectedNameShort') }}
+                <ExternalLink class="h-4 w-4" />
+              </a>
+              <button
+                :aria-label="t('actions.edit')"
+                :title="t('actions.edit')"
+                class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent hover:border-line-strong hover:bg-hover text-fg-muted hover:text-fg transition-colors"
+                type="button"
+                @click.stop="emit('edit')"
+              >
+                <Pencil class="w-4 h-4" />
               </button>
+              <MoreActionsMenu
+                :aria-label="t('actions.moreActions')"
+                menu-width-class="w-40"
+                trigger-class="h-7 w-7 border-transparent"
+              >
+                <template #menu>
+                  <DropdownMenuItem data-testid="subscription-menu-preview" @select="emit('preview')">
+                    <Eye />
+                    <span>{{ t('actions.previewNodes') }}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    v-if="!isLocalSub && subscription.url"
+                    data-testid="subscription-menu-qrcode"
+                    @select="emit('qrcode')"
+                  >
+                    <QrCode stroke-width="1.5" />
+                    <span>{{ t('actions.showQrCode') }}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    data-testid="subscription-menu-delete"
+                    variant="destructive"
+                    @select="emit('delete')"
+                  >
+                    <Trash2 />
+                    <span>{{ t('actions.delete') }}</span>
+                  </DropdownMenuItem>
+                </template>
+              </MoreActionsMenu>
+            </div>
+          </div>
+
+          <div class="mt-2 flex flex-wrap items-center gap-1.5">
+            <span
+              :class="protocolStyle.style"
+              class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border px-2 text-xs font-mono leading-none uppercase tracking-wider"
+            >
+              <span :class="protocolStyle.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
+              {{ protocolStyle.text }}
+            </span>
+
+            <span
+              v-if="subscription.clashProxyProvider && !isLocalSub"
+              :title="t('subscriptions.clashProxyProviderDesc')"
+              class="inline-flex h-5 items-center gap-1 shrink-0 rounded-sm border border-sky-500/35 bg-sky-500/10 px-2 text-xs font-medium leading-none text-sky-600 dark:text-sky-400"
+              data-testid="subscription-clash-provider-badge"
+            >
+              {{ t('subscriptions.clashProxyProviderBadge') }}
+            </span>
+
+            <div
+              v-if="subTags.length > 0"
+              class="flex flex-wrap items-center gap-1.5"
+              data-testid="subscription-card-tags"
+            >
+              <button
+                v-for="tag in visibleTags"
+                :key="tag"
+                :title="tag"
+                class="inline-flex h-5 max-w-27.5 shrink-0 items-center rounded-sm border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+                data-testid="subscription-tag-badge"
+                type="button"
+                @click.stop="emit('filter-tag', tag)"
+              >
+                <span class="truncate">{{ tag }}</span>
+              </button>
+              <span
+                v-if="overflowCount > 0"
+                :title="subTags.join(', ')"
+                class="inline-flex h-5 shrink-0 items-center rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-subtle"
+              >
+                +{{ overflowCount }}
+              </span>
             </div>
 
             <span
-              v-if="noteWithoutUrl"
-              :title="noteWithoutUrl"
-              class="min-w-0 flex-1 truncate text-xs text-fg-muted"
-              data-testid="subscription-notes"
+              v-if="!isLocalSub && isAutoUpdatePaused(subscription)"
+              :title="t('subscriptions.autoUpdatePausedHint')"
+              class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border border-amber-500/40 bg-amber-500/10 px-2 text-xs font-medium leading-none text-status-warning"
+              data-testid="subscription-auto-update-paused-badge"
             >
-              {{ noteWithoutUrl }}
+              <span class="h-1.5 w-1.5 rounded-full shrink-0 bg-amber-400"></span>
+              {{ t('subscriptions.autoUpdatePausedBadge') }}
             </span>
           </div>
-
-          <div
-            v-if="!isSelectionMode"
-            class="shrink-0 flex items-center gap-0.5 opacity-100 md:opacity-75 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity duration-200"
-          >
-            <a
-              v-if="websiteUrl"
-              :aria-label="t('subscriptions.visitWebsite')"
-              :href="websiteUrl"
-              :title="t('subscriptions.visitWebsite')"
-              class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent hover:border-line-strong hover:bg-hover text-fg-muted hover:text-fg transition-colors"
-              data-testid="subscription-website-link"
-              rel="noopener noreferrer"
-              target="_blank"
-              @click.stop
-            >
-              <ExternalLink class="h-4 w-4" />
-            </a>
-            <button
-              :aria-label="t('actions.edit')"
-              :title="t('actions.edit')"
-              class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent hover:border-line-strong hover:bg-hover text-fg-muted hover:text-fg transition-colors"
-              type="button"
-              @click.stop="emit('edit')"
-            >
-              <Pencil class="w-4 h-4" />
-            </button>
-            <MoreActionsMenu
-              :aria-label="t('actions.moreActions')"
-              menu-width-class="w-40"
-              trigger-class="h-7 w-7 border-transparent"
-            >
-              <template #menu>
-                <DropdownMenuItem data-testid="subscription-menu-preview" @select="emit('preview')">
-                  <Eye />
-                  <span>{{ t('actions.previewNodes') }}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  v-if="!isLocalSub && subscription.url"
-                  data-testid="subscription-menu-qrcode"
-                  @select="emit('qrcode')"
-                >
-                  <QrCode stroke-width="1.5" />
-                  <span>{{ t('actions.showQrCode') }}</span>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem data-testid="subscription-menu-delete" variant="destructive" @select="emit('delete')">
-                  <Trash2 />
-                  <span>{{ t('actions.delete') }}</span>
-                </DropdownMenuItem>
-              </template>
-            </MoreActionsMenu>
-          </div>
-        </div>
-
-        <div class="mt-2 flex flex-wrap items-center gap-1.5">
-          <span
-            :class="protocolStyle.style"
-            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border px-2 text-xs font-mono leading-none uppercase tracking-wider"
-          >
-            <span :class="protocolStyle.dot" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
-            {{ protocolStyle.text }}
-          </span>
-
-          <span
-            v-if="subscription.clashProxyProvider && !isLocalSub"
-            :title="t('subscriptions.clashProxyProviderDesc')"
-            class="inline-flex h-5 items-center gap-1 shrink-0 rounded-sm border border-sky-500/35 bg-sky-500/10 px-2 text-xs font-medium leading-none text-sky-600 dark:text-sky-400"
-            data-testid="subscription-clash-provider-badge"
-          >
-            {{ t('subscriptions.clashProxyProviderBadge') }}
-          </span>
-
-          <div v-if="subTags.length > 0" class="flex flex-wrap items-center gap-1.5" data-testid="subscription-card-tags">
-            <button
-              v-for="tag in visibleTags"
-              :key="tag"
-              :title="tag"
-              class="inline-flex h-5 max-w-27.5 shrink-0 items-center rounded-sm border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
-              data-testid="subscription-tag-badge"
-              type="button"
-              @click.stop="emit('filter-tag', tag)"
-            >
-              <span class="truncate">{{ tag }}</span>
-            </button>
-            <span
-              v-if="overflowCount > 0"
-              :title="subTags.join(', ')"
-              class="inline-flex h-5 shrink-0 items-center rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-subtle"
-            >
-              +{{ overflowCount }}
-            </span>
-          </div>
-
-          <span
-            v-if="!isLocalSub && isAutoUpdatePaused(subscription)"
-            :title="t('subscriptions.autoUpdatePausedHint')"
-            class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border border-amber-500/40 bg-amber-500/10 px-2 text-xs font-medium leading-none text-status-warning"
-            data-testid="subscription-auto-update-paused-badge"
-          >
-            <span class="h-1.5 w-1.5 rounded-full shrink-0 bg-amber-400"></span>
-            {{ t('subscriptions.autoUpdatePausedBadge') }}
-          </span>
-        </div>
         </div>
 
         <div

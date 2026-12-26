@@ -14,7 +14,14 @@ import {
 import { Badge } from '@/components/ui/badge/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -94,16 +101,10 @@ function handleCornerShapeChange(val: string): void {
       <div class="bezel-card-inner p-3 flex flex-wrap items-center gap-3">
         <div class="mr-auto">
           <h1 class="text-sm font-semibold text-fg">Design System Gallery (DEV)</h1>
-          <p class="text-xs text-fg-muted">
-            radiusScale={{ radiusScale }} · cornerShape={{ cornerShape }}
-          </p>
+          <p class="text-xs text-fg-muted">radiusScale={{ radiusScale }} · cornerShape={{ cornerShape }}</p>
         </div>
 
-        <Button
-          size="sm"
-          variant="secondary"
-          @click="themeStore.toggleTheme({ instant: true })"
-        >
+        <Button size="sm" variant="secondary" @click="themeStore.toggleTheme({ instant: true })">
           <Sun v-if="theme === 'dark'" class="h-3.5 w-3.5" />
           <Moon v-else class="h-3.5 w-3.5" />
           {{ theme === 'dark' ? 'Light' : 'Dark' }}

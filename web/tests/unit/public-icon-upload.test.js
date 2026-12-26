@@ -192,7 +192,9 @@ describe('public icon domain helpers & upload compression', () => {
     const addBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Add');
     await addBtn.trigger('click');
 
-    const uploadBtn = wrapper.findAll('button').find((b) => b.text().includes('上传图片') || b.text().includes('Upload'));
+    const uploadBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('上传图片') || b.text().includes('Upload'));
     await uploadBtn.trigger('click');
     await flushPromises();
 
@@ -211,7 +213,9 @@ describe('public icon domain helpers & upload compression', () => {
 
     // 3. Re-open, select image again, and Save -> uploads once and persists hosted URL.
     await addBtn.trigger('click');
-    const uploadBtn2 = wrapper.findAll('button').find((b) => b.text().includes('上传图片') || b.text().includes('Upload'));
+    const uploadBtn2 = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('上传图片') || b.text().includes('Upload'));
     await uploadBtn2.trigger('click');
     await flushPromises();
 

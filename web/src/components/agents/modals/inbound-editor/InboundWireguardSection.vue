@@ -110,11 +110,7 @@ const { t } = useI18n();
       v-if="form.wgPeers.length > 0"
       class="rounded-md border border-line divide-y divide-line-subtle overflow-hidden bg-inset/20"
     >
-      <div
-        v-for="(peer, idx) in form.wgPeers"
-        :key="idx"
-        class="p-2.5 space-y-1.5"
-      >
+      <div v-for="(peer, idx) in form.wgPeers" :key="idx" class="p-2.5 space-y-1.5">
         <div class="flex items-center justify-between">
           <span class="text-[11px] text-fg-muted">Peer #{{ idx + 1 }}</span>
           <button

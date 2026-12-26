@@ -346,97 +346,97 @@ const recentStatusItems = computed(() => [
         </div>
 
         <div class="space-y-3">
-            <div class="flex items-center gap-1.5">
-              <h4 class="text-xs font-semibold text-fg">
-                {{ t('settings.remoteBackup.backupScope') }}
-              </h4>
-              <SettingHelpTip :content="t('settings.remoteBackup.securityHint')" tone="warning" />
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div class="setting-switch-card">
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="text-xs font-medium text-fg">
-                    {{ t('settings.remoteBackup.includeSettings') }}
-                  </span>
-                  <SettingHelpTip :content="t('settings.remoteBackup.includeSettingsDesc')" />
-                </div>
-                <Switch
-                  :aria-label="t('settings.remoteBackup.includeSettings')"
-                  :model-value="config.backupScope === 'dataAndSettings'"
-                  class="shrink-0"
-                  @update:model-value="emit('update-config', { backupScope: $event ? 'dataAndSettings' : 'dataOnly' })"
-                />
-              </div>
-              <div class="setting-switch-card">
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="text-xs font-medium text-fg">
-                    {{ t('settings.remoteBackup.includeAgentState') }}
-                  </span>
-                  <SettingHelpTip :content="t('settings.remoteBackup.includeAgentStateDesc')" />
-                </div>
-                <Switch
-                  :aria-label="t('settings.remoteBackup.includeAgentState')"
-                  :model-value="Boolean(config.includeAgentState)"
-                  class="shrink-0"
-                  @update:model-value="emit('update-config', { includeAgentState: Boolean($event) })"
-                />
-              </div>
-              <div class="setting-switch-card">
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="text-xs font-medium text-fg">
-                    {{ t('settings.remoteBackup.includeSqliteBackup') }}
-                  </span>
-                  <SettingHelpTip :content="t('settings.remoteBackup.includeSqliteBackupDesc')" />
-                </div>
-                <Switch
-                  :aria-label="t('settings.remoteBackup.includeSqliteBackup')"
-                  :model-value="Boolean(config.includeSqliteBackup)"
-                  class="shrink-0"
-                  @update:model-value="emit('update-config', { includeSqliteBackup: Boolean($event) })"
-                />
-              </div>
-            </div>
+          <div class="flex items-center gap-1.5">
+            <h4 class="text-xs font-semibold text-fg">
+              {{ t('settings.remoteBackup.backupScope') }}
+            </h4>
+            <SettingHelpTip :content="t('settings.remoteBackup.securityHint')" tone="warning" />
           </div>
-
-          <div class="space-y-3">
-            <div class="flex items-center gap-1.5">
-              <h4 class="text-xs font-semibold text-fg">
-                {{ t('settings.remoteBackup.requestAutoBackup') }}
-              </h4>
-              <SettingHelpTip :content="t('settings.remoteBackup.autoBackupHint', { provider })" />
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
-              <div class="setting-switch-card">
-                <span class="text-xs font-medium text-fg-muted">
-                  {{ t('settings.remoteBackup.enableAutoBackup') }}
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="setting-switch-card">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-xs font-medium text-fg">
+                  {{ t('settings.remoteBackup.includeSettings') }}
                 </span>
-                <Switch
-                  :model-value="Boolean(config.autoBackup)"
-                  class="shrink-0"
-                  @update:model-value="emit('update-config', { autoBackup: Boolean($event) })"
-                />
+                <SettingHelpTip :content="t('settings.remoteBackup.includeSettingsDesc')" />
               </div>
-              <div>
-                <Select
-                  :disabled="!config.autoBackup"
-                  :model-value="config.interval"
-                  @update:model-value="
-                    emit('update-config', { interval: String($event) as RemoteBackupCommonConfig['interval'] })
-                  "
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="hourly">{{ t('settings.remoteBackup.intervalHourly') }}</SelectItem>
-                    <SelectItem value="daily">{{ t('settings.remoteBackup.intervalDaily') }}</SelectItem>
-                    <SelectItem value="weekly">{{ t('settings.remoteBackup.intervalWeekly') }}</SelectItem>
-                    <SelectItem value="monthly">{{ t('settings.remoteBackup.intervalMonthly') }}</SelectItem>
-                  </SelectContent>
-                </Select>
+              <Switch
+                :aria-label="t('settings.remoteBackup.includeSettings')"
+                :model-value="config.backupScope === 'dataAndSettings'"
+                class="shrink-0"
+                @update:model-value="emit('update-config', { backupScope: $event ? 'dataAndSettings' : 'dataOnly' })"
+              />
+            </div>
+            <div class="setting-switch-card">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-xs font-medium text-fg">
+                  {{ t('settings.remoteBackup.includeAgentState') }}
+                </span>
+                <SettingHelpTip :content="t('settings.remoteBackup.includeAgentStateDesc')" />
               </div>
+              <Switch
+                :aria-label="t('settings.remoteBackup.includeAgentState')"
+                :model-value="Boolean(config.includeAgentState)"
+                class="shrink-0"
+                @update:model-value="emit('update-config', { includeAgentState: Boolean($event) })"
+              />
+            </div>
+            <div class="setting-switch-card">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-xs font-medium text-fg">
+                  {{ t('settings.remoteBackup.includeSqliteBackup') }}
+                </span>
+                <SettingHelpTip :content="t('settings.remoteBackup.includeSqliteBackupDesc')" />
+              </div>
+              <Switch
+                :aria-label="t('settings.remoteBackup.includeSqliteBackup')"
+                :model-value="Boolean(config.includeSqliteBackup)"
+                class="shrink-0"
+                @update:model-value="emit('update-config', { includeSqliteBackup: Boolean($event) })"
+              />
             </div>
           </div>
+        </div>
+
+        <div class="space-y-3">
+          <div class="flex items-center gap-1.5">
+            <h4 class="text-xs font-semibold text-fg">
+              {{ t('settings.remoteBackup.requestAutoBackup') }}
+            </h4>
+            <SettingHelpTip :content="t('settings.remoteBackup.autoBackupHint', { provider })" />
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
+            <div class="setting-switch-card">
+              <span class="text-xs font-medium text-fg-muted">
+                {{ t('settings.remoteBackup.enableAutoBackup') }}
+              </span>
+              <Switch
+                :model-value="Boolean(config.autoBackup)"
+                class="shrink-0"
+                @update:model-value="emit('update-config', { autoBackup: Boolean($event) })"
+              />
+            </div>
+            <div>
+              <Select
+                :disabled="!config.autoBackup"
+                :model-value="config.interval"
+                @update:model-value="
+                  emit('update-config', { interval: String($event) as RemoteBackupCommonConfig['interval'] })
+                "
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="hourly">{{ t('settings.remoteBackup.intervalHourly') }}</SelectItem>
+                  <SelectItem value="daily">{{ t('settings.remoteBackup.intervalDaily') }}</SelectItem>
+                  <SelectItem value="weekly">{{ t('settings.remoteBackup.intervalWeekly') }}</SelectItem>
+                  <SelectItem value="monthly">{{ t('settings.remoteBackup.intervalMonthly') }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </div>
 
         <div class="bezel-section-raw bezel-sections text-xs">
           <div class="flex flex-wrap items-center justify-between gap-3">

@@ -151,10 +151,16 @@ const statusLabel = computed(() => {
         useDefaultLayout ? 'grow w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4' : 'grow w-full min-h-dvh'
       "
     >
-      <section v-if="portalData.passcodeRequired" class="bezel-card mx-auto max-w-md mt-8" data-testid="portal-passcode-gate">
+      <section
+        v-if="portalData.passcodeRequired"
+        class="bezel-card mx-auto max-w-md mt-8"
+        data-testid="portal-passcode-gate"
+      >
         <div class="bezel-card-inner p-6 space-y-4">
           <div class="flex items-center gap-2.5">
-            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg">
+            <div
+              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg"
+            >
               <Lock class="h-4 w-4" />
             </div>
             <div>

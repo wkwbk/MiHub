@@ -123,7 +123,10 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(agentStore.workersLoaded).toBe(true);
 
     // Populate secondary queries outside appData/settings/ruleTemplates
-    queryClient.setQueryData(QUERY_KEYS.analyticsEvents({ profileId: 'prof-1' }), { items: [{ id: 'log-1' }], total: 1 });
+    queryClient.setQueryData(QUERY_KEYS.analyticsEvents({ profileId: 'prof-1' }), {
+      items: [{ id: 'log-1' }],
+      total: 1,
+    });
     queryClient.setQueryData(QUERY_KEYS.webdavRemoteFiles, [{ name: 'backup.json', path: '/MiHub/backup.json' }]);
     queryClient.setQueryData(QUERY_KEYS.r2RemoteFiles, [{ name: 'r2-backup.json', path: 'MiHub/r2-backup.json' }]);
 

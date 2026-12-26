@@ -360,7 +360,10 @@ describe('public page bootstrap & single-stage loading', () => {
       global: {
         plugins: [pinia, [VueQueryPlugin, { queryClient }]],
         stubs: {
-          ProfileGrid: { props: ['profiles'], template: '<div data-testid="profile-grid">{{ profiles[0]?.name }}</div>' },
+          ProfileGrid: {
+            props: ['profiles'],
+            template: '<div data-testid="profile-grid">{{ profiles[0]?.name }}</div>',
+          },
           AnnouncementCard: true,
           GuestbookModal: true,
           QuickImportModal: true,
@@ -392,7 +395,10 @@ describe('public page bootstrap & single-stage loading', () => {
       global: {
         plugins: [pinia, [VueQueryPlugin, { queryClient }]],
         stubs: {
-          ProfileGrid: { props: ['profiles'], template: '<div data-testid="profile-grid">{{ profiles[0]?.name }}</div>' },
+          ProfileGrid: {
+            props: ['profiles'],
+            template: '<div data-testid="profile-grid">{{ profiles[0]?.name }}</div>',
+          },
           AnnouncementCard: true,
           GuestbookModal: true,
           QuickImportModal: true,
@@ -491,7 +497,12 @@ describe('public page bootstrap & single-stage loading', () => {
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [
-        { path: '/', name: 'Home', component: { template: '<div data-testid="home-stub" />' }, meta: { isPublic: true } },
+        {
+          path: '/',
+          name: 'Home',
+          component: { template: '<div data-testid="home-stub" />' },
+          meta: { isPublic: true },
+        },
         {
           path: '/panel/dashboard',
           name: 'Dashboard',
@@ -545,7 +556,14 @@ describe('public page bootstrap & single-stage loading', () => {
 
     const router2 = createRouter({
       history: createMemoryHistory(),
-      routes: [{ path: '/', name: 'Home', component: { template: '<div data-testid="home-loading-stub" />' }, meta: { isPublic: true } }],
+      routes: [
+        {
+          path: '/',
+          name: 'Home',
+          component: { template: '<div data-testid="home-loading-stub" />' },
+          meta: { isPublic: true },
+        },
+      ],
     });
     await router2.push('/');
     await router2.isReady();

@@ -108,8 +108,8 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 				XrayBin:   xrayBin,
 				MihomoBin: mihomoBin,
 				DataDir:   dataDir,
-				TestURL: req.TestURL,
-				Timeout: time.Duration(req.TimeoutMs) * time.Millisecond,
+				TestURL:   req.TestURL,
+				Timeout:   time.Duration(req.TimeoutMs) * time.Millisecond,
 			})
 
 			s.mu.Lock()

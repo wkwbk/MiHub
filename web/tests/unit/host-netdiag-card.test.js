@@ -71,7 +71,9 @@ describe('HostNetDiagCard inline chart, window switching, WS append & target con
           success: true,
           latest: {
             testedAt: '2026-12-25T10:00:00Z',
-            results: [{ carrier: 'CT', name: 'A-Node', target: '1.1.1.1:80', avgMs: 22, lossPct: 0, route: '电信 163' }],
+            results: [
+              { carrier: 'CT', name: 'A-Node', target: '1.1.1.1:80', avgMs: 22, lossPct: 0, route: '电信 163' },
+            ],
           },
           history: [
             { testedAt: '2026-12-25T09:59:00Z', latencies: { CT: 20 } },
@@ -169,7 +171,9 @@ describe('HostNetDiagCard inline chart, window switching, WS append & target con
         testedAt: updatedTestedAt,
         mode: 'latency',
         routeTestedAt: initialTestedAt,
-        results: [{ carrier: 'CT', name: 'Live-WS-Node', target: '2.2.2.2:80', avgMs: 12, lossPct: 0, route: '电信 CN2 GIA' }],
+        results: [
+          { carrier: 'CT', name: 'Live-WS-Node', target: '2.2.2.2:80', avgMs: 12, lossPct: 0, route: '电信 CN2 GIA' },
+        ],
       };
       await wrapper.setProps({
         worker: {
@@ -261,7 +265,9 @@ describe('HostNetDiagCard inline chart, window switching, WS append & target con
     await wrapper.get('[data-testid="netdiag-reset-targets-btn"]').trigger('click');
     await flushPromises();
 
-    const resetCall = requestMock.mock.calls.filter(([u, o]) => u === '/api/agent/netdiag/config' && o?.method === 'PUT')[1];
+    const resetCall = requestMock.mock.calls.filter(
+      ([u, o]) => u === '/api/agent/netdiag/config' && o?.method === 'PUT',
+    )[1];
     expect(JSON.parse(resetCall[1].body)).toEqual({ targets: [] });
   });
 

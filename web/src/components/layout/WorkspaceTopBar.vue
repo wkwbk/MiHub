@@ -19,9 +19,7 @@ const isDesktop = isDesktopApp();
     :class="isDesktop ? 'top-0' : 'top-(--chrome-nav-height)'"
     class="app-chrome-bar sticky z-20 w-full"
   >
-    <div
-      class="app-page-container flex flex-wrap items-center justify-between gap-x-1.5 sm:gap-x-4 gap-y-2 py-2"
-    >
+    <div class="app-page-container flex flex-wrap items-center justify-between gap-x-1.5 sm:gap-x-4 gap-y-2 py-2">
       <slot></slot>
       <div
         v-if="$slots.actions"

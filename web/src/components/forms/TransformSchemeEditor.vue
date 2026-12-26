@@ -295,284 +295,282 @@ const globalSummaryLabel = computed(() => {
   <div>
     <div :class="isGlobalScope ? 'bezel-sections' : 'space-y-4'">
       <!-- 顶层单排互斥模式选择 -->
-    <Tabs
-      v-if="!hideModeTabs"
-      :model-value="activeMode"
-      class="sm:items-start"
-      @update:model-value="
-        (val) => {
-          activeMode = val as TransformMode;
-        }
-      "
-    >
-      <TabsList
-        :class="[
-          isGlobalScope
-            ? 'grid w-full grid-cols-2 sm:inline-flex sm:w-auto'
-            : 'grid w-full grid-cols-3 sm:inline-flex sm:w-auto',
-        ]"
-        data-testid="transform-mode-tabs"
+      <Tabs
+        v-if="!hideModeTabs"
+        :model-value="activeMode"
+        class="sm:items-start"
+        @update:model-value="
+          (val) => {
+            activeMode = val as TransformMode;
+          }
+        "
       >
-        <TabsTrigger
-          v-for="tab in modeTabs"
-          :key="tab.value"
-          :data-testid="`mode-btn-${tab.value}`"
-          :value="tab.value"
-          class="flex px-2.5 sm:px-4"
-        >
-          {{ tab.label }}
-        </TabsTrigger>
-      </TabsList>
-    </Tabs>
-
-    <!-- 1. 跟随全局（仅订阅组） -->
-    <div
-      v-if="activeMode === 'global' && !isGlobalScope"
-      class="flex items-center gap-2 rounded-md bg-inset/60 px-3 py-2 text-xs text-fg-muted"
-      data-testid="profile-follow-global-summary"
-    >
-      <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"></span>
-      <span>{{ globalSummaryLabel }}</span>
-    </div>
-
-    <!-- 2. 智能分流（内置） -->
-    <div
-      v-else-if="activeMode === 'smart'"
-      :class="isGlobalScope ? 'bezel-section-raw bezel-sections' : 'space-y-4'"
-      data-testid="smart-mode-panel"
-    >
-      <div
-        :class="isGlobalScope ? 'flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4' : ''"
-      >
-        <div
-          :class="
+        <TabsList
+          :class="[
             isGlobalScope
-              ? 'flex-1 min-w-0 pr-0 sm:pr-4 space-y-0.5'
-              : 'mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1'
-          "
+              ? 'grid w-full grid-cols-2 sm:inline-flex sm:w-auto'
+              : 'grid w-full grid-cols-3 sm:inline-flex sm:w-auto',
+          ]"
+          data-testid="transform-mode-tabs"
         >
-          <label :class="isGlobalScope ? 'block text-sm font-medium text-fg' : 'text-xs font-semibold text-fg'">
-            {{ t('settings.transformSmartPresetLabel') }}
-          </label>
-          <span
+          <TabsTrigger
+            v-for="tab in modeTabs"
+            :key="tab.value"
+            :data-testid="`mode-btn-${tab.value}`"
+            :value="tab.value"
+            class="flex px-2.5 sm:px-4"
+          >
+            {{ tab.label }}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      <!-- 1. 跟随全局（仅订阅组） -->
+      <div
+        v-if="activeMode === 'global' && !isGlobalScope"
+        class="flex items-center gap-2 rounded-md bg-inset/60 px-3 py-2 text-xs text-fg-muted"
+        data-testid="profile-follow-global-summary"
+      >
+        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"></span>
+        <span>{{ globalSummaryLabel }}</span>
+      </div>
+
+      <!-- 2. 智能分流（内置） -->
+      <div
+        v-else-if="activeMode === 'smart'"
+        :class="isGlobalScope ? 'bezel-section-raw bezel-sections' : 'space-y-4'"
+        data-testid="smart-mode-panel"
+      >
+        <div :class="isGlobalScope ? 'flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4' : ''">
+          <div
             :class="
               isGlobalScope
-                ? 'block text-xs leading-relaxed text-fg-subtle'
-                : 'text-xs leading-relaxed text-fg-subtle'
+                ? 'flex-1 min-w-0 pr-0 sm:pr-4 space-y-0.5'
+                : 'mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1'
             "
           >
-            {{ t('settings.transformSmartHint') }}
-          </span>
+            <label :class="isGlobalScope ? 'block text-sm font-medium text-fg' : 'text-xs font-semibold text-fg'">
+              {{ t('settings.transformSmartPresetLabel') }}
+            </label>
+            <span
+              :class="
+                isGlobalScope
+                  ? 'block text-xs leading-relaxed text-fg-subtle'
+                  : 'text-xs leading-relaxed text-fg-subtle'
+              "
+            >
+              {{ t('settings.transformSmartHint') }}
+            </span>
+          </div>
+          <div :class="isGlobalScope ? 'w-full sm:w-56 shrink-0' : 'w-full md:w-64'">
+            <Select
+              :model-value="smartPreset"
+              @update:model-value="
+                (val) => {
+                  smartPreset = String(val ?? 'balanced');
+                }
+              "
+            >
+              <SelectTrigger :size="isGlobalScope ? 'default' : 'sm'" data-testid="smart-preset-select">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem
+                  v-for="opt in smartPresetOptions"
+                  :key="opt.value"
+                  :disabled="opt.disabled"
+                  :value="opt.value"
+                >
+                  {{ opt.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
-        <div :class="isGlobalScope ? 'w-full sm:w-56 shrink-0' : 'w-full md:w-64'">
-          <Select
-            :model-value="smartPreset"
-            @update:model-value="
-              (val) => {
-                smartPreset = String(val ?? 'balanced');
-              }
-            "
-          >
-            <SelectTrigger :size="isGlobalScope ? 'default' : 'sm'" data-testid="smart-preset-select">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem
-                v-for="opt in smartPresetOptions"
-                :key="opt.value"
-                :disabled="opt.disabled"
-                :value="opt.value"
-              >
-                {{ opt.label }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
+
+        <!-- 智能分流功能开关区（全局） -->
+        <div v-if="isGlobalScope" class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div class="setting-switch-card">
+            <span class="truncate text-xs font-medium text-fg-muted">{{ t('settings.visualGroupByCountry') }}</span>
+            <Switch
+              :model-value="Boolean(customVisualRules.groupByCountry)"
+              @update:model-value="patchCustomVisualRules({ groupByCountry: Boolean($event) })"
+            />
+          </div>
+          <div class="setting-switch-card">
+            <span class="truncate text-xs font-medium text-fg-muted">{{ t('settings.visualIncludeAutoSelect') }}</span>
+            <Switch
+              :model-value="Boolean(customVisualRules.includeAutoSelect)"
+              @update:model-value="patchCustomVisualRules({ includeAutoSelect: Boolean($event) })"
+            />
+          </div>
+          <div class="setting-switch-card relative">
+            <div class="flex min-w-0 items-center gap-1">
+              <span class="truncate text-xs font-medium text-fg-muted">{{
+                t('settings.transformEnableRelayLabel')
+              }}</span>
+              <SettingHelpTip
+                :content="t('settings.transformEnableRelayDesc')"
+                :label="t('settings.transformEnableRelayDesc')"
+                align="end"
+                content-test-id="relay-info-tooltip"
+                test-id="relay-info-trigger"
+              />
+            </div>
+            <Switch
+              :model-value="Boolean(model?.enableRelay)"
+              data-testid="toggle-enable-relay"
+              @update:model-value="patchModel({ enableRelay: Boolean($event) })"
+            />
+          </div>
         </div>
       </div>
 
-      <!-- 智能分流功能开关区（全局） -->
-      <div v-if="isGlobalScope" class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-        <div class="setting-switch-card">
-          <span class="truncate text-xs font-medium text-fg-muted">{{ t('settings.visualGroupByCountry') }}</span>
-          <Switch
-            :model-value="Boolean(customVisualRules.groupByCountry)"
-            @update:model-value="patchCustomVisualRules({ groupByCountry: Boolean($event) })"
-          />
+      <!-- 3. 规则模板（内置本地渲染） -->
+      <div v-else-if="activeMode === 'template'" class="space-y-2" data-testid="template-mode-panel">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label class="block text-xs font-semibold text-fg">
+            {{ isGlobalScope ? t('settings.transformTemplateConfig') : t('profileModal.templateLabel') }}
+          </label>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              :aria-expanded="showTemplateVariables"
+              class="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-inset px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+              data-testid="open-template-variables"
+              type="button"
+              @click="showTemplateVariables = true"
+            >
+              <Braces class="h-3.5 w-3.5" />
+              <span>{{ t('transformSelector.templateVariablesTitle') }}</span>
+            </button>
+            <button
+              class="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-inset px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+              data-testid="open-rule-templates-modal"
+              type="button"
+              @click="showRuleTemplateModal = true"
+            >
+              <SlidersHorizontal class="h-3 w-3" />
+              <span>{{
+                ruleTemplateCount > 0
+                  ? t('settings.ruleTemplatesManageWithCount', { count: ruleTemplateCount })
+                  : t('settings.ruleTemplatesManage')
+              }}</span>
+            </button>
+          </div>
         </div>
-        <div class="setting-switch-card">
-          <span class="truncate text-xs font-medium text-fg-muted">{{ t('settings.visualIncludeAutoSelect') }}</span>
-          <Switch
-            :model-value="Boolean(customVisualRules.includeAutoSelect)"
-            @update:model-value="patchCustomVisualRules({ includeAutoSelect: Boolean($event) })"
-          />
-        </div>
-        <div class="setting-switch-card relative">
-          <div class="flex min-w-0 items-center gap-1">
-            <span class="truncate text-xs font-medium text-fg-muted">{{
-              t('settings.transformEnableRelayLabel')
-            }}</span>
+        <TransformSelector
+          :allowEmpty="false"
+          :custom-placeholder="t('settings.transformRemotePlaceholder')"
+          :helper-text="t('settings.transformTemplateUnifiedHint')"
+          :hide-variables-button="true"
+          :model-value="String(model?.templateConfig || '')"
+          :placeholder="t('settings.transformPresetPlaceholder')"
+          type="config"
+          @update:model-value="patchModel({ templateConfig: String($event ?? '') })"
+        />
+      </div>
+
+      <!-- 订阅组三态功能与节点参数覆写（顺序与全局设置一致：链式中转 -> UDP 转发 -> 跳过证书校验） -->
+      <div
+        v-if="!isGlobalScope"
+        :class="showProfileRelayOverride ? 'sm:grid-cols-3' : 'sm:grid-cols-2'"
+        class="grid grid-cols-1 gap-4"
+        data-testid="profile-node-flags-override"
+      >
+        <div v-if="showProfileRelayOverride" class="space-y-1.5">
+          <div class="relative flex min-h-5 max-w-full items-center gap-1">
+            <label class="text-xs font-medium text-fg-muted">{{ t('settings.transformEnableRelayLabel') }}</label>
             <SettingHelpTip
               :content="t('settings.transformEnableRelayDesc')"
               :label="t('settings.transformEnableRelayDesc')"
-              align="end"
+              align="start"
               content-test-id="relay-info-tooltip"
               test-id="relay-info-trigger"
             />
           </div>
-          <Switch
-            :model-value="Boolean(model?.enableRelay)"
-            data-testid="toggle-enable-relay"
-            @update:model-value="patchModel({ enableRelay: Boolean($event) })"
-          />
-        </div>
-      </div>
-    </div>
-
-    <!-- 3. 规则模板（内置本地渲染） -->
-    <div v-else-if="activeMode === 'template'" class="space-y-2" data-testid="template-mode-panel">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <label class="block text-xs font-semibold text-fg">
-          {{ isGlobalScope ? t('settings.transformTemplateConfig') : t('profileModal.templateLabel') }}
-        </label>
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            :aria-expanded="showTemplateVariables"
-            class="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-inset px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
-            data-testid="open-template-variables"
-            type="button"
-            @click="showTemplateVariables = true"
+          <Select
+            :model-value="encodeTriState(model?.enableRelay)"
+            @update:model-value="patchModel({ enableRelay: decodeTriState($event) })"
           >
-            <Braces class="h-3.5 w-3.5" />
-            <span>{{ t('transformSelector.templateVariablesTitle') }}</span>
-          </button>
-          <button
-            class="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-inset px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
-            data-testid="open-rule-templates-modal"
-            type="button"
-            @click="showRuleTemplateModal = true"
+            <SelectTrigger data-testid="profile-override-relay" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="opt in triStateOptions" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <div v-if="model?.enableRelay == null" class="flex items-center gap-1.5 text-xs text-fg-muted">
+            <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle"></span>
+            <span>
+              {{
+                t('profileModal.currentGlobal', {
+                  value: globalSettings?.enableRelay ? t('profileModal.on') : t('profileModal.off'),
+                })
+              }}
+            </span>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="flex min-h-5 items-center text-xs font-medium text-fg-muted">{{
+            t('settings.transformUdp')
+          }}</label>
+          <Select
+            :model-value="encodeTriState(model?.enableUdp)"
+            @update:model-value="patchModel({ enableUdp: decodeTriState($event) })"
           >
-            <SlidersHorizontal class="h-3 w-3" />
-            <span>{{
-              ruleTemplateCount > 0
-                ? t('settings.ruleTemplatesManageWithCount', { count: ruleTemplateCount })
-                : t('settings.ruleTemplatesManage')
-            }}</span>
-          </button>
+            <SelectTrigger data-testid="profile-override-udp" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="opt in triStateOptions" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <div v-if="model?.enableUdp == null" class="flex items-center gap-1.5 text-xs text-fg-muted">
+            <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle"></span>
+            <span>
+              {{
+                t('profileModal.currentGlobal', {
+                  value: globalSettings?.enableUdp !== false ? t('profileModal.on') : t('profileModal.off'),
+                })
+              }}
+            </span>
+          </div>
         </div>
-      </div>
-      <TransformSelector
-        :allowEmpty="false"
-        :custom-placeholder="t('settings.transformRemotePlaceholder')"
-        :helper-text="t('settings.transformTemplateUnifiedHint')"
-        :hide-variables-button="true"
-        :model-value="String(model?.templateConfig || '')"
-        :placeholder="t('settings.transformPresetPlaceholder')"
-        type="config"
-        @update:model-value="patchModel({ templateConfig: String($event ?? '') })"
-      />
-    </div>
 
-    <!-- 订阅组三态功能与节点参数覆写（顺序与全局设置一致：链式中转 -> UDP 转发 -> 跳过证书校验） -->
-    <div
-      v-if="!isGlobalScope"
-      :class="showProfileRelayOverride ? 'sm:grid-cols-3' : 'sm:grid-cols-2'"
-      class="grid grid-cols-1 gap-4"
-      data-testid="profile-node-flags-override"
-    >
-      <div v-if="showProfileRelayOverride" class="space-y-1.5">
-        <div class="relative flex min-h-5 max-w-full items-center gap-1">
-          <label class="text-xs font-medium text-fg-muted">{{ t('settings.transformEnableRelayLabel') }}</label>
-          <SettingHelpTip
-            :content="t('settings.transformEnableRelayDesc')"
-            :label="t('settings.transformEnableRelayDesc')"
-            align="start"
-            content-test-id="relay-info-tooltip"
-            test-id="relay-info-trigger"
-          />
-        </div>
-        <Select
-          :model-value="encodeTriState(model?.enableRelay)"
-          @update:model-value="patchModel({ enableRelay: decodeTriState($event) })"
-        >
-          <SelectTrigger data-testid="profile-override-relay" size="sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem v-for="opt in triStateOptions" :key="opt.value" :value="opt.value">
-              {{ opt.label }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-        <div v-if="model?.enableRelay == null" class="flex items-center gap-1.5 text-xs text-fg-muted">
-          <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle"></span>
-          <span>
-            {{
-              t('profileModal.currentGlobal', {
-                value: globalSettings?.enableRelay ? t('profileModal.on') : t('profileModal.off'),
-              })
-            }}
-          </span>
+        <div class="space-y-1.5">
+          <label class="flex min-h-5 items-center text-xs font-medium text-fg-muted">{{
+            t('settings.transformSkipCert')
+          }}</label>
+          <Select
+            :model-value="encodeTriState(model?.skipCertVerify)"
+            @update:model-value="patchModel({ skipCertVerify: decodeTriState($event) })"
+          >
+            <SelectTrigger data-testid="profile-override-scv" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="opt in triStateOptions" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <div v-if="model?.skipCertVerify == null" class="flex items-center gap-1.5 text-xs text-fg-muted">
+            <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle"></span>
+            <span>
+              {{
+                t('profileModal.currentGlobal', {
+                  value: globalSettings?.skipCertVerify ? t('profileModal.on') : t('profileModal.off'),
+                })
+              }}
+            </span>
+          </div>
         </div>
       </div>
-
-      <div class="space-y-1.5">
-        <label class="flex min-h-5 items-center text-xs font-medium text-fg-muted">{{
-          t('settings.transformUdp')
-        }}</label>
-        <Select
-          :model-value="encodeTriState(model?.enableUdp)"
-          @update:model-value="patchModel({ enableUdp: decodeTriState($event) })"
-        >
-          <SelectTrigger data-testid="profile-override-udp" size="sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem v-for="opt in triStateOptions" :key="opt.value" :value="opt.value">
-              {{ opt.label }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-        <div v-if="model?.enableUdp == null" class="flex items-center gap-1.5 text-xs text-fg-muted">
-          <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle"></span>
-          <span>
-            {{
-              t('profileModal.currentGlobal', {
-                value: globalSettings?.enableUdp !== false ? t('profileModal.on') : t('profileModal.off'),
-              })
-            }}
-          </span>
-        </div>
-      </div>
-
-      <div class="space-y-1.5">
-        <label class="flex min-h-5 items-center text-xs font-medium text-fg-muted">{{
-          t('settings.transformSkipCert')
-        }}</label>
-        <Select
-          :model-value="encodeTriState(model?.skipCertVerify)"
-          @update:model-value="patchModel({ skipCertVerify: decodeTriState($event) })"
-        >
-          <SelectTrigger data-testid="profile-override-scv" size="sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem v-for="opt in triStateOptions" :key="opt.value" :value="opt.value">
-              {{ opt.label }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-        <div v-if="model?.skipCertVerify == null" class="flex items-center gap-1.5 text-xs text-fg-muted">
-          <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle"></span>
-          <span>
-            {{
-              t('profileModal.currentGlobal', {
-                value: globalSettings?.skipCertVerify ? t('profileModal.on') : t('profileModal.off'),
-              })
-            }}
-          </span>
-        </div>
-      </div>
-    </div>
 
       <!-- 可视化分类勾选与自定义规则 -->
       <div

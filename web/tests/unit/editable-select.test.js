@@ -3,10 +3,7 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import EditableSelect from '@/components/ui/EditableSelect.vue';
 
 describe('EditableSelect', () => {
-  const options = [
-    'https://cachefly.cachefly.net/10mb.test',
-    'https://speed.cloudflare.com/__down?bytes=25000000',
-  ];
+  const options = ['https://cachefly.cachefly.net/10mb.test', 'https://speed.cloudflare.com/__down?bytes=25000000'];
 
   it('toggles dropdown cleanly on repeated trigger clicks without closing and reopening, selects options, and commits custom URL', async () => {
     const wrapper = mount(EditableSelect, {

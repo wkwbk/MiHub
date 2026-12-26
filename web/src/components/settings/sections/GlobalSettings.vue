@@ -157,7 +157,11 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
 
 <template>
   <div class="space-y-4">
-    <SettingCard :description="t('settings.globalNodeSettingsDesc')" :title="t('settings.globalNodeSettingsTitle')" flush>
+    <SettingCard
+      :description="t('settings.globalNodeSettingsDesc')"
+      :title="t('settings.globalNodeSettingsTitle')"
+      flush
+    >
       <template #icon>
         <List class="h-4 w-4" />
       </template>
@@ -288,7 +292,9 @@ function patchNodeProbeConfig(patch: Partial<NodeProbeConfig>): void {
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div>
-          <label class="block text-xs font-medium text-fg-muted mb-1.5">{{ t('settings.nodeProbeDefaultPreset') }}</label>
+          <label class="block text-xs font-medium text-fg-muted mb-1.5">{{
+            t('settings.nodeProbeDefaultPreset')
+          }}</label>
           <Select
             :model-value="nodeProbeConfig.preset"
             @update:model-value="patchNodeProbeConfig({ preset: $event as NodeProbePreset })"

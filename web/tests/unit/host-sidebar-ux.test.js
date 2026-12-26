@@ -178,7 +178,9 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
     await nextTick();
     let filtered = wrapper.findAll('[data-testid="host-sidebar-item"]');
     expect(filtered).toHaveLength(2);
-    const statusTabs = wrapper.findAll('[data-slot="segmented-control"]')[1].findAll('[data-slot="segmented-control-item"]');
+    const statusTabs = wrapper
+      .findAll('[data-slot="segmented-control"]')[1]
+      .findAll('[data-slot="segmented-control-item"]');
     expect(statusTabs.map((el) => el.find('span').text())).toEqual(['全部', '在线', '离线']);
     expect(statusTabs.map((el) => el.get('[data-slot="segmented-control-count"]').text())).toEqual(['2', '2', '0']);
 

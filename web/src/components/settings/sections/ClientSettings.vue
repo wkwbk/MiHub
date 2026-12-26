@@ -6,10 +6,7 @@ import { useI18n } from '@/i18n/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import ResourceCollectionCard from '@/components/settings/ResourceCollectionCard.vue';
-import {
-  CLIENT_PLATFORMS,
-  normalizePublicClientsConfig,
-} from '@/core/domain/default-public-clients.js';
+import { CLIENT_PLATFORMS, normalizePublicClientsConfig } from '@/core/domain/default-public-clients.js';
 
 interface CollectionClientItem {
   id: string;

@@ -245,9 +245,7 @@ export function buildInboundPayload(
   form: InboundEditorFormState,
   cap: CoreProtocolCapability,
 ): Record<string, unknown> {
-  const effectiveNetwork = (
-    cap.canTransport ? form.network : cap.defaultNetwork || 'tcp'
-  ) as StreamSettings['network'];
+  const effectiveNetwork = (cap.canTransport ? form.network : cap.defaultNetwork || 'tcp') as StreamSettings['network'];
   const effectiveSecurity = (cap.canSecurity ? form.security : 'none') as StreamSettings['security'];
 
   const streamSettings: StreamSettings = {

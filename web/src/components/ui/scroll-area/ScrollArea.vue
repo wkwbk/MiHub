@@ -38,9 +38,7 @@ const props = withDefaults(
 
 const rootRef = ref<InstanceType<typeof ScrollAreaRoot> | null>(null);
 
-const viewport = computed<HTMLElement | null>(
-  () => (rootRef.value?.viewport as HTMLElement | undefined) ?? null,
-);
+const viewport = computed<HTMLElement | null>(() => (rootRef.value?.viewport as HTMLElement | undefined) ?? null);
 
 function scrollTo(options?: ScrollToOptions | number, y?: number): void {
   const el = viewport.value;

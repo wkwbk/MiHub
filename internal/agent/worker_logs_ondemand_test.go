@@ -37,12 +37,12 @@ func TestWorkerOnDemandLogPullProtocolOverWS(t *testing.T) {
 	defer conn.CloseNow()
 
 	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
-		ID:             "wk-log-1",
-		Name:           "LogNode",
-		PublicHost:     "1.2.3.4",
-		OS:             "linux",
-		Arch:           "amd64",
-		Version:        "1.0.0",
+		ID:          "wk-log-1",
+		Name:        "LogNode",
+		PublicHost:  "1.2.3.4",
+		OS:          "linux",
+		Arch:        "amd64",
+		Version:     "1.0.0",
 		AppliedHash: "abc1234",
 	}); err != nil {
 		t.Fatalf("send register: %v", err)

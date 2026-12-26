@@ -106,7 +106,9 @@ defineExpose({ readFilesAsText });
       <SettingHelpTip content-class="w-80" test-id="file-import-formats-tip">
         <ul class="space-y-1 text-fg-muted">
           <li>
-            • <strong class="text-fg">{{ t('fileImport.fmtPlainText') }}</strong>：{{ t('fileImport.fmtPlainTextDesc') }}
+            • <strong class="text-fg">{{ t('fileImport.fmtPlainText') }}</strong>：{{
+              t('fileImport.fmtPlainTextDesc')
+            }}
           </li>
           <li>
             • <strong class="text-fg">{{ t('fileImport.fmtBase64') }}</strong>：{{ t('fileImport.fmtBase64Desc') }}

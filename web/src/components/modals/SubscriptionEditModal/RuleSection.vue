@@ -159,7 +159,9 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
               <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"></span>
               <span>{{ t('subscriptions.excludeMode') }}</span>
             </FilterChip>
-            <SettingHelpTip :content="ruleModeModel === 'keep' ? t('subscriptions.keepHint') : t('subscriptions.excludeHint')" />
+            <SettingHelpTip
+              :content="ruleModeModel === 'keep' ? t('subscriptions.keepHint') : t('subscriptions.excludeHint')"
+            />
           </div>
 
           <!-- 地区标签 -->

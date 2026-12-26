@@ -121,10 +121,10 @@ func newDesktopAppOptions(dataDir, devProxy, desktopToken, probeCoreBin, probeXr
 		ListenAddr:         resolveDesktopListenAddr(defaultDesktopListenAddr),
 		FallbackListenAddr: "127.0.0.1:0",
 		AuthMode:           app.AuthModeDual,
-		DesktopToken: desktopToken,
-		DevProxyURL:  strings.TrimRight(strings.TrimSpace(devProxy), "/"),
-		ProbeCoreBin: strings.TrimSpace(probeCoreBin),
-		ProbeXrayBin: strings.TrimSpace(probeXrayBin),
-		Version:      version,
+		DesktopToken:       desktopToken,
+		DevProxyURL:        strings.TrimRight(strings.TrimSpace(devProxy), "/"),
+		ProbeCoreBin:       strings.TrimSpace(probeCoreBin),
+		ProbeXrayBin:       strings.TrimSpace(probeXrayBin),
+		Version:            version,
 	}
 }

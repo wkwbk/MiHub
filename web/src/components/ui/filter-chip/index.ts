@@ -23,9 +23,17 @@ export const filterChipVariants = cva(
     },
     compoundVariants: [
       { variant: 'default', active: true, class: 'bg-active text-fg border-line-strong font-semibold' },
-      { variant: 'default', active: false, class: 'bg-card-inner text-fg-muted border-line hover:text-fg hover:bg-hover' },
+      {
+        variant: 'default',
+        active: false,
+        class: 'bg-card-inner text-fg-muted border-line hover:text-fg hover:bg-hover',
+      },
       { variant: 'subtle', active: true, class: 'bg-active text-fg border-line-strong font-semibold' },
-      { variant: 'subtle', active: false, class: 'bg-transparent text-fg-muted border-line hover:text-fg hover:bg-hover' },
+      {
+        variant: 'subtle',
+        active: false,
+        class: 'bg-transparent text-fg-muted border-line hover:text-fg hover:bg-hover',
+      },
     ],
     defaultVariants: {
       variant: 'default',

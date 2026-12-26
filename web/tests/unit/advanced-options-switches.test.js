@@ -58,7 +58,9 @@ describe('AdvancedOptions', () => {
     await wrapper.get('[data-testid="sub-custom-headers-tip"]').trigger('click');
     await flushPromises();
     await nextTick();
-    expect(document.body.textContent).toContain('可配置 x-hwid、x-device-model、x-ver-os 等客户端参数；系统保护头将被忽略。');
+    expect(document.body.textContent).toContain(
+      '可配置 x-hwid、x-device-model、x-ver-os 等客户端参数；系统保护头将被忽略。',
+    );
 
     await wrapper.get('[data-testid="sub-website-tip"]').trigger('click');
     await flushPromises();

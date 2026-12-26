@@ -95,16 +95,16 @@ onMounted(() => {
       <span>{{ t('common.loading') }}</span>
     </div>
 
-    <p v-else-if="providers.length === 0" class="p-3.5 sm:p-4 text-xs text-fg-muted leading-relaxed" data-testid="agent-dns-empty">
+    <p
+      v-else-if="providers.length === 0"
+      class="p-3.5 sm:p-4 text-xs text-fg-muted leading-relaxed"
+      data-testid="agent-dns-empty"
+    >
       {{ t('settings.agentDnsEmptyHint') }}
     </p>
 
     <div v-else class="bezel-sections" data-testid="agent-dns-provider-list">
-      <div
-        v-for="item in providers"
-        :key="item.id"
-        class="flex flex-wrap items-center justify-between gap-2 text-xs"
-      >
+      <div v-for="item in providers" :key="item.id" class="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
           <span class="font-medium text-fg truncate">{{ item.name }}</span>
           <Badge data-testid="agent-dns-provider-type-badge" size="xs" variant="muted">

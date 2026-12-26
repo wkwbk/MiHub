@@ -224,18 +224,18 @@ type CommandResult struct {
 
 // WorkerRegisterRequest is sent by a Worker Agent when starting up.
 type WorkerRegisterRequest struct {
-	ID             string                       `json:"id"`
-	Name           string                       `json:"name"`
-	Region         string                       `json:"region,omitempty"`
-	PublicHost     string                       `json:"publicHost"`
-	OS             string                       `json:"os"`
-	OSDistro       string                       `json:"osDistro,omitempty"`
-	Arch           string                       `json:"arch"`
+	ID          string                       `json:"id"`
+	Name        string                       `json:"name"`
+	Region      string                       `json:"region,omitempty"`
+	PublicHost  string                       `json:"publicHost"`
+	OS          string                       `json:"os"`
+	OSDistro    string                       `json:"osDistro,omitempty"`
+	Arch        string                       `json:"arch"`
 	Version     string                       `json:"version"`
 	AppliedHash string                       `json:"appliedHash,omitempty"`
 	ConfigSync  *ConfigSyncStatus            `json:"configSync,omitempty"`
-	Cores          map[string]CoreRuntimeStatus `json:"cores,omitempty"`
-	DryRun         bool                         `json:"dryRun"`
+	Cores       map[string]CoreRuntimeStatus `json:"cores,omitempty"`
+	DryRun      bool                         `json:"dryRun"`
 }
 
 // TrafficCounter stores uplink and downlink byte counts.

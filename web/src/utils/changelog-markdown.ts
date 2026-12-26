@@ -14,9 +14,7 @@ function formatInlineMarkdown(rawText: string): string {
   const codeTokens: string[] = [];
   const withPlaceholders = escaped.replace(/`([^`]+)`/g, (_, code: string) => {
     const index = codeTokens.length;
-    codeTokens.push(
-      `<code class="px-1.5 py-0.5 mx-0.5 rounded-sm bg-inset text-fg font-mono text-xs">${code}</code>`,
-    );
+    codeTokens.push(`<code class="px-1.5 py-0.5 mx-0.5 rounded-sm bg-inset text-fg font-mono text-xs">${code}</code>`);
     return `%%MIHUB_CODE_${index}%%`;
   });
 
@@ -61,9 +59,7 @@ export function renderChangelogMarkdown(markdown: string | null | undefined): st
       flushList();
       const level = headingMatch[1].length;
       const headingClass =
-        level === 1
-          ? 'text-sm font-semibold text-fg mb-2'
-          : 'text-xs font-semibold text-fg mt-3 mb-1.5';
+        level === 1 ? 'text-sm font-semibold text-fg mb-2' : 'text-xs font-semibold text-fg mt-3 mb-1.5';
       htmlBlocks.push(
         `<h${level + 1} class="${headingClass}">${formatInlineMarkdown(headingMatch[2])}</h${level + 1}>`,
       );

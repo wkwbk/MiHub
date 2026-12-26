@@ -335,8 +335,8 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 			XrayBin:   xrayBin,
 			MihomoBin: mihomoBin,
 			DataDir:   dataDir,
-			TestURL: req.TestURL,
-			Timeout: time.Duration(req.TimeoutMs) * time.Millisecond,
+			TestURL:   req.TestURL,
+			Timeout:   time.Duration(req.TimeoutMs) * time.Millisecond,
 		})
 
 		s.mu.Lock()

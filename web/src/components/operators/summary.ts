@@ -113,11 +113,7 @@ const SORT_KEY_LABEL_KEYS: Record<string, string> = {
   port: 'operators.sortKeyPort',
 };
 
-const summarizeSortTokens = (
-  params: OperatorSortParams,
-  t: TranslateFn,
-  locale: string,
-): OperatorSummaryToken[] => {
+const summarizeSortTokens = (params: OperatorSortParams, t: TranslateFn, locale: string): OperatorSummaryToken[] => {
   const keys = Array.isArray(params.keys) ? params.keys : [];
   if (keys.length === 0) return [];
   const tokens: OperatorSummaryToken[] = [];
@@ -210,10 +206,7 @@ const summarizeResolveDomainTokens = (params: OperatorResolveDomainParams, t: Tr
       : provKey === 'system'
         ? t('operators.resolveProviderSystem')
         : PROVIDER_LABELS[provKey] || provKey;
-  const tokens: OperatorSummaryToken[] = [
-    { text: provider },
-    { text: String(params.ipType || 'IPv4'), mono: true },
-  ];
+  const tokens: OperatorSummaryToken[] = [{ text: provider }, { text: String(params.ipType || 'IPv4'), mono: true }];
   if (params.removeUnresolved) {
     tokens.push({ text: t('operators.summaryRemoveUnresolved') });
   }

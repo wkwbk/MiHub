@@ -293,10 +293,7 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
     </div>
 
     <!-- Inline Protocol-Specific Settings (custom section and/or declarative schema fields) -->
-    <div
-      v-if="hasInlineProtocolSection || hasProtocolSchemaFields"
-      class="border-t border-line-subtle pt-4 space-y-3"
-    >
+    <div v-if="hasInlineProtocolSection || hasProtocolSchemaFields" class="border-t border-line-subtle pt-4 space-y-3">
       <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
         {{ currentCap.label }} · {{ t('agents.modals.inboundEditor.protocolSettingsTitle') }}
       </div>

@@ -2,7 +2,12 @@ import { computed, type MaybeRefOrGetter, toValue } from 'vue';
 import { keepPreviousData, type QueryClient, useQuery } from '@tanstack/vue-query';
 import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
-import { type AnalyticsEventsFilter, type AnalyticsFilter, QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
+import {
+  type AnalyticsEventsFilter,
+  type AnalyticsFilter,
+  QUERY_KEYS,
+  resolveComponentQueryClient,
+} from '@/lib/query-client.js';
 
 export type AnalyticsRange = '1h' | '24h' | '7d' | '30d' | 'all';
 

@@ -15,10 +15,10 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/netdiag"
-	"github.com/wkwbk/MiHub/internal/notify"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/logging"
+	"github.com/wkwbk/MiHub/internal/notify"
 )
 
 const (

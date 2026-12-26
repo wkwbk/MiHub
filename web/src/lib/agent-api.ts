@@ -151,15 +151,17 @@ export function fetchAgentWorkerLogs<
   return request<T>(options?.refresh ? `${base}?refresh=1` : base);
 }
 
-export function fetchAgentWorkerOutbounds<
-  T = AgentSuccessResponse & { outbounds?: OutboundSpec[] },
->(id: string): Promise<T> {
+export function fetchAgentWorkerOutbounds<T = AgentSuccessResponse & { outbounds?: OutboundSpec[] }>(
+  id: string,
+): Promise<T> {
   return request<T>(AGENT_PATHS.workerOutbounds(id));
 }
 
-export function updateAgentWorkerOutbound<
-  T = AgentSuccessResponse & { outbounds?: OutboundSpec[] },
->(workerId: string, outboundId: string, payload: unknown): Promise<T> {
+export function updateAgentWorkerOutbound<T = AgentSuccessResponse & { outbounds?: OutboundSpec[] }>(
+  workerId: string,
+  outboundId: string,
+  payload: unknown,
+): Promise<T> {
   return putJSON<T>(AGENT_PATHS.workerOutbound(workerId, outboundId), payload);
 }
 

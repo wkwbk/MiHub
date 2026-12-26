@@ -61,7 +61,9 @@ export function sanitizeCustomPageCss(cssText: string | null | undefined): strin
     .replaceAll('\0', '')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/@import\b[^;\r\n]*(?:;|\r?\n|$)/gi, '')
-    .replace(/((?:url|image-set)\(\s*(?:[^()]|\([^()]*\))*\))/gi, (expr) => (isDangerousCssUrlExpr(expr) ? 'none' : expr))
+    .replace(/((?:url|image-set)\(\s*(?:[^()]|\([^()]*\))*\))/gi, (expr) =>
+      isDangerousCssUrlExpr(expr) ? 'none' : expr,
+    )
     .replace(/(?:javascript|vbscript)\s*:/gi, '')
     .replace(/expression\s*\([^)]*(?:\([^)]*\)[^)]*)?\)/gi, '')
     .replace(/(^|[;\s{])(?:behavior|-moz-binding)\s*:[^;]*(?:;|$)/gi, '$1')

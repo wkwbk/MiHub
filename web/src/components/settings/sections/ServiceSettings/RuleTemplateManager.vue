@@ -240,10 +240,7 @@ defineExpose({
       <span>{{ t('common.loading') }}</span>
     </div>
 
-    <div
-      v-else-if="!hasTemplates"
-      class="px-4 py-10 text-center"
-    >
+    <div v-else-if="!hasTemplates" class="px-4 py-10 text-center">
       <p class="text-xs font-medium text-fg-muted">
         {{ t('settings.ruleTemplatesEmpty') }}
       </p>

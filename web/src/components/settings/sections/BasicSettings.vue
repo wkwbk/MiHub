@@ -492,7 +492,11 @@ function handleAccessLogRetentionDaysBlur(): void {
     </SettingCard>
 
     <!-- 订阅基本信息配置 -->
-    <SettingCard :description="t('settings.subscriptionConfigDesc')" :title="t('settings.subscriptionConfigTitle')" flush>
+    <SettingCard
+      :description="t('settings.subscriptionConfigDesc')"
+      :title="t('settings.subscriptionConfigTitle')"
+      flush
+    >
       <template #icon>
         <Info class="h-4 w-4" />
       </template>
@@ -571,75 +575,75 @@ function handleAccessLogRetentionDaysBlur(): void {
 
         <!-- 默认订阅 Token 自动轮换 -->
         <div class="space-y-3">
-        <div class="flex items-center justify-between gap-4">
-          <div class="flex items-center gap-1.5 flex-1 min-w-0">
-            <p class="text-sm font-medium text-fg">{{ t('settings.tokenAutoRotateTitle') }}</p>
-            <SettingHelpTip :content="t('settings.tokenAutoRotateDesc')" />
+          <div class="flex items-center justify-between gap-4">
+            <div class="flex items-center gap-1.5 flex-1 min-w-0">
+              <p class="text-sm font-medium text-fg">{{ t('settings.tokenAutoRotateTitle') }}</p>
+              <SettingHelpTip :content="t('settings.tokenAutoRotateDesc')" />
+            </div>
+
+            <Switch
+              :model-value="Boolean(tokenAutoRotate.enabled)"
+              class="shrink-0"
+              data-testid="token-auto-rotate-switch"
+              @update:model-value="patchTokenAutoRotate({ enabled: Boolean($event) })"
+            />
           </div>
 
-          <Switch
-            :model-value="Boolean(tokenAutoRotate.enabled)"
-            class="shrink-0"
-            data-testid="token-auto-rotate-switch"
-            @update:model-value="patchTokenAutoRotate({ enabled: Boolean($event) })"
-          />
+          <Transition name="setting-reveal">
+            <div v-if="tokenAutoRotate.enabled" class="pl-4 border-l-2 border-line space-y-3">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                  <label class="text-xs font-medium text-fg" for="setting-token-rotate-interval">
+                    {{ t('settings.tokenAutoRotateIntervalShort') }}
+                  </label>
+                </div>
+                <div
+                  class="flex items-center h-8 w-full sm:w-40 rounded-md border border-line bg-inset px-2.5 hover:border-line-strong focus-within:border-line-strong transition-colors shrink-0"
+                >
+                  <input
+                    id="setting-token-rotate-interval"
+                    :aria-label="t('settings.tokenAutoRotateIntervalLabel')"
+                    :value="tokenAutoRotate.intervalDays"
+                    class="w-full rounded-none bg-transparent text-right text-xs font-mono tabular-nums text-fg outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    inputmode="numeric"
+                    min="1"
+                    type="number"
+                    @input="
+                      patchTokenAutoRotate({
+                        intervalDays: Number.parseInt(($event.target as HTMLInputElement).value, 10) || 1,
+                      })
+                    "
+                  />
+                  <span class="text-xs text-fg-subtle select-none pl-2 ml-2 border-l border-line whitespace-nowrap">
+                    {{ t('settings.daysUnit') }}
+                  </span>
+                </div>
+              </div>
+
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                  <p class="text-xs font-medium text-fg">{{ t('settings.tokenLastRotatedLabel') }}</p>
+                  <SettingHelpTip :content="t('settings.rotateTokenNowDesc')" />
+                  <span class="text-xs font-mono tabular-nums text-fg-subtle truncate">
+                    {{ formattedLastRotated || t('settings.tokenNeverRotated') }}
+                  </span>
+                </div>
+                <Button
+                  :disabled="isRotatingNow"
+                  class="w-full sm:w-40 shrink-0"
+                  data-testid="rotate-mytoken-now-btn"
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                  @click="handleRotateTokenNow"
+                >
+                  <RotateCw :class="{ 'animate-spin': isRotatingNow }" class="h-3.5 w-3.5" />
+                  <span>{{ isRotatingNow ? t('settings.rotatingTokenNow') : t('settings.rotateTokenNowBtn') }}</span>
+                </Button>
+              </div>
+            </div>
+          </Transition>
         </div>
-
-        <Transition name="setting-reveal">
-          <div v-if="tokenAutoRotate.enabled" class="pl-4 border-l-2 border-line space-y-3">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                <label class="text-xs font-medium text-fg" for="setting-token-rotate-interval">
-                  {{ t('settings.tokenAutoRotateIntervalShort') }}
-                </label>
-              </div>
-              <div
-                class="flex items-center h-8 w-full sm:w-40 rounded-md border border-line bg-inset px-2.5 hover:border-line-strong focus-within:border-line-strong transition-colors shrink-0"
-              >
-                <input
-                  id="setting-token-rotate-interval"
-                  :aria-label="t('settings.tokenAutoRotateIntervalLabel')"
-                  :value="tokenAutoRotate.intervalDays"
-                  class="w-full rounded-none bg-transparent text-right text-xs font-mono tabular-nums text-fg outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                  inputmode="numeric"
-                  min="1"
-                  type="number"
-                  @input="
-                    patchTokenAutoRotate({
-                      intervalDays: Number.parseInt(($event.target as HTMLInputElement).value, 10) || 1,
-                    })
-                  "
-                />
-                <span class="text-xs text-fg-subtle select-none pl-2 ml-2 border-l border-line whitespace-nowrap">
-                  {{ t('settings.daysUnit') }}
-                </span>
-              </div>
-            </div>
-
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                <p class="text-xs font-medium text-fg">{{ t('settings.tokenLastRotatedLabel') }}</p>
-                <SettingHelpTip :content="t('settings.rotateTokenNowDesc')" />
-                <span class="text-xs font-mono tabular-nums text-fg-subtle truncate">
-                  {{ formattedLastRotated || t('settings.tokenNeverRotated') }}
-                </span>
-              </div>
-              <Button
-                :disabled="isRotatingNow"
-                class="w-full sm:w-40 shrink-0"
-                data-testid="rotate-mytoken-now-btn"
-                size="sm"
-                type="button"
-                variant="secondary"
-                @click="handleRotateTokenNow"
-              >
-                <RotateCw :class="{ 'animate-spin': isRotatingNow }" class="h-3.5 w-3.5" />
-                <span>{{ isRotatingNow ? t('settings.rotatingTokenNow') : t('settings.rotateTokenNowBtn') }}</span>
-              </Button>
-            </div>
-          </div>
-        </Transition>
-      </div>
       </div>
     </SettingCard>
 
@@ -649,11 +653,7 @@ function handleAccessLogRetentionDaysBlur(): void {
         <SlidersHorizontal class="h-4 w-4" />
       </template>
       <div class="bezel-sections">
-        <div
-          v-for="row in intervalControls"
-          :key="row.key"
-          :class="{ 'space-y-3': row.key === 'subFetch' }"
-        >
+        <div v-for="row in intervalControls" :key="row.key" :class="{ 'space-y-3': row.key === 'subFetch' }">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
             <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 sm:pr-4">
               <p class="text-sm font-medium text-fg">
@@ -891,9 +891,7 @@ function handleAccessLogRetentionDaysBlur(): void {
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <Label class="mb-1.5">{{
-                    t('settings.subPortalModeTitle')
-                  }}</Label>
+                  <Label class="mb-1.5">{{ t('settings.subPortalModeTitle') }}</Label>
                   <Select
                     :model-value="settings.subPortalMode || 'portal'"
                     @update:model-value="
@@ -972,7 +970,9 @@ function handleAccessLogRetentionDaysBlur(): void {
             <div class="w-full sm:w-56 shrink-0">
               <Select
                 :model-value="disguiseConfig.pageType"
-                @update:model-value="(val) => patchDisguiseConfig({ pageType: String(val) as DisguiseConfig['pageType'] })"
+                @update:model-value="
+                  (val) => patchDisguiseConfig({ pageType: String(val) as DisguiseConfig['pageType'] })
+                "
               >
                 <SelectTrigger>
                   <SelectValue />

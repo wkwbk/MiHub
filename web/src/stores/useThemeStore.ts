@@ -46,7 +46,12 @@ function customColorsEqual(a: CustomThemeColors, b: CustomThemeColors): boolean 
 function resolveTransitionOrigin(options?: ThemeTransitionOptions): { x: number; y: number } | null {
   if (!options || typeof options !== 'object') return null;
 
-  if ('clientX' in options && 'clientY' in options && typeof options.clientX === 'number' && typeof options.clientY === 'number') {
+  if (
+    'clientX' in options &&
+    'clientY' in options &&
+    typeof options.clientX === 'number' &&
+    typeof options.clientY === 'number'
+  ) {
     if (options.clientX > 0 || options.clientY > 0) {
       return { x: options.clientX, y: options.clientY };
     }

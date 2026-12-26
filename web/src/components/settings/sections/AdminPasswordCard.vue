@@ -65,7 +65,11 @@ async function submitPasswordChange() {
 </script>
 
 <template>
-  <SettingCard :description="t('systemSettings.adminPasswordDesc')" :title="t('systemSettings.adminPasswordTitle')" flush>
+  <SettingCard
+    :description="t('systemSettings.adminPasswordDesc')"
+    :title="t('systemSettings.adminPasswordTitle')"
+    flush
+  >
     <template #icon>
       <KeyRound class="h-4 w-4" />
     </template>

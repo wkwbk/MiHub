@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/wkwbk/MiHub/internal/certstore"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/certstore"
 )
 
 func generateTestCertPEM(t *testing.T, validFor time.Duration, hosts ...string) ([]byte, []byte) {

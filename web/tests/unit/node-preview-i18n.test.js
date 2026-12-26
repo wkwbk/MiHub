@@ -279,7 +279,15 @@ describe('NodePreviewModal English translations', () => {
           probeCore: 'sing-box',
           results: [
             { id: hy2FailUrl, url: hy2FailUrl, ok: false, latencyMs: -1, probeMode: 'core', error: 'timeout' },
-            { id: vlessOkUrl, url: vlessOkUrl, ok: true, latencyMs: 88, probeMode: 'core', exitIp: '149.18.1.2', country: 'SG' },
+            {
+              id: vlessOkUrl,
+              url: vlessOkUrl,
+              ok: true,
+              latencyMs: 88,
+              probeMode: 'core',
+              exitIp: '149.18.1.2',
+              country: 'SG',
+            },
           ],
           probes: {
             [hy2FailUrl]: { status: 'error', latency: -1, mode: 'agent', message: 'timeout' },

@@ -443,7 +443,7 @@ export function useHostTelemetry(props: HostTelemetryBarProps, emit: HostTelemet
       Boolean(!props.worker.online && props.worker.connectionMode === 'dial' && props.worker.dialLastError) ||
       Boolean(
         props.worker.configSync &&
-          (props.worker.configSync.state === 'failed' || props.worker.configSync.state === 'retrying'),
+        (props.worker.configSync.state === 'failed' || props.worker.configSync.state === 'retrying'),
       ) ||
       Boolean(props.worker.lastError) ||
       Boolean(props.worker.lastCommandResult && !props.worker.lastCommandResult.ok),

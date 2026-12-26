@@ -263,9 +263,7 @@ export interface NodeDetailTarget {
   port?: number | string;
 }
 
-export function buildFallbackNodeDetail(
-  node: NodeDetailTarget | string | null | undefined,
-): NodeDetailResult {
+export function buildFallbackNodeDetail(node: NodeDetailTarget | string | null | undefined): NodeDetailResult {
   const rawUrl = typeof node === 'string' ? node.trim() : String(node?.url || '').trim();
   const fallbackName = typeof node === 'object' && node ? String(node.name || '').trim() : '';
   const hostAndPort = rawUrl
@@ -364,9 +362,7 @@ export function buildNodeDetailFromProxy(
 /**
  * 调用后端 SSOT 接口解析节点详情及规范 Clash YAML
  */
-export async function fetchNodeDetail(
-  node: NodeDetailTarget | string | null | undefined,
-): Promise<NodeDetailResult> {
+export async function fetchNodeDetail(node: NodeDetailTarget | string | null | undefined): Promise<NodeDetailResult> {
   const rawUrl = typeof node === 'string' ? node.trim() : String(node?.url || '').trim();
   const name = typeof node === 'object' && node ? String(node.name || '').trim() : '';
   const rawFormat = typeof node === 'object' && node ? String(node.rawFormat || '').trim() : '';

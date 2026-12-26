@@ -62,11 +62,7 @@ function updateRow(index: number, patch: Partial<FallbackSpec>) {
     </div>
 
     <div v-else class="rounded-md border border-line divide-y divide-line-subtle overflow-hidden bg-inset/20">
-      <div
-        v-for="(row, idx) in modelValue"
-        :key="idx"
-        class="p-2.5 space-y-2"
-      >
+      <div v-for="(row, idx) in modelValue" :key="idx" class="p-2.5 space-y-2">
         <div class="flex items-center justify-between gap-2">
           <span class="text-[11px] font-medium text-fg-muted">{{
             t('agents.modals.inboundEditor.fallbackRuleIndex', { index: idx + 1 })

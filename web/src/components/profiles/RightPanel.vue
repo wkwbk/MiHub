@@ -257,11 +257,7 @@ onUnmounted(() => {
       </div>
 
       <div class="bezel-card-inner overflow-hidden bezel-sections">
-        <div
-          v-if="hasSetupTasks"
-          class="text-fg list-item-animation"
-          style="--delay-index: 1"
-        >
+        <div v-if="hasSetupTasks" class="text-fg list-item-animation" style="--delay-index: 1">
           <p class="text-xs font-medium text-fg flex items-center gap-2 mb-2">
             <span class="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"></span>
             {{ t('dashboard.linkCard.setupTitle') }}
@@ -286,182 +282,182 @@ onUnmounted(() => {
           </div>
         </div>
 
-      <div>
-      <div class="mb-4 list-item-animation" style="--delay-index: 2">
-        <label class="block text-xs font-medium text-fg-muted uppercase tracking-wider mb-1.5">{{
-          t('dashboard.linkCard.selectContent')
-        }}</label>
-        <Select v-model="selectedId">
-          <SelectTrigger class="font-mono">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="default">{{ t('dashboard.linkCard.defaultSubscription') }}</SelectItem>
-            <SelectItem v-for="profile in selectableProfiles" :key="profile.id" :value="getProfileLinkId(profile)">
-              {{ profile.name }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div class="mb-4 list-item-animation" style="--delay-index: 3">
-        <label class="block text-xs font-medium text-fg-muted uppercase tracking-wider mb-2">{{
-          t('dashboard.linkCard.selectFormat')
-        }}</label>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-1.5">
-          <button
-            v-for="(format, index) in formats"
-            :key="format"
-            :aria-pressed="selectedFormat === format"
-            :class="[
-              selectedFormat === format
-                ? 'bg-active text-fg border-line-strong font-semibold'
-                : 'bg-transparent text-fg-muted border-line hover:bg-hover hover:text-fg',
-            ]"
-            :style="{ '--delay-index': index }"
-            class="min-h-9 px-2.5 py-1.5 text-xs font-mono font-medium whitespace-nowrap rounded-md border transition-colors flex justify-center items-center text-center shadow-none list-item-animation"
-            @click="selectedFormat = format"
-          >
-            {{ formatLabel(format) }}
-          </button>
-        </div>
-      </div>
-
-      <div class="relative list-item-animation" style="--delay-index: 4">
-        <input
-          :aria-label="t('dashboard.linkCard.linkField')"
-          :class="{
-            'cursor-not-allowed text-fg-subtle': !isLinkValid,
-          }"
-          :disabled="!isLinkValid"
-          :value="subLink"
-          class="w-full min-h-11 text-xs sm:text-sm text-fg bg-transparent rounded-md pl-3 pr-22 py-2.5 border border-line focus-visible:outline-hidden focus-visible:border-line-strong font-mono shadow-none"
-          readonly
-          type="text"
-        />
-        <div class="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
-          <button
-            :aria-label="t('dashboard.linkCard.showQrCode')"
-            :class="isLinkValid ? 'hover:text-fg hover:bg-hover' : 'cursor-not-allowed opacity-50'"
-            :disabled="!isLinkValid"
-            :title="t('dashboard.linkCard.showQrCode')"
-            class="flex h-8 w-8 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted transition-colors duration-200 shadow-none"
-            @click="$emit('qrcode', subLink, t('dashboard.linkCard.qrTitle'))"
-          >
-            <QrCode class="h-4 w-4" stroke-width="1.5" />
-          </button>
-          <button
-            :aria-label="t('dashboard.linkCard.copyLink')"
-            :class="
-              isLinkValid
-                ? 'bg-accent text-accent-fg border-accent hover:opacity-90'
-                : 'border-line bg-transparent text-fg-muted cursor-not-allowed opacity-50'
-            "
-            :disabled="!isLinkValid"
-            :title="t('dashboard.linkCard.copyLink')"
-            class="flex h-8 w-8 items-center justify-center rounded-md border transition-colors duration-200 shadow-none"
-            @click="copyToClipboard"
-          >
-            <Transition mode="out-in" name="fade">
-              <Check v-if="copied" class="h-4 w-4" stroke-width="2.5" />
-              <Copy v-else class="h-4 w-4" stroke-width="1.5" />
-            </Transition>
-          </button>
-        </div>
-      </div>
-
-      <!-- 短链生成与展示 -->
-      <div
-        v-if="(shortLinkEnabled || generatedShortLink) && isLinkValid"
-        class="mt-3 pt-3 border-t border-line space-y-2.5 list-item-animation"
-        style="--delay-index: 5"
-      >
-        <div class="flex items-center justify-between gap-2">
-          <span class="inline-flex items-center gap-1.5 text-xs font-medium text-fg-muted">
-            <Link2 class="h-3.5 w-3.5" />
-            {{ t('dashboard.linkCard.shortLinkTitle') }}
-          </span>
-        </div>
-
-        <div v-if="shortLinkEnabled" class="flex items-center gap-1.5">
-          <input
-            v-model="customSlug"
-            :placeholder="t('dashboard.linkCard.shortLinkSlugPlaceholder')"
-            class="flex-1 min-w-0 h-9 px-2.5 text-xs font-mono text-fg bg-inset border border-line rounded-md focus-visible:outline-hidden focus-visible:border-line-strong"
-            type="text"
-            @keyup.enter="handleGenerateShortLink"
-          />
-          <button
-            :disabled="isGeneratingShortLink"
-            class="shrink-0 inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium rounded-md border border-line bg-transparent text-fg hover:bg-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            type="button"
-            @click="handleGenerateShortLink"
-          >
-            <Loader2 v-if="isGeneratingShortLink" class="h-3.5 w-3.5 animate-spin" />
-            <span>{{
-              isGeneratingShortLink
-                ? t('dashboard.linkCard.shortLinkGenerating')
-                : t('dashboard.linkCard.shortLinkGenerate')
-            }}</span>
-          </button>
-        </div>
-
-        <div v-if="generatedShortLink" class="relative">
-          <input
-            :aria-label="t('dashboard.linkCard.shortLinkTitle')"
-            :value="generatedShortLink"
-            class="w-full min-h-10 text-xs sm:text-sm text-fg bg-inset rounded-md pl-3 pr-20 py-2 border border-line focus-visible:outline-hidden focus-visible:border-line-strong font-mono shadow-none"
-            readonly
-            type="text"
-          />
-          <div class="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
-            <button
-              :aria-label="t('dashboard.linkCard.showQrCode')"
-              :title="t('dashboard.linkCard.showQrCode')"
-              class="flex h-7 w-7 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover transition-colors"
-              type="button"
-              @click="$emit('qrcode', generatedShortLink, t('dashboard.linkCard.shortLinkQrTitle'))"
-            >
-              <QrCode class="h-3.5 w-3.5" stroke-width="1.5" />
-            </button>
-            <button
-              :aria-label="t('dashboard.linkCard.shortLinkCopy')"
-              :title="t('dashboard.linkCard.shortLinkCopy')"
-              class="flex h-7 w-7 items-center justify-center rounded-md border border-accent bg-accent text-accent-fg hover:opacity-90 transition-colors"
-              type="button"
-              @click="copyShortLink"
-            >
-              <Check v-if="shortCopied" class="h-3.5 w-3.5" stroke-width="2.5" />
-              <Copy v-else class="h-3.5 w-3.5" stroke-width="1.5" />
-            </button>
+        <div>
+          <div class="mb-4 list-item-animation" style="--delay-index: 2">
+            <label class="block text-xs font-medium text-fg-muted uppercase tracking-wider mb-1.5">{{
+              t('dashboard.linkCard.selectContent')
+            }}</label>
+            <Select v-model="selectedId">
+              <SelectTrigger class="font-mono">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="default">{{ t('dashboard.linkCard.defaultSubscription') }}</SelectItem>
+                <SelectItem v-for="profile in selectableProfiles" :key="profile.id" :value="getProfileLinkId(profile)">
+                  {{ profile.name }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-        </div>
-      </div>
 
-      <p
-        v-if="!isLinkValid && !hasSetupTasks"
-        class="text-xs text-fg-muted mt-3 flex items-start gap-2 list-item-animation"
-        style="--delay-index: 5"
-      >
-        <span class="mt-1.5 h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"></span>
-        <span>
-          {{ t('dashboard.linkCard.hintPrefix') }}
-          <span>
-            {{ t('dashboard.linkCard.fixedTokenHint', { name: requiredToken.name }) }}
-            <router-link
-              :to="buildPanelPath('/settings')"
-              class="font-medium text-fg underline decoration-line-strong underline-offset-4 transition-colors hover:text-fg-muted"
-              >{{ t('dashboard.linkCard.settingsLink') }}</router-link
-            >
-          {{
-            t('dashboard.linkCard.fixedTokenHintSuffix', {
-              name: requiredToken.name,
-            })
-          }}
-        </span>
-      </span>
-      </p>
-      </div>
+          <div class="mb-4 list-item-animation" style="--delay-index: 3">
+            <label class="block text-xs font-medium text-fg-muted uppercase tracking-wider mb-2">{{
+              t('dashboard.linkCard.selectFormat')
+            }}</label>
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-1.5">
+              <button
+                v-for="(format, index) in formats"
+                :key="format"
+                :aria-pressed="selectedFormat === format"
+                :class="[
+                  selectedFormat === format
+                    ? 'bg-active text-fg border-line-strong font-semibold'
+                    : 'bg-transparent text-fg-muted border-line hover:bg-hover hover:text-fg',
+                ]"
+                :style="{ '--delay-index': index }"
+                class="min-h-9 px-2.5 py-1.5 text-xs font-mono font-medium whitespace-nowrap rounded-md border transition-colors flex justify-center items-center text-center shadow-none list-item-animation"
+                @click="selectedFormat = format"
+              >
+                {{ formatLabel(format) }}
+              </button>
+            </div>
+          </div>
+
+          <div class="relative list-item-animation" style="--delay-index: 4">
+            <input
+              :aria-label="t('dashboard.linkCard.linkField')"
+              :class="{
+                'cursor-not-allowed text-fg-subtle': !isLinkValid,
+              }"
+              :disabled="!isLinkValid"
+              :value="subLink"
+              class="w-full min-h-11 text-xs sm:text-sm text-fg bg-transparent rounded-md pl-3 pr-22 py-2.5 border border-line focus-visible:outline-hidden focus-visible:border-line-strong font-mono shadow-none"
+              readonly
+              type="text"
+            />
+            <div class="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+              <button
+                :aria-label="t('dashboard.linkCard.showQrCode')"
+                :class="isLinkValid ? 'hover:text-fg hover:bg-hover' : 'cursor-not-allowed opacity-50'"
+                :disabled="!isLinkValid"
+                :title="t('dashboard.linkCard.showQrCode')"
+                class="flex h-8 w-8 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted transition-colors duration-200 shadow-none"
+                @click="$emit('qrcode', subLink, t('dashboard.linkCard.qrTitle'))"
+              >
+                <QrCode class="h-4 w-4" stroke-width="1.5" />
+              </button>
+              <button
+                :aria-label="t('dashboard.linkCard.copyLink')"
+                :class="
+                  isLinkValid
+                    ? 'bg-accent text-accent-fg border-accent hover:opacity-90'
+                    : 'border-line bg-transparent text-fg-muted cursor-not-allowed opacity-50'
+                "
+                :disabled="!isLinkValid"
+                :title="t('dashboard.linkCard.copyLink')"
+                class="flex h-8 w-8 items-center justify-center rounded-md border transition-colors duration-200 shadow-none"
+                @click="copyToClipboard"
+              >
+                <Transition mode="out-in" name="fade">
+                  <Check v-if="copied" class="h-4 w-4" stroke-width="2.5" />
+                  <Copy v-else class="h-4 w-4" stroke-width="1.5" />
+                </Transition>
+              </button>
+            </div>
+          </div>
+
+          <!-- 短链生成与展示 -->
+          <div
+            v-if="(shortLinkEnabled || generatedShortLink) && isLinkValid"
+            class="mt-3 pt-3 border-t border-line space-y-2.5 list-item-animation"
+            style="--delay-index: 5"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 text-xs font-medium text-fg-muted">
+                <Link2 class="h-3.5 w-3.5" />
+                {{ t('dashboard.linkCard.shortLinkTitle') }}
+              </span>
+            </div>
+
+            <div v-if="shortLinkEnabled" class="flex items-center gap-1.5">
+              <input
+                v-model="customSlug"
+                :placeholder="t('dashboard.linkCard.shortLinkSlugPlaceholder')"
+                class="flex-1 min-w-0 h-9 px-2.5 text-xs font-mono text-fg bg-inset border border-line rounded-md focus-visible:outline-hidden focus-visible:border-line-strong"
+                type="text"
+                @keyup.enter="handleGenerateShortLink"
+              />
+              <button
+                :disabled="isGeneratingShortLink"
+                class="shrink-0 inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium rounded-md border border-line bg-transparent text-fg hover:bg-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                type="button"
+                @click="handleGenerateShortLink"
+              >
+                <Loader2 v-if="isGeneratingShortLink" class="h-3.5 w-3.5 animate-spin" />
+                <span>{{
+                  isGeneratingShortLink
+                    ? t('dashboard.linkCard.shortLinkGenerating')
+                    : t('dashboard.linkCard.shortLinkGenerate')
+                }}</span>
+              </button>
+            </div>
+
+            <div v-if="generatedShortLink" class="relative">
+              <input
+                :aria-label="t('dashboard.linkCard.shortLinkTitle')"
+                :value="generatedShortLink"
+                class="w-full min-h-10 text-xs sm:text-sm text-fg bg-inset rounded-md pl-3 pr-20 py-2 border border-line focus-visible:outline-hidden focus-visible:border-line-strong font-mono shadow-none"
+                readonly
+                type="text"
+              />
+              <div class="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                <button
+                  :aria-label="t('dashboard.linkCard.showQrCode')"
+                  :title="t('dashboard.linkCard.showQrCode')"
+                  class="flex h-7 w-7 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover transition-colors"
+                  type="button"
+                  @click="$emit('qrcode', generatedShortLink, t('dashboard.linkCard.shortLinkQrTitle'))"
+                >
+                  <QrCode class="h-3.5 w-3.5" stroke-width="1.5" />
+                </button>
+                <button
+                  :aria-label="t('dashboard.linkCard.shortLinkCopy')"
+                  :title="t('dashboard.linkCard.shortLinkCopy')"
+                  class="flex h-7 w-7 items-center justify-center rounded-md border border-accent bg-accent text-accent-fg hover:opacity-90 transition-colors"
+                  type="button"
+                  @click="copyShortLink"
+                >
+                  <Check v-if="shortCopied" class="h-3.5 w-3.5" stroke-width="2.5" />
+                  <Copy v-else class="h-3.5 w-3.5" stroke-width="1.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <p
+            v-if="!isLinkValid && !hasSetupTasks"
+            class="text-xs text-fg-muted mt-3 flex items-start gap-2 list-item-animation"
+            style="--delay-index: 5"
+          >
+            <span class="mt-1.5 h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"></span>
+            <span>
+              {{ t('dashboard.linkCard.hintPrefix') }}
+              <span>
+                {{ t('dashboard.linkCard.fixedTokenHint', { name: requiredToken.name }) }}
+                <router-link
+                  :to="buildPanelPath('/settings')"
+                  class="font-medium text-fg underline decoration-line-strong underline-offset-4 transition-colors hover:text-fg-muted"
+                  >{{ t('dashboard.linkCard.settingsLink') }}</router-link
+                >
+                {{
+                  t('dashboard.linkCard.fixedTokenHintSuffix', {
+                    name: requiredToken.name,
+                  })
+                }}
+              </span>
+            </span>
+          </p>
+        </div>
       </div>
     </div>
   </div>

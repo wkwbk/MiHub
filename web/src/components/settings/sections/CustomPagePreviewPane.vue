@@ -203,8 +203,18 @@ const desktopIframeStyle = computed<CSSProperties>(() => {
         <SegmentedControl
           :model-value="viewport"
           :options="[
-            { value: 'desktop', label: t('settings.customPagePreviewDesktop'), title: t('settings.customPagePreviewDesktop'), testId: 'preview-viewport-desktop' },
-            { value: 'mobile', label: t('settings.customPagePreviewMobile'), title: t('settings.customPagePreviewMobile'), testId: 'preview-viewport-mobile' },
+            {
+              value: 'desktop',
+              label: t('settings.customPagePreviewDesktop'),
+              title: t('settings.customPagePreviewDesktop'),
+              testId: 'preview-viewport-desktop',
+            },
+            {
+              value: 'mobile',
+              label: t('settings.customPagePreviewMobile'),
+              title: t('settings.customPagePreviewMobile'),
+              testId: 'preview-viewport-mobile',
+            },
           ]"
           item-class="gap-1 px-2 text-[11px]"
           size="md"
@@ -220,8 +230,18 @@ const desktopIframeStyle = computed<CSSProperties>(() => {
         <SegmentedControl
           :model-value="theme"
           :options="[
-            { value: 'light', label: t('settings.customPagePreviewLight'), title: t('settings.customPagePreviewLight'), testId: 'preview-theme-light' },
-            { value: 'dark', label: t('settings.customPagePreviewDark'), title: t('settings.customPagePreviewDark'), testId: 'preview-theme-dark' },
+            {
+              value: 'light',
+              label: t('settings.customPagePreviewLight'),
+              title: t('settings.customPagePreviewLight'),
+              testId: 'preview-theme-light',
+            },
+            {
+              value: 'dark',
+              label: t('settings.customPagePreviewDark'),
+              title: t('settings.customPagePreviewDark'),
+              testId: 'preview-theme-dark',
+            },
           ]"
           item-class="gap-1 px-2 text-[11px]"
           size="md"

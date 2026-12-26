@@ -77,8 +77,7 @@ const toggleDimension = (key: DimensionKey): void => {
   if (key === 'include' || key === 'exclude') {
     const current = params.value[key];
     const nextEnabled = !current.enabled;
-    const nextRules =
-      nextEnabled && current.rules.length === 0 ? [{ pattern: '', flags: 'i' }] : current.rules;
+    const nextRules = nextEnabled && current.rules.length === 0 ? [{ pattern: '', flags: 'i' }] : current.rules;
     updateParam(key, { ...current, enabled: nextEnabled, rules: nextRules });
     return;
   }

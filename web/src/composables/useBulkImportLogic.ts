@@ -49,7 +49,8 @@ export function needsServerParsing(text: string): boolean {
       /"nodes"\s*:/.test(trimmed) ||
       /"proxies"\s*:/.test(trimmed) ||
       /"proxy-providers"\s*:/.test(trimmed) ||
-      (/"type"\s*:/.test(trimmed) && (/"server"\s*:/.test(trimmed) || /"peers"\s*:/.test(trimmed) || /"tag"\s*:/.test(trimmed))))
+      (/"type"\s*:/.test(trimmed) &&
+        (/"server"\s*:/.test(trimmed) || /"peers"\s*:/.test(trimmed) || /"tag"\s*:/.test(trimmed))))
   ) {
     return true;
   }
@@ -157,7 +158,9 @@ export function useBulkImportLogic({
           const cleanedUrl = cleanNodeUrl(String(node?.url || '').trim());
           const isRaw = Boolean(node?.rawFormat && node?.rawConfig && Object.keys(node.rawConfig).length > 0);
           if (!cleanedUrl && !isRaw) continue;
-          const nodeProto = String(node?.protocol || '').trim().toLowerCase();
+          const nodeProto = String(node?.protocol || '')
+            .trim()
+            .toLowerCase();
           const isHttpProxyNode =
             nodeProto === 'http' ||
             nodeProto === 'https' ||
@@ -191,7 +194,9 @@ export function useBulkImportLogic({
             continue;
           }
 
-          const nodeName = String(node?.name || (cleanedUrl ? extractNodeName(cleanedUrl) : '') || t('bulkImport.unnamed')).trim();
+          const nodeName = String(
+            node?.name || (cleanedUrl ? extractNodeName(cleanedUrl) : '') || t('bulkImport.unnamed'),
+          ).trim();
           const nodeItem = applyItemTags(
             {
               id: generateNodeId(),

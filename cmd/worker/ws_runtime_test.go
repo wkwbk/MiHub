@@ -25,11 +25,11 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmehttp"
-	"github.com/wkwbk/MiHub/internal/certstore"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/snimux"
 	"github.com/wkwbk/MiHub/internal/agent/stats"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/certstore"
 )
 
 func newTestWorkerRuntime(t *testing.T, cfg workerRuntimeConfig) *workerRuntime {
