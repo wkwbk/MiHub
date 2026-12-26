@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.19)
-  const localChangelog = `✨ **MiHub v1.7.19：全站弹窗视觉统一与原语收口、Agent 内容哈希同步及遥测图表优化**
-- **全站弹窗视觉统一与原语收口**：新增 \`DialogCloseButton\`、\`DialogSubheader\`、\`DialogSection\` 与 \`DialogBody flush\` 原语，统一全站弹窗右上角关闭入口、固定副栏（Tabs/筛选/状态提示）、通栏分割内容区与底部操作区，消除嵌套卡片边框、双滚动条及原生滚动条，并新增弹窗原语防回归架构守卫单测。
-- **Agent 配置同步升级为内容哈希**：Worker 与 Master 改用配置内容哈希（Content Hash）与显式同步状态替代旧版递增版本号，消除配置版本漂移，并优化主机侧边栏、遥测栏同步状态与配置 JSON 预览弹窗布局。
-- **主机遥测图表交互优化**：修复实时折线图悬停提示裁切问题，将近 24 小时双线流量图整合至 \`HostTelemetryBar\`，提升主机监控面板可读性。`;
+  // 当前版本本地更新日志 (v1.7.20)
+  const localChangelog = `✨ **MiHub v1.7.20：统一骨架屏与过渡动效、独立节点真后端分页、SWR 缓存及全站组件收口**
+- **统一骨架屏、防闪屏与丝滑切换过渡**：收口全站 6 种 \`TabSkeleton\` 参数化骨架，新增 \`150ms\` 延迟淡入与跨阶段无缝交接以消除快响应闪屏；为所有二级 Tab 与内嵌子工作区接入与一级路由一致的平滑切换过渡，并同步挂载顶栏消除刷新跳动。
+- **独立节点真实后端分页与 SWR 缓存**：新增 \`GET /api/nodes\` 分页接口与 \`useManualNodesServerPage\` 接入；全站工作区统一接入基于 Vue Query 的 \`useSwrCache\`，自建节点拆出异步 \`HostDetailPanel\` 与 \`InboundListTab\` 按需加载，显著减小首屏体积并消除重复加载。
+- **全站设计系统与交互一致性重构**：抽离共享 \`PanelHeaderCard\` 对齐页头卡片与顶栏高度，统一全站主/次 \`<Button>\`、\`<EmptyState>\`、\`<SearchInput>\` 与日志子导航原语，补齐用户管理完整中英文 i18n 与分页，同时解耦主题底色/强调色控制并增强全站分割线与边框对比度。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
