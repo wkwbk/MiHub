@@ -337,7 +337,7 @@ describe('Pagination auto-scroll integration', () => {
     await flushPromises();
     await nextTick();
 
-    const scrollContainer = wrapper.get('.flex-1.overflow-y-auto').element;
+    const scrollContainer = wrapper.get('[data-slot="scroll-area-viewport"]').element;
     scrollContainer.scrollTop = 420;
     const scrollToSpy = vi.fn();
     scrollContainer.scrollTo = scrollToSpy;

@@ -1,7 +1,15 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
-import { ArrowRight, Check, Copy, RotateCcw, X } from '@lucide/vue';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { ArrowRight, Check, Copy, RotateCcw } from '@lucide/vue';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
@@ -311,14 +319,7 @@ function updateIndexStart(val: number): void {
               {{ copy.subtitle }}
             </p>
           </div>
-          <button
-            :aria-label="copy.closeLabel"
-            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-line hover:bg-hover hover:text-fg"
-            type="button"
-            @click="emit('update:show', false)"
-          >
-            <X class="h-4 w-4" />
-          </button>
+          <DialogCloseButton :aria-label="copy.closeLabel" @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 
@@ -408,7 +409,9 @@ function updateIndexStart(val: number): void {
               </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-line-subtle rounded-md border border-line bg-inset/20 overflow-hidden">
+            <div
+              class="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-line-subtle rounded-md border border-line bg-inset/20 overflow-hidden"
+            >
               <div class="flex h-9 items-center justify-between gap-3 px-3">
                 <span class="truncate text-xs font-medium text-fg">{{ t('batchRename.useRegex') }}</span>
                 <Switch v-model="useRegex" />
@@ -425,10 +428,7 @@ function updateIndexStart(val: number): void {
           </div>
 
           <!-- 模式 2: 模板重命名 -->
-          <div
-            v-else-if="mode === 'template'"
-            class="space-y-3.5 border-t border-line-subtle pt-3.5"
-          >
+          <div v-else-if="mode === 'template'" class="space-y-3.5 border-t border-line-subtle pt-3.5">
             <div v-if="templateConfig.inlineIndexStart" class="grid grid-cols-1 gap-3 sm:grid-cols-4">
               <div class="sm:col-span-3">
                 <label class="mb-1.5 block text-xs font-medium text-fg-muted">{{
@@ -654,13 +654,12 @@ function updateIndexStart(val: number): void {
       </DialogBody>
 
       <DialogFooter>
-        <Button size="sm" type="button" variant="secondary" @click="emit('update:show', false)">
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">
           {{ t('actions.cancel') }}
         </Button>
         <Button
           :data-testid="testIds.applyBtn"
           :disabled="!canApply"
-          size="sm"
           type="button"
           variant="default"
           @click="handleApply"

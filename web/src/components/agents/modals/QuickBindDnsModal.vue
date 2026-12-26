@@ -3,7 +3,15 @@ import { computed, ref, watch } from 'vue';
 import { ArrowRight, Cloud, KeyRound, Link2, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { fetchAgentDnsProviders, fetchAgentDnsZones, upsertAgentCloudflareDns } from '@/lib/agent-api.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -180,11 +188,7 @@ function syncDdnsForWorker(wk: WorkerInfo | null) {
   bindEnableDdns.value = isCname ? false : Boolean(wk?.ddns?.enabled);
 }
 
-function applyZonesList(
-  list: DnsZone[],
-  preferredZoneId?: string,
-  preserveUserSubdomain = false,
-) {
+function applyZonesList(list: DnsZone[], preferredZoneId?: string, preserveUserSubdomain = false) {
   zones.value = list;
   const matchedByPreferred = preferredZoneId ? list.find((z) => z.id === preferredZoneId) : null;
   const matchedByWorker = findMatchingZoneForWorker(selectedBindWorker.value, list);
@@ -304,8 +308,7 @@ async function initModal() {
 
   const canSeedInitialZones =
     props.initialZones.length > 0 &&
-    (resolvedProviderId === props.initialProviderId ||
-      (!props.initialProviderId && loadedProviders.length === 1));
+    (resolvedProviderId === props.initialProviderId || (!props.initialProviderId && loadedProviders.length === 1));
   if (canSeedInitialZones) {
     zonesByProvider.set(resolvedProviderId, [...props.initialZones]);
   }
@@ -443,16 +446,19 @@ async function submitQuickBind() {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="md">
       <DialogHeader>
-        <div class="flex items-center gap-2">
-          <Link2 class="h-4 w-4 text-fg" />
-          <DialogTitle>
-            {{ t('agents.modals.cloudflare.quickBindModalTitle') }}
-          </DialogTitle>
-          <SettingHelpTip :content="t('agents.modals.cloudflare.quickBindHint')" />
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 min-w-0">
+            <Link2 class="h-4 w-4 text-fg shrink-0" />
+            <DialogTitle class="truncate">
+              {{ t('agents.modals.cloudflare.quickBindModalTitle') }}
+            </DialogTitle>
+            <SettingHelpTip :content="t('agents.modals.cloudflare.quickBindHint')" />
+          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 
-      <DialogBody>
+      <DialogBody class="p-0 sm:p-0">
         <div
           v-if="loadingProviders"
           class="py-8 flex flex-col items-center justify-center gap-2 text-xs text-fg-muted"
@@ -464,7 +470,7 @@ async function submitQuickBind() {
 
         <div
           v-else-if="providersLoaded && providers.length === 0"
-          class="rounded-md border border-line bg-inset/40 p-4 text-center space-y-3"
+          class="p-6 text-center space-y-3"
           data-testid="quick-bind-no-providers"
         >
           <div class="mx-auto flex h-9 w-9 items-center justify-center rounded-full border border-line bg-inset">
@@ -485,146 +491,147 @@ async function submitQuickBind() {
           </Button>
         </div>
 
-        <div v-else class="space-y-3.5 text-xs">
-          <label class="flex flex-col gap-1.5">
-            <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.bindWorkerLabel') }}</span>
-            <Select
-              :model-value="bindWorkerId || undefined"
-              @update:model-value="(val) => handleWorkerChange(String(val ?? ''))"
-            >
-              <SelectTrigger data-testid="quick-bind-worker-select" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="opt in workerOptions" :key="opt.value" :value="opt.value">
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </label>
-
-          <label v-if="providers.length > 1" class="flex flex-col gap-1.5">
-            <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerLabel') }}</span>
-            <Select
-              :model-value="selectedProviderId || undefined"
-              @update:model-value="(val) => handleProviderChange(String(val ?? ''))"
-            >
-              <SelectTrigger data-testid="quick-bind-provider-select" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="opt in providerOptions" :key="opt.value" :value="opt.value">
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </label>
-
-          <label class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.zoneLabel') }}</span>
-              <span
-                v-if="loadingZones"
-                class="inline-flex items-center gap-1 text-[11px] text-fg-muted"
-                data-testid="quick-bind-loading-zones"
+        <div v-else class="bezel-sections text-xs">
+          <div class="space-y-3.5">
+            <label class="flex flex-col gap-1.5">
+              <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.bindWorkerLabel') }}</span>
+              <Select
+                :model-value="bindWorkerId || undefined"
+                @update:model-value="(val) => handleWorkerChange(String(val ?? ''))"
               >
-                <Loader2 class="h-3 w-3 animate-spin" />
-                {{ t('agents.modals.cloudflare.loadingZones') }}
-              </span>
-            </div>
-            <Select
-              :disabled="loadingZones || zones.length === 0"
-              :model-value="selectedZoneId || undefined"
-              @update:model-value="(val) => handleZoneChange(String(val ?? ''))"
+                <SelectTrigger data-testid="quick-bind-worker-select" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="opt in workerOptions" :key="opt.value" :value="opt.value">
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
+
+            <label v-if="providers.length > 1" class="flex flex-col gap-1.5">
+              <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerLabel') }}</span>
+              <Select
+                :model-value="selectedProviderId || undefined"
+                @update:model-value="(val) => handleProviderChange(String(val ?? ''))"
+              >
+                <SelectTrigger data-testid="quick-bind-provider-select" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="opt in providerOptions" :key="opt.value" :value="opt.value">
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
+
+            <label class="flex flex-col gap-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.zoneLabel') }}</span>
+                <span
+                  v-if="loadingZones"
+                  class="inline-flex items-center gap-1 text-[11px] text-fg-muted"
+                  data-testid="quick-bind-loading-zones"
+                >
+                  <Loader2 class="h-3 w-3 animate-spin" />
+                  {{ t('agents.modals.cloudflare.loadingZones') }}
+                </span>
+              </div>
+              <Select
+                :disabled="loadingZones || zones.length === 0"
+                :model-value="selectedZoneId || undefined"
+                @update:model-value="(val) => handleZoneChange(String(val ?? ''))"
+              >
+                <SelectTrigger data-testid="quick-bind-zone-select" size="sm">
+                  <SelectValue :placeholder="t('agents.modals.cloudflare.selectZonePlaceholder')" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="opt in zoneOptions" :key="opt.value" :value="opt.value">
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <p v-if="!loadingZones && zones.length === 0" class="text-[11px] text-fg-subtle">
+                {{ t('agents.modals.cloudflare.emptyZonesHint') }}
+              </p>
+            </label>
+
+            <label class="flex flex-col gap-1.5">
+              <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.bindSubdomainLabel') }}</span>
+              <div class="flex items-center gap-1.5">
+                <input
+                  v-model="bindSubdomain"
+                  :placeholder="t('agents.modals.cloudflare.bindSubdomainPlaceholder')"
+                  class="flex-1 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  data-testid="quick-bind-subdomain-input"
+                  type="text"
+                  @input="subdomainUserEdited = true"
+                />
+                <span v-if="selectedZone" class="text-[11px] font-mono text-fg-muted max-w-[45%] truncate shrink-0">
+                  .{{ selectedZone.name }}
+                </span>
+              </div>
+            </label>
+
+            <div
+              v-if="selectedBindTargetHost || fullBindDomain"
+              class="rounded-md border border-line/70 bg-inset/50 px-3 py-2 text-[11px] font-mono text-fg-muted space-y-1"
+              data-testid="quick-bind-preview"
             >
-              <SelectTrigger data-testid="quick-bind-zone-select" size="sm">
-                <SelectValue :placeholder="t('agents.modals.cloudflare.selectZonePlaceholder')" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="opt in zoneOptions" :key="opt.value" :value="opt.value">
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-            <p v-if="!loadingZones && zones.length === 0" class="text-[11px] text-fg-subtle">
-              {{ t('agents.modals.cloudflare.emptyZonesHint') }}
-            </p>
-          </label>
-
-          <label class="flex flex-col gap-1.5">
-            <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.bindSubdomainLabel') }}</span>
-            <div class="flex items-center gap-1.5">
-              <input
-                v-model="bindSubdomain"
-                :placeholder="t('agents.modals.cloudflare.bindSubdomainPlaceholder')"
-                class="flex-1 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                data-testid="quick-bind-subdomain-input"
-                type="text"
-                @input="subdomainUserEdited = true"
-              />
-              <span v-if="selectedZone" class="text-[11px] font-mono text-fg-muted max-w-[45%] truncate shrink-0">
-                .{{ selectedZone.name }}
-              </span>
-            </div>
-          </label>
-
-          <div
-            v-if="selectedBindTargetHost || fullBindDomain"
-            class="rounded-md border border-line/70 bg-inset/50 px-3 py-2 text-[11px] font-mono text-fg-muted space-y-1"
-            data-testid="quick-bind-preview"
-          >
-            <div v-if="fullBindDomain && selectedBindTargetHost" class="flex flex-wrap items-center gap-1.5">
-              <span>{{ t('agents.modals.cloudflare.quickBindPreviewLabel') }}:</span>
-              <span class="text-fg font-semibold">{{ fullBindDomain }}</span>
-              <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle" />
-              <Badge class="bg-inset px-1 text-fg" size="2xs" variant="default">
-                {{ selectedBindRecordType }}
-              </Badge>
-              <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle" />
-              <span class="text-fg font-semibold">{{ formatPublicHost(selectedBindTargetHost, props.hideIp) }}</span>
-            </div>
-            <div v-else-if="selectedBindTargetHost">
-              {{ t('agents.modals.cloudflare.quickBindTargetIpLabel') }}:
-              <span class="text-fg font-semibold">{{ formatPublicHost(selectedBindTargetHost, props.hideIp) }}</span>
+              <div v-if="fullBindDomain && selectedBindTargetHost" class="flex flex-wrap items-center gap-1.5">
+                <span>{{ t('agents.modals.cloudflare.quickBindPreviewLabel') }}:</span>
+                <span class="text-fg font-semibold">{{ fullBindDomain }}</span>
+                <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle" />
+                <Badge class="bg-inset px-1 text-fg" size="2xs" variant="default">
+                  {{ selectedBindRecordType }}
+                </Badge>
+                <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle" />
+                <span class="text-fg font-semibold">{{ formatPublicHost(selectedBindTargetHost, props.hideIp) }}</span>
+              </div>
+              <div v-else-if="selectedBindTargetHost">
+                {{ t('agents.modals.cloudflare.quickBindTargetIpLabel') }}:
+                <span class="text-fg font-semibold">{{ formatPublicHost(selectedBindTargetHost, props.hideIp) }}</span>
+              </div>
             </div>
           </div>
 
-          <div class="space-y-2">
-            <div class="rounded-md border border-line bg-inset/20 divide-y divide-line-subtle overflow-hidden">
-              <div
-                v-if="isCloudflareProvider"
-                class="flex items-center justify-between gap-2 px-3 py-2.5"
-              >
-                <span class="text-xs font-medium text-fg-muted">{{
-                  t('agents.modals.cloudflare.enableProxiedLabel')
-                }}</span>
-                <Switch v-model="bindProxied" class="shrink-0" data-testid="quick-bind-proxied-switch" />
-              </div>
-              <div class="flex items-center justify-between gap-2 px-3 py-2.5">
-                <span class="text-xs font-medium text-fg-muted">{{
-                  t('agents.modals.cloudflare.syncWorkerHostLabel')
-                }}</span>
-                <Switch v-model="bindSyncWorkerHost" class="shrink-0" data-testid="dns-quick-bind-sync-host-switch" />
-              </div>
-              <div
-                :class="isCnameBindTarget ? 'opacity-60' : ''"
-                class="flex items-center justify-between gap-2 px-3 py-2.5"
-              >
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="text-xs font-medium text-fg-muted truncate">{{
-                    t('agents.modals.cloudflare.enableDdnsLabel')
-                  }}</span>
-                  <SettingHelpTip :content="t('agents.modals.cloudflare.enableDdnsHint')" />
-                </div>
-                <Switch
-                  v-model="bindEnableDdns"
-                  :disabled="isCnameBindTarget"
-                  class="shrink-0"
-                  data-testid="dns-enable-ddns-switch"
-                />
-              </div>
+          <div class="bezel-section-raw divide-y divide-line-subtle">
+            <div v-if="isCloudflareProvider" class="flex items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4">
+              <span class="text-xs font-medium text-fg-muted">{{
+                t('agents.modals.cloudflare.enableProxiedLabel')
+              }}</span>
+              <Switch v-model="bindProxied" class="shrink-0" data-testid="quick-bind-proxied-switch" />
             </div>
-            <p v-if="isCnameBindTarget" class="text-[11px] text-fg-subtle pl-1" data-testid="dns-ddns-cname-hint">
+            <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4">
+              <span class="text-xs font-medium text-fg-muted">{{
+                t('agents.modals.cloudflare.syncWorkerHostLabel')
+              }}</span>
+              <Switch v-model="bindSyncWorkerHost" class="shrink-0" data-testid="dns-quick-bind-sync-host-switch" />
+            </div>
+            <div
+              :class="isCnameBindTarget ? 'opacity-60' : ''"
+              class="flex items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4"
+            >
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-xs font-medium text-fg-muted truncate">{{
+                  t('agents.modals.cloudflare.enableDdnsLabel')
+                }}</span>
+                <SettingHelpTip :content="t('agents.modals.cloudflare.enableDdnsHint')" />
+              </div>
+              <Switch
+                v-model="bindEnableDdns"
+                :disabled="isCnameBindTarget"
+                class="shrink-0"
+                data-testid="dns-enable-ddns-switch"
+              />
+            </div>
+            <p
+              v-if="isCnameBindTarget"
+              class="px-3.5 py-2 sm:px-4 text-[11px] text-fg-subtle"
+              data-testid="dns-ddns-cname-hint"
+            >
               {{ t('agents.modals.cloudflare.ddnsCnameUnsupportedHint') }}
             </p>
           </div>

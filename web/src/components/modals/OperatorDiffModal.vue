@@ -1,12 +1,20 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
-import { ArrowRight, Loader2, RefreshCw, X } from '@lucide/vue';
+import { ArrowRight, Loader2, RefreshCw } from '@lucide/vue';
 import type { OperatorRule, OperatorTraceResult } from '@/core/types.js';
 import { previewOperators } from '@/lib/api/resources.js';
 import { useI18n } from '@/i18n/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 
@@ -142,139 +150,126 @@ const changedCount = computed(() => (trace.value?.kept || []).filter((it) => it.
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="4xl">
       <DialogHeader>
-        <div class="flex items-center justify-between gap-3">
-          <div>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
             <DialogTitle>{{ title || t('operators.diffPreviewTitle') }}</DialogTitle>
             <p class="mt-0.5 text-xs text-fg-muted">{{ t('operators.diffPreviewSubtitle') }}</p>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <Button :disabled="isLoading" size="sm" type="button" variant="outline" @click="runPreview">
-              <RefreshCw :class="{ 'animate-spin': isLoading }" class="h-3.5 w-3.5" />
-              {{ t('operators.diffRerun') }}
-            </Button>
-            <button
-              :aria-label="t('common.close')"
-              class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg-subtle hover:text-fg hover:bg-hover hover:border-line-strong transition-colors cursor-pointer"
-              data-testid="diff-close-btn"
-              type="button"
-              @click="emit('update:show', false)"
-            >
-              <X class="h-4 w-4" />
-            </button>
-          </div>
+          <DialogCloseButton data-testid="diff-close-btn" @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 
-      <DialogBody class="space-y-4">
-        <div v-if="isLoading" class="flex items-center justify-center gap-2 py-12 text-xs text-fg-muted">
+      <DialogBody flush>
+        <div v-if="isLoading" class="flex items-center justify-center gap-2 py-12 px-4 text-xs text-fg-muted">
           <Loader2 class="h-4 w-4 animate-spin" />
           <span>{{ t('operators.diffLoading') }}</span>
         </div>
 
-        <div
-          v-else-if="errorMsg"
-          class="rounded-md border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-500"
-        >
-          {{ errorMsg }}
+        <div v-else-if="errorMsg" class="p-4 sm:p-5">
+          <div class="callout-danger">
+            {{ errorMsg }}
+          </div>
         </div>
 
-        <template v-else-if="trace">
-          <!-- Summary strip -->
-          <div class="rounded-md border border-line bg-inset/20 overflow-hidden grid grid-cols-2 sm:grid-cols-4">
-            <div class="px-3 py-2">
-              <div class="text-xs text-fg-muted">{{ t('operators.diffNodeCount') }}</div>
-              <div class="mt-0.5 inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-fg">
-                <span>{{ trace.beforeCount }}</span>
-                <ArrowRight class="h-3.5 w-3.5 text-fg-subtle" />
-                <span>{{ trace.afterCount }}</span>
+        <div v-else-if="trace" class="bezel-sections">
+          <div class="space-y-3">
+            <!-- Summary strip -->
+            <div class="rounded-md border border-line bg-inset/20 overflow-hidden grid grid-cols-2 sm:grid-cols-4">
+              <div class="px-3 py-2">
+                <div class="text-xs text-fg-muted">{{ t('operators.diffNodeCount') }}</div>
+                <div class="mt-0.5 inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-fg">
+                  <span>{{ trace.beforeCount }}</span>
+                  <ArrowRight class="h-3.5 w-3.5 text-fg-subtle" />
+                  <span>{{ trace.afterCount }}</span>
+                </div>
+              </div>
+              <div class="px-3 py-2 border-l border-line-subtle">
+                <div class="text-xs text-fg-muted">{{ t('operators.diffRenamed') }}</div>
+                <div class="mt-0.5 font-mono text-sm font-semibold text-fg">{{ trace.renamedCount }}</div>
+              </div>
+              <div class="px-3 py-2 border-t border-line-subtle sm:border-t-0 sm:border-l">
+                <div class="text-xs text-fg-muted">{{ t('operators.diffModified') }}</div>
+                <div class="mt-0.5 font-mono text-sm font-semibold text-fg">{{ trace.modifiedCount }}</div>
+              </div>
+              <div class="px-3 py-2 border-t border-l border-line-subtle sm:border-t-0">
+                <div class="text-xs text-fg-muted">{{ t('operators.diffRemoved') }}</div>
+                <div
+                  :class="trace.removedCount > 0 ? 'text-rose-500' : 'text-fg'"
+                  class="mt-0.5 font-mono text-sm font-semibold"
+                  data-testid="diff-removed-count"
+                >
+                  {{ trace.removedCount }}
+                </div>
               </div>
             </div>
-            <div class="px-3 py-2 border-l border-line-subtle">
-              <div class="text-xs text-fg-muted">{{ t('operators.diffRenamed') }}</div>
-              <div class="mt-0.5 font-mono text-sm font-semibold text-fg">{{ trace.renamedCount }}</div>
-            </div>
-            <div class="px-3 py-2 border-t border-line-subtle sm:border-t-0 sm:border-l">
-              <div class="text-xs text-fg-muted">{{ t('operators.diffModified') }}</div>
-              <div class="mt-0.5 font-mono text-sm font-semibold text-fg">{{ trace.modifiedCount }}</div>
-            </div>
-            <div class="px-3 py-2 border-t border-l border-line-subtle sm:border-t-0">
-              <div class="text-xs text-fg-muted">{{ t('operators.diffRemoved') }}</div>
-              <div
-                :class="trace.removedCount > 0 ? 'text-rose-500' : 'text-fg'"
-                class="mt-0.5 font-mono text-sm font-semibold"
-                data-testid="diff-removed-count"
+
+            <!-- Step funnel -->
+            <div v-if="trace.steps.length > 0" class="flex flex-wrap gap-1.5">
+              <span
+                v-for="step in trace.steps"
+                :key="step.stepIndex"
+                :class="step.enabled ? 'border-line bg-surface text-fg' : 'border-line/60 bg-inset/30 text-fg-subtle'"
+                class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs"
               >
-                {{ trace.removedCount }}
-              </div>
-            </div>
-          </div>
-
-          <!-- Step funnel -->
-          <div v-if="trace.steps.length > 0" class="flex flex-wrap gap-1.5">
-            <span
-              v-for="step in trace.steps"
-              :key="step.stepIndex"
-              :class="step.enabled ? 'border-line bg-surface text-fg' : 'border-line/60 bg-inset/30 text-fg-subtle'"
-              class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs"
-            >
-              <span class="rounded-sm bg-inset px-1 py-0.5 font-mono text-[11px] leading-none text-fg-subtle">{{
-                step.stepIndex + 1
-              }}</span>
-              <span>{{ stepTypeLabel(step.type) }}</span>
-              <span v-if="step.enabled" class="inline-flex items-center gap-1 font-mono text-fg-muted">
-                <span>{{ step.beforeCount }}</span>
-                <ArrowRight class="h-3 w-3 text-fg-subtle" />
-                <span>{{ step.afterCount }}</span>
-                <template v-if="step.removedCount > 0"> (-{{ step.removedCount }})</template>
+                <span class="rounded-sm bg-inset px-1 py-0.5 font-mono text-[11px] leading-none text-fg-subtle">{{
+                  step.stepIndex + 1
+                }}</span>
+                <span>{{ stepTypeLabel(step.type) }}</span>
+                <span v-if="step.enabled" class="inline-flex items-center gap-1 font-mono text-fg-muted">
+                  <span>{{ step.beforeCount }}</span>
+                  <ArrowRight class="h-3 w-3 text-fg-subtle" />
+                  <span>{{ step.afterCount }}</span>
+                  <template v-if="step.removedCount > 0"> (-{{ step.removedCount }})</template>
+                </span>
+                <span v-else>{{ t('operators.paused') }}</span>
               </span>
-              <span v-else>{{ t('operators.paused') }}</span>
-            </span>
-          </div>
+            </div>
 
-          <!-- Filter tabs & search -->
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <SegmentedControl
-              :model-value="activeTab"
-              :options="[
-                {
-                  value: 'kept',
-                  label: t('operators.diffTabKept', { count: trace.afterCount }),
-                  testId: 'diff-tab-kept',
-                },
-                {
-                  value: 'changed',
-                  label: t('operators.diffTabChanged', { count: changedCount }),
-                  testId: 'diff-tab-changed',
-                },
-                {
-                  value: 'removed',
-                  label: t('operators.diffTabRemoved', { count: trace.removedCount }),
-                  testId: 'diff-tab-removed',
-                },
-              ]"
-              item-class="px-2.5"
-              size="md"
-              @update:model-value="(val) => (activeTab = val as 'kept' | 'changed' | 'removed')"
-            />
+            <!-- Filter tabs & search -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <SegmentedControl
+                :model-value="activeTab"
+                :options="[
+                  {
+                    value: 'kept',
+                    label: t('operators.diffTabKept', { count: trace.afterCount }),
+                    testId: 'diff-tab-kept',
+                  },
+                  {
+                    value: 'changed',
+                    label: t('operators.diffTabChanged', { count: changedCount }),
+                    testId: 'diff-tab-changed',
+                  },
+                  {
+                    value: 'removed',
+                    label: t('operators.diffTabRemoved', { count: trace.removedCount }),
+                    testId: 'diff-tab-removed',
+                  },
+                ]"
+                item-class="px-2.5"
+                size="md"
+                @update:model-value="(val) => (activeTab = val as 'kept' | 'changed' | 'removed')"
+              />
 
-            <SearchInput
-              v-model="search"
-              :clear-label="t('actions.clearSearch')"
-              :placeholder="t('operators.diffSearchPlaceholder')"
-              class="w-full sm:w-56"
-              size="sm"
-            />
+              <SearchInput
+                v-model="search"
+                :clear-label="t('actions.clearSearch')"
+                :placeholder="t('operators.diffSearchPlaceholder')"
+                class="w-full sm:w-56"
+                size="sm"
+              />
+            </div>
           </div>
 
           <!-- Kept / Changed list -->
-          <div v-if="activeTab !== 'removed'" class="divide-y divide-line rounded-md border border-line">
+          <div v-if="activeTab !== 'removed'" class="bezel-section-raw divide-y divide-line-subtle">
             <div v-if="filteredKept.length === 0" class="py-8 text-center text-xs text-fg-muted">
               {{ t('operators.diffEmpty') }}
             </div>
             <div
               v-for="item in filteredKept"
               :key="`${item.originalIndex}-${item.finalIndex}`"
-              class="flex flex-col gap-1 px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between"
+              class="flex flex-col gap-1 px-3.5 py-2.5 sm:px-4 text-xs sm:flex-row sm:items-center sm:justify-between"
             >
               <div class="min-w-0 flex-1 space-y-0.5">
                 <div class="flex flex-wrap items-center gap-1.5">
@@ -309,14 +304,14 @@ const changedCount = computed(() => (trace.value?.kept || []).filter((it) => it.
           </div>
 
           <!-- Removed list -->
-          <div v-else class="divide-y divide-line rounded-md border border-line">
+          <div v-else class="bezel-section-raw divide-y divide-line-subtle">
             <div v-if="filteredRemoved.length === 0" class="py-8 text-center text-xs text-fg-muted">
               {{ t('operators.diffEmpty') }}
             </div>
             <div
               v-for="item in filteredRemoved"
               :key="`${item.originalIndex}-${item.stepIndex}`"
-              class="flex flex-col gap-1 px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between"
+              class="flex flex-col gap-1 px-3.5 py-2.5 sm:px-4 text-xs sm:flex-row sm:items-center sm:justify-between"
             >
               <div class="min-w-0 flex-1 space-y-0.5">
                 <div class="flex items-center gap-1.5">
@@ -332,8 +327,15 @@ const changedCount = computed(() => (trace.value?.kept || []).filter((it) => it.
               </Badge>
             </div>
           </div>
-        </template>
+        </div>
       </DialogBody>
+
+      <DialogFooter>
+        <Button :disabled="isLoading" type="button" variant="default" @click="runPreview">
+          <RefreshCw :class="{ 'animate-spin': isLoading }" class="h-4 w-4 shrink-0" />
+          <span>{{ t('operators.diffRerun') }}</span>
+        </Button>
+      </DialogFooter>
     </DialogContent>
   </Dialog>
 </template>

@@ -1,8 +1,15 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, ref } from 'vue';
 import { Braces, Check, Copy } from '@lucide/vue';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
-import { Button } from '@/components/ui/button/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogHeader,
+  DialogSection,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 
@@ -120,27 +127,29 @@ onUnmounted(() => {
   <Dialog :open="show" @update:open="emit('update:show', $event)">
     <DialogContent :aria-describedby="undefined" size="2xl">
       <DialogHeader>
-        <div class="flex items-center gap-2.5">
-          <div class="flex h-7 w-7 items-center justify-center rounded-md border border-line bg-inset text-fg-muted">
-            <Braces class="h-3.5 w-3.5" />
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div
+              class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg-muted"
+            >
+              <Braces class="h-3.5 w-3.5" />
+            </div>
+            <div class="min-w-0">
+              <DialogTitle class="truncate">
+                {{ t('transformSelector.templateVariablesTitle') }}
+              </DialogTitle>
+              <p class="mt-0.5 text-xs text-fg-muted">
+                {{ t('transformSelector.templateVariablesDesc') }}
+              </p>
+            </div>
           </div>
-          <div>
-            <DialogTitle>
-              {{ t('transformSelector.templateVariablesTitle') }}
-            </DialogTitle>
-            <p class="mt-0.5 text-xs text-fg-muted">
-              {{ t('transformSelector.templateVariablesDesc') }}
-            </p>
-          </div>
+          <DialogCloseButton :aria-label="t('actions.close')" @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 
-      <DialogBody class="p-0 sm:p-0">
+      <DialogBody flush>
         <div class="bezel-sections">
-          <div v-for="group in templateVariableGroups" :key="group.id" class="space-y-2.5">
-            <h4 class="text-xs font-semibold uppercase tracking-wider text-fg-muted">
-              {{ group.title }}
-            </h4>
+          <DialogSection v-for="group in templateVariableGroups" :key="group.id" :title="group.title">
             <div class="grid gap-2.5 sm:grid-cols-2">
               <button
                 v-for="item in group.items"
@@ -165,15 +174,9 @@ onUnmounted(() => {
                 </p>
               </button>
             </div>
-          </div>
+          </DialogSection>
         </div>
       </DialogBody>
-
-      <DialogFooter>
-        <Button size="sm" type="button" variant="default" @click="emit('update:show', false)">
-          {{ t('actions.close') }}
-        </Button>
-      </DialogFooter>
     </DialogContent>
   </Dialog>
 </template>

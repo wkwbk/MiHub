@@ -6,12 +6,16 @@ import { saveAgentRoutingProfile } from '@/lib/agent-api.js';
 import {
   Dialog,
   DialogBody,
+  DialogCloseButton,
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogSection,
+  DialogSubheader,
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
@@ -370,86 +374,97 @@ async function submitProfile() {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="2xl">
       <DialogHeader>
-        <DialogTitle>
-          {{
-            editingProfile
-              ? t('agents.modals.routingProfile.editTitle', { name: editingProfile.name })
-              : cloningProfile
-                ? t('agents.modals.routingProfile.cloneTitle', { name: cloningProfile.name })
-                : t('agents.modals.routingProfile.createTitle')
-          }}
-        </DialogTitle>
-        <p class="text-xs text-fg-muted mt-0.5">
-          {{ t('agents.modals.routingProfile.subtitle') }}
-        </p>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <DialogTitle class="truncate">
+              {{
+                editingProfile
+                  ? t('agents.modals.routingProfile.editTitle', { name: editingProfile.name })
+                  : cloningProfile
+                    ? t('agents.modals.routingProfile.cloneTitle', { name: cloningProfile.name })
+                    : t('agents.modals.routingProfile.createTitle')
+              }}
+            </DialogTitle>
+            <p class="text-xs text-fg-muted mt-0.5">
+              {{ t('agents.modals.routingProfile.subtitle') }}
+            </p>
+          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
+        </div>
       </DialogHeader>
 
-      <DialogBody>
-        <div class="space-y-4 text-xs">
-          <!-- Site-wide segmented modal tabs -->
-          <Tabs
-            :model-value="activeTab"
-            @update:model-value="
-              (val) => {
-                activeTab = val as 'basic' | 'rules';
-              }
-            "
-          >
-            <TabsList variant="modal">
-              <TabsTrigger value="basic" variant="modal">{{ t('agents.modals.routingProfile.tabBasic') }}</TabsTrigger>
-              <TabsTrigger value="rules" variant="modal">
-                {{ t('agents.modals.routingProfile.tabRules', { count: form.rules.length }) }}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+      <!-- Site-wide segmented modal tabs -->
+      <DialogSubheader>
+        <Tabs
+          :model-value="activeTab"
+          @update:model-value="
+            (val) => {
+              activeTab = val as 'basic' | 'rules';
+            }
+          "
+        >
+          <TabsList class="flex w-full" variant="modal">
+            <TabsTrigger value="basic" variant="modal">{{ t('agents.modals.routingProfile.tabBasic') }}</TabsTrigger>
+            <TabsTrigger value="rules" variant="modal">
+              {{ t('agents.modals.routingProfile.tabRules', { count: form.rules.length }) }}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </DialogSubheader>
 
+      <DialogBody flush>
+        <div class="bezel-sections text-xs">
           <!-- TAB: basic -->
-          <div v-if="activeTab === 'basic'" class="space-y-3">
-            <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.routingProfile.enabledStatus') }}</span>
-              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                <Switch v-model="form.enabled" />
-                <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{
-                  t('agents.modals.routingProfile.enableThis')
-                }}</span>
-              </label>
-            </div>
-
-            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.routingProfile.nameLabel') }}</span>
-              <input
-                v-model="form.name"
-                :placeholder="t('agents.modals.routingProfile.namePlaceholder')"
-                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                type="text"
-              />
-            </label>
-
-            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.routingProfile.descriptionLabel') }}</span>
-              <input
-                v-model="form.description"
-                :placeholder="t('agents.modals.routingProfile.descriptionPlaceholder')"
-                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                type="text"
-              />
-            </label>
-
-            <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <div class="flex items-center gap-1 sm:justify-end">
-                <span class="text-fg-muted">{{ t('agents.modals.routingProfile.priorityLabel') }}</span>
-                <SettingHelpTip :content="t('agents.modals.routingProfile.priorityHint')" />
+          <template v-if="activeTab === 'basic'">
+            <div class="space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.routingProfile.enabledStatus') }}</span>
+                <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                  <Switch v-model="form.enabled" />
+                  <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{
+                    t('agents.modals.routingProfile.enableThis')
+                  }}</span>
+                </label>
               </div>
-              <input
-                v-model.number="form.priority"
-                class="w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
-                step="1"
-                type="number"
-              />
+
+              <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.routingProfile.nameLabel') }}</span>
+                <input
+                  v-model="form.name"
+                  :placeholder="t('agents.modals.routingProfile.namePlaceholder')"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+              </label>
+
+              <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right">{{
+                  t('agents.modals.routingProfile.descriptionLabel')
+                }}</span>
+                <input
+                  v-model="form.description"
+                  :placeholder="t('agents.modals.routingProfile.descriptionPlaceholder')"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+              </label>
+
+              <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                <div class="flex items-center gap-1 sm:justify-end">
+                  <span class="text-fg-muted">{{ t('agents.modals.routingProfile.priorityLabel') }}</span>
+                  <SettingHelpTip :content="t('agents.modals.routingProfile.priorityHint')" />
+                </div>
+                <input
+                  v-model.number="form.priority"
+                  class="w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
+                  step="1"
+                  type="number"
+                />
+              </div>
             </div>
 
-            <div class="border-t border-line pt-3 space-y-3">
-              <div class="rounded-md border border-line bg-inset/40 p-3 flex items-center justify-between gap-3">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between gap-3">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <div class="font-medium text-fg">{{ t('agents.modals.routingProfile.applyAllWorkers') }}</div>
                   <SettingHelpTip :content="t('agents.modals.routingProfile.applyAllHint')" />
@@ -474,7 +489,7 @@ async function submitProfile() {
                     </Button>
                   </div>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
+                <ScrollArea class="max-h-48" content-class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <label
                     v-for="wk in workers"
                     :key="wk.id"
@@ -514,25 +529,24 @@ async function submitProfile() {
                       {{ getPublicHostText(wk.publicHost) }}
                     </span>
                   </label>
-                </div>
+                </ScrollArea>
               </div>
             </div>
-          </div>
+          </template>
 
           <!-- TAB: rules -->
-          <div v-else class="space-y-3">
+          <template v-else>
             <!-- Add / Edit Rule Box -->
-            <div class="modal-section-card rounded-md p-3.5 space-y-2.5">
-              <div class="flex items-center justify-between gap-2">
-                <div class="font-semibold text-fg">
-                  {{
-                    editingRuleIndex !== null
-                      ? t('agents.modals.routingProfile.editRuleTitle', { index: editingRuleIndex + 1 })
-                      : t('agents.modals.routingProfile.addRuleTitle')
-                  }}
-                </div>
+            <DialogSection
+              :title="
+                editingRuleIndex !== null
+                  ? t('agents.modals.routingProfile.editRuleTitle', { index: editingRuleIndex + 1 })
+                  : t('agents.modals.routingProfile.addRuleTitle')
+              "
+              body-class="space-y-2.5"
+            >
+              <template v-if="editingRuleIndex !== null" #actions>
                 <button
-                  v-if="editingRuleIndex !== null"
                   class="inline-flex h-6 px-2 items-center gap-1 rounded-sm border border-line text-[11px] text-fg-muted hover:text-fg hover:border-line-strong"
                   data-testid="routing-rule-cancel-edit-btn"
                   type="button"
@@ -541,7 +555,7 @@ async function submitProfile() {
                   <X class="h-3 w-3" />
                   {{ t('agents.modals.routingProfile.cancelEditRule') }}
                 </button>
-              </div>
+              </template>
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
                 <input
                   v-model="draftRule.remark"
@@ -693,14 +707,14 @@ async function submitProfile() {
                   </div>
                 </div>
               </div>
-            </div>
+            </DialogSection>
 
             <!-- Existing Rules Table -->
-            <div v-if="form.rules.length === 0" class="modal-section-card rounded-md p-6 text-center text-fg-muted">
+            <div v-if="form.rules.length === 0" class="p-6 text-center text-fg-muted">
               {{ t('agents.modals.routingProfile.emptyRules') }}
             </div>
-            <div v-else class="modal-section-card rounded-md overflow-hidden">
-              <div class="max-h-64 overflow-auto">
+            <div v-else class="bezel-section-raw">
+              <ScrollArea class="max-h-64" horizontal>
                 <table class="w-full min-w-[560px] table-fixed text-left text-xs border-collapse">
                   <thead>
                     <tr class="border-b border-line bg-inset/50 text-[11px] text-fg-muted">
@@ -797,9 +811,9 @@ async function submitProfile() {
                     </tr>
                   </tbody>
                 </table>
-              </div>
+              </ScrollArea>
             </div>
-          </div>
+          </template>
         </div>
       </DialogBody>
 

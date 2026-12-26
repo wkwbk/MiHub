@@ -8,7 +8,15 @@ import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -593,11 +601,14 @@ async function confirmImportAgentState(): Promise<void> {
     <Dialog v-model:open="importConfirmModalOpen">
       <DialogContent :aria-describedby="undefined" size="md">
         <DialogHeader>
-          <DialogTitle>{{ t('systemSettings.agentStateImportTitle') }}</DialogTitle>
+          <div class="flex items-center justify-between gap-3">
+            <DialogTitle class="truncate">{{ t('systemSettings.agentStateImportTitle') }}</DialogTitle>
+            <DialogCloseButton @click="importConfirmModalOpen = false" />
+          </div>
         </DialogHeader>
-        <DialogBody>
-          <div class="space-y-3 text-xs">
-            <div class="modal-section-card rounded-md p-3.5 space-y-1.5 font-mono">
+        <DialogBody class="p-0 sm:p-0">
+          <div class="bezel-sections text-xs">
+            <div class="space-y-1.5 font-mono">
               <div class="text-fg">
                 {{ t('systemSettings.agentStateImportFilename', { name: pendingImportSummary?.filename || '' }) }}
               </div>
@@ -613,8 +624,10 @@ async function confirmImportAgentState(): Promise<void> {
                 {{ t('systemSettings.agentStateImportExportedAt', { time: pendingImportSummary.exportedAt }) }}
               </div>
             </div>
-            <div class="callout-danger">
-              {{ t('systemSettings.agentStateImportWarning') }}
+            <div>
+              <div class="callout-danger">
+                {{ t('systemSettings.agentStateImportWarning') }}
+              </div>
             </div>
           </div>
         </DialogBody>
@@ -634,13 +647,16 @@ async function confirmImportAgentState(): Promise<void> {
     <Dialog v-model:open="exportBackupModalOpen">
       <DialogContent :aria-describedby="undefined" data-testid="backup-export-dialog" size="md">
         <DialogHeader>
-          <div class="flex items-center gap-2">
-            <ShieldCheck class="h-4 w-4 text-emerald-500 shrink-0" />
-            <DialogTitle>{{ t('systemSettings.exportDialogTitle') }}</DialogTitle>
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2 min-w-0">
+              <ShieldCheck class="h-4 w-4 text-emerald-500 shrink-0" />
+              <DialogTitle class="truncate">{{ t('systemSettings.exportDialogTitle') }}</DialogTitle>
+            </div>
+            <DialogCloseButton @click="exportBackupModalOpen = false" />
           </div>
         </DialogHeader>
-        <DialogBody>
-          <div class="space-y-4 text-xs">
+        <DialogBody class="p-0 sm:p-0">
+          <div class="bezel-sections text-xs">
             <div class="space-y-1.5">
               <Label class="text-xs font-medium text-fg">{{ t('systemSettings.exportFormatLabel') }}</Label>
               <div class="grid grid-cols-2 gap-2">
@@ -680,10 +696,7 @@ async function confirmImportAgentState(): Promise<void> {
               </div>
             </div>
 
-            <div
-              v-if="exportBackupFormat === 'encrypted'"
-              class="space-y-3 rounded-md border border-line bg-inset/35 p-3"
-            >
+            <div v-if="exportBackupFormat === 'encrypted'" class="space-y-3">
               <p class="text-[11px] text-fg-muted leading-relaxed">
                 {{ t('systemSettings.exportFormatEncryptedHint') }}
               </p>
@@ -715,13 +728,14 @@ async function confirmImportAgentState(): Promise<void> {
               </div>
             </div>
 
-            <div
-              v-else
-              class="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300"
-              data-testid="backup-export-plaintext-warning"
-            >
-              <AlertTriangle class="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
-              <span class="leading-relaxed">{{ t('systemSettings.exportPlaintextWarning') }}</span>
+            <div v-else>
+              <div
+                class="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300"
+                data-testid="backup-export-plaintext-warning"
+              >
+                <AlertTriangle class="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
+                <span class="leading-relaxed">{{ t('systemSettings.exportPlaintextWarning') }}</span>
+              </div>
             </div>
 
             <label class="inline-flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none">
@@ -762,21 +776,24 @@ async function confirmImportAgentState(): Promise<void> {
     <Dialog v-model:open="importBackupModalOpen">
       <DialogContent :aria-describedby="undefined" data-testid="backup-import-dialog" size="md">
         <DialogHeader>
-          <div class="flex items-center gap-2">
-            <FileUp class="h-4 w-4 text-fg shrink-0" />
-            <DialogTitle>{{ t('systemSettings.importDialogTitle') }}</DialogTitle>
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2 min-w-0">
+              <FileUp class="h-4 w-4 text-fg shrink-0" />
+              <DialogTitle class="truncate">{{ t('systemSettings.importDialogTitle') }}</DialogTitle>
+            </div>
+            <DialogCloseButton @click="importBackupModalOpen = false" />
           </div>
         </DialogHeader>
-        <DialogBody>
-          <div class="space-y-3 text-xs">
-            <div
-              class="rounded-md border border-line bg-inset/40 px-3 py-2 font-mono text-[11px] text-fg-muted break-all"
-            >
+        <DialogBody class="p-0 sm:p-0">
+          <div class="bezel-sections text-xs">
+            <div class="font-mono text-[11px] text-fg-muted break-all">
               {{ t('systemSettings.importFilenameLabel', { name: importBackupFileName }) }}
             </div>
 
-            <div v-if="importBackupEncrypted" class="space-y-2.5 rounded-md border border-sky-500/35 bg-sky-500/10 p-3">
-              <div class="flex items-start gap-2 text-sky-700 dark:text-sky-300">
+            <div v-if="importBackupEncrypted" class="space-y-2.5">
+              <div
+                class="flex items-start gap-2 rounded-md border border-sky-500/35 bg-sky-500/10 p-3 text-sky-700 dark:text-sky-300"
+              >
                 <Lock class="h-4 w-4 shrink-0 mt-0.5" />
                 <span class="leading-relaxed">{{ t('systemSettings.importDetectedEncrypted') }}</span>
               </div>
@@ -796,16 +813,19 @@ async function confirmImportAgentState(): Promise<void> {
               </div>
             </div>
 
-            <div
-              v-else
-              class="flex items-start gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-amber-700 dark:text-amber-300"
-            >
-              <AlertTriangle class="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
-              <span class="leading-relaxed">{{ t('systemSettings.importDetectedPlaintext') }}</span>
+            <div v-else>
+              <div
+                class="flex items-start gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-amber-700 dark:text-amber-300"
+              >
+                <AlertTriangle class="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
+                <span class="leading-relaxed">{{ t('systemSettings.importDetectedPlaintext') }}</span>
+              </div>
             </div>
 
-            <div v-if="importBackupError" class="callout-danger text-xs" data-testid="backup-import-error">
-              {{ importBackupError }}
+            <div v-if="importBackupError">
+              <div class="callout-danger text-xs" data-testid="backup-import-error">
+                {{ importBackupError }}
+              </div>
             </div>
           </div>
         </DialogBody>

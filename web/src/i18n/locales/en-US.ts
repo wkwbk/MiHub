@@ -3718,7 +3718,6 @@ export default {
         copy: 'Copy',
         tokenReplaceHintPrefix: 'Replace',
         tokenReplaceHintSuffix: 'with your actual Worker Token after pasting.',
-        close: 'Close',
       },
       realityScanner: {
         scanFailed: 'Failed to scan REALITY targets',

@@ -23,9 +23,16 @@ import {
   Sparkles,
   Trash2,
   UserX,
-  X,
 } from '@lucide/vue';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Input } from '@/components/ui/input/index.js';
@@ -35,11 +42,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 import DatePicker from '@/components/ui/DatePicker.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
-import {
-  CLIENT_FAMILY_OPTIONS,
-  LOCKED_TARGET_OPTIONS,
-  useProfileSharesModal,
-} from './useProfileSharesModal.js';
+import { CLIENT_FAMILY_OPTIONS, LOCKED_TARGET_OPTIONS, useProfileSharesModal } from './useProfileSharesModal.js';
 
 const props = withDefaults(
   defineProps<{
@@ -139,20 +142,11 @@ const {
               </p>
             </div>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <button
-              :aria-label="t('common.close')"
-              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-line hover:bg-hover hover:text-fg"
-              type="button"
-              @click="emit('update:show', false)"
-            >
-              <X class="h-4 w-4" />
-            </button>
-          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 
-      <DialogBody class="p-0 sm:p-0">
+      <DialogBody flush>
         <!-- Create / Edit Form View (mutually exclusive with list) -->
         <div v-if="showForm" class="bezel-sections overflow-hidden" data-testid="share-editor-form">
           <!-- Presets strip -->
@@ -384,7 +378,13 @@ const {
                       class="font-mono"
                       size="sm"
                     />
-                    <Button class="shrink-0" size="sm" type="button" variant="secondary" @click="generateRandomPasscode">
+                    <Button
+                      class="shrink-0"
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                      @click="generateRandomPasscode"
+                    >
                       <KeyRound class="h-3.5 w-3.5" />
                       <span>{{ t('profileShares.generatePasscode') }}</span>
                     </Button>
@@ -582,7 +582,9 @@ const {
                         {{ item.remark || item.displayName || item.token }}
                       </span>
                       <div class="flex items-center gap-2.5 shrink-0">
-                        <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-fg-muted whitespace-nowrap">
+                        <span
+                          class="inline-flex items-center gap-1.5 text-[11px] font-medium text-fg-muted whitespace-nowrap"
+                        >
                           <span :class="statusDotClass(item.status)" class="h-1.5 w-1.5 rounded-full shrink-0"></span>
                           <span>{{ statusBadgeLabel(item.status) }}</span>
                         </span>
@@ -599,7 +601,11 @@ const {
                     </div>
 
                     <div
-                      :title="item.lastUsedAt ? `${t('profileShares.lastUsedLabel')}: ${formatDateTime(item.lastUsedAt)}` : undefined"
+                      :title="
+                        item.lastUsedAt
+                          ? `${t('profileShares.lastUsedLabel')}: ${formatDateTime(item.lastUsedAt)}`
+                          : undefined
+                      "
                       class="text-[11px] font-mono text-fg-subtle truncate tabular-nums"
                     >
                       {{ describeShareMeta(item) }}
@@ -607,120 +613,122 @@ const {
                   </div>
 
                   <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <Button size="sm" type="button" variant="secondary" @click="handleCopyShareUrl(item)">
-                    <Copy class="h-3.5 w-3.5" />
-                    <span>{{ t('profileShares.copyLinkBtn') }}</span>
-                  </Button>
-                  <Button
-                    v-if="item.passcode"
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                    @click="handleCopyShareWithPasscode(item)"
-                  >
-                    <KeyRound class="h-3.5 w-3.5" />
-                    <span>{{ t('profileShares.copyWithKeyBtn') }}</span>
-                  </Button>
-                  <Button size="sm" type="button" variant="secondary" @click="handleOpenQr(item)">
-                    <QrCode class="h-3.5 w-3.5" />
-                    <span>{{ t('actions.showQrCode') }}</span>
-                  </Button>
-                  <Button
-                    :disabled="shortlinkLoadingId === item.id"
-                    data-testid="share-shortlink-btn"
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                    @click="handleCreateShareShortLink(item)"
-                  >
-                    <Link2 class="h-3.5 w-3.5" />
-                    <span>{{
-                      shareShortLinks[item.id] ? t('profileShares.shortlinkReadyBtn') : t('profileShares.shortlinkBtn')
-                    }}</span>
-                  </Button>
-                  <Button
-                    data-testid="share-ips-toggle-btn"
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                    @click="toggleShareIPsPanel(item)"
-                  >
-                    <Network class="h-3.5 w-3.5" />
-                    <span>{{ t('profileShares.ipsBtn', { count: item.activeIpCount || 0 }) }}</span>
-                  </Button>
-                </div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <Button size="sm" type="button" variant="secondary" @click="handleCopyShareUrl(item)">
+                        <Copy class="h-3.5 w-3.5" />
+                        <span>{{ t('profileShares.copyLinkBtn') }}</span>
+                      </Button>
+                      <Button
+                        v-if="item.passcode"
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                        @click="handleCopyShareWithPasscode(item)"
+                      >
+                        <KeyRound class="h-3.5 w-3.5" />
+                        <span>{{ t('profileShares.copyWithKeyBtn') }}</span>
+                      </Button>
+                      <Button size="sm" type="button" variant="secondary" @click="handleOpenQr(item)">
+                        <QrCode class="h-3.5 w-3.5" />
+                        <span>{{ t('actions.showQrCode') }}</span>
+                      </Button>
+                      <Button
+                        :disabled="shortlinkLoadingId === item.id"
+                        data-testid="share-shortlink-btn"
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                        @click="handleCreateShareShortLink(item)"
+                      >
+                        <Link2 class="h-3.5 w-3.5" />
+                        <span>{{
+                          shareShortLinks[item.id]
+                            ? t('profileShares.shortlinkReadyBtn')
+                            : t('profileShares.shortlinkBtn')
+                        }}</span>
+                      </Button>
+                      <Button
+                        data-testid="share-ips-toggle-btn"
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                        @click="toggleShareIPsPanel(item)"
+                      >
+                        <Network class="h-3.5 w-3.5" />
+                        <span>{{ t('profileShares.ipsBtn', { count: item.activeIpCount || 0 }) }}</span>
+                      </Button>
+                    </div>
 
-                <div class="flex items-center gap-1">
-                  <ConfirmPopover
-                    :confirm-text="t('profileShares.resetUsageConfirmBtn')"
-                    :description="t('profileShares.resetUsageConfirmDesc')"
-                    :title="t('profileShares.resetUsageConfirmTitle')"
-                    variant="primary"
-                    @confirm="handleResetUsage(item)"
-                  >
-                    <template #trigger="{ toggle }">
+                    <div class="flex items-center gap-1">
+                      <ConfirmPopover
+                        :confirm-text="t('profileShares.resetUsageConfirmBtn')"
+                        :description="t('profileShares.resetUsageConfirmDesc')"
+                        :title="t('profileShares.resetUsageConfirmTitle')"
+                        variant="primary"
+                        @confirm="handleResetUsage(item)"
+                      >
+                        <template #trigger="{ toggle }">
+                          <button
+                            :title="t('profileShares.resetUsageBtn')"
+                            class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                            type="button"
+                            @click.stop="toggle"
+                          >
+                            <RotateCcw class="h-3.5 w-3.5" />
+                          </button>
+                        </template>
+                      </ConfirmPopover>
+
+                      <ConfirmPopover
+                        :confirm-text="t('profileShares.rotateTokenConfirmBtn')"
+                        :description="t('profileShares.rotateTokenConfirmDesc')"
+                        :title="t('profileShares.rotateTokenConfirmTitle')"
+                        @confirm="handleRotateToken(item)"
+                      >
+                        <template #trigger="{ toggle }">
+                          <button
+                            :title="t('profileShares.rotateTokenBtn')"
+                            class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                            type="button"
+                            @click.stop="toggle"
+                          >
+                            <RefreshCw class="h-3.5 w-3.5" />
+                          </button>
+                        </template>
+                      </ConfirmPopover>
+
                       <button
-                        :title="t('profileShares.resetUsageBtn')"
+                        :title="t('actions.edit')"
                         class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg transition-colors cursor-pointer"
                         type="button"
-                        @click.stop="toggle"
+                        @click="openEditForm(item)"
                       >
-                        <RotateCcw class="h-3.5 w-3.5" />
+                        <Pencil class="h-3.5 w-3.5" />
                       </button>
-                    </template>
-                  </ConfirmPopover>
 
-                  <ConfirmPopover
-                    :confirm-text="t('profileShares.rotateTokenConfirmBtn')"
-                    :description="t('profileShares.rotateTokenConfirmDesc')"
-                    :title="t('profileShares.rotateTokenConfirmTitle')"
-                    @confirm="handleRotateToken(item)"
-                  >
-                    <template #trigger="{ toggle }">
-                      <button
-                        :title="t('profileShares.rotateTokenBtn')"
-                        class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-                        type="button"
-                        @click.stop="toggle"
+                      <ConfirmPopover
+                        :confirm-text="t('actions.delete')"
+                        :description="t('profileShares.deleteConfirmDesc')"
+                        :title="t('profileShares.deleteConfirmTitle')"
+                        @confirm="handleDeleteShare(item)"
                       >
-                        <RefreshCw class="h-3.5 w-3.5" />
-                      </button>
-                    </template>
-                  </ConfirmPopover>
+                        <template #trigger="{ toggle }">
+                          <button
+                            :title="t('actions.delete')"
+                            class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
+                            type="button"
+                            @click.stop="toggle"
+                          >
+                            <Trash2 class="h-3.5 w-3.5" />
+                          </button>
+                        </template>
+                      </ConfirmPopover>
+                    </div>
+                  </div>
 
-                  <button
-                    :title="t('actions.edit')"
-                    class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-                    type="button"
-                    @click="openEditForm(item)"
-                  >
-                    <Pencil class="h-3.5 w-3.5" />
-                  </button>
-
-                  <ConfirmPopover
-                    :confirm-text="t('actions.delete')"
-                    :description="t('profileShares.deleteConfirmDesc')"
-                    :title="t('profileShares.deleteConfirmTitle')"
-                    @confirm="handleDeleteShare(item)"
-                  >
-                    <template #trigger="{ toggle }">
-                      <button
-                        :title="t('actions.delete')"
-                        class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
-                        type="button"
-                        @click.stop="toggle"
-                      >
-                        <Trash2 class="h-3.5 w-3.5" />
-                      </button>
-                    </template>
-                  </ConfirmPopover>
-                </div>
-              </div>
-
-              <div v-if="shareShortLinks[item.id]" class="text-[11px] font-mono text-sky-400 truncate">
-                Sink: {{ shareShortLinks[item.id] }}
-              </div>
+                  <div v-if="shareShortLinks[item.id]" class="text-[11px] font-mono text-sky-400 truncate">
+                    Sink: {{ shareShortLinks[item.id] }}
+                  </div>
                 </div>
               </div>
 
@@ -765,13 +773,12 @@ const {
       </DialogBody>
 
       <DialogFooter v-if="showForm">
-        <Button size="sm" type="button" variant="secondary" @click="cancelForm">
+        <Button type="button" variant="secondary" @click="cancelForm">
           {{ t('actions.cancel') }}
         </Button>
         <Button
           :disabled="isMutating"
           data-testid="share-form-submit"
-          size="sm"
           type="button"
           variant="default"
           @click="handleSaveForm"

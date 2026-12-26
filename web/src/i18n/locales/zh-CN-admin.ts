@@ -3139,7 +3139,6 @@ export default {
         copy: '复制',
         tokenReplaceHintPrefix: '粘贴后请将',
         tokenReplaceHintSuffix: '替换为实际 Worker Token。',
-        close: '关闭',
       },
       realityScanner: {
         scanFailed: '扫描 REALITY 目标失败',

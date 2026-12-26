@@ -1,7 +1,10 @@
 export { default as Dialog } from './Dialog.vue';
 export { default as DialogBody } from './DialogBody.vue';
+export { default as DialogCloseButton } from './DialogCloseButton.vue';
 export { default as DialogContent } from './DialogContent.vue';
 export { default as DialogDescription } from './DialogDescription.vue';
 export { default as DialogFooter } from './DialogFooter.vue';
 export { default as DialogHeader } from './DialogHeader.vue';
+export { default as DialogSection } from './DialogSection.vue';
+export { default as DialogSubheader } from './DialogSubheader.vue';
 export { default as DialogTitle } from './DialogTitle.vue';

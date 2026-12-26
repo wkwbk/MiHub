@@ -1,7 +1,15 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { Maximize2, Search, X } from '@lucide/vue';
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogHeader,
+  DialogSubheader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import type { AnalyticsDimItem } from '@/queries/useAnalyticsQueries.js';
@@ -200,61 +208,63 @@ function itemPercentage(count: number): string {
     </div>
 
     <Dialog v-if="showModal" v-model:open="showModal">
-      <DialogContent show-close-button size="lg">
+      <DialogContent :aria-describedby="undefined" size="lg">
         <DialogHeader>
-          <div class="flex items-center gap-2 pr-8">
-            <DialogTitle class="text-base font-semibold text-fg">{{ title }}</DialogTitle>
-            <span
-              class="inline-flex h-7 items-center rounded-md border border-line bg-canvas/60 dark:bg-inset px-2.5 text-xs font-mono font-medium text-fg-muted tabular-nums shrink-0"
-            >
-              {{ totalCount }}
-            </span>
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2 min-w-0">
+              <DialogTitle class="text-base font-semibold text-fg truncate">{{ title }}</DialogTitle>
+              <span
+                class="inline-flex h-7 items-center rounded-md border border-line bg-canvas/60 dark:bg-inset px-2.5 text-xs font-mono font-medium text-fg-muted tabular-nums shrink-0"
+              >
+                {{ totalCount }}
+              </span>
+            </div>
+            <DialogCloseButton @click="showModal = false" />
           </div>
         </DialogHeader>
 
-        <DialogBody class="space-y-4">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <Tabs :model-value="activeTab?.key || ''" @update:model-value="selectTab(String($event ?? ''))">
-              <TabsList class="flex flex-nowrap justify-start bg-canvas dark:bg-inset">
-                <TabsTrigger
-                  v-for="tab in tabs"
-                  :key="tab.key"
-                  :data-testid="`breakdown-modal-tab-${tab.key}`"
-                  :value="tab.key"
-                  class="min-h-0 h-7 px-2.5 py-0 font-normal data-[state=active]:bg-surface dark:data-[state=active]:bg-active data-[state=active]:border-line dark:data-[state=active]:border-line-strong data-[state=active]:shadow-xs data-[state=active]:font-medium"
-                >
-                  {{ tab.label }}
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-
-            <div class="relative w-full sm:w-56 shrink-0">
-              <Search
-                class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-subtle"
-              />
-              <Input size="sm"
-                v-model="modalSearch"
-                :placeholder="t('analytics.searchDimPlaceholder')"
-                class="pl-8 pr-7"
-                data-testid="breakdown-modal-search"
-              />
-              <button
-                v-if="modalSearch"
-                :aria-label="t('actions.clearSearch')"
-                class="absolute right-2 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg cursor-pointer"
-                type="button"
-                @click="modalSearch = ''"
+        <DialogSubheader class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-0.5">
+          <Tabs :model-value="activeTab?.key || ''" @update:model-value="selectTab(String($event ?? ''))">
+            <TabsList class="flex flex-nowrap justify-start bg-canvas dark:bg-inset">
+              <TabsTrigger
+                v-for="tab in tabs"
+                :key="tab.key"
+                :data-testid="`breakdown-modal-tab-${tab.key}`"
+                :value="tab.key"
+                class="min-h-0 h-7 px-2.5 py-0 font-normal data-[state=active]:bg-surface dark:data-[state=active]:bg-active data-[state=active]:border-line dark:data-[state=active]:border-line-strong data-[state=active]:shadow-xs data-[state=active]:font-medium"
               >
-                <X class="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
+                {{ tab.label }}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
+          <div class="relative w-full sm:w-56 shrink-0">
+            <Search class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-subtle" />
+            <Input
+              v-model="modalSearch"
+              :placeholder="t('analytics.searchDimPlaceholder')"
+              class="pl-8 pr-7"
+              data-testid="breakdown-modal-search"
+              size="sm"
+            />
+            <button
+              v-if="modalSearch"
+              :aria-label="t('actions.clearSearch')"
+              class="absolute right-2 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg cursor-pointer"
+              type="button"
+              @click="modalSearch = ''"
+            >
+              <X class="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </DialogSubheader>
+
+        <DialogBody viewport-class="max-h-[55vh]">
           <div v-if="filteredModalItems.length === 0" class="py-12 text-center text-xs text-fg-subtle">
             {{ modalSearch ? t('analytics.searchDimEmpty') : t('analytics.dimEmpty') }}
           </div>
 
-          <ul v-else class="space-y-3 max-h-[55vh] overflow-y-auto pr-1" data-testid="breakdown-modal-list">
+          <ul v-else class="space-y-3" data-testid="breakdown-modal-list">
             <li
               v-for="(item, idx) in filteredModalItems"
               :key="`modal-${item.key}-${item.extra || ''}`"

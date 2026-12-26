@@ -9,9 +9,16 @@ import {
   getPlatformLabel,
   URL_SCHEME_MAP,
 } from '@/core/domain/client-import.js';
-import { X } from '@lucide/vue';
 import { Badge } from '@/components/ui/badge/index.js';
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogHeader,
+  DialogSubheader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { isPublicImageIcon } from '@/core/domain/public-icon.js';
 import { useI18n } from '@/i18n/index.js';
@@ -133,19 +140,12 @@ onMounted(() => {
               {{ t('quickImport.subtitle') }}
             </p>
           </div>
-          <button
-            :aria-label="t('common.close')"
-            class="w-8 h-8 shrink-0 flex items-center justify-center rounded-md border border-line bg-transparent text-fg-subtle hover:text-fg hover:bg-hover transition-colors"
-            type="button"
-            @click="closeModal"
-          >
-            <X class="w-4 h-4" />
-          </button>
+          <DialogCloseButton @click="closeModal" />
         </div>
-        <div
-          v-if="detectedPlatform"
-          class="mt-3 flex items-center gap-2 px-3 py-2 bg-transparent border border-line rounded-md"
-        >
+      </DialogHeader>
+
+      <DialogSubheader v-if="detectedPlatform" class="px-0.5">
+        <div class="flex items-center gap-2 px-3 py-2 bg-inset/40 border border-line rounded-md">
           <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"></span>
           <span class="text-xs text-fg-muted">
             {{ t('quickImport.detectedPrefix') }}
@@ -154,9 +154,9 @@ onMounted(() => {
             }}
           </span>
         </div>
-      </DialogHeader>
+      </DialogSubheader>
 
-      <DialogBody class="p-0 sm:p-0">
+      <DialogBody flush>
         <div v-if="groupedClients.length === 0" class="px-4 py-12 text-center text-sm text-fg-subtle">
           {{ t('quickImport.empty') }}
         </div>

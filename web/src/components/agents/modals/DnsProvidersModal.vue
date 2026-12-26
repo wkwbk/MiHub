@@ -7,8 +7,8 @@ import { deleteAgentDnsProvider, saveAgentDnsProvider, testAgentDnsProvider } fr
 import {
   Dialog,
   DialogBody,
+  DialogCloseButton,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
@@ -258,26 +258,29 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="lg">
       <DialogHeader>
-        <div class="flex items-center gap-2">
-          <KeyRound class="h-4 w-4 text-fg" />
-          <DialogTitle>{{ t('agents.modals.cloudflare.providersModalTitle') }}</DialogTitle>
-          <SettingHelpTip :content="t('agents.modals.cloudflare.providersModalHint')" />
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 min-w-0">
+            <KeyRound class="h-4 w-4 text-fg shrink-0" />
+            <DialogTitle class="truncate">{{ t('agents.modals.cloudflare.providersModalTitle') }}</DialogTitle>
+            <SettingHelpTip :content="t('agents.modals.cloudflare.providersModalHint')" />
+          </div>
+          <DialogCloseButton :aria-label="t('agents.modals.cloudflare.close')" @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 
-      <DialogBody>
-        <div class="space-y-4 text-xs">
+      <DialogBody flush>
+        <div class="bezel-sections text-xs">
           <!-- Empty State -->
           <div v-if="providers.length === 0" class="callout-warning">
             {{ t('agents.modals.cloudflare.providerEmptyHint') }}
           </div>
 
           <!-- Provider List -->
-          <div v-else class="rounded-md border border-line bg-inset/20 divide-y divide-line-subtle overflow-hidden" data-testid="dns-providers-list">
+          <div v-else class="bezel-section-raw divide-y divide-line-subtle" data-testid="dns-providers-list">
             <div
               v-for="item in providers"
               :key="item.id"
-              class="p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+              class="px-4 py-3 sm:px-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
             >
               <div class="min-w-0 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5">
@@ -361,11 +364,7 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
           </div>
 
           <!-- Add / Edit Form -->
-          <div
-            v-if="formOpen"
-            class="border-t border-line-subtle pt-4 space-y-3"
-            data-testid="dns-provider-form"
-          >
+          <div v-if="formOpen" class="space-y-3" data-testid="dns-provider-form">
             <div class="font-semibold text-fg">
               {{
                 editingId
@@ -488,12 +487,6 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
           </div>
         </div>
       </DialogBody>
-
-      <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">
-          {{ t('agents.modals.cloudflare.close') }}
-        </Button>
-      </DialogFooter>
     </DialogContent>
   </Dialog>
 </template>

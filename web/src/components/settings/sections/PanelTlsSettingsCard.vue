@@ -8,7 +8,15 @@ import { useI18n } from '@/i18n/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { Button } from '@/components/ui/button/index.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -378,11 +386,7 @@ onUnmounted(clearRedirectTimer);
         >
           {{ t('systemSettings.panelTlsBadgeHttps') }}
         </span>
-        <span
-          v-if="status.managedByEnv"
-          class="bezel-header-badge font-medium"
-          data-testid="panel-tls-env-badge"
-        >
+        <span v-if="status.managedByEnv" class="bezel-header-badge font-medium" data-testid="panel-tls-env-badge">
           {{ t('systemSettings.panelTlsBadgeEnvManaged') }}
         </span>
         <span
@@ -506,11 +510,7 @@ onUnmounted(clearRedirectTimer);
         </div>
       </div>
 
-      <div
-        v-if="displayedCertInfo"
-        class="space-y-2"
-        data-testid="panel-tls-cert-info"
-      >
+      <div v-if="displayedCertInfo" class="space-y-2" data-testid="panel-tls-cert-info">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="inline-flex items-center gap-1.5 font-medium text-fg">
             <CheckCircle2 class="h-3.5 w-3.5 text-emerald-500" />
@@ -643,19 +643,24 @@ onUnmounted(clearRedirectTimer);
     <Dialog v-model:open="restartModalOpen">
       <DialogContent :aria-describedby="undefined" size="md">
         <DialogHeader>
-          <DialogTitle>{{ t('systemSettings.panelTlsRestartDialogTitle') }}</DialogTitle>
+          <div class="flex items-center justify-between gap-3">
+            <DialogTitle class="truncate">{{ t('systemSettings.panelTlsRestartDialogTitle') }}</DialogTitle>
+            <DialogCloseButton :disabled="restarting" @click="restartModalOpen = false" />
+          </div>
         </DialogHeader>
-        <DialogBody>
-          <div class="space-y-3 text-xs">
+        <DialogBody class="p-0 sm:p-0">
+          <div class="bezel-sections text-xs">
             <p class="text-fg-muted leading-relaxed">
               {{ t('systemSettings.panelTlsRestartDialogDesc') }}
             </p>
-            <div v-if="targetUrlPreview" class="modal-section-card rounded-md p-3 space-y-1">
+            <div v-if="targetUrlPreview" class="space-y-1">
               <div class="text-[11px] text-fg-muted">{{ t('systemSettings.panelTlsRestartTargetUrlLabel') }}</div>
               <div class="font-mono text-fg break-all">{{ targetUrlPreview }}</div>
             </div>
-            <div v-if="targetRestartScheme === 'https'" class="callout-warning">
-              {{ t('systemSettings.panelTlsRestartSelfSignedHint') }}
+            <div v-if="targetRestartScheme === 'https'">
+              <div class="callout-warning">
+                {{ t('systemSettings.panelTlsRestartSelfSignedHint') }}
+              </div>
             </div>
           </div>
         </DialogBody>

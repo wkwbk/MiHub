@@ -1,17 +1,15 @@
 <script lang="ts" setup>
 import { ref } from 'vue';
-import type {
-  ManualNodeItem,
-  ProfileConfig,
-  SubscriptionItem,
-} from '@/core/types.js';
+import type { ManualNodeItem, ProfileConfig, SubscriptionItem } from '@/core/types.js';
 import { ArrowRight, Boxes, ChevronDown, CloudDownload, Cpu, Folder, Loader2, Server } from '@lucide/vue';
 import {
   Dialog,
   DialogBody,
+  DialogCloseButton,
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogSubheader,
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
@@ -108,20 +106,23 @@ const {
   <Dialog :open="show" @update:open="emit('update:show', $event)">
     <DialogContent :aria-describedby="undefined" size="4xl">
       <DialogHeader>
-        <div class="flex items-center gap-3">
-          <Folder class="h-5 w-5 text-fg-muted shrink-0" />
-          <div>
-            <DialogTitle>
-              {{ isNew ? t('profiles.addTitle') : t('profiles.editTitle') }}
-            </DialogTitle>
-            <p class="mt-0.5 text-xs text-fg-muted">
-              {{ t('profiles.modalDescription') }}
-            </p>
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <Folder class="h-5 w-5 text-fg-muted shrink-0" />
+            <div class="min-w-0">
+              <DialogTitle class="truncate">
+                {{ isNew ? t('profiles.addTitle') : t('profiles.editTitle') }}
+              </DialogTitle>
+              <p class="mt-0.5 text-xs text-fg-muted">
+                {{ t('profiles.modalDescription') }}
+              </p>
+            </div>
           </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 
-      <div class="shrink-0 px-0 pb-1.5 pt-0">
+      <DialogSubheader>
         <Tabs
           :model-value="activeModalTab"
           @update:model-value="
@@ -179,9 +180,9 @@ const {
             </TabsTrigger>
           </TabsList>
         </Tabs>
-      </div>
+      </DialogSubheader>
 
-      <DialogBody ref="modalBodyRef" class="p-0 sm:p-0">
+      <DialogBody ref="modalBodyRef" flush>
         <div v-if="localProfile">
           <div v-if="conflict" class="border-b border-line-subtle px-3.5 py-3 sm:px-4">
             <RecordConflictBanner
@@ -215,298 +216,312 @@ const {
 
               <!-- 1. 自建节点 -->
               <div data-testid="profile-source-card-self-hosted">
-              <div
-                v-if="isSelfHostedEmpty"
-                class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 text-xs"
-                data-testid="profile-source-empty-self-hosted"
-              >
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <div
-                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg-muted"
-                  >
-                    <Cpu class="h-3.5 w-3.5" />
-                  </div>
-                  <div class="min-w-0">
-                    <span class="font-semibold text-fg">{{ t('profileModal.sourceSelfHostedTitle') }}</span>
-                    <span class="ml-2 text-[11px] text-fg-subtle">{{ t('profileModal.noAvailableSelfHosted') }}</span>
-                  </div>
-                </div>
-                <Button
-                  data-testid="profile-source-goto-hosts"
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                  @click="navigateFromModal('/hosts')"
-                >
-                  <span>{{ t('profileModal.goAddSelfHosted') }}</span>
-                  <ArrowRight class="h-3.5 w-3.5 shrink-0" />
-                </Button>
-              </div>
-              <template v-else>
-                <button
-                  class="flex w-full items-center justify-between gap-3 px-3.5 sm:px-4 py-3 text-left hover:bg-hover/40 transition-colors cursor-pointer"
-                  data-testid="profile-source-toggle-self-hosted"
-                  type="button"
-                  @click="toggleResourceSection('selfHosted')"
+                <div
+                  v-if="isSelfHostedEmpty"
+                  class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 text-xs"
+                  data-testid="profile-source-empty-self-hosted"
                 >
                   <div class="flex items-center gap-2.5 min-w-0">
                     <div
-                      class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg"
+                      class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg-muted"
                     >
                       <Cpu class="h-3.5 w-3.5" />
                     </div>
-                    <span class="text-xs font-semibold text-fg shrink-0">{{
-                      t('profileModal.sourceSelfHostedTitle')
-                    }}</span>
-                    <Badge
-                      class="min-w-0 shrink max-w-full"
-                      data-testid="profile-source-self-hosted-badge"
-                      size="xs"
-                      variant="muted"
-                    >
-                      <span class="truncate">{{ selfHostedBadgeLabel }}</span>
-                    </Badge>
+                    <div class="min-w-0">
+                      <span class="font-semibold text-fg">{{ t('profileModal.sourceSelfHostedTitle') }}</span>
+                      <span class="ml-2 text-[11px] text-fg-subtle">{{ t('profileModal.noAvailableSelfHosted') }}</span>
+                    </div>
                   </div>
-                  <ChevronDown
-                    :class="expandedResourceSections.selfHosted ? 'rotate-180' : ''"
-                    class="h-4 w-4 text-fg-muted transition-transform shrink-0"
-                  />
-                </button>
-                <div v-show="expandedResourceSections.selfHosted" class="border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4">
-                  <SelfHostedSourceSelector
-                    :inbounds="agentInbounds"
-                    :model-value="localProfile.selfHostedSource"
-                    :workers="agentWorkers"
-                    @go-hosts="navigateFromModal('/hosts')"
-                    @preview-summary="selfHostedPreviewSummary = $event"
-                    @update:model-value="localProfile.selfHostedSource = $event"
-                  />
-                </div>
-              </template>
-            </div>
-
-            <!-- 2. 独立节点 -->
-            <div data-testid="profile-source-card-nodes">
-              <div
-                v-if="allManualNodes.length === 0"
-                class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 text-xs"
-              >
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <div
-                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg-muted"
+                  <Button
+                    data-testid="profile-source-goto-hosts"
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                    @click="navigateFromModal('/hosts')"
                   >
-                    <Server class="h-3.5 w-3.5" />
-                  </div>
-                  <div class="min-w-0">
-                    <span class="font-semibold text-fg">{{ t('profileModal.tabManualNodes') }}</span>
-                    <span class="ml-2 text-[11px] text-fg-subtle">{{ t('profileModal.noAvailableNodes') }}</span>
-                  </div>
+                    <span>{{ t('profileModal.goAddSelfHosted') }}</span>
+                    <ArrowRight class="h-3.5 w-3.5 shrink-0" />
+                  </Button>
                 </div>
-                <Button
-                  data-testid="profile-source-goto-nodes"
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                  @click="navigateFromModal('/sources', { tab: 'nodes' })"
-                >
-                  <span>{{ t('profileModal.goAddManualNode') }}</span>
-                  <ArrowRight class="h-3.5 w-3.5 shrink-0" />
-                </Button>
+                <template v-else>
+                  <button
+                    class="flex w-full items-center justify-between gap-3 px-3.5 sm:px-4 py-3 text-left hover:bg-hover/40 transition-colors cursor-pointer"
+                    data-testid="profile-source-toggle-self-hosted"
+                    type="button"
+                    @click="toggleResourceSection('selfHosted')"
+                  >
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <div
+                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg"
+                      >
+                        <Cpu class="h-3.5 w-3.5" />
+                      </div>
+                      <span class="text-xs font-semibold text-fg shrink-0">{{
+                        t('profileModal.sourceSelfHostedTitle')
+                      }}</span>
+                      <Badge
+                        class="min-w-0 shrink max-w-full"
+                        data-testid="profile-source-self-hosted-badge"
+                        size="xs"
+                        variant="muted"
+                      >
+                        <span class="truncate">{{ selfHostedBadgeLabel }}</span>
+                      </Badge>
+                    </div>
+                    <ChevronDown
+                      :class="expandedResourceSections.selfHosted ? 'rotate-180' : ''"
+                      class="h-4 w-4 text-fg-muted transition-transform shrink-0"
+                    />
+                  </button>
+                  <div
+                    v-show="expandedResourceSections.selfHosted"
+                    class="border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4"
+                  >
+                    <SelfHostedSourceSelector
+                      :inbounds="agentInbounds"
+                      :model-value="localProfile.selfHostedSource"
+                      :workers="agentWorkers"
+                      @go-hosts="navigateFromModal('/hosts')"
+                      @preview-summary="selfHostedPreviewSummary = $event"
+                      @update:model-value="localProfile.selfHostedSource = $event"
+                    />
+                  </div>
+                </template>
               </div>
-              <template v-else>
-                <button
-                  class="flex w-full items-center justify-between gap-3 px-3.5 sm:px-4 py-3 text-left hover:bg-hover/40 transition-colors cursor-pointer"
-                  data-testid="profile-source-toggle-nodes"
-                  type="button"
-                  @click="toggleResourceSection('manualNodes')"
+
+              <!-- 2. 独立节点 -->
+              <div data-testid="profile-source-card-nodes">
+                <div
+                  v-if="allManualNodes.length === 0"
+                  class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 text-xs"
                 >
                   <div class="flex items-center gap-2.5 min-w-0">
                     <div
-                      class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg"
+                      class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg-muted"
                     >
                       <Server class="h-3.5 w-3.5" />
                     </div>
-                    <span class="text-xs font-semibold text-fg">{{ t('profileModal.tabManualNodes') }}</span>
-                    <Badge size="xs" variant="muted">
-                      {{
-                        t('profileModal.selectedOutOfTotal', {
-                          selected: localProfile.manualNodes?.length || 0,
-                          total: allManualNodes.length,
-                        })
-                      }}
-                    </Badge>
+                    <div class="min-w-0">
+                      <span class="font-semibold text-fg">{{ t('profileModal.tabManualNodes') }}</span>
+                      <span class="ml-2 text-[11px] text-fg-subtle">{{ t('profileModal.noAvailableNodes') }}</span>
+                    </div>
                   </div>
-                  <ChevronDown
-                    :class="expandedResourceSections.manualNodes ? 'rotate-180' : ''"
-                    class="h-4 w-4 text-fg-muted transition-transform shrink-0"
-                  />
-                </button>
-                <div v-show="expandedResourceSections.manualNodes" class="border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4">
-                  <NodeSelector
-                    :active-tag-filters="activeManualNodeTagFilters"
-                    :filtered-nodes="filteredManualNodes"
-                    :nodes="allManualNodes"
-                    :search-term="nodeSearchTerm"
-                    :selected-ids="localProfile.manualNodes || []"
-                    :tags="manualNodeTags"
-                    layout="split"
-                    @update:search-term="nodeSearchTerm = $event"
-                    @update:tag-filters="activeManualNodeTagFilters = $event"
-                    @update:selected-ids="updateSelectedIds('manualNodes', $event)"
-                    @toggle-selection="toggleSelection('manualNodes', $event)"
-                    @select-all="handleSelectAll('manualNodes', filteredManualNodes)"
-                    @deselect-all="handleDeselectAll('manualNodes', filteredManualNodes)"
-                  />
-                </div>
-              </template>
-            </div>
-
-            <!-- 3. 机场订阅 -->
-            <div data-testid="profile-source-card-subscriptions">
-              <div
-                v-if="selectableSubscriptions.length === 0"
-                class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 text-xs"
-              >
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <div
-                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg-muted"
+                  <Button
+                    data-testid="profile-source-goto-nodes"
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                    @click="navigateFromModal('/sources', { tab: 'nodes' })"
                   >
-                    <Boxes class="h-3.5 w-3.5" />
-                  </div>
-                  <div class="min-w-0">
-                    <span class="font-semibold text-fg">{{ t('profileModal.tabSubscriptions') }}</span>
-                    <span class="ml-2 text-[11px] text-fg-subtle">{{
-                      t('profileModal.noAvailableSubscriptions')
-                    }}</span>
-                  </div>
+                    <span>{{ t('profileModal.goAddManualNode') }}</span>
+                    <ArrowRight class="h-3.5 w-3.5 shrink-0" />
+                  </Button>
                 </div>
-                <Button
-                  data-testid="profile-source-goto-airports"
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                  @click="navigateFromModal('/sources', { tab: 'airports' })"
-                >
-                  <span>{{ t('profileModal.goAddAirport') }}</span>
-                  <ArrowRight class="h-3.5 w-3.5 shrink-0" />
-                </Button>
+                <template v-else>
+                  <button
+                    class="flex w-full items-center justify-between gap-3 px-3.5 sm:px-4 py-3 text-left hover:bg-hover/40 transition-colors cursor-pointer"
+                    data-testid="profile-source-toggle-nodes"
+                    type="button"
+                    @click="toggleResourceSection('manualNodes')"
+                  >
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <div
+                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg"
+                      >
+                        <Server class="h-3.5 w-3.5" />
+                      </div>
+                      <span class="text-xs font-semibold text-fg">{{ t('profileModal.tabManualNodes') }}</span>
+                      <Badge size="xs" variant="muted">
+                        {{
+                          t('profileModal.selectedOutOfTotal', {
+                            selected: localProfile.manualNodes?.length || 0,
+                            total: allManualNodes.length,
+                          })
+                        }}
+                      </Badge>
+                    </div>
+                    <ChevronDown
+                      :class="expandedResourceSections.manualNodes ? 'rotate-180' : ''"
+                      class="h-4 w-4 text-fg-muted transition-transform shrink-0"
+                    />
+                  </button>
+                  <div
+                    v-show="expandedResourceSections.manualNodes"
+                    class="border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4"
+                  >
+                    <NodeSelector
+                      :active-tag-filters="activeManualNodeTagFilters"
+                      :filtered-nodes="filteredManualNodes"
+                      :nodes="allManualNodes"
+                      :search-term="nodeSearchTerm"
+                      :selected-ids="localProfile.manualNodes || []"
+                      :tags="manualNodeTags"
+                      layout="split"
+                      @update:search-term="nodeSearchTerm = $event"
+                      @update:tag-filters="activeManualNodeTagFilters = $event"
+                      @update:selected-ids="updateSelectedIds('manualNodes', $event)"
+                      @toggle-selection="toggleSelection('manualNodes', $event)"
+                      @select-all="handleSelectAll('manualNodes', filteredManualNodes)"
+                      @deselect-all="handleDeselectAll('manualNodes', filteredManualNodes)"
+                    />
+                  </div>
+                </template>
               </div>
-              <template v-else>
-                <button
-                  class="flex w-full items-center justify-between gap-3 px-3.5 sm:px-4 py-3 text-left hover:bg-hover/40 transition-colors cursor-pointer"
-                  data-testid="profile-source-toggle-subscriptions"
-                  type="button"
-                  @click="toggleResourceSection('subscriptions')"
+
+              <!-- 3. 机场订阅 -->
+              <div data-testid="profile-source-card-subscriptions">
+                <div
+                  v-if="selectableSubscriptions.length === 0"
+                  class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 text-xs"
                 >
                   <div class="flex items-center gap-2.5 min-w-0">
                     <div
-                      class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg"
+                      class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg-muted"
                     >
                       <Boxes class="h-3.5 w-3.5" />
                     </div>
-                    <span class="text-xs font-semibold text-fg">{{ t('profileModal.tabSubscriptions') }}</span>
-                    <Badge size="xs" variant="muted">
-                      {{
-                        t('profileModal.selectedOutOfTotal', {
-                          selected: localProfile.subscriptions?.length || 0,
-                          total: selectableSubscriptions.length,
-                        })
-                      }}
-                    </Badge>
+                    <div class="min-w-0">
+                      <span class="font-semibold text-fg">{{ t('profileModal.tabSubscriptions') }}</span>
+                      <span class="ml-2 text-[11px] text-fg-subtle">{{
+                        t('profileModal.noAvailableSubscriptions')
+                      }}</span>
+                    </div>
                   </div>
-                  <ChevronDown
-                    :class="expandedResourceSections.subscriptions ? 'rotate-180' : ''"
-                    class="h-4 w-4 text-fg-muted transition-transform shrink-0"
-                  />
-                </button>
-                <div v-show="expandedResourceSections.subscriptions" class="border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4">
-                  <SubscriptionSelector
-                    :active-tag-filters="activeSubscriptionTagFilters"
-                    :filtered-subscriptions="filteredSubscriptions"
-                    :selected-ids="localProfile.subscriptions || []"
-                    :subscriptions="selectableSubscriptions"
-                    :tags="subscriptionTags"
-                    layout="split"
-                    :search-term="subscriptionSearchTerm"
-                    @update:search-term="subscriptionSearchTerm = $event"
-                    @update:tag-filters="activeSubscriptionTagFilters = $event"
-                    @update:selected-ids="updateSelectedIds('subscriptions', $event)"
-                    @toggle-selection="toggleSelection('subscriptions', $event)"
-                    @select-all="handleSelectAll('subscriptions', filteredSubscriptions)"
-                    @deselect-all="handleDeselectAll('subscriptions', filteredSubscriptions)"
-                  />
-                </div>
-              </template>
-            </div>
-
-            <!-- 4. 引用其他订阅组 -->
-            <div data-testid="profile-source-card-sub-profiles">
-              <div
-                v-if="selectableSubProfiles.length === 0"
-                class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 text-xs"
-                data-testid="profile-source-empty-sub-profiles"
-              >
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <div
-                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg-muted"
+                  <Button
+                    data-testid="profile-source-goto-airports"
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                    @click="navigateFromModal('/sources', { tab: 'airports' })"
                   >
-                    <CloudDownload class="h-3.5 w-3.5" />
-                  </div>
-                  <div class="min-w-0">
-                    <span class="font-semibold text-fg">{{ t('profileModal.tabSubProfiles') }}</span>
-                    <span class="ml-2 text-[11px] text-fg-subtle">{{ t('profileModal.noAvailableSubProfiles') }}</span>
-                  </div>
+                    <span>{{ t('profileModal.goAddAirport') }}</span>
+                    <ArrowRight class="h-3.5 w-3.5 shrink-0" />
+                  </Button>
                 </div>
+                <template v-else>
+                  <button
+                    class="flex w-full items-center justify-between gap-3 px-3.5 sm:px-4 py-3 text-left hover:bg-hover/40 transition-colors cursor-pointer"
+                    data-testid="profile-source-toggle-subscriptions"
+                    type="button"
+                    @click="toggleResourceSection('subscriptions')"
+                  >
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <div
+                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg"
+                      >
+                        <Boxes class="h-3.5 w-3.5" />
+                      </div>
+                      <span class="text-xs font-semibold text-fg">{{ t('profileModal.tabSubscriptions') }}</span>
+                      <Badge size="xs" variant="muted">
+                        {{
+                          t('profileModal.selectedOutOfTotal', {
+                            selected: localProfile.subscriptions?.length || 0,
+                            total: selectableSubscriptions.length,
+                          })
+                        }}
+                      </Badge>
+                    </div>
+                    <ChevronDown
+                      :class="expandedResourceSections.subscriptions ? 'rotate-180' : ''"
+                      class="h-4 w-4 text-fg-muted transition-transform shrink-0"
+                    />
+                  </button>
+                  <div
+                    v-show="expandedResourceSections.subscriptions"
+                    class="border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4"
+                  >
+                    <SubscriptionSelector
+                      :active-tag-filters="activeSubscriptionTagFilters"
+                      :filtered-subscriptions="filteredSubscriptions"
+                      :selected-ids="localProfile.subscriptions || []"
+                      :subscriptions="selectableSubscriptions"
+                      :tags="subscriptionTags"
+                      layout="split"
+                      :search-term="subscriptionSearchTerm"
+                      @update:search-term="subscriptionSearchTerm = $event"
+                      @update:tag-filters="activeSubscriptionTagFilters = $event"
+                      @update:selected-ids="updateSelectedIds('subscriptions', $event)"
+                      @toggle-selection="toggleSelection('subscriptions', $event)"
+                      @select-all="handleSelectAll('subscriptions', filteredSubscriptions)"
+                      @deselect-all="handleDeselectAll('subscriptions', filteredSubscriptions)"
+                    />
+                  </div>
+                </template>
               </div>
-              <template v-else>
-                <button
-                  class="flex w-full items-center justify-between gap-3 px-3.5 sm:px-4 py-3 text-left hover:bg-hover/40 transition-colors cursor-pointer"
-                  data-testid="profile-source-toggle-sub-profiles"
-                  type="button"
-                  @click="toggleResourceSection('subProfiles')"
+
+              <!-- 4. 引用其他订阅组 -->
+              <div data-testid="profile-source-card-sub-profiles">
+                <div
+                  v-if="selectableSubProfiles.length === 0"
+                  class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-3 text-xs"
+                  data-testid="profile-source-empty-sub-profiles"
                 >
                   <div class="flex items-center gap-2.5 min-w-0">
                     <div
-                      class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg"
+                      class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg-muted"
                     >
                       <CloudDownload class="h-3.5 w-3.5" />
                     </div>
-                    <span class="text-xs font-semibold text-fg">{{ t('profileModal.tabSubProfiles') }}</span>
-                    <Badge size="xs" variant="muted">
-                      {{
-                        t('profileModal.selectedOutOfTotal', {
-                          selected: localProfile.subProfiles?.length || 0,
-                          total: selectableSubProfiles.length,
-                        })
-                      }}
-                    </Badge>
+                    <div class="min-w-0">
+                      <span class="font-semibold text-fg">{{ t('profileModal.tabSubProfiles') }}</span>
+                      <span class="ml-2 text-[11px] text-fg-subtle">{{
+                        t('profileModal.noAvailableSubProfiles')
+                      }}</span>
+                    </div>
                   </div>
-                  <ChevronDown
-                    :class="expandedResourceSections.subProfiles ? 'rotate-180' : ''"
-                    class="h-4 w-4 text-fg-muted transition-transform shrink-0"
-                  />
-                </button>
-                <div v-show="expandedResourceSections.subProfiles" class="border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4">
-                  <SubProfileSelector
-                    :active-tag-filters="activeSubProfileTagFilters"
-                    :all-profiles="storeProfiles"
-                    :filtered-profiles="filteredSubProfiles"
-                    :profiles="selectableSubProfiles"
-                    :search-term="subProfileSearchTerm"
-                    :selected-ids="localProfile.subProfiles || []"
-                    :tags="subProfileTags"
-                    :target-profile-id="localProfile.id || props.profile?.id || ''"
-                    layout="split"
-                    @update:search-term="subProfileSearchTerm = $event"
-                    @update:tag-filters="activeSubProfileTagFilters = $event"
-                    @update:selected-ids="updateSelectedIds('subProfiles', $event)"
-                    @toggle-selection="toggleSelection('subProfiles', $event)"
-                    @select-all="handleSelectAll('subProfiles', $event)"
-                    @deselect-all="handleDeselectAll('subProfiles', filteredSubProfiles)"
-                  />
                 </div>
-              </template>
-            </div>
+                <template v-else>
+                  <button
+                    class="flex w-full items-center justify-between gap-3 px-3.5 sm:px-4 py-3 text-left hover:bg-hover/40 transition-colors cursor-pointer"
+                    data-testid="profile-source-toggle-sub-profiles"
+                    type="button"
+                    @click="toggleResourceSection('subProfiles')"
+                  >
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <div
+                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg"
+                      >
+                        <CloudDownload class="h-3.5 w-3.5" />
+                      </div>
+                      <span class="text-xs font-semibold text-fg">{{ t('profileModal.tabSubProfiles') }}</span>
+                      <Badge size="xs" variant="muted">
+                        {{
+                          t('profileModal.selectedOutOfTotal', {
+                            selected: localProfile.subProfiles?.length || 0,
+                            total: selectableSubProfiles.length,
+                          })
+                        }}
+                      </Badge>
+                    </div>
+                    <ChevronDown
+                      :class="expandedResourceSections.subProfiles ? 'rotate-180' : ''"
+                      class="h-4 w-4 text-fg-muted transition-transform shrink-0"
+                    />
+                  </button>
+                  <div
+                    v-show="expandedResourceSections.subProfiles"
+                    class="border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4"
+                  >
+                    <SubProfileSelector
+                      :active-tag-filters="activeSubProfileTagFilters"
+                      :all-profiles="storeProfiles"
+                      :filtered-profiles="filteredSubProfiles"
+                      :profiles="selectableSubProfiles"
+                      :search-term="subProfileSearchTerm"
+                      :selected-ids="localProfile.subProfiles || []"
+                      :tags="subProfileTags"
+                      :target-profile-id="localProfile.id || props.profile?.id || ''"
+                      layout="split"
+                      @update:search-term="subProfileSearchTerm = $event"
+                      @update:tag-filters="activeSubProfileTagFilters = $event"
+                      @update:selected-ids="updateSelectedIds('subProfiles', $event)"
+                      @toggle-selection="toggleSelection('subProfiles', $event)"
+                      @select-all="handleSelectAll('subProfiles', $event)"
+                      @deselect-all="handleDeselectAll('subProfiles', filteredSubProfiles)"
+                    />
+                  </div>
+                </template>
+              </div>
             </div>
           </div>
         </div>

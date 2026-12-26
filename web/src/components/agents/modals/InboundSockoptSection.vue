@@ -49,7 +49,7 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
 </script>
 
 <template>
-  <div class="border-t border-line pt-3 space-y-3">
+  <div class="space-y-3">
     <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
       <div class="flex items-center gap-1 sm:justify-end">
         <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.sockoptLabel') }}</span>

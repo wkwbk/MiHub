@@ -52,11 +52,15 @@ import { Switch } from '@/components/ui/switch/index.js';
 import {
   Dialog,
   DialogBody,
+  DialogCloseButton,
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogSection,
+  DialogSubheader,
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
@@ -847,10 +851,13 @@ onUnmounted(() => {
     <Dialog :open="memberDialogOpen" @update:open="memberDialogOpen = $event">
       <DialogContent :aria-describedby="undefined" size="lg">
         <DialogHeader>
-          <DialogTitle>{{ editingMemberId ? '编辑用户' : '新建用户' }}</DialogTitle>
+          <div class="flex items-center justify-between gap-3">
+            <DialogTitle class="truncate">{{ editingMemberId ? '编辑用户' : '新建用户' }}</DialogTitle>
+            <DialogCloseButton @click="memberDialogOpen = false" />
+          </div>
         </DialogHeader>
-        <DialogBody>
-          <div class="space-y-3 text-xs">
+        <DialogBody flush>
+          <div class="bezel-sections text-xs">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label class="flex flex-col gap-1.5">
                 <span class="text-fg-muted">用户标识 / 邮箱 *</span>
@@ -882,7 +889,7 @@ onUnmounted(() => {
               </label>
             </div>
 
-            <div class="space-y-1.5 pt-2 border-t border-line/60">
+            <div class="space-y-1.5">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-medium text-fg">
                   关联订阅组（可选 {{ memberForm.profileIds.length }}/{{ profiles.length }}）
@@ -921,36 +928,40 @@ onUnmounted(() => {
                   "
                 >
                   <span>去创建订阅组</span>
-                  <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                  <ArrowRight
+                    aria-hidden="true"
+                    class="h-3 w-3 shrink-0 transition-transform group-hover:translate-x-0.5"
+                  />
                 </Button>
               </div>
               <div
                 v-else
-                class="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 rounded-md border border-line bg-inset/25 p-2"
+                class="rounded-md border border-line bg-inset/25 overflow-hidden"
                 data-testid="member-dialog-profiles-list"
               >
-                <label
-                  v-for="p in profiles"
-                  :key="p.id"
-                  class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-hover cursor-pointer transition-colors"
-                >
-                  <Checkbox
-                    :data-testid="`member-dialog-profile-checkbox-${p.id}`"
-                    :model-value="memberForm.profileIds.includes(p.id)"
-                    @update:model-value="(checked) => toggleDialogProfile(p.id, Boolean(checked))"
-                  />
-                  <span class="truncate text-xs text-fg">{{ p.name }}</span>
-                </label>
+                <ScrollArea class="max-h-36" content-class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-2">
+                  <label
+                    v-for="p in profiles"
+                    :key="p.id"
+                    class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-hover cursor-pointer transition-colors"
+                  >
+                    <Checkbox
+                      :data-testid="`member-dialog-profile-checkbox-${p.id}`"
+                      :model-value="memberForm.profileIds.includes(p.id)"
+                      @update:model-value="(checked) => toggleDialogProfile(p.id, Boolean(checked))"
+                    />
+                    <span class="truncate text-xs text-fg">{{ p.name }}</span>
+                  </label>
+                </ScrollArea>
               </div>
             </div>
           </div>
         </DialogBody>
         <DialogFooter>
-          <Button size="sm" type="button" variant="secondary" @click="memberDialogOpen = false">取消</Button>
+          <Button type="button" variant="secondary" @click="memberDialogOpen = false">取消</Button>
           <Button
             :disabled="savingMember"
             data-testid="member-dialog-submit-btn"
-            size="sm"
             type="button"
             variant="default"
             @click="submitMemberDialog"
@@ -966,28 +977,29 @@ onUnmounted(() => {
     <Dialog :open="historyDialogOpen" @update:open="historyDialogOpen = $event">
       <DialogContent :aria-describedby="undefined" data-testid="member-traffic-history-dialog" size="2xl">
         <DialogHeader>
-          <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-3">
             <DialogTitle class="truncate">
               流量明细{{ historyTargetMember ? ` · ${historyTargetMember.member.email}` : '' }}
             </DialogTitle>
-            <div v-if="historyTargetMember" class="inline-flex items-center gap-1.5 shrink-0">
-              <FilterChip
-                v-for="win in [
-                  { hours: 24, label: '24 小时' },
-                  { hours: 168, label: '7 天' },
-                  { hours: 720, label: '30 天' },
-                ]"
-                :key="win.hours"
-                :active="historyWindowHours === win.hours"
-                size="sm"
-                @click="changeHistoryWindow(historyTargetMember.member.id, win.hours)"
-              >
-                {{ win.label }}
-              </FilterChip>
-            </div>
+            <DialogCloseButton aria-label="关闭" @click="historyDialogOpen = false" />
           </div>
         </DialogHeader>
-        <DialogBody class="p-0 sm:p-0">
+        <DialogSubheader v-if="historyTargetMember" class="flex flex-wrap items-center gap-1.5 px-1">
+          <FilterChip
+            v-for="win in [
+              { hours: 24, label: '24 小时' },
+              { hours: 168, label: '7 天' },
+              { hours: 720, label: '30 天' },
+            ]"
+            :key="win.hours"
+            :active="historyWindowHours === win.hours"
+            size="sm"
+            @click="changeHistoryWindow(historyTargetMember.member.id, win.hours)"
+          >
+            {{ win.label }}
+          </FilterChip>
+        </DialogSubheader>
+        <DialogBody flush>
           <div v-if="historyLoading" class="flex items-center justify-center gap-2 py-10 text-xs text-fg-muted">
             <Loader2 class="h-3.5 w-3.5 animate-spin" />
             <span>加载历史流量...</span>
@@ -999,8 +1011,7 @@ onUnmounted(() => {
             data-testid="member-traffic-history-panel"
           >
             <!-- By Worker -->
-            <div class="p-4 space-y-2 min-w-0">
-              <div class="text-[11px] font-semibold text-fg-muted">按服务器统计</div>
+            <DialogSection body-class="space-y-2" class="min-w-0" title="按服务器统计">
               <div
                 v-if="historyCache[`${historyTargetMember.member.id}:${historyWindowHours}`].byWorker.length === 0"
                 class="py-4 text-[11px] text-fg-subtle"
@@ -1020,11 +1031,14 @@ onUnmounted(() => {
                   density="compact"
                 />
               </div>
-            </div>
+            </DialogSection>
 
             <!-- By Inbound -->
-            <div class="p-4 space-y-2 min-w-0 border-t border-line-subtle sm:border-t-0 sm:border-l">
-              <div class="text-[11px] font-semibold text-fg-muted">按入站统计</div>
+            <DialogSection
+              body-class="space-y-2"
+              class="min-w-0 border-t border-line-subtle sm:border-t-0 sm:border-l"
+              title="按入站统计"
+            >
               <div
                 v-if="historyCache[`${historyTargetMember.member.id}:${historyWindowHours}`].byInbound.length === 0"
                 class="py-4 text-[11px] text-fg-subtle"
@@ -1044,12 +1058,9 @@ onUnmounted(() => {
                   density="compact"
                 />
               </div>
-            </div>
+            </DialogSection>
           </div>
         </DialogBody>
-        <DialogFooter>
-          <Button size="sm" type="button" variant="secondary" @click="historyDialogOpen = false">关闭</Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
 

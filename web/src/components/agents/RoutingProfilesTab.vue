@@ -7,6 +7,7 @@ import { deleteAgentRoutingProfile, saveAgentRoutingProfile, toggleAgentRoutingP
 import {
   Dialog,
   DialogBody,
+  DialogCloseButton,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -455,7 +456,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
       >
         <DialogContent :aria-describedby="undefined" size="2xl">
           <DialogHeader>
-            <div v-if="rulesModalProfile" class="flex flex-wrap items-center justify-between gap-2.5 pr-1">
+            <div v-if="rulesModalProfile" class="flex items-start justify-between gap-3">
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                   <DialogTitle class="truncate">{{ rulesModalProfile.name }}</DialogTitle>
@@ -482,98 +483,90 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                   <span v-if="rulesModalProfile.description" class="ml-1.5">· {{ rulesModalProfile.description }}</span>
                 </p>
               </div>
-              <button
-                class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
-                type="button"
-                @click="
-                  const target = rulesModalProfile;
-                  rulesModalProfileId = '';
-                  emit('edit', target);
-                "
-              >
-                <Pencil class="h-3 w-3" />
-                {{ t('agents.routing.editProfile') }}
-              </button>
+              <DialogCloseButton :aria-label="t('agents.routing.close')" @click="rulesModalProfileId = ''" />
             </div>
             <DialogTitle v-else class="sr-only">{{ t('agents.routing.modalFallbackTitle') }}</DialogTitle>
           </DialogHeader>
 
-          <DialogBody>
-            <div v-if="rulesModalProfile">
+          <DialogBody flush horizontal>
+            <template v-if="rulesModalProfile">
               <div
                 v-if="(rulesModalProfile.rules || []).length === 0"
-                class="modal-inset-surface rounded-md p-6 text-center space-y-2.5 text-xs text-fg-muted"
+                class="p-6 text-center space-y-2.5 text-xs text-fg-muted"
               >
                 <p>{{ t('agents.routing.modalEmptyRules') }}</p>
               </div>
-              <div v-else class="rounded-md border border-line bg-elevated-card overflow-hidden">
-                <div class="overflow-x-auto">
-                  <table class="w-full min-w-[520px] table-fixed text-left text-xs border-collapse">
-                    <thead>
-                      <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-                        <th class="w-28 py-2 px-3 font-medium whitespace-nowrap">
-                          {{ t('agents.routing.modalColRemark') }}
-                        </th>
-                        <th class="py-2 px-3 font-medium whitespace-nowrap">
-                          {{ t('agents.routing.modalColCondition') }}
-                        </th>
-                        <th class="w-28 py-2 px-3 font-medium whitespace-nowrap">
-                          {{ t('agents.routing.modalColTarget') }}
-                        </th>
-                        <th class="w-20 py-2 px-3 font-medium whitespace-nowrap">
-                          {{ t('agents.routing.modalColStatus') }}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr
-                        v-for="r in rulesModalProfile.rules || []"
-                        :key="r.id"
-                        class="border-b border-line/60 last:border-0 hover:bg-hover/40 transition-colors"
+              <table v-else class="w-full min-w-[520px] table-fixed text-left text-xs border-collapse">
+                <thead>
+                  <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
+                    <th class="w-28 py-2 px-3 font-medium whitespace-nowrap">
+                      {{ t('agents.routing.modalColRemark') }}
+                    </th>
+                    <th class="py-2 px-3 font-medium whitespace-nowrap">
+                      {{ t('agents.routing.modalColCondition') }}
+                    </th>
+                    <th class="w-28 py-2 px-3 font-medium whitespace-nowrap">
+                      {{ t('agents.routing.modalColTarget') }}
+                    </th>
+                    <th class="w-20 py-2 px-3 font-medium whitespace-nowrap">
+                      {{ t('agents.routing.modalColStatus') }}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="r in rulesModalProfile.rules || []"
+                    :key="r.id"
+                    class="border-b border-line/60 last:border-0 hover:bg-hover/40 transition-colors"
+                  >
+                    <td :title="r.remark || r.id" class="py-2 px-3 font-medium text-fg truncate">
+                      {{ r.remark || r.id }}
+                    </td>
+                    <td class="py-2 px-3 font-mono text-[11px] text-fg-muted leading-relaxed [overflow-wrap:anywhere]">
+                      <div class="flex flex-wrap gap-x-2 gap-y-0.5">
+                        <span v-if="r.inboundTag?.length">in:[{{ r.inboundTag.join(', ') }}]</span>
+                        <span v-if="r.domain?.length">domain:[{{ r.domain.join(', ') }}]</span>
+                        <span v-if="r.ip?.length">ip:[{{ r.ip.join(', ') }}]</span>
+                        <span v-if="r.port">port:[{{ r.port }}]</span>
+                        <span v-if="r.network">net:[{{ r.network }}]</span>
+                        <span v-if="r.protocol?.length">proto:[{{ r.protocol.join(', ') }}]</span>
+                      </div>
+                    </td>
+                    <td
+                      :title="r.balancerTag ? `balancer:${r.balancerTag}` : r.outboundTag"
+                      class="py-2 px-3 font-mono font-medium text-fg truncate"
+                    >
+                      {{ r.balancerTag ? `balancer:${r.balancerTag}` : r.outboundTag }}
+                    </td>
+                    <td class="py-2 px-3 whitespace-nowrap">
+                      <span
+                        :class="
+                          r.enabled
+                            ? 'bg-status-success-bg text-status-success border-status-success-border'
+                            : 'bg-hover text-fg-muted border-line'
+                        "
+                        class="inline-flex items-center px-2 py-0.5 rounded-sm border text-[11px]"
                       >
-                        <td :title="r.remark || r.id" class="py-2 px-3 font-medium text-fg truncate">
-                          {{ r.remark || r.id }}
-                        </td>
-                        <td
-                          class="py-2 px-3 font-mono text-[11px] text-fg-muted leading-relaxed [overflow-wrap:anywhere]"
-                        >
-                          <div class="flex flex-wrap gap-x-2 gap-y-0.5">
-                            <span v-if="r.inboundTag?.length">in:[{{ r.inboundTag.join(', ') }}]</span>
-                            <span v-if="r.domain?.length">domain:[{{ r.domain.join(', ') }}]</span>
-                            <span v-if="r.ip?.length">ip:[{{ r.ip.join(', ') }}]</span>
-                            <span v-if="r.port">port:[{{ r.port }}]</span>
-                            <span v-if="r.network">net:[{{ r.network }}]</span>
-                            <span v-if="r.protocol?.length">proto:[{{ r.protocol.join(', ') }}]</span>
-                          </div>
-                        </td>
-                        <td
-                          :title="r.balancerTag ? `balancer:${r.balancerTag}` : r.outboundTag"
-                          class="py-2 px-3 font-mono font-medium text-fg truncate"
-                        >
-                          {{ r.balancerTag ? `balancer:${r.balancerTag}` : r.outboundTag }}
-                        </td>
-                        <td class="py-2 px-3 whitespace-nowrap">
-                          <span
-                            :class="
-                              r.enabled
-                                ? 'bg-status-success-bg text-status-success border-status-success-border'
-                                : 'bg-hover text-fg-muted border-line'
-                            "
-                            class="inline-flex items-center px-2 py-0.5 rounded-sm border text-[11px]"
-                          >
-                            {{ r.enabled ? t('agents.routing.ruleEnabled') : t('agents.routing.ruleDisabled') }}
-                          </span>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
+                        {{ r.enabled ? t('agents.routing.ruleEnabled') : t('agents.routing.ruleDisabled') }}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </template>
           </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="secondary" @click="rulesModalProfileId = ''"
-              >{{ t('agents.routing.close') }}
+          <DialogFooter v-if="rulesModalProfile">
+            <Button
+              type="button"
+              variant="default"
+              @click="
+                const target = rulesModalProfile;
+                rulesModalProfileId = '';
+                emit('edit', target);
+              "
+            >
+              <Pencil class="h-4 w-4 shrink-0" />
+              <span>{{ t('agents.routing.editProfile') }}</span>
             </Button>
           </DialogFooter>
         </DialogContent>

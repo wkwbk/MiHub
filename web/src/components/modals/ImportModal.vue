@@ -3,7 +3,16 @@ import { computed, ref, watch } from 'vue';
 import type { ManualNodeItem } from '@/core/types.js';
 import { getActivePinia } from 'pinia';
 import { Layers } from '@lucide/vue';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogSubheader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
@@ -14,7 +23,11 @@ import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useManualNodes } from '@/composables/useManualNodes.js';
 import { extractSubscriptionTagNames } from '@/composables/useSubscriptionBulkImport.js';
 import { isManualNodeEntry } from '@/composables/manual-nodes/filters.js';
-import { hasExplicitNodeName, normalizeManualNodeIdentity, reconcileImportedManualNodes } from '@/composables/manual-nodes/node-identity.js';
+import {
+  hasExplicitNodeName,
+  normalizeManualNodeIdentity,
+  reconcileImportedManualNodes,
+} from '@/composables/manual-nodes/node-identity.js';
 import type { NodeRenameUpdate } from '@/stores/data-store/types.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { type ToastType, useToastStore } from '@/stores/useToastStore.js';
@@ -468,43 +481,50 @@ const importSubscriptionUrl = async () => {
   <Dialog :open="show" @update:open="emit('update:show', $event)">
     <DialogContent :aria-describedby="undefined" :size="isNodesMode ? 'sm' : '2xl'">
       <DialogHeader>
-        <DialogTitle v-if="isNodesMode">
-          {{ modalTitle }}
-        </DialogTitle>
-        <div v-else class="flex items-center gap-3">
-          <Layers class="h-5 w-5 text-fg-muted shrink-0" />
-          <div>
-            <DialogTitle>
-              {{ modalTitle }}
-            </DialogTitle>
-            <p v-if="modalDescription" class="mt-0.5 text-xs text-fg-muted">
-              {{ modalDescription }}
-            </p>
+        <div v-if="isNodesMode" class="flex items-center justify-between gap-3">
+          <DialogTitle class="truncate">
+            {{ modalTitle }}
+          </DialogTitle>
+          <DialogCloseButton @click="emit('update:show', false)" />
+        </div>
+        <div v-else class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <Layers class="h-5 w-5 text-fg-muted shrink-0" />
+            <div class="min-w-0">
+              <DialogTitle class="truncate">
+                {{ modalTitle }}
+              </DialogTitle>
+              <p v-if="modalDescription" class="mt-0.5 text-xs text-fg-muted">
+                {{ modalDescription }}
+              </p>
+            </div>
           </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 
+      <!-- 来源 Tab 切换（subscriptions 仅文本批量模式无需切换） -->
+      <DialogSubheader v-if="!isSubscriptionsMode">
+        <Tabs
+          :model-value="activeTab"
+          @update:model-value="activeTab = String($event ?? (isNodesMode ? 'url' : 'text'))"
+        >
+          <TabsList class="flex w-full" variant="modal">
+            <TabsTrigger v-if="isNodesMode" class="truncate" value="url" variant="modal">
+              {{ t('importNodes.subscriptionUrl') }}
+            </TabsTrigger>
+            <TabsTrigger v-else class="truncate" value="text" variant="modal">
+              {{ t('importNodes.tabPaste') }}
+            </TabsTrigger>
+            <TabsTrigger class="truncate" value="file" variant="modal">
+              {{ t('importNodes.tabFile') }}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </DialogSubheader>
+
       <DialogBody>
         <div :class="isNodesMode ? 'space-y-4' : 'space-y-5'">
-          <!-- 来源 Tab 切换（subscriptions 仅文本批量模式无需切换） -->
-          <Tabs
-            v-if="!isSubscriptionsMode"
-            :model-value="activeTab"
-            @update:model-value="activeTab = String($event ?? (isNodesMode ? 'url' : 'text'))"
-          >
-            <TabsList class="grid w-full grid-cols-2" variant="modal">
-              <TabsTrigger v-if="isNodesMode" class="truncate" value="url" variant="modal">
-                {{ t('importNodes.subscriptionUrl') }}
-              </TabsTrigger>
-              <TabsTrigger v-else class="truncate" value="text" variant="modal">
-                {{ t('importNodes.tabPaste') }}
-              </TabsTrigger>
-              <TabsTrigger class="truncate" value="file" variant="modal">
-                {{ t('importNodes.tabFile') }}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-
           <div class="relative">
             <div class="flex flex-col gap-1.5">
               <Label class="mb-1">
@@ -619,13 +639,12 @@ const importSubscriptionUrl = async () => {
       </DialogBody>
 
       <DialogFooter>
-        <Button size="sm" type="button" variant="secondary" @click="emit('update:show', false)">
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">
           {{ t('actions.cancel') }}
         </Button>
         <Button
           v-if="activeTab === 'url'"
           :disabled="isProcessing || !subscriptionUrl.trim()"
-          size="sm"
           type="button"
           variant="default"
           @click="importSubscriptionUrl"
@@ -635,7 +654,6 @@ const importSubscriptionUrl = async () => {
         <Button
           v-else-if="activeTab === 'text'"
           :disabled="isProcessing || (isSubscriptionsMode && !importText.trim())"
-          size="sm"
           type="button"
           variant="default"
           @click="handleTextConfirm"

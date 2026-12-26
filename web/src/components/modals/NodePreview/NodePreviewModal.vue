@@ -2,7 +2,6 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import type { ParsedNodeInfo, SubscriptionItem } from '@/core/types.js';
-import { X } from '@lucide/vue';
 import { checkAdminSession } from '@/lib/api/auth.js';
 import { fetchNodePreview } from '@/lib/api/resources.js';
 import { isUnauthorizedApiError } from '@/lib/api/shared.js';
@@ -17,12 +16,17 @@ import { isNetworkErrorMessage } from '@/utils/network-error.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
 import { getDisabledNodeSet, normalizeDisabledNodes } from '@/core/domain/disabled-nodes.js';
 import { parseNodeInfo as parseCoreNodeInfo } from '@/core/node/geo-utils.js';
+import { getPreviewNodeKey, useNodePreviewProbe, type PreviewNodeItem } from './useNodePreviewProbe.js';
 import {
-  getPreviewNodeKey,
-  useNodePreviewProbe,
-  type PreviewNodeItem,
-} from './useNodePreviewProbe.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
+import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import NodeProbeControls from '@/components/nodes/NodeProbeControls.vue';
 import NodeFilters from '@/components/modals/NodePreview/components/NodeFilters.vue';
@@ -122,13 +126,8 @@ const { showToast } = useToastStore();
 const dataStore = useDataStore();
 const router = useRouter();
 const { addNodesFromBulk } = useManualNodes();
-const {
-  probePreset,
-  setProbePreset,
-  agentProbeSettings,
-  availableProbeCores,
-  ensureProbeCoresLoaded,
-} = useProbePreferences();
+const { probePreset, setProbePreset, agentProbeSettings, availableProbeCores, ensureProbeCoresLoaded } =
+  useProbePreferences();
 
 function openCoreManagerSettings() {
   closeModal();
@@ -301,7 +300,9 @@ const enableAllNodes = () => {
 };
 
 const handleToggleProtocolFilter = (proto: string) => {
-  const normalized = String(proto || '').trim().toLowerCase();
+  const normalized = String(proto || '')
+    .trim()
+    .toLowerCase();
   if (!normalized) return;
   const matched = availableProtocols.value.find((p) => p.toLowerCase() === normalized) || proto;
   protocolFilter.value = protocolFilter.value.toLowerCase() === matched.toLowerCase() ? 'all' : matched;
@@ -328,7 +329,9 @@ const handleSaveSelection = async () => {
       .map((key) => nodeByKey.get(key))
       .filter((n): n is PreviewNodeItem => Boolean(n))
       .map((originalNode) => {
-        const isRaw = Boolean(originalNode.rawFormat && originalNode.rawConfig && typeof originalNode.rawConfig === 'object');
+        const isRaw = Boolean(
+          originalNode.rawFormat && originalNode.rawConfig && typeof originalNode.rawConfig === 'object',
+        );
         return {
           name: (originalNode.name || 'Pick').split('#')[0].trim(),
           url: originalNode.url || '',
@@ -739,14 +742,7 @@ const goToPage = (page: number) => {
             >
               {{ pickingMode ? t('nodePreview.exitPicking') : t('nodePreview.pickNodes') }}
             </button>
-            <button
-              :aria-label="t('common.close')"
-              class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg-subtle hover:text-fg hover:bg-hover hover:border-line-strong transition-colors"
-              type="button"
-              @click="closeModal"
-            >
-              <X class="w-4 h-4" />
-            </button>
+            <DialogCloseButton @click="closeModal" />
           </div>
         </div>
       </DialogHeader>
@@ -951,27 +947,15 @@ const goToPage = (page: number) => {
             </span>
           </div>
           <div class="flex flex-wrap items-center justify-end gap-3">
-            <button
-              class="h-9 inline-flex items-center justify-center whitespace-nowrap px-4 bg-transparent hover:bg-hover border border-line text-fg-muted hover:text-fg font-medium text-sm rounded-md transition-colors"
-              type="button"
-              @click="selectAll"
-            >
+            <Button type="button" variant="secondary" @click="selectAll">
               {{ t('actions.selectAll') }}
-            </button>
-            <button
-              class="h-9 inline-flex items-center justify-center whitespace-nowrap px-4 bg-transparent hover:bg-hover border border-line text-fg-muted hover:text-fg font-medium text-sm rounded-md transition-colors"
-              type="button"
-              @click="clearSelection"
-            >
+            </Button>
+            <Button type="button" variant="secondary" @click="clearSelection">
               {{ t('common.clear') }}
-            </button>
-            <button
-              class="h-9 inline-flex items-center justify-center whitespace-nowrap px-4 font-semibold text-sm rounded-md transition-colors bg-accent text-accent-fg hover:opacity-90 border border-accent"
-              type="button"
-              @click="handleSaveSelection"
-            >
+            </Button>
+            <Button type="button" variant="default" @click="handleSaveSelection">
               {{ t('nodePreview.saveSelection') }}
-            </button>
+            </Button>
           </div>
         </div>
       </DialogFooter>

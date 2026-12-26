@@ -5,7 +5,18 @@ import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { createAgentDialWorker, updateAgentWorker } from '@/lib/agent-api.js';
 import { Switch } from '@/components/ui/switch/index.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogSection,
+  DialogSubheader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import TagInput from '@/components/ui/TagInput.vue';
@@ -505,406 +516,253 @@ async function saveDialWorker() {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="lg">
       <DialogHeader>
-        <DialogTitle class="flex items-center gap-1.5">
-          <span>
-            {{
-              isEditingDial
-                ? t('agents.modals.onboard.editDialTitle', { name: editingWorker?.name || '' })
-                : isEditingPull
-                  ? t('agents.modals.onboard.editPullTitle', { name: editingWorker?.name || '' })
-                  : t('agents.modals.onboard.title')
-            }}
-          </span>
-          <SettingHelpTip test-id="onboard-subtitle-tip">
-            {{ t('agents.modals.onboard.subtitlePrefix') }}
-            <code class="px-1 py-0.5 rounded-sm bg-hover font-mono text-fg">deploy/README.md</code>
-            {{ t('agents.modals.onboard.subtitleSuffix') }}
-          </SettingHelpTip>
-        </DialogTitle>
+        <div class="flex items-start justify-between gap-3">
+          <DialogTitle class="flex items-center gap-1.5 min-w-0">
+            <span class="truncate">
+              {{
+                isEditingDial
+                  ? t('agents.modals.onboard.editDialTitle', { name: editingWorker?.name || '' })
+                  : isEditingPull
+                    ? t('agents.modals.onboard.editPullTitle', { name: editingWorker?.name || '' })
+                    : t('agents.modals.onboard.title')
+              }}
+            </span>
+            <SettingHelpTip test-id="onboard-subtitle-tip">
+              {{ t('agents.modals.onboard.subtitlePrefix') }}
+              <code class="px-1 py-0.5 rounded-sm bg-hover font-mono text-fg">deploy/README.md</code>
+              {{ t('agents.modals.onboard.subtitleSuffix') }}
+            </SettingHelpTip>
+          </DialogTitle>
+          <DialogCloseButton @click="emit('update:show', false)" />
+        </div>
       </DialogHeader>
 
-      <DialogBody>
-        <div class="space-y-4 text-xs">
-          <!-- Mode Switcher (hidden/locked in edit mode) -->
-          <Tabs
-            v-if="!isEditingWorker"
-            :model-value="onboardMode"
-            class="w-full"
-            @update:model-value="
-              (val) => {
-                onboardMode = val as 'pull' | 'dial';
-              }
-            "
-          >
-            <TabsList class="flex w-full" variant="modal">
-              <TabsTrigger class="px-3" value="pull" variant="modal"
-                >{{ t('agents.modals.onboard.modePull') }}
-              </TabsTrigger>
-              <TabsTrigger class="px-3" value="dial" variant="modal"
-                >{{ t('agents.modals.onboard.modeDial') }}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+      <!-- Mode Switcher (hidden/locked in edit mode) -->
+      <DialogSubheader v-if="!isEditingWorker">
+        <Tabs
+          :model-value="onboardMode"
+          class="w-full"
+          @update:model-value="
+            (val) => {
+              onboardMode = val as 'pull' | 'dial';
+            }
+          "
+        >
+          <TabsList class="flex w-full" variant="modal">
+            <TabsTrigger class="px-3" value="pull" variant="modal"
+              >{{ t('agents.modals.onboard.modePull') }}
+            </TabsTrigger>
+            <TabsTrigger class="px-3" value="dial" variant="modal"
+              >{{ t('agents.modals.onboard.modeDial') }}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </DialogSubheader>
 
+      <DialogBody flush>
+        <div class="bezel-sections text-xs">
           <!-- PULL MODE -->
           <template v-if="onboardMode === 'pull'">
-            <div v-if="!isEditingPull" class="space-y-1">
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-1 min-w-0">
-                  <span class="text-fg-muted">{{ t('agents.modals.onboard.masterEndpointLabel') }}</span>
-                  <SettingHelpTip :content="t('agents.modals.onboard.pullTransportNote')" test-id="onboard-pull-tip" />
-                </div>
-                <div class="flex items-center gap-1 shrink-0">
-                  <span
-                    :class="
-                      (tempToken || '').trim()
-                        ? 'bg-status-success-bg text-status-success border-status-success-border'
-                        : hasToken
-                          ? 'bg-hover text-fg-muted border-line'
-                          : 'bg-status-warning-bg text-status-warning border-status-warning-border'
-                    "
-                    class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm border text-[11px] leading-none shrink-0"
-                  >
-                    <span
-                      :class="(tempToken || '').trim() ? 'bg-emerald-500' : hasToken ? 'bg-fg-subtle' : 'bg-amber-500'"
-                      class="h-1.5 w-1.5 rounded-full shrink-0"
-                    />
-                    {{
-                      (tempToken || '').trim()
-                        ? t('agents.modals.onboard.tokenAutoFilled')
-                        : hasToken
-                          ? t('agents.modals.onboard.tokenConfiguredManual')
-                          : t('agents.modals.onboard.tokenUnconfigured')
-                    }}
-                  </span>
-                  <SettingHelpTip
-                    v-if="!(tempToken || '').trim()"
-                    align="end"
-                    test-id="onboard-token-tip"
-                    tone="warning"
-                  >
-                    {{ t('agents.modals.onboard.tokenReplaceHintPrefix') }}
-                    <code class="px-1 py-0.5 rounded-sm bg-hover font-mono text-fg">&lt;YOUR_WORKER_TOKEN&gt;</code>
-                    {{ t('agents.modals.onboard.tokenReplaceHintSuffix') }}
-                  </SettingHelpTip>
-                </div>
-              </div>
-              <div
-                :title="endpoint || ''"
-                class="w-full h-8 px-3 rounded-md border border-line bg-inset/60 flex items-center font-mono text-xs text-fg-muted select-all overflow-hidden"
-              >
-                <span class="truncate">{{ endpoint || t('agents.modals.onboard.notConfigured') }}</span>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label class="flex flex-col gap-1.5">
-                <span class="text-fg-muted">{{ t('agents.modals.onboard.workerName') }}</span>
-                <input
-                  v-model="onboardForm.name"
-                  :placeholder="t('agents.modals.onboard.namePlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                  type="text"
-                />
-              </label>
-              <label class="flex flex-col gap-1.5">
-                <span class="text-fg-muted">{{ t('agents.modals.onboard.regionTag') }}</span>
-                <input
-                  v-model="onboardForm.region"
-                  :placeholder="t('agents.modals.onboard.regionPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                  type="text"
-                />
-              </label>
-              <label class="flex flex-col gap-1.5">
-                <span class="text-fg-muted">{{ t('agents.modals.onboard.workerId') }}</span>
-                <input
-                  v-model="onboardForm.id"
-                  :disabled="isEditingPull"
-                  :placeholder="t('agents.modals.onboard.idPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none disabled:opacity-60"
-                  type="text"
-                />
-              </label>
-              <label class="flex flex-col gap-1.5">
-                <span class="text-fg-muted">{{ t('agents.modals.onboard.publicHost') }}</span>
-                <input
-                  v-model="onboardForm.publicHost"
-                  :placeholder="t('agents.modals.onboard.publicHostPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                  type="text"
-                />
-              </label>
-              <div v-if="isEditingPull" class="flex flex-col gap-1.5 sm:col-span-2" data-testid="onboard-pull-tags-input">
-                <span class="text-fg-muted">{{ t('agents.modals.onboard.hostTags') }}</span>
-                <TagInput
-                  v-model="onboardForm.tags"
-                  :placeholder="t('agents.modals.onboard.hostTagsPlaceholder')"
-                  :suggestions="tags || []"
-                />
-              </div>
-              <label v-if="!isEditingPull" class="flex flex-col gap-1.5">
-                <span class="text-fg-muted">{{ t('agents.modals.onboard.githubProxyLabel') }}</span>
-                <input
-                  v-model="onboardForm.githubProxy"
-                  :placeholder="t('agents.modals.onboard.githubProxyPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                  data-testid="onboard-github-proxy-input"
-                  type="text"
-                />
-              </label>
-              <label v-if="!isEditingPull" class="flex flex-col gap-1.5">
-                <span class="text-fg-muted">{{ t('agents.modals.onboard.pullProxyLabel') }}</span>
-                <input
-                  v-model="onboardForm.proxyUrl"
-                  :placeholder="t('agents.modals.onboard.pullProxyPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                  data-testid="onboard-pull-proxy-input"
-                  type="text"
-                />
-              </label>
-            </div>
-
-            <template v-if="!isEditingPull">
-              <div class="flex flex-wrap items-center gap-4">
-                <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                  <Switch v-model="onboardForm.withSingbox" />
-                  <span class="text-xs sm:text-sm font-medium text-fg-muted">{{
-                    t('agents.modals.onboard.enableDualCore')
-                  }}</span>
-                </label>
-                <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                  <Switch v-model="onboardForm.tlsInsecure" data-testid="onboard-tls-insecure-switch" />
-                  <span class="text-xs sm:text-sm font-medium text-fg-muted">{{
-                    t('agents.modals.onboard.tlsInsecureLabel')
-                  }}</span>
-                </label>
-              </div>
-
-              <!-- Real-time WebSocket Wait-for-Online Status Bar -->
-              <div
-                :class="
-                  newlyOnlineWorker
-                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                    : 'border-line bg-inset/60 text-fg-muted'
-                "
-                class="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"
-                data-testid="onboard-wait-online-bar"
-              >
-                <div class="flex items-center gap-2 min-w-0">
-                  <CheckCircle2 v-if="newlyOnlineWorker" class="h-4 w-4 text-emerald-500 shrink-0" />
-                  <Radio
-                    v-else
-                    :class="streamStatus === 'connected' ? 'text-emerald-500 animate-pulse' : 'text-amber-500'"
-                    class="h-3.5 w-3.5 shrink-0"
-                  />
-                  <span class="truncate">
-                    {{
-                      newlyOnlineWorker
-                        ? t('agents.modals.onboard.hostOnlineDetected', {
-                            name: newlyOnlineWorker.name || newlyOnlineWorker.id,
-                            host: newlyOnlineWorker.publicHost || newlyOnlineWorker.id,
-                          })
-                        : streamStatus === 'connecting'
-                          ? t('agents.modals.onboard.waitingOnlineConnecting')
-                          : streamStatus === 'reconnecting'
-                            ? t('agents.modals.onboard.waitingOnlineReconnecting')
-                            : streamStatus === 'paused'
-                              ? t('agents.modals.onboard.waitingOnlinePaused')
-                              : t('agents.modals.onboard.waitingOnlineConnected')
-                    }}
-                  </span>
-                </div>
-                <Button
-                  v-if="newlyOnlineWorker"
-                  data-testid="onboard-view-online-host-btn"
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                  @click="
-                    emit('select-worker', newlyOnlineWorker.id);
-                    emit('update:show', false);
-                  "
-                >
-                  {{ t('agents.modals.onboard.viewOnlineHost') }}
-                </Button>
-              </div>
-
-              <div class="space-y-2 pt-1 border-t border-line/70">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-medium text-fg">{{ t('agents.modals.onboard.pullSnippetTitle') }}</span>
-                  <button
-                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
-                    type="button"
-                    @click="copyCurrentSnippet"
-                  >
-                    <Copy class="h-3 w-3" />
-                    {{ t('agents.modals.onboard.copy') }}
-                  </button>
-                </div>
-                <Tabs
-                  :model-value="activeOutputTab"
-                  class="w-full"
-                  @update:model-value="
-                    (val) => {
-                      activeOutputTab = val as 'install' | 'args' | 'env';
-                    }
-                  "
-                >
-                  <TabsList class="flex w-full" variant="modal">
-                    <TabsTrigger class="px-2.5" value="install" variant="modal"
-                      >{{ t('agents.modals.onboard.tabInstall') }}
-                    </TabsTrigger>
-                    <TabsTrigger class="px-2.5" value="args" variant="modal"
-                      >{{ t('agents.modals.onboard.tabArgs') }}
-                    </TabsTrigger>
-                    <TabsTrigger class="px-2.5" value="env" variant="modal">worker.env</TabsTrigger>
-                  </TabsList>
-                </Tabs>
-                <pre
-                  class="overflow-x-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre"
-                  >{{ activePullSnippet }}</pre>
-              </div>
-            </template>
-          </template>
-
-          <!-- DIAL MODE -->
-          <template v-else>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label class="flex flex-col gap-1.5">
-                <span class="text-fg-muted">{{ t('agents.modals.onboard.workerName') }}</span>
-                <input
-                  v-model="dialForm.name"
-                  :placeholder="t('agents.modals.onboard.namePlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                  type="text"
-                />
-              </label>
-              <label class="flex flex-col gap-1.5">
-                <span class="text-fg-muted">{{ t('agents.modals.onboard.regionTag') }}</span>
-                <input
-                  v-model="dialForm.region"
-                  :placeholder="t('agents.modals.onboard.regionPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                  type="text"
-                />
-              </label>
-              <label class="flex flex-col gap-1.5">
-                <span class="text-fg-muted">{{ t('agents.modals.onboard.publicHost') }}</span>
-                <input
-                  v-model="dialForm.publicHost"
-                  :placeholder="t('agents.modals.onboard.publicHostPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                  type="text"
-                />
-              </label>
-              <label v-if="!isEditingDial" class="flex flex-col gap-1.5">
-                <span class="text-fg-muted">{{ t('agents.modals.onboard.workerId') }}</span>
-                <input
-                  v-model="dialForm.id"
-                  :placeholder="t('agents.modals.onboard.idPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                  type="text"
-                />
-              </label>
-              <div class="flex flex-col gap-1.5 sm:col-span-2" data-testid="onboard-dial-tags-input">
-                <span class="text-fg-muted">{{ t('agents.modals.onboard.hostTags') }}</span>
-                <TagInput
-                  v-model="dialForm.tags"
-                  :placeholder="t('agents.modals.onboard.hostTagsPlaceholder')"
-                  :suggestions="tags || []"
-                />
-              </div>
-              <label class="flex flex-col gap-1.5 sm:col-span-2">
+            <div class="space-y-3.5">
+              <div v-if="!isEditingPull" class="space-y-1">
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1 min-w-0">
-                    <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialEndpoint') }}</span>
-                    <SettingHelpTip :content="t('agents.modals.onboard.dialIntro')" test-id="onboard-dial-tip" />
+                    <span class="text-fg-muted">{{ t('agents.modals.onboard.masterEndpointLabel') }}</span>
+                    <SettingHelpTip
+                      :content="t('agents.modals.onboard.pullTransportNote')"
+                      test-id="onboard-pull-tip"
+                    />
                   </div>
-                  <button
-                    class="inline-flex items-center gap-1 text-[11px] text-fg-muted hover:text-fg transition-colors"
-                    type="button"
-                    @click="generateRandomSecretPath"
-                  >
-                    <RefreshCw class="h-3 w-3" />
-                    {{ t('agents.modals.onboard.generatePath') }}
-                  </button>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <span
+                      :class="
+                        (tempToken || '').trim()
+                          ? 'bg-status-success-bg text-status-success border-status-success-border'
+                          : hasToken
+                            ? 'bg-hover text-fg-muted border-line'
+                            : 'bg-status-warning-bg text-status-warning border-status-warning-border'
+                      "
+                      class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm border text-[11px] leading-none shrink-0"
+                    >
+                      <span
+                        :class="
+                          (tempToken || '').trim() ? 'bg-emerald-500' : hasToken ? 'bg-fg-subtle' : 'bg-amber-500'
+                        "
+                        class="h-1.5 w-1.5 rounded-full shrink-0"
+                      />
+                      {{
+                        (tempToken || '').trim()
+                          ? t('agents.modals.onboard.tokenAutoFilled')
+                          : hasToken
+                            ? t('agents.modals.onboard.tokenConfiguredManual')
+                            : t('agents.modals.onboard.tokenUnconfigured')
+                      }}
+                    </span>
+                    <SettingHelpTip
+                      v-if="!(tempToken || '').trim()"
+                      align="end"
+                      test-id="onboard-token-tip"
+                      tone="warning"
+                    >
+                      {{ t('agents.modals.onboard.tokenReplaceHintPrefix') }}
+                      <code class="px-1 py-0.5 rounded-sm bg-hover font-mono text-fg">&lt;YOUR_WORKER_TOKEN&gt;</code>
+                      {{ t('agents.modals.onboard.tokenReplaceHintSuffix') }}
+                    </SettingHelpTip>
+                  </div>
                 </div>
-                <input
-                  v-model="dialForm.dialEndpoint"
-                  :placeholder="t('agents.modals.onboard.dialEndpointPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                  type="text"
-                />
-              </label>
-              <label class="flex flex-col gap-1.5">
-                <div class="flex min-h-4 items-center justify-between gap-2">
-                  <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialToken') }}</span>
-                  <button
-                    class="inline-flex items-center gap-1 text-[11px] text-fg-muted hover:text-fg transition-colors"
-                    type="button"
-                    @click="generateRandomDialToken"
-                  >
-                    <RefreshCw class="h-3 w-3" />
-                    {{ t('agents.modals.onboard.generateToken') }}
-                  </button>
+                <div
+                  :title="endpoint || ''"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset/60 flex items-center font-mono text-xs text-fg-muted select-all overflow-hidden"
+                >
+                  <span class="truncate">{{ endpoint || t('agents.modals.onboard.notConfigured') }}</span>
                 </div>
-                <input
-                  v-model="dialForm.token"
-                  :placeholder="
-                    isEditingDial
-                      ? t('agents.modals.onboard.dialTokenEditPlaceholder')
-                      : t('agents.modals.onboard.dialTokenPlaceholder')
-                  "
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                  type="text"
-                />
-              </label>
-              <label class="flex flex-col gap-1.5">
-                <span class="flex min-h-4 items-center text-fg-muted">{{ t('agents.modals.onboard.dialProxy') }}</span>
-                <input
-                  v-model="dialForm.dialProxy"
-                  :placeholder="t('agents.modals.onboard.dialProxyPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                  type="text"
-                />
-              </label>
-            </div>
-
-            <div class="space-y-1.5">
-              <div class="flex items-center gap-1">
-                <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialTlsModeLabel') }}</span>
-                <SettingHelpTip :content="dialTlsHint" test-id="onboard-dial-tls-tip" />
               </div>
-              <Tabs
-                :model-value="dialTlsMode"
-                class="w-full"
-                @update:model-value="(val) => selectDialTlsMode(val as 'self-signed' | 'acme' | 'proxy')"
-              >
-                <TabsList class="flex w-full" variant="modal">
-                  <TabsTrigger value="self-signed" variant="modal"
-                    >{{ t('agents.modals.onboard.dialTlsSelfSigned') }}
-                  </TabsTrigger>
-                  <TabsTrigger value="acme" variant="modal">{{ t('agents.modals.onboard.dialTlsAcme') }}</TabsTrigger>
-                  <TabsTrigger value="proxy" variant="modal">{{ t('agents.modals.onboard.dialTlsProxy') }}</TabsTrigger>
-                </TabsList>
-              </Tabs>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted">{{ t('agents.modals.onboard.workerName') }}</span>
+                  <input
+                    v-model="onboardForm.name"
+                    :placeholder="t('agents.modals.onboard.namePlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted">{{ t('agents.modals.onboard.regionTag') }}</span>
+                  <input
+                    v-model="onboardForm.region"
+                    :placeholder="t('agents.modals.onboard.regionPlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted">{{ t('agents.modals.onboard.workerId') }}</span>
+                  <input
+                    v-model="onboardForm.id"
+                    :disabled="isEditingPull"
+                    :placeholder="t('agents.modals.onboard.idPlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none disabled:opacity-60"
+                    type="text"
+                  />
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted">{{ t('agents.modals.onboard.publicHost') }}</span>
+                  <input
+                    v-model="onboardForm.publicHost"
+                    :placeholder="t('agents.modals.onboard.publicHostPlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </label>
+                <div
+                  v-if="isEditingPull"
+                  class="flex flex-col gap-1.5 sm:col-span-2"
+                  data-testid="onboard-pull-tags-input"
+                >
+                  <span class="text-fg-muted">{{ t('agents.modals.onboard.hostTags') }}</span>
+                  <TagInput
+                    v-model="onboardForm.tags"
+                    :placeholder="t('agents.modals.onboard.hostTagsPlaceholder')"
+                    :suggestions="tags || []"
+                  />
+                </div>
+                <label v-if="!isEditingPull" class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted">{{ t('agents.modals.onboard.githubProxyLabel') }}</span>
+                  <input
+                    v-model="onboardForm.githubProxy"
+                    :placeholder="t('agents.modals.onboard.githubProxyPlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                    data-testid="onboard-github-proxy-input"
+                    type="text"
+                  />
+                </label>
+                <label v-if="!isEditingPull" class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted">{{ t('agents.modals.onboard.pullProxyLabel') }}</span>
+                  <input
+                    v-model="onboardForm.proxyUrl"
+                    :placeholder="t('agents.modals.onboard.pullProxyPlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                    data-testid="onboard-pull-proxy-input"
+                    type="text"
+                  />
+                </label>
+              </div>
+
+              <template v-if="!isEditingPull">
+                <div class="flex flex-wrap items-center gap-4">
+                  <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                    <Switch v-model="onboardForm.withSingbox" />
+                    <span class="text-xs sm:text-sm font-medium text-fg-muted">{{
+                      t('agents.modals.onboard.enableDualCore')
+                    }}</span>
+                  </label>
+                  <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                    <Switch v-model="onboardForm.tlsInsecure" data-testid="onboard-tls-insecure-switch" />
+                    <span class="text-xs sm:text-sm font-medium text-fg-muted">{{
+                      t('agents.modals.onboard.tlsInsecureLabel')
+                    }}</span>
+                  </label>
+                </div>
+
+                <!-- Real-time WebSocket Wait-for-Online Status Bar -->
+                <div
+                  :class="
+                    newlyOnlineWorker
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : 'border-line bg-inset/60 text-fg-muted'
+                  "
+                  class="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"
+                  data-testid="onboard-wait-online-bar"
+                >
+                  <div class="flex items-center gap-2 min-w-0">
+                    <CheckCircle2 v-if="newlyOnlineWorker" class="h-4 w-4 text-emerald-500 shrink-0" />
+                    <Radio
+                      v-else
+                      :class="streamStatus === 'connected' ? 'text-emerald-500 animate-pulse' : 'text-amber-500'"
+                      class="h-3.5 w-3.5 shrink-0"
+                    />
+                    <span class="truncate">
+                      {{
+                        newlyOnlineWorker
+                          ? t('agents.modals.onboard.hostOnlineDetected', {
+                              name: newlyOnlineWorker.name || newlyOnlineWorker.id,
+                              host: newlyOnlineWorker.publicHost || newlyOnlineWorker.id,
+                            })
+                          : streamStatus === 'connecting'
+                            ? t('agents.modals.onboard.waitingOnlineConnecting')
+                            : streamStatus === 'reconnecting'
+                              ? t('agents.modals.onboard.waitingOnlineReconnecting')
+                              : streamStatus === 'paused'
+                                ? t('agents.modals.onboard.waitingOnlinePaused')
+                                : t('agents.modals.onboard.waitingOnlineConnected')
+                      }}
+                    </span>
+                  </div>
+                  <Button
+                    v-if="newlyOnlineWorker"
+                    data-testid="onboard-view-online-host-btn"
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                    @click="
+                      emit('select-worker', newlyOnlineWorker.id);
+                      emit('update:show', false);
+                    "
+                  >
+                    {{ t('agents.modals.onboard.viewOnlineHost') }}
+                  </Button>
+                </div>
+              </template>
             </div>
 
-            <div class="flex flex-wrap items-center gap-4">
-              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                <Switch v-model="dialForm.dialInsecureTls" />
-                <span class="text-xs font-medium text-fg-muted">{{ t('agents.modals.onboard.dialInsecureTls') }}</span>
-              </label>
-              <label v-if="!isEditingDial" class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                <Switch v-model="dialForm.withSingbox" />
-                <span class="text-xs font-medium text-fg-muted">{{ t('agents.modals.onboard.enableDualCore') }}</span>
-              </label>
-            </div>
-
-            <div class="space-y-2 pt-1 border-t border-line/70">
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-medium text-fg">{{ t('agents.modals.onboard.dialListenSnippetTitle') }}</span>
+            <DialogSection
+              v-if="!isEditingPull"
+              :title="t('agents.modals.onboard.pullSnippetTitle')"
+              body-class="space-y-2.5"
+            >
+              <template #actions>
                 <button
                   class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
                   type="button"
@@ -913,7 +771,189 @@ async function saveDialWorker() {
                   <Copy class="h-3 w-3" />
                   {{ t('agents.modals.onboard.copy') }}
                 </button>
+              </template>
+              <Tabs
+                :model-value="activeOutputTab"
+                class="w-full"
+                @update:model-value="
+                  (val) => {
+                    activeOutputTab = val as 'install' | 'args' | 'env';
+                  }
+                "
+              >
+                <TabsList class="flex w-full" variant="modal">
+                  <TabsTrigger class="px-2.5" value="install" variant="modal"
+                    >{{ t('agents.modals.onboard.tabInstall') }}
+                  </TabsTrigger>
+                  <TabsTrigger class="px-2.5" value="args" variant="modal"
+                    >{{ t('agents.modals.onboard.tabArgs') }}
+                  </TabsTrigger>
+                  <TabsTrigger class="px-2.5" value="env" variant="modal">worker.env</TabsTrigger>
+                </TabsList>
+              </Tabs>
+              <div class="modal-inset-surface rounded-md overflow-hidden">
+                <ScrollArea horizontal>
+                  <pre class="p-3.5 text-fg font-mono text-xs leading-relaxed whitespace-pre">{{
+                    activePullSnippet
+                  }}</pre>
+                </ScrollArea>
               </div>
+            </DialogSection>
+          </template>
+
+          <!-- DIAL MODE -->
+          <template v-else>
+            <div class="space-y-3.5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted">{{ t('agents.modals.onboard.workerName') }}</span>
+                  <input
+                    v-model="dialForm.name"
+                    :placeholder="t('agents.modals.onboard.namePlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted">{{ t('agents.modals.onboard.regionTag') }}</span>
+                  <input
+                    v-model="dialForm.region"
+                    :placeholder="t('agents.modals.onboard.regionPlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted">{{ t('agents.modals.onboard.publicHost') }}</span>
+                  <input
+                    v-model="dialForm.publicHost"
+                    :placeholder="t('agents.modals.onboard.publicHostPlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </label>
+                <label v-if="!isEditingDial" class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted">{{ t('agents.modals.onboard.workerId') }}</span>
+                  <input
+                    v-model="dialForm.id"
+                    :placeholder="t('agents.modals.onboard.idPlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </label>
+                <div class="flex flex-col gap-1.5 sm:col-span-2" data-testid="onboard-dial-tags-input">
+                  <span class="text-fg-muted">{{ t('agents.modals.onboard.hostTags') }}</span>
+                  <TagInput
+                    v-model="dialForm.tags"
+                    :placeholder="t('agents.modals.onboard.hostTagsPlaceholder')"
+                    :suggestions="tags || []"
+                  />
+                </div>
+                <label class="flex flex-col gap-1.5 sm:col-span-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1 min-w-0">
+                      <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialEndpoint') }}</span>
+                      <SettingHelpTip :content="t('agents.modals.onboard.dialIntro')" test-id="onboard-dial-tip" />
+                    </div>
+                    <button
+                      class="inline-flex items-center gap-1 text-[11px] text-fg-muted hover:text-fg transition-colors"
+                      type="button"
+                      @click="generateRandomSecretPath"
+                    >
+                      <RefreshCw class="h-3 w-3" />
+                      {{ t('agents.modals.onboard.generatePath') }}
+                    </button>
+                  </div>
+                  <input
+                    v-model="dialForm.dialEndpoint"
+                    :placeholder="t('agents.modals.onboard.dialEndpointPlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <div class="flex min-h-4 items-center justify-between gap-2">
+                    <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialToken') }}</span>
+                    <button
+                      class="inline-flex items-center gap-1 text-[11px] text-fg-muted hover:text-fg transition-colors"
+                      type="button"
+                      @click="generateRandomDialToken"
+                    >
+                      <RefreshCw class="h-3 w-3" />
+                      {{ t('agents.modals.onboard.generateToken') }}
+                    </button>
+                  </div>
+                  <input
+                    v-model="dialForm.token"
+                    :placeholder="
+                      isEditingDial
+                        ? t('agents.modals.onboard.dialTokenEditPlaceholder')
+                        : t('agents.modals.onboard.dialTokenPlaceholder')
+                    "
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <span class="flex min-h-4 items-center text-fg-muted">{{
+                    t('agents.modals.onboard.dialProxy')
+                  }}</span>
+                  <input
+                    v-model="dialForm.dialProxy"
+                    :placeholder="t('agents.modals.onboard.dialProxyPlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </label>
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="flex items-center gap-1">
+                  <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialTlsModeLabel') }}</span>
+                  <SettingHelpTip :content="dialTlsHint" test-id="onboard-dial-tls-tip" />
+                </div>
+                <Tabs
+                  :model-value="dialTlsMode"
+                  class="w-full"
+                  @update:model-value="(val) => selectDialTlsMode(val as 'self-signed' | 'acme' | 'proxy')"
+                >
+                  <TabsList class="flex w-full" variant="modal">
+                    <TabsTrigger value="self-signed" variant="modal"
+                      >{{ t('agents.modals.onboard.dialTlsSelfSigned') }}
+                    </TabsTrigger>
+                    <TabsTrigger value="acme" variant="modal">{{ t('agents.modals.onboard.dialTlsAcme') }}</TabsTrigger>
+                    <TabsTrigger value="proxy" variant="modal">{{
+                      t('agents.modals.onboard.dialTlsProxy')
+                    }}</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-4">
+                <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                  <Switch v-model="dialForm.dialInsecureTls" />
+                  <span class="text-xs font-medium text-fg-muted">{{
+                    t('agents.modals.onboard.dialInsecureTls')
+                  }}</span>
+                </label>
+                <label v-if="!isEditingDial" class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                  <Switch v-model="dialForm.withSingbox" />
+                  <span class="text-xs font-medium text-fg-muted">{{ t('agents.modals.onboard.enableDualCore') }}</span>
+                </label>
+              </div>
+            </div>
+
+            <DialogSection :title="t('agents.modals.onboard.dialListenSnippetTitle')" body-class="space-y-2.5">
+              <template #actions>
+                <button
+                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
+                  type="button"
+                  @click="copyCurrentSnippet"
+                >
+                  <Copy class="h-3 w-3" />
+                  {{ t('agents.modals.onboard.copy') }}
+                </button>
+              </template>
               <Tabs
                 :model-value="activeOutputTab"
                 class="w-full"
@@ -939,17 +979,21 @@ async function saveDialWorker() {
               >
                 {{ t('agents.modals.onboard.dialCustomTokenHint') }}
               </p>
-              <pre
-                class="overflow-x-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre"
-                >{{ activeDialSnippet }}</pre>
-            </div>
+              <div class="modal-inset-surface rounded-md overflow-hidden">
+                <ScrollArea horizontal>
+                  <pre class="p-3.5 text-fg font-mono text-xs leading-relaxed whitespace-pre">{{
+                    activeDialSnippet
+                  }}</pre>
+                </ScrollArea>
+              </div>
+            </DialogSection>
           </template>
         </div>
       </DialogBody>
 
-      <DialogFooter>
+      <DialogFooter v-if="isEditingPull || onboardMode === 'dial'">
         <Button type="button" variant="secondary" @click="emit('update:show', false)">
-          {{ t('agents.modals.onboard.close') }}
+          {{ t('actions.cancel') }}
         </Button>
         <Button
           v-if="isEditingPull"

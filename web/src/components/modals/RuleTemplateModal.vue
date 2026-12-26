@@ -1,6 +1,15 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogSubheader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import RuleTemplateManager from '@/components/settings/sections/ServiceSettings/RuleTemplateManager.vue';
 import { useI18n } from '@/i18n/index.js';
@@ -44,7 +53,7 @@ async function handleConfirmSave() {
   <Dialog :open="show" @update:open="emit('update:show', $event)">
     <DialogContent :aria-describedby="undefined" size="5xl">
       <DialogHeader>
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <DialogTitle>
               {{ t('settings.ruleTemplatesTitle') }}
@@ -53,28 +62,31 @@ async function handleConfirmSave() {
               {{ t('settings.ruleTemplatesDesc') }}
             </p>
           </div>
-
-          <div class="flex shrink-0 items-center gap-2">
-            <button
-              :disabled="isLoading"
-              class="h-8 inline-flex items-center justify-center rounded-md border border-line bg-transparent px-3 text-xs font-medium text-fg-muted transition hover:bg-hover hover:text-fg disabled:opacity-50"
-              data-testid="modal-refresh-rule-templates"
-              type="button"
-              @click="managerRef?.refreshTemplates?.()"
-            >
-              {{ isLoading ? t('settings.ruleTemplatesRefreshing') : t('settings.ruleTemplatesRefresh') }}
-            </button>
-            <button
-              class="h-8 inline-flex items-center justify-center rounded-md border border-line bg-transparent px-3 text-xs font-medium text-fg transition hover:bg-hover hover:text-fg"
-              data-testid="modal-new-rule-template"
-              type="button"
-              @click="managerRef?.createTemplate?.()"
-            >
-              {{ t('settings.ruleTemplatesNew') }}
-            </button>
-          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
+
+      <DialogSubheader class="flex flex-wrap items-center justify-end gap-2 px-0.5">
+        <Button
+          :disabled="isLoading"
+          data-testid="modal-refresh-rule-templates"
+          size="sm"
+          type="button"
+          variant="secondary"
+          @click="managerRef?.refreshTemplates?.()"
+        >
+          {{ isLoading ? t('settings.ruleTemplatesRefreshing') : t('settings.ruleTemplatesRefresh') }}
+        </Button>
+        <Button
+          data-testid="modal-new-rule-template"
+          size="sm"
+          type="button"
+          variant="secondary"
+          @click="managerRef?.createTemplate?.()"
+        >
+          {{ t('settings.ruleTemplatesNew') }}
+        </Button>
+      </DialogSubheader>
 
       <DialogBody>
         <RuleTemplateManager ref="managerRef" @saved="handleManagerSaved" />

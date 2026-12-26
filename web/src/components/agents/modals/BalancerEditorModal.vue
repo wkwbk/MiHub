@@ -3,9 +3,18 @@ import { computed, reactive, ref, watch } from 'vue';
 import { Loader2, Wifi, WifiOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentBalancer } from '@/lib/agent-api.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
@@ -162,125 +171,132 @@ async function submitBalancer() {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="xl">
       <DialogHeader>
-        <DialogTitle>
-          {{
-            editingBalancer
-              ? t('agents.modals.balancer.editTitle', { tag: editingBalancer.tag })
-              : t('agents.modals.balancer.createTitle')
-          }}
-        </DialogTitle>
-        <p class="text-xs text-fg-muted mt-0.5">
-          {{ t('agents.modals.balancer.subtitle') }}
-        </p>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <DialogTitle class="truncate">
+              {{
+                editingBalancer
+                  ? t('agents.modals.balancer.editTitle', { tag: editingBalancer.tag })
+                  : t('agents.modals.balancer.createTitle')
+              }}
+            </DialogTitle>
+            <p class="text-xs text-fg-muted mt-0.5">
+              {{ t('agents.modals.balancer.subtitle') }}
+            </p>
+          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
+        </div>
       </DialogHeader>
 
-      <DialogBody>
-        <div class="space-y-3.5 text-xs">
-          <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.enabledStatus') }}</span>
-            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-              <Switch v-model="form.enabled" />
-              <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{
-                t('agents.modals.balancer.enableThis')
-              }}</span>
-            </label>
-          </div>
+      <DialogBody flush>
+        <div class="bezel-sections text-xs">
+          <div class="space-y-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.enabledStatus') }}</span>
+              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <Switch v-model="form.enabled" />
+                <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{
+                  t('agents.modals.balancer.enableThis')
+                }}</span>
+              </label>
+            </div>
 
-          <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.balancerTag') }}</span>
-            <input
-              v-model="form.tag"
-              :placeholder="t('agents.modals.balancer.tagPlaceholder')"
-              class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-              type="text"
-            />
-          </label>
-
-          <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.remark') }}</span>
-            <input
-              v-model="form.remark"
-              :placeholder="t('agents.modals.balancer.remarkPlaceholder')"
-              class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-              type="text"
-            />
-          </label>
-
-          <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.strategy') }}</span>
-            <Select
-              :model-value="form.strategy"
-              @update:model-value="
-                (val) => {
-                  form.strategy = String(val) as typeof form.strategy;
-                }
-              "
-            >
-              <SelectTrigger size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="opt in strategyOptions" :key="opt.value" :value="opt.value">
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </label>
-
-          <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.balancer.selectorPrefix') }}</span>
-            <div class="space-y-1.5">
+            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.balancerTag') }}</span>
               <input
-                v-model="form.selectorText"
-                :placeholder="t('agents.modals.balancer.selectorPlaceholder')"
+                v-model="form.tag"
+                :placeholder="t('agents.modals.balancer.tagPlaceholder')"
                 class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
                 type="text"
               />
-              <div v-if="globalOutbounds.length > 0" class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[11px] text-fg-muted">{{ t('agents.modals.balancer.quickFillExisting') }}</span>
-                <Badge
-                  v-for="ob in globalOutbounds"
-                  :key="ob.id"
-                  as="button"
-                  class="font-mono"
-                  interactive
-                  size="md"
-                  variant="muted"
-                  @click="appendSelectorTag(ob.tag)"
-                >
-                  + {{ ob.tag }}
-                </Badge>
+            </label>
+
+            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.remark') }}</span>
+              <input
+                v-model="form.remark"
+                :placeholder="t('agents.modals.balancer.remarkPlaceholder')"
+                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                type="text"
+              />
+            </label>
+
+            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.strategy') }}</span>
+              <Select
+                :model-value="form.strategy"
+                @update:model-value="
+                  (val) => {
+                    form.strategy = String(val) as typeof form.strategy;
+                  }
+                "
+              >
+                <SelectTrigger size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="opt in strategyOptions" :key="opt.value" :value="opt.value">
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
+
+            <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.balancer.selectorPrefix') }}</span>
+              <div class="space-y-1.5">
+                <input
+                  v-model="form.selectorText"
+                  :placeholder="t('agents.modals.balancer.selectorPlaceholder')"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+                <div v-if="globalOutbounds.length > 0" class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] text-fg-muted">{{ t('agents.modals.balancer.quickFillExisting') }}</span>
+                  <Badge
+                    v-for="ob in globalOutbounds"
+                    :key="ob.id"
+                    as="button"
+                    class="font-mono"
+                    interactive
+                    size="md"
+                    variant="muted"
+                    @click="appendSelectorTag(ob.tag)"
+                  >
+                    + {{ ob.tag }}
+                  </Badge>
+                </div>
               </div>
             </div>
+
+            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.fallbackOnUnavailable') }}</span>
+              <Select
+                :model-value="form.fallbackTag || NO_FALLBACK_VALUE"
+                @update:model-value="
+                  (val) => {
+                    form.fallbackTag = val === NO_FALLBACK_VALUE ? '' : String(val ?? '');
+                  }
+                "
+              >
+                <SelectTrigger size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="opt in fallbackOptions"
+                    :key="opt.value || NO_FALLBACK_VALUE"
+                    :value="opt.value || NO_FALLBACK_VALUE"
+                  >
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
           </div>
 
-          <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.fallbackOnUnavailable') }}</span>
-            <Select
-              :model-value="form.fallbackTag || NO_FALLBACK_VALUE"
-              @update:model-value="
-                (val) => {
-                  form.fallbackTag = val === NO_FALLBACK_VALUE ? '' : String(val ?? '');
-                }
-              "
-            >
-              <SelectTrigger size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  v-for="opt in fallbackOptions"
-                  :key="opt.value || NO_FALLBACK_VALUE"
-                  :value="opt.value || NO_FALLBACK_VALUE"
-                >
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </label>
-
-          <div class="border-t border-line pt-3 space-y-2.5">
-            <div class="rounded-md border border-line bg-inset/40 p-3 flex items-center justify-between gap-3">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-3">
               <div class="flex items-center gap-1.5 min-w-0">
                 <div class="font-medium text-fg">{{ t('agents.modals.balancer.applyAllWorkers') }}</div>
                 <SettingHelpTip :content="t('agents.modals.balancer.applyAllHint')" />
@@ -288,7 +304,11 @@ async function submitBalancer() {
               <Switch v-model="form.applyAllWorkers" :aria-label="t('agents.modals.balancer.applyAllAria')" />
             </div>
 
-            <div v-if="!form.applyAllWorkers" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto">
+            <ScrollArea
+              v-if="!form.applyAllWorkers"
+              class="max-h-40"
+              content-class="grid grid-cols-1 sm:grid-cols-2 gap-2"
+            >
               <label
                 v-for="wk in workers"
                 :key="wk.id"
@@ -325,7 +345,7 @@ async function submitBalancer() {
                   {{ getPublicHostText(wk.publicHost) }}
                 </span>
               </label>
-            </div>
+            </ScrollArea>
           </div>
         </div>
       </DialogBody>

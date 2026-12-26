@@ -1,6 +1,15 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogSection,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { useI18n } from '@/i18n/index.js';
 import type { DedupNodeItem, DedupPlan } from '@/composables/manual-nodes/dedup.js';
@@ -32,12 +41,15 @@ const previewList = computed<DedupNodeItem[]>(() => {
   <Dialog :open="show" @update:open="emit('update:show', $event)">
     <DialogContent :aria-describedby="undefined" size="2xl">
       <DialogHeader>
-        <DialogTitle>
-          {{ t('manualNodes.dedupConfirmTitle') }}
-        </DialogTitle>
+        <div class="flex items-center justify-between gap-3">
+          <DialogTitle class="truncate">
+            {{ t('manualNodes.dedupConfirmTitle') }}
+          </DialogTitle>
+          <DialogCloseButton @click="emit('update:show', false)" />
+        </div>
       </DialogHeader>
-      <DialogBody>
-        <div class="space-y-4">
+      <DialogBody flush>
+        <div class="bezel-sections">
           <div class="text-xs text-fg-muted">
             {{ t('manualNodes.dedupWillRemovePrefix') }}
             <span class="font-mono font-semibold text-status-danger">{{ plan?.removeCount || 0 }}</span>
@@ -46,12 +58,9 @@ const previewList = computed<DedupNodeItem[]>(() => {
             <span class="font-mono font-semibold text-status-success">{{ plan?.keepCount || 0 }}</span>
             {{ t('manualNodes.dedupKeptSuffix') }}
           </div>
-          <div v-if="previewList.length > 0" class="border border-line rounded-md">
-            <div class="px-3 py-2 text-xs text-fg-muted border-b border-line">
-              {{ t('manualNodes.dedupPreviewTitle') }}
-            </div>
-            <div class="max-h-64 overflow-auto divide-y divide-line-subtle">
-              <div v-for="node in previewList" :key="node.id" class="px-3 py-2 text-xs">
+          <DialogSection v-if="previewList.length > 0" :title="t('manualNodes.dedupPreviewTitle')" flush>
+            <div class="divide-y divide-line-subtle">
+              <div v-for="node in previewList" :key="node.id" class="px-3.5 py-2.5 sm:px-4 text-xs">
                 <div class="text-fg truncate">
                   {{ node.name || t('manualNodes.unnamedNode') }}
                 </div>
@@ -60,7 +69,7 @@ const previewList = computed<DedupNodeItem[]>(() => {
                 </div>
               </div>
             </div>
-          </div>
+          </DialogSection>
           <div v-else class="text-xs text-fg-subtle">
             {{ t('manualNodes.noDuplicatesFound') }}
           </div>

@@ -6,6 +6,7 @@ import { ArrowRightCircle, ClipboardList, CloudUpload, FileText, Link2, Loader2,
 import {
   Dialog,
   DialogBody,
+  DialogCloseButton,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -14,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
 import { FilterChip } from '@/components/ui/filter-chip/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
 import ProfileAssignSelector from '@/components/shared/ProfileAssignSelector.vue';
 import type { RecordConflictBannerModel } from '@/stores/data-store/types.js';
@@ -665,25 +667,28 @@ const handleConfirm = async () => {
   <Dialog v-if="editingNode" :open="show" @update:open="emit('update:show', $event)">
     <DialogContent :aria-describedby="undefined" size="2xl">
       <DialogHeader>
-        <div class="flex items-center gap-3">
-          <Link2 class="h-5 w-5 text-fg-muted shrink-0" />
-          <div>
-            <DialogTitle>
-              {{ isNew ? t('manualNodes.addTitle') : t('manualNodes.editTitle') }}
-            </DialogTitle>
-            <p v-if="!(isNew && isMultiLine)" class="mt-0.5 text-xs text-fg-muted">
-              {{ t('manualNodes.modalDescription') }}
-            </p>
-            <p v-if="isNew && isMultiLine" class="text-xs text-fg-muted mt-0.5 font-medium flex items-center gap-1.5">
-              <Loader2 v-if="isParsingPreview" class="h-3 w-3 animate-spin text-fg-muted" />
-              <span v-else class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-              {{
-                isParsingPreview
-                  ? t('manualNodes.serverPreviewLoading')
-                  : t('manualNodes.validLinksDetected', { count: validLineCount })
-              }}
-            </p>
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <Link2 class="h-5 w-5 text-fg-muted shrink-0" />
+            <div class="min-w-0">
+              <DialogTitle class="truncate">
+                {{ isNew ? t('manualNodes.addTitle') : t('manualNodes.editTitle') }}
+              </DialogTitle>
+              <p v-if="!(isNew && isMultiLine)" class="mt-0.5 text-xs text-fg-muted">
+                {{ t('manualNodes.modalDescription') }}
+              </p>
+              <p v-if="isNew && isMultiLine" class="text-xs text-fg-muted mt-0.5 font-medium flex items-center gap-1.5">
+                <Loader2 v-if="isParsingPreview" class="h-3 w-3 animate-spin text-fg-muted" />
+                <span v-else class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+                {{
+                  isParsingPreview
+                    ? t('manualNodes.serverPreviewLoading')
+                    : t('manualNodes.validLinksDetected', { count: validLineCount })
+                }}
+              </p>
+            </div>
           </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 
@@ -892,33 +897,35 @@ const handleConfirm = async () => {
 
             <div
               v-if="filteredServerParsedNodes.length > 0"
-              class="max-h-48 overflow-y-auto rounded-md border border-line bg-inset divide-y divide-line-subtle"
+              class="rounded-md border border-line bg-inset overflow-hidden"
             >
-              <div
-                v-for="(node, idx) in filteredServerParsedNodes.slice(0, 50)"
-                :key="`${node.protocol}-${node.name}-${idx}`"
-                class="flex items-center gap-3 px-3 py-2"
-              >
-                <span class="font-mono text-xs text-fg-subtle w-6 text-right">{{ idx + 1 }}</span>
-                <span
-                  class="font-mono text-xs font-semibold uppercase px-1.5 py-0.5 rounded-sm border border-line bg-transparent text-fg-muted shrink-0"
+              <ScrollArea class="max-h-48" content-class="divide-y divide-line-subtle">
+                <div
+                  v-for="(node, idx) in filteredServerParsedNodes.slice(0, 50)"
+                  :key="`${node.protocol}-${node.name}-${idx}`"
+                  class="flex items-center gap-3 px-3 py-2"
                 >
-                  {{ PROTOCOL_BADGE_MAP[String(node.protocol || '').toLowerCase()]?.name || node.protocol || '?' }}
-                </span>
-                <span class="text-xs text-fg truncate flex-1">{{ node.name }}</span>
-                <span
-                  v-if="node.rawFormat"
-                  class="font-mono text-xs px-1.5 py-0.5 rounded-sm border border-sky-500/30 bg-sky-500/10 text-status-info shrink-0"
+                  <span class="font-mono text-xs text-fg-subtle w-6 text-right">{{ idx + 1 }}</span>
+                  <span
+                    class="font-mono text-xs font-semibold uppercase px-1.5 py-0.5 rounded-sm border border-line bg-transparent text-fg-muted shrink-0"
+                  >
+                    {{ PROTOCOL_BADGE_MAP[String(node.protocol || '').toLowerCase()]?.name || node.protocol || '?' }}
+                  </span>
+                  <span class="text-xs text-fg truncate flex-1">{{ node.name }}</span>
+                  <span
+                    v-if="node.rawFormat"
+                    class="font-mono text-xs px-1.5 py-0.5 rounded-sm border border-sky-500/30 bg-sky-500/10 text-status-info shrink-0"
+                  >
+                    {{ node.rawFormat === 'clash' ? 'Mihomo' : 'Sing-Box' }}
+                  </span>
+                </div>
+                <div
+                  v-if="filteredServerParsedNodes.length > 50"
+                  class="px-3 py-2 text-center font-mono text-xs text-fg-subtle bg-transparent"
                 >
-                  {{ node.rawFormat === 'clash' ? 'Mihomo' : 'Sing-Box' }}
-                </span>
-              </div>
-              <div
-                v-if="filteredServerParsedNodes.length > 50"
-                class="px-3 py-2 text-center font-mono text-xs text-fg-subtle bg-transparent"
-              >
-                {{ t('manualNodes.moreNodes', { count: filteredServerParsedNodes.length - 50 }) }}
-              </div>
+                  {{ t('manualNodes.moreNodes', { count: filteredServerParsedNodes.length - 50 }) }}
+                </div>
+              </ScrollArea>
             </div>
           </div>
 
@@ -933,34 +940,40 @@ const handleConfirm = async () => {
                 {{ t('manualNodes.nodeCountPreview', { count: parsedNodes.length }) }}
               </span>
             </div>
-            <div class="max-h-48 overflow-y-auto rounded-md border border-line bg-inset divide-y divide-line-subtle">
-              <div v-for="(node, idx) in parsedNodes.slice(0, 10)" :key="idx" class="flex items-center gap-3 px-3 py-2">
-                <span class="font-mono text-xs text-fg-subtle w-5 text-right">{{ Number(idx) + 1 }}</span>
-                <span
-                  v-if="node.protocol"
-                  class="font-mono text-xs font-semibold uppercase px-1.5 py-0.5 rounded-sm border border-line bg-transparent text-fg-muted shrink-0"
+            <div class="rounded-md border border-line bg-inset overflow-hidden">
+              <ScrollArea class="max-h-48" content-class="divide-y divide-line-subtle">
+                <div
+                  v-for="(node, idx) in parsedNodes.slice(0, 10)"
+                  :key="idx"
+                  class="flex items-center gap-3 px-3 py-2"
                 >
-                  {{ node.protocol.name }}
-                </span>
-                <Badge v-else class="text-fg-subtle" size="sm" variant="default">
-                  {{ t('manualNodes.unknownProtocol') }}
-                </Badge>
-                <span class="text-xs text-fg truncate flex-1">
-                  {{ node.name }}
-                </span>
-                <Badge v-if="node.status === 'rename'" size="sm" variant="info">
-                  {{ t('manualNodes.importStatusRename') }}
-                </Badge>
-                <Badge v-else-if="node.status === 'exists'" class="text-fg-subtle" size="sm" variant="default">
-                  {{ t('manualNodes.importStatusExists') }}
-                </Badge>
-              </div>
-              <div
-                v-if="parsedNodes.length > 10"
-                class="px-3 py-2 text-center font-mono text-xs text-fg-subtle bg-transparent"
-              >
-                {{ t('manualNodes.moreNodes', { count: parsedNodes.length - 10 }) }}
-              </div>
+                  <span class="font-mono text-xs text-fg-subtle w-5 text-right">{{ Number(idx) + 1 }}</span>
+                  <span
+                    v-if="node.protocol"
+                    class="font-mono text-xs font-semibold uppercase px-1.5 py-0.5 rounded-sm border border-line bg-transparent text-fg-muted shrink-0"
+                  >
+                    {{ node.protocol.name }}
+                  </span>
+                  <Badge v-else class="text-fg-subtle" size="sm" variant="default">
+                    {{ t('manualNodes.unknownProtocol') }}
+                  </Badge>
+                  <span class="text-xs text-fg truncate flex-1">
+                    {{ node.name }}
+                  </span>
+                  <Badge v-if="node.status === 'rename'" size="sm" variant="info">
+                    {{ t('manualNodes.importStatusRename') }}
+                  </Badge>
+                  <Badge v-else-if="node.status === 'exists'" class="text-fg-subtle" size="sm" variant="default">
+                    {{ t('manualNodes.importStatusExists') }}
+                  </Badge>
+                </div>
+                <div
+                  v-if="parsedNodes.length > 10"
+                  class="px-3 py-2 text-center font-mono text-xs text-fg-subtle bg-transparent"
+                >
+                  {{ t('manualNodes.moreNodes', { count: parsedNodes.length - 10 }) }}
+                </div>
+              </ScrollArea>
             </div>
           </div>
         </div>

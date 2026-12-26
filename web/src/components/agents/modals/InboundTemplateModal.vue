@@ -6,6 +6,7 @@ import { deployAgentInboundTemplate } from '@/lib/agent-api.js';
 import {
   Dialog,
   DialogBody,
+  DialogCloseButton,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -14,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { BLURRED_IP_CLASS, getPublicHostText } from '../constants.js';
 import type { CertInfo, WorkerInfo } from '../types.js';
@@ -289,14 +291,19 @@ async function deployTemplates() {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="xl">
       <DialogHeader>
-        <DialogTitle>{{ t('agents.modals.inboundTemplate.title') }}</DialogTitle>
-        <p class="text-xs text-fg-muted mt-0.5">
-          {{ t('agents.modals.inboundTemplate.subtitle') }}
-        </p>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <DialogTitle>{{ t('agents.modals.inboundTemplate.title') }}</DialogTitle>
+            <p class="text-xs text-fg-muted mt-0.5">
+              {{ t('agents.modals.inboundTemplate.subtitle') }}
+            </p>
+          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
+        </div>
       </DialogHeader>
 
-      <DialogBody>
-        <div class="space-y-4 text-xs">
+      <DialogBody flush>
+        <div class="bezel-sections text-xs">
           <!-- Target Hosts -->
           <div class="space-y-2">
             <div class="flex items-center justify-between gap-2">
@@ -315,7 +322,7 @@ async function deployTemplates() {
                 </Button>
               </div>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto">
+            <ScrollArea class="max-h-40" content-class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <label
                 v-for="wk in workers"
                 :key="wk.id"
@@ -376,99 +383,97 @@ async function deployTemplates() {
                   </span>
                 </div>
               </label>
-            </div>
+            </ScrollArea>
           </div>
 
-          <!-- Presets -->
-          <div class="space-y-2">
-            <span class="font-semibold text-fg block">{{
-              t('agents.modals.inboundTemplate.step2Presets', { count: form.presets.length })
-            }}</span>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <label
-                v-for="p in templatePresets"
-                :key="p.id"
-                :class="
-                  form.presets.includes(p.id)
-                    ? 'border-line-strong bg-active/60'
-                    : 'border-line bg-inset/40 hover:border-line-strong'
-                "
-                class="flex items-start gap-2.5 rounded-md border px-3 py-2.5 cursor-pointer transition-colors"
-              >
-                <Checkbox
-                  :model-value="form.presets.includes(p.id)"
-                  class="mt-0.5"
-                  @update:model-value="togglePreset(p.id)"
-                />
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center justify-between gap-1.5 flex-wrap">
-                    <span class="font-medium text-fg">{{ p.label }}</span>
-                    <Badge
-                      :variant="
-                        p.certMode === 'required' ? 'warning' : p.certMode === 'selfsigned' ? 'info' : 'default'
-                      "
-                      :class="p.certMode === 'none' ? 'bg-hover' : ''"
-                      size="2xs"
-                    >
-                      {{
-                        p.certMode === 'required'
-                          ? t('agents.modals.inboundTemplate.certModeRequired')
-                          : p.certMode === 'selfsigned'
-                            ? t('agents.modals.inboundTemplate.certModeSelfsigned')
-                            : t('agents.modals.inboundTemplate.certModeNone')
-                      }}
-                    </Badge>
-                  </div>
-                  <div class="text-[11px] text-fg-muted mt-0.5">{{ p.desc }}</div>
-                </div>
-              </label>
-            </div>
-          </div>
-
-          <!-- TLS Certificate Preflight Banner -->
-          <div
-            v-if="hasCertRequiredPreset && form.workerIds.length > 0 && certIssues.length > 0"
-            class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2.5 flex items-start gap-2"
-          >
-            <AlertTriangle class="h-4 w-4 text-status-danger shrink-0 mt-0.5" />
-            <div class="space-y-1">
-              <p class="font-semibold text-status-danger">
-                {{ t('agents.modals.inboundTemplate.certBannerTitle') }}
-              </p>
-              <ul class="space-y-0.5 text-[11px] text-fg">
-                <li v-for="issue in certIssues" :key="issue.workerId">
-                  <span class="font-medium">{{ issue.workerName }}</span>：{{ issue.reason }}
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          <div
-            v-else-if="hasCertRequiredPreset && form.workerIds.length > 0 && certIssues.length === 0"
-            class="rounded-md border border-status-success-border bg-status-success-bg px-3 py-2 flex items-start gap-2 text-[11px] text-status-success"
-          >
-            <CheckCircle2 class="h-4 w-4 shrink-0 mt-0.5" />
-            <div class="space-y-0.5">
-              <div class="font-semibold">{{ t('agents.modals.inboundTemplate.certPreflightPass') }}</div>
-              <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-fg">
-                <span
-                  v-for="res in certCheckResults"
-                  :key="res.workerId"
-                  class="inline-flex items-center gap-1"
+          <!-- Presets & TLS Preflight -->
+          <div class="space-y-3">
+            <div class="space-y-2">
+              <span class="font-semibold text-fg block">{{
+                t('agents.modals.inboundTemplate.step2Presets', { count: form.presets.length })
+              }}</span>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label
+                  v-for="p in templatePresets"
+                  :key="p.id"
+                  :class="
+                    form.presets.includes(p.id)
+                      ? 'border-line-strong bg-active/60'
+                      : 'border-line bg-inset/40 hover:border-line-strong'
+                  "
+                  class="flex items-start gap-2.5 rounded-md border px-3 py-2.5 cursor-pointer transition-colors"
                 >
-                  <span>{{ res.workerName }}</span>
-                  <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle" />
-                  <span class="font-mono">{{ res.certDomain }}</span>
-                  <span v-if="res.resolvedSni && res.resolvedSni !== res.certDomain" class="text-fg-muted">
-                    (SNI: {{ res.resolvedSni }})
+                  <Checkbox
+                    :model-value="form.presets.includes(p.id)"
+                    class="mt-0.5"
+                    @update:model-value="togglePreset(p.id)"
+                  />
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1.5 flex-wrap">
+                      <span class="font-medium text-fg">{{ p.label }}</span>
+                      <Badge
+                        :variant="
+                          p.certMode === 'required' ? 'warning' : p.certMode === 'selfsigned' ? 'info' : 'default'
+                        "
+                        :class="p.certMode === 'none' ? 'bg-hover' : ''"
+                        size="2xs"
+                      >
+                        {{
+                          p.certMode === 'required'
+                            ? t('agents.modals.inboundTemplate.certModeRequired')
+                            : p.certMode === 'selfsigned'
+                              ? t('agents.modals.inboundTemplate.certModeSelfsigned')
+                              : t('agents.modals.inboundTemplate.certModeNone')
+                        }}
+                      </Badge>
+                    </div>
+                    <div class="text-[11px] text-fg-muted mt-0.5">{{ p.desc }}</div>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- TLS Certificate Preflight Banner -->
+            <div
+              v-if="hasCertRequiredPreset && form.workerIds.length > 0 && certIssues.length > 0"
+              class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2.5 flex items-start gap-2"
+            >
+              <AlertTriangle class="h-4 w-4 text-status-danger shrink-0 mt-0.5" />
+              <div class="space-y-1">
+                <p class="font-semibold text-status-danger">
+                  {{ t('agents.modals.inboundTemplate.certBannerTitle') }}
+                </p>
+                <ul class="space-y-0.5 text-[11px] text-fg">
+                  <li v-for="issue in certIssues" :key="issue.workerId">
+                    <span class="font-medium">{{ issue.workerName }}</span>：{{ issue.reason }}
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div
+              v-else-if="hasCertRequiredPreset && form.workerIds.length > 0 && certIssues.length === 0"
+              class="rounded-md border border-status-success-border bg-status-success-bg px-3 py-2 flex items-start gap-2 text-[11px] text-status-success"
+            >
+              <CheckCircle2 class="h-4 w-4 shrink-0 mt-0.5" />
+              <div class="space-y-0.5">
+                <div class="font-semibold">{{ t('agents.modals.inboundTemplate.certPreflightPass') }}</div>
+                <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-fg">
+                  <span v-for="res in certCheckResults" :key="res.workerId" class="inline-flex items-center gap-1">
+                    <span>{{ res.workerName }}</span>
+                    <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle" />
+                    <span class="font-mono">{{ res.certDomain }}</span>
+                    <span v-if="res.resolvedSni && res.resolvedSni !== res.certDomain" class="text-fg-muted">
+                      (SNI: {{ res.resolvedSni }})
+                    </span>
                   </span>
-                </span>
+                </div>
               </div>
             </div>
           </div>
 
           <!-- Optional Overrides -->
-          <div class="border-t border-line pt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <label class="flex flex-col gap-1.5">
                 <span class="text-fg-muted">

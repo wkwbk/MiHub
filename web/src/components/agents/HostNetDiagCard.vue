@@ -1,17 +1,16 @@
 <script lang="ts" setup>
-import {
-  Activity,
-  ChevronDown,
-  ChevronRight,
-  Loader2,
-  Plus,
-  RotateCcw,
-  SlidersHorizontal,
-  Trash2,
-} from '@lucide/vue';
+import { Activity, ChevronDown, ChevronRight, Loader2, Plus, RotateCcw, SlidersHorizontal, Trash2 } from '@lucide/vue';
 import { Badge } from '@/components/ui/badge/index.js';
 import { Button } from '@/components/ui/button/index.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { SegmentedControl } from '@/components/ui/segmented-control/index.js';
 import MetricsSparkChart from './MetricsSparkChart.vue';
 import { HOUR_WINDOW_OPTIONS, MAX_CUSTOM_TARGETS, useHostNetDiag } from './composables/useHostNetDiag.js';
@@ -64,11 +63,15 @@ const {
           <span>{{ t('agents.netdiag.sampleIntervalHint') }}</span>
           <template v-if="latest?.testedAt">
             <span>·</span>
-            <span class="font-mono">{{ t('agents.netdiag.testedAt', { time: formatTimeShort(latest.testedAt) }) }}</span>
+            <span class="font-mono">{{
+              t('agents.netdiag.testedAt', { time: formatTimeShort(latest.testedAt) })
+            }}</span>
           </template>
           <template v-if="latest?.routeTestedAt">
             <span>·</span>
-            <span class="font-mono">{{ t('agents.netdiag.routeTestedAt', { time: formatTimeShort(latest.routeTestedAt) }) }}</span>
+            <span class="font-mono">{{
+              t('agents.netdiag.routeTestedAt', { time: formatTimeShort(latest.routeTestedAt) })
+            }}</span>
           </template>
         </p>
       </div>
@@ -135,11 +138,7 @@ const {
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] font-mono tabular-nums">
-            <span
-              v-for="summary in carrierSummaries"
-              :key="summary.carrier"
-              class="inline-flex items-center gap-1.5"
-            >
+            <span v-for="summary in carrierSummaries" :key="summary.carrier" class="inline-flex items-center gap-1.5">
               <span :style="{ backgroundColor: summary.color }" class="h-2 w-2 rounded-full shrink-0" />
               <span class="font-semibold text-fg">{{ summary.carrier }}</span>
               <span v-if="summary.latestMs !== null" class="text-fg">{{ summary.latestMs }}ms</span>
@@ -169,21 +168,14 @@ const {
             <span v-for="(lbl, idx) in latencyAxisLabels" :key="idx">{{ lbl }}</span>
           </div>
         </template>
-        <div
-          v-else
-          class="py-6 text-center text-fg-muted"
-          data-testid="netdiag-chart-empty"
-        >
+        <div v-else class="py-6 text-center text-fg-muted" data-testid="netdiag-chart-empty">
           {{ t('agents.netdiag.emptyChart', { hours: selectedHours }) }}
         </div>
       </div>
 
       <!-- Row 2 (Bottom): Carrier Return Routes & Collapsible Traceroute Hops -->
       <template v-if="hasLoaded || (latest?.results && latest.results.length > 0)">
-        <div
-          v-if="!latest || !latest.results || latest.results.length === 0"
-          class="py-6 text-center text-fg-muted"
-        >
+        <div v-if="!latest || !latest.results || latest.results.length === 0" class="py-6 text-center text-fg-muted">
           {{ t('agents.netdiag.emptyRoutes') }}
         </div>
 
@@ -273,10 +265,15 @@ const {
     >
       <DialogContent :aria-describedby="undefined" size="2xl">
         <DialogHeader>
-          <DialogTitle>{{ t('agents.netdiag.configTitle') }}</DialogTitle>
-          <p class="text-xs text-fg-muted mt-0.5">
-            {{ t('agents.netdiag.configHint') }}
-          </p>
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <DialogTitle>{{ t('agents.netdiag.configTitle') }}</DialogTitle>
+              <p class="text-xs text-fg-muted mt-0.5">
+                {{ t('agents.netdiag.configHint') }}
+              </p>
+            </div>
+            <DialogCloseButton :disabled="savingConfig" @click="configOpen = false" />
+          </div>
         </DialogHeader>
 
         <DialogBody class="space-y-3" data-testid="netdiag-config-drawer">
@@ -346,7 +343,6 @@ const {
           <Button
             :disabled="savingConfig"
             data-testid="netdiag-reset-targets-btn"
-            size="sm"
             type="button"
             variant="ghost"
             @click="resetDefaultTargets"
@@ -355,19 +351,12 @@ const {
             {{ t('agents.netdiag.resetDefault') }}
           </Button>
           <div class="flex items-center gap-2">
-            <Button
-              :disabled="savingConfig"
-              size="sm"
-              type="button"
-              variant="secondary"
-              @click="configOpen = false"
-            >
+            <Button :disabled="savingConfig" type="button" variant="secondary" @click="configOpen = false">
               {{ t('agents.netdiag.cancel') }}
             </Button>
             <Button
               :disabled="savingConfig"
               data-testid="netdiag-save-targets-btn"
-              size="sm"
               type="button"
               variant="default"
               @click="saveCustomTargets"

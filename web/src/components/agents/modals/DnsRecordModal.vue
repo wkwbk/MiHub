@@ -3,7 +3,15 @@ import { computed, reactive, ref, watch } from 'vue';
 import { Cloud, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentCloudflareDns } from '@/lib/agent-api.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -127,15 +135,18 @@ async function submitRecord() {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="md">
       <DialogHeader>
-        <div class="flex items-center gap-2">
-          <Cloud class="h-4 w-4 text-fg" />
-          <DialogTitle>
-            {{
-              editingRecord?.id
-                ? t('agents.modals.cloudflare.editRecordTitle')
-                : t('agents.modals.cloudflare.createRecordTitle')
-            }}
-          </DialogTitle>
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 min-w-0">
+            <Cloud class="h-4 w-4 text-fg shrink-0" />
+            <DialogTitle class="truncate">
+              {{
+                editingRecord?.id
+                  ? t('agents.modals.cloudflare.editRecordTitle')
+                  : t('agents.modals.cloudflare.createRecordTitle')
+              }}
+            </DialogTitle>
+          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 

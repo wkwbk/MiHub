@@ -1,7 +1,15 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { Tag } from '@lucide/vue';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import TagInput from '@/components/ui/TagInput.vue';
 import { useI18n } from '@/i18n/index.js';
@@ -72,11 +80,14 @@ const handleConfirm = () => {
   <Dialog :open="show" @update:open="emit('update:show', $event)">
     <DialogContent :aria-describedby="undefined" size="lg">
       <DialogHeader>
-        <div class="flex items-center gap-2">
-          <Tag class="h-4 w-4 text-fg-subtle" />
-          <DialogTitle>
-            {{ t('tags.batchTitle') }}
-          </DialogTitle>
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 min-w-0">
+            <Tag class="h-4 w-4 text-fg-subtle shrink-0" />
+            <DialogTitle class="truncate">
+              {{ t('tags.batchTitle') }}
+            </DialogTitle>
+          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 

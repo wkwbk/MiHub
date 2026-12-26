@@ -2,8 +2,17 @@
 import { useI18n } from '@/i18n/index.js';
 import { nextTick, ref, watch } from 'vue';
 import { Download } from '@lucide/vue';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { downloadDataUrlFile } from '@/utils/import-file.js';
 import { renderQrCodeToCanvas, sanitizeQrFilename } from '@/utils/qrcode.js';
@@ -71,9 +80,12 @@ const downloadQRCode = () => {
   <Dialog :open="show" @update:open="emit('update:show', $event)">
     <DialogContent :aria-describedby="undefined" size="sm">
       <DialogHeader>
-        <DialogTitle class="truncate">
-          {{ title || t('qr.title') }}
-        </DialogTitle>
+        <div class="flex items-center justify-between gap-3">
+          <DialogTitle class="truncate">
+            {{ title || t('qr.title') }}
+          </DialogTitle>
+          <DialogCloseButton @click="emit('update:show', false)" />
+        </div>
       </DialogHeader>
       <DialogBody>
         <div class="flex flex-col items-center gap-5 py-4">
@@ -81,23 +93,17 @@ const downloadQRCode = () => {
             <canvas ref="canvasRef" class="w-64 h-64 rounded-sm"></canvas>
           </div>
 
-          <p class="max-h-24 overflow-y-auto text-xs font-mono text-center text-fg-subtle max-w-xs break-all">
-            {{ subscription ? t('qr.privateLinkHint') : url }}
-          </p>
-
-          <button
-            class="h-9 flex items-center gap-2 px-5 bg-accent hover:opacity-90 text-accent-fg rounded-md text-xs font-medium transition-colors shadow-none"
-            type="button"
-            @click="downloadQRCode"
-          >
-            <Download class="h-4 w-4" />
-            {{ t('qr.saveImage') }}
-          </button>
+          <ScrollArea class="max-h-24 w-full">
+            <p class="px-2 text-xs font-mono text-center text-fg-subtle break-all">
+              {{ subscription ? t('qr.privateLinkHint') : url }}
+            </p>
+          </ScrollArea>
         </div>
       </DialogBody>
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">
-          {{ t('common.close') }}
+        <Button class="w-full sm:w-auto" type="button" variant="default" @click="downloadQRCode">
+          <Download class="h-4 w-4 shrink-0" />
+          <span>{{ t('qr.saveImage') }}</span>
         </Button>
       </DialogFooter>
     </DialogContent>

@@ -3,7 +3,16 @@ import { computed, ref, watch } from 'vue';
 import { Cloud, Globe, KeyRound, Loader2, Server, ShieldCheck, Upload, Wifi, WifiOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { issueAgentCert, issueAgentWorkerCert, uploadAgentCert } from '@/lib/agent-api.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogSubheader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -327,43 +336,43 @@ const submitDisabled = computed(() => {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="lg">
       <DialogHeader>
-        <div class="flex items-center gap-2">
-          <ShieldCheck class="h-4 w-4 text-fg" />
-          <DialogTitle>
-            {{
-              replaceDomain
-                ? t('agents.modals.cloudflare.replaceCertTitle', { domain: replaceDomain })
-                : t('agents.modals.cloudflare.editCertTitle')
-            }}
-          </DialogTitle>
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 min-w-0">
+            <ShieldCheck class="h-4 w-4 text-fg shrink-0" />
+            <DialogTitle class="truncate">
+              {{
+                replaceDomain
+                  ? t('agents.modals.cloudflare.replaceCertTitle', { domain: replaceDomain })
+                  : t('agents.modals.cloudflare.editCertTitle')
+              }}
+            </DialogTitle>
+          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 
-      <DialogBody>
-        <div class="space-y-4 text-xs">
-          <!-- Mode Switcher (Hidden when replacing an existing custom cert) -->
-          <Tabs
-            v-if="!replaceDomain"
-            :model-value="activeMode"
-            class="w-full sm:w-auto"
-            @update:model-value="(val) => (activeMode = String(val) as 'auto' | 'custom')"
-          >
-            <TabsList
-              class="grid w-full grid-cols-2 sm:inline-flex sm:w-auto"
-              data-testid="cert-editor-modes"
-              variant="modal"
-            >
-              <TabsTrigger value="auto" variant="modal">
-                <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
-                {{ t('agents.modals.cloudflare.modeAuto') }}
-              </TabsTrigger>
-              <TabsTrigger value="custom" variant="modal">
-                <Upload class="h-3.5 w-3.5 shrink-0" />
-                {{ t('agents.modals.cloudflare.modeCustom') }}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+      <!-- Mode Switcher (Hidden when replacing an existing custom cert) -->
+      <DialogSubheader v-if="!replaceDomain">
+        <Tabs
+          :model-value="activeMode"
+          class="w-full"
+          @update:model-value="(val) => (activeMode = String(val) as 'auto' | 'custom')"
+        >
+          <TabsList class="flex w-full" data-testid="cert-editor-modes" variant="modal">
+            <TabsTrigger value="auto" variant="modal">
+              <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
+              {{ t('agents.modals.cloudflare.modeAuto') }}
+            </TabsTrigger>
+            <TabsTrigger value="custom" variant="modal">
+              <Upload class="h-3.5 w-3.5 shrink-0" />
+              {{ t('agents.modals.cloudflare.modeCustom') }}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </DialogSubheader>
 
+      <DialogBody flush>
+        <div class="bezel-sections text-xs">
           <!-- MODE A: Auto Issue via Let's Encrypt -->
           <div v-if="activeMode === 'auto'" class="space-y-3.5">
             <!-- Verification Method Selector -->
@@ -592,7 +601,7 @@ const submitDisabled = computed(() => {
           </div>
 
           <!-- Optional Auto-Push After Issue / Upload -->
-          <div v-if="showPushSelector" class="modal-section-card rounded-md p-3 space-y-2.5">
+          <div v-if="showPushSelector" class="space-y-2.5">
             <div v-if="workers.length > 0" class="flex flex-wrap items-center justify-between gap-2">
               <span class="font-medium text-fg flex items-center gap-1.5">
                 <Globe class="h-3.5 w-3.5 text-fg-muted" />

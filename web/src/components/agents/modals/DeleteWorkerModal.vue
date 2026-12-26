@@ -3,8 +3,17 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { Check, Copy, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { deleteAgentWorker } from '@/lib/agent-api.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { BLURRED_IP_CLASS, getPublicHostText } from '@/components/agents/constants.js';
@@ -114,7 +123,12 @@ async function confirmDeleteWorker() {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="sm">
       <DialogHeader>
-        <DialogTitle class="text-base font-semibold text-fg">{{ t('agents.hub.removeWorkerTitle') }}</DialogTitle>
+        <div class="flex items-center justify-between gap-3">
+          <DialogTitle class="text-base font-semibold text-fg truncate">
+            {{ t('agents.hub.removeWorkerTitle') }}
+          </DialogTitle>
+          <DialogCloseButton @click="emit('update:show', false)" />
+        </div>
       </DialogHeader>
       <DialogBody>
         <div class="space-y-2.5 text-xs">
@@ -157,10 +171,14 @@ async function confirmDeleteWorker() {
                   <span>{{ uninstallCmdCopied ? t('agents.hub.copied') : t('agents.hub.copy') }}</span>
                 </button>
               </div>
-              <pre
-                class="overflow-x-auto rounded-md border border-line bg-surface px-2.5 py-2 font-mono text-[11px] text-fg select-all whitespace-pre"
-                data-testid="remove-worker-uninstall-cmd"
-                >{{ deleteUninstallCommand }}</pre>
+              <div class="rounded-md border border-line bg-surface overflow-hidden">
+                <ScrollArea horizontal>
+                  <pre
+                    class="px-2.5 py-2 font-mono text-[11px] text-fg select-all whitespace-pre"
+                    data-testid="remove-worker-uninstall-cmd"
+                    >{{ deleteUninstallCommand }}</pre>
+                </ScrollArea>
+              </div>
               <label class="flex items-center justify-between gap-3 cursor-pointer pt-0.5">
                 <span class="text-[11px] text-fg-muted">{{ t('agents.hub.removeWorkerUninstallPurgeLabel') }}</span>
                 <Switch v-model="deleteUninstallPurge" />

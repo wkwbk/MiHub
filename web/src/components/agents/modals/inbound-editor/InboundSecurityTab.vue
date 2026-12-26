@@ -320,7 +320,7 @@ const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(()
           />
         </label>
 
-        <div class="modal-section-card rounded-md p-3.5 space-y-2.5">
+        <div class="border-t border-line-subtle pt-3.5 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-medium text-fg">{{ t('agents.modals.inboundEditor.http01BannerTitle') }}</span>
             <span class="text-[11px] text-fg-muted font-mono">./certs/{domain}/</span>

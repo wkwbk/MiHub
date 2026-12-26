@@ -3,8 +3,16 @@ import { ref, watch } from 'vue';
 import { RefreshCw, Search } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { scanAgentRealityTargets } from '@/lib/agent-api.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import type { RealityScanResult } from '../types.js';
 
 const MLDSA65_MIN_CERT_CHAIN_BYTES = 3500;
@@ -93,65 +101,75 @@ watch(
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="4xl">
       <DialogHeader>
-        <div class="flex flex-wrap items-center gap-2">
-          <DialogTitle>{{ t('agents.modals.realityScanner.title') }}</DialogTitle>
-          <span
-            v-if="executedOn"
-            :class="
-              executedOn === 'worker'
-                ? 'border-status-success-border bg-status-success-bg text-status-success'
-                : 'border-line bg-inset text-fg-muted'
-            "
-            class="inline-flex items-center px-2 py-0.5 rounded-sm border text-[11px] font-medium"
-            data-testid="reality-scan-executed-on"
-          >
-            {{
-              executedOn === 'worker'
-                ? t('agents.modals.realityScanner.executedOnWorker')
-                : t('agents.modals.realityScanner.executedOnMaster')
-            }}
-          </span>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <DialogTitle>{{ t('agents.modals.realityScanner.title') }}</DialogTitle>
+              <span
+                v-if="executedOn"
+                :class="
+                  executedOn === 'worker'
+                    ? 'border-status-success-border bg-status-success-bg text-status-success'
+                    : 'border-line bg-inset text-fg-muted'
+                "
+                class="inline-flex items-center px-2 py-0.5 rounded-sm border text-[11px] font-medium"
+                data-testid="reality-scan-executed-on"
+              >
+                {{
+                  executedOn === 'worker'
+                    ? t('agents.modals.realityScanner.executedOnWorker')
+                    : t('agents.modals.realityScanner.executedOnMaster')
+                }}
+              </span>
+            </div>
+            <p class="text-xs text-fg-muted mt-0.5">
+              {{ t('agents.modals.realityScanner.subtitle') }}
+            </p>
+          </div>
+          <DialogCloseButton
+            :aria-label="t('agents.modals.realityScanner.close')"
+            @click="emit('update:show', false)"
+          />
         </div>
-        <p class="text-xs text-fg-muted mt-0.5">
-          {{ t('agents.modals.realityScanner.subtitle') }}
-        </p>
       </DialogHeader>
 
-      <DialogBody>
-        <div class="space-y-3 text-xs">
-          <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-            <div class="relative w-full sm:flex-1 sm:min-w-55">
-              <Search
-                class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-              />
-              <input
-                v-model="query"
-                :placeholder="t('agents.modals.realityScanner.queryPlaceholder')"
-                class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                type="text"
-                @keyup.enter="runDiscover()"
-              />
+      <DialogBody flush>
+        <div class="bezel-sections text-xs">
+          <div class="space-y-2.5">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div class="relative w-full sm:flex-1 sm:min-w-55">
+                <Search
+                  class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                />
+                <input
+                  v-model="query"
+                  :placeholder="t('agents.modals.realityScanner.queryPlaceholder')"
+                  class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  type="text"
+                  @keyup.enter="runDiscover()"
+                />
+              </div>
+              <button
+                :disabled="loading"
+                class="inline-flex h-8 px-3 w-full sm:w-auto justify-center items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
+                type="button"
+                @click="runDiscover()"
+              >
+                <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5" />
+                {{ loading ? t('agents.modals.realityScanner.scanning') : t('agents.modals.realityScanner.startScan') }}
+              </button>
             </div>
-            <button
-              :disabled="loading"
-              class="inline-flex h-8 px-3 w-full sm:w-auto justify-center items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
-              type="button"
-              @click="runDiscover()"
+
+            <div
+              v-if="!loading && filteredCloudflare > 0 && results.length > 0"
+              class="rounded-md border border-line bg-inset px-3 py-1.5 text-[11px] text-fg-muted"
             >
-              <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5" />
-              {{ loading ? t('agents.modals.realityScanner.scanning') : t('agents.modals.realityScanner.startScan') }}
-            </button>
+              {{ t('agents.modals.realityScanner.filteredCloudflareHint', { count: filteredCloudflare }) }}
+            </div>
           </div>
 
-          <div
-            v-if="!loading && filteredCloudflare > 0 && results.length > 0"
-            class="rounded-md border border-line bg-inset px-3 py-1.5 text-[11px] text-fg-muted"
-          >
-            {{ t('agents.modals.realityScanner.filteredCloudflareHint', { count: filteredCloudflare }) }}
-          </div>
-
-          <div class="rounded-md border border-line bg-elevated-card overflow-hidden">
-            <div class="max-h-95 overflow-auto">
+          <div class="bezel-section-raw">
+            <ScrollArea class="max-h-95" horizontal>
               <table class="w-full text-left text-xs border-collapse">
                 <thead class="sticky top-0 bg-inset border-b border-line text-[11px] text-fg-muted">
                   <tr>
@@ -255,16 +273,10 @@ watch(
                   </tr>
                 </tbody>
               </table>
-            </div>
+            </ScrollArea>
           </div>
         </div>
       </DialogBody>
-
-      <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">
-          {{ t('agents.modals.realityScanner.close') }}
-        </Button>
-      </DialogFooter>
     </DialogContent>
   </Dialog>
 </template>

@@ -1,8 +1,14 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { Check, GripVertical, Pencil, Tag, Trash2, X } from '@lucide/vue';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
-import { Button } from '@/components/ui/button/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { normalizeTagName } from '@/utils/tags.js';
@@ -117,9 +123,12 @@ const isDraggable = computed(() => localTags.value.length > 1);
   <Dialog :open="show" @update:open="(val) => !val && handleClose()">
     <DialogContent :aria-describedby="undefined" size="2xl">
       <DialogHeader>
-        <div class="flex items-center gap-2">
-          <Tag class="h-4 w-4 text-fg-subtle" />
-          <DialogTitle>{{ t('tags.manage') }}</DialogTitle>
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 min-w-0">
+            <Tag class="h-4 w-4 text-fg-subtle shrink-0" />
+            <DialogTitle class="truncate">{{ t('tags.manage') }}</DialogTitle>
+          </div>
+          <DialogCloseButton @click="handleClose" />
         </div>
       </DialogHeader>
 
@@ -218,14 +227,6 @@ const isDraggable = computed(() => localTags.value.length > 1);
           </draggable>
         </div>
       </DialogBody>
-
-      <DialogFooter>
-        <div class="flex justify-end w-full">
-          <Button size="sm" type="button" variant="default" @click="handleClose">
-            {{ t('actions.confirm') }}
-          </Button>
-        </div>
-      </DialogFooter>
     </DialogContent>
   </Dialog>
 </template>

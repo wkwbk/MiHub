@@ -13,11 +13,13 @@ const props = withDefaults(
     class?: HTMLAttributes['class'];
     viewportClass?: HTMLAttributes['class'];
     horizontal?: boolean;
+    flush?: boolean;
   }>(),
   {
     class: undefined,
     viewportClass: undefined,
     horizontal: false,
+    flush: false,
   },
 );
 
@@ -43,7 +45,7 @@ defineExpose({
 <template>
   <ScrollArea
     ref="scrollAreaRef"
-    :content-class="cn('px-4 py-4 sm:px-6 sm:py-5', props.class)"
+    :content-class="cn(props.flush ? 'p-0' : 'px-4 py-4 sm:px-6 sm:py-5', props.class)"
     :horizontal="horizontal"
     :viewport-class="viewportClass"
     class="modal-scrollbar grow min-h-0"

@@ -2,6 +2,8 @@
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { DialogSection } from '@/components/ui/dialog/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import DatePicker from '@/components/ui/DatePicker.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -43,12 +45,9 @@ const expiryPresets = computed(() => [
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="bezel-section-raw bezel-sections">
     <!-- Quota, Expiry & Share Override -->
-    <div class="space-y-3">
-      <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
-        {{ t('agents.modals.inboundEditor.quotaShareSectionTitle') }}
-      </div>
+    <DialogSection :title="t('agents.modals.inboundEditor.quotaShareSectionTitle')" body-class="space-y-3">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.totalTrafficResetLabel') }}</span>
         <div class="flex flex-wrap items-center gap-2">
@@ -105,13 +104,14 @@ const expiryPresets = computed(() => [
           />
         </div>
       </div>
-    </div>
+    </DialogSection>
 
     <!-- Protocol Advanced Options (e.g. VLESS decryption/encryption/testseed/fallbacks, Trojan fallbacks) -->
-    <div v-if="hasProtocolAdvanced" class="border-t border-line-subtle pt-4 space-y-3">
-      <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
-        {{ cap.label }} · {{ t('agents.modals.inboundEditor.protocolAdvancedSectionTitle') }}
-      </div>
+    <DialogSection
+      v-if="hasProtocolAdvanced"
+      :title="`${cap.label} · ${t('agents.modals.inboundEditor.protocolAdvancedSectionTitle')}`"
+      body-class="space-y-3"
+    >
       <InboundProtocolTab
         :cap="cap"
         :form="form"
@@ -119,13 +119,14 @@ const expiryPresets = computed(() => [
         mode="advanced"
         @generate-vless-enc-keys="emit('generate-vless-enc-keys')"
       />
-    </div>
+    </DialogSection>
 
     <!-- Sniffing (only rendered if core + protocol supports sniffing) -->
-    <div v-if="cap.canSniffing" class="border-t border-line-subtle pt-4 space-y-3">
-      <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
-        {{ t('agents.modals.inboundEditor.sniffingSectionTitle') }}
-      </div>
+    <DialogSection
+      v-if="cap.canSniffing"
+      :title="t('agents.modals.inboundEditor.sniffingSectionTitle')"
+      body-class="space-y-3"
+    >
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.enableSniffingLabel') }}</span>
         <Switch v-model="form.sniffingEnabled" :aria-label="t('agents.modals.inboundEditor.enableSniffingAria')" />
@@ -171,13 +172,13 @@ const expiryPresets = computed(() => [
           type="text"
         />
       </label>
-    </div>
+    </DialogSection>
 
     <!-- Sockopt (only rendered if core + protocol supports sockopt) -->
     <InboundSockoptSection v-if="cap.canSockopt" v-model="form.sockopt" />
 
     <!-- Multi-machine Relay -->
-    <div class="border-t border-line-subtle pt-4 space-y-3">
+    <div class="space-y-3">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <div class="flex items-center gap-1 sm:justify-end">
           <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.relayTargetLabel') }}</span>
@@ -205,7 +206,10 @@ const expiryPresets = computed(() => [
           </SelectContent>
         </Select>
       </div>
-      <div v-if="form.relayTargetWorkerId" class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
+      <div
+        v-if="form.relayTargetWorkerId"
+        class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5"
+      >
         <span class="text-fg-muted sm:text-right pt-0.5">{{ t('agents.modals.inboundEditor.relayDescLabel') }}</span>
         <p class="text-[11px] text-sky-600 dark:text-sky-400 leading-relaxed">
           {{ t('agents.modals.inboundEditor.relayActiveDesc') }}
@@ -214,42 +218,41 @@ const expiryPresets = computed(() => [
     </div>
 
     <!-- Tier 0 Raw Stream JSON Override Escape Hatch (e.g. finalmask or newly released core fields) -->
-    <div class="border-t border-line-subtle pt-4 space-y-2">
-      <div class="flex items-center gap-1.5">
-        <span class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
+    <DialogSection>
+      <template #title>
+        <span class="text-xs font-semibold text-fg">
           {{ t('agents.modals.inboundEditor.rawStreamPatchTitle') }}
         </span>
         <SettingHelpTip :content="t('agents.modals.inboundEditor.rawStreamPatchHint')" />
-      </div>
+      </template>
       <Textarea
         v-model="form.rawStreamPatchText"
         :placeholder="t('agents.modals.inboundEditor.rawStreamPatchPlaceholder')"
         class="py-1.5 text-xs font-mono"
         rows="3"
       />
-    </div>
+    </DialogSection>
 
     <!-- JSON Payload Preview -->
-    <div class="border-t border-line pt-3 space-y-2">
-      <div class="flex items-center justify-between">
-        <span class="font-medium text-fg">{{ t('agents.modals.inboundEditor.payloadJsonPreviewTitle') }}</span>
-        <Button
-          size="xs"
-          type="button"
-          variant="ghost"
-          @click="emit('update:show-json-preview', !showJsonPreview)"
-        >
+    <DialogSection
+      :header-class="!showJsonPreview ? 'border-b-0' : ''"
+      :title="t('agents.modals.inboundEditor.payloadJsonPreviewTitle')"
+      flush
+    >
+      <template #actions>
+        <Button size="xs" type="button" variant="ghost" @click="emit('update:show-json-preview', !showJsonPreview)">
           {{
             showJsonPreview
               ? t('agents.modals.inboundEditor.collapseJson')
               : t('agents.modals.inboundEditor.expandJson')
           }}
         </Button>
-      </div>
-      <pre
-        v-if="showJsonPreview"
-        class="max-h-60 overflow-auto rounded-md border border-line bg-inset p-3 text-[11px] font-mono text-fg-muted leading-relaxed"
-        >{{ previewPayloadJson }}</pre>
-    </div>
+      </template>
+      <ScrollArea v-if="showJsonPreview" class="max-h-60" horizontal>
+        <pre class="px-3.5 py-3 sm:px-4 text-[11px] font-mono text-fg-muted leading-relaxed whitespace-pre">{{
+          previewPayloadJson
+        }}</pre>
+      </ScrollArea>
+    </DialogSection>
   </div>
 </template>

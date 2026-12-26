@@ -4,7 +4,15 @@ import { Check, RefreshCw } from '@lucide/vue';
 import type { GuestbookConfig, TurnstileConfig } from '@/core/types.js';
 import { submitPublicGuestbook } from '@/lib/api/resources.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
@@ -182,13 +190,16 @@ const submitMessage = async () => {
   <Dialog :open="show" @update:open="(value) => !value && closeModal()">
     <DialogContent :aria-describedby="undefined" size="lg">
       <DialogHeader>
-        <div class="pr-10">
-          <DialogTitle>
-            {{ showSuccess ? t('guestbook.submitSuccess') : t('guestbook.submitFeedback') }}
-          </DialogTitle>
-          <p class="mt-0.5 text-xs text-fg-subtle">
-            {{ showSuccess ? t('guestbook.thanksShort') : t('guestbook.feedbackNote') }}
-          </p>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <DialogTitle>
+              {{ showSuccess ? t('guestbook.submitSuccess') : t('guestbook.submitFeedback') }}
+            </DialogTitle>
+            <p class="mt-0.5 text-xs text-fg-subtle">
+              {{ showSuccess ? t('guestbook.thanksShort') : t('guestbook.feedbackNote') }}
+            </p>
+          </div>
+          <DialogCloseButton @click="closeModal" />
         </div>
       </DialogHeader>
 
@@ -197,7 +208,7 @@ const submitMessage = async () => {
           <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-md border border-line bg-transparent">
             <Check class="w-6 h-6 text-emerald-500" />
           </div>
-          <p class="max-w-xs text-xs text-fg-subtle">
+          <p class="max-w-md text-xs text-fg-subtle">
             {{ t('guestbook.thanksMessage') }}
           </p>
         </div>
@@ -282,22 +293,13 @@ const submitMessage = async () => {
         </div>
       </DialogBody>
 
-      <DialogFooter>
-        <div class="flex w-full justify-end gap-2">
-          <Button size="sm" type="button" variant="secondary" @click="closeModal">
-            {{ showSuccess ? t('common.close') : t('actions.cancel') }}
-          </Button>
-          <Button
-            v-if="!showSuccess"
-            :disabled="submitting || !form.content"
-            size="sm"
-            type="button"
-            variant="default"
-            @click="submitMessage"
-          >
-            {{ submitting ? t('guestbook.submitting') : t('guestbook.submitFeedback') }}
-          </Button>
-        </div>
+      <DialogFooter v-if="!showSuccess">
+        <Button type="button" variant="secondary" @click="closeModal">
+          {{ t('actions.cancel') }}
+        </Button>
+        <Button :disabled="submitting || !form.content" type="button" variant="default" @click="submitMessage">
+          {{ submitting ? t('guestbook.submitting') : t('guestbook.submitFeedback') }}
+        </Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

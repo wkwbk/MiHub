@@ -3,9 +3,19 @@ import { computed, reactive, ref, watch } from 'vue';
 import { Loader2, Wifi, WifiOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentOutbound } from '@/lib/agent-api.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogSubheader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
@@ -240,43 +250,48 @@ async function submitOutbound() {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="xl">
       <DialogHeader>
-        <DialogTitle>
-          {{
-            editingOutbound
-              ? t('agents.modals.globalOutbound.editTitle', { tag: editingOutbound.tag })
-              : t('agents.modals.globalOutbound.createTitle')
-          }}
-        </DialogTitle>
-        <p class="text-xs text-fg-muted mt-0.5">
-          {{ t('agents.modals.globalOutbound.subtitle') }}
-        </p>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <DialogTitle class="truncate">
+              {{
+                editingOutbound
+                  ? t('agents.modals.globalOutbound.editTitle', { tag: editingOutbound.tag })
+                  : t('agents.modals.globalOutbound.createTitle')
+              }}
+            </DialogTitle>
+            <p class="text-xs text-fg-muted mt-0.5">
+              {{ t('agents.modals.globalOutbound.subtitle') }}
+            </p>
+          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
+        </div>
       </DialogHeader>
 
-      <DialogBody>
-        <div class="space-y-4 text-xs">
-          <!-- Site-wide segmented modal tabs -->
-          <Tabs
-            :model-value="activeTab"
-            @update:model-value="
-              (val) => {
-                activeTab = val as 'config' | 'scope';
-              }
-            "
-          >
-            <TabsList variant="modal">
-              <TabsTrigger value="config" variant="modal"
-                >{{ t('agents.modals.globalOutbound.tabConfig') }}
-              </TabsTrigger>
-              <TabsTrigger value="scope" variant="modal">
-                {{
-                  t('agents.modals.globalOutbound.tabScope', {
-                    scope: form.applyAllWorkers ? t('agents.modals.globalOutbound.scopeAll') : form.workerIds.length,
-                  })
-                }}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+      <!-- Site-wide segmented modal tabs -->
+      <DialogSubheader>
+        <Tabs
+          :model-value="activeTab"
+          @update:model-value="
+            (val) => {
+              activeTab = val as 'config' | 'scope';
+            }
+          "
+        >
+          <TabsList class="flex w-full" variant="modal">
+            <TabsTrigger value="config" variant="modal">{{ t('agents.modals.globalOutbound.tabConfig') }} </TabsTrigger>
+            <TabsTrigger value="scope" variant="modal">
+              {{
+                t('agents.modals.globalOutbound.tabScope', {
+                  scope: form.applyAllWorkers ? t('agents.modals.globalOutbound.scopeAll') : form.workerIds.length,
+                })
+              }}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </DialogSubheader>
 
+      <DialogBody flush>
+        <div class="bezel-sections text-xs">
           <!-- TAB: config -->
           <div v-if="activeTab === 'config'" class="space-y-3">
             <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
@@ -410,7 +425,8 @@ async function submitOutbound() {
                       class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
                       type="text"
                     />
-                    <Input size="sm"
+                    <Input
+                      size="sm"
                       v-model="form.socksPass"
                       :placeholder="t('agents.modals.globalOutbound.socksPassPlaceholder')"
                       type="password"
@@ -472,7 +488,7 @@ async function submitOutbound() {
 
           <!-- TAB: scope -->
           <div v-else class="space-y-3">
-            <div class="rounded-md border border-line bg-inset/40 p-3 flex items-center justify-between gap-3">
+            <div class="flex items-center justify-between gap-3">
               <div class="flex items-center gap-1.5 min-w-0">
                 <div class="font-medium text-fg">{{ t('agents.modals.globalOutbound.applyAllWorkers') }}</div>
                 <SettingHelpTip :content="t('agents.modals.globalOutbound.applyAllHint')" />
@@ -497,7 +513,7 @@ async function submitOutbound() {
                   </Button>
                 </div>
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto">
+              <ScrollArea class="max-h-56" content-class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <label
                   v-for="wk in workers"
                   :key="wk.id"
@@ -534,7 +550,7 @@ async function submitOutbound() {
                     {{ getPublicHostText(wk.publicHost) }}
                   </span>
                 </label>
-              </div>
+              </ScrollArea>
             </div>
           </div>
         </div>

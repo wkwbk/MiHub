@@ -3,7 +3,15 @@ import { computed, ref, watch } from 'vue';
 import { Loader2, Send, Wifi, WifiOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { pushAgentCert } from '@/lib/agent-api.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
@@ -82,11 +90,14 @@ async function handlePush(pushAll: boolean) {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="md">
       <DialogHeader>
-        <div class="flex items-center gap-2">
-          <Send class="h-4 w-4 text-fg" />
-          <DialogTitle>
-            {{ t('agents.modals.cloudflare.pushModalTitle', { domain: cert?.domain || '' }) }}
-          </DialogTitle>
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 min-w-0">
+            <Send class="h-4 w-4 text-fg shrink-0" />
+            <DialogTitle class="truncate">
+              {{ t('agents.modals.cloudflare.pushModalTitle', { domain: cert?.domain || '' }) }}
+            </DialogTitle>
+          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 

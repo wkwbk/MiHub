@@ -2,7 +2,16 @@
 import { Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogSection,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import RealityScannerModal from './RealityScannerModal.vue';
@@ -92,8 +101,8 @@ const {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="2xl">
       <DialogHeader>
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
             <DialogTitle>
               {{
                 editingInbound
@@ -107,45 +116,48 @@ const {
               {{ t('agents.modals.inboundEditor.subtitle') }}
             </p>
           </div>
-          <div class="w-full sm:w-56 sm:shrink-0">
-            <Select
-              :disabled="generatingKeys"
-              :model-value="selectedPreset || NONE_SENTINEL"
-              @update:model-value="(val) => handlePresetChange(val === NONE_SENTINEL ? '' : String(val ?? ''))"
-            >
-              <SelectTrigger :aria-label="t('agents.modals.inboundEditor.presetAria')" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  v-for="opt in presetOptions"
-                  :key="opt.value || NONE_SENTINEL"
-                  :value="opt.value || NONE_SENTINEL"
-                >
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 
-      <DialogBody>
-        <div class="space-y-4 text-xs">
-          <Tabs
-            :model-value="activeModalTab"
-            @update:model-value="
-              (val) => {
-                activeModalTab = val as InboundModalTab;
-              }
-            "
-          >
-            <TabsList variant="modal">
-              <TabsTrigger v-for="tab in modalTabs" :key="tab.id" :value="tab.id" variant="modal">
-                {{ tab.label }}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+      <DialogBody flush>
+        <div class="bezel-sections text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2.5">
+            <Tabs
+              :model-value="activeModalTab"
+              @update:model-value="
+                (val) => {
+                  activeModalTab = val as InboundModalTab;
+                }
+              "
+            >
+              <TabsList variant="modal">
+                <TabsTrigger v-for="tab in modalTabs" :key="tab.id" :value="tab.id" variant="modal">
+                  {{ tab.label }}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <div class="w-full sm:w-56 sm:shrink-0">
+              <Select
+                :disabled="generatingKeys"
+                :model-value="selectedPreset || NONE_SENTINEL"
+                @update:model-value="(val) => handlePresetChange(val === NONE_SENTINEL ? '' : String(val ?? ''))"
+              >
+                <SelectTrigger :aria-label="t('agents.modals.inboundEditor.presetAria')" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="opt in presetOptions"
+                    :key="opt.value || NONE_SENTINEL"
+                    :value="opt.value || NONE_SENTINEL"
+                  >
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
 
           <InboundBasicTab
             v-if="activeModalTab === 'basic'"
@@ -163,14 +175,11 @@ const {
             @add-wg-peer="addWireguardPeer"
           />
 
-          <div
-            v-else-if="activeModalTab === 'network' && (currentCap.canTransport || currentCap.canSecurity)"
-            class="space-y-4"
-          >
-            <div v-if="currentCap.canTransport" class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
-              <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
-                {{ t('agents.modals.inboundEditor.transportSectionTitle') }}
-              </div>
+          <template v-else-if="activeModalTab === 'network' && (currentCap.canTransport || currentCap.canSecurity)">
+            <DialogSection
+              v-if="currentCap.canTransport"
+              :title="t('agents.modals.inboundEditor.transportSectionTitle')"
+            >
               <InboundTransportTab
                 :allowed-network-options="allowedNetworkOptions"
                 :form="form"
@@ -180,12 +189,9 @@ const {
                 @update-schema-field="updateTransportSchemaField"
                 @generate-vless-enc-keys="generateVlessEncryptionKeys"
               />
-            </div>
+            </DialogSection>
 
-            <div v-if="currentCap.canSecurity" class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
-              <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
-                {{ t('agents.modals.inboundEditor.securitySectionTitle') }}
-              </div>
+            <DialogSection v-if="currentCap.canSecurity" :title="t('agents.modals.inboundEditor.securitySectionTitle')">
               <InboundSecurityTab
                 v-model:issue-cert-domain="issueCertDomain"
                 v-model:issue-cert-email="issueCertEmail"
@@ -208,8 +214,8 @@ const {
                 @generate-reality-keys="generateRealityKeys"
                 @generate-random-short-id="generateRandomShortId"
               />
-            </div>
-          </div>
+            </DialogSection>
+          </template>
 
           <InboundSniffingAdvancedTab
             v-else-if="activeModalTab === 'advanced'"

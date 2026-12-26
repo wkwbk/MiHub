@@ -10,10 +10,12 @@ import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import {
   Dialog,
   DialogBody,
+  DialogCloseButton,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogSection,
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
@@ -283,199 +285,206 @@ async function handleSave() {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent size="lg">
       <DialogHeader>
-        <div class="flex items-center gap-2">
-          <Tag class="h-4 w-4 text-fg shrink-0" />
-          <DialogTitle>{{ t('agents.hostTagsModal.title') }}</DialogTitle>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <Tag class="h-4 w-4 text-fg shrink-0" />
+              <DialogTitle class="truncate">{{ t('agents.hostTagsModal.title') }}</DialogTitle>
+            </div>
+            <DialogDescription>{{ t('agents.hostTagsModal.description') }}</DialogDescription>
+          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
         </div>
-        <DialogDescription>{{ t('agents.hostTagsModal.description') }}</DialogDescription>
       </DialogHeader>
 
-      <DialogBody class="space-y-5">
-        <!-- Add New Tag -->
-        <form class="flex items-center gap-2" @submit.prevent="handleAddTag">
-          <input
-            v-model="newTagName"
-            :placeholder="t('agents.hostTagsModal.newTagPlaceholder')"
-            class="flex-1 min-w-0 h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-            data-testid="host-tags-new-input"
-            type="text"
-          />
-          <Button
-            :disabled="!newTagName.trim() || saving"
-            data-testid="host-tags-add-btn"
-            size="sm"
-            type="submit"
-            variant="secondary"
-          >
-            <Plus class="h-3.5 w-3.5 shrink-0" />
-            <span>{{ t('agents.hostTagsModal.addTag') }}</span>
-          </Button>
-        </form>
+      <DialogBody flush>
+        <div class="bezel-sections">
+          <div class="space-y-4">
+            <!-- Add New Tag -->
+            <form class="flex items-center gap-2" @submit.prevent="handleAddTag">
+              <input
+                v-model="newTagName"
+                :placeholder="t('agents.hostTagsModal.newTagPlaceholder')"
+                class="flex-1 min-w-0 h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                data-testid="host-tags-new-input"
+                type="text"
+              />
+              <Button
+                :disabled="!newTagName.trim() || saving"
+                data-testid="host-tags-add-btn"
+                size="sm"
+                type="submit"
+                variant="secondary"
+              >
+                <Plus class="h-3.5 w-3.5 shrink-0" />
+                <span>{{ t('agents.hostTagsModal.addTag') }}</span>
+              </Button>
+            </form>
 
-        <div
-          v-if="localError"
-          class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger"
-          data-testid="host-tags-error"
-        >
-          {{ localError }}
-        </div>
-
-        <!-- Tag List (Order / Rename / Delete) -->
-        <div class="space-y-2">
-          <div
-            v-if="draftTags.length === 0"
-            class="py-5 text-center text-xs text-fg-muted"
-            data-testid="host-tags-empty"
-          >
-            {{ t('agents.hostTagsModal.emptyTags') }}
-          </div>
-          <div v-else class="rounded-md border border-line bg-surface divide-y divide-line-subtle overflow-hidden" data-testid="host-tags-list">
-            <div
-              v-for="(tagName, idx) in draftTags"
-              :key="`${idx}-${tagName}`"
-              class="flex items-center justify-between gap-2 px-3 py-2 text-xs"
-              data-testid="host-tags-row"
-            >
-              <div v-if="editingIndex === idx" class="flex items-center gap-1.5 flex-1 min-w-0">
-                <input
-                  v-model="editingName"
-                  class="flex-1 min-w-0 h-7 px-2 rounded-md border border-line-strong bg-inset text-xs text-fg focus:outline-none"
-                  data-testid="host-tags-rename-input"
-                  type="text"
-                  @keydown.enter.prevent="commitRename(idx)"
-                  @keydown.esc.prevent="cancelRename"
-                />
-                <button
-                  :aria-label="t('agents.hostTagsModal.confirmRename')"
-                  :title="t('agents.hostTagsModal.confirmRename')"
-                  class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-active text-fg hover:bg-hover transition-colors cursor-pointer"
-                  data-testid="host-tags-rename-confirm"
-                  type="button"
-                  @click="commitRename(idx)"
-                >
-                  <Check class="h-3.5 w-3.5" />
-                </button>
-                <button
-                  :aria-label="t('agents.hostTagsModal.cancelRename')"
-                  :title="t('agents.hostTagsModal.cancelRename')"
-                  class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
-                  type="button"
-                  @click="cancelRename"
-                >
-                  <X class="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <template v-else>
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="font-medium text-fg truncate">{{ tagName }}</span>
-                  <Badge size="xs" variant="muted">
-                    {{ t('agents.hostTagsModal.hostCount', { count: tagHostCounts.get(tagName) || 0 }) }}
-                  </Badge>
-                </div>
-                <div class="flex items-center gap-1 shrink-0">
-                  <button
-                    :aria-label="t('agents.hostTagsModal.moveUp')"
-                    :disabled="idx === 0 || saving"
-                    :title="t('agents.hostTagsModal.moveUp')"
-                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                    data-testid="host-tags-move-up"
-                    type="button"
-                    @click="moveTag(idx, -1)"
-                  >
-                    <ArrowUp class="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    :aria-label="t('agents.hostTagsModal.moveDown')"
-                    :disabled="idx === draftTags.length - 1 || saving"
-                    :title="t('agents.hostTagsModal.moveDown')"
-                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                    data-testid="host-tags-move-down"
-                    type="button"
-                    @click="moveTag(idx, 1)"
-                  >
-                    <ArrowDown class="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    :aria-label="t('agents.hostTagsModal.rename')"
-                    :disabled="saving"
-                    :title="t('agents.hostTagsModal.rename')"
-                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg disabled:opacity-35 transition-colors cursor-pointer"
-                    data-testid="host-tags-rename-btn"
-                    type="button"
-                    @click="startRename(idx)"
-                  >
-                    <Pencil class="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    :aria-label="t('agents.hostTagsModal.deleteTag')"
-                    :disabled="saving"
-                    :title="t('agents.hostTagsModal.deleteTag')"
-                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger disabled:opacity-35 transition-colors cursor-pointer"
-                    data-testid="host-tags-delete-btn"
-                    type="button"
-                    @click="removeTag(idx)"
-                  >
-                    <Trash2 class="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </template>
+            <div v-if="localError" class="callout-danger" data-testid="host-tags-error">
+              {{ localError }}
             </div>
-          </div>
-        </div>
 
-        <!-- Host Multi-Tag Assignments -->
-        <div class="space-y-2 border-t border-line pt-4">
-          <h4 class="text-xs font-semibold text-fg">{{ t('agents.hostTagsModal.hostAssignments') }}</h4>
-          <div
-            v-if="sortedWorkers.length === 0"
-            class="py-4 text-center text-xs text-fg-muted"
-          >
-            {{ t('agents.hostTagsModal.noHosts') }}
-          </div>
-          <div v-else class="rounded-md border border-line bg-inset/20 divide-y divide-line-subtle overflow-hidden" data-testid="host-tags-assignments">
-            <div
-              v-for="wk in sortedWorkers"
-              :key="wk.id"
-              class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-3 py-2 text-xs"
-            >
-              <div class="flex items-center gap-2 min-w-0 shrink-0">
-                <Wifi
-                  v-if="wk.online"
-                  :title="t('agents.telemetry.online')"
-                  aria-hidden="true"
-                  class="h-3.5 w-3.5 text-emerald-500 shrink-0"
-                  data-testid="host-status-online-icon"
-                />
-                <WifiOff
-                  v-else
-                  :title="t('agents.telemetry.offline')"
-                  aria-hidden="true"
-                  class="h-3.5 w-3.5 text-fg-muted shrink-0"
-                  data-testid="host-status-offline-icon"
-                />
-                <CountryFlag :code="wk.region" />
-                <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="font-medium truncate">{{ wk.name }}</span>
+            <!-- Tag List (Order / Rename / Delete) -->
+            <div class="space-y-2">
+              <div
+                v-if="draftTags.length === 0"
+                class="py-5 text-center text-xs text-fg-muted"
+                data-testid="host-tags-empty"
+              >
+                {{ t('agents.hostTagsModal.emptyTags') }}
               </div>
-              <div v-if="draftTags.length === 0" class="text-[11px] text-fg-subtle">
-                {{ t('agents.hostTagsModal.noTagsToAssign') }}
-              </div>
-              <div v-else class="flex flex-wrap items-center gap-1.5 sm:justify-end">
-                <FilterChip
-                  v-for="tagName in draftTags"
-                  :key="tagName"
-                  :active="hasWorkerTag(wk.id, tagName)"
-                  :data-testid="`host-tag-assign-${wk.id}-${tagName}`"
-                  :disabled="saving"
-                  size="sm"
-                  variant="subtle"
-                  @click="toggleWorkerTag(wk.id, tagName)"
+              <div
+                v-else
+                class="rounded-md border border-line bg-surface divide-y divide-line-subtle overflow-hidden"
+                data-testid="host-tags-list"
+              >
+                <div
+                  v-for="(tagName, idx) in draftTags"
+                  :key="`${idx}-${tagName}`"
+                  class="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                  data-testid="host-tags-row"
                 >
-                  <Check v-if="hasWorkerTag(wk.id, tagName)" class="h-3 w-3 shrink-0" />
-                  <span>{{ tagName }}</span>
-                </FilterChip>
+                  <div v-if="editingIndex === idx" class="flex items-center gap-1.5 flex-1 min-w-0">
+                    <input
+                      v-model="editingName"
+                      class="flex-1 min-w-0 h-7 px-2 rounded-md border border-line-strong bg-inset text-xs text-fg focus:outline-none"
+                      data-testid="host-tags-rename-input"
+                      type="text"
+                      @keydown.enter.prevent="commitRename(idx)"
+                      @keydown.esc.prevent="cancelRename"
+                    />
+                    <button
+                      :aria-label="t('agents.hostTagsModal.confirmRename')"
+                      :title="t('agents.hostTagsModal.confirmRename')"
+                      class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-active text-fg hover:bg-hover transition-colors cursor-pointer"
+                      data-testid="host-tags-rename-confirm"
+                      type="button"
+                      @click="commitRename(idx)"
+                    >
+                      <Check class="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      :aria-label="t('agents.hostTagsModal.cancelRename')"
+                      :title="t('agents.hostTagsModal.cancelRename')"
+                      class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+                      type="button"
+                      @click="cancelRename"
+                    >
+                      <X class="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <template v-else>
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="font-medium text-fg truncate">{{ tagName }}</span>
+                      <Badge size="xs" variant="muted">
+                        {{ t('agents.hostTagsModal.hostCount', { count: tagHostCounts.get(tagName) || 0 }) }}
+                      </Badge>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button
+                        :aria-label="t('agents.hostTagsModal.moveUp')"
+                        :disabled="idx === 0 || saving"
+                        :title="t('agents.hostTagsModal.moveUp')"
+                        class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        data-testid="host-tags-move-up"
+                        type="button"
+                        @click="moveTag(idx, -1)"
+                      >
+                        <ArrowUp class="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        :aria-label="t('agents.hostTagsModal.moveDown')"
+                        :disabled="idx === draftTags.length - 1 || saving"
+                        :title="t('agents.hostTagsModal.moveDown')"
+                        class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        data-testid="host-tags-move-down"
+                        type="button"
+                        @click="moveTag(idx, 1)"
+                      >
+                        <ArrowDown class="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        :aria-label="t('agents.hostTagsModal.rename')"
+                        :disabled="saving"
+                        :title="t('agents.hostTagsModal.rename')"
+                        class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg disabled:opacity-35 transition-colors cursor-pointer"
+                        data-testid="host-tags-rename-btn"
+                        type="button"
+                        @click="startRename(idx)"
+                      >
+                        <Pencil class="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        :aria-label="t('agents.hostTagsModal.deleteTag')"
+                        :disabled="saving"
+                        :title="t('agents.hostTagsModal.deleteTag')"
+                        class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger disabled:opacity-35 transition-colors cursor-pointer"
+                        data-testid="host-tags-delete-btn"
+                        type="button"
+                        @click="removeTag(idx)"
+                      >
+                        <Trash2 class="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </template>
+                </div>
               </div>
             </div>
           </div>
+
+          <!-- Host Multi-Tag Assignments -->
+          <DialogSection :title="t('agents.hostTagsModal.hostAssignments')" flush>
+            <div v-if="sortedWorkers.length === 0" class="py-4 text-center text-xs text-fg-muted">
+              {{ t('agents.hostTagsModal.noHosts') }}
+            </div>
+            <div v-else class="divide-y divide-line-subtle" data-testid="host-tags-assignments">
+              <div
+                v-for="wk in sortedWorkers"
+                :key="wk.id"
+                class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-3.5 py-2.5 sm:px-4 text-xs"
+              >
+                <div class="flex items-center gap-2 min-w-0 shrink-0">
+                  <Wifi
+                    v-if="wk.online"
+                    :title="t('agents.telemetry.online')"
+                    aria-hidden="true"
+                    class="h-3.5 w-3.5 text-emerald-500 shrink-0"
+                    data-testid="host-status-online-icon"
+                  />
+                  <WifiOff
+                    v-else
+                    :title="t('agents.telemetry.offline')"
+                    aria-hidden="true"
+                    class="h-3.5 w-3.5 text-fg-muted shrink-0"
+                    data-testid="host-status-offline-icon"
+                  />
+                  <CountryFlag :code="wk.region" />
+                  <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="font-medium truncate">{{
+                    wk.name
+                  }}</span>
+                </div>
+                <div v-if="draftTags.length === 0" class="text-[11px] text-fg-subtle">
+                  {{ t('agents.hostTagsModal.noTagsToAssign') }}
+                </div>
+                <div v-else class="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                  <FilterChip
+                    v-for="tagName in draftTags"
+                    :key="tagName"
+                    :active="hasWorkerTag(wk.id, tagName)"
+                    :data-testid="`host-tag-assign-${wk.id}-${tagName}`"
+                    :disabled="saving"
+                    size="sm"
+                    variant="subtle"
+                    @click="toggleWorkerTag(wk.id, tagName)"
+                  >
+                    <Check v-if="hasWorkerTag(wk.id, tagName)" class="h-3 w-3 shrink-0" />
+                    <span>{{ tagName }}</span>
+                  </FilterChip>
+                </div>
+              </div>
+            </div>
+          </DialogSection>
         </div>
       </DialogBody>
 

@@ -1,8 +1,16 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
-import { Check, Copy, Download, Loader2, X } from '@lucide/vue';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Check, Copy, Download, Loader2 } from '@lucide/vue';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
@@ -172,14 +180,7 @@ function handleDownload(): void {
               {{ subtitle }}
             </p>
           </div>
-          <button
-            :aria-label="closeLabel"
-            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-line hover:bg-hover hover:text-fg"
-            type="button"
-            @click="emit('update:show', false)"
-          >
-            <X class="h-4 w-4" />
-          </button>
+          <DialogCloseButton :aria-label="closeLabel" @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 
@@ -255,8 +256,7 @@ function handleDownload(): void {
                   :class="wrapPreview ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'"
                   :data-testid="testIds.preview"
                   class="px-4 py-3 font-mono text-xs leading-6 text-fg"
-                  >{{ result.previewContent }}</pre
-                >
+                  >{{ result.previewContent }}</pre>
               </ScrollArea>
               <div
                 v-if="result.isTruncated"
@@ -275,24 +275,22 @@ function handleDownload(): void {
         <Button
           :data-testid="testIds.downloadBtn"
           :disabled="!canExport"
-          size="sm"
           type="button"
           variant="secondary"
           @click="handleDownload"
         >
-          <Download class="h-3.5 w-3.5 shrink-0" />
+          <Download class="h-4 w-4 shrink-0" />
           <span>{{ t('actions.downloadFile') }}</span>
         </Button>
         <Button
           :data-testid="testIds.copyBtn"
           :disabled="!canExport"
-          size="sm"
           type="button"
           variant="default"
           @click="handleCopy"
         >
-          <Check v-if="copied" class="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-          <Copy v-else class="h-3.5 w-3.5 shrink-0" />
+          <Check v-if="copied" class="h-4 w-4 shrink-0 text-emerald-500" />
+          <Copy v-else class="h-4 w-4 shrink-0" />
           <span>{{ t('actions.copyAll') }}</span>
         </Button>
       </DialogFooter>

@@ -3,8 +3,17 @@ import { computed, reactive, ref, watch } from 'vue';
 import { Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentHost } from '@/lib/agent-api.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
@@ -177,190 +186,197 @@ async function submitHost() {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="2xl">
       <DialogHeader>
-        <DialogTitle>
-          {{
-            editingHost
-              ? t('agents.modals.hostOverride.editTitle', { remark: editingHost.remark })
-              : t('agents.modals.hostOverride.createTitle')
-          }}
-        </DialogTitle>
-        <p class="text-xs text-fg-muted mt-0.5">
-          {{ t('agents.modals.hostOverride.subtitle') }}
-        </p>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <DialogTitle class="truncate">
+              {{
+                editingHost
+                  ? t('agents.modals.hostOverride.editTitle', { remark: editingHost.remark })
+                  : t('agents.modals.hostOverride.createTitle')
+              }}
+            </DialogTitle>
+            <p class="text-xs text-fg-muted mt-0.5">
+              {{ t('agents.modals.hostOverride.subtitle') }}
+            </p>
+          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
+        </div>
       </DialogHeader>
 
-      <DialogBody>
-        <div class="space-y-4 text-xs">
-          <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.enabledStatus') }}</span>
-            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-              <Switch v-model="form.enabled" class="shrink-0" />
-              <span class="text-xs sm:text-sm font-medium text-fg-muted">{{
-                t('agents.modals.hostOverride.enableThis')
-              }}</span>
-            </label>
-          </div>
-
-          <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.remark') }}</span>
-            <input
-              v-model="form.remark"
-              :placeholder="t('agents.modals.hostOverride.remarkPlaceholder')"
-              class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-              type="text"
-            />
-          </label>
-
-          <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.hostOverride.addressList') }}</span>
-            <div class="space-y-1">
-              <Textarea
-                v-model="form.address"
-                :placeholder="t('agents.modals.hostOverride.addressPlaceholder')"
-                class="text-xs font-mono"
-                rows="3"
-              />
-              <span class="block text-[11px] text-fg-muted">
-                支持每行填写一个优选域名或 IP，开启自建节点的订阅组会自动使用这里的优选地址生成连接节点。
-              </span>
+      <DialogBody flush>
+        <div class="bezel-sections text-xs">
+          <div class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.enabledStatus') }}</span>
+              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <Switch v-model="form.enabled" class="shrink-0" />
+                <span class="text-xs sm:text-sm font-medium text-fg-muted">{{
+                  t('agents.modals.hostOverride.enableThis')
+                }}</span>
+              </label>
             </div>
-          </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.overridePort') }}</span>
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.remark') }}</span>
               <input
-                v-model.number="form.port"
-                :placeholder="t('agents.modals.hostOverride.portPlaceholder')"
-                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                max="65535"
-                min="0"
-                type="number"
-              />
-            </label>
-            <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.securityMode') }}</span>
-              <Select
-                :model-value="form.security"
-                @update:model-value="
-                  (val) => {
-                    form.security = String(val) as typeof form.security;
-                  }
-                "
-              >
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="opt in hostSecurityOptions" :key="opt.value" :value="opt.value">
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </label>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.sniOverride') }}</span>
-              <input
-                v-model="form.sni"
-                :placeholder="t('agents.modals.hostOverride.sniPlaceholder')"
-                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                type="text"
-              />
-            </label>
-            <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.hostHeader') }}</span>
-              <input
-                v-model="form.host"
-                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                placeholder="WS/XHTTP Host"
-                type="text"
-              />
-            </label>
-            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">Path / Service</span>
-              <input
-                v-model="form.path"
-                :placeholder="t('agents.modals.hostOverride.pathPlaceholder')"
-                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                type="text"
-              />
-            </label>
-            <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.utlsFingerprint') }}</span>
-              <Select
-                :model-value="form.fingerprint || INHERIT_FP_VALUE"
-                @update:model-value="
-                  (val) => {
-                    form.fingerprint = val === INHERIT_FP_VALUE ? '' : String(val ?? '');
-                  }
-                "
-              >
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem
-                    v-for="opt in fingerprintSelectOptions"
-                    :key="opt.value || INHERIT_FP_VALUE"
-                    :value="opt.value || INHERIT_FP_VALUE"
-                  >
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </label>
-            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.alpnLabel') }}</span>
-              <input
-                v-model="form.alpn"
-                :placeholder="t('agents.modals.hostOverride.alpnPlaceholder')"
-                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                type="text"
-              />
-            </label>
-            <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.certVerify') }}</span>
-              <Select
-                :model-value="form.allowInsecureMode"
-                @update:model-value="
-                  (val) => {
-                    form.allowInsecureMode = String(val) as typeof form.allowInsecureMode;
-                  }
-                "
-              >
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="opt in allowInsecureOptions" :key="opt.value" :value="opt.value">
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </label>
-            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.extraTags') }}</span>
-              <input
-                v-model="form.tags"
-                :placeholder="t('agents.modals.hostOverride.extraTagsPlaceholder')"
+                v-model="form.remark"
+                :placeholder="t('agents.modals.hostOverride.remarkPlaceholder')"
                 class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
                 type="text"
               />
             </label>
-            <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.sortOrder') }}</span>
-              <input
-                v-model.number="form.sortOrder"
-                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg focus:border-line-strong focus:outline-none"
-                type="number"
-              />
-            </label>
+
+            <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.hostOverride.addressList') }}</span>
+              <div class="space-y-1">
+                <Textarea
+                  v-model="form.address"
+                  :placeholder="t('agents.modals.hostOverride.addressPlaceholder')"
+                  class="text-xs font-mono"
+                  rows="3"
+                />
+                <span class="block text-[11px] text-fg-muted">
+                  支持每行填写一个优选域名或 IP，开启自建节点的订阅组会自动使用这里的优选地址生成连接节点。
+                </span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.overridePort') }}</span>
+                <input
+                  v-model.number="form.port"
+                  :placeholder="t('agents.modals.hostOverride.portPlaceholder')"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  max="65535"
+                  min="0"
+                  type="number"
+                />
+              </label>
+              <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.securityMode') }}</span>
+                <Select
+                  :model-value="form.security"
+                  @update:model-value="
+                    (val) => {
+                      form.security = String(val) as typeof form.security;
+                    }
+                  "
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-for="opt in hostSecurityOptions" :key="opt.value" :value="opt.value">
+                      {{ opt.label }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.sniOverride') }}</span>
+                <input
+                  v-model="form.sni"
+                  :placeholder="t('agents.modals.hostOverride.sniPlaceholder')"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+              </label>
+              <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.hostHeader') }}</span>
+                <input
+                  v-model="form.host"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  placeholder="WS/XHTTP Host"
+                  type="text"
+                />
+              </label>
+              <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right">Path / Service</span>
+                <input
+                  v-model="form.path"
+                  :placeholder="t('agents.modals.hostOverride.pathPlaceholder')"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+              </label>
+              <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.utlsFingerprint') }}</span>
+                <Select
+                  :model-value="form.fingerprint || INHERIT_FP_VALUE"
+                  @update:model-value="
+                    (val) => {
+                      form.fingerprint = val === INHERIT_FP_VALUE ? '' : String(val ?? '');
+                    }
+                  "
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem
+                      v-for="opt in fingerprintSelectOptions"
+                      :key="opt.value || INHERIT_FP_VALUE"
+                      :value="opt.value || INHERIT_FP_VALUE"
+                    >
+                      {{ opt.label }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.alpnLabel') }}</span>
+                <input
+                  v-model="form.alpn"
+                  :placeholder="t('agents.modals.hostOverride.alpnPlaceholder')"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+              </label>
+              <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.certVerify') }}</span>
+                <Select
+                  :model-value="form.allowInsecureMode"
+                  @update:model-value="
+                    (val) => {
+                      form.allowInsecureMode = String(val) as typeof form.allowInsecureMode;
+                    }
+                  "
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-for="opt in allowInsecureOptions" :key="opt.value" :value="opt.value">
+                      {{ opt.label }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.extraTags') }}</span>
+                <input
+                  v-model="form.tags"
+                  :placeholder="t('agents.modals.hostOverride.extraTagsPlaceholder')"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+              </label>
+              <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.sortOrder') }}</span>
+                <input
+                  v-model.number="form.sortOrder"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg focus:border-line-strong focus:outline-none"
+                  type="number"
+                />
+              </label>
+            </div>
           </div>
 
-          <div class="border-t border-line pt-3 space-y-2">
+          <div class="space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-fg-muted font-medium">
                 {{
@@ -384,7 +400,7 @@ async function submitHost() {
                 </Button>
               </div>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto">
+            <ScrollArea class="max-h-44" content-class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <label
                 v-for="ib in assignableInbounds"
                 :key="ib.id"
@@ -403,7 +419,7 @@ async function submitHost() {
                   {{ ib.protocol }}:{{ ib.port }}
                 </span>
               </label>
-            </div>
+            </ScrollArea>
           </div>
         </div>
       </DialogBody>

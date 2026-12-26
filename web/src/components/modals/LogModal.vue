@@ -4,7 +4,16 @@ import type { ProfileConfig } from '@/core/types.js';
 import { getActivePinia } from 'pinia';
 import { BarChart3, ChevronDown, ClipboardList, Loader2 } from '@lucide/vue';
 import { buildPanelPath } from '@/utils/panel-path.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogSubheader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -110,7 +119,9 @@ const {
 
 const paginatedLogs = computed<AnalyticsEvent[]>(() => logsPageData.value?.items || []);
 const totalItems = computed(() => logsPageData.value?.total ?? paginatedLogs.value.length);
-const totalPages = computed(() => Math.max(1, logsPageData.value?.totalPages ?? Math.ceil(totalItems.value / pageSize)));
+const totalPages = computed(() =>
+  Math.max(1, logsPageData.value?.totalPages ?? Math.ceil(totalItems.value / pageSize)),
+);
 const isLoading = computed(() => isLogsPending.value || (isLogsFetching.value && paginatedLogs.value.length === 0));
 
 watch(paginatedLogs, (items) => {
@@ -137,13 +148,9 @@ watch(
   },
 );
 
-const shareFilterOptions = computed(() =>
-  Array.from(seenShares.entries()).map(([id, label]) => ({ id, label })),
-);
+const shareFilterOptions = computed(() => Array.from(seenShares.entries()).map(([id, label]) => ({ id, label })));
 
-const hasBlockedLogs = computed(
-  () => hasSeenBlockedLogs.value || selectedStatusFilter.value === 'blocked',
-);
+const hasBlockedLogs = computed(() => hasSeenBlockedLogs.value || selectedStatusFilter.value === 'blocked');
 
 const fetchLogs = async () => {
   if (isLogsFetching.value) return;
@@ -232,11 +239,11 @@ const toggleExpand = (id: string) => {
   expandedLogId.value = expandedLogId.value === id ? null : id;
 };
 
-const logListScrollRef = ref<HTMLDivElement | null>(null);
+const logBodyRef = ref<InstanceType<typeof DialogBody> | null>(null);
 
 const scrollLogListToStart = () => {
   nextTick(() => {
-    scrollToPaginationStart(logListScrollRef.value);
+    scrollToPaginationStart(logBodyRef.value?.viewport ?? null);
   });
 };
 
@@ -255,7 +262,7 @@ watch([() => props.show, () => props.filterProfileId, () => props.filterProfileN
   <Dialog :open="show" @update:open="emit('update:show', $event)">
     <DialogContent :aria-describedby="undefined" class="log-modal" size="4xl">
       <DialogHeader>
-        <div class="flex justify-between items-center w-full gap-2">
+        <div class="flex items-center justify-between gap-3">
           <div class="flex items-center gap-2 min-w-0">
             <DialogTitle class="shrink-0">{{ t('logs.title') }}</DialogTitle>
             <span
@@ -266,235 +273,224 @@ watch([() => props.show, () => props.filterProfileId, () => props.filterProfileN
               {{ filterProfileName }}
             </span>
           </div>
-          <div class="flex gap-2 shrink-0 items-center">
-            <router-link
-              :to="
-                filterProfileId
-                  ? { path: buildPanelPath('/dashboard'), query: { tab: 'analytics', profileId: filterProfileId } }
-                  : { path: buildPanelPath('/dashboard'), query: { tab: 'analytics' } }
-              "
-              class="whitespace-nowrap inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md border border-line bg-transparent hover:bg-hover transition-colors text-fg-muted hover:text-fg"
-              data-testid="open-analytics-from-modal-btn"
-              @click="emit('update:show', false)"
-            >
-              <BarChart3 class="h-3.5 w-3.5 text-sky-500" />
-              <span class="hidden sm:inline">{{ t('analytics.openDashboard') }}</span>
-            </router-link>
-            <Select v-if="hasBlockedLogs" v-model="statusFilterSelectValue">
-              <SelectTrigger
-                :aria-label="t('logs.statusFilterAria')"
-                class="w-auto min-w-24"
-                data-testid="logs-status-filter"
-                size="xs"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">{{ t('logs.statusFilterAll') }}</SelectItem>
-                <SelectItem value="allowed">{{ t('logs.statusFilterAllowed') }}</SelectItem>
-                <SelectItem value="blocked">{{ t('logs.statusFilterBlocked') }}</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select v-if="shareFilterOptions.length > 0" v-model="shareFilterSelectValue">
-              <SelectTrigger
-                :aria-label="t('logs.shareFilterAria')"
-                class="w-auto min-w-28 max-w-44"
-                data-testid="logs-share-filter"
-                size="xs"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">{{ t('logs.shareFilterAll') }}</SelectItem>
-                <SelectItem value="__main__">{{ t('logs.shareFilterMainOnly') }}</SelectItem>
-                <SelectItem value="__all_shares__">{{ t('logs.shareFilterSharesOnly') }}</SelectItem>
-                <SelectItem v-for="opt in shareFilterOptions" :key="opt.id" :value="opt.id">
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-            <button
-              :disabled="isLoading || isClearing"
-              class="h-7 inline-flex items-center justify-center whitespace-nowrap text-xs px-2.5 rounded-md border border-line bg-transparent hover:bg-hover transition-colors text-fg-muted hover:text-fg disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-              type="button"
-              @click="fetchLogs"
-            >
-              {{ t('common.refresh') }}
-            </button>
-            <button
-              :disabled="!canClearLogs"
-              class="h-7 inline-flex items-center justify-center whitespace-nowrap text-xs px-2.5 rounded-md border border-status-danger-border bg-transparent hover:bg-status-danger-bg transition-colors text-status-danger disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-              type="button"
-              @click="clearLogs"
-            >
-              {{ t('common.clear') }}
-            </button>
-          </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 
-      <DialogBody>
-        <div class="flex flex-col h-[60vh]">
-          <div ref="logListScrollRef" class="flex-1 overflow-y-auto pr-2 min-h-0">
-            <div v-if="isLoading" class="py-12 text-center text-fg-subtle">
-              <Loader2 class="animate-spin h-6 w-6 mx-auto mb-2 text-fg-muted" />
-              {{ t('common.loading') }}
-            </div>
-            <div v-else-if="paginatedLogs.length === 0" class="py-16 text-center">
-              <ClipboardList class="mx-auto h-10 w-10 text-fg-subtle" />
-              <p class="mt-2 text-xs text-fg-subtle">
-                {{ filterProfileName ? t('logs.emptyForProfile') : t('logs.empty') }}
-              </p>
-            </div>
-            <ul v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <li
-                v-for="log in paginatedLogs"
-                :key="log.id || log.tsMs"
-                class="bg-transparent rounded-md p-3 text-xs border border-line relative overflow-hidden group hover:border-line-strong transition-colors cursor-pointer"
-                @click="toggleExpand(log.id)"
-              >
-                <div>
-                  <div class="flex justify-between items-start mb-1.5 gap-2">
-                    <div class="flex items-center gap-2 min-w-0">
-                      <span
-                        :class="{
-                          'bg-emerald-400': log.outcome === 'allowed' && (log.failCount ?? 0) === 0,
-                          'bg-amber-400': log.outcome === 'allowed' && (log.failCount ?? 0) > 0,
-                          'bg-orange-400': log.outcome === 'blocked',
-                          'bg-red-400': log.outcome === 'error',
-                        }"
-                        class="h-1.5 w-1.5 shrink-0 rounded-full"
-                      ></span>
-                      <span class="font-semibold text-fg truncate text-xs">
-                        {{ log.profileName || t('logsCenter.access.unknownProfile') }}
-                      </span>
-                      <Badge
-                        v-if="log.outcome === 'blocked'"
-                        class="max-w-40"
-                        data-testid="log-modal-reject-badge"
-                        size="xs"
-                        variant="warning"
-                      >
-                        <span class="truncate">{{ formatRejectReason(log.rejectReason, t) }}</span>
-                      </Badge>
-                      <Badge
-                        v-if="log.shareId || log.shareRemark"
-                        class="max-w-32"
-                        data-testid="log-share-badge"
-                        size="xs"
-                        variant="info"
-                      >
-                        <span class="truncate">{{ log.shareRemark || log.shareId }}</span>
-                      </Badge>
-                    </div>
-                    <Badge class="font-mono" size="sm" variant="default">
-                      {{ log.clientName || getClientInfo(log.userAgent || '').name }}
-                    </Badge>
-                  </div>
+      <DialogSubheader
+        v-if="hasBlockedLogs || shareFilterOptions.length > 0"
+        class="flex flex-wrap items-center gap-2 px-1"
+      >
+        <Select v-if="hasBlockedLogs" v-model="statusFilterSelectValue">
+          <SelectTrigger
+            :aria-label="t('logs.statusFilterAria')"
+            class="w-auto min-w-24"
+            data-testid="logs-status-filter"
+            size="xs"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">{{ t('logs.statusFilterAll') }}</SelectItem>
+            <SelectItem value="allowed">{{ t('logs.statusFilterAllowed') }}</SelectItem>
+            <SelectItem value="blocked">{{ t('logs.statusFilterBlocked') }}</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select v-if="shareFilterOptions.length > 0" v-model="shareFilterSelectValue">
+          <SelectTrigger
+            :aria-label="t('logs.shareFilterAria')"
+            class="w-auto min-w-28 max-w-44"
+            data-testid="logs-share-filter"
+            size="xs"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">{{ t('logs.shareFilterAll') }}</SelectItem>
+            <SelectItem value="__main__">{{ t('logs.shareFilterMainOnly') }}</SelectItem>
+            <SelectItem value="__all_shares__">{{ t('logs.shareFilterSharesOnly') }}</SelectItem>
+            <SelectItem v-for="opt in shareFilterOptions" :key="opt.id" :value="opt.id">
+              {{ opt.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </DialogSubheader>
 
-                  <div class="flex flex-col gap-1 text-xs text-fg-muted">
-                    <div class="flex justify-between items-center">
-                      <div class="flex items-center gap-1.5">
-                        <Badge class="min-w-6 justify-center px-1 text-fg-subtle" size="xs" variant="default">
-                          {{ t('logs.time') }}
-                        </Badge>
-                        <span class="font-mono text-xs text-fg-muted">{{ formatTime(log.tsMs) }}</span>
-                      </div>
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                      <Badge class="min-w-6 justify-center px-1 text-fg-subtle" size="xs" variant="default">
-                        {{ t('logs.location') }}
-                      </Badge>
-                      <span class="truncate text-fg-muted">
-                        {{ formatCountry(log) }}
-                        <span v-if="log.city" class="text-fg-subtle text-xs"> / {{ log.city }}</span>
-                      </span>
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                      <Badge class="min-w-6 justify-center px-1 font-mono text-fg-subtle" size="xs" variant="default">
-                        IP
-                      </Badge>
-                      <span class="font-mono text-xs text-fg-muted">{{ log.clientIp || '-' }}</span>
-                    </div>
-                  </div>
-
-                  <div
-                    v-show="expandedLogId === log.id"
-                    class="mt-3 pt-3 border-t border-line text-xs space-y-1.5 animate-fadeIn"
+      <DialogBody ref="logBodyRef" viewport-class="max-h-[60vh]">
+        <div v-if="isLoading" class="py-12 text-center text-fg-subtle">
+          <Loader2 class="animate-spin h-6 w-6 mx-auto mb-2 text-fg-muted" />
+          {{ t('common.loading') }}
+        </div>
+        <div v-else-if="paginatedLogs.length === 0" class="py-16 text-center">
+          <ClipboardList class="mx-auto h-10 w-10 text-fg-subtle" />
+          <p class="mt-2 text-xs text-fg-subtle">
+            {{ filterProfileName ? t('logs.emptyForProfile') : t('logs.empty') }}
+          </p>
+        </div>
+        <ul v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <li
+            v-for="log in paginatedLogs"
+            :key="log.id || log.tsMs"
+            class="bg-transparent rounded-md p-3 text-xs border border-line relative overflow-hidden group hover:border-line-strong transition-colors cursor-pointer"
+            @click="toggleExpand(log.id)"
+          >
+            <div>
+              <div class="flex justify-between items-start mb-1.5 gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span
+                    :class="{
+                      'bg-emerald-400': log.outcome === 'allowed' && (log.failCount ?? 0) === 0,
+                      'bg-amber-400': log.outcome === 'allowed' && (log.failCount ?? 0) > 0,
+                      'bg-orange-400': log.outcome === 'blocked',
+                      'bg-red-400': log.outcome === 'error',
+                    }"
+                    class="h-1.5 w-1.5 shrink-0 rounded-full"
+                  ></span>
+                  <span class="font-semibold text-fg truncate text-xs">
+                    {{ log.profileName || t('logsCenter.access.unknownProfile') }}
+                  </span>
+                  <Badge
+                    v-if="log.outcome === 'blocked'"
+                    class="max-w-40"
+                    data-testid="log-modal-reject-badge"
+                    size="xs"
+                    variant="warning"
                   >
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div class="flex">
-                        <span class="font-mono text-fg-subtle w-16 shrink-0">ISP:</span>
-                        <span class="font-mono text-fg-muted truncate"
-                          >{{ log.isp || '-' }} ({{
-                            log.asn
-                              ? String(log.asn).toUpperCase().startsWith('AS')
-                                ? log.asn
-                                : 'AS' + log.asn
-                              : '-'
-                          }})</span
-                        >
-                      </div>
-                      <div class="flex">
-                        <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.duration') }}:</span>
-                        <span class="font-mono text-fg-muted">{{ log.durationMs ?? 0 }} ms</span>
-                      </div>
-                      <div class="flex col-span-1 sm:col-span-2">
-                        <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.nodes') }}:</span>
-                        <span class="font-mono text-fg-muted truncate">
-                          {{
-                            t('logs.nodeSummary', {
-                              total: log.nodeCount ?? 0,
-                              sources: log.sourceCount ?? 0,
-                              success: log.successCount ?? 0,
-                            })
-                          }}
-                        </span>
-                      </div>
-                      <div v-if="log.outcome === 'blocked'" class="flex col-span-1 sm:col-span-2">
-                        <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.rejectReasonLabel') }}:</span>
-                        <span class="font-mono text-status-warning truncate">
-                          {{ formatRejectReason(log.rejectReason, t) }}
-                          <template v-if="log.httpStatus"> (HTTP {{ log.httpStatus }}) </template>
-                        </span>
-                      </div>
-                      <div class="flex col-span-1 sm:col-span-2">
-                        <span class="font-mono text-fg-subtle w-16 shrink-0">UA:</span>
-                        <span :title="log.userAgent" class="font-mono text-fg-muted truncate">{{ log.userAgent }}</span>
-                      </div>
-                    </div>
-                  </div>
+                    <span class="truncate">{{ formatRejectReason(log.rejectReason, t) }}</span>
+                  </Badge>
+                  <Badge
+                    v-if="log.shareId || log.shareRemark"
+                    class="max-w-32"
+                    data-testid="log-share-badge"
+                    size="xs"
+                    variant="info"
+                  >
+                    <span class="truncate">{{ log.shareRemark || log.shareId }}</span>
+                  </Badge>
+                </div>
+                <Badge class="font-mono" size="sm" variant="default">
+                  {{ log.clientName || getClientInfo(log.userAgent || '').name }}
+                </Badge>
+              </div>
 
-                  <div v-show="expandedLogId !== log.id" class="mt-2 text-center">
-                    <ChevronDown class="h-3.5 w-3.5 mx-auto text-fg-subtle" />
+              <div class="flex flex-col gap-1 text-xs text-fg-muted">
+                <div class="flex justify-between items-center">
+                  <div class="flex items-center gap-1.5">
+                    <Badge class="min-w-6 justify-center px-1 text-fg-subtle" size="xs" variant="default">
+                      {{ t('logs.time') }}
+                    </Badge>
+                    <span class="font-mono text-xs text-fg-muted">{{ formatTime(log.tsMs) }}</span>
                   </div>
                 </div>
-              </li>
-            </ul>
-          </div>
+                <div class="flex items-center gap-1.5">
+                  <Badge class="min-w-6 justify-center px-1 text-fg-subtle" size="xs" variant="default">
+                    {{ t('logs.location') }}
+                  </Badge>
+                  <span class="truncate text-fg-muted">
+                    {{ formatCountry(log) }}
+                    <span v-if="log.city" class="text-fg-subtle text-xs"> / {{ log.city }}</span>
+                  </span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <Badge class="min-w-6 justify-center px-1 font-mono text-fg-subtle" size="xs" variant="default">
+                    IP
+                  </Badge>
+                  <span class="font-mono text-xs text-fg-muted">{{ log.clientIp || '-' }}</span>
+                </div>
+              </div>
 
-          <PanelPagination
-            v-if="!isLoading && totalItems > 0"
-            :current-page="currentPage"
-            :total-items="totalItems"
-            :total-pages="totalPages"
-            class="mt-2 rounded-none border-0 border-t border-line bg-transparent px-0 pb-0 pt-3 shadow-none shrink-0"
-            show-total-items
-            variant="panel"
-            @change-page="
-              (page) => {
-                currentPage = page;
-                scrollLogListToStart();
-              }
-            "
-          />
-        </div>
+              <div
+                v-show="expandedLogId === log.id"
+                class="mt-3 pt-3 border-t border-line text-xs space-y-1.5 animate-fadeIn"
+              >
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div class="flex">
+                    <span class="font-mono text-fg-subtle w-16 shrink-0">ISP:</span>
+                    <span class="font-mono text-fg-muted truncate"
+                      >{{ log.isp || '-' }} ({{
+                        log.asn ? (String(log.asn).toUpperCase().startsWith('AS') ? log.asn : 'AS' + log.asn) : '-'
+                      }})</span
+                    >
+                  </div>
+                  <div class="flex">
+                    <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.duration') }}:</span>
+                    <span class="font-mono text-fg-muted">{{ log.durationMs ?? 0 }} ms</span>
+                  </div>
+                  <div class="flex col-span-1 sm:col-span-2">
+                    <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.nodes') }}:</span>
+                    <span class="font-mono text-fg-muted truncate">
+                      {{
+                        t('logs.nodeSummary', {
+                          total: log.nodeCount ?? 0,
+                          sources: log.sourceCount ?? 0,
+                          success: log.successCount ?? 0,
+                        })
+                      }}
+                    </span>
+                  </div>
+                  <div v-if="log.outcome === 'blocked'" class="flex col-span-1 sm:col-span-2">
+                    <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.rejectReasonLabel') }}:</span>
+                    <span class="font-mono text-status-warning truncate">
+                      {{ formatRejectReason(log.rejectReason, t) }}
+                      <template v-if="log.httpStatus"> (HTTP {{ log.httpStatus }}) </template>
+                    </span>
+                  </div>
+                  <div class="flex col-span-1 sm:col-span-2">
+                    <span class="font-mono text-fg-subtle w-16 shrink-0">UA:</span>
+                    <span :title="log.userAgent" class="font-mono text-fg-muted truncate">{{ log.userAgent }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div v-show="expandedLogId !== log.id" class="mt-2 text-center">
+                <ChevronDown class="h-3.5 w-3.5 mx-auto text-fg-subtle" />
+              </div>
+            </div>
+          </li>
+        </ul>
       </DialogBody>
 
-      <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">
-          {{ t('common.close') }}
-        </Button>
+      <div v-if="!isLoading && totalItems > 0" class="shrink-0 px-2 pt-2">
+        <PanelPagination
+          :current-page="currentPage"
+          :total-items="totalItems"
+          :total-pages="totalPages"
+          class="rounded-none border-0 bg-transparent px-0 py-0 shadow-none"
+          show-total-items
+          variant="panel"
+          @change-page="
+            (page) => {
+              currentPage = page;
+              scrollLogListToStart();
+            }
+          "
+        />
+      </div>
+
+      <DialogFooter class="flex-wrap justify-between">
+        <div class="flex flex-wrap items-center gap-2">
+          <router-link
+            :to="
+              filterProfileId
+                ? { path: buildPanelPath('/dashboard'), query: { tab: 'analytics', profileId: filterProfileId } }
+                : { path: buildPanelPath('/dashboard'), query: { tab: 'analytics' } }
+            "
+            class="h-9 px-4 inline-flex items-center gap-1.5 rounded-md border border-line bg-transparent text-sm font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors whitespace-nowrap"
+            data-testid="open-analytics-from-modal-btn"
+            @click="emit('update:show', false)"
+          >
+            <BarChart3 class="h-3.5 w-3.5 text-sky-500" />
+            <span>{{ t('analytics.openDashboard') }}</span>
+          </router-link>
+          <Button :disabled="!canClearLogs" type="button" variant="destructive" @click="clearLogs">
+            {{ t('common.clear') }}
+          </Button>
+        </div>
+        <div class="flex items-center gap-2">
+          <Button :disabled="isLoading || isClearing" type="button" variant="default" @click="fetchLogs">
+            {{ t('common.refresh') }}
+          </Button>
+        </div>
       </DialogFooter>
     </DialogContent>
   </Dialog>

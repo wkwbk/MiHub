@@ -6,7 +6,15 @@ import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { Link2, Loader2 } from '@lucide/vue';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
 import type { RecordConflictBannerModel } from '@/stores/data-store/types.js';
@@ -428,16 +436,19 @@ const switchToVisual = () => {
   <Dialog v-if="editingSubscription" :open="show" @update:open="emit('update:show', $event)">
     <DialogContent :aria-describedby="undefined" size="2xl">
       <DialogHeader>
-        <div class="flex items-center gap-3">
-          <Link2 class="h-5 w-5 text-fg-muted shrink-0" />
-          <div>
-            <DialogTitle>
-              {{ isNew ? t('subscriptions.addTitle') : t('subscriptions.editTitle') }}
-            </DialogTitle>
-            <p class="mt-0.5 text-xs text-fg-muted">
-              {{ t('subscriptions.modalDescription') }}
-            </p>
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <Link2 class="h-5 w-5 text-fg-muted shrink-0" />
+            <div class="min-w-0">
+              <DialogTitle class="truncate">
+                {{ isNew ? t('subscriptions.addTitle') : t('subscriptions.editTitle') }}
+              </DialogTitle>
+              <p class="mt-0.5 text-xs text-fg-muted">
+                {{ t('subscriptions.modalDescription') }}
+              </p>
+            </div>
           </div>
+          <DialogCloseButton @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 

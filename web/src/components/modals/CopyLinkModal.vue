@@ -2,21 +2,15 @@
 import { useI18n } from '@/i18n/index.js';
 import { computed, markRaw, ref, watch } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
+import { Box, Code2, Copy, FileText, Link2, Loader2, Monitor, RefreshCw, Send, AlertTriangle, Zap } from '@lucide/vue';
 import {
-  Box,
-  Code2,
-  Copy,
-  FileText,
-  Link2,
-  Loader2,
-  Monitor,
-  RefreshCw,
-  Send,
-  AlertTriangle,
-  X,
-  Zap,
-} from '@lucide/vue';
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
@@ -194,123 +188,111 @@ const handleCreateShortLink = async () => {
             </DialogTitle>
             <SettingHelpTip :content="t('copyLink.formatHint')" />
           </div>
-          <button
-            :aria-label="t('common.close')"
-            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-line hover:bg-hover hover:text-fg"
-            type="button"
-            @click="close"
-          >
-            <X class="h-4 w-4" />
-          </button>
+          <DialogCloseButton @click="close" />
         </div>
       </DialogHeader>
 
-      <DialogBody>
-        <div v-if="!baseUrl">
-          <div
-            class="flex items-center gap-2 text-status-danger text-xs bg-transparent p-3 rounded-md border border-line"
-          >
-            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-red-400"></span>
-            <span>{{ t('copyLink.tokenMissingHint') }}</span>
-          </div>
-        </div>
-        <div v-else class="space-y-4">
-          <div
-            v-if="shortLinkEnabled || localShortLink"
-            class="pb-4 border-b border-line-subtle space-y-2.5"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <span class="inline-flex items-center gap-1.5 text-xs font-medium text-fg">
-                <Link2 class="h-3.5 w-3.5 text-fg-muted shrink-0" />
-                {{ t('copyLink.shortLinkLabel') }}
-              </span>
-            </div>
-
-            <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-              <template v-if="localShortLink">
-                <div
-                  :title="localShortLink"
-                  class="flex items-center min-w-0 h-9 px-3 text-xs font-mono text-fg bg-inset border border-line rounded-md select-all overflow-hidden"
-                  data-testid="short-link-value"
-                >
-                  <span class="truncate">{{ localShortLink }}</span>
-                </div>
-                <button
-                  class="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-medium whitespace-nowrap rounded-md bg-accent text-accent-fg hover:opacity-90 transition-opacity cursor-pointer"
-                  type="button"
-                  @click="copyShortLink"
-                >
-                  <Copy class="h-3.5 w-3.5 shrink-0" />
-                  <span>{{ t('actions.copy') }}</span>
-                </button>
-              </template>
-
-              <template v-if="shortLinkEnabled">
-                <input
-                  v-model="customSlug"
-                  :placeholder="t('copyLink.shortLinkSlugPlaceholder')"
-                  class="min-w-0 w-full h-9 px-3 text-xs font-mono placeholder:font-sans placeholder:text-fg-subtle text-fg bg-inset border border-line rounded-md focus-visible:outline-hidden focus-visible:border-line-strong transition-colors"
-                  type="text"
-                  @keyup.enter="handleCreateShortLink"
-                />
-                <button
-                  :disabled="isGeneratingShortLink"
-                  class="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-medium whitespace-nowrap rounded-md border border-line bg-transparent text-fg hover:bg-hover hover:border-line-strong disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                  type="button"
-                  @click="handleCreateShortLink"
-                >
-                  <Loader2 v-if="isGeneratingShortLink" class="h-3.5 w-3.5 shrink-0 animate-spin" />
-                  <RefreshCw v-else-if="localShortLink" class="h-3.5 w-3.5 shrink-0" />
-                  <span>{{
-                    isGeneratingShortLink
-                      ? t('copyLink.shortLinkGenerating')
-                      : localShortLink
-                        ? t('copyLink.shortLinkRegenerate')
-                        : t('copyLink.shortLinkGenerate')
-                  }}</span>
-                </button>
-              </template>
+      <DialogBody flush>
+        <div class="bezel-sections">
+          <div v-if="!baseUrl">
+            <div class="callout-danger flex items-center gap-2">
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-red-400"></span>
+              <span>{{ t('copyLink.tokenMissingHint') }}</span>
             </div>
           </div>
-
-          <div
-            v-if="hasSelfHostedSource"
-            class="flex items-center gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
-            data-testid="copy-link-self-hosted-notice"
-          >
-            <AlertTriangle class="h-3.5 w-3.5 shrink-0 text-amber-500" />
-            <span>不含自建节点，完整订阅请在「用户管理」中复制。</span>
-          </div>
-
-          <div class="rounded-lg border border-line bg-surface overflow-hidden divide-y divide-line-subtle">
-            <div
-              v-for="client in clients"
-              :key="client.type"
-              class="flex items-center gap-3 px-3.5 py-2.5 hover:bg-hover cursor-pointer transition-colors group"
-              @click="copyToClipboard(client.format)"
-            >
-              <div
-                class="w-8 h-8 shrink-0 rounded-md border border-line bg-transparent flex items-center justify-center text-fg-muted group-hover:text-fg transition-colors"
-              >
-                <component :is="client.icon" class="h-4 w-4" />
+          <template v-else>
+            <div v-if="shortLinkEnabled || localShortLink" class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 text-xs font-medium text-fg">
+                  <Link2 class="h-3.5 w-3.5 text-fg-muted shrink-0" />
+                  {{ t('copyLink.shortLinkLabel') }}
+                </span>
               </div>
 
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center justify-between gap-2 min-h-8">
-                  <p class="text-sm font-medium text-fg leading-snug truncate">
-                    {{ client.name }}
-                  </p>
-                  <button
-                    class="h-7 shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 text-xs font-medium text-accent-fg bg-accent rounded-md opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
-                    type="button"
+              <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                <template v-if="localShortLink">
+                  <div
+                    :title="localShortLink"
+                    class="flex items-center min-w-0 h-9 px-3 text-xs font-mono text-fg bg-inset border border-line rounded-md select-all overflow-hidden"
+                    data-testid="short-link-value"
                   >
-                    <Copy class="h-3 w-3 shrink-0" />
+                    <span class="truncate">{{ localShortLink }}</span>
+                  </div>
+                  <button
+                    class="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-medium whitespace-nowrap rounded-md bg-accent text-accent-fg hover:opacity-90 transition-opacity cursor-pointer"
+                    type="button"
+                    @click="copyShortLink"
+                  >
+                    <Copy class="h-3.5 w-3.5 shrink-0" />
                     <span>{{ t('actions.copy') }}</span>
                   </button>
+                </template>
+
+                <template v-if="shortLinkEnabled">
+                  <input
+                    v-model="customSlug"
+                    :placeholder="t('copyLink.shortLinkSlugPlaceholder')"
+                    class="min-w-0 w-full h-9 px-3 text-xs font-mono placeholder:font-sans placeholder:text-fg-subtle text-fg bg-inset border border-line rounded-md focus-visible:outline-hidden focus-visible:border-line-strong transition-colors"
+                    type="text"
+                    @keyup.enter="handleCreateShortLink"
+                  />
+                  <button
+                    :disabled="isGeneratingShortLink"
+                    class="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-medium whitespace-nowrap rounded-md border border-line bg-transparent text-fg hover:bg-hover hover:border-line-strong disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    type="button"
+                    @click="handleCreateShortLink"
+                  >
+                    <Loader2 v-if="isGeneratingShortLink" class="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    <RefreshCw v-else-if="localShortLink" class="h-3.5 w-3.5 shrink-0" />
+                    <span>{{
+                      isGeneratingShortLink
+                        ? t('copyLink.shortLinkGenerating')
+                        : localShortLink
+                          ? t('copyLink.shortLinkRegenerate')
+                          : t('copyLink.shortLinkGenerate')
+                    }}</span>
+                  </button>
+                </template>
+              </div>
+            </div>
+
+            <div v-if="hasSelfHostedSource">
+              <div class="callout-warning flex items-center gap-2" data-testid="copy-link-self-hosted-notice">
+                <AlertTriangle class="h-3.5 w-3.5 shrink-0" />
+                <span>不含自建节点，完整订阅请在「用户管理」中复制。</span>
+              </div>
+            </div>
+
+            <div class="bezel-section-raw divide-y divide-line-subtle">
+              <div
+                v-for="client in clients"
+                :key="client.type"
+                class="flex items-center gap-3 px-4 py-2.5 sm:px-5 hover:bg-hover cursor-pointer transition-colors group"
+                @click="copyToClipboard(client.format)"
+              >
+                <div
+                  class="w-8 h-8 shrink-0 rounded-md border border-line bg-transparent flex items-center justify-center text-fg-muted group-hover:text-fg transition-colors"
+                >
+                  <component :is="client.icon" class="h-4 w-4" />
+                </div>
+
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-2 min-h-8">
+                    <p class="text-sm font-medium text-fg leading-snug truncate">
+                      {{ client.name }}
+                    </p>
+                    <button
+                      class="h-7 shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 text-xs font-medium text-accent-fg bg-accent rounded-md opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                      type="button"
+                    >
+                      <Copy class="h-3 w-3 shrink-0" />
+                      <span>{{ t('actions.copy') }}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          </template>
         </div>
       </DialogBody>
     </DialogContent>

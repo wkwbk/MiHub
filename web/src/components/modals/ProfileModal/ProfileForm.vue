@@ -8,6 +8,7 @@ import TransformSchemeEditor from '@/components/forms/TransformSchemeEditor.vue'
 import DatePicker from '@/components/ui/DatePicker.vue';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
+import { DialogSection } from '@/components/ui/dialog/index.js';
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -249,86 +250,86 @@ const subscriptionOverridePreviewUrl = computed(() => {
 <template>
   <div v-show="activeSection === 'basic'" class="bezel-sections" data-testid="profile-section-basic">
     <div class="space-y-4">
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <div>
-        <div class="flex h-5 items-center mb-1.5">
-          <Label for="profile-name">{{ t('profiles.nameLabel') }}</Label>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <div class="flex h-5 items-center mb-1.5">
+            <Label for="profile-name">{{ t('profiles.nameLabel') }}</Label>
+          </div>
+          <Input
+            id="profile-name"
+            :model-value="localProfile.name"
+            :placeholder="t('profiles.namePlaceholder')"
+            @update:model-value="updateLocalProfile({ name: String($event ?? '') })"
+          />
         </div>
-        <Input
-          id="profile-name"
-          :model-value="localProfile.name"
-          :placeholder="t('profiles.namePlaceholder')"
-          @update:model-value="updateLocalProfile({ name: String($event ?? '') })"
+        <div>
+          <div class="flex h-5 items-center gap-1.5 mb-1.5">
+            <Label for="profile-link-id">{{ t('profiles.linkIdLabel') }}</Label>
+            <SettingHelpTip :content="t('profiles.linkIdHint')" />
+          </div>
+          <div
+            :class="
+              linkIdError
+                ? 'border-red-500 focus-within:border-red-500'
+                : 'border-line hover:border-line-strong focus-within:border-line-strong'
+            "
+            class="flex h-9 items-center rounded-md border bg-inset transition-colors duration-200 overflow-hidden"
+            data-corner="control"
+          >
+            <span
+              class="flex h-full shrink-0 items-center border-r border-line-subtle bg-surface/50 px-2.5 font-mono text-xs text-fg-muted select-none"
+            >
+              {{ activeSharePrefix }}
+            </span>
+            <input
+              id="profile-link-id"
+              :aria-invalid="Boolean(linkIdError) || undefined"
+              :placeholder="t('profiles.linkIdPlaceholder')"
+              :value="localProfile.linkId"
+              class="h-full min-w-0 flex-1 rounded-none bg-transparent px-2.5 font-mono text-sm text-fg placeholder:text-fg-subtle focus:outline-none"
+              spellcheck="false"
+              type="text"
+              @input="updateLocalProfile({ linkId: ($event.target as HTMLInputElement).value })"
+            />
+            <div class="flex shrink-0 items-center pr-1.5">
+              <ConfirmPopover
+                :confirm-text="t('profiles.resetLinkConfirmAction')"
+                :description="t('profiles.resetLinkConfirmDesc')"
+                :title="t('profiles.resetLinkConfirmTitle')"
+                @confirm="handleResetProfileLink"
+              >
+                <template #trigger="{ toggle }">
+                  <button
+                    :aria-label="t('profiles.resetLinkTitle')"
+                    :title="t('profiles.resetLinkTitle')"
+                    class="flex h-6 w-6 items-center justify-center rounded-sm text-fg-subtle hover:bg-hover hover:text-fg transition-colors"
+                    data-testid="reset-profile-link-btn"
+                    type="button"
+                    @click.stop="toggle"
+                  >
+                    <RotateCcw class="h-3.5 w-3.5" />
+                  </button>
+                </template>
+              </ConfirmPopover>
+            </div>
+          </div>
+          <p v-if="linkIdError" class="mt-1 text-xs text-status-danger">
+            {{ linkIdError }}
+          </p>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-fg-muted mb-1.5">
+          {{ t('profiles.tagsLabel') }}
+        </label>
+        <TagInput
+          :model-value="localProfile.tags"
+          :placeholder="t('profiles.tagsPlaceholder')"
+          :suggestions="profileTags"
+          @update:model-value="updateLocalProfile({ tags: $event })"
         />
       </div>
-      <div>
-        <div class="flex h-5 items-center gap-1.5 mb-1.5">
-          <Label for="profile-link-id">{{ t('profiles.linkIdLabel') }}</Label>
-          <SettingHelpTip :content="t('profiles.linkIdHint')" />
-        </div>
-        <div
-          :class="
-            linkIdError
-              ? 'border-red-500 focus-within:border-red-500'
-              : 'border-line hover:border-line-strong focus-within:border-line-strong'
-          "
-          class="flex h-9 items-center rounded-md border bg-inset transition-colors duration-200 overflow-hidden"
-          data-corner="control"
-        >
-          <span
-            class="flex h-full shrink-0 items-center border-r border-line-subtle bg-surface/50 px-2.5 font-mono text-xs text-fg-muted select-none"
-          >
-            {{ activeSharePrefix }}
-          </span>
-          <input
-            id="profile-link-id"
-            :aria-invalid="Boolean(linkIdError) || undefined"
-            :placeholder="t('profiles.linkIdPlaceholder')"
-            :value="localProfile.linkId"
-            class="h-full min-w-0 flex-1 rounded-none bg-transparent px-2.5 font-mono text-sm text-fg placeholder:text-fg-subtle focus:outline-none"
-            spellcheck="false"
-            type="text"
-            @input="updateLocalProfile({ linkId: ($event.target as HTMLInputElement).value })"
-          />
-          <div class="flex shrink-0 items-center pr-1.5">
-            <ConfirmPopover
-              :confirm-text="t('profiles.resetLinkConfirmAction')"
-              :description="t('profiles.resetLinkConfirmDesc')"
-              :title="t('profiles.resetLinkConfirmTitle')"
-              @confirm="handleResetProfileLink"
-            >
-              <template #trigger="{ toggle }">
-                <button
-                  :aria-label="t('profiles.resetLinkTitle')"
-                  :title="t('profiles.resetLinkTitle')"
-                  class="flex h-6 w-6 items-center justify-center rounded-sm text-fg-subtle hover:bg-hover hover:text-fg transition-colors"
-                  data-testid="reset-profile-link-btn"
-                  type="button"
-                  @click.stop="toggle"
-                >
-                  <RotateCcw class="h-3.5 w-3.5" />
-                </button>
-              </template>
-            </ConfirmPopover>
-          </div>
-        </div>
-        <p v-if="linkIdError" class="mt-1 text-xs text-status-danger">
-          {{ linkIdError }}
-        </p>
-      </div>
-    </div>
-
-    <div>
-      <label class="block text-xs font-medium text-fg-muted mb-1.5">
-        {{ t('profiles.tagsLabel') }}
-      </label>
-      <TagInput
-        :model-value="localProfile.tags"
-        :placeholder="t('profiles.tagsPlaceholder')"
-        :suggestions="profileTags"
-        @update:model-value="updateLocalProfile({ tags: $event })"
-      />
-    </div>
     </div>
 
     <div class="space-y-3">
@@ -488,7 +489,8 @@ const subscriptionOverridePreviewUrl = computed(() => {
         <!-- 手动节点文本前缀 -->
         <div>
           <Label class="mb-1.5">{{ t('profileModal.manualPrefixText') }}</Label>
-          <Input size="sm"
+          <Input
+            size="sm"
             :model-value="localProfile.prefixSettings?.manualNodePrefix ?? ''"
             :placeholder="t('profileModal.followGlobalEmpty')"
             @update:model-value="updatePrefixSettings({ manualNodePrefix: String($event ?? '') })"
@@ -587,238 +589,237 @@ const subscriptionOverridePreviewUrl = computed(() => {
 
   <div v-show="activeSection === 'extensions'" class="bezel-sections" data-testid="profile-section-extensions">
     <!-- === 浏览器访问与门户配置 === -->
-    <div class="bezel-section-raw">
-      <div class="flex items-center gap-2 bg-inset/20 border-b border-line-subtle px-3.5 sm:px-4 py-2.5">
+    <DialogSection body-class="space-y-4">
+      <template #title>
         <Globe class="h-3.5 w-3.5 shrink-0 text-fg-muted" />
-        <span class="text-xs font-medium text-fg shrink-0">{{ t('profileModal.portalSectionTitle') }}</span>
+        <span class="text-xs font-semibold text-fg shrink-0">{{ t('profileModal.portalSectionTitle') }}</span>
         <SettingHelpTip :content="t('profileModal.portalSectionDesc')" />
-      </div>
+      </template>
 
-      <div class="p-3.5 sm:p-4 space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <!-- 浏览器打开行为 -->
-          <div>
-            <Label class="mb-1.5">{{ t('profileModal.portalModeLabel') }}</Label>
-            <Select
-              :model-value="localProfile.portalMode ?? 'inherit'"
-              @update:model-value="
-                updateLocalProfile({
-                  portalMode: String($event || 'inherit') as 'inherit' | 'portal' | 'redirect' | 'raw',
-                })
-              "
-            >
-              <SelectTrigger size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="inherit">{{ t('profileModal.portalModeInherit') }}</SelectItem>
-                <SelectItem value="portal">{{ t('profileModal.portalModePortal') }}</SelectItem>
-                <SelectItem value="redirect">{{ t('profileModal.portalModeRedirect') }}</SelectItem>
-                <SelectItem value="raw">{{ t('profileModal.portalModeRaw') }}</SelectItem>
-              </SelectContent>
-            </Select>
-            <div v-if="(localProfile.portalMode ?? 'inherit') === 'inherit'" class="flex items-center gap-1.5 mt-1.5">
-              <span class="w-1.5 h-1.5 rounded-full bg-fg-subtle"></span>
-              <span class="text-xs text-fg-muted">
-                {{ t('profileModal.currentGlobal', { value: globalPortalModeLabel }) }}
-              </span>
-            </div>
-          </div>
-
-          <!-- 自定义跳转网址 -->
-          <div>
-            <Label class="mb-1.5" for="profile-portal-redirect-url">{{ t('profileModal.portalRedirectUrlLabel') }}</Label>
-            <Input size="sm"
-              id="profile-portal-redirect-url"
-              :aria-invalid="Boolean(portalRedirectUrlError) || undefined"
-              :class="portalRedirectUrlError && 'border-red-500 focus:border-red-500'"
-              :model-value="localProfile.portalRedirectUrl ?? ''"
-              :placeholder="t('profileModal.portalRedirectUrlPlaceholder')"
-              type="url"
-              @update:model-value="updateLocalProfile({ portalRedirectUrl: String($event ?? '') })"
-            />
-            <p v-if="portalRedirectUrlError" class="mt-1 text-xs text-status-danger">
-              {{ portalRedirectUrlError }}
-            </p>
-          </div>
-
-          <!-- 单订阅组专属公告 -->
-          <div class="sm:col-span-2">
-            <Label class="mb-1.5" for="profile-portal-notice">
-              {{ t('profileModal.portalNoticeLabel') }}
-            </Label>
-            <Textarea
-              id="profile-portal-notice"
-              :model-value="localProfile.portalNotice ?? ''"
-              :placeholder="t('profileModal.portalNoticePlaceholder')"
-              class="px-3 py-2 text-xs text-fg placeholder:text-fg-subtle"
-              rows="2"
-              @update:model-value="updateLocalProfile({ portalNotice: String($event ?? '') })"
-            />
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- 浏览器打开行为 -->
+        <div>
+          <Label class="mb-1.5">{{ t('profileModal.portalModeLabel') }}</Label>
+          <Select
+            :model-value="localProfile.portalMode ?? 'inherit'"
+            @update:model-value="
+              updateLocalProfile({
+                portalMode: String($event || 'inherit') as 'inherit' | 'portal' | 'redirect' | 'raw',
+              })
+            "
+          >
+            <SelectTrigger size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="inherit">{{ t('profileModal.portalModeInherit') }}</SelectItem>
+              <SelectItem value="portal">{{ t('profileModal.portalModePortal') }}</SelectItem>
+              <SelectItem value="redirect">{{ t('profileModal.portalModeRedirect') }}</SelectItem>
+              <SelectItem value="raw">{{ t('profileModal.portalModeRaw') }}</SelectItem>
+            </SelectContent>
+          </Select>
+          <div v-if="(localProfile.portalMode ?? 'inherit') === 'inherit'" class="flex items-center gap-1.5 mt-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-fg-subtle"></span>
+            <span class="text-xs text-fg-muted">
+              {{ t('profileModal.currentGlobal', { value: globalPortalModeLabel }) }}
+            </span>
           </div>
         </div>
+
+        <!-- 自定义跳转网址 -->
+        <div>
+          <Label class="mb-1.5" for="profile-portal-redirect-url">{{ t('profileModal.portalRedirectUrlLabel') }}</Label>
+          <Input
+            size="sm"
+            id="profile-portal-redirect-url"
+            :aria-invalid="Boolean(portalRedirectUrlError) || undefined"
+            :class="portalRedirectUrlError && 'border-red-500 focus:border-red-500'"
+            :model-value="localProfile.portalRedirectUrl ?? ''"
+            :placeholder="t('profileModal.portalRedirectUrlPlaceholder')"
+            type="url"
+            @update:model-value="updateLocalProfile({ portalRedirectUrl: String($event ?? '') })"
+          />
+          <p v-if="portalRedirectUrlError" class="mt-1 text-xs text-status-danger">
+            {{ portalRedirectUrlError }}
+          </p>
+        </div>
+
+        <!-- 单订阅组专属公告 -->
+        <div class="sm:col-span-2">
+          <Label class="mb-1.5" for="profile-portal-notice">
+            {{ t('profileModal.portalNoticeLabel') }}
+          </Label>
+          <Textarea
+            id="profile-portal-notice"
+            :model-value="localProfile.portalNotice ?? ''"
+            :placeholder="t('profileModal.portalNoticePlaceholder')"
+            class="px-3 py-2 text-xs text-fg placeholder:text-fg-subtle"
+            rows="2"
+            @update:model-value="updateLocalProfile({ portalNotice: String($event ?? '') })"
+          />
+        </div>
       </div>
-    </div>
+    </DialogSection>
 
     <!-- === Mihomo 多端口 SOCKS5 出站配置 === -->
-    <div class="bezel-section-raw">
-      <div class="flex items-center gap-2 bg-inset/20 border-b border-line-subtle px-3.5 sm:px-4 py-2.5">
+    <DialogSection body-class="space-y-4">
+      <template #title>
         <Network class="h-3.5 w-3.5 shrink-0 text-fg-muted" />
-        <span class="text-xs font-medium text-fg shrink-0">{{ t('profileModal.multiSocksSectionTitle') }}</span>
+        <span class="text-xs font-semibold text-fg shrink-0">{{ t('profileModal.multiSocksSectionTitle') }}</span>
         <SettingHelpTip :content="t('profileModal.multiSocksSectionDesc')" />
-      </div>
+      </template>
 
-      <div class="p-3.5 sm:p-4 space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <!-- 多端口 SOCKS5 开关 -->
-          <div>
-            <Label class="mb-1.5">{{
-              t('profileModal.multiSocksEnabledLabel')
-            }}</Label>
-            <Select
-              :model-value="encodeTriState(localProfile.multiSocksEnabled)"
-              @update:model-value="updateLocalProfile({ multiSocksEnabled: decodeTriState($event) })"
-            >
-              <SelectTrigger size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem :value="FOLLOW_GLOBAL_SENTINEL">{{ t('profileModal.followGlobal') }}</SelectItem>
-                <SelectItem value="true">{{ t('profileModal.on') }}</SelectItem>
-                <SelectItem value="false">{{ t('profileModal.off') }}</SelectItem>
-              </SelectContent>
-            </Select>
-            <div
-              v-if="localProfile.multiSocksEnabled === null || localProfile.multiSocksEnabled === undefined"
-              class="flex items-center gap-1.5 mt-1.5"
-            >
-              <span class="w-1.5 h-1.5 rounded-full bg-fg-subtle"></span>
-              <span class="text-xs text-fg-muted">
-                {{ t('profileModal.currentGlobal', { value: globalMultiSocksLabel }) }}
-              </span>
-            </div>
-          </div>
-
-          <!-- 轻量模式 (Lite) -->
-          <div>
-            <div class="flex items-center gap-1.5 mb-1.5">
-              <Label>{{ t('profileModal.multiSocksLiteLabel') }}</Label>
-              <SettingHelpTip :content="t('profileModal.multiSocksLiteHint')" />
-            </div>
-            <Select
-              :model-value="encodeTriState(localProfile.multiSocksLite)"
-              @update:model-value="updateLocalProfile({ multiSocksLite: decodeTriState($event) })"
-            >
-              <SelectTrigger data-testid="profile-multisocks-lite-select" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem :value="FOLLOW_GLOBAL_SENTINEL">{{ t('profileModal.followGlobal') }}</SelectItem>
-                <SelectItem value="true">{{ t('profileModal.on') }}</SelectItem>
-                <SelectItem value="false">{{ t('profileModal.off') }}</SelectItem>
-              </SelectContent>
-            </Select>
-            <div
-              v-if="localProfile.multiSocksLite === null || localProfile.multiSocksLite === undefined"
-              class="flex items-center gap-1.5 mt-1.5"
-            >
-              <span class="w-1.5 h-1.5 rounded-full bg-fg-subtle"></span>
-              <span class="text-xs text-fg-muted">
-                {{ t('profileModal.currentGlobal', { value: globalMultiSocksLiteLabel }) }}
-              </span>
-            </div>
-          </div>
-
-          <!-- 监听地址 -->
-          <div>
-            <Label class="mb-1.5">{{ t('profileModal.multiSocksListenLabel') }}</Label>
-            <Select
-              :model-value="localProfile.multiSocksListen || FOLLOW_GLOBAL_SENTINEL"
-              @update:model-value="
-                updateLocalProfile({
-                  multiSocksListen: ($event === FOLLOW_GLOBAL_SENTINEL ? '' : String($event ?? '')) as
-                    '' | '127.0.0.1' | '0.0.0.0',
-                })
-              "
-            >
-              <SelectTrigger size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem :value="FOLLOW_GLOBAL_SENTINEL">
-                  {{ t('profileModal.multiSocksListenInherit', { listen: globalMultiSocksListen }) }}
-                </SelectItem>
-                <SelectItem value="127.0.0.1">127.0.0.1</SelectItem>
-                <SelectItem value="0.0.0.0">0.0.0.0</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <!-- 起始端口 -->
-          <div>
-            <Label class="mb-1.5" for="profile-multisocks-start-port">{{
-              t('profileModal.multiSocksStartPortLabel')
-            }}</Label>
-            <Input size="sm"
-              id="profile-multisocks-start-port"
-              :aria-invalid="Boolean(multiSocksStartPortError) || undefined"
-              :class="multiSocksStartPortError && 'border-red-500 focus:border-red-500'"
-              :model-value="localProfile.multiSocksStartPort ?? ''"
-              :placeholder="t('profileModal.multiSocksStartPortPlaceholder', { port: globalMultiSocksStartPort })"
-              type="number"
-              @update:model-value="updateLocalProfile({ multiSocksStartPort: String($event ?? '') })"
-            />
-            <p v-if="multiSocksStartPortError" class="mt-1 text-xs text-status-danger">
-              {{ multiSocksStartPortError }}
-            </p>
-          </div>
-
-          <!-- 最大端口数 -->
-          <div>
-            <Label class="mb-1.5" for="profile-multisocks-max-ports">{{
-              t('profileModal.multiSocksMaxPortsLabel')
-            }}</Label>
-            <Input size="sm"
-              id="profile-multisocks-max-ports"
-              :aria-invalid="Boolean(multiSocksMaxPortsError) || undefined"
-              :class="multiSocksMaxPortsError && 'border-red-500 focus:border-red-500'"
-              :model-value="localProfile.multiSocksMaxPorts ?? ''"
-              :placeholder="t('profileModal.multiSocksMaxPortsPlaceholder')"
-              type="number"
-              @update:model-value="updateLocalProfile({ multiSocksMaxPorts: String($event ?? '') })"
-            />
-            <p v-if="multiSocksMaxPortsError" class="mt-1 text-xs text-status-danger">
-              {{ multiSocksMaxPortsError }}
-            </p>
-          </div>
-
-          <!-- 可选鉴权账号密码 -->
-          <div>
-            <Label class="mb-1.5" for="profile-multisocks-username">{{
-              t('profileModal.multiSocksUsernameLabel')
-            }}</Label>
-            <Input size="sm"
-              id="profile-multisocks-username"
-              :model-value="localProfile.multiSocksUsername ?? ''"
-              :placeholder="t('profileModal.multiSocksUsernamePlaceholder')"
-              @update:model-value="updateLocalProfile({ multiSocksUsername: String($event ?? '') })"
-            />
-          </div>
-          <div>
-            <Label class="mb-1.5" for="profile-multisocks-password">{{
-              t('profileModal.multiSocksPasswordLabel')
-            }}</Label>
-            <Input size="sm"
-              id="profile-multisocks-password"
-              :model-value="localProfile.multiSocksPassword ?? ''"
-              :placeholder="t('profileModal.multiSocksPasswordPlaceholder')"
-              type="text"
-              @update:model-value="updateLocalProfile({ multiSocksPassword: String($event ?? '') })"
-            />
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- 多端口 SOCKS5 开关 -->
+        <div>
+          <Label class="mb-1.5">{{ t('profileModal.multiSocksEnabledLabel') }}</Label>
+          <Select
+            :model-value="encodeTriState(localProfile.multiSocksEnabled)"
+            @update:model-value="updateLocalProfile({ multiSocksEnabled: decodeTriState($event) })"
+          >
+            <SelectTrigger size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="FOLLOW_GLOBAL_SENTINEL">{{ t('profileModal.followGlobal') }}</SelectItem>
+              <SelectItem value="true">{{ t('profileModal.on') }}</SelectItem>
+              <SelectItem value="false">{{ t('profileModal.off') }}</SelectItem>
+            </SelectContent>
+          </Select>
+          <div
+            v-if="localProfile.multiSocksEnabled === null || localProfile.multiSocksEnabled === undefined"
+            class="flex items-center gap-1.5 mt-1.5"
+          >
+            <span class="w-1.5 h-1.5 rounded-full bg-fg-subtle"></span>
+            <span class="text-xs text-fg-muted">
+              {{ t('profileModal.currentGlobal', { value: globalMultiSocksLabel }) }}
+            </span>
           </div>
         </div>
+
+        <!-- 轻量模式 (Lite) -->
+        <div>
+          <div class="flex items-center gap-1.5 mb-1.5">
+            <Label>{{ t('profileModal.multiSocksLiteLabel') }}</Label>
+            <SettingHelpTip :content="t('profileModal.multiSocksLiteHint')" />
+          </div>
+          <Select
+            :model-value="encodeTriState(localProfile.multiSocksLite)"
+            @update:model-value="updateLocalProfile({ multiSocksLite: decodeTriState($event) })"
+          >
+            <SelectTrigger data-testid="profile-multisocks-lite-select" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="FOLLOW_GLOBAL_SENTINEL">{{ t('profileModal.followGlobal') }}</SelectItem>
+              <SelectItem value="true">{{ t('profileModal.on') }}</SelectItem>
+              <SelectItem value="false">{{ t('profileModal.off') }}</SelectItem>
+            </SelectContent>
+          </Select>
+          <div
+            v-if="localProfile.multiSocksLite === null || localProfile.multiSocksLite === undefined"
+            class="flex items-center gap-1.5 mt-1.5"
+          >
+            <span class="w-1.5 h-1.5 rounded-full bg-fg-subtle"></span>
+            <span class="text-xs text-fg-muted">
+              {{ t('profileModal.currentGlobal', { value: globalMultiSocksLiteLabel }) }}
+            </span>
+          </div>
+        </div>
+
+        <!-- 监听地址 -->
+        <div>
+          <Label class="mb-1.5">{{ t('profileModal.multiSocksListenLabel') }}</Label>
+          <Select
+            :model-value="localProfile.multiSocksListen || FOLLOW_GLOBAL_SENTINEL"
+            @update:model-value="
+              updateLocalProfile({
+                multiSocksListen: ($event === FOLLOW_GLOBAL_SENTINEL ? '' : String($event ?? '')) as
+                  '' | '127.0.0.1' | '0.0.0.0',
+              })
+            "
+          >
+            <SelectTrigger size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="FOLLOW_GLOBAL_SENTINEL">
+                {{ t('profileModal.multiSocksListenInherit', { listen: globalMultiSocksListen }) }}
+              </SelectItem>
+              <SelectItem value="127.0.0.1">127.0.0.1</SelectItem>
+              <SelectItem value="0.0.0.0">0.0.0.0</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <!-- 起始端口 -->
+        <div>
+          <Label class="mb-1.5" for="profile-multisocks-start-port">{{
+            t('profileModal.multiSocksStartPortLabel')
+          }}</Label>
+          <Input
+            size="sm"
+            id="profile-multisocks-start-port"
+            :aria-invalid="Boolean(multiSocksStartPortError) || undefined"
+            :class="multiSocksStartPortError && 'border-red-500 focus:border-red-500'"
+            :model-value="localProfile.multiSocksStartPort ?? ''"
+            :placeholder="t('profileModal.multiSocksStartPortPlaceholder', { port: globalMultiSocksStartPort })"
+            type="number"
+            @update:model-value="updateLocalProfile({ multiSocksStartPort: String($event ?? '') })"
+          />
+          <p v-if="multiSocksStartPortError" class="mt-1 text-xs text-status-danger">
+            {{ multiSocksStartPortError }}
+          </p>
+        </div>
+
+        <!-- 最大端口数 -->
+        <div>
+          <Label class="mb-1.5" for="profile-multisocks-max-ports">{{
+            t('profileModal.multiSocksMaxPortsLabel')
+          }}</Label>
+          <Input
+            size="sm"
+            id="profile-multisocks-max-ports"
+            :aria-invalid="Boolean(multiSocksMaxPortsError) || undefined"
+            :class="multiSocksMaxPortsError && 'border-red-500 focus:border-red-500'"
+            :model-value="localProfile.multiSocksMaxPorts ?? ''"
+            :placeholder="t('profileModal.multiSocksMaxPortsPlaceholder')"
+            type="number"
+            @update:model-value="updateLocalProfile({ multiSocksMaxPorts: String($event ?? '') })"
+          />
+          <p v-if="multiSocksMaxPortsError" class="mt-1 text-xs text-status-danger">
+            {{ multiSocksMaxPortsError }}
+          </p>
+        </div>
+
+        <!-- 可选鉴权账号密码 -->
+        <div>
+          <Label class="mb-1.5" for="profile-multisocks-username">{{
+            t('profileModal.multiSocksUsernameLabel')
+          }}</Label>
+          <Input
+            size="sm"
+            id="profile-multisocks-username"
+            :model-value="localProfile.multiSocksUsername ?? ''"
+            :placeholder="t('profileModal.multiSocksUsernamePlaceholder')"
+            @update:model-value="updateLocalProfile({ multiSocksUsername: String($event ?? '') })"
+          />
+        </div>
+        <div>
+          <Label class="mb-1.5" for="profile-multisocks-password">{{
+            t('profileModal.multiSocksPasswordLabel')
+          }}</Label>
+          <Input
+            size="sm"
+            id="profile-multisocks-password"
+            :model-value="localProfile.multiSocksPassword ?? ''"
+            :placeholder="t('profileModal.multiSocksPasswordPlaceholder')"
+            type="text"
+            @update:model-value="updateLocalProfile({ multiSocksPassword: String($event ?? '') })"
+          />
+        </div>
       </div>
-    </div>
+    </DialogSection>
 
     <!-- 实时订阅地址与多端口参数预览 -->
     <div class="bg-inset/30 space-y-1.5">

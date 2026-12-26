@@ -1,15 +1,17 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
-import { Copy, X } from '@lucide/vue';
+import { Copy } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { fetchAgentWorkerConfigPreview } from '@/lib/agent-api.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import {
   Dialog,
   DialogBody,
+  DialogCloseButton,
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogSubheader,
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
@@ -121,17 +123,13 @@ async function copyPreviewConfig() {
               }}
             </p>
           </div>
-          <button
+          <DialogCloseButton
             :aria-label="t('agents.modals.masterOps.close')"
-            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-line hover:bg-hover hover:text-fg"
-            type="button"
             @click="emit('update:previewShow', false)"
-          >
-            <X class="h-4 w-4" />
-          </button>
+          />
         </div>
       </DialogHeader>
-      <div class="shrink-0 px-0 pb-1.5 pt-0">
+      <DialogSubheader>
         <Tabs
           :model-value="configPreviewTab"
           @update:model-value="
@@ -145,8 +143,8 @@ async function copyPreviewConfig() {
             <TabsTrigger class="px-2.5" value="singbox" variant="modal">sing-box Config</TabsTrigger>
           </TabsList>
         </Tabs>
-      </div>
-      <DialogBody class="p-0 sm:p-0" horizontal viewport-class="max-h-[60vh]">
+      </DialogSubheader>
+      <DialogBody flush horizontal viewport-class="max-h-[60vh]">
         <pre class="p-4 sm:p-5 font-mono text-xs leading-relaxed whitespace-pre text-fg">{{
           configPreviewLoading
             ? t('agents.modals.masterOps.rendering')
